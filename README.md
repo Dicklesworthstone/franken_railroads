@@ -21,6 +21,7 @@ Every number the system emits says how it is known. An admitted filing can be re
 - [The beads graph](#the-beads-graph)
 - [How the plan was produced](#how-the-plan-was-produced)
 - [Reading guide](#reading-guide)
+- [License](#license)
 
 ---
 
@@ -169,3 +170,7 @@ Plan §0.6 and Appendix K hold the full provenance. [`CHANGELOG.md`](CHANGELOG.m
 - **New readers:** start with the plan's front matter and §0.4, its reading guide by role.
 - **Implementers:** start from `br ready`. Each bead is self-contained.
 - **Reviewers:** Part VI holds verification, the gate register, risks and open questions. [`planning/PLAN_ERRATA_R7C.md`](planning/PLAN_ERRATA_R7C.md) lists the known plan errata.
+
+## License
+
+FrankenRailroads is licensed under the MIT License with the repository's Anthropic/OpenAI rider, the same terms as frankensim. See [LICENSE](LICENSE) for the exact terms.
