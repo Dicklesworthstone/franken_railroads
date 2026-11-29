@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0188.1", "title": "test: PO-YC-6 co-filing, copied-EIS and r4 frozen-comparison controls re-run on the M2 holdout manifests", "type": "test", "priority": 0,
+   "description_file": "BD-0188.1.md", "acceptance": "On the M2 manifests, two differently identified Form 54 reports of one incident and an EIS cell copied from a fit input add no independent evidence, splitting co-filings across fit and holdout fails, and an independent same-scope count stays eligible; disjoint baseline outages, a missing independent label and a zero-loss tie behave under the frozen rule, m = 0 giving parity only.",
+   "depends_on": []},
+  {"key": "BD-0188.2", "title": "test: PO-EPI-14 skill-threshold, seasonal comparator and score-dispatch controls", "type": "test", "priority": 0,
+   "description_file": "BD-0188.2.md", "acceptance": "Baseline mean loss 1 against candidate 0.95 fails GATE-YC-PROSP-01's 0.10 effect requirement; a valid seasonal correspondence yields an exact baseline ensemble; an unmatched extra week and a changed definition keep their cases with the missing-comparator disposition; [2, 8] at 80% against 10 scores 26; CRPS or PIT on a finite grid alone is refused.",
+   "depends_on": []},
+  {"key": "BD-0188.3", "title": "test: PO-EPI-15 confirmation family and monitor suspension; PO-EPI-14 monitor races and informative missingness", "type": "test", "priority": 0,
+   "description_file": "BD-0188.3.md", "acceptance": "Two interchangeable arms under a shared null, a renamed retry, budget exhaustion and a preselected single-arm control draw correctly from one allocation record; a failing monitor suspends only its dependent qualifications and a late correction cannot erase the alarm; races in both directions under a common weekly shock behave as declared; informative missingness at true rate 0.80 blocks promotion or withdrawal and reports [0.20, 0.80].",
+   "depends_on": []},
+  {"key": "BD-0188.4", "title": "test: PO-YC-1 promotion refusal, PO-YC-4 scope-preserving recomputation and PO-YC-5 target-group exclusion from fit closure", "type": "test", "priority": 0,
+   "description_file": "BD-0188.4.md", "acceptance": "A parity receipt and a synthetic score cannot back a segment World render; a public row labelled partner reconciliation is refused at construction and wire decode; x1.01, x1000, like-named mismatched totals and a copied scope definition are caught; target reuse through a mirror, fitted parameter, late delivery or revision is refused while a prior visible season is admitted.",
+   "depends_on": []}
+]

@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0325.1", "title": "OSM-SA interpreter with the LIC-9 canonical and quarantine split, and the named T-NET-10 census capability", "type": "task", "priority": 0,
+   "description_file": "BD-0325.1.md",
+   "acceptance": "Admitted OSM tags land only in the ShareAlike canonical table served by frr-net-sa; every quarantined key and every tag qualified by an ETT, track-chart, special-instructions or bulletin source lands only in the quarantine table; only the named census capability reads quarantine; the golden fixture matches byte-for-byte.",
+   "depends_on": []},
+  {"key": "BD-0325.2", "title": "NRWN marker-post interpreter (SRC-CA-001, Frozen 2019-07-25 files, keyed by NrwnNid)", "type": "task", "priority": 0,
+   "description_file": "BD-0325.2.md",
+   "acceptance": "Every emitted marker-post row carries status Frozen, the file date and the catalog date as separate provenance, and a stable NrwnNid key; no equation is declared by the interpreter; the golden subdivision fixture matches byte-for-byte.",
+   "depends_on": []},
+  {"key": "BD-0325.3", "title": "test: PO-NET-9 admissibility rerun on real OSM-SA bytes, and the interpreters' e2e script", "type": "test", "priority": 0,
+   "description_file": "BD-0325.3.md",
+   "acceptance": "The real pinned canonical table holds no quarantined key or excluded source citation; a quarantined tag in the canonical table, an ordinary recipe reading quarantine and a recipe reading the census report each fail; e2e/net_osm_nrwn_interpreters.sh summary 6/6.",
+   "depends_on": ["BD-0325.1", "BD-0325.2"]}
+]

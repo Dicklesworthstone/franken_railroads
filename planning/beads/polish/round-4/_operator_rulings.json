@@ -1,0 +1,35 @@
+{
+  "e2e_skip": ["BD-0293"],
+  "removals": [
+    {"id": "OR4-01", "from": "BD-0293", "to": "BD-0049",
+     "why": "GATE-HARN-1's record is due 2026-12-07 and its e2e runs on BD-0007.3's Week-0 runner; a dated filer never waits on BD-0049 (§44.4 rule 13). The round-3 ER-E2E batch added it in error"}
+  ],
+  "edges": [
+    {"id": "OR4-02", "from": "BD-0025", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0025.2", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0025.3", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0025.4", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0027", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0029.4", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0185.2", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0186.2", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0187", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0187.1", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0187.2", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0187.3", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0189", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0190.1", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0298.3", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0363.1", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0203.1", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0203.4", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0203.5", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0206.4", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0291", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0321", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BDX-0028", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0313.2", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0313.3", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"},
+    {"id": "OR4-02", "from": "BD-0315.2", "to": "BDX-0010", "purpose": "contract", "why": "named as an emitter in BDX-0010's conversion-proposed code rows (OR3-04 amended, CV-13)"}
+  ]
+}

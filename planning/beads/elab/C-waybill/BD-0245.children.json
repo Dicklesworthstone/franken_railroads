@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0245.1", "title": "test: head-to-head harness: hoeffding-fixed/1 paired tests, intersection-union over baselines, 10% hurdle, PO-INF-11 at M4 scale, planted hurdle-cleared case, power filing", "type": "test", "priority": 1,
+   "description_file": "BD-0245.1.md",
+   "acceptance": "On fixtures, the harness computes the paired lower bound per eligible baseline at the allocated level, requires every comparator to pass, applies the 10% lowest-baseline hurdle with strictly positive gain and the zero-loss rule, scores missing outputs at B-PRIOR's loss; the planted case that clears the hurdle with a lower bound including zero is not promoted; PO-INF-11's three estimand kinds pass and its three mutants fail; the joint power calculation fixing n_g is filed before unsealing.",
+   "depends_on": []},
+  {"key": "BD-0245.2", "title": "test: sealed run on Val-H2H with frozen cases, four arms per estimand x regime x lane x use, both negative controls (PO-INF-8 stale batch, shuffled county labels) and the B-LEARN vs B-RULES contrast", "type": "test", "priority": 1,
+   "description_file": "BD-0245.2.md",
+   "acceptance": "Eligibility and common cases are frozen from the frame before unsealing; each scope's score, effective denominators and claim type are recorded; the planted stale Form 71 batch is flagged and shuffled county labels destroy J's skill; unpowered or reference-less scopes are recorded unresolved; the B-LEARN vs B-RULES equal-weight per-estimand gain is recorded for KILL-INF-3.",
+   "depends_on": ["BD-0245.1"]}
+]

@@ -1,0 +1,11 @@
+[
+  {"key": "BD-0210.1", "title": "test: PO-FA-1 to the cent against FA (T-ECON-10 cases, fuel acquisition-issue-payment fixture, fuel partition control)", "type": "test", "priority": 0,
+   "description_file": "BD-0210.1.md", "acceptance": "The planted one-cent law, late collection, later write-off, net settlement and two-item application cases agree to the cent with FA; earned-as-paid, duplicate-transfer, over-allocation and unpaired-offset mutants fail; the fuel fixture closes at CAD 100 stock with the payable-on-burn mutant failing; the last-unit month gets the cent.",
+   "depends_on": []},
+  {"key": "BD-0210.2", "title": "test: PO-FA-2 exactly-once, PO-FA-3 outbox replay and PO-FA-4 in full under the pinned FA validator (FA-RAIL-ACC-01 to -13 and -15)", "type": "test", "priority": 0,
+   "description_file": "BD-0210.2.md", "acceptance": "FA-RAIL-ACC-01 to -13 pass on the pin; at most one live Original per part and no timeout path to Planned under the model check; 1,000-seed outbox replay publishes missing parts at most once and leaves a fully published manifest unchanged; FA-RAIL-ACC-15 boundaries and the oversized-group refusal hold under the pinned validator.",
+   "depends_on": []},
+  {"key": "BD-0210.3", "title": "test: PO-FA-5 pair states through the full section 39.5 two-book battery (FA-RAIL-ACC-14, -18) and PO-FA-6 gate independence", "type": "test", "priority": 0,
+   "description_file": "BD-0210.3.md", "acceptance": "Every section 39.5 fault cut and the A1/B1/A2/B2 deadline case leave a durable pair with the verified per-book state, in-flight slots stay Indeterminate and no certificate issues while any outcome is indeterminate; the PairState model check passes; US/CAD and MXN triggers each change only their own scope.",
+   "depends_on": []}
+]

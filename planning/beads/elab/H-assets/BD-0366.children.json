@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0366.1", "title": "frr-assets::influence types and the pure integer load_effect reader (exact node-enumeration maximum, support refusals)", "type": "task", "priority": 2,
+   "description_file": "BD-0366.1.md",
+   "acceptance": "InfluenceCard, InfluenceLine, LoadEffectKind, InfluenceSupport, DynamicAllowance, AxleLoad, LoadEffectInterval, LoadEffectRefusal and load_effect compile verbatim in frr-assets::influence; the reader is pure integer (D0), returns the exact maximum over train positions with dynamic allowance and enclosure, refuses each out-of-support axis, a missing effect and an unadmitted card; eight named unit tests pass.",
+   "depends_on": []},
+  {"key": "BD-0366.3", "title": "frr-fatigue offline influence-card generator with the executable-representation enclosure (never in the movement path)", "type": "task", "priority": 2,
+   "description_file": "BD-0366.3.md",
+   "acceptance": "The generator compiles simple-span and partner influence lines into InfluenceCards with a CertifiedEnclosure covering conversion, interpolation and rounding and a complete GeneratorReceipt; quantization-straddle and hole-touching fixtures are flagged; no runtime or plan crate depends on frr-fatigue; seven named unit tests pass.",
+   "depends_on": ["BD-0366.1"]},
+  {"key": "BD-0366.2", "title": "Card admission, the RatingForm::InfluenceEnvelope evaluator and the 25 m span fixture test reproducing BD-0358's strings", "type": "test", "priority": 2,
+   "description_file": "BD-0366.2.md",
+   "acceptance": "Cards are admitted only with a CertifiedEnclosure, matching receipt digest and fallback pin; the evaluator applies the §18.3 outcome rules with the stricter outcome on a straddle; the 25 m fixture refuses the 40 ft string and passes the 60 ft string at midspan and on the 250 mm envelope, the 10 m strings differ by 0.2%, the length sweep matches BD-0358's table, and gross-only-rating fails; thirteen unit tests and e2e/m2_influence_envelope.sh pass.",
+   "depends_on": ["BD-0366.1", "BD-0366.3"]}
+]

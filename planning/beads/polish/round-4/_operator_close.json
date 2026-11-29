@@ -1,0 +1,50 @@
+{
+ "removals": [
+  {
+   "id": "OR4-16",
+   "from": "BD-0222",
+   "to": "BD-0327",
+   "why": "epic edge; its children carry the direct edges (M2-b; OR4-10 (c))"
+  },
+  {
+   "id": "OR4-16",
+   "from": "BD-0205",
+   "to": "BD-0147.1",
+   "why": "epic edge; its children carry the direct edges (M2-b; OR4-10 (c))"
+  },
+  {
+   "id": "OR4-17",
+   "from": "BD-0374.1",
+   "to": "BD-0150",
+   "why": "`InfoAction` is BD-0149's, not BD-0150's (M4 slip)"
+  },
+  {
+   "id": "OR4-17",
+   "from": "BD-0374.2",
+   "to": "BD-0150",
+   "why": "`InfoAction` is BD-0149's, not BD-0150's (M4 slip)"
+  },
+  {
+   "id": "OR4-17",
+   "from": "BD-0191.5",
+   "to": "BD-0110",
+   "why": "mistyped producer (M2-c slip)"
+  }
+ ],
+ "edges": [
+  {
+   "id": "OR4-17",
+   "from": "BD-0374.1",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `InfoAction`, declared by BD-0149 (CV-13)"
+  },
+  {
+   "id": "OR4-17",
+   "from": "BD-0374.2",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `InfoAction`, declared by BD-0149 (CV-13)"
+  }
+ ]
+}

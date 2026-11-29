@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0370.1", "title": "NS-11 v0 case bundle schema and builder with physical (FX-KERN-15), equipment (FX-KERN-18) and capital (suite case 12) controls", "type": "task", "priority": 1,
+   "description_file": "BD-0370.1.md",
+   "acceptance": "A content-addressed Open-lane Synthetic no-claim bundle holds the evidence as Claims with guarantee kind, the four action families with their witnesses, baseline and candidate on the same CRN worlds, AmountResult consequences, refused claims with codes and the nearest witnessed FlipBoundary per axis; the schedule change is shown infeasible without the runaround (RC-413), the 40 ft string is refused (RC-410) and the capital control stops after an adverse result (2.3 vs 0 vs -1.2).",
+   "depends_on": []},
+  {"key": "BD-0370.2", "title": "NS-11 replay from the bundle alone, reversal-witness replay and separately scoped policy substitution", "type": "task", "priority": 1,
+   "description_file": "BD-0370.2.md",
+   "acceptance": "Replay from the bundle alone reproduces the D2 digests and a byte-equal DecisionCard; the witness replay shows the ranking flip; a substituted policy artifact yields a new separately scoped result with the published one unchanged; any read outside the bundle is refused.",
+   "depends_on": ["BD-0370.1"]},
+  {"key": "BD-0370.3", "title": "Cab rendering of the committed NS-11 trace under fixed-shape rules, planted missing/refused/bounded values, fill-point mutant, e2e/ns11_v0.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0370.3.md",
+   "acceptance": "Cab renders service connections, resource occupation, cash and uncertainty as a view of the committed trace with every number linked to its Claim; planted missing, refused and bounds-only values render as such; the fill-point renderer mutant fails (PO-EPI-8); e2e/ns11_v0.sh passes under §45.2.",
+   "depends_on": ["BD-0370.2"]}
+]

@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0365.1", "title": "test: FX-KERN-14 M2 fixture builders (shifted centreline, datum mismatch, long-train transition, tangent control) and T2 grade identity checks", "type": "test", "priority": 1,
+   "description_file": "BD-0365.1.md",
+   "acceptance": "BD-0305's producer builds the shifted-centreline, datum-mismatch, long-train grade-transition and at-grade tangent profiles; in T2a, T2a-live and T2b, LineGrade and the mass-weighted TrainGrade keep distinct identities (the long train's Σ m_i·g_i / Σ m_i differs from the head's line grade), ProfileSupport maps to GradeSupport as specified, a datum mix is refused with RC-106, and potential energy follows the reconstructed rail path; unit tests listed in BD-0365.1 pass.",
+   "depends_on": []},
+  {"key": "BD-0365.2", "title": "test: FX-KERN-14 in full on T2a, T2a-live and T2b, the terrain-on-structure mutant, BD-0337's reruns on T2b and the PO-MICRO-7 receipt", "type": "test", "priority": 1,
+   "description_file": "BD-0365.2.md",
+   "acceptance": "The six FX-KERN-14 cases (level bridge over a valley, tunnel through a ridge, cut and fill, shifted centreline, datum mismatch, long train over a grade transition) hold on T2a, T2a-live and the T2b oracle with the expected values, the at-grade tangent control passes, the terrain-on-structure mutant fails, BD-0337's bridge and tunnel cases rerun on T2b, the PO-MICRO-7 receipt is filed and e2e/micro_rail_profile_grade.sh passes.",
+   "depends_on": ["BD-0365.1"]}
+]

@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0024.1", "title": "frr-store contract: authority cells, root-last commit, object staging, idempotency rows, leases and reclamation", "type": "task", "priority": 0,
+   "description_file": "BD-0024.1.md",
+   "acceptance": "The contract expresses every §33.4 rule (CellCommit, CellWrite, CellWriter, CanonicalBatch, CellFault, BlobStore, planned-root reservation, reader pins, exclusive maintenance pass, idempotency rows); the commit pipeline resolves the idempotency key before fence and predecessor (mutant mut-store-head-before-idem killed); frr-store has zero asupersync in its closure.",
+   "depends_on": []},
+  {"key": "BD-0024.2", "title": "frr-store memory reference driver with the five-point PO-RT-2 crash-injection harness", "type": "task", "priority": 0,
+   "description_file": "BD-0024.2.md",
+   "acceptance": "MemoryStore implements the full contract; CrashPlan crashes at object staging, persistence, fence check, metadata commit and acknowledgement and reopens from durable state only; unit tests pass and mut-memstore-skip-persist is killed; the driver is deterministic under a fixed crash seed.",
+   "depends_on": ["BD-0024.1"]},
+  {"key": "BD-0024.3", "title": "Driver-generic frr-store semantic suite, green on the memory driver at every publication cut", "type": "test", "priority": 0,
+   "description_file": "BD-0024.3.md",
+   "acceptance": "Suite green on the memory driver at every publication cut: all 19 cases pass without a crash and at every applicable crash point on both CI lanes; the five named mutants are killed; the suite is callable from frr-runtime with another DriverFactory.",
+   "depends_on": ["BD-0024.1", "BD-0024.2"]}
+]

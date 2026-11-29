@@ -1,0 +1,29 @@
+[
+  {
+    "key": "BD-0262.1",
+    "title": "gate: GATE-SUITE-9 record per Supported release cell (closure, registry, LOC, prohibited-mutation builds; untested platforms unsupported)",
+    "type": "gate",
+    "priority": 1,
+    "description_file": "BD-0262.1.md",
+    "acceptance": "The GATE-SUITE-9 record states Pass or Fail against its owner row for every binary x profile x target cell of BD-0260's matrix: every declared graph closure, registry and LOC check passes on the clean build and every prohibited mutation build fails (BD-0261's receipts), each Supported cell cites an executed-lane receipt with complete unit evidence, and every untested platform is recorded as unsupported under OPEN-SUITE-2's default; a cell citing a test-root receipt, incomplete unit evidence or no executed lane is refused.",
+    "depends_on": ["BD-0261"]
+  },
+  {
+    "key": "BD-0262.2",
+    "title": "gate: GATE-SEC-2 record from the shared release-profile battery, with the release-profile GATE-AUTH-6 receipt filed beside BD-0236's",
+    "type": "gate",
+    "priority": 1,
+    "description_file": "BD-0262.2.md",
+    "acceptance": "The GATE-SEC-2 record states Pass or Fail against its owner row from BD-0261's one battery run on the shipped release-profile build: DR-3 isolation, the matrix and revocation battery, indeterminate recovery, pending exposure and the three r7 limit-kind fixtures each cited with its receipt; a missing part records NotRun and blocks the deployment precondition; on Fail the real connection stays closed while R3 drafts and simulation continue; a second GATE-AUTH-6 receipt over the same run is filed beside BD-0236's original, never in place of it.",
+    "depends_on": ["BD-0261"]
+  },
+  {
+    "key": "BD-0262.3",
+    "title": "gate: conditional GATE-SUITE-ONEASUP closure (if FD-SUITE-1 landed) and GATE-SUITE-6 custody (before live search; KILL-SUITE-2), plus e2e/m6_release_gates.sh",
+    "type": "gate",
+    "priority": 2,
+    "description_file": "BD-0262.3.md",
+    "acceptance": "GATE-SUITE-ONEASUP's record states Pass or Fail if FD-SUITE-1 has landed on the pinned fastmcp_rust (a fold of frr-mcp into frrd cites GATE-CAB-2 and PO-AUTH-10 receipts), otherwise NotApplicable with its trigger basis while the BD-0215 exception and the per-binary counts stay in force; GATE-SUITE-6's record states Pass or Fail for each proposed live-search use from the custody battery (equal authorized views across hidden-input pairs, field accuracy by task, adversarial fixtures, bounded resources, separate output adoption, access walls and reproducible anchors), otherwise NotApplicable; a Fail records KILL-SUITE-2's disposition; e2e/m6_release_gates.sh passes.",
+    "depends_on": ["BD-0262.1", "BD-0262.2", "BD-0261"]
+  }
+]

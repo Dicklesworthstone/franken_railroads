@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0379.1", "title": "Measurement kind and mechanism registry, desk rows, sealed-parameter registration refusal and the RC-323 permission check", "type": "task", "priority": 1,
+   "description_file": "BD-0379.1.md",
+   "acceptance": "MeasurementAction, MeasurementCost and MeasurementTarget exist verbatim; each kind registers a mechanism (report kind plus observation operator card) and a mechanism that returns a sealed parameter is refused at registration; desks propose only listed kinds; a kind needing access with an absent or stale permission revision is refused at proposal with RC-323 naming the grant.",
+   "depends_on": []},
+  {"key": "BD-0379.2", "title": "Measurement execution: costs as ordinary kernel actions, mechanism Delivery to the requester on its clock, late results, confirming-only and falsify/1", "type": "task", "priority": 1,
+   "description_file": "BD-0379.2.md",
+   "acceptance": "Money, staff, track window and latency are charged as ordinary kernel actions; the result is a Delivery produced by the forward renderer through the registered operator, sent only to the requesting principal on the mechanism clock; a late result is delivered and charged with no value for its decision; the evaluator flags confirming-only measurements; falsify/1 ranks measurements by cost per unit of support removable from the favoured action.",
+   "depends_on": ["BD-0379.1"]},
+  {"key": "BD-0379.3", "title": "PO-GYM-18 battery (Twin-A/Twin-B, sealed mechanism, resource conflict, late result, RC-323), BD-0369 EVSI reruns, e2e/measurement_actions.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0379.3.md",
+   "acceptance": "Twin-A/Twin-B transcripts stay equal until the result's delivery; the sealed-parameter mechanism is refused; the inspection-versus-train-path conflict is resolved and charged; late results are charged without value; absent permission gives RC-323; BD-0369's four EVSI fixtures pass on the real kinds; e2e/measurement_actions.sh passes under §45.2.",
+   "depends_on": ["BD-0379.2"]}
+]

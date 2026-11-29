@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0289.1", "title": "frr-econ WindowValuationRequest and WindowValuation types, MowScheduleRef intake, and the InterventionBody::PossessionProgram fork builder", "type": "task", "priority": 1,
+   "description_file": "BD-0289.1.md",
+   "acceptance": "WindowValuationRequest and WindowValuation compile with the §22.4.5 fields; every candidate MowScheduleRef is checked against its program, schedule_revision and digest; each candidate becomes one paired fork whose intervention is InterventionBody::PossessionProgram { schedule } expanding to its checked WorkWindows at InfraChange, built from one snapshot so both arms restore byte-identically; an unchecked or digest-mismatched schedule is refused; unit tests pass.",
+   "depends_on": []},
+  {"key": "BD-0289.2", "title": "frr-econ joint paired replay of track time, detours and service: C3 of possession, detour and service loss with method and band, and the joint_replay receipt on the card's ScenarioSetDigest", "type": "task", "priority": 1,
+   "description_file": "BD-0289.2.md",
+   "acceptance": "For each candidate the replay keeps the whole selected program together, shares CRN draws across arms, computes the C3 of possession, detour and service loss with each consequence counted once, reports method and band, detour_trains and service_loss, and mints a PairedRunRef joint_replay receipt bound to the request's ScenarioSetDigest; method falls back or returns unresolved under G-ECON-4 and G-ECON-8; one WindowValuation per MowScheduleRef; unit tests pass.",
+   "depends_on": ["BD-0289.1"]},
+  {"key": "BD-0289.3", "title": "frr-econ duals-only refusal site for congested maintenance programs (G-CAP-7) and the PO-ECON-13 refusal fixtures", "type": "test", "priority": 1,
+   "description_file": "BD-0289.3.md",
+   "acceptance": "At the single ranking admission site a congested maintenance program is ranked only with a WindowValuation for its MowScheduleRef whose joint_replay is on the card's ScenarioSetDigest; a duals-only ranking request and a valuation replayed on a different scenario digest are refused (codes to be registered in registries/refusals.toml by BD-0014's process; HYPOTHESIS; conversion convention CV-6); an uncongested program is unaffected; no other crate implements the check (lint); e2e/econ_window_valuation.sh passes.",
+   "depends_on": ["BD-0289.2"]}
+]

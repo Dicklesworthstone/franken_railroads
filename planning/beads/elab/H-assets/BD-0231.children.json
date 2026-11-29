@@ -1,0 +1,22 @@
+[
+  {"key": "BD-0231.1", "title": "PO-MOW-1 US §213.237: FX-MOW-1…4, R1/R2/R3 extension cases, the (f) covered joint and the r6 designated-mile control", "type": "test", "priority": 1,
+   "description_file": "BD-0231.1.md",
+   "acceptance": "FX-MOW-1…4 and every R1, R2, R3 and R4 US case pass on BD-0230.2's machine; the 25-mile control gives 0.08 with no notice and an (h) response for ten miles; the six named mutants (period-only reducer, tested-mile denominator, split-changed denominator, repair-as-relay, silent unknown cause, joint credited without capability) fail; e2e/m3_mow_obligations.sh passes.",
+   "depends_on": []},
+  {"key": "BD-0231.2", "title": "PO-MOW-1 §213.240: FX-MOW-5 and FX-MOW-6 run alongside, the (e)(6) alternate-purpose run with (e)(3) protection, and the R3 cases", "type": "test", "priority": 1,
+   "description_file": "BD-0231.2.md",
+   "acceptance": "FX-MOW-5 and FX-MOW-6 pass, the (g) report is discharged only by a complete timely filing listing every segment with zero values and both mode counts, the (e)(6) run takes no (e)(1)/(e)(2)/(e)(5) limit while (e)(3) protection is still required, and the five planted defects fail.",
+   "depends_on": []},
+  {"key": "BD-0231.3", "title": "PO-MOW-1 Canada and Mexico: new-rail clock, yard and lead searches, Table 9, §4.1.1, §4.2, the §4.3.6 turnout fixture and the MTB sensitivity case", "type": "test", "priority": 1,
+   "description_file": "BD-0231.3.md",
+   "acceptance": "All twenty-two Canadian and Mexican fixtures pass on their own branches; the install-keyed clock, class-only lookup and yard-exclusion mutants fail; the turnout component task stays open without its witness and is not discharged by an adjacent turnout; the short-ton sensitivity is reported.",
+   "depends_on": []},
+  {"key": "BD-0231.4", "title": "PO-MOW-2, PO-ECON-13 and PO-MOW-4: exact small congested-ranking oracle, WindowValuation citation and refusal, partial job replay and two-rate case", "type": "test", "priority": 1,
+   "description_file": "BD-0231.4.md",
+   "acceptance": "The replayed ranking matches the enumerated optimum on every small case with regret equal to the integer minor unit; duals-only and other-scenario-digest valuations are refused; partial replay charges both attempts once and changes only completed scope; completion-only and full-job-debit reducers fail; the two-rate difference matches the hand computation; e2e/m3_congested_ranking.sh passes.",
+   "depends_on": []},
+  {"key": "BD-0231.5", "title": "PO-ASSET-4, -7, -8, -9: scope, OD-06 publication and taint, split/renewal/expansion/correction replay, kernel scale and decision boundaries", "type": "test", "priority": 1,
+   "description_file": "BD-0231.5.md",
+   "acceptance": "Local results are not upgraded by a carrier-wide fit or solver check; a forbidden rank output is refused while a synthetic-only fixture is permitted; registry restructuring leaves no orphan inspection or double-counted replacement and a remap keeps exposure; kernels meet PO-ASSET-9's TARGET; fifteen named tests pass.",
+   "depends_on": []}
+]

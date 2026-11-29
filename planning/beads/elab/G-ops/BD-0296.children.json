@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0296.1", "title": "T-CREW-1 harness: sealed battery (washout, 6-12 h outage, yard blockage) on Shortline-1 and `gen:two-district/v1`, three crew arms under paired latent-life CRN, `NotRun` without the seal receipt", "type": "task", "priority": 1,
+   "description_file": "BD-0296.1.md",
+   "acceptance": "Each world of the sealed battery runs in the endogenous US-regime arm, the relaxed x3 arm and the extra board +/-2 arm with shared CRN draws except the crew regime; duty limits come from the loaded rule rows; the two-district arm runs only on the sealed `gen:two-district/v1` and is filed `NotRun` with its cause without the GATE-GEN-SEAL receipt.",
+   "depends_on": []},
+  {"key": "BD-0296.2", "title": "T-CREW-1 receipt: recovery time, delay by cause with crew-attributed share and interval, recrews, marginal value per board position, and both potency controls", "type": "task", "priority": 1,
+   "description_file": "BD-0296.2.md",
+   "acceptance": "The receipt records arms, worlds, recovery time, delay by cause with the crew share and paired interval, recrews and marginal value per board position, with the HYPOTHESIS expectation beside the result; the relaxed arm shows zero crew holds and a capped-district roster concentrates recrews there, and a failed control fails the receipt; per-world recrew and deadhead counts are exported for the oracle comparison.",
+   "depends_on": ["BD-0296.1"]}
+]

@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0288.1", "title": "T-YC-12 paired-world experiment: synthetic train-sheet reports on about 5% of segments, public-only and augmented arms on identical worlds and seeds", "type": "task", "priority": 1,
+   "description_file": "BD-0288.1.md", "acceptance": "A seeded sampler selects about 5% of segments per world; synthetic train-sheet reports are rendered at their support from sealed truth; both arms run the same frozen method version on the same worlds and seeds; arm outputs are stored for scoring.",
+   "depends_on": []},
+  {"key": "BD-0288.2", "title": "T-YC-12 metrics and receipt: flips, widths and realized decision value inside and outside the sampled region, delta and flip triage, filed for BD-0274 by 2027-08-31", "type": "task", "priority": 1,
+   "description_file": "BD-0288.2.md", "acceptance": "The receipt reports decision flips, interval widths and realized decision value on the three canned decisions inside and outside the sampled region, delta as a prior-conditioned diagnostic and flip probability as triage, tests likelihood-unidentified and decision-reversing requests regardless of delta, and is filed before 2027-08-31 or records its missing-evidence cause.",
+   "depends_on": ["BD-0288.1"]}
+]

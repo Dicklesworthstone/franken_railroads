@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0085.1", "title": "`frr-micro::tpc`: f64 T2a point-mass calculator (TE/DB, Davis, rail-profile grade, speed limits, PTC target braking, dt = 1 s) and the M1 tonnage producer", "type": "task", "priority": 0,
+   "description_file": "BD-0085.1.md",
+   "acceptance": "frr-micro::tpc integrates the point-mass model in f64 at dt = 1 s with TE/DB curves, Davis resistance from the scenario card, grade read only from the consumed RailProfile (LineGrade and mass-weighted TrainGrade, never terrain), curvature only where supported, speed limits and restriction profiles, and a declared synthetic PTC target-braking curve; TA-7's constant-force and exponential-approach closed forms hold to 1e-9 relative and a wrong grade sign is caught; the §14.4 balancing case gives v ≈ 11.08 m/s; the M1 tonnage producer emits TonnageRatingRows on the pinned traversal support, and the two-locomotive 2,760 t consist passes (≈ 363.6 kN against 360.9 kN) while one locomotive isolated fails (≈ 181.8 kN); unit tests listed in BD-0085.1 pass.",
+   "depends_on": ["BD-0085.2"]},
+  {"key": "BD-0085.2", "title": "`frr-micro::ltd` at M1: ordered consist mass and position inputs, mass-weighted TrainGrade, and the analytic two-mass draft-gear model", "type": "task", "priority": 0,
+   "description_file": "BD-0085.2.md",
+   "acceptance": "frr-micro::ltd provides the ordered vehicle mass and position model of a consist revision, computes TrainGrade as Σ m_i·g_i / Σ m_i over the cars' positions from LineGrade with correlated profile error propagated along the train, and implements the analytic two-mass model with a linear or piecewise-linear draft-gear element whose stored elastic energy, dissipation and external work are reported as separate terms; the 1 MN/m, 1 cm quasi-static compression stores exactly 50 J; unit tests listed in BD-0085.2 pass.",
+   "depends_on": []},
+  {"key": "BD-0085.3", "title": "`frr-micro::table`: TableKey and typed rows and bounds, half-even and outward quantization, canonical digest, ProducerManifest, and the filed Shortline-1 artifact", "type": "task", "priority": 0,
+   "description_file": "BD-0085.3.md",
+   "acceptance": "frr-micro::table implements TableKey, RunTimeRow, EnforcedTimingBound with MovementMilestone and BoundUse, RunTimeTable (quantum 1,000 ms, tonnage inside the digest) and ProducerManifest; point estimates round to the nearest 1,000 ms ties to even and enforced bounds round outward after the declared model error (max(1 s, 2%) on times, max(5 m, 2%) on stopping distances); the canonical byte encoding is deterministic and its BLAKE3 digest changes on any table change; a card substituted under the original manifest is refused; the Shortline-1 artifact is filed and e2e/micro_t2a_compile.sh passes; unit tests listed in BD-0085.3 pass.",
+   "depends_on": ["BD-0085.1"]}
+]

@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0205.1", "title": "Compile TASK-BILLING-AUDIT: commercial.bill_audit/1 on 20 or more sealed worlds with the eight-class leak overlay and the detectability filter", "type": "task", "priority": 1,
+   "description_file": "BD-0205.1.md", "acceptance": "The task is compiled on at least 20 fresh sealed gen:shortline/v1 worlds; the overlay plants each of the eight classes, records plants evaluator-side as (ChargeComponentRef, class), keeps only plants detectable from evidence delivered to Commercial, and never exposes the ledger to the actor.",
+   "depends_on": []},
+  {"key": "BD-0205.2", "title": "TASK-BILLING-AUDIT scorer: ChargeComponentRef matching, per-world counts, pooled recall and precision, frozen auditor against the flag-nothing default", "type": "task", "priority": 1,
+   "description_file": "BD-0205.2.md", "acceptance": "A flag matches a plant only on charge_id, line, revision where billed and class, at most once per plant; per-world matched, missed and unmatched counts and pooled recall and precision are exact on the hand-computed fixture; duplicate and off-plant flags are unmatched; the auditor digest is frozen before worlds are drawn.",
+   "depends_on": ["BD-0205.1"]}
+]

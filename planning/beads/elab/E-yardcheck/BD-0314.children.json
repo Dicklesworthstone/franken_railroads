@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0314.1", "title": "Rule Book row for Ley Federal de Derechos art. 232-B with premise resolution, the KCSM 2012-06-24 dated fixture at that title's scope, and OPEN-REG-6 refusals for PTU and title premises", "type": "task", "priority": 1,
+   "description_file": "BD-0314.1.md", "acceptance": "The row carries the FACT rates, payment calendar and exclusion of arts. 232 and 232-A, LawStatus InForce from DOF 1996-12-30 with source URLs, retrieval date and digest; an obligation is emitted only after holder, title, anniversary, covered revenue, currency and calendar resolve; the KCSM step applies only at that title's scope; PTU and other OPEN-REG-6 premises are refused as current-use rows.",
+   "depends_on": []},
+  {"key": "BD-0314.2", "title": "Pack part 15: art. 232-B duty accrual, dated bimonthly Statutory RegulatoryFee obligation, rate-boundary allocation and OPEN-FA-7 remeasurement, running without FA", "type": "task", "priority": 1,
+   "description_file": "BD-0314.2.md", "acceptance": "MXN 100,000 of covered revenue on each side of the anniversary within one bimonthly period yields MXN 500 and MXN 1,250 and one MXN 1,750 obligation on the prescribed payment date; the same-year flat-rate, duplicate asset duty and unsupported-title mutants fail; the payable remeasures to USD under a named FxReceipt; outputs state their FA certification status and run without FA.",
+   "depends_on": ["BD-0314.1"]}
+]

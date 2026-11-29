@@ -1,0 +1,17 @@
+[
+  {"key": "BD-0200.1", "title": "Tariff DecisionCard: C3-priced quote, contract and accept/decline cards with the five-number reconciliation line and native-unit flip boundaries", "type": "task", "priority": 0,
+   "description_file": "BD-0200.1.md", "acceptance": "Quote, contract and accept/decline cards build with admissibility receipts and the literal no-op; GB-ECON-1 numbers reproduce to the cent (-$51,625/day, break-even about $76,625); URCS is a labelled side view never summed in; FlipBoundary records carry native units; G-ECON-1/-2/-7/-8/-10 are exercised.",
+   "depends_on": []},
+  {"key": "BD-0200.2", "title": "AFE capital-program DecisionCard from a frozen SelectedProgram: coverage, additivity classes, ValueDecomp, signed terminal contribution, default-prior banner, frozen-AFE binding", "type": "task", "priority": 0,
+   "description_file": "BD-0200.2.md", "acceptance": "The AFE card builds from a frozen SelectedProgram with coverage labels, per-class additivity, optional ValueDecomp, signed terminal contribution with three-state diagnostics, robustness fields and the M2 default-prior banner; GB-CAP-1 numbers reproduce; G-CAP-3, G-CAP-4, G-DEC-12 and G-FA-10 fire on their planted cases; the card digest is unchanged by draft preparation.",
+   "depends_on": []},
+  {"key": "BD-0200.3", "title": "EVSI-priced study columns on Tariff and AFE cards: frozen-policy InformationOptions, study receipts, buy rule, support-only coverage, zero-EVSI certificate", "type": "task", "priority": 0,
+   "description_file": "BD-0200.3.md", "acceptance": "Study columns carry study receipts and VoiStatus; GB-DEC-1 reproduces on the card path (zero EVSI certified at a = 0.80, EVPI bound $1.75M, break-even 1 - 2.70/24.77); SupportOnly leaves by_law empty; EVPI-as-buy and same-sample maximization are refused.",
+   "depends_on": ["BD-0200.1", "BD-0200.2"]},
+  {"key": "BD-0200.4", "title": "Two retrospective rail cards and a placebo card built as known at their decision dates from public dockets, with the GATE-DEC-2 panel packet", "type": "task", "priority": 0,
+   "description_file": "BD-0200.4.md", "acceptance": "Two retrospective cards (one sale, one abandonment under OPEN-DEC-1) and a placebo card are built bitemporally under actor visibility with archived RegimeVersion cuts; a card using post-anchor evidence is refused (G-DEC-4); the panel packet is delivered.",
+   "depends_on": ["BD-0200.2"]},
+  {"key": "BD-0200.5", "title": "test: guard battery on Test Track and one labelled public case, and e2e/m2_tariff_afe_cards.sh under the logging contract", "type": "test", "priority": 0,
+   "description_file": "BD-0200.5.md", "acceptance": "Every listed G-DEC, G-CAP and applicable G-ECON guard has a green control and a firing planted case on Test Track, the labelled public case passes every applicable guard, the guard receipt is produced, and e2e/m2_tariff_afe_cards.sh passes the section 45.2 validator with all 10 steps passed.",
+   "depends_on": ["BD-0200.1", "BD-0200.2", "BD-0200.3", "BD-0200.4", "BD-0049"]}
+]

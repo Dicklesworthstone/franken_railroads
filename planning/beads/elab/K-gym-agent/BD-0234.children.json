@@ -1,0 +1,22 @@
+[
+  {"key": "BD-0234.1", "title": "`frr-release` binary, region tree and capability domain: own root and service identity, key store, peer-authenticated one-way intake socket, dependency closure", "type": "task", "priority": 0,
+   "description_file": "BD-0234.1.md",
+   "acceptance": "`frr-release` builds as its own binary from its own root with its own service identity; its region tree matches the §29.10 capability rows with no REMOTE; `check-deps` shows no `frr-gym`, `frr-kernel`, `frr-belief`, `frr-agent-ref` or model crate in its closure and no inbound Cargo edge; the intake socket accepts only `frrd`'s registered service identity; `frrd` holds no root key or connector.",
+   "depends_on": []},
+  {"key": "BD-0234.2", "title": "Draft intake: `frrd` `DraftOutboxRegion` to `draft.submit`, canonical re-decode and slot/operation/route re-derivation, `ActorCheckRecord` roster check (RC-525), verified `status` replies", "type": "task", "priority": 0,
+   "description_file": "BD-0234.2.md",
+   "acceptance": "Only a connector-bound draft committed by `decide.commit` enters the outbox; `draft.submit` re-decodes canonical bytes, re-derives class, slot, operation and route, records the intake digest, refuses a missing, duplicate or mismatched `ActorCheckRecord` with RC-525 before any reservation, nonce use or send, and `status` returns verified states that `frrd` copies into `effect.status` without authority.",
+   "depends_on": ["BD-0234.1"]},
+  {"key": "BD-0234.3", "title": "AP-HUMAN approval session (`ApprovalSession`): strong authentication, DoA roles, `ReviewBundle` rendering, `HumanAuthorityToken` minting and multi-party sign-off", "type": "task", "priority": 0,
+   "description_file": "BD-0234.3.md",
+   "acceptance": "A named human with the role a signed `DoaRow` grants reviews the rendered bundle bytes and mints a first-party macaroon `HumanAuthorityToken` bound to the draft digest, company, role and destination, expiring in at most 15 minutes, with a signed nonce; multi-party rows need one token per required role from distinct humans; `release.approve`, `release.reject` and `authority.mint` exist only in `frr-release`.",
+   "depends_on": ["BD-0234.2"]},
+  {"key": "BD-0234.4", "title": "Per-effect `ExposureLedger` and send-intent protocol at R3: reserve, begin_send (preflight, valid_before, nonce and rate commit), recovery, indeterminate, R3 revocation", "type": "task", "priority": 0,
+   "description_file": "BD-0234.4.md",
+   "acceptance": "The single durable writer per company enforces committed + pending + charge ≤ cap on every applicable row (RC-309), commits rate use, nonce consumption, pending→committed and the `SendIntent` atomically in `begin_send` only while `now < valid_before`, keeps admitted and indeterminate effects charged until definitive settlement, and stops every later send after an R3 role, nonce or route revocation.",
+   "depends_on": ["BD-0234.1"]},
+  {"key": "BD-0234.5", "title": "Mock (sandbox) connector, signed release receipt and the end-to-end R3 crew-call path with `e2e/m3_release_r3_path.sh`", "type": "task", "priority": 0,
+   "description_file": "BD-0234.5.md",
+   "acceptance": "A crew-call `EffectDraft` travels outbox → `draft.submit` → AP-HUMAN session → `reserve` → `begin_send` → mock `Connector` and leaves a receipt signed by `frr-release` that records the route and connector key; `execution_authorized` is computed by `frr-authz` from that verified receipt for the exact draft and route; the e2e script passes under the §45.2 contract.",
+   "depends_on": ["BD-0234.2", "BD-0234.3", "BD-0234.4"]}
+]

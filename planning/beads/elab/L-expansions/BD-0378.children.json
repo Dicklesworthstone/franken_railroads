@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0378.1", "title": "BeliefObject types and BeliefTwin::belief returning the strongest object the cut supports (law, family or support set)", "type": "task", "priority": 1,
+   "description_file": "BD-0378.1.md",
+   "acceptance": "BeliefObject, FamilyMember, FamilyBasis, SupportPoint and BeliefProvenance exist verbatim in frr-belief; belief() returns a ProbabilisticLaw, LawFamily or SupportSet according to what the cut supports with CRN-keyed draws from that cut; support points carry no weight and family members keep their index in ForkResult; the objects map one to one onto ProbabilityLaw, Elicited and SupportOnly; frr-belief imports neither frr-gym nor frr-kernel.",
+   "depends_on": []},
+  {"key": "BD-0378.2", "title": "Robust preview with RC-621, PO-GYM-17 fixtures and four mutants, BD-0339 SupportOnly rerun, coupling check and e2e/robust_preview.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0378.2.md",
+   "acceptance": "decide.preview gives a distribution summary for a law, per-law values and range for a family and bounds only for a support set; a mean, quantile or CVaR of a range or support set is refused with RC-621 and the bounds repair; precision, model-form spread and unresolved support are separate fields and more K narrows only precision; the four planted mutants fail; BD-0339's SupportOnly case and the coupling check pass; e2e/robust_preview.sh passes under §45.2.",
+   "depends_on": ["BD-0378.1"]}
+]

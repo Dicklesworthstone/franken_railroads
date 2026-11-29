@@ -1,0 +1,11 @@
+[
+  {"key": "BD-0298.1", "title": "T-KERN-5 stage 1: 5 named-yard topology parameterization, 2-year as-of fit, seasonal-naive comparison and shuffled week-label control", "type": "task", "priority": 0,
+   "description_file": "BD-0298.1.md", "acceptance": "Five named yards are parameterized from NAIP and NTAD Rail Yards geometry with licence lanes enforced; candidates are fitted on a 2-year as-of window and scored on common held-out weeks against seasonal-naive with persistence secondary; the blocked or shuffled week-label control is scored beside them; results reported only at supported grain.",
+   "depends_on": []},
+  {"key": "BD-0298.2", "title": "T-KERN-5 stage 2: queue-only versus queue-plus-combinatorial on sealed intervention-labelled synthetic facilities, per decision class", "type": "task", "priority": 0,
+   "description_file": "BD-0298.2.md", "acceptance": "Sealed matched-mean facilities with different binding resources are generated; both model forms are compared on receiving denial, queue spillback, connection misses and decision regret among frequency, sort and track changes, per registered decision class, on independent cases.",
+   "depends_on": []},
+  {"key": "BD-0298.3", "title": "T-KERN-5 staged receipt: one verdict per decision class (queue-only adequate, combinatorial promoted with repaired failure, or F-Q3 with decision interval)", "type": "task", "priority": 0,
+   "description_file": "BD-0298.3.md", "acceptance": "One staged receipt records stage 1 and shuffled-label scores and one verdict per decision class; a promotion must cite the consequential queue-only decision failure it repaired, and a variance- or tail-only promotion is rejected; F-Q3 carries the decision interval.",
+   "depends_on": ["BD-0298.1", "BD-0298.2"]}
+]

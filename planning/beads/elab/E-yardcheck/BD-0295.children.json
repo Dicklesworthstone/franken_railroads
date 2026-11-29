@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0295.1", "title": "Synthetic border adapter decode: manifest scope and rights before decode, limits, duplicate and conflict handling, typed BorderInputs committed as ExoEvent::Border at phase 0", "type": "task", "priority": 0,
+   "description_file": "BD-0295.1.md", "acceptance": "Decode refuses without a manifest naming scope and rights, enforces size, field and work limits, returns the existing receipt on duplicate delivery, opens a conflict on same key with different bytes, keeps revision, jurisdiction, issuer, disposition and anchor separate from equipment and custody, and commits each input as ExoEvent::Border at phase 0 without touching hold state.",
+   "depends_on": []},
+  {"key": "BD-0295.2", "title": "Border report delivery to the section 27.7 customs and border holds channel at the declared customs-report lag, with expected_end labelled Estimated", "type": "task", "priority": 0,
+   "description_file": "BD-0295.2.md", "acceptance": "Each filing, hold opening, disposition (including a superseding one) and hold close reaches the actor channel at the scenario's customs-report lag with issuing authority, jurisdiction and shipment revision; a filing or fiscal document is reported as evidence, never as a release; expected_end arrives labelled Estimated; timing parameters change only delivery ticks.",
+   "depends_on": ["BD-0295.1"]}
+]

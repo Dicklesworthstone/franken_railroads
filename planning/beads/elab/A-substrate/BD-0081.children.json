@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0081.1", "title": "gate: file GATE-SUITE-3 from the memory- and native-driver suites, with the backlog measurement", "type": "gate", "priority": 0,
+   "description_file": "BD-0081.1.md",
+   "acceptance": "GATE-SUITE-3's record under docs/delivery/ states pass or fail against its owner row for suite parity, crash cuts, isolation, reopen (INT) and backlog under concurrent append and queries (PERF, with HostAllocation) on the memory and native drivers; on fail it names KILL-SUITE-2's consequence and the unqualified scope.",
+   "depends_on": ["BD-0045"]},
+  {"key": "BD-0081.2", "title": "Register the T-KERN-17 saturation workload, strata and probes; pre-daemon dry run and hand-off manifest for BD-0165 and BD-0168", "type": "task", "priority": 0,
+   "description_file": "BD-0081.2.md",
+   "acceptance": "Queued-cancel, active-cancel and interactive-under-sweep strata with at least 100 probes each, skewed batch, longest admitted handler, slow first input, full-queue and saturated-pool modes are registered in frr-bench; the cancel-ignoring handler is caught; a dry-run receipt reports per-stratum drain components, unfinished work, owned-work census and HostAllocation; a digest-pinned hand-off manifest is filed.",
+   "depends_on": ["BD-0045"]},
+  {"key": "BD-0081.3", "title": "test: LabRuntime schedule suite and native restart battery for GATE-RT-2, with e2e/m1_ballast_battery.sh", "type": "test", "priority": 0,
+   "description_file": "BD-0081.3.md",
+   "acceptance": "Declared schedule-suite and restart-battery manifests run with queue, worker, store and restart evidence recorded with seeds, bounds, DPOR trace classes, crash cuts and mutations separately; every declared mutant is killed; failing replay bundles are retained; e2e/m1_ballast_battery.sh passes 4 of 4 steps.",
+   "depends_on": ["BD-0049", "BD-0081.2"]}
+]

@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0248.1", "title": "gate: file GATE-CAP-1, GATE-CAP-2, GATE-CAP-3 on the labelled real network and the GATE-CAP-4 disposition", "type": "gate", "priority": 1,
+   "description_file": "BD-0248.1.md", "acceptance": "GATE-CAP-1 to -3 are filed on the labelled real network against their owner rows with selection frequency only under an admitted resampling design; GATE-CAP-4 files the admitted claim or the labelled model-conditional case with the evidence needed to promote it, and an EIS count-only receipt cannot pass.",
+   "depends_on": []},
+  {"key": "BD-0248.2", "title": "gate: file GATE-PLAN-3 and evaluate KILL-PLAN-COLGEN", "type": "gate", "priority": 1,
+   "description_file": "BD-0248.2.md", "acceptance": "GATE-PLAN-3 is filed with per-instance verified incumbents, verified full-model lower bounds, declared denominator and tolerance, and published missing witnesses and unresolved gaps, never a restricted-master bound; KILL-PLAN-COLGEN is evaluated from that record.",
+   "depends_on": []}
+]

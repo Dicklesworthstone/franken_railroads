@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0306.1", "title": "NAIP labelling tool on rendered ImageServer views and the Calibrate-sample labels, with the seeded 10% blind double-digitizing and agreement report", "type": "task", "priority": 1,
+   "description_file": "BD-0306.1.md",
+   "acceptance": "The tool reads only rendered views, metadata, catalog and mensuration from the registered ImageServer; each Calibrate label records presence, both turnout ends, Mensuration length, catalog image ID, acquisition date and visibility flag; a seeded blind 10% is digitized twice and agreement is reported; the labeller sees no arm output.",
+   "depends_on": []},
+  {"key": "BD-0306.2", "title": "Sealed Val-H2H labels written into sealed custody (Validate role, scoring harness only), group-disjoint from Val-SIDING and never read before M4", "type": "task", "priority": 1,
+   "description_file": "BD-0306.2.md",
+   "acceptance": "Val-H2H labels for every enrolled segment of BD-0027's partition are written directly into sealed custody with the same record fields; only the scoring harness can read them; double-digitizing agreement is computed inside the sealed scope; no Val-H2H segment or group overlaps Val-SIDING.",
+   "depends_on": ["BD-0306.1"]}
+]

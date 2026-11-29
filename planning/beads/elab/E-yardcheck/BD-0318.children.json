@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0318.1", "title": "CustomsHold lifecycle in frr-kernel: open on unsatisfied predicate or Held/Referred, WaitCause::CustomsHold, close only on a current passing release, release_profile resolution", "type": "task", "priority": 0,
+   "description_file": "BD-0318.1.md", "acceptance": "Holds open one per car and jurisdiction on the two triggers; the car waits under WaitCause::CustomsHold independent of its attempt; only a current Released or EligibleOnward for the current revision passing the pinned predicate closes it; superseded dispositions, filings and fiscal documents never close; release_profile None applies only law-keyed rows and Unresolved keeps the hold open with its missing premise.",
+   "depends_on": []},
+  {"key": "BD-0318.2", "title": "Release consumer: deliver under a still-Acknowledged attempt, otherwise Car desk replan from the release tick with a new attempt; through-carrier crossing passes with no custody event", "type": "task", "priority": 0,
+   "description_file": "BD-0318.2.md", "acceptance": "In the closing transaction the handler ends the wait; an Acknowledged attempt before its cutoff delivers on that attempt; an expired attempt triggers a replan from the release tick with a new attempt; a through-carrier crossing passes the border node with no custody event; the border-crossing-as-interchange mutant fails.",
+   "depends_on": ["BD-0318.1"]}
+]

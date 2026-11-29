@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0401.1", "title": "Two M5 TF-E adversary campaigns scored on fresh held-out addresses with full admitted/refused/reversing reports, e2e/tfe_campaign.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0401.1.md",
+   "acceptance": "For each qualification claiming robustness to missing mechanisms, two M5 campaigns run under registered AdversaryBudgets with PO-GEN-7 and PO-ARENA-13 green, score the policy on fresh held-out TF-E addresses of mechanisms unseen in its discovery through §28's rotation, and report admitted, refused and reversing proposals with decision differences, paired worlds and budget; e2e/tfe_campaign.sh passes under §45.2.",
+   "depends_on": []},
+  {"key": "BD-0401.2", "title": "KILL-GEN-3 audit: independent re-check of every admitted proposal, strict 10% failure rate and novelty classification", "type": "test", "priority": 1,
+   "description_file": "BD-0401.2.md",
+   "acceptance": "An auditor independent of the original reviewer re-runs all five AdmissionChecks on every admitted proposal from both campaigns, records the failure rate against the strict 10% threshold, classifies each proposal as novel or as a parameter variant or reseed, and lists the robustness receipts that relied on any failing proposal.",
+   "depends_on": ["BD-0401.1"]},
+  {"key": "BD-0401.3", "title": "File GATE-GEN-ADVERSARY (scoped robustness receipts or restrictions) and the KILL-GEN-3 disposition", "type": "gate", "priority": 1,
+   "description_file": "BD-0401.3.md",
+   "acceptance": "The record gives each qualification a robustness receipt scoped to the admitted mechanisms and budget, or the reversing mechanism with paired worlds and the restriction; it states KILL-GEN-3 fired or not fired from the audit with its consequence, voiding affected receipts on a validator failure; it passes xtask plan-check.",
+   "depends_on": ["BD-0401.1", "BD-0401.2"]}
+]

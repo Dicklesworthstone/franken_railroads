@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0299.1", "title": "T-ASSET-3 runner: sign and rank by phenomenon and regime, ratios within a factor of two where matched published ratios exist", "type": "task", "priority": 2,
+   "description_file": "BD-0299.1.md",
+   "acceptance": "For each proposed physics link a frozen case table is evaluated for sign, rank and factor-of-two ratio agreement, with receipts labelled reproduced or independent and missing cases retaining empirical defaults; seven unit tests pass.",
+   "depends_on": []},
+  {"key": "BD-0299.2", "title": "T-ASSET-5 runner with the frr-track reduced energy-method nonlinear CWR buckling model against preregistered ORD-13/16 cases (±3 °C)", "type": "task", "priority": 2,
+   "description_file": "BD-0299.2.md",
+   "acceptance": "frr-track emits receipted nonlinear CWR buckling surfaces that reduce to the linear controls; preregistered ORD-13/16 minimum buckling-temperature cases are compared within ±3 °C with RNT and restraint evidence reported separately; eight unit tests pass.",
+   "depends_on": []}
+]

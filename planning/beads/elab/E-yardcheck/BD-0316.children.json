@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0316.1", "title": "NAIP labelling harness: rendered-view ImageServer client, label record schema, independence and Val-H2H guards, seeded blind double-digitization and digest freeze", "type": "task", "priority": 0,
+   "description_file": "BD-0316.1.md", "acceptance": "The harness fetches rendered views only (no bulk export), records every required label field, blocks labellers who have seen arm output and any Val-H2H read, assigns a seeded 10% blind double-digitization, and freezes the label set by digest with post-freeze edits refused; e2e/m2_naip_label_freeze.sh passes.",
+   "depends_on": []},
+  {"key": "BD-0316.2", "title": "Val-SIDING labelling campaign: A-INF-5 pilot on 10 double-digitized segments, the full 50, agreement report and frozen digest", "type": "task", "priority": 0,
+   "description_file": "BD-0316.2.md", "acceptance": "The first 10 segments are double-digitized and their agreement reported before the full audit; all 50 segments have a label record; the seeded 10% blind second labels and agreement are reported; the set is frozen by digest before BD-0189 reads any arm result.",
+   "depends_on": ["BD-0316.1"]}
+]

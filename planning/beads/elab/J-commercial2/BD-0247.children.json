@@ -1,0 +1,11 @@
+[
+  {"key": "BD-0247.1", "title": "Labelled capital program on public inputs: scope labels, the R006 predeclaration and GATE-CAP-4's three evidence parts", "type": "task", "priority": 1,
+   "description_file": "BD-0247.1.md", "acceptance": "Every capital output carries claim type, reality and label; a ranking without a prior R006 registration is refused; without all three GATE-CAP-4 parts the external claim is refused and the internal screen with separating evidence renders; an EIS count-only receipt is rejected as capacity outcome.",
+   "depends_on": []},
+  {"key": "BD-0247.2", "title": "Column generation at Class I scale: verified full-instance incumbents, verified full-model lower bounds and the independent flow certificate", "type": "task", "priority": 1,
+   "description_file": "BD-0247.2.md", "acceptance": "The decomposition reports only incumbents verified against the full model and full-model lower bounds with witnesses, never a restricted-master bound; the omitted-column, suboptimal-flow and millimetre-capacity mutants are rejected; missing witnesses and unresolved gaps are published.",
+   "depends_on": []},
+  {"key": "BD-0247.3", "title": "test: e2e/m4_capital_public_network.sh and the labelled-output checks", "type": "test", "priority": 1,
+   "description_file": "BD-0247.3.md", "acceptance": "The script passes all 6 steps under the section 45.2 validator: the labelled public card, the refused external ranking, the internal screen, the Class I instance with witnessed bounds and the label check.",
+   "depends_on": ["BD-0247.1", "BD-0247.2"]}
+]

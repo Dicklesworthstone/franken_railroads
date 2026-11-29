@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0285.1", "title": "R-1 Schedule 721–722 and Schedule 750 interpreters behind BD-0032's fetch/interpret split, reusing BD-0290's 720 and BD-0324's Form 54", "type": "task", "priority": 1,
+   "description_file": "BD-0285.1.md",
+   "acceptance": "Pure interpreters for Schedules 721–722 and 750 land with one golden fixture each from their App. J sources; BD-0290's and BD-0324's interpreters are reused, not duplicated; MOW-expense and road-capex schedules without an OPEN-FA-6 recorded number are MissingSchedule; seven unit tests pass.",
+   "depends_on": []},
+  {"key": "BD-0285.2", "title": "File the OPEN-ASSET-1 Form 54 cause-code audit and the OPEN-ASSET-2 carrier-year coverage and definition ledger before any census", "type": "doc", "priority": 1,
+   "description_file": "BD-0285.2.md",
+   "acceptance": "The audit lists verified code groups with guide version, sample size and agreement and the unverified groups with their failure share; the ledger records presence, definition version and unit basis per carrier-year and schedule, marking uninterpreted schedules missing; both are filed by digest before the censuses; seven unit tests pass.",
+   "depends_on": ["BD-0285.1"]},
+  {"key": "BD-0285.3", "title": "T-ASSET-8 carrier-year parity worksheet and GATE-ASSET-2's four-corner steady-state sensitivity pass rule", "type": "task", "priority": 1,
+   "description_file": "BD-0285.3.md",
+   "acceptance": "One carrier-year is recomputed by hand against the filing; the four corners of Nt/Q_repl are computed; pass requires all corners finite, upper/lower ≤ 1.25 and BD-0102's default-prior mean life (by digest) inside, else the anchor is filed as the interval; seven unit tests pass.",
+   "depends_on": ["BD-0285.2"]},
+  {"key": "BD-0285.4", "title": "T-ASSET-1 materiality and T-ASSET-2 cause-rate censuses with independent re-extraction and unmatched carriers recorded", "type": "task", "priority": 1,
+   "description_file": "BD-0285.4.md",
+   "acceptance": "T-ASSET-1 compares fuel against MOW opex plus renewal capex per Class I carrier-year 2015–2025 with interval anchors where schedules are missing; T-ASSET-2 uses verified code groups only and files NotRun on an empty list; inputs are independently re-extracted; seven unit tests pass.",
+   "depends_on": ["BD-0285.2"]}
+]

@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0396.1", "title": "GATE-PLAN-6 campaign: joint suitability-and-conditioning plan vs car-type-only plan on a sealed family, paired CRN worlds, kernel-replay ranking", "type": "test", "priority": 1,
+   "description_file": "BD-0396.1.md",
+   "acceptance": "On a sealed synthetic family with conditioning facilities and suitability rules (identity digest recorded), the joint and car-type-only plans are kernel-replayed on n pre-registered paired CRN worlds, scored from replay only on the registered metric, with mean relative gain, s and h = 1.96 s/sqrt(n) recorded against the 5% TARGET and PO-PLAN-12 checked on both plans; e2e/plan_suitability_gate.sh passes under §45.2.",
+   "depends_on": []},
+  {"key": "BD-0396.2", "title": "File GATE-PLAN-6 with the family identity for the KILL-PLAN-SUIT review", "type": "gate", "priority": 1,
+   "description_file": "BD-0396.2.md",
+   "acceptance": "The record states GATE-PLAN-6 pass or fail from the PO-PLAN-12 and PO-PLAN-1 to 3 receipts and the campaign receipt, names the family digest and generator card so BD-0403 can count independent families, states the consequence, and passes xtask plan-check.",
+   "depends_on": ["BD-0396.1"]}
+]

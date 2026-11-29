@@ -1,0 +1,11 @@
+[
+  {"key": "BD-0185.1", "title": "Calibration fits YF1-YF3 on EP 724 (carrier-method dwell projection, speed by type), Form 55 system x month, R-1 755/720/700, each quantity with support, vintage and role", "type": "task", "priority": 0,
+   "description_file": "BD-0185.1.md", "acceptance": "A frozen FitManifestRef lists every calibrated quantity with support, vintage and role; EP 724 dwell is fitted only through the pinned carrier-method projection for supported vintages; Form 55 enters only at system x month; balance checks, residual ledger and gross-error InvestigationCase behave as specified; the definition-change and county-assignment mutants fail.",
+   "depends_on": []},
+  {"key": "BD-0185.2", "title": "M2 holdout score-rule registration: one ScoreRuleId per comparison under the frozen comparison rule, with MF-6 baseline admission", "type": "task", "priority": 0,
+   "description_file": "BD-0185.2.md", "acceptance": "Each registered M2 comparison has a ScoreRuleId freezing the eligible roster, applicable baselines (MF-6 enforced), primary loss with zero handling, coverage and precision floors by regime, fallback and abstention loss, and denominators; a Form 55 carrier x county x month baseline is refused; edits after commitment create a new version.",
+   "depends_on": []},
+  {"key": "BD-0185.3", "title": "Hashed BET-1 roster with selection_family committed with the score-rule registration, plus the M2 scoring-request guard and e2e script", "type": "task", "priority": 0,
+   "description_file": "BD-0185.3.md", "acceptance": "The BET-1 roster of functional x support entries, each naming its decision and regime, is hashed and committed with its selection_family in the same ledger transaction as BD-0185.2's registration; a scoring request preceding it and a roster edited under the same version are refused; the counting function returns fires, does not fire or open from N, k and U; e2e/m2_bet1_roster.sh passes.",
+   "depends_on": ["BD-0185.2"]}
+]

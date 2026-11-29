@@ -1,0 +1,49 @@
+{
+ "new_beads": [
+  {
+   "id": "BDX-0030",
+   "title": "Parser-free registration of the TASK-SHORTLINE-E2E task program and its shortline-mini variant: desks with DH-*@1 defaults, inherited requirements, EV_10y, terminal rule, masks, scorer, margins",
+   "type": "task",
+   "priority": 0,
+   "wp": "WP-32",
+   "ms": "M1",
+   "parent": null,
+   "description_file": "elab/_conversion/BDX-0030.md",
+   "acceptance": "TASK-SHORTLINE-E2E compiles from one source into two registered TaskPrograms, `gen:shortline/v1` and `gen:shortline-mini/v1`, each resolving by id. Each owns all 12 desk kinds once as `Agent(0)` with the 12 `DH-*@1` digests as defaults, so F-02 and the candidate share one TaskId per variant. Inherited cons, rule, legal, contract and per-endpoint safety atoms are present, and RC-850/RC-851 refuse a dropped endpoint or an unsupported counting claim. EV_10y pins continuation under F-02-handover with H_ext 2 years. The mini variant equals BD-0273's freeze field by field (7 days, 28-day extension, masks, scorer, margins). The bead's tracker closure holds no WP-07 bead, BD-0036 or BD-0305. Unit tests 1–16 pass and `e2e/m1_task_shortline_e2e.sh` reports 9/9, with its planted runs exiting 2.",
+   "depends_on": [
+    {"bead": "BD-0126.1", "purpose": "build", "why": "the `frr-gym::task` declarations (TaskProgram, TaskSemantics, OwnerRule, ValueSpec, TerminalSpec, EndpointConstraint) and the TaskId derivation (test `task_id_semantic`); M1, parser-free, already in BD-0331's closure"},
+    {"bead": "BD-0126.2", "purpose": "contract", "why": "`registries/desks.toml` (12 desks, DP kinds, brief-template digests) and each DH-*@1 registered as a digested heuristic artifact; these supply `TaskSemantics.default_heuristics` and `brief_templates`. M1, parser-free, already in BD-0331's closure through BD-0134"},
+    {"bead": "BD-0134", "purpose": "qualification", "why": "GATE-GYM-1/-2 receipts for the gym semantics whose digests the program pins (scheduler BD-0126.4, report clocks BD-0128/BD-0129, estimator BD-0127, masks); M1, parser-free, a direct producer of BD-0331"},
+    {"bead": "BD-0135", "purpose": "build", "why": "BD-0135.2's requirement compiler (codes 864, 865), BD-0135.6's EndpointVector admission (RC-850, RC-851) and BD-0135.4's foils F-01 and F-02-handover@v; M1, parser-free"},
+    {"bead": "BD-0136", "purpose": "build", "why": "TerminalSpec::Continuation under F-02-handover and the proxy admission rule (ID-19); M1, parser-free"},
+    {"bead": "BD-0273", "purpose": "contract", "why": "the frozen gen:shortline-mini/v1 instance: instance digest, enumerated desks, mask, 7-day horizon and terminal rule, scorer digest and margins that the mini variant copies by reference; M1, parser-free, a direct producer of BD-0331"},
+    {"bead": "BD-0082.1", "purpose": "contract", "why": "the gen:shortline/v1 world card: family reference, pinned §26 US regime cards (the rule pack), the sealed hazard card's mandatory endpoints (RC-850 admission), the contract book, and the demand and sale-model cards for the full variant; M1, parser-free (a rule-34 root's subtree), already in BD-0331's closure through BD-0273 → BD-0082.3"},
+    {"bead": "BD-0147.1", "purpose": "contract", "why": "the D7 §23.4.1 ValueBasis and DiscountKernel declarations behind `ValueSpec.basis` (ScenarioCashUtility, ID-58 (d)) and `beta_per_year`; M1, parser-free, already in BD-0331's closure through BD-0148 → BD-0147"},
+    {"bead": "BD-0333.3", "purpose": "qualification", "why": "the rule-34 predicate that test `own_closure_parser_free` and e2e step 1 apply to the br-expanded tracker graph with this bead as a root; M0, parser-free, already in BD-0331's closure"}
+   ],
+   "dependents": [
+    {"bead": "BD-0331", "purpose": "contract", "why": "the registered mini variant (`t:shortline-e2e-mini@<digest>`) for step 3 and test 14 `mini_program_matches_freeze`, and so for the GATE-HARN-6 run. BD-0331's closure grows only by this bead (251 → 252) and stays free of WP-07 beads, BD-0036 and BD-0305"},
+    {"bead": "BD-0169.1", "purpose": "build", "why": "wires the eight stages onto the registered full variant instead of defining the program; keeps the stage-facing bindings and the full variant's run-based vacuity known answer"},
+    {"bead": "BD-0271", "purpose": "contract", "why": "SL1-M1-CAND@1 owns every desk of the registered program: its 12-entry policy_root must cover exactly TaskProgram.desks, and its nine unchanged entries must equal TaskSemantics.default_heuristics. BD-0271's closure stays parser-free (200 → 205 issues)"}
+   ]
+  }
+ ],
+ "edges": [],
+ "comments": [
+  {
+   "id": "CX-x6-01",
+   "bead": "BD-0169.1",
+   "text": "Conversion (x6; operator ruling OR1-10): this child now consumes the task program and no longer defines it. BDX-0030 (WP-32, M1, directly under the WP-32 epic, parser-free) registers both TASK-SHORTLINE-E2E variants from one source, and the new edge BD-0169.1 → BDX-0030 [build] carries them here. The following parts of this text now come from BDX-0030. (1) The `.frtask` compile and the two registry rows (`t:shortline-e2e@<digest>`, `t:shortline-e2e-mini@<digest>`; registries/tasks.toml, HYPOTHESIS). (2) Desk ownership. All 12 desks are `OwnerRule::Agent(0)` in both variants, with the 12 DH-*@1 digests in TaskSemantics.default_heuristics as the S-3 defaults. The Scope line \"for F-02 every row is OwnerRule::Default\" is superseded: desks is a TaskId field, so F-02 and the candidate would score different TaskIds; F-02 is the artifact whose 12 PolicyEntries are the DH-*@1 defaults. (3) The inherited requirements and EndpointVector admission (RC-850, RC-851; code 865, conversion-proposed, for a missing service obligation). (4) The EV_10y ValueSpec: H = 315,360,000,000 ms; basis ScenarioCashUtility from BD-0147.1; Continuation under F-02-handover@v with H_ext 2 years; `on_stop` rows. (5) The rule pack. (6) The mini's 7-day horizon, 28-day H_ext, mask, scorer and margins, copied by reference from BD-0273. Tests 1–5, 7 and 8 here move to BDX-0030 (task_digest_stable, every_desk_owned, requirements_inherited, endpoint_claim_refused, terminal_continuation_pinned → value_spec_ev10y, semantic_change_new_task, mini_variant_matches_freeze). The PO-GYM-12 program-level part moves with them. This child keeps: the stage-facing bindings that BD-0169.2–.4 consume; the full variant's run-based `vacuity_known_answer` (F-01 fails and F-02 meets on the known-answer world; BDX-0030 does only the static obligation check); and citing BDX-0030's registered TaskIds in its close evidence. The Risks item \"Parser-free home (open)\" is closed. Its edges to BD-0135, BD-0136 and BD-0273 are now also reached through BDX-0030. Note the second parser path: besides BD-0169 → BD-0146 → BD-0144 → BD-0141 → BD-0032, the tracker also has BD-0169 → BD-0146 → BD-0145 → BD-0142 → BD-0032."
+  },
+  {
+   "id": "CX-x6-02",
+   "bead": "BD-0331",
+   "text": "Conversion (x6; operator ruling OR1-10): the open hand-off now has a producer. This covers the \"Task program (DESIGN, open hand-off)\" paragraph and the Risks item \"Task-program hand-off (open; polish r1 proposal)\". BDX-0030 (WP-32, M1, under the WP-32 epic, outside BD-0169's subtree) registers the gen:shortline-mini/v1 variant of TASK-SHORTLINE-E2E. The new edge BD-0331 → BDX-0030 [contract] carries it. On 2026-11-29 its tracker closure was 199 issues with no WP-07 bead, BD-0036 or BD-0305; this bead's closure grows only by BDX-0030 (251 → 252), and BD-0332's by the same (252 → 253). Hand-off: step 3's `--task <mini-variant task id>` is the `t:shortline-e2e-mini@<digest>` row of registries/tasks.toml (names HYPOTHESIS). Test 14 `mini_program_matches_freeze` reads BDX-0030's compiled mini TaskProgram and its test 11 result. Both check the same fields: the 7-day horizon (604,800,000 ms) ending with treasury.close/1; TerminalSpec::Continuation under F-02-handover@v with H_ext 28 days; TaskSemantics.mask_rules (BD-0273's frozen mask digest: commercial.rfq/1 ≤ 4, car.order/1 ≤ 4, crew.call/1 ≤ 2 rosters, no defer, every other DP kind fixed to its DH-*@1 answer); the enumerated desks; TaskSemantics.scorer (BD-0273's frozen scorer digest, taken by reference); and the per-endpoint margins m_e. MiniOracleReceipt.scorer_digest must equal TaskSemantics.scorer. Every desk in the program is Agent(0), so \"SL1-M1-CAND@1 owning every desk\" is the registered ownership, not a per-run override. Add BDX-0030 to test 5's tracker recheck roots, or rely on BDX-0030's own test 15. The step 2 BD-0141 parser path also has a twin: BD-0146 → BD-0145 → BD-0142 → BD-0032."
+  },
+  {
+   "id": "CX-x6-03",
+   "bead": "BD-0271",
+   "text": "Conversion (x6; operator ruling OR1-10): BDX-0030 now registers the TASK-SHORTLINE-E2E programs this candidate runs, and the new edge BD-0271 → BDX-0030 [contract] carries them. It is parser-free, and this bead's closure goes from 200 to 205 issues with no WP-07 bead, BD-0036 or BD-0305. Hand-off: both variants declare all 12 desks as `OwnerRule::Agent(0)`, and the candidate fills slot 0. Test 2's \"exactly 12 PolicyEntrys\" must equal TaskProgram.desks for each variant. Test 12 `defaults_by_digest` compares the nine unchanged entries with TaskSemantics.default_heuristics. That is the same set of BD-0126.2 digests, now read from the registered program. Test 16 `mini_leaf_membership` and e2e step 3 should open the world under the registered `t:shortline-e2e-mini@<digest>` TaskId (name HYPOTHESIS) instead of an unregistered task."
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+[
+  {"key": "BD-0308.1", "title": "gen:shortline-mx/v1 family card: admitted Mexican regime rows only, synthetic crew-duty rule with RC-406 refusal, one paso right and one arrastre movement, ATTRAPI-like disclosure", "type": "task", "priority": 1,
+   "description_file": "BD-0308.1.md", "acceptance": "The card keeps gen:shortline/v1's desks, proposal and outcomes interface, scale and scorer; regime cards cite only BD-0233-admitted FACT rows (NOM-003-ARTF-2023, LRSF paso and arrastre as distinct rights); the crew-duty rule is labelled synthetic and an assignment with no loaded rule is refused with RC-406; one paso right and one arrastre movement change crew and haulage-cost owner but not the shipper contract; no US-only renderer.",
+   "depends_on": []},
+  {"key": "BD-0308.2", "title": "gen:shortline-mx/v1 Mexican entity books and FX: USD functional, MXN items remeasured under the section 32.3 FX law at the card's DailyReference USD-MXN FxPathCard series", "type": "task", "priority": 1,
+   "description_file": "BD-0308.2.md", "acceptance": "Each synthetic Mexican entity has a book in the OPEN-FA-7 default functional currency; MXN monetary items remeasure with an FxReceipt against one DailyReference rate per world day under a registered ConversionLawId; a missing day's rate is refused; the FX path card is sealed with the family; the family yields at least 20 sampled Mexican episodes per week and a 100,000-entry Mexican book for GATE-FA-3.",
+   "depends_on": ["BD-0308.1"]},
+  {"key": "BD-0308.3", "title": "gate: gen:shortline-mx/v1 sealed hazard card, fresh addresses per rotation and the family's GATE-GEN-SEAL receipt before any scored run", "type": "gate", "priority": 1,
+   "description_file": "BD-0308.3.md", "acceptance": "The family draws its own hazard card at seal from the registered hyperprior and commits it by digest with access class evaluation-only; rotations mint fresh addresses; all access and topology admission fixtures pass and each planted escape is detected with access paths and seed denominators reported; a scored run before the receipt is refused.",
+   "depends_on": ["BD-0308.1", "BD-0308.2"]}
+]

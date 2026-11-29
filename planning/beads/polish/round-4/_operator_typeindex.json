@@ -1,0 +1,3182 @@
+{
+ "edges": [
+  {
+   "id": "OR4-18",
+   "from": "BD-0019.2",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RefusalCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0022",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RefusalCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0022.2",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RefusalCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0025",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RefusalCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0029",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `AvailabilityWitness`, `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0029.1",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0029.4",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `AvailabilityWitness`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0030",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `AccessMode`, `FetchOutcome`, `PollPolicy`, `SourceEntry`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0031",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `AdmissionReceipt`, `RolePlan`, `SourceEntry`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0032",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RefusalCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0032",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `ReleaseSetManifest`, `SchemaVersion`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0032.1",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RefusalCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0032.1",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `SchemaContract`, `SchemaVersion`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0032.2",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `ReleaseSetManifest`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0032.5",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `SchemaContract`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0037",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `LinkId`, `SpanRef`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0038",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `ReleaseSetManifest`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0038",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `LinkId`, `LinkVersionRef`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0039",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `SourceKey`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0040",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `SpanRef`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0043.3",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RefusalCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0046",
+   "to": "BD-0043.3",
+   "purpose": "contract",
+   "why": "names `WorldRunner`, declared by BD-0043.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0062",
+   "to": "BD-0333.4",
+   "purpose": "contract",
+   "why": "names `CrateOwner`, `FeatureName`, declared by BD-0333.4 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0066",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `NetworkRealization`, `OperatingSetup`, `TopologySpec`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0068",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `AdmissionReceipt`, `ReaderRunRef`, `RolePlan`, `SourceEntry`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0072",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `DriftCheck`, `DriftKind`, `DriftValue`, `SemanticMonitorMode`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0072.1",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `DriftCheck`, `DriftVerdict`, `UnitInvariant`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0072.2",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `DriftValue`, `SemanticMonitorMode`, `SemanticNull`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0072.3",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `SemanticReview`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0073",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `DriftKind`, `LicenceEvidenceRef`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0073.1",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `LicenceEvidenceRef`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0074",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `SchemaContract`, `SemanticMonitorMode`, `SemanticNull`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0077",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `LinkId`, `TrackSlot`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0078.1",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `LinkId`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0080",
+   "to": "BD-0043.3",
+   "purpose": "contract",
+   "why": "names `JobReceipt`, `WorldAddr`, `WorldRunner`, `WorldSliceGrant`, declared by BD-0043.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0082.1",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `OperatingSetup`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0082.3",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `AssetAndConditionState`, `CrewScenario`, `InitialCashState`, `NetworkRealization`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0082.4",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `OperatingSetup`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0083",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `SchemaContract`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0083",
+   "to": "BD-0065.2",
+   "purpose": "contract",
+   "why": "names `RenderedBatch`, declared by BD-0065.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0083.1",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `SchemaContract`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0084",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `TopologySpec`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0086",
+   "to": "BD-0085.1",
+   "purpose": "contract",
+   "why": "names `MovementMilestone`, `TonnageRatingRow`, declared by BD-0085.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0086",
+   "to": "BD-0085.3",
+   "purpose": "contract",
+   "why": "names `EnforcedTimingBound`, `ExpectedDurationMs`, declared by BD-0085.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0088",
+   "to": "BD-0087.1",
+   "purpose": "contract",
+   "why": "names `LawVersion`, `LegalInstrumentKind`, declared by BD-0087.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0088",
+   "to": "BD-0087.3",
+   "purpose": "contract",
+   "why": "names `ClauseEntry`, `ScopedRuleReceipt`, declared by BD-0087.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0090",
+   "to": "BD-0087.1",
+   "purpose": "contract",
+   "why": "names `DocketAction`, `LawStatus`, `LawVersion`, declared by BD-0087.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0090",
+   "to": "BD-0087.3",
+   "purpose": "contract",
+   "why": "names `ScopedRuleReceipt`, declared by BD-0087.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0092.1",
+   "to": "BD-0087.1",
+   "purpose": "contract",
+   "why": "names `LawVersion`, declared by BD-0087.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0092.1",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `AssignmentRef`, `PlanId`, `ServiceDate`, `ServiceRun`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0092.4",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `AssignmentRef`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0092.5",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `AssignmentRef`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0093",
+   "to": "BD-0092.1",
+   "purpose": "contract",
+   "why": "names `ActivityEvent`, `ActivityJournalView`, `TransportPurpose`, declared by BD-0092.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0093",
+   "to": "BD-0092.3",
+   "purpose": "contract",
+   "why": "names `DutyProposal`, declared by BD-0092.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0094",
+   "to": "BD-0092.1",
+   "purpose": "contract",
+   "why": "names `CrewContact`, `DeliveredTimekeeping`, declared by BD-0092.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0094",
+   "to": "BD-0092.3",
+   "purpose": "contract",
+   "why": "names `DutyProposal`, declared by BD-0092.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0095.1",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `AssignmentRef`, `BlockId`, `IndustryStop`, `LeadId`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0095.2",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `BlockId`, `IndustryStop`, `LeadId`, `LocalService`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0096",
+   "to": "BD-0085.1",
+   "purpose": "contract",
+   "why": "names `TonnageRatingRow`, declared by BD-0085.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0096",
+   "to": "BD-0095.2",
+   "purpose": "contract",
+   "why": "names `RunOccurrence`, declared by BD-0095.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0096.1",
+   "to": "BD-0095.2",
+   "purpose": "contract",
+   "why": "names `OperatingPlanBody`, `PlanVersionRef`, declared by BD-0095.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0096.2",
+   "to": "BD-0095.2",
+   "purpose": "contract",
+   "why": "names `AmbiguityRule`, `PlanVersionRef`, `RunOccurrence`, declared by BD-0095.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0096.2",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `BlockId`, `ServiceRun`, `WeekTime`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0096.3",
+   "to": "BD-0085.1",
+   "purpose": "contract",
+   "why": "names `TableKey`, `TonnageRatingRow`, declared by BD-0085.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0096.3",
+   "to": "BD-0092.1",
+   "purpose": "contract",
+   "why": "names `PlannedCrewAssignment`, declared by BD-0092.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0096.3",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `ServiceRun`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0097",
+   "to": "BD-0095.2",
+   "purpose": "contract",
+   "why": "names `RunOccurrence`, declared by BD-0095.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0097.2",
+   "to": "BD-0095.2",
+   "purpose": "contract",
+   "why": "names `OperatingPlanBody`, declared by BD-0095.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0097.3",
+   "to": "BD-0095.2",
+   "purpose": "contract",
+   "why": "names `PlanVersionRef`, `RunOccurrence`, declared by BD-0095.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0097.3",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `BlockId`, `ServiceRun`, `YardId`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0098",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `PlanId`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0100",
+   "to": "BD-0095.2",
+   "purpose": "contract",
+   "why": "names `RunOccurrence`, declared by BD-0095.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0100.1",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `BlockId`, `IndustryStop`, `LeadId`, `LocalService`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0100.2",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `BlockId`, `ServiceRun`, `TrackEnd`, `TrackId`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0100.3",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `AssignmentRef`, `IndustryStop`, `LeadId`, `LocalService`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0102.1",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `SpanRef`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0103",
+   "to": "BD-0087.1",
+   "purpose": "contract",
+   "why": "names `LawStatus`, declared by BD-0087.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0103",
+   "to": "BD-0102.2",
+   "purpose": "contract",
+   "why": "names `TransitionKernel`, declared by BD-0102.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0103",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `SpanRef`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0104",
+   "to": "BD-0102.2",
+   "purpose": "contract",
+   "why": "names `LatentThreshold`, declared by BD-0102.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0106",
+   "to": "BD-0095.2",
+   "purpose": "contract",
+   "why": "names `PlanVersionRef`, declared by BD-0095.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0106",
+   "to": "BD-0103",
+   "purpose": "contract",
+   "why": "names `WorkWindow`, declared by BD-0103 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0106",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `AssignmentRef`, `YardId`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0108.2",
+   "to": "BD-0085.1",
+   "purpose": "contract",
+   "why": "names `BoundUse`, `TableKey`, declared by BD-0085.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0108.2",
+   "to": "BD-0085.2",
+   "purpose": "contract",
+   "why": "names `GradeSupport`, declared by BD-0085.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0108.2",
+   "to": "BD-0092.3",
+   "purpose": "contract",
+   "why": "names `DutyProposal`, declared by BD-0092.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0108.2",
+   "to": "BD-0100.1",
+   "purpose": "contract",
+   "why": "names `BrakeTestReceiptRef`, declared by BD-0100.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0108.3",
+   "to": "BD-0105",
+   "purpose": "contract",
+   "why": "names `KernelFault`, declared by BD-0105 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0109",
+   "to": "BD-0092.1",
+   "purpose": "contract",
+   "why": "names `ActivityEvent`, `ActivityJournalView`, `ActivityRecord`, `ContactInitiator`, declared by BD-0092.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0109",
+   "to": "BD-0092.3",
+   "purpose": "contract",
+   "why": "names `ClauseDeadline`, `DutyDeadlines`, `DutyProposal`, `StartDecision`, declared by BD-0092.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0109",
+   "to": "BD-0105",
+   "purpose": "contract",
+   "why": "names `EventTxn`, declared by BD-0105 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0109",
+   "to": "BD-0108.1",
+   "purpose": "contract",
+   "why": "names `AuthorityView`, `TruthView`, declared by BD-0108.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0109",
+   "to": "BD-0108.2",
+   "purpose": "contract",
+   "why": "names `SecurementProof`, declared by BD-0108.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0110",
+   "to": "BD-0105",
+   "purpose": "contract",
+   "why": "names `EventTxn`, `KernelFault`, declared by BD-0105 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0110",
+   "to": "BD-0108.1",
+   "purpose": "contract",
+   "why": "names `AuthorityUnit`, declared by BD-0108.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `CrewScenario`, `NetworkRealization`, `OperatingSetup`, `RightsRealization`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111",
+   "to": "BD-0095.2",
+   "purpose": "contract",
+   "why": "names `OperatingPlan`, `PlanVersionRef`, declared by BD-0095.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111",
+   "to": "BD-0100.1",
+   "purpose": "contract",
+   "why": "names `YardEvent`, `YardFault`, `YardOutputs`, declared by BD-0100.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111",
+   "to": "BD-0100.2",
+   "purpose": "contract",
+   "why": "names `BrakeReadiness`, declared by BD-0100.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111",
+   "to": "BD-0102.2",
+   "purpose": "contract",
+   "why": "names `PassageDelta`, `PeriodSummary`, declared by BD-0102.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111",
+   "to": "BD-0103",
+   "purpose": "contract",
+   "why": "names `SlowOrder`, `SlowOrderId`, `WorkWindow`, declared by BD-0103 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111",
+   "to": "BD-0105",
+   "purpose": "contract",
+   "why": "names `EventTxn`, `EventView`, declared by BD-0105 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111",
+   "to": "BD-0108.1",
+   "purpose": "contract",
+   "why": "names `UnitWorkWindow`, declared by BD-0108.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.1",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `CrewScenario`, `HazardCardCommitment`, `NetworkRealization`, `OperatingSetup`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.1",
+   "to": "BD-0085.1",
+   "purpose": "contract",
+   "why": "names `TonnageRatingRow`, declared by BD-0085.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.1",
+   "to": "BD-0085.3",
+   "purpose": "contract",
+   "why": "names `ProducerManifest`, `RunTimeTable`, declared by BD-0085.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.1",
+   "to": "BD-0095.2",
+   "purpose": "contract",
+   "why": "names `OperatingPlan`, `PlanVersionRef`, declared by BD-0095.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.1",
+   "to": "BD-0105",
+   "purpose": "contract",
+   "why": "names `SerialCounters`, declared by BD-0105 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.1",
+   "to": "BD-0108.1",
+   "purpose": "contract",
+   "why": "names `AuthorityUnit`, `ResourceCoverage`, declared by BD-0108.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.1",
+   "to": "BDX-0023",
+   "purpose": "contract",
+   "why": "names `ExposureBinning`, `ExposureIncrement`, declared by BDX-0023 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.2",
+   "to": "BD-0100.1",
+   "purpose": "contract",
+   "why": "names `CarMove`, `JobToken`, `YardEvent`, `YardFault`, declared by BD-0100.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.2",
+   "to": "BD-0105",
+   "purpose": "contract",
+   "why": "names `EventTxn`, `EventView`, declared by BD-0105 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.2",
+   "to": "BD-0110",
+   "purpose": "contract",
+   "why": "names `CarTransition`, declared by BD-0110 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.2",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `BlockId`, `ServiceRun`, `TrackId`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.3",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `BlockId`, `YardId`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.4",
+   "to": "BD-0092.3",
+   "purpose": "contract",
+   "why": "names `DutyProposal`, declared by BD-0092.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.4",
+   "to": "BD-0108.2",
+   "purpose": "contract",
+   "why": "names `SecurementProof`, `SecurementRelease`, declared by BD-0108.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.4",
+   "to": "BD-0110",
+   "purpose": "contract",
+   "why": "names `UsageEvent`, declared by BD-0110 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.4",
+   "to": "BD-0358",
+   "purpose": "contract",
+   "why": "names `StructureRating`, declared by BD-0358 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.5",
+   "to": "BD-0102.2",
+   "purpose": "contract",
+   "why": "names `PassageDelta`, `PeriodSummary`, declared by BD-0102.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.5",
+   "to": "BD-0110",
+   "purpose": "contract",
+   "why": "names `UsageEvent`, declared by BD-0110 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.5",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `SpanRef`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.6",
+   "to": "BD-0110",
+   "purpose": "contract",
+   "why": "names `UsageEvent`, declared by BD-0110 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.6",
+   "to": "BD-0350",
+   "purpose": "contract",
+   "why": "names `ManeuverWitness`, declared by BD-0350 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0111.7",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `NetworkRealization`, `TopologySpec`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0112",
+   "to": "BD-0103",
+   "purpose": "contract",
+   "why": "names `MowScheduleRef`, declared by BD-0103 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0113",
+   "to": "BD-0095.2",
+   "purpose": "contract",
+   "why": "names `PlanVersionRef`, declared by BD-0095.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0113",
+   "to": "BD-0105",
+   "purpose": "contract",
+   "why": "names `EventTxn`, declared by BD-0105 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0114",
+   "to": "BD-0108.3",
+   "purpose": "contract",
+   "why": "names `ProgressClass`, declared by BD-0108.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0115",
+   "to": "BD-0092.3",
+   "purpose": "contract",
+   "why": "names `DutyProposal`, declared by BD-0092.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0117",
+   "to": "BD-0085.1",
+   "purpose": "contract",
+   "why": "names `AdhesionClass`, declared by BD-0085.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0117",
+   "to": "BD-0085.3",
+   "purpose": "contract",
+   "why": "names `MicroVariant`, declared by BD-0085.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0117",
+   "to": "BD-0092.1",
+   "purpose": "contract",
+   "why": "names `ActivityJournalView`, `ActivityRecord`, declared by BD-0092.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0117",
+   "to": "BD-0095.2",
+   "purpose": "contract",
+   "why": "names `OperatingPlan`, `OperatingPlanBody`, `ReplayReceipt`, `ReplayRequest`, declared by BD-0095.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0117",
+   "to": "BD-0105",
+   "purpose": "contract",
+   "why": "names `ArenaHandle`, `EventTxn`, `EventView`, declared by BD-0105 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0117",
+   "to": "BD-0108.1",
+   "purpose": "contract",
+   "why": "names `AuthorityUnit`, declared by BD-0108.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0117",
+   "to": "BD-0108.2",
+   "purpose": "contract",
+   "why": "names `GradeEnvelope`, declared by BD-0108.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0117",
+   "to": "BD-0110",
+   "purpose": "contract",
+   "why": "names `CarPhase`, `CarTransition`, declared by BD-0110 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0125",
+   "to": "BD-0087.1",
+   "purpose": "contract",
+   "why": "names `LawVersion`, `LimitBasis`, declared by BD-0087.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0126.1",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `ExitCode`, `ProposalPatch`, `RcCode`, `RcFamily`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0126.1",
+   "to": "BD-0108.1",
+   "purpose": "contract",
+   "why": "names `AuthorityView`, `LegalSet`, `TruthView`, declared by BD-0108.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0126.1",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `YardId`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0126.2",
+   "to": "BD-0097.3",
+   "purpose": "contract",
+   "why": "names `NoItinerary`, declared by BD-0097.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0126.3",
+   "to": "BD-0092.1",
+   "purpose": "contract",
+   "why": "names `ActivityRecord`, `CrewContact`, `DeliveredTimekeeping`, declared by BD-0092.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0126.3",
+   "to": "BD-0092.3",
+   "purpose": "contract",
+   "why": "names `DutyDeadlines`, `DutyProposal`, declared by BD-0092.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0126.3",
+   "to": "BD-0092.4",
+   "purpose": "contract",
+   "why": "names `HosRefusal`, declared by BD-0092.4 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0126.3",
+   "to": "BD-0092.5",
+   "purpose": "contract",
+   "why": "names `QualificationGap`, `QualificationView`, `RosterRefusal`, declared by BD-0092.5 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0126.3",
+   "to": "BD-0108.1",
+   "purpose": "contract",
+   "why": "names `AuthorityRequest`, `LegalSet`, `TruthView`, declared by BD-0108.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0126.3",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `AssignmentRef`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0126.4",
+   "to": "BD-0105",
+   "purpose": "contract",
+   "why": "names `KernelFault`, declared by BD-0105 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0126.4",
+   "to": "BD-0106",
+   "purpose": "contract",
+   "why": "names `ActuationTicket`, `HeldSummary`, declared by BD-0106 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0127",
+   "to": "BD-0092.3",
+   "purpose": "contract",
+   "why": "names `DutyProposal`, declared by BD-0092.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0127",
+   "to": "BD-0108.1",
+   "purpose": "contract",
+   "why": "names `AuthorityView`, `LegalSet`, declared by BD-0108.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0128",
+   "to": "BD-0126.1",
+   "purpose": "contract",
+   "why": "names `ActorClosure`, `TrainerSignals`, declared by BD-0126.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0129",
+   "to": "BD-0105",
+   "purpose": "contract",
+   "why": "names `KernelFault`, declared by BD-0105 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0129",
+   "to": "BD-0126.1",
+   "purpose": "contract",
+   "why": "names `ReportCursor`, `ReportKind`, `ReportPayload`, declared by BD-0126.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0130",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RcCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0130",
+   "to": "BD-0126.1",
+   "purpose": "contract",
+   "why": "names `OwnerEpoch`, declared by BD-0126.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0132",
+   "to": "BD-0108.1",
+   "purpose": "contract",
+   "why": "names `LegalSet`, declared by BD-0108.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0135.3",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RcCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0136",
+   "to": "BD-0106",
+   "purpose": "contract",
+   "why": "names `TruthStop`, declared by BD-0106 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0138.1",
+   "to": "BD-0344",
+   "purpose": "contract",
+   "why": "names `PairingWitness`, declared by BD-0344 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0140.2",
+   "to": "BD-0095.2",
+   "purpose": "contract",
+   "why": "names `PlanVersionRef`, declared by BD-0095.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0140.2",
+   "to": "BD-0102.2",
+   "purpose": "contract",
+   "why": "names `DrawKeys`, declared by BD-0102.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0141",
+   "to": "BD-0140.1",
+   "purpose": "contract",
+   "why": "names `DecisionCost`, `UrcsView`, declared by BD-0140.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0142",
+   "to": "BD-0140.1",
+   "purpose": "contract",
+   "why": "names `DecisionCost`, declared by BD-0140.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0143",
+   "to": "BD-0110",
+   "purpose": "contract",
+   "why": "names `UsageEvent`, declared by BD-0110 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0143",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `ChargeComponentRef`, `InterchangeChargeKind`, `PricingContext`, `PricingGap`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0143",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `OwnerClass`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0144",
+   "to": "BD-0140.2",
+   "purpose": "contract",
+   "why": "names `C3Method`, declared by BD-0140.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0145",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `ChargeComponentRef`, `PricingGap`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0147.1",
+   "to": "BD-0102.1",
+   "purpose": "contract",
+   "why": "names `MowCategory`, declared by BD-0102.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0147.1",
+   "to": "BD-0103",
+   "purpose": "contract",
+   "why": "names `MaintainerRef`, `WorkDisposition`, declared by BD-0103 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0147.1",
+   "to": "BD-0110",
+   "purpose": "contract",
+   "why": "names `FuelSite`, declared by BD-0110 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0147.3",
+   "to": "BD-0102.1",
+   "purpose": "contract",
+   "why": "names `MowCategory`, declared by BD-0102.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0147.3",
+   "to": "BD-0110",
+   "purpose": "contract",
+   "why": "names `UsageEvent`, declared by BD-0110 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0148",
+   "to": "BD-0110",
+   "purpose": "contract",
+   "why": "names `UsageEvent`, declared by BD-0110 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0148",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `EconomicEventKind`, `PropertyUnit`, `TypedEvent`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0149",
+   "to": "BD-0087.1",
+   "purpose": "contract",
+   "why": "names `LawStatus`, declared by BD-0087.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0149",
+   "to": "BD-0087.2",
+   "purpose": "contract",
+   "why": "names `RegimeVersion`, declared by BD-0087.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0149",
+   "to": "BD-0103",
+   "purpose": "contract",
+   "why": "names `MaintenanceProgram`, declared by BD-0103 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0151",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `ValueDecomp`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0153.4",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0154",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `SpanRef`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0156",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0161.1",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0161.2",
+   "to": "BD-0087.2",
+   "purpose": "contract",
+   "why": "names `RegimeVersion`, declared by BD-0087.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0161.2",
+   "to": "BD-0087.3",
+   "purpose": "contract",
+   "why": "names `TrackClassCode`, declared by BD-0087.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0161.2",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `SpanRef`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0161.3",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0161.3",
+   "to": "BD-0305",
+   "purpose": "contract",
+   "why": "names `RailProfile`, declared by BD-0305 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0161.3.1",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0161.3.1",
+   "to": "BD-0305",
+   "purpose": "contract",
+   "why": "names `RailProfile`, declared by BD-0305 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0161.3.1",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `SpanRef`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0161.3.3",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0161.4",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0161.4",
+   "to": "BD-0305",
+   "purpose": "contract",
+   "why": "names `RailProfile`, declared by BD-0305 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0161.4.3",
+   "to": "BD-0305",
+   "purpose": "contract",
+   "why": "names `RailProfile`, declared by BD-0305 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0162",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0162.1",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0162.4",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0162.5",
+   "to": "BD-0305",
+   "purpose": "contract",
+   "why": "names `RailProfile`, declared by BD-0305 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0163",
+   "to": "BD-0305",
+   "purpose": "contract",
+   "why": "names `RailProfile`, declared by BD-0305 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0164.4",
+   "to": "BD-0106",
+   "purpose": "contract",
+   "why": "names `ForkRefusal`, declared by BD-0106 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0164.5",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RcCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0169",
+   "to": "BD-0110",
+   "purpose": "contract",
+   "why": "names `UsageEvent`, declared by BD-0110 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0169",
+   "to": "BD-0126.1",
+   "purpose": "contract",
+   "why": "names `OwnerEpoch`, declared by BD-0126.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0169",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `PricingContext`, `PricingGap`, `SupplyReceipt`, `TypedEvent`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0169",
+   "to": "BD-0350",
+   "purpose": "contract",
+   "why": "names `ManeuverWitness`, declared by BD-0350 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0169.2",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `PricingGap`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0169.3",
+   "to": "BD-0097.3",
+   "purpose": "contract",
+   "why": "names `NoItinerary`, declared by BD-0097.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0169.3",
+   "to": "BD-0350",
+   "purpose": "contract",
+   "why": "names `ManeuverWitness`, declared by BD-0350 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0170.1",
+   "to": "BD-0344",
+   "purpose": "contract",
+   "why": "names `PairingWitness`, declared by BD-0344 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0171",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `TruthEconomicEvent`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0173",
+   "to": "BD-0092.1",
+   "purpose": "contract",
+   "why": "names `DeliveredTimekeeping`, declared by BD-0092.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0173",
+   "to": "BD-0092.3",
+   "purpose": "contract",
+   "why": "names `ClauseDeadline`, `DutyDeadlines`, declared by BD-0092.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0173",
+   "to": "BD-0092.4",
+   "purpose": "contract",
+   "why": "names `CrewRepair`, `HosRefusal`, `HosRepair`, declared by BD-0092.4 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0174",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `PricingContext`, `PricingGap`, `TypedEvent`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0174",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `YardId`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0175",
+   "to": "BD-0092.3",
+   "purpose": "contract",
+   "why": "names `DutyProposal`, declared by BD-0092.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0175",
+   "to": "BD-0110",
+   "purpose": "contract",
+   "why": "names `UsageEvent`, declared by BD-0110 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0175",
+   "to": "BD-0350",
+   "purpose": "contract",
+   "why": "names `ManeuverWitness`, declared by BD-0350 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0175",
+   "to": "BD-0352",
+   "purpose": "contract",
+   "why": "names `EquipmentRouteCompatibility`, declared by BD-0352 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0175",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `PlanId`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0175",
+   "to": "BDX-0021",
+   "purpose": "contract",
+   "why": "names `MiniOracleReceipt`, declared by BDX-0021 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0175.2",
+   "to": "BD-0352",
+   "purpose": "contract",
+   "why": "names `EquipmentRouteCompatibility`, declared by BD-0352 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0175.2",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `PlanId`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0175.3",
+   "to": "BD-0110",
+   "purpose": "contract",
+   "why": "names `UsageEvent`, declared by BD-0110 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0175.4",
+   "to": "BD-0092.3",
+   "purpose": "contract",
+   "why": "names `DutyDeadlines`, declared by BD-0092.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0175.4",
+   "to": "BD-0092.5",
+   "purpose": "contract",
+   "why": "names `RosterRefusal`, declared by BD-0092.5 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0175.4",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `PricingGap`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0176",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `SemanticMonitorMode`, `SemanticNull`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0176",
+   "to": "BD-0155",
+   "purpose": "contract",
+   "why": "names `ParityDisposition`, declared by BD-0155 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0176",
+   "to": "BD-0352",
+   "purpose": "contract",
+   "why": "names `EquipmentRouteCompatibility`, declared by BD-0352 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0179",
+   "to": "BD-0102.1",
+   "purpose": "contract",
+   "why": "names `AssetRegistryView`, declared by BD-0102.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0182.1",
+   "to": "BD-0085.1",
+   "purpose": "contract",
+   "why": "names `BoundUse`, declared by BD-0085.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0182.1",
+   "to": "BD-0085.3",
+   "purpose": "contract",
+   "why": "names `EnforcedTimingBound`, declared by BD-0085.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0182.3",
+   "to": "BD-0344",
+   "purpose": "contract",
+   "why": "names `UnresolvedReason`, declared by BD-0344 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0183.2",
+   "to": "BD-0182.4",
+   "purpose": "contract",
+   "why": "names `ValidityBox`, declared by BD-0182.4 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0186.1",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0189.10",
+   "to": "BD-0155",
+   "purpose": "contract",
+   "why": "names `YardCheckReport`, declared by BD-0155 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0189.8",
+   "to": "BD-0155",
+   "purpose": "contract",
+   "why": "names `YardCheckReport`, declared by BD-0155 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0189.9",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0191.2",
+   "to": "BD-0182.4",
+   "purpose": "contract",
+   "why": "names `DelayVolumeFn`, declared by BD-0182.4 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0194.1",
+   "to": "BD-0271",
+   "purpose": "contract",
+   "why": "names `ArtifactManifest`, declared by BD-0271 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0194.3",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `DecisionCardRef`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0194.3",
+   "to": "BD-0271",
+   "purpose": "contract",
+   "why": "names `ArtifactManifest`, declared by BD-0271 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0196.1",
+   "to": "BD-0271",
+   "purpose": "contract",
+   "why": "names `ArtifactManifest`, `PolicyEntry`, declared by BD-0271 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0199.1",
+   "to": "BD-0102.1",
+   "purpose": "contract",
+   "why": "names `AssetKind`, declared by BD-0102.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0199.1",
+   "to": "BD-0103",
+   "purpose": "contract",
+   "why": "names `MaintenanceProgramRef`, `MowScheduleRef`, `WorkWindow`, declared by BD-0103 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0199.5",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `DecisionClass`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0200.1",
+   "to": "BD-0140.1",
+   "purpose": "contract",
+   "why": "names `ReportingOnly`, declared by BD-0140.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0200.5",
+   "to": "BD-0199.1",
+   "purpose": "contract",
+   "why": "names `CommitmentGroup`, declared by BD-0199.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0201.1",
+   "to": "BD-0199.1",
+   "purpose": "contract",
+   "why": "names `CrossBundleLink`, declared by BD-0199.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0201.2",
+   "to": "BD-0199.1",
+   "purpose": "contract",
+   "why": "names `CashCheckpoint`, declared by BD-0199.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0201.4",
+   "to": "BD-0199.1",
+   "purpose": "contract",
+   "why": "names `CommitmentBasis`, `CommitmentGroup`, `EnablementGraph`, `SelectedProgram`, declared by BD-0199.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0206.4",
+   "to": "BD-0087.2",
+   "purpose": "contract",
+   "why": "names `RegimeVersion`, declared by BD-0087.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0208.2",
+   "to": "BD-0089",
+   "purpose": "contract",
+   "why": "names `AuditReceipt`, declared by BD-0089 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0213.3",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RefusalCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0216.2",
+   "to": "BD-0095.2",
+   "purpose": "contract",
+   "why": "names `IntervalMilli`, `PairedEstimate`, `PlanKpi`, `ReplayReceipt`, declared by BD-0095.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0217.1",
+   "to": "BD-0095.2",
+   "purpose": "contract",
+   "why": "names `OperatingPlan`, declared by BD-0095.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0219.4",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `TopologySpec`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0220.1",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0221.1",
+   "to": "BD-0103",
+   "purpose": "contract",
+   "why": "names `RestrictionCause`, declared by BD-0103 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0224",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `TopologySpec`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0224",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `ChargeComponentRef`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0224",
+   "to": "BD-0199.1",
+   "purpose": "contract",
+   "why": "names `CapitalDecisionClass`, declared by BD-0199.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0224",
+   "to": "BD-0361.1",
+   "purpose": "contract",
+   "why": "names `VersionBridge`, declared by BD-0361.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0225.4",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RcCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0225.4",
+   "to": "BD-0271",
+   "purpose": "contract",
+   "why": "names `ArtifactManifest`, `PolicyEntry`, declared by BD-0271 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0228.2",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `ChargeComponentRef`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0230.1",
+   "to": "BD-0102.2",
+   "purpose": "contract",
+   "why": "names `CardForm`, `DegradationCard`, `DegradationLaw`, `LatentThreshold`, declared by BD-0102.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0230.5",
+   "to": "BD-0102.1",
+   "purpose": "contract",
+   "why": "names `AssetRegistryView`, `MappingLineage`, declared by BD-0102.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0230.5",
+   "to": "BD-0102.2",
+   "purpose": "contract",
+   "why": "names `RiskRates`, declared by BD-0102.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0230.5",
+   "to": "BD-0103",
+   "purpose": "contract",
+   "why": "names `InterventionSource`, `MowScheduleRef`, `WorkWindow`, declared by BD-0103 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0230.5",
+   "to": "BD-0289",
+   "purpose": "contract",
+   "why": "names `WindowValuation`, declared by BD-0289 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0231.4",
+   "to": "BD-0103",
+   "purpose": "contract",
+   "why": "names `MowScheduleRef`, declared by BD-0103 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0231.4",
+   "to": "BD-0289",
+   "purpose": "contract",
+   "why": "names `WindowValuation`, declared by BD-0289 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0233.1",
+   "to": "BD-0087.1",
+   "purpose": "contract",
+   "why": "names `LawVersion`, declared by BD-0087.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0233.2",
+   "to": "BD-0087.1",
+   "purpose": "contract",
+   "why": "names `LawVersion`, declared by BD-0087.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0233.2",
+   "to": "BD-0092.1",
+   "purpose": "contract",
+   "why": "names `ActivityRecord`, declared by BD-0092.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0233.3",
+   "to": "BD-0087.1",
+   "purpose": "contract",
+   "why": "names `LawVersion`, declared by BD-0087.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0233.3",
+   "to": "BD-0092.5",
+   "purpose": "contract",
+   "why": "names `RosterRefusal`, declared by BD-0092.5 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0233.3",
+   "to": "BD-0360",
+   "purpose": "contract",
+   "why": "names `MxLegalPremise`, declared by BD-0360 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0233.4",
+   "to": "BD-0089",
+   "purpose": "contract",
+   "why": "names `AuditReceipt`, declared by BD-0089 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0234.2",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RcCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0234.2",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `DecisionCardRef`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0234.2",
+   "to": "BD-0199.1",
+   "purpose": "contract",
+   "why": "names `AfeId`, declared by BD-0199.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0234.3",
+   "to": "BD-0199.1",
+   "purpose": "contract",
+   "why": "names `AfeRecord`, declared by BD-0199.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0234.4",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RcCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0234.5",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RcCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0235.3",
+   "to": "BD-0122",
+   "purpose": "contract",
+   "why": "names `DelegationEpoch`, declared by BD-0122 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0236.1",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `ProposalPatch`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0237.1",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `LinkId`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0242",
+   "to": "BD-0274",
+   "purpose": "contract",
+   "why": "names `IdentifiabilityReport`, declared by BD-0274 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0247.1",
+   "to": "BD-0199.1",
+   "purpose": "contract",
+   "why": "names `AfeRecord`, `NetworkCapitalProgram`, `SelectedProgram`, declared by BD-0199.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0249",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `DecisionCard`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0249",
+   "to": "BD-0199.1",
+   "purpose": "contract",
+   "why": "names `CapitalDecisionClass`, declared by BD-0199.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0250.3",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RefusalCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0251.4",
+   "to": "BD-0250.2",
+   "purpose": "contract",
+   "why": "names `ExportFault`, declared by BD-0250.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0252.3",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0257.1",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RcCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0257.4",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RcCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0263",
+   "to": "BD-0354",
+   "purpose": "contract",
+   "why": "names `IndustrialScenarioContract`, declared by BD-0354 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0264.2",
+   "to": "BD-0085.2",
+   "purpose": "contract",
+   "why": "names `TrainGrade`, declared by BD-0085.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0268",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `TruthEconomicEvent`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0272",
+   "to": "BD-0043.3",
+   "purpose": "contract",
+   "why": "names `WorldRunner`, declared by BD-0043.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0272",
+   "to": "BD-0126.1",
+   "purpose": "contract",
+   "why": "names `AnswerBatch`, `StepResult`, declared by BD-0126.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0276.2",
+   "to": "BD-0271",
+   "purpose": "contract",
+   "why": "names `ArtifactManifest`, `PolicyEntry`, declared by BD-0271 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0277",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `PricingGap`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0277.1",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `PricingContext`, `PricingGap`, `TypedEvent`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0277.2",
+   "to": "BD-0110",
+   "purpose": "contract",
+   "why": "names `UsageEvent`, declared by BD-0110 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0277.2",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `GapKind`, `PricingContext`, `PricingGap`, `SupplyReceipt`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0278.1",
+   "to": "BD-0085.2",
+   "purpose": "contract",
+   "why": "names `LineGrade`, declared by BD-0085.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0278.1",
+   "to": "BD-0264.1",
+   "purpose": "contract",
+   "why": "names `EnergyTerms`, declared by BD-0264.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0278.3",
+   "to": "BD-0085.1",
+   "purpose": "contract",
+   "why": "names `BoundUse`, `TonnageRatingRow`, declared by BD-0085.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0278.3",
+   "to": "BD-0085.2",
+   "purpose": "contract",
+   "why": "names `GradeSupport`, declared by BD-0085.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0278.3",
+   "to": "BD-0085.3",
+   "purpose": "contract",
+   "why": "names `EnforcedTimingBound`, `MicroVariant`, `ProducerManifest`, `RunTimeRow`, declared by BD-0085.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0278.3",
+   "to": "BD-0264.1",
+   "purpose": "contract",
+   "why": "names `EnergyTerms`, declared by BD-0264.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0279.1",
+   "to": "BD-0085.1",
+   "purpose": "contract",
+   "why": "names `MovementMilestone`, declared by BD-0085.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0280.2",
+   "to": "BD-0305",
+   "purpose": "contract",
+   "why": "names `ProfileDigest`, `RailProfile`, declared by BD-0305 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0284.1",
+   "to": "BD-0087.2",
+   "purpose": "contract",
+   "why": "names `RegimeVersion`, declared by BD-0087.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0285.1",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `SourceEntry`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0287.1",
+   "to": "BD-0087.1",
+   "purpose": "contract",
+   "why": "names `LawVersion`, declared by BD-0087.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0289.1",
+   "to": "BD-0103",
+   "purpose": "contract",
+   "why": "names `MaintenanceProgramRef`, `MowScheduleRef`, declared by BD-0103 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0289.1",
+   "to": "BD-0140.1",
+   "purpose": "contract",
+   "why": "names `DecisionCost`, declared by BD-0140.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0289.2",
+   "to": "BD-0103",
+   "purpose": "contract",
+   "why": "names `MowScheduleRef`, declared by BD-0103 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0289.2",
+   "to": "BD-0140.1",
+   "purpose": "contract",
+   "why": "names `ErrorBand`, declared by BD-0140.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0289.2",
+   "to": "BD-0140.2",
+   "purpose": "contract",
+   "why": "names `C3Method`, declared by BD-0140.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0290",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `UnitInvariant`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0290.3",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `UnitInvariant`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0291.1",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `NetworkRealization`, `OperatingSetup`, `ShipperPopulation`, `TopologySpec`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0291.1",
+   "to": "BD-0082.1",
+   "purpose": "contract",
+   "why": "names `FxPathCard`, declared by BD-0082.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0295.1",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RefusalCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0295.2",
+   "to": "BD-0317",
+   "purpose": "contract",
+   "why": "names `CustomsAuthority`, declared by BD-0317 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0298.3",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `DecisionClass`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0301",
+   "to": "BD-0102.1",
+   "purpose": "contract",
+   "why": "names `MappingLineage`, `MowCategory`, declared by BD-0102.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0301",
+   "to": "BD-0103",
+   "purpose": "contract",
+   "why": "names `MaintainerRef`, `WorkDisposition`, declared by BD-0103 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0301",
+   "to": "BD-0110",
+   "purpose": "contract",
+   "why": "names `FuelSite`, `UsageEvent`, declared by BD-0110 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0301",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `FuelAttribution`, `FuelCostCentreRule`, `FuelFlow`, `GapKind`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0302",
+   "to": "BD-0087.1",
+   "purpose": "contract",
+   "why": "names `LawVersion`, declared by BD-0087.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0302",
+   "to": "BD-0087.3",
+   "purpose": "contract",
+   "why": "names `ClauseEntry`, declared by BD-0087.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0304.1",
+   "to": "BD-0087.1",
+   "purpose": "contract",
+   "why": "names `LawVersion`, declared by BD-0087.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0304.3",
+   "to": "BD-0087.1",
+   "purpose": "contract",
+   "why": "names `LawStatus`, `LawVersion`, declared by BD-0087.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0304.3",
+   "to": "BD-0087.3",
+   "purpose": "contract",
+   "why": "names `ClauseEntry`, declared by BD-0087.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0304.3",
+   "to": "BD-0360",
+   "purpose": "contract",
+   "why": "names `MxApplicabilityReceipt`, `MxCrewRuleProfile`, declared by BD-0360 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0306.1",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0307.1",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0307.2",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0308.2",
+   "to": "BD-0082.1",
+   "purpose": "contract",
+   "why": "names `FxPathCard`, declared by BD-0082.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0309",
+   "to": "BD-0087.3",
+   "purpose": "contract",
+   "why": "names `ClauseEntry`, `ScopedRuleReceipt`, declared by BD-0087.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0310",
+   "to": "BD-0087.3",
+   "purpose": "contract",
+   "why": "names `ScopedRuleReceipt`, declared by BD-0087.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0314.1",
+   "to": "BD-0087.1",
+   "purpose": "contract",
+   "why": "names `LawStatus`, declared by BD-0087.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0314.2",
+   "to": "BD-0082.1",
+   "purpose": "contract",
+   "why": "names `FxPathCard`, declared by BD-0082.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0315.1",
+   "to": "BD-0082.1",
+   "purpose": "contract",
+   "why": "names `FxPathCard`, declared by BD-0082.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0315.1",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `PricingContext`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0315.2",
+   "to": "BD-0082.1",
+   "purpose": "contract",
+   "why": "names `FxPathCard`, declared by BD-0082.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0316.2",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0318.1",
+   "to": "BD-0317",
+   "purpose": "contract",
+   "why": "names `CustomsAuthority`, `CustomsPredicate`, `CustomsStep`, `RuleVerdict`, declared by BD-0317 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0321.1",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `CrewScenario`, `NetworkRealization`, `OperatingSetup`, `TopologySpec`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0321.1",
+   "to": "BD-0082.1",
+   "purpose": "contract",
+   "why": "names `FxPathCard`, declared by BD-0082.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0322",
+   "to": "BD-0092.1",
+   "purpose": "contract",
+   "why": "names `DeliveredTimekeeping`, declared by BD-0092.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0322",
+   "to": "BD-0092.3",
+   "purpose": "contract",
+   "why": "names `DutyDeadlines`, declared by BD-0092.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0324.1",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0324.2",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0324.3",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0324.4",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `RolePlan`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0325.1",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `LinkId`, `NativeKey`, `SourceKey`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0325.2",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `NativeKey`, `SourceKey`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0328",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `AssetAndConditionState`, `CrewScenario`, `InitialCashState`, `NetworkRealization`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0328.1",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `NetworkRealization`, `OperatingSetup`, `TrafficScenario`, `TruthWorld`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0330",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `TopologySpec`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0331",
+   "to": "BD-0002",
+   "purpose": "contract",
+   "why": "names `ClosureRule`, declared by BD-0002 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0331",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `PricingContext`, `TruthEconomicEvent`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0331",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `DecisionCard`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0331.1",
+   "to": "BD-0002",
+   "purpose": "contract",
+   "why": "names `ClosureRule`, declared by BD-0002 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0333.1",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RefusalCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0333.1",
+   "to": "BD-0047.2",
+   "purpose": "contract",
+   "why": "names `CounterexampleRef`, declared by BD-0047.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0334",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RefusalCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0337",
+   "to": "BD-0085.2",
+   "purpose": "contract",
+   "why": "names `GradeSupport`, `LineGrade`, `TrainGrade`, declared by BD-0085.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0343",
+   "to": "BD-0047.2",
+   "purpose": "contract",
+   "why": "names `CounterexampleRef`, declared by BD-0047.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0347",
+   "to": "BD-0333.4",
+   "purpose": "contract",
+   "why": "names `CrateOwner`, `FeatureName`, declared by BD-0333.4 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0349",
+   "to": "BD-0092.3",
+   "purpose": "contract",
+   "why": "names `DutyProposal`, declared by BD-0092.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0349",
+   "to": "BD-0108.2",
+   "purpose": "contract",
+   "why": "names `CouplingAuthorization`, `SecurementProof`, `SecurementRelease`, declared by BD-0108.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0350",
+   "to": "BD-0092.3",
+   "purpose": "contract",
+   "why": "names `DutyProposal`, declared by BD-0092.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0350",
+   "to": "BD-0100.1",
+   "purpose": "contract",
+   "why": "names `LocalWorkPlanRef`, declared by BD-0100.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0350",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `LeadId`, `ServiceSymbol`, `TrackEnd`, `TrackId`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0351",
+   "to": "BD-0092.3",
+   "purpose": "contract",
+   "why": "names `DutyProposal`, declared by BD-0092.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0352",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `SpanRef`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0353",
+   "to": "BD-0358",
+   "purpose": "contract",
+   "why": "names `RatingStatus`, declared by BD-0358 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0357.1",
+   "to": "BD-0092.1",
+   "purpose": "contract",
+   "why": "names `PlannedCrewAssignment`, declared by BD-0092.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0358",
+   "to": "BD-0102.1",
+   "purpose": "contract",
+   "why": "names `SpanMapping`, declared by BD-0102.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0360",
+   "to": "BD-0087.1",
+   "purpose": "contract",
+   "why": "names `LimitBasis`, declared by BD-0087.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0360",
+   "to": "BD-0087.3",
+   "purpose": "contract",
+   "why": "names `ClauseEntry`, declared by BD-0087.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0362.1",
+   "to": "BD-0361.1",
+   "purpose": "contract",
+   "why": "names `VersionBridge`, declared by BD-0361.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0362.2",
+   "to": "BD-0361.1",
+   "purpose": "contract",
+   "why": "names `PublisherRelease`, declared by BD-0361.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0364.1",
+   "to": "BD-0278.2",
+   "purpose": "contract",
+   "why": "names `PneumaticSupport`, declared by BD-0278.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0364.1",
+   "to": "BD-0359",
+   "purpose": "contract",
+   "why": "names `BrakeEquipmentCondition`, `HandBrakeState`, `LeakageEvidence`, declared by BD-0359 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0364.2",
+   "to": "BD-0359",
+   "purpose": "contract",
+   "why": "names `BrakeEquipmentCondition`, `LeakageEvidence`, declared by BD-0359 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0365.1",
+   "to": "BD-0085.2",
+   "purpose": "contract",
+   "why": "names `GradeSupport`, `LineGrade`, `TrainGrade`, declared by BD-0085.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0365.1",
+   "to": "BD-0305",
+   "purpose": "contract",
+   "why": "names `ProfileDigest`, `RailProfile`, declared by BD-0305 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0366.1",
+   "to": "BD-0358",
+   "purpose": "contract",
+   "why": "names `EffectLimit`, `InfluenceCardRef`, `RatingForm`, declared by BD-0358 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0366.2",
+   "to": "BD-0358",
+   "purpose": "contract",
+   "why": "names `EffectLimit`, `RatedUnit`, `RatingForm`, `RatingOutcome`, declared by BD-0358 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0367",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RefusalCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0368.1",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `DecisionCard`, `ValueDecomp`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0368.1",
+   "to": "BDX-0012",
+   "purpose": "contract",
+   "why": "names `ReviewerPolicy`, declared by BDX-0012 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0368.2",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `DecisionCard`, `DecisionClass`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0369.1",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `AdmissibilityReceipt`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0371.2",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `DecisionCard`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0372.1",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `DecisionCardRef`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0373.1",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `DecisionCard`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0375.1",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `DecisionCard`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0378.1",
+   "to": "BD-0126.1",
+   "purpose": "contract",
+   "why": "names `ActorQuery`, `AuthorizedActorScope`, `BeliefObjectKind`, `StreamKey`, declared by BD-0126.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0378.1",
+   "to": "BD-0147.3",
+   "purpose": "contract",
+   "why": "names `AccountFamilyBasis`, declared by BD-0147.3 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0380",
+   "to": "BD-0102.1",
+   "purpose": "contract",
+   "why": "names `ValidInterval`, declared by BD-0102.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0380",
+   "to": "BD-0110",
+   "purpose": "contract",
+   "why": "names `CarPhase`, declared by BD-0110 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0381.1",
+   "to": "BD-0380",
+   "purpose": "contract",
+   "why": "names `CarConfigurationFact`, `ConfigAttribute`, declared by BD-0380 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0382.2",
+   "to": "BD-0103",
+   "purpose": "contract",
+   "why": "names `MowScheduleRef`, declared by BD-0103 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0382.2",
+   "to": "BD-0112",
+   "purpose": "contract",
+   "why": "names `SealedSnapshot`, declared by BD-0112 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0382.2",
+   "to": "BD-0199.1",
+   "purpose": "contract",
+   "why": "names `CapitalProjectRef`, declared by BD-0199.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0382.2",
+   "to": "BD-0199.2",
+   "purpose": "contract",
+   "why": "names `InfraSpecRef`, declared by BD-0199.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0384.1",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `WorldCommitment`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0385.2",
+   "to": "BD-0140.1",
+   "purpose": "contract",
+   "why": "names `DecisionCost`, declared by BD-0140.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0385.2",
+   "to": "BD-0140.2",
+   "purpose": "contract",
+   "why": "names `C3Method`, declared by BD-0140.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0385.3",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `DecisionClass`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0387",
+   "to": "BD-0404.2",
+   "purpose": "contract",
+   "why": "names `CapacityWitnessRef`, declared by BD-0404.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0390.1",
+   "to": "BD-0136",
+   "purpose": "contract",
+   "why": "names `PairedRunRef`, declared by BD-0136 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0393.1",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `DecisionCard`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0394.1",
+   "to": "BD-0350",
+   "purpose": "contract",
+   "why": "names `ManeuverWitness`, declared by BD-0350 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0394.1",
+   "to": "BD-0352",
+   "purpose": "contract",
+   "why": "names `EquipmentRouteCompatibility`, declared by BD-0352 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0394.2",
+   "to": "BD-0350",
+   "purpose": "contract",
+   "why": "names `ManeuverWitness`, declared by BD-0350 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0395",
+   "to": "BD-0350",
+   "purpose": "contract",
+   "why": "names `ManeuverWitness`, declared by BD-0350 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0402.1",
+   "to": "BD-0354",
+   "purpose": "contract",
+   "why": "names `FirmScope`, `ReportChannel`, declared by BD-0354 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BD-0404.1",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `ServiceRun`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0004",
+   "to": "BD-0041.6",
+   "purpose": "contract",
+   "why": "names `LinkageDenominators`, declared by BD-0041.6 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0004",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `LinkVersionRef`, `SpanRef`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0006",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `SchemaContract`, `SchemaVersion`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0006",
+   "to": "BD-0065.2",
+   "purpose": "contract",
+   "why": "names `DisclosureRule`, `RenderedBatch`, declared by BD-0065.2 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0008",
+   "to": "BD-0087.1",
+   "purpose": "contract",
+   "why": "names `LawVersion`, declared by BD-0087.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0008",
+   "to": "BD-0147.1",
+   "purpose": "contract",
+   "why": "names `StatutoryFlow`, declared by BD-0147.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0009",
+   "to": "BD-0065.1",
+   "purpose": "contract",
+   "why": "names `TopologySpec`, declared by BD-0065.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0009",
+   "to": "BD-0149",
+   "purpose": "contract",
+   "why": "names `FidelityTier`, declared by BD-0149 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0009",
+   "to": "BD-0199.1",
+   "purpose": "contract",
+   "why": "names `CapitalDecisionClass`, declared by BD-0199.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0013",
+   "to": "BD-0082.1",
+   "purpose": "contract",
+   "why": "names `FxPathCard`, declared by BD-0082.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0014",
+   "to": "BD-0327",
+   "purpose": "contract",
+   "why": "names `SpanRef`, declared by BD-0327 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0015",
+   "to": "BDX-0011",
+   "purpose": "contract",
+   "why": "names `YardId`, declared by BDX-0011 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0018",
+   "to": "BD-0082.1",
+   "purpose": "contract",
+   "why": "names `FxPathCard`, declared by BD-0082.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0021",
+   "to": "BD-0344",
+   "purpose": "contract",
+   "why": "names `UnresolvedReason`, declared by BD-0344 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0022",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RefusalCode`, declared by BD-0014 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0022",
+   "to": "BD-0025",
+   "purpose": "contract",
+   "why": "names `HoldoutManifest`, declared by BD-0025 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0023",
+   "to": "BD-0105",
+   "purpose": "contract",
+   "why": "names `EventTxn`, `KernelFault`, declared by BD-0105 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0024",
+   "to": "BD-0082.1",
+   "purpose": "contract",
+   "why": "names `FxPathCard`, declared by BD-0082.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0025",
+   "to": "BD-0082.1",
+   "purpose": "contract",
+   "why": "names `FxPathCard`, declared by BD-0082.1 (CV-13; operator type-index batch, already reached)"
+  },
+  {
+   "id": "OR4-18",
+   "from": "BDX-0031",
+   "to": "BD-0087.2",
+   "purpose": "contract",
+   "why": "names `RegimeVersion`, declared by BD-0087.2 (CV-13; operator type-index batch, already reached)"
+  }
+ ]
+}

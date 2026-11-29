@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0304.1", "title": "Encode the Canadian base rows in frr-crew::plan::deadline and frr-crew::verify through the pinned-rule-data interface", "type": "task", "priority": 1,
+   "description_file": "BD-0304.1.md", "acceptance": "ss.3.1, 5, 7.1-7.4, 7.11, 8.1-8.4, 9.1-9.3 and 10.1 are encoded from the pinned LawVersion rows in both planner and verifier with the business calendar and 08:00 reading rows cited by digest; caps, rest-by-location, reset break and night fitness behave identically in both; a non-FACT row is refused.",
+   "depends_on": []},
+  {"key": "BD-0304.2", "title": "test: reading-row known answers, anchored-day, accommodation and cross-border cases on the admitted Canadian base rows", "type": "test", "priority": 1,
+   "description_file": "BD-0304.2.md", "acceptance": "A Thursday emergency is reported by the end of the following Tuesday; the duty-start 08:00 governs and the release-zone mutant fails; anchored-day and accommodation cases pass; a border reset mutant fails; planner and verifier agree on every case.",
+   "depends_on": ["BD-0304.1"]}
+]

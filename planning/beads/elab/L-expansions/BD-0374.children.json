@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0374.1", "title": "DecisionAtlas types, axis registration and the coverage and certificate rules", "type": "task", "priority": 1,
+   "description_file": "BD-0374.1.md",
+   "acceptance": "DecisionAtlas, AtlasRegion, AtlasCoverage and RegionCertificate exist verbatim in frr-decide; validation refuses a Sampled atlas with Exact or CheckedBound certificates, overlapping cells, unit mismatches, an axis without native unit, rationale and checked bound procedure, and a nearest-world claim without a registered axis or metric.",
+   "depends_on": []},
+  {"key": "BD-0374.2", "title": "Exhaustive atlas builder on the two-resource, two-family, three-investment case with FlipBoundary edge witnesses", "type": "task", "priority": 1,
+   "description_file": "BD-0374.2.md",
+   "acceptance": "The exhaustive builder evaluates every grid cell of the authored case with the exact small-case oracle, recovers every disconnected region of constant supported best as a separate region with Exact certificate, attaches FlipBoundary edges whose witnesses replay, encodes model-family flips as CategoryChange, gives each region its separating InfoAction, and is deterministic.",
+   "depends_on": ["BD-0374.1"]},
+  {"key": "BD-0374.3", "title": "Sampled atlas with planted thin region, monotone-threshold mutant, parameter viewer and e2e/decision_atlas.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0374.3.md",
+   "acceptance": "The sampled atlas carries only SampledOnly certificates and lists the planted thin region as uncovered; the monotone-threshold mutant fails on the disconnected-region case; the viewer returns the region, nearest witness and evidence basis for a parameter vector and never fills an unresolved value; e2e/decision_atlas.sh passes under §45.2.",
+   "depends_on": ["BD-0374.2"]}
+]

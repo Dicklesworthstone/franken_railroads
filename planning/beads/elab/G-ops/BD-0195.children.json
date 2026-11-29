@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0195.1", "title": "Arm registry for the disruption study: seven arms with per-arm ceilings, complete compute ledger per arm (PO-ARENA-8), foil rules and the registered mini profile", "type": "task", "priority": 0,
+   "description_file": "BD-0195.1.md",
+   "acceptance": "All seven arms are declared with digests, ceilings and roles; each run fills wall-clock, CPU, GPU, tokens in and out, API USD with per-lane derivation, human minutes, charged retries and authoring and online costs; a comparison over a ledger with any missing dimension is refused; a foil in candidate position is refused with RC-847; the mini profile digest is recorded and an out-of-menu choice fails the profile check; thresholds are frozen before each held-out evaluation.",
+   "depends_on": []},
+  {"key": "BD-0195.2", "title": "Plan-only arm (monthly plan plus `DH-*` local recovery, no exceptions) and reactive arm (per-DP OR re-optimization, no plan) at matched budget", "type": "task", "priority": 0,
+   "description_file": "BD-0195.2.md",
+   "acceptance": "Plan-only runs the monthly cycle and typed desk policies with `DH-*` recovery and opens no mid-month case; reactive answers each DP with its desk's solver over a rolling window and adopts no plan; both read only actor views, run at the common ceilings and record explicit zero token and USD dimensions in complete ledgers.",
+   "depends_on": ["BD-0195.1"]},
+  {"key": "BD-0195.3", "title": "Naive per-event LLM arm (one budgeted call per DP) and the Plan + OR exceptions ablation (same plan and triggers, OR-only coordinator)", "type": "task", "priority": 0,
+   "description_file": "BD-0195.3.md",
+   "acceptance": "The naive arm makes one budgeted, logged model call per DP and falls back with `budget_exhausted` on exhaustion; the ablation reproduces Dispatcher's plan, policies, triggers and exception-eligibility budget with an OR exception handler and zero model calls; both run at matched ceilings with complete ledgers.",
+   "depends_on": ["BD-0195.1"]}
+]

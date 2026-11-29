@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0216.1", "title": "`frr-plan-solve::decomp`: restricted master LP, RCSP pricing, price-and-branch, Lagrangian blocking with honest certified bounds and internal exact parity", "type": "task", "priority": 1,
+   "description_file": "BD-0216.1.md",
+   "acceptance": "`decomp` provides the restricted master LP (`linprog` small, PDLP large), integer-label resource-constrained pricing, price-and-branch with a candidate incumbent checked against the full model by `frr-plan::check`, and Lagrangian relaxation of blocking's yard-capacity rows; every certificate records model digest, units, tolerance, direction and scope; the `restricted-master-as-lower-bound` mutant on the 100-vs-60 fixture is rejected; an exhausted pricing budget yields an incumbent with unknown gap; decomp's integer objective equals exact `milp` and enumeration on the frozen small-instance parity card.",
+   "depends_on": []},
+  {"key": "BD-0216.2", "title": "`frr-harness` evaluator composition injecting the kernel `ReplayOracle` into `decomp`, and the T-PLAN-1 part 2 kernel-ranking runner (30 plans, 50 CRN worlds)", "type": "task", "priority": 1,
+   "description_file": "BD-0216.2.md",
+   "acceptance": "Only the evaluator composition constructs and injects the real kernel oracle (a planted agent-side construction fails); the runner ranks 30 checked candidates on Shortline-1 and the three-yard, two-subdivision network by static objective and by paired replay over 50 CRN worlds, refuses to score without a preregistration digest of shortlist size, budget, regret margin and strata, runs the shortlist decision test against an equally budgeted heuristic selector, reports Spearman and top-plan agreement as diagnostics, shows the one-yard-past-knee potency plan ranking well statically and badly in replay, and emits a receipt.",
+   "depends_on": ["BD-0216.1"]},
+  {"key": "BD-0216.3", "title": "INFORMS RAS flat-yard switching and TBSP blocking instances: reuse-terms check, Waybill registration with [V]/[V-S] tag, adapters with the checker on every comparison", "type": "task", "priority": 1,
+   "description_file": "BD-0216.3.md",
+   "acceptance": "Each set has a recorded reuse-terms decision: admitted sets are registered in Waybill with exact inputs, scoring, constraints, eligible comparators, rights decision and a [V] or [V-S] tag, and excluded sets carry their reason; adapters round-trip the set formats into plan types with `frr-plan::check` on every comparison; best-known results are recorded distinct from proved optima.",
+   "depends_on": []}
+]

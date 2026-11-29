@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0354.1", "title": "frr-interchange::industry contract types, registry keys and admission-time structural validation", "type": "task", "priority": 1,
+   "description_file": "BD-0354.1.md",
+   "acceptance": "IndustrialScenarioContract, FirmScope, CommoditySpec, CustodyInterface, TransferEvent (Committed, Realized, Settled), CommitmentTerm and ReportChannel exist with the §34.5 fields; admit_contract refuses dangling firm, interface, term and commodity references, a quality attribute without a unit, an unregistered blending law, a shared information cut and a self-interface, each with a distinct variant; the admitted contract has a canonical digest that changes on any field change.",
+   "depends_on": []},
+  {"key": "BD-0354.2", "title": "Mine adapter over a digest-pinned mining export, with stockpile and loadout physics as the only curtailment path", "type": "task", "priority": 1,
+   "description_file": "BD-0354.2.md",
+   "acceptance": "The mine adapter reads only a digest-pinned export (default CSV plus manifest), refuses digest or version mismatches, curtails production only through stockpile and loadout physics, emits the production forecast only as a ReportChannel report with its delay and operator, has no fmine-* Cargo edge and replays deterministically.",
+   "depends_on": ["BD-0354.1"]},
+  {"key": "BD-0354.3", "title": "Rail and books adapters: kernel/Trip Plan/Tariff schemas to TransferEvents; Settled events to frr-ledger intents", "type": "task", "priority": 1,
+   "description_file": "BD-0354.3.md",
+   "acceptance": "The rail adapter emits Realized only from measured custody occurrences and Committed only from Tariff terms; Committed moves no custody; the books adapter emits ledger intents only from Settled events and never mass; a cross-currency Settled without FxReceiptRef is refused; certified books route through frr-fa-bridge; no new package edge.",
+   "depends_on": ["BD-0354.1"]},
+  {"key": "BD-0354.4", "title": "Information-cut enforcement (RC-303), the adapter admission registry and the module placement checks", "type": "task", "priority": 1,
+   "description_file": "BD-0354.4.md",
+   "acceptance": "Each adapter reads only its own FirmScope and delivered ReportChannel records and a cross-firm read is refused; an adapter is admitted only with a passing PO-SUITE-2 battery receipt for its version and contract version; check-deps fails a planted kernel import of the module and a planted fmine-* edge; Tariff's module review is recorded.",
+   "depends_on": ["BD-0354.2", "BD-0354.3"]}
+]

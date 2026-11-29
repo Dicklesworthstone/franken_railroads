@@ -1,0 +1,55 @@
+{
+ "e2e_rule": true,
+ "edges": [
+  {
+   "id": "OR1-08",
+   "from": "BD-0175",
+   "to": "BD-0099",
+   "purpose": "qualification",
+   "why": "GATE-PLAN-4 needs a full operating plan with checker receipts from the checker families BD-0099 admits (GATE-PLAN-1, GATE-PLAN-2 (i), GATE-SUITE-4)"
+  },
+  {
+   "id": "OR1-12",
+   "from": "BD-0189.7",
+   "to": "BD-0220.3",
+   "purpose": "qualification",
+   "why": "GATE-YARD-2 cites the OPEN-INF-6 decision record"
+  },
+  {
+   "id": "OR1-13a",
+   "from": "BD-0091",
+   "to": "BD-0162",
+   "purpose": "qualification",
+   "why": "GATE-REG-3's PTC part reads Fieldbook PO-INF-2"
+  },
+  {
+   "id": "OR1-13b",
+   "from": "BD-0091",
+   "to": "BD-0157",
+   "purpose": "qualification",
+   "why": "GATE-REG-3's PTC part reads Yard Check PO-YC-8"
+  },
+  {
+   "id": "OR1-14",
+   "from": "BD-0271",
+   "to": "BD-0273",
+   "purpose": "contract",
+   "why": "SL1-M1-CAND@1's mini_leaf_membership reads the filed gen:shortline-mini/v1 menus"
+  },
+  {
+   "id": "OR1-23",
+   "from": "BD-0111.5",
+   "to": "BD-0103",
+   "purpose": "contract",
+   "why": "BD-0111.5 uses frr-mow's SlowOrder from BD-0103 (H-assets proposal 2)"
+  }
+ ],
+ "comments": [
+  {
+   "id": "OR1-21",
+   "bead": "BDX-0010",
+   "text": "Polish round 1 consolidated list for BD-0014's registry review (CV-6; no numbers assigned here). (a) Conditions with no code: CalendarFault UnknownZoneRules, AmbiguousLocalTime, NonexistentLocalTime and OutsideRuleRevision (BD-0013.2/BD-0014 exhaustive adapter); comparator baseline not roster-linked, crossing quantile grids, finite-grid CRPS, scoring log floor, non-registered close caller, close mismatch, table-only request, BD-0173's stale RepairRef (B-gauge-gov); lost compare-and-set exit 6 (BD-0025.5, BD-0029.5, BD-0073.3), drift quarantine exit 3 (BD-0072, BD-0073.2), unregistered endpoint exit 3 (BD-0030), parse refusal (BD-0032.1, BD-0361.2), non-substitutable EP 724 backfill and unfrozen overlap frame (BD-0033), unregistered cross-schedule operand (BD-0290.3), live fetch in the offline rebuild exit 4 and a second registry exit 8 (BD-0034), candidate-history conflict exit 6 (BD-0361.1) (C-waybill); crew lacking a jurisdiction's certification at check::call, SOR/87-150 s.5(1) (BD-0233.3 step 8; confirm whether BD-0092.4 already has it); above-M trace admission failure (BD-0135.6); capacity conflict (BD-0385.3) and the TF-E admission refusal (L-expansions). (b) Emitters to list on existing rows: 872 also BD-0189; 630 also BDX-0014, BD-0025.4, BD-0027; 250/251 BD-0025.2, BD-0029.4; 254 BD-0025, BD-0025.2; 330 BD-0025.3; 263 BD-0306.1, BD-0306.2; 152/153 also BD-0019.4; RC-840/841 reuse for sealed Waybill reads (BD-0029.3). (c) Confirm: the 151 (unproved overlap) vs 152 (declared or proven double count) split; NL-14 → RC-210; the HYPOTHESIS readings RC-525 at startup (BD-0260.1) and the BD-0261.2/.3 fixture-to-RC map."
+  }
+ ],
+ "label_moves": []
+}

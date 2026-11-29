@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0287.1", "title": "Extension clause types and rows (ss.7.6-7.10 with RestAdjust) in plan::deadline and verify", "type": "task", "priority": 1,
+   "description_file": "BD-0287.1.md", "acceptance": "AdminExtension, EndOfDutyTransport, EmergencyDutyExtension, FurtherSafetyExtension and ExtensionReport with RestAdjust are encoded in planner and verifier with activity, clause and evidence checks; waiting or deadhead gives no operating margin; a non-emergency cause is refused with RC-132.",
+   "depends_on": []},
+  {"key": "BD-0287.2", "title": "test: section 20.4 Canadian extension fixture, rest-adjust known answers and the RC-132 refusal", "type": "test", "priority": 1,
+   "description_file": "BD-0287.2.md", "acceptance": "Exactly 4 h waiting does not trigger s.7.7, the 17 h wait-and-deadhead case uses the shorter rest extension and the 16 h cap mutant fails, additional operation cannot use s.7.7; rests end at 14:00 and 08:00; the duty-start clock and business-calendar report dates hold with their mutants failing.",
+   "depends_on": ["BD-0287.1"]}
+]

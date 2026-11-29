@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0392.1", "title": "Causal explanation builder: dependency linking, paired mechanism interventions, AttributionConvention reporting and the actor InformationCut", "type": "task", "priority": 1,
+   "description_file": "BD-0392.1.md",
+   "acceptance": "explain() links an outcome to its necessary predecessors from the admitted WaitDependency view, runs registered single and joint Mechanism interventions as paired CRN runs recorded in the intervention graph, reports singles, joint and interaction under the card's convention so that they reconstruct the paired total (PO-DEC-5), and in an actor view cuts at the InformationCut with evaluator-only labels; explain_regret() reads RegretAttribution on the same basis; the silent-interaction mutant fails.",
+   "depends_on": []},
+  {"key": "BD-0392.2", "title": "Crew-and-track missed-connection explanation case, single-cause mutant, V(a,b)=ab witness and e2e/causal_explanations.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0392.2.md",
+   "acceptance": "On the crew-and-track case the explanation names the joint intervention with singles 0, joint L and interaction L, never credits either single cause with the whole loss, labels the actor-unobservable blocker evaluator-only, shows the order for telescoping and labels Shapley a convention; the single-cause mutant fails; the V(a,b)=ab witness holds; e2e/causal_explanations.sh passes under §45.2.",
+   "depends_on": ["BD-0392.1"]}
+]

@@ -1,0 +1,131 @@
+{
+  "author": "x5",
+  "source": "K-gym-agent _slice_notes.md, 'Proposed missing beads and edges' and top defect 2; BD-0235 stale-epoch reconciliation",
+  "new_beads": [
+    {
+      "id": "BDX-0024",
+      "title": "Build and seal `gen:four-yard-corridor/v1`, the four-yard Class I corridor world for T-GYM-1's DP census (GATE-GYM-CENSUS), on BD-0328's producer behind BD-0330's seal",
+      "type": "task",
+      "priority": 0,
+      "wp": "WP-15",
+      "ms": "M1",
+      "parent": null,
+      "description_file": "elab/_conversion/BDX-0024.md",
+      "acceptance": "`gen:four-yard-corridor/v1` (name HYPOTHESIS) builds from seeds on BD-0328's producer as a later family version of `gen:shortline/v1` (same desks, interface and scorer). It has four yards in line (Y1 and Y4 bound to `fx-hump-1`, Y2 and Y3 to `fx-flat-1`, by digest), three double-track subdivisions of about 320 km with one single-track section with 3 sidings, two branches, two scripted interchanges, a frozen operating plan, complete kernel inputs, its own sealed evaluation-only hazard card with ARH-09 variants, at least 4 sealed census addresses published in `census.toml`, and the GATE-GEN-SEAL citation before any sealed run. Unit tests 1-14 pass; mutants `real-adjacency-import` and `unkeyed-draw` fail; `e2e/gen_four_yard_corridor.sh` reports 9/9.",
+      "depends_on": [
+        {"bead": "BD-0328", "purpose": "build", "why": "generated-topology producer, `TopologyGrammarId` v1, the §14.3 table schemas and stable scenario keys"},
+        {"bead": "BD-0082", "purpose": "contract", "why": "`gen:shortline/v1` is the parent family version: desks, interface, scorer, physical cards and the `fx-flat-1`/`fx-hump-1` binding patterns"},
+        {"bead": "BD-0330", "purpose": "qualification", "why": "the generated family's GATE-GEN-SEAL receipt, cited by the world manifest before any sealed run"}
+      ],
+      "dependents": [
+        {"bead": "BD-0134", "purpose": "qualification", "why": "step 10 of `e2e/m1_gym_gates.sh` runs T-GYM-1 on this corridor world; without it GATE-GYM-CENSUS stays unsatisfied and the step is filed `NotRun`"}
+      ]
+    },
+    {
+      "id": "BDX-0025",
+      "title": "Build and seal `gen:regional/v1`, the synthetic-topology regional railroad family for TASK-REGIONAL-E2E, with discovery and sealed-rotation hazard cards, scenario limits and a known-answer world",
+      "type": "task",
+      "priority": 1,
+      "wp": "WP-15",
+      "ms": "M2",
+      "parent": null,
+      "description_file": "elab/_conversion/BDX-0025.md",
+      "acceptance": "`gen:regional/v1` (name HYPOTHESIS) builds from seeds on BD-0328's producer as a later family version of `gen:shortline/v1` (same desks, interface and scorer) at regional scale: hub `fx-hump-1` yard and two `fx-flat-1` yards by digest, three single-track subdivisions, two Class I interchanges, at least 100 grade crossings; every one of the twelve desks has a decision source and every v1 hazard endpoint has exposure. It has a discovery recipe with an inspectable hazard card and the known-answer world `regional-ka` (on which an explicit-hold policy fails an inherited service or contract atom); sealed confirmation rotations each with a fresh evaluation-only card, ARH-09 variants and a seal commitment over seed policy, evaluator build and sealed seed commitment; a frozen scenario limits card bounding every source; a lineage record per address; synthetic topology only; and the GATE-GEN-SEAL citation before any sealed run. Unit tests 1-16 pass; mutants `drop-capital-card`, `real-adjacency-import`, `drop-hazmat-limit` and `unkeyed-draw` fail; `e2e/gen_regional.sh` reports 9/9.",
+      "depends_on": [
+        {"bead": "BD-0328", "purpose": "build", "why": "generated-topology producer, grammar, §14.3 table schemas and stable keys"},
+        {"bead": "BD-0082", "purpose": "contract", "why": "`gen:shortline/v1` is the parent family version (desks, interface, scorer, physical cards, yard binding patterns)"},
+        {"bead": "BD-0330", "purpose": "qualification", "why": "the generated family's GATE-GEN-SEAL receipt precedes the first sealed run of every rotation"}
+      ],
+      "dependents": [
+        {"bead": "BD-0267.2", "purpose": "build", "why": "binds `TaskProgram.family` to this family, its rotation seal commitments, the scenario limits card (for per-endpoint `ComparisonRangeReceipt`s) and the lineage record; replaces the `regional-family-absent` event"}
+      ]
+    },
+    {
+      "id": "BDX-0026",
+      "title": "TASK-REGIONAL-E2E readiness (GATE-ARENA-3 record, regional throughput, sizing) and the first regional company qualification campaign at M4 for §30.12 'It scales to a regional railroad'",
+      "type": "task",
+      "priority": 1,
+      "wp": "WP-47",
+      "ms": "M4",
+      "parent": null,
+      "description_file": "elab/_conversion/BDX-0026.md",
+      "acceptance": "For TASK-REGIONAL-E2E a GATE-ARENA-3 readiness record per available route is filed at `docs/delivery/gates/GATE-ARENA-3/<YYYY-MM-DD>-readiness-task-regional-e2e-<candidate>.md`, pass or fail, covering the task audit, T-GYM-9 per-endpoint potency, T-GYM-10 paired precision, T-GYM-11 and identity mutations, the sizing receipt and the cited GATE-GYM-4 and GATE-ARENA-2 family rows, together with the regional F-02 throughput on a scheduled allocation. If a route is ready, the §28.8 program and level are committed before derivation, each enrolled cluster runs with its paired F-02 case, every disposition is preserved, the evaluator receipt and authorized summary are filed, a retry uses the original commitment, and the campaign is closed and its rotation retired; otherwise the scoped pre-draw refusal event is filed. Unit tests 1-13 pass; mutant `drop-candidate-failures` fails; `e2e/m4_regional_campaign.sh` reports 8/8.",
+      "depends_on": [
+        {"bead": "BDX-0025", "purpose": "build", "why": "`gen:regional/v1` discovery clusters (T-GYM-9, T-GYM-10), the known-answer world and the sealed confirmation rotation"},
+        {"bead": "BD-0267", "purpose": "build", "why": "TASK-REGIONAL-E2E task card, family binding and decision-program template"},
+        {"bead": "BD-0227", "purpose": "qualification", "why": "GATE-ARENA-1, GATE-ARENA-2 family part, GATE-GYM-4 and GATE-GYM-5 filed, and BD-0227.4's readiness procedure reused for the regional task"}
+      ],
+      "dependents": [
+        {"bead": "BD-0249", "purpose": "qualification", "why": "the M4 exit review reads the filed regional readiness record and campaign outcome or pre-draw refusal, whatever the outcome (operator choice: §43.9 does not list the regional claim)"}
+      ]
+    },
+    {
+      "id": "BDX-0027",
+      "title": "Qualification service host: `frr-daemon` `qual-service` profile and `frr-qualsvc` binary with its own process, identity and sealed store, persisting BD-0225.2's ledger and holding signing-key custody",
+      "type": "task",
+      "priority": 0,
+      "wp": "WP-47",
+      "ms": "M3",
+      "parent": null,
+      "description_file": "elab/_conversion/BDX-0027.md",
+      "acceptance": "The qualification service profile (§31.4) runs as `frr-qualsvc` (HYPOTHESIS) from `frr-daemon` under package feature `qual-service` (HYPOTHESIS), with its own process, service identity, scoped socket and sealed store recorded in the identity and custody manifest and checked by `frr doctor`. It persists BD-0225.2's ledger entries by reserve then publish (fence, predecessor, head, disposition) in one transaction through `frr-store` and `frr-runtime`; holds the receipt-signing key and seed material in a non-serializable `EvaluatorCompartment` implementing BD-0135.3's `Signer` port; accepts only `frrd` as a peer (peer check before parse; RC-313, RC-302); refuses sealed reads (RC-840), degraded commits (RC-612) and stale fences (RC-615); no region holds REMOTE. `xtask check-deps` shows `frrd`'s emitted closure contains no `frr-arena` and `frr-qualsvc`'s contains no `frr-release` or actor transport. Unit tests 1-15 pass; mutant `qual-feature-in-frrd` fails; `e2e/m3_qual_host.sh` reports 9/9.",
+      "depends_on": [
+        {"bead": "BD-0164", "purpose": "build", "why": "the `frr-daemon` crate, `frrd`, socket authentication, bootstrap grants and the qualification proxy client (BD-0164.4)"},
+        {"bead": "BD-0044", "purpose": "build", "why": "native fsqlite store driver behind `frr-runtime`: durable transactions, fences and anchors used by `QualStore`"},
+        {"bead": "BD-0135", "purpose": "contract", "why": "the `Signer` port and `Signature` type (BD-0135.3) implemented by `EvaluatorCompartment`"},
+        {"bead": "BD-0002", "purpose": "build", "why": "`xtask check-deps` build-unit receipts and per-emitted-binary closure rules proving `frrd` links no arena"}
+      ],
+      "dependents": [
+        {"bead": "BD-0225.2", "purpose": "build", "why": "the durable qualification ledger publishes through `QualStore::publish` on this host instead of the unregistered `frr-eval-host::qual_ledger`"}
+      ]
+    }
+  ],
+  "edges": [],
+  "comments": [
+    {
+      "id": "CX-x5-01",
+      "bead": "BD-0134",
+      "text": "Conversion (x5): the four-yard Class I corridor world now has a producer, BDX-0024 (`gen:four-yard-corridor/v1`, WP-15, M1; name HYPOTHESIS), added as a qualification dependency of this bead. Step 10 of `e2e/m1_gym_gates.sh` should resolve `fixtures/gen/four-yard-corridor/census.toml` (path HYPOTHESIS), which lists the at least 4 sealed census address commitments, the 30-simulated-day horizon (HYPOTHESIS), the desk set, the frozen operating-plan digest (needed to count DPs after aggregation into plan exceptions) and the cited GATE-GEN-SEAL record. The risk 'The four-yard Class I corridor world has no producer bead' is then closed by that edge; `NotRun` with an event file remains the path only if BDX-0024 has not closed. The world fixes resources and traffic from its scale declaration and never tunes them to a DP count, so the census is not circular. If corridor-scale kernel cost forces a shorter horizon, record the reduced horizon in the GATE-GYM-CENSUS record rather than shrinking the card."
+    },
+    {
+      "id": "CX-x5-02",
+      "bead": "BD-0267.2",
+      "text": "Conversion (x5): the regional family this child waits for is BDX-0025 (`gen:regional/v1`, WP-15, M2; name HYPOTHESIS), a later family version of `gen:shortline/v1` at regional scale on synthetic topology only. Replace the 'Family gap' HYPOTHESIS with that family. BDX-0025 supplies: (1) the per-rotation seal commitment over the hazard-card digest, seed-derivation policy, evaluator build and sealed seed commitment, which this child binds to the task's `selection_family` (§14.4 step 3); (2) a frozen scenario limits card with a finite per-window bound for every v1 hazard source, from which Arena derives each mandatory endpoint's `ComparisonRangeReceipt` (test `range_receipt_per_endpoint`); (3) a lineage record per address (topology, traffic and latent-scenario template IDs) for `dependence_reported`; (4) a discovery recipe with an inspectable card, never reused for confirmation (`discovery_confirmation_disjoint`). The `regional-family-absent` event stays only as the path while BDX-0025 is open; `absent_family_event` keeps testing it."
+    },
+    {
+      "id": "CX-x5-03",
+      "bead": "BD-0227.2",
+      "text": "Conversion (x5): once BDX-0025 (`gen:regional/v1`) closes, TASK-REGIONAL-E2E has a sealed company family, so GATE-GYM-4 and GATE-ARENA-2's family part should run on it instead of recording `NotApplicable`. BDX-0025 registers the known-answer world `regional-ka` (HYPOTHESIS name), on which the explicit-hold foil F-01 must fail an inherited service or contract atom (GATE-GYM-4: 'on every company task's registered known-answer world'); F-04, F-05, F-11, F-12 and the F-03 ceiling run on its discovery lane. Test 9 `regional_absent_not_applicable` remains valid only while BDX-0025 is open. BDX-0026's regional readiness record cites these rows by record path."
+    },
+    {
+      "id": "CX-x5-04",
+      "bead": "BD-0267.3",
+      "text": "Conversion (x5): the 'regional readiness record' this child names as an M4 prerequisite, and the §30.12 campaign 'It scales to a regional railroad' (plan line 18040), are produced by BDX-0026 (WP-47, M4). It reuses BD-0227.4's readiness procedure for TASK-REGIONAL-E2E and files `docs/delivery/gates/GATE-ARENA-3/<YYYY-MM-DD>-readiness-task-regional-e2e-<candidate>.md`. If the separate selection family `regional-company-v1` (HYPOTHESIS here) is adopted, the first regional request spends α_1 = 0.025; if an owner rules that regional and Shortline-1 company claims share a selection family, the index continues and α_i is smaller. Please state the ruling in the decision-program template so BDX-0026's sizing receipt can cite it."
+    },
+    {
+      "id": "CX-x5-05",
+      "bead": "BD-0225.2",
+      "text": "Conversion (x5): the HYPOTHESIS home `frr-eval-host::qual_ledger` is not in §35.1's crate map. BDX-0027 (WP-47, M3) supplies the host in the existing crate `frr-daemon`: module `frr-daemon::qual_host` behind package feature `qual-service`, built only into a separate binary `frr-qualsvc` with its own process, service identity, scoped socket and sealed store (all names HYPOTHESIS), per §31.4's 'separate qualification service profile'. This child should publish its record `{selection_family, index, alpha_i, alpha_spent, candidate, baseline, task, decision_program, execution, cluster_reservation, request_commit}` through `QualStore::reserve` and `QualStore::publish` (fence, predecessor, head and disposition in one transaction) and read through `LedgerView` over a pinned committed prefix. The key and seed custody of 'Compartment placement' is BDX-0027's `EvaluatorCompartment`. Ledger semantics and tests 1-10 stay here unchanged. Extend the acceptance line to: `xtask check-deps` confirms `frr-arena` links no `frr-store` or async runtime, and `frrd`'s emitted closure contains no `frr-arena` (BDX-0027 test 1)."
+    },
+    {
+      "id": "CX-x5-06",
+      "bead": "BD-0235",
+      "text": "Conversion (x5). (A) `ApprovalSession`, DESIGN/HYPOTHESIS where it goes beyond the plan (the plan names `ApprovalSession` only in BD-0234's row and `ApprovalSessionRegion*  CapSet<0,1,0,1,0>  ... the only region that mints` in §29.10; no fields are given): `pub struct ApprovalSession { id: ApprovalSessionId, human: OfficerRef /* the named human, AP-HUMAN property 1 */, authenticator: Digest /* receipt of the authenticator registered in the identity and custody manifest */, company: CompanyId, doa: (DoaRowRef, u32) /* row and revision; roles come only from signed DoaRows, property 2 */, heads_at_open: AuthorityHeads, reviewing: Option<Digest> /* draft digest whose ReviewBundle bytes are rendered, property 3 */, minted: Vec<(IssuerId, Nonce)> /* each token bound to one draft digest, property 4 */, opened_at: UtcMillis, expires_at: UtcMillis }` and `pub struct AuthorityHeads { doa: Digest, route: Digest, nonce: Digest, policy: Digest }` (HYPOTHESIS). It lives only in `ApprovalSessionRegion`, is neither Serialize nor Clone, never crosses to `frrd`, and obeys OB-EFFECT (every reviewed draft ends approved, rejected or expired). Before minting, the session re-reads the current DoA head; if it differs from `heads_at_open` it re-resolves roles and mints nothing for a withdrawn role. Token expiry is min(15 min, session expiry, DoA row `valid_until`). (B) Stale-epoch contradiction at R3, resolved fail-closed: the plan says both 'plants stale-epoch releases' and 'At R3 there are no delegation epochs' (§29.7 step 8: 'Standing delegations and their epochs exist only at R4+'). At R3 `DelegationState::None` holds and no `DelegationEpoch` ever authorizes anything. The R3 'epoch' is the `AuthorityHeads` vector bound in the `PreflightProof`. At `begin_send` and `resume_send`, any head that differs from the writer's current admitted head refuses the attempt with RC-310 ('stale epoch'), closes the unsent reservation and consumes neither the nonce nor a rate slot, exactly as step 6 treats an expired proof. Only a fresh preflight at current heads, which re-verifies the token's role under the current DoA row, its unused nonce and the current route (steps 2-4), can admit a send. So a stale head never reserves, never consumes a nonce, never sends and never resumes. Reconciliation of an intent admitted before the revocation (`query`, `confirm`, `close_unapplied`, settlement) is bookkeeping under ID-40 case (b) and OB-RECONCILE, not authorization, so it proceeds under the old heads and keeps the charge until settlement; that is why mutant `reject-old-epoch-receipts` must still fail. (C) EC-5 stays absent and no rung, gate or test outcome here unlocks a movement effect (ID-51)."
+    },
+    {
+      "id": "CX-x5-07",
+      "bead": "BD-0235.3",
+      "text": "Conversion (x5), following CX-x5-06 on BD-0235 (fail-closed R3 epoch = the `AuthorityHeads` vector in the `PreflightProof`). Proposed additions: (11) `stale_head_resume_refused`: after an admitted send's connector reports `Retryable`, revoke the approver's DoA role, then call `resume_send` with the original witness: refused with RC-310, zero new attempts, the original charge retained; (12) `stale_head_no_reservation_no_nonce`: for each of the DoA, route, nonce and policy heads, a release whose preflight carries the superseded head leaves zero new reservations, zero consumed nonces and zero rate debits; (13) `unrelated_head_change_needs_fresh_preflight`: an unrelated DoA revision between preflight and `begin_send` is refused with RC-310, and a fresh preflight with the same unexpired token then admits exactly one send. Test 10 `doa_update_between_preflight_and_send` should assert the RC-310 refusal and the unchanged ledger, not only that a new preflight is required. Tests 1-10 and both mutants stay as written."
+    },
+    {
+      "id": "CX-x5-08",
+      "bead": "BD-0234.3",
+      "text": "Conversion (x5): CX-x5-06 on BD-0235 proposes `ApprovalSession` fields consistent with this child's HYPOTHESIS list (human principal, authenticator receipt, DoA row ref, draft digest under review, minted token ids), adding `company`, the DoA revision, `heads_at_open: AuthorityHeads` and `opened_at`/`expires_at` (all HYPOTHESIS). Proposed rule for test `role_from_doa_only`: before every mint, the session re-reads the current DoA head and mints nothing for a role absent from the current signed `DoaRow`, even if it was present at session open. Token expiry is min(15 min, session expiry, DoA row `valid_until`). The session type is neither Serialize nor Clone and never leaves `ApprovalSessionRegion`."
+    },
+    {
+      "id": "CX-x5-09",
+      "bead": "BD-0135.3",
+      "text": "Conversion (x5): 'the key lives in the qualification service profile from BD-0225' now has a host: BDX-0027's `EvaluatorCompartment` in `frr-daemon::qual_host`, compiled only into `frr-qualsvc` (names HYPOTHESIS), implements this child's `Signer` port and returns `Signature { key: KeyId, alg: SigAlg, bytes }` with public bytes only. Tests here keep using a test signer; the production key ID is published in the identity and custody manifest."
+    }
+  ]
+}

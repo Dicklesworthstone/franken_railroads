@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0258.1", "title": "test: PO-AUTH-4 constructor grid and PO-AUTH-14 standing-basis fixtures at the constructor and at `begin_send`, with the standing contrast", "type": "test", "priority": 2,
+   "description_file": "BD-0258.1.md",
+   "acceptance": "Proves PO-AUTH-4 over every slot and rung, and PO-AUTH-14: a workflow receipt and mismatched reviewer-policy, cap-regime, eligibility and volume-band receipts are refused with RC-322 at the constructor, a planted delegation row written past the constructor is refused with RC-322 at `begin_send` with zero sends, a matching standing receipt passes, and the workflow and standing receipts of the contrast fixture are not interchangeable.",
+   "depends_on": []},
+  {"key": "BD-0258.2", "title": "test: PO-AUTH-8 caps under concurrency with standing caps, GATE-AUTH-5 concurrency fixtures, understated ℓ, and the further-attempt fixture under standing caps", "type": "test", "priority": 2,
+   "description_file": "BD-0258.2.md",
+   "acceptance": "Proves PO-AUTH-8: under DPOR seeds 0..999 per commit and 10⁴ nightly, crashes at every durable boundary, overlapping grants on a shared row, a cap decrease below charged exposure, delayed detection, cancellations and overlapping releases, committed plus pending never exceeds any cap and exactly one of two sends wins the last rate slot; an understated per-effect ℓ is charged at its floor; the further-attempt fixture holds under standing caps with `SendIntent.attempts` durable.",
+   "depends_on": []},
+  {"key": "BD-0258.3", "title": "test: PO-AUTH-9 at R4 (epoch revocation, late acknowledgement and mutants, expiry boundary, recovery) and the sandbox rung-record fixture, with `e2e/m6_standing_battery.sh`", "type": "test", "priority": 2,
+   "description_file": "BD-0258.3.md",
+   "acceptance": "Proves PO-AUTH-9 under standing caps: after revocation at epoch e no send under an older epoch is admitted, a late acknowledgement reconciles the earlier effect once and keeps it charged, the two named mutants fail, a trip or DoA update between preflight and send refuses, the delegation expiry boundary admits before and refuses at the cutoff; a copied sandbox rung record or a real target with the ceiling raised is refused before reservation; the e2e script passes.",
+   "depends_on": []},
+  {"key": "BD-0258.4", "title": "test: PO-AUTH-13 receipt fixtures on BD-0342's `ExposureMeter` on the release path, agent-signed receipt refused, `floor-as-receipt` mutant", "type": "test", "priority": 2,
+   "description_file": "BD-0258.4.md",
+   "acceptance": "Proves PO-AUTH-13: standing release is admitted only with a meter-produced receipt whose producer, signature, model version, payload, portfolio head, expiry, horizon, support and kind are eligible and whose effect bound is at or above ℓ_floor or netting-witnessed; the charge is `max(ℓ, effect_bound)` with `joint_bound ≤ cap`; the writer rechecks; every failure is RC-321; an agent-signed receipt is refused; the `floor-as-receipt` mutant fails the zero-floor case.",
+   "depends_on": []}
+]

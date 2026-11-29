@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0065.1", "title": "Sealed truth store: WorldSpec, TruthWorld bundles, SealedWorld, access classes, world addresses and seal commitments", "type": "task", "priority": 0,
+   "description_file": "BD-0065.1.md",
+   "acceptance": "SealedWorld has no public truth accessor (compile-fail); only the scorer capability opens the answer key; every access class refuses delivery to the wrong principal; draws use the shared DrawKey with separate streams and slot-reuse-safe entity keys; the seal commitment covers the hazard card; rosters derive only after the candidate commitment.",
+   "depends_on": []},
+  {"key": "BD-0065.2", "title": "Disclosure mirror framework: ObservationOperator, DisclosureRule, cadence rendering, synthetic origin, parity and the joint-information check", "type": "task", "priority": 0,
+   "description_file": "BD-0065.2.md",
+   "acceptance": "Rendering from a future event or another arm's prefix fails; incremental and batch rendering agree across late corrections, cancellation and restart; synthetic origin is absorbing at every real path; the joint-information permutation is flagged; every RenderedBatch names its operator.",
+   "depends_on": ["BD-0065.1"]},
+  {"key": "BD-0065.3", "title": "Forward operator implementations and operator cards (PUWS, R-1, EP 724, Form 55, tariffs, Form 71, Form 54, NEI, DEM/lidar, OSM, DOT GIS, anchors)", "type": "task", "priority": 0,
+   "description_file": "BD-0065.3.md",
+   "acceptance": "Thirteen operators render with committed cards and hand-computed fixtures, including the EP 724 16 2/3 h system mean, the BNSF 720/755 -0.0016% residual with the +30.8% mutant failing, the Form 71 combined-18 and mixed-crossing fixtures, and the DEM bridge-deck removal.",
+   "depends_on": ["BD-0065.2"]}
+]

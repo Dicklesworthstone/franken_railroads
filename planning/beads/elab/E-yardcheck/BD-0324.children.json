@@ -1,0 +1,20 @@
+[
+  {"key": "BD-0324.1", "title": "NEI 2023 rail interpreter (SRC-US-069): county/SCC pollutant rows to an inventory-allocated fuel proxy with verified factor, years and footprint", "type": "task", "priority": 0,
+   "description_file": "BD-0324.1.md", "acceptance": "The NEI interpreter emits county/SCC rows with pollutant, SCC, inventory year, activity year, conversion, carrier class and county footprint in its interpretation receipt; a verified short-ton CO2 row maps to allocated gallons by F_alloc = E_CO2 x c / EF; a missing row, factor or activity basis keeps the proxy unavailable; Class II/III length-allocated rows are flagged excluded from density inference; the golden fixture passes.",
+   "depends_on": []},
+  {"key": "BD-0324.2", "title": "Form 54 interpreter (SRC-US-026), R-SC scope, with co-filing resolution by dated incident identifiers and conservative grouping", "type": "task", "priority": 0,
+   "description_file": "BD-0324.2.md", "acceptance": "The Form 54 interpreter emits track class, density, method of operation, signalization and maximum speed with point location and reporting railroad; co-filings of one physical incident resolve to one incident group, unresolved plausible co-filings group conservatively, raw reports and disagreements are kept; the preferential-sampling label is carried; the golden fixture with a two-railroad joint-operations incident passes.",
+   "depends_on": []},
+  {"key": "BD-0324.3", "title": "EIS base-year count extraction (SRC-US-071) for BD-0027's committed anchors, with lineage classes and corridor-group tags, sealed before scoring", "type": "task", "priority": 0,
+   "description_file": "BD-0324.3.md", "acceptance": "Each committed anchor resolves by its docket and document identity to an extracted base-year segment train count with docket, page/table, base year, endpoints, unit, traffic definition, observation-or-forecast flag, producer and one lineage class (independently observed, copied, modeled, untraceable) or stays unresolved; no search hit replaces an unretrievable document; the sealed table is committed by digest with each eligible target's corridor group before any GATE-YC-HOLD-02 request.",
+   "depends_on": []},
+  {"key": "BD-0324.4", "title": "WSDOT FGTS rail corridor tier interpreter (SRC-US-013) with gross/net and annual support resolution, sealed Val role", "type": "task", "priority": 0,
+   "description_file": "BD-0324.4.md", "acceptance": "The WSDOT interpreter emits tier R-1 to R-5 per segment with Name, ReportingMark, Owner, Operator, ServiceCorridor, RailSegment, FGTS, LengthMiles and GlobalID, the publication date and data year, gross/net and annual support resolved or recorded unresolved, the unchecked licence status, and a sealed Val-role table; the golden fixture passes.",
+   "depends_on": []},
+  {"key": "BD-0324.5", "title": "StatCan monthly carloadings and annual rail tables (SRC-CA-005, SRC-CA-007) and ATTRAPI monthly operator and O-D series (SRC-MX-003) interpreters", "type": "task", "priority": 0,
+   "description_file": "BD-0324.5.md", "acceptance": "Three interpreters emit their series with field names, native units, support (country, province, operator, O-D pair), period and release vintage; the monthly series carry a release clock usable for prospective registration; StatCan 0062 is marked provincial O-D only; each golden fixture passes, including a restated ATTRAPI month kept as a revision.",
+   "depends_on": []},
+  {"key": "BD-0324.6", "title": "M2 holdout observation models in frr-recon::obs (Form 54 points, EIS base-year counts, WSDOT tiers, NEI proxy, PUWS on BD-0032's parser)", "type": "task", "priority": 0,
+   "description_file": "BD-0324.6.md", "acceptance": "Each M2 source has an observation model mapping a world state to its delivered observation at the source's support, units and convention, used by ident and the holdout scorers; PUWS adds only its observation model on BD-0032's parser; a model that maps NEI or Form 55 rows to segment labels is refused; unit tests per model pass.",
+   "depends_on": ["BD-0324.1", "BD-0324.2", "BD-0324.3", "BD-0324.4"]}
+]

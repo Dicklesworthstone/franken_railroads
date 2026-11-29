@@ -1,0 +1,52 @@
+{
+ "e2e_rule": true,
+ "edges": [
+  {"id": "ER-001", "from": "BD-0165", "to": "BD-0081", "purpose": "qualification", "why": "consumes the digest-pinned T-KERN-17 workload manifest BD-0081.2 hands off (A §2.1.2)"},
+  {"id": "ER-002", "from": "BD-0043", "to": "BD-0014", "purpose": "build", "why": "WorldSliceOutcome::Failed carries a RefusalCode (A §2.1.4)"},
+  {"id": "ER-003", "from": "BD-0345", "to": "BD-0014", "purpose": "build", "why": "asserts RC-530 and RC-531 rows (A §2.1.5)"},
+  {"id": "ER-004", "from": "BD-0346", "to": "BD-0014", "purpose": "build", "why": "asserts RC-532 (A §2.1.5)"},
+  {"id": "ER-005", "from": "BD-0347", "to": "BD-0333", "purpose": "contract", "why": "files a ConsumerAdmission record under BD-0333's schema (A §2.1.6)"},
+  {"id": "ER-006", "from": "BD-0034", "to": "BD-0036", "purpose": "build", "why": "the E-SRC step-1 network-off rebuild reads the Roadbed S1 carrier (C defect 4)"},
+  {"id": "ER-007", "from": "BD-0290", "to": "BD-0034", "purpose": "qualification", "why": "the R-1 720/755 interpreters run the network-off rebuild through BD-0034's harness; the reverse edge would make M0 wait on M1 (C defect 4; CA-006)"},
+  {"id": "ER-008", "from": "BD-0212", "to": "BD-0268", "purpose": "qualification", "why": "GATE-FA-4 reads PO-FA-7 and the T-ECON-7 foil suite that BD-0268 proves (J defect 1)"},
+  {"id": "ER-009", "from": "BD-0233", "to": "BD-0115", "purpose": "qualification", "why": "GATE-CREW-4 denominators include BD-0115's Canadian cross-border cases (J defect 8)"},
+  {"id": "ER-010", "from": "BD-0148", "to": "BD-0301", "purpose": "build", "why": "PO-FA-1 fuel control and PO-FA-11 traces need fuel_fold, price_crew and price_work (I D-1)"},
+  {"id": "ER-011", "from": "BD-0149", "to": "BD-0344", "purpose": "contract", "why": "the card schema uses AmountResult<T> and PairingWitness (I D-2)"},
+  {"id": "ER-012", "from": "BD-0140", "to": "BD-0112", "purpose": "build", "why": "the C3 estimator forks both arms from BD-0112's snapshot, restore and fork (I D-3)"},
+  {"id": "ER-013", "from": "BD-0097", "to": "BD-0096", "purpose": "qualification", "why": "the itinerary producer's dated boarding-cutoff rows are validated by BD-0096's checker families (G WP-18)"},
+  {"id": "ER-014", "from": "BD-0101", "to": "BD-0051", "purpose": "build", "why": "the yard battery uses frr-harness::tier's M/G/c reference and potency mutations (G WP-19)"},
+  {"id": "ER-015", "from": "BD-0384", "to": "BD-0175", "purpose": "qualification", "why": "§14.4 lists GATE-GEN-SHORTLINE as a TF-E prerequisite (L D-TFE-3)"},
+  {"id": "ER-016", "from": "BD-0292", "to": "BD-0320", "purpose": "qualification", "why": "the exit evaluator admits the dated record at the M3 exit (B)"},
+  {"id": "ER-017", "from": "BD-0175", "to": "BD-0330", "purpose": "qualification", "why": "r7 names BD-0330 as GATE-GEN-SEAL's source; the seed edge to BD-0084 is kept (B, E; CA-011)"},
+  {"id": "ER-018", "from": "BD-0268", "to": "BD-0169", "purpose": "build", "why": "K-EV foil immunity runs on the Shortline-1 engines (B)"},
+  {"id": "ER-019", "from": "BD-0268", "to": "BD-0301", "purpose": "build", "why": "truth-ledger pricing functions (B)"},
+  {"id": "ER-020", "from": "BD-0268", "to": "BD-0277", "purpose": "build", "why": "truth-ledger engines and dispatcher (B)"},
+  {"id": "ER-021", "from": "BD-0019", "to": "BD-0013", "purpose": "build", "why": "Gauge wire values use frr-core time, calendars and clock witness (B)"},
+  {"id": "ER-022", "from": "BD-0331", "to": "BD-0277", "purpose": "build", "why": "parser-free consumer of the engines (B)"},
+  {"id": "ER-023", "from": "BD-0243", "to": "BD-0281", "purpose": "qualification", "why": "direct hand-off instead of an upstream-only link (E)"},
+  {"id": "ER-024", "from": "BD-0243", "to": "BD-0282", "purpose": "qualification", "why": "direct hand-off instead of an upstream-only link (E)"},
+  {"id": "ER-025", "from": "BD-0243", "to": "BD-0324.5", "purpose": "qualification", "why": "direct hand-off to the SRC-MX-003 interpretation child (E)"},
+  {"id": "ER-026", "from": "BD-0132", "to": "BD-0127", "purpose": "build", "why": "the information-wall tests run on frr-belief's belief twin (K)"},
+  {"id": "ER-027", "from": "BD-0134", "to": "BD-0272", "purpose": "qualification", "why": "GATE-GYM-7's native-projection receipt is produced over the native VecEnv (K)"},
+  {"id": "ER-028", "from": "BD-0130", "to": "BD-0128", "purpose": "contract", "why": "the evaluator trace contract carries semi-MDP discounting and truth-cash values (K)"}
+ ],
+ "comments": [
+  {"id": "CA-001", "bead": "BD-0027", "text": "BD-0027 owns the RolePlan v1 commit (the per-source role assignment GATE-SRC-HOLDOUT requires). No separate bead (C §2)."},
+  {"id": "CA-002", "bead": "BD-0289", "text": "BD-0289 owns PO-ECON-13 (the §44 PO owner table is canonical). BD-0289.3 runs the refusal fixtures. BD-0231's M3 Section Gang path proof is consumer evidence that cites BD-0289's receipt (I D-9)."},
+  {"id": "CA-003", "bead": "BD-0231", "text": "PO-ECON-13 is owned by BD-0289 (CA-002). This bead keeps the M3 Section Gang path proof as consumer evidence citing BD-0289's receipt."},
+  {"id": "CA-004", "bead": "BD-0182", "text": "PO-KERN-17: BD-0182 builds the mechanism; BD-0183 files the proof (F D-9). The PeriodicVerdict type (BD-0182.3), which separates an infeasible plan from an exhausted computation budget, is adopted as DESIGN; §15.5's MaxPlusRefusal needs a plan erratum (F D-3)."},
+  {"id": "CA-005", "bead": "BD-0183", "text": "PO-KERN-17 proof is filed here over BD-0182's mechanism (CA-004)."},
+  {"id": "CA-006", "bead": "BD-0290", "text": "Added scope (ER-007): run E-SRC step 1, the sandboxed network-off rebuild of the BNSF 2025 Schedule 720 A–D and Schedule 755 products from snapshots alone, through BD-0034's harness; byte-identical output is the pass condition, and a network access attempt fails the test."},
+  {"id": "CA-007", "bead": "BD-0034", "text": "Scope ruling: BD-0034's network-off rebuild covers BD-0032's golden interpretations and the Roadbed S1 carrier (ER-006). The R-1 720/755 leg is run by BD-0290 through this harness (ER-007, CA-006), so no part of this bead waits on a later milestone."},
+  {"id": "CA-008", "bead": "BD-0366", "text": "Fixture quantity (H defect 2): the stated 25 m figures (8,343.6 and 6,429.7 kN·m) and 10 m figures are absolute maximum span moments. Compare the rating limit against the absolute maximum span moment, and log the midspan influence-line values (about 8,198 and 6,399 kN·m) as a cross-check. Outcomes (refuse and pass) are unchanged."},
+  {"id": "CA-009", "bead": "BD-0122", "text": "BD-0122 owns the `policy_matrix.toml` operation-manifest rows of the M1 R0–R1 operations (B)."},
+  {"id": "CA-010", "bead": "BD-0175", "text": "GATE-GEN-SEAL's source is BD-0330 (r7); ER-017 adds the edge. The seed edge to BD-0084 stays, because BD-0084's battery is still read."},
+  {"id": "CA-011", "bead": "BD-0269", "text": "Milestone reading (C defect 3): the bead is labelled M1, consistent with its BD-0073 dependency. The plan's 'M0 + 1 month' due date is read as a dated deadline inside the M1 window; a missed date is a gate event in docs/delivery/events/ (CV-1)."},
+  {"id": "CA-012", "bead": "BD-0010", "text": "Exit-code ruling: the script itself follows CV-4. It exits 0 when every predicate passes, 2 when any predicate fails or is not executed, and 3 for a script fault. A Cab verb it calls keeps its own CV-3 exit, for example 8 for a verification failure, and the script logs that exit in the step record. This replaces the HYPOTHESIS exit 8 for the script. BDX-0002 reruns it under the §45.2 runner at M0."},
+  {"id": "CA-013", "bead": "BD-0001", "text": "Milestone ruling LM-001: this bead is labelled W0, because WP-01 spans Week 0–M0 and the Week-0 archive beads BD-0007…BD-0011 wait on it. Do it first: the EP 724 capture deadline is before 2026-12-31."}
+ ],
+ "label_moves": [
+  {"id": "LM-001", "bead": "BD-0001", "remove": "ms:M0", "add": "ms:W0", "why": "WP-01 spans Week 0–M0; the W0 archive beads BD-0007…0011 depend on the workspace skeleton, so it must be W0 (x1 notes item 7)"},
+  {"id": "LM-002", "bead": "BD-0005", "remove": "ms:M0", "add": "ms:W0", "why": "the gate-record format is needed by BD-0011 (GATE-SRC-EP724-ARCHIVE), a W0 gate (x1 notes item 7)"}
+ ]
+}

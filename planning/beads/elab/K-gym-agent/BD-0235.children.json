@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0235.1", "title": "test: token rules and approval nonce on the R3 path (PO-AUTH-2): single use, digest binding, 15-minute expiry, mint reachability, attenuated-copy replay", "type": "test", "priority": 0,
+   "description_file": "BD-0235.1.md",
+   "acceptance": "Proves PO-AUTH-2: a token verifies only for its draft digest, company, role and destination and only before its ≤ 15 min expiry; the approval nonce is consumed once in `ExposureLedger::begin_send`; an attenuated copy of a signed approval cannot spend it again; `authority.mint`, `release.approve` and `release.reject` are unreachable from `frrd`, agent sessions and `frr-mcp`.",
+   "depends_on": []},
+  {"key": "BD-0235.2", "title": "test: process separation, key custody and consumer closure through `frr-verbs` (PO-AUTH-10), with a planted sim-only verb unreachable from `frr-release`", "type": "test", "priority": 0,
+   "description_file": "BD-0235.2.md",
+   "acceptance": "Proves PO-AUTH-10: `frrd` and `frr-release` run as separate processes; `frrd` holds no key material or connector; `frr-release`'s resolved closure, including paths through `frr-verbs`, contains no gym, kernel, belief, agent-ref or model crate; a planted sim-only verb is unreachable from `frr-release`.",
+   "depends_on": []},
+  {"key": "BD-0235.3", "title": "test: revocation, crash and acknowledgement battery at R3 (PO-AUTH-9) with `e2e/m3_release_battery.sh`", "type": "test", "priority": 0,
+   "description_file": "BD-0235.3.md",
+   "acceptance": "Proves PO-AUTH-9 at R3: superseded-head plants, a crash at every durable transition and a lost acknowledgement leave no unauthorized send; a withdrawn role, revoked nonce or revoked route stops every later send; the late-acknowledgement-after-revocation case reconciles exactly once and stays charged while a second stale send is refused; the mutants `clear-charges-on-revoke` and `reject-old-epoch-receipts` fail; the expiry-boundary fixture admits before and refuses at the exclusive cutoff.",
+   "depends_on": []},
+  {"key": "BD-0235.4", "title": "test: route substitution (PO-AUTH-3), further-attempt recovery and the car-serviceability release-side fixture (RC-525)", "type": "test", "priority": 0,
+   "description_file": "BD-0235.4.md",
+   "acceptance": "Crossed approvals and status replies across two same-class destinations, and a route configuration changed between preflight and `begin_send`, are refused with zero new sends or nonce uses, while a lost acknowledgement resolves against the original route and key; the step-7 further-attempt fixture admits at most one new attempt and reuses admission, rate debit and charge; a draft whose `ActorCheckRecord` omits RC-407 is refused at intake with RC-525 before reservation, nonce use or send, and a permitted return-to-service case releases.",
+   "depends_on": []}
+]

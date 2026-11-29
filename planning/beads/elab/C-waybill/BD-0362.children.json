@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0362.1", "title": "PO-SRC-13 synthetic-partition fixtures (a) and (b) with the rescale and split-zone-as-observed mutants, and the RC-220 no-bridge refusal", "type": "test", "priority": 1,
+   "description_file": "BD-0362.1.md",
+   "acceptance": "On synthetic FAF5-like and FAF6-like partitions, fixture (a) agrees exactly on common support with split-zone disaggregation Modeled with its interval, fixture (b) reports the planted 10% increase on one O-D pair; rescaling FAF 6 totals to FAF5 fails (b), assigning a split zone's mass to one child as observed fails (a); a comparison without an admitted bridge returns RC-220.",
+   "depends_on": []},
+  {"key": "BD-0362.2", "title": "PO-SRC-13 fixture (c): one FAF5.7 committed result reproduced byte for byte after FAF 6 is admitted for another scope, with the in-place-replacement and release-dating mutants", "type": "test", "priority": 1,
+   "description_file": "BD-0362.2.md",
+   "acceptance": "After FAF 6 is admitted for a different decision scope, BD-0142's committed FAF5.7 result reproduces byte for byte; replacing the FAF5.7 admission in place fails (c); dating a release from its acquisition fails the release-status check.",
+   "depends_on": ["BD-0142"]}
+]

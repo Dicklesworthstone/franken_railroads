@@ -1,0 +1,16 @@
+| OR1-08 | BD-0175 → BD-0099 | added (qualification) | GATE-PLAN-4 needs a full operating plan with checker receipts from the checker families BD-0099 admits (GATE-PLAN-1, GATE-PLAN-2 (i), GATE-SUITE-4) |
+| ER-E2E | BD-0007 → BD-0049 | **refused: milestone W0 would wait on M0** | ships a §45.2 script (CV-5) |
+| ER-E2E | BD-0007.1 → BD-0049 | **refused: milestone W0 would wait on M0** | ships a §45.2 script (CV-5) |
+| ER-E2E | BD-0007.2 → BD-0049 | **refused: milestone W0 would wait on M0** | ships a §45.2 script (CV-5) |
+| ER-E2E | BD-0007.3 → BD-0049 | **refused: milestone W0 would wait on M0** | ships a §45.2 script (CV-5) |
+| ER-E2E | BD-0007.4 → BD-0049 | **refused: milestone W0 would wait on M0** | ships a §45.2 script (CV-5) |
+| ER-E2E | BD-0008 → BD-0049 | **refused: milestone W0 would wait on M0** | ships a §45.2 script (CV-5) |
+| ER-E2E | BD-0009 → BD-0049 | **refused: milestone W0 would wait on M0** | ships a §45.2 script (CV-5) |
+| ER-E2E | BD-0009.1 → BD-0049 | **refused: milestone W0 would wait on M0** | ships a §45.2 script (CV-5) |
+| ER-E2E | BD-0009.2 → BD-0049 | **refused: milestone W0 would wait on M0** | ships a §45.2 script (CV-5) |
+| ER-E2E | BD-0009.3 → BD-0049 | **refused: milestone W0 would wait on M0** | ships a §45.2 script (CV-5) |
+| ER-E2E | BD-0010 → BD-0049 | **refused: milestone W0 would wait on M0** | ships a §45.2 script (CV-5) |
+| ER-E2E | BD-0011 → BD-0049 | **refused: milestone W0 would wait on M0** | ships a §45.2 script (CV-5) |
+| ER-E2E | BD-0063 → BD-0049 | added (qualification) | ships a §45.2 script (CV-5) |
+| ER-E2E | summary | 1 edges added | precedes the runner (no edge): BD-0002, BD-0004, BD-0047, BD-0047.4, BD-0048 |
+15 report rows -> _operator_applied.dry.md; refused: 12

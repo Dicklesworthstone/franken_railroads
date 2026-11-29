@@ -1,0 +1,12 @@
+{
+ "BD-0032": "`frr-ingest` fetch/interpret split and the M0–M1 source parsers (EP 724, NARN, Form 71, R-1 700/702, Form 55, AgTransport, FAF5, PUWS, ATTRAPI RFN, NTAD layers, state cross-checks)",
+ "BD-0092": "`frr-crew` hours-of-service: `::hos` schema, `::project` automaton, `::plan` deadline, `::check` (RC-402, RC-406) and `::roster::eligible`",
+ "BD-0097": "`frr-plan-solve` engines and `::dispatch` (separate package, ID-57): integer min-cost flow, blocking, empties, power and locals at Shortline scale",
+ "BD-0100": "`frr-yard` phase-5 step functions for the §17.4 list: arrive, inspect, classify, pull/assemble, brake test/depart, local service, interchange",
+ "BD-0111": "Integrate `frr-yard` via the kernel's Yard-phase adapter, with `frr-micro` tables, `frr-plan` schema and `frr-degrade` streams",
+ "BD-0170.2": "Oracle receipts on the committed mini roster from BDX-0021's unmerged enumerator",
+ "BD-0234": "`frr-release` separate process: draft intake, AP-HUMAN approval session and per-effect `ExposureLedger` with mock endpoints at R3 (§29.7)",
+ "BD-0277": "`frr-econ::pricing` M1 engines and `price_episode`: quote/contract/tariff linehaul, fuel surcharge, switching, storage, accessorials, demurrage",
+ "BD-0327": "`frr-net::schema`: pure network schema (link-carrier types, internal identity, rights and lineage records), no parser or claim ledger (r7, DR EX-02)",
+ "BD-0328": "Generated-topology producer (CF-04 generated family, `TopologySpec::Generated`) on the `frr-net-schema` crate alone, re-exported as `frr_net::schema` (r7, DR EX-02; split from BD-0066)"
+}

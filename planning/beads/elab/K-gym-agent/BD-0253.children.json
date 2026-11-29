@@ -1,0 +1,22 @@
+[
+  {"key": "BD-0253.1", "title": "R1 → R2 admission on the ladder's own evidence (confirmatory receipt, ≥ 30 resolved forecasts, 70–90% coverage, gain e-process) and partner rung-record filing", "type": "task", "priority": 2,
+   "description_file": "BD-0253.1.md",
+   "acceptance": "R2 is admitted for a (desk, company, artifact, target) only with a live confirmatory receipt for that artifact, desk and public-metric scope, at least 30 eligible resolved forecasts committed before their target periods, coverage supporting 70–90% for nominal 80% intervals, a gain e-process beating the registered naive baseline, a partner data agreement and the exclusions; the rung record binds `InterventionMode::Shadow` and is signed by the owner and the partner officer.",
+   "depends_on": []},
+  {"key": "BD-0253.2", "title": "R2 shadow on partner data: hidden-from-operator logging and the pre-registered ≥ 60 desk-day shadow study with agreement, override reasons, zero-4xx process error and a model-conditional estimate", "type": "task", "priority": 2,
+   "description_file": "BD-0253.2.md",
+   "acceptance": "Shadow recommendations are logged and never shown to operators; the pre-registered study over at least 60 desk-days reports agreement with what humans did, override reasons, process error with zero 4xx violations against real visible state, default and refusal rates against declared bands, and a value estimate labelled `Estimated` and `model-conditional`, with no causal-improvement claim.",
+   "depends_on": ["BD-0253.1"]},
+  {"key": "BD-0253.3", "title": "R3 drafts to the partner's named reviewers through AP-HUMAN, override and reason capture, review-load measurement, with `e2e/mp_partner_shadow_r3.sh`", "type": "task", "priority": 2,
+   "description_file": "BD-0253.3.md",
+   "acceptance": "R3 drafts reach named reviewers holding roles under signed partner `DoaRow`s; every rejection, modification or override records a reason; review time per draft is measured; a real-target release is refused at intake (RC-308) while no real destination is registered and any rung above R3 for a real target is refused (RC-311); the e2e script passes.",
+   "depends_on": ["BD-0253.2"]},
+  {"key": "BD-0253.4", "title": "Identification test on sealed synthetic worlds (C-B3-02, §29.13 experiment 2) with selective override, binding cap, cross-cluster carryover and the standing contrast", "type": "test", "priority": 2,
+   "description_file": "BD-0253.4.md",
+   "acceptance": "On sealed worlds with a planted offer effect, a selectively overriding scripted human, a binding cap and cross-cluster carryover, the registered pilot analysis's interval covers the planted effect at nominal rate ± 5 points, the override-only bias is measured and recorded, assignment accounting is verified and the spillover disposition applied; with a rescuing reviewer, the standing arm's interval covers the planted standing effect and its receipt carries `InterventionMode::StandingRelease`.",
+   "depends_on": []},
+  {"key": "BD-0253.5", "title": "Partner identification pilot protocol: eligibility, sealed assignment key, clustering, ITT estimand and anytime-valid test, caps in both arms, hazard evidence, R3 → R4 process counts", "type": "task", "priority": 2,
+   "description_file": "BD-0253.5.md",
+   "acceptance": "A partner-approved pilot protocol is registered by digest before the first assignment, with captured eligible units, a sealed key held by `frr-release`, interaction-graph clusters and preregistered spillover checks, an ITT estimand and an anytime-valid test at level α, the same committed-plus-pending caps in both arms, hazard evidence, a kill-switch drill and the count toward 500 logged human decisions; every real release in both arms uses the per-effect approval path.",
+   "depends_on": ["BD-0253.3", "BD-0253.4"]}
+]

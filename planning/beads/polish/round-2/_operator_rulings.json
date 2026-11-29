@@ -1,0 +1,111 @@
+{
+ "e2e_rule": true,
+ "cab_rule": true,
+ "edges": [
+  {
+   "id": "OR2-07",
+   "from": "BDX-0002",
+   "to": "BD-0333",
+   "purpose": "qualification",
+   "why": "the M0 receipt shows the rule-34..37 expected-red markers retired (A-01)"
+  },
+  {
+   "id": "OR2-07",
+   "from": "BD-0274",
+   "to": "BD-0012.5",
+   "purpose": "build",
+   "why": "EvidenceCutId is declared once, in BD-0012.5 (A-02)"
+  },
+  {
+   "id": "OR2-07",
+   "from": "BD-0164.4",
+   "to": "BD-0127",
+   "purpose": "contract",
+   "why": "uses EvalCap { sealed: () } and Env::fork_truth (A-03)"
+  },
+  {
+   "id": "OR2-07",
+   "from": "BD-0324",
+   "to": "BD-0153",
+   "purpose": "build",
+   "why": "implements BD-0153.1's ObservationModel trait in frr-recon::obs (A-04)"
+  },
+  {
+   "id": "OR2-07",
+   "from": "BD-0108.2",
+   "to": "BD-0086",
+   "purpose": "contract",
+   "why": "the kernel check reads BD-0086's delayed_entry.json vectors (A-05)"
+  },
+  {
+   "id": "OR2-07",
+   "from": "BD-0250.3",
+   "to": "BD-0295.1",
+   "purpose": "contract",
+   "why": "imports the \u00a738.3 dialect types (A-06)"
+  },
+  {
+   "id": "OR2-16",
+   "from": "BD-0364.1",
+   "to": "BD-0100.2",
+   "purpose": "contract",
+   "why": "test 8 reads BrakeReadiness, single home BD-0100.2 (A-07, F-08)"
+  },
+  {
+   "id": "OR2-17",
+   "from": "BD-0317",
+   "to": "BD-0095.1",
+   "purpose": "contract",
+   "why": "CustomsAuthority lives in frr-core (BD-0095.1); the Rule Book customs rows import it (F-09)"
+  },
+  {
+   "id": "OR2-29",
+   "from": "BD-0402",
+   "to": "BD-0356",
+   "purpose": "qualification",
+   "why": "the joint-decision demonstration waits for KILL-SUITE-3's disposition (A-09, F-19)"
+  },
+  {
+   "id": "OR2-07",
+   "from": "BD-0355.2",
+   "to": "BD-0341",
+   "purpose": "contract",
+   "why": "direct use gets a direct edge; today reached only through BD-0242's subtree (A-10, F-20)"
+  },
+  {
+   "id": "OR2-07",
+   "from": "BD-0385.2",
+   "to": "BD-0140",
+   "purpose": "contract",
+   "why": "direct use gets a direct edge (A-11, F-20)"
+  },
+  {
+   "id": "OR2-07",
+   "from": "BD-0354.3",
+   "to": "BD-0147.3",
+   "purpose": "contract",
+   "why": "direct use gets a direct edge (A-12, F-20)"
+  },
+  {
+   "id": "OR2-07",
+   "from": "BD-0354.3",
+   "to": "BD-0209.1",
+   "purpose": "contract",
+   "why": "direct use gets a direct edge (A-12, F-20)"
+  },
+  {
+   "id": "OR2-22",
+   "from": "BD-0082.1",
+   "to": "BD-0082.2",
+   "purpose": "build",
+   "why": "the world card commits the physical-card digests, so it waits on them; reverses the elab-child edge (B-02)"
+  },
+  {
+   "id": "OR2-21",
+   "from": "BD-0182.4",
+   "to": "BD-0182.3",
+   "purpose": "contract",
+   "why": "frr-macro maps frr-maxplus's MaxPlusRefusal::NotPeriodic into BoxViolation::NotPeriodic; reverses M2-c's edge (B-05, F-13)"
+  }
+ ]
+}

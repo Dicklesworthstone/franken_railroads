@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0196.1", "title": "test: PO-AGENT-1 budget reservation, retries, month-end late receipt and Twin-A/Twin-B budget isolation; PO-AGENT-2 digest and `policy_root` checks; PO-AGENT-3 write barrier", "type": "test", "priority": 0,
+   "description_file": "BD-0196.1.md",
+   "acceptance": "Concurrent reservation, burst, billed-timeout-and-retry and month-end late-receipt tests pass; private Commercial usage near exhaustion cannot change Yard's fallback or `org.budget` view until a delivered transfer; each digest field mutation changes the digest while an in-envelope plan change does not; a wrong-parent patch, out-of-envelope value and substituted interpreter, checkpoint or fallback are refused, the last two at launch and session admission; an unverifiable remote revision stays `Weak` and a verifiable mismatch fails execution identity; no artifact-memory write occurs during a campaign.",
+   "depends_on": []},
+  {"key": "BD-0196.2", "title": "test: PO-AGENT-4 role-scope fixture and the seven execution-state cases, rerunning BD-0335's DR suite case 4 on Dispatcher with one Commercial-only perturbation", "type": "test", "priority": 0,
+   "description_file": "BD-0196.2.md",
+   "acceptance": "A Commercial-only input leaves Yard's briefs, decisions and exception timing identical until a registered constraint arrives; union-view and unregistered-memo plants fail; a permitted constraint arrives on schedule; mixed batch (RC-320 before any call), `self` bit, reused conversation, warmed cache, cross-role snapshot (RC-320), ownership transfer and coordinator/auditor instance cases each detect their planted leak; the per-`RoleInstance` control passes all seven.",
+   "depends_on": []},
+  {"key": "BD-0196.3", "title": "test: PO-AGENT-5 trace completeness, coupled cutover mutation and the washout lost-lease case; PO-AGENT-6 RFQ and contract-text injection fixtures with verb-scope fuzzing", "type": "test", "priority": 0,
+   "description_file": "BD-0196.3.md",
+   "acceptance": "Every escalation and DP disposition is in the trail over 10^3 episodes; a coupled cutover with planted partial activation fails; on the washout a valid joint package recovers the hand-traced commitment, an expired Crew DP or withdrawn lease after staging gives zero partial activation, one disposition per DP and continued processing of an unrelated DP, and a coordinator commit under another owner is refused; injected RFQ and contract text reaches models only as quoted data and verb-scope fuzzing finds no out-of-scope verb.",
+   "depends_on": []}
+]

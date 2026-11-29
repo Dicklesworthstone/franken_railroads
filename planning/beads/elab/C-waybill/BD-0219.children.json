@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0219.1", "title": "GrammarCard and the J latent model: normalized finite siding grammar with partition sum, crossovers, factored control prior, registered priors, Iowa NET=S prior-predictive check", "type": "task", "priority": 1,
+   "description_file": "BD-0219.1.md",
+   "acceptance": "The GrammarCard freezes pools, siding intensity and marks, the GrammarLattice, crossover process, factored control prior under the compatibility table, speed/class/main-track forms, hyperpriors and FitManifestRef; the partition sum F(i) = F(i-1) + w_i F(p(i)) is exact on the lattice; one possible siding weighted 1 vs 3 gives P(high | present) = 0.60 and two overlapping intervals of weights 2 and 3 give partition sum 6; prior-predictive checks against the 94 Iowa NET=S chains are reported.",
+   "depends_on": []},
+  {"key": "BD-0219.2", "title": "HC-4 CouplingSpec: MeetPoint rule, meet capacity C_s, TrafficPattern and FollowingAuthority cycle form, coupling priors and the l_HC4 factor (single-track only at M2)", "type": "task", "priority": 1,
+   "description_file": "BD-0219.2.md",
+   "acceptance": "Capacity is evaluated on a declared TrafficPattern and FollowingAuthority, or swept or omitted; only usable continuations count as MeetPoints; the known answers 8.9 trains/day, 824 min and 1,454 min reproduce; the 20 mi span gives a 10 mi gap with a usable midpoint meet and 20 mi with the too-short and junction-only controls; l_HC4 = Phi((log C_s - log N_s)/sigma_cap) with limits 1 at zero traffic and 0 on a zero-capacity span.",
+   "depends_on": []},
+  {"key": "BD-0219.3", "title": "Joint target and blocked loop in frr-infer::joint: TrafficFieldSampler over finite p_F, two blocked sweeps under stable CRN, whole (N, Z) Coupled members, receipts and coupling diagnostics", "type": "task", "priority": 1,
+   "description_file": "BD-0219.3.md",
+   "acceptance": "The registered target p_F x g x L_infra x 1_HC x l_HC4 is evaluated with each factor once; the N-update weights include g with its N-dependent normalizer; whole (N, Z) pairs stay together through resampling as InfraMember::Coupled; receipts bind grammar density, base support, factor versions and draw addresses; per-round ESS, distinct pairs and sensitivity diagnostics are reported; undefined density or missing support yields Unresolved.",
+   "depends_on": ["BD-0219.1", "BD-0219.2"]},
+  {"key": "BD-0219.4", "title": "M2 rehearsal on Test Track: fit on NarnInference, evaluate on Generated worlds with no lineage overlap; arms B-RULES, B-LEARN, B-PRIOR and J under the §13.11 rules; no real-holdout alpha", "type": "task", "priority": 1,
+   "description_file": "BD-0219.4.md",
+   "acceptance": "The rehearsal applies §13.11's arms, frozen primary loss per estimand and lowest-baseline rule on Generated worlds whose topology and mechanism lineage do not overlap the NarnInference fit; it reads no sealed real holdout and spends no real-holdout alpha; its outcome, including the model-conditional B-LEARN vs B-RULES contrast, is filed for GATE-INF-SYN.",
+   "depends_on": ["BD-0219.3"]}
+]

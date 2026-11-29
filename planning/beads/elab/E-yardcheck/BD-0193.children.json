@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0193.1", "title": "gate: GATE-KERN-8 M2 two outcomes (1.1 us per committed event, 40 core-minutes per completed year) on BD-0282's receipt, budget admission and measured-budget fallback", "type": "gate", "priority": 0,
+   "description_file": "BD-0193.1.md", "acceptance": "Two outcomes are filed, each Pass or Fail, recomputed from the receipt's committed event count, core time and allocation; the 40-minute budget is admitted only when both pass; on any fail the record budgets continental studies from measured work and its uncertainty and uses the 72-minute projection only where the GATE-KERN-1 rate and measured count support it; a spike-digest receipt is refused.",
+   "depends_on": []},
+  {"key": "BD-0193.2", "title": "gate: GATE-KERN-9 continental v0 delivery on BD-0192's e2e and BD-0281's T-KERN-11 receipt, with slip and BET-9 shortfall on fail, and e2e/m2_kern_gates.sh", "type": "gate", "priority": 0,
+   "description_file": "BD-0193.2.md", "acceptance": "Pass only if T0 ran the one-year three-country scenario, T1 refinement was exercised on a trigger after a passing T-KERN-11 receipt, every output carries per-country and boundary coverage by layer with Estimated shares and scoped claims, and the border fixture conserved custody and suppressed advancement on a notice alone; otherwise Fail with the slip and BET-9 shortfall recorded and regional screens preserved; the verdict is independent of GATE-KERN-8.",
+   "depends_on": ["BD-0193.1"]}
+]

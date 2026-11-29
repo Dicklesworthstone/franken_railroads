@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0021.1", "title": "frr-claim::nl: the NL-1…NL-15 no-laundering checks at derivation construction and at every outward renderer", "type": "task", "priority": 0,
+   "description_file": "BD-0021.1.md",
+   "acceptance": "Each of NL-1…NL-15 has an implemented check in frr-claim::nl, a planted violation it rejects with its declared refusal or demotion (RC-202 for unsupported shared-track operator shares) and a control it accepts; the renderer gate rejects a value emitted for a refusal (KILL-EPI-3 trigger); every refusal used is a registered row; no I/O or ambient time enters frr-claim.",
+   "depends_on": []},
+  {"key": "BD-0021.2", "title": "frr-claim::lint: the reconciled and claim-type wording lint (GATE-EPI-7 rules, guarantee wording) with the ID-40 bookkeeping allowlist, CI wiring and e2e/m0_claim_lint.sh", "type": "task", "priority": 0,
+   "description_file": "BD-0021.2.md",
+   "acceptance": "A public-support Claim whose resolved claim type is Reconciliation, or whose receipt, template or generated doc says reconcile/reconciled/reconciliation, fails; an allowlisted ID-40 case (b) bookkeeping use passes; the three receipt-resolution fixtures and the guarantee-wording mutants fail with controls passing; the claim lint runs green in the CI integrity lane with the BD-0021 expected-red marker retired; e2e/m0_claim_lint.sh passes 9 of 9 steps.",
+   "depends_on": []}
+]

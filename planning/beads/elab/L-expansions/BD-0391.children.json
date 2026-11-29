@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0391.1", "title": "KILL-ARENA-ATTRIB compute measurement on Shortline-1: per-channel intervention cost against the paired run (3x TARGET)", "type": "task", "priority": 1,
+   "description_file": "BD-0391.1.md",
+   "acceptance": "On Shortline-1 the core time of every registered single and joint intervention needed for one attribution is measured from runner alloc records against the paired run it explains, on the same build and host class; the ratio and its components are recorded with the manifest; e2e/regret_attribution_cost.sh passes.",
+   "depends_on": []},
+  {"key": "BD-0391.2", "title": "File GATE-ARENA-5 and the KILL-ARENA-ATTRIB disposition", "type": "gate", "priority": 1,
+   "description_file": "BD-0391.2.md",
+   "acceptance": "The record cites GATE-KERN-10 and GATE-DEC-5 as passed on the same AttributionBasis, PO-ARENA-12's receipts and the two-blocker and substitutes results, states GATE-ARENA-5 pass or fail, and records KILL-ARENA-ATTRIB fired or not fired from the revision count and the measured cost ratio, with the fallback reporting on fire.",
+   "depends_on": ["BD-0391.1"]}
+]

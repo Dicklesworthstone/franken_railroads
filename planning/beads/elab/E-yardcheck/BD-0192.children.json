@@ -1,0 +1,11 @@
+[
+  {"key": "BD-0192.1", "title": "e2e continental segment: disruption battery, coverage denominators, robust ordering or flip witness, PO-NET-6 state rendering and the dated FxRate path", "type": "test", "priority": 0,
+   "description_file": "BD-0192.1.md", "acceptance": "The battery runs over all alternatives and 32 worlds and returns a robust ordering or a flip witness with distinguishing evidence; coverage prints per country and layer with explicit zeros and linkage denominators; NonIdentifiable, Unknown and Conflicted attributes render as states through the Roadbed query and one structured row per scenario and country; cross-currency amounts follow the card's dated FxRate path.",
+   "depends_on": []},
+  {"key": "BD-0192.2", "title": "e2e border witness segment: release_profile Some and None, three planted mutations, reordered notice, corrected car identifier, customs channel clock and the Mexican fiscal known answer", "type": "test", "priority": 0,
+   "description_file": "BD-0192.2.md", "acceptance": "With release_profile set the car leaves WaitCause::CustomsHold on the scripted release; with None the hold stays open with its missing premise; filing-as-release, stale-release and border-crossing-as-interchange mutants fail; the reordered notice and corrected identifier are kept; actor reports follow the customs channel clock; the Mexican fiscal case resolves only its own predicate while custody and Paymaster need their own events.",
+   "depends_on": []},
+  {"key": "BD-0192.3", "title": "e2e custody and aggregate segment: PO-SRC-22 custody mutations and the synthetic BTS port-month case with port-as-bridge, inbound-as-bidirectional and missing-as-zero mutants", "type": "test", "priority": 0,
+   "description_file": "BD-0192.3.md", "acceptance": "Rights and custody mutations independent of payload never imply a licence grant or observed movement; the port-month aggregate returns three entries; two admissible assignments sharing the total differ in bridge and custody outcomes; outbound counts, unique equipment, bridge utilization and custody each need separate evidence; a missing container observation stays unknown; the three conversion mutants fail.",
+   "depends_on": []}
+]

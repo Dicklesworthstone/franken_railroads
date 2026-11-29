@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0250.1", "title": "`private` deployment profile: `DeploymentManifest` with own roots and key store, Private-lane store, OD-11 opening check, ingress held closed until GATE-SEC-1, `frr doctor`, e2e", "type": "task", "priority": 1,
+   "description_file": "BD-0250.1.md",
+   "acceptance": "`registries/deployment/private.toml` pins the profile's service boundaries, peer predicates, bootstrap launcher, authenticator and release key store; the profile opens only after verifying a signed agreement and a named steward (OD-11); every real partner ingress route is refused before any byte is stored until a GATE-SEC-1 pass is registered; `frr doctor` fails on drift; `e2e/mp_private_deployment.sh` passes.",
+   "depends_on": []},
+  {"key": "BD-0250.2", "title": "Steward scope and custody: `PartnerGrant`, `UseScope`, `Custody`, taint by could-read set, attribution, grant-change invalidation, compartment audit, export review", "type": "task", "priority": 1,
+   "description_file": "BD-0250.2.md",
+   "acceptance": "Every Private-lane artifact carries `Custody` with its could-read set root, taint, attribution and scope; a grant change invalidates dependent cached access; exports pass review against the grant's recipients, purposes, location and suppression; audit is separated by compartment and records access before delivery.",
+   "depends_on": ["BD-0250.1"]},
+  {"key": "BD-0250.3", "title": "Partner dialect adapter on the §38.3 contract with synthetic partner fixtures, a synthetic witnessed sample, quarantine-on-import, duplicate and conflict handling", "type": "task", "priority": 1,
+   "description_file": "BD-0250.3.md",
+   "acceptance": "A registered synthetic partner dialect decodes into `EvidenceSubmission`s with an `ImportReceipt` under a `DialectAdmission` naming scope, revision, expected fields, support and decode limits; unadmitted dialects and unresolved custody stay quarantined; a duplicate returns the existing receipt and the same key and revision with different bytes opens a conflict.",
+   "depends_on": ["BD-0250.2"]},
+  {"key": "BD-0250.4", "title": "Proposed regional-holdout rule: steward reservation before features, fit or calibration, frozen method, score once, fresh support after calibration use, synthetic rehearsal", "type": "task", "priority": 1,
+   "description_file": "BD-0250.4.md",
+   "acceptance": "The holdout registry lets the steward reserve a region before any feature, exploratory fit or calibration reads it, refuses any such read of a reserved region, freezes the evaluation method by digest, permits exactly one scoring of the untouched holdout, requires fresh support after calibration use, and passes a synthetic rehearsal end to end.",
+   "depends_on": ["BD-0250.2"]}
+]

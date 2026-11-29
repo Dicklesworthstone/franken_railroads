@@ -1,0 +1,22 @@
+[
+  {"key": "BD-0169.1", "title": "TASK-SHORTLINE-E2E task program: full desk ownership with DH-* defaults, inherited requirements and the EV_10y value spec", "type": "task", "priority": 0,
+   "description_file": "BD-0169.1.md",
+   "acceptance": "TASK-SHORTLINE-E2E compiles to one TaskId that frr world new resolves; every one of the 12 desk kinds is owned exactly once, F-02 ownership uses the DH-*@1 digests; inherited cons.*, rule.*, legal.common_carrier and per-endpoint safety.hazard_noninferior atoms are present and a dropped mandatory endpoint is refused with RC-850; the value spec pins EV_10y with continuation under F-02-handover and H_ext = 2 years; unit tests task_digest_stable, every_desk_owned, requirements_inherited, terminal_continuation_pinned and vacuity_known_answer pass.",
+   "depends_on": []},
+  {"key": "BD-0169.2", "title": "Shortline-1 commercial stages: demand intake and quoting through frr-econ::quote, ::shipment, ::billing and price_episode, with the §11101(c) notice fixture", "type": "task", "priority": 0,
+   "description_file": "BD-0169.2.md",
+   "acceptance": "Delivered RFQs raise commercial.rfq/1 and are answered, declined or defaulted; accepted quotes commit one QuoteAcceptance, mint a replay-stable ShipmentId and build the CarOrder; every commercial charge is priced by price_episode with the instrument-book known answers (USD 1,200.00 / 1,440.00 / 1,135.20 / FSC 10.00 / demurrage 200 and 400); the FSC truncation and civil-label-subtraction mutants fail; §11101(c) notice evidence names the in-window recipient only.",
+   "depends_on": ["BD-0169.1"]},
+  {"key": "BD-0169.3", "title": "Shortline-1 operating stages: car orders and itineraries, blocking and plan flow-down, crew and power, service recovery", "type": "task", "priority": 0,
+   "description_file": "BD-0169.3.md",
+   "acceptance": "On a default run stages 3-6 each produce their observable output (placements and car-days; an active PlanArtifact digest cited by lower desks; jobs covered, relief events and locomotive cycles; recovered connections or held trains); the delayed-miss itinerary case issues no replacement before delivery and exactly one after it with the original promise kept; RC-402, RC-407 and RC-413 refusals behave as registered; unit tests 1-7 pass.",
+   "depends_on": ["BD-0169.1", "BD-0169.2"]},
+  {"key": "BD-0169.4", "title": "Shortline-1 maintenance scheduling and management cash reporting stages (frr-mow windows on the §213.237 machine; treasury.close/1 from the frr-ledger projection)", "type": "task", "priority": 0,
+   "description_file": "BD-0169.4.md",
+   "acceptance": "maint.window/1 schedules obligations inside possessions before their deadlines and an overdue §213.237 inspection terminates truth actuation; treasury.close/1 yields a Management-basis cash statement and open-item roll-forward equal to an independent CashMoved fold to the cent, including the 100/60/40/30 then 10/20 known answer (cash 140 both months, open leg 30 then 0, unapplied 10 then 0); the payable-on-burn mutant fails; no kernel event carries Money.",
+   "depends_on": ["BD-0169.1", "BD-0169.2"]},
+  {"key": "BD-0169.5", "title": "test: the default end-to-end Shortline-1 trajectory (eight stages, every desk owned, OPEN-GEN-4 reopen trigger) and e2e/m1_shortline1_default_trajectory.sh", "type": "test", "priority": 0,
+   "description_file": "BD-0169.5.md",
+   "acceptance": "One F-02 trajectory of one simulated year on gen:shortline/v1 satisfies all eight stage-coverage predicates, every DP closes exactly once under its DH-*@1 owner, the OPEN-GEN-4 reopen-trigger disposition is recorded, F-02 is solvent and meets its contracts, and a rerun gives an equal D2 digest on both reference ISAs; e2e/m1_shortline1_default_trajectory.sh passes 13/13 steps with a runner-computed summary.",
+   "depends_on": ["BD-0169.2", "BD-0169.3", "BD-0169.4"]}
+]

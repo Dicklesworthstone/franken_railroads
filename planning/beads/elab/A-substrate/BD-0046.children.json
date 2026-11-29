@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0046.1", "title": "test: PO-RT-2 root-last publication and lifetime crash battery on memory and native drivers, with native durability cost", "type": "test", "priority": 0,
+   "description_file": "BD-0046.1.md",
+   "acceptance": "PO-RT-2's verification cell passes on both drivers: crashes at object staging, persistence, fence check, metadata commit and acknowledgement; competing epochs, abandoned and missing blobs, stale cross-cell references, reclamation races, retained-reader resume and exact retry; heads-only collector and three further mutants killed; process failure and native fault model run separately; native durability cost in its own receipt; e2e/m0_store_crash_cuts.sh passes.",
+   "depends_on": ["BD-0045", "BD-0049"]},
+  {"key": "BD-0046.2", "title": "test: PO-RT-3 request dispositions under LabRuntime DPOR and native restart (§33.3 item 5 retry contract)", "type": "test", "priority": 0,
+   "description_file": "BD-0046.2.md",
+   "acceptance": "Under DPOR and native restart over duplicate, disconnect, cancel, reply loss and supervisor restart, every admitted request ends in a committed result, explicit abort or durable pending disposition with no leaked resources; retries after an intervening commit and a lease transfer return the original result; early-ack, stale-head-first and cross-principal key mutants are killed.",
+   "depends_on": []},
+  {"key": "BD-0046.3", "title": "test: PO-RT-1 drain, worker, queue and retained-result part, and PO-RT-4 clock isolation", "type": "test", "priority": 0,
+   "description_file": "BD-0046.3.md",
+   "acceptance": "Every SweepLimits bound saturated in turn with no overrun; queued and running cancels stay charged until retirement; premature-permit-release and inline-fallback mutants killed; fixed inputs replay identically under different lab schedules, deadlines and watch subscriptions with strict committed-key growth checked independently of digest equality; mut-rt4-deadline-advances-tick killed.",
+   "depends_on": []}
+]

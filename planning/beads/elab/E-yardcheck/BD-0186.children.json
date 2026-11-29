@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0186.1", "title": "Hindcast EIS slice registration disjoint from GATE-YC-HOLD-02's sealed targets, aggregate-only sealed query path and internal never-publish lane", "type": "task", "priority": 1,
+   "description_file": "BD-0186.1.md", "acceptance": "A registered EIS slice shares no target, corridor group or lineage with HOLD-02's sealed targets; per-target reads of a sealed target are refused and logged; only registered aggregate answers return from the sealed slice; any public render of the hindcast receipt is refused.",
+   "depends_on": []},
+  {"key": "BD-0186.2", "title": "Capacity-screen hindcast run on the registered EIS corridors at a PublicHindcast information cut, with an internal receipt", "type": "task", "priority": 1,
+   "description_file": "BD-0186.2.md", "acceptance": "Each registered corridor is screened at a PublicHindcast cut with an availability witness; screen verdicts are compared with the EIS-documented counts and constraint under the internally registered outcome definition; the internal receipt carries no World claim and is labelled model-conditional.",
+   "depends_on": ["BD-0186.1"]}
+]

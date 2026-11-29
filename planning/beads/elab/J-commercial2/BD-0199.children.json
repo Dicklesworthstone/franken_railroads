@@ -1,0 +1,17 @@
+[
+  {"key": "BD-0199.1", "title": "frr-capital data model: candidates, valuation bundles, enablement graph, commitment groups, clusters, oracle trait, program columns, recourse, SelectedProgram, AfeRecord", "type": "task", "priority": 0,
+   "description_file": "BD-0199.1.md", "acceptance": "Every §25.3 type exists with its listed fields in frr-capital without asupersync; the catalog key/id invariant and catalog digest, deterministic AfeId minting, (at, sequence) checkpoint ordering, and the G-CAP-1 and commitment-basis compile-fail properties are tested.",
+   "depends_on": []},
+  {"key": "BD-0199.2", "title": "Capital overlay bridge: InfraSpec overlays, path oracle with and without one overlay, inclusion-minimal AND/OR enabling sets, Construct emission and refusal", "type": "task", "priority": 0,
+   "description_file": "BD-0199.2.md", "acceptance": "The path oracle runs with and without one InfraSpec overlay and binds each route to the projection digest and InfraSpecRef; the serial chain yields exactly {A, B, C} and the AND/OR fixture exactly {A, D} and {B, C, D} with removal witnesses; budget overflow reports BundleBudgetExceeded; Construct carries the overlay in-service date and is refused without an admitted overlay.",
+   "depends_on": ["BD-0199.1"]},
+  {"key": "BD-0199.3", "title": "Interaction graph, bundle-preserving clusters, paired-CRN portfolio oracle with benefit timing, renewal and terminal rules, evaluation budget and coverage", "type": "task", "priority": 0,
+   "description_file": "BD-0199.3.md", "acceptance": "Clustering never cuts a forced bundle (G-CAP-2), hubs become Unresolved ClusterTooLarge, the oracle returns per-leaf receipts on the shared scenario digest with EnablementGraph benefit timing, exact enumeration covers clusters of at most 6 (10 at T0, labelled), and renewal, terminal and valuation-basis refusals are tested.",
+   "depends_on": ["BD-0199.1", "BD-0199.2"]},
+  {"key": "BD-0199.4", "title": "Program columns, context-exact cross-bundle links, affordability over ordered CashCheckpoints, CVaR under admitted weighting, observation-keyed recourse, 200-binary MIP with checked bounds", "type": "task", "priority": 0,
+   "description_file": "BD-0199.4.md", "acceptance": "Columns carry portfolio, policy and replay coefficients; links activate only on their exact column tuple; the 100/20/90/40 and 100/20/30/30/25 cash controls and the -120/100/20 solver-bound control behave as specified; CVaR follows the weighting basis; scenario-keyed recourse is refused; binaries are counted against 200.",
+   "depends_on": ["BD-0199.1", "BD-0199.3"]},
+  {"key": "BD-0199.5", "title": "Whole-program replay and three-round drift loop, omitted-context bounds, robustness and additivity verdicts, SelectedProgram, AFE minting and the G-CAP-10 release check", "type": "task", "priority": 0,
+   "description_file": "BD-0199.5.md", "acceptance": "Drift re-solves at most three rounds then yields Unresolved CrossClusterDrift; solver and omitted-context bounds are filed separately; additivity verdicts per decision class follow the three criteria; AFE IDs are deterministic with exposure and sign-off fields; G-CAP-10 refuses split commitment groups and recourse departures and passes whole groups and staged valuation bundles.",
+   "depends_on": ["BD-0199.2", "BD-0199.3", "BD-0199.4"]}
+]

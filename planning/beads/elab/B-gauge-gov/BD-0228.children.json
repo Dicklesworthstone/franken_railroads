@@ -1,0 +1,38 @@
+[
+  {
+    "key": "BD-0228.1",
+    "title": "frr-gym N-carrier world composition: per-carrier principals and private views, generated channel mediators, bilateral recipient projections, RC-303 on cross-company reads",
+    "type": "task",
+    "priority": 1,
+    "description_file": "BD-0228.1.md",
+    "acceptance": "Two or more carriers run on one sealed world, each under its own principal with a private operating view and no shared agent memory; the §27.7 channel registry generates the mediators from one carrier's private state to another (offered receiving window, interchange acceptance or hold, the receiver's own observed missed cutoff); bilateral facts and service outcomes reach only their registered recipient projections at their delivery clocks; a cross-company read is refused with RC-303; the disclosure mirror is the only path for general competitor intelligence; session provenance is recorded.",
+    "depends_on": ["BD-0134", "BD-0143"]
+  },
+  {
+    "key": "BD-0228.2",
+    "title": "frr-interchange interline statements per carrier pair: divisions, segment bills, car hire bounded by CustodyTransfer on the pinned trigger, SettlementDigest, component disputes",
+    "type": "task",
+    "priority": 1,
+    "description_file": "BD-0228.2.md",
+    "acceptance": "For each carrier pair and cycle, settle computes one SettlementStatement under the SettlementId derived from agreement, cycle and ordinal, covering divisions, car hire (per diem time and mileage), haulage, trackage rights and switching, on both billing paths; car-hire and settlement boundaries follow the CustodyTransfer selected by the pinned CustodyTrigger (PO-PLAN-7 witness from BD-0114), never Delivered or Received workflow evidence; equal SettlementDigests are required to open a pair, and a difference goes to the dispute path by ChargeComponentRef and revision.",
+    "depends_on": ["BD-0228.1", "BD-0143"]
+  },
+  {
+    "key": "BD-0228.3",
+    "title": "frr-fa-bridge two-book interline settlement (ControlledTwoBook PendingPair saga) and the M3 USD-CAD cross-currency certification case under the pinned FxReceipt",
+    "type": "task",
+    "priority": 1,
+    "description_file": "BD-0228.3.md",
+    "acceptance": "An interline month opens a PendingPair only on equal digests, persists it before either side is planned, commits each side through its own slot automaton, reconciles by manifest after any crash or timeout, compensates only under human review and certifies only PairState::Settled; the CAD statement recorded by the USD book posts to the cent in both books under one pinned FxReceipt from the world card's USD-CAD FxPathCard, with each book's FX result as its own recognition and never a statement line; a world day with no rate refuses with MissingRate; an MXN-USD pair is refused for certification.",
+    "depends_on": ["BD-0228.2", "BD-0212"]
+  },
+  {
+    "key": "BD-0228.4",
+    "title": "test: TASK-INTERLINE registration and the M3 bilateral settlement fixture end to end, with e2e/m3_interline_month.sh",
+    "type": "test",
+    "priority": 1,
+    "description_file": "BD-0228.4.md",
+    "acceptance": "TASK-INTERLINE (two railroads, interchange, revenue divisions, car hire; multi-agent cooperative) is registered in the §27 task registry on gen:shortline/v1 with its synthetic Class I connection; one scripted interline month runs both carriers under F-02, ARH-01 conservation holds per company and across the pair, the month settles in two fresh FA books with the USD-CAD pair to the cent, a planted second-book refusal leaves a visible pending pair, and e2e/m3_interline_month.sh passes on both reference ISAs.",
+    "depends_on": ["BD-0228.1", "BD-0228.2", "BD-0228.3", "BD-0224"]
+  }
+]

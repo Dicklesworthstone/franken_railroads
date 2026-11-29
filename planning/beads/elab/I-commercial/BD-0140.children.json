@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0140.1", "title": "frr-econ cost-level types (DecisionCost, CertifiedActual, DriverCard, UrcsView, ReportingOnly, DualPrice), ContributionLadder, the G-ECON-2 compile barrier and the reconciliation line", "type": "task", "priority": 0,
+   "description_file": "BD-0140.1.md",
+   "acceptance": "The §22.3 cost types compile with their fields; adding a UrcsView or ReportingOnly<Money> into a DecisionCost fails to compile (trybuild) and a serialized R-level amount presented as a DecisionCost is refused at deserialization; ContributionLadder reports congestion_externality = C3 - C2 signed and jointness_residual without allocating it; the reconciliation line shows URCS VC, C2, C3 - C2, C3 and the contribution at C3, each with level and basis; econ.cost and econ.reconcile registry rows exist; unit tests pass.",
+   "depends_on": []},
+  {"key": "BD-0140.2", "title": "frr-econ C3 estimator: paired CRN runs with coverage and arm marginals, one confirmatory look, Indeterminate{se} at the cap, meta-model and bounded-local admission", "type": "task", "priority": 0,
+   "description_file": "BD-0140.2.md",
+   "acceptance": "C3 by paired kernel runs shares DrawKeys across arms, reports shared and arm-specific draw coverage and both arm marginals, freezes comparator, margin, pair schedule, error budget and cap before evaluation, defaults to one confirmatory look sized from discovery pairs, admits a sign only when the widened paired interval lies in one decision region, and returns Indeterminate{se} with the final interval, pairs consumed and next useful evaluation at the cap; a meta-model outside its trust region or without an admitted envelope falls back (G-ECON-4); a straddling bounded-local interval escalates (G-ECON-8); the GB-ECON-1 worked check reproduces; e2e/econ_c3_paired.sh passes.",
+   "depends_on": ["BD-0140.1"]},
+  {"key": "BD-0140.3", "title": "frr-econ C2 admission: per resource x direction x window utilization, separability witness, scoped C3 audit, escalation and G-ECON-1", "type": "task", "priority": 0,
+   "description_file": "BD-0140.3.md",
+   "acceptance": "Utilization is measured per resource x direction x time window; with all touched rho_window <= 0.5 C2 is admitted only with a checked separability witness or a scoped C3 audit; in (0.5, 0.7] only with a scoped C3 audit on the same resource class; above 0.7, an unknown load, a reachable threshold crossing or an out-of-scope query escalates to C3 or an admitted DR-5 bound, else a typed unresolved decision; an audit's error allowance must be below the decision margin; the low-load missed-connection and discrete crew-start mutants are rejected through the card path; unit tests pass.",
+   "depends_on": ["BD-0140.1", "BD-0140.2"]}
+]

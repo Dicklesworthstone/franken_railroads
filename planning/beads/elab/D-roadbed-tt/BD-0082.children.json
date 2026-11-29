@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0082.1", "title": "gen:shortline/v1 world card and sealed tables (topology, customers, fx-flat-1 binding, desk trail, r7 kernel inputs, C4 spur, FX and hazard cards)", "type": "task", "priority": 0,
+   "description_file": "BD-0082.1.md",
+   "acceptance": "The Shortline-1 world card pins the fx-flat-1 digest and refuses a substituted flat-yard spec; every structure span has a ScenarioEnvelope rating and every route interval a clearance profile; block windows and declared duty histories are present; C4's unwitnessed spot is refused while five green controls pass and the capacity-only mutant fails; the zone observes DST; the FX card has no series; the hazard card is sealed.",
+   "depends_on": []},
+  {"key": "BD-0082.2", "title": "Physical cards davis:sl1-synthetic/v1, tedb:sl1-synthetic/v1, profile:sl1-synthetic/v1 and the balancing-speed fixture", "type": "task", "priority": 0,
+   "description_file": "BD-0082.2.md",
+   "acceptance": "The three cards are committed by digest with the specified integer coefficients, notch power, adhesion, dynamic brake and profile bounds including the level bridge; the balancing speed of two locomotives in notch 8 with 2,760 t on 1.2% is 11.08 +/- 0.01 m/s; a card whose bytes differ from its digest is refused.",
+   "depends_on": ["BD-0082.1"]},
+  {"key": "BD-0082.3", "title": "gen:shortline-mini/v1 world card and sealed tables", "type": "task", "priority": 0,
+   "description_file": "BD-0082.3.md",
+   "acceptance": "The mini has 3 customers on <= 20 route-miles, the same fx-flat-1 digest, 2 locomotives, 4 crew, about 30 cars, exactly 2 RFQs on days 1 and 4 and <= 6 orders; it inherits the parent hazard card by digest with zero hazmat exposure; two complete rosters are frozen per crew decision point; >= 32 sealed addresses are committed.",
+   "depends_on": ["BD-0082.1"]},
+  {"key": "BD-0082.4", "title": "Synthetic hump-yard fixture world binding fx-hump-1 for GATE-YARD-1", "type": "task", "priority": 0,
+   "description_file": "BD-0082.4.md",
+   "acceptance": "A generated fixture world binds fx-hump-1 by digest with 8 receiving, 32 bowl and 6 departure tracks, one hump lead with 2 push engines, 2 trim leads and pools of 3 and 2 per shift; rho_hump 0.6 and 0.95 variants have distinct digests; initial occupation enters only through sealed OperatingSetup rows.",
+   "depends_on": []}
+]

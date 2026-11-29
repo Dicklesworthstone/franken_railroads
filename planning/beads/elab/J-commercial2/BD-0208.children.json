@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0208.1", "title": "gate: file GATE-ECON-10, GATE-ECON-6, GATE-ECON-5 (engine and user-class dispositions) and GATE-ECON-9; record KILL-ECON-3 inputs", "type": "gate", "priority": 0,
+   "description_file": "BD-0208.1.md", "acceptance": "GATE-ECON-10 is filed before GATE-ECON-6 scoring; GATE-ECON-5 carries separate engine and user-class dispositions on one receipt and an engine pass with no user change leaves user benefit unqualified; GATE-ECON-9 is filed from pooled counts over at least 20 worlds; KILL-ECON-3 inputs are recorded for M3.",
+   "depends_on": []},
+  {"key": "BD-0208.2", "title": "gate: file GATE-REG-1 scoped to blocked scopes and GATE-REG-2 with separate MRE and interswitching dispositions", "type": "gate", "priority": 0,
+   "description_file": "BD-0208.2.md", "acceptance": "GATE-REG-1 is filed on its cited register revision with blocked scopes and KILL-REG-1 denominators, its fail blocking only outputs that cite a blocked scope; GATE-REG-2 files separate PO-REG-4 and PO-REG-5 dispositions, the latter citing BD-0206's PO-EPI-3 continuation receipt, and no PO-NET-17 receipt counts as evidence.",
+   "depends_on": []}
+]

@@ -1,0 +1,512 @@
+{
+ "edges": [
+  {
+   "id": "OR5-01",
+   "from": "BD-0374.2",
+   "to": "BD-0150",
+   "purpose": "contract",
+   "why": "BD-0150's \u00a724.4 EVSI engine values the registered options from which step 2 picks `separating`; BD-0149 declares `InfoAction` (M4)"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BD-0065.2",
+   "to": "BD-0025.2",
+   "purpose": "contract",
+   "why": "direct use of BD-0025.2's contract (CV-13; W0-M0-b P-13)"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BD-0065.2",
+   "to": "BD-0025.5",
+   "purpose": "contract",
+   "why": "direct use of BD-0025.5's contract (CV-13; W0-M0-b P-13)"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BD-0250.1",
+   "to": "BD-0164.2",
+   "purpose": "contract",
+   "why": "imports `BootstrapLauncher` and `GrantChannel` from BD-0164.2 as marked quotes (CV-13; M1-c P13)"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BD-0111.7",
+   "to": "BD-0328",
+   "purpose": "contract",
+   "why": "cites BD-0328's `InfraProvenance` names (CV-13; W0-M0-b P-6)"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BD-0159",
+   "to": "BD-0345",
+   "purpose": "contract",
+   "why": "PO-DET-7's smeared-stamp cutoff case reads BD-0345's contract (W0-M0-b P-16)"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BD-0085.2",
+   "to": "BD-0352",
+   "purpose": "contract",
+   "why": "names `VehicleBasis`, declared by BD-0352 (CV-13; M2-a P5)"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BD-0110",
+   "to": "BD-0352",
+   "purpose": "contract",
+   "why": "names `VehicleBasis`, declared by BD-0352 (CV-13; M2-a P5)"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BD-0082.1",
+   "to": "BD-0358",
+   "purpose": "contract",
+   "why": "names `StructureRating`, declared by BD-0358 (CV-13; M2-b P11)"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BDX-0025",
+   "to": "BD-0358",
+   "purpose": "contract",
+   "why": "names `StructureRating`, declared by BD-0358 (CV-13; M2-b P11)"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BD-0243.2",
+   "to": "BD-0221.1",
+   "purpose": "contract",
+   "why": "names `syn_guard`, built by BD-0221.1 (CV-13; M2-c P9)"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BD-0245.2",
+   "to": "BD-0221.1",
+   "purpose": "contract",
+   "why": "names `syn_guard`, built by BD-0221.1 (CV-13; M2-c P9)"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BD-0307.1",
+   "to": "BD-0221.1",
+   "purpose": "contract",
+   "why": "names `syn_guard`, built by BD-0221.1 (CV-13; M2-c P9)"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BD-0072",
+   "to": "BD-0164",
+   "purpose": "contract",
+   "why": "runs mutating `src` verbs through the Cab, which refuses them without `frrd` (RC-612); OR5-05"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BD-0073",
+   "to": "BD-0164",
+   "purpose": "contract",
+   "why": "runs mutating `src` verbs through the Cab, which refuses them without `frrd` (RC-612); OR5-05"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BDX-0006",
+   "to": "BD-0164",
+   "purpose": "contract",
+   "why": "runs mutating `src` verbs through the Cab, which refuses them without `frrd` (RC-612); OR5-05"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0236.2",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0256",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0263",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0356",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0371",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0371.2",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0373.2",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0375.2",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0387",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0388",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0388.3",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0389",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0391",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0391.2",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0393",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0393.2",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0395",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0396",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0396.2",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0398",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0401",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0401.3",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0403",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  },
+  {
+   "id": "OR5-04",
+   "from": "BD-0403.3",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's front-matter fields (CV-13; OR5-04, MP-a P-10)"
+  }
+ ],
+ "removals": [
+  {
+   "id": "OR5-02",
+   "from": "BD-0065",
+   "to": "BD-0053",
+   "why": "e2e is artifact-only (CV-15); no Cab use (W0-M0-b P-14)"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BD-0274",
+   "to": "BD-0053",
+   "why": "dated filer; e2e is artifact-only (CV-15) (M2-c P2)"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BD-0275",
+   "to": "BD-0053",
+   "why": "dated filer; e2e is artifact-only (CV-15) (M2-c P2)"
+  },
+  {
+   "id": "OR5-02",
+   "from": "BDX-0016",
+   "to": "BD-0049",
+   "why": "ships no e2e script (M2-a P8)"
+  },
+  {
+   "id": "OR5-06",
+   "from": "BD-0250",
+   "to": "BD-0012.1",
+   "why": "epic edge; children carry the direct edges, and a reach scan shows no child loses its path (OR4-10 (c))"
+  },
+  {
+   "id": "OR5-06",
+   "from": "BD-0257",
+   "to": "BD-0122",
+   "why": "epic edge; children carry the direct edges, and a reach scan shows no child loses its path (OR4-10 (c))"
+  },
+  {
+   "id": "OR5-06",
+   "from": "BD-0257",
+   "to": "BDX-0012",
+   "why": "epic edge; children carry the direct edges, and a reach scan shows no child loses its path (OR4-10 (c))"
+  },
+  {
+   "id": "OR5-06",
+   "from": "BD-0258",
+   "to": "BD-0122",
+   "why": "epic edge; children carry the direct edges, and a reach scan shows no child loses its path (OR4-10 (c))"
+  },
+  {
+   "id": "OR5-06",
+   "from": "BD-0258",
+   "to": "BDX-0012",
+   "why": "epic edge; children carry the direct edges, and a reach scan shows no child loses its path (OR4-10 (c))"
+  },
+  {
+   "id": "OR5-06",
+   "from": "BD-0260",
+   "to": "BD-0002",
+   "why": "epic edge; children carry the direct edges, and a reach scan shows no child loses its path (OR4-10 (c))"
+  },
+  {
+   "id": "OR5-06",
+   "from": "BD-0267",
+   "to": "BD-0126.1",
+   "why": "epic edge; children carry the direct edges, and a reach scan shows no child loses its path (OR4-10 (c))"
+  },
+  {
+   "id": "OR5-06",
+   "from": "BD-0235",
+   "to": "BD-0234.3",
+   "why": "epic edge; children carry the direct edges, and a reach scan shows no child loses its path (OR4-10 (c))"
+  },
+  {
+   "id": "OR5-06",
+   "from": "BD-0235",
+   "to": "BD-0234.4",
+   "why": "epic edge; children carry the direct edges, and a reach scan shows no child loses its path (OR4-10 (c))"
+  },
+  {
+   "id": "OR5-06",
+   "from": "BD-0235",
+   "to": "BD-0234.5",
+   "why": "epic edge; children carry the direct edges, and a reach scan shows no child loses its path (OR4-10 (c))"
+  }
+ ],
+ "metadata_readds": [
+  {
+   "id": "OR5-07",
+   "from": "BD-0390.1",
+   "to": "BD-0127",
+   "purpose": "contract",
+   "why": "reads BD-0127's `Env::fork_truth`; `EvalCap` is BD-0126.1's (OR4-03)"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0164.4",
+   "to": "BD-0127",
+   "purpose": "contract",
+   "why": "uses BD-0127's belief environment; `EvalCap` is BD-0126.1's (OR4-03)"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0234.5",
+   "to": "BD-0122",
+   "purpose": "contract",
+   "why": "takes BD-0122's `FenceToken`, `SendIntent`, `SendOutcome` and `TargetReceipt` (OR4-03)"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0069",
+   "to": "BD-0320",
+   "purpose": "contract",
+   "why": "BD-0069's `FixtureGateUse` is a test-fixture mirror of BD-0320's `GateUseDecision`, with a conformance test (OR4-03)"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0103",
+   "to": "BD-0102.1",
+   "purpose": "contract",
+   "why": "frr-mow re-exports BD-0102.1's `MowCategory` and runs on its synthetic registry (fixtures/mow/possession_basic.toml)"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0376.1",
+   "to": "BD-0341",
+   "purpose": "contract",
+   "why": "the witness is encoded through BD-0341's canonical `FlipBoundary` codec; BD-0149 declares the type"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0379.2",
+   "to": "BD-0378.1",
+   "purpose": "contract",
+   "why": "BD-0378.1 builds the belief fits; BD-0126.1 declares their types (OR4-03)"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0402.2",
+   "to": "BD-0330",
+   "purpose": "build",
+   "why": "reads BD-0330's generated-family record; BD-0402.3 now files the `mine-rail-v1` key table (OR3-06)"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0402.2",
+   "to": "BD-0005.1",
+   "purpose": "contract",
+   "why": "e2e step 5 runs BD-0005.1's ledger check over its receipts"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0231.4",
+   "to": "BD-0014",
+   "purpose": "contract",
+   "why": "names `RC-` codes under BD-0014's registry process; the RC-162/RC-163 rows come from BDX-0010 (own edge)"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0233.3",
+   "to": "BD-0092",
+   "purpose": "contract",
+   "why": "step 18 reads its certification refusal from BD-0092.5's `roster::eligible`"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0062",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's record template and front-matter fields; `GateReceipt` is BD-0320's (OR4-03)"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0244",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's record template and front-matter fields; `GateReceipt` is BD-0320's (OR4-03)"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0254",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's record template and front-matter fields; `GateReceipt` is BD-0320's (OR4-03)"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0308.3",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's record template and front-matter fields; `GateReceipt` is BD-0320's (OR4-03)"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0373",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's record template and front-matter fields; `GateReceipt` is BD-0320's (OR4-03)"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0375",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's record template and front-matter fields; `GateReceipt` is BD-0320's (OR4-03)"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0377",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's record template and front-matter fields; `GateReceipt` is BD-0320's (OR4-03)"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0382.3",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's record template and front-matter fields; `GateReceipt` is BD-0320's (OR4-03)"
+  },
+  {
+   "id": "OR5-07",
+   "from": "BD-0402.3",
+   "to": "BD-0005",
+   "purpose": "contract",
+   "why": "writes a gate record with BD-0005's record template and front-matter fields; `GateReceipt` is BD-0320's (OR4-03)"
+  }
+ ]
+}

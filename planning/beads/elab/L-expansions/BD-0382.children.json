@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0382.1", "title": "frr-kernel wait-dependency view builder over the committed trace (necessary blockers keyed to their ending events)", "type": "task", "priority": 1,
+   "description_file": "BD-0382.1.md",
+   "acceptance": "wait_dependencies(&CommittedTrace) returns, for each committed wait, every blocker that was necessary at its release (lateness, crew, cut access, departure track, power, dispatch priority) as a MechanismPatch keyed to the committed EventKey that ended it; it is a pure function of the committed trace with no second classifier.",
+   "depends_on": []},
+  {"key": "BD-0382.2", "title": "InterventionBody::Mechanism fork semantics, RC-603/604/610 refusals and latent-life CRN replay with PO-KERN-13/14 rerun", "type": "task", "priority": 1,
+   "description_file": "BD-0382.2.md",
+   "acceptance": "A Mechanism intervention forks from a snapshot before the wait and removes or changes exactly one listed blocker at its committed key; joint branches carry several; a patch not in the view or a duplicate is refused with RC-604, early injection with RC-610 and a truth fork without capability with RC-603, building no branch; PO-KERN-13 and PO-KERN-14 hold on mechanism branches with BD-0116's keyed-draw fixtures rerun.",
+   "depends_on": ["BD-0382.1"]},
+  {"key": "BD-0382.3", "title": "Joint-blocker demonstration (crew plus departure track) as GATE-KERN-10 rehearsal, and e2e/kernel_mechanism_interventions.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0382.3.md",
+   "acceptance": "On the missed-connection fixture the single crew and single track branches each recover nothing, the joint branch recovers the connection, the crew-alone control is recovered by the crew branch, the whole-loss-credit mutant fails the decomposition validator, and e2e/kernel_mechanism_interventions.sh passes under §45.2.",
+   "depends_on": ["BD-0382.2"]}
+]

@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0283.1", "title": "Register the TASK-CAPITAL TaskProgram: world family, desks, requirements, value spec, endpoints, semantics, DH-capital-none@1, decision test, fixtures and audit criteria", "type": "task", "priority": 1,
+   "description_file": "BD-0283.1.md", "acceptance": "TASK-CAPITAL is registered in the task registry with every section 28.7 field, DH-capital-none@1 as the default, the registered decision test, fixture parameters and audit criteria, and the M2 default-prior statement on its task card; identical semantics keep the TaskId and changed semantics mint a new one; the task is listed for the GATE-ARENA-3 audit.",
+   "depends_on": []},
+  {"key": "BD-0283.2", "title": "test: desk-side G-CAP-10 fixture through capital.cycle/1 and capital.gate/1", "type": "test", "priority": 1,
+   "description_file": "BD-0283.2.md", "acceptance": "Approving or deferring one member of a two-member commitment group is refused naming both members; proceeding at a gate whose key maps to Defer is refused naming the key; approving the whole bundle and staging a ValuationBundle on its recourse dates pass.",
+   "depends_on": ["BD-0283.1"]}
+]

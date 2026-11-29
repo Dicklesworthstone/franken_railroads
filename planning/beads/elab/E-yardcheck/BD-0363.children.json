@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0363.1", "title": "SBC harness: registered parameter and data-dependent test quantities, randomized tie-break, chi-squared rank test and per-mutant power report", "type": "test", "priority": 0,
+   "description_file": "BD-0363.1.md", "acceptance": "The harness computes ranks for each registered parameter, the joint observation log-likelihood of each draw on its replicate's data and each registered decision contrast; ties use the registered randomized rule with logged seed; the rank test and per-mutant power are reported; a non-significant result is worded as no detected mismatch at the registered sensitivity.",
+   "depends_on": []},
+  {"key": "BD-0363.2", "title": "SBC fixtures: Gaussian two-observation and finite exact-posterior fixtures, exact oracle, prior-returning, shuffled-data and dropped-factor mutants on BD-0158's worlds", "type": "test", "priority": 0,
+   "description_file": "BD-0363.2.md", "acceptance": "The exact sampler matches the oracle on both fixtures; the joint-log-likelihood quantity detects all three mutants while the theta-rank misses the prior-returning and dropped-factor mutants, reproducing the r7 blind spot; the run uses BD-0158's matched worlds and writes the receipt for BD-0189.",
+   "depends_on": ["BD-0363.1"]}
+]

@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0388.1", "title": "T-GYM-12 campaign: sealed Shortline-1 pair, measure-capable vs never- and always-measure, controls, coupling check, e2e/choose_how_to_learn.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0388.1.md",
+   "acceptance": "On the sealed pair (indistinguishable public aggregates, opposite bottleneck terminals, two-point SupportSet) the measurement-capable policy buys the audit and its paired EV net of measurement cost beats never-measure and always-measure by more than h = 1.96 s/sqrt(n); the five controls and the coupling check hold; every SupportSet or LawFamily preview read reports bounds or ranges only; the M4 rehearsal and the M5 filing run on a fresh holdout are recorded; e2e/choose_how_to_learn.sh passes under §45.2.",
+   "depends_on": []},
+  {"key": "BD-0388.2", "title": "Robust-preview cost profile per belief-object kind against the particle-law equivalent (KILL-GYM-ACTIVE 10x TARGET, A-GYM-13)", "type": "test", "priority": 1,
+   "description_file": "BD-0388.2.md",
+   "acceptance": "decide.preview is profiled on T-GYM-12 DPs for ProbabilisticLaw at K = 32, LawFamily and SupportSet, recording wall time, core-seconds, kernel runs and the ratio to the particle-law equivalent, plus whether any T-GYM-12 action changed, with hardware and build profile pinned in the manifest.",
+   "depends_on": ["BD-0388.1"]},
+  {"key": "BD-0388.3", "title": "File GATE-GYM-8 and the KILL-GYM-ACTIVE judgement", "type": "gate", "priority": 1,
+   "description_file": "BD-0388.3.md",
+   "acceptance": "The record states GATE-GYM-8 pass or fail from PO-GYM-17 and PO-GYM-18 receipts and the campaign and profile receipts; on failure it records the one discovery-only revision and fresh holdout and judges KILL-GYM-ACTIVE with its consequence (study-only evidence purchase on officer desks, budgeted solver withdrawn, honesty contract kept); it passes xtask plan-check.",
+   "depends_on": ["BD-0388.1", "BD-0388.2"]}
+]

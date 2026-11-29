@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0096.1", "title": "`registries/plan_constraints.toml` and the `frr-plan::check` core: `CheckReceipt`, belief/truth views, flow-certificate verifier and static families", "type": "task", "priority": 0,
+   "description_file": "BD-0096.1.md",
+   "acceptance": "The registry holds one `ConstraintId` per plan constraint-table row (13 rows) with family, check and data owner, and a drift test fails on an orphan row or unregistered family; `check` returns a `CheckReceipt` in belief and truth views with the stated fields; the flow verifier certifies balance, capacity, widened objective and optimality by residual check and rejects the omitted-improving-column, suboptimal-flow and car-count-versus-mm mutants; the Train length, Locomotives, Cars (M1 car-type rule), Hazmat (`rule:hazmat-placement-synthetic/v1`), Interchange, Customer, Conservation and static Blocking checks pass their unit tests.",
+   "depends_on": []},
+  {"key": "BD-0096.2", "title": "`frr-plan::check` dated execution witness: run expansion with dated boarding cutoffs, the Connections and Rights families, and the linear itinerary predicate", "type": "task", "priority": 0,
+   "description_file": "BD-0096.2.md",
+   "acceptance": "Run expansion turns each pickup `WeekTime` cutoff into a dated `RunOccurrence.boarding_cutoffs` row with the departure's service-week rollover and rejects missing, duplicate and after-departure cutoffs; Connections refuses the 09:40/15 min/09:50/10:00 boarding edge and an equal-tick forecast without an ordering witness; Rights checks the dated operating-leg witness at the claimed traversal tick for the four synthetic instruments; the itinerary predicate is linear in legs, pins bytes, input cut and full `PlanVersionRef`, and rejects a substituted plan version, a changed car or shipment, a passed-cutoff faster route and a substituted `TripLeg.cutoff`.",
+   "depends_on": ["BD-0096.1"]},
+  {"key": "BD-0096.3", "title": "`frr-plan::check` Tonnage and power from T2a `TonnageRatingRow`s by digest, Crew through `frr_crew::check::{plan, regime_loaded}`, dated resource occupancy and continuity", "type": "task", "priority": 0,
+   "description_file": "BD-0096.3.md",
+   "acceptance": "Tonnage rows are decoded by digest with no `frr-micro` import, basis and planned mass are checked per required traversal and a mass outside support is a finding; the Crew family returns `PlanCrewFinding`s, applies `regime_loaded` to Mexican assignments and yields `HistoryMissing` for `Missing` history; the occupancy sweep orders releases before starts at equal ticks and reports overloads with both occurrence IDs; continuity failures report both locations and the earliest feasible start; the cutover-union fixture fails on the union and passes when repaired.",
+   "depends_on": ["BD-0096.1"]}
+]

@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0368.1", "title": "frr-decide CausalDecisionSpec, IdentificationBasis and ModelDisagreement types, codec and digest, wired into DecisionCard.causal and ValueDecomp.identification", "type": "task", "priority": 1,
+   "description_file": "BD-0368.1.md",
+   "acceptance": "The §24.6.3 types compile in frr-decide with every field; the canonical codec round-trips byte-equal; the spec digest is stable across processes and changes when any field changes; DecisionCard.causal and ValueDecomp.identification carry the spec and its digest; unit tests pass.",
+   "depends_on": []},
+  {"key": "BD-0368.2", "title": "G-DEC-13 evaluator: refuse intervention-value claims without a CausalDecisionSpec, label disagreeing rankings model-conditional, refuse reuse after review-policy, mode or interference change", "type": "task", "priority": 1,
+   "description_file": "BD-0368.2.md",
+   "acceptance": "A real-corridor intervention-value claim with no spec is refused; a ranking whose admissible causal models disagree is labelled model-conditional with its reversal witness; a predictive pass never promotes an intervention ranking; a spec reused after a change of review policy, intervention mode or interference population is refused with a reassessment requirement; unit tests pass.",
+   "depends_on": ["BD-0368.1"]},
+  {"key": "BD-0368.3", "title": "test: PO-DEC-11 fixtures (observationally equivalent pair, randomized separating fixture, promotion mutant, reuse mutant) and e2e/decide_causal_refusal.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0368.3.md",
+   "acceptance": "Proves PO-DEC-11 (M2 refusal part): the observationally equivalent pair passes prediction while the intervention ranking stays unresolved; the randomized fixture certifies it on its scope; the promotion mutant and the reviewer-policy and interference-population reuse mutants fail; the e2e script passes with a runner-computed summary.",
+   "depends_on": ["BD-0368.2"]}
+]

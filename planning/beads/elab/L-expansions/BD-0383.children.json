@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0383.1", "title": "StudyPlan types, frozen fit/evaluation/sealed identities, evidence-cut read guard, selection-before-outcome ordering and draft-only real arms", "type": "task", "priority": 2,
+   "description_file": "BD-0383.1.md",
+   "acceptance": "The StudyPlan types exist verbatim in an offline module; freeze hashes the fit and evaluation read sets and sealed outcomes before selection and refuses overlapping sets; selection reads only evidence_cut; the selection key precedes every outcome key; real arms are only authorized drafts; fewer than two mechanisms is refused; the reads-evaluation, select-after-outcome and real-acquisition-direct mutants fail.",
+   "depends_on": []},
+  {"key": "BD-0383.2", "title": "Section Gang field-inspection arm with POD, observation model, scope and possession, costed in the paired replay", "type": "task", "priority": 2,
+   "description_file": "BD-0383.2.md",
+   "acceptance": "FieldInspection arms carry an inspection method with POD and observation model, a span scope and the needed possession, are costed in the same paired replay as other work, and are offered even without a possession or discrimination, with their true discrimination and cost and the reason flagged.",
+   "depends_on": ["BD-0383.1"]},
+  {"key": "BD-0383.3", "title": "EVSI arm selection, discriminating observation and decision change, first demonstration (rig 20 vs act-now 30 vs coupon 40), e2e/study_designer.sh", "type": "test", "priority": 2,
+   "description_file": "BD-0383.3.md",
+   "acceptance": "On the opposite-sign two-world fixture with a 50/50 prior the designer computes act-now 30, rig test 10 + 10 = 20 and coupon 30 + 10 = 40, selects the rig test, names the expected observation (crack depth falls in one world, grows in the other) and the decision change (A or B instead of C); the non-discriminating-evsi mutant fails; e2e/study_designer.sh passes under §45.2.",
+   "depends_on": ["BD-0383.2"]}
+]

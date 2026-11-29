@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0213.1", "title": "`frr-mcp` binary: MCP tools generated from the registry, fastmcp_rust 0.14.0 at asupersync =0.6.2, envelope protocol to `frrd` over the authenticated socket, no release or admin tools", "type": "task", "priority": 0,
+   "description_file": "BD-0213.1.md",
+   "acceptance": "`frr-mcp` is a separate binary whose resolved closure holds exactly one asupersync package id (0.6.2); its tool list is generated from `registries/verbs.toml` with names `cluster_verb`, contains no `release.*`, `authority.mint`, `delegation.*` or `admin` verb, carries MCP annotations generated from `policy_matrix.toml`, and every call travels as an envelope to `frrd` after the §31.4 peer check and `frr.session.hello/1` handshake; unit tests named in the description pass.",
+   "depends_on": []},
+  {"key": "BD-0213.2", "title": "`frr-tui` dispatcher console on frankentui 0.11.1: string-line chart, DP queue, refusals and repairs, ownership, KPI sparklines, books, Interlocking status; same verbs, lockstep, no authority path", "type": "task", "priority": 0,
+   "description_file": "BD-0213.2.md",
+   "acceptance": "`frr-tui` renders the string-line chart and the six panels from envelopes only, issues every action as a registry verb through `frrd`, freezes simulated time in lockstep while a human thinks, renders truth overlays only in an evaluation session holding `EvalCap`, and offers no release action; unit and snapshot tests named in the description pass.",
+   "depends_on": []},
+  {"key": "BD-0213.3", "title": "`frr-py` generator for `bindings/frr-gymnasium/`: `frr.annex.manifest/1`, DP-schema-to-space mapping, `frr.claim.proj/1` encoder and the fixed-slot `Discrete(K_max + 1)` action space", "type": "task", "priority": 0,
+   "description_file": "BD-0213.3.md",
+   "acceptance": "`frr-py` emits a pure-Python package (no compiled extension) whose manifest fields, observation `Dict`, Claim projection layout and fixed-slot action space with `defer` at index `K_max` and `info[\"action_mask\"]` follow §27.12 exactly; regeneration from the registry gives an empty diff; an option overflow yields the typed 5xx integrity disposition, never a resized space; unit tests named in the description pass.",
+   "depends_on": []},
+  {"key": "BD-0213.4", "title": "Annex episode semantics: `reset`, five-result `step`, `reward.actor.delivered-delay/1`, SMDP contract, `terminated`/`truncated` from `ActorEpisodeEnd`, feedback scopes, socket transport and pins", "type": "task", "priority": 0,
+   "description_file": "BD-0213.4.md",
+   "acceptance": "The generated environment implements `reset(seed, options)` on discovery families only (sealed refused with RC-840), the five-result `step`, the registered actor reward folded once per visible occurrence in delivery order, the SMDP discount and `dt_sim` in `info`, `terminated`/`truncated` derived from the authorized `ActorEpisodeEnd` projection, the `Actor` and `PrivilegedTraining` feedback scopes recorded in the session, and the pins `gymnasium==1.4.0` and CPython 3.12 with a hash-locked dependency file; unit tests named in the description pass.",
+   "depends_on": ["BD-0213.3"]}
+]

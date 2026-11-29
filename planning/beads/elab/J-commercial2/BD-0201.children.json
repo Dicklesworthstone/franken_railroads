@@ -1,0 +1,20 @@
+[
+  {"key": "BD-0201.1", "title": "test: exact small-case battery (PO-CAP-1, PO-CAP-3, PO-CAP-4, PO-CAP-8), six-project enabling path, cross-cluster bundle, bounded search and solver-bound control", "type": "test", "priority": 0,
+   "description_file": "BD-0201.1.md", "acceptance": "Serial chain (one and three clusters), AND/OR, poisoned route, enumeration parity on at most 6 candidates, staged leaves, proof-ID invariance, the four planted PO-CAP-3 mutants, regret >= 0, the three PO-CAP-8 cases, the six-project path, the cross-cluster bundle, bounded-search certificates and the -120/100/20 solver-bound control all pass with every mutant failing.",
+   "depends_on": []},
+  {"key": "BD-0201.2", "title": "test: cash and coefficient context (PO-CAP-2) and intra-period CashCheckpoint controls (PO-CAP-3)", "type": "test", "priority": 0,
+   "description_file": "BD-0201.2.md", "acceptance": "The shared USD 10M benefit, context substitution, two members in one column, the 100/20/30/30/25 grant case (value-only 40 fails, replay 15 rejects), joint-saving feasibility, the 100/20/90/40 same-date order case and the early-possession late-grant case pass with first-violation receipts.",
+   "depends_on": []},
+  {"key": "BD-0201.3", "title": "test: CVaR and support-only controls (PO-CAP-5), renewal survival and risk-transfer cases (PO-CAP-9), terminal foils (PO-CAP-6, PO-CAP-7)", "type": "test", "priority": 0,
+   "description_file": "BD-0201.3.md", "acceptance": "RU-LP CVaR equals sorted-tail CVaR; cvar Some under SupportOnly withholds the ranking and cvar None reports bounds and max regret; selection_freq absent and VoiStatus::SupportOnly with empty by_law; 0.0861 and 8.215 reproduced and hazard-product-ranks fails; the 0.002/0.001 control passes; risk-transfer, equal-count and no-double-charge cases pass; redundant-capex gains nothing and disposal loses.",
+   "depends_on": []},
+  {"key": "BD-0201.4", "title": "test: staged commitment on a CommitmentGroup (PO-CAP-10) rerunning BD-0338's staged pair, and the G-CAP-10 release side", "type": "test", "priority": 0,
+   "description_file": "BD-0201.4.md", "acceptance": "The staged pair values 2.3 against 0 and -1.2 and its dated AFEs pass G-CAP-10; benefit-before-service, split indivisible procurement, recourse deviation and the requalified split-forced-bundle mutant are refused; approving A alone in a ValuationBundle and approving a whole CommitmentGroup pass.",
+   "depends_on": []},
+  {"key": "BD-0201.5", "title": "test: PO-DEC-8 replay through the AFE comparison, PO-ECON-2, PO-ECON-7 knee fixture, GB-ECON-1 four arms, PO-EPI-11 public round trip, PO-EPI-12, R006 predeclaration", "type": "test", "priority": 0,
+   "description_file": "BD-0201.5.md", "acceptance": "Alias-safe weighting replay passes and its three mutants fail; one scenario digest per card and program; relabel invariance with the depreciation-read mutant caught; knee admission and escalation cases and refusals; the comparator-swap mutant fails; the FlipBoundary public round trip and its mutants; the omitted-mechanism audit and true-null control; a ranking request without the R006 registration is refused.",
+   "depends_on": ["BD-0341"]},
+  {"key": "BD-0201.6", "title": "test: T-ECON-2 synthetic flip-rate study (20 worlds x 200 traffics x 30 projects) and GATE-ECON-1 C3 externality-recovery receipts", "type": "test", "priority": 0,
+   "description_file": "BD-0201.6.md", "acceptance": "T-ECON-2 receipt reports planted-flip recall (inconclusive below 0.9), the value-weighted flip rate against the >= 10% expectation with strata and core-seconds; the GATE-ECON-1 receipt reports median relative error, flip recall, false decisions, unresolved cases and core-seconds; the flip rate is never the KILL-ECON-1 trigger.",
+   "depends_on": []}
+]

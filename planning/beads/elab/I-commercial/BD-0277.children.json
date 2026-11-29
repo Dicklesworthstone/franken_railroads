@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0277.1", "title": "frr-econ::pricing M1 engines behind ChargeAuthorityReceipt: linehaul with minimums and an escalator, FSC with EP 661 predicates, accessorials, demurrage with 1333.3 branches", "type": "task", "priority": 0,
+   "description_file": "BD-0277.1.md",
+   "acceptance": "Each engine first resolves a ChargeAuthorityReceipt citing BD-0302's rows (absent or not InForce yields a PricingGap; no receipt is refused under G-ECON-10); on BD-0303's book the 70.4 t and 95.2 t cars bill USD 1,200.00 and 1,440.00, the contract lane at I1 = 103.2 prices USD 1,135.20 and passes the double-dipping refusal, the FSC gives 5 steps and USD 10.00 over 200 car-miles and the truncating mutant (4 steps, USD 8.00) fails, PctOfLinehaul is refused where the 26.5 predicates apply, demurrage is USD 200 at 74 h and USD 400 at 121 h beyond free time on the elapsed-millisecond clock, and a missing actual notice yields a scoped PricingGap; ItemizedCharge total equals the sum of lines exactly; unit tests pass.",
+   "depends_on": []},
+  {"key": "BD-0277.2", "title": "frr-econ::pricing price_episode dispatcher: PricingInput routing to the econ, interchange and ledger pricers, gap scoping, canonical digest, and the four-producer build", "type": "task", "priority": 0,
+   "description_file": "BD-0277.2.md",
+   "acceptance": "price_episode routes Supply, UsageEvent::Fuel and Refuel together to fuel_fold (price on one alone returns GapKind::Lot), CrewDuty to price_crew, work facts to price_work, CarCustody, tenant TrainMovement and carrier CarHandling to price_interchange, each CommercialTrigger to price_charge then price_divisions when it carries a frozen division; Placement, Release, CustodyTransfer and shipper CarHandling are not priced directly; a gap blocks only its lines, unblocked events are still emitted and nothing is priced at zero; output is canonically sorted and digested so a replay under the same PricingContext.digest reproduces EpisodePricing.digest; the four-producer build (linehaul charge, custody interval, non-completing work attempt, fuel receipt) passes; e2e/econ_pricing_m1.sh passes.",
+   "depends_on": ["BD-0277.1"]}
+]

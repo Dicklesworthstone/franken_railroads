@@ -1,0 +1,22 @@
+[
+  {"key": "BD-0170.1", "title": "F-02 matched-budget arm and the F-02 null control on Shortline-1 and mini addresses", "type": "task", "priority": 0,
+   "description_file": "BD-0170.1.md",
+   "acceptance": "F-02 runs with the candidate's registered decision budget (CPU-seconds, tokens, USD) on identical DrawKey-keyed addresses, with realized use recorded separately; F-02 against itself gives a paired difference of exactly zero and equal digests on every mini and Shortline-1 address; a missing candidate yields NotRun with partial evidence; unit tests matched_budget_equal, null_control_zero, null_control_mutant, not_run_recorded and paired_amount_point_only_with_witness pass.",
+   "depends_on": []},
+  {"key": "BD-0170.2", "title": "Unmerged exact enumerator (independent reference) on frozen gen:shortline-mini/v1: micro known answer, same-action-space check, per-address cap and roster accounting", "type": "task", "priority": 0,
+   "description_file": "BD-0170.2.md",
+   "acceptance": "The unmerged enumerator, outside every production closure, reproduces the 64-trajectory micro fixture's hand-computed optimum, F-02 value and gap-closure denominator; each arm's actions are checked against the corresponding leaf; each address runs under BD-0273's cap and reports attempted branches, distinct replay states, continuation evaluations and elapsed time, with capped addresses Unresolved and kept in the denominator; unit tests 1-7 pass.",
+   "depends_on": []},
+  {"key": "BD-0170.3", "title": "Optimized mini enumerator with exact branch reuse (suffix and continuation caches, symmetry, dominance) and branch-reuse and cache potency fixtures", "type": "task", "priority": 0,
+   "description_file": "BD-0170.3.md",
+   "acceptance": "Optimized and unmerged enumeration agree on optimum, acceptance and witness trace on the rejoin-with-different-cash fork, the continuation reached with different cash and a failed service atom, and two cars with different commitments; the state-only-score-reuse and physical-car-only mutants fail; full committed mini addresses resolved by both agree exactly.",
+   "depends_on": ["BD-0170.2"]},
+  {"key": "BD-0170.4", "title": "fsci-opt::milp challenger on the mini: encoding, bound check, incumbent replay through the §16 checker and kernel, scoped as a reproducibility check", "type": "task", "priority": 0,
+   "description_file": "BD-0170.4.md",
+   "acceptance": "The milp bound encloses the enumerated optimum on the micro fixture, the incumbent replays through frr-plan::check and the kernel to its reported score, an unequal encoding is labelled a bounded comparison, and any use of milp as the gap-closure reference is refused; unit tests 1-5 pass.",
+   "depends_on": ["BD-0170.2"]},
+  {"key": "BD-0170.5", "title": "test: oracle and comparator battery over the committed mini roster and Shortline-1 addresses, two reference scopes reported separately, and e2e/m1_shortline_mini_oracle.sh", "type": "test", "priority": 0,
+   "description_file": "BD-0170.5.md",
+   "acceptance": "The battery reports scope A (Shortline-1, matched-budget F-02) and scope B (mini, oracle) separately with their own horizons; every committed address appears once with exact, bounded or unresolved status; all-exhausted and F-02-only runs are marked exit-unsatisfied with partial results; e2e/m1_shortline_mini_oracle.sh passes 6/6 with a runner-computed summary.",
+   "depends_on": ["BD-0170.1", "BD-0170.3", "BD-0170.4"]}
+]

@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0220.1", "title": "test: joint-stack known answers: PO-INF-1 four-state target and normalizer, meet feasibility, PO-INF-15 pattern-conditioned capacity, PO-INF-10 joint determinism", "type": "test", "priority": 1,
+   "description_file": "BD-0220.1.md",
+   "acceptance": "The four-state target (0.45, 0.05, 0.05, 0.45) matches both block conditionals and the omitted-g (0.50) and shuffled-field mutants fail; the normalizer gives 0.60 (raw 0.75 fails) and partition sum 6; the meet-feasibility gaps are 10 mi and 20 mi; PO-INF-15's three cases and known answers (8.9 trains/day; 824 vs 1,454 min) reproduce and the N-only mutant fails; joint ensemble hashes repeat.",
+   "depends_on": []},
+  {"key": "BD-0220.2", "title": "test: Test Track battery for PO-INF-9 seeded error recovery, PO-INF-5 prior share, PO-INF-6 cross-fitting, PO-INF-8 negative control in the rehearsal, PO-INF-11 lowest-baseline harness", "type": "test", "priority": 1,
+   "description_file": "BD-0220.2.md",
+   "acceptance": "Seeded copy probability recovers to ±0.05, seeded p_det to a 95% half-width <= 0.1 with nominal coverage, r per stratum inside its 80% interval, component rates identified only on identifying worlds; every class II row carries its DeltaPair; the fold and Validate read-log audit is clean; the planted stale batch is flagged at >= 0.9 in the rehearsal; the PO-INF-11 harness cases pass and its three mutants fail.",
+   "depends_on": []}
+]

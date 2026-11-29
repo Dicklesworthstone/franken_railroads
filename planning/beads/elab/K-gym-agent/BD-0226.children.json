@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0226.1", "title": "test: PO-ARENA-1 — exact spending sum, independent fixed-sample inequality checks, restart, selection, censoring and adaptive-null fixtures, and family keying with planted counters", "type": "test", "priority": 0,
+   "description_file": "BD-0226.1.md",
+   "acceptance": "Proves PO-ARENA-1: Σ_{i≤n} α/[i(i+1)] = α·n/(n+1) < α in exact rationals for n = 1…10⁴; an independent exact-arithmetic oracle agrees with `hoeffding-fixed/1` on a gain exactly at the null margin, a range breach, a conservative interval and clustered repeats; restart, selection, censoring and adaptive-null fixtures pass; for one promotion scope, changing candidate, claim wording, task digest and campaign label across committed requests yields one inherited index including after a restart, and a planted counter keyed by any one of those fields fails.",
+   "depends_on": []},
+  {"key": "BD-0226.2", "title": "test: spending potency — test-only exact null through the production path, independent re-derivation, 500-request family rate, constant-level known answer and the forced request-2 p-value", "type": "test", "priority": 0,
+   "description_file": "BD-0226.2.md",
+   "acceptance": "Through the same commitment, level lookup, restart and promotion path, a test-only exact null with one fresh Uniform[0, 1) p-value per request (pass iff p ≤ α_i; test dispositions only) gives decisions that an independent evaluator of the committed schedule re-derives exactly; the observed family rate matches 1 − Π_i (1 − α_i) on the fixed 500-request roster within binomial tolerance; the constant-level control matches 1 − (1 − α)^500 > 0.99; a forced request-2 p-value of 0.01 passes under reset-to-first (α_1 = 0.025) and constant level and fails under α_2 = α/6 ≈ 0.0083; the constant-level and reset-to-first mutants are refused.",
+   "depends_on": []},
+  {"key": "BD-0226.3", "title": "test: PO-ARENA-6 — 10⁴ fuzzed reads, summary-only actor reads on CLI, MCP and annex, summary-hash and signed-field verification, wall after one request, retirement and rotation", "type": "test", "priority": 0,
+   "description_file": "BD-0226.3.md",
+   "acceptance": "Proves PO-ARENA-6: 10⁴ fuzzed read attempts on an open campaign return no sealed field (RC-848 for scores), with every read verb reached; actor reads through CLI, MCP and annex return only the five `QualificationSummary` fields; the summary hash equals the digest of independently encoded signed receipt bytes, and changing any signed field fails verification; after one request completes in an open campaign a discovery read of its clusters is refused; after retirement access is allowed; the index continues on the new rotation.",
+   "depends_on": []},
+  {"key": "BD-0226.4", "title": "test: PO-ARENA-3 accounting-policy invariance (10³ logs × 4 variants) and PO-ARENA-4 no valuation input in acceptance", "type": "test", "priority": 0,
+   "description_file": "BD-0226.4.md",
+   "acceptance": "Proves PO-ARENA-3: for 10³ fixed action logs the score digest is identical under each of four accounting-policy variants produced in the `frr-ledger` statement projection; proves PO-ARENA-4: a static dependency check shows no requirement evaluator reads a valuation-only input, valuation perturbations at fixed legal and realized facts leave every acceptance verdict unchanged, and a qualifying §11101(c) notice mutation and a service-terms mutation each change the `legal.common_carrier` atom.",
+   "depends_on": []}
+]

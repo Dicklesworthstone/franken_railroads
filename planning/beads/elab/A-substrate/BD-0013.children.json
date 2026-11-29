@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0013.1", "title": "frr-core::time core: Tick, TickInterval, UtcMillis, ScenarioEpoch, EventBudget, four-clock wire values, EventKey and Phase, time-scale vocabulary; no std::time in pure crates",
+   "type": "task", "priority": 0, "description_file": "BD-0013.1.md",
+   "acceptance": "Tick is the single i64 ms newtype with checked epoch + tick and checked tick arithmetic; TickInterval enforces start <= end on a half-open window; the four clocks have distinct types and a bare i64, a UtcMillis or a ReleaseStamp cannot stand for a Tick or a valid-time bound (compile-fail fixtures); EventKey orders lexicographically by (t, round, phase, target, origin, oseq); TimeScale, ConversionPolicy, TimeLabelEvidence and SmearFunctionId are declared once with PosixMs as the default; xtask check-det and check-deps find no std::time path from any asupersync-free crate and a planted fixture fails with the rule name; unit tests green on both ISAs.",
+   "depends_on": []},
+  {"key": "BD-0013.2", "title": "frr-core::time operating calendars: LocalTime, LocalDateTime, ZoneRulesId, OperatingCalendar, LocalTimeEvidence, CalendarArithmetic, CalendarFault, CivilInstant over pinned zone rules",
+   "type": "task", "priority": 0, "description_file": "BD-0013.2.md",
+   "acceptance": "resolve_local refuses an ambiguous or nonexistent label under LocalTimeEvidence::None and refuses a StatedOffset the pinned rules do not allow; a fall-back label resolves to each occurrence only with its evidence; a spring-forward gap refuses unless the versioned rule supplies a resolution; operating_day returns the interval between successive local boundaries; 2026-11-01 01:30 in Nuevo Laredo resolves to 06:30Z or 07:30Z with occurrence evidence and refuses without it, Monterrey's same label resolves once to 07:30Z, and a planted country-level assignment fails; the 2026-03-07/03-10 New York demurrage case gives 71.5 elapsed hours; unit tests green on both ISAs.",
+   "depends_on": ["BD-0013.1"]},
+  {"key": "BD-0013.3", "title": "frr-core::time clock witness: ClockWitness, ClockSource, ClockReading, ReadingStatus, CommitAnchor and registries/clock_witnesses.toml",
+   "type": "task", "priority": 0, "description_file": "BD-0013.3.md",
+   "acceptance": "ClockWitness, ClockReading and CommitAnchor compile as specified and registries/clock_witnesses.toml validates each row's source kind, time scale, conversion policy, sync policy or timestamp authority, precision and uncertainty bound; a HostRealtime reading widens both endpoints outward by precision plus sync bound and gives earliest and latest; an ExternalTimestamp reading gives latest only; a SimulatedEpoch reading is a pure function of epoch and tick; evidence that cannot show the declared bound yields BoundExceeded, never a tighter interval; a reading is replayed from its stored evidence with the host clock disabled; unit tests green on both ISAs.",
+   "depends_on": ["BD-0013.1", "BD-0013.2"]}
+]

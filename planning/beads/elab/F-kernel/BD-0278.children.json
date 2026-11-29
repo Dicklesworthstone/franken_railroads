@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0278.1", "title": "T2b bodies and couplers: one rigid body per vehicle on the RailProfile path, draft gear with 75 mm slack, hysteresis and solid-coupling limit, and distributed power", "type": "task", "priority": 1,
+   "description_file": "BD-0278.1.md",
+   "acceptance": "The T2b model integrates one rigid body per vehicle on the consumed RailProfile's grade and curvature, with each coupler a draft-gear element (declared slack deadband, synthetic default 75 mm total free slack per coupler pair; piecewise-linear loading and unloading stiffness; solid-coupling stiffness beyond the travel limit); distributed power mirrors the lead's commands after the declared radio latency (synthetic default 1 s) in synchronous mode, follows a per-group schedule in independent mode, and on a lost link holds the last command then idles after the declared timeout; the analytic two-mass cases match within 10⁻⁹ relative; unit tests listed in BD-0278.1 pass.",
+   "depends_on": []},
+  {"key": "BD-0278.2", "title": "T2b brakes: T2b-simple brake-pipe propagation (270 m/s, 250/280 sensitivity), PneumaticState, ECP link state and PneumaticSupport tagging", "type": "task", "priority": 1,
+   "description_file": "BD-0278.2.md",
+   "acceptance": "T2b-simple propagates applications and releases from each controlling unit at a declared signal speed (synthetic default 270 m/s, sensitivity 250 and 280 m/s) with a first-order cylinder build-up per car type and no charge or history state; PneumaticState carries per car group brake-pipe, auxiliary, emergency and cylinder pressures, leakage evidence, equipment condition, last applications, brake mode with ECP link state and optional thermal state; every T2b row carries PneumaticSupport (SimpleOnly, Modelled, ConservativeEnvelope or Unsupported) and an Unsupported scope emits no enforced bound; unit tests listed in BD-0278.2 pass.",
+   "depends_on": ["BD-0278.1"]},
+  {"key": "BD-0278.3", "title": "Pure memoized T2b oracle keyed by (consist, route profile, control policy) and the T2b-table compile with ProducerManifest and declared model error", "type": "task", "priority": 1,
+   "description_file": "BD-0278.3.md",
+   "acceptance": "The oracle is a pure function memoized by (consist revision digest, route profile digest, control policy digest) returning running time, in-train force envelope, stopping distance and energy terms; the T2b-table compile writes BD-0085.3's RunTimeTable rows and bounds for each T2b class in the fidelity manifest with a ProducerManifest naming variant, cards, profile, pneumatic support and D2; enforced bounds add max(1 s, 2%) on times and max(5 m, 2%) on stopping distances before outward rounding; identical inputs give identical table digests; unit tests listed in BD-0278.3 pass.",
+   "depends_on": ["BD-0278.2"]},
+  {"key": "BD-0278.4", "title": "test: TA-5 (T2a vs T2b within 1% on grades ≤ 1%; slack drop changes forces, not time) and the ≥ 500× real-time T2b TARGET", "type": "test", "priority": 1,
+   "description_file": "BD-0278.4.md",
+   "acceptance": "On the declared synthetic cards and profiles with grades ≤ 1%, T2a and T2b running times agree within 1% on every case; the slack-drop potency run changes peak coupler forces beyond its declared threshold while running time stays within 1%; the oracle runs at ≥ 500× real time per core on a scheduled allocation with host load recorded (TARGET); e2e/micro_t2b_oracle.sh passes.",
+   "depends_on": ["BD-0278.3"]}
+]

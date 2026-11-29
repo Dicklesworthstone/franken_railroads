@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0217.1", "title": "test: PO-PLAN-5 strictly forward trip-plan revision with cause, and PO-PLAN-9 `CheckReceipt` binding and publication refusal with the Twin-A/Twin-B pairing", "type": "test", "priority": 1,
+   "description_file": "BD-0217.1.md",
+   "acceptance": "Every trip-plan revision after a miss takes effect at the next round or later and records its cause, including the delayed-miss-report case with exactly one checked replacement after delivery and the original promise kept; publication without a passing receipt is refused; mutating the body, view revision, expected incumbent or activation each invalidates the receipt; equal-delivery worlds with different hidden activation feasibility give identical actor-facing outputs until authorized disclosure.",
+   "depends_on": []},
+  {"key": "BD-0217.2", "title": "test: T-GYM-2 decomposition loss on frozen joint-MIP fixtures (2 yards, 1 line, 6 trains, 4 crews) with the planted coupled potency instance and cash-offset invariance", "type": "test", "priority": 1,
+   "description_file": "BD-0217.2.md",
+   "acceptance": "Fixtures and feasible references are frozen by digest before solving; the joint optimum is independently checked; loss = (EV_joint - EV_desk)/(EV_joint - EV_reference) is at most 5% on every ordinary fixture and above 10% on the planted coupled instance; adding one cash constant to all three scores leaves losses and verdicts unchanged; unchecked optima and unsupported denominators are `Inconclusive`; an infeasible desk solution beside a feasible joint one is a decomposition failure.",
+   "depends_on": []}
+]

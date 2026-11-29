@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0108.1", "title": "`frr-kernel::authority` resource model, `AuthorityView`/`TruthView`, `legal_set` grant checks 1, 2 and 4, and the one-transaction reservation", "type": "task", "priority": 0,
+   "description_file": "BD-0108.1.md",
+   "acceptance": "AuthorityUnit, ResourceCoverage, TrafficSegment with SegmentDirectionClaims, RouteLock, UnitWorkWindow, UnitRestriction rows and ClearanceReservation are implemented in frr-kernel::authority; legal_set is one pure function over any AuthorityView and implements grant checks 1 (capacity, clear length, disjoint conflict sets), 2 (direction free or matching every live claim, far-end clearance reservation) and 4 (enforcement envelope, minimum restriction cap with zero refusing passage, ordered movement-rights continuation, work windows, one-transaction acquisition, release of only the releasing grant's claims, expiry releasing no occupied track); unit tests listed in BD-0108.1 pass.",
+   "depends_on": []},
+  {"key": "BD-0108.2", "title": "`SeparationWitness`, `CouplingAuthorization` and `SecurementProof` in `frr-kernel::legal`, with invalidation, release and their monitors", "type": "task", "priority": 0,
+   "description_file": "BD-0108.2.md",
+   "acceptance": "The witness types are implemented as specified; an entry into an occupied capacity-k>1 unit commits only with a valid SeparationWitness or a CouplingAuthorization, otherwise the move is serialized or a scoped insufficiency returned (RC-411 on the actor view, RC-732 on truth); unattended equipment commits only with a complete SecurementProof for its current consist revision, every SecurementInvalidation is detected at its event, release goes only through SecurementRelease with charge evidence (RC-412, RC-733); the separation and securement monitors run on every relevant event; unit tests listed in BD-0108.2 pass.",
+   "depends_on": ["BD-0108.1"]},
+  {"key": "BD-0108.3", "title": "Obligation monitors and the progress classifier: occupancy assert, avoidance, deadlock detection at Observe and quiescence, `ProgressClass`, reservation atomicity", "type": "task", "priority": 0,
+   "description_file": "BD-0108.3.md",
+   "acceptance": "Each of the occupancy-safety, deadlock-avoidance, deadlock-detection, feasible-progress and reservation-atomicity obligations has its own monitor; detection runs at every Observe phase and at quiescence whether or not a grant occurs; ProgressClass distinguishes Progressing, PolicyIdle, RuleBlocked, NoFeasibleProgress (Initial or Disruption) and Unknown; an infeasible initial state is refused at load with RC-131 unless the scenario declares allow_infeasible_initial; a detected deadlock raises RC-730; unit tests listed in BD-0108.3 pass, including FX-KERN-4 classified NoFeasibleProgress { origin: Initial } and FX-KERN-5 progressing.",
+   "depends_on": ["BD-0108.1"]}
+]

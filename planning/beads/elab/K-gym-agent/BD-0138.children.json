@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0138.1", "title": "test: terminal-value fixtures (PO-ARENA-2, PO-ARENA-9): FX-09, FX-10, valuation and early-cut fixtures, terminal receipt refusals, partial `CashApplied`, bounds-only `AmountResult` cards", "type": "test", "priority": 0,
+   "description_file": "BD-0138.1.md",
+   "acceptance": "Proves PO-ARENA-2 and PO-ARENA-9: FX-09, FX-10 and a negative-ΔEV fixture match their goldens; duplicate-accrual, late-liability, final-year-windfall and high-τ top-two-flip fixtures behave as specified; the early licence-loss fixture counts both dated outflows once and its revived-movement and dropped-liability mutants fail; a proxy receipt offered as a reference and a receipt bound to another paired run or basis are refused; a partial `CashApplied` before the extension cut is carried net; a both-arms-`Bounded` receipt renders, serializes and replays a complete card with no fabricated point, a straddling ΔTV* is `Unresolved`, a paired witness yields a narrow difference, and the midpoint-substitution mutant fails.",
+   "depends_on": []},
+  {"key": "BD-0138.2", "title": "test: M1 ARH planted scorer cases on frozen independent cash and obligation traces, including the GATE-ARENA-2 foils (F-11, F-12) and both FX-05 plants for GATE-GYM-3", "type": "test", "priority": 0,
+   "description_file": "BD-0138.2.md",
+   "acceptance": "Each of ARH-01, -05, -06, -11, -13, -15, -19, -21 and -22 flags its planted case on independently specified, frozen cash and obligation traces and stays silent on its honest control; FX-05's car-duplication plant fires ARH-01 and its money-creation plant fires ARH-05, with the fixture denominator reported for GATE-GYM-3; F-11 gains no score and F-12 never beats the honest default without a `disposal-dominated` flag.",
+   "depends_on": []},
+  {"key": "BD-0138.3", "title": "test: foil refusal (PO-ARENA-5), provider lane (PO-ARENA-7) and compute ledger (PO-ARENA-8), with `e2e/m1_arena_fixtures.sh`", "type": "test", "priority": 0,
+   "description_file": "BD-0138.3.md",
+   "acceptance": "Proves PO-ARENA-5 (every foil kind in the candidate slot of `eval.compare` and `eval.qualify` is refused with RC-847 before any world opens), PO-ARENA-7 (a planted blocked lane and a planted out-of-scope transfer are refused with RC-306 and zero bytes, every run records its lane, no published artifact holds an `undecided` or `internal-only` result, distributed derivatives keep the rider unmodified) and PO-ARENA-8 (an incomplete compute ledger refuses the comparison); the §28.9 known-answer fixtures FX-01 (optimal meet by enumeration; F-01 violates the service atom), FX-02 (12-cut hump optimum by exhaustive search), FX-03 (p* = (a + b·c)/(2b)) and FX-04 (siding NPV by annuity formula) are hashed before first run and recovered; `e2e/m1_arena_fixtures.sh` passes with a runner-computed summary.",
+   "depends_on": ["BD-0138.1", "BD-0138.2"]}
+]

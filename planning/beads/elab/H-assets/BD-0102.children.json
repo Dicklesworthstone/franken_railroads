@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0102.1", "title": "frr-assets registry: identity, installations, span mappings and lineage on frr-net::schema spans", "type": "task", "priority": 0,
+   "description_file": "BD-0102.1.md",
+   "acceptance": "The §18.3 registry types compile in frr-assets keyed on BD-0327's SpanRef; exact-coverage refusal, remap, split, renewal and as-known replay behave as specified; the opening-register seed emits one cost-free row per in-service installation; eight named unit tests pass; plan-check rule 34 finds no parser, BD-0036 or BD-0305 in the closure.",
+   "depends_on": []},
+  {"key": "BD-0102.2", "title": "frr-degrade exposure ledger, card schema and empirical-prior condition stepping (default prior labelled, no physics link)", "type": "task", "priority": 0,
+   "description_file": "BD-0102.2.md",
+   "acceptance": "Passage deltas project onto in-force installations in exact i128 kg·mm; the §18.4 card, law, kernel and latent-threshold types compile verbatim; default empirical-prior cards for every family are labelled and content-addressed with physics: None, and a physics link is refused at load; nine named unit tests pass.",
+   "depends_on": ["BD-0102.1"]}
+]

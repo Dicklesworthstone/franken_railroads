@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0333.1", "title": "Standalone contracts crate compiling the shared-vocabulary sketches (§8.2–§8.3 enums, GuaranteeKind, AmountResult, TimeScale) with exhaustive-match projections, and plan-check rule 36", "type": "task", "priority": 0,
+   "description_file": "BD-0333.1.md",
+   "acceptance": "The contracts crate compiles every type on the shared-vocabulary list from the plan's one Rust definition with an exhaustive-match projection per enum; a planted variant that another variant would erase fails to compile; rule 36 fails a second enum GuaranteeKind in D8 and a list type missing from §35.1, each with the rule name; the clean round-7 plan passes over 53 types.",
+   "depends_on": []},
+  {"key": "BD-0333.2", "title": "Typed-equation unit lint, state-machine witness-trace replay and the one-independent-oracle-per-registered-known-answer check, with their registries", "type": "task", "priority": 0,
+   "description_file": "BD-0333.2.md",
+   "acceptance": "A registered equation comparing Money with CarHours through raw integers is rejected by the equation lint (mut-dr-14-units) while the typed Money-per-car-hour control passes; a state-machine contract's forbidden witness trace is rejected and its allowed trace replays; a registered known answer whose oracle shares the production path fails; each failure names its rule.",
+   "depends_on": ["BD-0333.1"]},
+  {"key": "BD-0333.3", "title": "plan-check rules 34 (parser-free synthetic loop), 35 (DR counterexample suite) and 37 (derivative text matches its owner)", "type": "task", "priority": 0,
+   "description_file": "BD-0333.3.md",
+   "acceptance": "BD-0328 ← BD-0036 and BD-0082 ← BD-0066 each fail rule 34; BD-0343 dropped from BD-0348's predecessors and a suite row with an empty mutant cell each fail rule 35; \"invalidates every older release\" restored in §43.10 fails rule 37; the clean round-7 plan passes (six roots and 103 beads, 18 suite rows, no retired phrase); BD-0003.11's five expected-red markers are retired.",
+   "depends_on": []},
+  {"key": "BD-0333.4", "title": "`registries/consumer_admissions.toml` and `registries/problem_classes.toml` schemas and validation, with GATE-SUITE-1's planted cases", "type": "task", "priority": 0,
+   "description_file": "BD-0333.4.md",
+   "acceptance": "Both registries validate against the §34.4 schemas; a record with any missing field, a capability used outside its record, an unregistered problem class, fsci_opt::linprog admitted as \"HiGHS\" and fmine_lp admitted as a MILP solver each fail with the rule name; a complete control record passes.",
+   "depends_on": []}
+]

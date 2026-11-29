@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0194.1", "title": "`frr-agent-ref` organization core: `CompanyArtifact`, per-principal `RoleInstance`s, registered `org.memo` routes, audit record, imported-text isolation", "type": "task", "priority": 0,
+   "description_file": "BD-0194.1.md",
+   "acceptance": "The artifact instantiates one `RoleInstance` per authorized principal with its own namespace, conversation, caches, tool channel and allotment; a mixed-principal batch and a cross-binding snapshot restore are refused with RC-320; a planted mutable static fails the `frr-agent-ref` lint; memos travel only on registered routes and keep access restrictions; every DP yields a complete `AuditRecord`; imported text reaches a model only as quoted data.",
+   "depends_on": []},
+  {"key": "BD-0194.2", "title": "`frr-agent-ref` coordinator: monthly `opplan.cycle/1` plan cycle, staged versioned cutover, coalesced mid-month recovery cases with local remedies or a joint package", "type": "task", "priority": 0,
+   "description_file": "BD-0194.2.md",
+   "acceptance": "The seven-step cycle previews changes against keep-current and buy-information, solves with `frr-plan-solve`, checks transition plus version with the independent checker and activates at one forward boundary or keeps the incumbent with a scoped exception; coalesced cases return local remedies or a joint package that is invalidated by a missed deadline, default or changed lease; a planted partial activation and double reservation fail; a coordinator commit under another desk's ownership is refused.",
+   "depends_on": ["BD-0194.1"]},
+  {"key": "BD-0194.3", "title": "`frr-agent-ref` L1 typed OR policies for nine desks, `Confidence` sources and per-desk thresholds, the three-step exception ladder and the typed `PolicyPatch`", "type": "task", "priority": 0,
+   "description_file": "BD-0194.3.md",
+   "acceptance": "Each of the nine desks answers its DPs with a typed policy and a confidence carrying its sources; crossing the desk threshold runs local re-solve, then a coordinator call with the decision card, then (real modes) a human draft, each step logged with trigger and confidence; predicates read only the recipient's cut; a `PolicyPatch` with wrong parent, out-of-bounds value or substituted interpreter is refused and an executable-policy change yields a new digest.",
+   "depends_on": ["BD-0194.1"]},
+  {"key": "BD-0194.4", "title": "`frr-agent-ref` budgeted LLM calls: reservation admission against the role's delivered allotment, `CallRecord` per call, fallback on exhaustion, memo-only budget transfers", "type": "task", "priority": 0,
+   "description_file": "BD-0194.4.md",
+   "acceptance": "Every call reserves input, maximum output, priced ceiling, CPU and wall-clock against its role's delivered allotment and appends a `CallRecord` with lane, model, template hash, digests, tokens and USD; exhaustion falls back to the OR answer or the default with `budget_exhausted`, recorded separately from infrastructure failure; retries and billed timeouts are charged and a late receipt settles its original period; another role's usage changes admission only after a delivered `BudgetTransfer` memo.",
+   "depends_on": ["BD-0194.1"]}
+]

@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0404.1", "title": "ClaimSource::Reservation schema variant, frr-core::key ReliabilityProductRef/Id and the reservation-to-ResourceClaim compile step", "type": "task", "priority": 1,
+   "description_file": "BD-0404.1.md",
+   "acceptance": "frr-plan::schema carries ClaimSource::Reservation { product: ReliabilityProductRef, term: u16 }; ReliabilityProductRef { id, revision, digest } and ReliabilityProductId live in frr-core::key; each CapacityReservation claim compiles into dated half-open ResourceClaims tagged with its product and term; an out-of-range term or mismatched plan revision is refused; frr-plan has no frr-econ edge.",
+   "depends_on": []},
+  {"key": "BD-0404.2", "title": "frr-plan::check Reservation constraint family: per-scenario sweep, CapacityWitnessRef issue and ClaimConflict contributor naming", "type": "task", "priority": 1,
+   "description_file": "BD-0404.2.md",
+   "acceptance": "On every scenario of the shared index the checker sums reserved quantity per bottleneck resource, direction and interval with the occurrences and surviving commitments of the dated resource witness; it issues a CapacityWitnessRef only when nothing is overloaded on any scenario, otherwise ClaimConflicts name each Reservation contributor; two reservations that fit alone but overload together on one scenario are refused with both named; a reservation that fits everywhere gets its witness; the family has a plan_constraints.toml row.",
+   "depends_on": ["BD-0404.1"]}
+]

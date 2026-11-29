@@ -1,0 +1,11 @@
+[
+  {"key": "BD-0209.1", "title": "Transport, book topology, evidence triple and the posting-slot automaton with the signed intent outbox", "type": "task", "priority": 0,
+   "description_file": "BD-0209.1.md", "acceptance": "Primary fad/fa --json and fallback outbox transports post identical intent bytes and keys; the slot automaton never returns a timed-out slot to Planned, raises an alarm on an idempotency conflict and keeps refusals unmodified; car-granularity postings are refused; no FA crate enters the Cargo graph.",
+   "depends_on": []},
+  {"key": "BD-0209.2", "title": "Durable pending pairs for two-book settlement: PendingPair, PairSide, PartVerification and PairState with CAS transitions and compensation paths", "type": "task", "priority": 0,
+   "description_file": "BD-0209.2.md", "acceptance": "Pending pairs persist before any FA call, every transition is a compare-and-set on version, OneCommitted and Indeterminate never certify, only a complete verified receipt set reaches Settled, and a Voided pair can never settle.",
+   "depends_on": ["BD-0209.1"]},
+  {"key": "BD-0209.3", "title": "Posting-cost measurement harness: p99 per post at 10^5 entries, FA-RAIL-ACC-16 stage timing, registered allocation", "type": "task", "priority": 0,
+   "description_file": "BD-0209.3.md", "acceptance": "p99 per post at 10^5 entries is measured directly per jurisdiction over eligible durably published attempts, with refusals, timeouts, recovered commits and certified episodes counted separately, FA-RAIL-ACC-16 stages timed separately and the allocation recorded.",
+   "depends_on": ["BD-0209.1"]}
+]

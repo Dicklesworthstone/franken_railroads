@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0402.1", "title": "gen:mine-rail/v1 world card and generator: three firms, stockpile and loadout, ~80 km branch, receiving terminal, contract-bound interfaces", "type": "task", "priority": 2,
+   "description_file": "BD-0402.1.md",
+   "acceptance": "The card builds one mine with a bounded stockpile and a fixed-window loadout, a single-track branch of about 80 km to a scripted Class I junction (gen:shortline/v1 grammar) and a finite receiving terminal; mine, railroad and terminal are separate FirmScopes with their own sealed types, books and information cuts; custody interfaces bind BD-0354's contract; the forecast is a ReportChannel with delay and error; draw streams are separate and deterministic; no kernel dependency on mining.",
+   "depends_on": []},
+  {"key": "BD-0402.2", "title": "gen:mine-rail/v1 known answers (exact mass identity, payment-as-mass mutant), own seal receipt and e2e/gen_mine_rail_v1.sh", "type": "test", "priority": 2,
+   "description_file": "BD-0402.2.md",
+   "acceptance": "Loaded = received + recorded transit loss + inventory change holds exactly on every address of the sweep; the payment-booked-as-mass-transfer mutant fails; the demonstration behaviours hold or are reported; the card's own seal receipt under GATE-GEN-SEAL's generated-family protocol precedes its first sealed run and a sealed run without it is refused; rotations use fresh addresses; e2e/gen_mine_rail_v1.sh passes under §45.2.",
+   "depends_on": ["BD-0402.1"]}
+]

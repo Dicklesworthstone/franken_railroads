@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0147.1", "title": "frr-ledger truth event contract: closed TypedEvent enum, TruthEconomicEvent, allocations, PricingGap and PricingContext, capital fold, cash-only view, ValueBasis, ReceivableStatus", "type": "task", "priority": 0,
+   "description_file": "BD-0147.1.md",
+   "acceptance": "All §23.4.1 ledger types compile with their variants; the leg fold applies each component revision once, conserves every transfer across applied, fee and unapplied amounts, matches offsets by pair ID, and accepts a correction only against the cited allocation on the same leg and currency within its remaining reversible amount; the USD 100 + 12 / 80 collected / 3 reduction known answer leaves USD 29 open on replay; the capital lifecycle fold transfers CIP once and retires at original cost; the cash-only view and ValueBasis evaluate the eligible families; unit tests pass.",
+   "depends_on": []},
+  {"key": "BD-0147.2", "title": "frr-ledger pure statement projection: project(), PolicySet, open-item roll-forwards, unsupported treatments, Management-basis cash statement, and the G-FA-5 export lint", "type": "task", "priority": 0,
+   "description_file": "BD-0147.2.md",
+   "acceptance": "project() is a pure function of events, policy, basis and period returning trial balance, statement lines, open-item roll-forwards that satisfy their identity exactly, unapplied cash, unsupported treatments and the NonAuthoritative marker; a treatment without an approved policy entry and registered engine is listed as unsupported, never approximated; the G-FA-5 lint fails a planted exported posting, period or journal-correction API and passes ResolutionReason::Correction; e2e/ledger_projection.sh passes.",
+   "depends_on": ["BD-0147.1"]},
+  {"key": "BD-0147.3", "title": "frr-ledger posting contract: PostingKey, account_families registry, the total posting-family map, summarize with deterministic overflow partitioning, PostingManifest and the idempotency-key grammar", "type": "task", "priority": 0,
+   "description_file": "BD-0147.3.md",
+   "acceptance": "Every TypedEvent variant, EconomicEventKind and unpriced UsageEvent maps to exactly one posting-family row or statistic through an exhaustive match, so an unmapped variant fails to compile; every named family exists in registries/account_families.toml; summarize packs individually balanced source groups into parts within 128 rows, 32 legs and 8,192 bytes by frr's own encoder, is a pure function of the group set and policy version, conserves gross legs and event membership, folds exactly to the unpartitioned total, and returns a typed WorkpaperException for an oversized indivisible group; unit tests pass.",
+   "depends_on": ["BD-0147.1"]},
+  {"key": "BD-0147.4", "title": "frr-ledger::metric: KpiDef registry, one kpi(rules_version, inputs) for plan and actual, LMDI and symmetric arithmetic bridges, KPI price list and KPI-to-foil registry", "type": "task", "priority": 0,
+   "description_file": "BD-0147.4.md",
+   "acceptance": "Plan and actual KPIs call the same kpi function under one rules_version; every registered KpiDef has at least one pair and one foil (G-FA-7); the revenue-quality, expense and OR-walk bridges close exactly on the positive domain and through the symmetric arithmetic bridge outside it, with named signed contributions; the (E0,R0)=(0,100), (E1,R1)=(20,200) example gives OR 0 to 0.10 with +0.15 expense and -0.05 revenue; metrics without rules_version and basis are refused (G-FA-6); unit tests pass.",
+   "depends_on": ["BD-0147.1", "BD-0147.2"]}
+]

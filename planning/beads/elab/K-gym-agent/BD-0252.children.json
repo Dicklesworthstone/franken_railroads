@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0252.1", "title": "File GATE-SEC-1 on the actual private deployment from BD-0251's battery, an independent defensive review and agreement and steward verification; register the pass with the ingress latch", "type": "gate", "priority": 1,
+   "description_file": "BD-0252.1.md",
+   "acceptance": "The GATE-SEC-1 record `docs/delivery/gates/GATE-SEC-1/<YYYY-MM-DD>-<check-key>.md` states pass or fail for the deployment's manifest digest, citing BD-0251's eight receipts, a separate independent defensive review of data admission, credentials, persistence and export that reports tested and untested paths, and verification of the signed agreement and named steward; only a pass is registered with the ingress latch.",
+   "depends_on": []},
+  {"key": "BD-0252.2", "title": "Admit the authorized witnessed sample after the GATE-SEC-1 pass and file the separate GATE-SRC-INTEROP dialect receipt, with `e2e/mp_partner_admission.sh`", "type": "gate", "priority": 1,
+   "description_file": "BD-0252.2.md",
+   "acceptance": "The witnessed sample is refused before a GATE-SEC-1 pass and admitted after it; the dialect receipt states pass or fail on rights, direction, version, scope, semantic parity and boundary tests for the witnessed sample, keeps the denominator by dialect, version, direction and refusal, and is filed separately from the GATE-SEC-1 record; the e2e script passes.",
+   "depends_on": ["BD-0252.1"]},
+  {"key": "BD-0252.3", "title": "Reserve the steward's regional holdout, freeze the method, score the untouched holdout once and file the first GATE-YC-PARTNER regional REC disposition in the Private lane", "type": "gate", "priority": 1,
+   "description_file": "BD-0252.3.md",
+   "acceptance": "The steward's regional holdout is reserved before any feature, exploratory fit or calibration reads it; the evaluation method is frozen by digest; the untouched holdout is scored exactly once; the sealed receipt records match coverage, date ranges, errors, refusals and inferential scope; the REC disposition stays in the Private lane and states which products are partner-dependent.",
+   "depends_on": ["BD-0252.2"]}
+]

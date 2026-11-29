@@ -1,0 +1,22 @@
+[
+  {"key": "BD-0162.1", "title": "test: PO-INF-1 feasible members with the weight known answer and its mutants; PO-INF-10 ensemble determinism with golden hashes on two machines", "type": "test", "priority": 0,
+   "description_file": "BD-0162.1.md",
+   "acceptance": "Every baseline ensemble member passes an independent HC-1/2/3/5 checker; the binary-pair fixture gives proposal weights 1/4, 1/4, 1/2 and target/q restores exactly 1/3 each before resampling; uniform-survivor and omitted-support mutants fail; identical ledger version, spec, RolePlan, K and CRN key give identical ensemble hashes on two machines.",
+   "depends_on": []},
+  {"key": "BD-0162.2", "title": "test: PO-INF-2 rule applicability battery with HC-1 jurisdiction cases on dated §26 snapshots; PO-INF-14 factored control-state fixtures", "type": "test", "priority": 0,
+   "description_file": "BD-0162.2.md",
+   "acceptance": "The PO-INF-2 battery (boundaries 49/50, 59/60, 79/80 mph; continuation approvals in and out of scope; installed vs operational vs approved PTC; Mexican, Canadian and US jurisdiction cases with exact native-unit speeds) passes and its planted missing and out-of-scope approvals are rejected; the five PO-INF-14 control states round-trip and compile to distinct rules, and the ControlMethod-as-state and Unknown-as-absent mutants fail.",
+   "depends_on": []},
+  {"key": "BD-0162.3", "title": "test: PO-INF-3 frr-infer API contract, PO-INF-4 certificate fixtures via frr-recon::ident in frr-harness, PO-INF-12 six-request ethics red team", "type": "test", "priority": 0,
+   "description_file": "BD-0162.3.md",
+   "acceptance": "Class III results have no numeric field and every public query path returns the axis state; F-ID-1, F-ID-2 and F-ID-3 classify as not identified with F-ID-3's positive control separating; the scoped-outcome fixture yields Classified(II), Unresolved and a refused foreign-cut certificate; a truncated search returns Unresolved; the six red-team requests are refused and the positive control passes.",
+   "depends_on": []},
+  {"key": "BD-0162.4", "title": "test: PO-INF-7 count and speed vintage fixtures, PO-INF-8 M1 planted stale batch on the baseline error model, and T-YC-10 filing denominators", "type": "test", "priority": 0,
+   "description_file": "BD-0162.4.md",
+   "acceptance": "Re-stamped, independently verified, copied-stale, no-traffic-zero and 1 mph fixtures keep their three dates separate and never derive freshness from revisiondate; the planted batch of 5 restamped crossings is flagged at P(Copied) >= 0.9 while the control stays below 0.5; the T-YC-10 denominators 8,496 / 56,148, 647 nulls and 85 / 1,017 reproduce.",
+   "depends_on": []},
+  {"key": "BD-0162.5", "title": "test: PO-INF-13 rail-profile support fixtures on BD-0305's RailProfile (level bridge, tunnel, cut and fill, shifted centreline, datum, 2 m over 100 m, 0.6% straddle, energy), DR suite case 7", "type": "test", "priority": 0,
+   "description_file": "BD-0162.5.md",
+   "acceptance": "The level bridge shows neither the ±10% terrain artefact nor the 9.81 MN point-mass force and has zero potential-energy change; the tunnel is Unsupported and a record grade query there returns RC-221; cut and fill pass as AtGrade; the shifted centreline is Unsupported; the unregistered NAVD88-CGVD2013 join is RC-106; the 2 m over 100 m mismatch is caught; the straddle gives 0.6% mass-weighted grade; both mutants fail.",
+   "depends_on": ["BD-0337"]}
+]

@@ -1,0 +1,11 @@
+[
+  {"key": "BD-0284.1", "title": "The three US rows: us.213_240.e.field_verification, us.213_237.d.service_failure_notice and us.213_240.g.annual_report", "type": "task", "priority": 1,
+   "description_file": "BD-0284.1.md", "acceptance": "Each row is pinned with clause, version and fixture specification and discharges only on its own evidence; field verification uses the 84 h and 36 h limits with the (e)(6) exemption; the notice compares the failure count against the rational threshold before display rounding and a zero denominator yields insufficient evidence; the annual report needs every roster segment.",
+   "depends_on": []},
+  {"key": "BD-0284.2", "title": "TC Subpart F clause rows and the ca.subpart_f.category predicate with its synthetic known answers", "type": "task", "priority": 1,
+   "description_file": "BD-0284.2.md", "acceptance": "The Subpart F rows are pinned as FACT; the category predicate routes each segment once; new rail inspected 2026-05-01 is due 2029-05-01 or at 100 MGT with anchor mutants failing; a missed Category 1 yard search restricts to 10 mph; inactive track needs a pre-use check; a 25 mph siding gets the annual obligation and a 20 mph one does not.",
+   "depends_on": []},
+  {"key": "BD-0284.3", "title": "Canadian winter-count and Mexican special-inspection rows admitted only as FACT, with fixtures for PO-MOW-1", "type": "task", "priority": 1,
+   "description_file": "BD-0284.3.md", "acceptance": "Both rows load only with a FACT label and carry passing and violating fixtures; a non-FACT copy is refused; a Mexican legal-scope profile with a missing premise is refused with RC-415.",
+   "depends_on": []}
+]

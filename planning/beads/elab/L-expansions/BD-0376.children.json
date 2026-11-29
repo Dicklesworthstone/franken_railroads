@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0376.1", "title": "Causal disagreement computation: Agree certificate, Reverses witness with EVSI evidence proposal, Unbounded, and card rendering", "type": "task", "priority": 1,
+   "description_file": "BD-0376.1.md",
+   "acceptance": "assess() evaluates the intervention under each admitted causal model and returns Agree with a certificate scoped to the spec's population, interference, timing and identification, Reverses with a model-family FlipBoundary witness and the max-EVSI separating InfoAction (or None), or Unbounded; ModelOnly never certifies; the certificate is invalidated by a change to review, mode, population or interference; the card renders transport premises, disagreement and proposal.",
+   "depends_on": []},
+  {"key": "BD-0376.2", "title": "Causal disagreement fixtures: equivalent pair, randomized control, promotion and reuse mutants; e2e/causal_disagreement.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0376.2.md",
+   "acceptance": "The observationally equivalent pair passes predictive qualification while the ranking stays conditional with a reversal witness and an evidence proposal; the randomized fixture certifies the ranking on its scope; the promotion mutant and the reviewer-policy and interference reuse mutants fail; e2e/causal_disagreement.sh passes under §45.2.",
+   "depends_on": ["BD-0376.1"]}
+]

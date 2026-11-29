@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0097.1", "title": "`frr-plan-solve` package and empty distribution on `network_simplex_int` (time-expanded integer min-cost flow), aggregated routing strata, `PlanCertificate` emission", "type": "task", "priority": 0,
+   "description_file": "BD-0097.1.md",
+   "acceptance": "The separate `frr-plan-solve` package exists depending on `frr-plan`, `fnx-algorithms` and `fsci-opt`, and BD-0095's closure rule stays green with it linked in the combined build; empty distribution solves the `gen:shortline-mini/v1` instance with a `BoundKind::NetworkSimplexExact` certificate that BD-0096.1's verifier accepts; aggregated routing keeps one capacity unit per stratum and refuses mixed cars/mm; the overflow-status fixture surfaces `NetworkSimplexStatus::Overflow` as a fault; repeated solves are byte-identical.",
+   "depends_on": []},
+  {"key": "BD-0097.2", "title": "`frr-plan-solve` blocking, block-to-track `milp`, power (PDLP + rounding), locals (max-weight closure), `linear_sum_assignment`, and `::dispatch` `RollingMip` at Shortline scale", "type": "task", "priority": 0,
+   "description_file": "BD-0097.2.md",
+   "acceptance": "Each of the six engines solves its `gen:shortline-mini/v1` sub-instance with a certificate of the stated kind (B&B gap, PDLP certified dual, pseudoflow `verify`, exact assignment, window gap), each output passes BD-0096, `RollingMip` refuses a window outside 2-4 h, `yardtrack` finds FX-KERN-16's disjoint-window assignment, and the pseudoflow input cap is enforced.",
+   "depends_on": ["BD-0097.1"]},
+  {"key": "BD-0097.3", "title": "`frr-plan-solve::itinerary`: deterministic earliest-arrival car-itinerary producer with block, cutoff, connection and handoff witnesses and `NoItinerary`", "type": "task", "priority": 0,
+   "description_file": "BD-0097.3.md",
+   "acceptance": "The producer searches the dated occurrence graph from the delivered location and ready tick, admits a boarding edge only by its dated cutoff and a transfer only with connection and handoff witnesses, breaks ties by ordered occurrence keys, copies the dated cutoff into `TripLeg.cutoff` and sets `board_at_stop`, returns `NoItinerary` naming the first missing link and next eligible run, and its output passes BD-0096.2's itinerary predicate.",
+   "depends_on": ["BD-0097.1"]}
+]

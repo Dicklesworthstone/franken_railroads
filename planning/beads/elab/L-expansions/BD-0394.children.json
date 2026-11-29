@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0394.1", "title": "Inverse-design types (DesignTarget, DesignMove, ConstructiveWitness, DesignAlternative) and the constructive-admissibility check", "type": "task", "priority": 1,
+   "description_file": "BD-0394.1.md",
+   "acceptance": "The four types exist verbatim in frr-capital; each move kind has its required-witness row; a move lacking a required witness, with a witness computed on the wrong overlay, or refused by its checker (for example RC-413, RC-410) is refused or dropped with its reason and never scored; the non-constructive-move runaround is refused.",
+   "depends_on": []},
+  {"key": "BD-0394.2", "title": "Exhaustive inverse-design search with §25.7 valuation, the six-move added-customer demonstration and e2e/inverse_design.sh", "type": "task", "priority": 1,
+   "description_file": "BD-0394.2.md",
+   "acceptance": "Every combination of the six moves (plus a reliability-product move) is re-checked jointly and valued by the §25.7 oracle on the shared scenario set; alternatives carry witnesses, permits, unresolved premises and regret; the optimum changes with the shipper requirement and with the access rights as the witnesses show; e2e/inverse_design.sh passes under §45.2.",
+   "depends_on": ["BD-0394.1"]},
+  {"key": "BD-0394.3", "title": "KILL-CAP-3 comparison runs on three cases against the best §25.4 program by paired noise, and the heuristic test harness", "type": "test", "priority": 1,
+   "description_file": "BD-0394.3.md",
+   "acceptance": "For the added-customer case and two larger synthetic cases the record gives the paired difference, h = 1.96 s/sqrt(n), n and the verdict of the best inverse-design alternative against the best §25.4-generated program; a heuristic search on the exhaustive case recovers its optimum and never returns an unwitnessed move.",
+   "depends_on": ["BD-0394.2"]}
+]

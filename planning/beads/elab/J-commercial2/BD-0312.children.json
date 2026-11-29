@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0312.1", "title": "Mexican book topology: one book per gen:shortline-mx/v1 entity in its functional currency, MXN-functional variant, prospective opening", "type": "task", "priority": 1,
+   "description_file": "BD-0312.1.md", "acceptance": "Each synthetic Mexican entity gets exactly one book per functional-currency group and basis, USD functional by default with the MXN-functional variant registered; no book opens before the landing period, and an episode straddling the landing is replayed whole into a fresh book.",
+   "depends_on": []},
+  {"key": "BD-0312.2", "title": "Mexican chart import from account_families, cost_centres and posting_dims, and the legacy-pin MXN refusal (FA-RAIL-ACC-17 legacy arm)", "type": "task", "priority": 1,
+   "description_file": "BD-0312.2.md", "acceptance": "The chart imports idempotently from the three registries; on the legacy pin an MXN-denominated summary is refused with no postings, verified by an FA read, and a silent-conversion mutant fails.",
+   "depends_on": ["BD-0312.1"]}
+]

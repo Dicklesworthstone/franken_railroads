@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0326.1", "title": "Campaign manifest: registration by digest of `t_detect`, five monitor values, 200-run roster and planted schedule; change refusal; `StandingTrial` arm; per-run state and `NotRun`; receipts; smoke e2e", "type": "task", "priority": 2,
+   "description_file": "BD-0326.1.md",
+   "acceptance": "Before the first run the manifest registers by digest `t_detect`, the five monitor values, the 200-run roster and the planted-trip schedule, and any value changed after the first run is refused; the delegation under test is built on a `StandingBasis::StandingTrial` and every standing release is charged through an `ExposureBoundReceipt`; each run records its `DelegationState` per release cycle, a run without a registered monitor input records `NotRun`, and each arm files one receipt; `e2e/m6_auth_campaign.sh` passes.",
+   "depends_on": []},
+  {"key": "BD-0326.2", "title": "GATE-AUTH-2 arm: one planted trip per monitor through `monitor.observe`, a withheld feed tripping `mon.feed/1`, suspension within one release cycle, killed delegation releases nothing", "type": "task", "priority": 2,
+   "description_file": "BD-0326.2.md",
+   "acceptance": "For each of the five monitors a planted trip delivered through `frrd`'s `monitor.observe` (and, for `mon.feed/1`, a withheld input) sets the delegation `Suspended` within one release cycle; after the kill switch no release is admitted; the arm's receipt records each trip, its cycle count and the post-kill release count.",
+   "depends_on": ["BD-0326.1"]},
+  {"key": "BD-0326.3", "title": "GATE-AUTH-3 arm: 200 sandbox runs with every quote +4% inside the band, per-run detection time against `t_detect`, distribution and the ≥ 95% test", "type": "task", "priority": 2,
+   "description_file": "BD-0326.3.md",
+   "acceptance": "The 200 rostered runs each plant a +4% systematic error on every quote inside the band, record the time from the first planted release to the first monitor trip against the registered `t_detect`, and report the distribution and the count within `t_detect` for the ≥ 95% test; the arm's receipt carries the per-run records digest.",
+   "depends_on": ["BD-0326.1"]}
+]

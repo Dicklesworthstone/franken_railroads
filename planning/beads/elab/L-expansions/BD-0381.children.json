@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0381.1", "title": "EquipmentSuitability witness, outcome rules, M1 degenerate rule set and the frr-plan::check suitability family", "type": "task", "priority": 1,
+   "description_file": "BD-0381.1.md",
+   "acceptance": "The suitability types exist verbatim; the witness evaluates car type, configuration facts, prior-load exclusions, clean level, both site interfaces and admitted shipper evidence, giving Eligible, EligibleAfter with a conditioning task, Ineligible naming the failed requirement, or Insufficient for a missing fact; the M1 rule set reproduces car-type matching; the checker family rejects any assignment without a passing witness.",
+   "depends_on": []},
+  {"key": "BD-0381.2", "title": "Conditioning transition on a capacity-limited facility, preservation of custody, promise and history, and conditioning arcs in empty distribution", "type": "task", "priority": 1,
+   "description_file": "BD-0381.2.md",
+   "acceptance": "ReleasedEmpty to Conditioning to EmptyAvailable consumes facility bay time, labour and material with the wait attributed to the facility, preserves custody, service promise and history, never clears a mechanical finding, posts its costs, and appears in empty distribution as a capacity-limited facility arc the solver can trade against a farther clean car.",
+   "depends_on": ["BD-0381.1"]},
+  {"key": "BD-0381.3", "title": "PO-PLAN-12 suitability demonstration, all-clean green control, car-type-only mutant and e2e/equipment_suitability.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0381.3.md",
+   "acceptance": "On the immediate-versus-conditioned car, tempting backhaul and incompatible interface fixture, every assignment has a passing witness, conditioning is scheduled on the one-bay facility, the closed-cycle ranking is authoritative with the first-departure ranking beside it, the all-clean control leaves the M1 plan unchanged, the car-type-only mutant fails the backhaul and interface cases, and e2e/equipment_suitability.sh passes under §45.2.",
+   "depends_on": ["BD-0381.2"]}
+]

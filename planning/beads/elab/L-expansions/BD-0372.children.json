@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0372.1", "title": "DecisionAtlas regions over demand, crew availability and model family stored in the NS-11 v1 bundle with their build manifest", "type": "task", "priority": 1,
+   "description_file": "BD-0372.1.md",
+   "acceptance": "The NS-11 card registers demand, crew availability and model family axes; BD-0374's builder produces the atlas with correct coverage and certificates; the atlas and its build manifest are stored in the v1 bundle so regions reproduce from it; v0's per-axis FlipBoundary witnesses appear as region edges.",
+   "depends_on": []},
+  {"key": "BD-0372.2", "title": "NS-11 v1 evidence option as a gym MeasurementAction, valued on the strongest belief object and shown to change the action set or not be worth buying", "type": "task", "priority": 1,
+   "description_file": "BD-0372.2.md",
+   "acceptance": "A registered measurement kind with mechanism, MeasurementCost and serves deadline is the case's evidence option, costed through ordinary kernel actions and valued as EVSI, EVSI range or a probability-free probe statement; the bundle records whether it changes the admissible action set or is not worth buying, and atlas regions name it as their separating observation where it is.",
+   "depends_on": ["BD-0372.1"]},
+  {"key": "BD-0372.3", "title": "NS-11 v1 Cab parameter inspection (region, witness, evidence basis), claim tracing, replay core-seconds and e2e/ns11_v1.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0372.3.md",
+   "acceptance": "Moving a parameter shows the matching region, its witnesses and evidence basis, out-of-domain values render as such, every rendered number links to a Claim with no value filled, the fill-point mutant fails, replay cost in core-seconds per case is recorded, and e2e/ns11_v1.sh passes under §45.2.",
+   "depends_on": ["BD-0372.2"]}
+]

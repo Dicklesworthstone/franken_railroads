@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0385.1", "title": "ReliabilityProduct types, identity and the sellability rule (capacity witness via ClaimSource::Reservation; G-ECON-11 refusal)", "type": "task", "priority": 1,
+   "description_file": "BD-0385.1.md",
+   "acceptance": "ReliabilityProduct, RiskTreatment, PortfolioRule, DeliveryEvent, CustodyHandoff, DisruptionPriority and CapacityReservation exist verbatim in frr-econ; product identity is deterministic; capacity_witness is filled only from a passing BD-0404 witness; an offer or price without a passing witness or with an undeclared risk charge is refused, returning the failing witness or charge; ServiceLevel.product links the product.",
+   "depends_on": []},
+  {"key": "BD-0385.2", "title": "Reliability product pricing: C3 of reservation and priority counted once, RiskTreatment outside C3, portfolio marginal to the book", "type": "task", "priority": 1,
+   "description_file": "BD-0385.2.md",
+   "acceptance": "Price = C3 of reservation and priority (expected payouts once) plus only the declared RiskTreatment charge, computed marginal to the outstanding book on one ScenarioSetDigest; SupportOnly admits only None; the PO-ECON-14 known answers hold (E[L] 200; CVaR0.9 1,000 / 1,100 / 2,000; standalone sum 2,000; zero premium for a deterministic penalty) and the c3-plus-cvar, standalone-cvar-book-charge and support-only-cvar mutants fail.",
+   "depends_on": ["BD-0385.1"]},
+  {"key": "BD-0385.3", "title": "Two-shipper shared-bottleneck demonstration, ContractOffer card, KILL-ECON-4 sweep and e2e/reliability_products.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0385.3.md",
+   "acceptance": "On sealed two-shipper worlds sharing a bottleneck, the four product forms are priced on one scenario set and shown on a ContractOffer card with witness and RiskTreatment; an overloading product is refused; the KILL-ECON-4 sweep records profitability per form after RiskTreatment over the registered shipper response ranges on correlated-disruption worlds; e2e/reliability_products.sh passes under §45.2.",
+   "depends_on": ["BD-0385.2"]}
+]

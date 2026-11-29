@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0307.1", "title": "B-LEARN cross-fitted learners on real Calibrate slices with county or corridor folds, one regime held out, frozen by FitManifestRef", "type": "task", "priority": 1,
+   "description_file": "BD-0307.1.md",
+   "acceptance": "Learners train only on Calibrate slices with group folds; each unit's covariate comes from a learner excluding its group; the held-out regime contributes nothing; lane taint propagates; no learner is fitted for signals or control in Canada or Mexico; the fit is frozen by a committed FitManifestRef before Val-H2H unseals.",
+   "depends_on": []},
+  {"key": "BD-0307.2", "title": "J GrammarCard empirical-Bayes fit on real Calibrate slices with the same held-out regime, frozen by FitManifestRef, plus the Val-H2H read-log audit of both fits", "type": "task", "priority": 1,
+   "description_file": "BD-0307.2.md",
+   "acceptance": "The GrammarCard's pooled hyperparameters are fitted on Calibrate slices with the held-out regime excluded and frozen as a new GrammarVersion with its FitManifestRef; prior-predictive checks are re-reported; the read-log audit over both fits shows no Val-H2H segment.",
+   "depends_on": ["BD-0307.1"]}
+]

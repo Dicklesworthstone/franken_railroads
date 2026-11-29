@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0153.1", "title": "ident report types, region semantics, linear-Gaussian/rank diagnostic, prior diagnostics and three-way classification", "type": "task", "priority": 0,
+   "description_file": "BD-0153.1.md", "acceptance": "The §21.3 ident types exist verbatim; LikelihoodTolerance checks drop equality and refuses an uncalibrated Confidence label with RC-201; the X/Y fixture yields delta ≈ 0.9704 and kappa ≈ 0.1721 with Y not Identified; the sample tie yields Partial and the tie-as-structural mutant fails.",
+   "depends_on": []},
+  {"key": "BD-0153.2", "title": "Compatible-set search: exact linear/interval rows, finite enumeration, profile-threshold direction and the per-form combination rule", "type": "task", "priority": 0,
+   "description_file": "BD-0153.2.md", "acceptance": "Per-form ranges combine by largest checked upper minus smallest checked lower endpoint; disjoint exact rows, empty-plus-feasible and timeout controls behave as specified and the vacuous-certification and timeout-as-empty mutants fail; a profile incumbent at -1 against a true maximum 0 with eps_L 0.5 does not certify membership; separated point forms refuse a point answer.",
+   "depends_on": ["BD-0153.1"]},
+  {"key": "BD-0153.3", "title": "Independent ident certificate checker (Farkas, enumeration, branch-and-bound) and validated constructors for ProvenEmpty and BoundBasis::Certified", "type": "task", "priority": 0,
+   "description_file": "BD-0153.3.md", "acceptance": "ProvenEmpty and BoundBasis::Certified are constructible only through the checker; forged Farkas, missing certificate, domain substitution, omitted branch and wrong rounding side are refused and leave the form Unresolved; replay re-runs the checker.",
+   "depends_on": ["BD-0153.1"]},
+  {"key": "BD-0153.4", "title": "M1 real-source observation models (R-1 700/702/720/755, Form 55, Form 71, EP 724, NARN) and the fsci-opt admission behind suite-solvers", "type": "task", "priority": 0,
+   "description_file": "BD-0153.4.md", "acceptance": "One ObservationModel per M1 source with its spec; EP 724 speed 200/7 known answer passes and mean mutants fail; Form 55 county binding refused; 720 carried-category cases pass and the displayed-total shortcut fails; no M2 model registers; fsci-opt only behind suite-solvers on frr-recon.",
+   "depends_on": ["BD-0153.2", "BD-0153.3"]}
+]

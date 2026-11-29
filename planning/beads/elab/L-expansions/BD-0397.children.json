@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0397.1", "title": "Author and seal two or more alternative-mechanism families with equal fit and different rankings; A-MAT-7 audit before unsealing", "type": "task", "priority": 2,
+   "description_file": "BD-0397.1.md",
+   "acceptance": "At least two sealed families fit the evidence cut within tolerance with different intervention rankings, including opposite-sign wear and crack-growth responses; each family's equations, fitted parameters and read sets are audited against the designer's models before unsealing with any overlap disqualifying it; the manifest is frozen; or the A-MAT-7 failure is recorded.",
+   "depends_on": []},
+  {"key": "BD-0397.2", "title": "T-ASSET-9 battery: designer vs same-budget default on held-out regret net of study cost, ordering checks, mutants, e2e/t_asset_9.sh", "type": "test", "priority": 2,
+   "description_file": "BD-0397.2.md",
+   "acceptance": "With scoring registered before unsealing, each family compares the designer's study with the same-budget default under §28's paired rules on held-out decision regret net of study cost, recording the paired lower confidence bound, expected observation and decision change; the selection key precedes every outcome key and an outcome-reading selection fails; the four PO-MAT-9 mutants fail; e2e/t_asset_9.sh passes under §45.2.",
+   "depends_on": ["BD-0397.1"]}
+]

@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0043.1", "title": "frr-runtime region tree, CapSet ceilings, typed spawn wrapper, Spork supervision and clock discipline", "type": "task", "priority": 0,
+   "description_file": "BD-0043.1.md",
+   "acceptance": "Every region is built only through typed constructors with the §33.4 CapSet ceilings (SPAWN,TIME,RANDOM,IO,REMOTE); open_child_region has one call site; no Cx enters world compute; one-for-one and rest-for-one supervision with a read-only degraded writer; the monotonic clock produces no instants or ticks.",
+   "depends_on": []},
+  {"key": "BD-0043.2", "title": "Bounded admission with separate interactive, sweep and finalizer budgets (C-B2-04)", "type": "task", "priority": 0,
+   "description_file": "BD-0043.2.md",
+   "acceptance": "Separate interactive and sweep budgets (C-B2-04): an interactive request, a cancel and a finalizer are admitted while the batch budget is saturated; denial is a typed refusal mapped to RC-617 with retry after ms and no inline fallback; permits precede allocation; every admitted request is durably reserved.",
+   "depends_on": ["BD-0043.1"]},
+  {"key": "BD-0043.3", "title": "Admitted world-job path: WorldWork, WorldSliceGrant, WorldRunner, drained dispatch and durable slice reservation", "type": "task", "priority": 0,
+   "description_file": "BD-0043.3.md",
+   "acceptance": "The §33.3 types compile verbatim; slices are durably reserved before dispatch, settled on retirement and fenced by generation; an indeterminate slice consumes its reservation; a caller-supplied checkpoint cannot spend a grant; budget and working bytes are held through retirement and transferred atomically; one ledger write per slice.",
+   "depends_on": ["BD-0043.1", "BD-0043.2"]}
+]

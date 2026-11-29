@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0291.1", "title": "gen:corridor-fallback/v1 world card: topology, constrained yard, connection and traffic", "type": "task", "priority": 1,
+   "description_file": "BD-0291.1.md",
+   "acceptance": "Yard Y and junction J are joined by M (about 48 km, 2 sidings) and F (about 72 km, 1 siding) with end crossovers; the branch is reachable only over its part of M; J's fixed cutoff misses a late arrival; Y has 4 classification tracks; about 8 through trains a day each way and one branch local are scheduled.",
+   "depends_on": []},
+  {"key": "BD-0291.2", "title": "Corridor world assets, rules and hidden state: track classes, inspection designations, card-family inventory, tester and gang", "type": "task", "priority": 1,
+   "description_file": "BD-0291.2.md",
+   "acceptance": "M is Class 4, F Class 3 and the yard Class 1; 213.233, 213.237 on M and F and 213.240 on M are designated and the continuous-testing designation survives a physical split; the three v1 card families with one partial relay on M are present; defect sizes and neutral temperature are evaluation-only; one tester and one gang exist.",
+   "depends_on": []},
+  {"key": "BD-0291.3", "title": "Corridor world schedule space (at most 49 plans per address), program candidates and the F-closed and unreachable-connection variants", "type": "task", "priority": 1,
+   "description_file": "BD-0291.3.md",
+   "acceptance": "Each job has at most 6 windows over 28 days after the mask and the joint space including not-scheduled is enumerated exactly at <= 49 plans; both jobs carry the same shadow price; the F-closed and unreachable-connection variants have distinct world digests and the same hazard card digest.",
+   "depends_on": ["BD-0291.1", "BD-0291.2"]},
+  {"key": "BD-0291.4", "title": "Corridor world CF-02 twin pair, sealed hazard card, fresh addresses per rotation, and the mismatched-twin refusal", "type": "task", "priority": 1,
+   "description_file": "BD-0291.4.md",
+   "acceptance": "Twins have byte-equal delivered observations and differing hidden defect size or neutral temperature, share one evaluation-only hazard card by digest, and a mismatched pair is refused; ARH-09 variants are derived; rotations use fresh addresses; a scored run without the GATE-GEN-SEAL citation is refused.",
+   "depends_on": ["BD-0291.1", "BD-0291.2"]}
+]

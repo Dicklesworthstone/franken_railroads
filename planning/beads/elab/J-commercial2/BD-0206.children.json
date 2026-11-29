@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0206.1", "title": "test: PO-REG-3 proceeding isolation and PO-REG-8 omitted mirror fields", "type": "test", "priority": 0,
+   "description_file": "BD-0206.1.md", "acceptance": "A ScopedDetermination read outside its proceeding fails to compile or is refused at a dynamic boundary, the API lint finds no leaking accessor, the mirror schema carries no Omitted field and perturbing the omitted truth field leaves mirror outputs byte-identical.",
+   "depends_on": []},
+  {"key": "BD-0206.2", "title": "test: PO-REG-4 MRE known answers, mixed invoice, payout tiers and the Paymaster consumer control", "type": "test", "priority": 0,
+   "description_file": "BD-0206.2.md", "acceptance": "CN and CPKC 2024-25 entitlements reproduce on their published basis; the mixed invoice classifies each line correctly and the gross-total mutant fails in Tariff and Paymaster; the entitlement, exactly-1% and just-above-1% tiers pay as specified; the Dec 19 / Dec 22 order is due Jan 21 and replay yields one obligation and one transfer.",
+   "depends_on": []},
+  {"key": "BD-0206.3", "title": "test: PO-REG-5 interswitching known answers and the PO-EPI-3 Canadian continuation through service, pricing, settlement and the statement projection", "type": "test", "priority": 0,
+   "description_file": "BD-0206.3.md", "acceptance": "R-2025-197 and the Prairie amount reproduce after eligibility; deeming, exclusion, distance-limit, order-change, long-haul, zone 4B, zone 4A, straddle and dated Prairie cases behave as specified; the empty leg keeps its activity with an s. 6 zero charge; the second-invoice and dropped-resource mutants fail and the US and Mexican controls hold.",
+   "depends_on": []},
+  {"key": "BD-0206.4", "title": "test: T-ECON-11 register audit for GATE-REG-1 with both planted mutants", "type": "test", "priority": 0,
+   "description_file": "BD-0206.4.md", "acceptance": "Every enrolled row has a disposition and every current-use predicate verified evidence and a resolved docket cursor; Part 1145 seeded InForce is flagged; an unresolved stay on unchanged text suspends current use; a clean register passes; stale rates are reported per jurisdiction.",
+   "depends_on": []}
+]

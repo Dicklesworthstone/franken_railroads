@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0400.1", "title": "Arena confirmation-roster check: discovery-exposure set with lineage closure, RC-852 before the draw, held_out digest match, draw guard and retirement", "type": "task", "priority": 1,
+   "description_file": "BD-0400.1.md",
+   "acceptance": "Arena computes each candidate's discovery exposure (tuned-against, adversary-proposed during interaction and lineage descendants), refuses a confirmation roster intersecting it with RC-852 before any draw, refuses a held_out digest that does not match the committed HeldOutMechanismSet, draws fresh sealed addresses only after the request commitment from the bound pool, and retires mechanisms into discovery at campaign close.",
+   "depends_on": []},
+  {"key": "BD-0400.2", "title": "PO-ARENA-13 planted rosters (discovery, descendant, adversary-proposed), draw-order plant, green roster and e2e/held_out_mechanisms.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0400.2.md",
+   "acceptance": "The three planted rosters are refused with RC-852 with no address drawn, a draw before commitment is refused, a roster of unseen mechanisms is accepted and drawn after commitment, admission-side rejections are cited from BD-0399, and e2e/held_out_mechanisms.sh passes under §45.2.",
+   "depends_on": ["BD-0400.1"]}
+]

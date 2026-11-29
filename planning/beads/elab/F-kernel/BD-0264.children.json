@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0264.1", "title": "`frr-micro::energy`: named balance terms, gross-work scale G, residual check, separate loss and recovery reports, wheel energy and notch-time fuel", "type": "task", "priority": 1,
+   "description_file": "BD-0264.1.md",
+   "acceptance": "frr-micro::energy computes W_external, ΔKE, ΔPE, ΔU_recoverable, W_resistance, W_braking and W_internal_dissipation with one declared sign convention, the gross-work scale G as the sum of the absolute values of every term's work, and the residual r = |W_external − RHS| checked against ε_abs + ε_rel·G (TARGET 1 J and 10⁻⁶); irreversible loss and recovered energy are reported separately; wheel energy integrates F·v and fuel follows the notch-and-time card; the 50 J stopped-gear case closes and the no-storage-term and storage-as-dissipation mutants fail on the analytic model; unit tests listed in BD-0264.1 pass.",
+   "depends_on": []},
+  {"key": "BD-0264.2", "title": "Fixed-point T2a-live: Q32.32 i64 point-mass integrator with fixed dt inside frr-micro, per train along the realized authority timeline", "type": "task", "priority": 1,
+   "description_file": "BD-0264.2.md",
+   "acceptance": "frr-micro exposes a Q32.32 i64 point-mass integrator with a fixed dt used only inside frr-micro and no transcendental function, which the kernel calls per live train along its realized authority timeline; overflow is checked; a run in a live class records D0 only after PO-MICRO-5 passes and D2 otherwise; the f64 T2a reference stays callable for the differential test; cost is measured against ≤ 0.36 ms per live train-hour (TARGET); unit tests listed in BD-0264.2 pass.",
+   "depends_on": ["BD-0264.1"]}
+]

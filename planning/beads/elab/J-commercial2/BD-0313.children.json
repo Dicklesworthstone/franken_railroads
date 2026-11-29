@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0313.1", "title": "Native MXN amounts on a candidate FA pin (FA-RAIL-ACC-17 candidate arm) and the reviewed re-pin procedure", "type": "task", "priority": 1,
+   "description_file": "BD-0313.1.md", "acceptance": "On a candidate pin registering MXN, MXN amounts post in exact native units and replay on a disposable book; during re-pin US and CA stay on the prior pin until GATE-FA-5, GATE-FA-1, -2 and -6 rerun and pass on the candidate; landing cannot be recorded without all four reruns.",
+   "depends_on": []},
+  {"key": "BD-0313.2", "title": "Remeasurement of peso-denominated monetary items into the USD functional book under a named FxReceipt, with the section 23.6 FX rule and MissingRate", "type": "task", "priority": 1,
+   "description_file": "BD-0313.2.md", "acceptance": "Each remeasured amount carries an FxReceipt with rate digest, input, output and exact residual; synthetic worlds use the DailyReference path and real data SRC-MX-012 FIX for remeasurement only; a missing rate yields MissingRate; the FX result posts as the book's own recognition.",
+   "depends_on": []}
+]

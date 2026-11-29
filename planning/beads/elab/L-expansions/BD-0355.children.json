@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0355.1", "title": "Six-law battery: conformance fixtures, planted violations per law and per-adapter PO-SUITE-2 receipts", "type": "test", "priority": 1,
+   "description_file": "BD-0355.1.md",
+   "acceptance": "Each of the mass, custody, quality, money, information and authority laws has a passing conformance fixture on the mine, rail and books adapters and at least one planted violation that fails; the four named mutants (invoice without receiving measurement, mass created at receiving, custody moved on Committed, railroad reads unreported production) fail; a property test over generated sequences holds; a failing adapter gets a failing receipt and is not admitted.",
+   "depends_on": []},
+  {"key": "BD-0355.2", "title": "First mine-rail-books demonstration: exhaustive joint vs isolated optima, 20 t transit-loss control, flip boundary, e2e script", "type": "test", "priority": 1,
+   "description_file": "BD-0355.2.md",
+   "acceptance": "On admitted adapters only, the small case books the 20 t transit loss (10,000 t loaded, 9,980 t received) at the custody interface, reports per-firm and total values, both isolated optima, the joint optimum or the no-gain statement, and the native-unit flip boundary or checked no-flip domain; a rerun from the manifest is byte-equal; e2e/industry_mine_rail_books.sh passes all 12 steps under §45.2.",
+   "depends_on": ["BD-0355.1"]}
+]

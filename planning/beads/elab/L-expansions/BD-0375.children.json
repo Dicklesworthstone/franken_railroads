@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0375.1", "title": "Two placebo-controlled panel reviews of atlas views against the plain card (GATE-DEC-2 design)", "type": "task", "priority": 1,
+   "description_file": "BD-0375.1.md",
+   "acceptance": "Two pre-registered reviews on different decisions, each showing an executive or ex-executive panel the plain card, the card with its DecisionAtlas view and the card with a placebo view in randomized blind order, are completed with signed records bound to the packet digests; a review counts only when the placebo shows no effect.",
+   "depends_on": []},
+  {"key": "BD-0375.2", "title": "File GATE-DEC-4 and the KILL-DEC-2 atlas-half disposition", "type": "gate", "priority": 1,
+   "description_file": "BD-0375.2.md",
+   "acceptance": "The record states GATE-DEC-4 pass or fail from BD-0374's exhaustive, sampled and mutant receipts and KILL-DEC-2's atlas half fired or not fired from the two reviews, with their consequences (atlases ship or stay internal; atlas views stay analysis exports on fire) and passes xtask plan-check.",
+   "depends_on": ["BD-0375.1"]}
+]

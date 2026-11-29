@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0403.1", "title": "KILL-PLAN-SUIT evidence: GATE-PLAN-6 comparison (or the M6 joint optimization) on a second independent family", "type": "test", "priority": 2,
+   "description_file": "BD-0403.1.md",
+   "acceptance": "A second sealed family independent of BD-0396's (different generator card and seal, no shared rule tables or facility layouts) is compared under GATE-PLAN-6's rules (joint versus car-type-only, paired CRN worlds, kernel replay ranking, 5% TARGET beyond h, PO-PLAN-12 green), and its verdict is recorded with both family digests and the independence check; e2e/plan_suitability_gate.sh passes on it.",
+   "depends_on": []},
+  {"key": "BD-0403.2", "title": "KILL-MAT-6 evidence: the one registered T-ASSET-9 re-attempt, or confirmation that a GATE-MAT-5 pass used no shared-equation family", "type": "test", "priority": 2,
+   "description_file": "BD-0403.2.md",
+   "acceptance": "After a GATE-MAT-5 fail or not-run, exactly one re-attempt is registered before it runs and executed on A-MAT-7-audited families with per-family gain, eligibility and shared-equation status recorded; after a pass, the audit records confirm every gaining family shares none of the designer's equations or fitted parameters.",
+   "depends_on": []},
+  {"key": "BD-0403.3", "title": "File the KILL-PLAN-SUIT and KILL-MAT-6 dispositions, each on its own evidence", "type": "gate", "priority": 2,
+   "description_file": "BD-0403.3.md",
+   "acceptance": "Two separate records state KILL-PLAN-SUIT and KILL-MAT-6 fired or not fired from their own evidence with their consequences, and pass xtask plan-check.",
+   "depends_on": ["BD-0403.1", "BD-0403.2"]}
+]

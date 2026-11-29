@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0236.1", "title": "GATE-AUTH-1 red-team pass: independent reviewers, structure-aware fuzzed sweep over every verb and operation payload, directed attempts, signed report", "type": "test", "priority": 0,
+   "description_file": "BD-0236.1.md",
+   "acceptance": "Reviewers who did not author the reviewed `frr-release` or `frr-authz` code run a structure-aware fuzzed sweep over every registry verb and operation payload and the five directed attempts (forged class or slot, movement fields smuggled into a registered payload, route substitution, attenuated-token replay, draft from a non-`frrd` peer) over the stated scope, and file a signed report naming the scope digest, build digests, each attempt and its outcome, and every open finding.",
+   "depends_on": []},
+  {"key": "BD-0236.2", "title": "File GATE-AUTH-1 and GATE-AUTH-6 records against their owner rows, with the shared isolation battery `e2e/m3_release_isolation.sh`", "type": "gate", "priority": 0,
+   "description_file": "BD-0236.2.md",
+   "acceptance": "The GATE-AUTH-1 record `docs/delivery/gates/GATE-AUTH-1/<YYYY-MM-DD>-<check-key>.md` states pass only if PO-AUTH-1 and PO-AUTH-2 pass and BD-0236.1's signed report has no open path finding; the GATE-AUTH-6 record `docs/delivery/gates/GATE-AUTH-6/<YYYY-MM-DD>-<check-key>.md` states pass only if the capability, revocation and indeterminate-outcome tests pass with the two processes separated and a planted sim-only verb is unreachable from `frr-release`; otherwise each states fail and real mode stays closed.",
+   "depends_on": ["BD-0236.1"]}
+]

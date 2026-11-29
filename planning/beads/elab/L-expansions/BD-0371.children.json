@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0371.1", "title": "Fresh-agent trial on the NS-11 v0 bundle: items (a)-(d), planted missing/refused/bounded controls and the fill-point renderer mutant", "type": "test", "priority": 1,
+   "description_file": "BD-0371.1.md",
+   "acceptance": "A fresh agent session holding only frr robot-docs and the published bundle performs replay to equal D2 digests and a byte-equal DecisionCard, the reversal-witness flip, a separately scoped policy substitution and per-Claim guarantee-scope reading; the planted controls render as missing, refused and bounded; the fill-point mutant fails; the transcript and per-item verdicts are recorded.",
+   "depends_on": []},
+  {"key": "BD-0371.2", "title": "File GATE-HARN-8's v0 demonstration record beside GATE-PROGRAM-M3 (never an exit gate)", "type": "gate", "priority": 1,
+   "description_file": "BD-0371.2.md",
+   "acceptance": "The v0 record lists items (a)-(d) with receipts, the planted-control and mutant receipts, transcript and bundle digests, and states pass (NS-11 published at v0) or fail (the failing item and its owner, v1 waits), marked as a demonstration record beside the program gate; it passes xtask plan-check.",
+   "depends_on": ["BD-0371.1"]}
+]

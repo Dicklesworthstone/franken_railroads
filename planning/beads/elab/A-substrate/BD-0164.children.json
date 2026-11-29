@@ -1,0 +1,22 @@
+[
+  {"key": "BD-0164.1", "title": "`frrd` local Unix-socket server: NDJSON envelopes, one request id per line, kernel peer-credential check before parsing", "type": "task", "priority": 0,
+   "description_file": "BD-0164.1.md",
+   "acceptance": "`frrd` listens on a Unix socket (development: runtime dir 0700, socket 0600, daemon-owner uid check; deployed: registered peer identities per service boundary), reads peer credentials via getpeereid or SO_PEERCRED before parsing any envelope, closes an unregistered peer, frames NDJSON envelopes one request id per line with job handles for long calls; unit tests for peer rejection, framing and malformed input (exit 2, no refusal code) pass.",
+   "depends_on": []},
+  {"key": "BD-0164.2", "title": "Session handshake `frr.session.hello/1`, bootstrap grant via `FRR_BOOTSTRAP_FD`, scoped tokens, `frr.session.renew/1`, RC-313/RC-302/RC-611, durable session records", "type": "task", "priority": 0,
+   "description_file": "BD-0164.2.md",
+   "acceptance": "Hello consumes a single-use grant bound to peer identity, principal, compartment, profile and capabilities, may narrow its fields, negotiates `v` (RC-611 when none is common) and returns a token bound to principal, compartment, session and capabilities with an expiry; later envelopes are checked against the bound scope; consumed grant, foreign token, out-of-scope request and withdrawn entitlement give RC-302; missing or expired token gives RC-313 with a renew-or-bootstrap intent; renew before expiry keeps the session; session records live in the idempotency store's transaction scope and survive restart.",
+   "depends_on": ["BD-0164.1", "BD-0054"]},
+  {"key": "BD-0164.3", "title": "Session-boundary request admission on `frr-runtime`: rate token, per-principal inflight and queue permits, RC-617 (exit 4, retry `after{ms}`)", "type": "task", "priority": 0,
+   "description_file": "BD-0164.3.md",
+   "acceptance": "Each request binds principal, provider lane, mode, read set and versioned verb, takes a rate token and a per-principal inflight or queue permit before allocating world state, budgets input bytes, projected output, active worlds and retained results individually, applies the same quotas across CLI, MCP and TUI sessions, protects interactive and finalizer capacity, and on denial returns RC-617 (exit 4, retry `after{ms}`) or the verb's registered terminal code with no inline compute fallback; queue age, occupancy, refusal counts and time to first response are reported.",
+   "depends_on": ["BD-0164.2"]},
+  {"key": "BD-0164.4", "title": "Gym serving in `frrd`: one session actor per VecEnv batch, registry verb dispatch into `frr-gym`, reserve then commit, Spork supervision, region ceilings and `EvalCap`", "type": "task", "priority": 0,
+   "description_file": "BD-0164.4.md",
+   "acceptance": "World, desk, decide, observe, run and eval verbs from the registry dispatch to `frr-gym` through one session actor per VecEnv batch that serializes its own mutations; actions use reserve then commit; only actor-projection types reach the socket; sessions are supervised one_for_one and a store with its projections rest_for_one; region capability ceilings match §33.4; `EvalCap` is minted only in an evaluator session and never crosses the socket (RC-603 otherwise).",
+   "depends_on": ["BD-0164.2", "BD-0164.3"]},
+  {"key": "BD-0164.5", "title": "Cross-session `op.status --key | --request-ref` and the original-writer `FinalNoMutation` witness (§33.3 item 5)", "type": "task", "priority": 0,
+   "description_file": "BD-0164.5.md",
+   "acceptance": "`op.status` returns the `DurableDisposition` of an earlier request to the same principal and compartment in any later session under current entitlement, after token expiry and after restart, never mutates, refuses another principal or compartment, returns every authorized match for a bare key, and answers `Unresolved` unless a disposition or the original writer's `FinalNoMutation { witness }` is provable; no replacement is admitted while unresolved and a late original after the fence cannot commit.",
+   "depends_on": ["BD-0164.2", "BD-0054"]}
+]

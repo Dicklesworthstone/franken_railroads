@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0384.1", "title": "TF-E types, append-only rehearsal proposal ledger and provisional human-reviewed admission step over the five AdmissionChecks", "type": "task", "priority": 1,
+   "description_file": "BD-0384.1.md",
+   "acceptance": "MechanismProposal, MechanismAdmission, AdmissionCheck, AdversaryBudget and HeldOutMechanismSet exist verbatim in frr-gen; an append-only ledger records each proposal's method, budget spent, every check result, refusal reason and any reversal; the provisional admission step runs all five checks with a reviewer id and refuses on any failure.",
+   "depends_on": []},
+  {"key": "BD-0384.2", "title": "TF-E rehearsal campaign: agent-driven vs grammar search under one budget, demand-bunching demonstration, planted refusals, OPEN-GEN-5 yield report, e2e/tfe_rehearsal.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0384.2.md",
+   "acceptance": "Both search methods run under the same registered AdversaryBudget on gen:shortline/v1 discovery worlds only; the demand-bunching mechanism is admitted with its reversal and paired worlds; the car-creating and dwell-editing proposals are refused; the per-method yield of admissible reversals per unit budget is reported to OPEN-GEN-5 with no robustness receipt; e2e/tfe_rehearsal.sh passes under §45.2.",
+   "depends_on": ["BD-0384.1"]}
+]

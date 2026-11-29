@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0265.1", "title": "test: PO-MICRO-4 on the T2b oracle (FX-KERN-13 in full, analytic two-mass within 10⁻⁹, both mutants)", "type": "test", "priority": 1,
+   "description_file": "BD-0265.1.md",
+   "acceptance": "On BD-0278's T2b oracle the balance W_external = ΔKE + ΔPE + ΔU_recoverable + W_resistance + W_braking + W_internal_dissipation closes within ε_abs + ε_rel·G (TARGET 1 J and 10⁻⁶) with every modelled storage named, on the FX-KERN-13 cases: load and unload cycle (storage returns to zero, dissipation equals loop area), stopped compressed gear storing 50 J at 1 MN/m and 1 cm, hysteresis with nonzero loop, and zero-net near-zero-gross work; the closed loop with no hysteresis passes as the green control; analytic two-mass cases match within 10⁻⁹ relative; irreversible loss and recovered energy are reported separately; the no-storage-term mutant fails the stopped case by 50 J and the storage-as-dissipation mutant fails the separate dissipation report.",
+   "depends_on": []},
+  {"key": "BD-0265.2", "title": "test: PO-MICRO-5 TA-7 profile part (Q32.32 T2a-live within 1 s per train-hour of f64 T2a)", "type": "test", "priority": 1,
+   "description_file": "BD-0265.2.md",
+   "acceptance": "On the TA-7 constant-force and exponential-approach profiles and the §14.4 balancing case, BD-0264.2's Q32.32 T2a-live and the f64 T2a reference agree within 1 s per train-hour; the f64 reference matches the closed forms to 1e-9 relative; a wrong grade-sign mutant is caught in both; the PO-MICRO-5 (TA-7 part) receipt is filed and e2e/micro_energy_fixed_point.sh passes.",
+   "depends_on": []}
+]

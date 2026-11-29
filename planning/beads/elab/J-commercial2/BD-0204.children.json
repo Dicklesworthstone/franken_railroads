@@ -1,0 +1,11 @@
+[
+  {"key": "BD-0204.1", "title": "NTAD TOFC/COFC (SRC-US-005) and ERDC transload-facility (SRC-US-006) interpreters, golden fixtures and the fused-input caveat", "type": "task", "priority": 0,
+   "description_file": "BD-0204.1.md", "acceptance": "Both interpreters sit behind the fetch/interpret split with one golden fixture each reproduced byte-equal; the ERDC interpretation receipt records the fused-input caveat, and fields derived from fused third-party inputs stay unchecked until the licence is recorded.",
+   "depends_on": []},
+  {"key": "BD-0204.2", "title": "The dated prospect evidence pack in frr-demand::prospect: distinct dated Claims, match class, field-level gaps and next commercial action", "type": "task", "priority": 0,
+   "description_file": "BD-0204.2.md", "acceptance": "Packs cite only admitted facilities; identity, connection, transload and service are separate dated Claims with source, join witness, status and next action; analyst corrections never overwrite frozen labels; no lift field renders while GATE-ECON-10 is absent; OD-06 exclusions are enforced.",
+   "depends_on": ["BD-0204.1"]},
+  {"key": "BD-0204.3", "title": "Time-cut facility-service label audit (MF-10): frozen registration, verified transitions, filed counts for GATE-ECON-10", "type": "task", "priority": 0,
+   "description_file": "BD-0204.3.md", "acceptance": "Cohort, feature cut, identity basis, verified-transition minimum and decision-study conditions are frozen before review; eligible, verified and unresolved counts and independently witnessed transitions are filed; stale or unresolved matches never count as verified; both potency checks behave as specified.",
+   "depends_on": ["BD-0204.2"]}
+]

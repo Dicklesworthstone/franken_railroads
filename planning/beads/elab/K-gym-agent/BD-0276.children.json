@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0276.1", "title": "First Shortline-1 campaign: candidate route selection against readiness, or the scoped pre-draw refusal with its sizing or admission evidence", "type": "task", "priority": 0,
+   "description_file": "BD-0276.1.md",
+   "acceptance": "The frozen reference Dispatcher is used if its exact task, provider lane, candidate-baseline pair and budget match an eligible GATE-ARENA-3 readiness receipt; otherwise the separately sized and admitted owner-local `SL1-M1-CAND@1` is used if its own readiness receipt is eligible; otherwise a scoped pre-draw refusal is filed as an event with the sizing or admission evidence, consuming no index; the chosen route, the unavailable route and the cited receipt digests are recorded.",
+   "depends_on": ["BD-0271"]},
+  {"key": "BD-0276.2", "title": "First Shortline-1 campaign: commit program and level before derivation, run each cluster with paired F-02, preserve dispositions, retry on the original commitment", "type": "task", "priority": 0,
+   "description_file": "BD-0276.2.md",
+   "acceptance": "The request, decision program, preanalysis and level α_i are committed durably before any cluster is derived; every enrolled cluster runs the candidate and F-02 paired by cluster and exogenous address after `PolicyEntry` verification; every assigned cluster appears once in `DispositionCounts`, with candidate-caused failures at their predeclared value and whole-pair faults under the integrity rule; a transport or operator retry returns the original commitment, index and disposition.",
+   "depends_on": ["BD-0276.1"]},
+  {"key": "BD-0276.3", "title": "First Shortline-1 campaign: evaluator receipt and authorized summary, campaign close and retirement, arm (c) hand-off, and `e2e/m3_qualification_campaign.sh`", "type": "task", "priority": 0,
+   "description_file": "BD-0276.3.md",
+   "acceptance": "The signed `Receipt` (with `alpha_i` and `alpha_spent`) is persisted in evaluator custody and verified against the commitment; the authorized `QualificationSummary` is filed; the campaign is closed and its clusters retired only after close; only a signed `Promoted` of the actual candidate, verified for candidate, baseline, task, commitment and promotion scope, is handed to BD-0242 as GATE-PROGRAM-M3 arm (c), and any other outcome is handed over as arm (c) unmet; `e2e/m3_qualification_campaign.sh` passes under the runner.",
+   "depends_on": ["BD-0276.2"]}
+]

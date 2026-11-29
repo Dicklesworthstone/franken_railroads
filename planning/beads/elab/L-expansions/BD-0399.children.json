@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0399.1", "title": "Independent MechanismAdmission validator: five AdmissionChecks, reviewer independence by the cited TF-D protocol, TF-E family versions", "type": "task", "priority": 1,
+   "description_file": "BD-0399.1.md",
+   "acceptance": "The validator runs mass and custody conservation, legal feasibility, observational consistency (public aggregates reproduced), delivered-evidence immutability and plausibility, refuses on any failure with the reason stored, requires a reviewer disjoint from the adversary and the candidate's authors under the cited TF-D protocol with no bead edge to BD-0241, and freezes admitted proposals as TF-E family versions with manifest and hazard card.",
+   "depends_on": []},
+  {"key": "BD-0399.2", "title": "Adversary harness and held-out pipeline: discovery-only budgeted search, HeldOutMechanismSet commitment before intake, fresh sealed addresses via §28.8 rotation, retirement", "type": "task", "priority": 1,
+   "description_file": "BD-0399.2.md",
+   "acceptance": "The adversary runs on discovery worlds only within its AdversaryBudget; admitted families are committed in a HeldOutMechanismSet before candidate intake with the digest in ExecutionManifest.held_out; fresh sealed addresses are drawn after request commitment through BD-0226's rotation; disclosed or used families retire into discovery; search effort, refusals and reversals are reported beside every score.",
+   "depends_on": ["BD-0399.1"]},
+  {"key": "BD-0399.3", "title": "PO-GEN-7 battery: four planted proposals refused or retired, demand-bunching admitted, slack policy confirmed on a different held-out mechanism, e2e/tfe_adversary.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0399.3.md",
+   "acceptance": "Planted car-creating, dwell-editing, out-of-envelope and discovery-used proposals are each refused or retired; the demand-bunching mechanism is admitted and held out only for candidates that never saw it; the slack policy tuned on it is confirmed on fresh addresses of a different held-out mechanism; e2e/tfe_adversary.sh passes under §45.2.",
+   "depends_on": ["BD-0399.2"]}
+]

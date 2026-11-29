@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0203.1", "title": "Admit the WP-40 reference sources with their licence states, and require rule-row citation on every output", "type": "task", "priority": 0,
+   "description_file": "BD-0203.1.md", "acceptance": "SRC-US-033, -051, -053, SRC-CA-014, -015 and SRC-US-095, -096, -097 are admitted with version, interpretation and licence receipts; the three short-line sources stay Quarantined and their outputs internal-only; any other reference source is refused; every output carries its RuleCites and an output without them is refused.",
+   "depends_on": []},
+  {"key": "BD-0203.2", "title": "The 30 or more published-tariff examples: pinned instruments, registered reference amounts, to-the-cent checks and typed refusals on ambiguous cases", "type": "task", "priority": 0,
+   "description_file": "BD-0203.2.md", "acceptance": "At least 30 examples, each pinning carrier, tariff, item, issue and effective dates and currency, reproduce their registered reference amounts to the cent across more than one carrier; competing-instrument, missing-notice and private-terms cases return typed MissingPremise refusals; the receipt reports exercised and admitted instrument families.",
+   "depends_on": ["BD-0203.1"]},
+  {"key": "BD-0203.3", "title": "MRE inputs (statutory A, B, D and Agency C, E, F) and the s.149 straight-line control", "type": "task", "priority": 0,
+   "description_file": "BD-0203.3.md", "acceptance": "A, B and D carry statute citations and C, E and F carry SRC-CA-015 receipts; a missing input leaves the entitlement unresolved; CPKC 2024-25 public and formula fields stay separate; the s.149 straight-line reference governs, CAD 103 passes, CAD 103.01 fails and a removed matched rate is unresolved.",
+   "depends_on": ["BD-0203.1"]},
+  {"key": "BD-0203.4", "title": "Interswitching inputs: R-2025-197 tables, Prairie extended-interswitching branches, hypothetical Bill C-39 restart, and the long-haul pair", "type": "task", "priority": 0,
+   "description_file": "BD-0203.4.md", "acceptance": "The R-2025-197 tables and a historical Prairie amount are pinned; the 100 km relation inside and outside 2023-09-20 to 2025-03-20 and an out-of-province interchange are registered; the C-39 restart yields access with no operative rate; the long-haul first-30-km case yields a typed full-rate gap; stale-table and bill-as-law mutants are refused.",
+   "depends_on": ["BD-0203.1"]}
+]

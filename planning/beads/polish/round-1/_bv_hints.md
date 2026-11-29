@@ -1,0 +1,22 @@
+# bv --robot-suggest missing-dependency hints (keyword-based; verify before acting)
+
+- BD-0233 (frr-0bv.1) -> BD-0228 (frr-1c6.1): May depend on frr-1c6.1 | 93 shared keywords, 3 shared labels
+- BD-0233 (frr-0bv.1) -> BD-0230 (frr-8vq.1): May depend on frr-8vq.1 | 90 shared keywords, 3 shared labels
+- BD-0233 (frr-0bv.1) -> BD-0231 (frr-8vq.2): May depend on frr-8vq.2 | 87 shared keywords, 3 shared labels
+- BD-0233 (frr-0bv.1) -> BD-0225 (frr-swz.1): May depend on frr-swz.1 | 87 shared keywords, 3 shared labels
+- BD-0233 (frr-0bv.1) -> BD-0226 (frr-swz.2): May depend on frr-swz.2 | 79 shared keywords, 3 shared labels
+- BD-0233 (frr-0bv.1) -> BD-0227 (frr-swz.3): May depend on frr-swz.3 | 104 shared keywords, 4 shared labels
+- BD-0233.1 (frr-0bv.1.1) -> BD-0371.2 (frr-idd.2.2): May depend on frr-idd.2.2 | 47 shared keywords, 3 shared labels
+- BD-0233.2 (frr-0bv.1.2) -> BD-0233.1 (frr-0bv.1.1): May depend on frr-0bv.1.1 | 61 shared keywords, 5 shared labels
+- BD-0233.2 (frr-0bv.1.2) -> BD-0371.2 (frr-idd.2.2): May depend on frr-idd.2.2 | 50 shared keywords, 3 shared labels
+- BD-0284 (frr-0bv.2) -> BD-0228 (frr-1c6.1): May depend on frr-1c6.1 | 102 shared keywords, 4 shared labels
+- BD-0284 (frr-0bv.2) -> BD-0229 (frr-1c6.2): May depend on frr-1c6.2 | 65 shared keywords, 3 shared labels
+- BD-0284 (frr-0bv.2) -> BD-0237 (frr-40q.3): May depend on frr-40q.3 | 89 shared keywords, 4 shared labels
+- BD-0284 (frr-0bv.2) -> BD-0238 (frr-40q.4): May depend on frr-40q.4 | 82 shared keywords, 3 shared labels
+- BD-0284 (frr-0bv.2) -> BD-0234 (frr-82m.1): May depend on frr-82m.1 | 101 shared keywords, 4 shared labels
+- BD-0284 (frr-0bv.2) -> BD-0235 (frr-82m.2): May depend on frr-82m.2 | 86 shared keywords, 3 shared labels
+- BD-0284 (frr-0bv.2) -> BD-0236 (frr-82m.3): May depend on frr-82m.3 | 76 shared keywords, 3 shared labels
+- BD-0284 (frr-0bv.2) -> BD-0231 (frr-8vq.2): May depend on frr-8vq.2 | 104 shared keywords, 3 shared labels
+- BD-0284 (frr-0bv.2) -> BD-0232 (frr-8vq.3): May depend on frr-8vq.3 | 100 shared keywords, 3 shared labels
+- BD-0284 (frr-0bv.2) -> BD-0257 (frr-a5v.1): May depend on frr-a5v.1 | 87 shared keywords, 3 shared labels
+- BD-0284 (frr-0bv.2) -> BD-0260 (frr-fwg.1): May depend on frr-fwg.1 | 85 shared keywords, 3 shared labels

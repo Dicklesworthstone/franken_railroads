@@ -1,0 +1,22 @@
+[
+  {"key": "BD-0230.1", "title": "v1 card families on default empirical priors: rail integrity; ties and turnout components; ballast, subgrade and geometry", "type": "task", "priority": 1,
+   "description_file": "BD-0230.1.md",
+   "acceptance": "Three v1 families compile as labelled default-prior cards with exported observation models; kernel rows sum exactly to scale and at every registered decision boundary the coarse kernel selects the fine-state reference action within max(1% of the cost spread, one minor unit); a dropped rare failure cell is detected; ten named unit tests pass.",
+   "depends_on": []},
+  {"key": "BD-0230.2", "title": "Full US §213.237 machine: service-failure counting, designated-mile rate, (d) notice, (d)(1) and (d)(2), (e) marking, (f) joint capability, relay exclusion", "type": "task", "priority": 1,
+   "description_file": "BD-0230.2.md",
+   "acceptance": "Steps 1–6 and paragraphs (a)–(j) run on BD-0284's pinned rows with each obligation discharged only on its own evidence; the 25-mile designated-mile control gives 0.08 with no notice and an (h) response for ten miles; tested-mile and administrative-split denominators fail; fifteen named unit tests pass.",
+   "depends_on": []},
+  {"key": "BD-0230.3", "title": "§213.240 continuous-test branch (84 h / 36 h field verification, (e)(3), (e)(6)) and the (g) calendar-year annual report", "type": "task", "priority": 1,
+   "description_file": "BD-0230.3.md",
+   "acceptance": "Test mode and purpose are credited only when recorded before test start; field verification, pending protection and the (g) report are separate obligations on their own 45-day calendar-year clock; FX-MOW-5 and FX-MOW-6 mechanisms pass and every planted defect fails; §213.339 scope is explicit; eighteen named unit tests pass.",
+   "depends_on": ["BD-0230.2"]},
+  {"key": "BD-0230.4", "title": "Canadian Subpart F and Mexican NOM-003-ARTF-2023 inspection obligations as independent instances on the shared ledger", "type": "task", "priority": 1,
+   "description_file": "BD-0230.4.md",
+   "acceptance": "Canadian category routing, new-rail clock, winter counts and §9 yard rules, and Mexican Table 9, §4.1.1, §4.2 and §4.3.6 obligations run on BD-0284's rows as independent instances; MTB pinned as metric tonnes with the short-ton sensitivity reported; eighteen named unit tests pass.",
+   "depends_on": ["BD-0230.2"]},
+  {"key": "BD-0230.5", "title": "Planner levels 2–4, CF-08 ranking through BD-0289's WindowValuation, renewal_needs and completed-work lineage", "type": "task", "priority": 1,
+   "description_file": "BD-0230.5.md",
+   "acceptance": "Every congested rank cites a WindowValuation receipt for its MowScheduleRef and a program without one is unranked; levels 2–4 keep cross-cut dependencies and report infeasible demand; renewal_needs scopes by AssetId or InstallationId with rate-typed risk; completed AFE and program work update MappingLineage::Renewal; nine unit tests and e2e/m3_section_gang_v1.sh pass.",
+   "depends_on": ["BD-0230.1", "BD-0230.2"]}
+]

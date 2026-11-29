@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0239.1", "title": "FD-FSIM-RAIL-01: file rail-steel rows R1–R5 upstream as individually admitted data revisions with provenance and rights", "type": "task", "priority": 2,
+   "description_file": "BD-0239.1.md",
+   "acceptance": "At least one passing row (or a recorded reason none qualified) is filed upstream as a data-only patch that compiles twice identically and answers and refuses queries in the validator lane; only redistributable rows are filed; no revision inherits admission; six unit tests pass.",
+   "depends_on": []},
+  {"key": "BD-0239.2", "title": "FD-FSIM-RAIL-04: file known-answer oracles on existing upstream leaves (Hertz, Paris integral, Archard, beam/spring buckling, rainflow/Miner)", "type": "task", "priority": 2,
+   "description_file": "BD-0239.2.md",
+   "acceptance": "Five oracle patches are filed on existing leaves only, each with its derivation and labelled a bounded mathematical claim; six unit tests pass.",
+   "depends_on": []},
+  {"key": "BD-0239.3", "title": "FD-FSIM-RAIL-05: file maturity and claims records for fatigue and contact lanes and propose a rail claims validator", "type": "doc", "priority": 2,
+   "description_file": "BD-0239.3.md",
+   "acceptance": "Every contributed row and oracle has a claims record whose status equals its in-repo passport status; the validator proposal refuses parity-only Validated status and requires disjoint fitting support; five unit tests pass.",
+   "depends_on": []}
+]

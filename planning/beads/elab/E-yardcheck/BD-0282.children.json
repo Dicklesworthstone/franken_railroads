@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0282.1", "title": "GATE-KERN-8 workload builder: v0 network at T1 over every region for one simulated year at the card's traffic, on the production kernel, with content digest", "type": "task", "priority": 0,
+   "description_file": "BD-0282.1.md", "acceptance": "The builder derives the workload only from BD-0191's card digest, runs every region at T1 for one simulated year at the card's traffic on the production kernel, and publishes a content digest distinct from BD-0057's spike digest.",
+   "depends_on": []},
+  {"key": "BD-0282.2", "title": "GATE-KERN-8 benchmark harness and receipt with committed event count, allocation, core time and refusal of the spike digest", "type": "task", "priority": 0,
+   "description_file": "BD-0282.2.md", "acceptance": "The receipt records committed event count, workload digest, scheduled allocation and measured core time including bounded outputs and verifier work, plus the section 15.17 benchmark fields; a receipt citing BD-0057's spike digest is refused; the 6.5 million events/day fixture computes 43.5 core-minutes per year at 1.1 us/event.",
+   "depends_on": ["BD-0282.1"]}
+]

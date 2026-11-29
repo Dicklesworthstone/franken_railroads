@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0267.1", "title": "TASK-REGIONAL-E2E task card and compiled `TaskProgram`: every desk owned, inherited requirements, `EndpointVector`, continuation `ValueSpec`, closure, rule pack, and the vacuity known-answer world", "type": "task", "priority": 1,
+   "description_file": "BD-0267.1.md",
+   "acceptance": "A `.frtask` for TASK-REGIONAL-E2E compiles to a `TaskProgram` whose `desks` cover all twelve §27.4 desks, whose requirements include the inherited rule.*, legal.*, contract.*, cons.* and safety.* atoms, whose `safety` is a noncompensating `EndpointVector` (RC-850 on a composite or a missing mandatory endpoint; RC-851 on an estimand mismatch), whose `value` uses `TerminalSpec::Continuation` under F-02-handover, and which carries a known-answer world with a reachable nonzero service obligation that a serviceable F-02 trajectory meets; the TaskId is stable across a semantics-preserving rebuild and changes on a brief, rule-pack or card change; the task is registered in the §27 task registry.",
+   "depends_on": []},
+  {"key": "BD-0267.2", "title": "TASK-REGIONAL-E2E world-family binding: sealed synthetic-topology regional family, seal commitment, hazard card and per-endpoint `ComparisonRangeReceipt`s", "type": "task", "priority": 1,
+   "description_file": "BD-0267.2.md",
+   "acceptance": "The task's `family` names a registered sealed synthetic-topology regional §14 family version with its seal commitment, evaluation-only hazard card and committed seed-derivation policy bound to the task's selection family; discovery and confirmation lineages are disjoint; every mandatory endpoint has a `ComparisonRangeReceipt` [−M_e, (1+m_e)·M_e] for the task's exact window and coverage; if the plan's regional family does not yet exist the binding stays open and the gap is recorded as an event, never filled by a real-carrier or Roadbed-derived topology.",
+   "depends_on": ["BD-0267.1"]},
+  {"key": "BD-0267.3", "title": "TASK-REGIONAL-E2E scorer and campaign registration: `hoeffding-fixed/1` program template, registered range, audit criteria, selection-family manifest and M4 promotion scope", "type": "task", "priority": 1,
+   "description_file": "BD-0267.3.md",
+   "acceptance": "The task registers a `QualificationProgram` template on `hoeffding-fixed/1` with a range [L, U] fixed from task support and the failure rule, the GATE-ARENA-1 fixture parameters as its machinery reference, the §28.6 audit criteria in its `TaskAuditRecord` audit procedure digest, and a selection-family manifest separate from Shortline-1's; the registration is listed for BD-0227's GATE-ARENA-3 task audit before the first campaign; its promotion scope is marked as an M4 campaign claim and no campaign on it is opened at M3.",
+   "depends_on": ["BD-0267.1", "BD-0267.2"]}
+]

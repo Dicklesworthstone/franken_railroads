@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0373.1", "title": "Fresh-agent trial on the NS-11 v1 bundle: items (a)-(d), atlas reproduction from the manifest, refused-or-bounded family and evidence-option disposition", "type": "test", "priority": 1,
+   "description_file": "BD-0373.1.md",
+   "acceptance": "A fresh agent session with only frr robot-docs and the v1 bundle satisfies items (a)-(d); the atlas regions rebuilt from the manifest match; at least one action family is refused or bounded with its witness; the evidence option changes the admissible set or carries a not-worth-buying statement; planted controls render correctly and the fill-point mutant fails; the transcript is recorded.",
+   "depends_on": []},
+  {"key": "BD-0373.2", "title": "File GATE-HARN-8's v1 demonstration record at the M4 exit review (never an exit gate)", "type": "gate", "priority": 1,
+   "description_file": "BD-0373.2.md",
+   "acceptance": "The v1 record lists every pass condition with receipts and states pass (NS-11 published at v1) or fail (the failing item and its owner, NS-11 stays at v0), marked as a demonstration record for BD-0249, and passes xtask plan-check.",
+   "depends_on": ["BD-0373.1"]}
+]

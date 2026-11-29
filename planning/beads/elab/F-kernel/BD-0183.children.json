@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0183.1", "title": "test: TA-3 / PO-KERN-17 / T-KERN-6 exact max-plus = meso with mixed lags, release-only control, GB-KERN-2 and the periodic feasibility and replay receipt", "type": "test", "priority": 1,
+   "description_file": "BD-0183.1.md",
+   "acceptance": "On TA-3's fixtures (8 h same-period activity plus 44 h return at lag 2, then lag 3; separate 8 h loading-track constraint; pinned release history; critical zero-slack case) the fleet circuit is exactly 26 h and 52/3 h and direct unroll, normalized CSR and meso agree exactly; same-period contradiction, tight no-recovery and edge-count mutation cases behave as specified against an independent enumeration of the original constraints; the release-only control gives 8, 32 and 56 h by all three methods and an initialization-only release fails; T-KERN-6 random periodic fixed-order plans with mixed lags agree exactly; swapping two trains, dropping arc lags and dropping the release lower bound each fail; the TA-3 periodic feasibility and replay receipt is filed.",
+   "depends_on": []},
+  {"key": "BD-0183.2", "title": "test: T-KERN-3 / TA-2 on the frozen macro regime battery, edge refusals, the +15% potency control and the TA-2 support and refusal receipt", "type": "test", "priority": 1,
+   "description_file": "BD-0183.2.md",
+   "acceptance": "With policy, resource configuration, queue regime, fitted worlds, held-out worlds and a near-zero absolute tolerance frozen before scoring, T-KERN-3 runs ρ 0.3–0.95 under three dispatch policies with and without crew expiry; macro mean delay is within ±25% of meso through ρ = 0.7 on the registered support or the interval is not admitted; T0 refuses above ρ = 0.85; the +15% meso service-time challenger at ρ = 0.5 is flagged; queries just inside, at and just outside each measured edge and in an untested policy regime are refused or admitted exactly as the receipt says; the TA-2 support and refusal receipt with admitted rho_ranges_milli is filed and e2e/t0_periodic_and_macro.sh passes.",
+   "depends_on": []}
+]

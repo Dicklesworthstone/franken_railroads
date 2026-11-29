@@ -1,0 +1,20 @@
+[
+  {
+    "key": "BD-0315.1",
+    "title": "Run the analytical MXN close on a sealed gen:shortline-mx/v1 episode (project + pack part 15 + FxTranslation remeasurement, FA adapter absent) and file its close record",
+    "type": "task",
+    "priority": 1,
+    "description_file": "BD-0315.1.md",
+    "acceptance": "One sealed gen:shortline-mx/v1 episode's month closes from the pure projection as a USD-functional close; every MXN monetary item is remeasured under a named D9 §32.3 FxReceipt at the world card's FxPathCard DailyReference rate with exact residuals; the art. 232-B duty accrues at 0.5% (years 1-15) or 1.25% (year 16 on) with its dated bimonthly obligation; PTU is refused as a current-use row (OPEN-REG-6); no FA posting occurs and the record carries NonAuthoritative and an explicit FA certification status (pinned FA revision, BD-0311 landed state, GATE-FA-3 state, BD-0275's KILL-FA-2 record, and 'not GATE-FA-3 evidence').",
+    "depends_on": []
+  },
+  {
+    "key": "BD-0315.2",
+    "title": "test: analytical MXN close known answers, D9 §32.3 refusals, KILL-FA-2 invariance and GATE-FA-3 exclusion, with e2e/m5_mxn_analytical_close.sh",
+    "type": "test",
+    "priority": 1,
+    "description_file": "BD-0315.2.md",
+    "acceptance": "The known answer reproduces to the cent (revenue USD 55,555.56, duty USD 277.78, net remeasurement -USD 5,527.78, net income USD 49,750.00; year-16 duty USD 694.44) with exact FxReceipt residuals; MissingRate, CurrencyMismatch, RateDirectionMismatch, a missing FxTranslation entry and a PTU current-use request each stop or fail the close and their zero-fill mutants fail; GATE-FA-3's evaluator refuses the close receipt; output is byte-identical with and without a fired KILL-FA-2 record; e2e/m5_mxn_analytical_close.sh passes under §45.2 with no skipped step.",
+    "depends_on": ["BD-0315.1"]
+  }
+]

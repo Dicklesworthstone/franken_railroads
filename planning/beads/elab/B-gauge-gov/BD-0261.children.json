@@ -1,0 +1,29 @@
+[
+  {
+    "key": "BD-0261.1",
+    "title": "test: PO-SUITE-1 on every Supported release cell (four plants) and GATE-SUITE-9's prohibited-mutation builds, registry and LOC potency",
+    "type": "test",
+    "priority": 1,
+    "description_file": "BD-0261.1.md",
+    "acceptance": "On every Supported binary x profile x target of BD-0260's matrix, combined builds included, PO-SUITE-1's four plants (transitive runtime import in a pure crate, same-version foreign asupersync source, Open-to-SA edge, inbound frr-release edge) each fail with the rule name; every §35.2 prohibited mutation build (kernel to runtime or plan-solve, plan to fsci-opt, solver feature in the kernel profile, ledger reverse edges, symbol-level frr-crew::verify reaches, belief to gym or kernel, frr-release gaining gym/kernel/belief/agent-ref) fails; registry and LOC mutants fail; the clean baseline is green.",
+    "depends_on": []
+  },
+  {
+    "key": "BD-0261.2",
+    "title": "test: PO-SEC-3 in the release profile: authority expansion, stale tokens, retries and §37.4 deployment-manifest admission",
+    "type": "test",
+    "priority": 1,
+    "description_file": "BD-0261.2.md",
+    "acceptance": "Matrix enumeration, wrong audience, missing caveat, expiry, nonce replay, revocation, overlapping pending-cap and mutated commit and release order each refuse; an unregistered peer, a bootstrap grant in argv, a grant for a different endpoint and a token under a retired key id are each refused before an envelope is parsed; two mutually untrusted entries with overlapping credential predicates and no isolation control are rejected; the trusted single-operator control passes with separate principal grants.",
+    "depends_on": []
+  },
+  {
+    "key": "BD-0261.3",
+    "title": "test: release-profile security battery shared by GATE-SEC-2 and GATE-AUTH-6: DR-3 isolation, revocation, indeterminate recovery, pending exposure, §37.2 limit-kind fixtures",
+    "type": "test",
+    "priority": 1,
+    "description_file": "BD-0261.3.md",
+    "acceptance": "With frrd and frr-release separated on the shipped build, frrd holds no key, connector or approval verb, frr-release accepts only draft.submit, status and monitor.observe and approvals only from interactive human sessions, a planted sim-only verb is unreachable; revocation at epoch e blocks later admissions while admitted effects keep their obligations; every crash cut recovers to Retryable or definitive NotApplied with attempts durable; a pending-exposure breach is refused; the three r7 limit-kind fixtures pass; one run receipt is produced for both gates.",
+    "depends_on": ["BD-0261.2"]
+  }
+]

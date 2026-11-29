@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0279.1", "title": "TA-1 / T-KERN-10: realized-authority-timeline replay harness, 1,000 trajectories per class, amended bias potency and the per-class TA-1 receipt", "type": "task", "priority": 1,
+   "description_file": "BD-0279.1.md",
+   "acceptance": "A harness replays T2 (T2a for the default, BD-0278's oracle for each T2b class, T2a-live where admitted) along the authority timeline the M2 kernel actually realized and compares segment arrivals with T1 over 1,000 trajectories per class; each class passes only if arrivals are within max(60 s, 2%) for ≥ 95% of train-segments; a planted bias of max(2 × per-case tolerance, 15%) on one class's segments of at least 20 min is flagged for that class and no other; per-class TA-1 receipts are filed; unit tests listed in BD-0279.1 pass.",
+   "depends_on": []},
+  {"key": "BD-0279.2", "title": "TA-1D / T-KERN-16: small enumerable networks, meet-plan and policy ranking with tables vs micro on demand, regret, planted cases and the per-class TA-1D receipt", "type": "task", "priority": 1,
+   "description_file": "BD-0279.2.md",
+   "acceptance": "On generated small synthetic networks (≤ 6 trains, 2–3 sidings, enumerable meet plans) per class, the meet plan and policy ranking chosen with tables equal those chosen with micro on demand, or the table-chosen plan's regret evaluated under micro is ≤ 1% of its delay cost, on ≥ 95% of instances; the planted siding flip, the repeated-row route and the cutoff meet are each detected as decision differences; a sub-quantum underestimate of an enforced minimum fails; per-class TA-1D receipts are filed and e2e/tier_ta1_ta1d.sh passes; unit tests listed in BD-0279.2 pass.",
+   "depends_on": []}
+]

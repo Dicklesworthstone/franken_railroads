@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0222.1", "title": "LRS fit (12.6 A6): Lrs records with LrsCalibration claims per party, subdivision and epoch", "type": "task", "priority": 1,
+   "description_file": "BD-0222.1.md",
+   "acceptance": "Lrs records exist per (party, subdivision, epoch) with monotone piecewise-linear calibrations from uniquely snapped unflagged controls; equations are declared only at >= 0.1 mi improvement; the fit never reads the held-out set; LrsRouteRef is stable across ISAs; milepost views stay Estimated until GATE-NET-LRS passes.",
+   "depends_on": []},
+  {"key": "BD-0222.2", "title": "T-NET-7 per country: held-out set, monotone share, residual p90, planted-equation recall, scope", "type": "task", "priority": 1,
+   "description_file": "BD-0222.2.md",
+   "acceptance": "Per-country LrsFitReports with the seeded 20% held-out set committed before the fit, the monotone share over arcs with >= 3 fitted points, residual p90 with unplaced posts counted above 0.05 mi, recall on planted 0.3-2 mi equations, and NotRun below 30 eligible arcs.",
+   "depends_on": ["BD-0222.1"]},
+  {"key": "BD-0222.3", "title": "Second release-pair replay (or dated SingleReleaseReplay fallback) and the independent false-join precision audit", "type": "task", "priority": 1,
+   "description_file": "BD-0222.3.md",
+   "acceptance": "The replay covers delayed changes, splits, closed components and geometry edits, or is labelled SingleReleaseReplay when no new release exists by M3 - 8 weeks; a pre-registered independent audit of n >= 299 grouped cases, with F-LIN-3 as one stratum, reports the point false-join rate and its exact one-sided 95% upper bound.",
+   "depends_on": []},
+  {"key": "BD-0222.4", "title": "test: PO-NET-20 milepost-lookup rerun, F-LIN-1 to F-LIN-6 on the second replay, and e2e/net_lrs_idfreeze.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0222.4.md",
+   "acceptance": "Milepost lookups near parallel tracks, at an equation and across a datum change preserve uncertainty, support and LrsRouteRef identity; the single-position mutant fails; F-LIN-1 to F-LIN-6 pass on the judged replay; e2e summary 7/7.",
+   "depends_on": ["BD-0222.1", "BD-0222.2", "BD-0222.3"]}
+]

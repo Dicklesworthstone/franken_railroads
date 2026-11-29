@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0095.1", "title": "`frr-core::service`: shared service-run, handoff, car-phase, placement, mechanical-disposition, border and dated block-to-track value types", "type": "task", "priority": 0,
+   "description_file": "BD-0095.1.md",
+   "acceptance": "`frr-core::service` declares `ServiceRun`, `PlanId`, `ServiceSymbol`, `ServiceDate`, `WeekTime`, `AssignmentRef`, `OwnerClass`, `LocalService`, `IndustryStop`, `CarPhaseKind` (13 variants including `Conditioning`), `WaitCause`, `PlacementKind`, `PlacementNotice`, `ConstructiveCause`, `MechanicalDisposition(Record)`, `HandoffState`, `HandoffRefusal`, `CustodyOn`, the §16.9 border vocabulary and `BlockTrackAssignment`/`AssignmentPurpose`/`TrackFormulation` with the plan's fields; the module holds data only (no-behaviour lint passes); every type round-trips canonically; `WeekTime` rejects values of 7 days or more and `BlockTrackAssignment` rejects `from >= to`.",
+   "depends_on": []},
+  {"key": "BD-0095.2", "title": "`frr-plan::schema`: solver-free, integer-only operating-plan schema (§16.4) with the `ReplayOracle` trait and a test oracle", "type": "task", "priority": 0,
+   "description_file": "BD-0095.2.md",
+   "acceptance": "Every §16.4 type exists with its verbatim fields and no float; `ReplayRequest.world`, `OperatingPlanBody.world`, `CheckReceipt.world` and `ReplayRefusal::WorldMismatch` carry a `Blake3` world digest, `ReplayReceipt.trace` is a `Blake3` and `.determinism` a `Determinism`; `TestReplayOracle` refuses `Unchecked`, `WorldMismatch` and `BudgetExhausted` as specified and never returns a partial receipt; `PlanDigest` covers the whole body and excludes the certificate; a planted import of `WorldIdentity`, `TraceDigest` or `DClass` fails to compile.",
+   "depends_on": ["BD-0095.1"]},
+  {"key": "BD-0095.3", "title": "`xtask check-deps` kernel-closure rule (no `frr-plan-solve` or `fsci-opt` in `frr-kernel`'s closure under any selection) and the first-stage topology witness", "type": "task", "priority": 0,
+   "description_file": "BD-0095.3.md",
+   "acceptance": "The closure rule passes on the clean tree for every package, target and feature selection including the combined build; planted `plan` -> `kernel`, `kernel` -> `plan-solve`, `plan` -> `fsci-opt` and co-selected solver-feature cases each fail with the rule name; on BD-0328 graph fixtures the topology witness compiles keys, service vocabulary and schema with `frr-kernel` absent, resolves each shared nominal type at its one owner, and fails a planted reverse edge and a planted leaf -> `frr-kernel` import; incomplete compilation-unit evidence is ineligible, never a pass.",
+   "depends_on": ["BD-0095.2"]}
+]

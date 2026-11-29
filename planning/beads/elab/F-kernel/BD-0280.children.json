@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0280.1", "title": "test: T-KERN-1b integrated benchmark (T1; T1 + T2a-live; T1 + T2b oracle) with the R1 C15 receipt, planted 2× handler cost and daemon responsiveness", "type": "test", "priority": 1,
+   "description_file": "BD-0280.1.md",
+   "acceptance": "On a scheduled allocation with host, affinity and concurrent load recorded, T-KERN-1b runs T1 alone, T1 + T2a-live in selected classes and T1 + T2b oracle calls on the same event mix and output requirements; each variant is compared with its own §15.17 target (T1 per-event targets unchanged; T2a-live ≤ 0.36 ms per live train-hour and total live cost ≤ 2× kernel cost; T2b ≥ 500× real time per core); a planted 2× handler cost is visible; queue memory, handler work and daemon responsiveness during the sweep are measured; the receipt carries every R1 review C item 15 field.",
+   "depends_on": []},
+  {"key": "BD-0280.2", "title": "test: T-KERN-2 Davis, TE and grade sensitivity on three 3DEP corridors (or Unavailable), GB-MICRO-1 flip check and PO-MICRO-5's T-KERN-2 profile part", "type": "test", "priority": 1,
+   "description_file": "BD-0280.2.md",
+   "acceptance": "For each of three corridors with EIS counts, an admitted RailProfile built from 3DEP terrain evidence (SRC-US-019) is used, or the corridor is filed Unavailable and its case left open; tables vs live micro timing is measured with Davis A/B/C at ±35% and TE at ±10%, and ±0.1 percentage points of grade shows large deltas; GB-MICRO-1's flip (> 5% running-time sensitivity on ruling segments, or meet flips > 10%) is evaluated and reported; Q32.32 T2a-live stays within 1 s per train-hour of f64 T2a on every available corridor profile (PO-MICRO-5, T-KERN-2 part); the receipt names allocation and host load and e2e/tier_t_kern_1b_t_kern_2.sh passes.",
+   "depends_on": []}
+]

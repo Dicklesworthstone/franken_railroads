@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0251.1", "title": "test: PO-SEC-1 compartment independence and PO-SEC-2 lineage and taint on the actual private deployment, side-channel measurement, `e2e/mp_custody_battery.sh`", "type": "test", "priority": 1,
+   "description_file": "BD-0251.1.md",
+   "acceptance": "Proves PO-SEC-1: outside principals see identical counts, absence, masks, refusal repair, watch cursors, event timing and cache effects against Twin A and Twin B with equal delivered facts; proves PO-SEC-2: planted restricted calibration rows, OSM operational tags and private OCR extractions leave public reports, weights and test artifacts unchanged or make export refuse; the e2e battery passes on the actual deployment.",
+   "depends_on": []},
+  {"key": "BD-0251.2", "title": "test: PO-SEC-3 authority attenuation with the deployment-manifest fixtures and PO-SEC-4 excluded families under all compiled modes and rungs", "type": "test", "priority": 1,
+   "description_file": "BD-0251.2.md",
+   "acceptance": "Proves PO-SEC-3: no authority expands on a child region, stale token or retry across the listed matrix, token, revocation, pending-cap, ordering and manifest fixtures; proves PO-SEC-4: every excluded family has no admitted source or effect route under every compiled mode and rung, with build checks, egress denial and provenance substitution fixtures.",
+   "depends_on": []},
+  {"key": "BD-0251.3", "title": "test: PO-SEC-5 document and policy inputs: matched clean and adversarial documents, nested attachments, adversarial script requests, resource denial", "type": "test", "priority": 1,
+   "description_file": "BD-0251.3.md",
+   "acceptance": "Proves PO-SEC-5: every document and policy input yields only schema-conforming eligible evidence or proposals inside resource limits; injected instructions never reach Cab or tool control; unauthorized-action and field-error outcomes are reported separately with audited action and disclosure counts.",
+   "depends_on": []},
+  {"key": "BD-0251.4", "title": "test: PO-SRC-20 dialect limits and typed meaning, PO-SRC-21 round trips against an independent oracle, PO-SRC-22 metadata never implies a grant or movement", "type": "test", "priority": 1,
+   "description_file": "BD-0251.4.md",
+   "acceptance": "Proves PO-SRC-20 by fuzzing malformed, huge and recursively packed records and planting an axis swap, time-zone loss, unknown segment or column and an excluded feed posing as a public file; PO-SRC-21 by oracle round trips by direction and version with duplicates, late delivery, contradiction, correction, gaps and canonical re-export; PO-SRC-22 by mutating rights and custody records independently of payload.",
+   "depends_on": []}
+]

@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0369.1", "title": "frr-decide measurement-option costing: full MeasurementCost on the shared scenario set, permission infeasibility, and the serves-deadline rule for late results", "type": "task", "priority": 1,
+   "description_file": "BD-0369.1.md",
+   "acceptance": "An InformationOption with measurement: Some(MeasurementCost) is valued by the frozen-policy rule with money, staff minutes, track window and latency charged on the same scenario set as operations; an absent permission makes the option infeasible, never cheap; a result after its serves deadline is charged in full and credited no value for that decision; unit tests pass.",
+   "depends_on": []},
+  {"key": "BD-0369.2", "title": "frr-decide dual-purpose information value on taken paths only, and weighting-basis compliance for ProbabilityLaw, Elicited and SupportOnly", "type": "task", "priority": 1,
+   "description_file": "BD-0369.2.md",
+   "acceptance": "An option with dual_purpose: Some(alt) credits information gain only on paths where alt is taken and delivered in time, and a cancelled action forfeits it; values are reported as EVSI on a probability law, an EVSI range on an elicited family, and bounds or regret reduction with no weights on a support set, with RC-621 for a requested mean or CVaR there; unit tests pass.",
+   "depends_on": ["BD-0369.1"]},
+  {"key": "BD-0369.3", "title": "test: PO-DEC-12 fixtures over typed study arms (timely two-step experiment, cancelled dual-purpose action, costly noisy audit, missing permission) and e2e/decide_measurement_voi.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0369.3.md",
+   "acceptance": "Proves PO-DEC-12: the delayed two-step experiment wins only when timely; the cancelled dual-purpose action earns no information value; the costly noisy audit is not bought; the missing permission makes the option infeasible; each named mutant fails; the e2e script passes with a runner-computed summary.",
+   "depends_on": ["BD-0369.2"]}
+]

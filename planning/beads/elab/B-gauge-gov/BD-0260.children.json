@@ -1,0 +1,38 @@
+[
+  {
+    "key": "BD-0260.1",
+    "title": "xtask release-receipt: sealed receipt per shipped binary x profile x target (BuildClosure with unit evidence, toolchain, lockfile, features, registries, sources, policy version, manifest)",
+    "type": "task",
+    "priority": 1,
+    "description_file": "BD-0260.1.md",
+    "acceptance": "Every shipped root binary x profile x target built in an executed lane has a sealed receipt binding its binary digest to the full §35.2 BuildClosure with complete unit evidence, toolchain pin, lockfile digest, features, supplied registries, source identities with lift metadata, licence lane, cargo-deny and policy_matrix revisions and the §37.4 deployment manifest digest; incomplete unit evidence, a test root for a production root, a lockfile mismatch and a configured real endpoint each get no receipt; frr-release verifies its own receipt at startup.",
+    "depends_on": []
+  },
+  {
+    "key": "BD-0260.2",
+    "title": "SBOM per release receipt, derived from observed compilation units (host and target sections separated, source identity and licence decision per package)",
+    "type": "task",
+    "priority": 1,
+    "description_file": "BD-0260.2.md",
+    "acceptance": "One SBOM per receipt lists every target-linked package with name, version, source, dependency kind, unit path, features, licence decision and lift metadata, with host-only dependencies in a separate section; a same-version different-source package appears twice; a package without a licence decision or a frr-net-sa package in an Open binary marks the binary unsupported; the SBOM's binary digest equals the receipt's.",
+    "depends_on": ["BD-0260.1"]
+  },
+  {
+    "key": "BD-0260.3",
+    "title": "Supported feature and target matrix generated from receipts: Supported only on executed-lane receipts, untested platforms marked unsupported (OPEN-SUITE-2 default)",
+    "type": "task",
+    "priority": 1,
+    "description_file": "BD-0260.3.md",
+    "acceptance": "The matrix of shipped binaries x profiles by target triple is generated from receipts only (regeneration diff empty); a cell is Supported only with an executed-lane receipt, green closure and native lanes and the GATE-SUITE-ONEASUP count for that binary; every other cell and every untested target is Unsupported with a reason; live search is OutsideProfile unless GATE-SUITE-6 passed; no real-endpoint row exists.",
+    "depends_on": ["BD-0260.1", "BD-0260.2"]
+  },
+  {
+    "key": "BD-0260.4",
+    "title": "test: release receipt, SBOM and matrix potency (12 planted defects, 3 controls) and e2e/m6_release_artifacts.sh on both reference ISAs",
+    "type": "test",
+    "priority": 1,
+    "description_file": "BD-0260.4.md",
+    "acceptance": "All 12 planted defects (missing unit record, test root, lockfile mismatch, real endpoint, foreign-source asupersync, host-vs-target potency pair, missing licence decision, Open-lane frr-net-sa, hand-edited cell, untested target, mixed frr-mcp versions, live search without GATE-SUITE-6) are refused or rendered unsupported; the frrd, frr-release mock-profile and split MCP controls pass; e2e/m6_release_artifacts.sh passes under §45.2 on x86_64 Linux and AArch64 macOS with no skipped step.",
+    "depends_on": ["BD-0260.1", "BD-0260.2", "BD-0260.3"]
+  }
+]

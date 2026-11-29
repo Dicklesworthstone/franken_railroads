@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0083.1", "title": "test: PO-GEN-3 movement truth and disclosures through ordinary ingestion (R-1 720/755, EP 724, Form 71, Form 55, synthetic origin)", "type": "test", "priority": 0,
+   "description_file": "BD-0083.1.md",
+   "acceptance": "The span split, toy filing, R-1 720 two-year bin rule and exclusions, 755 trackage-rights case, EP 724 16 2/3 h system mean, Form 71 combined-18, 7-to-9 revision and 16-movement mixed crossing all hold; the unit-swap, average-of-means, freight-only, route-substitution, county-allocation and private-price plants fail; real and synthetic payloads differ in eligibility on cold and warm paths and a rewrapped Monitor outcome fails.",
+   "depends_on": []},
+  {"key": "BD-0083.2", "title": "test: PO-GEN-4 stable draw addresses, PO-GEN-5 evaluator-owned witnesses, PO-GEN-6 cluster identity and spending on retry", "type": "test", "priority": 0,
+   "description_file": "BD-0083.2.md",
+   "acceptance": "Keyed draws and receipts survive an unrelated draw and a slot recycle; substituted equations, reseeded or renamed families and missing sign contrasts are refused with the eligible family count; retries keep cluster and spending, duplicates and post-failure replacements are rejected, suppressing and vacuous candidates fail, and a retired replay verifies.",
+   "depends_on": []}
+]

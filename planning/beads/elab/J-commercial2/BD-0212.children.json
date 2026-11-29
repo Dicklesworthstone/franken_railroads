@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0212.1", "title": "gate: file GATE-FA-1 (US) and GATE-FA-2 (CA) for same-currency pairs, with KILL-FA-1 inputs", "type": "gate", "priority": 0,
+   "description_file": "BD-0212.1.md", "acceptance": "Separate US and CA records state pass or fail against their owner rows with weekly certified counts, directly measured p99 at 10^5 entries over eligible published attempts, separately reported refusals, timeouts and recovered commits, and the sampled scope; no USD-CAD pair is certified at M2; KILL-FA-1 inputs are recorded per jurisdiction.",
+   "depends_on": []},
+  {"key": "BD-0212.2", "title": "gate: file GATE-FA-4 (K-EV foils), GATE-FA-5 (FA-RAIL-ACC dispositions per pinned path) and GATE-FA-6 (two-book fault fixture)", "type": "gate", "priority": 0,
+   "description_file": "BD-0212.2.md", "acceptance": "GATE-FA-4 records foils and the value-creating control; GATE-FA-5 files FA-RAIL-ACC-01 to -18 dispositions per pinned binary, transport, member shape and unit support with the ACC-17 legacy-pin refusal; GATE-FA-6 covers both fault directions and the ACC-18 cases.",
+   "depends_on": []}
+]

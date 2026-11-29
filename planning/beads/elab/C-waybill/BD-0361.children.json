@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0361.1", "title": "frr-src publisher-version types and append-only SourceVersionCandidate lifecycle; register the FAF5.7.1 and FAF 6 candidates (SRC-US-066) with publisher release evidence", "type": "task", "priority": 1,
+   "description_file": "BD-0361.1.md",
+   "acceptance": "PublisherVersion, PublisherRelease, SourceVersionCandidate, VersionBridge, ZoneCrosswalk, Allocation and PriceBasis exist as in §11.3 (r7); release, acquisition, parse, comparison and per-scope admission are distinct append-only events; a release date is never derived from acquisition or admission; no admission is replaced in place; one candidate each for FAF5.7.1 and FAF 6 is registered with its release evidence.",
+   "depends_on": []},
+  {"key": "BD-0361.2", "title": "FAF 6 interpreter as a new frr-ingest parser version (2022 base year, 134 domestic regions, value in 2022 dollars, current_value, seven CFS modes plus import)", "type": "task", "priority": 1,
+   "description_file": "BD-0361.2.md",
+   "acceptance": "The FAF 6 interpreter is a new parser version behind BD-0032's split, records zone system, base year, price basis per money field, modes and commodities in its receipt, attaches its interpretation to the FAF 6 candidate, and leaves the FAF5.7 interpreter and its interpretations byte-identical; golden fixture.",
+   "depends_on": ["BD-0361.1"]},
+  {"key": "BD-0361.3", "title": "Registered FAF5↔FAF6 VersionBridge (zones 132→134 with Modeled splits, base year, price basis, code maps, revisions, unmatched mass, common support) and RC-220 in the query layer", "type": "task", "priority": 1,
+   "description_file": "BD-0361.3.md",
+   "acceptance": "The bridge is registered with every field populated as ID-4 (amended r7) requires; split zones carry Allocation::Modeled with uncertainty; totals on common support are computed exactly; any cross-vintage cell comparison not covered by an admitted bridge is refused with RC-220 (exit 3).",
+   "depends_on": ["BD-0361.1", "BD-0361.2"]}
+]

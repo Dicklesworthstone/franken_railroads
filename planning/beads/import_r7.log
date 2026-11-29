@@ -1,0 +1,96 @@
+21:40:50 br init --prefix frr
+21:40:51 WP WP-01 -> frr-6sf
+21:40:51 WP WP-02 -> frr-35w
+21:40:51 WP WP-03 -> frr-877
+21:40:51 WP WP-04 -> frr-lye
+21:40:51 WP WP-05 -> frr-sjs
+21:40:51 WP WP-06 -> frr-neo
+21:40:51 WP WP-07 -> frr-880
+21:40:51 WP WP-08 -> frr-ur0
+21:40:52 WP WP-09 -> frr-wiw
+21:40:52 WP WP-10 -> frr-rlt
+21:40:52 WP WP-11 -> frr-98u
+21:40:52 WP WP-12 -> frr-0ln
+21:40:52 WP WP-13 -> frr-vw6
+21:40:52 WP WP-14 -> frr-kao
+21:40:52 WP WP-15 -> frr-x0j
+21:40:53 WP WP-16 -> frr-hxt
+21:40:53 WP WP-17 -> frr-rv4
+21:40:53 WP WP-18 -> frr-1f0
+21:40:53 WP WP-19 -> frr-bww
+21:40:53 WP WP-20 -> frr-ily
+21:40:53 WP WP-21 -> frr-dqw
+21:40:53 WP WP-22 -> frr-u6r
+21:40:53 WP WP-23 -> frr-23h
+21:40:53 WP WP-24 -> frr-93e
+21:40:53 WP WP-25 -> frr-wab
+21:40:54 WP WP-26 -> frr-om2
+21:40:54 WP WP-27 -> frr-9t0
+21:40:54 WP WP-28 -> frr-2hg
+21:40:54 WP WP-29 -> frr-uv3
+21:40:54 WP WP-30 -> frr-xgr
+21:40:54 WP WP-31 -> frr-7hi
+21:40:55 WP WP-32 -> frr-49y
+21:40:55 WP WP-33 -> frr-gie
+21:40:55 WP WP-34 -> frr-28l
+21:40:55 WP WP-35 -> frr-hn8
+21:40:55 WP WP-36 -> frr-6w3
+21:40:55 WP WP-37 -> frr-h99
+21:40:55 WP WP-38 -> frr-xqs
+21:40:55 WP WP-39 -> frr-rka
+21:40:55 WP WP-40 -> frr-bf5
+21:40:55 WP WP-41 -> frr-vs2
+21:40:56 WP WP-42 -> frr-pss
+21:40:56 WP WP-43 -> frr-ugx
+21:40:56 WP WP-44 -> frr-l7h
+21:40:56 WP WP-45 -> frr-481
+21:40:56 WP WP-46 -> frr-ds0
+21:40:56 WP WP-47 -> frr-swz
+21:40:56 WP WP-48 -> frr-1c6
+21:40:56 WP WP-49 -> frr-8vq
+21:40:57 WP WP-50 -> frr-0bv
+21:40:57 WP WP-51 -> frr-82m
+21:40:57 WP WP-52 -> frr-40q
+21:40:57 WP WP-53 -> frr-y9z
+21:40:57 WP WP-54 -> frr-s6k
+21:40:57 WP WP-55 -> frr-pi4
+21:40:57 WP WP-56 -> frr-ryt
+21:40:57 WP WP-57 -> frr-ww9
+21:40:57 WP WP-58 -> frr-3h2
+21:40:57 WP WP-59 -> frr-tgt
+21:40:57 WP WP-60 -> frr-oum
+21:40:58 WP WP-61 -> frr-58b
+21:40:58 WP WP-62 -> frr-5p9
+21:40:58 WP WP-63 -> frr-a5v
+21:40:58 WP WP-64 -> frr-fwg
+21:40:58 WP WP-65 -> frr-t65
+21:40:58 WP WP-66 -> frr-idd
+21:40:58 WP WP-67 -> frr-oma
+br create --title Workspace skeleton: Cargo workspace, `rust-toolchain.toml`, `registries/`, `docs/delivery/`, `docs/adr/` failed (4): Error: Validation failed: label: invalid characters (only alphanumeric, hyphen, underscore, colon allowed) 
+21:41:15 beads 25/404
+21:41:18 beads 50/404
+21:41:21 beads 75/404
+br create --title `frr-crew::hos` schema and the `frr-crew::project` automaton (r7, DR OP-11; was the `hos` automaton), the `::plan` forward deadline, and `::check`, the actor-visible check behind RC-402: `frr_crew::check::call` (crew calls), `frr_crew::check::movement` (dispatch) and `frr_crew::check::plan` (planned assignments, returning `PlanCrewFinding`s; D5 §16.6, r5) on the recipient's `DeliveredTimekeeping`, with ranked repairs, plus `frr_crew::check::regime_loaded`, which yields RC-406, and `frr-crew::roster` with the one `roster::eligible` predicate (D5 §20.6, r5) (§20.4; §20.5 items 4 and 8; round 3, I5 companion edit and I3 hand-off) failed (4): Error: Validation failed: title: exceeds 500 characters 
+21:42:30 beads 100/404
+21:42:36 beads 125/404
+21:42:42 beads 150/404
+21:42:48 beads 175/404
+21:42:53 beads 200/404
+21:42:57 beads 225/404
+21:43:02 beads 250/404
+21:43:09 beads 275/404
+21:43:15 beads 300/404
+21:43:22 beads 325/404
+21:43:27 beads 350/404
+21:43:31 beads 375/404
+21:43:35 beads 400/404
+21:43:36 beads done
+21:44:09 edges: beads scanned 50/404, added 67
+21:44:35 edges: beads scanned 100/404, added 174
+21:45:02 edges: beads scanned 150/404, added 284
+21:45:38 edges: beads scanned 200/404, added 444
+21:46:47 edges: beads scanned 250/404, added 594
+21:48:44 edges: beads scanned 300/404, added 717
+21:50:50 edges: beads scanned 350/404, added 820
+21:53:13 edges: beads scanned 400/404, added 930
+21:53:18 edges done: added 938; purposes tagged 87

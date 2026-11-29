@@ -1,0 +1,171 @@
+# FrankenRailroads
+
+**A pure-Rust, deterministic simulation system, gym and agent-management platform for the freight railroads of the United States, Canada and Mexico.**
+
+> **Status: planning.** No `frr-*` code exists yet. This repository holds the comprehensive plan, the research and review record behind it, and a dependency-mapped graph of 1,144 implementation beads derived from it. Every capability described here is **DESIGN** or **TARGET** unless the plan labels it **FACT**.
+
+FrankenRailroads models a railroad from the track up through operating rights, service, traffic and money. AI agents, operations-research solvers and humans can run whole simulated railroad companies end to end inside it and be scored.
+
+Agents act under an authority model with **no movement or safety-critical effect type at all**: dispatch output is advice, and real-world effects are drafts that humans execute through a named approval path.
+
+Every number the system emits says how it is known. An admitted filing can be reproduced exactly at its own scope. Every model claim about real carrier operations waits for measured error on its own functional.
+
+---
+
+## Contents
+
+- [Design in brief](#design-in-brief)
+- [Subsystems](#subsystems)
+- [Delivery ladder](#delivery-ladder)
+- [Repository layout](#repository-layout)
+- [The beads graph](#the-beads-graph)
+- [How the plan was produced](#how-the-plan-was-produced)
+- [Reading guide](#reading-guide)
+
+---
+
+## Design in brief
+
+- **Five layers:** physical, rights, service, traffic and commercial. Each is modelled deterministically and with rights awareness.
+- **Network twin from free public data.** Every source carries provenance, and licence lanes are kept physically separate.
+- **Sealed synthetic railroads.** Agents run whole companies on these and are scored.
+  - The first company is the short line **Shortline-1** (M1). Class I corridors and a three-country aggregate scenario follow.
+  - Scoring applies hard requirements first: safety exposure, law, conservation and contracts. Only then does it rank by long-run discounted truth cash value.
+- **Earned realism.** Realism is qualified one functional at a time against public evidence. An integrated real-network output says `reality: no-claim` until its own binding inputs and outcomes qualify.
+- **Accounting to the cent.** [franken_accounting](#substrates) is the book of record and certifies eligible sampled episodes.
+- **Evidence labels everywhere.** Every load-bearing statement carries exactly one label: FACT, FACT[U], DESIGN, TARGET, HYPOTHESIS and so on (plan §0.1).
+
+### Substrates
+
+- **asupersync 0.7.0** and the franken suite of Rust crates.
+- **frankensim** and its materials database. FrankenRailroads extends it with a rail materials and physics pack (Rail Mill), gated pack by pack and kept off the critical path.
+- **franken_accounting** as the book of record.
+
+Planned binaries are `frr`, `frrd`, `frr-mcp`, `frr-tui` and `frr-release`, plus a Gymnasium annex, `frr-py`.
+
+## Subsystems
+
+Each subsystem has a codename and a section of the plan.
+
+| Codename | Scope | Plan |
+|---|---|---|
+| **Gauge** | The epistemic core: the semantic truth model, evidence classes, the universal Claim, the forecast and calibration ledger | Part II, §6–§10 |
+| **Waybill** | Source registry, provenance and licence lanes (`frr-src`, `frr-ingest`) | §11 |
+| **Roadbed** | Network and rights twin (`frr-net`) | §12 |
+| **Fieldbook** | Hidden-infrastructure inference (`frr-infer`) | §13 |
+| **Test Track** | Sealed synthetic railroads | §14 |
+| **Train Sheet** | The simulation kernel | §15 |
+| **Trip Plan** | The operating plan (`frr-plan`) | §16 |
+| **Hump** | Yards and terminals (`frr-yard`) | §17 |
+| **Section Gang** | Assets, degradation, inspection and maintenance | §18 |
+| **Rail Mill** | Materials, physics generators and the frankensim rail-v1 extension | §19 |
+| **Extra Board** | Crews, hours of service and workforce (`frr-crew`) | §20 |
+| **Yard Check** | Calibration, identifiability and the truth signal | §21 |
+| **Tariff** | Commercial: demand, pricing, cost and interchange | §22 |
+| **Paymaster** | Accounting through franken_accounting, the truth ledger and the metric engine | §23 |
+| **Train Order** | DecisionCards, the value of sample information and the scenario index | §24 |
+| **AFE** | The capital program as a set function | §25 |
+| **Rule Book** | Regulation and operating rules as versioned data, compliance state machines and disclosure mirrors | §26 |
+| **Roundhouse / Interlocking / Dispatcher / Cab** | The gym environment, the authority model, the reference agent and the operator surfaces | Part IV, §27– |
+
+## Delivery ladder
+
+| Rung | Window | First checkable outputs |
+|---|---|---|
+| **W0** (Week 0) | 2026-11-27 → 2026-12-31 | The EP 724 archive path, which must be filed **before 2026-12-31** |
+| **M0** | Months 0–3 (2026-12-01 → 2027-02-28) | Foundations: the core types, registries, the source pipeline and the gate harness |
+| **M1 … M6** | The following milestones | Shortline-1, then Class I corridors and the three-country aggregate |
+| **MP** | Unordered | Work outside the main ladder |
+
+Delivery is gated: each milestone exit judges its gates and kill criteria from recorded evidence. Plan Part VII has the full ladder.
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| [`COMPREHENSIVE_PLAN_FOR_FRANKEN_RAILROADS.md`](COMPREHENSIVE_PLAN_FOR_FRANKEN_RAILROADS.md) | **The plan** (revision r7, about 4 MB). Parts 0–VII and Appendices A–L |
+| [`planning/PLAN_SPINE.md`](planning/PLAN_SPINE.md) | The binding spine that the ten section drafts were written against |
+| [`planning/INTEGRATION_DECISIONS.md`](planning/INTEGRATION_DECISIONS.md), [`planning/MOR_FOLD_IN.md`](planning/MOR_FOLD_IN.md) | Binding rulings (ID-nn, MF-nn), reproduced in Appendix L |
+| [`planning/PLAN_ERRATA_R7C.md`](planning/PLAN_ERRATA_R7C.md) | Errata to the r7 plan that were found while converting it to beads and polishing them |
+| [`planning/research/`](planning/research/) | Surveys R1–R5: frankensim crates, mining-plan template, franken_accounting fit, the asupersync suite and gyms, free rail data sources |
+| [`planning/brenner/`](planning/brenner/) | Adversarial hypothesis analysis B1–B8, with the adjudication and verdict register (B8) |
+| [`planning/idea_wizard/`](planning/idea_wizard/) | Idea generation and winnowing (30 → 5 → 15) |
+| [`planning/drafts/`](planning/drafts/) | The ten parallel section drafts (D1–D11) assembled into the plan |
+| [`planning/rounds/`](planning/rounds/) | Plan review and integration rounds R1–R7, with validation reports |
+| [`planning/beads/`](planning/beads/) | The conversion and polish pipeline: briefs, conventions, checker scripts, operator rulings, per-round logs and snapshots |
+| [`.beads/issues.jsonl`](.beads/issues.jsonl) | **The beads tracker**, the canonical task graph |
+| `MOR_CASE.md`, `MOR_CLAIMS.jsonl`, `MODES_OF_REASONING_REPORT_AND_ANALYSIS_OF_PROJECT.md`, `.mor/` | Modes-of-reasoning analysis: the case file, audited claims and report |
+| `deep_research_prompt.md`, `deep-research-results-chatgpt.md` | The initial industry deep research |
+
+## The beads graph
+
+The plan is converted into a self-contained graph of beads for the [`br`](https://github.com/Dicklesworthstone/beads_rust) tracker. Each bead carries a 13-heading template: background, scope, design detail, unit tests, an e2e script with detailed logging, acceptance criteria, risks and so on. An implementing agent should never need to open the plan.
+
+**By type**
+
+| Type | Count |
+|---|---|
+| Tasks | 543 |
+| Tests | 265 |
+| Epics (67 of them are work-package epics) | 239 |
+| Gates | 89 |
+| Docs | 5 |
+| Spikes | 3 |
+| **Total** | **1,144** |
+
+**By milestone**
+
+| W0 | M0 | M1 | M2 | M3 | M4 | M5 | M6 | MP |
+|---|---|---|---|---|---|---|---|---|
+| 16 | 173 | 318 | 293 | 127 | 85 | 74 | 43 | 15 |
+
+The graph has **3,742 blocking edges** and no cycles. Milestone order is enforced (an earlier rung never waits on a later one), and so are the plan's §44.4 isolation and cutoff rules.
+
+**Polish rounds.** Polish continues until the beads reach a steady state.
+
+| Round | Description lines changed |
+|---|---|
+| 1 | 32.3% |
+| 2 | 11.0% |
+| 3 | 7.8% |
+| 4 | 3.6% |
+
+Round 5 is a narrow cross-model pass, prepared in [`planning/beads/polish/round-5/`](planning/beads/polish/round-5/). Current status is in [`planning/beads/STATE.md`](planning/beads/STATE.md).
+
+### Working with the beads
+
+```bash
+br ready --json                 # unblocked work
+br show <id> --json             # one bead, in full
+br dep tree <id>                # what it waits on
+bv --robot-triage               # graph-aware triage (never run bare `bv`; it opens a TUI)
+
+# Tracker integrity checks, run from the repo root
+br dep cycles
+python3 planning/beads/check_tracker.py . --from-db
+python3 planning/beads/verify_seed.py .
+python3 planning/beads/coverage_check.py .
+```
+
+The SQLite database is local and git-ignored. After cloning, `br` imports `.beads/issues.jsonl` on first use.
+
+## How the plan was produced
+
+1. **Deep research** into the freight-rail industry, its data and its economics (2026-11-25).
+2. **Research surveys R1–R5** of the substrates and the free data sources (2026-11-27).
+3. **Adversarial analysis.** This combined Brenner hypothesis rounds B1–B8 with an adjudicated verdict register, a modes-of-reasoning analysis with independently audited claims, and idea winnowing (2026-11-27).
+4. **A binding spine**, followed by **ten parallel section drafts** (D1–D10) written against it, assembled into one plan (2026-11-28).
+5. **Seven review and integration rounds** (R1–R7), with fresh-eyes validation, ending at plan revision **r7** (2026-11-28).
+6. **Conversion to beads.**
+   - The §44/§45 seed graph was imported.
+   - Twelve slices were elaborated in parallel.
+   - Coverage was checked: every implementable plan ID (PO, GATE, KILL, RC, T, FX, …) appears in at least one bead (2026-11-28 → 2026-11-29).
+7. **Polish rounds** with fresh agents each round, operator rulings between rounds, and scripted integrity checks (2026-11-29 →).
+
+Plan §0.6 and Appendix K hold the full provenance. [`CHANGELOG.md`](CHANGELOG.md) has the dated timeline.
+
+## Reading guide
+
+- **New readers:** start with the plan's front matter and §0.4, its reading guide by role.
+- **Implementers:** start from `br ready`. Each bead is self-contained.
+- **Reviewers:** Part VI holds verification, the gate register, risks and open questions. [`planning/PLAN_ERRATA_R7C.md`](planning/PLAN_ERRATA_R7C.md) lists the known plan errata.

@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0191.1", "title": "Continental v0 card schema, country x corridor region partition, regime mapping with RC-241 refusal, and the per-country coverage-by-layer record", "type": "task", "priority": 0,
+   "description_file": "BD-0191.1.md", "acceptance": "The card type carries every section 15.14 field and is content-addressed; regions are connected span sets between named terminals or gateways with every crossing a boundary; each region names its TA-2-admitted macro regime or is refused with RC-241; coverage is recorded per country and boundary for geometry, rights, service and traffic with explicit zeros and the crossing and yard linkage denominators.",
+   "depends_on": []},
+  {"key": "BD-0191.2", "title": "Continental v0 admissible worlds (32 under shared CRN) and OD demand from BD-0142, with WP-36 inputs accepted only at qualified scope", "type": "task", "priority": 0,
+   "description_file": "BD-0191.2.md", "acceptance": "32 worlds sample OD scale within +/-15%, delay-volume fit parameters, each corridor's capacity across its Estimated range and battery durations under one CRN namespace; Yard Check admissible sets replace ranges where they exist; missing WP-36 artifacts record Unavailable with scope and exercise the labelled axis; OD demand cites BD-0142 or a declared synthetic table labelled in coverage.",
+   "depends_on": ["BD-0191.1"]},
+  {"key": "BD-0191.3", "title": "Continental v0 disruption battery (washout, bridge outage, border closure, mountain winter) as phased cases on exact targets, and the four screen alternatives with CrewPowerPackage", "type": "task", "priority": 0,
+   "description_file": "BD-0191.3.md", "acceptance": "Each battery case pins its target and half-open phases; transition ticks are checked; a closure on one span leaves a separate route in the region available; AddCrewAndPower is credited at T0 only with a TA-2 receipt for the changed configuration, otherwise RC-241 and the refinement path.",
+   "depends_on": ["BD-0191.1"]},
+  {"key": "BD-0191.4", "title": "Continental v0 T0 run, T1 refinement trigger gated on BD-0281's T-KERN-11 receipt, robust-ordering screens and the border witness's aggregated result", "type": "task", "priority": 0,
+   "description_file": "BD-0191.4.md", "acceptance": "T0 runs the one-year three-country scenario; a region refines only on validity-box exit or an ordering change across the 32 worlds and only with a passing T-KERN-11 receipt, otherwise it is reported as needing evidence; screens return a robust ordering or a decision-flip witness with distinguishing evidence; T0 consumes only the border fixture's aggregated delay and custody result.",
+   "depends_on": ["BD-0191.2", "BD-0191.3"]}
+]

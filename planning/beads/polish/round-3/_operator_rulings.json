@@ -1,0 +1,37 @@
+{
+  "e2e_rule": true,
+  "cab_rule": true,
+  "rc_rule": true,
+  "edges": [
+    {
+      "id": "OR3-Q1",
+      "from": "BD-0064",
+      "to": "BD-0053",
+      "purpose": "qualification",
+      "why": "its e2e runs `frr` steps described in prose, which the Cab rule's step pattern misses (CV-5, OR2-08)"
+    }
+  ],
+  "removals": [
+    {
+      "id": "OR3-07",
+      "from": "BD-0184",
+      "to": "BD-0120",
+      "why": "`xtask gate-record` is BD-0059's; BD-0184 reads nothing BD-0120 produces and already waits on BD-0059"
+    },
+    {
+      "id": "OR3-08",
+      "from": "BD-0074",
+      "to": "BDX-0007",
+      "why": "KILL-SRC-2 is event-triggered; the thresholds-frozen record reads BDX-0007's latest record at its cutoff, not waited for (§44.4 rules 13 and 23, OR3-03)"
+    }
+  ],
+  "metadata_readds": [
+    {
+      "id": "OR3-Q2",
+      "from": "BD-0108.1",
+      "to": "BD-0103",
+      "purpose": "contract",
+      "why": "UnitRestriction.source is BD-0103's SlowOrderId and UnitWorkWindow.source is frr_mow::WindowId (OR2-18; the round-1 text named the withdrawn MowRef alias)"
+    }
+  ]
+}

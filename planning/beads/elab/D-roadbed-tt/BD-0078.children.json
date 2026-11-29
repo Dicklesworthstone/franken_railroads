@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0078.1", "title": "test: PO-NET-4 allocated quantities (M1), PO-NET-11 CRN under lineage, PO-NET-20 transform lookups", "type": "test", "priority": 0,
+   "description_file": "BD-0078.1.md",
+   "acceptance": "Each extensive quantity transfers by its admitted allocation rule and units; paired draws outside a split keep correlation >= 0.99; the Mexican Lambert origin and a second anchored point pass, and the geographic-tag-only, axis-swap, metre/US-survey-foot and Z-datum mutants fail; grade stays unresolved without vertical evidence.",
+   "depends_on": []},
+  {"key": "BD-0078.2", "title": "test: PO-NET-5 no synthetic leakage, PO-NET-8 no color laundering, PO-NET-9 admissibility, PO-NET-10 constraints honoured", "type": "test", "priority": 0,
+   "description_file": "BD-0078.2.md",
+   "acceptance": "Realized<T> cannot reach a Record view (compile-fail) and exports from realizations are Synthetic; composite color never exceeds the weakest input and Form 71/NARN agreement never promotes; ordinary read-sets exclude the quarantine table and both capability mutants fail; justified hard aggregates hold and incompatible aggregates enter as scoped observations.",
+   "depends_on": []},
+  {"key": "BD-0078.3", "title": "test: PO-NET-7 M1 variants (F-LIN-5, lag study, hindcast) and PO-NET-13 dated traversal", "type": "test", "priority": 0,
+   "description_file": "BD-0078.3.md",
+   "acceptance": "Future-effective, repeated-transition and long-lag variants keep the true date inside valid; the lag study is a claim and no fitted quantile encloses; the hindcast rerun shows no early evidence; removed shortcut and diamond turn stay in coverage but fail routing, a prior cut keeps the shortcut, and a railbanked alignment is traversable only in its restoration scenario.",
+   "depends_on": []},
+  {"key": "BD-0078.4", "title": "test: PO-NET-15 rerun on BD-0076's party resolution, held-out-merger consistency reported separately", "type": "test", "priority": 0,
+   "description_file": "BD-0078.4.md",
+   "acceptance": "The PartyRelation property test and F-LIN-4 pass on the four-state resolution and 1,000 augmentations; the alias-merge mutant fails; the 20 held-out mergers resolve and are reported as a separate section.",
+   "depends_on": []}
+]

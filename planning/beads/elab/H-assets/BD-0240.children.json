@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0240.1", "title": "Freeze the physics-advantage experiment manifest and mechanism roster (TF-A, TF-B, TF-C, sealed families, read sets, registered scoring)", "type": "task", "priority": 2,
+   "description_file": "BD-0240.1.md",
+   "acceptance": "The manifest and roster are frozen by digest with Test Track and Yard Check before any sealed run; ineligible families sharing equations or fitted parameters are marked; a parameter sweep counts as one family; registered scoring and the decision test are complete; six unit tests pass.",
+   "depends_on": []},
+  {"key": "BD-0240.2", "title": "PO-MAT-4, -5, -6, -7 potency fixtures: disjoint fit support, query substitution, whole-cell surface evidence, no parity-only Validated promotion", "type": "test", "priority": 2,
+   "description_file": "BD-0240.2.md",
+   "acceptance": "The reused fit and structural proxy fail the independent check; ignored receipts fail; probe-only, hole-spanning, quantization-straddle and substituted-card cases fail while the analytic control passes; a Validated promotion after reproduction is rejected; twelve named tests pass.",
+   "depends_on": []},
+  {"key": "BD-0240.3", "title": "Sealed out-of-regime paired comparisons per independent family, including the wear/crack sign-change test, with roster and receipts filed for §18.11", "type": "test", "priority": 2,
+   "description_file": "BD-0240.3.md",
+   "acceptance": "Each eligible family has a sealed paired comparison receipt under the registered test with shared exogenous draws; the sign-change family is reported separately; family results are preserved under a pooled pass; six unit tests and e2e/m3_physics_advantage.sh pass.",
+   "depends_on": ["BD-0240.1", "BD-0240.2"]}
+]

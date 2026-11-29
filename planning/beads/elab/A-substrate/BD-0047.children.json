@@ -1,0 +1,18 @@
+[
+  {"key": "BD-0047.1", "title": "Acceptance-criterion inventory: one runnable case per §43.5/§43.6 M0 and M1 criterion with registered subject, expected outcome and expected-red marker", "type": "task", "priority": 0,
+   "description_file": "BD-0047.1.md",
+   "acceptance": "Every M0 and M1 exit-gate and demo criterion of §43.5 and §43.6 has exactly one case with a stable criterion key, a registered subject (present or absent) and an expected outcome; every absent subject carries a marker naming the capability and the exact expected failure; coverage, duplicate-key and dangling-marker unit tests pass.",
+   "depends_on": []},
+  {"key": "BD-0047.2", "title": "`registries/obligations.toml`: every §6–§38 PO registered as `pending` in `ObligationRow` form with `CounterexampleRef`", "type": "task", "priority": 0,
+   "description_file": "BD-0047.2.md",
+   "acceptance": "The registry loads into `ObligationRow` values; every PO ID defined in §6–§38 appears exactly once at status `pending`; a missing PO, a duplicate PO, a status other than `pending` without evidence and a malformed row each fail the registry load test.",
+   "depends_on": []},
+  {"key": "BD-0047.3", "title": "§39.5 permanent counterexample fixtures as content-addressed data with expected outcomes and capture records", "type": "task", "priority": 0,
+   "description_file": "BD-0047.3.md",
+   "acceptance": "Every §39.5 fixture row and every DR suite case 1–18 row exists under `fixtures/permanent/` with its construction data or a registered pending-data marker, its expected outcome, its consuming POs and a capture record; a digest mismatch, a removed fixture and a fixture regenerated from candidate output each fail the fixture integrity test.",
+   "depends_on": []},
+  {"key": "BD-0047.4", "title": "Minimal week-one checker and green integrity lane in CI, independent of Cab and the §45.2 runner", "type": "task", "priority": 0,
+   "description_file": "BD-0047.4.md",
+   "acceptance": "On both reference ISA lanes the checker evaluates every inventory case; the integrity lane is green, runs BD-0003's implemented checker, registers the claim-lint case under its BD-0021 marker, accepts a present-subject genuine pass and rejects a vacuous pass, a skipped assertion, an unexpected failure and a different failure under an existing marker; its build closure holds no Cab crate.",
+   "depends_on": ["BD-0047.1", "BD-0047.2", "BD-0047.3"]}
+]

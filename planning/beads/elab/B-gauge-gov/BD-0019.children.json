@@ -1,0 +1,22 @@
+[
+  {"key": "BD-0019.1", "title": "frr-core Gauge wire values: EvidenceCutId, CivilInstant, SimCursor, DeliveryCursor, ReleaseStamp, CheckReceiptRef, ClaimType wire enum, ::lane shapes", "type": "task", "priority": 0,
+   "description_file": "BD-0019.1.md",
+   "acceptance": "Every Gauge wire value compiles in frr-core with the plan's fields and round-trips canonically; CheckReceiptRef carries no kind; the CheckKind to Option<ClaimType> table is the single declared mapping; frr-core has no edge to frr-claim, frr-src or frr-gym.",
+   "depends_on": ["BD-0013"]},
+  {"key": "BD-0019.2", "title": "frr-claim Claim data model: Claim<Q>, ScopeKey, clocks, planes, evidence classes, values, provenance, constructors, canonical ClaimId and the fixed-shape vocabulary", "type": "task", "priority": 0,
+   "description_file": "BD-0019.2.md",
+   "acceptance": "All §6–§9 Gauge types compile in frr-claim with private fields and forbid(unsafe_code); ClaimId is the canonical-body hash and bodies are immutable; Provenance enforces used_inputs within the resolved cut and joins taint over producer_access; the four fixed-shape tag enums carry the plan's ordinals and the reference encoder obeys every slot rule.",
+   "depends_on": ["BD-0019.1"]},
+  {"key": "BD-0019.3", "title": "Evidence-cut resolver, the six query meanings and half-open validity membership (AsOf to ResolvedCut to EvidenceCutId)", "type": "task", "priority": 0,
+   "description_file": "BD-0019.3.md",
+   "acceptance": "resolve is the only consumer of AsOf and EvidenceCutId hashes the full canonical ResolvedCut; TwinRecord, PublicHindcast, SourceRelease and ValidAt follow the plan's eligibility rules; valid_at and covers return Holds, Inactive, Unresolved or Conflicted exactly as specified; the C-B1-01 constructor bounds a transition by [a-L, b] only with witnesses.",
+   "depends_on": ["BD-0019.2"]},
+  {"key": "BD-0019.4", "title": "Use-time guards: ClaimGuard, ClaimUse, UseContext, UseAssessment, EvidenceRead port and the current-use cache with two-sided stability intervals and dependency heads", "type": "task", "priority": 0,
+   "description_file": "BD-0019.4.md",
+   "acceptance": "The guard trait, use context and evidence port match the plan's signatures; the four non-qualification guard rows are implemented with their failure behaviour; a cached success is reused only inside the two-sided stability intersection with an unchanged full key and refusals are never cached; current use checks dependency heads while historical replay keeps its original cut.",
+   "depends_on": ["BD-0019.3"]},
+  {"key": "BD-0019.5", "title": "test: the four worked Claim fixtures construct (county GTM, segment density class, siding usable length, sealed-world kernel KPI)", "type": "test", "priority": 0,
+   "description_file": "BD-0019.5.md",
+   "acceptance": "The four worked Claim fixtures construct with their expected class, colour, knowledge state, value variant, additivity and reality; the operator-share request returns RC-202 with no value; fixtures are content-addressed under fixtures/permanent/gauge/ and their ClaimIds are byte-stable on both reference ISAs.",
+   "depends_on": ["BD-0019.2", "BD-0019.3", "BD-0019.4"]}
+]

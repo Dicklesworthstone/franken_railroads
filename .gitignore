@@ -1,0 +1,57 @@
+# --- OS and editor noise ---
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+
+# --- Secrets (never commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Local agent and tool runtime state ---
+# Hook state, ntm session state, logs and pids. Machine-local and regenerated.
+.ee/
+.ntm/
+**/.ee/
+
+# --- Beads tracker ---
+# .beads/.gitignore (written by br) already excludes the SQLite DB, WAL files, locks and .br_history.
+# The canonical, committed tracker state is .beads/issues.jsonl.
+
+# --- Beads polish snapshots ---
+# Round-boundary snapshots are committed as history:
+# s1_conversion_complete, s3_polish_r1, s4_polish_r2_agents, s5_polish_r3, s6b_polish_r4_close.
+# Intermediate and pre-round baselines stay local; they are only needed for churn measurement.
+planning/beads/snapshots/s0_after_elab.jsonl
+planning/beads/snapshots/s2_r1_partial.jsonl
+planning/beads/snapshots/s5a_polish_r4_pre.jsonl
+planning/beads/snapshots/s6_polish_r4.jsonl
+planning/beads/snapshots/s6c_polish_r5_pre.jsonl
+
+# --- Python (planning scripts now; the frr-py Gymnasium annex later) ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# --- Rust (the frr-* workspace, once code lands) ---
+target/
+**/*.rs.bk
+*.profraw
+*.profdata
+
+# --- Generated output and scratch ---
+*.tmp
+*.log.tmp
+/out/
+/scratch/

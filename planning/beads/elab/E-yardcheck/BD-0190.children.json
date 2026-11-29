@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0190.1", "title": "GATE-YC-PROSP-01 pre-confirmation checks: sealed copied-release fixture, distinct calibration and prospective slices, frozen-rule audit and MF-11 counts", "type": "test", "priority": 0,
+   "description_file": "BD-0190.1.md", "acceptance": "A sealed release duplicating every yard's row adds zero independent information; calibration and prospective slices are distinct registered slices with no shared target week; the dependence, minimum-information, publication-cut, missingness and refiling rules are shown frozen before confirmation; at least 26 weekly outcomes and the dependence-adjusted counts for CRPS differences and coverage hits are reported separately.",
+   "depends_on": []},
+  {"key": "BD-0190.2", "title": "gate: GATE-YC-PROSP-01 contrast and coverage-interval evaluation per series, confirmation-family receipt, fixed versus sequential rule, and the GATE-YARD-3 deferral record", "type": "gate", "priority": 0,
+   "description_file": "BD-0190.2.md", "acceptance": "Each series' receipt states pass or fail on positive baseline loss, the lower bound of mean(0.90 x baseline CRPS - candidate CRPS) >= 0 and the coverage interval inside [0.72, 0.88], citing its confirmation-family decision receipt; a fixed design needs no GATE-EPI-6 receipt; GATE-YARD-3 records its deferral at the same support; e2e/m2_prosp_gate.sh passes.",
+   "depends_on": ["BD-0190.1"]}
+]

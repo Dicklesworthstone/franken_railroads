@@ -1,0 +1,11 @@
+[
+  {"key": "BD-0187.1", "title": "Confirmation-family registration and append-only allocation record keyed by family and test, committed before any monitor runs", "type": "task", "priority": 1,
+   "description_file": "BD-0187.1.md", "acceptance": "Each selectable claim has one registered error budget covering its promotion decision and every alternative that can advance it, with member tests, selection rule and allocations pinned before outcomes open; the default fixed allocation sums to at most the budget; renamed streams and gate revisions draw from the same record; abandoned looks keep their allocations; a monitor start without a registered family is refused.",
+   "depends_on": []},
+  {"key": "BD-0187.2", "title": "E-process undercoverage monitor with registered stake bounds and alarm threshold, plus the append-only monitor lifecycle and alarm Claim", "type": "task", "priority": 1,
+   "description_file": "BD-0187.2.md", "acceptance": "The monitor computes E_t with predictable stakes in [-1/(1-p0), 0], alarms at E_t >= 1/alpha_stream, issues an alarm Claim, suspends dependent qualification and opens an investigation; the lifecycle is append-only; rearming pins a new manifest and consumes budget; out-of-bound stakes are rejected.",
+   "depends_on": ["BD-0187.1"]},
+  {"key": "BD-0187.3", "title": "Paired-loss race against seasonal-naive with fixed pre-declared normalization, gain and withdrawal directions, and blocked scoring", "type": "task", "priority": 1,
+   "description_file": "BD-0187.3.md", "acceptance": "The race uses a predictable bounded paired loss difference normalized by a scale fixed before scoring; gain and withdrawal directions are recorded separately; post-hoc caps or normalization changes are refused; overlapping horizons without blocked ordering get no anytime-valid label.",
+   "depends_on": ["BD-0187.1"]}
+]

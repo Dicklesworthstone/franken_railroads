@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0281.1", "title": "frr-kernel BoundaryPort, PortLedgers, FeedbackBasis and CirculationRecord with exact per-class conservation checks at every exchange cut", "type": "task", "priority": 1,
+   "description_file": "BD-0281.1.md", "acceptance": "Port ledgers satisfy offered = admitted + delta external queued + sum diverted and admitted - completed = delta region stock exactly per class and direction at every exchange cut; every mobile resource crossing a port keeps its EntityKey and its circulation record closes; a Bound feedback receipt is verified before any result is used; violations abort the run with a typed error.",
+   "depends_on": []},
+  {"key": "BD-0281.2", "title": "T-KERN-11 experiment: blocked gateway, full receiving yard, delayed returning locomotive set and neighbour corridor at its knee against whole-region T1, open-system control and three mutants", "type": "test", "priority": 1,
+   "description_file": "BD-0281.2.md", "acceptance": "Each of the four cases meets criteria (i)-(iii) against the whole-region T1 run on the same seeds or reports the decision unresolved; the open-system control passes with OpenByDeclaration; the boundary-leak, one-way-injection and minted-at-return mutants fail; the receipt is written for BD-0191 and BD-0193.",
+   "depends_on": ["BD-0281.1"]}
+]

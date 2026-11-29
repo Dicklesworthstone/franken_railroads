@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0087.1", "title": "frr-regime row types: LawVersion, LawStatus with Stayed, RemandState, DocketAction, LimitBasis, TextPolicy, Jurisdiction, operative(), and the Waybill snapshot binding", "type": "task", "priority": 0,
+   "description_file": "BD-0087.1.md",
+   "acceptance": "The §26.3 row types compile verbatim; operative(law, at) is a pure function of LawStatus and valid time and never reads a DocketAction; every SourceRef resolves to a registered Waybill snapshot digest or the row fails to load; the Part 1144 (InForce with an EP 788 ProposedRepeal) and Part 1145 (Vacated with remand Pending) status fixtures give operative and not operative; unit tests pass.",
+   "depends_on": []},
+  {"key": "BD-0087.2", "title": "frr-regime RegimeVersion bundle, ApplicabilityScope and resolve() at valid time and evidence cut, current-use freshness (G-REG-1) and the release-preflight binding", "type": "task", "priority": 0,
+   "description_file": "BD-0087.2.md",
+   "acceptance": "resolve(scope, at, cut) returns a frozen RegimeVersion using only versions visible at the cut, and Unresolved with missing premises on a conflict, an out-of-scope approval or a missing dispositive instrument; a current-use citation older than 90 days or with an unresolved material docket event is refused (G-REG-1); a historical card binds its archived cut; preflight re-resolves under the current cut bound to the frozen draft digest; e2e/regime_register.sh passes.",
+   "depends_on": ["BD-0087.1"]},
+  {"key": "BD-0087.3", "title": "frr-regime clause registry, TrackClassCode code lists and ScopedRuleReceipt with Applicability, plus the regime.show and regime.branch Cab rows", "type": "task", "priority": 0,
+   "description_file": "BD-0087.3.md",
+   "acceptance": "ClauseEntry pins (law version, clause) to its Waybill text snapshot and digest, and an amendment creates a successor entry so a pinned citation keeps its text; CodeList entries load only from their defining clause; ScopedRuleReceiptRef is the SHA-256 of the receipt's canonical encoding; regime.show and regime.branch are registered read verbs; unit tests pass.",
+   "depends_on": ["BD-0087.1"]}
+]

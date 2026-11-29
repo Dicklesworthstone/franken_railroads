@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0364.1", "title": "PneumaticSupport scope admission: classify repeated-braking, stopping, long-train and severe-grade scopes and admit T2b rows only with Modelled or ConservativeEnvelope on their domain", "type": "task", "priority": 1,
+   "description_file": "BD-0364.1.md",
+   "acceptance": "A consumer-side admission check classifies each decision's scope as repeated braking, stopping, long train or severe grade using declared scenario thresholds, and admits a T2b row for that scope only when its PneumaticSupport is Modelled or ConservativeEnvelope and the row's domain covers the case's consist, brake-equipment facts (BrakeEquipmentCondition, LeakageEvidence from BD-0359) and history; a SimpleOnly or Unsupported row, or an out-of-domain row, is refused for that scope as a visible support gap and never silently used; BrakeReadiness is never read as pressure readiness; unit tests listed in BD-0364.1 pass.",
+   "depends_on": []},
+  {"key": "BD-0364.2", "title": "test: the §15.13 pneumatic fixture (recharge pair, repeated applications, located leakage, mixed valves, ECP link loss, long descent), single-application control, mutant and PO-MICRO-6 receipt", "type": "test", "priority": 1,
+   "description_file": "BD-0364.2.md",
+   "acceptance": "The six fixture cases (fully versus partly recharged pair, repeated service applications at short spacing, leakage at head then rear, mixed control-valve makeup, ECP with and without communication loss, braking after a long descent) give the expected distinct stopping bounds and admission outcomes; the single first application from full charge on level track passes with T2b-simple and the pneumatic model agreeing within declared error; the length-and-signal-speed-only mutant fails the partial-recharge pair; the PO-MICRO-6 receipt is filed and e2e/micro_pneumatic_admission.sh passes.",
+   "depends_on": ["BD-0364.1"]}
+]

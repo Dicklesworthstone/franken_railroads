@@ -1,0 +1,10 @@
+[
+  {"key": "BD-0390.1", "title": "frr-arena RegretAttribution emitter: channel and mechanism interventions on evaluator forks, three conventions, actor projection", "type": "task", "priority": 1,
+   "description_file": "BD-0390.1.md",
+   "acceptance": "frr-arena emits RegretAttribution (frr-core declarations) by running each registered single and joint channel or mechanism intervention on evaluator forks from the same committed prefix and exogenous addresses; amounts are AmountResults; OrderedTelescoping records its order, Shapley is labelled an accounting convention, MainEffectsPlusInteraction puts the remainder in interaction, which is never forced to zero; actors receive only their registered post-run projection.",
+   "depends_on": []},
+  {"key": "BD-0390.2", "title": "PO-ARENA-12 fixtures (two-blocker, substitutes, planted information-cut attribution, mutants) and e2e/regret_attribution.sh", "type": "test", "priority": 1,
+   "description_file": "BD-0390.2.md",
+   "acceptance": "Two-blocker: singles within paired noise of zero, joint equal to the planted loss, interaction equal to it, no single cause credited with the whole loss; substitutes: each single recovers the loss and the interaction is negative; the zero-residual, unlabelled-shapley and whole-loss-credit mutants and the planted actor-cut attribution fail; e2e/regret_attribution.sh passes under §45.2.",
+   "depends_on": ["BD-0390.1"]}
+]

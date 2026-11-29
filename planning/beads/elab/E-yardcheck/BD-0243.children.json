@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0243.1", "title": "BET-9 decision roster: nonempty committed list of disruption and capacity decisions to rescreen, each with its required evidence standing, frozen before refinement", "type": "task", "priority": 1,
+   "description_file": "BD-0243.1.md", "acceptance": "The roster is nonempty, each entry names its decision, alternatives and required evidence standing, and it is committed by digest before the first refinement run; entries added or edited after commitment are refused; an empty roster refuses the census.",
+   "depends_on": []},
+  {"key": "BD-0243.4", "title": "T-YC-11 population-aligned Mexican O-D closure test with three controls against R = 100, and the KILL-YC-6 record at M4", "type": "test", "priority": 1,
+   "description_file": "BD-0243.4.md", "acceptance": "Operator, period, movement population and native units are pinned; coverage above 70% is required; the full-population interval is compared with [0.8R, 1.2R]; the three controls return consistent, unresolved and kill; KILL-YC-6 is recorded fired, not fired or unresolved, and an unresolved test keeps Estimated-only Mexico scope without a kill finding.",
+   "depends_on": []},
+  {"key": "BD-0243.2", "title": "Sensitivity-driven continental refinement on top of v0: refined regions with triggers, per-country coverage, refined card digest and refined GATE-KERN-8 workload", "type": "task", "priority": 1,
+   "description_file": "BD-0243.2.md", "acceptance": "Regions refine only on the v0 triggers through BD-0281's boundary ports and each refined region is listed with its trigger; outputs carry per-country coverage and scoped claims, with Mexican corridors labelled by KILL-YC-6's outcome; the refined card gets a new digest and BD-0282's builder produces the refined T1 workload with its own digest for BD-0244.",
+   "depends_on": ["BD-0243.1", "BD-0243.4"]},
+  {"key": "BD-0243.3", "title": "KILL-KERN-CONT census: one final disposition per roster entry regardless of worlds, regions or retries, with N, K and U for BD-0244", "type": "task", "priority": 1,
+   "description_file": "BD-0243.3.md", "acceptance": "Each roster entry gets exactly one final disposition; N is the roster size, K the completed decisions returning needs evidence, U those with no verified disposition; retries, extra worlds or extra regions never add entries; the census record cites the roster digest and the refinement log.",
+   "depends_on": ["BD-0243.2"]}
+]

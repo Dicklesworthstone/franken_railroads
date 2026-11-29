@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0100.1", "title": "`frr-yard` data model, leaf step contract (`YardInputs`, `step`, `YardFault`, `JobToken`), Arrive and Inspect handlers, dwell stages, `fx-flat-1`/`fx-hump-1`", "type": "task", "priority": 0,
+   "description_file": "BD-0100.1.md",
+   "acceptance": "`frr-yard` imports `frr-core` only and a planted `frr-yard` -> `frr-kernel` edge fails `check-deps`; the §17.3 types, the §17.4 step contract and all 24 `YardEvent` variants are declared; `ReceivingAssigned` consumes a named grant, a missing grant holds the train with an auditable cause and a mismatched grant for a current assignment is `MissingReservation`; `InspectDone` draws are D0 by visit ordinal; Arrive/Inspect stages sum exactly to elapsed time; both fixture yards load with the stated track counts.",
+   "depends_on": []},
+  {"key": "BD-0100.2", "title": "`frr-yard` Classify with subcuts, trim and overflow; Pull/assemble with ordered cut access and `BoardingClosed`; brake test and depart with `BrakeTestRecord`/`BrakeReadiness`", "type": "task", "priority": 0,
+   "description_file": "BD-0100.2.md",
+   "acceptance": "Classification commits subcuts at the first materially relevant point and only committed cars can be pulled; completion tokens give an empty delta for superseded revisions and `UnissuedToken` for never-issued ones; pulls validate ordered membership and insertion end and charge blocking-cut moves; `BoardingClosed` commits once per (run, stop, block) and is a no-op for a superseded occurrence; `TrainReady` requires a `BrakeReadiness` covering the current consist revision; dwell splits structural from excess against the first eligible planned departure.",
+   "depends_on": ["BD-0100.1"]},
+  {"key": "BD-0100.3", "title": "`frr-yard` local service (`LocalDepart`, `Spot`, `Pull`, constructive `PlacementNoticeIssued`) and interchange (seven handoff events, documentation, customs holds, interswitching)", "type": "task", "priority": 0,
+   "description_file": "BD-0100.3.md",
+   "acceptance": "`LocalDepart` requires a `LocalWorkPlanRef` and `Spot`/`Pull` each complete a named witness step within free customer length and local capacity; a constructive placement records separate facts and leaves the car on its track; each interchange event maps to its `HandoffState` transition and documentation changes no occupancy; a customs-held car is not pulled or delivered across the crossing; interswitched empty legs are recorded as yard work.",
+   "depends_on": ["BD-0100.1"]}
+]

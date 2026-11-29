@@ -1,0 +1,8 @@
+[
+  {"key": "BD-0233.1", "title": "gate: Rule Book v1 quarterly register audit, CA/MX FACT-only admission and the KILL-REG-1 evaluation", "type": "gate", "priority": 1,
+   "description_file": "BD-0233.1.md", "acceptance": "The audit record reports per-jurisdiction stale rates from the T-ECON-11 run on the M3 register revision, admits CA and MX rows only as FACT, flags both planted controls, and evaluates KILL-REG-1 as firing only after two consecutive audits above 1 in 10 for one jurisdiction.",
+   "depends_on": []},
+  {"key": "BD-0233.2", "title": "gate: file GATE-CREW-4 from an actual Canadian verifier run with clause and fixture denominators", "type": "gate", "priority": 1,
+   "description_file": "BD-0233.2.md", "acceptance": "GATE-CREW-4 is filed from a CA verifier run whose denominators include the extension cases, anchored-day, accommodation and cross-border cases, night-duty cases, base-clause rows, crossing-crew split and certification cases and the moved M1 cross-border cases; the 16 h cap and third-case-operating mutants fail.",
+   "depends_on": []}
+]

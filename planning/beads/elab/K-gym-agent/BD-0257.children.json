@@ -1,0 +1,22 @@
+[
+  {"key": "BD-0257.1", "title": "`StandingDelegation` constructor and lifecycle: slot, rung, pin and monitor restrictions, `StandingBasis` scope match (RC-322), epochs, renewal, kill switch, revocation, `DelegationState`", "type": "task", "priority": 2,
+   "description_file": "BD-0257.1.md",
+   "acceptance": "The constructor refuses every slot other than EC-2 and EC-4s, every rung below R4, a weak pin (RC-846), a delegation without the five monitors or `t_detect`, and a `StandingBasis` whose scope, intervention, reviewer policy, eligibility, volume band or exposure regime does not cover the delegation (RC-322); grant, renewal and revocation each raise the epoch; `DelegationState` is computed as None, Live, Suspended, Revoked or Expired and only Live releases (RC-310 otherwise).",
+   "depends_on": []},
+  {"key": "BD-0257.2", "title": "Standing caps on the ledger: epoch-bound cap rows, `ExposureBoundReceipt` admission through the exposure-meter service (RC-321), charge max(ℓ, effect_bound), joint bound, `begin_send` rechecks", "type": "task", "priority": 2,
+   "description_file": "BD-0257.2.md",
+   "acceptance": "A standing reservation is admitted only with an eligible `ExposureBoundReceipt` from the meter's own service identity, charged `max(ℓ, effect_bound)` with `joint_bound ≤ cap` on every applicable row; `begin_send` rechecks the portfolio head, receipt expiry, joint bound, epoch and `StandingBasis` (RC-321, RC-322, RC-310); revocation raises the epoch and leaves committed charges and admitted intents untouched.",
+   "depends_on": ["BD-0257.1"]},
+  {"key": "BD-0257.3", "title": "Monitors: `monitor.observe` intake, `MonitorRegion` evaluation of the five `MonitorSpec`s, stale as tripped, trip to `Suspended` before the next release, automatic demotion triggers", "type": "task", "priority": 2,
+   "description_file": "BD-0257.3.md",
+   "acceptance": "`frr-release` accepts `monitor.observe` inputs carrying evidence digest and delivery cursor, computes the five statistics itself, treats a feed older than its `max_age` as tripped, and sets the delegation `Suspended` before the next release on any trip or Any → lower trigger; a Suspended delegation releases nothing until an officer renews it at a new epoch.",
+   "depends_on": ["BD-0257.1"]},
+  {"key": "BD-0257.4", "title": "Interlocking sandbox connector (Test Track §14.5): one registered world behind the partner-identical `Connector`, per-effect feeds with evidence digest, cursor and heartbeat, withheld-feed semantics", "type": "task", "priority": 2,
+   "description_file": "BD-0257.4.md",
+   "acceptance": "One registered Test Track instance implements `fence`, `send` and `query`; per released effect its feeds deliver the shipper's quote acceptance or decline with realized margin, the reviewer script's overrides and reversals, and linked complaints, each with evidence digest and delivery cursor, plus one heartbeat per feed; withholding stops both input and heartbeat and never fakes either; the reviewer script, eligibility rule, volume band, exposure-regime caps and interference population are registered versioned world parameters; nothing comes from a real target.",
+   "depends_on": []},
+  {"key": "BD-0257.5", "title": "Sandbox rung records and the delegated sandbox session end to end, with `e2e/m6_standing_delegation.sh`", "type": "task", "priority": 2,
+   "description_file": "BD-0257.5.md",
+   "acceptance": "The registered sandbox operator files rung records scoped to one Test Track instance, company, desk, artifact and rung; admission verifies them under the sandbox identity; a delegated sandbox session completes a scoped standing release under the default real ceiling; a record copied to another instance, or offered for a real target with the ceiling raised, is refused before reservation; the e2e script passes under the §45.2 contract.",
+   "depends_on": ["BD-0257.1", "BD-0257.2", "BD-0257.3", "BD-0257.4"]}
+]

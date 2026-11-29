@@ -1,0 +1,22 @@
+[
+  {"key": "BD-0126.1",
+   "title": "`frr-gym` and `frr-belief` crate skeletons, the §27.8 contract types and the `frr-gym::task` declarations, with §35.2 edge rows and planted reverse edges",
+   "type": "task", "priority": 0, "description_file": "BD-0126.1.md",
+   "acceptance": "Both crates compile against §35.2's edges with the verbatim §27.8 vocabulary (Env, DeskId, DeskSpec, DeskOwnership, DecisionPoint, DpKey, Trigger, Deadline, Answer, Proposal, ProposalApi, ProposalOutcome, AnswerOutcome, StepResult, WorldStep, ActorEpisodeEnd, Delivery, BeliefTwin and the r7 BeliefObject enum); frr-gym::task holds TaskProgram, TaskSemantics, ArtifactManifest, PolicyEntry, ComputeLedger and the requirement-language and endpoint declarations; shared scalars come from frr-core; cargo check-deps refuses planted frr-gym -> frr-arena, frr-gym -> frr-agent-ref, frr-belief -> frr-gym and frr-belief -> frr-kernel edges with their rule names; TaskId is stable under a rebuild with identical semantics and changes when any semantic field changes.",
+   "depends_on": []},
+  {"key": "BD-0126.2",
+   "title": "`registries/desks.toml` desk registry with every v1 DP kind row, and each DH-*@1 default registered as a digested `heuristic` artifact, including `car.itinerary/1`",
+   "type": "task", "priority": 0, "description_file": "BD-0126.2.md",
+   "acceptance": "The registry loads 12 desks and every v1 DP kind row (raised-by rule, brief inputs, action schema, answer_by rule, default) with each action row's real-mode effect class key into BD-0122's matrix and its permitted principal kinds; a non-total or duplicate row fails to load; each DH-*@1 is a registered heuristic artifact with a digest and passes its known-answer default cases (firstout two engineers ahead of one conductor yields engineer plus conductor; nearest-empty skips a repair-only car; car.itinerary earliest-feasible returns the checked earliest itinerary or NoItinerary naming the first missing link); car.itinerary/1 is registered with its trigger, TripPlanIssue or NoItinerary outcome and the §16.7 default.",
+   "depends_on": ["BD-0126.1", "BD-0096", "BD-0097"]},
+  {"key": "BD-0126.3",
+   "title": "ProposalValidator on the actor information set (RC-402 via `frr_crew::check`, RC-406/407/413/414/415, 6xx), mode routing, and the crate-private ActuationValidator",
+   "type": "task", "priority": 0, "description_file": "BD-0126.3.md",
+   "acceptance": "validate is pure in (principal, dp, proposal, actor information set, rule versions) and has no truth input; it calls frr_crew::check::call for crew calls and ::movement for dispatch proposals and returns RC-402 with ranked repairs bound by RepairRef; RC-406, RC-407, RC-413, RC-414, RC-415, RC-601, RC-602, RC-604, RC-608 and RC-609 fire on their fixtures; a refused attempt leaves the DP open; in sim an accepted answer becomes one AcceptedAction submitted after the committed frontier (car.itinerary as ActionBody::TripPlan at InfraChange), in real modes a draft through BD-0122's router; the ActuationValidator is pub(crate) and maps each PrivateReason to one RC-7xx code that no actor-facing type can carry.",
+   "depends_on": ["BD-0126.1", "BD-0096", "BD-0350"]},
+  {"key": "BD-0126.4",
+   "title": "DeskScheduler and DP lifecycle in `Env`: S-1…S-11, the S-3 boundary order, single close, ownership epochs, world generations, closure, reset/step, and sealed execution gated on GATE-GEN-SEAL",
+   "type": "task", "priority": 0, "description_file": "BD-0126.4.md",
+   "acceptance": "Every DP closes exactly once as committed, defaulted or cancelled by authorized session closure; the S-3 boundary fixture passes (delivered record changes the one default, the late answer has no effect, new DPs cite the delivered cut), repeated after a reset, after a private stop and with an authorized closure at that boundary; an old-generation DP handle is refused (RC-602); one owner per desk instance with the epoch rising on every change; reset on a sealed family verifies the GATE-GEN-SEAL receipt before opening the world and opens nothing on a missing or mismatched receipt; held effects after a private stop close through close_held exactly once.",
+   "depends_on": ["BD-0126.2", "BD-0126.3"]}
+]

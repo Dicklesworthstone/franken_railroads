@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0197.1", "title": "`e2e/m2_dispatcher_disrupt.sh` battery study: all arms paired on fresh sealed clusters, PO-ARENA-8 across arms, per-arm per-episode EV, tokens and exceptions, three GATE-AGENT-1 outputs", "type": "test", "priority": 0,
+   "description_file": "BD-0197.1.md",
+   "acceptance": "Preregistration precedes intake; every arm runs paired on identical cluster addresses under common ceilings; comparisons are made only on complete ledgers and an incomplete one is refused; each arm and episode logs requirements, EV, overrides, exceptions, tokens, USD, compute and carloads; the architecture, model-increment and cost outputs are produced with unavailable dispositions where undefined; shedding and cheap-token-high-USD plants fail the cost test.",
+   "depends_on": []},
+  {"key": "BD-0197.2", "title": "§30.14 washout fixture with quiet control and potency, plus the zero-token reactive and negative-EV reactive comparison fixtures under one signed currency margin", "type": "test", "priority": 0,
+   "description_file": "BD-0197.2.md",
+   "acceptance": "The hand-traced day-14 washout recovery runs in four paired arms; disabling the planted recovery misses a commitment or loses known cash; the quiet control fires no exception; a zero-token reactive arm still yields an architecture disposition; a negative-EV reactive study uses the same signed currency margin as its positive-EV twin; unsettled intervals are `Inconclusive`.",
+   "depends_on": ["BD-0197.1"]},
+  {"key": "BD-0197.3", "title": "M2 exact-oracle arm: Dispatcher under the registered mini profile on a fresh `gen:shortline-mini/v1` roster with leaf-matched replays and per-address paired deltas", "type": "test", "priority": 0,
+   "description_file": "BD-0197.3.md",
+   "acceptance": "The profile digest and a fresh roster committed before intake are recorded; Dispatcher, F-02 and F-03 run per address; every replay matches an enumerated leaf or its address is unmatched; per-address deltas, support and denominator uncertainty and the ratio of paired sums are reported.",
+   "depends_on": ["BD-0197.1"]}
+]

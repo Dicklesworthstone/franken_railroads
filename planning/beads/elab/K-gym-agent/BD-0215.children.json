@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0215.1", "title": "GATE-GYM-7 M2 surfaces: the §27.6 Twin-A/Twin-B projection battery (PO-GYM-8, PO-GYM-9) repeated through MCP, TUI and annex at surface admission", "type": "test", "priority": 0,
+   "description_file": "BD-0215.1.md",
+   "acceptance": "Through each of MCP, TUI and annex, equal deliveries give byte-identical actor transcripts until the first authorized disclosure. The three original planted leaks (a truth-built mask, a refusal reading true occupancy, an early termination flag) each fail in 100 of 100 seeds. The four directed fixtures and the two projection plants fail. The delayed-closure fixture passes while its stop-dependent pending flag, suppressed default and premature reset plants fail, including an authorized closure and the external cap at the same boundary through the annex. An authorized evaluator session sees the truth difference. No RC-7xx appears in any actor-facing response.",
+   "depends_on": []},
+  {"key": "BD-0215.2", "title": "GATE-ARENA-4 M2 part: licence-position enforcement at MCP and annex admission and egress; planted `blocked` lane and out-of-scope use refused before disclosure; zero bytes on the unauthorized route", "type": "test", "priority": 0,
+   "description_file": "BD-0215.2.md",
+   "acceptance": "Through `frr-mcp` and the annex, `registries/licence_positions.toml` is enforced at session admission and before every outbound transfer. A planted `blocked` lane, a missing row, an `undecided` row and a planted out-of-scope use are each refused with RC-306 before any world opens and before any data or software is exposed. The unauthorized route receives zero bytes (a byte counter at the egress boundary). A missing registry is a `frr doctor` failure and refuses every session. `internal-only` results never reach a publication path.",
+   "depends_on": []},
+  {"key": "BD-0215.3", "title": "File GATE-CAB-2, GATE-SUITE-2, GATE-ARENA-4 (M2), GATE-GYM-7 (M2) and the GATE-SUITE-ONEASUP exception record under CV-1 paths; judge KILL-CAB-ADAPTER", "type": "gate", "priority": 0,
+   "description_file": "BD-0215.3.md",
+   "acceptance": "Five records are filed under `docs/delivery/gates/<GATE-ID>/`, each stating pass or fail against its owner row and citing its receipts. GATE-CAB-2 cites BD-0214's PO-DET-6, PO-CAB-2 and fixed-slot receipts and BD-0367's PO-GYM-16 receipt. GATE-SUITE-2 cites the parity, socket-authentication, backpressure, reconnect and D2-replay evidence. GATE-ARENA-4 (M2) cites BD-0215.2. GATE-GYM-7 (M2) cites BD-0215.1. The GATE-SUITE-ONEASUP exception record cites the closure table and unit evidence. KILL-CAB-ADAPTER is recorded as an event if GATE-CAB-2 fails for the annex.",
+   "depends_on": ["BD-0215.1", "BD-0215.2"]}
+]

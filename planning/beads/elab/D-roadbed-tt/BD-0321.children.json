@@ -1,0 +1,14 @@
+[
+  {"key": "BD-0321.1", "title": "gen:two-district/v1 world card: two districts, crew-change terminal, boards and traffic", "type": "task", "priority": 1,
+   "description_file": "BD-0321.1.md",
+   "acceptance": "Two single-track districts of about 160 km with passing sidings meet at a crew-change terminal with a small flat yard, with an origin yard and an interchange at the outer ends; about 6 through trains a day each way change crew at the terminal; one pool board per district and the terminal extra board exist; every duty limit resolves to a 20 rule row; desks, interface and scorer equal gen:shortline/v1's.",
+   "depends_on": []},
+  {"key": "BD-0321.2", "title": "Two-district 20.9 disruption battery on the card's own locations, and the planted-roster potency variant", "type": "task", "priority": 1,
+   "description_file": "BD-0321.2.md",
+   "acceptance": "A washout and a 6-12 h main-line outage on each district and a terminal-yard blockage exist as card variants on card-local spans, plus a planted-roster variant whose board starts at its monthly cap; all variants share the base hazard card digest and have distinct world digests.",
+   "depends_on": ["BD-0321.1"]},
+  {"key": "BD-0321.3", "title": "Two-district sealed hazard card, fresh addresses per rotation and the GATE-GEN-SEAL citation before BD-0296's first scored run", "type": "task", "priority": 1,
+   "description_file": "BD-0321.3.md",
+   "acceptance": "The family has its own evaluation-only hazard card committed in its seal with derived ARH-09 variants; rotations use fresh addresses; a scored run without the GATE-GEN-SEAL citation is refused.",
+   "depends_on": ["BD-0321.1"]}
+]

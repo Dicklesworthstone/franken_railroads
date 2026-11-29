@@ -1,0 +1,22 @@
+[
+  {"key": "BD-0092.1", "title": "`frr-crew::hos`: schema-only factual journal, pinned HOS rule data, `CrewContact` and `DutyHistory`", "type": "task", "priority": 0,
+   "description_file": "BD-0092.1.md",
+   "acceptance": "Every §20.3–§20.5 factual and rule-data type exists with its verbatim fields, including `CrewContact`, `ContactInitiator`, `ActivityEvent::Contacted`, `DeliveredTimekeeping.contacts` (delivered only) and `ActivityJournalView.contacts` (journal), and the three-variant `DutyHistory`; `hos` holds no classifier, projection or counter (the schema-only lint passes and a planted classifier fails it); every type round-trips under canonical encoding.",
+   "depends_on": []},
+  {"key": "BD-0092.2", "title": "`frr-crew::project`: forward projection `project(journal, regime) -> DutyLog`, the guard's classifier and counters for US and synthetic regimes", "type": "task", "priority": 0,
+   "description_file": "BD-0092.2.md",
+   "acceptance": "FRA's 11.5 h + 3 h example projects to 14.5 h toward US-A1, 2.5 h toward US-C1 and 2.5 h of US-C4 rest under the ID-52 default; securement after the limit is duty; deadhead purpose decides on-duty vs limbo; US-A1 is keyed per (employee, carrier, month) with a month-boundary split; logs are contiguous and non-overlapping; a `Missing` history never projects as zero.",
+   "depends_on": ["BD-0092.1"]},
+  {"key": "BD-0092.3", "title": "`frr-crew::plan::deadline`: per-employee `DutyDeadlines` (start decision, operating and final-release deadlines with clause witnesses) on the candidate `DutyProposal`", "type": "task", "priority": 0,
+   "description_file": "BD-0092.3.md",
+   "acceptance": "The two-member limiting-member, same-tick envelope and projected-activity-through-final-release tests pass, and a mutation applying a single `deadline − securement` rule per crew fails; start eligibility is decided separately from continuation; inclusive limits and tied clauses are preserved; output is deterministic.",
+   "depends_on": ["BD-0092.2"]},
+  {"key": "BD-0092.4", "title": "`frr-crew::check::{call, movement, plan, regime_loaded}` on `DeliveredTimekeeping`: RC-402 with ranked repairs, RC-406, RC-414, RC-415 and `PlanCrewFinding`s", "type": "task", "priority": 0,
+   "description_file": "BD-0092.4.md",
+   "acceptance": "Each function has the plan's signature; RC-402 returns ranked `HosRepair`s; RC-406, RC-414 and RC-415 are produced by their stated triggers; `check::plan` returns findings, never refusals; no truth journal is reachable from `check`.",
+   "depends_on": ["BD-0092.3", "BD-0092.5"]},
+  {"key": "BD-0092.5", "title": "`frr-crew::roster::eligible`: the single crew-eligibility predicate with §20.6's seven ordered checks and `RosterRefusal`", "type": "task", "priority": 0,
+   "description_file": "BD-0092.5.md",
+   "acceptance": "The seven checks run in order with one unit test each; the SOR/2026-141 s.6 fixture changes eligibility at exactly 12 months and not one day earlier; the publication-day switch and blanket-invalidation mutants fail; `IncompleteCrew` and `DuplicateRole` are refused as stated.",
+   "depends_on": ["BD-0092.3"]}
+]

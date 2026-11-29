@@ -1,0 +1,11 @@
+[
+  {"key": "BD-0202.1", "title": "gate: file GATE-CAP-1, GATE-CAP-2, GATE-CAP-3 on synthetic worlds and evaluate KILL-CAP-1 and KILL-CAP-2", "type": "gate", "priority": 0,
+   "description_file": "BD-0202.1.md", "acceptance": "Three gate records and two kill entries filed under docs/delivery/M2/ with eligible KnownAnswer receipts and per-class denominators; GATE-CAP-1 reports selection frequency only with an admitted resampling design; each verdict states pass or fail against its owner row.",
+   "depends_on": []},
+  {"key": "BD-0202.2", "title": "gate: file GATE-DEC-2 (panel review or NotRun with cause and the delivered workpaper), GATE-DEC-3 and GATE-EPI-4, and evaluate KILL-DEC-1", "type": "gate", "priority": 0,
+   "description_file": "BD-0202.2.md", "acceptance": "GATE-DEC-2 is filed as a panel result or as NotRun with its cause and the delivered decision workpaper, never as a pass without a panel, keeping the Train Order product claim closed; GATE-DEC-3 and GATE-EPI-4 are filed with eligible Integrity receipts; the KILL-DEC-1 entry is recorded.",
+   "depends_on": []},
+  {"key": "BD-0202.3", "title": "gate: file GATE-ECON-1 with the economics-fallback fixture and the T-ECON-2 diagnostic beside KILL-ECON-1, and file GATE-ECON-8", "type": "gate", "priority": 0,
+   "description_file": "BD-0202.3.md", "acceptance": "GATE-ECON-1 and GATE-ECON-8 are filed with eligible receipts and core-seconds; with C3 forced over budget and a straddling cheap band the record escalates to C3 or returns unresolved or screen-only, and the budget-failure-admits-cheap-answer mutant fails; the T-ECON-2 flip rate is filed only as a diagnostic beside KILL-ECON-1.",
+   "depends_on": []}
+]
