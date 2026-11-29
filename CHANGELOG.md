@@ -11,7 +11,7 @@ Scope window: project inception on 2026-11-25 (the deep-research brief) through 
 - the timestamped tracker snapshots in `planning/beads/snapshots/`;
 - the operator rulings and per-scope logs in `planning/beads/polish/`.
 
-Git history begins with the initial import commit, which brings in all of the above at once.
+Git history begins with the initial import commit, [`a624e79`](https://github.com/Dicklesworthstone/franken_railroads/commit/a624e792b80a7536b3dee96295b36accbd7aea07), which brings in all of the above at once.
 
 **There are no releases or version tags.** The project is at the planning stage, and no `frr-*` code exists. The timeline below lists dated planning milestones. None of them is a tag.
 
@@ -155,7 +155,7 @@ The round-4 close ([`polish/round-4/`](planning/beads/polish/round-4/)) also add
 
 ### Representative commits
 
-- The initial import commit brings in the whole planning record and the tracker state described above.
+- [`a624e79`](https://github.com/Dicklesworthstone/franken_railroads/commit/a624e792b80a7536b3dee96295b36accbd7aea07) Initial import: the whole planning record, plan r7, and the tracker state after polish round 4 described above.
 
 ---
 
