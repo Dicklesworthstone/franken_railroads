@@ -1,0 +1,1054 @@
+{
+  "bead": "BD-0009",
+  "kind": "digest",
+  "date": "2026-11-30",
+  "commit": "0f2d1e5",
+  "lane": "aarch64-apple-darwin",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "acceptance": "Every target has a manifest row or a Lost row: each of the 16 sources' inventory targets below has a latest non-Planned manifest row.",
+    "targets_total": 43,
+    "by_source": {
+      "SRC-US-042": {
+        "Captured": 7,
+        "Superseded": 2
+      },
+      "SRC-US-043": {
+        "Captured": 2
+      },
+      "SRC-US-044": {
+        "Captured": 2
+      },
+      "SRC-US-045": {
+        "Captured": 2
+      },
+      "SRC-US-046": {
+        "Captured": 2
+      },
+      "SRC-US-047": {
+        "Captured": 2
+      },
+      "SRC-US-048": {
+        "Captured": 2
+      },
+      "SRC-US-049": {
+        "Captured": 2
+      },
+      "SRC-US-050": {
+        "Captured": 2
+      },
+      "SRC-US-051": {
+        "Captured": 2
+      },
+      "SRC-US-052": {
+        "Captured": 2
+      },
+      "SRC-US-028": {
+        "Captured": 2
+      },
+      "SRC-NA-001": {
+        "Captured": 3,
+        "CapturedUnpinned": 1
+      },
+      "SRC-NA-002": {
+        "Captured": 2,
+        "CapturedUnpinned": 1,
+        "Superseded": 1
+      },
+      "SRC-US-021": {
+        "Captured": 2
+      },
+      "SRC-US-022": {
+        "Captured": 2
+      }
+    },
+    "targets": [
+      {
+        "target_id": "us042-ods-ctco-data",
+        "src": "SRC-US-042",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "target_id": "us042-ods-ep-787-rail-service-data",
+        "src": "SRC-US-042",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "target_id": "us042-ods-ep724-average-terminal-dwell-time",
+        "src": "SRC-US-042",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "target_id": "us042-ods-ep724-element-10",
+        "src": "SRC-US-042",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "target_id": "us042-ods-ep724-public-data",
+        "src": "SRC-US-042",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "target_id": "us042-portal-catalog",
+        "src": "SRC-US-042",
+        "role": "ListingEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "us042-portal-ep724-series",
+        "src": "SRC-US-042",
+        "role": "Data",
+        "disposition": "Superseded",
+        "blobs": 0,
+        "second_copy": true,
+        "superseded_by": [
+          "us042-ods-ctco-data",
+          "us042-ods-ep-787-rail-service-data",
+          "us042-ods-ep724-average-terminal-dwell-time",
+          "us042-ods-ep724-element-10",
+          "us042-ods-ep724-public-data"
+        ]
+      },
+      {
+        "target_id": "us042-portal-homepage",
+        "src": "SRC-US-042",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "us042-portal-licence",
+        "src": "SRC-US-042",
+        "role": "LicenceEvidence",
+        "disposition": "Superseded",
+        "blobs": 0,
+        "second_copy": true,
+        "superseded_by": [
+          "us042-portal-homepage"
+        ]
+      },
+      {
+        "target_id": "us043-9z94-b4fw-data",
+        "src": "SRC-US-043",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "target_id": "us043-9z94-b4fw-licence",
+        "src": "SRC-US-043",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "us044-2wy9-nmz4-data",
+        "src": "SRC-US-044",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "target_id": "us044-2wy9-nmz4-licence",
+        "src": "SRC-US-044",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "us045-iacs-9uck-data",
+        "src": "SRC-US-045",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "target_id": "us045-iacs-9uck-licence",
+        "src": "SRC-US-045",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "us046-grdc-x6yk-data",
+        "src": "SRC-US-046",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "target_id": "us046-grdc-x6yk-licence",
+        "src": "SRC-US-046",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "us047-nwye-ushu-data",
+        "src": "SRC-US-047",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "target_id": "us047-nwye-ushu-licence",
+        "src": "SRC-US-047",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "us048-5pbv-pd4d-data",
+        "src": "SRC-US-048",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "target_id": "us048-5pbv-pd4d-licence",
+        "src": "SRC-US-048",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "us049-tb7q-kn5i-data",
+        "src": "SRC-US-049",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "target_id": "us049-tb7q-kn5i-licence",
+        "src": "SRC-US-049",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "us050-cvu8-kpyk-data",
+        "src": "SRC-US-050",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "target_id": "us050-cvu8-kpyk-licence",
+        "src": "SRC-US-050",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "us051-f883-g4tq-data",
+        "src": "SRC-US-051",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "target_id": "us051-f883-g4tq-licence",
+        "src": "SRC-US-051",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "us052-xve5-xb56-data",
+        "src": "SRC-US-052",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "target_id": "us052-xve5-xb56-licence",
+        "src": "SRC-US-052",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "us028-8wvp-gjhh-data",
+        "src": "SRC-US-028",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 5,
+        "second_copy": true
+      },
+      {
+        "target_id": "us028-8wvp-gjhh-licence",
+        "src": "SRC-US-028",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "na001-dictionary",
+        "src": "SRC-NA-001",
+        "role": "Documentation",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "na001-dictionary-item",
+        "src": "SRC-NA-001",
+        "role": "Documentation",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "na001-lines-data",
+        "src": "SRC-NA-001",
+        "role": "Data",
+        "disposition": "CapturedUnpinned",
+        "blobs": 154,
+        "second_copy": true
+      },
+      {
+        "target_id": "na001-lines-licence",
+        "src": "SRC-NA-001",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "na002-dictionary-item",
+        "src": "SRC-NA-002",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "na002-dictionary-licence",
+        "src": "SRC-NA-002",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "na002-nodes-data",
+        "src": "SRC-NA-002",
+        "role": "Data",
+        "disposition": "Superseded",
+        "blobs": 0,
+        "second_copy": true,
+        "superseded_by": [
+          "na002-nodes-layer-data"
+        ]
+      },
+      {
+        "target_id": "na002-nodes-layer-data",
+        "src": "SRC-NA-002",
+        "role": "Data",
+        "disposition": "CapturedUnpinned",
+        "blobs": 128,
+        "second_copy": true
+      },
+      {
+        "target_id": "us021-m2f8-22s6-data",
+        "src": "SRC-US-021",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "target_id": "us021-m2f8-22s6-licence",
+        "src": "SRC-US-021",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "target_id": "us022-vhwz-raag-data",
+        "src": "SRC-US-022",
+        "role": "Data",
+        "disposition": "Captured",
+        "blobs": 5,
+        "second_copy": true
+      },
+      {
+        "target_id": "us022-vhwz-raag-licence",
+        "src": "SRC-US-022",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "blobs": 1,
+        "second_copy": true
+      }
+    ],
+    "manifest": {
+      "rows": 6565,
+      "head": "sha256:2301acbb5322942f37359c8baa97406bdabd17abeb63b4ed5bfd0a6049ed954d",
+      "chain_ok": true,
+      "blobs_total": 6871,
+      "blobs_rehash_ok": 6871,
+      "second_copy_ok": 6871,
+      "rows_by_status": {
+        "Captured": 6559,
+        "CapturedUnpinned": 2,
+        "Partial": 1,
+        "Superseded": 3
+      }
+    },
+    "retained": {
+      "blobs_replicated": 6833,
+      "blobs_total": 6833,
+      "exit": 0,
+      "retained_rows": 6565,
+      "rows": 6565
+    },
+    "runs": [
+      {
+        "report": "cap-042-evidence.json",
+        "sha256_as_written": "sha256:a25a8fb7d5db4f5038d379e288a00e92f21870f57a95cd87e3fcadb44794db36",
+        "queries_omitted": false,
+        "report_body": {
+          "already_captured": 0,
+          "awaiting_manual": [],
+          "blobs_deduplicated": 0,
+          "blobs_written": 2,
+          "captured": 2,
+          "captured_unpinned": 0,
+          "conflicts": 2,
+          "coverage_unobserved": [],
+          "exit": 0,
+          "failed_attempts": [],
+          "http_requests": 2,
+          "integrity_failures": [],
+          "inventory_digest": "sha256:9c6802eff8aa6e60aa51fd9e5e2757d29acc2d76a5a903c8b06fe06bac07700c",
+          "inventory_rows": 6579,
+          "io_errors": [],
+          "listed_title_missing": [],
+          "lost": 0,
+          "network_errors": 0,
+          "not_attempted": 0,
+          "partial": 0,
+          "planned": 0,
+          "refused": [],
+          "retry_scheduled": [],
+          "revisions": 0,
+          "rows_written": 2,
+          "selected": 2,
+          "stopped_early": null
+        }
+      },
+      {
+        "report": "cap-042-exports.json",
+        "sha256_as_written": "sha256:64f8db0309067e15fa1ce9721f4bda9227d3b3232bacc110343c685ffaa66bf7",
+        "queries_omitted": false,
+        "report_body": {
+          "already_captured": 0,
+          "awaiting_manual": [],
+          "blobs_deduplicated": 0,
+          "blobs_written": 10,
+          "captured": 5,
+          "captured_unpinned": 0,
+          "conflicts": 2,
+          "coverage_unobserved": [],
+          "exit": 0,
+          "failed_attempts": [],
+          "http_requests": 15,
+          "integrity_failures": [],
+          "inventory_digest": "sha256:9c6802eff8aa6e60aa51fd9e5e2757d29acc2d76a5a903c8b06fe06bac07700c",
+          "inventory_rows": 6579,
+          "io_errors": [],
+          "listed_title_missing": [],
+          "lost": 0,
+          "network_errors": 0,
+          "not_attempted": 0,
+          "partial": 0,
+          "planned": 0,
+          "refused": [],
+          "retry_scheduled": [],
+          "revisions": 0,
+          "rows_written": 5,
+          "selected": 5,
+          "stopped_early": null
+        }
+      },
+      {
+        "report": "cap-agt.json",
+        "sha256_as_written": "sha256:ffa9b62b984e4749d1597e0d37cf13d7c81cfe626a2a9fa478264bcc1574d500",
+        "queries_omitted": true,
+        "report_body": {
+          "already_captured": 0,
+          "awaiting_manual": [],
+          "blobs_deduplicated": 8,
+          "blobs_written": 18,
+          "captured": 18,
+          "captured_unpinned": 0,
+          "conflicts": 18,
+          "coverage_unobserved": [],
+          "exit": 0,
+          "failed_attempts": [
+            {
+              "reason": "HTTP 503 at https://agtransport.usda.gov/resource/f883-g4tq.json?(query omitted))",
+              "target_id": "us051-f883-g4tq-data"
+            },
+            {
+              "reason": "timeout: global",
+              "target_id": "us052-xve5-xb56-data"
+            }
+          ],
+          "http_requests": 46,
+          "integrity_failures": [],
+          "inventory_digest": "sha256:d8500f4a88c9b6c7b1d858b4ad5edfd7251851fe6c0bf571fe19c2a81eab895a",
+          "inventory_rows": 6572,
+          "io_errors": [],
+          "listed_title_missing": [],
+          "lost": 0,
+          "network_errors": 1,
+          "not_attempted": 0,
+          "partial": 0,
+          "planned": 0,
+          "refused": [],
+          "retry_scheduled": [],
+          "revisions": 0,
+          "rows_written": 18,
+          "selected": 20,
+          "stopped_early": null
+        }
+      },
+      {
+        "report": "cap-agt2.json",
+        "sha256_as_written": "sha256:f9c3c6ac3811d406980f98d270736931889a7e50ca1e529adb55e3a6017d33f6",
+        "queries_omitted": false,
+        "report_body": {
+          "already_captured": 0,
+          "awaiting_manual": [],
+          "blobs_deduplicated": 1,
+          "blobs_written": 1,
+          "captured": 1,
+          "captured_unpinned": 0,
+          "conflicts": 1,
+          "coverage_unobserved": [
+            "us051-f883-g4tq-data"
+          ],
+          "exit": 0,
+          "failed_attempts": [],
+          "http_requests": 4,
+          "integrity_failures": [],
+          "inventory_digest": "sha256:d8500f4a88c9b6c7b1d858b4ad5edfd7251851fe6c0bf571fe19c2a81eab895a",
+          "inventory_rows": 6572,
+          "io_errors": [],
+          "listed_title_missing": [],
+          "lost": 0,
+          "network_errors": 0,
+          "not_attempted": 0,
+          "partial": 0,
+          "planned": 0,
+          "refused": [],
+          "retry_scheduled": [],
+          "revisions": 0,
+          "rows_written": 1,
+          "selected": 1,
+          "stopped_early": null
+        }
+      },
+      {
+        "report": "cap-dot.json",
+        "sha256_as_written": "sha256:8c884108fd492fb792e515406fd10085efd20bb42870c6b3f60c75fa443e1880",
+        "queries_omitted": true,
+        "report_body": {
+          "already_captured": 0,
+          "awaiting_manual": [],
+          "blobs_deduplicated": 2,
+          "blobs_written": 5,
+          "captured": 5,
+          "captured_unpinned": 0,
+          "conflicts": 4,
+          "coverage_unobserved": [
+            "us028-8wvp-gjhh-data"
+          ],
+          "exit": 0,
+          "failed_attempts": [
+            {
+              "reason": "reading the body of https://data.transportation.gov/api/views/vhwz-raag/rows.csv?(query omitted) gzip decompression failed: Peer disconnected",
+              "target_id": "us022-vhwz-raag-data"
+            }
+          ],
+          "http_requests": 14,
+          "integrity_failures": [],
+          "inventory_digest": "sha256:9c6802eff8aa6e60aa51fd9e5e2757d29acc2d76a5a903c8b06fe06bac07700c",
+          "inventory_rows": 6579,
+          "io_errors": [],
+          "listed_title_missing": [],
+          "lost": 0,
+          "network_errors": 1,
+          "not_attempted": 0,
+          "partial": 0,
+          "planned": 0,
+          "refused": [],
+          "retry_scheduled": [],
+          "revisions": 0,
+          "rows_written": 5,
+          "selected": 6,
+          "stopped_early": null
+        }
+      },
+      {
+        "report": "cap-f55b.json",
+        "sha256_as_written": "sha256:74f819b62ee39fdab1eed46ef4014468e028b5bded701b1d6a96fab77993f004",
+        "queries_omitted": false,
+        "report_body": {
+          "already_captured": 0,
+          "awaiting_manual": [],
+          "blobs_deduplicated": 3,
+          "blobs_written": 2,
+          "captured": 1,
+          "captured_unpinned": 0,
+          "conflicts": 2,
+          "coverage_unobserved": [],
+          "exit": 0,
+          "failed_attempts": [],
+          "http_requests": 5,
+          "integrity_failures": [],
+          "inventory_digest": "sha256:9ca24acfe3b33bfd2acb5bc1942c9a9f4577258ce47fc6e39a5625c8cc96aada",
+          "inventory_rows": 6582,
+          "io_errors": [],
+          "listed_title_missing": [],
+          "lost": 0,
+          "network_errors": 0,
+          "not_attempted": 0,
+          "partial": 0,
+          "planned": 0,
+          "refused": [],
+          "retry_scheduled": [],
+          "revisions": 1,
+          "rows_written": 1,
+          "selected": 1,
+          "stopped_early": null
+        }
+      },
+      {
+        "report": "cap-f71h.json",
+        "sha256_as_written": "sha256:cd26a551b046a101c0f590509dc85f6721cd2b28a44564b15ecab5f9ce44c4ba",
+        "queries_omitted": false,
+        "report_body": {
+          "already_captured": 0,
+          "awaiting_manual": [],
+          "blobs_deduplicated": 1,
+          "blobs_written": 2,
+          "captured": 0,
+          "captured_unpinned": 0,
+          "conflicts": 2,
+          "coverage_unobserved": [
+            "us022-vhwz-raag-data"
+          ],
+          "exit": 0,
+          "failed_attempts": [],
+          "http_requests": 3,
+          "integrity_failures": [],
+          "inventory_digest": "sha256:9ca24acfe3b33bfd2acb5bc1942c9a9f4577258ce47fc6e39a5625c8cc96aada",
+          "inventory_rows": 6582,
+          "io_errors": [],
+          "listed_title_missing": [],
+          "lost": 0,
+          "manifest_head": "sha256:bec1c084a80a4a047c3690531020a9f2ba1bf2d40d39e2f1bd4f52e7e69281d4",
+          "network_errors": 1,
+          "not_attempted": 0,
+          "partial": 1,
+          "planned": 0,
+          "refused": [],
+          "retries_attempted": 0,
+          "retries_recovered": [],
+          "retry_scheduled": [],
+          "revisions": 0,
+          "rows_written": 1,
+          "selected": 1,
+          "stopped_early": null,
+          "storage_full": false
+        }
+      },
+      {
+        "report": "cap-narn.json",
+        "sha256_as_written": "sha256:6c793856f7e3040e6be10006d451fcf08668bb8272c35aea2a3ba437d6024902",
+        "queries_omitted": true,
+        "report_body": {
+          "already_captured": 0,
+          "awaiting_manual": [],
+          "blobs_deduplicated": 0,
+          "blobs_written": 1,
+          "captured": 1,
+          "captured_unpinned": 0,
+          "conflicts": 1,
+          "coverage_unobserved": [],
+          "exit": 0,
+          "failed_attempts": [
+            {
+              "reason": "HTTP 302 at https://doi.org/10.21949/1528950 (Location: https://usdot.maps.arcgis.com/sharing/rest/content/items/a25803f5d7a84de3a3f68ae21e3ec7d1/data)",
+              "target_id": "na001-dictionary"
+            },
+            {
+              "reason": "HTTP 400 at https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_North_American_Rail_Network_Lines/FeatureServer/0/query?(query omitted)",
+              "target_id": "na001-lines-data"
+            },
+            {
+              "reason": "HTTP 302 at https://doi.org/10.21949/1529070 (Location: https://usdot.maps.arcgis.com/sharing/rest/content/items/c7a6d42ad2c7477c8e35f2a80d970cac/data)",
+              "target_id": "na002-dictionary-licence"
+            }
+          ],
+          "http_requests": 6,
+          "integrity_failures": [],
+          "inventory_digest": "sha256:9c6802eff8aa6e60aa51fd9e5e2757d29acc2d76a5a903c8b06fe06bac07700c",
+          "inventory_rows": 6579,
+          "io_errors": [],
+          "listed_title_missing": [],
+          "lost": 0,
+          "network_errors": 0,
+          "not_attempted": 0,
+          "partial": 0,
+          "planned": 0,
+          "refused": [],
+          "retry_scheduled": [],
+          "revisions": 0,
+          "rows_written": 1,
+          "selected": 4,
+          "stopped_early": null
+        }
+      },
+      {
+        "report": "cap-narn2.json",
+        "sha256_as_written": "sha256:76ec070979d8c48ef3beb676353c10acc605a077eed91eebb437dc3eecd7c03a",
+        "queries_omitted": false,
+        "report_body": {
+          "already_captured": 0,
+          "awaiting_manual": [],
+          "blobs_deduplicated": 1,
+          "blobs_written": 153,
+          "captured": 0,
+          "captured_unpinned": 1,
+          "conflicts": 1,
+          "coverage_unobserved": [
+            "na001-lines-data"
+          ],
+          "exit": 0,
+          "failed_attempts": [],
+          "http_requests": 155,
+          "integrity_failures": [],
+          "inventory_digest": "sha256:9c6802eff8aa6e60aa51fd9e5e2757d29acc2d76a5a903c8b06fe06bac07700c",
+          "inventory_rows": 6579,
+          "io_errors": [],
+          "listed_title_missing": [],
+          "lost": 0,
+          "network_errors": 0,
+          "not_attempted": 0,
+          "partial": 0,
+          "planned": 0,
+          "refused": [],
+          "retry_scheduled": [],
+          "revisions": 0,
+          "rows_written": 1,
+          "selected": 1,
+          "stopped_early": null
+        }
+      },
+      {
+        "report": "cap-narn3.json",
+        "sha256_as_written": "sha256:8bfac9699e29085f5f38bcc23902970f5eede838787ccfe6fe37e99c43f29aea",
+        "queries_omitted": true,
+        "report_body": {
+          "already_captured": 0,
+          "awaiting_manual": [],
+          "blobs_deduplicated": 0,
+          "blobs_written": 128,
+          "captured": 0,
+          "captured_unpinned": 1,
+          "conflicts": 1,
+          "coverage_unobserved": [
+            "na002-nodes-layer-data"
+          ],
+          "exit": 0,
+          "failed_attempts": [
+            {
+              "reason": "HTTP 302 at https://usdot.maps.arcgis.com/sharing/rest/content/items/a25803f5d7a84de3a3f68ae21e3ec7d1/data (Location: https://www.arcgis.com/itemdata/92d347a7683b26a11dab76ccf9a5cac2/a25803f5d7a84de3a3f68ae21e3ec7d1/North_American_Rail_Network_Lines.xlsx?(query omitted))",
+              "target_id": "na001-dictionary-item"
+            },
+            {
+              "reason": "HTTP 302 at https://usdot.maps.arcgis.com/sharing/rest/content/items/c7a6d42ad2c7477c8e35f2a80d970cac/data (Location: https://www.arcgis.com/itemdata/92d347a7683b26a11dab76ccf9a5cac2/c7a6d42ad2c7477c8e35f2a80d970cac/North_American_Rail_Network_Nodes.xlsx?(query omitted))",
+              "target_id": "na002-dictionary-item"
+            }
+          ],
+          "http_requests": 131,
+          "integrity_failures": [],
+          "inventory_digest": "sha256:9ca24acfe3b33bfd2acb5bc1942c9a9f4577258ce47fc6e39a5625c8cc96aada",
+          "inventory_rows": 6582,
+          "io_errors": [],
+          "listed_title_missing": [],
+          "lost": 0,
+          "network_errors": 0,
+          "not_attempted": 0,
+          "partial": 0,
+          "planned": 0,
+          "refused": [],
+          "retry_scheduled": [],
+          "revisions": 0,
+          "rows_written": 1,
+          "selected": 3,
+          "stopped_early": null
+        }
+      },
+      {
+        "report": "cap-puws.json",
+        "sha256_as_written": "sha256:3924a755dc576ae2d483b84636d276e7ea96b62772f8769a23ef821e5236a2e8",
+        "queries_omitted": false,
+        "report_body": {
+          "already_captured": 0,
+          "awaiting_manual": [],
+          "blobs_deduplicated": 0,
+          "blobs_written": 0,
+          "captured": 0,
+          "captured_unpinned": 0,
+          "conflicts": 0,
+          "coverage_unobserved": [],
+          "exit": 0,
+          "failed_attempts": [
+            {
+              "reason": "timeout: global",
+              "target_id": "us052-xve5-xb56-data"
+            }
+          ],
+          "http_requests": 2,
+          "integrity_failures": [],
+          "inventory_digest": "sha256:d8500f4a88c9b6c7b1d858b4ad5edfd7251851fe6c0bf571fe19c2a81eab895a",
+          "inventory_rows": 6572,
+          "io_errors": [],
+          "listed_title_missing": [],
+          "lost": 0,
+          "network_errors": 1,
+          "not_attempted": 0,
+          "partial": 0,
+          "planned": 0,
+          "refused": [],
+          "retry_scheduled": [],
+          "revisions": 0,
+          "rows_written": 0,
+          "selected": 1,
+          "stopped_early": null
+        }
+      },
+      {
+        "report": "cap-puws2.json",
+        "sha256_as_written": "sha256:da172adc6e33aab48560d3dd9e13d1439812cd231ae72aaf7857151056b041f9",
+        "queries_omitted": false,
+        "report_body": {
+          "already_captured": 0,
+          "awaiting_manual": [],
+          "blobs_deduplicated": 1,
+          "blobs_written": 1,
+          "captured": 1,
+          "captured_unpinned": 0,
+          "conflicts": 1,
+          "coverage_unobserved": [],
+          "exit": 0,
+          "failed_attempts": [],
+          "http_requests": 4,
+          "integrity_failures": [],
+          "inventory_digest": "sha256:d8500f4a88c9b6c7b1d858b4ad5edfd7251851fe6c0bf571fe19c2a81eab895a",
+          "inventory_rows": 6572,
+          "io_errors": [],
+          "listed_title_missing": [],
+          "lost": 0,
+          "network_errors": 0,
+          "not_attempted": 0,
+          "partial": 0,
+          "planned": 0,
+          "refused": [],
+          "retry_scheduled": [],
+          "revisions": 0,
+          "rows_written": 1,
+          "selected": 1,
+          "stopped_early": null
+        }
+      },
+      {
+        "report": "cap-us022-retry.json",
+        "sha256_as_written": "sha256:036b1e72762632cb9905b9693e0428cf8a2d5d576745ee5d5e5f6f1a2db0f291",
+        "queries_omitted": false,
+        "report_body": {
+          "already_captured": 0,
+          "awaiting_manual": [],
+          "blobs_deduplicated": 0,
+          "blobs_written": 0,
+          "captured": 0,
+          "captured_unpinned": 0,
+          "conflicts": 0,
+          "coverage_unobserved": [],
+          "exit": 2,
+          "failed_attempts": [],
+          "http_requests": 0,
+          "integrity_failures": [],
+          "inventory_digest": "sha256:9ca24acfe3b33bfd2acb5bc1942c9a9f4577258ce47fc6e39a5625c8cc96aada",
+          "inventory_rows": 6582,
+          "io_errors": [],
+          "listed_title_missing": [],
+          "lost": 0,
+          "manifest_head": null,
+          "network_errors": 0,
+          "not_attempted": 0,
+          "partial": 0,
+          "planned": 0,
+          "refused": [
+            {
+              "reason": "the second copy must be on an independent volume (not the primary device or an alias)",
+              "target_id": ""
+            }
+          ],
+          "retries_attempted": 0,
+          "retries_recovered": [],
+          "retry_scheduled": [],
+          "revisions": 0,
+          "rows_written": 0,
+          "selected": 0,
+          "stopped_early": null,
+          "storage_full": false
+        }
+      },
+      {
+        "report": "cap-us022-retry2.json",
+        "sha256_as_written": "sha256:adc498ad839ed7b0a2eebedb074c1b27aca1cf3b4e157d9ac15c44303149f01b",
+        "queries_omitted": false,
+        "report_body": {
+          "already_captured": 0,
+          "awaiting_manual": [],
+          "blobs_deduplicated": 4,
+          "blobs_written": 1,
+          "captured": 1,
+          "captured_unpinned": 0,
+          "conflicts": 0,
+          "coverage_unobserved": [],
+          "exit": 0,
+          "failed_attempts": [],
+          "http_requests": 5,
+          "integrity_failures": [],
+          "inventory_digest": "sha256:9ca24acfe3b33bfd2acb5bc1942c9a9f4577258ce47fc6e39a5625c8cc96aada",
+          "inventory_rows": 6582,
+          "io_errors": [],
+          "listed_title_missing": [],
+          "lost": 0,
+          "manifest_head": "sha256:e01113fa5dbe8619e825451fa1eb6afc049de2227514ec321875d6b3eda94a23",
+          "network_errors": 0,
+          "not_attempted": 0,
+          "partial": 0,
+          "planned": 0,
+          "refused": [],
+          "retries_attempted": 0,
+          "retries_recovered": [],
+          "retry_scheduled": [],
+          "revisions": 0,
+          "rows_written": 1,
+          "selected": 1,
+          "stopped_early": null,
+          "storage_full": false
+        }
+      },
+      {
+        "report": "na-dict-capture.json",
+        "sha256_as_written": "sha256:ba82632cb0d9aad5968c48fdcc29b0daae36165f00a7d0b158c398c95e053855",
+        "queries_omitted": false,
+        "report_body": {
+          "already_captured": 0,
+          "awaiting_manual": [],
+          "blobs_deduplicated": 2,
+          "blobs_written": 2,
+          "captured": 4,
+          "captured_unpinned": 0,
+          "conflicts": 0,
+          "coverage_unobserved": [],
+          "exit": 0,
+          "failed_attempts": [],
+          "http_requests": 10,
+          "integrity_failures": [],
+          "inventory_digest": "sha256:9ca24acfe3b33bfd2acb5bc1942c9a9f4577258ce47fc6e39a5625c8cc96aada",
+          "inventory_rows": 6582,
+          "io_errors": [],
+          "listed_title_missing": [],
+          "lost": 0,
+          "manifest_head": "sha256:b887a29902878d4d5013c0cd457969af147a8d3d855c6dd0e1dbc6cd6233f547",
+          "network_errors": 0,
+          "not_attempted": 0,
+          "partial": 0,
+          "planned": 0,
+          "refused": [],
+          "retries_attempted": 0,
+          "retries_recovered": [],
+          "retry_scheduled": [],
+          "revisions": 0,
+          "rows_written": 4,
+          "selected": 4,
+          "stopped_early": null,
+          "storage_full": false
+        }
+      }
+    ]
+  },
+  "tests": [],
+  "artifacts": [
+    {
+      "path": "registries/archive/week0_inventory.toml",
+      "sha256": "sha256:e84f692d1c6ce9d75955bc4c83e305c17ecb46a543ca8556de16a16e071f813f"
+    },
+    {
+      "path": "archive/week0_manifest.jsonl",
+      "sha256": "sha256:2c11f81b18205c17530ccf9128c6342afbf3f0482849221225cd66aafc98509e"
+    }
+  ],
+  "cmd": "frr-archive manifest verify archive/week0_manifest.jsonl --store archive --second-copy <SSD second-copy root>; frr-archive manifest replicate archive/week0_manifest.jsonl --store archive --to <SSD second-copy root>",
+  "deviations": [
+    "Placeholder resolution, decided by the orchestrator under the owner's standing delegation. Three inventory targets were frozen as provisional placeholders (na002-nodes-data, us042-portal-ep724-series, us042-portal-licence); their files were later inventoried under new target ids and captured. The BD-0009.1 and BD-0009.3 receipts expected the placeholders to become Lost after the 2027-01-01 cutoff, which would have held 'every target has a manifest row or a Lost row' unmet, and CI red, for a month although nothing is missing. Instead the manifest gained Disposition::Superseded { by, reason }, appended by `frr-archive manifest supersede`. It holds no bytes. It is refused unless the target is a placeholder without a disposition and every resolver is of the same source, not a placeholder, and holds captured bytes in its latest row. The inventory stays frozen; the resolution lives in the manifest's hash chain. archive audit, a capture run and test 1 honour such a row only while those rules hold.",
+    "Gate change, stated so it is reviewed as one: archive audit's per-target predicate for a disposition it cannot name was `rows >= 1 && status != \"None\"`, which passed an Unknown disposition. It is now `status != \"Unknown\" && rows >= 1`, which fails it (planted in archive_verify::superseded_placeholder). This strengthens the gate.",
+    "The retained manifest on the second copy held 6558 rows: the 4 BD-0009.3 rows and these 3 had not been replicated. `manifest replicate` brought it to the primary's row count (summary.retained in the capture_report receipt)."
+  ],
+  "no_claim": [
+    "runs lists the 15 capture run reports for BD-0009's sources that the orchestrator kept; a run whose report was not kept is known only through its manifest rows, which are the custody record above.",
+    "Report bodies are as written except that every URL's query and fragment is omitted (queries_omitted marks the reports where that changed a string); sha256_as_written is the digest of the unedited file, which is not committed because it held a signed, expiring storage URL.",
+    "The artifacts' digests hold at this receipt's commit; the manifest is append-only and grows after it."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criterion; no independent verifier."
+}

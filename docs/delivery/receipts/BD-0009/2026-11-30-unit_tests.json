@@ -1,0 +1,188 @@
+{
+  "bead": "BD-0009",
+  "kind": "unit_tests",
+  "date": "2026-11-30",
+  "commit": "0f2d1e5",
+  "lane": "aarch64-apple-darwin ([RCH] local fallback: no admissible workers)",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "children": [
+      "docs/delivery/receipts/BD-0009.1/2026-11-30-open_src_1_probe-r2.json",
+      "docs/delivery/receipts/BD-0009.1/2026-11-30-unit_tests-r2.json",
+      "docs/delivery/receipts/BD-0009.2/2026-11-30-unit_tests.json",
+      "docs/delivery/receipts/BD-0009.3/2026-11-30-unit_tests.json"
+    ],
+    "capture_report": "docs/delivery/receipts/BD-0009/2026-11-30-capture_report.json",
+    "suite": {
+      "passed": 190,
+      "failed": [
+        "ep724_inventory_coverage"
+      ]
+    }
+  },
+  "tests": [
+    {
+      "name": "every_target_disposed",
+      "case": "1 every_target_disposed",
+      "verdict": "pass"
+    },
+    {
+      "name": "probe_before_portal",
+      "case": "2 probe_before_portal",
+      "verdict": "pass"
+    },
+    {
+      "name": "overlap_denominator_selector",
+      "case": "3 overlap_denominator_selector",
+      "verdict": "pass"
+    },
+    {
+      "name": "licence_evidence_per_source",
+      "case": "4 licence_evidence_per_source",
+      "verdict": "pass"
+    },
+    {
+      "name": "supersede::tests::supersede_row_for_resolved_placeholder",
+      "case": "added: Superseded row for a resolved placeholder",
+      "verdict": "pass"
+    },
+    {
+      "name": "supersede::tests::supersede_row_refusals",
+      "case": "added: every supersede refusal",
+      "verdict": "pass"
+    },
+    {
+      "name": "supersede::tests::superseded_row_validation",
+      "case": "added: validate_row rules for Superseded",
+      "verdict": "pass"
+    },
+    {
+      "name": "superseded_placeholder",
+      "case": "added: archive audit honours only a resolved Superseded row (e2e)",
+      "verdict": "pass"
+    },
+    {
+      "name": "superseded_placeholder_not_fetched",
+      "case": "added: capture never requests a superseded placeholder",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [],
+  "cmd": "FRR_TEST_SECOND_COPY_ROOT=<dir on the SSD> W0_SECOND_ROOT=<same dir> rch exec -- cargo test -p frr-archive --locked --no-fail-fast (CARGO_TARGET_DIR=target/alt); clippy -p frr-archive --all-targets -D warnings clean",
+  "mutants": [
+    {
+      "mutant": "placeholder_not_required",
+      "file": "crates/frr-archive/src/supersede.rs",
+      "cases": [
+        "supersede::tests::supersede_row_refusals"
+      ],
+      "test_file": "--lib",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "other_src_resolver",
+      "file": "crates/frr-archive/src/supersede.rs",
+      "cases": [
+        "supersede::tests::supersede_row_refusals"
+      ],
+      "test_file": "--lib",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "placeholder_resolver",
+      "file": "crates/frr-archive/src/supersede.rs",
+      "cases": [
+        "supersede::tests::supersede_row_refusals"
+      ],
+      "test_file": "--lib",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "second_disposition",
+      "file": "crates/frr-archive/src/supersede.rs",
+      "cases": [
+        "supersede::tests::supersede_row_refusals"
+      ],
+      "test_file": "--lib",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "superseded_bytes_admitted",
+      "file": "crates/frr-archive/src/manifest.rs",
+      "cases": [
+        "supersede::tests::superseded_row_validation"
+      ],
+      "test_file": "--lib",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "self_resolution_admitted",
+      "file": "crates/frr-archive/src/manifest.rs",
+      "cases": [
+        "supersede::tests::superseded_row_validation"
+      ],
+      "test_file": "--lib",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "audit_resolution_ignored",
+      "file": "crates/frr-archive/src/audit.rs",
+      "cases": [
+        "superseded_placeholder"
+      ],
+      "test_file": "archive_verify",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "audit_unknown_passes",
+      "file": "crates/frr-archive/src/audit.rs",
+      "cases": [
+        "superseded_placeholder"
+      ],
+      "test_file": "archive_verify",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "audit_other_src",
+      "file": "crates/frr-archive/src/audit.rs",
+      "cases": [
+        "superseded_placeholder"
+      ],
+      "test_file": "archive_verify",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "capture_fetches_superseded",
+      "file": "crates/frr-archive/src/capture.rs",
+      "cases": [
+        "superseded_placeholder_not_fetched"
+      ],
+      "test_file": "capture",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "disposed_without_resolver",
+      "file": "crates/frr-archive/tests/week0_archive.rs",
+      "cases": [
+        "every_target_disposed"
+      ],
+      "test_file": "week0_archive",
+      "verdict": "killed"
+    }
+  ],
+  "mutant_cmd": "per mutant: patch one site, rch exec -- cargo test -p frr-archive --locked (--lib | --test <file>) -- <case> --exact (CARGO_TARGET_DIR=target/alt-mut), require the case to FAIL, restore byte-for-byte",
+  "deviations": [
+    "Placeholder resolution, decided by the orchestrator under the owner's standing delegation. Three inventory targets were frozen as provisional placeholders (na002-nodes-data, us042-portal-ep724-series, us042-portal-licence); their files were later inventoried under new target ids and captured. The BD-0009.1 and BD-0009.3 receipts expected the placeholders to become Lost after the 2027-01-01 cutoff, which would have held 'every target has a manifest row or a Lost row' unmet, and CI red, for a month although nothing is missing. Instead the manifest gained Disposition::Superseded { by, reason }, appended by `frr-archive manifest supersede`. It holds no bytes. It is refused unless the target is a placeholder without a disposition and every resolver is of the same source, not a placeholder, and holds captured bytes in its latest row. The inventory stays frozen; the resolution lives in the manifest's hash chain. archive audit, a capture run and test 1 honour such a row only while those rules hold.",
+    "Gate change, stated so it is reviewed as one: archive audit's per-target predicate for a disposition it cannot name was `rows >= 1 && status != \"None\"`, which passed an Unknown disposition. It is now `status != \"Unknown\" && rows >= 1`, which fails it (planted in archive_verify::superseded_placeholder). This strengthens the gate.",
+    "The retained manifest on the second copy held 6558 rows: the 4 BD-0009.3 rows and these 3 had not been replicated. `manifest replicate` brought it to the primary's row count (summary.retained in the capture_report receipt).",
+    "Test 2 compares the probe receipt's date and the start of its probed_at window with the first portal export. The window's stated end (05:49Z) is later than the probe's own commit (31d0844, 05:39:07Z), so the end is not used; the probe was filed 11 s before the first export (05:39:18Z). Noted on the bead.",
+    "The first full-suite run hung in e2e_week0_snapshot_tool: two subshells of e2e/week0_snapshot_tool.sh sat at 0 CPU with no child process for 28 minutes, under heavy host load while the second-copy replicate ran, until the run's own timeout (1800 s) ended it (exit 124). The binaries after it were then run on their own, and e2e_week0_snapshot_tool alone passed in 10.9 s. The cause of the hang is not established."
+  ],
+  "no_claim": [
+    "week0_archive.rs::ep724_inventory_coverage stays red: BD-0008's 20 STB targets that answered 404 (frr-35w.2), not this bead's sources.",
+    "In archive audit's resolver check, the status test and the non-empty-blobs test overlap (a valid Lost row holds no bytes); neither is mutated alone.",
+    "Public domain for the STB portal series stays HYPOTHESIS: the portal gives no licence text (BD-0009.1)."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criterion; no independent verifier."
+}
