@@ -1,0 +1,51 @@
+{
+  "bead": "BD-0005.1",
+  "kind": "e2e",
+  "date": "2026-11-30",
+  "commit": "e4266f1",
+  "lane": "aarch64-apple-darwin ([RCH] local: no admissible workers, disk_headroom=4)",
+  "runner": "week0-minimal",
+  "run_dir_digest": "sha256:b96539fd52e54b889550f22e8722126e4338f2a808ae999aac812331c7c211eb",
+  "summary": {
+    "denominator": 5,
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "faults": 0,
+    "first_failing": null
+  },
+  "tests": [],
+  "artifacts": [
+    {
+      "path": "target/e2e/w0_ledger_check/e4266f1-green/log.jsonl",
+      "sha256": "sha256:b96539fd52e54b889550f22e8722126e4338f2a808ae999aac812331c7c211eb"
+    },
+    {
+      "path": "target/e2e/w0_ledger_check/e4266f1-green/plan.json",
+      "sha256": "sha256:5010594210f41834d7b1277d0094b6c6dbf067ccba8f14430431901d4da9660e"
+    },
+    {
+      "path": "target/e2e/w0_ledger_check/e4266f1-plant/log.jsonl",
+      "sha256": "sha256:dedb0e17aea8afa39b5ad49249a65477bc346bde1b0a7ce1086c8e997b05ffb7"
+    }
+  ],
+  "script": "e2e/w0_ledger_check.sh",
+  "script_exit": 0,
+  "planted_run": {
+    "plant": "filer_check_off",
+    "checker": "xtask built with --features plant-filer-check-off (its report carries plant = filer_check_off)",
+    "summary": {
+      "denominator": 5,
+      "passed": 2,
+      "failed": 1,
+      "skipped": 0,
+      "unexecuted": 2,
+      "faults": 0,
+      "first_failing": "planted_wrong_filer"
+    },
+    "script_exit": 2,
+    "expected_exit": 2
+  },
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes were quota-blocked). Re-run at the commit against the bead's acceptance criteria; no independent verifier."
+}

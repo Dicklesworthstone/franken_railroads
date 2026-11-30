@@ -1,0 +1,91 @@
+{
+  "bead": "BD-0005",
+  "kind": "unit_tests",
+  "date": "2026-11-30",
+  "commit": "e4266f1",
+  "lane": "aarch64-apple-darwin ([RCH] local: no admissible workers, disk_headroom=4)",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": null,
+  "tests": [
+    {
+      "name": "template_has_required_fields",
+      "verdict": "pass"
+    },
+    {
+      "name": "worked_example_parses",
+      "verdict": "pass"
+    },
+    {
+      "name": "use_template_fields",
+      "verdict": "pass"
+    },
+    {
+      "name": "event_and_kill_templates",
+      "verdict": "pass"
+    },
+    {
+      "name": "template_dir_ignored",
+      "verdict": "pass"
+    },
+    {
+      "name": "record_without_evidence_rejected",
+      "verdict": "pass"
+    },
+    {
+      "name": "verdict_vocabulary_exact",
+      "verdict": "pass"
+    },
+    {
+      "name": "receipt_schema_valid",
+      "verdict": "pass"
+    },
+    {
+      "name": "notrun_requires_cause",
+      "verdict": "pass"
+    },
+    {
+      "name": "rescope_requires_adr",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [],
+  "cmd": "rch exec -- cargo test -p xtask --locked --test ledger --test ledger_templates --test cli (CARGO_TARGET_DIR=target/alt)",
+  "mutants": [
+    {
+      "mutant": "template_without_reviewer",
+      "cases": [
+        "template_has_required_fields"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "pending_in_vocabulary",
+      "cases": [
+        "verdict_vocabulary_exact"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "empty_evidence_accepted",
+      "cases": [
+        "record_without_evidence_rejected"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "template_dir_read",
+      "cases": [
+        "template_dir_ignored"
+      ],
+      "verdict": "killed"
+    }
+  ],
+  "mutant_cmd": "per mutant: patch one site, rch exec -- cargo test -p xtask --locked [--features plant-filer-check-off] --test <t> -- <cases> --exact, require the named cases to FAIL (not a compile error), restore the file byte-for-byte",
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes were quota-blocked). Re-run at the commit against the bead's acceptance criteria; no independent verifier.",
+  "no_claim": [
+    "Case 10 is verified for the ledger check only: BD-0320's exit evaluator and plan-check do not exist yet, so their skipping of _template/ is not tested here.",
+    "The receipt schema validator implements the JSON Schema subset named in the schema's $comment, not full JSON Schema.",
+    "TOML front matter, the receipt field names and the _repeats.log line format remain elaboration defaults (bead risk 1)."
+  ]
+}

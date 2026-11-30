@@ -1,0 +1,46 @@
+{
+  "bead": "BD-0005.1",
+  "kind": "digest",
+  "date": "2026-11-30",
+  "commit": "e4266f1",
+  "lane": "aarch64-apple-darwin ([RCH] local: no admissible workers, disk_headroom=4)",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "check": "ledger",
+    "events": 0,
+    "files": 19,
+    "first_detail": null,
+    "first_path": null,
+    "key_table_mutations": 0,
+    "last_detail": null,
+    "last_path": null,
+    "mutated_records": 0,
+    "path_violations": 0,
+    "receipts": 19,
+    "records": 0,
+    "repeat_violations": 0,
+    "schema_errors": 0,
+    "template_violations": 0,
+    "undeclared_keys": 0,
+    "unindexed": 0,
+    "unresolved_links": 0,
+    "uses": 0,
+    "violations": 0,
+    "wrong_filers": 0
+  },
+  "tests": [],
+  "artifacts": [
+    {
+      "path": "docs/delivery/_index.jsonl",
+      "sha256": "sha256:7b5dd42110fcd1cc25d6f6400e4cf0710606d4dc2b1a092fbb7254fc9bf02cfd"
+    },
+    {
+      "path": "target/ledger-check/report.json",
+      "sha256": "sha256:a60a238978c3fd67a2a4d454497d7db930e05217419ffd2ceeed6f84c6427d36"
+    }
+  ],
+  "cmd": "cargo xtask registry-check docs/delivery (target/alt/debug/xtask at the commit)",
+  "scope": "the real ledger before this receipt was filed: every file indexed then; this receipt is indexed after it",
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes were quota-blocked). Re-run at the commit against the bead's acceptance criteria; no independent verifier."
+}
