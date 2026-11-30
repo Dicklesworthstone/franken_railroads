@@ -10,5 +10,6 @@
 pub mod digest;
 pub mod key;
 pub mod lane;
+pub mod quantity;
 
 pub use digest::{Blake3, ContentHash, Digest, MmrRoot};
