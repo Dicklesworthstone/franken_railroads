@@ -133,6 +133,8 @@ fn roots(name: &str) -> Roots {
         out: dir.join("primary"),
         second_copy: Some(dir.join("second")),
         second_copy_label: "second".to_string(),
+        order: None,
+        max_consecutive_failures: 0,
         manifest: dir.join("primary/week0_manifest.jsonl"),
         inbox: dir.join("inbox"),
         dry_run: false,
@@ -1048,5 +1050,85 @@ fn observed_schema_and_coverage() {
         rep.listed_title_missing,
         vec!["csv".to_string(), "wb".to_string()],
         "rows with listing evidence captured without --listing are reported"
+    );
+}
+
+/// `--targets-file` order is the capture order (the bead's newest-first rule
+/// depends on it), not inventory order.
+#[test]
+fn targets_file_order_is_capture_order() {
+    let srv = Server::start(|p| (200, p.as_bytes().to_vec()));
+    let r = roots("order");
+    let mut opt = r.opt;
+    let ts: Vec<Target> = ["a", "b", "c"]
+        .iter()
+        .map(|n| target(n, &srv.url(&format!("/{n}.xlsx")), AccessMode::HttpFile))
+        .collect();
+    let order = vec!["c".to_string(), "a".to_string(), "b".to_string()];
+    opt.targets = Some(order.iter().cloned().collect());
+    opt.order = Some(order);
+    go(&inv(ts), &opt);
+    let paths: Vec<String> = srv.requests().into_iter().map(|(p, _)| p).collect();
+    assert_eq!(paths, ["/c.xlsx", "/a.xlsx", "/b.xlsx"]);
+    let ids: Vec<String> = rows(&opt).into_iter().map(|x| x.target_id).collect();
+    assert_eq!(ids, ["c", "a", "b"]);
+}
+
+/// A server that refuses everything stops the run after the configured
+/// number of consecutive failures (exit 4), leaving the rest unattempted.
+#[test]
+fn consecutive_failures_stop_the_run() {
+    let srv = Server::start(|_| (503, b"busy".to_vec()));
+    let r = roots("breaker");
+    let mut opt = r.opt;
+    opt.max_consecutive_failures = 2;
+    let ts: Vec<Target> = (1..=5)
+        .map(|n| {
+            target(
+                &format!("t{n}"),
+                &srv.url(&format!("/{n}.xlsx")),
+                AccessMode::HttpFile,
+            )
+        })
+        .collect();
+    let rep = go(&inv(ts), &opt);
+    assert_eq!(rep.exit, capture::EXIT_ENV);
+    assert_eq!(
+        (
+            srv.requests().len(),
+            rep.failed_attempts.len(),
+            rep.not_attempted
+        ),
+        (2, 2, 3)
+    );
+    assert!(rep.stopped_early.is_some());
+    assert!(rows(&opt).is_empty());
+
+    // Control: a success between failures resets the count.
+    let flip = Arc::new(AtomicUsize::new(0));
+    let f2 = flip.clone();
+    let srv = Server::start(move |_| {
+        if f2.fetch_add(1, Ordering::SeqCst).is_multiple_of(2) {
+            (503, Vec::new())
+        } else {
+            (200, b"ok".to_vec())
+        }
+    });
+    let r = roots("breaker-reset");
+    let mut opt = r.opt;
+    opt.max_consecutive_failures = 2;
+    let ts: Vec<Target> = (1..=6)
+        .map(|n| {
+            target(
+                &format!("t{n}"),
+                &srv.url(&format!("/{n}.xlsx")),
+                AccessMode::HttpFile,
+            )
+        })
+        .collect();
+    let rep = go(&inv(ts), &opt);
+    assert_eq!(
+        (rep.stopped_early, rep.captured, rep.failed_attempts.len()),
+        (None, 3, 3)
     );
 }

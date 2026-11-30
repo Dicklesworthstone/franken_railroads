@@ -8,6 +8,7 @@
 //! frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>]
 //!             [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>]
 //!             [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>]
+//!             [--targets-file <path>] [--max-consecutive-failures <n>]
 //! frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root>
 //!             --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]
 //! frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--report <json>]
@@ -51,7 +52,7 @@ fn main() -> ExitCode {
         ["manifest", "verify", rest @ ..] => manifest_verify(rest),
         _ => {
             eprintln!(
-                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>]\n       frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root> --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--report <json>]"
+                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>] [--targets-file <path>] [--max-consecutive-failures <n>]\n       frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root> --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--report <json>]"
             );
             ExitCode::from(EXIT_USAGE)
         }
@@ -364,6 +365,8 @@ fn capture(rest: &[&str]) -> ExitCode {
             "listing",
             "lost-after",
             "delay-ms",
+            "targets-file",
+            "max-consecutive-failures",
         ],
         &["dry-run", "recapture"],
     ) {
@@ -428,6 +431,36 @@ fn capture(rest: &[&str]) -> ExitCode {
             }
         }
     }
+    if a.values.contains_key("targets-file") && !a.targets.is_empty() {
+        eprintln!("frr-archive: give --target or --targets-file, not both");
+        return ExitCode::from(EXIT_USAGE);
+    }
+    let order: Option<Vec<String>> = match a.values.get("targets-file") {
+        Some(p) => match fs::read_to_string(p) {
+            Ok(t) => Some(
+                t.lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                    .map(str::to_string)
+                    .collect(),
+            ),
+            Err(e) => {
+                eprintln!("frr-archive: cannot read --targets-file {p}: {e}");
+                return ExitCode::from(EXIT_IO);
+            }
+        },
+        None => None,
+    };
+    let Ok(max_consecutive_failures) = a
+        .values
+        .get("max-consecutive-failures")
+        .copied()
+        .unwrap_or("10")
+        .parse::<usize>()
+    else {
+        eprintln!("frr-archive: --max-consecutive-failures must be a number");
+        return ExitCode::from(EXIT_USAGE);
+    };
     let opt = capture::Options {
         manifest: a.values.get("manifest").map_or_else(
             || out.join("week0_manifest.jsonl"),
@@ -444,8 +477,13 @@ fn capture(rest: &[&str]) -> ExitCode {
         ),
         out,
         dry_run: a.bools.contains("dry-run"),
-        targets: (!a.targets.is_empty())
-            .then(|| a.targets.iter().map(|s| (*s).to_string()).collect()),
+        targets: match &order {
+            Some(o) => Some(o.iter().cloned().collect()),
+            None => (!a.targets.is_empty())
+                .then(|| a.targets.iter().map(|s| (*s).to_string()).collect()),
+        },
+        order,
+        max_consecutive_failures,
         url: a.values.get("url").map(|s| (*s).to_string()),
         listed_titles,
         lost_after_ms,

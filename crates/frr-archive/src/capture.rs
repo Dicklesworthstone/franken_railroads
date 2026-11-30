@@ -53,6 +53,11 @@ pub struct Options {
     pub inbox: PathBuf,
     pub dry_run: bool,
     pub targets: Option<BTreeSet<String>>,
+    /// Capture in this order (from `--targets-file`); else inventory order.
+    pub order: Option<Vec<String>>,
+    /// Stop the run after this many consecutive HTTP failures (non-200
+    /// responses, 403s and network errors); 0 never stops.
+    pub max_consecutive_failures: usize,
     pub url: Option<String>,
     /// Endpoint -> title as shown in a listing capture given with `--listing`.
     pub listed_titles: BTreeMap<String, String>,
@@ -89,6 +94,10 @@ pub struct Report {
     pub failed_attempts: Vec<Note>,
     pub refused: Vec<Note>,
     pub retry_scheduled: Vec<String>,
+    /// Why the run stopped before its last target, if it did.
+    pub stopped_early: Option<String>,
+    /// Selected targets the run never reached.
+    pub not_attempted: usize,
     /// Data rows written without an observed coverage (no date column or
     /// date cell in the bytes, or a format the tool does not read).
     pub coverage_unobserved: Vec<String>,
@@ -711,6 +720,14 @@ fn run_inner(
                 .is_none_or(|s| s.contains(&t.target_id))
         })
         .collect();
+    if let Some(order) = &opt.order {
+        let pos: BTreeMap<&str, usize> = order
+            .iter()
+            .enumerate()
+            .map(|(i, id)| (id.as_str(), i))
+            .collect();
+        selected.sort_by_key(|t| pos.get(t.target_id.as_str()).copied().unwrap_or(usize::MAX));
+    }
     if let Some(url) = &opt.url {
         selected.retain(|t| &t.endpoint == url);
         if selected.is_empty() {
@@ -786,7 +803,16 @@ fn run_inner(
     let mut first_network = true;
     let mut worst = EXIT_OK;
 
-    for t in selected {
+    let total = selected.len();
+    let mut consecutive = 0usize;
+    for (i, t) in selected.into_iter().enumerate() {
+        if opt.max_consecutive_failures > 0 && consecutive >= opt.max_consecutive_failures {
+            ctx.report.stopped_early = Some(format!(
+                "{consecutive} consecutive HTTP failures; stopped so as not to keep requesting from a refusing server"
+            ));
+            ctx.report.not_attempted = total - i;
+            break;
+        }
         if lost.contains(t.target_id.as_str()) {
             continue;
         }
@@ -814,6 +840,12 @@ fn run_inner(
                 }
             }
         };
+        match &outcome {
+            Outcome::Got(_) => consecutive = 0,
+            Outcome::Failed { .. } => consecutive += 1,
+            Outcome::AwaitingManual(r) if r.starts_with("HTTP ") => consecutive += 1,
+            _ => {}
+        }
         let mut row = base_row(t, &inv.inventory.digest, opt.listed_titles.get(&t.endpoint));
         match outcome {
             Outcome::Got(g) => {
@@ -896,6 +928,9 @@ fn run_inner(
     }
     if worst != EXIT_OK {
         return worst;
+    }
+    if ctx.report.stopped_early.is_some() {
+        return EXIT_ENV;
     }
     if ctx.report.http_requests > 0 && ctx.report.network_errors == ctx.report.http_requests {
         return EXIT_ENV;
