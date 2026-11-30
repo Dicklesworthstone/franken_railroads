@@ -11,6 +11,7 @@ pub mod digest;
 pub mod ids;
 pub mod key;
 pub mod lane;
+pub mod money;
 pub mod quantity;
 pub mod time;
 
