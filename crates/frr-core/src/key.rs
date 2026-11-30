@@ -28,6 +28,7 @@ use crate::digest::{Blake3, Digest, DigestError, parse_hex, write_hex};
 use core::{fmt, hash::{Hash, Hasher}, marker::PhantomData, str::FromStr};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 /// The checked-in kind registry is part of this binary's wire contract.
 pub const ENTITY_KINDS_TOML: &str = include_str!("../../../registries/entity_kinds.toml");
@@ -128,8 +129,12 @@ impl EntityKindRegistry {
         Ok(Self { kinds })
     }
 
-    pub fn built_in() -> Result<Self, KeyError> {
-        Self::from_toml(ENTITY_KINDS_TOML)
+    /// Parse the embedded registry once and share the immutable checked rows.
+    /// Repeated key/handle decoding never reparses TOML or reads the host.
+    pub fn built_in() -> Result<&'static Self, KeyError> {
+        static REGISTRY: OnceLock<Result<EntityKindRegistry, KeyError>> = OnceLock::new();
+        REGISTRY.get_or_init(|| Self::from_toml(ENTITY_KINDS_TOML))
+            .as_ref().map_err(Clone::clone)
     }
 
     pub fn kind(&self, code: u8) -> Result<EntityKind, KeyError> {
