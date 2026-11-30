@@ -1,0 +1,96 @@
+{
+  "bead": "BD-0007.4",
+  "tracker_id": "frr-35w.1.4",
+  "suite": "day_one_adoption",
+  "date": "2026-11-30",
+  "source_commit": "d80fa6e",
+  "lane": "aarch64-apple-darwin (local; rch had no admissible worker)",
+  "what_was_adopted": {
+    "statement": "No raw capture predates the workspace (BD-0001). The only capture taken outside the snapshot tool is the STB Rail Service Data listing page fetched once by curl (User-Agent frr-archive/0.1) at 2026-11-30T03:04:31Z for BD-0007.1; it is adopted here. Every file under archive/listings is either adopted or would be listed unmapped: none was unmapped.",
+    "raw_dir": "archive/listings",
+    "capture_log": "archive/listings/capture-log.jsonl",
+    "inventory": "registries/archive/week0_inventory.toml",
+    "inventory_digest": "sha256:d8500f4a88c9b6c7b1d858b4ad5edfd7251851fe6c0bf571fe19c2a81eab895a",
+    "files": [
+      {
+        "path": "stb-rail-service-data/2026-11-30T030431Z.html",
+        "sha256": "331ded561d7e0b2e6ae590116d71c152d98577a18f183db78f1937a6f048516f",
+        "bytes": 1846349,
+        "media_type": "text/html"
+      },
+      {
+        "path": "stb-rail-service-data/2026-11-30T030431Z.headers",
+        "sha256": "64e277276a85ce9747c9e63f8ed246e7f7d6b4e6d159ddc17ecaa35575ab4c6a",
+        "bytes": 1040,
+        "media_type": "message/http"
+      }
+    ],
+    "custody_evidence": [
+      "the frozen inventory's us041-page-listing listing_evidence records url@2026-11-30T03:04:31Z#sha256:331ded56... (frozen 03:04:31Z, before adoption)",
+      "the bytes and that inventory were committed together in c359adc at 2026-11-30T03:16:38Z",
+      "the .headers response head: HTTP/2 200, date Mon, 30 Nov 2026 03:04:31 GMT"
+    ],
+    "rows": [
+      {
+        "target_id": "us041-page-licence",
+        "retrieved_at": "2026-11-30T03:04:31.000Z"
+      },
+      {
+        "target_id": "us041-page-listing",
+        "retrieved_at": "2026-11-30T03:04:31.000Z"
+      }
+    ],
+    "retrieval": "Archive{origin}",
+    "origin": "pre-tool listing capture for BD-0007.1 (curl, User-Agent frr-archive/0.1); see archive/listings/capture-log.jsonl",
+    "unmapped": [],
+    "adopted_at": [
+      "2026-11-30T04:59:08.319Z",
+      "2026-11-30T05:00:38.956Z"
+    ],
+    "manifest": "archive/week0_manifest.jsonl",
+    "manifest_sha256": "5cd6ee0ea9d53bed8504b8d0823c02025f725b1c051de5da756c5fd0a9a8aa6c",
+    "second_copy": "internal-second-copy = a root on the internal disk outside the repository (not committed; the manifest records the label only)",
+    "idempotence": {
+      "third_run_rows_written": 0,
+      "already_adopted": [
+        "us041-page-licence",
+        "us041-page-listing"
+      ]
+    },
+    "manifest_verify": {
+      "rows": 2,
+      "chain_ok": true,
+      "blobs_total": 4,
+      "blobs_rehash_ok": 4,
+      "second_copy_ok": 4,
+      "rows_by_status": {
+        "Captured": 2
+      },
+      "exit": 0
+    }
+  },
+  "incident": "The first real run (before target_ids existed) mapped the log row to the first inventory target with the page's URL, us041-page-licence, and not us041-page-listing: two targets share that endpoint and the fixture tests had no shared endpoint. That row is true custody (the same bytes are the licence evidence) and was kept; the append-only manifest was not edited. adopt now refuses a URL shared by several targets unless the log names them in target_ids (test adopt_shared_endpoint_needs_target_ids); the second run added the us041-page-listing row and the third added nothing.",
+  "unit_tests": {
+    "cmd": "cargo test --workspace --locked (rch local fallback)",
+    "exit": 0,
+    "tests_passed": 100,
+    "tests_failed": 0,
+    "cases": {
+      "1 adopt_preserves_hash_and_time": "crates/frr-archive/tests/adopt.rs::adopt_preserves_hash_and_time (also parent test 10: stored bytes equal the raw file; adoption time only in the report)",
+      "2 adopt_hash_mismatch_refused": "adopt_hash_mismatch_refused (exit 8, recorded, no row; other files adopted)",
+      "3 adopt_unmapped_recorded": "adopt_unmapped_recorded (URL outside the inventory and a file no row names: both listed, no row)",
+      "4 adopt_idempotent": "adopt_idempotent (second run 0 rows, manifest byte-identical)",
+      "extra": "adopt_shared_endpoint_needs_target_ids; adopt_refuses_bad_roots_and_origin"
+    },
+    "other_gates": [
+      "cargo clippy --workspace --all-targets --locked -- -D warnings: exit 0",
+      "cargo fmt -p frr-archive -p xtask -- --check: exit 0 (frr-core is not rustfmt-clean on stable, see the note on frr-877.1.1)"
+    ]
+  },
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes were quota-blocked). Re-run at the commit; no independent verifier.",
+  "no_claim": [
+    "Not run on an x86_64 Linux host.",
+    "The capture log was assembled at adoption time from the evidence listed above, not written by the fetch itself; its sha256 and time are corroborated by the frozen inventory and git history, which predate it.",
+    "BD-0010's e2e (week0_archive_verify.sh), which re-verifies adopted rows, does not exist yet."
+  ]
+}
