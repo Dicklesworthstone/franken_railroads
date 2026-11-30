@@ -20,7 +20,7 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::fetch::{CLIENT, Http, Response};
+use crate::fetch::{CLIENT, Http, Response, Streamed};
 use crate::inventory::{AccessMode, Inventory, Target};
 use crate::manifest::{
     self, BlobRef, Disposition, ManifestError, Retrieval, Row, SecondCopy, Upstream,
@@ -112,8 +112,21 @@ pub struct Report {
 }
 
 /// The bytes and metadata of one successful acquisition, before storage.
+/// A body streamed to a staging file under the archive root, filed by
+/// `store_and_fill` after the in-memory blobs.
+pub(crate) struct Staged {
+    pub(crate) path: PathBuf,
+    pub(crate) sha256: String,
+    pub(crate) bytes: u64,
+    pub(crate) media: String,
+}
+
+/// Longest a streamed bulk export may take (an 18.7M-row Socrata CSV).
+const EXPORT_TIMEOUT: Duration = Duration::from_secs(6 * 3600);
+
 pub(crate) struct Got {
     pub(crate) blobs: Vec<(Vec<u8>, String)>,
+    pub(crate) staged: Vec<Staged>,
     pub(crate) retrieval: Retrieval,
     pub(crate) retrieved_at: i64,
     pub(crate) upstream: Upstream,
@@ -181,6 +194,8 @@ pub(crate) fn observe_blob(
 
 struct Ctx<'a> {
     http: &'a Http,
+    /// Archive root (staging for streamed bodies).
+    out: &'a Path,
     report: &'a mut Report,
     now: &'a dyn Fn() -> i64,
 }
@@ -222,6 +237,7 @@ fn http_file(ctx: &mut Ctx<'_>, t: &Target, portal: bool) -> Outcome {
     let media = media_type(name, r.content_type.as_deref());
     let (schema_observed, observed_coverage) = observe_blob(name, &media, &r.body);
     got(Got {
+        staged: Vec::new(),
         blobs: vec![(r.body, media)],
         retrieval: Retrieval::Automated {
             client: CLIENT.to_string(),
@@ -253,35 +269,62 @@ fn soda_rows_updated_at(meta: &Value) -> Option<i64> {
     meta.get("rowsUpdatedAt").and_then(Value::as_i64)
 }
 
+fn fetch_ok(ctx: &mut Ctx<'_>, url: &str) -> Result<Response, Outcome> {
+    let r = ctx.get(url).map_err(|e| Outcome::Failed { reason: e })?;
+    if r.status == 200 {
+        Ok(r)
+    } else {
+        Err(not_ok(&r, url))
+    }
+}
+
 fn soda(ctx: &mut Ctx<'_>, t: &Target, dataset: &str) -> Outcome {
     let host = t.endpoint.trim_end_matches('/');
     let meta_url = format!("{host}/api/views/{dataset}.json");
     let count_url = format!("{host}/resource/{dataset}.json?$select=count(*)");
-    // HYPOTHESIS: the classic bulk export path; App. J gives the v3 export
-    // path only for SRC-US-021. BD-0009 confirms against the live hosts.
+    // The classic bulk export path; confirmed against agtransport.usda.gov
+    // in BD-0009.2 (App. J gives the v3 export path only for SRC-US-021).
     let export_url = format!("{host}/api/views/{dataset}/rows.csv?accessType=DOWNLOAD");
-    let mut fetch = |url: &str| -> Result<Response, Outcome> {
-        let r = ctx.get(url).map_err(|e| Outcome::Failed { reason: e })?;
-        if r.status == 200 {
-            Ok(r)
-        } else {
-            Err(not_ok(&r, url))
+    let meta1 = match fetch_ok(ctx, &meta_url) {
+        Ok(r) => r,
+        Err(o) => return o,
+    };
+    let count = match fetch_ok(ctx, &count_url) {
+        Ok(r) => r,
+        Err(o) => return o,
+    };
+    // The export is streamed to disk (hashed and observed as it arrives):
+    // the PUWS mirror is 18.7M rows, too large to hold in memory.
+    let staging = match store::staging_path(ctx.out, &t.target_id) {
+        Ok(p) => p,
+        Err(e) => {
+            return Outcome::Failed {
+                reason: format!("staging the export: {e}"),
+            };
         }
     };
-    let meta1 = match fetch(&meta_url) {
-        Ok(r) => r,
-        Err(o) => return o,
+    let mut obs = observe::CsvObserver::default();
+    ctx.report.http_requests += 1;
+    let export = match ctx
+        .http
+        .get_to_file(&export_url, &staging, EXPORT_TIMEOUT, &mut |c| obs.feed(c))
+    {
+        Ok(Streamed::File(f)) => f,
+        Ok(Streamed::Status(r)) => return not_ok(&r, &export_url),
+        Err(e) => {
+            ctx.report.network_errors += 1;
+            return Outcome::Failed { reason: e.0 };
+        }
     };
-    let count = match fetch(&count_url) {
-        Ok(r) => r,
-        Err(o) => return o,
+    let left = |reason: String| Outcome::Failed {
+        reason: format!(
+            "{reason}; the streamed export is left at {}",
+            staging.display()
+        ),
     };
-    let export = match fetch(&export_url) {
+    let meta2 = match fetch_ok(ctx, &meta_url) {
         Ok(r) => r,
-        Err(o) => return o,
-    };
-    let meta2 = match fetch(&meta_url) {
-        Ok(r) => r,
+        Err(Outcome::Failed { reason }) => return left(reason),
         Err(o) => return o,
     };
     let (m1, m2, c) = match (
@@ -290,9 +333,7 @@ fn soda(ctx: &mut Ctx<'_>, t: &Target, dataset: &str) -> Outcome {
         json_body(&count, "row count"),
     ) {
         (Ok(a), Ok(b), Ok(c)) => (a, b, c),
-        (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => {
-            return Outcome::Failed { reason: e };
-        }
+        (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => return left(e),
     };
     let metadata_rows = c
         .as_array()
@@ -304,7 +345,7 @@ fn soda(ctx: &mut Ctx<'_>, t: &Target, dataset: &str) -> Outcome {
                 .and_then(|s| s.parse().ok())
                 .or_else(|| v.as_u64())
         });
-    let csv = observe::observe_csv(&export.body);
+    let csv = obs.finish();
     let observed_rows = csv.records;
     let (before, after) = (soda_rows_updated_at(&m1), soda_rows_updated_at(&m2));
     let disposition = if before != after {
@@ -322,10 +363,13 @@ fn soda(ctx: &mut Ctx<'_>, t: &Target, dataset: &str) -> Outcome {
         }
     };
     got(Got {
-        blobs: vec![
-            (meta1.body, "application/json".to_string()),
-            (export.body, "text/csv".to_string()),
-        ],
+        blobs: vec![(meta1.body, "application/json".to_string())],
+        staged: vec![Staged {
+            path: staging,
+            sha256: export.sha256,
+            bytes: export.bytes,
+            media: "text/csv".to_string(),
+        }],
         retrieval: Retrieval::Automated {
             client: CLIENT.to_string(),
             http_status: export.status,
@@ -487,6 +531,7 @@ fn arcgis(ctx: &mut Ctx<'_>, t: &Target, page_size: u32) -> Outcome {
     };
     got(Got {
         blobs,
+        staged: Vec::new(),
         retrieval: Retrieval::Automated {
             client: CLIENT.to_string(),
             http_status: 200,
@@ -560,6 +605,7 @@ fn manual(dir: &Path) -> Outcome {
     }
     got(Got {
         blobs,
+        staged: Vec::new(),
         retrieval: Retrieval::Manual {
             operator_role: role.to_string(),
             attestation: attestation.to_string(),
@@ -799,7 +845,12 @@ fn run_inner(
         }
     }
     let second = opt.second_copy.clone().expect("checked above");
-    let mut ctx = Ctx { http, report, now };
+    let mut ctx = Ctx {
+        http,
+        out: &opt.out,
+        report,
+        now,
+    };
     let mut first_network = true;
     let mut worst = EXIT_OK;
 
@@ -991,6 +1042,40 @@ pub(crate) fn store_and_fill(
         row.second_copy.push(SecondCopy {
             sha256: hex.clone(),
             location: second_copy_location(second_label, &hex),
+        });
+    }
+    for st in &got.staged {
+        let put = store::file_staged(out, &st.path, &st.sha256).map_err(|e| {
+            report
+                .io_errors
+                .push(format!("{}: primary store: {e}", row.target_id));
+            EXIT_IO
+        })?;
+        match put {
+            Put::Written => report.blobs_written += 1,
+            Put::Deduplicated => report.blobs_deduplicated += 1,
+        }
+        store::copy_blob(out, second, &st.sha256).map_err(|e| {
+            report
+                .io_errors
+                .push(format!("{}: second copy: {e}", row.target_id));
+            EXIT_IO
+        })?;
+        if !matches!(store::rehash(second, &st.sha256), Ok(true)) {
+            report.integrity_failures.push(format!(
+                "{}: second copy of {} does not re-hash",
+                row.target_id, st.sha256
+            ));
+            return Err(EXIT_INTEGRITY);
+        }
+        row.blobs.push(BlobRef {
+            sha256: st.sha256.clone(),
+            bytes: st.bytes,
+            media_type: st.media.clone(),
+        });
+        row.second_copy.push(SecondCopy {
+            sha256: st.sha256.clone(),
+            location: second_copy_location(second_label, &st.sha256),
         });
     }
     row.retrieved_at = Some(got.retrieved_at);

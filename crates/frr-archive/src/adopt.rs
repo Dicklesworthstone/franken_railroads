@@ -398,6 +398,7 @@ fn adopt_inner(inv: &Inventory, opt: &AdoptOptions, r: &mut AdoptReport) -> u8 {
             }
             let got = Got {
                 blobs: blobs.clone(),
+                staged: Vec::new(),
                 retrieval: Retrieval::Archive {
                     origin: opt.origin.clone(),
                 },

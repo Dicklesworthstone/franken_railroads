@@ -28,62 +28,171 @@ pub struct CsvObservation {
     pub coverage: Option<String>,
 }
 
-/// Call `f(index, fields)` for each CSV record (index 0 is the header).
-/// Blank lines are not records.
-fn csv_for_each(bytes: &[u8], mut f: impl FnMut(u64, &[String])) -> u64 {
-    let (mut index, mut in_quotes, mut has_data) = (0u64, false, false);
-    let (mut field, mut fields): (Vec<u8>, Vec<String>) = (Vec::new(), Vec::new());
-    let mut flush = |field: &mut Vec<u8>, fields: &mut Vec<String>, index: &mut u64| {
-        fields.push(String::from_utf8_lossy(field).into_owned());
-        field.clear();
-        f(*index, fields);
-        fields.clear();
-        *index += 1;
-    };
-    let mut i = 0;
-    while i < bytes.len() {
-        let b = bytes[i];
-        if in_quotes {
-            if b == b'"' {
-                if bytes.get(i + 1) == Some(&b'"') {
-                    field.push(b'"');
-                    i += 1;
-                } else {
-                    in_quotes = false;
+/// Incremental CSV record walker: RFC 4180 quoting with embedded newlines;
+/// blank lines are not records. Feeding the bytes in any chunking gives the
+/// same records as feeding them whole.
+#[derive(Default)]
+struct CsvWalker {
+    index: u64,
+    in_quotes: bool,
+    /// A `"` inside quotes whose meaning (escape or close) depends on the
+    /// next byte, which may be in the next chunk.
+    quote_pending: bool,
+    has_data: bool,
+    field: Vec<u8>,
+    fields: Vec<String>,
+}
+
+impl CsvWalker {
+    fn flush(&mut self, f: &mut impl FnMut(u64, &[String])) {
+        self.fields
+            .push(String::from_utf8_lossy(&self.field).into_owned());
+        self.field.clear();
+        f(self.index, &self.fields);
+        self.fields.clear();
+        self.index += 1;
+    }
+
+    /// Call `f(index, fields)` for each record completed in `bytes` (index
+    /// 0 is the header).
+    fn feed(&mut self, bytes: &[u8], f: &mut impl FnMut(u64, &[String])) {
+        for &b in bytes {
+            if self.quote_pending {
+                self.quote_pending = false;
+                if b == b'"' {
+                    self.field.push(b'"');
+                    continue;
                 }
-            } else {
-                field.push(b);
+                self.in_quotes = false;
             }
-        } else {
+            if self.in_quotes {
+                if b == b'"' {
+                    self.quote_pending = true;
+                } else {
+                    self.field.push(b);
+                }
+                continue;
+            }
             match b {
                 b'"' => {
-                    in_quotes = true;
-                    has_data = true;
+                    self.in_quotes = true;
+                    self.has_data = true;
                 }
                 b',' => {
-                    has_data = true;
-                    fields.push(String::from_utf8_lossy(&field).into_owned());
-                    field.clear();
+                    self.has_data = true;
+                    self.fields
+                        .push(String::from_utf8_lossy(&self.field).into_owned());
+                    self.field.clear();
                 }
                 b'\n' => {
-                    if has_data {
-                        flush(&mut field, &mut fields, &mut index);
+                    if self.has_data {
+                        self.flush(f);
                     }
-                    has_data = false;
+                    self.has_data = false;
                 }
                 b'\r' => {}
                 _ => {
-                    has_data = true;
-                    field.push(b);
+                    self.has_data = true;
+                    self.field.push(b);
                 }
             }
         }
-        i += 1;
     }
-    if has_data {
-        flush(&mut field, &mut fields, &mut index);
+
+    /// End of input: the last record, if unterminated; the record count
+    /// including the header.
+    fn finish(&mut self, f: &mut impl FnMut(u64, &[String])) -> u64 {
+        if self.has_data {
+            self.flush(f);
+            self.has_data = false;
+        }
+        self.index
     }
-    index
+}
+
+#[derive(Default)]
+struct DateCol {
+    all_dates: bool,
+    min: Option<String>,
+    max: Option<String>,
+}
+
+#[derive(Default)]
+struct CsvAcc {
+    header: Vec<String>,
+    cols: Vec<DateCol>,
+}
+
+impl CsvAcc {
+    fn record(&mut self, index: u64, fields: &[String]) {
+        if index == 0 {
+            self.header = fields.to_vec();
+            self.cols = fields
+                .iter()
+                .map(|_| DateCol {
+                    all_dates: true,
+                    ..DateCol::default()
+                })
+                .collect();
+            return;
+        }
+        for (c, v) in self.cols.iter_mut().zip(fields) {
+            if !c.all_dates || v.trim().is_empty() {
+                continue;
+            }
+            match date_value(v) {
+                Some(d) => {
+                    if c.min.as_ref().is_none_or(|m| &d < m) {
+                        c.min = Some(d.clone());
+                    }
+                    if c.max.as_ref().is_none_or(|m| &d > m) {
+                        c.max = Some(d);
+                    }
+                }
+                None => c.all_dates = false,
+            }
+        }
+    }
+}
+
+/// [`observe_csv`] over a stream: feed chunks, then [`CsvObserver::finish`].
+#[derive(Default)]
+pub struct CsvObserver {
+    walker: CsvWalker,
+    acc: CsvAcc,
+}
+
+impl CsvObserver {
+    pub fn feed(&mut self, bytes: &[u8]) {
+        let acc = &mut self.acc;
+        self.walker.feed(bytes, &mut |i, f| acc.record(i, f));
+    }
+
+    pub fn finish(mut self) -> CsvObservation {
+        let acc = &mut self.acc;
+        let total = self.walker.finish(&mut |i, f| acc.record(i, f));
+        let coverage = self
+            .acc
+            .cols
+            .iter()
+            .zip(&self.acc.header)
+            .find_map(|(c, name)| match (c.all_dates, &c.min, &c.max) {
+                (true, Some(lo), Some(hi)) => Some(format!("{lo}..{hi} ({name})")),
+                _ => None,
+            });
+        CsvObservation {
+            records: total.saturating_sub(1),
+            header: self.acc.header,
+            coverage,
+        }
+    }
+}
+
+/// Records, header and date coverage of a whole CSV file.
+pub fn observe_csv(bytes: &[u8]) -> CsvObservation {
+    let mut o = CsvObserver::default();
+    o.feed(bytes);
+    o.finish()
 }
 
 /// `YYYY-MM-DD` (optionally followed by `T` or a space and a time) or
@@ -114,57 +223,6 @@ pub fn date_value(s: &str) -> Option<String> {
     }
     let (m, d, y): (u32, u32, u32) = (m.parse().ok()?, d.parse().ok()?, y.parse().ok()?);
     valid(y, m, d).then(|| format!("{y:04}-{m:02}-{d:02}"))
-}
-
-pub fn observe_csv(bytes: &[u8]) -> CsvObservation {
-    struct Col {
-        all_dates: bool,
-        min: Option<String>,
-        max: Option<String>,
-    }
-    let mut header = Vec::new();
-    let mut cols: Vec<Col> = Vec::new();
-    let total = csv_for_each(bytes, |index, fields| {
-        if index == 0 {
-            header = fields.to_vec();
-            cols = (0..fields.len())
-                .map(|_| Col {
-                    all_dates: true,
-                    min: None,
-                    max: None,
-                })
-                .collect();
-            return;
-        }
-        for (c, v) in cols.iter_mut().zip(fields) {
-            if !c.all_dates || v.trim().is_empty() {
-                continue;
-            }
-            match date_value(v) {
-                Some(d) => {
-                    if c.min.as_ref().is_none_or(|m| &d < m) {
-                        c.min = Some(d.clone());
-                    }
-                    if c.max.as_ref().is_none_or(|m| &d > m) {
-                        c.max = Some(d);
-                    }
-                }
-                None => c.all_dates = false,
-            }
-        }
-    });
-    let coverage =
-        cols.iter()
-            .zip(&header)
-            .find_map(|(c, name)| match (c.all_dates, &c.min, &c.max) {
-                (true, Some(lo), Some(hi)) => Some(format!("{lo}..{hi} ({name})")),
-                _ => None,
-            });
-    CsvObservation {
-        records: total.saturating_sub(1),
-        header,
-        coverage,
-    }
 }
 
 fn u16_at(b: &[u8], at: usize) -> Option<usize> {
@@ -538,6 +596,32 @@ pub(crate) mod tests {
         assert_eq!(o.coverage.as_deref(), Some("2026-01-02..2026-01-02 (e)"));
         assert_eq!(observe_csv(b"a,b\n1,2\n").coverage, None);
         assert_eq!(observe_csv(b"").records, 0);
+    }
+
+    /// Feeding a CSV in two pieces split at every byte offset gives the
+    /// same observation as feeding it whole (escaped quotes, embedded
+    /// newlines and CRLF straddling the split).
+    #[test]
+    fn csv_observer_chunking_invariant() {
+        let text = b"Week,\"Note, \"\"q\"\"\"\r\n2026-11-06,\"a\nb\"\r\n\n2026-11-13,\"\"\"\"\n2026-11-20,x";
+        let whole = observe_csv(text);
+        assert_eq!(whole.records, 3);
+        assert_eq!(whole.header, ["Week", "Note, \"q\""]);
+        assert_eq!(
+            whole.coverage.as_deref(),
+            Some("2026-11-06..2026-11-20 (Week)")
+        );
+        for cut in 0..=text.len() {
+            let mut o = CsvObserver::default();
+            o.feed(&text[..cut]);
+            o.feed(&text[cut..]);
+            assert_eq!(o.finish(), whole, "split at {cut}");
+        }
+        let mut bytewise = CsvObserver::default();
+        for b in text {
+            bytewise.feed(std::slice::from_ref(b));
+        }
+        assert_eq!(bytewise.finish(), whole);
     }
 
     #[test]
