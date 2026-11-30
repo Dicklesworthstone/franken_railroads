@@ -22,6 +22,36 @@ fn scratch(name: &str) -> PathBuf {
     d
 }
 
+#[cfg(unix)]
+fn independent_second_root(primary: &Path, name: &str) -> PathBuf {
+    use std::os::unix::fs::MetadataExt;
+    let primary_device = fs::metadata(primary).unwrap().dev();
+    let configured = std::env::var_os("FRR_TEST_SECOND_COPY_ROOT");
+    let candidates: Vec<PathBuf> = match configured {
+        Some(path) => vec![PathBuf::from(path)],
+        None => vec![PathBuf::from("/dev/shm"), std::env::temp_dir()],
+    };
+    for parent in candidates {
+        if let Ok(metadata) = fs::metadata(&parent)
+            && metadata.is_dir()
+            && metadata.dev() != primary_device
+        {
+            let secondary =
+                parent.join(format!("bd0007-adopt-second-{name}-{}", std::process::id()));
+            fs::create_dir_all(&secondary).unwrap();
+            return secondary;
+        }
+    }
+    panic!(
+        "tests require an independent filesystem; set FRR_TEST_SECOND_COPY_ROOT to a different device"
+    );
+}
+
+#[cfg(not(unix))]
+fn independent_second_root(_primary: &Path, _name: &str) -> PathBuf {
+    panic!("independent archive device verification requires a supported Unix platform");
+}
+
 fn target(id: &str, endpoint: &str) -> Target {
     Target {
         target_id: id.to_string(),
@@ -100,7 +130,7 @@ fn fixture(name: &str) -> Fx {
             log: dir.join("log.jsonl"),
             origin: ORIGIN.to_string(),
             out: dir.join("archive"),
-            second_copy: dir.join("second"),
+            second_copy: independent_second_root(&dir, name),
             second_copy_label: "second".to_string(),
             manifest: dir.join("archive/week0_manifest.jsonl"),
         },
@@ -368,7 +398,9 @@ fn assert_first_file_refused(fx: &Fx, report: &AdoptReport) {
 /// directory. Parent components are rejected even if they return inside it.
 #[test]
 fn adopt_refuses_absolute_and_parent_file_paths() {
-    eprintln!("checking absolute paths and parent traversal cannot adopt bytes from outside the raw directory");
+    eprintln!(
+        "checking absolute paths and parent traversal cannot adopt bytes from outside the raw directory"
+    );
     for case in [
         "absolute",
         "parent",
@@ -396,7 +428,9 @@ fn adopt_refuses_absolute_and_parent_file_paths() {
 /// Empty paths and directory paths cannot stand in for captured file bytes.
 #[test]
 fn adopt_refuses_non_file_paths() {
-    eprintln!("checking empty and directory paths are refused while regular nested files remain adoptable");
+    eprintln!(
+        "checking empty and directory paths are refused while regular nested files remain adoptable"
+    );
     for (name, path) in [("empty", ""), ("root", "."), ("directory", "listings")] {
         let fx = fixture(&format!("confine-{name}"));
         replace_first_file_path(&fx.opt, path);
@@ -411,7 +445,9 @@ fn adopt_refuses_non_file_paths() {
 fn adopt_refuses_file_and_directory_symlinks() {
     use std::os::unix::fs::symlink;
 
-    eprintln!("checking file links, directory links, internal aliases, dangling links and directory cycles");
+    eprintln!(
+        "checking file links, directory links, internal aliases, dangling links and directory cycles"
+    );
     for case in ["file", "directory", "internal", "dangling", "cycle"] {
         let fx = fixture(&format!("confine-link-{case}"));
         let outside = fx.opt.raw_dir.parent().unwrap().join("outside");
@@ -431,7 +467,11 @@ fn adopt_refuses_file_and_directory_symlinks() {
                 "linked.xlsx"
             }
             "dangling" => {
-                symlink("../outside/missing.xlsx", fx.opt.raw_dir.join("linked.xlsx")).unwrap();
+                symlink(
+                    "../outside/missing.xlsx",
+                    fx.opt.raw_dir.join("linked.xlsx"),
+                )
+                .unwrap();
                 "linked.xlsx"
             }
             "cycle" => {
