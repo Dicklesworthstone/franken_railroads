@@ -1,0 +1,38 @@
+{
+  "bead": "BD-0007",
+  "tracker_id": "frr-35w.1",
+  "suite": "unit_tests",
+  "date": "2026-11-30",
+  "source_commit": "e08a4b0",
+  "lane": "aarch64-apple-darwin (local; rch had no admissible worker)",
+  "cmd": "cargo test -p frr-archive --locked (and cargo test --workspace --locked: 100 passed, 0 failed at d80fa6e)",
+  "exit": 0,
+  "cases": {
+    "1 inventory_freeze_digest_stable": "crates/frr-archive/tests/inventory.rs::freeze_digest_reproducible (committed inventory digested twice equal to its header; one edited field moves the digest)",
+    "2 dry_run_one_row_per_file": "tests/capture.rs::dry_run_one_row_per_file",
+    "3 capture_writes_sha256_and_listed_title": "tests/capture.rs::capture_writes_sha256_and_listed_title",
+    "4 http_403_converts_to_manual": "tests/capture.rs::http_403_converts_to_manual",
+    "5 lost_row_complete": "tests/capture.rs::lost_row_complete",
+    "6 revision_is_separate_acquisition": "tests/capture.rs::revision_is_separate_acquisition",
+    "7 identical_bytes_two_retrievals": "tests/capture.rs::identical_bytes_two_retrievals",
+    "8 hash_chain_detects_edit": "tests/capture.rs::hash_chain_detects_edit",
+    "9 generic_client_string": "tests/capture.rs::generic_client_string",
+    "10 adoption_preserves_bytes": "tests/adopt.rs::adopt_preserves_hash_and_time (stored bytes equal the raw file; original retrieved_at; Archive{origin})",
+    "11 disposition_maps_to_acquisition": "tests/capture.rs::disposition_maps_to_acquisition",
+    "12 endpoint_not_in_inventory_refused": "tests/capture.rs::endpoint_not_in_inventory_refused",
+    "13 second_copy_distinct_root": "tests/capture.rs::second_copy_distinct_root",
+    "e2e": "tests/e2e_week0_snapshot_tool.rs::week0_snapshot_tool_e2e_green_and_planted (e2e/week0_snapshot_tool.sh 5/5 exit 0; E2E_PLANT=flip_blob_byte exit 2 at fixture_capture)"
+  },
+  "children": {
+    "BD-0007.1": "docs/delivery/receipts/BD-0007.1/2026-11-30-unit_tests.json (post-close fixes 966b4eb, 846640b by another writer; incident comment on frr-35w.1.1)",
+    "BD-0007.2": "docs/delivery/receipts/BD-0007.2/2026-11-30-week0_snapshot_tool.json",
+    "BD-0007.3": "docs/delivery/receipts/BD-0007.3/2026-11-30-week0_runner_selftest.json",
+    "BD-0007.4": "docs/delivery/receipts/BD-0007.4/2026-11-30-day_one_adoption.json"
+  },
+  "verification": "Author and verifier are the same agent (FoggySpring) for 0007.2-0007.4 and the original 0007.1; no independent verifier. All cases re-run at e08a4b0's tree.",
+  "no_claim": [
+    "No EP 724 or EP 787 data file has been captured yet: that is BD-0008 (cutoff 2026-12-31). This bead delivers the obligations, the tool and the adoption, not the archive itself.",
+    "The inventory re-enumeration passes after 2026-11-30 are owned by BD-0008 (schedule in its comment) and judged by BD-0011.",
+    "Not run on an x86_64 Linux host; the local x86_64 cross-check no longer builds (ring needs a cross C compiler)."
+  ]
+}
