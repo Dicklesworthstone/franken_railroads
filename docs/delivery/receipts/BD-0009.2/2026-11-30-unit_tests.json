@@ -1,0 +1,214 @@
+{
+  "bead": "BD-0009.2",
+  "kind": "unit_tests",
+  "date": "2026-11-30",
+  "commit": "3e22eaa",
+  "lane": "aarch64-apple-darwin ([RCH] local fallback: no admissible workers)",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "datasets": [
+      {
+        "src": "SRC-US-043",
+        "target_id": "us043-9z94-b4fw-data",
+        "class": "AgTransportEp724Mirror",
+        "disposition": "Captured",
+        "metadata_rows": 49344,
+        "observed_rows": 49344,
+        "rows_updated_at_unchanged": true,
+        "columns": 12,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-US-044",
+        "target_id": "us044-2wy9-nmz4-data",
+        "class": "AgTransportEp724Mirror",
+        "disposition": "Captured",
+        "metadata_rows": 34569,
+        "observed_rows": 34569,
+        "rows_updated_at_unchanged": true,
+        "columns": 8,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-US-045",
+        "target_id": "us045-iacs-9uck-data",
+        "class": "AgTransportEp724Mirror",
+        "disposition": "Captured",
+        "metadata_rows": 81075,
+        "observed_rows": 81075,
+        "rows_updated_at_unchanged": true,
+        "columns": 9,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-US-046",
+        "target_id": "us046-grdc-x6yk-data",
+        "class": "AgTransportEp724Mirror",
+        "disposition": "Captured",
+        "metadata_rows": 39033,
+        "observed_rows": 39033,
+        "rows_updated_at_unchanged": true,
+        "columns": 8,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-US-047",
+        "target_id": "us047-nwye-ushu-data",
+        "class": "AgTransportEp724Mirror",
+        "disposition": "Captured",
+        "metadata_rows": 8771,
+        "observed_rows": 8771,
+        "rows_updated_at_unchanged": true,
+        "columns": 9,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-US-048",
+        "target_id": "us048-5pbv-pd4d-data",
+        "class": "AgTransportEp724Mirror",
+        "disposition": "Captured",
+        "metadata_rows": 16576,
+        "observed_rows": 16576,
+        "rows_updated_at_unchanged": true,
+        "columns": 9,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-US-049",
+        "target_id": "us049-tb7q-kn5i-data",
+        "class": "AgTransportEp724Mirror",
+        "disposition": "Captured",
+        "metadata_rows": 158608,
+        "observed_rows": 158608,
+        "rows_updated_at_unchanged": true,
+        "columns": 9,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-US-050",
+        "target_id": "us050-cvu8-kpyk-data",
+        "class": "AgTransportSecondary",
+        "disposition": "Captured",
+        "metadata_rows": 16598,
+        "observed_rows": 16598,
+        "rows_updated_at_unchanged": true,
+        "columns": 11,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-US-051",
+        "target_id": "us051-f883-g4tq-data",
+        "class": "AgTransportSecondary",
+        "disposition": "Captured",
+        "metadata_rows": 3409,
+        "observed_rows": 3409,
+        "rows_updated_at_unchanged": true,
+        "columns": 5,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-US-052",
+        "target_id": "us052-xve5-xb56-data",
+        "class": "AgTransportPuwsMirror",
+        "disposition": "Captured",
+        "metadata_rows": 18730610,
+        "observed_rows": 18730610,
+        "rows_updated_at_unchanged": true,
+        "columns": 70,
+        "second_copy": true
+      }
+    ],
+    "manifest_verify": {
+      "head": "sha256:e01113fa5dbe8619e825451fa1eb6afc049de2227514ec321875d6b3eda94a23",
+      "rows": 6558,
+      "rows_by_status": {
+        "Captured": 6555,
+        "CapturedUnpinned": 2,
+        "Partial": 1
+      },
+      "blobs_total": 6867,
+      "blobs_rehash_ok": 6867,
+      "second_copy_ok": 6867,
+      "chain_ok": true,
+      "exit": 0
+    }
+  },
+  "tests": [
+    {
+      "name": "soda_rowcount_mismatch_partial",
+      "verdict": "pass",
+      "case": 1,
+      "planned_name": "soda_rowcount_equals_metadata"
+    },
+    {
+      "name": "soda_updated_during_pull",
+      "verdict": "pass",
+      "case": 2,
+      "planned_name": "soda_updated_during_export"
+    },
+    {
+      "name": "all_ten_datasets_disposed",
+      "verdict": "pass",
+      "case": 3,
+      "planned_name": "all_ten_datasets_disposed"
+    },
+    {
+      "name": "overlap_role_recorded",
+      "verdict": "pass",
+      "case": 4,
+      "planned_name": "overlap_role_recorded"
+    },
+    {
+      "name": "capture::acquisition::tests::soda_changed_count_or_version_cannot_complete_and_schedules_retry",
+      "verdict": "pass"
+    },
+    {
+      "name": "capture::acquisition::tests::soda_checks_counts_on_both_sides_of_the_export",
+      "verdict": "pass"
+    },
+    {
+      "name": "capture::acquisition::tests::soda_complete_brackets_export_with_counts_and_versions_and_keeps_every_response",
+      "verdict": "pass"
+    },
+    {
+      "name": "capture::acquisition::tests::soda_export_survives_a_later_transport_or_metadata_failure",
+      "verdict": "pass"
+    },
+    {
+      "name": "capture::acquisition::tests::soda_malformed_csv_and_missing_version_are_partial_with_raw_bytes",
+      "verdict": "pass"
+    },
+    {
+      "name": "capture::acquisition::tests::soda_public_export_url_and_403_manual_disposition",
+      "verdict": "pass"
+    },
+    {
+      "name": "capture::acquisition::tests::soda_rejects_missing_or_ambiguous_counts_and_headerless_exports",
+      "verdict": "pass"
+    },
+    {
+      "name": "capture::acquisition::tests::soda_requires_real_version_metadata_and_dataset_identity",
+      "verdict": "pass"
+    },
+    {
+      "name": "capture::acquisition::tests::soda_valid_cut_retains_observations_and_mutation_is_partial",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "target/archive-verify/3e22eaa/manifest-verify.json",
+      "sha256": "sha256:870c07ca1dd2a8234bcaf7987f4aa268be371515291ec7d4f8f444c6900d5ac0"
+    }
+  ],
+  "cmd": "FRR_TEST_SECOND_COPY_ROOT=<dir on the SSD> rch exec -- cargo test -p frr-archive --locked --no-fail-fast (CARGO_TARGET_DIR=target/alt): every suite passed except week0_archive.rs::ep724_inventory_coverage (BD-0008) and e2e_week0_snapshot_tool (its runner also needs W0_SECOND_ROOT; it passed when rerun with both set); frr-archive manifest verify archive/week0_manifest.jsonl --store archive --second-copy <SSD second copy> --report target/archive-verify/3e22eaa/manifest-verify.json",
+  "no_claim": [
+    "Tests 1 and 2 run under their implemented names soda_rowcount_mismatch_partial (a 1000/1000 server Captured, then 1001/1000 Partial with one bounded retry) and soda_updated_during_pull (Partial and a performed retry); the bead's planned names are recorded beside them.",
+    "Tests 3 and 4 read the committed manifest, so they prove the archive at this commit, not the capture tool in general.",
+    "In the same suite run, week0_archive.rs::ep724_inventory_coverage FAILS: EP 724 targets awaiting BD-0008's STB 404 retry (on or after 2026-12-01). It is BD-0008's acceptance test, not this bead's; BD-0008 stays open.",
+    "The second copy is one directory on an external SSD (a distinct device, not off-site). The frr-archive suite needs FRR_TEST_SECOND_COPY_ROOT (and W0_SECOND_ROOT for e2e_week0_snapshot_tool) on a distinct device; without them 50 tests panic with that instruction instead of running, which is not a code failure.",
+    "Only aarch64-apple-darwin ran. BD-0010's e2e/week0_archive_verify.sh target steps for SRC-US-043…052 are BD-0010's record."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criteria; no independent verifier."
+}
