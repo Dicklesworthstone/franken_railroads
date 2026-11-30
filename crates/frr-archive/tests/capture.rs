@@ -19,8 +19,8 @@ use frr_archive::capture::{
 };
 use frr_archive::fetch::{CLIENT, Http};
 use frr_archive::inventory::{self, AccessMode, Inventory, Role, Target};
-use frr_archive::manifest::{self, AcquisitionDisposition, Disposition, Retrieval, Row};
 use frr_archive::manifest::Upstream;
+use frr_archive::manifest::{self, AcquisitionDisposition, Disposition, Retrieval, Row};
 use frr_archive::{sha256_hex, store};
 
 // ------------------------------------------------------------ fixture server
@@ -582,9 +582,18 @@ fn replicate_to_independent_device() {
         v.failures
     );
     let again = capture::replicate(&r.opt.manifest, &r.opt.out, &replica);
-    assert_eq!((again.exit, again.blobs_replicated), (EXIT_OK, 3), "idempotent");
+    assert_eq!(
+        (again.exit, again.blobs_replicated),
+        (EXIT_OK, 3),
+        "idempotent"
+    );
     let ok = capture::verify(&r.opt.manifest, Some(&r.opt.out), Some(&replica));
-    assert_eq!((ok.exit, ok.second_copy_ok), (EXIT_OK, 3), "{:?}", ok.failures);
+    assert_eq!(
+        (ok.exit, ok.second_copy_ok),
+        (EXIT_OK, 3),
+        "{:?}",
+        ok.failures
+    );
 
     let same = r.dir.join("same-device");
     let refused = capture::replicate(&r.opt.manifest, &r.opt.out, &same);
@@ -853,6 +862,24 @@ fn arcgis_id_set_exact() {
     assert_eq!(
         (rep.captured_unpinned, chunks.load(Ordering::SeqCst)),
         (1, 3)
+    );
+    let chunk_requests: Vec<String> = srv
+        .requests()
+        .into_iter()
+        .filter(|(path, _)| path.contains("where=OBJECTID"))
+        .map(|(path, _)| path)
+        .collect();
+    let expected_ranges: Vec<String> = [(1, 2000), (2001, 4000), (4001, 4500)]
+        .into_iter()
+        .map(|(lo, hi)| {
+            format!(
+                "/layer/query?where=OBJECTID%3E%3D{lo}%20AND%20OBJECTID%3C%3D{hi}&outFields=*&orderByFields=OBJECTID&f=json"
+            )
+        })
+        .collect();
+    assert_eq!(
+        chunk_requests, expected_ranges,
+        "three exact non-overlapping ranges must request deterministic OBJECTID ordering"
     );
     let row = &rows(&r.opt)[0];
     assert_eq!(

@@ -415,7 +415,9 @@ fn soda(ctx: &mut Ctx<'_>, t: &Target, dataset: &str) -> Outcome {
         json_body(&count2, "row count after export"),
     ) {
         (Ok(a), Ok(b), Ok(c), Ok(d)) => (a, b, c, d),
-        (Err(e), _, _, _) | (_, Err(e), _, _) | (_, _, Err(e), _) | (_, _, _, Err(e)) => return left(e),
+        (Err(e), _, _, _) | (_, Err(e), _, _) | (_, _, Err(e), _) | (_, _, _, Err(e)) => {
+            return left(e);
+        }
     };
     let metadata_rows = soda_count(&c1);
     let after_rows = soda_count(&c2);
@@ -423,7 +425,12 @@ fn soda(ctx: &mut Ctx<'_>, t: &Target, dataset: &str) -> Outcome {
     let observed_rows = csv.records;
     let (before, after) = (soda_rows_updated_at(&m1), soda_rows_updated_at(&m2));
     let disposition = soda_disposition(
-        dataset, &m1, &m2, metadata_rows, after_rows, observed_rows,
+        dataset,
+        &m1,
+        &m2,
+        metadata_rows,
+        after_rows,
+        observed_rows,
         !csv.header.is_empty(),
     );
     if matches!(&disposition, Disposition::Partial { reason }
@@ -563,7 +570,11 @@ fn portal_ods(ctx: &mut Ctx<'_>, t: &Target) -> Outcome {
     let csv = obs.finish();
     let observed_rows = csv.records;
     let disposition = ods_disposition(
-        before.as_deref(), after.as_deref(), metadata_rows, after_rows, observed_rows,
+        before.as_deref(),
+        after.as_deref(),
+        metadata_rows,
+        after_rows,
+        observed_rows,
     );
     if matches!(&disposition, Disposition::Partial { reason }
         if reason == "dataset updated during export")
@@ -603,7 +614,10 @@ fn arcgis_meta(meta: &Value) -> (Option<u64>, bool, Option<i64>, String) {
     let hm = meta
         .pointer("/archivingInfo/supportsQueryWithHistoricMoment")
         .and_then(Value::as_bool)
-        .or_else(|| meta.get("supportsQueryWithHistoricMoment").and_then(Value::as_bool))
+        .or_else(|| {
+            meta.get("supportsQueryWithHistoricMoment")
+                .and_then(Value::as_bool)
+        })
         .or_else(|| {
             meta.pointer("/advancedQueryCapabilities/supportsQueryWithHistoricMoment")
                 .and_then(Value::as_bool)
@@ -641,16 +655,23 @@ fn arcgis_object_ids(body: &Value) -> Result<Vec<i64>, String> {
     if let Some(reason) = arcgis_response_problem(body, "object ID response") {
         return Err(reason);
     }
-    let values = body.get("objectIds").and_then(Value::as_array)
+    let values = body
+        .get("objectIds")
+        .and_then(Value::as_array)
         .ok_or_else(|| "object ID response is missing an objectIds array".to_string())?;
-    let mut ids: Vec<i64> = values.iter().map(Value::as_i64)
+    let mut ids: Vec<i64> = values
+        .iter()
+        .map(Value::as_i64)
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| "objectIds contains a non-integer ID".to_string())?;
     ids.sort_unstable();
     let total = ids.len();
     ids.dedup();
     if total != ids.len() {
-        return Err(format!("{} duplicate object IDs in the ID list", total - ids.len()));
+        return Err(format!(
+            "{} duplicate object IDs in the ID list",
+            total - ids.len()
+        ));
     }
     Ok(ids)
 }
@@ -672,11 +693,14 @@ fn arcgis_chunk_problem(body: &Value, part: &[i64], oid_field: &str) -> Option<S
     let Some(features) = body.get("features").and_then(Value::as_array) else {
         return Some(format!("{prefix}: missing features array"));
     };
-    let Some(got): Option<Vec<i64>> = features.iter()
+    let Some(got): Option<Vec<i64>> = features
+        .iter()
         .map(|feature| feature.get("attributes")?.get(oid_field)?.as_i64())
         .collect()
     else {
-        return Some(format!("{prefix}: feature is missing an integer {oid_field}"));
+        return Some(format!(
+            "{prefix}: feature is missing an integer {oid_field}"
+        ));
     };
     let got_set: BTreeSet<i64> = got.iter().copied().collect();
     let want: BTreeSet<i64> = part.iter().copied().collect();
@@ -702,7 +726,8 @@ fn arcgis_disposition(
         Disposition::Partial { reason }
     } else if edit_before.is_none() || edit_after.is_none() {
         Disposition::Partial {
-            reason: "layer metadata is missing dataLastEditDate before or after the read".to_string(),
+            reason: "layer metadata is missing dataLastEditDate before or after the read"
+                .to_string(),
         }
     } else if edit_before != edit_after {
         Disposition::Partial {
@@ -749,7 +774,9 @@ fn arcgis_with_fetch(
     let historic_moment = historic.then_some(cut);
     // The ID universe must be enumerated at the same cut as every chunk.
     let ids_resp = match fetch(&arcgis_query(
-        layer, "where=1%3D1&returnIdsOnly=true&f=json", historic_moment,
+        layer,
+        "where=1%3D1&returnIdsOnly=true&f=json",
+        historic_moment,
     )) {
         Ok(r) => r,
         Err(o) => return o,
@@ -1483,9 +1510,10 @@ pub fn replicate(manifest_path: &Path, store_root: &Path, to: &Path) -> Replicat
                 .and_then(|()| store::rehash(to, &b.sha256));
             match done {
                 Ok(true) => v.blobs_replicated += 1,
-                Ok(false) => v
-                    .failures
-                    .push(format!("{}: copy of {} does not re-hash", r.target_id, b.sha256)),
+                Ok(false) => v.failures.push(format!(
+                    "{}: copy of {} does not re-hash",
+                    r.target_id, b.sha256
+                )),
                 Err(e) => v
                     .failures
                     .push(format!("{}: blob {}: {e}", r.target_id, b.sha256)),
@@ -1588,8 +1616,8 @@ pub fn verify(
 #[cfg(test)]
 mod adapter_integrity_tests {
     use super::*;
-    use std::collections::VecDeque;
     use serde_json::json;
+    use std::collections::VecDeque;
 
     fn target(method: AccessMode) -> Target {
         Target {
@@ -1655,10 +1683,15 @@ mod adapter_integrity_tests {
             1_796_000_000_000,
             &mut |url| {
                 seen.push(url.to_string());
-                Ok(responses.pop_front().expect("adapter made an undeclared request"))
+                Ok(responses
+                    .pop_front()
+                    .expect("adapter made an undeclared request"))
             },
         );
-        assert!(responses.is_empty(), "adapter must consume the declared protocol");
+        assert!(
+            responses.is_empty(),
+            "adapter must consume the declared protocol"
+        );
         let Outcome::Got(got) = outcome else {
             panic!("fixture should yield a complete or partial acquisition");
         };
@@ -1681,30 +1714,43 @@ mod adapter_integrity_tests {
                 vec![features(&[1, 2]), features(&[3])],
                 metadata(historic),
             );
-            assert_eq!(got.blobs.len(), 5, "both metadata snapshots, IDs and two chunks are retained");
+            assert_eq!(
+                got.blobs.len(),
+                5,
+                "both metadata snapshots, IDs and two chunks are retained"
+            );
             assert_eq!(
                 serde_json::from_slice::<Value>(&got.blobs.last().unwrap().0).unwrap(),
                 metadata(historic),
                 "the post-acquisition metadata must survive as raw provenance"
             );
-            let queries: Vec<_> = requests.iter().filter(|url| url.contains("/query?")).collect();
+            let queries: Vec<_> = requests
+                .iter()
+                .filter(|url| url.contains("/query?"))
+                .collect();
             assert_eq!(queries.len(), 3, "one enumeration and two bounded chunks");
             assert!(queries[0].contains("returnIdsOnly=true"));
             for url in queries {
                 assert_eq!(
-                    url.ends_with("&historicMoment=1796000000000"), historic,
+                    url.ends_with("&historicMoment=1796000000000"),
+                    historic,
                     "every query must share the declared cut: {url}"
                 );
             }
             if historic {
-                assert_eq!(got.disposition, Disposition::Captured {
-                    pinned_cut: Some("historicMoment=1796000000000".to_string()),
-                });
+                assert_eq!(
+                    got.disposition,
+                    Disposition::Captured {
+                        pinned_cut: Some("historicMoment=1796000000000".to_string()),
+                    }
+                );
             } else {
                 assert_eq!(got.disposition, Disposition::CapturedUnpinned);
             }
         }
-        eprintln!("checked documented archivingInfo and identical cut on ID enumeration and every chunk");
+        eprintln!(
+            "checked documented archivingInfo and identical cut on ID enumeration and every chunk"
+        );
     }
 
     #[test]
@@ -1717,18 +1763,29 @@ mod adapter_integrity_tests {
             json!({"objectIds": [1, 2.5]}),
             json!({"objectIds": [1, 1]}),
         ] {
-            let (got, requests) = arcgis_case(
-                metadata(false), ids.clone(), Vec::new(), metadata(false),
-            );
+            let (got, requests) =
+                arcgis_case(metadata(false), ids.clone(), Vec::new(), metadata(false));
             assert_partial(&got.disposition, &format!("ID payload {ids}"));
-            assert_eq!(requests.len(), 3, "invalid ID universe must not produce feature queries");
+            assert_eq!(
+                requests.len(),
+                3,
+                "invalid ID universe must not produce feature queries"
+            );
         }
         let (empty, _) = arcgis_case(
-            metadata(false), json!({"objectIds": []}), Vec::new(), metadata(false),
+            metadata(false),
+            json!({"objectIds": []}),
+            Vec::new(),
+            metadata(false),
         );
-        assert_eq!(empty.disposition, Disposition::CapturedUnpinned,
-            "an explicitly empty valid layer differs from an absent ID list");
-        eprintln!("missing, malformed, fractional and duplicate IDs refused; explicit empty layer accepted");
+        assert_eq!(
+            empty.disposition,
+            Disposition::CapturedUnpinned,
+            "an explicitly empty valid layer differs from an absent ID list"
+        );
+        eprintln!(
+            "missing, malformed, fractional and duplicate IDs refused; explicit empty layer accepted"
+        );
     }
 
     #[test]
@@ -1738,9 +1795,7 @@ mod adapter_integrity_tests {
             json!({"objectIds": [], "exceededTransferLimit": true}),
             json!({"objectIds": [], "exceededTransferLimit": "true"}),
         ] {
-            let (got, _) = arcgis_case(
-                metadata(false), ids.clone(), Vec::new(), metadata(false),
-            );
+            let (got, _) = arcgis_case(metadata(false), ids.clone(), Vec::new(), metadata(false));
             assert_partial(&got.disposition, &format!("ID response {ids}"));
         }
         for chunk in [
@@ -1749,12 +1804,16 @@ mod adapter_integrity_tests {
             json!({"features": [{"attributes": {"OBJECTID": 1}}], "exceededTransferLimit": "true"}),
         ] {
             let (got, _) = arcgis_case(
-                metadata(false), json!({"objectIds": [1]}),
-                vec![chunk.clone()], metadata(false),
+                metadata(false),
+                json!({"objectIds": [1]}),
+                vec![chunk.clone()],
+                metadata(false),
             );
             assert_partial(&got.disposition, &format!("chunk response {chunk}"));
         }
-        eprintln!("HTTP-200 service errors and transfer-limit flags never count as complete layers");
+        eprintln!(
+            "HTTP-200 service errors and transfer-limit flags never count as complete layers"
+        );
     }
 
     #[test]
@@ -1763,10 +1822,17 @@ mod adapter_integrity_tests {
             for missing in [0, 1, 2] {
                 let mut before = metadata(historic);
                 let mut after = metadata(historic);
-                if missing != 1 { before["editingInfo"] = json!({}); }
-                if missing != 0 { after["editingInfo"] = json!({}); }
+                if missing != 1 {
+                    before["editingInfo"] = json!({});
+                }
+                if missing != 0 {
+                    after["editingInfo"] = json!({});
+                }
                 let (got, _) = arcgis_case(
-                    before, json!({"objectIds": [1]}), vec![features(&[1])], after,
+                    before,
+                    json!({"objectIds": [1]}),
+                    vec![features(&[1])],
+                    after,
                 );
                 assert_partial(&got.disposition, "missing dataLastEditDate");
             }
@@ -1774,12 +1840,12 @@ mod adapter_integrity_tests {
         for invalid in [json!("100"), json!(-1), json!(1.5)] {
             let mut meta = metadata(false);
             meta["editingInfo"]["dataLastEditDate"] = invalid;
-            let (got, _) = arcgis_case(
-                meta.clone(), json!({"objectIds": []}), Vec::new(), meta,
-            );
+            let (got, _) = arcgis_case(meta.clone(), json!({"objectIds": []}), Vec::new(), meta);
             assert_partial(&got.disposition, "invalid dataLastEditDate");
         }
-        eprintln!("both actual nonnegative millisecond edit times required; missing equals missing cannot pass");
+        eprintln!(
+            "both actual nonnegative millisecond edit times required; missing equals missing cannot pass"
+        );
     }
 
     #[test]
@@ -1794,7 +1860,10 @@ mod adapter_integrity_tests {
             features(&[]),
         ] {
             let problem = arcgis_chunk_problem(&body, &[1], "OBJECTID");
-            assert!(problem.is_some(), "malformed or non-exact feature set must fail: {body}");
+            assert!(
+                problem.is_some(),
+                "malformed or non-exact feature set must fail: {body}"
+            );
         }
         assert!(arcgis_chunk_problem(&features(&[1]), &[1], "OBJECTID").is_none());
         eprintln!("checked all features, including malformed extras, duplicates and missing IDs");
@@ -1802,7 +1871,13 @@ mod adapter_integrity_tests {
 
     #[test]
     fn arcgis_requires_a_declared_positive_record_limit() {
-        for limit in [None, Some(json!(null)), Some(json!(0)), Some(json!(-1)), Some(json!("2"))] {
+        for limit in [
+            None,
+            Some(json!(null)),
+            Some(json!(0)),
+            Some(json!(-1)),
+            Some(json!("2")),
+        ] {
             let mut before = metadata(false);
             if let Some(limit) = limit {
                 before["maxRecordCount"] = limit;
@@ -1810,11 +1885,19 @@ mod adapter_integrity_tests {
                 before.as_object_mut().unwrap().remove("maxRecordCount");
             }
             let (got, _) = arcgis_case(
-                before, json!({"objectIds": [1]}), vec![features(&[1])], metadata(false),
+                before,
+                json!({"objectIds": [1]}),
+                vec![features(&[1])],
+                metadata(false),
             );
-            assert_partial(&got.disposition, "missing or invalid publisher record limit");
+            assert_partial(
+                &got.disposition,
+                "missing or invalid publisher record limit",
+            );
         }
-        eprintln!("missing, zero, negative and nonnumeric publisher record limits cannot certify bounded capture");
+        eprintln!(
+            "missing, zero, negative and nonnumeric publisher record limits cannot certify bounded capture"
+        );
     }
 
     fn soda_integrity_case(
@@ -1830,9 +1913,13 @@ mod adapter_integrity_tests {
         }
         let csv = observer.finish();
         let disposition = soda_disposition(
-            "ds1", &before, &after,
-            soda_count(&before_count), soda_count(&after_count),
-            csv.records, !csv.header.is_empty(),
+            "ds1",
+            &before,
+            &after,
+            soda_count(&before_count),
+            soda_count(&after_count),
+            csv.records,
+            !csv.header.is_empty(),
         );
         (disposition, csv)
     }
@@ -1854,13 +1941,18 @@ mod adapter_integrity_tests {
                 (invalid.clone(), invalid.clone()),
             ] {
                 let (disposition, _) = soda_integrity_case(
-                    before, json!([{"count": "1"}]), b"week\n2026-11-30\n",
-                    json!([{"count": "1"}]), after,
+                    before,
+                    json!([{"count": "1"}]),
+                    b"week\n2026-11-30\n",
+                    json!([{"count": "1"}]),
+                    after,
                 );
                 assert_partial(&disposition, "missing/invalid version or dataset metadata");
             }
         }
-        eprintln!("Socrata cannot call missing, malformed or wrong-dataset version metadata a stable cut");
+        eprintln!(
+            "Socrata cannot call missing, malformed or wrong-dataset version metadata a stable cut"
+        );
     }
 
     #[test]
@@ -1868,78 +1960,133 @@ mod adapter_integrity_tests {
         let metadata = json!({"id": "ds1", "rowsUpdatedAt": 100});
         for (before, after) in [(1, 2), (2, 1), (2, 2)] {
             let (disposition, _) = soda_integrity_case(
-                metadata.clone(), json!([{"count": before}]), b"week\n2026-11-30\n",
-                json!([{"count": after}]), metadata.clone(),
+                metadata.clone(),
+                json!([{"count": before}]),
+                b"week\n2026-11-30\n",
+                json!([{"count": after}]),
+                metadata.clone(),
             );
-            assert_partial(&disposition, "changed census or census mismatch with streamed rows");
+            assert_partial(
+                &disposition,
+                "changed census or census mismatch with streamed rows",
+            );
         }
         let (valid, _) = soda_integrity_case(
-            metadata.clone(), json!([{"count": "1"}]), b"week\n2026-11-30\n",
-            json!([{"count": "1"}]), metadata,
+            metadata.clone(),
+            json!([{"count": "1"}]),
+            b"week\n2026-11-30\n",
+            json!([{"count": "1"}]),
+            metadata,
         );
         assert!(matches!(valid, Disposition::Captured { .. }));
-        eprintln!("both census snapshots must agree with the streaming row count at a stable version");
+        eprintln!(
+            "both census snapshots must agree with the streaming row count at a stable version"
+        );
     }
 
     #[test]
     fn soda_rejects_missing_or_ambiguous_counts_and_headerless_exports() {
         for invalid in [
-            json!([]), json!([{}]), json!([{"unexpected": "0"}]),
+            json!([]),
+            json!([{}]),
+            json!([{"unexpected": "0"}]),
             json!([{"count": "0"}, {"count": "0"}]),
             json!([{"count": "0", "unexpected": "1"}]),
-            json!([{"count": -1}]), json!([{"count": 1.5}]),
+            json!([{"count": -1}]),
+            json!([{"count": 1.5}]),
         ] {
             assert_eq!(soda_count(&invalid), None, "invalid census: {invalid}");
             let metadata = json!({"id": "ds1", "rowsUpdatedAt": 100});
             let (disposition, _) = soda_integrity_case(
-                metadata.clone(), json!([{"count": "0"}]), b"week\n",
-                invalid, metadata,
+                metadata.clone(),
+                json!([{"count": "0"}]),
+                b"week\n",
+                invalid,
+                metadata,
             );
             assert_partial(&disposition, "invalid post-export census");
         }
         let metadata = json!({"id": "ds1", "rowsUpdatedAt": 100});
         let (disposition, _) = soda_integrity_case(
-            metadata.clone(), json!([{"count": "0"}]), b"",
-            json!([{"count": "0"}]), metadata,
+            metadata.clone(),
+            json!([{"count": "0"}]),
+            b"",
+            json!([{"count": "0"}]),
+            metadata,
         );
         assert_partial(&disposition, "headerless export");
-        eprintln!("invalid/ambiguous census responses and an empty body cannot pass as zero-row exports");
+        eprintln!(
+            "invalid/ambiguous census responses and an empty body cannot pass as zero-row exports"
+        );
     }
 
     #[test]
     fn soda_valid_cut_retains_observations_and_mutation_is_partial() {
         let metadata = json!({"id": "ds1", "rowsUpdatedAt": 100});
         let (valid, observed) = soda_integrity_case(
-            metadata.clone(), json!([{"count": "1"}]), b"week,comment\n2026-11-30,\"line one\nline two\"\n",
-            json!([{"count": 1}]), metadata.clone(),
+            metadata.clone(),
+            json!([{"count": "1"}]),
+            b"week,comment\n2026-11-30,\"line one\nline two\"\n",
+            json!([{"count": 1}]),
+            metadata.clone(),
         );
-        assert_eq!(valid, Disposition::Captured {
-            pinned_cut: Some("rowsUpdatedAt=100".to_string()),
-        });
-        assert_eq!(observed.header, vec!["week".to_string(), "comment".to_string()]);
-        assert_eq!(observed.coverage.as_deref(), Some("2026-11-30..2026-11-30 (week)"));
+        assert_eq!(
+            valid,
+            Disposition::Captured {
+                pinned_cut: Some("rowsUpdatedAt=100".to_string()),
+            }
+        );
+        assert_eq!(
+            observed.header,
+            vec!["week".to_string(), "comment".to_string()]
+        );
+        assert_eq!(
+            observed.coverage.as_deref(),
+            Some("2026-11-30..2026-11-30 (week)")
+        );
         let (moving, _) = soda_integrity_case(
-            metadata, json!([{"count": "1"}]), b"week\n2026-11-30\n",
-            json!([{"count": "1"}]), json!({"id": "ds1", "rowsUpdatedAt": 101}),
+            metadata,
+            json!([{"count": "1"}]),
+            b"week\n2026-11-30\n",
+            json!([{"count": "1"}]),
+            json!({"id": "ds1", "rowsUpdatedAt": 101}),
         );
-        assert_eq!(moving, Disposition::Partial {
-            reason: "dataset updated during export".to_string(),
-        });
-        eprintln!("stable chunk-fed multiline CSV preserves schema/coverage; moved version remains Partial");
+        assert_eq!(
+            moving,
+            Disposition::Partial {
+                reason: "dataset updated during export".to_string(),
+            }
+        );
+        eprintln!(
+            "stable chunk-fed multiline CSV preserves schema/coverage; moved version remains Partial"
+        );
     }
 
     #[test]
     fn soda_public_export_url_and_403_manual_disposition() {
-        let mut t = target(AccessMode::Soda { dataset: "ds1".to_string() });
+        let mut t = target(AccessMode::Soda {
+            dataset: "ds1".to_string(),
+        });
         t.endpoint = "https://fixture.invalid/".to_string();
         let (metadata, count, export) = soda_urls(&t, "ds1");
         assert_eq!(metadata, "https://fixture.invalid/api/views/ds1.json");
-        assert_eq!(count, "https://fixture.invalid/resource/ds1.json?$select=count(*)");
-        assert_eq!(export, "https://fixture.invalid/api/v3/views/ds1/export.csv");
+        assert_eq!(
+            count,
+            "https://fixture.invalid/resource/ds1.json?$select=count(*)"
+        );
+        assert_eq!(
+            export,
+            "https://fixture.invalid/api/v3/views/ds1/export.csv"
+        );
         let mut forbidden = response(b"forbidden".to_vec());
         forbidden.status = 403;
-        assert!(matches!(not_ok(&forbidden, &export), Outcome::AwaitingManual(_)));
-        eprintln!("SODA3 full public export path and HTTP-403 manual disposition checked without network");
+        assert!(matches!(
+            not_ok(&forbidden, &export),
+            Outcome::AwaitingManual(_)
+        ));
+        eprintln!(
+            "SODA3 full public export path and HTTP-403 manual disposition checked without network"
+        );
     }
 
     #[test]
@@ -1954,7 +2101,12 @@ mod adapter_integrity_tests {
             (Some(stamp), Some(stamp), Some(1), None),
             (Some(stamp), Some(stamp), Some(1), Some(2)),
             (Some(stamp), Some(stamp), Some(2), Some(2)),
-            (Some(stamp), Some("2026-11-20T01:01:38+00:00"), Some(1), Some(1)),
+            (
+                Some(stamp),
+                Some("2026-11-20T01:01:38+00:00"),
+                Some(1),
+                Some(1),
+            ),
         ] {
             assert_partial(
                 &ods_disposition(before, after, first, last, 1),
@@ -1963,8 +2115,12 @@ mod adapter_integrity_tests {
         }
         assert_eq!(
             ods_disposition(Some(stamp), Some(stamp), Some(1), Some(1), 1),
-            Disposition::Captured { pinned_cut: Some(format!("data_processed={stamp}")) },
+            Disposition::Captured {
+                pinned_cut: Some(format!("data_processed={stamp}"))
+            },
         );
-        eprintln!("ODS requires two actual version stamps and matching before/after/observed counts");
+        eprintln!(
+            "ODS requires two actual version stamps and matching before/after/observed counts"
+        );
     }
 }

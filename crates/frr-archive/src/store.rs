@@ -133,7 +133,10 @@ pub fn file_staged(root: &Path, staged: &Path, sha256_hex: &str) -> io::Result<P
 
     // The caller may still own a writable handle to the source. Publish an
     // independently copied inode so later source writes cannot alter custody.
-    let partial = raw.parent().expect("raw directory has a parent").join("partial");
+    let partial = raw
+        .parent()
+        .expect("raw directory has a parent")
+        .join("partial");
     directory(&partial, true)?;
     let (private_path, mut private) = new_staged_file(&partial, sha256_hex)?;
     io::copy(&mut source, &mut private)?;
