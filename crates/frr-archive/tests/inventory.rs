@@ -720,3 +720,60 @@ fn cli_reenumeration_rejects_invalid_base_schema_before_writing() {
     unsupported.inventory.schema = "frr-week0-inventory/unsupported".to_string();
     assert_cli_invalid_base_preserves_files(&unsupported, "schema", 3);
 }
+
+/// `inventory append` (BD-0009.1's portal rows): new rows re-freeze under a
+/// new digest that supersedes the base, old rows byte-equal; a reused ID or
+/// an off-App-J endpoint is refused (exit 3) and nothing is written.
+#[test]
+fn cli_append_refreezes_new_rows_only() {
+    let dir = scratch("append");
+    let base = committed();
+    let row = |id: &str, endpoint: &str| {
+        format!(
+            "[[target]]\ntarget_id = \"{id}\"\nsrc = \"SRC-US-042\"\nclass = \"StbOpenDataPortal\"\nrole = \"Data\"\nexpected_title = \"EP 724 Rail Service Data\"\nendpoint = \"{endpoint}\"\nexpected_support = \"portal series\"\nlisting_evidence = \"us042-portal-catalog\"\n\n[target.method]\nkind = \"Portal\"\n"
+        )
+    };
+    let base_path = root().join(INVENTORY);
+    let (rows, out) = (dir.join("rows.toml"), dir.join("out.toml"));
+    let run = |rows_text: &str| {
+        fs::write(&rows, rows_text).unwrap();
+        tool(&[
+            "inventory",
+            "append",
+            base_path.to_str().unwrap(),
+            "--rows",
+            rows.to_str().unwrap(),
+            "--frozen-at",
+            "2026-11-30T06:00:00Z",
+            "--out",
+            out.to_str().unwrap(),
+        ])
+    };
+    let ok = run(&row(
+        "us042-test-series",
+        "https://opendata.stb.gov/api/explore/v2.1/catalog/datasets/x",
+    ));
+    assert_eq!(ok.status.code(), Some(0));
+    let new = inventory::parse(&fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(new.target.len(), base.target.len() + 1);
+    assert_eq!(
+        new.inventory.supersedes.as_deref(),
+        Some(base.inventory.digest.as_str())
+    );
+    inventory::check_appends_only(&base, &new).unwrap();
+    assert!(inventory::validate(&new).is_empty());
+
+    let written = fs::read(&out).unwrap();
+    let reused = run(&row(
+        &base.target[0].target_id,
+        "https://opendata.stb.gov/api/x",
+    ));
+    assert_eq!(reused.status.code(), Some(3));
+    let off = run(&row("us042-off", "https://example.org/data"));
+    assert_eq!(off.status.code(), Some(3));
+    assert_eq!(
+        fs::read(&out).unwrap(),
+        written,
+        "a refused append writes nothing"
+    );
+}

@@ -77,11 +77,18 @@ impl Http {
 
     /// GET `url`; any HTTP status is a [`Response`].
     pub fn get(&self, url: &str) -> Result<Response, NetError> {
-        let mut resp = self
-            .agent
-            .get(url)
-            .call()
-            .map_err(|e| NetError(e.to_string()))?;
+        self.get_timeout(url, None)
+    }
+
+    /// [`Http::get`] with its own whole-request timeout (a Socrata
+    /// `count(*)` over 18.7M rows outlasts the default).
+    pub fn get_timeout(&self, url: &str, timeout: Option<Duration>) -> Result<Response, NetError> {
+        let req = self.agent.get(url);
+        let req = match timeout {
+            Some(t) => req.config().timeout_global(Some(t)).build(),
+            None => req,
+        };
+        let mut resp = req.call().map_err(|e| NetError(e.to_string()))?;
         let header = |name: &str| {
             resp.headers()
                 .get(name)

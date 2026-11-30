@@ -56,6 +56,15 @@ pub enum Upstream {
         metadata_rows: Option<u64>,
         observed_rows: u64,
     },
+    /// An Opendatasoft dataset (the STB Open Data Portal): `data_processed`
+    /// before and after the export, and its `records_count` against the rows
+    /// the export held.
+    Opendatasoft {
+        data_processed_before: Option<String>,
+        data_processed_after: Option<String>,
+        metadata_rows: Option<u64>,
+        observed_rows: u64,
+    },
     ArcGis {
         data_last_edit_before: Option<i64>,
         data_last_edit_after: Option<i64>,

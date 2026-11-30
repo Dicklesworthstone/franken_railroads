@@ -19,7 +19,7 @@ use frr_archive::capture::{
 };
 use frr_archive::fetch::{CLIENT, Http};
 use frr_archive::inventory::{self, AccessMode, Inventory, Role, Target};
-use frr_archive::manifest::{self, AcquisitionDisposition, Disposition, Retrieval, Row};
+use frr_archive::manifest::{self, AcquisitionDisposition, Disposition, Retrieval, Row, Upstream};
 use frr_archive::{sha256_hex, store};
 
 // ------------------------------------------------------------ fixture server
@@ -1162,4 +1162,112 @@ fn known_gap_marks_coverage_partial() {
         Some("2026-10-30..2026-10-30 (week)")
     );
     assert!(matches!(all[0].disposition, Disposition::Captured { .. }));
+}
+
+/// A fixture Opendatasoft dataset `ep724`: metadata with `records_count`
+/// and `data_processed` (moving on each call when `moving`), and its CSV
+/// export, which must be requested comma-delimited and without a BOM.
+fn ods_server(records_count: u64, csv_rows: u64, moving: bool) -> Server {
+    let calls = Arc::new(AtomicUsize::new(0));
+    Server::start(move |p| {
+        let base = "/api/explore/v2.1/catalog/datasets/ep724";
+        if p == base {
+            let n = calls.fetch_add(1, Ordering::SeqCst);
+            let ts = if moving { n } else { 0 };
+            let body = format!(
+                r#"{{"dataset_id":"ep724","metas":{{"default":{{"records_count":{records_count},"data_processed":"2026-11-20T01:0{ts}:38+00:00","license":null}}}}}}"#
+            );
+            (200, body.into_bytes())
+        } else if p == format!("{base}/exports/csv?delimiter=%2C&with_bom=false") {
+            let mut csv =
+                String::from("railroad_mark,report_period_end_date_analytics,fact_value\n");
+            for i in 0..csv_rows {
+                csv.push_str(&format!("CSXT,2026-11-{:02},\"{i}\"\n", i % 13 + 1));
+            }
+            (200, csv.into_bytes())
+        } else {
+            (404, Vec::new())
+        }
+    })
+}
+
+fn ods_target(srv: &Server) -> Target {
+    let mut t = target(
+        "us042-ep724",
+        &srv.url("/api/explore/v2.1/catalog/datasets/ep724"),
+        AccessMode::Portal,
+    );
+    t.src = "SRC-US-042".to_string();
+    t.class = TargetClass::StbOpenDataPortal;
+    t
+}
+
+/// BD-0009.1: a portal dataset is one full export with its metadata; equal
+/// counts and a still `data_processed` are `Captured` and pinned; a short
+/// export is `Partial`; a moving stamp is `Partial` with a retry; a bare
+/// portal URL stays the landing-page `Partial`.
+#[test]
+fn portal_ods_full_export() {
+    let srv = ods_server(500, 500, false);
+    let r = roots("ods-ok");
+    let rep = go(&inv(vec![ods_target(&srv)]), &r.opt);
+    assert_eq!((rep.exit, rep.captured, rep.http_requests), (EXIT_OK, 1, 3));
+    let row = &rows(&r.opt)[0];
+    assert!(
+        matches!(&row.disposition, Disposition::Captured { pinned_cut: Some(c) } if c == "data_processed=2026-11-20T01:00:38+00:00"),
+        "{:?}",
+        row.disposition
+    );
+    assert!(matches!(
+        row.upstream,
+        Upstream::Opendatasoft {
+            metadata_rows: Some(500),
+            observed_rows: 500,
+            ..
+        }
+    ));
+    assert_eq!(
+        row.blobs
+            .iter()
+            .map(|b| b.media_type.as_str())
+            .collect::<Vec<_>>(),
+        ["application/json", "text/csv"]
+    );
+    assert_eq!(
+        row.observed_coverage.as_deref(),
+        Some("2026-11-01..2026-11-13 (report_period_end_date_analytics)")
+    );
+    assert_eq!(row.second_copy.len(), 2);
+    let csv = fs::read(frr_archive::store::blob_path(
+        &r.opt.out,
+        &row.blobs[1].sha256,
+    ))
+    .unwrap();
+    assert!(
+        csv.starts_with(b"railroad_mark,"),
+        "no BOM, comma-delimited"
+    );
+
+    let short = ods_server(501, 500, false);
+    let r = roots("ods-short");
+    let rep = go(&inv(vec![ods_target(&short)]), &r.opt);
+    assert_eq!(rep.partial, 1);
+    assert!(
+        matches!(&rows(&r.opt)[0].disposition, Disposition::Partial { reason } if reason.contains("500") && reason.contains("501"))
+    );
+
+    let moving = ods_server(500, 500, true);
+    let r = roots("ods-moving");
+    let rep = go(&inv(vec![ods_target(&moving)]), &r.opt);
+    assert_eq!((rep.partial, rep.retry_scheduled.len()), (1, 1));
+
+    let landing = Server::start(|_| (200, b"<html>portal</html>".to_vec()));
+    let mut t = ods_target(&landing);
+    t.endpoint = landing.url("/pages/homepage/");
+    let r = roots("ods-landing");
+    let rep = go(&inv(vec![t]), &r.opt);
+    assert!(
+        matches!(&rows(&r.opt)[0].disposition, Disposition::Partial { reason } if reason.contains("landing page"))
+    );
+    assert_eq!(rep.http_requests, 1);
 }

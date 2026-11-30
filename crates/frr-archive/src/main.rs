@@ -47,12 +47,13 @@ fn main() -> ExitCode {
         ["inventory", "build", rest @ ..] => build(rest),
         ["inventory", "verify", path] => verify(path),
         ["inventory", "freeze", rest @ ..] => freeze(rest),
+        ["inventory", "append", rest @ ..] => append_rows(rest),
         ["capture", rest @ ..] => capture(rest),
         ["adopt", rest @ ..] => adopt(rest),
         ["manifest", "verify", rest @ ..] => manifest_verify(rest),
         _ => {
             eprintln!(
-                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>] [--targets-file <path>] [--max-consecutive-failures <n>]\n       frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root> --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--report <json>]"
+                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive inventory append <base.toml> --rows <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>] [--targets-file <path>] [--max-consecutive-failures <n>]\n       frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root> --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--report <json>]"
             );
             ExitCode::from(EXIT_USAGE)
         }
@@ -584,6 +585,78 @@ fn freeze(rest: &[&str]) -> ExitCode {
     println!(
         "{}",
         serde_json::json!({"rows": inv.target.len(), "digest": inv.inventory.digest})
+    );
+    ExitCode::from(EXIT_OK)
+}
+
+/// Re-freeze `<base>` with the rows of `--rows` appended (new IDs only, old
+/// rows byte-equal, `supersedes` = the base digest), refusing a result that
+/// breaks any inventory rule; nothing is written on refusal.
+fn append_rows(rest: &[&str]) -> ExitCode {
+    let a = match parse_args(rest, &["rows", "frozen-at", "out"], &[]) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+    let ([base], Some(rows), Some(frozen_at), Some(out)) = (
+        a.positional.as_slice(),
+        a.values.get("rows"),
+        a.values.get("frozen-at"),
+        a.values.get("out"),
+    ) else {
+        eprintln!("frr-archive: inventory append needs <base.toml>, --rows, --frozen-at and --out");
+        return ExitCode::from(EXIT_USAGE);
+    };
+    if frr_archive::time::parse_utc(frozen_at).is_none() {
+        eprintln!("frr-archive: --frozen-at must be YYYY-MM-DDTHH:MM:SSZ");
+        return ExitCode::from(EXIT_USAGE);
+    }
+    let read = |p: &str| fs::read_to_string(p).map_err(|e| format!("{p}: {e}"));
+    let old =
+        match read(base).and_then(|t| inventory::parse(&t).map_err(|e| format!("{base}: {e}"))) {
+            Ok(i) => i,
+            Err(e) => {
+                eprintln!("frr-archive: {e}");
+                return ExitCode::from(EXIT_REFUSED);
+            }
+        };
+    let add: Unfrozen =
+        match read(rows).and_then(|t| toml::from_str(&t).map_err(|e| format!("{rows}: {e}"))) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("frr-archive: {e}");
+                return ExitCode::from(EXIT_REFUSED);
+            }
+        };
+    let added = add.target.len();
+    let new = match inventory::refreeze(&old, add.target, frozen_at) {
+        Ok(n) => n,
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            return ExitCode::from(EXIT_REFUSED);
+        }
+    };
+    let violations = inventory::validate(&new);
+    if !violations.is_empty() || inventory::check_appends_only(&old, &new).is_err() {
+        eprintln!(
+            "frr-archive: the appended inventory is refused: {}",
+            violations
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("; ")
+        );
+        return ExitCode::from(EXIT_REFUSED);
+    }
+    if let Err(e) = fs::write(out, inventory::to_toml(&new)) {
+        eprintln!("frr-archive: cannot write {out}: {e}");
+        return ExitCode::from(EXIT_IO);
+    }
+    println!(
+        "{}",
+        serde_json::json!({"rows": new.target.len(), "added": added, "digest": new.inventory.digest, "supersedes": new.inventory.supersedes})
     );
     ExitCode::from(EXIT_OK)
 }

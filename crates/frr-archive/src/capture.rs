@@ -289,9 +289,14 @@ fn soda(ctx: &mut Ctx<'_>, t: &Target, dataset: &str) -> Outcome {
         Ok(r) => r,
         Err(o) => return o,
     };
-    let count = match fetch_ok(ctx, &count_url) {
-        Ok(r) => r,
-        Err(o) => return o,
+    ctx.report.http_requests += 1;
+    let count = match ctx.http.get_timeout(&count_url, Some(EXPORT_TIMEOUT)) {
+        Ok(r) if r.status == 200 => r,
+        Ok(r) => return not_ok(&r, &count_url),
+        Err(e) => {
+            ctx.report.network_errors += 1;
+            return Outcome::Failed { reason: e.0 };
+        }
     };
     // The export is streamed to disk (hashed and observed as it arrives):
     // the PUWS mirror is 18.7M rows, too large to hold in memory.
@@ -378,6 +383,111 @@ fn soda(ctx: &mut Ctx<'_>, t: &Target, dataset: &str) -> Outcome {
         upstream: Upstream::Socrata {
             rows_updated_at_before: before,
             rows_updated_at_after: after,
+            metadata_rows,
+            observed_rows,
+        },
+        disposition,
+        schema_observed: Some(csv.header),
+        observed_coverage: csv.coverage,
+    })
+}
+
+/// The Opendatasoft explore API path that names one dataset; a `Portal`
+/// target whose endpoint contains it is captured as a full export
+/// (BD-0009.1's OPEN-SRC-1 probe found the STB portal is Opendatasoft).
+pub const ODS_DATASETS: &str = "/api/explore/v2.1/catalog/datasets/";
+
+fn ods_meta(meta: &Value) -> (Option<String>, Option<u64>) {
+    let d = meta.get("metas").and_then(|m| m.get("default"));
+    (
+        d.and_then(|d| d.get("data_processed"))
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        d.and_then(|d| d.get("records_count"))
+            .and_then(Value::as_u64),
+    )
+}
+
+/// One `Portal` dataset: its metadata, the whole dataset as a streamed CSV
+/// export (comma-delimited, no BOM), and its metadata again. Captured when
+/// `data_processed` did not move and the export holds `records_count`
+/// rows; otherwise `Partial` (a moved stamp also schedules a retry).
+fn portal_ods(ctx: &mut Ctx<'_>, t: &Target) -> Outcome {
+    let meta_url = t.endpoint.trim_end_matches('/').to_string();
+    let export_url = format!("{meta_url}/exports/csv?delimiter=%2C&with_bom=false");
+    let meta1 = match fetch_ok(ctx, &meta_url) {
+        Ok(r) => r,
+        Err(o) => return o,
+    };
+    let staging = match store::staging_path(ctx.out, &t.target_id) {
+        Ok(p) => p,
+        Err(e) => {
+            return Outcome::Failed {
+                reason: format!("staging the export: {e}"),
+            };
+        }
+    };
+    let mut obs = observe::CsvObserver::default();
+    ctx.report.http_requests += 1;
+    let export = match ctx
+        .http
+        .get_to_file(&export_url, &staging, EXPORT_TIMEOUT, &mut |c| obs.feed(c))
+    {
+        Ok(Streamed::File(f)) => f,
+        Ok(Streamed::Status(r)) => return not_ok(&r, &export_url),
+        Err(e) => {
+            ctx.report.network_errors += 1;
+            return Outcome::Failed { reason: e.0 };
+        }
+    };
+    let left = |reason: String| Outcome::Failed {
+        reason: format!(
+            "{reason}; the streamed export is left at {}",
+            staging.display()
+        ),
+    };
+    let meta2 = match fetch_ok(ctx, &meta_url) {
+        Ok(r) => r,
+        Err(Outcome::Failed { reason }) => return left(reason),
+        Err(o) => return o,
+    };
+    let (m1, m2) = match (json_body(&meta1, "metadata"), json_body(&meta2, "metadata")) {
+        (Ok(a), Ok(b)) => (a, b),
+        (Err(e), _) | (_, Err(e)) => return left(e),
+    };
+    let ((before, metadata_rows), (after, _)) = (ods_meta(&m1), ods_meta(&m2));
+    let csv = obs.finish();
+    let observed_rows = csv.records;
+    let disposition = if before != after {
+        ctx.report.retry_scheduled.push(t.target_id.clone());
+        Disposition::Partial {
+            reason: "dataset updated during export".to_string(),
+        }
+    } else if metadata_rows != Some(observed_rows) {
+        Disposition::Partial {
+            reason: format!("observed {observed_rows} rows, metadata reports {metadata_rows:?}"),
+        }
+    } else {
+        Disposition::Captured {
+            pinned_cut: before.as_ref().map(|b| format!("data_processed={b}")),
+        }
+    };
+    got(Got {
+        blobs: vec![(meta1.body, "application/json".to_string())],
+        staged: vec![Staged {
+            path: staging,
+            sha256: export.sha256,
+            bytes: export.bytes,
+            media: "text/csv".to_string(),
+        }],
+        retrieval: Retrieval::Automated {
+            client: CLIENT.to_string(),
+            http_status: export.status,
+        },
+        retrieved_at: (ctx.now)(),
+        upstream: Upstream::Opendatasoft {
+            data_processed_before: before,
+            data_processed_after: after,
             metadata_rows,
             observed_rows,
         },
@@ -883,6 +993,7 @@ fn run_inner(
             first_network &= !network;
             match &t.method {
                 AccessMode::HttpFile => http_file(&mut ctx, t, false),
+                AccessMode::Portal if t.endpoint.contains(ODS_DATASETS) => portal_ods(&mut ctx, t),
                 AccessMode::Portal => http_file(&mut ctx, t, true),
                 AccessMode::Soda { dataset } => soda(&mut ctx, t, dataset),
                 AccessMode::ArcGisRest { page_size } => arcgis(&mut ctx, t, *page_size),
