@@ -1,0 +1,271 @@
+{
+  "bead": "BD-0003.9",
+  "kind": "unit_tests",
+  "date": "2026-11-30",
+  "commit": "23d9915",
+  "lane": "aarch64-apple-darwin ([RCH] local fallback: no admissible workers); python3 3.15.0",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "committed_plan": {
+      "violations": 0,
+      "rules": [
+        "plan-check/rule-1",
+        "plan-check/rule-2",
+        "plan-check/rule-3",
+        "plan-check/rule-4",
+        "plan-check/rule-5",
+        "plan-check/rule-6",
+        "plan-check/rule-7",
+        "plan-check/rule-15",
+        "plan-check/rule-16",
+        "plan-check/rule-17",
+        "plan-check/rule-18",
+        "plan-check/rule-19",
+        "plan-check/rule-29",
+        "plan-check/rule-30",
+        "plan-check/rule-31",
+        "plan-check/rule-32",
+        "plan-check/rule-38"
+      ],
+      "facts": {
+        "denylist": {
+          "b5_old": 198,
+          "ids": 201,
+          "tombstones": 3
+        },
+        "rust_blocks": 141,
+        "opaque_by_part": {
+          "D1": 0,
+          "D10a": 18,
+          "D10b": 0,
+          "D11": 0,
+          "D2": 81,
+          "D3": 68,
+          "D4": 65,
+          "D5": 113,
+          "D6": 83,
+          "D7": 158,
+          "D8": 89,
+          "D9": 60
+        }
+      }
+    },
+    "selftest": {
+      "plants": 28,
+      "passed": 28
+    }
+  },
+  "tests": [
+    {
+      "name": "rule16_undefined_type",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule16_opaque_counted_separately",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule15_historical_section_allowed",
+      "verdict": "pass"
+    },
+    {
+      "name": "deny_type_clean_r7",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule15_b5_old_id_as_current",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule16_third_party_needs_admission",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule15_was_note_allowed",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule15_same_id_not_denied",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule15_tombstone_as_current",
+      "verdict": "pass"
+    },
+    {
+      "name": "denylist_loaded_from_appendix",
+      "verdict": "pass"
+    },
+    {
+      "name": "plants_cover_the_rules_and_usage_errors",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule5_consumer_earlier_table",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule18_two_owners",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule19_non_ancestor_dep",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule4_feasible_without_branches",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule17_dangling_bead",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule6_advisory_as_blocker",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule7_map_producer_missing",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule5_bd0001_in_m2",
+      "verdict": "pass"
+    },
+    {
+      "name": "selftest_requires_exactly_the_expected_rule",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule4_exit_review_branch_ancestor",
+      "verdict": "pass"
+    },
+    {
+      "name": "graph_rules_clean_r7",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule2_second_root",
+      "verdict": "pass"
+    },
+    {
+      "name": "reported_not_failing",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule1_unknown_predecessor",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule1_two_bead_cycle",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule3_orphan_wp",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule6_missing_mapped_edge",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule29_32_38_planted_texts",
+      "verdict": "pass"
+    },
+    {
+      "name": "plan_check_output_stable",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "target/plan-check/23d9915/report.jsonl",
+      "sha256": "sha256:156c5aa44d3a1efce2b415bae8698bb878979e28e5b50911f951877f06f0a281"
+    },
+    {
+      "path": "target/plan-check/23d9915/selftest.jsonl",
+      "sha256": "sha256:f3b088663695476e02fc6a4a1b63b415eaecc9640c864e590487382df68bca5a"
+    }
+  ],
+  "cmd": "rch exec -- cargo test -p xtask --locked (CARGO_TARGET_DIR=target/alt); xtask/tests/plan_check_deny_type.rs runs the xtask binary, which runs python3 -I tools/plan-check/plan_check.py: --selftest <plant> for cases 1-9, patched plan copies for cases 1 and 9 (applied by the test itself), the committed plan for case 10; xtask/tests/plan_check.rs (BD-0003.6's 20 cases) re-run with rules 15 and 16 present; artifacts: xtask plan-check --out target/plan-check/23d9915/report.jsonl and --selftest --out target/plan-check/23d9915/selftest.jsonl",
+  "mutants": [
+    {
+      "mutant": "paren_is_was_note",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule15_tombstone_as_current"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "same_id_denied",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule15_same_id_not_denied"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "opaque_as_defined",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule16_opaque_counted_separately"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "opaque_as_defined_clean",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "deny_type_clean_r7"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "historical_not_exempt",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule15_historical_section_allowed"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "tombstones_hardcoded",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "denylist_loaded_from_appendix"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "third_party_always_admitted",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule16_third_party_needs_admission"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "b5_old_ids_ignored",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule15_b5_old_id_as_current"
+      ],
+      "verdict": "killed"
+    }
+  ],
+  "mutant_cmd": "per mutant at 23d9915: patch tools/plan-check/plan_check.py at one site, rch exec -- cargo test -p xtask --locked --test plan_check_deny_type -- <case> --exact (CARGO_TARGET_DIR=target/alt-mut), require the case to FAIL, restore byte-for-byte; the bead's three (any parenthesis a was-note, killed by case 1; B.5 'same ID' entries deny-listed, killed by case 5; opaque types counted as defined, killed by cases 7 and 10) plus the historical exemption off (case 4), tombstones hard-coded instead of loaded (case 9), third-party types always admitted (case 8) and B.5 old IDs ignored (case 2)",
+  "deviations": [
+    "The was-note recognizer is r4 R23's, the prototype that produced the published 0-hit answer: an occurrence is exempt when 'was'/'Was', 'tombstone', '←', '→', 'renumber', a B-file citation ('B5 GB-3', the §0.3 convention), 'mining' or 'round 0-3' lies within 60 characters. That is wider than the bead's three shapes ('(was …)', 'was: …', a 'was'-quotation). On the committed plan its 577 exempt occurrences outside the historical records break down as 487 with 'was' nearby, 88 B-file citations and 2 in §31.7's tombstone statement ('RC-706 … → RC-720'); a 'was'-only recognizer would flag those 90. The bead's mutant (any parenthesis a was-note) is killed by case 1.",
+    "Section keys come from numbered headings only ('### 11.5', '## Appendix B ·', '### B.6'); an unnumbered sub-heading such as '#### Adversarial …' stays in its enclosing section. The prototypes' key regex would have moved §14's adversarial block to D1 (4 opaque references) and broken the D1 0 / D4 65 known answers.",
+    "Plants that must fail nothing (cases 3, 4, 5, 7) also have to show that the planted text was seen: the was-note line among the exempt lines, the §40.5 line among the historical lines, OPEN-PLT-1 absent from the deny-list, PlantedFooRef among D1's opaque references. BD-0003.6's clean-case test now asserts its own rules run rather than the exact rule list, since later children add rules."
+  ],
+  "no_claim": [
+    "Rule 16's definitions come from the plan's Rust blocks (struct/enum/type/trait/union items, enum variants, single-letter generic parameters, consts) and a std allow-list; no registry with a schema defines a type yet, so none is read.",
+    "The per-part counts use the bead's HYPOTHESIS mapping of chapters to drafts; they equal the published counts part by part, which supports the mapping but does not make it a FACT.",
+    "The third-party check covers the two types the plan ever used (SmolStr, Uuid) by name; a new third-party type not in that table is reported as undefined by the same rule, not as third-party.",
+    "Rules 8-14, 20-28 and 33-37 are BD-0003.7, .8, .10 and BD-0333's; the aggregate corpus and BDX-0002's plan_plant/<id> records (M0) are BD-0003.11's and BDX-0002's."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criteria and known answers; no independent verifier."
+}
