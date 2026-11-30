@@ -280,11 +280,14 @@ fn graph_rules_clean_r7() {
     assert_eq!(s["violations"], 0);
     assert_eq!(s["exit"], 0);
     assert_eq!(s["reported"], serde_json::json!([]));
-    let want: Vec<String> = [1, 2, 3, 4, 5, 6, 7, 17, 18, 19, 29, 30, 31, 32, 38]
-        .iter()
-        .map(|n| format!("plan-check/rule-{n}"))
-        .collect();
-    assert_eq!(s["rules"], serde_json::json!(want));
+    // This child's rules run (later children add theirs: 15 and 16 from BD-0003.9).
+    let ran = s["rules"].as_array().unwrap();
+    for n in [1, 2, 3, 4, 5, 6, 7, 17, 18, 19, 29, 30, 31, 32, 38] {
+        assert!(
+            ran.contains(&serde_json::json!(format!("plan-check/rule-{n}"))),
+            "rule {n} not run"
+        );
+    }
     let f = &s["facts"];
     let expect = serde_json::json!({
         "wps": 67, "wp_edges": 213, "advisory": ["WP-36 -> WP-37"],

@@ -256,7 +256,58 @@ def parse(text):
         if len(c) > 2 and c[0] not in m["facts_stated"] and c[0] not in ("Fact", "---"):
             m["facts_stated"][c[0]] = c[1]
     m["next_free_stated"] = [int(x) for x in re.findall(r'(?<!")next free number is BD-(\d{4})', text)]
+    index_text(m, lines)
     return m
+
+
+# ---------------------------------------------------------------- whole-text index (rules 15, 16)
+
+# Source draft of each chapter (BD-0003.9 mapping; HYPOTHESIS: the per-part counts are by section range).
+PARTS = {**{str(k): "D1" for k in range(0, 6)}, "A": "D1", **{str(k): "D2" for k in range(6, 11)},
+         **{str(k): "D3" for k in (11, 12, 13)}, "J": "D3", "14": "D4", "21": "D4",
+         **{str(k): "D5" for k in (15, 16, 17, 20)}, "18": "D6", "19": "D6",
+         **{str(k): "D7" for k in range(22, 27)}, **{str(k): "D8" for k in range(27, 32)},
+         **{str(k): "D9" for k in range(32, 39)}, **{str(k): "D10a" for k in range(39, 43)},
+         "B": "D10a", "D": "D10a", "G": "D10a", **{str(k): "D10b" for k in (43, 44, 45)},
+         **{k: "D10b" for k in "CEFHIK"}, "L": "D11"}
+PART_ORDER = ("D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9", "D10a", "D10b", "D11")
+# Rule 15's historical records (§44.4 row 15).
+HISTORICAL = ("40.5", "40.6", "B.5", "B.6", "H.2", "K.4", "L")
+
+
+def index_text(m, lines):
+    """Per line: its section key ("11.5", "B.6", "L.2"); the fenced Rust blocks with their part."""
+    keys, blocks, key, fence, cur = [], [], "", None, None
+    for i, l in enumerate(lines):
+        st = l.strip()
+        if st.startswith("```"):
+            if fence is None:
+                fence = st[3:].strip() or "text"
+                cur = [] if fence.startswith("rust") else None
+            else:
+                if cur is not None:
+                    blocks.append({"line": i + 1 - len(cur), "part": part_of(key), "body": "\n".join(cur)})
+                fence, cur = None, None
+            keys.append(key)
+            continue
+        if fence is None:
+            # A numbered heading ("### 11.5", "## Appendix B ·", "### B.6") sets the key; an unnumbered
+            # sub-heading ("#### Adversarial …") stays in its enclosing section.
+            h = re.match(r"^#{2,4} (?:Appendix )?(\d+(?:\.\d+)*|[A-Z](?:\.\d+)*)\.?(?:\s|$)", l)
+            if h:
+                key = h.group(1)
+        elif cur is not None:
+            cur.append(l)
+        keys.append(key)
+    m["keys"], m["rust"], m["text_lines"] = keys, blocks, lines
+
+
+def part_of(key):
+    return PARTS.get(key.split(".")[0], "D1") if key else "D1"
+
+
+def historical(key):
+    return any(key == h or key.startswith(h + ".") for h in HISTORICAL)
 
 
 # ---------------------------------------------------------------- graph helpers
@@ -656,6 +707,133 @@ def rule38(m, ctx):
     return out
 
 
+IDPAT = r"(?:GATE|KILL|PO|OPEN|TASK|TF|AN|GB|G|A|T|RC|FRR-REF|OD)-[A-Z0-9]+(?:-[A-Z0-9]+)*"
+# r4 R23's was-note context: an occurrence within 60 characters of these is history, not a current use.
+TOKEN = re.compile(r"(?<![A-Z0-9-])[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+(?![0-9A-Z-])")
+WAS_CONTEXT = re.compile(r"\bwas\b|\bWas\b|tombstone|Tombstone|←|→|renumber|\bB\d\b|\bB\d{1,2}[ :§]|mining|"
+                         r"round [0-3]\b")
+
+
+def denylist(m):
+    """App. B.5's old IDs that no current row reuses, plus every ID App. B.5 or B.6 marks tombstoned."""
+    old, current, tomb = set(), set(), set()
+    for l, k in zip(m["text_lines"], m["keys"]):
+        if k in ("B.5", "B.6"):
+            tomb |= set(re.findall(rf"({IDPAT})\s+tombstoned", l))
+        if k == "B.5" and l.startswith("| B"):
+            for item in cells(l)[2].split(" · "):
+                if "←" not in item:
+                    continue
+                new, rhs = item.split("←", 1)
+                current |= set(re.findall(IDPAT, new))
+                seg = re.split(r"[,;]", rhs, maxsplit=1)[0]
+                if "same ID" in seg:
+                    continue
+                for mm in re.finditer(rf"({IDPAT})((?:/\d+)*)", seg):
+                    old.add(mm.group(1))
+                    if mm.group(2):
+                        stem = mm.group(1)[: mm.group(1).rfind("-")]
+                        old |= {f"{stem}-{x}" for x in mm.group(2).strip("/").split("/")}
+        elif not historical(k):
+            mm = re.match(rf"^\|\s*[`*]*({IDPAT})", l)
+            if mm:
+                current.add(mm.group(1))
+    return (old - current) | tomb, old - current, tomb
+
+
+def rule15(m, ctx):
+    deny, old, tomb = denylist(m)
+    ctx["deny"] = deny
+    ctx["denylist"] = {"ids": len(deny), "b5_old": len(old), "tombstones": len(tomb)}
+    out, exempt, hist = [], [], []
+    if not deny:
+        return out
+    # Whole ID-shaped tokens (not preceded or followed by [A-Z0-9-]), then a set lookup: the same matches as one
+    # bounded pattern per deny-listed ID, in one pass.
+    for i, (l, k) in enumerate(zip(m["text_lines"], m["keys"])):
+        for mm in TOKEN.finditer(l):
+            t = mm.group(0)
+            if t not in deny:
+                continue
+            if historical(k):
+                hist.append(l)
+            elif WAS_CONTEXT.search(l[max(0, mm.start() - 60): mm.end() + 60]):
+                exempt.append(l)
+            else:
+                kind = "tombstoned" if t in tomb else "an App. B.5 old ID"
+                out.append(V(f"line {i + 1} (§{k or 'front'})", f"{t} is {kind} and appears outside a "
+                             "was-note and the historical records"))
+    ctx["rule15_exempt_lines"], ctx["rule15_hist_lines"] = exempt, hist
+    return out
+
+
+ALLOWED_TYPES = set("""Vec Option Result String Box Arc Rc Cell RefCell HashMap HashSet BTreeMap BTreeSet VecDeque
+Self PhantomData Cow Duration Instant SystemTime Ordering Range RangeInclusive Path PathBuf Mutex RwLock
+Fn FnMut FnOnce Iterator IntoIterator Send Sync Copy Clone Debug Default Eq PartialEq Ord PartialOrd Hash
+Display Error Sized From Into TryFrom AsRef Future Pin Poll Context Waker NonZeroU32 NonZeroU64 NonZeroU16
+NonZeroU8 NonZeroU128 NonZeroUsize Infallible Any Wrapping Reverse SmallVec ArrayVec Bytes""".split())
+# Third-party types a sketch may use only when their crate has a §34/§35 admission row.
+THIRD_PARTY = {"SmolStr": "smol_str", "Uuid": "uuid"}
+OPAQUE = re.compile(r"(Id|Ref|Key|Digest|Hash)$")
+
+
+def rust_types(blocks):
+    """(defined names, {part: {used type name: count}}): r3 R15's extractor."""
+    defined, uses = set(), defaultdict(Counter)
+    for b in blocks:
+        body = b["body"]
+        defined |= set(re.findall(r"\b(?:struct|enum|type|trait|union)\s+([A-Z][A-Za-z0-9_]*)", body))
+        defined |= set(re.findall(r"<\s*([A-Z])\s*(?:[:,>])", body))
+        for em in re.finditer(r"\benum\s+[A-Z][A-Za-z0-9_]*(?:<[^>]*>)?\s*\{", body):
+            depth, k = 1, em.end()
+            start = k
+            while k < len(body) and depth:
+                depth += {"{": 1, "}": -1}.get(body[k], 0)
+                k += 1
+            flat, d2 = [], 0
+            for ch in re.sub(r"//.*", "", body[start:k - 1]):
+                if ch in "{(<[":
+                    d2 += 1
+                elif ch in "})>]":
+                    d2 -= 1
+                elif d2 == 0:
+                    flat.append(ch)
+                    continue
+                flat.append(" ")
+            defined |= set(re.findall(r"(?:^|[,|])\s*(?:#\[[^\]]*\]\s*)?([A-Z][A-Za-z0-9_]*)", "".join(flat)))
+        defined |= set(re.findall(r"\b(?:const|static)\s+([A-Z][A-Z0-9_]*)", body))
+        code = re.sub(r"/\*.*?\*/", "", re.sub(r"//.*", "", body), flags=re.S)
+        for mm in re.finditer(r"(?:[:>]|->|<|,|&|\(|\bdyn|\bimpl|\bmut)\s*(?:&\s*)?(?:mut\s+)?([A-Z][A-Za-z0-9_]*)\b"
+                              r"(?!\s*[{(:!])", code):
+            uses[b["part"]][mm.group(1)] += 1
+    return defined, uses
+
+
+def admitted(m, crate):
+    """A §34 or §35 table row whose first cell names the crate."""
+    pat = re.compile(rf"(?<![A-Za-z0-9_-]){re.escape(crate)}(?![A-Za-z0-9_-])")
+    return any(l.startswith("| ") and k.split(".")[0] in ("34", "35") and pat.search(cells(l)[0])
+               for l, k in zip(m["text_lines"], m["keys"]))
+
+
+def rule16(m, ctx):
+    defined, uses = rust_types(m["rust"])
+    out, opaque = [], {}
+    for part in PART_ORDER:
+        und = sorted(t for t in uses.get(part, {}) if t not in defined and t not in ALLOWED_TYPES and len(t) > 1)
+        third = [t for t in und if t in THIRD_PARTY]
+        und = [t for t in und if t not in THIRD_PARTY]
+        opaque[part] = sorted(t for t in und if OPAQUE.search(t))
+        real = [t for t in und if not OPAQUE.search(t)]
+        if real:
+            out.append(V(part, f"{len(real)} type(s) used in a Rust block and defined by none: {', '.join(real)}"))
+        for t in third:
+            if not admitted(m, THIRD_PARTY[t]):
+                out.append(V(part, f"third-party type {t} ({THIRD_PARTY[t]}) has no §34/§35 admission row"))
+    ctx["opaque"] = opaque
+    return out
+
+
 # number -> (alias, title, function)
 RULES = {
     1: ("R1", "every predecessor exists and the graph has no cycle", rule1),
@@ -672,6 +850,9 @@ RULES = {
     30: ("R32", "§45.7's latest column states the computed counts", rule30),
     31: ("R33", "the stated next free bead number is the highest bead number plus one", rule31),
     32: ("R34", "each \"Mk for BD-nnnn\" names a bead of that WP in the Mk table", rule32),
+    15: ("R16/R23", "tombstoned and App. B.5 old IDs appear outside the historical records only in a was-note",
+         rule15),
+    16: ("R15", "every type a Rust block uses is defined in the plan (opaque newtypes counted separately)", rule16),
     38: ("R40", "no edge touching a milestone exception runs from a later milestone into an earlier one", rule38),
 }
 
@@ -706,6 +887,8 @@ def facts(m, ctx):
         "next_free": f"BD-{d['next_free']:04d}", "map_rows": len(m["map"]), "owned": ctx.get("owned"),
         "multi_milestone_wps": ctx.get("multi_milestone_wps"), "exceptions": ctx.get("exceptions"),
         "exception_beads": ctx.get("exception_beads"), "rule4_reduced": ctx.get("rule4_reduced"),
+        "denylist": ctx.get("denylist"), "rust_blocks": len(m["rust"]),
+        "opaque_by_part": {k: len(v) for k, v in ctx.get("opaque", {}).items()},
     }
 
 
@@ -830,6 +1013,42 @@ def p_non_ancestor_dep(m):
     m["bead"][2]["deps"].add(min(wp_owned(m, 2)))
 
 
+PLANT_LINE = "The planted row cites {} as current."
+PLANT_RUST = "```rust\npub struct PlantedShape {{\n    pub field: {},\n}}\n```"
+
+
+def after_heading(text, heading="## 2. Bets"):
+    """Insert a paragraph after the one heading line that starts with `heading`."""
+    def f(t):
+        lines = t.split("\n")
+        hits = [i for i, l in enumerate(lines) if l.startswith(heading)]
+        if len(hits) != 1:
+            raise ParseError(f"plant heading {heading!r} occurs {len(hits)} times")
+        lines[hits[0] + 1:hits[0] + 1] = ["", text]
+        return "\n".join(lines)
+    return f
+
+
+def chain(*edits):
+    def f(t):
+        for e in edits:
+            t = e(t)
+        return t
+    return f
+
+
+# What a plant that must fail nothing still has to show (that the planted text was seen, not skipped).
+NO_FAIL = {
+    "reported_wp_without_beads": ("reported only", lambda rep, ctx: len(rep) > 0),
+    "rule15_was_note_allowed": ("was-note exempt", lambda rep, ctx: any(
+        "planted" in l for l in ctx["rule15_exempt_lines"])),
+    "rule15_historical_section_allowed": ("historical record", lambda rep, ctx: any(
+        "planted" in l for l in ctx["rule15_hist_lines"])),
+    "rule15_same_id_not_denied": ("not deny-listed", lambda rep, ctx: "OPEN-PLT-1" not in ctx["deny"]),
+    "rule16_opaque_counted_separately": ("opaque, counted", lambda rep, ctx: "PlantedFooRef" in ctx["opaque"]["D1"]),
+}
+
+
 # name -> (expected rule, text edit or None, model edit or None, regenerate derived statements)
 PLANTS = {
     "rule1_unknown_predecessor": (1, None, add_dep(2, 9999), True),
@@ -854,6 +1073,22 @@ PLANTS = {
     "rule32_wp15_names_bd0296": (32, text_plant("| WP-15 |", "M2 for BD-0291", "M2 for BD-0296"), None, False),
     "rule38_wp66_widened_to_bd0373": (38, text_plant("| WP-66 |", "M3 for BD-0370 and BD-0371",
                                                      "M3 for BD-0370, BD-0371 and BD-0373"), None, False),
+    # BD-0003.9: rules 15 and 16 (text plants; nothing derived changes).
+    "rule15_tombstone_as_current": (15, after_heading(PLANT_LINE.format("the deadline code (RC-706)")), None, False),
+    "rule15_b5_old_id_as_current": (15, after_heading(PLANT_LINE.format("G-NET-BORDER")), None, False),
+    "rule15_was_note_allowed": (None, after_heading(PLANT_LINE.format("the deadline code (was RC-706, then "
+                                                                       "G-NET-BORDER)")), None, False),
+    "rule15_historical_section_allowed": (None, after_heading(PLANT_LINE.format("RC-706 and G-NET-BORDER"),
+                                                              "### 40.5 "), None, False),
+    "rule15_same_id_not_denied": (None, chain(text_plant("| B1 | OPEN |", "OPEN-NET-1 ← same ID",
+                                                         "OPEN-PLT-1 ← same ID · OPEN-NET-1 ← same ID"),
+                                              after_heading(PLANT_LINE.format("OPEN-PLT-1"))), None, False),
+    "denylist_loaded_from_appendix": (15, chain(text_plant("| RC-521 |", "RC-521 tombstoned → RC-730",
+                                                           "RC-521 tombstoned → RC-730; RC-999 tombstoned"),
+                                                after_heading(PLANT_LINE.format("RC-999"))), None, False),
+    "rule16_undefined_type": (16, after_heading(PLANT_RUST.format("PlantedUndefinedType")), None, False),
+    "rule16_opaque_counted_separately": (None, after_heading(PLANT_RUST.format("PlantedFooRef")), None, False),
+    "rule16_third_party_needs_admission": (16, after_heading(PLANT_RUST.format("SmolStr")), None, False),
 }
 
 
@@ -866,11 +1101,12 @@ def selftest(text, names):
             medit(m)
         if regen:
             rederive(m)
-        viol, reported, _ = run(m)
+        viol, reported, ctx = run(m)
         failed = sorted({v["rule"] for v in viol}, key=lambda r: int(r.rsplit("-", 1)[1]))
         want = [f"plan-check/rule-{expect}"] if expect else []
-        ok = failed == want and (expect is not None or bool(reported))
-        out.append({"plant": name, "expect": want[0] if want else "reported only", "failed": failed, "pass": ok,
+        label, seen = NO_FAIL.get(name, (None, None))
+        ok = failed == want and (expect is not None or bool(seen and seen(reported, ctx)))
+        out.append({"plant": name, "expect": want[0] if want else label, "failed": failed, "pass": ok,
                     "reported": len(reported), "violations": [v["subject"] + ": " + v["detail"] for v in viol][:5]})
     return out
 
@@ -889,7 +1125,7 @@ def main(argv):
         elif a == "--selftest":
             st, i = True, i + 1
         elif a == "--list-plants":
-            print("\n".join(f"{k}\t{'plan-check/rule-%d' % v[0] if v[0] else 'reported only'}"
+            print("\n".join(f"{k}\t{'plan-check/rule-%d' % v[0] if v[0] else NO_FAIL[k][0]}"
                             for k, v in PLANTS.items()))
             return EXIT_OK
         elif st and a in PLANTS:
