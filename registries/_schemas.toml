@@ -181,3 +181,28 @@ type = "rows"
 id = "target_id"
 required = { target_id = "string", src = "string", class = { type = "string", one_of = ["Ep724Workbook", "Ep787ServiceMetrics", "StbOpenDataPortal", "AgTransportEp724Mirror", "AgTransportSecondary", "AgTransportPuwsMirror", "SameWeekLowerUrgency"] }, role = { type = "string", one_of = ["Data", "LicenceEvidence", "ListingEvidence", "Documentation"] }, expected_title = "string", endpoint = "string", method = { type = "table", required = { kind = { type = "string", one_of = ["HttpFile", "Portal", "Soda", "ArcGisRest", "ManualAcquisition"] } }, optional = { dataset = "string", page_size = "integer", instructions = "string" } }, expected_support = "string", listing_evidence = "string" }
 optional = { known_gap = "string", revision_of = "string", publisher_note = "string", provisional = "boolean" }
+
+[[registry]]
+name = "frr-streams"
+files = ["registries/frr-streams.toml"]
+note = "BD-0015 runtime stream registry (frr_core::rng::StreamRegistry)"
+[registry.section.schema_version]
+type = "integer"
+[registry.section.counter_layout]
+type = "string"
+[registry.section.world_key_order]
+type = "string"
+[registry.section.u32_extraction]
+type = "string"
+[registry.section.quantizer]
+type = "table"
+required = { id = "integer", name = "string", knots = "integer", interval_bits = "integer", fraction_bits = "integer", rounding = "string", upper_endpoint = "string" }
+[registry.section.ordinal_law]
+type = "rows"
+id = "id"
+required = { id = "integer", meaning = "string" }
+[registry.section.stream]
+type = "rows"
+id = "id"
+required = { id = "integer", meaning = "string", draws = "string", consumer = "string", keyed_by = "integer", exogenous = "boolean", unit = { type = "string", one_of = ["operating_hours", "car_miles", "mgt", "days"] }, card = "string", colour = { type = "string", one_of = ["verified", "validated", "estimated", "unrated"] }, beyond_card = "boolean", ordinal_law = "integer" }
+optional = { quantiles = "string" }

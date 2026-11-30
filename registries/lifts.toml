@@ -9,6 +9,18 @@
 # `lift_dirs` directory, and every crates/ file carrying the header
 # marker, needs a row. `admission` names the ConsumerAdmission once
 # BD-0333's schema exists. Field names are an elaboration default
-# (HYPOTHESIS). No file is lifted yet; BD-0015's Philox lift is the first.
+# (HYPOTHESIS). BD-0015's scalar Philox lift is the first registered lift.
 
 lift_dirs = ["crates/*/src/lifted"]
+
+[[lift]]
+lift_id = "LIFT-PHILOX-1"
+upstream_repo = "https://github.com/Dicklesworthstone/frankensim"
+upstream_commit = "fa79f7eb0550e5c0a3af63df5df5819113806056"
+upstream_path = "crates/fs-rand/src/philox.rs"
+upstream_sha256 = "sha256:2cb5bbfe21d6bf5438283476ed82fd291c7461d888f5877ba221d7254c13b4e3"
+local_path = "crates/frr-core/src/rng/philox.rs"
+local_sha256 = "sha256:f1b8f1bcb64cb6525ca9b521d6a5e0c8e765e31cb335c22f3ff8edbbd2cce621"
+licence = "LICENSE (MIT with OpenAI/Anthropic Rider)"
+posture = "Lift"
+independent_tests = ["rng::packing_known_answer", "rng::packing_high_half_toggles", "rng::philox::tests::philox_random123_kat"]

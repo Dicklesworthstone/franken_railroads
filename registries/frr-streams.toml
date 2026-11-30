@@ -1,0 +1,20 @@
+# BD-0015 runtime profile, read by frr_core::rng::StreamRegistry::from_toml.
+# Layout/extraction and quantizer IDs are versioned implementation choices.
+# Stream and ordinal-law rows are admitted by their consuming model cards.
+# No card-backed stream is registered here before such a consumer supplies it.
+schema_version = 1
+counter_layout = "stream32-serial48-ordinal48/v1"
+world_key_order = "low32-high32/v1"
+u32_extraction = "philox4x32-10-word0/v1"
+
+ordinal_law = []
+stream = []
+
+[quantizer]
+id = 1
+name = "linear-4097-floor/v1"
+knots = 4097
+interval_bits = 12
+fraction_bits = 20
+rounding = "floor"
+upper_endpoint = "exclusive-unless-plateau"
