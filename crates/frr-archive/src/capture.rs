@@ -293,13 +293,100 @@ fn not_ok(r: &Response, url: &str) -> Outcome {
     }
 }
 
+/// Targets whose public endpoint reaches its file only through redirects
+/// (BD-0009.3): the NARN data-dictionary DOIs answer 302 to an ArcGIS item's
+/// data URL, which answers 302 to signed, expiring storage. Only these follow
+/// their chain; for every other target a redirect stays a failure, since it
+/// would leave the inventoried endpoint.
+pub const REDIRECT_TARGETS: [&str; 4] = [
+    "na001-dictionary",
+    "na001-dictionary-item",
+    "na002-dictionary-item",
+    "na002-dictionary-licence",
+];
+
+/// Most redirects followed from one endpoint.
+pub const MAX_HOPS: usize = 3;
+
+fn scheme(url: &str) -> Option<String> {
+    url.split_once("://").map(|(s, _)| s.to_ascii_lowercase())
+}
+
+/// A redirect target as it may be recorded: credentials, query and fragment
+/// dropped.
+fn recordable_hop(url: &str) -> String {
+    let bare = match url.split_once("://") {
+        Some((s, rest)) => {
+            let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+            let host = rest[..end].rsplit('@').next().unwrap_or("");
+            format!("{s}://{host}{}", &rest[end..])
+        }
+        None => url.to_string(),
+    };
+    crate::fetch::recordable_location(&bare)
+}
+
+/// GET `t`'s endpoint and, for a [`REDIRECT_TARGETS`] entry, follow its
+/// redirect chain. Each hop must be an absolute URL with the endpoint's
+/// scheme and no credentials. Returns the final response, the hops as
+/// recorded (`<status> <target>`, query omitted) and the final URL as it may
+/// be recorded. A hop's URL appears in an error or a 403 note only with its
+/// query omitted.
+fn get_following(
+    ctx: &mut Ctx<'_>,
+    t: &Target,
+) -> Result<(Response, Vec<String>, String), Outcome> {
+    let follow = REDIRECT_TARGETS.contains(&t.target_id.as_str());
+    let (mut url, mut via) = (t.endpoint.clone(), Vec::new());
+    loop {
+        let shown = if via.is_empty() {
+            url.clone()
+        } else {
+            recordable_hop(&url)
+        };
+        let r = match ctx.get(&url) {
+            Ok(r) => r,
+            Err(e) => {
+                return Err(Outcome::Failed {
+                    reason: e.replace(&url, &shown),
+                });
+            }
+        };
+        if let Some(m) = ctx.manual_refusal.as_mut() {
+            *m = m.replace(&url, &shown);
+        }
+        let next = match (&r.location, r.status) {
+            (Some(l), 301 | 302 | 303 | 307 | 308) if follow => l.clone(),
+            _ => return Ok((r, via, shown)),
+        };
+        let target = recordable_hop(&next);
+        let credentials = next.split_once("://").is_some_and(|(_, rest)| {
+            rest.split(['/', '?', '#'])
+                .next()
+                .unwrap_or("")
+                .contains('@')
+        });
+        if via.len() == MAX_HOPS || scheme(&next) != scheme(&t.endpoint) || credentials {
+            return Err(Outcome::Failed {
+                reason: format!(
+                    "HTTP {} at {shown}: redirect to {target} not followed (at most {MAX_HOPS} hops, to an absolute \
+                     URL with the endpoint's scheme and no credentials)",
+                    r.status
+                ),
+            });
+        }
+        via.push(format!("{} {target}", r.status));
+        url = next;
+    }
+}
+
 fn http_file(ctx: &mut Ctx<'_>, t: &Target, portal: bool) -> Outcome {
-    let r = match ctx.get(&t.endpoint) {
-        Ok(r) => r,
-        Err(e) => return Outcome::Failed { reason: e },
+    let (r, via, shown) = match get_following(ctx, t) {
+        Ok(x) => x,
+        Err(o) => return o,
     };
     if r.status != 200 && (r.body_error.is_none() || r.body.is_empty()) {
-        return not_ok(&r, &t.endpoint);
+        return not_ok(&r, &shown);
     }
     if r.body.is_empty()
         && let Some(reason) = r.body_error.clone()
@@ -313,9 +400,17 @@ fn http_file(ctx: &mut Ctx<'_>, t: &Target, portal: bool) -> Outcome {
     got(Got {
         staged: Vec::new(),
         blobs: vec![(r.body, media)],
-        retrieval: Retrieval::Automated {
-            client: CLIENT.to_string(),
-            http_status: r.status,
+        retrieval: if via.is_empty() {
+            Retrieval::Automated {
+                client: CLIENT.to_string(),
+                http_status: r.status,
+            }
+        } else {
+            Retrieval::Redirected {
+                client: CLIENT.to_string(),
+                http_status: r.status,
+                via,
+            }
         },
         retrieved_at: (ctx.now)(),
         upstream: Upstream::Http {
@@ -765,7 +860,7 @@ fn run_inner(
             match &outcome {
                 Outcome::Got(g)
                     if ctx.report.network_errors > network_before
-                        || matches!(g.retrieval, Retrieval::Automated { http_status, .. } if http_status != 200) =>
+                        || matches!(g.retrieval, Retrieval::Automated { http_status, .. } | Retrieval::Redirected { http_status, .. } if http_status != 200) =>
                 {
                     consecutive += 1
                 }

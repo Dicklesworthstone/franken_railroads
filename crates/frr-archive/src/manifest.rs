@@ -34,6 +34,16 @@ pub enum Retrieval {
     Archive {
         origin: String,
     },
+    /// An automated retrieval that reached the bytes through the endpoint's
+    /// redirect chain (BD-0009.3, a target on
+    /// [`crate::capture::REDIRECT_TARGETS`]). `via` lists each hop as
+    /// `<status> <target>`, the target with its query and fragment omitted:
+    /// a signed, expiring query is a credential and is never recorded.
+    Redirected {
+        client: String,
+        http_status: u16,
+        via: Vec<String>,
+    },
 }
 
 /// One stored blob (BD-0025 `BlobRef`).
@@ -362,6 +372,16 @@ pub fn validate_row(r: &Row) -> Result<(), String> {
                 attestation,
             } => !operator_role.trim().is_empty() && !attestation.trim().is_empty(),
             Retrieval::Archive { origin } => !origin.trim().is_empty(),
+            Retrieval::Redirected {
+                client,
+                http_status,
+                via,
+            } => {
+                !client.trim().is_empty()
+                    && (100..600).contains(http_status)
+                    && !via.is_empty()
+                    && via.iter().all(|h| !h.contains(['?', '#']))
+            }
         };
         if !valid {
             return Err(format!("{}: incomplete retrieval evidence", r.target_id));
@@ -417,7 +437,7 @@ pub fn validate_row(r: &Row) -> Result<(), String> {
                 return Err(format!("{}: Partial needs a reason", r.target_id));
             }
             if !matches!(r.disposition, Disposition::Partial { .. })
-                && matches!(r.retrieval, Some(Retrieval::Automated { http_status, .. }) if !(200..300).contains(&http_status))
+                && matches!(r.retrieval, Some(Retrieval::Automated { http_status, .. } | Retrieval::Redirected { http_status, .. }) if !(200..300).contains(&http_status))
             {
                 return Err(format!(
                     "{}: a complete capture needs a successful HTTP response",

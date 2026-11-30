@@ -51,6 +51,19 @@ CapturedUnpinned.
 Staging files are retained, including interrupted transfers. Publication and
 deduplication preserve the existing canonical object and its inode.
 
+## Redirects
+
+The transport never follows a redirect: a redirect would leave the inventoried
+endpoint, and for every target it is a failure. The one exception is the four
+NARN data-dictionary and licence targets in `capture::REDIRECT_TARGETS`
+(BD-0009.3). Their DOI answers 302 to an ArcGIS item, and the item answers 302
+to signed, expiring storage. For those, the tool follows at most three hops,
+each to an absolute URL with the endpoint's scheme and no credentials, and
+records the row as `Retrieval::Redirected` with a `via` list of
+`<status> <target>`. Each recorded target has its credentials, query and
+fragment dropped, so the signed query never reaches the manifest or the
+report.
+
 ## HTTP 403 and manual recovery
 
 An HTTP 403 creates an immutable request note beneath

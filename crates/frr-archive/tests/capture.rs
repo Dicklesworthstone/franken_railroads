@@ -83,6 +83,15 @@ fn serve(stream: TcpStream, log: &Mutex<Vec<(String, String)>>, handler: &Handle
     }
     log.lock().unwrap().push((target.clone(), ua));
     let (status, body) = handler(&target);
+    // A 3xx handler answer is the Location header's value, with no body.
+    let (location, body) = if (300..400).contains(&status) {
+        (
+            format!("Location: {}\r\n", String::from_utf8_lossy(&body)),
+            Vec::new(),
+        )
+    } else {
+        (String::new(), body)
+    };
     let (status, declared) = if status == TRUNCATED {
         (200, body.len() + 64)
     } else {
@@ -90,7 +99,7 @@ fn serve(stream: TcpStream, log: &Mutex<Vec<(String, String)>>, handler: &Handle
     };
     let mut stream = stream;
     let head = format!(
-        "HTTP/1.1 {status} X\r\nContent-Length: {declared}\r\nContent-Type: application/octet-stream\r\nLast-Modified: Wed, 25 Nov 2026 10:00:00 GMT\r\nConnection: close\r\n\r\n"
+        "HTTP/1.1 {status} X\r\nContent-Length: {declared}\r\nContent-Type: application/octet-stream\r\nLast-Modified: Wed, 25 Nov 2026 10:00:00 GMT\r\n{location}Connection: close\r\n\r\n"
     );
     let _ = stream.write_all(head.as_bytes());
     let _ = stream.write_all(&body);
@@ -1527,4 +1536,159 @@ fn portal_ods_full_export() {
         matches!(&rows(&r.opt)[0].disposition, Disposition::Partial { reason } if reason.contains("landing page"))
     );
     assert_eq!(rep.http_requests, 1);
+}
+
+// ------------------------------------------------------------ redirects (BD-0009.3)
+
+/// A DOI that answers 302 to an item URL, which answers 302 to signed
+/// storage, as the NARN data dictionaries do. `hops` extra item redirects
+/// lengthen the chain; `last` answers the signed URL.
+fn redirect_server(body: Vec<u8>, hops: usize, last: u16) -> Server {
+    let base = Arc::new(Mutex::new(String::new()));
+    let b2 = base.clone();
+    let srv = Server::start(move |p| {
+        let base = b2.lock().unwrap().clone();
+        if p == "/doi" {
+            return (302, format!("{base}/item0").into_bytes());
+        }
+        if let Some(n) = p
+            .strip_prefix("/item")
+            .and_then(|n| n.parse::<usize>().ok())
+        {
+            return if n < hops {
+                (302, format!("{base}/item{}", n + 1).into_bytes())
+            } else {
+                (
+                    302,
+                    format!("{base}/signed/dict.pdf?X-Amz-Security-Token=SECRET&Expires=1")
+                        .into_bytes(),
+                )
+            };
+        }
+        if p.starts_with("/signed/dict.pdf?") {
+            return (last, body.clone());
+        }
+        (404, Vec::new())
+    });
+    *base.lock().unwrap() = srv.base.clone();
+    srv
+}
+
+/// A named target follows its chain: the bytes are captured, each hop is
+/// recorded without its query, and the signed query appears nowhere in the
+/// manifest or the report.
+#[test]
+fn redirect_chain_followed_for_named_target() {
+    let body = bytes_1024();
+    let srv = redirect_server(body.clone(), 0, 200);
+    let r = roots("redirect");
+    let opt = r.opt;
+    let id = "na002-dictionary-licence";
+    let rep = go(
+        &inv(vec![target(id, &srv.url("/doi"), AccessMode::HttpFile)]),
+        &opt,
+    );
+    assert_eq!((rep.exit, rep.captured), (EXIT_OK, 1));
+    let row = &rows(&opt)[0];
+    assert_eq!(row.blobs[0].sha256, sha256_hex(&body));
+    assert_eq!(row.endpoint, srv.url("/doi"));
+    assert_eq!(
+        row.retrieval,
+        Some(Retrieval::Redirected {
+            client: CLIENT.to_string(),
+            http_status: 200,
+            via: vec![
+                format!("302 {}", srv.url("/item0")),
+                format!("302 {} (query omitted)", srv.url("/signed/dict.pdf")),
+            ],
+        })
+    );
+    manifest::verify_chain(&rows(&opt)).unwrap();
+    let manifest_text = fs::read_to_string(&opt.manifest).unwrap();
+    assert!(!manifest_text.contains("SECRET") && !manifest_text.contains("X-Amz"));
+    assert!(!serde_json::to_string(&rep).unwrap().contains("SECRET"));
+    let reqs = srv.requests();
+    assert_eq!(reqs.len(), 3);
+    assert!(reqs.iter().all(|(_, ua)| ua == CLIENT));
+    // A row claiming a recorded query is incomplete evidence.
+    let mut bad = row.clone();
+    bad.retrieval = Some(Retrieval::Redirected {
+        client: CLIENT.to_string(),
+        http_status: 200,
+        via: vec![format!(
+            "302 {}?X-Amz-Security-Token=SECRET",
+            srv.url("/signed/dict.pdf")
+        )],
+    });
+    assert!(manifest::validate_row(&bad).is_err());
+}
+
+/// Every other target keeps the rule that a redirect is a failure; a named
+/// target's chain is refused past three hops, across a scheme change or to a
+/// URL carrying credentials; a 403 at signed storage is noted without the
+/// query.
+#[test]
+fn redirect_chain_limits() {
+    let srv = redirect_server(bytes_1024(), 0, 200);
+    let r = roots("redirect-other");
+    let rep = go(
+        &inv(vec![target("f", &srv.url("/doi"), AccessMode::HttpFile)]),
+        &r.opt,
+    );
+    assert_eq!(rep.captured, 0);
+    assert_eq!(srv.requests().len(), 1, "an unnamed target never follows");
+    let why = serde_json::to_string(&rep.failed_attempts).unwrap();
+    assert!(why.contains("HTTP 302"), "{why}");
+
+    let id = "na001-dictionary";
+    let srv = redirect_server(bytes_1024(), 3, 200);
+    let r = roots("redirect-long");
+    let rep = go(
+        &inv(vec![target(id, &srv.url("/doi"), AccessMode::HttpFile)]),
+        &r.opt,
+    );
+    assert_eq!(rep.captured, 0);
+    assert_eq!(
+        srv.requests().len(),
+        4,
+        "three hops followed, the fourth refused"
+    );
+    let why = serde_json::to_string(&rep.failed_attempts).unwrap();
+    assert!(why.contains("not followed"), "{why}");
+
+    for (name, loc) in [
+        ("scheme", "https://127.0.0.1:9/x".to_string()),
+        ("credentials", "http://user:pw@127.0.0.1:9/x".to_string()),
+    ] {
+        let srv = Server::start(move |p| {
+            if p == "/doi" {
+                (302, loc.clone().into_bytes())
+            } else {
+                (404, Vec::new())
+            }
+        });
+        let r = roots(&format!("redirect-{name}"));
+        let rep = go(
+            &inv(vec![target(id, &srv.url("/doi"), AccessMode::HttpFile)]),
+            &r.opt,
+        );
+        assert_eq!(rep.captured, 0, "{name}");
+        assert_eq!(srv.requests().len(), 1, "{name}");
+        let why = serde_json::to_string(&rep.failed_attempts).unwrap();
+        assert!(
+            why.contains("not followed") && !why.contains("pw@"),
+            "{name}: {why}"
+        );
+    }
+
+    let srv = redirect_server(Vec::new(), 0, 403);
+    let r = roots("redirect-403");
+    let rep = go(
+        &inv(vec![target(id, &srv.url("/doi"), AccessMode::HttpFile)]),
+        &r.opt,
+    );
+    assert_eq!(rep.captured, 0);
+    let all = serde_json::to_string(&rep).unwrap();
+    assert!(all.contains("HTTP 403"), "{all}");
+    assert!(!all.contains("SECRET"), "{all}");
 }

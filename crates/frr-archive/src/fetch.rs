@@ -1,9 +1,11 @@
 //! HTTP access for the capture tool (§11.7 bot-control row).
 //!
 //! Every request carries the generic [`CLIENT`] string: no owner or project
-//! details, never a browser identity. Redirects are not followed (a redirect
-//! would leave the inventoried endpoint); a 403 is reported as such and never
-//! retried with another client string.
+//! details, never a browser identity. The transport never follows a redirect
+//! (a redirect would leave the inventoried endpoint); the capture tool follows
+//! one only for the few targets it names (`capture::REDIRECT_TARGETS`,
+//! BD-0009.3), hop by hop, recording each hop without its query. A 403 is
+//! reported as such and never retried with another client string.
 
 use std::io::{self, Read, Write};
 use std::path::Path;
