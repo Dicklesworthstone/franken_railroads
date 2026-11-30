@@ -1,0 +1,5 @@
+# rch transfer excludes for franken_railroads (additive to transfer.exclude_patterns).
+# archive/ is the Week-0 capture store (manifests and blobs, ~13 GB): source
+# data, not build input. Tests that read the real archive (frr-archive
+# tests/week0_archive.rs) run on this host, never on a worker.
+archive/

@@ -1,0 +1,155 @@
+{
+  "bead": "BD-0002",
+  "kind": "digest",
+  "date": "2026-11-30",
+  "commit": "236a226",
+  "lane": "aarch64-apple-darwin ([RCH] local: no admissible workers, disk_headroom)",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "check": "check-deps",
+    "exit": 0,
+    "violations": 0,
+    "ineligible": 0,
+    "rules": [
+      "asup/count",
+      "ban/belief-gym-kernel",
+      "ban/daemon-fa-fsim",
+      "ban/kernel-fsci-opt",
+      "ban/kernel-plan-solve",
+      "ban/kernel-runtime",
+      "ban/leaf-kernel",
+      "ban/ledger-reverse",
+      "ban/model-shell",
+      "ban/open-sharealike",
+      "ban/privileged-truth",
+      "ban/release-inbound",
+      "layer/*",
+      "layer/world/kernel-net",
+      "source/identity",
+      "topology/undeclared-edge",
+      "units/incomplete-evidence",
+      "units/test-root-for-production"
+    ],
+    "closures": [
+      {
+        "root": "frr-core",
+        "package": "frr-core",
+        "target_spec": "lib",
+        "features": [],
+        "profile": "dev",
+        "lane": "open",
+        "asupersync": "none",
+        "eligible": true,
+        "evidence": "captured",
+        "linked_packages": 14,
+        "host_packages": 13,
+        "binary": "debug/libfrr_core.rlib",
+        "binary_sha256": "sha256:5abf57fef9d089476c981ecb810e70de083fdd4101c54615def7b66035c2f76e",
+        "receipt_sha256": "sha256:42b31850735ce3d2682a1227c9dcf8e281b6e85f61e9381e075ae3048f60a7dc"
+      },
+      {
+        "root": "frr-archive",
+        "package": "frr-archive",
+        "target_spec": "bin:frr-archive",
+        "features": [],
+        "profile": "dev",
+        "lane": "open",
+        "asupersync": "none",
+        "eligible": true,
+        "evidence": "captured",
+        "linked_packages": 47,
+        "host_packages": 19,
+        "binary": "debug/frr-archive",
+        "binary_sha256": "sha256:a1a12cf61e91eafbacdb301be6ae56b4c04339839c3301fbe365b40061493e14",
+        "receipt_sha256": "sha256:acffefc3c3a469c8f8bb78fbc9c8b3ccd3dd940085570d3ba2e4e86d5642fd6d"
+      },
+      {
+        "root": "xtask",
+        "package": "xtask",
+        "target_spec": "bin:xtask",
+        "features": [],
+        "profile": "dev",
+        "lane": "open",
+        "asupersync": "none",
+        "eligible": true,
+        "evidence": "captured",
+        "linked_packages": 23,
+        "host_packages": 12,
+        "binary": "debug/xtask",
+        "binary_sha256": "sha256:30494d9ec48aa16881f575834a7d0d45a00e942f16ec1d954cb5089062907b92",
+        "receipt_sha256": "sha256:4ecc73aceb5f1442147678d5b7784147e4e13f878def7755d6db9d8fc814c362"
+      }
+    ],
+    "cargo_tree_cross_check": [
+      {
+        "root": "frr-core",
+        "check_deps_target": 14,
+        "cargo_tree_normal": 19,
+        "only_in_cargo_tree": [
+          "proc-macro2@1.0.107",
+          "quote@1.0.47",
+          "serde_derive@1.0.229",
+          "syn@3.0.10",
+          "unicode-ident@1.0.27"
+        ],
+        "all_of_those_in_host_closure": true
+      },
+      {
+        "root": "frr-archive",
+        "check_deps_target": 47,
+        "cargo_tree_normal": 52,
+        "only_in_cargo_tree": [
+          "proc-macro2@1.0.107",
+          "quote@1.0.47",
+          "serde_derive@1.0.229",
+          "syn@3.0.10",
+          "unicode-ident@1.0.27"
+        ],
+        "all_of_those_in_host_closure": true
+      },
+      {
+        "root": "xtask",
+        "check_deps_target": 23,
+        "cargo_tree_normal": 28,
+        "only_in_cargo_tree": [
+          "proc-macro2@1.0.107",
+          "quote@1.0.47",
+          "serde_derive@1.0.229",
+          "syn@3.0.10",
+          "unicode-ident@1.0.27"
+        ],
+        "all_of_those_in_host_closure": true
+      }
+    ]
+  },
+  "tests": [],
+  "artifacts": [
+    {
+      "path": "target/check-deps/236a226/report.json",
+      "sha256": "sha256:2aa527635f0fe29f63042d85d7ec347f09ba2f5186f572c07cc894ccbe8fa898"
+    },
+    {
+      "path": "target/check-deps/236a226/receipts.json",
+      "sha256": "sha256:76d2e7375155a5edbb99b26c3a8e087d60add3807de5296911791e6bcc1b3b61"
+    },
+    {
+      "path": "target/check-deps/236a226/receipts/frr-core.json",
+      "sha256": "sha256:42b31850735ce3d2682a1227c9dcf8e281b6e85f61e9381e075ae3048f60a7dc"
+    },
+    {
+      "path": "target/check-deps/236a226/receipts/frr-archive.json",
+      "sha256": "sha256:acffefc3c3a469c8f8bb78fbc9c8b3ccd3dd940085570d3ba2e4e86d5642fd6d"
+    },
+    {
+      "path": "target/check-deps/236a226/receipts/xtask.json",
+      "sha256": "sha256:4ecc73aceb5f1442147678d5b7784147e4e13f878def7755d6db9d8fc814c362"
+    }
+  ],
+  "cmd": "rch exec -- cargo run -p xtask --locked -- check-deps --locked (registries/topology.toml, registries/closure_rules.toml; each root built into a fresh target dir)",
+  "scope": "the real workspace at the commit: three roots (frr-core lib, frr-archive bin, xtask bin), no member-to-member edges yet",
+  "no_claim": [
+    "The binary digests are of this build on this host (dev profile, split debuginfo); they bind the unit receipts to these binaries, not a reproducible-build claim."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes were quota-blocked). Re-run at the commit against the bead's acceptance criteria; no independent verifier."
+}

@@ -1,0 +1,200 @@
+{
+  "bead": "BD-0002",
+  "kind": "unit_tests",
+  "date": "2026-11-30",
+  "commit": "236a226",
+  "lane": "aarch64-apple-darwin ([RCH] local: no admissible workers, disk_headroom)",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": null,
+  "tests": [
+    {
+      "name": "undeclared_edge_fails",
+      "verdict": "pass"
+    },
+    {
+      "name": "planted_kernel_runtime_edge",
+      "verdict": "pass"
+    },
+    {
+      "name": "planted_kernel_plan_solve_edge",
+      "verdict": "pass"
+    },
+    {
+      "name": "planted_release_inbound_edge",
+      "verdict": "pass"
+    },
+    {
+      "name": "planted_daemon_fa_edge",
+      "verdict": "pass"
+    },
+    {
+      "name": "incomplete_unit_evidence_ineligible",
+      "verdict": "pass"
+    },
+    {
+      "name": "test_root_receipt_rejected",
+      "verdict": "pass"
+    },
+    {
+      "name": "same_version_other_source_distinct",
+      "verdict": "pass"
+    },
+    {
+      "name": "extension_rule_registers_as_data",
+      "verdict": "pass"
+    },
+    {
+      "name": "planted_open_to_sharealike_edge",
+      "verdict": "pass"
+    },
+    {
+      "name": "host_only_dependency_not_linked",
+      "verdict": "pass"
+    },
+    {
+      "name": "co_selected_target_dependency_linked",
+      "verdict": "pass"
+    },
+    {
+      "name": "output_deterministic",
+      "verdict": "pass"
+    },
+    {
+      "name": "clean_control_passes",
+      "verdict": "pass"
+    },
+    {
+      "name": "tests::routed_checks_are_exactly_the_landed_ones",
+      "verdict": "pass"
+    },
+    {
+      "name": "deps::tests::shell_words_handles_cargo_quoting",
+      "verdict": "pass"
+    },
+    {
+      "name": "deps::tests::invocation_parsed",
+      "verdict": "pass"
+    },
+    {
+      "name": "deps::tests::matcher_prefix_and_layers",
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask_unimplemented_exits_nonzero",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [],
+  "cmd": "rch exec -- cargo test -p xtask --locked (CARGO_TARGET_DIR=target/alt); cases 1-14 build the fixture roots for real",
+  "extra_tests": [
+    "deps::tests::* (parser and matcher units)",
+    "tests::routed_checks_are_exactly_the_landed_ones (BD-0001 lib test, renamed: check-deps is now routed)",
+    "xtask_unimplemented_exits_nonzero (BD-0001 case 2, updated: check-deps is implemented, so it is skipped there and proved here)"
+  ],
+  "mutants": [
+    {
+      "mutant": "forbid_path_off",
+      "cases": [
+        "planted_kernel_runtime_edge",
+        "planted_kernel_plan_solve_edge"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "inbound_linked_off",
+      "cases": [
+        "planted_release_inbound_edge"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "lane_ignored",
+      "cases": [
+        "planted_open_to_sharealike_edge"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "host_counted_as_target",
+      "cases": [
+        "host_only_dependency_not_linked"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "features_not_selected",
+      "cases": [
+        "co_selected_target_dependency_linked"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "test_root_accepted",
+      "cases": [
+        "test_root_receipt_rejected"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "missing_unit_skipped",
+      "cases": [
+        "incomplete_unit_evidence_ineligible"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "undeclared_edges_off",
+      "cases": [
+        "undeclared_edge_fails"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "identity_by_name_version",
+      "cases": [
+        "same_version_other_source_distinct"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "edge_rule_off",
+      "cases": [
+        "planted_daemon_fa_edge"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "rules_hardcoded",
+      "cases": [
+        "extension_rule_registers_as_data"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "same_layer_flagged",
+      "cases": [
+        "clean_control_passes"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "absolute_receipt_path",
+      "cases": [
+        "output_deterministic"
+      ],
+      "verdict": "killed"
+    }
+  ],
+  "mutant_cmd": "per mutant: patch xtask/src/deps.rs at one site, rch exec -- cargo test -p xtask --locked --test check_deps -- <cases> --exact (CARGO_TARGET_DIR=target/alt-mut), require the named cases to FAIL (not a compile error), restore the file byte-for-byte; run on the source committed unchanged as 236a226",
+  "no_claim": [
+    "Both ISAs: only aarch64-apple-darwin ran (rch fell back to local; no x86_64 worker). BD-0004 owns the two-lane CI run.",
+    "The unstable --unit-graph cross-check was not run (stable toolchain only); the digest receipt records a cargo tree cross-check instead.",
+    "Ban rows registered as data with no planted case of their own: ban/kernel-fsci-opt, ban/ledger-reverse, ban/leaf-kernel, ban/belief-gym-kernel, ban/model-shell, ban/privileged-truth, layer/world/kernel-net. Each uses a rule kind a planted case proves (forbid-path: cases 1, 2, 12; forbid-edge: 11; forbid-inbound: 3; forbid-link: 4), and none matches a crate in today's workspace.",
+    "ban/privileged-truth is a crate-level reading of the plan sentence (HYPOTHESIS); its owning beads refine it.",
+    "The layer rule is order-only (no edge to a higher layer); the narrower per-row permitted-dependency lists of §35.2 are enforced only where a ban row encodes them.",
+    "Module rows for intra-package rules are not implemented (BD-0093 adds the symbol-level rule).",
+    "Only the dev profile was exercised; a release-profile root is supported by the code but untested."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes were quota-blocked). Re-run at the commit against the bead's acceptance criteria; no independent verifier."
+}
