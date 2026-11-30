@@ -1,0 +1,7 @@
+[package]
+name = "asupersync"
+version = "0.7.0"
+edition = "2021"
+license = "LicenseRef-MIT-OpenAI-Anthropic-Rider"
+
+[dependencies]

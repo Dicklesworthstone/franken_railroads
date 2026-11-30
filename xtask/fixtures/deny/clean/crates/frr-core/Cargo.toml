@@ -1,0 +1,9 @@
+[package]
+name = "frr-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+cfg-if = "=1.0.5"
+asupersync = { path = "../../vendor/asupersync-0.7.0" }

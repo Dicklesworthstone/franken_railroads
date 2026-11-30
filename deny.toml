@@ -1,0 +1,151 @@
+# cargo-deny policy (BD-0003.5; plan §35.2 check row `cargo-deny`, §37.3,
+# §34.4 GATE-SUITE-ONEASUP, §15.22 KILL-KERN-FSDEP). Run it through
+# `cargo xtask deny`, which checks the advisory snapshot pin and the ignore
+# review dates below, then runs `cargo deny --offline check` with this file.
+#
+# Policy is evidence: every exception, skip, ban and ignore carries a reason
+# naming its owning plan row or registry and, for an advisory ignore, a
+# review date (`reason = "review-by YYYY-MM-DD: …"`); `cargo xtask deny`
+# fails an ignore past its date. The comment convention is an elaboration
+# default (HYPOTHESIS).
+#
+# Offline advisories. The advisory database is the pinned local snapshot
+# below, so a lane without network still runs the `advisories` check; a
+# missing snapshot or one at another revision fails it (it is never
+# skipped). Refreshing the pin is a reviewed change to the next line.
+# `dir` is cargo-deny 0.20's directory name for the URL under db-path.
+# frr-advisory-snapshot: url=https://github.com/rustsec/advisory-db rev=05e4504a7e156a2c313ce29dd5b4c15cd76ce1dc dir=advisory-db-3157b0e258782691 date=2026-11-29
+# cargo-deny's default maximum staleness (90 days from the snapshot's
+# commit) then forces a refresh.
+
+[graph]
+all-features = false
+
+[advisories]
+db-path = "$CARGO_HOME/advisory-dbs"
+db-urls = ["https://github.com/rustsec/advisory-db"]
+# Each entry: { id = "RUSTSEC-…", reason = "review-by YYYY-MM-DD: why, owner" }.
+ignore = []
+
+[licenses]
+confidence-threshold = 0.93
+# SPDX licences any crate may carry.
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "CC0-1.0",
+    "Unlicense",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+]
+# Workspace crates are unpublished (publish = false) and carry the
+# repository LICENSE; the runtime licence position is BD-0063's (§37.3).
+private = { ignore = true }
+
+# Rider-licensed suite crates, admitted by exact name and version only. The
+# rider (`asupersync@v0.7.0:LICENSE:12-44`, §37.3 FACT) reaches specified ML
+# uses; this admits the crate into a build closure and decides nothing about
+# OD-01 (registries/licence_positions.toml position: pending, BD-0063).
+[[licenses.exceptions]]
+crate = "asupersync@=0.7.0"
+allow = ["LicenseRef-MIT-OpenAI-Anthropic-Rider"]
+
+[[licenses.exceptions]]
+crate = "asupersync-macros@=0.7.0"
+allow = ["LicenseRef-MIT-OpenAI-Anthropic-Rider"]
+
+# GATE-SUITE-ONEASUP (§34.4, ID-17): frr-mcp carries asupersync =0.6.2
+# through fastmcp_rust.
+[[licenses.exceptions]]
+crate = "asupersync@=0.6.2"
+allow = ["LicenseRef-MIT-OpenAI-Anthropic-Rider"]
+
+[[licenses.exceptions]]
+crate = "asupersync-macros@=0.6.0"
+allow = ["LicenseRef-MIT-OpenAI-Anthropic-Rider"]
+
+[bans]
+multiple-versions = "deny"
+wildcards = "allow"
+
+# Explicit duplicate-version waivers.
+[[bans.skip]]
+crate = "winnow@0.7.15"
+reason = "toml 0.9 (frr-core) pulls winnow 0.7 into toml_datetime-era parsing and 1.x into toml_parser; both in one closure until toml moves to one winnow (review with the next toml bump)"
+
+[[bans.skip]]
+crate = "cpufeatures@0.2.17"
+reason = "sha2 0.10 (frr-archive, xtask) uses cpufeatures 0.2 while blake3 1.8 (frr-core) uses 0.3; review when sha2 0.11 lands"
+
+# GATE-SUITE-ONEASUP: the 0.6.2 tree under frr-mcp is the one admitted
+# second runtime; check-deps (BD-0002) proves no closure holds both.
+[[bans.skip-tree]]
+crate = "frr-mcp"
+reason = "GATE-SUITE-ONEASUP (§34.4): asupersync =0.6.2 via fastmcp_rust is admitted only under frr-mcp"
+
+[[bans.deny]]
+crate = "asupersync@=0.6.2"
+wrappers = ["fastmcp", "fastmcp-core", "fastmcp-server", "fastmcp-client", "fastmcp-transport", "fastmcp-cli"]
+reason = "GATE-SUITE-ONEASUP: 0.6.2 only through fastmcp_rust"
+
+[[bans.deny]]
+crate = "asupersync-macros@=0.6.0"
+wrappers = ["asupersync"]
+reason = "GATE-SUITE-ONEASUP: the 0.6.2 runtime's macros, only through it"
+
+[[bans.deny]]
+crate = "fastmcp"
+wrappers = ["frr-mcp", "fastmcp-server", "fastmcp-client", "fastmcp-cli"]
+reason = "GATE-SUITE-ONEASUP: fastmcp_rust only under frr-mcp"
+
+[[bans.deny]]
+crate = "fastmcp-core"
+wrappers = ["frr-mcp", "fastmcp", "fastmcp-server", "fastmcp-client", "fastmcp-transport", "fastmcp-cli"]
+reason = "GATE-SUITE-ONEASUP: fastmcp_rust only under frr-mcp"
+
+[[bans.deny]]
+crate = "fastmcp-server"
+wrappers = ["frr-mcp", "fastmcp", "fastmcp-cli"]
+reason = "GATE-SUITE-ONEASUP: fastmcp_rust only under frr-mcp"
+
+[[bans.deny]]
+crate = "fastmcp-client"
+wrappers = ["frr-mcp", "fastmcp", "fastmcp-cli"]
+reason = "GATE-SUITE-ONEASUP: fastmcp_rust only under frr-mcp"
+
+[[bans.deny]]
+crate = "fastmcp-transport"
+wrappers = ["frr-mcp", "fastmcp", "fastmcp-server", "fastmcp-client", "fastmcp-cli"]
+reason = "GATE-SUITE-ONEASUP: fastmcp_rust only under frr-mcp"
+
+[[bans.deny]]
+crate = "fastmcp-cli"
+wrappers = ["frr-mcp"]
+reason = "GATE-SUITE-ONEASUP: fastmcp_rust only under frr-mcp"
+
+# KILL-KERN-FSDEP (§15.22): no Cargo dependency on fs-ports or fs-system
+# until GATE-FSIM-RECONV; pattern lifts only. BD-0061 files the kill check.
+[[bans.deny]]
+crate = "fs-ports"
+reason = "KILL-KERN-FSDEP until GATE-FSIM-RECONV"
+
+[[bans.deny]]
+crate = "fs-system"
+reason = "KILL-KERN-FSDEP until GATE-FSIM-RECONV"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+# A git source must pin a revision.
+required-git-spec = "rev"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# Allowed git sources by URL; each entry's pinned rev and owning row in a
+# comment (OPEN-SUITE-1: chosen as the first lock resolves). None yet.
+allow-git = []
