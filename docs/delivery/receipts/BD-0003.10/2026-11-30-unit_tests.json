@@ -1,0 +1,405 @@
+{
+  "bead": "BD-0003.10",
+  "kind": "unit_tests",
+  "date": "2026-11-30",
+  "commit": "f710c44",
+  "lane": "aarch64-apple-darwin ([RCH] local fallback: no admissible workers); python3 3.15.0; br 0.7.6",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "committed_plan": {
+      "violations": 0,
+      "rules": [
+        "plan-check/rule-1",
+        "plan-check/rule-2",
+        "plan-check/rule-3",
+        "plan-check/rule-4",
+        "plan-check/rule-5",
+        "plan-check/rule-6",
+        "plan-check/rule-7",
+        "plan-check/rule-8",
+        "plan-check/rule-9",
+        "plan-check/rule-10",
+        "plan-check/rule-11",
+        "plan-check/rule-12",
+        "plan-check/rule-13",
+        "plan-check/rule-14",
+        "plan-check/rule-15",
+        "plan-check/rule-16",
+        "plan-check/rule-17",
+        "plan-check/rule-18",
+        "plan-check/rule-19",
+        "plan-check/rule-20",
+        "plan-check/rule-21",
+        "plan-check/rule-22",
+        "plan-check/rule-23",
+        "plan-check/rule-24",
+        "plan-check/rule-25",
+        "plan-check/rule-26",
+        "plan-check/rule-27",
+        "plan-check/rule-28",
+        "plan-check/rule-29",
+        "plan-check/rule-30",
+        "plan-check/rule-31",
+        "plan-check/rule-32",
+        "plan-check/rule-33",
+        "plan-check/rule-38"
+      ],
+      "facts": {
+        "seed": {
+          "advisory_excluded": [
+            "WP-36 -> WP-37"
+          ],
+          "advisory_realized": 0,
+          "child_edges": 0,
+          "children": 0,
+          "edges": 938,
+          "references": 404,
+          "seed_edges": 938,
+          "seed_records": 404,
+          "titles_shortened": [
+            "frr:BD-0092"
+          ],
+          "unmapped_edges": 0
+        }
+      }
+    },
+    "selftest": {
+      "plants": 67,
+      "passed": 67
+    },
+    "project_tracker_close_rules": {
+      "issues": 1144,
+      "closed": 19,
+      "violations": 0
+    },
+    "br_fixture": {
+      "fresh_import": {
+        "records": 404,
+        "created": 404,
+        "edges_added": 938,
+        "round_trip": {
+          "references": 404,
+          "edges": 938,
+          "advisory_realized": 0
+        }
+      },
+      "known_answer_r7": "R24 PASS: 404 external references, 938 blocking edges round-tripped, no edge realizes WP-36 -> WP-37"
+    }
+  },
+  "tests": [
+    {
+      "name": "seed_validated_before_import",
+      "verdict": "pass"
+    },
+    {
+      "name": "close_rule_no_evidence",
+      "verdict": "pass"
+    },
+    {
+      "name": "close_rule_shared_reason",
+      "verdict": "pass"
+    },
+    {
+      "name": "close_rule_evidence_resolves",
+      "verdict": "pass"
+    },
+    {
+      "name": "close_rule_open_blocker",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule21_type_mapping",
+      "verdict": "pass"
+    },
+    {
+      "name": "close_rule_clean_control",
+      "verdict": "pass"
+    },
+    {
+      "name": "retry_keeps_operator_edits",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule21_outline_split",
+      "verdict": "pass"
+    },
+    {
+      "name": "live_tracker_untouched",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule21_fresh_seed_round_trip",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule21_advisory_exported_as_blocker",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule21_duplicate_external_ref",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule21_reversed_blocker",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule21_interrupt_and_retry",
+      "verdict": "pass"
+    },
+    {
+      "name": "plants_cover_the_rules_and_usage_errors",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule7_map_producer_missing",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule4_exit_review_branch_ancestor",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule5_bd0001_in_m2",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule3_orphan_wp",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule19_non_ancestor_dep",
+      "verdict": "pass"
+    },
+    {
+      "name": "selftest_requires_exactly_the_expected_rule",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule5_consumer_earlier_table",
+      "verdict": "pass"
+    },
+    {
+      "name": "reported_not_failing",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule1_unknown_predecessor",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule6_advisory_as_blocker",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule6_missing_mapped_edge",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule17_dangling_bead",
+      "verdict": "pass"
+    },
+    {
+      "name": "graph_rules_clean_r7",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule1_two_bead_cycle",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule2_second_root",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule18_two_owners",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule4_feasible_without_branches",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule29_32_38_planted_texts",
+      "verdict": "pass"
+    },
+    {
+      "name": "plan_check_output_stable",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "target/plan-check/f710c44/report.jsonl",
+      "sha256": "sha256:6e78bc6859940787b198495640b61b08a9128f90b62d016de15ce09c0f5415c2"
+    },
+    {
+      "path": "target/plan-check/f710c44/selftest.jsonl",
+      "sha256": "sha256:d4a33338c7bb8d7d38427d61deae09478d93e608198852aabbca70474772aea0"
+    },
+    {
+      "path": "target/plan-check/f710c44/close-rules.jsonl",
+      "sha256": "sha256:567a3dc213376092fe7abeb6f4d27aeb3d265b64c74928f7267fb3bee68509dd"
+    }
+  ],
+  "cmd": "rch exec -- cargo test -p xtask --locked (CARGO_TARGET_DIR=target/alt); xtask/tests/plan_check_seed.rs runs the xtask binary, which runs python3 -I tools/plan-check/plan_check.py with --br-import (a real br 0.7.6 database under the system temporary directory, initialised by the importer), --round-trip, --close-rules (fixture trackers built with br create/dep add/close and exported with br sync --flush-only), --seed-out and --selftest <rule-21 plant>; artifacts: xtask plan-check --out target/plan-check/f710c44/report.jsonl, --selftest --out target/plan-check/f710c44/selftest.jsonl and --close-rules .beads/issues.jsonl --out target/plan-check/f710c44/close-rules.jsonl",
+  "mutants": [
+    {
+      "mutant": "edges_unordered",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule21_reversed_blocker"
+      ],
+      "test_file": "plan_check_seed",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "duplicate_ref_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule21_duplicate_external_ref"
+      ],
+      "test_file": "plan_check_seed",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "any_reason_is_evidence_8",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "close_rule_no_evidence"
+      ],
+      "test_file": "plan_check_seed",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "any_reason_is_evidence_11",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "close_rule_evidence_resolves"
+      ],
+      "test_file": "plan_check_seed",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "advisory_not_classified",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule21_advisory_exported_as_blocker"
+      ],
+      "test_file": "plan_check_seed",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "resume_ignores_identities",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule21_interrupt_and_retry"
+      ],
+      "test_file": "plan_check_seed",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "resume_skips_missing_edges",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule21_interrupt_and_retry"
+      ],
+      "test_file": "plan_check_seed",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "shared_reason_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "close_rule_shared_reason"
+      ],
+      "test_file": "plan_check_seed",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "open_blocker_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "close_rule_open_blocker"
+      ],
+      "test_file": "plan_check_seed",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "child_fold_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule21_outline_split"
+      ],
+      "test_file": "plan_check_seed",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "marker_guard_skipped",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "live_tracker_untouched"
+      ],
+      "test_file": "plan_check_seed",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "project_guard_skipped",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "live_tracker_untouched"
+      ],
+      "test_file": "plan_check_seed",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "seed_not_validated",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "seed_validated_before_import"
+      ],
+      "test_file": "plan_check_seed",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "operator_edit_unreviewed",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "retry_keeps_operator_edits"
+      ],
+      "test_file": "plan_check_seed",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "title_not_shortened",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule21_fresh_seed_round_trip"
+      ],
+      "test_file": "plan_check_seed",
+      "verdict": "killed"
+    }
+  ],
+  "mutant_cmd": "per mutant at f710c44: patch tools/plan-check/plan_check.py at one site, rch exec -- cargo test -p xtask --locked --test plan_check_seed -- <case> --exact (CARGO_TARGET_DIR=target/alt-mut), require the case to FAIL, restore byte-for-byte; the bead's three (edges compared as unordered pairs, case 3; the duplicate-reference check skipped, case 4; any non-empty close reason accepted as evidence, cases 8 and 11, one run each) plus eleven more sites: advisory edges not classified (5), resume ignoring existing identities (2), resume skipping missing edges (2), shared reasons unchecked (9), open blockers unchecked (10), children folded without the seed-closure check (6), the marker guard and the project-tracker guard skipped (13, scratch trackers only), the seed not validated before import, operator edits not reviewed, and over-long titles not shortened (1)",
+  "deviations": [
+    "Title limit (FACT, br 0.7.6): br refuses a title over 500 characters, counted in characters ('Validation failed: title: exceeds 500 characters'; 500 '§' accepted, 501 refused). One §45 title is longer: BD-0092, at 634 characters. The seed therefore cuts a title to 499 characters plus '…', and its description carries the full §45 title. The cut references are reported as facts.seed.titles_shortened (['frr:BD-0092']). §45.1 says 'preserve the title'; every other title is preserved verbatim, and case 1 asserts both behaviours.",
+    "Case 6's 'the expanded graph passes §44.4'. §44.4's rules read plan text, and an expansion made in the tracker has none. Rule 21 therefore checks the expansion itself:\n- each child frr:BD-nnnn.k has a parent-child link to its original;\n- the original keeps its seed fields and every seed edge, including its consumers' edges;\n- the expanded blocking graph is acyclic;\n- each child edge, with every child folded into its original, is a dependency the seed graph already implies (the producer is in the consumer's seed closure).\nWith these, the expansion adds no dependency that §44.4 did not already check. Case 6 plants a consumer moved onto a child and a child waiting on the original's consumer; each fails rule 21.",
+    "Case 2's 'killed' is a hard exit, os._exit(137), with no cleanup, at a deterministic point between br calls. The case kills the import twice: after 150 creations, then after the last creation and before the first edge. A kill inside a single br transaction is br's own atomicity, which the case does not exercise.",
+    "Case 13's 'digest before and after the test suite'. The Rust test harness has no after-suite hook. Instead, the project tracker's issues.jsonl, beads.db and beads.db-wal are compared byte for byte around each import: the shared full import, case 2 and case 13. The importer also refuses, before br writes anything:\n- a tracker it did not initialise (no seed-workspace.json marker);\n- the tracker beside the plan (--plan).\nCase 13 tests both refusals against scratch trackers only. It points at a copy of the plan, never at the repository, so a regression in a guard cannot write to the project tracker. The guard mutants run against scratch trackers too.",
+    "Cases 3-5 use the real br export of the full seed, planted on a copy. Each case also runs its in-memory selftest plant: rule21_reversed_blocker, rule21_duplicate_external_ref or rule21_advisory_exported_as_blocker. rule21_interrupted_import, an import interrupted without a retry, stands for BD-0003.11's 'interrupt and retry' corpus entry: the retry passes and cannot be a failing plant. All four fail exactly rule 21.",
+    "The close rules report under 'plan-check/close-rule'. Cited evidence is:\n- a path that exists under docs/delivery/ (a gate record or receipt) or docs/adr/;\n- a test file under a tests/ directory, optionally as file.rs::fn with fn present in that file;\n- a backticked name of a #[test] function in the repository.\nA cited path that does not exist fails (case 11).",
+    "A finding on the project tracker. The new close-rule check failed two existing closes, frr-6sf.5 and frr-6sf.5.1: their reasons cited 'receipt(s) in 72588ad' but no path. Both were reopened with a comment and closed again, citing the same receipts by path (docs/delivery/receipts/BD-0005/… and BD-0005.1/…). The project tracker's export now passes: 19 closed, 0 violations, the artifact close-rules.jsonl.",
+    "Case 7 resolves §45.1's HYPOTHESIS. br 0.7.6 accepts task, test, gate, doc, spike, epic and docs as types and exports each verbatim. Its unique external-reference index refuses a second issue with one reference ('External reference … already exists').",
+    "Two tests beyond the table cover §45.1 design points:\n- seed_validated_before_import: a cyclic seed is refused (exit 2) before any tracker is created;\n- retry_keeps_operator_edits: a retry keeps an operator's title edit and records a review disposition, and the round trip then names the difference.",
+    "The br fixture cases need br installed. FRR_PLAN_CHECK_NO_BR=1 skips them with a printed SKIPPED line, for BD-0004's lanes without br; nothing skips silently, and the receipt's run has no SKIPPED line.",
+    "First verification run failed, now fixed. The full suite at 0dd31cb failed case 3. The test reversed the first exported edge, and br's random IDs choose which edge that is. That run picked BD-0281 <- BD-0111, which has a second path, so the reversal also closed a cycle, and the round trip reported both the reversed edge and the cycle. f710c44 makes two changes. Rule 21 now reports a cycle only when an expansion's child edges close it: a cycle among plan references alone needs a non-seed edge, which is already failed, and the seed is validated acyclic. Case 3 now picks its edge by external reference, and also asserts that the cycle-closing reversal fails exactly once. The mutants were re-run at f710c44; the 0dd31cb run had also killed all 15."
+  ],
+  "no_claim": [
+    "The live seed import into the project tracker is an operator action outside CI (bead scope); the project tracker was built by the planning conversion with its own labels and polished acceptance texts, and is not round-tripped here. Only the close rules run over it.",
+    "The aggregate corpus and BDX-0002's plan_plant/<id> records (M0) are BD-0003.11's and BDX-0002's; the four rule-21 plants are registered for them.",
+    "The interruption is a hard exit (137, no cleanup) between br calls; an interruption inside one br transaction is br's own atomicity and is not exercised.",
+    "Close-rule evidence is a cited path that resolves (docs/delivery/, docs/adr/, a tests/ file, file.rs::fn) or a backticked test-function name; the check does not judge whether the cited evidence supports the close."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criteria and known answers; no independent verifier."
+}
