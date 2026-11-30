@@ -22,13 +22,14 @@
 pub mod adopt;
 pub mod appj;
 pub mod capture;
-pub mod report;
 pub mod catalog;
 pub mod fetch;
 pub mod inventory;
 pub mod listing;
 pub mod manifest;
 pub mod observe;
+pub mod output;
+pub mod report;
 pub mod store;
 pub mod time;
 

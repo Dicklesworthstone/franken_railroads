@@ -14,19 +14,28 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::fetch::{CLIENT, Http, Response, Streamed};
+use crate::fetch::{CLIENT, Response, Streamed, Transport};
 use crate::inventory::{AccessMode, Inventory, Target};
 use crate::manifest::{
     self, BlobRef, Disposition, ManifestError, Retrieval, Row, SecondCopy, Upstream,
 };
 use crate::observe;
 use crate::store::{self, Put};
+
+mod acquisition;
+mod portal;
+use acquisition::{arcgis, soda};
+use portal::portal_ods;
+
+/// Opendatasoft explore dataset path registered by the portal probe.
+pub const ODS_DATASETS: &str = "/api/explore/v2.1/catalog/datasets/";
 
 pub const EXIT_OK: u8 = 0;
 pub const EXIT_USAGE: u8 = 2;
@@ -94,6 +103,9 @@ pub struct Report {
     pub failed_attempts: Vec<Note>,
     pub refused: Vec<Note>,
     pub retry_scheduled: Vec<String>,
+    pub retries_attempted: usize,
+    pub retries_recovered: Vec<String>,
+    pub manifest_head: Option<String>,
     /// Why the run stopped before its last target, if it did.
     pub stopped_early: Option<String>,
     /// Selected targets the run never reached.
@@ -108,12 +120,11 @@ pub struct Report {
     pub conflicts: usize,
     pub integrity_failures: Vec<String>,
     pub io_errors: Vec<String>,
+    pub storage_full: bool,
     pub exit: u8,
 }
 
 /// The bytes and metadata of one successful acquisition, before storage.
-/// A body streamed to a staging file under the archive root, filed by
-/// `store_and_fill` after the in-memory blobs.
 pub(crate) struct Staged {
     pub(crate) path: PathBuf,
     pub(crate) sha256: String,
@@ -121,8 +132,7 @@ pub(crate) struct Staged {
     pub(crate) media: String,
 }
 
-/// Longest a streamed bulk export may take (an 18.7M-row Socrata CSV).
-const EXPORT_TIMEOUT: Duration = Duration::from_secs(6 * 3600);
+pub(super) const EXPORT_TIMEOUT: Duration = Duration::from_secs(6 * 3600);
 
 pub(crate) struct Got {
     pub(crate) blobs: Vec<(Vec<u8>, String)>,
@@ -193,20 +203,78 @@ pub(crate) fn observe_blob(
 }
 
 struct Ctx<'a> {
-    http: &'a Http,
-    /// Archive root (staging for streamed bodies).
+    http: &'a dyn Transport,
     out: &'a Path,
     report: &'a mut Report,
     now: &'a dyn Fn() -> i64,
+    manual_refusal: Option<String>,
+    delay: Duration,
+    last_request: Option<Instant>,
 }
 
 impl Ctx<'_> {
-    fn get(&mut self, url: &str) -> Result<Response, String> {
+    fn before_request(&mut self) {
+        if let Some(last) = self.last_request {
+            let wait = self.delay.saturating_sub(last.elapsed());
+            if !wait.is_zero() {
+                std::thread::sleep(wait);
+            }
+        }
+        self.last_request = Some(Instant::now());
         self.report.http_requests += 1;
-        self.http.get(url).map_err(|e| {
+    }
+
+    fn get(&mut self, url: &str) -> Result<Response, String> {
+        self.get_timeout(url, None)
+    }
+
+    fn get_timeout(&mut self, url: &str, timeout: Option<Duration>) -> Result<Response, String> {
+        self.before_request();
+        let response = self.http.get_timeout(url, timeout).map_err(|e| {
             self.report.network_errors += 1;
             e.0
-        })
+        })?;
+        if response.status == 403 {
+            self.manual_refusal = Some(format!("HTTP 403 at {url}"));
+        }
+        if response.body_error.is_some() {
+            self.report.network_errors += 1;
+        }
+        Ok(response)
+    }
+
+    fn get_to_file(
+        &mut self,
+        url: &str,
+        dest: &Path,
+        timeout: Duration,
+        sink: &mut dyn FnMut(&[u8]),
+    ) -> Result<Streamed, String> {
+        self.before_request();
+        let response = self
+            .http
+            .get_to_file(url, dest, timeout, sink)
+            .map_err(|e| {
+                self.report.network_errors += 1;
+                e.0
+            })?;
+        let (status, body_error, storage_error) = match &response {
+            Streamed::File(file) => (file.status, file.body_error.as_ref(), file.storage_error),
+            Streamed::Status(response) => (response.status, response.body_error.as_ref(), None),
+        };
+        if status == 403 {
+            self.manual_refusal = Some(format!("HTTP 403 at {url}"));
+        }
+        if let Some(kind) = storage_error {
+            self.report.storage_full |= kind == std::io::ErrorKind::StorageFull;
+            self.report.io_errors.push(format!(
+                "streaming {url}: {kind:?}: {}",
+                body_error.map_or("storage failure", String::as_str)
+            ));
+        } else if body_error.is_some() {
+            self.report.network_errors += 1;
+        }
+        Ok(response)
     }
 }
 
@@ -230,9 +298,15 @@ fn http_file(ctx: &mut Ctx<'_>, t: &Target, portal: bool) -> Outcome {
         Ok(r) => r,
         Err(e) => return Outcome::Failed { reason: e },
     };
-    if r.status != 200 {
+    if r.status != 200 && (r.body_error.is_none() || r.body.is_empty()) {
         return not_ok(&r, &t.endpoint);
     }
+    if r.body.is_empty()
+        && let Some(reason) = r.body_error.clone()
+    {
+        return Outcome::Failed { reason };
+    }
+    let body_error = r.body_error.clone();
     let name = t.endpoint.split(['?', '#']).next().unwrap_or_default();
     let media = media_type(name, r.content_type.as_deref());
     let (schema_observed, observed_coverage) = observe_blob(name, &media, &r.body);
@@ -248,7 +322,9 @@ fn http_file(ctx: &mut Ctx<'_>, t: &Target, portal: bool) -> Outcome {
             last_modified: r.last_modified,
             etag: r.etag,
         },
-        disposition: if portal {
+        disposition: if let Some(reason) = body_error {
+            Disposition::Partial { reason }
+        } else if portal {
             Disposition::Partial {
                 reason: "Portal method captures the landing page only until BD-0009.1 resolves the series API (OPEN-SRC-1)"
                     .to_string(),
@@ -258,633 +334,6 @@ fn http_file(ctx: &mut Ctx<'_>, t: &Target, portal: bool) -> Outcome {
         },
         schema_observed,
         observed_coverage,
-    })
-}
-
-fn json_body(r: &Response, what: &str) -> Result<Value, String> {
-    serde_json::from_slice(&r.body).map_err(|e| format!("{what} is not JSON: {e}"))
-}
-
-fn soda_rows_updated_at(meta: &Value) -> Option<i64> {
-    meta.get("rowsUpdatedAt")
-        .and_then(Value::as_i64)
-        .filter(|time| *time >= 0)
-}
-
-fn soda_count(value: &Value) -> Option<u64> {
-    let rows = value.as_array()?;
-    if rows.len() != 1 {
-        return None;
-    }
-    let fields = rows[0].as_object()?;
-    if fields.len() != 1 {
-        return None;
-    }
-    let count = fields.get("count")?;
-    count.as_u64().or_else(|| count.as_str()?.parse().ok())
-}
-
-fn soda_disposition(
-    dataset: &str,
-    before_meta: &Value,
-    after_meta: &Value,
-    before_count: Option<u64>,
-    after_count: Option<u64>,
-    observed_rows: u64,
-    has_header: bool,
-) -> Disposition {
-    let before = soda_rows_updated_at(before_meta);
-    let after = soda_rows_updated_at(after_meta);
-    let reason = if before_meta.get("id").and_then(Value::as_str) != Some(dataset)
-        || after_meta.get("id").and_then(Value::as_str) != Some(dataset)
-    {
-        Some("metadata does not identify the inventoried dataset".to_string())
-    } else if before.is_none() || after.is_none() {
-        Some("metadata is missing a valid rowsUpdatedAt before or after export".to_string())
-    } else if before != after {
-        Some("dataset updated during export".to_string())
-    } else if !has_header {
-        Some("CSV export has no header".to_string())
-    } else if before_count.is_none() || after_count.is_none() {
-        Some("row count is missing or invalid before or after export".to_string())
-    } else if before_count != after_count {
-        Some(format!(
-            "row count changed during export: before {before_count:?}, after {after_count:?}"
-        ))
-    } else if before_count != Some(observed_rows) {
-        Some(format!(
-            "observed {observed_rows} rows, metadata reports {before_count:?}"
-        ))
-    } else {
-        None
-    };
-    match reason {
-        Some(reason) => Disposition::Partial { reason },
-        None => Disposition::Captured {
-            pinned_cut: before.map(|time| format!("rowsUpdatedAt={time}")),
-        },
-    }
-}
-
-fn soda_urls(t: &Target, dataset: &str) -> (String, String, String) {
-    let host = t.endpoint.trim_end_matches('/');
-    (
-        format!("{host}/api/views/{dataset}.json"),
-        format!("{host}/resource/{dataset}.json?$select=count(*)"),
-        // Full public SODA3 exports require no credentials.
-        // https://support.socrata.com/hc/en-us/articles/43491231777047-Using-the-SODA3-API
-        format!("{host}/api/v3/views/{dataset}/export.csv"),
-    )
-}
-
-fn fetch_ok(ctx: &mut Ctx<'_>, url: &str) -> Result<Response, Outcome> {
-    let r = ctx.get(url).map_err(|e| Outcome::Failed { reason: e })?;
-    if r.status == 200 {
-        Ok(r)
-    } else {
-        Err(not_ok(&r, url))
-    }
-}
-
-// A full census of a large dataset needs the export timeout too.
-fn soda_count_fetch(ctx: &mut Ctx<'_>, url: &str) -> Result<Response, Outcome> {
-    ctx.report.http_requests += 1;
-    match ctx.http.get_timeout(url, Some(EXPORT_TIMEOUT)) {
-        Ok(response) if response.status == 200 => Ok(response),
-        Ok(response) => Err(not_ok(&response, url)),
-        Err(error) => {
-            ctx.report.network_errors += 1;
-            Err(Outcome::Failed { reason: error.0 })
-        }
-    }
-}
-
-fn soda(ctx: &mut Ctx<'_>, t: &Target, dataset: &str) -> Outcome {
-    let (meta_url, count_url, export_url) = soda_urls(t, dataset);
-    let meta1 = match fetch_ok(ctx, &meta_url) {
-        Ok(r) => r,
-        Err(o) => return o,
-    };
-    let count1 = match soda_count_fetch(ctx, &count_url) {
-        Ok(r) => r,
-        Err(o) => return o,
-    };
-    // The export is streamed to disk (hashed and observed as it arrives):
-    // the PUWS mirror is 18.7M rows, too large to hold in memory.
-    let staging = match store::staging_path(ctx.out, &t.target_id) {
-        Ok(p) => p,
-        Err(e) => {
-            return Outcome::Failed {
-                reason: format!("staging the export: {e}"),
-            };
-        }
-    };
-    let mut obs = observe::CsvObserver::default();
-    ctx.report.http_requests += 1;
-    let export = match ctx
-        .http
-        .get_to_file(&export_url, &staging, EXPORT_TIMEOUT, &mut |c| obs.feed(c))
-    {
-        Ok(Streamed::File(f)) => f,
-        Ok(Streamed::Status(r)) => return not_ok(&r, &export_url),
-        Err(e) => {
-            ctx.report.network_errors += 1;
-            return Outcome::Failed { reason: e.0 };
-        }
-    };
-    let left = |reason: String| Outcome::Failed {
-        reason: format!(
-            "{reason}; the streamed export is left at {}",
-            staging.display()
-        ),
-    };
-    let count2 = match soda_count_fetch(ctx, &count_url) {
-        Ok(r) => r,
-        Err(Outcome::Failed { reason }) => return left(reason),
-        Err(o) => return o,
-    };
-    let meta2 = match fetch_ok(ctx, &meta_url) {
-        Ok(r) => r,
-        Err(Outcome::Failed { reason }) => return left(reason),
-        Err(o) => return o,
-    };
-    let (m1, m2, c1, c2) = match (
-        json_body(&meta1, "metadata before export"),
-        json_body(&meta2, "metadata after export"),
-        json_body(&count1, "row count before export"),
-        json_body(&count2, "row count after export"),
-    ) {
-        (Ok(a), Ok(b), Ok(c), Ok(d)) => (a, b, c, d),
-        (Err(e), _, _, _) | (_, Err(e), _, _) | (_, _, Err(e), _) | (_, _, _, Err(e)) => {
-            return left(e);
-        }
-    };
-    let metadata_rows = soda_count(&c1);
-    let after_rows = soda_count(&c2);
-    let csv = obs.finish();
-    let observed_rows = csv.records;
-    let (before, after) = (soda_rows_updated_at(&m1), soda_rows_updated_at(&m2));
-    let disposition = soda_disposition(
-        dataset,
-        &m1,
-        &m2,
-        metadata_rows,
-        after_rows,
-        observed_rows,
-        !csv.header.is_empty(),
-    );
-    if matches!(&disposition, Disposition::Partial { reason }
-        if reason == "dataset updated during export")
-    {
-        ctx.report.retry_scheduled.push(t.target_id.clone());
-    }
-    got(Got {
-        // Preserve the before/after metadata and census; the CSV stays on disk.
-        blobs: vec![
-            (meta1.body, "application/json".to_string()),
-            (count1.body, "application/json".to_string()),
-            (count2.body, "application/json".to_string()),
-            (meta2.body, "application/json".to_string()),
-        ],
-        staged: vec![Staged {
-            path: staging,
-            sha256: export.sha256,
-            bytes: export.bytes,
-            media: "text/csv".to_string(),
-        }],
-        retrieval: Retrieval::Automated {
-            client: CLIENT.to_string(),
-            http_status: export.status,
-        },
-        retrieved_at: (ctx.now)(),
-        upstream: Upstream::Socrata {
-            rows_updated_at_before: before,
-            rows_updated_at_after: after,
-            metadata_rows,
-            observed_rows,
-        },
-        disposition,
-        schema_observed: Some(csv.header),
-        observed_coverage: csv.coverage,
-    })
-}
-
-/// The Opendatasoft explore API path that names one dataset; a `Portal`
-/// target whose endpoint contains it is captured as a full export
-/// (BD-0009.1's OPEN-SRC-1 probe found the STB portal is Opendatasoft).
-pub const ODS_DATASETS: &str = "/api/explore/v2.1/catalog/datasets/";
-
-fn ods_meta(meta: &Value) -> (Option<String>, Option<u64>) {
-    let d = meta.get("metas").and_then(|m| m.get("default"));
-    (
-        d.and_then(|d| d.get("data_processed"))
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        d.and_then(|d| d.get("records_count"))
-            .and_then(Value::as_u64),
-    )
-}
-
-fn ods_disposition(
-    before: Option<&str>,
-    after: Option<&str>,
-    before_count: Option<u64>,
-    after_count: Option<u64>,
-    observed_rows: u64,
-) -> Disposition {
-    let reason = if before.is_none_or(|stamp| stamp.trim().is_empty())
-        || after.is_none_or(|stamp| stamp.trim().is_empty())
-    {
-        Some("metadata is missing data_processed before or after export".to_string())
-    } else if before != after {
-        Some("dataset updated during export".to_string())
-    } else if before_count.is_none() || after_count.is_none() {
-        Some("metadata is missing records_count before or after export".to_string())
-    } else if before_count != after_count {
-        Some(format!(
-            "row count changed during export: before {before_count:?}, after {after_count:?}"
-        ))
-    } else if before_count != Some(observed_rows) {
-        Some(format!(
-            "observed {observed_rows} rows, metadata reports {before_count:?}"
-        ))
-    } else {
-        None
-    };
-    match reason {
-        Some(reason) => Disposition::Partial { reason },
-        None => Disposition::Captured {
-            pinned_cut: before.map(|stamp| format!("data_processed={stamp}")),
-        },
-    }
-}
-
-/// One `Portal` dataset: its metadata, the whole dataset as a streamed CSV
-/// export (comma-delimited, no BOM), and its metadata again. Captured when
-/// `data_processed` did not move and the export holds `records_count`
-/// rows; otherwise `Partial` (a moved stamp also schedules a retry).
-fn portal_ods(ctx: &mut Ctx<'_>, t: &Target) -> Outcome {
-    let meta_url = t.endpoint.trim_end_matches('/').to_string();
-    let export_url = format!("{meta_url}/exports/csv?delimiter=%2C&with_bom=false");
-    let meta1 = match fetch_ok(ctx, &meta_url) {
-        Ok(r) => r,
-        Err(o) => return o,
-    };
-    let staging = match store::staging_path(ctx.out, &t.target_id) {
-        Ok(p) => p,
-        Err(e) => {
-            return Outcome::Failed {
-                reason: format!("staging the export: {e}"),
-            };
-        }
-    };
-    let mut obs = observe::CsvObserver::default();
-    ctx.report.http_requests += 1;
-    let export = match ctx
-        .http
-        .get_to_file(&export_url, &staging, EXPORT_TIMEOUT, &mut |c| obs.feed(c))
-    {
-        Ok(Streamed::File(f)) => f,
-        Ok(Streamed::Status(r)) => return not_ok(&r, &export_url),
-        Err(e) => {
-            ctx.report.network_errors += 1;
-            return Outcome::Failed { reason: e.0 };
-        }
-    };
-    let left = |reason: String| Outcome::Failed {
-        reason: format!(
-            "{reason}; the streamed export is left at {}",
-            staging.display()
-        ),
-    };
-    let meta2 = match fetch_ok(ctx, &meta_url) {
-        Ok(r) => r,
-        Err(Outcome::Failed { reason }) => return left(reason),
-        Err(o) => return o,
-    };
-    let (m1, m2) = match (json_body(&meta1, "metadata"), json_body(&meta2, "metadata")) {
-        (Ok(a), Ok(b)) => (a, b),
-        (Err(e), _) | (_, Err(e)) => return left(e),
-    };
-    let ((before, metadata_rows), (after, after_rows)) = (ods_meta(&m1), ods_meta(&m2));
-    let csv = obs.finish();
-    let observed_rows = csv.records;
-    let disposition = ods_disposition(
-        before.as_deref(),
-        after.as_deref(),
-        metadata_rows,
-        after_rows,
-        observed_rows,
-    );
-    if matches!(&disposition, Disposition::Partial { reason }
-        if reason == "dataset updated during export")
-    {
-        ctx.report.retry_scheduled.push(t.target_id.clone());
-    }
-    got(Got {
-        blobs: vec![
-            (meta1.body, "application/json".to_string()),
-            (meta2.body, "application/json".to_string()),
-        ],
-        staged: vec![Staged {
-            path: staging,
-            sha256: export.sha256,
-            bytes: export.bytes,
-            media: "text/csv".to_string(),
-        }],
-        retrieval: Retrieval::Automated {
-            client: CLIENT.to_string(),
-            http_status: export.status,
-        },
-        retrieved_at: (ctx.now)(),
-        upstream: Upstream::Opendatasoft {
-            data_processed_before: before,
-            data_processed_after: after,
-            metadata_rows,
-            observed_rows,
-        },
-        disposition,
-        schema_observed: Some(csv.header),
-        observed_coverage: csv.coverage,
-    })
-}
-
-fn arcgis_meta(meta: &Value) -> (Option<u64>, bool, Option<i64>, String) {
-    let max = meta.get("maxRecordCount").and_then(Value::as_u64);
-    let hm = meta
-        .pointer("/archivingInfo/supportsQueryWithHistoricMoment")
-        .and_then(Value::as_bool)
-        .or_else(|| {
-            meta.get("supportsQueryWithHistoricMoment")
-                .and_then(Value::as_bool)
-        })
-        .or_else(|| {
-            meta.pointer("/advancedQueryCapabilities/supportsQueryWithHistoricMoment")
-                .and_then(Value::as_bool)
-        })
-        .unwrap_or(false);
-    let edit = meta
-        .get("editingInfo")
-        .and_then(|e| e.get("dataLastEditDate"))
-        .and_then(Value::as_i64)
-        .filter(|time| *time >= 0);
-    let oid = meta
-        .get("objectIdField")
-        .and_then(Value::as_str)
-        .filter(|field| !field.is_empty())
-        .unwrap_or("OBJECTID")
-        .to_string();
-    (max, hm, edit, oid)
-}
-
-fn arcgis_response_problem(body: &Value, what: &str) -> Option<String> {
-    if !body.is_object() {
-        return Some(format!("{what} is not a JSON object"));
-    }
-    if let Some(error) = body.get("error").filter(|error| !error.is_null()) {
-        return Some(format!("{what} contains an ArcGIS service error: {error}"));
-    }
-    match body.get("exceededTransferLimit") {
-        None | Some(Value::Bool(false)) => None,
-        Some(Value::Bool(true)) => Some(format!("{what} exceeded the transfer limit")),
-        Some(_) => Some(format!("{what} has an invalid exceededTransferLimit flag")),
-    }
-}
-
-fn arcgis_object_ids(body: &Value) -> Result<Vec<i64>, String> {
-    if let Some(reason) = arcgis_response_problem(body, "object ID response") {
-        return Err(reason);
-    }
-    let values = body
-        .get("objectIds")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "object ID response is missing an objectIds array".to_string())?;
-    let mut ids: Vec<i64> = values
-        .iter()
-        .map(Value::as_i64)
-        .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| "objectIds contains a non-integer ID".to_string())?;
-    ids.sort_unstable();
-    let total = ids.len();
-    ids.dedup();
-    if total != ids.len() {
-        return Err(format!(
-            "{} duplicate object IDs in the ID list",
-            total - ids.len()
-        ));
-    }
-    Ok(ids)
-}
-
-fn arcgis_query(layer: &str, query: &str, historic_moment: Option<i64>) -> String {
-    let mut url = format!("{layer}/query?{query}");
-    if let Some(cut) = historic_moment {
-        url.push_str(&format!("&historicMoment={cut}"));
-    }
-    url
-}
-
-fn arcgis_chunk_problem(body: &Value, part: &[i64], oid_field: &str) -> Option<String> {
-    let first = part.first().copied().unwrap_or_default();
-    let prefix = format!("chunk starting at ID {first}");
-    if let Some(reason) = arcgis_response_problem(body, &prefix) {
-        return Some(reason);
-    }
-    let Some(features) = body.get("features").and_then(Value::as_array) else {
-        return Some(format!("{prefix}: missing features array"));
-    };
-    let Some(got): Option<Vec<i64>> = features
-        .iter()
-        .map(|feature| feature.get("attributes")?.get(oid_field)?.as_i64())
-        .collect()
-    else {
-        return Some(format!(
-            "{prefix}: feature is missing an integer {oid_field}"
-        ));
-    };
-    let got_set: BTreeSet<i64> = got.iter().copied().collect();
-    let want: BTreeSet<i64> = part.iter().copied().collect();
-    if got.len() != part.len() || got_set != want {
-        let missing = want.difference(&got_set).count();
-        let extra = got_set.difference(&want).count();
-        let dups = got.len() - got_set.len();
-        return Some(format!(
-            "{prefix}: {missing} missing, {extra} unexpected, {dups} duplicated"
-        ));
-    }
-    None
-}
-
-fn arcgis_disposition(
-    problem: Option<String>,
-    edit_before: Option<i64>,
-    edit_after: Option<i64>,
-    historic: bool,
-    cut: i64,
-) -> Disposition {
-    if let Some(reason) = problem {
-        Disposition::Partial { reason }
-    } else if edit_before.is_none() || edit_after.is_none() {
-        Disposition::Partial {
-            reason: "layer metadata is missing dataLastEditDate before or after the read"
-                .to_string(),
-        }
-    } else if edit_before != edit_after {
-        Disposition::Partial {
-            reason: "layer edited during the read (dataLastEditDate moved)".to_string(),
-        }
-    } else if historic {
-        Disposition::Captured {
-            pinned_cut: Some(format!("historicMoment={cut}")),
-        }
-    } else {
-        Disposition::CapturedUnpinned
-    }
-}
-
-fn arcgis(ctx: &mut Ctx<'_>, t: &Target, page_size: u32) -> Outcome {
-    let cut = (ctx.now)();
-    let outcome = arcgis_with_fetch(t, page_size, cut, &mut |url| {
-        let response = ctx.get(url).map_err(|reason| Outcome::Failed { reason })?;
-        if response.status == 200 {
-            Ok(response)
-        } else {
-            Err(not_ok(&response, url))
-        }
-    });
-    // A mixed-release read is not admitted, and the layer is read again.
-    if let Outcome::Got(g) = &outcome
-        && let Upstream::ArcGis {
-            data_last_edit_before: Some(before),
-            data_last_edit_after: Some(after),
-            ..
-        } = &g.upstream
-        && before != after
-    {
-        ctx.report.retry_scheduled.push(t.target_id.clone());
-    }
-    outcome
-}
-
-fn arcgis_with_fetch(
-    t: &Target,
-    page_size: u32,
-    cut: i64,
-    fetch: &mut impl FnMut(&str) -> Result<Response, Outcome>,
-) -> Outcome {
-    let layer = t.endpoint.trim_end_matches('/');
-    let meta_url = format!("{layer}?f=json");
-    let meta1 = match fetch(&meta_url) {
-        Ok(r) => r,
-        Err(o) => return o,
-    };
-    let m1 = match json_body(&meta1, "layer metadata") {
-        Ok(meta) => meta,
-        Err(reason) => return Outcome::Failed { reason },
-    };
-    let (max, historic, edit_before, oid_field) = arcgis_meta(&m1);
-    let historic_moment = historic.then_some(cut);
-    // The ID universe must be enumerated at the same cut as every chunk.
-    let ids_resp = match fetch(&arcgis_query(
-        layer,
-        "where=1%3D1&returnIdsOnly=true&f=json",
-        historic_moment,
-    )) {
-        Ok(r) => r,
-        Err(o) => return o,
-    };
-    let ids_json = match json_body(&ids_resp, "object IDs") {
-        Ok(ids) => ids,
-        Err(reason) => return Outcome::Failed { reason },
-    };
-    let oid_field = ids_json
-        .get("objectIdFieldName")
-        .and_then(Value::as_str)
-        .filter(|field| !field.is_empty())
-        .map_or(oid_field, str::to_string);
-    let mut problem = arcgis_response_problem(&m1, "layer metadata before the read");
-    if max.is_none_or(|limit| limit == 0) {
-        problem.get_or_insert_with(|| {
-            "layer metadata is missing a positive maxRecordCount".to_string()
-        });
-    }
-    let ids = match arcgis_object_ids(&ids_json) {
-        Ok(ids) => ids,
-        Err(reason) => {
-            problem.get_or_insert(reason);
-            Vec::new()
-        }
-    };
-    let chunk = usize::try_from(
-        max.map_or(u64::from(page_size), |m| m.min(u64::from(page_size)))
-            .clamp(1, 2000),
-    )
-    .unwrap_or(1);
-    let mut blobs = vec![
-        (meta1.body, "application/json".to_string()),
-        (ids_resp.body, "application/json".to_string()),
-    ];
-    // Each chunk asks for the OBJECTID range spanning the next `chunk` sorted
-    // IDs: ArcGIS Online answered HTTP 400 to a GET listing 2,000 object IDs
-    // on the first live NARN read (2026-11-30, 40f294d). The exact-set check
-    // still compares the returned features with the IDs the range must hold.
-    for part in ids.chunks(chunk) {
-        let (lo, hi) = (part[0], part[part.len() - 1]);
-        let url = arcgis_query(
-            layer,
-            &format!(
-                "where={oid_field}%3E%3D{lo}%20AND%20{oid_field}%3C%3D{hi}&outFields=*&orderByFields={oid_field}&f=json"
-            ),
-            historic_moment,
-        );
-        let response = match fetch(&url) {
-            Ok(r) => r,
-            Err(o) => return o,
-        };
-        let body = match json_body(&response, "feature chunk") {
-            Ok(body) => body,
-            Err(reason) => return Outcome::Failed { reason },
-        };
-        if problem.is_none() {
-            problem = arcgis_chunk_problem(&body, part, &oid_field);
-        }
-        blobs.push((response.body, "application/json".to_string()));
-    }
-    let meta2 = match fetch(&meta_url) {
-        Ok(r) => r,
-        Err(o) => return o,
-    };
-    let edit_after = match json_body(&meta2, "layer metadata after the read") {
-        Ok(meta) => {
-            if problem.is_none() {
-                problem = arcgis_response_problem(&meta, "layer metadata after the read");
-            }
-            arcgis_meta(&meta).2
-        }
-        Err(reason) => {
-            problem.get_or_insert(reason);
-            None
-        }
-    };
-    blobs.push((meta2.body, "application/json".to_string()));
-    let disposition = arcgis_disposition(problem, edit_before, edit_after, historic, cut);
-    got(Got {
-        blobs,
-        staged: Vec::new(),
-        retrieval: Retrieval::Automated {
-            client: CLIENT.to_string(),
-            http_status: 200,
-        },
-        retrieved_at: cut,
-        upstream: Upstream::ArcGis {
-            data_last_edit_before: edit_before,
-            data_last_edit_after: edit_after,
-            supports_historic_moment: historic,
-            object_ids: ids.len() as u64,
-        },
-        disposition,
-        schema_observed: None,
-        observed_coverage: None,
     })
 }
 
@@ -1004,6 +453,7 @@ pub fn append_retrying(
             Ok(h) => {
                 *head = h;
                 report.rows_written += 1;
+                report.manifest_head = Some(head.clone());
                 return Ok(());
             }
             Err(ManifestError::Conflict { found, .. }) => {
@@ -1025,6 +475,13 @@ pub fn append_retrying(
 
 /// Validate the inventory the run answers to: digest and unique IDs.
 pub(crate) fn check_inventory(inv: &Inventory, report: &mut Report) -> Result<(), u8> {
+    if inv.inventory.schema != crate::inventory::SCHEMA {
+        report.refused.push(Note {
+            target_id: String::new(),
+            reason: "unsupported inventory schema".into(),
+        });
+        return Err(EXIT_REFUSED);
+    }
     let want = crate::inventory::digest(&inv.target);
     if inv.inventory.digest != want {
         report.integrity_failures.push(format!(
@@ -1035,6 +492,12 @@ pub(crate) fn check_inventory(inv: &Inventory, report: &mut Report) -> Result<()
     }
     let mut seen = BTreeSet::new();
     for t in &inv.target {
+        if !safe_component(&t.target_id) || !safe_component(&t.src) {
+            report.refused.push(Note {
+                target_id: t.target_id.clone(),
+                reason: "target and source IDs must be safe file-name components".into(),
+            });
+        }
         if !seen.insert(t.target_id.as_str()) {
             report.refused.push(Note {
                 target_id: t.target_id.clone(),
@@ -1050,7 +513,7 @@ pub(crate) fn check_inventory(inv: &Inventory, report: &mut Report) -> Result<()
 }
 
 /// Run one capture. The returned report carries the exit code.
-pub fn run(inv: &Inventory, opt: &Options, http: &Http, now: &dyn Fn() -> i64) -> Report {
+pub fn run(inv: &Inventory, opt: &Options, http: &dyn Transport, now: &dyn Fn() -> i64) -> Report {
     let mut report = Report {
         inventory_digest: inv.inventory.digest.clone(),
         inventory_rows: inv.target.len(),
@@ -1064,7 +527,7 @@ pub fn run(inv: &Inventory, opt: &Options, http: &Http, now: &dyn Fn() -> i64) -
 fn run_inner(
     inv: &Inventory,
     opt: &Options,
-    http: &Http,
+    http: &dyn Transport,
     now: &dyn Fn() -> i64,
     report: &mut Report,
 ) -> u8 {
@@ -1108,8 +571,7 @@ fn run_inner(
             return EXIT_REFUSED;
         }
     }
-    // Roots are prepared (and created) only for a selection that will run:
-    // a refused URL or target ID leaves no archive directories behind.
+    // Preserve selection preflight: refused targets do not prepare archive roots.
     if !opt.dry_run {
         let Some(second) = &opt.second_copy else {
             report.refused.push(Note {
@@ -1124,15 +586,12 @@ fn run_inner(
                 report.refused.push(Note {
                     target_id: String::new(),
                     reason:
-                        "the second copy must be an independent root (not the primary, not nested)"
+                        "the second copy must be on an independent volume (not the primary device or an alias)"
                             .to_string(),
                 });
                 return EXIT_USAGE;
             }
-            Err(e) => {
-                report.io_errors.push(format!("archive roots: {e}"));
-                return EXIT_IO;
-            }
+            Err(e) => return store_error(report, "", "archive roots", e),
         }
     }
     report.selected = selected.len();
@@ -1145,6 +604,7 @@ fn run_inner(
         }
     };
     let mut head = manifest::head(&existing);
+    report.manifest_head = Some(head.clone());
 
     if opt.dry_run {
         let planned: Vec<Row> = selected
@@ -1152,7 +612,8 @@ fn run_inner(
             .map(|t| base_row(t, &inv.inventory.digest, opt.listed_titles.get(&t.endpoint)))
             .collect();
         return match manifest::append_batch(&opt.manifest, &head, &planned) {
-            Ok(_) => {
+            Ok(head) => {
+                report.manifest_head = Some(head);
                 report.rows_written += planned.len();
                 report.planned += planned.len();
                 EXIT_OK
@@ -1186,18 +647,52 @@ fn run_inner(
         }
     }
     let second = opt.second_copy.clone().expect("checked above");
+    let mut blocked = match manual_blocks(&opt.inbox, inv) {
+        Ok(blocked) => blocked,
+        Err(e) => {
+            report
+                .integrity_failures
+                .push(format!("manual request evidence: {e}"));
+            return EXIT_INTEGRITY;
+        }
+    };
+    // A retained refusal also remains authoritative if its separate request
+    // note could not be published or was subsequently moved. The inventory's
+    // original target supplies the dataset key used by any endpoint aliases.
+    for row in &existing {
+        if matches!(
+            &row.retrieval,
+            Some(Retrieval::Automated {
+                http_status: 403,
+                ..
+            })
+        ) && let Some(target) = inv
+            .target
+            .iter()
+            .find(|t| t.target_id == row.target_id && t.endpoint == row.endpoint)
+        {
+            blocked.entry(acquisition_key(target)).or_insert_with(|| {
+                format!(
+                    "HTTP 403 retained in acquisition {}",
+                    manifest::row_hash(row)
+                )
+            });
+        }
+    }
     let mut ctx = Ctx {
         http,
         out: &opt.out,
         report,
         now,
+        manual_refusal: None,
+        delay: opt.delay,
+        last_request: None,
     };
-    let mut first_network = true;
     let mut worst = EXIT_OK;
 
     let total = selected.len();
     let mut consecutive = 0usize;
-    for (i, t) in selected.into_iter().enumerate() {
+    'targets: for (i, t) in selected.into_iter().enumerate() {
         if opt.max_consecutive_failures > 0 && consecutive >= opt.max_consecutive_failures {
             ctx.report.stopped_early = Some(format!(
                 "{consecutive} consecutive HTTP failures; stopped so as not to keep requesting from a refusing server"
@@ -1205,7 +700,7 @@ fn run_inner(
             ctx.report.not_attempted = total - i;
             break;
         }
-        if lost.contains(t.target_id.as_str()) {
+        if lost.contains(t.target_id.as_str()) && !drop_dir(&opt.inbox, t).is_dir() {
             continue;
         }
         let previous = last_capture.get(t.target_id.as_str()).copied();
@@ -1213,112 +708,192 @@ fn run_inner(
             ctx.report.already_captured += 1;
             continue;
         }
-        let drop = drop_dir(&opt.inbox, t);
-        let outcome = if drop.is_dir() {
-            manual(&drop)
-        } else {
-            let network = !matches!(t.method, AccessMode::ManualAcquisition { .. });
-            if network && !first_network && !opt.delay.is_zero() {
-                std::thread::sleep(opt.delay);
-            }
-            first_network &= !network;
-            match &t.method {
-                AccessMode::HttpFile => http_file(&mut ctx, t, false),
-                AccessMode::Portal if t.endpoint.contains(ODS_DATASETS) => portal_ods(&mut ctx, t),
-                AccessMode::Portal => http_file(&mut ctx, t, true),
-                AccessMode::Soda { dataset } => soda(&mut ctx, t, dataset),
-                AccessMode::ArcGisRest { page_size } => arcgis(&mut ctx, t, *page_size),
-                AccessMode::ManualAcquisition { instructions } => {
-                    Outcome::AwaitingManual(instructions.clone())
+        let key = acquisition_key(t);
+        let mut attempt = 0;
+        loop {
+            ctx.manual_refusal = None;
+            let retry_before = ctx.report.retry_scheduled.len();
+            let network_before = ctx.report.network_errors;
+            let drop = drop_dir(&opt.inbox, t);
+            let outcome = if drop.is_dir() {
+                let mut outcome = manual(&drop);
+                if (matches!(
+                    t.method,
+                    AccessMode::Soda { .. } | AccessMode::ArcGisRest { .. }
+                ) || (matches!(t.method, AccessMode::Portal)
+                    && t.endpoint.contains(ODS_DATASETS)))
+                    && let Outcome::Got(g) = &mut outcome
+                {
+                    g.disposition = Disposition::Partial { reason: "manual bulk drop retained without verified row counts or object-ID extent".into() };
                 }
-            }
-        };
-        match &outcome {
-            Outcome::Got(_) => consecutive = 0,
-            Outcome::Failed { .. } => consecutive += 1,
-            Outcome::AwaitingManual(r) if r.starts_with("HTTP ") => consecutive += 1,
-            _ => {}
-        }
-        let mut row = base_row(t, &inv.inventory.digest, opt.listed_titles.get(&t.endpoint));
-        match outcome {
-            Outcome::Got(g) => {
-                if let Err(code) = store_and_fill(
-                    &mut row,
-                    *g,
-                    &opt.out,
-                    &second,
-                    &opt.second_copy_label,
-                    ctx.report,
-                ) {
-                    worst = worst.max(code);
-                    continue;
-                }
-                if let Some(prev) = previous {
-                    let old: Vec<&str> = prev.blobs.iter().map(|b| b.sha256.as_str()).collect();
-                    let new: Vec<&str> = row.blobs.iter().map(|b| b.sha256.as_str()).collect();
-                    if old != new {
-                        row.revision_of = Some(manifest::row_hash(prev));
-                        ctx.report.revisions += 1;
+                outcome
+            } else if let Some(reason) = blocked.get(&key) {
+                Outcome::AwaitingManual(reason.clone())
+            } else {
+                match &t.method {
+                    AccessMode::HttpFile => http_file(&mut ctx, t, false),
+                    AccessMode::Portal if t.endpoint.contains(ODS_DATASETS) => {
+                        portal_ods(&mut ctx, t)
+                    }
+                    AccessMode::Portal => http_file(&mut ctx, t, true),
+                    AccessMode::Soda { dataset } => soda(&mut ctx, t, dataset),
+                    AccessMode::ArcGisRest { page_size } => arcgis(&mut ctx, t, *page_size),
+                    AccessMode::ManualAcquisition { instructions } => {
+                        Outcome::AwaitingManual(instructions.clone())
                     }
                 }
-                match &row.disposition {
-                    Disposition::Captured { .. } => ctx.report.captured += 1,
-                    Disposition::CapturedUnpinned => ctx.report.captured_unpinned += 1,
-                    Disposition::Partial { .. } => ctx.report.partial += 1,
-                    _ => {}
-                }
-                if row.role == "Data" && row.observed_coverage.is_none() {
-                    ctx.report.coverage_unobserved.push(t.target_id.clone());
-                }
-                mark_known_gap(&mut row, t);
-                if row.listed_title.is_none() && t.listing_evidence.contains("#sha256:") {
-                    ctx.report.listed_title_missing.push(t.target_id.clone());
-                }
-            }
-            Outcome::Refused(reason) => {
-                ctx.report.refused.push(Note {
-                    target_id: t.target_id.clone(),
-                    reason,
-                });
-                worst = worst.max(EXIT_REFUSED);
-                continue;
-            }
-            Outcome::AwaitingManual(reason) | Outcome::Failed { reason, .. }
-                if (ctx.now)() >= opt.lost_after_ms =>
-            {
-                row.disposition = Disposition::Lost {
-                    expected_title: t.expected_title.clone(),
-                    reason,
-                    last_attempt: (ctx.now)(),
-                    expected_support: t.expected_support.clone(),
-                };
-                ctx.report.lost += 1;
-            }
-            Outcome::AwaitingManual(reason) => {
+            };
+            let retry = ctx.report.retry_scheduled.len() > retry_before;
+            if let Some(reason) = ctx.manual_refusal.take() {
+                // Persist the refusal before another target, another attempt, or a restart.
                 leave_request(&opt.inbox, t, &reason, (ctx.now)(), ctx.report);
-                ctx.report.awaiting_manual.push(Note {
-                    target_id: t.target_id.clone(),
-                    reason,
-                });
+                blocked.insert(key.clone(), reason.clone());
+                if matches!(&outcome, Outcome::Got(_)) {
+                    ctx.report.awaiting_manual.push(Note {
+                        target_id: t.target_id.clone(),
+                        reason,
+                    });
+                }
+                if !ctx.report.io_errors.is_empty() && !matches!(&outcome, Outcome::Got(_)) {
+                    return if ctx.report.storage_full {
+                        EXIT_ENV
+                    } else {
+                        EXIT_IO
+                    };
+                }
+            }
+            match &outcome {
+                Outcome::Got(g)
+                    if ctx.report.network_errors > network_before
+                        || matches!(g.retrieval, Retrieval::Automated { http_status, .. } if http_status != 200) =>
+                {
+                    consecutive += 1
+                }
+                Outcome::Got(_) => consecutive = 0,
+                Outcome::Failed { .. } => consecutive += 1,
+                Outcome::AwaitingManual(r) if r.starts_with("HTTP ") => consecutive += 1,
+                _ => {}
+            }
+            let mut row = base_row(t, &inv.inventory.digest, opt.listed_titles.get(&t.endpoint));
+            match outcome {
+                Outcome::Got(g) => {
+                    if let Err(code) = store_and_fill(
+                        &mut row,
+                        *g,
+                        &opt.out,
+                        &second,
+                        &opt.second_copy_label,
+                        ctx.report,
+                    ) {
+                        ctx.report.not_attempted = total - i - 1;
+                        return code;
+                    }
+                    if let Some(prev) = previous {
+                        let old: Vec<&str> = prev.blobs.iter().map(|b| b.sha256.as_str()).collect();
+                        let new: Vec<&str> = row.blobs.iter().map(|b| b.sha256.as_str()).collect();
+                        if old != new {
+                            row.revision_of = Some(manifest::row_hash(prev));
+                            ctx.report.revisions += 1;
+                        }
+                    }
+                    match &row.disposition {
+                        Disposition::Captured { .. } => ctx.report.captured += 1,
+                        Disposition::CapturedUnpinned => ctx.report.captured_unpinned += 1,
+                        Disposition::Partial { .. } => ctx.report.partial += 1,
+                        _ => {}
+                    }
+                    if row.role == "Data" && row.observed_coverage.is_none() {
+                        ctx.report.coverage_unobserved.push(t.target_id.clone());
+                    }
+                    mark_known_gap(&mut row, t);
+                    if row.listed_title.is_none() && t.listing_evidence.contains("#sha256:") {
+                        ctx.report.listed_title_missing.push(t.target_id.clone());
+                    }
+                }
+                Outcome::Refused(reason) => {
+                    ctx.report.refused.push(Note {
+                        target_id: t.target_id.clone(),
+                        reason,
+                    });
+                    worst = worst.max(EXIT_REFUSED);
+                    continue 'targets;
+                }
+                Outcome::AwaitingManual(reason) | Outcome::Failed { reason, .. }
+                    if (ctx.now)() >= opt.lost_after_ms =>
+                {
+                    row.disposition = Disposition::Lost {
+                        expected_title: t.expected_title.clone(),
+                        reason,
+                        last_attempt: (ctx.now)(),
+                        expected_support: t.expected_support.clone(),
+                    };
+                    ctx.report.lost += 1;
+                }
+                Outcome::AwaitingManual(reason) => {
+                    leave_request(&opt.inbox, t, &reason, (ctx.now)(), ctx.report);
+                    ctx.report.awaiting_manual.push(Note {
+                        target_id: t.target_id.clone(),
+                        reason,
+                    });
+                    if !ctx.report.io_errors.is_empty() {
+                        return if ctx.report.storage_full {
+                            EXIT_ENV
+                        } else {
+                            EXIT_IO
+                        };
+                    }
+                    continue 'targets;
+                }
+                Outcome::Failed { reason, .. } => {
+                    ctx.report.failed_attempts.push(Note {
+                        target_id: t.target_id.clone(),
+                        reason,
+                    });
+                    if !ctx.report.io_errors.is_empty() {
+                        return if ctx.report.storage_full {
+                            EXIT_ENV
+                        } else {
+                            EXIT_IO
+                        };
+                    }
+                    continue 'targets;
+                }
+            }
+            if let Err(code) = append(&opt.manifest, &mut head, &row, ctx.report) {
+                return code;
+            }
+            if attempt > 0
+                && matches!(
+                    row.disposition,
+                    Disposition::Captured { .. } | Disposition::CapturedUnpinned
+                )
+            {
+                ctx.report.retries_recovered.push(t.target_id.clone());
+            }
+            if !ctx.report.io_errors.is_empty() {
+                return if ctx.report.storage_full {
+                    EXIT_ENV
+                } else {
+                    EXIT_IO
+                };
+            }
+            if retry && attempt == 0 && !blocked.contains_key(&key) {
+                attempt += 1;
+                ctx.report.retries_attempted += 1;
                 continue;
             }
-            Outcome::Failed { reason, .. } => {
-                ctx.report.failed_attempts.push(Note {
-                    target_id: t.target_id.clone(),
-                    reason,
-                });
-                continue;
-            }
-        }
-        if let Err(code) = append(&opt.manifest, &mut head, &row, ctx.report) {
-            return code;
+            break;
         }
     }
     if !ctx.report.integrity_failures.is_empty() {
         return EXIT_INTEGRITY;
     }
     if !ctx.report.io_errors.is_empty() {
-        return EXIT_IO;
+        return if ctx.report.storage_full {
+            EXIT_ENV
+        } else {
+            EXIT_IO
+        };
     }
     if worst != EXIT_OK {
         return worst;
@@ -1339,8 +914,9 @@ pub fn second_copy_location(label: &str, hex: &str) -> String {
     format!("{label}:store/open/raw/{hex}")
 }
 
-/// Write every blob to the primary and the second root, re-hash the second
-/// copy, and fill the row.
+/// Preserve all received blobs in primary custody before copying any of them
+/// to the second root. A failed secondary must not discard later buffered
+/// response bodies. Fill a publishable row only after all copies re-hash.
 pub(crate) fn store_and_fill(
     row: &mut Row,
     got: Got,
@@ -1350,74 +926,54 @@ pub(crate) fn store_and_fill(
     report: &mut Report,
 ) -> Result<(), u8> {
     for (bytes, media) in &got.blobs {
-        let (hex, put) = store::put(out, bytes).map_err(|e| {
-            report
-                .io_errors
-                .push(format!("{}: primary store: {e}", row.target_id));
-            EXIT_IO
-        })?;
+        let (hex, put) = store::put(out, bytes)
+            .map_err(|e| store_error(report, &row.target_id, "primary store", e))?;
         match put {
             Put::Written => report.blobs_written += 1,
             Put::Deduplicated => report.blobs_deduplicated += 1,
         }
-        store::put(second, bytes).map_err(|e| {
-            report
-                .io_errors
-                .push(format!("{}: second copy: {e}", row.target_id));
-            EXIT_IO
-        })?;
-        match store::rehash(second, &hex) {
-            Ok(true) => {}
-            Ok(false) | Err(_) => {
-                report.integrity_failures.push(format!(
-                    "{}: second copy of {hex} does not re-hash",
-                    row.target_id
-                ));
-                return Err(EXIT_INTEGRITY);
-            }
-        }
         row.blobs.push(BlobRef {
-            sha256: hex.clone(),
+            sha256: hex,
             bytes: bytes.len() as u64,
             media_type: media.clone(),
         });
-        row.second_copy.push(SecondCopy {
-            sha256: hex.clone(),
-            location: second_copy_location(second_label, &hex),
-        });
     }
     for st in &got.staged {
-        let put = store::file_staged(out, &st.path, &st.sha256).map_err(|e| {
-            report
-                .io_errors
-                .push(format!("{}: primary store: {e}", row.target_id));
-            EXIT_IO
-        })?;
+        if !matches!(store::sha256_file(&st.path), Ok((ref hash, bytes)) if hash == &st.sha256 && bytes == st.bytes)
+        {
+            report.integrity_failures.push(format!(
+                "{}: staged bytes disagree with their acquisition receipt",
+                row.target_id
+            ));
+            return Err(EXIT_INTEGRITY);
+        }
+        let put = store::file_staged(out, &st.path, &st.sha256)
+            .map_err(|e| store_error(report, &row.target_id, "primary streamed store", e))?;
         match put {
             Put::Written => report.blobs_written += 1,
             Put::Deduplicated => report.blobs_deduplicated += 1,
-        }
-        store::copy_blob(out, second, &st.sha256).map_err(|e| {
-            report
-                .io_errors
-                .push(format!("{}: second copy: {e}", row.target_id));
-            EXIT_IO
-        })?;
-        if !matches!(store::rehash(second, &st.sha256), Ok(true)) {
-            report.integrity_failures.push(format!(
-                "{}: second copy of {} does not re-hash",
-                row.target_id, st.sha256
-            ));
-            return Err(EXIT_INTEGRITY);
         }
         row.blobs.push(BlobRef {
             sha256: st.sha256.clone(),
             bytes: st.bytes,
             media_type: st.media.clone(),
         });
+    }
+    for blob in &row.blobs {
+        store::copy_blob(out, second, &blob.sha256)
+            .map_err(|e| store_error(report, &row.target_id, "second copy", e))?;
+        if !matches!(
+            store::rehash_sized(second, &blob.sha256, blob.bytes),
+            Ok(true)
+        ) {
+            report
+                .integrity_failures
+                .push(format!("{}: second copy does not re-hash", row.target_id));
+            return Err(EXIT_INTEGRITY);
+        }
         row.second_copy.push(SecondCopy {
-            sha256: st.sha256.clone(),
-            location: second_copy_location(second_label, &st.sha256),
+            sha256: blob.sha256.clone(),
+            location: second_copy_location(second_label, &blob.sha256),
         });
     }
     row.retrieved_at = Some(got.retrieved_at);
@@ -1427,6 +983,32 @@ pub(crate) fn store_and_fill(
     row.schema_observed = got.schema_observed;
     row.observed_coverage = got.observed_coverage;
     Ok(())
+}
+
+fn store_error(report: &mut Report, target_id: &str, context: &str, error: std::io::Error) -> u8 {
+    let message = format!("{target_id}: {context}: {error}");
+    match error.kind() {
+        std::io::ErrorKind::InvalidData => {
+            report.integrity_failures.push(message);
+            EXIT_INTEGRITY
+        }
+        std::io::ErrorKind::InvalidInput => {
+            report.refused.push(Note {
+                target_id: target_id.into(),
+                reason: message,
+            });
+            EXIT_REFUSED
+        }
+        std::io::ErrorKind::StorageFull => {
+            report.io_errors.push(message);
+            report.storage_full = true;
+            EXIT_ENV
+        }
+        _ => {
+            report.io_errors.push(message);
+            EXIT_IO
+        }
+    }
 }
 
 /// A target whose inventory row records a known gap (the CSXT outage week)
@@ -1442,27 +1024,135 @@ pub(crate) fn mark_known_gap(row: &mut Row, t: &Target) {
     }
 }
 
-/// Leave `<inbox>/<SRC-ID>/REQUEST-<target_id>.json` for a human; an
-/// existing request is kept as it is.
+fn safe_component(value: &str) -> bool {
+    !value.is_empty()
+        && value != "."
+        && value != ".."
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
+}
+
+fn acquisition_key(t: &Target) -> (String, Option<String>) {
+    (
+        t.endpoint.clone(),
+        match &t.method {
+            AccessMode::Soda { dataset } => Some(dataset.clone()),
+            _ => None,
+        },
+    )
+}
+
+/// Read durable HTTP refusals, including notes written by older tool versions.
+fn manual_blocks(
+    inbox: &Path,
+    inv: &Inventory,
+) -> Result<BTreeMap<(String, Option<String>), String>, String> {
+    let mut blocks = BTreeMap::new();
+    let sources: BTreeSet<_> = inv.target.iter().map(|t| t.src.as_str()).collect();
+    for source in sources {
+        let entries = match fs::read_dir(inbox.join(source)) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e.to_string()),
+        };
+        for entry in entries {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if !name.starts_with("REQUEST-") || !name.ends_with(".json") {
+                continue;
+            }
+            let note: Value =
+                serde_json::from_slice(&fs::read(entry.path()).map_err(|e| e.to_string())?)
+                    .map_err(|e| format!("{}: {e}", entry.path().display()))?;
+            let reason = note
+                .get("reason")
+                .and_then(Value::as_str)
+                .ok_or("request note has no reason")?;
+            if !reason.starts_with("HTTP 403") {
+                continue;
+            }
+            let endpoint = note
+                .get("endpoint")
+                .and_then(Value::as_str)
+                .ok_or("request note has no endpoint")?;
+            let dataset = note
+                .get("dataset")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .or_else(|| {
+                    let id = note.get("target_id").and_then(Value::as_str)?;
+                    inv.target
+                        .iter()
+                        .find(|t| t.target_id == id)
+                        .and_then(|t| acquisition_key(t).1)
+                });
+            blocks.insert((endpoint.to_string(), dataset), reason.to_string());
+        }
+    }
+    Ok(blocks)
+}
+
+/// Publish a durable manual request without truncating an existing note.
 fn leave_request(inbox: &Path, t: &Target, reason: &str, now: i64, report: &mut Report) {
     let dir = inbox.join(&t.src);
     let path = dir.join(format!("REQUEST-{}.json", t.target_id));
-    if path.exists() {
-        return;
-    }
     let note = serde_json::json!({
-        "target_id": t.target_id,
-        "endpoint": t.endpoint,
-        "expected_title": t.expected_title,
-        "reason": reason,
+        "target_id": t.target_id, "endpoint": t.endpoint,
+        "dataset": acquisition_key(t).1,
+        "expected_title": t.expected_title, "reason": reason,
         "requested_at": crate::time::format_utc(now),
-        "instructions": format!(
-            "Download the endpoint in a browser into {}/ with an attestation.json holding operator_role, attestation and retrieved_at (UTC). Do not bypass any access control.",
-            drop_dir(inbox, t).display()
-        ),
+        "instructions": format!("Download the endpoint in a browser into {}/ with an attestation.json holding operator_role, attestation and retrieved_at (UTC). Do not bypass any access control.", drop_dir(inbox, t).display()),
     });
-    if let Err(e) = fs::create_dir_all(&dir).and_then(|()| fs::write(&path, format!("{note:#}\n")))
-    {
+    let result = (|| -> std::io::Result<()> {
+        fs::create_dir_all(&dir)?;
+        let mut file = match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                let old: Value =
+                    serde_json::from_slice(&fs::read(&path)?).map_err(std::io::Error::other)?;
+                let same_reason =
+                    old.get("reason")
+                        .and_then(Value::as_str)
+                        .is_some_and(|old_reason| {
+                            old_reason == reason
+                                || (old_reason.starts_with("HTTP 403")
+                                    && reason.starts_with("HTTP 403"))
+                        });
+                if old.get("endpoint") == note.get("endpoint")
+                    && old.get("dataset") == note.get("dataset")
+                    && same_reason
+                {
+                    return Ok(());
+                }
+                let key = serde_json::json!([t.endpoint, acquisition_key(t).1, reason]);
+                let hash = crate::sha256_hex(key.to_string().as_bytes());
+                let extra = dir.join(format!("REQUEST-{}-{hash}.json", t.target_id));
+                match fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(extra)
+                {
+                    Ok(file) => file,
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Ok(()),
+                    Err(e) => return Err(e),
+                }
+            }
+            Err(e) => return Err(e),
+        };
+        file.write_all(format!("{note:#}\n").as_bytes())?;
+        file.sync_all()?;
+        #[cfg(unix)]
+        fs::File::open(&dir)?.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = result {
+        report.storage_full |= e.kind() == std::io::ErrorKind::StorageFull;
         report
             .io_errors
             .push(format!("manual request note {}: {e}", path.display()));
@@ -1544,6 +1234,7 @@ pub fn replicate(manifest_path: &Path, store_root: &Path, to: &Path) -> Replicat
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct VerifyReport {
     pub rows: usize,
+    pub head: String,
     pub chain_ok: bool,
     pub blobs_total: usize,
     pub blobs_rehash_ok: usize,
@@ -1558,7 +1249,36 @@ pub fn verify(
     store_root: Option<&Path>,
     second: Option<&Path>,
 ) -> VerifyReport {
+    verify_with_head(manifest_path, store_root, second, None)
+}
+
+/// Compare against a separately retained head to detect suffix replacement
+/// or truncation, which a self-contained hash chain cannot detect by itself.
+pub fn verify_with_head(
+    manifest_path: &Path,
+    store_root: Option<&Path>,
+    second: Option<&Path>,
+    expected_head: Option<&str>,
+) -> VerifyReport {
     let mut v = VerifyReport::default();
+    if !manifest_path.is_file() {
+        v.failures.push(format!(
+            "manifest does not exist: {}",
+            manifest_path.display()
+        ));
+        v.exit = EXIT_INTEGRITY;
+        return v;
+    }
+    if let Some(second) = second {
+        match store_root.map(|primary| store::verify_distinct_roots(primary, second)) {
+            Some(Ok(true)) => {}
+            Some(Err(e)) => v.failures.push(format!("independent second copy: {e}")),
+            _ => v.failures.push(
+                "second copy is not an independent device; verification requires primary and secondary roots on distinct filesystem devices"
+                    .into(),
+            ),
+        }
+    }
     let rows = match manifest::read_rows(manifest_path) {
         Ok(r) => r,
         Err(e) => {
@@ -1568,21 +1288,17 @@ pub fn verify(
         }
     };
     v.rows = rows.len();
+    v.head = manifest::head(&rows);
+    if expected_head.is_some_and(|head| head != v.head) {
+        v.failures.push(format!(
+            "retained head {} differs from manifest head {}",
+            expected_head.unwrap_or_default(),
+            v.head
+        ));
+    }
     match manifest::verify_chain(&rows) {
         Ok(_) => v.chain_ok = true,
         Err(e) => v.failures.push(e.to_string()),
-    }
-    // A second copy on the primary's own device is not independent custody.
-    if let (Some(primary), Some(copy)) = (store_root, second) {
-        match store::verify_distinct_roots(primary, copy) {
-            Ok(true) => {}
-            Ok(false) => v.failures.push(format!(
-                "second copy {} is not an independent device from {}",
-                copy.display(),
-                primary.display()
-            )),
-            Err(e) => v.failures.push(format!("archive roots: {e}")),
-        }
     }
     for r in &rows {
         let status = match &r.disposition {
@@ -1596,7 +1312,7 @@ pub fn verify(
         for b in &r.blobs {
             v.blobs_total += 1;
             if let Some(root) = store_root {
-                match store::rehash(root, &b.sha256) {
+                match store::rehash_sized(root, &b.sha256, b.bytes) {
                     Ok(true) => v.blobs_rehash_ok += 1,
                     _ => v.failures.push(format!(
                         "{}: blob {} does not re-hash in {}",
@@ -1607,7 +1323,7 @@ pub fn verify(
                 }
             }
             if let Some(root) = second {
-                match store::rehash(root, &b.sha256) {
+                match store::rehash_sized(root, &b.sha256, b.bytes) {
                     Ok(true) => v.second_copy_ok += 1,
                     _ => v.failures.push(format!(
                         "{}: second copy {} does not re-hash",
@@ -1623,516 +1339,4 @@ pub fn verify(
         EXIT_INTEGRITY
     };
     v
-}
-
-#[cfg(test)]
-mod adapter_integrity_tests {
-    use super::*;
-    use serde_json::json;
-    use std::collections::VecDeque;
-
-    fn target(method: AccessMode) -> Target {
-        Target {
-            target_id: "adapter-fixture".to_string(),
-            src: "SRC-NA-001".to_string(),
-            class: crate::appj::TargetClass::SameWeekLowerUrgency,
-            role: crate::inventory::Role::Data,
-            expected_title: "offline adapter fixture".to_string(),
-            endpoint: "https://fixture.invalid/layer".to_string(),
-            method,
-            expected_support: "fixture only".to_string(),
-            listing_evidence: "offline fixture".to_string(),
-            known_gap: None,
-            revision_of: None,
-            publisher_note: None,
-            provisional: false,
-        }
-    }
-
-    fn response(bytes: Vec<u8>) -> Response {
-        Response {
-            status: 200,
-            last_modified: None,
-            etag: None,
-            content_type: None,
-            location: None,
-            body: bytes,
-        }
-    }
-
-    fn json_response(value: Value) -> Response {
-        response(serde_json::to_vec(&value).unwrap())
-    }
-
-    fn metadata(historic: bool) -> Value {
-        json!({
-            "maxRecordCount": 2,
-            "objectIdField": "OBJECTID",
-            "archivingInfo": {"supportsQueryWithHistoricMoment": historic},
-            "editingInfo": {"dataLastEditDate": 100}
-        })
-    }
-
-    fn features(ids: &[i64]) -> Value {
-        json!({"features": ids.iter()
-            .map(|id| json!({"attributes": {"OBJECTID": id}}))
-            .collect::<Vec<_>>()})
-    }
-
-    fn arcgis_case(
-        before: Value,
-        ids: Value,
-        chunks: Vec<Value>,
-        after: Value,
-    ) -> (Got, Vec<String>) {
-        let mut responses = VecDeque::from([json_response(before), json_response(ids)]);
-        responses.extend(chunks.into_iter().map(json_response));
-        responses.push_back(json_response(after));
-        let mut seen = Vec::new();
-        let outcome = arcgis_with_fetch(
-            &target(AccessMode::ArcGisRest { page_size: 2 }),
-            2,
-            1_796_000_000_000,
-            &mut |url| {
-                seen.push(url.to_string());
-                Ok(responses
-                    .pop_front()
-                    .expect("adapter made an undeclared request"))
-            },
-        );
-        assert!(
-            responses.is_empty(),
-            "adapter must consume the declared protocol"
-        );
-        let Outcome::Got(got) = outcome else {
-            panic!("fixture should yield a complete or partial acquisition");
-        };
-        (*got, seen)
-    }
-
-    fn assert_partial(disposition: &Disposition, context: &str) {
-        assert!(
-            matches!(disposition, Disposition::Partial { .. }),
-            "{context} must not claim complete capture: {disposition:?}"
-        );
-    }
-
-    #[test]
-    fn arcgis_historic_enumeration_and_chunks_share_documented_cut() {
-        for historic in [false, true] {
-            let (got, requests) = arcgis_case(
-                metadata(historic),
-                json!({"objectIdFieldName": "OBJECTID", "objectIds": [1, 2, 3]}),
-                vec![features(&[1, 2]), features(&[3])],
-                metadata(historic),
-            );
-            assert_eq!(
-                got.blobs.len(),
-                5,
-                "both metadata snapshots, IDs and two chunks are retained"
-            );
-            assert_eq!(
-                serde_json::from_slice::<Value>(&got.blobs.last().unwrap().0).unwrap(),
-                metadata(historic),
-                "the post-acquisition metadata must survive as raw provenance"
-            );
-            let queries: Vec<_> = requests
-                .iter()
-                .filter(|url| url.contains("/query?"))
-                .collect();
-            assert_eq!(queries.len(), 3, "one enumeration and two bounded chunks");
-            assert!(queries[0].contains("returnIdsOnly=true"));
-            for url in queries {
-                assert_eq!(
-                    url.ends_with("&historicMoment=1796000000000"),
-                    historic,
-                    "every query must share the declared cut: {url}"
-                );
-            }
-            if historic {
-                assert_eq!(
-                    got.disposition,
-                    Disposition::Captured {
-                        pinned_cut: Some("historicMoment=1796000000000".to_string()),
-                    }
-                );
-            } else {
-                assert_eq!(got.disposition, Disposition::CapturedUnpinned);
-            }
-        }
-        eprintln!(
-            "checked documented archivingInfo and identical cut on ID enumeration and every chunk"
-        );
-    }
-
-    #[test]
-    fn arcgis_rejects_missing_invalid_and_duplicate_object_ids() {
-        for ids in [
-            json!({}),
-            json!({"objectIds": null}),
-            json!({"objectIds": "1,2"}),
-            json!({"objectIds": [1, "2"]}),
-            json!({"objectIds": [1, 2.5]}),
-            json!({"objectIds": [1, 1]}),
-        ] {
-            let (got, requests) =
-                arcgis_case(metadata(false), ids.clone(), Vec::new(), metadata(false));
-            assert_partial(&got.disposition, &format!("ID payload {ids}"));
-            assert_eq!(
-                requests.len(),
-                3,
-                "invalid ID universe must not produce feature queries"
-            );
-        }
-        let (empty, _) = arcgis_case(
-            metadata(false),
-            json!({"objectIds": []}),
-            Vec::new(),
-            metadata(false),
-        );
-        assert_eq!(
-            empty.disposition,
-            Disposition::CapturedUnpinned,
-            "an explicitly empty valid layer differs from an absent ID list"
-        );
-        eprintln!(
-            "missing, malformed, fractional and duplicate IDs refused; explicit empty layer accepted"
-        );
-    }
-
-    #[test]
-    fn arcgis_service_errors_and_transfer_limits_are_partial() {
-        for ids in [
-            json!({"error": {"code": 400, "message": "query failed"}}),
-            json!({"objectIds": [], "exceededTransferLimit": true}),
-            json!({"objectIds": [], "exceededTransferLimit": "true"}),
-        ] {
-            let (got, _) = arcgis_case(metadata(false), ids.clone(), Vec::new(), metadata(false));
-            assert_partial(&got.disposition, &format!("ID response {ids}"));
-        }
-        for chunk in [
-            json!({"error": {"code": 400, "message": "query failed"}}),
-            json!({"features": [{"attributes": {"OBJECTID": 1}}], "exceededTransferLimit": true}),
-            json!({"features": [{"attributes": {"OBJECTID": 1}}], "exceededTransferLimit": "true"}),
-        ] {
-            let (got, _) = arcgis_case(
-                metadata(false),
-                json!({"objectIds": [1]}),
-                vec![chunk.clone()],
-                metadata(false),
-            );
-            assert_partial(&got.disposition, &format!("chunk response {chunk}"));
-        }
-        eprintln!(
-            "HTTP-200 service errors and transfer-limit flags never count as complete layers"
-        );
-    }
-
-    #[test]
-    fn arcgis_requires_edit_times_before_and_after_even_for_historic_queries() {
-        for historic in [false, true] {
-            for missing in [0, 1, 2] {
-                let mut before = metadata(historic);
-                let mut after = metadata(historic);
-                if missing != 1 {
-                    before["editingInfo"] = json!({});
-                }
-                if missing != 0 {
-                    after["editingInfo"] = json!({});
-                }
-                let (got, _) = arcgis_case(
-                    before,
-                    json!({"objectIds": [1]}),
-                    vec![features(&[1])],
-                    after,
-                );
-                assert_partial(&got.disposition, "missing dataLastEditDate");
-            }
-        }
-        for invalid in [json!("100"), json!(-1), json!(1.5)] {
-            let mut meta = metadata(false);
-            meta["editingInfo"]["dataLastEditDate"] = invalid;
-            let (got, _) = arcgis_case(meta.clone(), json!({"objectIds": []}), Vec::new(), meta);
-            assert_partial(&got.disposition, "invalid dataLastEditDate");
-        }
-        eprintln!(
-            "both actual nonnegative millisecond edit times required; missing equals missing cannot pass"
-        );
-    }
-
-    #[test]
-    fn arcgis_feature_identity_check_does_not_filter_malformed_features() {
-        for body in [
-            json!({}),
-            json!({"features": null}),
-            json!({"features": [{"attributes": {"OBJECTID": 1}}, {}]}),
-            json!({"features": [{"attributes": {"OBJECTID": "1"}}]}),
-            features(&[1, 1]),
-            features(&[1, 2]),
-            features(&[]),
-        ] {
-            let problem = arcgis_chunk_problem(&body, &[1], "OBJECTID");
-            assert!(
-                problem.is_some(),
-                "malformed or non-exact feature set must fail: {body}"
-            );
-        }
-        assert!(arcgis_chunk_problem(&features(&[1]), &[1], "OBJECTID").is_none());
-        eprintln!("checked all features, including malformed extras, duplicates and missing IDs");
-    }
-
-    #[test]
-    fn arcgis_requires_a_declared_positive_record_limit() {
-        for limit in [
-            None,
-            Some(json!(null)),
-            Some(json!(0)),
-            Some(json!(-1)),
-            Some(json!("2")),
-        ] {
-            let mut before = metadata(false);
-            if let Some(limit) = limit {
-                before["maxRecordCount"] = limit;
-            } else {
-                before.as_object_mut().unwrap().remove("maxRecordCount");
-            }
-            let (got, _) = arcgis_case(
-                before,
-                json!({"objectIds": [1]}),
-                vec![features(&[1])],
-                metadata(false),
-            );
-            assert_partial(
-                &got.disposition,
-                "missing or invalid publisher record limit",
-            );
-        }
-        eprintln!(
-            "missing, zero, negative and nonnumeric publisher record limits cannot certify bounded capture"
-        );
-    }
-
-    fn soda_integrity_case(
-        before: Value,
-        before_count: Value,
-        bytes: &[u8],
-        after_count: Value,
-        after: Value,
-    ) -> (Disposition, observe::CsvObservation) {
-        let mut observer = observe::CsvObserver::default();
-        for chunk in bytes.chunks(3) {
-            observer.feed(chunk);
-        }
-        let csv = observer.finish();
-        let disposition = soda_disposition(
-            "ds1",
-            &before,
-            &after,
-            soda_count(&before_count),
-            soda_count(&after_count),
-            csv.records,
-            !csv.header.is_empty(),
-        );
-        (disposition, csv)
-    }
-
-    #[test]
-    fn soda_requires_real_version_metadata_and_dataset_identity() {
-        let valid = json!({"id": "ds1", "rowsUpdatedAt": 100});
-        for invalid in [
-            json!({"id": "ds1"}),
-            json!({"id": "ds1", "rowsUpdatedAt": null}),
-            json!({"id": "ds1", "rowsUpdatedAt": "100"}),
-            json!({"id": "ds1", "rowsUpdatedAt": -1}),
-            json!({"id": "wrong", "rowsUpdatedAt": 100}),
-            json!({"rowsUpdatedAt": 100}),
-        ] {
-            for (before, after) in [
-                (invalid.clone(), valid.clone()),
-                (valid.clone(), invalid.clone()),
-                (invalid.clone(), invalid.clone()),
-            ] {
-                let (disposition, _) = soda_integrity_case(
-                    before,
-                    json!([{"count": "1"}]),
-                    b"week\n2026-11-30\n",
-                    json!([{"count": "1"}]),
-                    after,
-                );
-                assert_partial(&disposition, "missing/invalid version or dataset metadata");
-            }
-        }
-        eprintln!(
-            "Socrata cannot call missing, malformed or wrong-dataset version metadata a stable cut"
-        );
-    }
-
-    #[test]
-    fn soda_checks_counts_on_both_sides_of_the_export() {
-        let metadata = json!({"id": "ds1", "rowsUpdatedAt": 100});
-        for (before, after) in [(1, 2), (2, 1), (2, 2)] {
-            let (disposition, _) = soda_integrity_case(
-                metadata.clone(),
-                json!([{"count": before}]),
-                b"week\n2026-11-30\n",
-                json!([{"count": after}]),
-                metadata.clone(),
-            );
-            assert_partial(
-                &disposition,
-                "changed census or census mismatch with streamed rows",
-            );
-        }
-        let (valid, _) = soda_integrity_case(
-            metadata.clone(),
-            json!([{"count": "1"}]),
-            b"week\n2026-11-30\n",
-            json!([{"count": "1"}]),
-            metadata,
-        );
-        assert!(matches!(valid, Disposition::Captured { .. }));
-        eprintln!(
-            "both census snapshots must agree with the streaming row count at a stable version"
-        );
-    }
-
-    #[test]
-    fn soda_rejects_missing_or_ambiguous_counts_and_headerless_exports() {
-        for invalid in [
-            json!([]),
-            json!([{}]),
-            json!([{"unexpected": "0"}]),
-            json!([{"count": "0"}, {"count": "0"}]),
-            json!([{"count": "0", "unexpected": "1"}]),
-            json!([{"count": -1}]),
-            json!([{"count": 1.5}]),
-        ] {
-            assert_eq!(soda_count(&invalid), None, "invalid census: {invalid}");
-            let metadata = json!({"id": "ds1", "rowsUpdatedAt": 100});
-            let (disposition, _) = soda_integrity_case(
-                metadata.clone(),
-                json!([{"count": "0"}]),
-                b"week\n",
-                invalid,
-                metadata,
-            );
-            assert_partial(&disposition, "invalid post-export census");
-        }
-        let metadata = json!({"id": "ds1", "rowsUpdatedAt": 100});
-        let (disposition, _) = soda_integrity_case(
-            metadata.clone(),
-            json!([{"count": "0"}]),
-            b"",
-            json!([{"count": "0"}]),
-            metadata,
-        );
-        assert_partial(&disposition, "headerless export");
-        eprintln!(
-            "invalid/ambiguous census responses and an empty body cannot pass as zero-row exports"
-        );
-    }
-
-    #[test]
-    fn soda_valid_cut_retains_observations_and_mutation_is_partial() {
-        let metadata = json!({"id": "ds1", "rowsUpdatedAt": 100});
-        let (valid, observed) = soda_integrity_case(
-            metadata.clone(),
-            json!([{"count": "1"}]),
-            b"week,comment\n2026-11-30,\"line one\nline two\"\n",
-            json!([{"count": 1}]),
-            metadata.clone(),
-        );
-        assert_eq!(
-            valid,
-            Disposition::Captured {
-                pinned_cut: Some("rowsUpdatedAt=100".to_string()),
-            }
-        );
-        assert_eq!(
-            observed.header,
-            vec!["week".to_string(), "comment".to_string()]
-        );
-        assert_eq!(
-            observed.coverage.as_deref(),
-            Some("2026-11-30..2026-11-30 (week)")
-        );
-        let (moving, _) = soda_integrity_case(
-            metadata,
-            json!([{"count": "1"}]),
-            b"week\n2026-11-30\n",
-            json!([{"count": "1"}]),
-            json!({"id": "ds1", "rowsUpdatedAt": 101}),
-        );
-        assert_eq!(
-            moving,
-            Disposition::Partial {
-                reason: "dataset updated during export".to_string(),
-            }
-        );
-        eprintln!(
-            "stable chunk-fed multiline CSV preserves schema/coverage; moved version remains Partial"
-        );
-    }
-
-    #[test]
-    fn soda_public_export_url_and_403_manual_disposition() {
-        let mut t = target(AccessMode::Soda {
-            dataset: "ds1".to_string(),
-        });
-        t.endpoint = "https://fixture.invalid/".to_string();
-        let (metadata, count, export) = soda_urls(&t, "ds1");
-        assert_eq!(metadata, "https://fixture.invalid/api/views/ds1.json");
-        assert_eq!(
-            count,
-            "https://fixture.invalid/resource/ds1.json?$select=count(*)"
-        );
-        assert_eq!(
-            export,
-            "https://fixture.invalid/api/v3/views/ds1/export.csv"
-        );
-        let mut forbidden = response(b"forbidden".to_vec());
-        forbidden.status = 403;
-        assert!(matches!(
-            not_ok(&forbidden, &export),
-            Outcome::AwaitingManual(_)
-        ));
-        eprintln!(
-            "SODA3 full public export path and HTTP-403 manual disposition checked without network"
-        );
-    }
-
-    #[test]
-    fn ods_requires_before_after_versions_and_counts() {
-        let stamp = "2026-11-20T01:00:38+00:00";
-        for (before, after, first, last) in [
-            (None, None, Some(1), Some(1)),
-            (Some(stamp), None, Some(1), Some(1)),
-            (None, Some(stamp), Some(1), Some(1)),
-            (Some(""), Some(""), Some(1), Some(1)),
-            (Some(stamp), Some(stamp), None, Some(1)),
-            (Some(stamp), Some(stamp), Some(1), None),
-            (Some(stamp), Some(stamp), Some(1), Some(2)),
-            (Some(stamp), Some(stamp), Some(2), Some(2)),
-            (
-                Some(stamp),
-                Some("2026-11-20T01:01:38+00:00"),
-                Some(1),
-                Some(1),
-            ),
-        ] {
-            assert_partial(
-                &ods_disposition(before, after, first, last, 1),
-                "Opendatasoft missing/changing version or census",
-            );
-        }
-        assert_eq!(
-            ods_disposition(Some(stamp), Some(stamp), Some(1), Some(1), 1),
-            Disposition::Captured {
-                pinned_cut: Some(format!("data_processed={stamp}"))
-            },
-        );
-        eprintln!(
-            "ODS requires two actual version stamps and matching before/after/observed counts"
-        );
-    }
 }
