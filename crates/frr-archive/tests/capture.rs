@@ -1,0 +1,1041 @@
+//! BD-0007.2: parent BD-0007 tests 2–9 and 11–13, and this bead's 14–20.
+//!
+//! Captures go over real HTTP to a loopback fixture server started by each
+//! test (no fetcher is mocked); the server logs every request line and
+//! User-Agent. Archive roots live under `CARGO_TARGET_TMPDIR`; nothing is
+//! deleted.
+
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use frr_archive::appj::TargetClass;
+use frr_archive::capture::{
+    self, EXIT_CONFLICT, EXIT_INTEGRITY, EXIT_OK, EXIT_REFUSED, EXIT_USAGE, Options, Report,
+};
+use frr_archive::fetch::{CLIENT, Http};
+use frr_archive::inventory::{self, AccessMode, Inventory, Role, Target};
+use frr_archive::manifest::{self, AcquisitionDisposition, Disposition, Retrieval, Row};
+use frr_archive::{sha256_hex, store};
+
+// ------------------------------------------------------------ fixture server
+
+type Handler = dyn Fn(&str) -> (u16, Vec<u8>) + Send + Sync;
+
+struct Server {
+    base: String,
+    log: Arc<Mutex<Vec<(String, String)>>>,
+}
+
+impl Server {
+    fn start(handler: impl Fn(&str) -> (u16, Vec<u8>) + Send + Sync + 'static) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let (log2, handler): (_, Arc<Handler>) = (log.clone(), Arc::new(handler));
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let (log, handler) = (log2.clone(), handler.clone());
+                std::thread::spawn(move || serve(stream, &log, &*handler));
+            }
+        });
+        Self { base, log }
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.base)
+    }
+
+    fn requests(&self) -> Vec<(String, String)> {
+        self.log.lock().unwrap().clone()
+    }
+}
+
+fn serve(stream: TcpStream, log: &Mutex<Vec<(String, String)>>, handler: &Handler) {
+    let mut reader = BufReader::new(stream.try_clone().unwrap());
+    let mut request_line = String::new();
+    if reader.read_line(&mut request_line).is_err() {
+        return;
+    }
+    let target = request_line
+        .split_whitespace()
+        .nth(1)
+        .unwrap_or("/")
+        .to_string();
+    let mut ua = String::new();
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+            break;
+        }
+        if let Some(v) = line.to_ascii_lowercase().strip_prefix("user-agent:") {
+            ua = line[line.len() - v.len()..].trim().to_string();
+        }
+    }
+    log.lock().unwrap().push((target.clone(), ua));
+    let (status, body) = handler(&target);
+    let mut stream = stream;
+    let head = format!(
+        "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nContent-Type: application/octet-stream\r\nLast-Modified: Wed, 25 Nov 2026 10:00:00 GMT\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = stream.write_all(head.as_bytes());
+    let _ = stream.write_all(&body);
+    let _ = stream.flush();
+    let mut sink = [0u8; 16];
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(50)));
+    let _ = stream.read(&mut sink);
+}
+
+// ------------------------------------------------------------ helpers
+
+fn scratch(name: &str) -> PathBuf {
+    let d = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("bd0007-2-{name}-{}", std::process::id()));
+    fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn target(id: &str, endpoint: &str, method: AccessMode) -> Target {
+    Target {
+        target_id: id.to_string(),
+        src: "SRC-US-041".to_string(),
+        class: TargetClass::Ep724Workbook,
+        role: Role::Data,
+        expected_title: format!("{id}.xlsx"),
+        endpoint: endpoint.to_string(),
+        method,
+        expected_support: format!("EP 724 weekly report {id}"),
+        listing_evidence: "fixture listing#sha256:00".to_string(),
+        known_gap: None,
+        revision_of: None,
+        publisher_note: None,
+        provisional: false,
+    }
+}
+
+fn inv(targets: Vec<Target>) -> Inventory {
+    inventory::freeze(targets, "2026-11-30T00:00:00Z", None)
+}
+
+struct Roots {
+    dir: PathBuf,
+    opt: Options,
+}
+
+fn roots(name: &str) -> Roots {
+    let dir = scratch(name);
+    let opt = Options {
+        out: dir.join("primary"),
+        second_copy: Some(dir.join("second")),
+        manifest: dir.join("primary/week0_manifest.jsonl"),
+        inbox: dir.join("inbox"),
+        dry_run: false,
+        targets: None,
+        url: None,
+        listed_titles: Default::default(),
+        lost_after_ms: frr_archive::time::parse_utc("2027-01-01T00:00:00Z").unwrap(),
+        recapture: false,
+        delay: Duration::ZERO,
+    };
+    Roots { dir, opt }
+}
+
+fn clock(start: i64) -> impl Fn() -> i64 {
+    let t = AtomicI64::new(start);
+    move || t.fetch_add(1000, Ordering::SeqCst)
+}
+
+fn go(i: &Inventory, opt: &Options) -> Report {
+    let r = capture::run(
+        i,
+        opt,
+        &Http::new(Duration::from_secs(20)),
+        &clock(1_796_000_000_000),
+    );
+    eprintln!("report: {}", serde_json::to_string(&r).unwrap());
+    r
+}
+
+fn rows(opt: &Options) -> Vec<Row> {
+    manifest::read_rows(&opt.manifest).unwrap()
+}
+
+fn bytes_1024() -> Vec<u8> {
+    (0..1024u32).map(|i| (i * 7 % 251) as u8).collect()
+}
+
+// ------------------------------------------------------------ tests
+
+/// Parent test 2: a 7-row inventory dry-runs to exactly 7 `Planned` rows; an
+/// inventory with a duplicated `target_id` is refused (exit 3), no row.
+#[test]
+fn dry_run_one_row_per_file() {
+    let r = roots("dry");
+    let mut opt = r.opt;
+    opt.dry_run = true;
+    let seven: Vec<Target> = (1..=7)
+        .map(|n| {
+            target(
+                &format!("t{n}"),
+                &format!("http://127.0.0.1:9/{n}.xlsx"),
+                AccessMode::HttpFile,
+            )
+        })
+        .collect();
+    let rep = go(&inv(seven.clone()), &opt);
+    assert_eq!((rep.exit, rep.planned), (EXIT_OK, 7));
+    let written = rows(&opt);
+    assert_eq!(written.len(), 7);
+    assert!(
+        written
+            .iter()
+            .all(|w| w.disposition == Disposition::Planned && w.blobs.is_empty())
+    );
+    assert_eq!(rep.http_requests, 0, "a dry run fetches nothing");
+    manifest::verify_chain(&written).unwrap();
+
+    let mut dup = seven;
+    dup.push(target(
+        "t3",
+        "http://127.0.0.1:9/other.xlsx",
+        AccessMode::HttpFile,
+    ));
+    let mut opt2 = roots("dry-dup").opt;
+    opt2.dry_run = true;
+    let rep = go(&inv(dup), &opt2);
+    assert_eq!(rep.exit, EXIT_REFUSED);
+    assert!(rows(&opt2).is_empty());
+}
+
+/// Parent tests 3 and 9: a 1,024-byte file is stored under its sha256 with
+/// the listed title; the second copy re-hashes; the request carried the
+/// generic client string and nothing else identifying.
+#[test]
+fn capture_writes_sha256_and_listed_title() {
+    let body = bytes_1024();
+    let expect = sha256_hex(&body);
+    let b2 = body.clone();
+    let srv = Server::start(move |p| {
+        if p == "/f.xlsx" {
+            (200, b2.clone())
+        } else {
+            (404, Vec::new())
+        }
+    });
+    let r = roots("capture");
+    let mut opt = r.opt;
+    let url = srv.url("/f.xlsx");
+    opt.listed_titles
+        .insert(url.clone(), "11-04-26.xlsx".to_string());
+    let rep = go(&inv(vec![target("f", &url, AccessMode::HttpFile)]), &opt);
+    assert_eq!((rep.exit, rep.captured), (EXIT_OK, 1));
+    let row = &rows(&opt)[0];
+    assert_eq!(row.blobs[0].sha256, expect);
+    assert_eq!(row.blobs[0].bytes, 1024);
+    assert_eq!(row.listed_title.as_deref(), Some("11-04-26.xlsx"));
+    assert_eq!(row.second_copy[0].sha256, expect);
+    assert!(store::rehash(&opt.out, &expect).unwrap());
+    assert!(store::rehash(opt.second_copy.as_ref().unwrap(), &expect).unwrap());
+    assert_eq!(
+        row.retrieval,
+        Some(Retrieval::Automated {
+            client: CLIENT.to_string(),
+            http_status: 200
+        })
+    );
+    assert!(matches!(
+        &row.upstream,
+        manifest::Upstream::Http {
+            last_modified: Some(_),
+            ..
+        }
+    ));
+    manifest::verify_chain(&rows(&opt)).unwrap();
+}
+
+#[test]
+fn generic_client_string() {
+    let srv = Server::start(|_| (200, b"x".to_vec()));
+    let r = roots("ua");
+    go(
+        &inv(vec![target("u", &srv.url("/u.pdf"), AccessMode::HttpFile)]),
+        &r.opt,
+    );
+    let reqs = srv.requests();
+    assert_eq!(reqs.len(), 1);
+    let ua = &reqs[0].1;
+    eprintln!("User-Agent seen by the server: {ua:?}");
+    assert_eq!(ua, CLIENT);
+    assert!(!ua.starts_with("Mozilla/"));
+    assert!(
+        !ua.contains('@') && !ua.contains("http") && !ua.contains('('),
+        "no contact or browser detail: {ua}"
+    );
+}
+
+/// Parent test 4: a 403 is tried once with the generic client, the target
+/// awaits `ManualAcquisition` (request note left), and a later attested drop
+/// ingests as `Retrieval::Manual`.
+#[test]
+fn http_403_converts_to_manual() {
+    let srv = Server::start(|_| (403, b"forbidden".to_vec()));
+    let r = roots("403");
+    let t = target("blocked", &srv.url("/blocked.xlsx"), AccessMode::HttpFile);
+    let i = inv(vec![t.clone()]);
+    let rep = go(&i, &r.opt);
+    assert_eq!(rep.exit, EXIT_OK);
+    assert_eq!(rep.awaiting_manual.len(), 1);
+    assert!(
+        rows(&r.opt).is_empty(),
+        "no row while the target awaits a manual drop"
+    );
+    let reqs = srv.requests();
+    assert_eq!(
+        reqs.len(),
+        1,
+        "exactly one attempt, no retry with another client"
+    );
+    assert_eq!(reqs[0].1, CLIENT);
+    assert!(
+        r.opt
+            .inbox
+            .join("SRC-US-041/REQUEST-blocked.json")
+            .is_file()
+    );
+
+    let drop = capture::drop_dir(&r.opt.inbox, &t);
+    fs::create_dir_all(&drop).unwrap();
+    fs::write(drop.join("blocked.xlsx"), b"bytes a human downloaded").unwrap();
+    fs::write(
+        drop.join("attestation.json"),
+        r#"{"operator_role":"archive operator","attestation":"downloaded in a browser from the listed URL","retrieved_at":"2026-11-30T12:00:00Z"}"#,
+    )
+    .unwrap();
+    let rep = go(&i, &r.opt);
+    assert_eq!((rep.exit, rep.captured), (EXIT_OK, 1));
+    let row = &rows(&r.opt)[0];
+    assert!(
+        matches!(&row.retrieval, Some(Retrieval::Manual { operator_role, .. }) if operator_role == "archive operator")
+    );
+    assert_eq!(
+        row.retrieved_at,
+        frr_archive::time::parse_utc("2026-11-30T12:00:00Z")
+    );
+    assert_eq!(
+        srv.requests().len(),
+        1,
+        "the drop is ingested without fetching"
+    );
+}
+
+/// Parent test 5: an unreachable target past the cutoff gets a complete
+/// `Lost` row; a `Lost` row without `last_attempt` fails validation.
+#[test]
+fn lost_row_complete() {
+    let dead = {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap()
+    };
+    let r = roots("lost");
+    let mut opt = r.opt;
+    opt.lost_after_ms = 0;
+    let rep = go(
+        &inv(vec![target(
+            "gone",
+            &format!("http://{dead}/gone.xlsx"),
+            AccessMode::HttpFile,
+        )]),
+        &opt,
+    );
+    assert_eq!(rep.lost, 1);
+    let row = &rows(&opt)[0];
+    let Disposition::Lost {
+        expected_title,
+        reason,
+        last_attempt,
+        expected_support,
+    } = &row.disposition
+    else {
+        panic!("not Lost: {:?}", row.disposition)
+    };
+    eprintln!("Lost reason: {reason}");
+    assert!(
+        !expected_title.is_empty()
+            && !reason.is_empty()
+            && !expected_support.is_empty()
+            && *last_attempt > 0
+    );
+    manifest::verify_chain(&rows(&opt)).unwrap();
+
+    let mut bad = row.clone();
+    if let Disposition::Lost { last_attempt, .. } = &mut bad.disposition {
+        *last_attempt = 0;
+    }
+    assert!(manifest::validate_row(&bad).is_err());
+
+    // Before the cutoff the same failure is only an attempt, never a row.
+    let r2 = roots("lost-before");
+    let rep = go(
+        &inv(vec![target(
+            "gone",
+            &format!("http://{dead}/gone.xlsx"),
+            AccessMode::HttpFile,
+        )]),
+        &r2.opt,
+    );
+    assert_eq!((rep.lost, rep.failed_attempts.len()), (0, 1));
+    assert_eq!(
+        rep.exit,
+        capture::EXIT_ENV,
+        "every request failed: environment"
+    );
+}
+
+/// Parent tests 6 and 7: a re-listed file with new bytes is a second row with
+/// `revision_of`, the first row and blob untouched; identical bytes fetched
+/// twice keep one blob and two rows with distinct `retrieved_at`.
+#[test]
+fn revision_is_separate_acquisition() {
+    let bytes = Arc::new(Mutex::new(b"version one".to_vec()));
+    let b2 = bytes.clone();
+    let srv = Server::start(move |_| (200, b2.lock().unwrap().clone()));
+    let r = roots("revision");
+    let mut opt = r.opt;
+    let i = inv(vec![target("w", &srv.url("/w.xlsx"), AccessMode::HttpFile)]);
+    go(&i, &opt);
+    let first = rows(&opt)[0].clone();
+    *bytes.lock().unwrap() = b"version two, restated".to_vec();
+    let rep = go(&i, &opt);
+    assert_eq!(rep.already_captured, 1, "no recapture without --recapture");
+    opt.recapture = true;
+    let rep = go(&i, &opt);
+    assert_eq!(rep.revisions, 1);
+    let all = rows(&opt);
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[0], first, "the first row is unchanged");
+    assert_eq!(
+        all[1].revision_of.as_deref(),
+        Some(manifest::row_hash(&first).as_str())
+    );
+    assert!(
+        store::rehash(&opt.out, &first.blobs[0].sha256).unwrap(),
+        "the first blob is kept"
+    );
+}
+
+#[test]
+fn identical_bytes_two_retrievals() {
+    let srv = Server::start(|_| (200, b"same bytes".to_vec()));
+    let r = roots("identical");
+    let mut opt = r.opt;
+    opt.recapture = true;
+    let i = inv(vec![target("s", &srv.url("/s.xlsx"), AccessMode::HttpFile)]);
+    let a = go(&i, &opt);
+    let b = capture::run(
+        &i,
+        &opt,
+        &Http::new(Duration::from_secs(20)),
+        &clock(1_796_500_000_000),
+    );
+    assert_eq!(
+        (a.blobs_written, b.blobs_written, b.blobs_deduplicated),
+        (1, 0, 1)
+    );
+    let all = rows(&opt);
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[0].blobs, all[1].blobs);
+    assert_ne!(all[0].retrieved_at, all[1].retrieved_at);
+    assert!(all[1].revision_of.is_none());
+}
+
+/// Parent test 8: editing a row breaks the chain at the next row; editing a
+/// row's `prev` breaks it at that row.
+#[test]
+fn hash_chain_detects_edit() {
+    let srv = Server::start(|p| (200, p.as_bytes().to_vec()));
+    let r = roots("chain");
+    let ts: Vec<Target> = (1..=3)
+        .map(|n| {
+            target(
+                &format!("c{n}"),
+                &srv.url(&format!("/c{n}.xlsx")),
+                AccessMode::HttpFile,
+            )
+        })
+        .collect();
+    go(&inv(ts), &r.opt);
+    let text = fs::read_to_string(&r.opt.manifest).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 3);
+    manifest::verify_chain(&rows(&r.opt)).unwrap();
+
+    let edited = text.replacen("c2.xlsx", "c2.xlsX", 1);
+    let parsed: Vec<Row> = edited
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let err = manifest::verify_chain(&parsed).unwrap_err();
+    eprintln!("{err}");
+    assert!(matches!(
+        err,
+        manifest::ManifestError::Integrity { line: 3, .. }
+    ));
+
+    let mut parsed: Vec<Row> = text
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    parsed[1].prev = manifest::GENESIS.to_string();
+    assert!(matches!(
+        manifest::verify_chain(&parsed),
+        Err(manifest::ManifestError::Integrity { line: 2, .. })
+    ));
+
+    let v = capture::verify(
+        &r.opt.manifest,
+        Some(&r.opt.out),
+        r.opt.second_copy.as_deref(),
+    );
+    assert_eq!(
+        (v.exit, v.blobs_total, v.blobs_rehash_ok, v.second_copy_ok),
+        (EXIT_OK, 3, 3, 3)
+    );
+    let blob = &parsed[0].blobs[0].sha256;
+    fs::write(store::blob_path(&r.opt.out, blob), b"flipped").unwrap();
+    let v = capture::verify(&r.opt.manifest, Some(&r.opt.out), None);
+    assert_eq!(
+        v.exit, EXIT_INTEGRITY,
+        "a blob that no longer re-hashes is an integrity failure"
+    );
+}
+
+/// Parent test 11: every disposition maps onto BD-0025's `AcquisitionDisposition`.
+#[test]
+fn disposition_maps_to_acquisition() {
+    assert_eq!(
+        manifest::acquisition_disposition(&Disposition::Planned),
+        None
+    );
+    assert_eq!(
+        manifest::acquisition_disposition(&Disposition::Captured {
+            pinned_cut: Some("c".into())
+        }),
+        Some(AcquisitionDisposition::Complete {
+            pinned_cut: Some("c".into())
+        })
+    );
+    assert_eq!(
+        manifest::acquisition_disposition(&Disposition::CapturedUnpinned),
+        Some(AcquisitionDisposition::CompleteUnpinned)
+    );
+    assert_eq!(
+        manifest::acquisition_disposition(&Disposition::Partial { reason: "r".into() }),
+        Some(AcquisitionDisposition::Partial { reason: "r".into() })
+    );
+    assert_eq!(
+        manifest::acquisition_disposition(&Disposition::Lost {
+            expected_title: "t".into(),
+            reason: "r".into(),
+            last_attempt: 5,
+            expected_support: "s".into()
+        }),
+        Some(AcquisitionDisposition::Failed {
+            reason: "r".into(),
+            expected_title: "t".into(),
+            last_attempt: 5,
+            expected_support: "s".into()
+        })
+    );
+}
+
+/// Parent test 12: a URL outside the inventory is refused (exit 3), nothing written.
+#[test]
+fn endpoint_not_in_inventory_refused() {
+    let srv = Server::start(|_| (200, b"should never be fetched".to_vec()));
+    let r = roots("refuse");
+    let mut opt = r.opt;
+    opt.url = Some(srv.url("/not-inventoried.xlsx"));
+    let rep = go(
+        &inv(vec![target("a", &srv.url("/a.xlsx"), AccessMode::HttpFile)]),
+        &opt,
+    );
+    assert_eq!(rep.exit, EXIT_REFUSED);
+    assert!(srv.requests().is_empty());
+    assert!(!opt.out.join("store").exists());
+    assert!(rows(&opt).is_empty());
+}
+
+/// Parent test 13: the second copy must be an independent root.
+#[test]
+fn second_copy_distinct_root() {
+    let i = inv(vec![target(
+        "a",
+        "http://127.0.0.1:9/a.xlsx",
+        AccessMode::HttpFile,
+    )]);
+    let r = roots("same-root");
+    let mut opt = r.opt;
+    opt.second_copy = Some(opt.out.clone());
+    assert_eq!(go(&i, &opt).exit, EXIT_USAGE);
+    opt.second_copy = Some(opt.out.join("nested"));
+    assert_eq!(go(&i, &opt).exit, EXIT_USAGE);
+    opt.second_copy = None;
+    assert_eq!(go(&i, &opt).exit, EXIT_USAGE);
+}
+
+fn socrata_server(metadata_rows: u64, csv_rows: u64, moving: bool) -> Server {
+    let calls = Arc::new(AtomicUsize::new(0));
+    Server::start(move |p| {
+        if p.starts_with("/api/views/ds1.json") {
+            let n = calls.fetch_add(1, Ordering::SeqCst);
+            let ts = if moving { 100 + n } else { 100 };
+            (200, format!("{{\"id\":\"ds1\",\"rowsUpdatedAt\":{ts},\"license\":{{\"name\":\"Public Domain\"}}}}").into_bytes())
+        } else if p.starts_with("/resource/ds1.json") {
+            (
+                200,
+                format!("[{{\"count\":\"{metadata_rows}\"}}]").into_bytes(),
+            )
+        } else if p.starts_with("/api/views/ds1/rows.csv") {
+            let mut csv = String::from("week,yard,\"dwell, hours\"\n");
+            for i in 0..csv_rows {
+                csv.push_str(&format!(
+                    "2026-11-{:02},\"Yard \"\"{i}\"\"\",{}\n",
+                    i % 28 + 1,
+                    i % 40
+                ));
+            }
+            (200, csv.into_bytes())
+        } else {
+            (404, Vec::new())
+        }
+    })
+}
+
+fn soda_target(srv: &Server) -> Target {
+    let mut t = target(
+        "ds1-data",
+        &srv.base,
+        AccessMode::Soda {
+            dataset: "ds1".to_string(),
+        },
+    );
+    t.src = "SRC-US-043".to_string();
+    t.class = TargetClass::AgTransportEp724Mirror;
+    t
+}
+
+/// Test 14: 1,000 observed rows against metadata 1,001 is `Partial`.
+#[test]
+fn soda_rowcount_mismatch_partial() {
+    let srv = socrata_server(1001, 1000, false);
+    let r = roots("soda-mismatch");
+    let rep = go(&inv(vec![soda_target(&srv)]), &r.opt);
+    assert_eq!(rep.partial, 1);
+    let row = &rows(&r.opt)[0];
+    assert!(
+        matches!(&row.disposition, Disposition::Partial { reason } if reason.contains("1000") && reason.contains("1001")),
+        "{:?}",
+        row.disposition
+    );
+    assert_eq!(
+        row.schema_observed.as_deref(),
+        Some(
+            &[
+                "week".to_string(),
+                "yard".to_string(),
+                "dwell, hours".to_string()
+            ][..]
+        )
+    );
+
+    assert_eq!(
+        row.observed_coverage.as_deref(),
+        Some("2026-11-01..2026-11-28 (week)"),
+        "the export's date range is observed"
+    );
+    let ok_srv = socrata_server(1000, 1000, false);
+    let r2 = roots("soda-ok");
+    let rep = go(&inv(vec![soda_target(&ok_srv)]), &r2.opt);
+    assert_eq!(
+        rep.captured, 1,
+        "control: equal counts and a still rowsUpdatedAt capture completely"
+    );
+    assert!(
+        matches!(&rows(&r2.opt)[0].disposition, Disposition::Captured { pinned_cut: Some(c) } if c == "rowsUpdatedAt=100")
+    );
+}
+
+/// Test 15: `rowsUpdatedAt` moving during the pull is `Partial` and schedules a retry.
+#[test]
+fn soda_updated_during_pull() {
+    let srv = socrata_server(10, 10, true);
+    let r = roots("soda-moving");
+    let rep = go(&inv(vec![soda_target(&srv)]), &r.opt);
+    assert_eq!(rep.retry_scheduled, vec!["ds1-data".to_string()]);
+    assert!(
+        matches!(&rows(&r.opt)[0].disposition, Disposition::Partial { reason } if reason == "dataset updated during export")
+    );
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Plant {
+    None,
+    Duplicate,
+    Missing,
+}
+
+fn arcgis_server(n: i64, historic: bool, plant: Plant) -> (Server, Arc<AtomicUsize>) {
+    let chunks = Arc::new(AtomicUsize::new(0));
+    let c2 = chunks.clone();
+    let srv = Server::start(move |p| {
+        if p.starts_with("/layer?f=json") {
+            (200, format!("{{\"maxRecordCount\":2000,\"objectIdField\":\"OBJECTID\",\"supportsQueryWithHistoricMoment\":{historic},\"editingInfo\":{{\"dataLastEditDate\":1760832000000}}}}").into_bytes())
+        } else if p.contains("returnIdsOnly=true") {
+            let ids: Vec<String> = (1..=n).map(|i| i.to_string()).collect();
+            (
+                200,
+                format!(
+                    "{{\"objectIdFieldName\":\"OBJECTID\",\"objectIds\":[{}]}}",
+                    ids.join(",")
+                )
+                .into_bytes(),
+            )
+        } else if let Some(q) = p.split("objectIds=").nth(1) {
+            c2.fetch_add(1, Ordering::SeqCst);
+            let mut ids: Vec<i64> = q
+                .split('&')
+                .next()
+                .unwrap()
+                .split(',')
+                .map(|s| s.parse().unwrap())
+                .collect();
+            match plant {
+                Plant::Duplicate if ids.contains(&2001) => ids.push(2001),
+                Plant::Missing if ids.contains(&4500) => {
+                    ids.pop();
+                }
+                _ => {}
+            }
+            let feats: Vec<String> = ids
+                .iter()
+                .map(|i| format!("{{\"attributes\":{{\"OBJECTID\":{i}}}}}"))
+                .collect();
+            (
+                200,
+                format!("{{\"features\":[{}]}}", feats.join(",")).into_bytes(),
+            )
+        } else {
+            (404, Vec::new())
+        }
+    });
+    (srv, chunks)
+}
+
+fn arcgis_target(srv: &Server) -> Target {
+    let mut t = target(
+        "lines",
+        &srv.url("/layer"),
+        AccessMode::ArcGisRest { page_size: 2000 },
+    );
+    t.src = "SRC-NA-001".to_string();
+    t.class = TargetClass::SameWeekLowerUrgency;
+    t
+}
+
+/// Test 16: 4,500 IDs in 2,000-ID chunks: the exact set passes (3 chunks); a
+/// duplicated or a missing feature fails.
+#[test]
+fn arcgis_id_set_exact() {
+    let (srv, chunks) = arcgis_server(4500, false, Plant::None);
+    let r = roots("arcgis-exact");
+    let rep = go(&inv(vec![arcgis_target(&srv)]), &r.opt);
+    assert_eq!(
+        (rep.captured_unpinned, chunks.load(Ordering::SeqCst)),
+        (1, 3)
+    );
+    let row = &rows(&r.opt)[0];
+    assert_eq!(
+        row.blobs.len(),
+        2 + 3,
+        "layer metadata, the ID list and three chunks"
+    );
+    assert!(matches!(
+        row.upstream,
+        manifest::Upstream::ArcGis {
+            object_ids: 4500,
+            ..
+        }
+    ));
+
+    for (plant, name) in [
+        (Plant::Duplicate, "arcgis-dup"),
+        (Plant::Missing, "arcgis-missing"),
+    ] {
+        let (srv, _) = arcgis_server(4500, false, plant);
+        let r = roots(name);
+        let rep = go(&inv(vec![arcgis_target(&srv)]), &r.opt);
+        assert_eq!(rep.partial, 1, "{name}");
+        let d = &rows(&r.opt)[0].disposition;
+        eprintln!("{name}: {d:?}");
+        assert!(
+            matches!(d, Disposition::Partial { reason } if reason.contains("chunk starting at ID"))
+        );
+    }
+}
+
+/// Test 17: a layer without historic-moment support is `CapturedUnpinned`
+/// with both edit dates; one with it pins its cut (control).
+#[test]
+fn arcgis_unpinned_marked() {
+    let (srv, _) = arcgis_server(10, false, Plant::None);
+    let r = roots("arcgis-unpinned");
+    go(&inv(vec![arcgis_target(&srv)]), &r.opt);
+    let row = &rows(&r.opt)[0];
+    assert_eq!(row.disposition, Disposition::CapturedUnpinned);
+    assert!(matches!(
+        row.upstream,
+        manifest::Upstream::ArcGis { data_last_edit_before: Some(b), data_last_edit_after: Some(a), supports_historic_moment: false, .. } if a == b
+    ));
+    let (srv, _) = arcgis_server(10, true, Plant::None);
+    let r2 = roots("arcgis-pinned");
+    go(&inv(vec![arcgis_target(&srv)]), &r2.opt);
+    assert!(
+        matches!(&rows(&r2.opt)[0].disposition, Disposition::Captured { pinned_cut: Some(c) } if c.starts_with("historicMoment="))
+    );
+    assert!(
+        srv.requests()
+            .iter()
+            .any(|(p, _)| p.contains("historicMoment="))
+    );
+}
+
+/// Test 18: a manual drop without `operator_role` or attestation is refused.
+#[test]
+fn manual_drop_needs_attestation() {
+    let r = roots("manual");
+    let t = target(
+        "m",
+        "https://www.stb.gov/x.xlsx",
+        AccessMode::ManualAcquisition {
+            instructions: "download in a browser".to_string(),
+        },
+    );
+    let i = inv(vec![t.clone()]);
+    let rep = go(&i, &r.opt);
+    assert_eq!(
+        (rep.exit, rep.awaiting_manual.len(), rep.http_requests),
+        (EXIT_OK, 1, 0)
+    );
+
+    let drop = capture::drop_dir(&r.opt.inbox, &t);
+    fs::create_dir_all(&drop).unwrap();
+    fs::write(drop.join("x.xlsx"), b"manual bytes").unwrap();
+    let rep = go(&i, &r.opt);
+    assert_eq!(rep.exit, EXIT_REFUSED, "no attestation.json");
+    fs::write(
+        drop.join("attestation.json"),
+        r#"{"attestation":"downloaded","retrieved_at":"2026-11-30T12:00:00Z"}"#,
+    )
+    .unwrap();
+    let rep = go(&i, &r.opt);
+    assert_eq!(rep.exit, EXIT_REFUSED, "no operator_role");
+    assert!(rep.refused[0].reason.contains("operator_role"));
+    assert!(rows(&r.opt).is_empty());
+    fs::write(
+        drop.join("attestation.json"),
+        r#"{"operator_role":"archive operator","attestation":"downloaded","retrieved_at":"2026-11-30T12:00:00Z"}"#,
+    )
+    .unwrap();
+    assert_eq!(go(&i, &r.opt).captured, 1);
+}
+
+/// Test 19: two appends against the same head: one succeeds, the other
+/// conflicts; with one attempt the caller gets exit 6, with a retry it lands.
+#[test]
+fn append_conflict_exit6() {
+    let r = roots("conflict");
+    let path = r.dir.join("m.jsonl");
+    let srv = Server::start(|_| (200, b"x".to_vec()));
+    go(
+        &inv(vec![target(
+            "seed",
+            &srv.url("/seed.xlsx"),
+            AccessMode::HttpFile,
+        )]),
+        &r.opt,
+    );
+    let template = rows(&r.opt)[0].clone();
+    let head0 = manifest::GENESIS.to_string();
+
+    // Two writers race from the same expected head.
+    let barrier = Arc::new(std::sync::Barrier::new(2));
+    let handles: Vec<_> = (0..2)
+        .map(|n| {
+            let (path, head0, mut row, barrier) = (
+                path.clone(),
+                head0.clone(),
+                template.clone(),
+                barrier.clone(),
+            );
+            row.target_id = format!("w{n}");
+            std::thread::spawn(move || {
+                barrier.wait();
+                manifest::append(&path, &head0, &row).is_ok()
+            })
+        })
+        .collect();
+    let results: Vec<bool> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    assert_eq!(
+        results.iter().filter(|ok| **ok).count(),
+        1,
+        "exactly one writer wins: {results:?}"
+    );
+
+    let mut report = Report::default();
+    let mut stale = head0.clone();
+    assert_eq!(
+        capture::append_retrying(&path, &mut stale, &template, &mut report, 1),
+        Err(EXIT_CONFLICT)
+    );
+    assert_eq!(report.conflicts, 1);
+    let mut stale = head0;
+    assert_eq!(
+        capture::append_retrying(&path, &mut stale, &template, &mut report, 2),
+        Ok(())
+    );
+    let all = manifest::read_rows(&path).unwrap();
+    assert_eq!(all.len(), 2);
+    manifest::verify_chain(&all).unwrap();
+}
+
+/// Test 20: canonical row bytes are fixed (sorted keys, no whitespace) and
+/// survive a parse round trip.
+#[test]
+fn canonical_row_bytes() {
+    let row = Row {
+        target_id: "t".into(),
+        src: "SRC-US-041".into(),
+        role: "Data".into(),
+        expected_title: "e".into(),
+        listed_title: Some("l".into()),
+        endpoint: "https://www.stb.gov/x.xlsx".into(),
+        retrieved_at: Some(1_796_007_871_000),
+        retrieval: Some(Retrieval::Automated {
+            client: CLIENT.into(),
+            http_status: 200,
+        }),
+        blobs: vec![manifest::BlobRef {
+            sha256: "ab".into(),
+            bytes: 2,
+            media_type: "text/csv".into(),
+        }],
+        upstream: manifest::Upstream::Http {
+            last_modified: None,
+            etag: Some("\"e1\"".into()),
+        },
+        published: None,
+        observed_coverage: None,
+        schema_observed: None,
+        disposition: Disposition::Captured { pinned_cut: None },
+        second_copy: vec![manifest::SecondCopy {
+            sha256: "ab".into(),
+            location: "/c/ab".into(),
+        }],
+        inventory_digest: "sha256:00".into(),
+        revision_of: None,
+        prev: manifest::GENESIS.into(),
+    };
+    let want = concat!(
+        r#"{"blobs":[{"bytes":2,"media_type":"text/csv","sha256":"ab"}],"disposition":{"Captured":{"pinned_cut":null}},"#,
+        r#""endpoint":"https://www.stb.gov/x.xlsx","expected_title":"e","inventory_digest":"sha256:00","listed_title":"l","#,
+        r#""observed_coverage":null,"prev":"sha256:0000000000000000000000000000000000000000000000000000000000000000","#,
+        r#""published":null,"retrieval":{"Automated":{"client":"frr-archive/0.1","http_status":200}},"#,
+        r#""retrieved_at":1796007871000,"revision_of":null,"role":"Data","schema_observed":null,"#,
+        r#""second_copy":[{"location":"/c/ab","sha256":"ab"}],"src":"SRC-US-041","target_id":"t","#,
+        r#""upstream":{"Http":{"etag":"\"e1\"","last_modified":null}}}"#
+    );
+    assert_eq!(manifest::canonical(&row), want);
+    let back: Row = serde_json::from_str(want).unwrap();
+    assert_eq!(manifest::canonical(&back), want);
+}
+
+/// Stored-only zip for the xlsx fixture (the reader under test also handles
+/// deflate; its unit tests cover that).
+fn stored_zip(members: &[(&str, &[u8])]) -> Vec<u8> {
+    let (mut out, mut cd) = (Vec::new(), Vec::new());
+    for (name, data) in members {
+        let (offset, n, len) = (out.len() as u32, name.len() as u16, data.len() as u32);
+        let mut common = vec![20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        common.extend_from_slice(&len.to_le_bytes());
+        common.extend_from_slice(&len.to_le_bytes());
+        common.extend_from_slice(&n.to_le_bytes());
+        out.extend_from_slice(&[0x50, 0x4b, 0x03, 0x04]);
+        out.extend_from_slice(&common);
+        out.extend_from_slice(&[0, 0]);
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(data);
+        cd.extend_from_slice(&[0x50, 0x4b, 0x01, 0x02, 20, 0]);
+        cd.extend_from_slice(&common);
+        cd.extend_from_slice(&[0; 12]);
+        cd.extend_from_slice(&offset.to_le_bytes());
+        cd.extend_from_slice(name.as_bytes());
+    }
+    let (cd_offset, cd_len, count) = (out.len() as u32, cd.len() as u32, members.len() as u16);
+    out.extend_from_slice(&cd);
+    out.extend_from_slice(&[0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0]);
+    out.extend_from_slice(&count.to_le_bytes());
+    out.extend_from_slice(&count.to_le_bytes());
+    out.extend_from_slice(&cd_len.to_le_bytes());
+    out.extend_from_slice(&cd_offset.to_le_bytes());
+    out.extend_from_slice(&[0, 0]);
+    out
+}
+
+/// Workbook sheet names are observed into `schema_observed`; a workbook's
+/// coverage is not inferred and the row is listed as `coverage_unobserved`;
+/// a CSV file's date range is observed.
+#[test]
+fn observed_schema_and_coverage() {
+    let workbook = stored_zip(&[(
+        "xl/workbook.xml",
+        br#"<workbook><sheets><sheet name="Terminal Dwell" sheetId="1"/><sheet name="Cars Online" sheetId="2"/></sheets></workbook>"#,
+    )]);
+    let srv = Server::start(move |p| match p {
+        "/ep724.xlsx" => (200, workbook.clone()),
+        "/weekly.csv" => (
+            200,
+            b"Week Ending,Value\n11/21/2026,1\n11/7/2026,2\n".to_vec(),
+        ),
+        _ => (404, Vec::new()),
+    });
+    let r = roots("observe");
+    let rep = go(
+        &inv(vec![
+            target("wb", &srv.url("/ep724.xlsx"), AccessMode::HttpFile),
+            target("csv", &srv.url("/weekly.csv"), AccessMode::HttpFile),
+        ]),
+        &r.opt,
+    );
+    assert_eq!(rep.captured, 2);
+    let all = rows(&r.opt);
+    let by_id = |id: &str| all.iter().find(|w| w.target_id == id).unwrap();
+    assert_eq!(
+        by_id("wb").schema_observed.as_deref(),
+        Some(&["Terminal Dwell".to_string(), "Cars Online".to_string()][..])
+    );
+    assert_eq!(by_id("wb").observed_coverage, None);
+    assert_eq!(
+        by_id("csv").observed_coverage.as_deref(),
+        Some("2026-11-07..2026-11-21 (Week Ending)")
+    );
+    assert_eq!(
+        rep.coverage_unobserved,
+        vec!["wb".to_string()],
+        "the unobserved workbook is reported, not hidden"
+    );
+}

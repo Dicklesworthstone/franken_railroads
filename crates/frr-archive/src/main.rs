@@ -4,12 +4,19 @@
 //! frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc>
 //!                             --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]
 //! frr-archive inventory verify <toml>
+//! frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>
+//! frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>]
+//!             [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>]
+//!             [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>]
+//! frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--report <json>]
 //! ```
 //!
 //! Exits (CV-3 numbering, HYPOTHESIS for this tool): 0 OK; 2 usage; 3 refused
-//! (the inventory breaks a rule, or a re-freeze is not append-only); 5 store
-//! I/O; 8 integrity (the header digest does not match the rows). Exit 1 is
-//! never emitted. `capture` is BD-0007.2 and is not registered yet.
+//! (the inventory breaks a rule, a re-freeze is not append-only, an endpoint
+//! outside the inventory, a manual drop without attestation); 4 environment
+//! (every network request failed); 5 store I/O; 6 conflict (the manifest head
+//! moved and retries ran out); 8 integrity (a digest or a blob does not
+//! re-hash, the chain is broken). Exit 1 is never emitted.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -20,6 +27,7 @@ use frr_archive::inventory::{self, Inventory, Role, Target};
 use frr_archive::listing::{self, ListingCapture};
 use frr_archive::{appj, catalog, sha256_hex};
 
+const EXIT_OK: u8 = 0;
 const EXIT_USAGE: u8 = 2;
 const EXIT_REFUSED: u8 = 3;
 const EXIT_IO: u8 = 5;
@@ -35,9 +43,12 @@ fn main() -> ExitCode {
     {
         ["inventory", "build", rest @ ..] => build(rest),
         ["inventory", "verify", path] => verify(path),
+        ["inventory", "freeze", rest @ ..] => freeze(rest),
+        ["capture", rest @ ..] => capture(rest),
+        ["manifest", "verify", rest @ ..] => manifest_verify(rest),
         _ => {
             eprintln!(
-                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>"
+                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--report <json>]"
             );
             ExitCode::from(EXIT_USAGE)
         }
@@ -271,4 +282,255 @@ fn verify(path: &str) -> ExitCode {
     } else {
         ExitCode::from(EXIT_REFUSED)
     }
+}
+
+/// Parse `--flag value`, boolean `--flag` and repeatable `--target`.
+struct Args<'a> {
+    positional: Vec<&'a str>,
+    values: BTreeMap<&'a str, &'a str>,
+    bools: BTreeSet<&'a str>,
+    targets: Vec<&'a str>,
+}
+
+fn parse_args<'a>(
+    rest: &[&'a str],
+    value_flags: &[&str],
+    bool_flags: &[&str],
+) -> Result<Args<'a>, String> {
+    let mut a = Args {
+        positional: Vec::new(),
+        values: BTreeMap::new(),
+        bools: BTreeSet::new(),
+        targets: Vec::new(),
+    };
+    let mut it = rest.iter();
+    while let Some(arg) = it.next() {
+        let Some(name) = arg.strip_prefix("--") else {
+            a.positional.push(arg);
+            continue;
+        };
+        if bool_flags.contains(&name) {
+            a.bools.insert(name);
+        } else if name == "target" {
+            a.targets.push(it.next().ok_or("--target needs a value")?);
+        } else if value_flags.contains(&name) {
+            let v = it.next().ok_or_else(|| format!("--{name} needs a value"))?;
+            if a.values.insert(name, v).is_some() {
+                return Err(format!("--{name} given twice"));
+            }
+        } else {
+            return Err(format!("unknown flag --{name}"));
+        }
+    }
+    Ok(a)
+}
+
+fn write_report(path: Option<&&str>, json: &serde_json::Value) -> Result<(), u8> {
+    println!("{json}");
+    if let Some(p) = path {
+        if let Some(dir) = std::path::Path::new(p).parent() {
+            let _ = fs::create_dir_all(dir);
+        }
+        if let Err(e) = fs::write(p, format!("{json:#}\n")) {
+            eprintln!("frr-archive: cannot write {p}: {e}");
+            return Err(EXIT_IO);
+        }
+    }
+    Ok(())
+}
+
+fn capture(rest: &[&str]) -> ExitCode {
+    use frr_archive::capture;
+    let a = match parse_args(
+        rest,
+        &[
+            "out",
+            "second-copy",
+            "manifest",
+            "inbox",
+            "report",
+            "url",
+            "listing",
+            "lost-after",
+            "delay-ms",
+        ],
+        &["dry-run", "recapture"],
+    ) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+    let ([inventory_path], Some(out)) = (a.positional.as_slice(), a.values.get("out")) else {
+        eprintln!("frr-archive: capture needs one <inventory> and --out <root>");
+        return ExitCode::from(EXIT_USAGE);
+    };
+    let inv = match fs::read_to_string(inventory_path)
+        .map_err(|e| e.to_string())
+        .and_then(|t| inventory::parse(&t).map_err(|e| e.to_string()))
+    {
+        Ok(i) => i,
+        Err(e) => {
+            eprintln!("frr-archive: inventory {inventory_path}: {e}");
+            return ExitCode::from(EXIT_REFUSED);
+        }
+    };
+    let out = std::path::PathBuf::from(out);
+    let Some(lost_after_ms) = frr_archive::time::parse_utc(
+        a.values
+            .get("lost-after")
+            .copied()
+            .unwrap_or(capture::DEFAULT_LOST_AFTER),
+    ) else {
+        eprintln!("frr-archive: --lost-after must be YYYY-MM-DDTHH:MM:SSZ");
+        return ExitCode::from(EXIT_USAGE);
+    };
+    let Ok(delay_ms) = a
+        .values
+        .get("delay-ms")
+        .copied()
+        .unwrap_or("1000")
+        .parse::<u64>()
+    else {
+        eprintln!("frr-archive: --delay-ms must be a number");
+        return ExitCode::from(EXIT_USAGE);
+    };
+    let mut listed_titles = BTreeMap::new();
+    if let Some(p) = a.values.get("listing") {
+        match fs::read(p) {
+            Ok(b) => {
+                for an in listing::anchors(&String::from_utf8_lossy(&b)) {
+                    let title = if an.text.is_empty() {
+                        an.title_attr.unwrap_or_default()
+                    } else {
+                        an.text
+                    };
+                    listed_titles
+                        .entry(listing::absolute(&an.href))
+                        .or_insert(title);
+                }
+            }
+            Err(e) => {
+                eprintln!("frr-archive: cannot read --listing {p}: {e}");
+                return ExitCode::from(EXIT_IO);
+            }
+        }
+    }
+    let opt = capture::Options {
+        manifest: a.values.get("manifest").map_or_else(
+            || out.join("week0_manifest.jsonl"),
+            std::path::PathBuf::from,
+        ),
+        inbox: a
+            .values
+            .get("inbox")
+            .map_or_else(|| out.join("inbox/manual"), std::path::PathBuf::from),
+        second_copy: a.values.get("second-copy").map(std::path::PathBuf::from),
+        out,
+        dry_run: a.bools.contains("dry-run"),
+        targets: (!a.targets.is_empty())
+            .then(|| a.targets.iter().map(|s| (*s).to_string()).collect()),
+        url: a.values.get("url").map(|s| (*s).to_string()),
+        listed_titles,
+        lost_after_ms,
+        recapture: a.bools.contains("recapture"),
+        delay: std::time::Duration::from_millis(delay_ms),
+    };
+    let http = frr_archive::fetch::Http::default();
+    let report = capture::run(&inv, &opt, &http, &frr_archive::time::now_ms);
+    let json = serde_json::to_value(&report).expect("a report always serializes");
+    if let Err(code) = write_report(a.values.get("report"), &json) {
+        return ExitCode::from(code);
+    }
+    for n in report
+        .refused
+        .iter()
+        .chain(&report.failed_attempts)
+        .chain(&report.awaiting_manual)
+    {
+        eprintln!("frr-archive: {} {}", n.target_id, n.reason);
+    }
+    for f in report.integrity_failures.iter().chain(&report.io_errors) {
+        eprintln!("frr-archive: {f}");
+    }
+    ExitCode::from(report.exit)
+}
+
+fn manifest_verify(rest: &[&str]) -> ExitCode {
+    let a = match parse_args(rest, &["store", "second-copy", "report"], &[]) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+    let [path] = a.positional.as_slice() else {
+        eprintln!("frr-archive: manifest verify needs one <manifest>");
+        return ExitCode::from(EXIT_USAGE);
+    };
+    let v = frr_archive::capture::verify(
+        std::path::Path::new(path),
+        a.values.get("store").map(std::path::Path::new),
+        a.values.get("second-copy").map(std::path::Path::new),
+    );
+    let json = serde_json::to_value(&v).expect("a report always serializes");
+    if let Err(code) = write_report(a.values.get("report"), &json) {
+        return ExitCode::from(code);
+    }
+    for f in &v.failures {
+        eprintln!("frr-archive: {f}");
+    }
+    ExitCode::from(v.exit)
+}
+
+/// `[[target]]` rows without a header: the input of `inventory freeze`.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Unfrozen {
+    target: Vec<Target>,
+}
+
+/// Freeze hand-written rows (fixture inventories for tests and e2e). The
+/// committed Week-0 inventory is built by `inventory build`, not this.
+fn freeze(rest: &[&str]) -> ExitCode {
+    let a = match parse_args(rest, &["frozen-at", "out"], &[]) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+    let ([input], Some(frozen_at), Some(out)) = (
+        a.positional.as_slice(),
+        a.values.get("frozen-at"),
+        a.values.get("out"),
+    ) else {
+        eprintln!("frr-archive: inventory freeze needs <rows.toml>, --frozen-at and --out");
+        return ExitCode::from(EXIT_USAGE);
+    };
+    if frr_archive::time::parse_utc(frozen_at).is_none() {
+        eprintln!("frr-archive: --frozen-at must be YYYY-MM-DDTHH:MM:SSZ");
+        return ExitCode::from(EXIT_USAGE);
+    }
+    let rows: Unfrozen = match fs::read_to_string(input)
+        .map_err(|e| e.to_string())
+        .and_then(|t| toml::from_str(&t).map_err(|e| e.to_string()))
+    {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("frr-archive: {input}: {e}");
+            return ExitCode::from(EXIT_REFUSED);
+        }
+    };
+    let inv = inventory::freeze(rows.target, frozen_at, None);
+    if let Err(e) = fs::write(out, inventory::to_toml(&inv)) {
+        eprintln!("frr-archive: cannot write {out}: {e}");
+        return ExitCode::from(EXIT_IO);
+    }
+    println!(
+        "{}",
+        serde_json::json!({"rows": inv.target.len(), "digest": inv.inventory.digest})
+    );
+    ExitCode::from(EXIT_OK)
 }

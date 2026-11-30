@@ -12,10 +12,12 @@ repository = "https://github.com/Dicklesworthstone/franken_railroads"
 # from members with `<name>.workspace = true`; members never pin versions
 # themselves (§35.3: lockfiles and dependency identities are build inputs).
 [workspace.dependencies]
+flate2 = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 toml = "0.9"
+ureq = "3.5"
 
 # Pure crates forbid `unsafe` by default (§8.2). A crate that needs an
 # exception declares it in its own manifest and the exception is reviewed.

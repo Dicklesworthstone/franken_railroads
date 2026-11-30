@@ -14,12 +14,19 @@
 //!   Federal Register notice, the Open Data Portal, the Socrata and ArcGIS
 //!   series).
 //!
-//! The snapshot tool (`frr-archive capture`) is BD-0007.2.
+//! - [`capture`], [`manifest`], [`store`], [`fetch`]: the snapshot tool
+//!   `frr-archive capture` and its hash-chained manifest (BD-0007.2).
 
 pub mod appj;
+pub mod capture;
 pub mod catalog;
+pub mod fetch;
 pub mod inventory;
 pub mod listing;
+pub mod manifest;
+pub mod observe;
+pub mod store;
+pub mod time;
 
 use sha2::{Digest, Sha256};
 
