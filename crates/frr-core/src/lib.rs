@@ -12,5 +12,6 @@ pub mod ids;
 pub mod key;
 pub mod lane;
 pub mod quantity;
+pub mod time;
 
 pub use digest::{Blake3, ContentHash, Digest, MmrRoot};

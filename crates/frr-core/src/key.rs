@@ -44,6 +44,7 @@ pub enum KeyError {
     ReservedBits(u8),
     SerialOutOfRange(u64),
     WrongKind { expected: u8, actual: u8 },
+    UnknownPhase(u8),
     Length { expected: usize, actual: usize },
     StaleGeneration { handle: u32, live: u32 },
     InvalidTextId { kind: &'static str, value: String },
@@ -62,6 +63,7 @@ impl fmt::Display for KeyError {
             Self::ReservedBits(value) => write!(f, "entity key reserved byte must be zero, got {value}"),
             Self::SerialOutOfRange(serial) => write!(f, "entity serial {serial} does not fit 48 bits"),
             Self::WrongKind { expected, actual } => write!(f, "entity kind {actual}; expected {expected}"),
+            Self::UnknownPhase(code) => write!(f, "unknown event phase {code}"),
             Self::Length { expected, actual } => write!(f, "key length {actual}; expected {expected}"),
             Self::StaleGeneration { handle, live } => write!(f, "stale arena generation {handle}; live generation is {live}"),
             Self::InvalidTextId { kind, value } => write!(f, "invalid {kind}: {value:?}"),
@@ -529,4 +531,147 @@ text_keys! {
     GateId => valid_gate_id,
     FallbackId => valid_fallback_id,
     TruthFamilyId => valid_truth_family_id,
+}
+
+/// Event phases within one superdense round (BD-0013.1). Release here returns
+/// track/resources; it is unrelated to publication or an authority release.
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(into = "u8", try_from = "u8")]
+pub enum Phase {
+    Exogenous = 0,
+    InfraChange,
+    Release,
+    Movement,
+    Grant,
+    Yard,
+    Crew,
+    Decision,
+    Observe,
+}
+impl From<Phase> for u8 {
+    fn from(phase: Phase) -> Self {
+        phase as u8
+    }
+}
+impl TryFrom<u8> for Phase {
+    type Error = KeyError;
+    fn try_from(code: u8) -> Result<Self, Self::Error> {
+        match code {
+            0 => Ok(Self::Exogenous),
+            1 => Ok(Self::InfraChange),
+            2 => Ok(Self::Release),
+            3 => Ok(Self::Movement),
+            4 => Ok(Self::Grant),
+            5 => Ok(Self::Yard),
+            6 => Ok(Self::Crew),
+            7 => Ok(Self::Decision),
+            8 => Ok(Self::Observe),
+            _ => Err(KeyError::UnknownPhase(code)),
+        }
+    }
+}
+
+/// Queue-independent total event order. The kernel owns `(origin, oseq)`
+/// uniqueness and resetting `round` when the tick advances; decoding a key
+/// alone cannot certify either condition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EventKey {
+    pub t: crate::time::Tick,
+    pub round: u16,
+    pub phase: Phase,
+    pub target: EntityKey,
+    pub origin: EntityKey,
+    pub oseq: u64,
+}
+impl EventKey {
+    pub fn to_bytes(self) -> [u8; 35] {
+        let mut bytes = [0; 35];
+        bytes[..8].copy_from_slice(&self.t.to_bytes());
+        bytes[8..10].copy_from_slice(&self.round.to_be_bytes());
+        bytes[10] = self.phase.into();
+        bytes[11..19].copy_from_slice(&self.target.to_bytes());
+        bytes[19..27].copy_from_slice(&self.origin.to_bytes());
+        bytes[27..].copy_from_slice(&self.oseq.to_be_bytes());
+        bytes
+    }
+    pub fn from_bytes(bytes: &[u8], registry: &EntityKindRegistry) -> Result<Self, KeyError> {
+        if bytes.len() != 35 {
+            return Err(KeyError::Length {
+                expected: 35,
+                actual: bytes.len(),
+            });
+        }
+        Ok(Self {
+            t: crate::time::Tick::new(i64::from_be_bytes(
+                bytes[..8].try_into().expect("fixed slice"),
+            )),
+            round: u16::from_be_bytes(bytes[8..10].try_into().expect("fixed slice")),
+            phase: Phase::try_from(bytes[10])?,
+            target: EntityKey::from_bytes(&bytes[11..19], registry)?,
+            origin: EntityKey::from_bytes(&bytes[19..27], registry)?,
+            oseq: u64::from_be_bytes(bytes[27..35].try_into().expect("fixed slice")),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConsistRevision {
+    pub train: EntityKey,
+    pub rev: u32,
+    pub digest: Blake3,
+}
+
+/// Decision point order; the declaration order is the committed wire contract.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DpKey {
+    pub world: crate::ids::WorldId,
+    pub generation: crate::ids::WorldGeneration,
+    pub raised_at: crate::time::Tick,
+    pub priority: u16,
+    pub company: crate::ids::CompanyId,
+    pub desk: crate::ids::DeskId,
+    pub seq: u64,
+}
+impl DpKey {
+    pub fn to_bytes(self) -> Vec<u8> {
+        let mut bytes = self.world.to_bytes().to_vec();
+        bytes.extend_from_slice(&self.generation.0.to_be_bytes());
+        bytes.extend_from_slice(&self.raised_at.to_bytes());
+        bytes.extend_from_slice(&self.priority.to_be_bytes());
+        bytes.extend_from_slice(&self.company.to_bytes());
+        bytes.extend_from_slice(&self.desk.to_bytes());
+        bytes.extend_from_slice(&self.seq.to_be_bytes());
+        bytes
+    }
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, crate::time::TimeFault> {
+        use crate::time::{Tick, TimeFault, WireReader};
+        if !matches!(bytes.len(), 41 | 46) {
+            return Err(TimeFault::InvalidWire("DpKey length"));
+        }
+        let mut r = WireReader::new(bytes);
+        let world = crate::ids::WorldId::from_bytes(r.take(9)?)
+            .map_err(|_| TimeFault::InvalidWire("world id"))?;
+        let generation = crate::ids::WorldGeneration(r.u64()?);
+        let raised_at = Tick::from_bytes(r.take(8)?)?;
+        let priority = u16::from_be_bytes(r.take(2)?.try_into().expect("fixed slice"));
+        let company = crate::ids::CompanyId::from_bytes(r.take(5)?)
+            .map_err(|_| TimeFault::InvalidWire("company id"))?;
+        let desk = crate::ids::DeskId::from_bytes(r.take(bytes.len() - 40)?)
+            .map_err(|_| TimeFault::InvalidWire("desk id"))?;
+        let seq = r.u64()?;
+        r.finish()?;
+        Ok(Self {
+            world,
+            generation,
+            raised_at,
+            priority,
+            company,
+            desk,
+            seq,
+        })
+    }
 }
