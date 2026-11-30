@@ -11,7 +11,7 @@
 //!             [--targets-file <path>] [--max-consecutive-failures <n>]
 //! frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root>
 //!             --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]
-//! frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--report <json>]
+//! frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--head <sha256:hex>] [--report <json>]
 //! ```
 //!
 //! Exits (CV-3 numbering, HYPOTHESIS for this tool): 0 OK; 2 usage; 3 refused
@@ -54,7 +54,7 @@ fn main() -> ExitCode {
         ["manifest", "replicate", rest @ ..] => manifest_replicate(rest),
         _ => {
             eprintln!(
-                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive inventory append <base.toml> --rows <rows.toml> --frozen-at <utc> --out <toml> --log <jsonl>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>] [--targets-file <path>] [--max-consecutive-failures <n>]\n       frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root> --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--report <json>]\n       frr-archive manifest replicate <jsonl> --store <root> --to <root> [--report <json>]"
+                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive inventory append <base.toml> --rows <rows.toml> --frozen-at <utc> --out <toml> --log <jsonl>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>] [--targets-file <path>] [--max-consecutive-failures <n>]\n       frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root> --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--head <sha256:hex>] [--report <json>]\n       frr-archive manifest replicate <jsonl> --store <root> --to <root> [--report <json>]"
             );
             ExitCode::from(EXIT_USAGE)
         }
@@ -339,9 +339,18 @@ fn parse_args<'a>(
 }
 
 fn report_preflight(a: &Args<'_>) -> Result<(), u8> {
-    let Some(path) = a.values.get("report") else {
+    let mut destinations: Vec<std::path::PathBuf> = a
+        .values
+        .get("report")
+        .map(std::path::PathBuf::from)
+        .into_iter()
+        .collect();
+    if let Some(out) = a.values.get("out") {
+        destinations.push(std::path::Path::new(out).join("report.json"));
+    }
+    if destinations.is_empty() {
         return Ok(());
-    };
+    }
     let mut files = Vec::new();
     let mut directories = Vec::new();
     for input in &a.positional {
@@ -369,15 +378,19 @@ fn report_preflight(a: &Args<'_>) -> Result<(), u8> {
             files.push(root.join("week0_manifest.jsonl"));
         }
     }
-    frr_archive::report::validate_destination(std::path::Path::new(path), &files, &directories)
-        .map_err(|error| {
-            eprintln!("frr-archive: unsafe report destination: {error}");
-            if error.kind() == std::io::ErrorKind::InvalidInput {
-                EXIT_REFUSED
-            } else {
-                EXIT_IO
-            }
-        })
+    for path in destinations {
+        frr_archive::report::validate_destination(&path, &files, &directories).map_err(
+            |error| {
+                eprintln!("frr-archive: unsafe report destination: {error}");
+                if error.kind() == std::io::ErrorKind::InvalidInput {
+                    EXIT_REFUSED
+                } else {
+                    EXIT_IO
+                }
+            },
+        )?;
+    }
+    Ok(())
 }
 
 fn write_report(path: Option<&&str>, json: &serde_json::Value) -> Result<(), u8> {
@@ -540,6 +553,13 @@ fn capture(rest: &[&str]) -> ExitCode {
     let http = frr_archive::fetch::Http::default();
     let report = capture::run(&inv, &opt, &http, &frr_archive::time::now_ms);
     let json = serde_json::to_value(&report).expect("a report always serializes");
+    if (report.selected > 0 || opt.out.is_dir())
+        && let Err(e) =
+            frr_archive::output::write_report(&opt.out, format!("{json:#}\n").as_bytes())
+    {
+        eprintln!("frr-archive: {e}");
+        return ExitCode::from(e.exit_code());
+    }
     if let Err(code) = write_report(a.values.get("report"), &json) {
         return ExitCode::from(code);
     }
@@ -558,7 +578,7 @@ fn capture(rest: &[&str]) -> ExitCode {
 }
 
 fn manifest_verify(rest: &[&str]) -> ExitCode {
-    let a = match parse_args(rest, &["store", "second-copy", "report"], &[]) {
+    let a = match parse_args(rest, &["store", "second-copy", "head", "report"], &[]) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("frr-archive: {e}");
@@ -572,10 +592,18 @@ fn manifest_verify(rest: &[&str]) -> ExitCode {
     if let Err(code) = report_preflight(&a) {
         return ExitCode::from(code);
     }
-    let v = frr_archive::capture::verify(
+    if a.values
+        .get("head")
+        .is_some_and(|h| !frr_archive::manifest::is_digest(h))
+    {
+        eprintln!("frr-archive: --head needs sha256: followed by 64 lowercase hexadecimal digits");
+        return ExitCode::from(EXIT_USAGE);
+    }
+    let v = frr_archive::capture::verify_with_head(
         std::path::Path::new(path),
         a.values.get("store").map(std::path::Path::new),
         a.values.get("second-copy").map(std::path::Path::new),
+        a.values.get("head").copied(),
     );
     let json = serde_json::to_value(&v).expect("a report always serializes");
     if let Err(code) = write_report(a.values.get("report"), &json) {
@@ -829,6 +857,10 @@ fn adopt(rest: &[&str]) -> ExitCode {
     };
     let report = frr_archive::adopt::adopt(&inv, &opt, frr_archive::time::now_ms());
     let json = serde_json::to_value(&report).expect("a report always serializes");
+    if let Err(e) = frr_archive::output::write_report(&opt.out, format!("{json:#}\n").as_bytes()) {
+        eprintln!("frr-archive: {e}");
+        return ExitCode::from(e.exit_code());
+    }
     if let Err(code) = write_report(a.values.get("report"), &json) {
         return ExitCode::from(code);
     }

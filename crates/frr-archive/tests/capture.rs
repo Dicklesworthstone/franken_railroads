@@ -740,7 +740,11 @@ fn soda_rowcount_mismatch_partial() {
     let srv = socrata_server(1001, 1000, false);
     let r = roots("soda-mismatch");
     let rep = go(&inv(vec![soda_target(&srv)]), &r.opt);
-    assert_eq!(rep.partial, 1);
+    assert_eq!(
+        (rep.partial, rep.retries_attempted),
+        (2, 1),
+        "retain each mismatched acquisition after one bounded retry"
+    );
     let row = &rows(&r.opt)[0];
     assert!(
         matches!(&row.disposition, Disposition::Partial { reason } if reason.contains("1000") && reason.contains("1001")),
@@ -782,6 +786,11 @@ fn soda_updated_during_pull() {
     let r = roots("soda-moving");
     let rep = go(&inv(vec![soda_target(&srv)]), &r.opt);
     assert_eq!(rep.retry_scheduled, vec!["ds1-data".to_string()]);
+    assert_eq!(
+        (rep.partial, rep.retries_attempted),
+        (2, 1),
+        "a scheduled retry is actually performed and both attempts remain"
+    );
     assert!(
         matches!(&rows(&r.opt)[0].disposition, Disposition::Partial { reason } if reason == "dataset updated during export")
     );
@@ -811,7 +820,7 @@ fn arcgis_server(n: i64, historic: bool, plant: Plant) -> (Server, Arc<AtomicUsi
                 .into_bytes(),
             )
         } else if p.contains("objectIds=") {
-            // ArcGIS Online refuses a long objectIds list (live, 2026-11-30).
+            // The real service rejects long objectIds GET queries.
             (400, br#"{"error":{"code":400}}"#.to_vec())
         } else if let Some(q) = p.split("where=OBJECTID%3E%3D").nth(1) {
             c2.fetch_add(1, Ordering::SeqCst);
@@ -885,7 +894,7 @@ fn arcgis_id_set_exact() {
     assert_eq!(
         row.blobs.len(),
         3 + 3,
-        "before/after layer metadata, the ID list and three chunks"
+        "both layer metadata observations, the ID list and three chunks"
     );
     assert!(matches!(
         row.upstream,
@@ -1352,7 +1361,11 @@ fn portal_ods_full_export() {
         row.observed_coverage.as_deref(),
         Some("2026-11-01..2026-11-13 (report_period_end_date_analytics)")
     );
-    assert_eq!(row.second_copy.len(), 3);
+    assert_eq!(
+        row.second_copy.len(),
+        3,
+        "both metadata observations and the export are retained"
+    );
     let csv = fs::read(frr_archive::store::blob_path(
         &r.opt.out,
         &row.blobs[2].sha256,
@@ -1366,7 +1379,7 @@ fn portal_ods_full_export() {
     let short = ods_server(501, 500, false);
     let r = roots("ods-short");
     let rep = go(&inv(vec![ods_target(&short)]), &r.opt);
-    assert_eq!(rep.partial, 1);
+    assert_eq!((rep.partial, rep.retries_attempted), (2, 1));
     assert!(
         matches!(&rows(&r.opt)[0].disposition, Disposition::Partial { reason } if reason.contains("500") && reason.contains("501"))
     );
@@ -1374,7 +1387,14 @@ fn portal_ods_full_export() {
     let moving = ods_server(500, 500, true);
     let r = roots("ods-moving");
     let rep = go(&inv(vec![ods_target(&moving)]), &r.opt);
-    assert_eq!((rep.partial, rep.retry_scheduled.len()), (1, 1));
+    assert_eq!(
+        (
+            rep.partial,
+            rep.retry_scheduled.len(),
+            rep.retries_attempted
+        ),
+        (2, 1, 1)
+    );
 
     let landing = Server::start(|_| (200, b"<html>portal</html>".to_vec()));
     let mut t = ods_target(&landing);
