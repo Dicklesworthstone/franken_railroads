@@ -1,0 +1,200 @@
+{
+  "bead": "BD-0003.4",
+  "kind": "unit_tests",
+  "date": "2026-11-30",
+  "commit": "d194e42",
+  "lane": "aarch64-apple-darwin ([RCH] local fallback: no admissible workers)",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "real_workspace": {
+      "check": "loc",
+      "exit": 0,
+      "violations": 0,
+      "crates": [
+        {
+          "crate": "frr-archive",
+          "cap": null,
+          "production": 7366,
+          "lifted": 0,
+          "generated": 0,
+          "tests": 7613,
+          "fixture_bytes": 0,
+          "status": "uncapped"
+        },
+        {
+          "crate": "frr-core",
+          "cap": 12000,
+          "production": 1478,
+          "lifted": 0,
+          "generated": 0,
+          "tests": 588,
+          "fixture_bytes": 0,
+          "status": "ok"
+        },
+        {
+          "crate": "xtask",
+          "cap": null,
+          "production": 4163,
+          "lifted": 0,
+          "generated": 0,
+          "tests": 3087,
+          "fixture_bytes": 18093,
+          "status": "uncapped"
+        }
+      ],
+      "groups": [
+        {
+          "cap": 20000,
+          "crates": [
+            "frr-wheelrail",
+            "frr-track",
+            "frr-fatigue"
+          ],
+          "group": "wheelrail-track-fatigue",
+          "production": 0,
+          "status": "ok"
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "name": "loc_caps_match_plan",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_clean_control",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_tests_and_fixtures_separate",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_unknown_crate",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_generated_unmarked",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_generated_separate",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_lifted_counts_as_production",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_output_stable",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_group_cap",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_cap_changed_unreviewed",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_over_cap_planted",
+      "verdict": "pass"
+    },
+    {
+      "name": "tests::routed_checks_are_exactly_the_landed_ones",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc::tests::glob_segments",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc::tests::classify_cfg_test_items_and_mods",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc::tests::mask_blanks_comments_and_literals",
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask_unimplemented_exits_nonzero",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "target/loc/d194e42/report.json",
+      "sha256": "sha256:ccb2e3e2803a29b7a2576aaa0d09d02235d4d38737880edc9245020b7b2ba3e0"
+    }
+  ],
+  "cmd": "rch exec -- cargo test -p xtask --locked (CARGO_TARGET_DIR=target/alt); cases 1-11 copy xtask/fixtures/loc/clean and plant one change each; real workspace: xtask loc --out target/loc/d194e42/report.json",
+  "extra_tests": [
+    "loc::tests::* (masker, cfg(test) classifier, glob units)",
+    "tests::routed_checks_are_exactly_the_landed_ones (BD-0001 lib test: loc is now routed)",
+    "xtask_unimplemented_exits_nonzero (BD-0001 case 2: loc is implemented, so it is skipped there and proved here)"
+  ],
+  "mutants": [
+    {
+      "mutant": "comment_lines_counted",
+      "cases": [
+        "loc_over_cap_planted"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "lifted_excluded",
+      "cases": [
+        "loc_lifted_counts_as_production"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "group_per_crate",
+      "cases": [
+        "loc_group_cap"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "cfg_test_counted",
+      "cases": [
+        "loc_tests_and_fixtures_separate"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "generated_paths_ignored",
+      "cases": [
+        "loc_generated_separate"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "unmarked_off",
+      "cases": [
+        "loc_generated_unmarked"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "unreviewed_record_accepted",
+      "cases": [
+        "loc_cap_changed_unreviewed"
+      ],
+      "verdict": "killed"
+    }
+  ],
+  "mutant_cmd": "per mutant: patch xtask/src/loc.rs at one site, rch exec -- cargo test -p xtask --locked --test loc -- <case> --exact (CARGO_TARGET_DIR=target/alt-mut), require the case to FAIL (not a compile error), restore the file byte-for-byte; the three bead-named mutants (comment-only lines counted, lifted files excluded, per-crate comparison inside a group) plus four more",
+  "no_claim": [
+    "The counting convention (non-blank, non-comment lines; #[cfg(test)] items, out-of-line #[cfg(test)] mod files and #![cfg(test)] files count as tests) is a HYPOTHESIS: the plan fixes none.",
+    "The masker is a lexer approximation, not a Rust parser: it handles line, nested block, string, raw string, byte string and char literals and lifetimes; cfg(test) detection is the exact attribute #[cfg(test)], not cfg(any(test, ...)).",
+    "Generated files are detected by an '@generated' or 'DO NOT EDIT' marker in the first five lines; a generated file without a marker outside a registered path is counted as production, unflagged.",
+    "loc/cap-changed-unreviewed needs --base (the caps file at the merge base); wiring the base into CI is BD-0004's.",
+    "Only aarch64-apple-darwin ran. BDX-0002's xtask_plant/loc step (frr-rlt.8, both lanes, M0) is that bead's deliverable and not recorded here.",
+    "No budget-protocol record exists yet; the record schema (id, scope, allows, responsibility, verification, reviewed_by) is an elaboration (HYPOTHESIS)."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criteria; no independent verifier."
+}
