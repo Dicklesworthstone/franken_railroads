@@ -2,13 +2,18 @@
 """tools/plan-check: the §44.4 plan checker (BD-0003.6), committed from the round-1…7 scratchpad prototypes.
 
 Reads the committed plan (COMPREHENSIVE_PLAN_FOR_FRANKEN_RAILROADS.md), parses §44.1–§44.4, §45.1, the §45 bead
-tables and §45.7, and runs the registered rules. Standard library only; no network; writes nothing except the
-optional --out file.
+tables and §45.7, and runs the registered rules. Standard library only; no network. Writes nothing except the
+optional --out file, and for --seed-out and --br-import the named seed file and scratch workspace.
 
 Usage:
   python3 -I tools/plan-check/plan_check.py [--plan <md>] [--exemptions <json>] [--out <jsonl>]
   python3 -I tools/plan-check/plan_check.py [--plan <md>] [--exemptions <json>] --selftest [<plant> ...] [--out <jsonl>]
   python3 -I tools/plan-check/plan_check.py --list-plants
+  python3 -I tools/plan-check/plan_check.py [--plan <md>] --seed-out <seed.json>
+  python3 -I tools/plan-check/plan_check.py [--plan <md>] --br-import <workspace> [--seed-file <seed.json>]
+                                            [--interrupt-at create:<n>|edges]
+  python3 -I tools/plan-check/plan_check.py [--plan <md>] --round-trip <issues.jsonl> [--seed-file <seed.json>]
+  python3 -I tools/plan-check/plan_check.py [--plan <md>] --close-rules <issues.jsonl>
 
 Rules 10 and 33's reasoned exemptions and rule 33's source aliases are data (tools/plan-check/exemptions.json by
 default); an exemption without a stated reason is refused at load (exit 2).
@@ -24,12 +29,21 @@ when the set of failing rules is exactly {expect}. Plants that change the graph 
 (§44.3 listing, §45.7 facts, next free number) first, as the plan's own regeneration does, so that only the planted
 rule fails. Exit 0 when every plant passes, 3 otherwise.
 
+The tracker modes (BD-0003.10, §45.1, rule 21). --seed-out writes the seed graph: one record per §45 row, keyed by
+the external reference frr:BD-nnnn. --br-import is the resumable `br` import of that seed (or of --seed-file). It
+writes only to a scratch workspace it initialised itself (a seed-workspace.json marker beside .beads/), never to the
+tracker beside the plan, and keeps the generated IDs in <workspace>/seed-receipt.json. --interrupt-at hard-exits
+(137) as a kill there would. --round-trip checks a `br` JSONL export against the seed under rule 21. --close-rules
+checks a `br` export's closed issues against the §45.1 close rules (plan-check/close-rule). The last two print
+violation lines and a summary line, with exit 0 or 3 as above.
+
 Rules in this file: 1–7, 17–19, 29–32, 38 (BD-0003.6); 8–12, 24, 25, 33 (BD-0003.7); 13, 14, 20, 22, 23, 26–28
-(BD-0003.8); 15, 16 (BD-0003.9). Rule 21 plugs into RULES (BD-0003.10).
+(BD-0003.8); 15, 16 (BD-0003.9); 21 and the close rules (BD-0003.10).
 """
 import json
 import os
 import re
+import subprocess
 import sys
 from collections import Counter, defaultdict
 from datetime import date
@@ -1898,6 +1912,429 @@ def rule28(m, ctx):
     return out
 
 
+# ---------------------------------------------------------------- rule 21 and the tracker (BD-0003.10)
+#
+# §45.1: the §45 rows are one seed graph, one `br` issue per row under the stable external reference frr:BD-nnnn.
+# Rule 21 compares a tracker export with that graph under the identity map. The RULES run round-trips the export a
+# faithful import would produce (r4 R24's in-memory check); --br-import and --round-trip use a real `br` database.
+
+PLAN_REF = re.compile(r"frr:BD-(\d{4})")
+CHILD_REF = re.compile(r"frr:BD-(\d{4})\.(\d+)")
+SEED_FIELDS = ("title", "issue_type", "priority", "acceptance_criteria")
+SEED_MARKER = "seed-workspace.json"
+BR_ACTOR = "plan-check-seed"
+EXIT_KILLED = 137
+BR_TITLE_MAX = 500  # FACT (br 0.7.6, probed by BD-0003.10): "title: exceeds 500 characters", counted in characters
+
+
+def plan_ref(n):
+    return f"frr:BD-{n:04d}"
+
+
+def edge(consumer, producer):
+    """A blocking edge, direction kept: the consumer waits on the producer."""
+    return (consumer, producer)
+
+
+def short(x, k=60):
+    s = str(x)
+    return s if len(s) <= k else s[:k] + "…"
+
+
+def seed_title(title):
+    return title if len(title) <= BR_TITLE_MAX else title[:BR_TITLE_MAX - 1] + "…"
+
+
+def seed_graph(m):
+    """§45.1's seed: one record per §45 row. Detailed docs import as `docs`, other full-detail rows (§45.3, §45.4) as
+    `task` and outline rows (§45.5, §45.6) as `epic`; the plan kind, WP and detail level are labels; P0–P3 map to 0–3.
+    Each producer stays its consumer's blocker, except across an advisory WP edge (§44.4). A title longer than `br`
+    accepts is cut to its limit (ending "…") and the description carries it whole."""
+    adv, B, recs = advisory_edges(m), m["bead"], []
+    for n, b in sorted(B.items()):
+        full = b["table"] in (0, 1)
+        wp = f"WP-{b['wp']:02d}" if b["wp"] is not None else None
+        labels = [f"kind:{b['type']}", "seed:full" if full else "seed:outline"] + ([f"wp:{wp}"] if wp else [])
+        cut = seed_title(b["title"]) != b["title"]
+        recs.append({"ref": plan_ref(n), "title": seed_title(b["title"]),
+                     "description": f"Seed row {plan_ref(n)} (§45; expand before work, §45.1)."
+                                    + (f" Full §45 title: {b['title']}" if cut else ""),
+                     "issue_type": ("docs" if b["type"] == "doc" else "task") if full else "epic",
+                     "priority": int(b["pri"][1]) if re.fullmatch(r"P[0-3]", b["pri"]) else None,
+                     "acceptance_criteria": b["acc"], "labels": sorted(labels), "wp": wp,
+                     "blockers": sorted(plan_ref(p) for p in b["deps"]
+                                        if p in B and (B[p]["wp"], b["wp"]) not in adv)})
+    return {"records": recs, "advisory": sorted([f"WP-{p:02d}", f"WP-{w:02d}"] for p, w in adv)}
+
+
+def unsorted_nodes(g):
+    """Nodes left after a topological sort of {node: blockers}: empty iff the graph is acyclic."""
+    indeg = {n: len(ps & set(g)) for n, ps in g.items()}
+    succ = defaultdict(set)
+    for n, ps in g.items():
+        for p in ps & set(g):
+            succ[p].add(n)
+    todo = [n for n, d in indeg.items() if d == 0]
+    while todo:
+        n = todo.pop()
+        for s in succ[n]:
+            indeg[s] -= 1
+            if indeg[s] == 0:
+                todo.append(s)
+    return sorted(n for n, d in indeg.items() if d > 0)
+
+
+def validate_seed(seed):
+    """§45.1: the whole seed graph is validated before any issue is added. Returns the problems found."""
+    recs = seed["records"]
+    known, probs = {r["ref"] for r in recs}, []
+    for ref, k in sorted(Counter(r["ref"] for r in recs).items()):
+        if k > 1:
+            probs.append(f"{ref}: {k} seed records")
+    for r in recs:
+        if r["priority"] not in (0, 1, 2, 3):
+            probs.append(f"{r['ref']}: priority {r['priority']!r} is not 0-3")
+        if r["issue_type"] not in ("task", "docs", "epic"):
+            probs.append(f"{r['ref']}: type {r['issue_type']!r} is not task, docs or epic")
+        if not r["title"] or not r["acceptance_criteria"] or len(r["title"]) > BR_TITLE_MAX:
+            probs.append(f"{r['ref']}: empty title or acceptance, or a title over {BR_TITLE_MAX} characters")
+        probs += [f"{r['ref']}: blocker {p} has no seed record" for p in r["blockers"] if p not in known]
+    left = unsorted_nodes({r["ref"]: set(r["blockers"]) for r in recs})
+    if left:
+        probs.append(f"blocking cycle through {', '.join(left[:6])}")
+    return probs
+
+
+def read_export(path):
+    """A `br` JSONL export (`br sync --flush-only`): one issue per line."""
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for i, line in enumerate(f, 1):
+            if line.strip():
+                try:
+                    out.append(json.loads(line))
+                except json.JSONDecodeError as e:
+                    raise ParseError(f"{path}:{i}: {e}") from e
+    return out
+
+
+def deps_of(t, kind):
+    return [d["depends_on_id"] for d in t.get("dependencies") or [] if d.get("type") == kind]
+
+
+def round_trip(seed, export):
+    """Rule 21 over a tracker export: (violations, stats).
+
+    The identity map is one-to-one (each external reference on one issue, each seed record present). The seed-owned
+    fields reproduce the seed. The blocking edges between plan references equal the seed's, direction kept, and none
+    realizes an advisory WP edge. An expanded outline's children (frr:BD-nnnn.k) hang off their original by a
+    parent-child link, the original keeps its own edges, and the expanded blocking graph is acyclic and adds no
+    plan-level dependency the seed does not already imply. §44.4's graph rules, which hold of the seed, therefore
+    still hold once each child is folded into its original."""
+    S = {r["ref"]: r for r in seed["records"]}
+    adv = {tuple(x) for x in seed["advisory"]}
+    issue = {t["id"]: t for t in export}
+    ids = defaultdict(list)
+    for t in export:
+        if t.get("external_ref"):
+            ids[t["external_ref"]].append(t["id"])
+    ref_of = {x: ref for ref, xs in ids.items() for x in xs}
+    out = []
+    for ref, xs in sorted(ids.items()):
+        if len(xs) > 1:
+            out.append(V(ref, f"{len(xs)} tracker issues claim one external reference: {', '.join(sorted(xs))}"))
+    for ref in sorted(set(S) - set(ids)):
+        out.append(V(ref, "no tracker issue carries this seed record's external reference"))
+    for ref in sorted(x for x in ids if PLAN_REF.fullmatch(x) and x not in S):
+        out.append(V(ref, "tracker issue for a plan bead the seed does not hold"))
+    for ref, r in sorted(S.items()):
+        for x in ids.get(ref, []):
+            t = issue[x]
+            for k in SEED_FIELDS:
+                if t.get(k) != r[k]:
+                    out.append(V(ref, f"{k} differs from the seed: tracker {short(t.get(k))!r}, seed {short(r[k])!r}"))
+            miss = sorted(set(r["labels"]) - set(t.get("labels") or []))
+            if miss:
+                out.append(V(ref, f"seed labels {miss} missing"))
+    # blocking edges, translated through the identity map
+    E = {edge(r["ref"], p) for r in S.values() for p in r["blockers"]}
+    exp, child_edges, unmapped = set(), set(), 0
+    for t in export:
+        for d in deps_of(t, "blocks"):
+            c, p = ref_of.get(t["id"]), ref_of.get(d)
+            if c in S and p in S:
+                exp.add(edge(c, p))
+            elif c and p and {c, p} <= set(S) | {x for x in ids if CHILD_REF.fullmatch(x)}:
+                child_edges.add((c, p))
+            else:
+                unmapped += 1
+    realized = 0
+    for c, p in sorted(E - exp):
+        if edge(p, c) not in exp:
+            out.append(V(c, f"seed blocker {p} is missing from the export"))
+    for c, p in sorted(exp - E):
+        if (S[p]["wp"], S[c]["wp"]) in adv:
+            realized += 1
+            out.append(V(f"{S[p]['wp']} → {S[c]['wp']}",
+                         f"advisory edge exported as a blocker: {c} blocked by {p}"))
+        elif edge(p, c) in E:
+            out.append(V(c, f"reversed blocker: the export has {c} blocked by {p}; the seed has {p} blocked by {c}"))
+        else:
+            out.append(V(c, f"exported blocker {p} is not a seed edge"))
+    # expanded outlines
+    kids = defaultdict(list)
+    for ref in ids:
+        mm = CHILD_REF.fullmatch(ref)
+        if mm:
+            kids[plan_ref(int(mm.group(1)))].append(ref)
+    orig = {ch: o for o, cs in kids.items() for ch in cs}
+    for o, cs in sorted(kids.items()):
+        for ch in sorted(cs):
+            if o not in S:
+                out.append(V(ch, f"child of {o}, which the seed does not hold"))
+                continue
+            parents = {ref_of.get(p) for x in ids[ch] for p in deps_of(issue[x], "parent-child")}
+            if o not in parents:
+                out.append(V(ch, f"no parent-child link to its original {o}"))
+    G = defaultdict(set)  # the seed graph: what the plan already implies
+    for c, p in E:
+        G[c].add(p)
+    memo = {}
+
+    def closure(r):
+        if r not in memo:
+            memo[r] = set()
+            for p in G.get(r, ()):
+                memo[r] |= {p} | closure(p)
+        return memo[r]
+
+    for c, p in sorted(child_edges):
+        fc, fp = orig.get(c, c), orig.get(p, p)
+        if fc != fp and fc in S and fp in S and fp not in closure(fc):
+            out.append(V(c, f"blocker {p} adds a plan-level dependency the seed does not imply ({fc} on {fp})"))
+    full = defaultdict(set)
+    for c, p in exp | child_edges:
+        full[c].add(p)
+        full.setdefault(p, set())
+    left = unsorted_nodes(dict(full))
+    if left:
+        out.append(V("expanded graph", f"blocking cycle through {', '.join(left[:6])}"))
+    stats = {"seed_records": len(S), "references": sum(1 for r in S if len(ids.get(r, [])) == 1),
+             "seed_edges": len(E), "edges": len(E & exp), "advisory_realized": realized,
+             "children": sum(len(v) for v in kids.values()), "child_edges": len(child_edges),
+             "unmapped_edges": unmapped}
+    return out, stats
+
+
+def simulated_export(seed):
+    """The export a faithful import produces: one issue per record under a synthetic tracker ID, the seed fields
+    verbatim, one blocks dependency per blocker."""
+    tid = {r["ref"]: f"mem-{i + 1}" for i, r in enumerate(seed["records"])}
+    return [{"id": tid[r["ref"]], "external_ref": r["ref"], "status": "open", "labels": list(r["labels"]),
+             **{k: r[k] for k in SEED_FIELDS},
+             "dependencies": [{"issue_id": tid[r["ref"]], "depends_on_id": tid[p], "type": "blocks"}
+                              for p in r["blockers"] if p in tid]}
+            for r in seed["records"]]
+
+
+def rule21(m, ctx):
+    seed = seed_graph(m)
+    probs = validate_seed(seed)
+    if probs:
+        # an unknown producer, a cycle or a bad priority is rule 1's or rule 2's; report, don't fail twice
+        reported(ctx, 21, "seed graph", "not round-tripped: " + "; ".join(probs[:3]))
+        return []
+    export = simulated_export(seed)
+    if m.get("tracker_plant"):
+        m["tracker_plant"](export)
+    out, stats = round_trip(seed, export)
+    ctx["rule21"] = {**stats, "advisory_excluded": [f"{p} -> {w}" for p, w in seed["advisory"]],
+                     "titles_shortened": [r["ref"] for r in seed["records"] if r["title"].endswith("…")
+                                          and "Full §45 title: " in r["description"]]}
+    return out
+
+
+# ---- the `br` import (--br-import): resumable, into a scratch workspace this tool initialised
+
+
+def br_call(ws, *args):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("BEADS")}
+    try:
+        return subprocess.run(["br", *args, "--actor", BR_ACTOR, "--no-auto-flush", "--no-auto-import",
+                               "--lock-timeout", "30000"], cwd=ws, env=env, capture_output=True, text=True)
+    except OSError as e:
+        raise ParseError(f"cannot run br: {e}") from e
+
+
+def br_ok(p, what):
+    if p.returncode != 0:
+        err = " ".join(x for x in p.stderr.splitlines() if " WARN " not in x)
+        raise ParseError(f"br {what} failed (exit {p.returncode}): {short(err, 300)}")
+    return p.stdout.strip()
+
+
+def br_export(ws):
+    br_ok(br_call(ws, "sync", "--flush-only"), "sync --flush-only")
+    path = os.path.join(ws, ".beads", "issues.jsonl")
+    return read_export(path) if os.path.exists(path) else []
+
+
+def br_workspace(ws, project_tracker):
+    """Open (or initialise) the scratch tracker at `ws`. Refuses the project tracker and any tracker this tool did not
+    initialise (no marker file), and checks that `br` resolves `ws/.beads` before anything is written."""
+    ws = os.path.realpath(ws)
+    if not os.path.isdir(ws):
+        raise ParseError(f"--br-import: {ws} is not a directory")
+    beads = os.path.join(ws, ".beads")
+    if os.path.realpath(beads) == os.path.realpath(project_tracker):
+        raise ParseError(f"--br-import: {ws} holds the project tracker; seed imports run in scratch workspaces only")
+    marker = os.path.join(ws, SEED_MARKER)
+    if os.path.exists(beads) and not os.path.exists(marker):
+        raise ParseError(f"--br-import: {beads} is a tracker this tool did not initialise; refusing to write to it")
+    if not os.path.exists(beads):
+        br_ok(br_call(ws, "init", "--prefix", "sd"), "init")
+        with open(marker, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"created_by": "plan-check --br-import", "prefix": "sd"}) + "\n")
+    where = br_ok(br_call(ws, "where"), "where").splitlines()
+    if not where or os.path.realpath(where[0].strip()) != os.path.realpath(beads):
+        raise ParseError(f"--br-import: br resolves {where[:1]}, not {beads}; refusing")
+    return ws
+
+
+def br_import(ws, seed, project_tracker, interrupt=None):
+    """§45.1's resumable seed import. Validate the whole seed, resolve or create each issue by external reference,
+    then attach the missing blocking edges by tracker ID. Existing issues are never rewritten: a seed-owned field or
+    an extra edge that differs gets a review disposition, so operator edits survive a retry. `interrupt` ("create:N"
+    or "edges") hard-exits (137, no cleanup) after N creations or before the first edge, as a kill there would."""
+    probs = validate_seed(seed)
+    if probs:
+        raise ParseError("seed graph invalid; nothing imported: " + "; ".join(probs[:5]))
+    ws = br_workspace(ws, project_tracker)
+    stop = int(interrupt.split(":")[1]) if interrupt and interrupt.startswith("create:") else None
+    state = br_export(ws)
+    issue = {t["id"]: t for t in state}
+    have = defaultdict(list)
+    for t in state:
+        if t.get("external_ref"):
+            have[t["external_ref"]].append(t["id"])
+    tid, review, created, resumed = {}, [], 0, 0
+    for r in seed["records"]:
+        xs = have.get(r["ref"], [])
+        if len(xs) > 1:
+            raise ParseError(f"{r['ref']} is carried by {sorted(xs)}; resolve the duplicate before importing")
+        if xs:
+            tid[r["ref"]], resumed = xs[0], resumed + 1
+            t = issue[xs[0]]
+            for k in SEED_FIELDS:
+                if t.get(k) != r[k]:
+                    review.append({"ref": r["ref"], "field": k, "seed": r[k], "tracker": t.get(k),
+                                   "disposition": "review: tracker value kept"})
+            miss = sorted(set(r["labels"]) - set(t.get("labels") or []))
+            if miss:
+                review.append({"ref": r["ref"], "field": "labels", "seed": miss, "tracker": t.get("labels"),
+                               "disposition": "review: tracker value kept"})
+            continue
+        if stop is not None and created == stop:
+            os._exit(EXIT_KILLED)
+        tid[r["ref"]] = br_ok(br_call(
+            ws, "create", f"--title={r['title']}", "--type", r["issue_type"], "--priority", str(r["priority"]),
+            f"--external-ref={r['ref']}", f"--acceptance-criteria={r['acceptance_criteria']}",
+            "--labels", ",".join(r["labels"]), f"--description={r['description']}",
+            "--silent"), f"create {r['ref']}")
+        created += 1
+    if interrupt == "edges":
+        os._exit(EXIT_KILLED)
+    present = {(t["id"], p) for t in state for p in deps_of(t, "blocks")}
+    added = kept = 0
+    for r in seed["records"]:
+        for p in r["blockers"]:
+            e = (tid[r["ref"]], tid[p])
+            if e in present:
+                kept += 1
+                continue
+            br_ok(br_call(ws, "dep", "add", *e), f"dep add {r['ref']} {p}")
+            added += 1
+    want = {(tid[r["ref"]], tid[p]) for r in seed["records"] for p in r["blockers"]}
+    ref_of = {v: k for k, v in tid.items()}
+    for c, p in sorted(present - want):
+        if c in ref_of and p in ref_of:
+            review.append({"ref": ref_of[c], "field": "blocker", "seed": None, "tracker": ref_of[p],
+                           "disposition": "review: tracker edge kept"})
+    br_export(ws)
+    version = br_ok(subprocess.run(["br", "--version"], capture_output=True, text=True), "--version")
+    receipt = {"br": version, "records": len(seed["records"]), "created": created, "resumed": resumed,
+               "edges_added": added, "edges_present": kept, "review": review, "map": tid,
+               "export": os.path.join(ws, ".beads", "issues.jsonl")}
+    with open(os.path.join(ws, "seed-receipt.json"), "w", encoding="utf-8") as f:
+        f.write(json.dumps(receipt, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+    return receipt
+
+
+# ---- §45.1 close rules (--close-rules): over a tracker export
+
+
+EVIDENCE_PATH = re.compile(r"(?<![\w/.-])((?:docs/delivery|docs/adr)/[\w./-]*[\w/-]|(?:[\w.-]+/)*tests/[\w.-]+\.rs)"
+                           r"(?:::(\w+))?")
+TICKED_NAME = re.compile(r"`([a-z_][a-z0-9_]*)`")
+
+
+def test_fns(repo):
+    """Test-function names in the repository's Rust test files (`#[test]` items under a tests/ directory)."""
+    names = set()
+    for top, dirs, files in os.walk(repo):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("target", "vendor", "archive")]
+        if os.path.basename(top) == "tests":
+            for f in files:
+                if f.endswith(".rs"):
+                    with open(os.path.join(top, f), encoding="utf-8", errors="replace") as fh:
+                        names |= set(re.findall(r"#\[test\]\s*(?:#\[[^\]]*\]\s*)*fn (\w+)", fh.read()))
+    return names
+
+
+def cited_evidence(reason, repo, fns):
+    """(resolved, unresolved): the test files or test names, gate records and receipts under docs/delivery/, and ADRs
+    under docs/adr/ that a close reason cites. A path must exist in the repository; `file.rs::name` must name a
+    function in that file; a backticked bare name counts only when it is a test function."""
+    ok, bad = [], []
+    for mm in EVIDENCE_PATH.finditer(reason):
+        path, fn = mm.group(1), mm.group(2)
+        full = os.path.join(repo, path)
+        if not os.path.isfile(full):
+            bad.append(path)
+        elif fn and not re.search(rf"\bfn {re.escape(fn)}\b", open(full, encoding="utf-8", errors="replace").read()):
+            bad.append(f"{path}::{fn}")
+        else:
+            ok.append(f"{path}::{fn}" if fn else path)
+    ok += [f"test {n}" for n in TICKED_NAME.findall(reason) if n in fns]
+    return ok, bad
+
+
+def close_rules(export, repo):
+    """§45.1 (mining §39): a bead closes only with cited evidence (a test, a gate record in docs/delivery/ or an ADR);
+    a close reason shared across beads is not evidence; a bead is never closed over an open blocker."""
+    status = {t["id"]: t.get("status") for t in export}
+    closed = sorted((t for t in export if t.get("status") == "closed"), key=lambda t: t["id"])
+    norm = {t["id"]: " ".join((t.get("close_reason") or "").split()) for t in closed}
+    same = defaultdict(list)
+    for t in closed:
+        same[norm[t["id"]]].append(t["id"])
+    fns, out = test_fns(repo), []
+    for t in closed:
+        x, why = t["id"], norm[t["id"]]
+        ok, bad = cited_evidence(why, repo, fns)
+        for b in bad:
+            out.append(V(x, f"close reason cites {b}, which does not exist"))
+        if not ok and not bad:
+            out.append(V(x, f"close reason cites no test, gate record or ADR: {short(why)!r}"))
+        others = [y for y in same[why] if y != x]
+        if others:
+            out.append(V(x, f"close reason shared with {', '.join(others)}: {short(why)!r}"))
+        for p in deps_of(t, "blocks"):
+            if status.get(p) != "closed":
+                out.append(V(x, f"closed while its blocker {p} is {status.get(p) or 'absent from the export'}"))
+    return out, {"issues": len(export), "closed": len(closed)}
+
+
 RULES = {
     1: ("R1", "every predecessor exists and the graph has no cycle", rule1),
     2: ("R1", "WP-01 and BD-0001 are the only roots and reach everything", rule2),
@@ -1934,6 +2371,7 @@ RULES = {
          rule26),
     27: ("R27", "a §40.3 When cell agrees with its filers' milestones", rule27),
     28: ("R30", "every gate bead's acceptance states a decision", rule28),
+    21: ("R24", "the seed's identity map is one-to-one and a tracker export reproduces its fields and blocking edges", rule21),
     33: ("R35", "source coverage: §11.4's coverage rows, parser list, owner rows and App. J sources", rule33),
     38: ("R40", "no edge touching a milestone exception runs from a later milestone into an earlier one", rule38),
 }
@@ -1982,6 +2420,7 @@ def facts(m, ctx):
                    "acceptance": ctx.get("rule22"), "dated_pairs": ctx.get("rule23"),
                    "exit_sets": ctx.get("rule26"), "timed_rows": ctx.get("rule27"),
                    "gate_beads": ctx.get("rule28")},
+        "seed": ctx.get("rule21"),
     }
 
 
@@ -2301,6 +2740,39 @@ def chain(*edits):
 
 
 # What a plant that must fail nothing still has to show (that the planted text was seen, not skipped).
+def tracker_plant(f):
+    def medit(m):
+        m["tracker_plant"] = f
+    return medit
+
+
+def first_edge(export):
+    by = {t["id"]: t for t in export}
+    t = next(t for t in export if deps_of(t, "blocks"))
+    return t, by[deps_of(t, "blocks")[0]]
+
+
+def t_reversed(export):
+    c, p = first_edge(export)
+    c["dependencies"] = [d for d in c["dependencies"] if d["depends_on_id"] != p["id"]]
+    p["dependencies"].append({"issue_id": p["id"], "depends_on_id": c["id"], "type": "blocks"})
+
+
+def t_duplicate_ref(export):
+    export.append(dict(export[0], id="mem-dup", dependencies=[]))
+
+
+def t_advisory(export):
+    of = lambda w: next(t for t in export if f"wp:{w}" in t["labels"])
+    c, p = of("WP-37"), of("WP-36")
+    c["dependencies"].append({"issue_id": c["id"], "depends_on_id": p["id"], "type": "blocks"})
+
+
+def t_interrupted(export):
+    for t in export[len(export) // 2:]:
+        t["dependencies"] = []
+
+
 NO_FAIL = {
     "reported_wp_without_beads": ("reported only", lambda rep, ctx: any(r["rule"] == "plan-check/rule-6" for r in rep)),
     "rule15_was_note_allowed": ("was-note exempt", lambda rep, ctx: any(
@@ -2416,6 +2888,10 @@ PLANTS = {
                                                    "  - Planted: GATE-PLANTED-TIMING.")),
                               p_planted_timing_filer, False),
     "rule28_bd0223_reduced": (28, None, set_acc(223, "IDFREEZE not before M2"), False),
+    "rule21_reversed_blocker": (21, None, tracker_plant(t_reversed), False),
+    "rule21_duplicate_external_ref": (21, None, tracker_plant(t_duplicate_ref), False),
+    "rule21_advisory_exported_as_blocker": (21, None, tracker_plant(t_advisory), False),
+    "rule21_interrupted_import": (21, None, tracker_plant(t_interrupted), False),
 }
 
 
@@ -2443,9 +2919,27 @@ def selftest(text, names):
 # ---------------------------------------------------------------- CLI
 
 
+def rule_line(n, title, v, alias=None):
+    return {"rule": f"plan-check/rule-{n}" if isinstance(n, int) else f"plan-check/{n}", "alias": alias,
+            "title": title, **v}
+
+
+def emit(viol, summary, out):
+    """Write violation lines and a summary line (to --out as well); exit 0 clean, 3 with violations."""
+    code = EXIT_VIOLATIONS if viol else EXIT_OK
+    body = "".join(json.dumps(x, sort_keys=True, ensure_ascii=False) + "\n"
+                   for x in viol + [{**summary, "violations": len(viol), "exit": code}])
+    if out:
+        with open(out, "w", encoding="utf-8") as f:
+            f.write(body)
+    sys.stdout.write(body)
+    return code
+
+
 def main(argv):
     global EXEMPTIONS_FILE
     plan, out, st, names, i = DEFAULT_PLAN, None, False, [], 0
+    mode, target, seed_file, interrupt = None, None, None, None
     while i < len(argv):
         a = argv[i]
         if a == "--plan" and i + 1 < len(argv):
@@ -2456,6 +2950,12 @@ def main(argv):
             out, i = argv[i + 1], i + 2
         elif a == "--selftest":
             st, i = True, i + 1
+        elif a in ("--seed-out", "--br-import", "--round-trip", "--close-rules") and i + 1 < len(argv) and not mode:
+            mode, target, i = a, argv[i + 1], i + 2
+        elif a == "--seed-file" and i + 1 < len(argv):
+            seed_file, i = argv[i + 1], i + 2
+        elif a == "--interrupt-at" and i + 1 < len(argv) and re.fullmatch(r"create:\d+|edges", argv[i + 1]):
+            interrupt, i = argv[i + 1], i + 2
         elif a == "--list-plants":
             print("\n".join(f"{k}\t{'plan-check/rule-%d' % v[0] if v[0] else NO_FAIL[k][0]}"
                             for k, v in PLANTS.items()))
@@ -2466,8 +2966,30 @@ def main(argv):
         else:
             print(f"plan-check: unknown or incomplete argument {a!r}", file=sys.stderr)
             return EXIT_USAGE
+    if mode and st or interrupt and mode != "--br-import" or seed_file and mode not in ("--br-import", "--round-trip"):
+        print("plan-check: --selftest, --seed-out, --br-import, --round-trip and --close-rules are separate modes; "
+              "--seed-file goes with --br-import or --round-trip, --interrupt-at with --br-import", file=sys.stderr)
+        return EXIT_USAGE
     try:
-        text = open(plan, encoding="utf-8").read()
+        if mode == "--close-rules":
+            viol, stats = close_rules(read_export(target), os.path.dirname(os.path.abspath(plan)))
+            return emit([rule_line("close-rule", "§45.1 close rules", v) for v in viol],
+                        {"check": "plan-check --close-rules", "rule": "plan-check/close-rule", **stats}, out)
+        text = None if seed_file and mode else open(plan, encoding="utf-8").read()
+        seed = json.load(open(seed_file, encoding="utf-8")) if seed_file else seed_graph(parse(text)) if mode else None
+        if mode == "--seed-out":
+            with open(target, "w", encoding="utf-8") as f:
+                f.write(json.dumps(seed, indent=1, ensure_ascii=False) + "\n")
+            return emit([], {"check": "plan-check --seed-out", "records": len(seed["records"]),
+                             "problems": validate_seed(seed)}, out)
+        if mode == "--br-import":
+            tracker = os.path.join(os.path.dirname(os.path.abspath(plan)), ".beads")
+            r = br_import(target, seed, tracker, interrupt)
+            return emit([], {"check": "plan-check --br-import", **{k: v for k, v in r.items() if k != "map"}}, out)
+        if mode == "--round-trip":
+            viol, stats = round_trip(seed, read_export(target))
+            return emit([rule_line(21, RULES[21][1], v, RULES[21][0]) for v in viol],
+                        {"check": "plan-check --round-trip", "rule": "plan-check/rule-21", **stats}, out)
         if st:
             res = selftest(text, names or list(PLANTS))
             lines = [json.dumps(r, sort_keys=True, ensure_ascii=False) for r in res]
@@ -2484,7 +3006,7 @@ def main(argv):
             lines.append(json.dumps({"check": "plan-check", "rules": [f"plan-check/rule-{n}" for n in sorted(RULES)],
                                      "facts": facts(m, ctx), "violations": len(viol), "reported": reported,
                                      "exit": code}, sort_keys=True, ensure_ascii=False))
-    except (OSError, ParseError) as e:
+    except (OSError, ParseError, ValueError) as e:
         print(f"plan-check: {e}", file=sys.stderr)
         return EXIT_USAGE
     body = "\n".join(lines) + "\n"
