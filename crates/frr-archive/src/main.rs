@@ -367,11 +367,11 @@ fn report_preflight(a: &Args<'_>) -> Result<(), u8> {
 
 fn write_report(path: Option<&&str>, json: &serde_json::Value) -> Result<(), u8> {
     println!("{json}");
-    if let Some(p) = path {
-        if let Err(e) = frr_archive::report::write_atomic(std::path::Path::new(p), format!("{json:#}\n").as_bytes()) {
-            eprintln!("frr-archive: cannot write {p}: {e}");
-            return Err(EXIT_IO);
-        }
+    if let Some(p) = path
+        && let Err(e) = frr_archive::report::write_atomic(std::path::Path::new(p), format!("{json:#}\n").as_bytes())
+    {
+        eprintln!("frr-archive: cannot write {p}: {e}");
+        return Err(EXIT_IO);
     }
     Ok(())
 }
