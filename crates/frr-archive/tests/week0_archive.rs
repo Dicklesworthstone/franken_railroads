@@ -583,21 +583,39 @@ fn undisposed<'a>(inv: &'a Inventory, rows: &[Row]) -> Vec<&'a str> {
     inv.target
         .iter()
         .filter(|t| BD0009_SOURCES.contains(&t.src.as_str()))
-        .filter(|t| {
-            !l.get(t.target_id.as_str())
-                .is_some_and(|r| settled(&r.disposition))
-        })
+        .filter(
+            |t| match l.get(t.target_id.as_str()).map(|r| &r.disposition) {
+                // A resolved placeholder counts only while every resolver holds
+                // captured bytes of its own source (frr_archive::supersede).
+                Some(Disposition::Superseded { by, .. }) => {
+                    frr_archive::supersede::unresolved(inv, &l, t, by).is_some()
+                }
+                Some(d) => !settled(d),
+                None => true,
+            },
+        )
         .map(|t| t.target_id.as_str())
         .collect()
 }
 
 /// BD-0009 test 1 (`every_target_disposed`): every inventory target of the
-/// 16 sources has one current disposition. Planted: dropping one target's
-/// rows makes it missing. Red while a provisional placeholder has no row of
-/// its own (it is `Lost` only after the 2027-01-01 cutoff).
+/// 16 sources has one current disposition; a provisional placeholder's is a
+/// `Superseded` row whose resolvers hold captured bytes. Planted: dropping
+/// one target's rows makes it missing, and dropping a resolver's rows
+/// un-resolves the placeholder it supersedes.
 #[test]
 fn every_target_disposed() {
     let (inv, rows) = committed();
+    let resolver_dropped: Vec<Row> = rows
+        .iter()
+        .filter(|r| r.target_id != "na002-nodes-layer-data")
+        .cloned()
+        .collect();
+    let un = undisposed(&inv, &resolver_dropped);
+    assert!(
+        un.contains(&"na002-nodes-data") && un.contains(&"na002-nodes-layer-data"),
+        "a placeholder whose resolver has no captured row must be reported: {un:?}"
+    );
     let planted: Vec<Row> = rows
         .iter()
         .filter(|r| r.target_id != "us043-9z94-b4fw-data")

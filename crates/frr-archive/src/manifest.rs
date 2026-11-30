@@ -104,6 +104,15 @@ pub enum Disposition {
         last_attempt: i64,
         expected_support: String,
     },
+    /// A provisional inventory placeholder (an endpoint or series not yet
+    /// resolved when the inventory was frozen) whose file was later
+    /// inventoried and captured under other targets (BD-0009). It holds no
+    /// bytes: `by` names the resolving targets, each of which must itself
+    /// hold a captured row, and `reason` the evidence for the resolution.
+    Superseded {
+        by: Vec<String>,
+        reason: String,
+    },
 }
 
 /// BD-0025's `AcquisitionDisposition`, as BD-0026 adopts it.
@@ -124,10 +133,11 @@ pub enum AcquisitionDisposition {
     },
 }
 
-/// The disposition contract with BD-0026; `Planned` is not adoptable.
+/// The disposition contract with BD-0026; `Planned` is not adoptable, and
+/// neither is `Superseded`: its resolving targets carry the acquisitions.
 pub fn acquisition_disposition(d: &Disposition) -> Option<AcquisitionDisposition> {
     match d {
-        Disposition::Planned => None,
+        Disposition::Planned | Disposition::Superseded { .. } => None,
         Disposition::Captured { pinned_cut } => Some(AcquisitionDisposition::Complete {
             pinned_cut: pinned_cut.clone(),
         }),
@@ -408,6 +418,28 @@ pub fn validate_row(r: &Row) -> Result<(), String> {
             }
             if !r.blobs.is_empty() {
                 return Err(format!("{}: a Lost row holds no bytes", r.target_id));
+            }
+        }
+        Disposition::Superseded { by, reason } => {
+            let mut seen = std::collections::BTreeSet::new();
+            if by.is_empty()
+                || reason.trim().is_empty()
+                || by
+                    .iter()
+                    .any(|b| b.trim().is_empty() || *b == r.target_id || !seen.insert(b))
+            {
+                return Err(format!(
+                    "{}: a Superseded row needs a reason and distinct resolving targets other than itself",
+                    r.target_id
+                ));
+            }
+            if !r.blobs.is_empty()
+                || !r.second_copy.is_empty()
+                || r.retrieval.is_some()
+                || r.retrieved_at.is_some()
+                || r.upstream != Upstream::Absent
+            {
+                return Err(format!("{}: a Superseded row holds no bytes", r.target_id));
             }
         }
         Disposition::Planned => {

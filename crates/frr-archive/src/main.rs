@@ -12,6 +12,8 @@
 //! frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root>
 //!             --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]
 //! frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--head <sha256:hex>] [--report <json>]
+//! frr-archive manifest supersede <inventory> --manifest <jsonl> --target <placeholder>
+//!             --by <id[,id...]> --reason <text>
 //! ```
 //!
 //! Exits (CV-3 numbering, HYPOTHESIS for this tool): 0 OK; 2 usage; 3 refused
@@ -34,6 +36,7 @@ const EXIT_OK: u8 = 0;
 const EXIT_USAGE: u8 = 2;
 const EXIT_REFUSED: u8 = 3;
 const EXIT_IO: u8 = 5;
+const EXIT_CONFLICT: u8 = 6;
 const EXIT_INTEGRITY: u8 = 8;
 
 fn main() -> ExitCode {
@@ -52,12 +55,13 @@ fn main() -> ExitCode {
         ["adopt", rest @ ..] => adopt(rest),
         ["manifest", "verify", rest @ ..] => manifest_verify(rest),
         ["manifest", "replicate", rest @ ..] => manifest_replicate(rest),
+        ["manifest", "supersede", rest @ ..] => manifest_supersede(rest),
         ["archive", "plan", rest @ ..] => archive_plan(rest),
         ["archive", "audit", rest @ ..] => archive_audit(rest),
         ["archive", "plant-missing-target", rest @ ..] => archive_plant_missing(rest),
         _ => {
             eprintln!(
-                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive inventory append <base.toml> --rows <rows.toml> --frozen-at <utc> --out <toml> --log <jsonl>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>] [--targets-file <path>] [--max-consecutive-failures <n>]\n       frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root> --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--head <sha256:hex>] [--report <json>]\n       frr-archive manifest replicate <jsonl> --store <root> --to <root> [--report <json>]\n       frr-archive archive plan <inventory> --manifest <jsonl> --out <tsv>\n       frr-archive archive audit <inventory> --manifest <jsonl> --retained <jsonl> --store <root> --second-copy <root> --out <dir>\n       frr-archive archive plant-missing-target <inventory> --frozen-at <utc> --out <toml>"
+                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive inventory append <base.toml> --rows <rows.toml> --frozen-at <utc> --out <toml> --log <jsonl>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>] [--targets-file <path>] [--max-consecutive-failures <n>]\n       frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root> --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--head <sha256:hex>] [--report <json>]\n       frr-archive manifest replicate <jsonl> --store <root> --to <root> [--report <json>]\n       frr-archive manifest supersede <inventory> --manifest <jsonl> --target <placeholder> --by <id[,id...]> --reason <text>\n       frr-archive archive plan <inventory> --manifest <jsonl> --out <tsv>\n       frr-archive archive audit <inventory> --manifest <jsonl> --retained <jsonl> --store <root> --second-copy <root> --out <dir>\n       frr-archive archive plant-missing-target <inventory> --frozen-at <utc> --out <toml>"
             );
             ExitCode::from(EXIT_USAGE)
         }
@@ -616,6 +620,81 @@ fn manifest_verify(rest: &[&str]) -> ExitCode {
         eprintln!("frr-archive: {f}");
     }
     ExitCode::from(v.exit)
+}
+
+/// `manifest supersede <inventory> --manifest <jsonl> --target <placeholder>
+/// --by <id[,id...]> --reason <text>` (BD-0009): append the `Superseded` row
+/// that resolves a provisional placeholder (see `frr_archive::supersede`).
+fn manifest_supersede(rest: &[&str]) -> ExitCode {
+    let a = match parse_args(rest, &["manifest", "by", "reason"], &[]) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+    let ([inv_path], [target], Some(manifest), Some(by), Some(reason)) = (
+        a.positional.as_slice(),
+        a.targets.as_slice(),
+        a.values.get("manifest"),
+        a.values.get("by"),
+        a.values.get("reason"),
+    ) else {
+        eprintln!(
+            "frr-archive: manifest supersede needs <inventory>, one --target, --manifest, --by and --reason"
+        );
+        return ExitCode::from(EXIT_USAGE);
+    };
+    let inv = match fs::read_to_string(inv_path)
+        .map_err(|e| format!("{inv_path}: {e}"))
+        .and_then(|t| inventory::parse(&t).map_err(|e| format!("{inv_path}: {e}")))
+    {
+        Ok(i) => i,
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            return ExitCode::from(EXIT_REFUSED);
+        }
+    };
+    let path = std::path::Path::new(manifest);
+    let rows = match frr_archive::manifest::read_rows(path)
+        .and_then(|rows| frr_archive::manifest::verify_chain(&rows).map(|_| rows))
+    {
+        Ok(rows) => rows,
+        Err(e) => {
+            eprintln!("frr-archive: {manifest}: {e}");
+            return ExitCode::from(EXIT_INTEGRITY);
+        }
+    };
+    let by: Vec<String> = by
+        .split(',')
+        .map(str::trim)
+        .filter(|b| !b.is_empty())
+        .map(str::to_string)
+        .collect();
+    let row = match frr_archive::supersede::row(&inv, &rows, target, &by, reason) {
+        Ok(row) => row,
+        Err(e) => {
+            eprintln!("frr-archive: refused: {e}");
+            return ExitCode::from(EXIT_REFUSED);
+        }
+    };
+    match frr_archive::manifest::append(path, &frr_archive::manifest::head(&rows), &row) {
+        Ok(head) => {
+            println!(
+                "{}",
+                serde_json::json!({"target_id": target, "superseded_by": by, "head": head})
+            );
+            ExitCode::from(EXIT_OK)
+        }
+        Err(e @ frr_archive::manifest::ManifestError::Conflict { .. }) => {
+            eprintln!("frr-archive: {e}");
+            ExitCode::from(EXIT_CONFLICT)
+        }
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            ExitCode::from(EXIT_IO)
+        }
+    }
 }
 
 /// `archive plan <inventory> --manifest <jsonl> --out <tsv>` (BD-0010): the

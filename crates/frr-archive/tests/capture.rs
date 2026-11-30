@@ -1709,3 +1709,53 @@ fn redirect_chain_limits() {
         "{note}"
     );
 }
+
+/// BD-0009: a provisional placeholder resolved by a `Superseded` row is not
+/// requested again, even with `--recapture`, and its resolver is. Planted:
+/// the same placeholder without that row is requested.
+#[test]
+fn superseded_placeholder_not_fetched() {
+    let srv = Server::start(|_| (200, b"week,cars\n1,10\n".to_vec()));
+    let r = roots("superseded");
+    let mut opt = r.opt;
+    let mut p = target("p", &srv.url("/p.csv"), AccessMode::HttpFile);
+    p.provisional = true;
+    let i = inv(vec![
+        p,
+        target("w", &srv.url("/w.csv"), AccessMode::HttpFile),
+    ]);
+    let hits = |path: &str| {
+        srv.requests()
+            .iter()
+            .filter(|(t, _)| t.contains(path))
+            .count()
+    };
+
+    opt.targets = Some(["w".to_string()].into());
+    go(&i, &opt);
+    assert_eq!((hits("/w.csv"), hits("/p.csv")), (1, 0));
+    let all = rows(&opt);
+    let row =
+        frr_archive::supersede::row(&i, &all, "p", &["w".to_string()], "resolved by w").unwrap();
+    manifest::append(&opt.manifest, &manifest::head(&all), &row).unwrap();
+
+    opt.targets = None;
+    opt.recapture = true;
+    let rep = go(&i, &opt);
+    assert_eq!(rep.superseded, 1, "the resolved placeholder is skipped");
+    assert_eq!(
+        hits("/p.csv"),
+        0,
+        "a superseded placeholder is never requested"
+    );
+    assert_eq!(hits("/w.csv"), 2, "its resolver is still recaptured");
+
+    let r2 = roots("superseded-plant");
+    let rep = go(&i, &r2.opt);
+    assert_eq!(rep.superseded, 0);
+    assert_eq!(
+        hits("/p.csv"),
+        1,
+        "planted: without the row the placeholder is requested"
+    );
+}

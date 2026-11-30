@@ -43,7 +43,7 @@ pub struct Step {
 /// What each `target/<id>` record carries from its report (BD-0010 record
 /// shape: `src`, `status` and `hashes`, plus the class the summary's
 /// inventory denominator is grouped by).
-pub const TARGET_RECORD: [&str; 7] = [
+pub const TARGET_RECORD: [&str; 9] = [
     "src",
     "class",
     "role",
@@ -51,6 +51,8 @@ pub const TARGET_RECORD: [&str; 7] = [
     "hashes",
     "partial_reason",
     "lost",
+    "superseded_by",
+    "resolved",
 ];
 
 /// The four setup checks, in order.
@@ -70,7 +72,7 @@ fn lines(path: &Path) -> io::Result<Vec<String>> {
 }
 
 /// A row's disposition name: `Planned`, `Captured`, `CapturedUnpinned`,
-/// `Partial`, `Lost`, or `Unknown` for anything else.
+/// `Partial`, `Lost`, `Superseded`, or `Unknown` for anything else.
 pub fn status(row: &Value) -> &'static str {
     let d = &row["disposition"];
     let name = d.as_str().or_else(|| {
@@ -83,6 +85,7 @@ pub fn status(row: &Value) -> &'static str {
         Some("CapturedUnpinned") => "CapturedUnpinned",
         Some("Partial") => "Partial",
         Some("Lost") => "Lost",
+        Some("Superseded") => "Superseded",
         _ => "Unknown",
     }
 }
@@ -163,7 +166,10 @@ pub fn plan(inv: &Inventory, manifest_lines: &[String]) -> Result<Vec<Step>, Str
                 "status == \"{s}\" && blobs >= 1 && primary_ok == blobs && restored_ok == blobs"
             ),
             Some("Lost") => "status == \"Lost\" && lost.expected_title != null && lost.reason != null && lost.last_attempt != null && lost.expected_support != null".to_string(),
-            _ => "rows >= 1 && status != \"None\"".to_string(),
+            Some("Superseded") => "status == \"Superseded\" && resolved == true".to_string(),
+            // A disposition this audit cannot name never passes.
+            Some(_) => "status != \"Unknown\" && rows >= 1".to_string(),
+            None => "rows >= 1 && status != \"None\"".to_string(),
         };
         let mut s = step(
             &format!("target/{id}"),
@@ -274,6 +280,36 @@ fn write_json(path: &Path, v: &Value) -> io::Result<()> {
         fs::create_dir_all(dir)?;
     }
     fs::write(path, format!("{v:#}\n"))
+}
+
+/// A `Superseded` row is honoured only for a provisional placeholder whose
+/// every resolving target is in the inventory, of the same source, not a
+/// placeholder itself, and whose latest disposition holds captured bytes
+/// (see `crate::supersede`).
+fn resolved_by(
+    inv: &Inventory,
+    rows: &[Value],
+    by_target: &BTreeMap<&str, Vec<usize>>,
+    t: &inventory::Target,
+    by: &[String],
+) -> bool {
+    t.provisional
+        && !by.is_empty()
+        && by.iter().all(|b| {
+            let Some(bt) = inv.target.iter().find(|x| x.target_id == *b) else {
+                return false;
+            };
+            let last = by_target
+                .get(b.as_str())
+                .and_then(|lines| lines.iter().rev().find(|&&i| status(&rows[i]) != "Planned"))
+                .map(|&i| &rows[i]);
+            bt.src == t.src
+                && !bt.provisional
+                && last.is_some_and(|r| {
+                    matches!(status(r), "Captured" | "CapturedUnpinned" | "Partial")
+                        && r["blobs"].as_array().is_some_and(|a| !a.is_empty())
+                })
+        })
 }
 
 /// Write `inventory.json`, `chain.json`, `retained.json`, `join.json` and
@@ -444,6 +480,19 @@ pub fn audit(input: &Inputs<'_>, out: &Path) -> Result<(), String> {
         let partial_reason = last
             .filter(|_| s == "Partial")
             .and_then(|r| r["disposition"]["Partial"]["reason"].as_str());
+        let superseded_by: Option<Vec<String>> = last.filter(|_| s == "Superseded").map(|r| {
+            r["disposition"]["Superseded"]["by"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .map(|b| b.as_str().unwrap_or_default().to_string())
+                        .collect()
+                })
+                .unwrap_or_default()
+        });
+        let resolved = superseded_by
+            .as_ref()
+            .map(|by| resolved_by(&inv, &rows, &by_target, t, by));
         write_json(
             &dir.join(format!("{}.json", t.target_id)),
             &json!({
@@ -459,6 +508,8 @@ pub fn audit(input: &Inputs<'_>, out: &Path) -> Result<(), String> {
                 "restored_ok": restored_ok,
                 "hashes": if s == "Lost" { Value::Null } else { Value::Array(hashes) },
                 "lost": lost,
+                "superseded_by": superseded_by,
+                "resolved": resolved,
             }),
         )
         .map_err(|e| io(&t.target_id, e))?;

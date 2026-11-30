@@ -64,6 +64,29 @@ records the row as `Retrieval::Redirected` with a `via` list of
 fragment dropped, so the signed query never reaches the manifest or the
 report.
 
+## Resolved placeholders
+
+Some inventory targets were frozen as placeholders (`provisional = true`)
+before their endpoint or series was known. Once the real files are
+inventoried under new target ids and captured, the placeholder has nothing
+of its own to fetch. Its disposition is then a `Superseded` row, appended to
+the manifest's hash chain while the inventory stays frozen:
+
+```sh
+frr-archive manifest supersede registries/archive/week0_inventory.toml \
+  --manifest archive/week0_manifest.jsonl --target <placeholder> \
+  --by <id>[,<id>...] --reason "<the evidence for the resolution>"
+```
+
+The command refuses (exit 3) in these cases:
+- the target is not a placeholder, or it already has a disposition;
+- a resolving target is of another source, or is itself a placeholder;
+- a resolving target's latest row holds no captured bytes.
+
+A `Superseded` row holds no bytes, and a capture run skips its target even
+with `--recapture`. `archive audit` passes it only while every resolver
+still satisfies those rules (`resolved == true` in the target's record).
+
 ## HTTP 403 and manual recovery
 
 An HTTP 403 creates an immutable request note beneath

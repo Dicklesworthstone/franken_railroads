@@ -169,8 +169,15 @@ fn row(fx: &Fx, t: &Target, blobs: &[&[u8]], disposition: Disposition) -> Row {
 /// The five-target archive: primary store and manifest, then a replicate
 /// to the second copy, which also retains the manifest there.
 fn fixture(name: &str) -> Fx {
+    fixture_with(name, Vec::new())
+}
+
+/// [`fixture`] with `extra` inventory targets that have no row yet.
+fn fixture_with(name: &str, extra: Vec<Target>) -> Fx {
     let dir = scratch(name);
-    let inv = inventory::freeze(targets(), INV_DIGEST_AT, None);
+    let mut all = targets();
+    all.extend(extra);
+    let inv = inventory::freeze(all, INV_DIGEST_AT, None);
     let inv_path = dir.join("week0_inventory.toml");
     fs::write(&inv_path, inventory::to_toml(&inv)).unwrap();
     let fx = Fx {
@@ -640,4 +647,76 @@ fn retained_manifest_on_primary_device_refused() {
         .find(|r| r["step"] == "retained_manifest_match")
         .unwrap();
     assert_eq!(rec["verdict"], "fail");
+}
+
+/// BD-0009: a provisional placeholder resolved by a `Superseded` row passes
+/// its step when its resolver holds captured bytes; planted, the same row
+/// naming the `Lost` target fails, and so does a disposition the audit
+/// cannot name (which the old fallback predicate let through).
+#[test]
+fn superseded_placeholder() {
+    const P: &str = "t6-placeholder";
+    let placeholder = || {
+        let mut t = target(P, "SRC-US-041", TargetClass::Ep724Workbook);
+        t.provisional = true;
+        t
+    };
+    let append = |fx: &Fx, row: &Row| {
+        let rows = manifest::read_rows(&fx.manifest).unwrap();
+        manifest::append(&fx.manifest, &manifest::head(&rows), row).unwrap();
+        let rep = capture::replicate(&fx.manifest, &fx.store, &fx.second);
+        assert!(rep.failures.is_empty(), "{:?}", rep.failures);
+    };
+
+    let fx = fixture_with("superseded", vec![placeholder()]);
+    let rows = manifest::read_rows(&fx.manifest).unwrap();
+    let ok = frr_archive::supersede::row(&fx.inv, &rows, P, &[T[0].to_string()], "resolved by t1")
+        .unwrap();
+    append(&fx, &ok);
+    let run = verify(&fx, "superseded", &fx.inv_path, None);
+    assert_eq!(run.exit, 0, "a resolved placeholder passes");
+    let r = run.step(&target_step(P));
+    assert_eq!(r["verdict"], "pass");
+    assert_eq!(r["status"], "Superseded");
+    assert_eq!(r["superseded_by"], serde_json::json!([T[0]]));
+    assert_eq!(run.verdict("join_completeness"), "pass");
+
+    let fx = fixture_with("superseded-by-lost", vec![placeholder()]);
+    let mut bad = ok.clone();
+    bad.disposition = Disposition::Superseded {
+        by: vec![T[4].to_string()],
+        reason: "planted: names the Lost target".into(),
+    };
+    append(&fx, &bad);
+    let run = verify(&fx, "superseded_by_lost", &fx.inv_path, None);
+    assert_eq!(run.exit, 2);
+    let r = run.step(&target_step(P));
+    assert_eq!(r["verdict"], "fail");
+    assert_eq!(r["resolved"], false);
+    for id in T {
+        assert_eq!(run.verdict(&target_step(id)), "pass");
+    }
+
+    let fx = fixture_with("superseded-other-src", vec![placeholder()]);
+    let mut bad = ok.clone();
+    bad.disposition = Disposition::Superseded {
+        by: vec![T[2].to_string()],
+        reason: "planted: names another source's capture".into(),
+    };
+    append(&fx, &bad);
+    let run = verify(&fx, "superseded_other_src", &fx.inv_path, None);
+    assert_eq!(run.exit, 2);
+    assert_eq!(run.step(&target_step(P))["resolved"], false);
+
+    let fx = fixture("unknown-disposition");
+    let mut lines = manifest_lines(&fx.manifest);
+    lines[0] = lines[0].replacen("\"Captured\"", "\"Mystery\"", 1);
+    assert!(lines[0].contains("Mystery"));
+    for p in [&fx.manifest, &fx.retained()] {
+        writable(p);
+        write_lines(p, &lines);
+    }
+    let run = verify(&fx, "unknown_disposition", &fx.inv_path, None);
+    assert_eq!(run.exit, 2);
+    assert_eq!(run.verdict(&target_step(T[0])), "fail");
 }

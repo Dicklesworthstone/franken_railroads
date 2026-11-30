@@ -97,6 +97,8 @@ pub struct Report {
     pub blobs_written: usize,
     pub blobs_deduplicated: usize,
     pub already_captured: usize,
+    /// Selected placeholders skipped because a `Superseded` row resolves them.
+    pub superseded: usize,
     pub http_requests: usize,
     pub network_errors: usize,
     pub awaiting_manual: Vec<Note>,
@@ -730,6 +732,7 @@ fn run_inner(
 
     let mut last_capture: BTreeMap<&str, &Row> = BTreeMap::new();
     let mut lost: BTreeSet<&str> = BTreeSet::new();
+    let mut superseded: BTreeSet<&str> = BTreeSet::new();
     for r in &existing {
         match r.disposition {
             Disposition::Captured { .. } | Disposition::CapturedUnpinned => {
@@ -737,6 +740,9 @@ fn run_inner(
             }
             Disposition::Lost { .. } => {
                 lost.insert(r.target_id.as_str());
+            }
+            Disposition::Superseded { .. } => {
+                superseded.insert(r.target_id.as_str());
             }
             _ => {}
         }
@@ -796,6 +802,12 @@ fn run_inner(
             break;
         }
         if lost.contains(t.target_id.as_str()) && !drop_dir(&opt.inbox, t).is_dir() {
+            continue;
+        }
+        // A resolved placeholder has nothing of its own to fetch, even with
+        // --recapture: its resolving targets carry the bytes.
+        if superseded.contains(t.target_id.as_str()) {
+            ctx.report.superseded += 1;
             continue;
         }
         let previous = last_capture.get(t.target_id.as_str()).copied();
@@ -1473,6 +1485,7 @@ pub fn verify_with_head(
             Disposition::CapturedUnpinned => "CapturedUnpinned",
             Disposition::Partial { .. } => "Partial",
             Disposition::Lost { .. } => "Lost",
+            Disposition::Superseded { .. } => "Superseded",
         };
         *v.rows_by_status.entry(status.to_string()).or_default() += 1;
         for b in &r.blobs {

@@ -32,6 +32,7 @@ pub mod observe;
 pub mod output;
 pub mod report;
 pub mod store;
+pub mod supersede;
 pub mod time;
 
 use sha2::{Digest, Sha256};
