@@ -22,6 +22,7 @@
 pub mod adopt;
 pub mod appj;
 pub mod capture;
+pub mod report;
 pub mod catalog;
 pub mod fetch;
 pub mod inventory;

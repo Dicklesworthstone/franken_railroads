@@ -336,13 +336,38 @@ fn parse_args<'a>(
     Ok(a)
 }
 
+
+fn report_preflight(a: &Args<'_>) -> Result<(), u8> {
+    let Some(path) = a.values.get("report") else { return Ok(()); };
+    let mut files = Vec::new();
+    let mut directories = Vec::new();
+    for input in &a.positional {
+        let path = std::path::PathBuf::from(input);
+        if path.is_dir() { directories.push(path); } else { files.push(path); }
+    }
+    for flag in ["log", "inventory", "listing", "targets-file", "manifest"] {
+        if let Some(path) = a.values.get(flag) { files.push(std::path::PathBuf::from(path)); }
+    }
+    if let Some(path) = a.values.get("inbox") { directories.push(std::path::PathBuf::from(path)); }
+    for flag in ["out", "store", "second-copy"] {
+        if let Some(root) = a.values.get(flag) {
+            let root = std::path::PathBuf::from(root);
+            directories.push(root.join("store"));
+            directories.push(root.join("store/open/raw"));
+            directories.push(root.join("inbox"));
+            files.push(root.join("week0_manifest.jsonl"));
+        }
+    }
+    frr_archive::report::validate_destination(std::path::Path::new(path), &files, &directories).map_err(|error| {
+        eprintln!("frr-archive: unsafe report destination: {error}");
+        if error.kind() == std::io::ErrorKind::InvalidInput { EXIT_REFUSED } else { EXIT_IO }
+    })
+}
+
 fn write_report(path: Option<&&str>, json: &serde_json::Value) -> Result<(), u8> {
     println!("{json}");
     if let Some(p) = path {
-        if let Some(dir) = std::path::Path::new(p).parent() {
-            let _ = fs::create_dir_all(dir);
-        }
-        if let Err(e) = fs::write(p, format!("{json:#}\n")) {
+        if let Err(e) = frr_archive::report::write_atomic(std::path::Path::new(p), format!("{json:#}\n").as_bytes()) {
             eprintln!("frr-archive: cannot write {p}: {e}");
             return Err(EXIT_IO);
         }
@@ -380,6 +405,7 @@ fn capture(rest: &[&str]) -> ExitCode {
         eprintln!("frr-archive: capture needs one <inventory> and --out <root>");
         return ExitCode::from(EXIT_USAGE);
     };
+    if let Err(code) = report_preflight(&a) { return ExitCode::from(code); }
     let inv = match fs::read_to_string(inventory_path)
         .map_err(|e| e.to_string())
         .and_then(|t| inventory::parse(&t).map_err(|e| e.to_string()))
@@ -522,6 +548,7 @@ fn manifest_verify(rest: &[&str]) -> ExitCode {
         eprintln!("frr-archive: manifest verify needs one <manifest>");
         return ExitCode::from(EXIT_USAGE);
     };
+    if let Err(code) = report_preflight(&a) { return ExitCode::from(code); }
     let v = frr_archive::capture::verify(
         std::path::Path::new(path),
         a.values.get("store").map(std::path::Path::new),
@@ -623,6 +650,7 @@ fn adopt(rest: &[&str]) -> ExitCode {
         );
         return ExitCode::from(EXIT_USAGE);
     };
+    if let Err(code) = report_preflight(&a) { return ExitCode::from(code); }
     let inv = match fs::read_to_string(inv_path)
         .map_err(|e| e.to_string())
         .and_then(|t| inventory::parse(&t).map_err(|e| e.to_string()))
