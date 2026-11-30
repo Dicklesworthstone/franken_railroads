@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use frr_archive::appj::TargetClass;
 use frr_archive::inventory::{self, Inventory, Role};
-use frr_archive::manifest::{self, Disposition, Row};
+use frr_archive::manifest::{self, Disposition, Retrieval, Row};
 
 const INVENTORY: &str = "registries/archive/week0_inventory.toml";
 const MANIFEST: &str = "archive/week0_manifest.jsonl";
@@ -495,4 +495,57 @@ fn form55_six_year_window() {
     let (lo, hi) = span.split_once("..").unwrap();
     assert_eq!(lo, "2021-01", "{cov}");
     assert!(hi.starts_with("2026-") && hi.len() == 7, "{cov}");
+}
+
+/// BD-0009.3: SRC-NA-001 and SRC-NA-002 each have captured licence evidence.
+/// Their four data-dictionary rows were reached through the endpoint's
+/// redirect chain, and record each hop with no query, fragment or
+/// credentials. Planted: without the redirected rows, SRC-NA-002 has no
+/// licence evidence.
+#[test]
+fn narn_dictionaries_and_licence_captured() {
+    let (_, rows) = committed();
+    let licensed = |rows: &[Row], src: &str| {
+        latest(rows).values().any(|r| {
+            r.src == src
+                && r.role == "LicenceEvidence"
+                && matches!(r.disposition, Disposition::Captured { .. })
+                && !r.blobs.is_empty()
+                && r.second_copy.len() == r.blobs.len()
+        })
+    };
+    for src in ["SRC-NA-001", "SRC-NA-002"] {
+        assert!(
+            licensed(&rows, src),
+            "{src} has no captured licence evidence"
+        );
+    }
+    let l = latest(&rows);
+    for id in frr_archive::capture::REDIRECT_TARGETS {
+        let r = l
+            .get(id)
+            .unwrap_or_else(|| panic!("{id} has no custody row"));
+        assert!(
+            matches!(r.disposition, Disposition::Captured { .. }),
+            "{id}"
+        );
+        let Some(Retrieval::Redirected {
+            via,
+            http_status: 200,
+            ..
+        }) = &r.retrieval
+        else {
+            panic!("{id}: {:?}", r.retrieval);
+        };
+        assert!(!via.is_empty(), "{id}");
+        for hop in via {
+            assert!(!hop.contains(['?', '#', '@']), "{id}: {hop}");
+        }
+    }
+    let planted: Vec<Row> = rows
+        .iter()
+        .filter(|r| !matches!(r.retrieval, Some(Retrieval::Redirected { .. })))
+        .cloned()
+        .collect();
+    assert!(!licensed(&planted, "SRC-NA-002"));
 }
