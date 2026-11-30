@@ -1,0 +1,173 @@
+{
+  "bead": "BD-0003.5",
+  "kind": "unit_tests",
+  "date": "2026-11-30",
+  "commit": "8923142",
+  "lane": "aarch64-apple-darwin ([RCH] local fallback: no admissible workers); cargo-deny 0.20.2",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "real_workspace": {
+      "check": "deny",
+      "exit": 0,
+      "snapshot": {
+        "dir": "advisory-db-3157b0e258782691",
+        "rev": "05e4504a7e156a2c313ce29dd5b4c15cd76ce1dc",
+        "url": "https://github.com/rustsec/advisory-db"
+      },
+      "checks": {
+        "advisories": {
+          "errors": 0,
+          "ran": true,
+          "status": "ok",
+          "warnings": 0
+        },
+        "bans": {
+          "errors": 0,
+          "ran": true,
+          "status": "ok",
+          "warnings": 30
+        },
+        "licenses": {
+          "errors": 0,
+          "ran": true,
+          "status": "ok",
+          "warnings": 5
+        },
+        "sources": {
+          "errors": 0,
+          "ran": true,
+          "status": "ok",
+          "warnings": 0
+        }
+      },
+      "failed": []
+    }
+  },
+  "tests": [
+    {
+      "name": "deny_disallowed_licence",
+      "verdict": "pass"
+    },
+    {
+      "name": "deny_unwaived_duplicate",
+      "verdict": "pass"
+    },
+    {
+      "name": "deny_clean_control",
+      "verdict": "pass"
+    },
+    {
+      "name": "deny_unlisted_git_source",
+      "verdict": "pass"
+    },
+    {
+      "name": "deny_advisory_unignored",
+      "verdict": "pass"
+    },
+    {
+      "name": "deny_asup_062_outside_mcp",
+      "verdict": "pass"
+    },
+    {
+      "name": "deny_rider_exception_scoped",
+      "verdict": "pass"
+    },
+    {
+      "name": "deny_fs_ports_banned",
+      "verdict": "pass"
+    },
+    {
+      "name": "deny_ignore_expired",
+      "verdict": "pass"
+    },
+    {
+      "name": "deny_offline_snapshot",
+      "verdict": "pass"
+    },
+    {
+      "name": "deny::tests::civil_dates",
+      "verdict": "pass"
+    },
+    {
+      "name": "deny::tests::pin_and_ignores",
+      "verdict": "pass"
+    },
+    {
+      "name": "tests::routed_checks_are_exactly_the_landed_ones",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "target/deny/8923142/report.json",
+      "sha256": "sha256:0400a3d6c840e138e8688e75242cfd8a031208d4d26334a4baba6e8cd59c6744"
+    }
+  ],
+  "cmd": "rch exec -- cargo test -p xtask --locked (CARGO_TARGET_DIR=target/alt); cases 1-10 write the committed deny.toml into copies of xtask/fixtures/deny/clean with only the advisory database moved to a fixture snapshot built in the test; real workspace: xtask deny --today 2026-11-30 --out target/deny/8923142/report.json",
+  "extra_tests": [
+    "deny::tests::* (civil dates, snapshot pin and ignore review-date parsing)",
+    "tests::routed_checks_are_exactly_the_landed_ones (deny is routed)"
+  ],
+  "mutants": [
+    {
+      "mutant": "rider_exception_any_version",
+      "file": "deny.toml",
+      "cases": [
+        "deny_rider_exception_scoped"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "skip_tree_dropped",
+      "file": "deny.toml",
+      "cases": [
+        "deny_asup_062_outside_mcp"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "review_dates_ignored",
+      "file": "xtask/src/deny.rs",
+      "cases": [
+        "deny_ignore_expired"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "snapshot_unchecked",
+      "file": "xtask/src/deny.rs",
+      "cases": [
+        "deny_offline_snapshot"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "gpl_allowed",
+      "file": "deny.toml",
+      "cases": [
+        "deny_disallowed_licence"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "fs_ports_unbanned",
+      "file": "deny.toml",
+      "cases": [
+        "deny_fs_ports_banned"
+      ],
+      "verdict": "killed"
+    }
+  ],
+  "mutant_cmd": "per mutant at 8923142: patch deny.toml (policy mutants) or xtask/src/deny.rs at one site, rch exec -- cargo test -p xtask --locked --test deny -- <case> --exact (CARGO_TARGET_DIR=target/alt-mut), require the case to FAIL (not a compile error), restore the file byte-for-byte; the three bead-named mutants (rider exception widened to any version, skip-tree root dropped, review dates ignored) plus three more",
+  "no_claim": [
+    "skip-tree on frr-mcp suppresses duplicate detection for frr-mcp's whole tree; that no closure holds both asupersync versions is check-deps' (BD-0002), not cargo-deny's.",
+    "The fastmcp_rust crates use license-file and are not yet admitted: their clarify rows (licence-file hashes) land with frr-mcp. fa-money-core and other git siblings have no allow-git row yet (OPEN-SUITE-1).",
+    "registries/licence_positions.toml does not exist yet; the exceptions cite its position as pending (BD-0063). This policy decides admission into a build closure, not OD-01.",
+    "The real-workspace run read the local snapshot under $CARGO_HOME/advisory-dbs at the pinned revision; provisioning that snapshot (and installing cargo-deny 0.20, which tests/deny.rs requires) on CI lanes is BD-0004's.",
+    "The fixture database directory name (advisory-db-772d7cbaaadc5dd7) is cargo-deny 0.20's derivation for the fixture URL; a cargo-deny upgrade that changes it fails the advisories cases loudly rather than passing them.",
+    "Review dates use the `reason = \"review-by YYYY-MM-DD: …\"` convention (HYPOTHESIS); the cut-off is --today (default: the UTC date).",
+    "Only aarch64-apple-darwin ran. BDX-0002's xtask_plant/cargo-deny step (frr-rlt.8, M0) is that bead's deliverable and not recorded here."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criteria; no independent verifier."
+}
