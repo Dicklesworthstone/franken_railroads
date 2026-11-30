@@ -435,3 +435,134 @@ fn cli_reenumeration_same_listing_adds_nothing() {
     inventory::check_appends_only(&old, &new).unwrap();
     assert_eq!(new.inventory.digest, old.inventory.digest);
 }
+
+
+/// In-place corrections create a new obligation without rewriting history.
+/// Re-reading that revision is idempotent, while a later reversion to the
+/// original title is another revision rather than an old row being reused.
+#[test]
+fn reenumeration_revisions_preserve_history() {
+    let old = committed();
+    let original = find(&old, "rsir/CSX/CSX%20Data%202026-11-04.xlsx").clone();
+    let mut observed = original.clone();
+    observed.expected_title.push_str(" (restated)");
+    observed.listing_evidence.push_str("; later listing");
+    let additions = inventory::reenumeration_additions(&old, vec![observed.clone()]).unwrap();
+    assert_eq!(additions.len(), 1, "the revised title is an obligation");
+    let revision = additions[0].clone();
+    assert_ne!(revision.target_id, original.target_id);
+    assert_eq!(revision.revision_of.as_ref(), Some(&original.target_id));
+    let new = inventory::refreeze(&old, additions, "2026-12-07T00:00:00Z").unwrap();
+    inventory::check_appends_only(&old, &new).unwrap();
+    assert!(rules(&new).is_empty());
+
+    observed.listing_evidence.push_str("; next day's listing");
+    assert!(
+        inventory::reenumeration_additions(&new, vec![observed.clone()])
+            .unwrap()
+            .is_empty(),
+        "a changed custody timestamp alone must not invent a revision"
+    );
+
+    let reverted = inventory::reenumeration_additions(&new, vec![original.clone()]).unwrap();
+    assert_eq!(reverted.len(), 1);
+    assert_eq!(reverted[0].revision_of.as_ref(), Some(&revision.target_id));
+    assert_ne!(reverted[0].target_id, original.target_id);
+    assert_ne!(reverted[0].target_id, revision.target_id);
+    let reverted = inventory::refreeze(&new, reverted, "2026-12-08T00:00:00Z").unwrap();
+    inventory::check_appends_only(&new, &reverted).unwrap();
+    assert!(rules(&reverted).is_empty());
+
+    // Publisher correction notes matter even when the anchor title is unchanged.
+    observed.publisher_note = Some("corrected values at the existing URL".to_string());
+    let notes = inventory::reenumeration_additions(&new, vec![observed]).unwrap();
+    assert_eq!(notes.len(), 1, "in-place corrections must not disappear");
+    eprintln!("checked title revisions, custody-only re-enumeration, reversions and correction notes");
+}
+
+#[test]
+fn revision_lineage_rejects_unrelated_duplicates_and_cycles() {
+    let old = committed();
+    let original = find(&old, "rsir/CSX/CSX%20Data%202026-11-04.xlsx").clone();
+    let mut revision = original.clone();
+    revision.target_id.push_str("-revision");
+    revision.expected_title.push_str(" (revised)");
+    let unrelated = inventory::refreeze(&old, vec![revision.clone()], "later").unwrap();
+    assert!(rules(&unrelated).contains("target_unique"));
+    assert!(matches!(
+        inventory::reenumeration_additions(&unrelated, vec![original.clone()]),
+        Err(InventoryError::AmbiguousRevision(_))
+    ));
+
+    revision.revision_of = Some(original.target_id.clone());
+    let good = inventory::refreeze(&old, vec![revision.clone()], "later").unwrap();
+    assert!(rules(&good).is_empty());
+
+    let mut sibling = revision.clone();
+    sibling.target_id.push_str("-sibling");
+    let forked = inventory::refreeze(&good, vec![sibling], "later still").unwrap();
+    assert!(rules(&forked).contains("target_unique"));
+
+    let mut cycle = good.clone();
+    cycle.target.iter_mut().find(|t| t.target_id == original.target_id).unwrap()
+        .revision_of = Some(revision.target_id.clone());
+    cycle.inventory.digest = inventory::digest(&cycle.target);
+    assert!(rules(&cycle).contains("revision_of"));
+
+    let mut wrong_source = good;
+    let other = wrong_source.target.iter()
+        .find(|t| t.src != original.src && t.role == original.role).unwrap().target_id.clone();
+    wrong_source.target.iter_mut().find(|t| t.target_id == revision.target_id).unwrap()
+        .revision_of = Some(other);
+    wrong_source.inventory.digest = inventory::digest(&wrong_source.target);
+    assert!(rules(&wrong_source).contains("revision_of"));
+    eprintln!("checked unlinked duplicates, branched revisions, cycles and cross-source lineage");
+}
+
+/// Exercise the actual publisher HTML -> inventory -> re-freeze CLI path.
+#[test]
+fn cli_reenumeration_retains_revised_targets() {
+    let dir = scratch("revised-listing");
+    let old = committed();
+    let original = find(&old, "rsir/CSX/CSX%20Data%202026-11-04.xlsx");
+    let mut html = fs::read_to_string(root().join(LISTING)).unwrap();
+    let start = html.find(&original.endpoint).expect("fixture contains the file link");
+    let end = start + html[start..].find("</a>").unwrap();
+    html.insert_str(end, " (restated)");
+    let listing_path = dir.join("revised.html");
+    fs::write(&listing_path, html).unwrap();
+    let output = dir.join("revised.toml");
+    let log = dir.join("revised.jsonl");
+    let base = root().join(INVENTORY);
+    let run = |base: &Path, output: &Path| tool(&[
+        "inventory", "build", "--listing", listing_path.to_str().unwrap(),
+        "--retrieved-at", "2026-12-07T00:00:00Z", "--frozen-at", "2026-12-07T00:00:00Z",
+        "--out", output.to_str().unwrap(), "--log", log.to_str().unwrap(),
+        "--base", base.to_str().unwrap(),
+    ]);
+    let first = run(&base, &output);
+    assert_eq!(first.status.code(), Some(0));
+    let report: serde_json::Value = serde_json::from_slice(&first.stdout).unwrap();
+    assert_eq!(report["rows_revised_title"], 1);
+    assert_eq!(report["rows_added"], 1);
+    let new = inventory::parse(&fs::read_to_string(&output).unwrap()).unwrap();
+    inventory::check_appends_only(&old, &new).unwrap();
+    let revision = new.target.iter().find(|t| t.revision_of.as_ref() == Some(&original.target_id))
+        .expect("the revised obligation is retained");
+    assert_eq!(revision.expected_title, format!("{} (restated)", original.expected_title));
+
+    let again = dir.join("again.toml");
+    let second = run(&output, &again);
+    assert_eq!(second.status.code(), Some(0));
+    let report: serde_json::Value = serde_json::from_slice(&second.stdout).unwrap();
+    assert_eq!(report["rows_added"], 0);
+    assert_eq!(report["rows_revised_title"], 0);
+
+    let mut tampered = new;
+    tampered.target[0].expected_title.push_str(" unrecorded edit");
+    let bad_base = dir.join("tampered.toml");
+    fs::write(&bad_base, inventory::to_toml(&tampered)).unwrap();
+    let refused_output = dir.join("refused.toml");
+    assert_eq!(run(&bad_base, &refused_output).status.code(), Some(8));
+    assert!(!refused_output.exists(), "re-freezing cannot bless a corrupt base");
+}

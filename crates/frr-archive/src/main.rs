@@ -16,7 +16,7 @@ use std::fs;
 use std::io::Write;
 use std::process::ExitCode;
 
-use frr_archive::inventory::{self, Inventory, Role, Target};
+use frr_archive::inventory::{self, Inventory};
 use frr_archive::listing::{self, ListingCapture};
 use frr_archive::{appj, catalog, sha256_hex};
 
@@ -57,15 +57,6 @@ fn flags<'a>(rest: &[&'a str]) -> Result<BTreeMap<&'a str, &'a str>, String> {
         }
     }
     Ok(out)
-}
-
-fn key(t: &Target) -> (String, Role, String, String) {
-    (
-        t.src.clone(),
-        t.role,
-        t.endpoint.clone(),
-        serde_json::to_string(&t.method).unwrap_or_default(),
-    )
 }
 
 fn build(rest: &[&str]) -> ExitCode {
@@ -144,16 +135,21 @@ fn build(rest: &[&str]) -> ExitCode {
                     return ExitCode::from(EXIT_REFUSED);
                 }
             };
-            let old_keys: BTreeMap<_, &Target> = old.target.iter().map(|t| (key(t), t)).collect();
+            let base_violations = inventory::validate(&old);
+            if !base_violations.is_empty() {
+                for violation in &base_violations {
+                    eprintln!("frr-archive: base inventory: {violation}");
+                }
+                return ExitCode::from(
+                    if base_violations.iter().any(|v| v.rule == "digest") {
+                        EXIT_INTEGRITY
+                    } else {
+                        EXIT_REFUSED
+                    },
+                );
+            }
             let new_endpoints: BTreeSet<&str> = rows.iter().map(|t| t.endpoint.as_str()).collect();
-            let revised = rows
-                .iter()
-                .filter(|t| {
-                    old_keys
-                        .get(&key(t))
-                        .is_some_and(|o| o.expected_title != t.expected_title)
-                })
-                .count();
+
             let unlisted: Vec<String> = old
                 .target
                 .iter()
@@ -163,10 +159,23 @@ fn build(rest: &[&str]) -> ExitCode {
                 })
                 .map(|o| o.target_id.clone())
                 .collect();
-            let additions: Vec<Target> = rows
-                .into_iter()
-                .filter(|t| !old_keys.contains_key(&key(t)))
-                .collect();
+            let additions = match inventory::reenumeration_additions(&old, rows) {
+                Ok(additions) => additions,
+                Err(e) => {
+                    eprintln!("frr-archive: {e}");
+                    return ExitCode::from(EXIT_REFUSED);
+                }
+            };
+            let revised = additions
+                .iter()
+                .filter(|t| {
+                    t.revision_of.as_ref().is_some_and(|parent| {
+                        old.target.iter().any(|o| {
+                            &o.target_id == parent && o.expected_title != t.expected_title
+                        })
+                    })
+                })
+                .count();
             let n = additions.len();
             let new = match inventory::refreeze(&old, additions, frozen_at) {
                 Ok(n) => n,

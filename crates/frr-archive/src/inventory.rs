@@ -118,6 +118,8 @@ pub enum InventoryError {
         expected: String,
         found: Option<String>,
     },
+    /// More than one current obligation claims the same source endpoint.
+    AmbiguousRevision(String),
 }
 
 impl fmt::Display for InventoryError {
@@ -130,6 +132,9 @@ impl fmt::Display for InventoryError {
             Self::NotAppendOnly(id) => write!(f, "existing row {id} was removed or changed"),
             Self::WrongSupersedes { expected, found } => {
                 write!(f, "supersedes must be {expected}, found {found:?}")
+            }
+            Self::AmbiguousRevision(id) => {
+                write!(f, "target {id} has no unique current revision")
             }
         }
     }
@@ -226,6 +231,101 @@ pub fn refreeze(
     Ok(freeze(rows, frozen_at, Some(old.inventory.digest.clone())))
 }
 
+fn target_key(t: &Target) -> (String, Role, String, String) {
+    (
+        t.src.clone(),
+        t.role,
+        t.endpoint.clone(),
+        method_key(&t.method),
+    )
+}
+
+/// Whether the row is the ancestor or revises it through explicit lineage.
+/// A cycle or missing parent is never accepted as evidence of ancestry.
+fn descends_from(row: &Target, ancestor: &str, by_id: &BTreeMap<&str, &Target>) -> bool {
+    let mut current = row;
+    let mut seen = BTreeSet::new();
+    loop {
+        if !seen.insert(current.target_id.as_str()) {
+            return false;
+        }
+        if current.target_id == ancestor {
+            return true;
+        }
+        let Some(parent) = current
+            .revision_of
+            .as_deref()
+            .and_then(|id| by_id.get(id))
+        else {
+            return false;
+        };
+        current = parent;
+    }
+}
+
+/// Turn a new publisher enumeration into append-only obligations.
+///
+/// A changed title, correction note, gap, or support at the same endpoint is
+/// a new target linked to its latest revision. A new listing capture alone
+/// is not a revision. This also handles a publisher reverting to an older
+/// title: the current obligation, rather than any historical match, decides
+/// whether a revision is needed. Validate the old inventory before calling.
+pub fn reenumeration_additions(
+    old: &Inventory,
+    observed: Vec<Target>,
+) -> Result<Vec<Target>, InventoryError> {
+    let by_id: BTreeMap<&str, &Target> = old
+        .target
+        .iter()
+        .map(|t| (t.target_id.as_str(), t))
+        .collect();
+    let mut groups = BTreeMap::<_, Vec<&Target>>::new();
+    for row in &old.target {
+        groups.entry(target_key(row)).or_default().push(row);
+    }
+    let mut latest = BTreeMap::new();
+    for (key, rows) in groups {
+        let candidates: Vec<_> = rows
+            .iter()
+            .copied()
+            .filter(|row| {
+                rows.iter()
+                    .all(|other| descends_from(row, &other.target_id, &by_id))
+            })
+            .collect();
+        if candidates.len() != 1 {
+            return Err(InventoryError::AmbiguousRevision(rows[0].target_id.clone()));
+        }
+        latest.insert(key, candidates[0]);
+    }
+    let mut additions = Vec::new();
+    for mut row in observed {
+        let Some(previous) = latest.get(&target_key(&row)) else {
+            additions.push(row);
+            continue;
+        };
+        let mut comparable = row.clone();
+        comparable.target_id = previous.target_id.clone();
+        comparable.listing_evidence = previous.listing_evidence.clone();
+        comparable.revision_of = previous.revision_of.clone();
+        if comparable == **previous {
+            continue;
+        }
+        // Include the parent and full observation: IDs remain distinct if a
+        // publisher later restores an older title or correction notice.
+        let revision_bytes = serde_json::to_vec(&(&previous.target_id, &row))
+            .expect("a revision observation always serializes");
+        row.target_id = format!(
+            "{}-rev-{}",
+            row.target_id,
+            crate::sha256_hex(&revision_bytes)
+        );
+        row.revision_of = Some(previous.target_id.clone());
+        additions.push(row);
+    }
+    Ok(additions)
+}
+
 /// Prove that `new` re-freezes `old` append-only: every old row is present
 /// and canonically equal, and `supersedes` names the old digest.
 pub fn check_appends_only(old: &Inventory, new: &Inventory) -> Result<(), InventoryError> {
@@ -291,25 +391,18 @@ pub fn validate(inv: &Inventory) -> Vec<Violation> {
     }
 
     let mut seen_ids = BTreeSet::new();
-    let mut seen_keys = BTreeSet::new();
-    let all_ids: BTreeSet<&str> = inv.target.iter().map(|t| t.target_id.as_str()).collect();
+    let mut key_groups = BTreeMap::<_, Vec<&Target>>::new();
+    let by_id: BTreeMap<&str, &Target> = inv
+        .target
+        .iter()
+        .map(|t| (t.target_id.as_str(), t))
+        .collect();
     for t in &inv.target {
         let id = Some(t.target_id.as_str());
         if !seen_ids.insert(t.target_id.as_str()) {
             push(id, "target_id_unique", "duplicate target_id".to_string());
         }
-        if !seen_keys.insert((
-            t.src.as_str(),
-            t.role,
-            t.endpoint.as_str(),
-            method_key(&t.method),
-        )) {
-            push(
-                id,
-                "target_unique",
-                "the same src, role, endpoint and method appear twice".to_string(),
-            );
-        }
+        key_groups.entry(target_key(t)).or_default().push(t);
         for (field, value) in [
             ("target_id", &t.target_id),
             ("expected_title", &t.expected_title),
@@ -384,13 +477,38 @@ pub fn validate(inv: &Inventory) -> Vec<Violation> {
             }
             _ => {}
         }
-        if let Some(r) = &t.revision_of
-            && (!all_ids.contains(r.as_str()) || r == &t.target_id)
-        {
+        if let Some(r) = &t.revision_of {
+            match by_id.get(r.as_str()) {
+                None => push(id, "revision_of", format!("revision_of {r} names no row")),
+                Some(parent) if parent.src != t.src || parent.role != t.role => push(
+                    id,
+                    "revision_of",
+                    "a revision must retain its source and evidence role".to_string(),
+                ),
+                Some(parent) if descends_from(parent, &t.target_id, &by_id) => push(
+                    id,
+                    "revision_of",
+                    "revision lineage contains a cycle".to_string(),
+                ),
+                Some(_) => {}
+            }
+        }
+    }
+
+    for rows in key_groups.values().filter(|rows| rows.len() > 1) {
+        let leaves = rows
+            .iter()
+            .filter(|row| {
+                rows.iter()
+                    .all(|other| descends_from(row, &other.target_id, &by_id))
+            })
+            .count();
+        if leaves != 1 {
             push(
-                id,
-                "revision_of",
-                format!("revision_of {r} names no other row"),
+                Some(&rows[0].target_id),
+                "target_unique",
+                "repeated src, role, endpoint and method need one explicit revision chain"
+                    .to_string(),
             );
         }
     }
