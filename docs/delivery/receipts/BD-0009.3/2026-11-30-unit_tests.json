@@ -1,0 +1,253 @@
+{
+  "bead": "BD-0009.3",
+  "kind": "unit_tests",
+  "date": "2026-11-30",
+  "commit": "1ac8a59",
+  "lane": "aarch64-apple-darwin ([RCH] local fallback: no admissible workers)",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "targets": [
+      {
+        "src": "SRC-US-028",
+        "target_id": "us028-8wvp-gjhh-data",
+        "role": "Data",
+        "disposition": "Captured",
+        "retrieval": "Automated",
+        "blobs": 5,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-US-028",
+        "target_id": "us028-8wvp-gjhh-licence",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "retrieval": "Automated",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-NA-001",
+        "target_id": "na001-dictionary",
+        "role": "Documentation",
+        "disposition": "Captured",
+        "retrieval": "Redirected",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-NA-001",
+        "target_id": "na001-dictionary-item",
+        "role": "Documentation",
+        "disposition": "Captured",
+        "retrieval": "Redirected",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-NA-001",
+        "target_id": "na001-lines-data",
+        "role": "Data",
+        "disposition": "CapturedUnpinned",
+        "retrieval": "Automated",
+        "blobs": 154,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-NA-001",
+        "target_id": "na001-lines-licence",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "retrieval": "Automated",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-NA-002",
+        "target_id": "na002-dictionary-item",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "retrieval": "Redirected",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-NA-002",
+        "target_id": "na002-dictionary-licence",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "retrieval": "Redirected",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-NA-002",
+        "target_id": "na002-nodes-layer-data",
+        "role": "Data",
+        "disposition": "CapturedUnpinned",
+        "retrieval": "Automated",
+        "blobs": 128,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-US-021",
+        "target_id": "us021-m2f8-22s6-data",
+        "role": "Data",
+        "disposition": "Captured",
+        "retrieval": "Automated",
+        "blobs": 2,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-US-021",
+        "target_id": "us021-m2f8-22s6-licence",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "retrieval": "Automated",
+        "blobs": 1,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-US-022",
+        "target_id": "us022-vhwz-raag-data",
+        "role": "Data",
+        "disposition": "Captured",
+        "retrieval": "Automated",
+        "blobs": 5,
+        "second_copy": true
+      },
+      {
+        "src": "SRC-US-022",
+        "target_id": "us022-vhwz-raag-licence",
+        "role": "LicenceEvidence",
+        "disposition": "Captured",
+        "retrieval": "Automated",
+        "blobs": 1,
+        "second_copy": true
+      }
+    ],
+    "redirect_capture": "na001-dictionary, na001-dictionary-item, na002-dictionary-item and na002-dictionary-licence captured live 2026-11-30 (10 requests, 0 network errors, 2 distinct XLSX blobs, each with a second copy on the SSD); each row is Retrieval::Redirected and its hops carry no query"
+  },
+  "tests": [
+    {
+      "name": "arcgis_id_set_exact",
+      "case": "1 arcgis_id_chunk_verify",
+      "verdict": "pass"
+    },
+    {
+      "name": "arcgis_unpinned_marked",
+      "case": "2 narn_unpinned_marked",
+      "verdict": "pass"
+    },
+    {
+      "name": "narn_edit_date_moved",
+      "case": "3 narn_edit_date_moved",
+      "verdict": "pass"
+    },
+    {
+      "name": "form71_history_captured",
+      "case": "4 form71_history_captured",
+      "verdict": "pass"
+    },
+    {
+      "name": "form55_six_year_window",
+      "case": "5 form55_six_year_window",
+      "verdict": "pass"
+    },
+    {
+      "name": "redirect_chain_followed_for_named_target",
+      "case": "added: redirect chain followed for a named target",
+      "verdict": "pass"
+    },
+    {
+      "name": "redirect_chain_limits",
+      "case": "added: redirect chain limits",
+      "verdict": "pass"
+    },
+    {
+      "name": "narn_dictionaries_and_licence_captured",
+      "case": "added: NARN dictionaries and licence captured (real manifest)",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [],
+  "cmd": "W0_SECOND_ROOT=<dir on the SSD> FRR_TEST_SECOND_COPY_ROOT=<same dir> rch exec -- cargo test -p frr-archive --locked --no-fail-fast (CARGO_TARGET_DIR=target/alt): every suite passed except week0_archive.rs::ep724_inventory_coverage (BD-0008's 20 STB 404 targets, unrelated to this bead); manifest verify archive/week0_manifest.jsonl --store archive --second-copy <SSD second-copy root>: 6871/6871 blobs rehash, chain ok, exit 0; live capture: frr-archive capture registries/archive/week0_inventory.toml --out archive --second-copy <SSD second-copy root> --target na001-dictionary --target na001-dictionary-item --target na002-dictionary-item --target na002-dictionary-licence",
+  "mutants": [
+    {
+      "mutant": "follow_every_target",
+      "file": "crates/frr-archive/src/capture.rs",
+      "cases": [
+        "redirect_chain_limits"
+      ],
+      "test_file": "capture",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "hop_query_recorded",
+      "file": "crates/frr-archive/src/capture.rs",
+      "cases": [
+        "redirect_chain_followed_for_named_target"
+      ],
+      "test_file": "capture",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "hop_limit_unchecked",
+      "file": "crates/frr-archive/src/capture.rs",
+      "cases": [
+        "redirect_chain_limits"
+      ],
+      "test_file": "capture",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "scheme_change_followed",
+      "file": "crates/frr-archive/src/capture.rs",
+      "cases": [
+        "redirect_chain_limits"
+      ],
+      "test_file": "capture",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "credentials_followed",
+      "file": "crates/frr-archive/src/capture.rs",
+      "cases": [
+        "redirect_chain_limits"
+      ],
+      "test_file": "capture",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "signed_403_note_unredacted",
+      "file": "crates/frr-archive/src/capture.rs",
+      "cases": [
+        "redirect_chain_limits"
+      ],
+      "test_file": "capture",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "recorded_query_admitted",
+      "file": "crates/frr-archive/src/manifest.rs",
+      "cases": [
+        "redirect_chain_followed_for_named_target"
+      ],
+      "test_file": "capture",
+      "verdict": "killed"
+    }
+  ],
+  "mutant_cmd": "per mutant at b41e6a4 (capture.rs and manifest.rs unchanged since): patch one site, rch exec -- cargo test -p frr-archive --locked --test capture -- <case> --exact (CARGO_TARGET_DIR=target/alt-mut), require the case to FAIL, restore byte-for-byte",
+  "deviations": [
+    "Fetch policy, decided by the orchestrator while the bead was parked. The NARN data dictionaries reach their file only through public redirects: a DOI answers 302 to an ArcGIS item, and the item answers 302 to signed, expiring storage. The transport still never follows a redirect. The capture tool follows a chain only for the four targets in capture::REDIRECT_TARGETS: at most three hops, each to an absolute URL with the endpoint's scheme and no credentials. The row records Retrieval::Redirected with each hop's status and target, with credentials, query and fragment dropped, so no signed or expiring URL is inventoried or recorded. Unauthenticated requests only, generic client string frr-archive/0.1. The alternative, an operator download, was not needed.",
+    "na002-nodes-data is a provisional ManualAcquisition placeholder. It was resolved by the appended row na002-nodes-layer-data (CapturedUnpinned, second copy), which records the resolution in its expected_support and listing_evidence. As with BD-0009.1's two us042 placeholders, the placeholder has no manifest row of its own and stays in the inventory; BD-0010 join_completeness lists it until the cutoff makes it Lost. The parent BD-0009's 'every target has a manifest row or a Lost row' is therefore not yet met, and BD-0009 stays open.",
+    "The first mutant run, at 0d7759e, left signed_403_note_unredacted alive: the 403 request note is written to the inbox, and redirect_chain_limits did not read it. b41e6a4 adds that check; the rerun of all seven mutants at b41e6a4 killed every one.",
+    "Bead tests 1-3 are fixture tests in crates/frr-archive/tests/capture.rs, under the names arcgis_id_set_exact, arcgis_unpinned_marked and narn_edit_date_moved. Tests 4-5 read the real manifest in week0_archive.rs."
+  ],
+  "no_claim": [
+    "NARN reads are CapturedUnpinned: no joint cut exists between the lines and nodes layers (bead design).",
+    "The redirected dictionaries are pinned by sha256, not by a re-fetchable URL; the signed storage URL expires by design.",
+    "Whether the dictionary text settles the PD licence is BD-0009's and the licence registry's judgment; this bead captures the evidence."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criteria; no independent verifier."
+}
