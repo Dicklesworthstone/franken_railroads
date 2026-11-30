@@ -1,0 +1,225 @@
+# Per-crate LOC caps (BD-0003.4; plan §35.1 crate map). `cargo xtask loc`
+# reads it. The file name is an elaboration default (HYPOTHESIS).
+#
+# A cap is a budget on hand-maintained production Rust, lifted code included,
+# in lines; generated Rust, tests and fixture bytes are counted separately and
+# never against it. §35.1 states each figure as a cap and records no
+# derivation. A cap change, or production above a cap, needs a reviewed
+# budget-protocol record ([[record]]: id, scope, allows, responsibility,
+# verification, reviewed_by) named by the row's `record`; splitting a package
+# instead needs one of the five §35.1 decomposition reasons.
+#
+# Rows:
+#   [[crate]]    name, cap, record, note
+#   [[group]]    name, crates, cap, record, note (checked on the sum)
+#   [[uncapped]] name, note: counted and reported, never failed
+#   [generated]  paths: repo-relative globs of generated Rust
+#   [[record]]   budget-protocol records
+# A workspace member with no row fails loc/unknown-crate.
+
+[generated]
+paths = []
+
+[[crate]]
+name = "frr-core"
+cap = 12000
+
+[[crate]]
+name = "frr-claim"
+cap = 10000
+
+[[crate]]
+name = "frr-store"
+cap = 8000
+
+[[crate]]
+name = "frr-src"
+cap = 14000
+
+[[crate]]
+name = "frr-ingest"
+cap = 20000
+
+[[crate]]
+name = "frr-net"
+cap = 22000
+
+[[crate]]
+name = "frr-net-sa"
+cap = 6000
+
+[[crate]]
+name = "frr-infer"
+cap = 15000
+
+[[crate]]
+name = "frr-gen"
+cap = 18000
+
+[[crate]]
+name = "frr-recon"
+cap = 16000
+
+[[crate]]
+name = "frr-flow"
+cap = 12000
+note = "ID-36"
+
+[[crate]]
+name = "frr-kernel"
+cap = 30000
+
+[[crate]]
+name = "frr-maxplus"
+cap = 4000
+
+[[crate]]
+name = "frr-macro"
+cap = 8000
+
+[[crate]]
+name = "frr-micro"
+cap = 14000
+
+[[crate]]
+name = "frr-yard"
+cap = 12000
+
+[[crate]]
+name = "frr-plan"
+cap = 12000
+note = "ID-57 split: solver-free"
+
+[[crate]]
+name = "frr-plan-solve"
+cap = 15000
+note = "ID-57 split: engines"
+
+[[crate]]
+name = "frr-crew"
+cap = 10000
+
+[[crate]]
+name = "frr-assets"
+cap = 8000
+
+[[crate]]
+name = "frr-degrade"
+cap = 10000
+
+[[crate]]
+name = "frr-mow"
+cap = 10000
+
+[[crate]]
+name = "frr-econ"
+cap = 18000
+
+[[crate]]
+name = "frr-demand"
+cap = 8000
+
+[[crate]]
+name = "frr-interchange"
+cap = 11000
+note = "8 + 3: the r7 ::industry module"
+
+[[crate]]
+name = "frr-ledger"
+cap = 8000
+
+[[crate]]
+name = "frr-fa-bridge"
+cap = 10000
+
+[[crate]]
+name = "frr-decide"
+cap = 10000
+
+[[crate]]
+name = "frr-capital"
+cap = 12000
+
+[[crate]]
+name = "frr-regime"
+cap = 14000
+
+[[crate]]
+name = "frr-belief"
+cap = 10000
+
+[[crate]]
+name = "frr-gym"
+cap = 18000
+
+[[crate]]
+name = "frr-arena"
+cap = 12000
+
+[[crate]]
+name = "frr-agent-ref"
+cap = 10000
+
+[[crate]]
+name = "frr-authz"
+cap = 10000
+
+[[crate]]
+name = "frr-release"
+cap = 4000
+
+[[crate]]
+name = "frr-verbs"
+cap = 6000
+
+[[crate]]
+name = "frr-cli"
+cap = 6000
+
+[[crate]]
+name = "frr-daemon"
+cap = 8000
+
+[[crate]]
+name = "frr-mcp"
+cap = 4000
+
+[[crate]]
+name = "frr-tui"
+cap = 10000
+
+[[crate]]
+name = "frr-py"
+cap = 3000
+
+[[crate]]
+name = "frr-runtime"
+cap = 6000
+
+[[crate]]
+name = "frr-harness"
+cap = 10000
+
+[[crate]]
+name = "frr-bench"
+cap = 3000
+
+[[group]]
+name = "wheelrail-track-fatigue"
+crates = ["frr-wheelrail", "frr-track", "frr-fatigue"]
+cap = 20000
+note = "§35.1: 20k in total"
+
+# packs/rail-v1 is data, with no cap.
+
+[[uncapped]]
+name = "xtask"
+note = "§35.1 gives no spine cap; counted and reported, not failed (HYPOTHESIS)"
+
+[[uncapped]]
+name = "plan-check"
+note = "tools/plan-check: no spine cap; counted and reported, not failed (HYPOTHESIS)"
+
+[[uncapped]]
+name = "frr-archive"
+note = "Week-0 archive tooling (BD-0007): not in the §35.1 crate map; counted and reported, not failed (HYPOTHESIS, as for xtask)"

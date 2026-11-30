@@ -1,0 +1,5 @@
+# Fixture lifts registry: only `local_path` matters to xtask loc.
+
+[[lift]]
+lift_id = "LIFT-FIXTURE-1"
+local_path = "crates/beta/src/lifted.rs"

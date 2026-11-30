@@ -8,6 +8,7 @@
 
 pub mod deps;
 pub mod ledger;
+pub mod loc;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -71,7 +72,7 @@ pub const CHECKS: &[Check] = &[
         name: "loc",
         owner: "BD-0003.4",
         about: "per-crate LOC caps (registries/loc_caps.toml)",
-        run: None,
+        run: Some(loc::check),
     },
     Check {
         name: "plan-check",
@@ -215,7 +216,7 @@ mod tests {
     #[test]
     fn routed_checks_are_exactly_the_landed_ones() {
         for c in CHECKS {
-            let landed = matches!(c.name, "registry-check" | "check-deps");
+            let landed = matches!(c.name, "registry-check" | "check-deps" | "loc");
             assert_eq!(c.run.is_some(), landed, "{}", c.name);
         }
     }

@@ -1,0 +1,25 @@
+# Fixture caps registry (BD-0003.4), same schema as registries/loc_caps.toml.
+
+[generated]
+paths = ["crates/beta/src/generated/**"]
+
+[[crate]]
+name = "alpha"
+cap = 10
+
+[[crate]]
+name = "beta"
+cap = 100
+
+[[crate]]
+name = "gamma"
+cap = 100
+
+[[group]]
+name = "wheel-track-fatigue"
+crates = ["wheel", "track", "fatigue"]
+cap = 30
+
+[[uncapped]]
+name = "tool"
+note = "tooling: counted and reported, not failed"
