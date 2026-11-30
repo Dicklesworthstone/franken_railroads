@@ -55,3 +55,7 @@ target/
 *.log.tmp
 /out/
 /scratch/
+
+# --- Week-0 raw archive: blobs stay local (primary here, second copy outside the repo); the manifest is committed ---
+/archive/store/
+/archive/inbox/
