@@ -1,0 +1,62 @@
+# Fixture topology registry (BD-0002): every declared member edge, and the
+# supported root selections. Same schema as registries/topology.toml.
+
+edge = [
+  { from = "frr-buildtool", to = "asupersync" },
+  { from = "frr-core", to = "asupersync", feature = "rt" },
+  { from = "frr-core", to = "frr-buildtool", kind = "build" },
+  { from = "frr-kernel", to = "frr-core" },
+  { from = "frr-runtime", to = "frr-core" },
+  { from = "frr-runtime", to = "asupersync" },
+  { from = "frr-plan", to = "frr-core" },
+  { from = "frr-plan-solve", to = "frr-plan" },
+  { from = "frr-plan-solve", to = "fsci-opt" },
+  { from = "frr-net-schema", to = "frr-core" },
+  { from = "frr-net", to = "frr-net-schema" },
+  { from = "frr-net-sa", to = "frr-net-schema" },
+  { from = "frr-release", to = "frr-core" },
+  { from = "frr-cli", to = "frr-core" },
+  { from = "frr-cli", to = "frr-runtime" },
+  { from = "frr-daemon", to = "frr-core" },
+  { from = "frr-daemon", to = "frr-runtime" },
+  { from = "frr-sim", to = "frr-kernel" },
+  { from = "frr-sim", to = "frr-core", feature = "a" },
+]
+
+[[root]]
+id = "kernel"
+package = "frr-kernel"
+target = "lib"
+lane = "open"
+
+[[root]]
+id = "sim"
+package = "frr-sim"
+target = "bin:frr-sim"
+lane = "open"
+
+[[root]]
+id = "cli"
+package = "frr-cli"
+target = "bin:frr-cli"
+lane = "open"
+asupersync = "0.7.0"
+
+[[root]]
+id = "daemon"
+package = "frr-daemon"
+target = "bin:frr-daemon"
+lane = "open"
+asupersync = "0.7.0"
+
+[[root]]
+id = "release"
+package = "frr-release"
+target = "bin:frr-release"
+lane = "open"
+
+[[root]]
+id = "net-sa"
+package = "frr-net-sa"
+target = "lib"
+lane = "sharealike"

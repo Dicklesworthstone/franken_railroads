@@ -1,0 +1,140 @@
+# Closure rules (BD-0002; plan §35.2): the layer table and the bans, as data.
+# `cargo xtask check-deps` turns each row into a ClosureRule; adding a rule
+# here (plus its topology rows and a fixture plant) needs no resolver change.
+#
+# [[layer]] rows run bottom to top. Built-in `layer/<from>/<to>` fails any
+# linked edge from a crate to a crate in a higher layer. Same-layer and
+# downward edges pass the order rule; the bans below refine them. Crates in
+# no layer (tooling such as xtask, frr-archive) are not ordered.
+#
+# [[rule]] fields: name, kind, from / from_layers, to / to_layers (names; a
+# trailing * is a prefix match), lane, scope ("target" default: the linked
+# closure of the emitted binary; "host": build scripts, build dependencies
+# and proc macros), note. Kinds:
+#   forbid-path     no path in the closure from `from` to `to`
+#   forbid-edge     no direct edge from `from` to `to`, linked or declared
+#   forbid-inbound  no edge into `to` from outside it, linked or declared
+#   forbid-link     the closure (of a root in `lane`, if given) links no `to`
+#
+# Built in, always on: asup/count (§34.4, per root's declared asupersync),
+# source/identity (one identity per name@version in a closure),
+# topology/undeclared-edge, units/incomplete-evidence,
+# units/test-root-for-production. Rule names are elaboration defaults
+# (HYPOTHESIS); the plan requires only that each failure names its rule.
+
+[[layer]]
+name = "foundation"
+crates = ["frr-core", "frr-claim", "frr-store", "frr-authz"]
+
+[[layer]]
+name = "source"
+crates = ["frr-src", "frr-ingest", "frr-net-schema", "frr-net", "frr-net-sa", "frr-regime"]
+
+[[layer]]
+name = "leaves"
+crates = [
+  "frr-maxplus", "frr-micro", "frr-yard", "frr-crew", "frr-assets", "frr-degrade",
+  "frr-mow", "frr-wheelrail", "frr-track", "frr-fatigue", "frr-demand",
+]
+
+[[layer]]
+name = "world"
+crates = [
+  "frr-kernel", "frr-macro", "frr-plan", "frr-plan-solve", "frr-interchange", "frr-ledger",
+  "frr-econ", "frr-decide", "frr-capital", "frr-infer", "frr-gen", "frr-flow", "frr-recon",
+]
+
+[[layer]]
+name = "agent"
+crates = ["frr-belief", "frr-gym", "frr-arena", "frr-agent-ref", "frr-verbs", "frr-py"]
+
+[[layer]]
+name = "shell"
+crates = ["frr-runtime", "frr-fa-bridge", "frr-daemon", "frr-cli", "frr-tui", "frr-mcp", "frr-release"]
+
+[[layer]]
+name = "proof"
+crates = ["frr-harness", "frr-bench"]
+
+[[rule]]
+name = "ban/kernel-runtime"
+kind = "forbid-path"
+from = ["frr-kernel"]
+to = ["frr-runtime", "asupersync"]
+note = "kernel -> runtime; asupersync is the async runtime itself"
+
+[[rule]]
+name = "ban/kernel-plan-solve"
+kind = "forbid-path"
+from = ["frr-kernel"]
+to = ["frr-plan-solve"]
+note = "ID-57: the solver stack never enters the kernel closure"
+
+[[rule]]
+name = "ban/kernel-fsci-opt"
+kind = "forbid-path"
+from = ["frr-kernel"]
+to = ["fsci-opt"]
+note = "ID-57"
+
+[[rule]]
+name = "layer/world/kernel-net"
+kind = "forbid-edge"
+from = ["frr-kernel"]
+to = ["frr-net"]
+note = "OR2-01: the kernel needs only network types, so it depends on frr-net-schema"
+
+[[rule]]
+name = "ban/ledger-reverse"
+kind = "forbid-path"
+from = ["frr-ledger"]
+to = ["frr-econ", "frr-interchange", "frr-capital"]
+note = "r4: the producers return ledger events, so a reverse edge closes a cycle"
+
+[[rule]]
+name = "ban/leaf-kernel"
+kind = "forbid-path"
+from_layers = ["leaves"]
+to = ["frr-kernel"]
+note = "includes yard -> kernel"
+
+[[rule]]
+name = "ban/belief-gym-kernel"
+kind = "forbid-path"
+from = ["frr-belief"]
+to = ["frr-gym", "frr-kernel"]
+
+[[rule]]
+name = "ban/model-shell"
+kind = "forbid-edge"
+from_layers = ["foundation", "source", "leaves", "world", "agent"]
+to_layers = ["shell"]
+note = "all model-to-shell edges"
+
+[[rule]]
+name = "ban/release-inbound"
+kind = "forbid-inbound"
+to = ["frr-release"]
+note = "§29: frr-release starts from its own root with its own service identity"
+
+[[rule]]
+name = "ban/open-sharealike"
+kind = "forbid-link"
+lane = "open"
+to = ["frr-net-sa"]
+note = "LIC-2: an Open build carries no ShareAlike data"
+
+[[rule]]
+name = "ban/privileged-truth"
+kind = "forbid-path"
+from = ["frr-agent-ref", "frr-belief", "frr-plan-solve", "frr-cli", "frr-tui", "frr-mcp", "frr-py"]
+to = ["frr-arena", "frr-gen"]
+note = "HYPOTHESIS (crate-level reading): solver, agent and actor surfaces link neither the arena nor the sealed generator, which hold truth by construction; the owning beads refine it"
+
+[[rule]]
+name = "ban/daemon-fa-fsim"
+kind = "forbid-edge"
+from = ["frr-daemon"]
+from_layers = ["agent"]
+to = ["fa-*", "frankensim*", "fsim-*"]
+note = "no daemon or agent graph edge to FA or frankensim; the book of record stays behind frr-fa-bridge"

@@ -1,0 +1,607 @@
+//! BD-0002 cases 1–14: `xtask check-deps` over scratch copies of the fixture
+//! workspace `xtask/fixtures/check-deps/clean/`, each with one plant. Every
+//! case builds the selected roots for real (a fresh target directory per
+//! root, under `CARGO_TARGET_TMPDIR`) and checks the closures reconstructed
+//! from the captured compilation units. Scratch trees are kept for
+//! inspection.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use xtask::deps::{self, BuildReceipt, CargoEnv, Options, Report};
+
+static N: AtomicU64 = AtomicU64::new(0);
+
+fn copy_dir(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for e in fs::read_dir(from).unwrap() {
+        let e = e.unwrap();
+        if e.file_name() == "target" {
+            continue;
+        }
+        let dest = to.join(e.file_name());
+        if e.file_type().unwrap().is_dir() {
+            copy_dir(&e.path(), &dest);
+        } else {
+            fs::copy(e.path(), dest).unwrap();
+        }
+    }
+}
+
+/// A scratch copy of the clean fixture workspace.
+fn fixture(name: &str) -> PathBuf {
+    let n = N.fetch_add(1, Ordering::SeqCst);
+    let d = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("check-deps-{name}-{}-{n}", std::process::id()));
+    copy_dir(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/check-deps/clean"),
+        &d,
+    );
+    d
+}
+
+fn opts(ws: &Path, roots: &[&str]) -> Options {
+    let n = N.fetch_add(1, Ordering::SeqCst);
+    Options {
+        workspace: ws.to_path_buf(),
+        topology: ws.join("topology.toml"),
+        rules: ws.join("closure_rules.toml"),
+        out: ws.join(format!("check-out-{n}")),
+        roots: roots.iter().map(|r| r.to_string()).collect(),
+        fixture: ws.file_name().map(|f| f.to_string_lossy().into_owned()),
+        cargo: CargoEnv::default(),
+        receipts_in: BTreeMap::new(),
+    }
+}
+
+fn run_with(o: &Options) -> Report {
+    let r = deps::run(o).unwrap_or_else(|(code, e)| panic!("check-deps exit {code}: {e}"));
+    eprintln!("[{}] {:#}", o.workspace.display(), r.to_json());
+    r
+}
+
+fn run(ws: &Path, roots: &[&str]) -> Report {
+    run_with(&opts(ws, roots))
+}
+
+fn hits(r: &Report) -> BTreeSet<String> {
+    r.rules_hit().into_iter().map(str::to_string).collect()
+}
+
+fn set(rules: &[&str]) -> BTreeSet<String> {
+    rules.iter().map(|s| s.to_string()).collect()
+}
+
+fn edit(ws: &Path, rel: &str, f: impl FnOnce(String) -> String) {
+    let p = ws.join(rel);
+    let s = fs::read_to_string(&p).unwrap();
+    fs::write(&p, f(s)).unwrap();
+}
+
+/// Add a Cargo edge `from -> to` (both fixture crates) and use it in source.
+fn add_dep(ws: &Path, from: &str, to: &str) {
+    edit(ws, &format!("crates/{from}/Cargo.toml"), |s| {
+        assert!(
+            s.contains("\n[dependencies]\n"),
+            "{from}: no [dependencies]"
+        );
+        s.replacen(
+            "\n[dependencies]\n",
+            &format!("\n[dependencies]\n{to} = {{ path = \"../{to}\" }}\n"),
+            1,
+        )
+    });
+    let ident = to.replace('-', "_");
+    let lib = ws.join(format!("crates/{from}/src/lib.rs"));
+    let (rel, item) = if lib.exists() {
+        (
+            format!("crates/{from}/src/lib.rs"),
+            format!("\npub fn planted_{ident}() {{\n    let _ = {ident}::ID;\n}}\n"),
+        )
+    } else {
+        (
+            format!("crates/{from}/src/main.rs"),
+            format!(
+                "\n#[allow(dead_code)]\nfn planted_{ident}() {{\n    let _ = {ident}::ID;\n}}\n"
+            ),
+        )
+    };
+    edit(ws, &rel, |s| s + &item);
+}
+
+/// Admit an edge in the fixture topology registry.
+fn add_row(ws: &Path, from: &str, to: &str) {
+    edit(ws, "topology.toml", |s| {
+        s.replacen(
+            "\n]\n",
+            &format!("\n  {{ from = \"{from}\", to = \"{to}\" }},\n]\n"),
+            1,
+        )
+    });
+}
+
+fn plant_edge(ws: &Path, from: &str, to: &str) {
+    add_dep(ws, from, to);
+    add_row(ws, from, to);
+}
+
+fn add_root(ws: &Path, toml_rows: &str) {
+    edit(ws, "topology.toml", |s| s + "\n" + toml_rows);
+}
+
+fn closure<'a>(r: &'a Report, root: &str) -> &'a deps::BuildClosure {
+    r.closures_raw
+        .iter()
+        .find(|c| c.root_id == root)
+        .unwrap_or_else(|| panic!("no closure for {root}"))
+}
+
+fn names(c: &deps::BuildClosure, ids: &[deps::PackageId]) -> BTreeSet<String> {
+    ids.iter().map(|p| c.name(p).to_string()).collect()
+}
+
+fn receipt(r: &Report, root: &str) -> BuildReceipt {
+    r.receipts
+        .iter()
+        .find(|(id, _)| id == root)
+        .map(|(_, x)| x.clone())
+        .unwrap_or_else(|| panic!("no receipt for {root}"))
+}
+
+fn finding_roots(r: &Report, rule: &str) -> BTreeSet<Option<String>> {
+    r.findings
+        .iter()
+        .filter(|f| f.rule == rule)
+        .map(|f| f.root.clone())
+        .collect()
+}
+
+/// Case 1.
+#[test]
+fn planted_kernel_runtime_edge() {
+    let ws = fixture("kernel-runtime");
+    plant_edge(&ws, "frr-kernel", "frr-runtime");
+    let r = run(&ws, &["kernel"]);
+    // The kernel now links the runtime: the ban, the layer order and the
+    // pure closure's zero-asupersync count each name it.
+    assert_eq!(
+        hits(&r),
+        set(&["asup/count", "ban/kernel-runtime", "layer/world/shell"])
+    );
+    let f = r
+        .findings
+        .iter()
+        .find(|f| f.rule == "ban/kernel-runtime")
+        .unwrap();
+    assert_eq!(f.root.as_deref(), Some("kernel"));
+    assert!(
+        f.detail.contains("frr-kernel -> frr-runtime"),
+        "{}",
+        f.detail
+    );
+    assert_eq!(r.exit(), deps::EXIT_VIOLATIONS);
+}
+
+/// Case 2 (ID-57).
+#[test]
+fn planted_kernel_plan_solve_edge() {
+    let ws = fixture("kernel-plan-solve");
+    plant_edge(&ws, "frr-kernel", "frr-plan-solve");
+    let r = run(&ws, &["kernel"]);
+    assert_eq!(hits(&r), set(&["ban/kernel-plan-solve"]));
+    let f = &r.findings[0];
+    assert!(
+        f.detail.contains("frr-kernel -> frr-plan-solve"),
+        "{}",
+        f.detail
+    );
+    assert!(
+        names(
+            closure(&r, "kernel"),
+            &closure(&r, "kernel").resolved_packages
+        )
+        .contains("fsci-opt")
+    );
+}
+
+/// Case 3: the declared edge and the linked edge both fail.
+#[test]
+fn planted_release_inbound_edge() {
+    let ws = fixture("release-inbound");
+    plant_edge(&ws, "frr-cli", "frr-release");
+    let r = run(&ws, &["cli"]);
+    assert_eq!(hits(&r), set(&["ban/release-inbound"]));
+    assert_eq!(
+        finding_roots(&r, "ban/release-inbound"),
+        BTreeSet::from([None, Some("cli".to_string())])
+    );
+}
+
+/// Case 4: the Open root fails; the ShareAlike root linking the same crate
+/// does not.
+#[test]
+fn planted_open_to_sharealike_edge() {
+    let ws = fixture("open-sharealike");
+    plant_edge(&ws, "frr-cli", "frr-net-sa");
+    let r = run(&ws, &["cli", "net-sa"]);
+    assert_eq!(hits(&r), set(&["ban/open-sharealike"]));
+    assert_eq!(
+        finding_roots(&r, "ban/open-sharealike"),
+        BTreeSet::from([Some("cli".to_string())])
+    );
+    assert!(
+        names(
+            closure(&r, "net-sa"),
+            &closure(&r, "net-sa").resolved_packages
+        )
+        .contains("frr-net-sa")
+    );
+}
+
+/// Case 5: the build-script-only path to asupersync is host linkage, not
+/// target linkage; a host-scope rule judges the host path.
+#[test]
+fn host_only_dependency_not_linked() {
+    let ws = fixture("host-only");
+    let r = run(&ws, &["sim"]);
+    assert_eq!(r.exit(), deps::EXIT_OK, "{:#}", r.to_json());
+    let c = closure(&r, "sim");
+    let target = names(c, &c.resolved_packages);
+    let host = names(c, &c.host_packages);
+    assert!(
+        !target.contains("asupersync") && !target.contains("frr-buildtool"),
+        "{target:?}"
+    );
+    assert!(
+        host.contains("asupersync") && host.contains("frr-buildtool"),
+        "{host:?}"
+    );
+    let rc = receipt(&r, "sim");
+    assert!(
+        rc.units.iter().any(|u| u.crate_name == "asupersync"),
+        "the host unit is in the receipt"
+    );
+
+    // The host path is checked under its own rule: an FA crate reached only
+    // through the build script fails host/no-fa and nothing target-scoped.
+    let ws = fixture("host-only-fa");
+    plant_edge(&ws, "frr-buildtool", "fa-journal");
+    let r = run(&ws, &["sim"]);
+    assert_eq!(hits(&r), set(&["host/no-fa"]));
+    let c = closure(&r, "sim");
+    assert!(!names(c, &c.resolved_packages).contains("fa-journal"));
+    assert!(names(c, &c.host_packages).contains("fa-journal"));
+}
+
+/// Case 6: `a` and `b` together pull asupersync into the target binary;
+/// neither alone does. Cases 5 and 6 give distinct target closures and
+/// distinct receipts for the same binary.
+#[test]
+fn co_selected_target_dependency_linked() {
+    let ws = fixture("co-selected");
+    add_root(
+        &ws,
+        r#"[[root]]
+id = "sim-a"
+package = "frr-sim"
+target = "bin:frr-sim"
+features = ["a"]
+lane = "open"
+
+[[root]]
+id = "sim-b"
+package = "frr-sim"
+target = "bin:frr-sim"
+features = ["b"]
+lane = "open"
+
+[[root]]
+id = "sim-ab"
+package = "frr-sim"
+target = "bin:frr-sim"
+features = ["a", "b"]
+lane = "open"
+asupersync = "0.7.0"
+
+[[root]]
+id = "sim-ab-pure"
+package = "frr-sim"
+target = "bin:frr-sim"
+features = ["a", "b"]
+lane = "open"
+"#,
+    );
+    let r = run(&ws, &["sim", "sim-a", "sim-b", "sim-ab", "sim-ab-pure"]);
+    for root in ["sim", "sim-a", "sim-b"] {
+        let c = closure(&r, root);
+        assert!(
+            !names(c, &c.resolved_packages).contains("asupersync"),
+            "{root}"
+        );
+    }
+    for root in ["sim-ab", "sim-ab-pure"] {
+        let c = closure(&r, root);
+        assert!(
+            names(c, &c.resolved_packages).contains("asupersync"),
+            "{root} counts the co-selected runtime"
+        );
+    }
+    // Declared pure, the co-selected closure fails the count; declared at
+    // 0.7.0 it passes the count. Either way the unified frr-core[rt] puts a
+    // runtime path under the kernel, which ban/kernel-runtime names.
+    assert_eq!(
+        finding_roots(&r, "asup/count"),
+        BTreeSet::from([Some("sim-ab-pure".to_string())])
+    );
+    assert_eq!(
+        finding_roots(&r, "ban/kernel-runtime"),
+        BTreeSet::from([Some("sim-ab".to_string()), Some("sim-ab-pure".to_string())])
+    );
+    assert_eq!(hits(&r), set(&["asup/count", "ban/kernel-runtime"]));
+    let (pure, co) = (receipt(&r, "sim"), receipt(&r, "sim-ab"));
+    assert_ne!(pure.binary_sha256, co.binary_sha256);
+    let core_features = |rc: &BuildReceipt| -> Vec<Vec<String>> {
+        rc.units
+            .iter()
+            .filter(|u| u.crate_name == "frr_core" && u.kind == "lib")
+            .map(|u| u.features.clone())
+            .collect()
+    };
+    assert_eq!(core_features(&pure), vec![Vec::<String>::new()]);
+    assert_eq!(core_features(&co), vec![vec!["rt".to_string()]]);
+    assert_ne!(
+        closure(&r, "sim").resolved_packages,
+        closure(&r, "sim-ab").resolved_packages
+    );
+}
+
+/// Case 7.
+#[test]
+fn test_root_receipt_rejected() {
+    let ws = fixture("test-root");
+    add_root(
+        &ws,
+        r#"[[root]]
+id = "sim-test"
+package = "frr-sim"
+target = "bin:frr-sim"
+lane = "open"
+test = true
+"#,
+    );
+    let first = opts(&ws, &["sim-test"]);
+    let r = run_with(&first);
+    assert_eq!(r.exit(), deps::EXIT_OK, "the test root qualifies itself");
+    assert!(receipt(&r, "sim-test").units.iter().any(|u| u.test));
+    let mut o = opts(&ws, &["sim"]);
+    o.receipts_in
+        .insert("sim".into(), first.out.join("receipts/sim-test.json"));
+    let r = run_with(&o);
+    assert_eq!(hits(&r), set(&["units/test-root-for-production"]));
+    assert_eq!(r.ineligible, 1);
+    assert_eq!(r.exit(), deps::EXIT_VIOLATIONS);
+}
+
+/// Case 8: one unit record dropped from a captured receipt.
+#[test]
+fn incomplete_unit_evidence_ineligible() {
+    let ws = fixture("incomplete");
+    let first = opts(&ws, &["sim"]);
+    let r = run_with(&first);
+    assert_eq!(r.exit(), deps::EXIT_OK);
+    let mut rc = receipt(&r, "sim");
+    let before = rc.units.len();
+    rc.units.retain(|u| u.crate_name != "frr_kernel");
+    assert_eq!(rc.units.len(), before - 1);
+    let dropped = ws.join("sim-dropped-unit.json");
+    fs::write(&dropped, serde_json::to_string_pretty(&rc).unwrap()).unwrap();
+    let mut o = opts(&ws, &["sim"]);
+    o.receipts_in.insert("sim".into(), dropped);
+    let r = run_with(&o);
+    assert_eq!(hits(&r), set(&["units/incomplete-evidence"]));
+    assert!(
+        r.findings
+            .iter()
+            .any(|f| f.detail.contains("--extern frr_kernel")),
+        "{:#}",
+        r.to_json()
+    );
+    assert_eq!(r.ineligible, 1);
+    assert!(!closure(&r, "sim").eligible);
+    assert_eq!(
+        r.exit(),
+        deps::EXIT_VIOLATIONS,
+        "missing evidence is never a pass"
+    );
+}
+
+/// Case 9.
+#[test]
+fn undeclared_edge_fails() {
+    let ws = fixture("undeclared");
+    add_dep(&ws, "frr-plan", "frr-net-schema");
+    let r = run(&ws, &["kernel"]);
+    assert_eq!(hits(&r), set(&["topology/undeclared-edge"]));
+    let f = &r.findings[0];
+    let (from, to, _) = f.edge.as_ref().unwrap();
+    assert!(
+        from.starts_with("frr-plan@") && to.starts_with("frr-net-schema@"),
+        "{f:?}"
+    );
+    assert_eq!(f.root, None);
+}
+
+/// Case 10: asupersync 0.7.0 from a git fork next to the path package.
+#[test]
+fn same_version_other_source_distinct() {
+    let ws = fixture("other-source");
+    let fork = ws.with_file_name(format!(
+        "{}-asup-fork",
+        ws.file_name().unwrap().to_string_lossy()
+    ));
+    copy_dir(&ws.join("crates/asupersync"), &fork);
+    let git = |args: &[&str]| {
+        let st = Command::new("git")
+            .current_dir(&fork)
+            .args([
+                "-c",
+                "user.name=fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .expect("git");
+        assert!(
+            st.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&st.stderr)
+        );
+    };
+    git(&["init", "-q"]);
+    git(&["add", "Cargo.toml", "src/lib.rs"]);
+    git(&["commit", "-q", "-m", "fork"]);
+    let url = format!("file://{}", fork.canonicalize().unwrap().display());
+    edit(&ws, "crates/frr-daemon/Cargo.toml", |s| {
+        s.replacen(
+            "\n[dependencies]\n",
+            &format!(
+                "\n[dependencies]\nasup-fork = {{ package = \"asupersync\", git = \"{url}\" }}\n"
+            ),
+            1,
+        )
+    });
+    edit(&ws, "crates/frr-daemon/src/main.rs", |s| {
+        s + "\n#[allow(dead_code)]\nfn fork() {\n    let _ = asup_fork::ID;\n}\n"
+    });
+    let mut o = opts(&ws, &["daemon"]);
+    o.cargo.online = true; // a file:// git source; no network
+    o.cargo.cargo_home = Some(ws.join("cargo-home"));
+    let r = run_with(&o);
+    let c = closure(&r, "daemon");
+    let asup: Vec<_> = c
+        .resolved_packages
+        .iter()
+        .filter(|p| c.name(p) == "asupersync")
+        .collect();
+    assert_eq!(asup.len(), 2, "{asup:?}");
+    assert_ne!(asup[0], asup[1]);
+    let sources: BTreeSet<_> = asup.iter().map(|p| c.packages[*p].source.clone()).collect();
+    assert_eq!(sources.len(), 2, "{sources:?}");
+    assert!(asup.iter().all(|p| c.packages[*p].version == "0.7.0"));
+    assert_eq!(hits(&r), set(&["asup/count", "source/identity"]));
+}
+
+/// Case 11.
+#[test]
+fn planted_daemon_fa_edge() {
+    let ws = fixture("daemon-fa");
+    plant_edge(&ws, "frr-daemon", "fa-journal");
+    let r = run(&ws, &["daemon"]);
+    assert_eq!(hits(&r), set(&["ban/daemon-fa-fsim"]));
+    assert_eq!(
+        finding_roots(&r, "ban/daemon-fa-fsim"),
+        BTreeSet::from([None, Some("daemon".to_string())])
+    );
+}
+
+/// Case 12: a toy rule registered as data only (rule row + topology root).
+#[test]
+fn extension_rule_registers_as_data() {
+    let register = |ws: &Path| {
+        edit(ws, "closure_rules.toml", |s| {
+            s + "\n[[rule]]\nname = \"ban/fixture-x\"\nkind = \"forbid-path\"\nfrom = [\"frr-plan\"]\nto = [\"frr-net-schema\"]\n"
+        });
+        add_root(
+            ws,
+            "[[root]]\nid = \"plan\"\npackage = \"frr-plan\"\ntarget = \"lib\"\nlane = \"open\"\n",
+        );
+    };
+    let clean = fixture("extension-clean");
+    register(&clean);
+    let r = run(&clean, &["plan"]);
+    assert!(r.rule_names.iter().any(|n| n == "ban/fixture-x"));
+    assert_eq!(r.exit(), deps::EXIT_OK, "{:#}", r.to_json());
+
+    let ws = fixture("extension-plant");
+    register(&ws);
+    plant_edge(&ws, "frr-plan", "frr-net-schema");
+    let r = run(&ws, &["plan"]);
+    assert_eq!(hits(&r), set(&["ban/fixture-x"]));
+}
+
+/// Case 13: every root of the clean fixture is eligible and clean.
+#[test]
+fn clean_control_passes() {
+    let ws = fixture("clean");
+    let r = run(&ws, &[]);
+    assert_eq!(r.closures_raw.len(), 6);
+    assert!(r.findings.is_empty(), "{:#}", r.to_json());
+    assert_eq!(r.ineligible, 0);
+    assert!(
+        r.closures_raw
+            .iter()
+            .all(|c| c.eligible && !c.unit_evidence.binary_sha256.is_empty())
+    );
+    assert_eq!(r.exit(), deps::EXIT_OK);
+}
+
+/// Case 14: two CLI runs on the same lockfile, different output and build
+/// directories, give byte-identical violation lines and report.
+#[test]
+fn output_deterministic() {
+    let ws = fixture("deterministic");
+    plant_edge(&ws, "frr-kernel", "frr-runtime");
+    let cli = |out: &str| {
+        let o = Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .arg("check-deps")
+            .arg("--workspace")
+            .arg(&ws)
+            .arg("--topology")
+            .arg(ws.join("topology.toml"))
+            .arg("--rules")
+            .arg(ws.join("closure_rules.toml"))
+            .arg("--out")
+            .arg(ws.join(out))
+            .args([
+                "--root",
+                "kernel",
+                "--root",
+                "sim",
+                "--fixture",
+                "deterministic",
+                "--locked",
+            ])
+            .output()
+            .unwrap();
+        eprintln!("{}", String::from_utf8_lossy(&o.stderr));
+        assert_eq!(o.status.code(), Some(3));
+        (
+            o.stdout,
+            fs::read(ws.join(out).join("report.json")).unwrap(),
+        )
+    };
+    // The first run settles the lockfile; --locked then pins both compared runs.
+    let _ = run(&ws, &["kernel"]);
+    let (a_out, a_rep) = cli("det-a");
+    let (b_out, b_rep) = cli("det-b");
+    assert!(!a_out.is_empty());
+    assert_eq!(a_out, b_out);
+    assert_eq!(a_rep, b_rep);
+    let text = String::from_utf8(a_out).unwrap();
+    let first: serde_json::Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
+    for k in [
+        "check", "rule", "root", "target", "profile", "edge", "package", "fixture",
+    ] {
+        assert!(first.get(k).is_some(), "violation line lacks {k}: {first}");
+    }
+    assert!(
+        !text.contains(&ws.display().to_string()),
+        "no scratch paths in the output"
+    );
+}

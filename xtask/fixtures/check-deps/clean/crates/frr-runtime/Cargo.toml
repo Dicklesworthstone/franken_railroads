@@ -1,0 +1,9 @@
+[package]
+name = "frr-runtime"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+frr-core = { path = "../frr-core" }
+asupersync = { path = "../asupersync" }

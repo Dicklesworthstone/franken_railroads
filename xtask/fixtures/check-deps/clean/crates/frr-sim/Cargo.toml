@@ -1,0 +1,17 @@
+[package]
+name = "frr-sim"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# Case 6 (co-selected target dependency): neither feature alone links
+# asupersync; `a` adds the direct frr-core edge and `b` asks for frr-core's
+# `rt` only where that edge is on (a weak dependency feature). Selected
+# together they pull asupersync into the target binary.
+[dependencies]
+frr-kernel = { path = "../frr-kernel" }
+frr-core = { path = "../frr-core", optional = true }
+
+[features]
+a = ["dep:frr-core"]
+b = ["frr-core?/rt"]

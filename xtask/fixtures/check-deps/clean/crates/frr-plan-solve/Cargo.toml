@@ -1,0 +1,9 @@
+[package]
+name = "frr-plan-solve"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+frr-plan = { path = "../frr-plan" }
+fsci-opt = { path = "../fsci-opt" }

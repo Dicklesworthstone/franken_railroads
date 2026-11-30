@@ -1,0 +1,54 @@
+# Fixture closure rules (BD-0002): the §35.2 layer order and the bans the
+# 14 cases plant, in the same schema as registries/closure_rules.toml.
+
+[[layer]]
+name = "foundation"
+crates = ["frr-core"]
+
+[[layer]]
+name = "source"
+crates = ["frr-net-schema", "frr-net", "frr-net-sa"]
+
+[[layer]]
+name = "world"
+crates = ["frr-kernel", "frr-plan", "frr-plan-solve"]
+
+[[layer]]
+name = "shell"
+crates = ["frr-runtime", "frr-daemon", "frr-cli", "frr-release"]
+
+[[rule]]
+name = "ban/kernel-runtime"
+kind = "forbid-path"
+from = ["frr-kernel"]
+to = ["frr-runtime", "asupersync"]
+
+[[rule]]
+name = "ban/kernel-plan-solve"
+kind = "forbid-path"
+from = ["frr-kernel"]
+to = ["frr-plan-solve"]
+
+[[rule]]
+name = "ban/release-inbound"
+kind = "forbid-inbound"
+to = ["frr-release"]
+
+[[rule]]
+name = "ban/open-sharealike"
+kind = "forbid-link"
+lane = "open"
+to = ["frr-net-sa"]
+
+[[rule]]
+name = "ban/daemon-fa-fsim"
+kind = "forbid-edge"
+from = ["frr-daemon"]
+to = ["fa-*", "frankensim*"]
+
+[[rule]]
+name = "host/no-fa"
+kind = "forbid-link"
+scope = "host"
+to = ["fa-*"]
+note = "host tooling (build scripts, proc macros) links no FA crate"

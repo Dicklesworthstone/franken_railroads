@@ -6,6 +6,7 @@
 //! [`EXIT_NOT_IMPLEMENTED`] and prints `not yet implemented: <check>`, so CI
 //! can never mistake an absent check for a pass (BD-0001).
 
+pub mod deps;
 pub mod ledger;
 
 use std::io::Write;
@@ -40,7 +41,7 @@ pub const CHECKS: &[Check] = &[
         name: "check-deps",
         owner: "BD-0002",
         about: "layer table, dependency bans and build-unit receipts (§35.2)",
-        run: None,
+        run: Some(deps::check),
     },
     Check {
         name: "check-det",
@@ -212,9 +213,10 @@ mod tests {
     }
 
     #[test]
-    fn only_registry_check_is_routed_at_w0() {
+    fn routed_checks_are_exactly_the_landed_ones() {
         for c in CHECKS {
-            assert_eq!(c.run.is_some(), c.name == "registry-check", "{}", c.name);
+            let landed = matches!(c.name, "registry-check" | "check-deps");
+            assert_eq!(c.run.is_some(), landed, "{}", c.name);
         }
     }
 

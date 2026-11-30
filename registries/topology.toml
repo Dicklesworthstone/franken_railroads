@@ -1,0 +1,49 @@
+# Workspace topology registry (BD-0002; plan §35.2). `cargo xtask check-deps`
+# reads it. The file name is an elaboration default (HYPOTHESIS).
+#
+# `edge`: every direct Cargo edge between workspace members, admitted before
+# it lands: { from, to, kind = "normal" | "build" | "dev", feature } where
+# `feature` names the feature that enables an optional dependency ("" when
+# the edge is unconditional). An edge Cargo declares with no row here fails
+# `topology/undeclared-edge`. Edges to packages outside the workspace are
+# judged per closure by the rules in closure_rules.toml, not admitted here.
+#
+# `root`: every supported build selection. Each is built for real into a
+# fresh target directory and judged on its observed compilation units:
+#   id          stable name (receipts are receipts/<id>.json)
+#   package     workspace member
+#   target      "lib" or "bin:<name>"
+#   features    selected features (a combined selection is its own root)
+#   profile     "dev" (default) or "release"
+#   lane        licence lane of the shipped artifact ("open", "sharealike")
+#   asupersync  "none" for a pure model closure, else the one version allowed
+#   test        true for a `cargo test --no-run` root (never qualifies a
+#               production root)
+#
+# Module rows for intra-package rules (for example frr-crew::verify) land with
+# BD-0093's symbol-level rule.
+
+# No member depends on another member yet (frr-core, frr-archive, xtask).
+edge = [
+]
+
+[[root]]
+id = "frr-core"
+package = "frr-core"
+target = "lib"
+lane = "open"
+asupersync = "none"
+
+[[root]]
+id = "frr-archive"
+package = "frr-archive"
+target = "bin:frr-archive"
+lane = "open"
+asupersync = "none"
+
+[[root]]
+id = "xtask"
+package = "xtask"
+target = "bin:xtask"
+lane = "open"
+asupersync = "none"
