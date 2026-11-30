@@ -15,6 +15,7 @@ pub mod lifts;
 pub mod loc;
 pub mod plan_check;
 pub mod registry;
+pub mod selftest;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -91,6 +92,12 @@ pub const CHECKS: &[Check] = &[
         owner: "BD-0003.6",
         about: "the §44.4 plan checker (tools/plan-check/plan_check.py)",
         run: Some(plan_check::check),
+    },
+    Check {
+        name: "selftest",
+        owner: "BD-0003.11",
+        about: "the planted-violation corpus's xtask checks (Corpus A); `plan-check --corpus` runs the plan rules' plants",
+        run: Some(selftest::check),
     },
 ];
 
@@ -235,6 +242,7 @@ mod tests {
                     | "check-lifts"
                     | "check-caps"
                     | "plan-check"
+                    | "selftest"
             );
             assert_eq!(c.run.is_some(), landed, "{}", c.name);
         }

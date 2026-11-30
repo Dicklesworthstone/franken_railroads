@@ -14,6 +14,8 @@ Usage:
                                             [--interrupt-at create:<n>|edges]
   python3 -I tools/plan-check/plan_check.py [--plan <md>] --round-trip <issues.jsonl> [--seed-file <seed.json>]
   python3 -I tools/plan-check/plan_check.py [--plan <md>] --close-rules <issues.jsonl>
+  python3 -I tools/plan-check/plan_check.py [--plan <md>] --corpus <corpus.toml> [--known-answers <toml>]
+                                            [--only <id> ...] [--out <jsonl>]
 
 Rules 10 and 33's reasoned exemptions and rule 33's source aliases are data (tools/plan-check/exemptions.json by
 default); an exemption without a stated reason is refused at load (exit 2).
@@ -27,7 +29,8 @@ then one summary line {"check": "plan-check", "rules": [...], "facts": {...}, "v
 model, re-runs every rule, and prints one line per plant {"plant", "expect", "failed", "pass"}; `pass` holds only
 when the set of failing rules is exactly {expect}. Plants that change the graph regenerate the derived statements
 (§44.3 listing, §45.7 facts, next free number) first, as the plan's own regeneration does, so that only the planted
-rule fails. Exit 0 when every plant passes, 3 otherwise.
+rule fails. A plant for a rule not implemented yet (rules 34–37, BD-0333) must fail nothing and is reported
+ExpectedRed, which is never counted passed. Exit 0 when no plant fails, 3 otherwise.
 
 The tracker modes (BD-0003.10, §45.1, rule 21). --seed-out writes the seed graph: one record per §45 row, keyed by
 the external reference frr:BD-nnnn. --br-import is the resumable `br` import of that seed (or of --seed-file). It
@@ -37,14 +40,26 @@ tracker beside the plan, and keeps the generated IDs in <workspace>/seed-receipt
 checks a `br` export's closed issues against the §45.1 close rules (plan-check/close-rule). The last two print
 violation lines and a summary line, with exit 0 or 3 as above.
 
+--corpus runs BD-0003.11's planted-violation corpus (tools/plan-check/fixtures/corpus.toml). It checks the manifest:
+ids unique and kebab-case, every rule 1–33 and 38 planted, the six xtask checks of Corpus A present (`cargo xtask
+selftest` runs those), thirty-five prototype plants in Corpus B. It runs the clean plan against the known answers
+(--known-answers; tools/plan-check/fixtures/known_answers_r7.toml beside the plan by default). It then applies each
+Corpus B and C plant, or each --only id. A plant passes when every one of its patches fails exactly its rule (a
+rule-33 violation also names the plant's part). A plant under the marker "implemented by BD-0333", whose rule is
+not implemented yet and which fails no other rule, is ExpectedRed. Once the rule is implemented the marker is a
+failure until BD-0333 retires it. Output: a manifest line, a clean-run line, one line per plant, then a summary
+with both files' digests; exit 0 when nothing fails, 3 otherwise.
+
 Rules in this file: 1–7, 17–19, 29–32, 38 (BD-0003.6); 8–12, 24, 25, 33 (BD-0003.7); 13, 14, 20, 22, 23, 26–28
-(BD-0003.8); 15, 16 (BD-0003.9); 21 and the close rules (BD-0003.10).
+(BD-0003.8); 15, 16 (BD-0003.9); 21 and the close rules (BD-0003.10); the corpus runner (BD-0003.11).
 """
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+import tomllib
 from collections import Counter, defaultdict
 from datetime import date
 
@@ -2895,7 +2910,20 @@ PLANTS = {
     "rule21_duplicate_external_ref": (21, None, tracker_plant(t_duplicate_ref), False),
     "rule21_advisory_exported_as_blocker": (21, None, tracker_plant(t_advisory), False),
     "rule21_interrupted_import": (21, None, tracker_plant(t_interrupted), False),
+    # r7's plants for rules 34–37, which BD-0333 implements: ExpectedRed until then (BD-0003.11's corpus marker)
+    "rule34_bd0328_on_bd0036": (34, text_plant("| BD-0328 |", "| 0065, 0327 |", "| 0065, 0327, 0036 |"), None, True),
+    "rule35_bd0343_dropped": (35, text_plant("| BD-0348 |", "0342, 0343, 0344", "0342, 0344"), None, True),
+    "rule35_empty_mutant_cell": (35, text_plant("| 9 | Four blocks", "| `static-count` |", "|  |"), None, False),
+    "rule36_second_guaranteekind": (36, insert_after("## 27. ", "\n```rust\npub enum GuaranteeKind { X }\n```\n"),
+                                    None, False),
+    "rule37_older_release_restored": (37, at_line("- **Demo.** A delegated EC-2 program",
+                                                  lambda l: l + " Revocation invalidates every older release."),
+                                      None, False),
 }
+
+
+def rule_key(r):
+    return int(r.rsplit("-", 1)[1])
 
 
 def selftest(text, names):
@@ -2908,15 +2936,172 @@ def selftest(text, names):
         if regen:
             rederive(m)
         viol, reported, ctx = run(m)
-        failed = sorted({v["rule"] for v in viol}, key=lambda r: int(r.rsplit("-", 1)[1]))
+        failed = sorted({v["rule"] for v in viol}, key=rule_key)
         want = [f"plan-check/rule-{expect}"] if expect else []
         label, seen = NO_FAIL.get(name, (None, None))
-        ok = failed == want and (expect is not None or bool(seen and seen(reported, ctx)))
-        out.append({"plant": name, "expect": want[0] if want else label, "failed": failed, "pass": ok,
+        red = expect is not None and expect not in RULES
+        ok = not failed if red else failed == want and (expect is not None or bool(seen and seen(reported, ctx)))
+        verdict = ("ExpectedRed" if red else "pass") if ok else "fail"
+        out.append({"plant": name, "expect": want[0] if want else label, "failed": failed, "pass": verdict == "pass",
+                    "verdict": verdict,
                     "reported": len(reported),
                     "reported_by_rule": dict(sorted(Counter(r["rule"] for r in reported).items())),
                     "violations": [v["subject"] + ": " + v["detail"] for v in viol][:5]})
     return out
+
+
+# ---------------------------------------------------------------- corpus (--corpus, BD-0003.11)
+
+CORPUS_RULES = tuple(range(1, 34)) + (38,)  # §44.4 rules with a planted violation that must fail by name
+CORPUS_A = {"check-det": "det/", "check-caps": "caps/", "check-lifts": "lifts/", "registry-check": "registry/",
+            "loc": "loc/", "cargo-deny": "deny/"}  # Corpus A id -> its rule names' prefix
+CORPUS_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+CORPUS_MARKER = "implemented by BD-0333"
+MARKER_RULES = (34, 35, 36, 37)
+RULE33_PARTS = ("a", "b", "c", "d")
+PROTOTYPE_PLANTS = 35  # §44.4: r3's 8, r4's 7, r5's 6, r6's 4, r6b's 4 and r7's 6
+KNOWN_ANSWERS = "tools/plan-check/fixtures/known_answers_r7.toml"
+
+
+def corpus_rule(name):
+    m = re.fullmatch(r"plan-check/rule-(\d+)", str(name))
+    return int(m.group(1)) if m else None
+
+
+def corpus_patches(e):
+    """A B or C entry's selftest plant names; None unless every patch is a registered `selftest:<plant>`."""
+    names = []
+    for p in e.get("patch") or []:
+        kind, _, name = str(p).partition(":")
+        if kind != "selftest" or name not in PLANTS:
+            return None
+        names.append(name)
+    return names or None
+
+
+def manifest_problems(entries):
+    out, plants = [], Counter()
+    ids = Counter(str(e.get("id")) for e in entries)
+    out += [f"id {i} is registered {k} times" for i, k in sorted(ids.items()) if k > 1]
+    for e in entries:
+        i, c, rule, marker = str(e.get("id")), e.get("corpus"), e.get("rule"), e.get("marker")
+        if not CORPUS_ID.fullmatch(i):
+            out.append(f"id {i!r} is not lower-case kebab-case")
+        if c == "A":
+            if i not in CORPUS_A or not str(rule).startswith(CORPUS_A[i]):
+                out.append(f"{i}: Corpus A names an xtask check and one of its rules, not {rule!r}")
+            continue
+        if c not in ("B", "C"):
+            out.append(f"{i}: corpus {c!r} is not A, B or C")
+            continue
+        n, names = corpus_rule(rule), corpus_patches(e)
+        if n is None:
+            out.append(f"{i}: rule {rule!r} is not plan-check/rule-<n>")
+            continue
+        if names is None:
+            out.append(f"{i}: patch {e.get('patch')!r} names no registered selftest plant")
+        else:
+            out += [f"{i}: plant {p} is registered for rule {PLANTS[p][0]}, not {n}" for p in names if PLANTS[p][0] != n]
+            plants.update(names)
+        if marker is not None and (marker != CORPUS_MARKER or n not in MARKER_RULES):
+            out.append(f"{i}: the marker {CORPUS_MARKER!r} belongs only on a rule 34–37 plant")
+        if (n == 33) != (e.get("part") in RULE33_PARTS):
+            out.append(f"{i}: a rule-33 plant, and only one, names its part (a)–(d)")
+    out += [f"plant {p} is registered {k} times (one construction, one id)" for p, k in sorted(plants.items()) if k > 1]
+    a = {str(e.get("id")) for e in entries if e.get("corpus") == "A"}
+    out += [f"xtask check {x} has no Corpus A plant" for x in CORPUS_A if x not in a]
+    covered = {corpus_rule(e.get("rule")) for e in entries if e.get("corpus") in ("B", "C")}
+    out += [f"rule {n} has no planted violation" for n in CORPUS_RULES if n not in covered]
+    b = sum(e.get("corpus") == "B" for e in entries)
+    if b != PROTOTYPE_PLANTS:
+        out.append(f"Corpus B holds {b} plants; the prototypes planted {PROTOTYPE_PLANTS}")
+    return out
+
+
+def fact_at(f, path):
+    for k in path.split("."):
+        if not isinstance(f, dict) or k not in f:
+            return None
+        f = f[k]
+    return f
+
+
+def corpus_plant(text, e):
+    n, names, marker = corpus_rule(e.get("rule")), corpus_patches(e), e.get("marker")
+    row = {k: e.get(k) for k in ("corpus", "id", "rule", "source", "patch", "part", "marker") if e.get(k) is not None}
+    if n is None or names is None:
+        return {**row, "observed": [], "verdict": "fail", "why": "no plan-check rule or no registered plant"}
+    try:
+        res = selftest(text, names)
+    except ParseError as x:
+        return {**row, "observed": [], "verdict": "fail", "why": f"the plant does not apply: {x}"}
+    per = [r["failed"] for r in res]
+    observed = sorted({r for f in per for r in f}, key=rule_key)
+    want, why = f"plan-check/rule-{n}", None
+    if marker:
+        if n in RULES:
+            why = f"rule {n} is implemented: BD-0333 retires the marker and the plant must fail with its rule"
+        elif observed:
+            why = "an expected-red plant must fail no implemented rule"
+    elif n not in RULES:
+        why = f"rule {n} is not implemented and the plant carries no marker"
+    elif any(f != [want] for f in per):
+        why = f"each patch must fail exactly {want}"
+    elif n == 33 and not all(any(f": ({e.get('part')}) " in v for v in r["violations"]) for r in res):
+        why = f"no rule-33 violation names part ({e.get('part')})"
+    verdict = "fail" if why else "ExpectedRed" if marker else "pass"
+    return {**row, "observed": observed, "verdict": verdict, **({"why": why} if why else {})}
+
+
+def corpus(text, entries, known, only=()):
+    """BD-0003.11's report lines: the manifest, the clean plan against the known answers, then each B and C plant."""
+    probs = manifest_problems(entries)
+    lines = [{"corpus": "manifest", "id": "corpus.toml", "problems": probs, "verdict": "fail" if probs else "pass"}]
+    m = parse(text)
+    viol, _, ctx = run(m)
+    f = facts(m, ctx)
+    mism = [{"fact": k, "known": v, "computed": fact_at(f, k)} for k, v in sorted(known.items()) if fact_at(f, k) != v]
+    observed = sorted({v["rule"] for v in viol}, key=rule_key)
+    lines.append({"corpus": "clean", "id": "plan-check-clean", "observed": observed, "known_answers": len(known),
+                  "mismatches": mism, "verdict": "pass" if known and not observed and not mism else "fail"})
+    for e in entries:
+        if e.get("corpus") in ("B", "C") and (not only or e.get("id") in only):
+            lines.append(corpus_plant(text, e))
+    return lines
+
+
+def corpus_main(plan, manifest, known_file, only, out):
+    known_file = known_file or os.path.join(os.path.dirname(os.path.abspath(plan)), KNOWN_ANSWERS)
+    with open(manifest, "rb") as fh:
+        mb = fh.read()
+    with open(known_file, "rb") as fh:
+        kb = fh.read()
+    entries = tomllib.loads(mb.decode("utf-8")).get("plant", [])
+    known = tomllib.loads(kb.decode("utf-8")).get("facts", {})
+    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries) or not isinstance(known, dict):
+        raise ValueError("corpus: [[plant]] tables and a [facts] table expected")
+    missing = sorted(set(only) - {str(e.get("id")) for e in entries})
+    if missing:
+        raise ValueError(f"corpus: --only names no manifest id: {', '.join(missing)}")
+    with open(plan, encoding="utf-8") as fh:
+        lines = corpus(fh.read(), entries, known, set(only))
+    plants = [x for x in lines if x["corpus"] in ("B", "C")]
+    code = EXIT_VIOLATIONS if any(x["verdict"] == "fail" for x in lines) else EXIT_OK
+    summary = {"check": "plan-check --corpus", "plants": sum(e.get("corpus") in ("B", "C") for e in entries),
+               "corpus_a": sum(e.get("corpus") == "A" for e in entries),
+               "corpus_b": sum(e.get("corpus") == "B" for e in entries),
+               "corpus_c": sum(e.get("corpus") == "C" for e in entries), "run": len(plants),
+               "passed": sum(x["verdict"] == "pass" for x in plants),
+               "expected_red": sum(x["verdict"] == "ExpectedRed" for x in plants),
+               "failed": sum(x["verdict"] == "fail" for x in lines),
+               "manifest_sha256": "sha256:" + hashlib.sha256(mb).hexdigest(),
+               "known_answers_sha256": "sha256:" + hashlib.sha256(kb).hexdigest(), "exit": code}
+    body = "".join(json.dumps(x, sort_keys=True, ensure_ascii=False) + "\n" for x in lines + [summary])
+    if out:
+        with open(out, "w", encoding="utf-8") as fh:
+            fh.write(body)
+    sys.stdout.write(body)
+    return code
 
 
 # ---------------------------------------------------------------- CLI
@@ -2942,7 +3127,7 @@ def emit(viol, summary, out):
 def main(argv):
     global EXEMPTIONS_FILE
     plan, out, st, names, i = DEFAULT_PLAN, None, False, [], 0
-    mode, target, seed_file, interrupt = None, None, None, None
+    mode, target, seed_file, interrupt, known_file, only = None, None, None, None, None, []
     while i < len(argv):
         a = argv[i]
         if a == "--plan" and i + 1 < len(argv):
@@ -2953,8 +3138,14 @@ def main(argv):
             out, i = argv[i + 1], i + 2
         elif a == "--selftest":
             st, i = True, i + 1
-        elif a in ("--seed-out", "--br-import", "--round-trip", "--close-rules") and i + 1 < len(argv) and not mode:
+        elif a in ("--seed-out", "--br-import", "--round-trip", "--close-rules", "--corpus") and i + 1 < len(argv) \
+                and not mode:
             mode, target, i = a, argv[i + 1], i + 2
+        elif a == "--known-answers" and i + 1 < len(argv):
+            known_file, i = argv[i + 1], i + 2
+        elif a == "--only" and i + 1 < len(argv):
+            only.append(argv[i + 1])
+            i += 2
         elif a == "--seed-file" and i + 1 < len(argv):
             seed_file, i = argv[i + 1], i + 2
         elif a == "--interrupt-at" and i + 1 < len(argv) and re.fullmatch(r"create:\d+|edges", argv[i + 1]):
@@ -2969,15 +3160,19 @@ def main(argv):
         else:
             print(f"plan-check: unknown or incomplete argument {a!r}", file=sys.stderr)
             return EXIT_USAGE
-    if mode and st or interrupt and mode != "--br-import" or seed_file and mode not in ("--br-import", "--round-trip"):
-        print("plan-check: --selftest, --seed-out, --br-import, --round-trip and --close-rules are separate modes; "
-              "--seed-file goes with --br-import or --round-trip, --interrupt-at with --br-import", file=sys.stderr)
+    if mode and st or interrupt and mode != "--br-import" or seed_file and mode not in ("--br-import", "--round-trip") \
+            or (known_file or only) and mode != "--corpus":
+        print("plan-check: --selftest, --seed-out, --br-import, --round-trip, --close-rules and --corpus are separate "
+              "modes; --seed-file goes with --br-import or --round-trip, --interrupt-at with --br-import, "
+              "--known-answers and --only with --corpus", file=sys.stderr)
         return EXIT_USAGE
     try:
         if mode == "--close-rules":
             viol, stats = close_rules(read_export(target), os.path.dirname(os.path.abspath(plan)))
             return emit([rule_line("close-rule", "§45.1 close rules", v) for v in viol],
                         {"check": "plan-check --close-rules", "rule": "plan-check/close-rule", **stats}, out)
+        if mode == "--corpus":
+            return corpus_main(plan, target, known_file, only, out)
         text = None if seed_file and mode else open(plan, encoding="utf-8").read()
         seed = json.load(open(seed_file, encoding="utf-8")) if seed_file else seed_graph(parse(text)) if mode else None
         if mode == "--seed-out":
@@ -2996,9 +3191,10 @@ def main(argv):
         if st:
             res = selftest(text, names or list(PLANTS))
             lines = [json.dumps(r, sort_keys=True, ensure_ascii=False) for r in res]
-            ok = all(r["pass"] for r in res)
+            ok = all(r["verdict"] != "fail" for r in res)
             lines.append(json.dumps({"check": "plan-check --selftest", "plants": len(res),
                                      "passed": sum(r["pass"] for r in res),
+                                     "expected_red": sum(r["verdict"] == "ExpectedRed" for r in res),
                                      "exit": EXIT_OK if ok else EXIT_VIOLATIONS}, sort_keys=True))
             code = EXIT_OK if ok else EXIT_VIOLATIONS
         else:

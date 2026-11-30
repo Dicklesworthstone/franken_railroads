@@ -1,0 +1,24 @@
+# BD-0003.11: the committed r7 plan's clean-run known answers (FACT, §44.4 and §45.7, r7, 2026-11-28).
+# Each key is a path into `plan-check`'s summary facts; `plan-check --corpus` and BDX-0002's plan_check_clean step
+# compare the clean run against these values.
+[facts]
+"wps" = 67
+"wp_edges" = 213
+"beads" = 404
+"bead_edges" = 938
+"wp_roots" = ["WP-01"]
+"bead_roots" = ["BD-0001"]
+"wp_sinks" = ["WP-53", "WP-60", "WP-61", "WP-65"]
+"bead_leaves" = ["BD-0241", "BD-0254", "BD-0255", "BD-0263"]
+"types" = "209 / 102 / 88 / 3 / 2"
+"wp_chain" = 29
+"bead_chain" = 55
+"next_free" = "BD-0405"
+"map_rows" = 45
+"evidence.producer_map.bead_pairs" = 62
+"evidence.producer_map.consumers" = 39
+"evidence.pos.proved" = 310
+"timing.register.register_rows" = 259
+"timing.register.open_rows" = 179
+"timing.m1_exit.listed" = 55
+"timing.m1_exit.filed" = 55

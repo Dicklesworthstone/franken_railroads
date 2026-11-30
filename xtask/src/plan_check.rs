@@ -6,11 +6,11 @@
 //! The checker owns parsing, rules and output (JSON lines, then a summary);
 //! this wrapper resolves paths, passes `--out`, `--selftest [<plant>…]` and
 //! the tracker modes (`--seed-out`, `--br-import`, `--round-trip`,
-//! `--close-rules`; BD-0003.10) through and returns the checker's exit status
-//! (0 clean, 2 usage or parse error, 3 failing violations, 137 for a planted
-//! `--interrupt-at`). A missing interpreter is exit 5. The
-//! interpreter is `$PYTHON` when set, else `python3`. The fixture corpus run
-//! is BD-0003.11's.
+//! `--close-rules`; BD-0003.10) and the corpus run (`--corpus`,
+//! `--known-answers`, `--only`; BD-0003.11) through and returns the checker's
+//! exit status (0 clean, 2 usage or parse error, 3 failing violations, 137
+//! for a planted `--interrupt-at`). A missing interpreter is exit 5. The
+//! interpreter is `$PYTHON` when set, else `python3`.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
