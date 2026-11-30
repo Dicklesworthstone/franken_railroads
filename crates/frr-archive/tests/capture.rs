@@ -641,7 +641,7 @@ fn socrata_server(metadata_rows: u64, csv_rows: u64, moving: bool) -> Server {
                 200,
                 format!("[{{\"count\":\"{metadata_rows}\"}}]").into_bytes(),
             )
-        } else if p.starts_with("/api/views/ds1/rows.csv") {
+        } else if p.starts_with("/api/v3/views/ds1/export.csv") {
             let mut csv = String::from("week,yard,\"dwell, hours\"\n");
             for i in 0..csv_rows {
                 csv.push_str(&format!(
@@ -802,8 +802,8 @@ fn arcgis_id_set_exact() {
     let row = &rows(&r.opt)[0];
     assert_eq!(
         row.blobs.len(),
-        2 + 3,
-        "layer metadata, the ID list and three chunks"
+        3 + 3,
+        "before/after layer metadata, the ID list and three chunks"
     );
     assert!(matches!(
         row.upstream,
@@ -1264,16 +1264,16 @@ fn portal_ods_full_export() {
             .iter()
             .map(|b| b.media_type.as_str())
             .collect::<Vec<_>>(),
-        ["application/json", "text/csv"]
+        ["application/json", "application/json", "text/csv"]
     );
     assert_eq!(
         row.observed_coverage.as_deref(),
         Some("2026-11-01..2026-11-13 (report_period_end_date_analytics)")
     );
-    assert_eq!(row.second_copy.len(), 2);
+    assert_eq!(row.second_copy.len(), 3);
     let csv = fs::read(frr_archive::store::blob_path(
         &r.opt.out,
-        &row.blobs[1].sha256,
+        &row.blobs[2].sha256,
     ))
     .unwrap();
     assert!(

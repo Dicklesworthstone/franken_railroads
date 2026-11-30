@@ -266,7 +266,75 @@ fn json_body(r: &Response, what: &str) -> Result<Value, String> {
 }
 
 fn soda_rows_updated_at(meta: &Value) -> Option<i64> {
-    meta.get("rowsUpdatedAt").and_then(Value::as_i64)
+    meta.get("rowsUpdatedAt")
+        .and_then(Value::as_i64)
+        .filter(|time| *time >= 0)
+}
+
+fn soda_count(value: &Value) -> Option<u64> {
+    let rows = value.as_array()?;
+    if rows.len() != 1 {
+        return None;
+    }
+    let fields = rows[0].as_object()?;
+    if fields.len() != 1 {
+        return None;
+    }
+    let count = fields.get("count")?;
+    count.as_u64().or_else(|| count.as_str()?.parse().ok())
+}
+
+fn soda_disposition(
+    dataset: &str,
+    before_meta: &Value,
+    after_meta: &Value,
+    before_count: Option<u64>,
+    after_count: Option<u64>,
+    observed_rows: u64,
+    has_header: bool,
+) -> Disposition {
+    let before = soda_rows_updated_at(before_meta);
+    let after = soda_rows_updated_at(after_meta);
+    let reason = if before_meta.get("id").and_then(Value::as_str) != Some(dataset)
+        || after_meta.get("id").and_then(Value::as_str) != Some(dataset)
+    {
+        Some("metadata does not identify the inventoried dataset".to_string())
+    } else if before.is_none() || after.is_none() {
+        Some("metadata is missing a valid rowsUpdatedAt before or after export".to_string())
+    } else if before != after {
+        Some("dataset updated during export".to_string())
+    } else if !has_header {
+        Some("CSV export has no header".to_string())
+    } else if before_count.is_none() || after_count.is_none() {
+        Some("row count is missing or invalid before or after export".to_string())
+    } else if before_count != after_count {
+        Some(format!(
+            "row count changed during export: before {before_count:?}, after {after_count:?}"
+        ))
+    } else if before_count != Some(observed_rows) {
+        Some(format!(
+            "observed {observed_rows} rows, metadata reports {before_count:?}"
+        ))
+    } else {
+        None
+    };
+    match reason {
+        Some(reason) => Disposition::Partial { reason },
+        None => Disposition::Captured {
+            pinned_cut: before.map(|time| format!("rowsUpdatedAt={time}")),
+        },
+    }
+}
+
+fn soda_urls(t: &Target, dataset: &str) -> (String, String, String) {
+    let host = t.endpoint.trim_end_matches('/');
+    (
+        format!("{host}/api/views/{dataset}.json"),
+        format!("{host}/resource/{dataset}.json?$select=count(*)"),
+        // Full public SODA3 exports require no credentials.
+        // https://support.socrata.com/hc/en-us/articles/43491231777047-Using-the-SODA3-API
+        format!("{host}/api/v3/views/{dataset}/export.csv"),
+    )
 }
 
 fn fetch_ok(ctx: &mut Ctx<'_>, url: &str) -> Result<Response, Outcome> {
@@ -278,25 +346,28 @@ fn fetch_ok(ctx: &mut Ctx<'_>, url: &str) -> Result<Response, Outcome> {
     }
 }
 
+// A full census of a large dataset needs the export timeout too.
+fn soda_count_fetch(ctx: &mut Ctx<'_>, url: &str) -> Result<Response, Outcome> {
+    ctx.report.http_requests += 1;
+    match ctx.http.get_timeout(url, Some(EXPORT_TIMEOUT)) {
+        Ok(response) if response.status == 200 => Ok(response),
+        Ok(response) => Err(not_ok(&response, url)),
+        Err(error) => {
+            ctx.report.network_errors += 1;
+            Err(Outcome::Failed { reason: error.0 })
+        }
+    }
+}
+
 fn soda(ctx: &mut Ctx<'_>, t: &Target, dataset: &str) -> Outcome {
-    let host = t.endpoint.trim_end_matches('/');
-    let meta_url = format!("{host}/api/views/{dataset}.json");
-    let count_url = format!("{host}/resource/{dataset}.json?$select=count(*)");
-    // The classic bulk export path; confirmed against agtransport.usda.gov
-    // in BD-0009.2 (App. J gives the v3 export path only for SRC-US-021).
-    let export_url = format!("{host}/api/views/{dataset}/rows.csv?accessType=DOWNLOAD");
+    let (meta_url, count_url, export_url) = soda_urls(t, dataset);
     let meta1 = match fetch_ok(ctx, &meta_url) {
         Ok(r) => r,
         Err(o) => return o,
     };
-    ctx.report.http_requests += 1;
-    let count = match ctx.http.get_timeout(&count_url, Some(EXPORT_TIMEOUT)) {
-        Ok(r) if r.status == 200 => r,
-        Ok(r) => return not_ok(&r, &count_url),
-        Err(e) => {
-            ctx.report.network_errors += 1;
-            return Outcome::Failed { reason: e.0 };
-        }
+    let count1 = match soda_count_fetch(ctx, &count_url) {
+        Ok(r) => r,
+        Err(o) => return o,
     };
     // The export is streamed to disk (hashed and observed as it arrives):
     // the PUWS mirror is 18.7M rows, too large to hold in memory.
@@ -327,48 +398,47 @@ fn soda(ctx: &mut Ctx<'_>, t: &Target, dataset: &str) -> Outcome {
             staging.display()
         ),
     };
+    let count2 = match soda_count_fetch(ctx, &count_url) {
+        Ok(r) => r,
+        Err(Outcome::Failed { reason }) => return left(reason),
+        Err(o) => return o,
+    };
     let meta2 = match fetch_ok(ctx, &meta_url) {
         Ok(r) => r,
         Err(Outcome::Failed { reason }) => return left(reason),
         Err(o) => return o,
     };
-    let (m1, m2, c) = match (
-        json_body(&meta1, "metadata"),
-        json_body(&meta2, "metadata"),
-        json_body(&count, "row count"),
+    let (m1, m2, c1, c2) = match (
+        json_body(&meta1, "metadata before export"),
+        json_body(&meta2, "metadata after export"),
+        json_body(&count1, "row count before export"),
+        json_body(&count2, "row count after export"),
     ) {
-        (Ok(a), Ok(b), Ok(c)) => (a, b, c),
-        (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => return left(e),
+        (Ok(a), Ok(b), Ok(c), Ok(d)) => (a, b, c, d),
+        (Err(e), _, _, _) | (_, Err(e), _, _) | (_, _, Err(e), _) | (_, _, _, Err(e)) => return left(e),
     };
-    let metadata_rows = c
-        .as_array()
-        .and_then(|a| a.first())
-        .and_then(Value::as_object)
-        .and_then(|o| o.values().next())
-        .and_then(|v| {
-            v.as_str()
-                .and_then(|s| s.parse().ok())
-                .or_else(|| v.as_u64())
-        });
+    let metadata_rows = soda_count(&c1);
+    let after_rows = soda_count(&c2);
     let csv = obs.finish();
     let observed_rows = csv.records;
     let (before, after) = (soda_rows_updated_at(&m1), soda_rows_updated_at(&m2));
-    let disposition = if before != after {
+    let disposition = soda_disposition(
+        dataset, &m1, &m2, metadata_rows, after_rows, observed_rows,
+        !csv.header.is_empty(),
+    );
+    if matches!(&disposition, Disposition::Partial { reason }
+        if reason == "dataset updated during export")
+    {
         ctx.report.retry_scheduled.push(t.target_id.clone());
-        Disposition::Partial {
-            reason: "dataset updated during export".to_string(),
-        }
-    } else if metadata_rows != Some(observed_rows) {
-        Disposition::Partial {
-            reason: format!("observed {observed_rows} rows, metadata reports {metadata_rows:?}"),
-        }
-    } else {
-        Disposition::Captured {
-            pinned_cut: before.map(|b| format!("rowsUpdatedAt={b}")),
-        }
-    };
+    }
     got(Got {
-        blobs: vec![(meta1.body, "application/json".to_string())],
+        // Preserve the before/after metadata and census; the CSV stays on disk.
+        blobs: vec![
+            (meta1.body, "application/json".to_string()),
+            (count1.body, "application/json".to_string()),
+            (count2.body, "application/json".to_string()),
+            (meta2.body, "application/json".to_string()),
+        ],
         staged: vec![Staged {
             path: staging,
             sha256: export.sha256,
@@ -406,6 +476,40 @@ fn ods_meta(meta: &Value) -> (Option<String>, Option<u64>) {
         d.and_then(|d| d.get("records_count"))
             .and_then(Value::as_u64),
     )
+}
+
+fn ods_disposition(
+    before: Option<&str>,
+    after: Option<&str>,
+    before_count: Option<u64>,
+    after_count: Option<u64>,
+    observed_rows: u64,
+) -> Disposition {
+    let reason = if before.is_none_or(|stamp| stamp.trim().is_empty())
+        || after.is_none_or(|stamp| stamp.trim().is_empty())
+    {
+        Some("metadata is missing data_processed before or after export".to_string())
+    } else if before != after {
+        Some("dataset updated during export".to_string())
+    } else if before_count.is_none() || after_count.is_none() {
+        Some("metadata is missing records_count before or after export".to_string())
+    } else if before_count != after_count {
+        Some(format!(
+            "row count changed during export: before {before_count:?}, after {after_count:?}"
+        ))
+    } else if before_count != Some(observed_rows) {
+        Some(format!(
+            "observed {observed_rows} rows, metadata reports {before_count:?}"
+        ))
+    } else {
+        None
+    };
+    match reason {
+        Some(reason) => Disposition::Partial { reason },
+        None => Disposition::Captured {
+            pinned_cut: before.map(|stamp| format!("data_processed={stamp}")),
+        },
+    }
 }
 
 /// One `Portal` dataset: its metadata, the whole dataset as a streamed CSV
@@ -455,25 +559,22 @@ fn portal_ods(ctx: &mut Ctx<'_>, t: &Target) -> Outcome {
         (Ok(a), Ok(b)) => (a, b),
         (Err(e), _) | (_, Err(e)) => return left(e),
     };
-    let ((before, metadata_rows), (after, _)) = (ods_meta(&m1), ods_meta(&m2));
+    let ((before, metadata_rows), (after, after_rows)) = (ods_meta(&m1), ods_meta(&m2));
     let csv = obs.finish();
     let observed_rows = csv.records;
-    let disposition = if before != after {
+    let disposition = ods_disposition(
+        before.as_deref(), after.as_deref(), metadata_rows, after_rows, observed_rows,
+    );
+    if matches!(&disposition, Disposition::Partial { reason }
+        if reason == "dataset updated during export")
+    {
         ctx.report.retry_scheduled.push(t.target_id.clone());
-        Disposition::Partial {
-            reason: "dataset updated during export".to_string(),
-        }
-    } else if metadata_rows != Some(observed_rows) {
-        Disposition::Partial {
-            reason: format!("observed {observed_rows} rows, metadata reports {metadata_rows:?}"),
-        }
-    } else {
-        Disposition::Captured {
-            pinned_cut: before.as_ref().map(|b| format!("data_processed={b}")),
-        }
-    };
+    }
     got(Got {
-        blobs: vec![(meta1.body, "application/json".to_string())],
+        blobs: vec![
+            (meta1.body, "application/json".to_string()),
+            (meta2.body, "application/json".to_string()),
+        ],
         staged: vec![Staged {
             path: staging,
             sha256: export.sha256,
@@ -500,134 +601,109 @@ fn portal_ods(ctx: &mut Ctx<'_>, t: &Target) -> Outcome {
 fn arcgis_meta(meta: &Value) -> (Option<u64>, bool, Option<i64>, String) {
     let max = meta.get("maxRecordCount").and_then(Value::as_u64);
     let hm = meta
-        .get("supportsQueryWithHistoricMoment")
-        .or_else(|| {
-            meta.get("advancedQueryCapabilities")
-                .and_then(|a| a.get("supportsQueryWithHistoricMoment"))
-        })
+        .pointer("/archivingInfo/supportsQueryWithHistoricMoment")
         .and_then(Value::as_bool)
+        .or_else(|| meta.get("supportsQueryWithHistoricMoment").and_then(Value::as_bool))
+        .or_else(|| {
+            meta.pointer("/advancedQueryCapabilities/supportsQueryWithHistoricMoment")
+                .and_then(Value::as_bool)
+        })
         .unwrap_or(false);
     let edit = meta
         .get("editingInfo")
         .and_then(|e| e.get("dataLastEditDate"))
-        .and_then(Value::as_i64);
+        .and_then(Value::as_i64)
+        .filter(|time| *time >= 0);
     let oid = meta
         .get("objectIdField")
         .and_then(Value::as_str)
+        .filter(|field| !field.is_empty())
         .unwrap_or("OBJECTID")
         .to_string();
     (max, hm, edit, oid)
 }
 
-fn arcgis(ctx: &mut Ctx<'_>, t: &Target, page_size: u32) -> Outcome {
-    let layer = t.endpoint.trim_end_matches('/');
-    let meta_url = format!("{layer}?f=json");
-    let cut = (ctx.now)();
-    let mut fetch = |url: &str| -> Result<Response, Outcome> {
-        let r = ctx.get(url).map_err(|e| Outcome::Failed { reason: e })?;
-        if r.status == 200 {
-            Ok(r)
-        } else {
-            Err(not_ok(&r, url))
-        }
-    };
-    let meta1 = match fetch(&meta_url) {
-        Ok(r) => r,
-        Err(o) => return o,
-    };
-    let ids_resp = match fetch(&format!(
-        "{layer}/query?where=1%3D1&returnIdsOnly=true&f=json"
-    )) {
-        Ok(r) => r,
-        Err(o) => return o,
-    };
-    let (m1, ids_json) = match (
-        json_body(&meta1, "layer metadata"),
-        json_body(&ids_resp, "object IDs"),
-    ) {
-        (Ok(a), Ok(b)) => (a, b),
-        (Err(e), _) | (_, Err(e)) => return Outcome::Failed { reason: e },
-    };
-    let (max, historic, edit_before, oid_field) = arcgis_meta(&m1);
-    let oid_field = ids_json
-        .get("objectIdFieldName")
-        .and_then(Value::as_str)
-        .map_or(oid_field, str::to_string);
-    let mut ids: Vec<i64> = ids_json
-        .get("objectIds")
-        .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_i64).collect())
-        .unwrap_or_default();
+fn arcgis_response_problem(body: &Value, what: &str) -> Option<String> {
+    if !body.is_object() {
+        return Some(format!("{what} is not a JSON object"));
+    }
+    if let Some(error) = body.get("error").filter(|error| !error.is_null()) {
+        return Some(format!("{what} contains an ArcGIS service error: {error}"));
+    }
+    match body.get("exceededTransferLimit") {
+        None | Some(Value::Bool(false)) => None,
+        Some(Value::Bool(true)) => Some(format!("{what} exceeded the transfer limit")),
+        Some(_) => Some(format!("{what} has an invalid exceededTransferLimit flag")),
+    }
+}
+
+fn arcgis_object_ids(body: &Value) -> Result<Vec<i64>, String> {
+    if let Some(reason) = arcgis_response_problem(body, "object ID response") {
+        return Err(reason);
+    }
+    let values = body.get("objectIds").and_then(Value::as_array)
+        .ok_or_else(|| "object ID response is missing an objectIds array".to_string())?;
+    let mut ids: Vec<i64> = values.iter().map(Value::as_i64)
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| "objectIds contains a non-integer ID".to_string())?;
     ids.sort_unstable();
     let total = ids.len();
     ids.dedup();
-    let mut problem = (ids.len() != total)
-        .then(|| format!("{} duplicate object IDs in the ID list", total - ids.len()));
-    let chunk = usize::try_from(
-        max.map_or(u64::from(page_size), |m| m.min(u64::from(page_size)))
-            .max(1),
-    )
-    .unwrap_or(1);
-    let moment = if historic {
-        format!("&historicMoment={cut}")
-    } else {
-        String::new()
-    };
-    let mut blobs = vec![
-        (meta1.body, "application/json".to_string()),
-        (ids_resp.body, "application/json".to_string()),
-    ];
-    // Each chunk is the OBJECTID range spanning the next `chunk` sorted IDs
-    // (a GET listing 2,000 IDs is refused by ArcGIS Online with HTTP 400, as
-    // the first live NARN read showed); the exact-set check below still
-    // compares the features returned with the IDs that range must hold.
-    for part in ids.chunks(chunk) {
-        let (lo, hi) = (part[0], part[part.len() - 1]);
-        let r = match fetch(&format!(
-            "{layer}/query?where={oid_field}%3E%3D{lo}%20AND%20{oid_field}%3C%3D{hi}&outFields=*&orderByFields={oid_field}&f=json{moment}"
-        )) {
-            Ok(r) => r,
-            Err(o) => return o,
-        };
-        let body = match json_body(&r, "feature chunk") {
-            Ok(b) => b,
-            Err(e) => return Outcome::Failed { reason: e },
-        };
-        let got: Vec<i64> = body
-            .get("features")
-            .and_then(Value::as_array)
-            .map(|f| {
-                f.iter()
-                    .filter_map(|x| {
-                        x.get("attributes")
-                            .and_then(|a| a.get(&oid_field))
-                            .and_then(Value::as_i64)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let got_set: BTreeSet<i64> = got.iter().copied().collect();
-        let want: BTreeSet<i64> = part.iter().copied().collect();
-        if problem.is_none() && (got.len() != part.len() || got_set != want) {
-            let missing = want.difference(&got_set).count();
-            let extra = got_set.difference(&want).count();
-            let dups = got.len() - got_set.len();
-            problem = Some(format!(
-                "chunk starting at ID {}: {missing} missing, {extra} unexpected, {dups} duplicated",
-                part[0]
-            ));
-        }
-        blobs.push((r.body, "application/json".to_string()));
+    if total != ids.len() {
+        return Err(format!("{} duplicate object IDs in the ID list", total - ids.len()));
     }
-    let meta2 = match fetch(&meta_url) {
-        Ok(r) => r,
-        Err(o) => return o,
+    Ok(ids)
+}
+
+fn arcgis_query(layer: &str, query: &str, historic_moment: Option<i64>) -> String {
+    let mut url = format!("{layer}/query?{query}");
+    if let Some(cut) = historic_moment {
+        url.push_str(&format!("&historicMoment={cut}"));
+    }
+    url
+}
+
+fn arcgis_chunk_problem(body: &Value, part: &[i64], oid_field: &str) -> Option<String> {
+    let first = part.first().copied().unwrap_or_default();
+    let prefix = format!("chunk starting at ID {first}");
+    if let Some(reason) = arcgis_response_problem(body, &prefix) {
+        return Some(reason);
+    }
+    let Some(features) = body.get("features").and_then(Value::as_array) else {
+        return Some(format!("{prefix}: missing features array"));
     };
-    let edit_after = json_body(&meta2, "layer metadata")
-        .ok()
-        .and_then(|m| arcgis_meta(&m).2);
-    let disposition = if let Some(p) = problem {
-        Disposition::Partial { reason: p }
+    let Some(got): Option<Vec<i64>> = features.iter()
+        .map(|feature| feature.get("attributes")?.get(oid_field)?.as_i64())
+        .collect()
+    else {
+        return Some(format!("{prefix}: feature is missing an integer {oid_field}"));
+    };
+    let got_set: BTreeSet<i64> = got.iter().copied().collect();
+    let want: BTreeSet<i64> = part.iter().copied().collect();
+    if got.len() != part.len() || got_set != want {
+        let missing = want.difference(&got_set).count();
+        let extra = got_set.difference(&want).count();
+        let dups = got.len() - got_set.len();
+        return Some(format!(
+            "{prefix}: {missing} missing, {extra} unexpected, {dups} duplicated"
+        ));
+    }
+    None
+}
+
+fn arcgis_disposition(
+    problem: Option<String>,
+    edit_before: Option<i64>,
+    edit_after: Option<i64>,
+    historic: bool,
+    cut: i64,
+) -> Disposition {
+    if let Some(reason) = problem {
+        Disposition::Partial { reason }
+    } else if edit_before.is_none() || edit_after.is_none() {
+        Disposition::Partial {
+            reason: "layer metadata is missing dataLastEditDate before or after the read".to_string(),
+        }
     } else if edit_before != edit_after {
         Disposition::Partial {
             reason: "layer edited during the read (dataLastEditDate moved)".to_string(),
@@ -638,7 +714,113 @@ fn arcgis(ctx: &mut Ctx<'_>, t: &Target, page_size: u32) -> Outcome {
         }
     } else {
         Disposition::CapturedUnpinned
+    }
+}
+
+fn arcgis(ctx: &mut Ctx<'_>, t: &Target, page_size: u32) -> Outcome {
+    let cut = (ctx.now)();
+    arcgis_with_fetch(t, page_size, cut, &mut |url| {
+        let response = ctx.get(url).map_err(|reason| Outcome::Failed { reason })?;
+        if response.status == 200 {
+            Ok(response)
+        } else {
+            Err(not_ok(&response, url))
+        }
+    })
+}
+
+fn arcgis_with_fetch(
+    t: &Target,
+    page_size: u32,
+    cut: i64,
+    fetch: &mut impl FnMut(&str) -> Result<Response, Outcome>,
+) -> Outcome {
+    let layer = t.endpoint.trim_end_matches('/');
+    let meta_url = format!("{layer}?f=json");
+    let meta1 = match fetch(&meta_url) {
+        Ok(r) => r,
+        Err(o) => return o,
     };
+    let m1 = match json_body(&meta1, "layer metadata") {
+        Ok(meta) => meta,
+        Err(reason) => return Outcome::Failed { reason },
+    };
+    let (max, historic, edit_before, oid_field) = arcgis_meta(&m1);
+    let historic_moment = historic.then_some(cut);
+    // The ID universe must be enumerated at the same cut as every chunk.
+    let ids_resp = match fetch(&arcgis_query(
+        layer, "where=1%3D1&returnIdsOnly=true&f=json", historic_moment,
+    )) {
+        Ok(r) => r,
+        Err(o) => return o,
+    };
+    let ids_json = match json_body(&ids_resp, "object IDs") {
+        Ok(ids) => ids,
+        Err(reason) => return Outcome::Failed { reason },
+    };
+    let oid_field = ids_json
+        .get("objectIdFieldName")
+        .and_then(Value::as_str)
+        .filter(|field| !field.is_empty())
+        .map_or(oid_field, str::to_string);
+    let mut problem = arcgis_response_problem(&m1, "layer metadata before the read");
+    if max.is_none_or(|limit| limit == 0) {
+        problem.get_or_insert_with(|| {
+            "layer metadata is missing a positive maxRecordCount".to_string()
+        });
+    }
+    let ids = match arcgis_object_ids(&ids_json) {
+        Ok(ids) => ids,
+        Err(reason) => {
+            problem.get_or_insert(reason);
+            Vec::new()
+        }
+    };
+    let chunk = usize::try_from(
+        max.map_or(u64::from(page_size), |m| m.min(u64::from(page_size)))
+            .clamp(1, 2000),
+    )
+    .unwrap_or(1);
+    let mut blobs = vec![
+        (meta1.body, "application/json".to_string()),
+        (ids_resp.body, "application/json".to_string()),
+    ];
+    for part in ids.chunks(chunk) {
+        let list = part.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        let url = arcgis_query(
+            layer, &format!("objectIds={list}&outFields=*&f=json"), historic_moment,
+        );
+        let response = match fetch(&url) {
+            Ok(r) => r,
+            Err(o) => return o,
+        };
+        let body = match json_body(&response, "feature chunk") {
+            Ok(body) => body,
+            Err(reason) => return Outcome::Failed { reason },
+        };
+        if problem.is_none() {
+            problem = arcgis_chunk_problem(&body, part, &oid_field);
+        }
+        blobs.push((response.body, "application/json".to_string()));
+    }
+    let meta2 = match fetch(&meta_url) {
+        Ok(r) => r,
+        Err(o) => return o,
+    };
+    let edit_after = match json_body(&meta2, "layer metadata after the read") {
+        Ok(meta) => {
+            if problem.is_none() {
+                problem = arcgis_response_problem(&meta, "layer metadata after the read");
+            }
+            arcgis_meta(&meta).2
+        }
+        Err(reason) => {
+            problem.get_or_insert(reason);
+            None
+        }
+    };
+    blobs.push((meta2.body, "application/json".to_string()));
+    let disposition = arcgis_disposition(problem, edit_before, edit_after, historic, cut);
     got(Got {
         blobs,
         staged: Vec::new(),
@@ -1311,4 +1493,388 @@ pub fn verify(
         EXIT_INTEGRITY
     };
     v
+}
+
+#[cfg(test)]
+mod adapter_integrity_tests {
+    use super::*;
+    use std::collections::VecDeque;
+    use serde_json::json;
+
+    fn target(method: AccessMode) -> Target {
+        Target {
+            target_id: "adapter-fixture".to_string(),
+            src: "SRC-NA-001".to_string(),
+            class: crate::appj::TargetClass::SameWeekLowerUrgency,
+            role: crate::inventory::Role::Data,
+            expected_title: "offline adapter fixture".to_string(),
+            endpoint: "https://fixture.invalid/layer".to_string(),
+            method,
+            expected_support: "fixture only".to_string(),
+            listing_evidence: "offline fixture".to_string(),
+            known_gap: None,
+            revision_of: None,
+            publisher_note: None,
+            provisional: false,
+        }
+    }
+
+    fn response(bytes: Vec<u8>) -> Response {
+        Response {
+            status: 200,
+            last_modified: None,
+            etag: None,
+            content_type: None,
+            location: None,
+            body: bytes,
+        }
+    }
+
+    fn json_response(value: Value) -> Response {
+        response(serde_json::to_vec(&value).unwrap())
+    }
+
+    fn metadata(historic: bool) -> Value {
+        json!({
+            "maxRecordCount": 2,
+            "objectIdField": "OBJECTID",
+            "archivingInfo": {"supportsQueryWithHistoricMoment": historic},
+            "editingInfo": {"dataLastEditDate": 100}
+        })
+    }
+
+    fn features(ids: &[i64]) -> Value {
+        json!({"features": ids.iter()
+            .map(|id| json!({"attributes": {"OBJECTID": id}}))
+            .collect::<Vec<_>>()})
+    }
+
+    fn arcgis_case(
+        before: Value,
+        ids: Value,
+        chunks: Vec<Value>,
+        after: Value,
+    ) -> (Got, Vec<String>) {
+        let mut responses = VecDeque::from([json_response(before), json_response(ids)]);
+        responses.extend(chunks.into_iter().map(json_response));
+        responses.push_back(json_response(after));
+        let mut seen = Vec::new();
+        let outcome = arcgis_with_fetch(
+            &target(AccessMode::ArcGisRest { page_size: 2 }),
+            2,
+            1_796_000_000_000,
+            &mut |url| {
+                seen.push(url.to_string());
+                Ok(responses.pop_front().expect("adapter made an undeclared request"))
+            },
+        );
+        assert!(responses.is_empty(), "adapter must consume the declared protocol");
+        let Outcome::Got(got) = outcome else {
+            panic!("fixture should yield a complete or partial acquisition");
+        };
+        (*got, seen)
+    }
+
+    fn assert_partial(disposition: &Disposition, context: &str) {
+        assert!(
+            matches!(disposition, Disposition::Partial { .. }),
+            "{context} must not claim complete capture: {disposition:?}"
+        );
+    }
+
+    #[test]
+    fn arcgis_historic_enumeration_and_chunks_share_documented_cut() {
+        for historic in [false, true] {
+            let (got, requests) = arcgis_case(
+                metadata(historic),
+                json!({"objectIdFieldName": "OBJECTID", "objectIds": [1, 2, 3]}),
+                vec![features(&[1, 2]), features(&[3])],
+                metadata(historic),
+            );
+            assert_eq!(got.blobs.len(), 5, "both metadata snapshots, IDs and two chunks are retained");
+            assert_eq!(
+                serde_json::from_slice::<Value>(&got.blobs.last().unwrap().0).unwrap(),
+                metadata(historic),
+                "the post-acquisition metadata must survive as raw provenance"
+            );
+            let queries: Vec<_> = requests.iter().filter(|url| url.contains("/query?")).collect();
+            assert_eq!(queries.len(), 3, "one enumeration and two bounded chunks");
+            assert!(queries[0].contains("returnIdsOnly=true"));
+            for url in queries {
+                assert_eq!(
+                    url.ends_with("&historicMoment=1796000000000"), historic,
+                    "every query must share the declared cut: {url}"
+                );
+            }
+            if historic {
+                assert_eq!(got.disposition, Disposition::Captured {
+                    pinned_cut: Some("historicMoment=1796000000000".to_string()),
+                });
+            } else {
+                assert_eq!(got.disposition, Disposition::CapturedUnpinned);
+            }
+        }
+        eprintln!("checked documented archivingInfo and identical cut on ID enumeration and every chunk");
+    }
+
+    #[test]
+    fn arcgis_rejects_missing_invalid_and_duplicate_object_ids() {
+        for ids in [
+            json!({}),
+            json!({"objectIds": null}),
+            json!({"objectIds": "1,2"}),
+            json!({"objectIds": [1, "2"]}),
+            json!({"objectIds": [1, 2.5]}),
+            json!({"objectIds": [1, 1]}),
+        ] {
+            let (got, requests) = arcgis_case(
+                metadata(false), ids.clone(), Vec::new(), metadata(false),
+            );
+            assert_partial(&got.disposition, &format!("ID payload {ids}"));
+            assert_eq!(requests.len(), 3, "invalid ID universe must not produce feature queries");
+        }
+        let (empty, _) = arcgis_case(
+            metadata(false), json!({"objectIds": []}), Vec::new(), metadata(false),
+        );
+        assert_eq!(empty.disposition, Disposition::CapturedUnpinned,
+            "an explicitly empty valid layer differs from an absent ID list");
+        eprintln!("missing, malformed, fractional and duplicate IDs refused; explicit empty layer accepted");
+    }
+
+    #[test]
+    fn arcgis_service_errors_and_transfer_limits_are_partial() {
+        for ids in [
+            json!({"error": {"code": 400, "message": "query failed"}}),
+            json!({"objectIds": [], "exceededTransferLimit": true}),
+            json!({"objectIds": [], "exceededTransferLimit": "true"}),
+        ] {
+            let (got, _) = arcgis_case(
+                metadata(false), ids.clone(), Vec::new(), metadata(false),
+            );
+            assert_partial(&got.disposition, &format!("ID response {ids}"));
+        }
+        for chunk in [
+            json!({"error": {"code": 400, "message": "query failed"}}),
+            json!({"features": [{"attributes": {"OBJECTID": 1}}], "exceededTransferLimit": true}),
+            json!({"features": [{"attributes": {"OBJECTID": 1}}], "exceededTransferLimit": "true"}),
+        ] {
+            let (got, _) = arcgis_case(
+                metadata(false), json!({"objectIds": [1]}),
+                vec![chunk.clone()], metadata(false),
+            );
+            assert_partial(&got.disposition, &format!("chunk response {chunk}"));
+        }
+        eprintln!("HTTP-200 service errors and transfer-limit flags never count as complete layers");
+    }
+
+    #[test]
+    fn arcgis_requires_edit_times_before_and_after_even_for_historic_queries() {
+        for historic in [false, true] {
+            for missing in [0, 1, 2] {
+                let mut before = metadata(historic);
+                let mut after = metadata(historic);
+                if missing != 1 { before["editingInfo"] = json!({}); }
+                if missing != 0 { after["editingInfo"] = json!({}); }
+                let (got, _) = arcgis_case(
+                    before, json!({"objectIds": [1]}), vec![features(&[1])], after,
+                );
+                assert_partial(&got.disposition, "missing dataLastEditDate");
+            }
+        }
+        for invalid in [json!("100"), json!(-1), json!(1.5)] {
+            let mut meta = metadata(false);
+            meta["editingInfo"]["dataLastEditDate"] = invalid;
+            let (got, _) = arcgis_case(
+                meta.clone(), json!({"objectIds": []}), Vec::new(), meta,
+            );
+            assert_partial(&got.disposition, "invalid dataLastEditDate");
+        }
+        eprintln!("both actual nonnegative millisecond edit times required; missing equals missing cannot pass");
+    }
+
+    #[test]
+    fn arcgis_feature_identity_check_does_not_filter_malformed_features() {
+        for body in [
+            json!({}),
+            json!({"features": null}),
+            json!({"features": [{"attributes": {"OBJECTID": 1}}, {}]}),
+            json!({"features": [{"attributes": {"OBJECTID": "1"}}]}),
+            features(&[1, 1]),
+            features(&[1, 2]),
+            features(&[]),
+        ] {
+            let problem = arcgis_chunk_problem(&body, &[1], "OBJECTID");
+            assert!(problem.is_some(), "malformed or non-exact feature set must fail: {body}");
+        }
+        assert!(arcgis_chunk_problem(&features(&[1]), &[1], "OBJECTID").is_none());
+        eprintln!("checked all features, including malformed extras, duplicates and missing IDs");
+    }
+
+    #[test]
+    fn arcgis_requires_a_declared_positive_record_limit() {
+        for limit in [None, Some(json!(null)), Some(json!(0)), Some(json!(-1)), Some(json!("2"))] {
+            let mut before = metadata(false);
+            if let Some(limit) = limit {
+                before["maxRecordCount"] = limit;
+            } else {
+                before.as_object_mut().unwrap().remove("maxRecordCount");
+            }
+            let (got, _) = arcgis_case(
+                before, json!({"objectIds": [1]}), vec![features(&[1])], metadata(false),
+            );
+            assert_partial(&got.disposition, "missing or invalid publisher record limit");
+        }
+        eprintln!("missing, zero, negative and nonnumeric publisher record limits cannot certify bounded capture");
+    }
+
+    fn soda_integrity_case(
+        before: Value,
+        before_count: Value,
+        bytes: &[u8],
+        after_count: Value,
+        after: Value,
+    ) -> (Disposition, observe::CsvObservation) {
+        let mut observer = observe::CsvObserver::default();
+        for chunk in bytes.chunks(3) {
+            observer.feed(chunk);
+        }
+        let csv = observer.finish();
+        let disposition = soda_disposition(
+            "ds1", &before, &after,
+            soda_count(&before_count), soda_count(&after_count),
+            csv.records, !csv.header.is_empty(),
+        );
+        (disposition, csv)
+    }
+
+    #[test]
+    fn soda_requires_real_version_metadata_and_dataset_identity() {
+        let valid = json!({"id": "ds1", "rowsUpdatedAt": 100});
+        for invalid in [
+            json!({"id": "ds1"}),
+            json!({"id": "ds1", "rowsUpdatedAt": null}),
+            json!({"id": "ds1", "rowsUpdatedAt": "100"}),
+            json!({"id": "ds1", "rowsUpdatedAt": -1}),
+            json!({"id": "wrong", "rowsUpdatedAt": 100}),
+            json!({"rowsUpdatedAt": 100}),
+        ] {
+            for (before, after) in [
+                (invalid.clone(), valid.clone()),
+                (valid.clone(), invalid.clone()),
+                (invalid.clone(), invalid.clone()),
+            ] {
+                let (disposition, _) = soda_integrity_case(
+                    before, json!([{"count": "1"}]), b"week\n2026-11-30\n",
+                    json!([{"count": "1"}]), after,
+                );
+                assert_partial(&disposition, "missing/invalid version or dataset metadata");
+            }
+        }
+        eprintln!("Socrata cannot call missing, malformed or wrong-dataset version metadata a stable cut");
+    }
+
+    #[test]
+    fn soda_checks_counts_on_both_sides_of_the_export() {
+        let metadata = json!({"id": "ds1", "rowsUpdatedAt": 100});
+        for (before, after) in [(1, 2), (2, 1), (2, 2)] {
+            let (disposition, _) = soda_integrity_case(
+                metadata.clone(), json!([{"count": before}]), b"week\n2026-11-30\n",
+                json!([{"count": after}]), metadata.clone(),
+            );
+            assert_partial(&disposition, "changed census or census mismatch with streamed rows");
+        }
+        let (valid, _) = soda_integrity_case(
+            metadata.clone(), json!([{"count": "1"}]), b"week\n2026-11-30\n",
+            json!([{"count": "1"}]), metadata,
+        );
+        assert!(matches!(valid, Disposition::Captured { .. }));
+        eprintln!("both census snapshots must agree with the streaming row count at a stable version");
+    }
+
+    #[test]
+    fn soda_rejects_missing_or_ambiguous_counts_and_headerless_exports() {
+        for invalid in [
+            json!([]), json!([{}]), json!([{"unexpected": "0"}]),
+            json!([{"count": "0"}, {"count": "0"}]),
+            json!([{"count": "0", "unexpected": "1"}]),
+            json!([{"count": -1}]), json!([{"count": 1.5}]),
+        ] {
+            assert_eq!(soda_count(&invalid), None, "invalid census: {invalid}");
+            let metadata = json!({"id": "ds1", "rowsUpdatedAt": 100});
+            let (disposition, _) = soda_integrity_case(
+                metadata.clone(), json!([{"count": "0"}]), b"week\n",
+                invalid, metadata,
+            );
+            assert_partial(&disposition, "invalid post-export census");
+        }
+        let metadata = json!({"id": "ds1", "rowsUpdatedAt": 100});
+        let (disposition, _) = soda_integrity_case(
+            metadata.clone(), json!([{"count": "0"}]), b"",
+            json!([{"count": "0"}]), metadata,
+        );
+        assert_partial(&disposition, "headerless export");
+        eprintln!("invalid/ambiguous census responses and an empty body cannot pass as zero-row exports");
+    }
+
+    #[test]
+    fn soda_valid_cut_retains_observations_and_mutation_is_partial() {
+        let metadata = json!({"id": "ds1", "rowsUpdatedAt": 100});
+        let (valid, observed) = soda_integrity_case(
+            metadata.clone(), json!([{"count": "1"}]), b"week,comment\n2026-11-30,\"line one\nline two\"\n",
+            json!([{"count": 1}]), metadata.clone(),
+        );
+        assert_eq!(valid, Disposition::Captured {
+            pinned_cut: Some("rowsUpdatedAt=100".to_string()),
+        });
+        assert_eq!(observed.header, vec!["week".to_string(), "comment".to_string()]);
+        assert_eq!(observed.coverage.as_deref(), Some("2026-11-30..2026-11-30 (week)"));
+        let (moving, _) = soda_integrity_case(
+            metadata, json!([{"count": "1"}]), b"week\n2026-11-30\n",
+            json!([{"count": "1"}]), json!({"id": "ds1", "rowsUpdatedAt": 101}),
+        );
+        assert_eq!(moving, Disposition::Partial {
+            reason: "dataset updated during export".to_string(),
+        });
+        eprintln!("stable chunk-fed multiline CSV preserves schema/coverage; moved version remains Partial");
+    }
+
+    #[test]
+    fn soda_public_export_url_and_403_manual_disposition() {
+        let mut t = target(AccessMode::Soda { dataset: "ds1".to_string() });
+        t.endpoint = "https://fixture.invalid/".to_string();
+        let (metadata, count, export) = soda_urls(&t, "ds1");
+        assert_eq!(metadata, "https://fixture.invalid/api/views/ds1.json");
+        assert_eq!(count, "https://fixture.invalid/resource/ds1.json?$select=count(*)");
+        assert_eq!(export, "https://fixture.invalid/api/v3/views/ds1/export.csv");
+        let mut forbidden = response(b"forbidden".to_vec());
+        forbidden.status = 403;
+        assert!(matches!(not_ok(&forbidden, &export), Outcome::AwaitingManual(_)));
+        eprintln!("SODA3 full public export path and HTTP-403 manual disposition checked without network");
+    }
+
+    #[test]
+    fn ods_requires_before_after_versions_and_counts() {
+        let stamp = "2026-11-20T01:00:38+00:00";
+        for (before, after, first, last) in [
+            (None, None, Some(1), Some(1)),
+            (Some(stamp), None, Some(1), Some(1)),
+            (None, Some(stamp), Some(1), Some(1)),
+            (Some(""), Some(""), Some(1), Some(1)),
+            (Some(stamp), Some(stamp), None, Some(1)),
+            (Some(stamp), Some(stamp), Some(1), None),
+            (Some(stamp), Some(stamp), Some(1), Some(2)),
+            (Some(stamp), Some(stamp), Some(2), Some(2)),
+            (Some(stamp), Some("2026-11-20T01:01:38+00:00"), Some(1), Some(1)),
+        ] {
+            assert_partial(
+                &ods_disposition(before, after, first, last, 1),
+                "Opendatasoft missing/changing version or census",
+            );
+        }
+        assert_eq!(
+            ods_disposition(Some(stamp), Some(stamp), Some(1), Some(1), 1),
+            Disposition::Captured { pinned_cut: Some(format!("data_processed={stamp}")) },
+        );
+        eprintln!("ODS requires two actual version stamps and matching before/after/observed counts");
+    }
 }
