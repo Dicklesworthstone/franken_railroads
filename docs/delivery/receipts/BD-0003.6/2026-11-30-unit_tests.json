@@ -1,0 +1,305 @@
+{
+  "bead": "BD-0003.6",
+  "kind": "unit_tests",
+  "date": "2026-11-30",
+  "commit": "0e41727",
+  "lane": "aarch64-apple-darwin ([RCH] local fallback: no admissible workers); python3 3.15.0 (selftest also run under 3.9.6)",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "committed_plan": {
+      "violations": 0,
+      "rules": [
+        "plan-check/rule-1",
+        "plan-check/rule-2",
+        "plan-check/rule-3",
+        "plan-check/rule-4",
+        "plan-check/rule-5",
+        "plan-check/rule-6",
+        "plan-check/rule-7",
+        "plan-check/rule-17",
+        "plan-check/rule-18",
+        "plan-check/rule-19",
+        "plan-check/rule-29",
+        "plan-check/rule-30",
+        "plan-check/rule-31",
+        "plan-check/rule-32",
+        "plan-check/rule-38"
+      ],
+      "facts": {
+        "wps": 67,
+        "wp_edges": 213,
+        "advisory": [
+          "WP-36 -> WP-37"
+        ],
+        "beads": 404,
+        "bead_edges": 938,
+        "wp_roots": [
+          "WP-01"
+        ],
+        "bead_roots": [
+          "BD-0001"
+        ],
+        "wp_sinks": [
+          "WP-53",
+          "WP-60",
+          "WP-61",
+          "WP-65"
+        ],
+        "bead_leaves": [
+          "BD-0241",
+          "BD-0254",
+          "BD-0255",
+          "BD-0263"
+        ],
+        "types": "209 / 102 / 88 / 3 / 2",
+        "priorities": "268 / 119 / 17",
+        "wp_levels": 28,
+        "wp_chain": 29,
+        "bead_chain": 55,
+        "next_free": "BD-0405",
+        "map_rows": 45,
+        "owned": 62,
+        "multi_milestone_wps": 18,
+        "exceptions": 11,
+        "exception_beads": 11,
+        "rule4_reduced": {
+          "exits_intact": true,
+          "m6_closure": 383,
+          "m6_exit": "BD-0263",
+          "optional_wps": [
+            45,
+            53,
+            59,
+            60,
+            61
+          ],
+          "removed_beads": 19,
+          "withheld": [
+            "BD-0241",
+            "BD-0254",
+            "BD-0255"
+          ]
+        }
+      }
+    },
+    "selftest": {
+      "plants": 19,
+      "passed": 19
+    }
+  },
+  "tests": [
+    {
+      "name": "rule2_second_root",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule18_two_owners",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule4_feasible_without_branches",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule5_consumer_earlier_table",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule5_bd0001_in_m2",
+      "verdict": "pass"
+    },
+    {
+      "name": "graph_rules_clean_r7",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule17_dangling_bead",
+      "verdict": "pass"
+    },
+    {
+      "name": "reported_not_failing",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule6_advisory_as_blocker",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule4_exit_review_branch_ancestor",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule1_two_bead_cycle",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule19_non_ancestor_dep",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule1_unknown_predecessor",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule6_missing_mapped_edge",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule7_map_producer_missing",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule3_orphan_wp",
+      "verdict": "pass"
+    },
+    {
+      "name": "selftest_requires_exactly_the_expected_rule",
+      "verdict": "pass"
+    },
+    {
+      "name": "plants_cover_the_rules_and_usage_errors",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule29_32_38_planted_texts",
+      "verdict": "pass"
+    },
+    {
+      "name": "plan_check_output_stable",
+      "verdict": "pass"
+    },
+    {
+      "name": "tests::routed_checks_are_exactly_the_landed_ones",
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask_dispatch_lists_checks",
+      "verdict": "pass"
+    },
+    {
+      "name": "unknown_check_is_a_usage_error",
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask_registry_check_ledger_routed",
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask_unimplemented_exits_nonzero",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "target/plan-check/0e41727/report.jsonl",
+      "sha256": "sha256:2641ea2243469aa0a248cd91cc205ac24f97a109bdb104dfe619f5c4debb09f9"
+    },
+    {
+      "path": "target/plan-check/0e41727/selftest.jsonl",
+      "sha256": "sha256:f32df1d6c3e6ed212d7c623e1272940c12845d0fed18188ce9acf2b9b1214a03"
+    }
+  ],
+  "cmd": "rch exec -- cargo test -p xtask --locked (CARGO_TARGET_DIR=target/alt); xtask/tests/plan_check.rs runs the xtask binary, which runs python3 -I tools/plan-check/plan_check.py on COMPREHENSIVE_PLAN_FOR_FRANKEN_RAILROADS.md (cases 10, 11), with --selftest <plant> (cases 1-9, 12) and on patched plan copies (case 9's five texts; the exactly-one-rule test); artifacts: xtask plan-check --out target/plan-check/0e41727/report.jsonl and --selftest --out target/plan-check/0e41727/selftest.jsonl",
+  "extra_tests": [
+    "selftest_requires_exactly_the_expected_rule (a second defect makes a plant fail two rules: pass false, exit 3)",
+    "plants_cover_the_rules_and_usage_errors (a plant per rule of this child; unknown plant and missing plan exit 2)",
+    "cli case 2 now asserts the unimplemented M0 set is empty and --list marks none 'not yet implemented'"
+  ],
+  "mutants": [
+    {
+      "mutant": "rule_name_dropped",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule1_unknown_predecessor"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "rule_name_dropped_text",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule29_32_38_planted_texts"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "advisory_as_blocker",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule6_advisory_as_blocker"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "advisory_as_blocker_clean",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "graph_rules_clean_r7"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "selftest_any_rule",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "selftest_requires_exactly_the_expected_rule"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "leaves_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule17_dangling_bead"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "ancestry_any_wp",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule19_non_ancestor_dep"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "exception_order_ge",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "graph_rules_clean_r7"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "span_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule5_bd0001_in_m2"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "no_regeneration",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule17_dangling_bead"
+      ],
+      "verdict": "killed"
+    }
+  ],
+  "mutant_cmd": "per mutant at 0e41727: patch tools/plan-check/plan_check.py at one site, rch exec -- cargo test -p xtask --locked --test plan_check -- <case> --exact (CARGO_TARGET_DIR=target/alt-mut), require the case to FAIL, restore byte-for-byte; the bead's three (violation without its rule name, killed by a selftest case and by the file-plant case; WP-36 -> WP-37 treated as a blocker, killed by cases 6 and 10; --selftest accepting any failing rule, killed by selftest_requires_exactly_the_expected_rule) plus leaves unchecked, ancestry widened to every WP, exception order >=, WP-span check off and plant regeneration skipped",
+  "deviations": [
+    "Rule 18 counts 62 crates and modules, not the 60 the bead, §44.4 rule 18 and §45.7 state. The required set is the committed §35.1 crate map (49 names), xtask, and the round-1 prototype's 12 §44.1 modules; the prototype read planning/PLAN_SPINE.md §8 (47 crates), and the committed §35.1 map also lists frr-track and frr-fatigue. All 62 have exactly one owning WP. §45.7's 'Crates and modules' row is not among rule 30's checked facts (as in r6 R32), so the stale 60 is not flagged.",
+    "Case 12 uses rule 6's report-only item (an edge into or out of a WP that owns no bead yet) instead of a rule-22 terse row: rule 22 is BD-0003.8's and will report through the same channel.",
+    "Plants for rules 1-7 and 17-19 edit the parsed model and regenerate the derived §44.3 listing, §45.7 facts and next-free statement before the run, so only the planted rule can fail; case 9's five texts are also applied as file patches by the test itself. The plant definitions for cases 1-8 live in the checker."
+  ],
+  "no_claim": [
+    "Rules 8-16, 20-28 and 33-37 and the close rules are not implemented here (BD-0003.7-.10, BD-0333); the aggregate planted corpus and the fixture-corpus run of xtask plan-check are BD-0003.11's.",
+    "Rule 6 checks the plan's bead edges, not a br export; the exported-edge round trip is rule 21 (BD-0003.10).",
+    "Rule 4's reduced-graph check removes the beads of the optional WPs (branch terminals WP-53/-60/-61 and the WPs §44.3 marks as branch feeders, WP-45 and WP-59) and checks the exit reviews keep their predecessors; it is not a schedule simulation.",
+    "The exit-review beads are the exit WPs' gate beads titled 'gate: M<k> exit review'; the allowed sinks and leaves are read from §44.4 rows 3 and 17.",
+    "BDX-0002's plan_check_clean and plan_plant/<id> runner steps (M0) are not recorded here. Only aarch64-apple-darwin ran; CI needs a python3 on PATH (or $PYTHON)."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criteria and known answers; no independent verifier."
+}
