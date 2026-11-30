@@ -129,7 +129,7 @@ pub fn load_registry(p: &Path) -> Result<Registry, String> {
 // ------------------------------------------------------------ lexing
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Tok {
+pub(crate) enum Tok {
     Ident(String),
     Num { float: bool },
     PathSep,
@@ -137,20 +137,20 @@ enum Tok {
 }
 
 #[derive(Debug, Clone)]
-struct Token {
-    tok: Tok,
-    line: usize,
-    col: usize,
+pub(crate) struct Token {
+    pub(crate) tok: Tok,
+    pub(crate) line: usize,
+    pub(crate) col: usize,
 }
 
 impl Token {
-    fn ident(&self) -> Option<&str> {
+    pub(crate) fn ident(&self) -> Option<&str> {
         match &self.tok {
             Tok::Ident(s) => Some(s),
             _ => None,
         }
     }
-    fn is(&self, c: char) -> bool {
+    pub(crate) fn is(&self, c: char) -> bool {
         self.tok == Tok::Punct(c)
     }
 }
@@ -161,7 +161,7 @@ const INT_SUFFIXES: [&str; 12] = [
 
 /// Tokens of masked source; lines and columns (1-based, in characters) are
 /// those of the original, since masking keeps one character for one.
-fn tokens(m: &str) -> Vec<Token> {
+pub(crate) fn tokens(m: &str) -> Vec<Token> {
     let c: Vec<char> = m.chars().collect();
     let word = |x: char| x.is_alphanumeric() || x == '_';
     let (mut line, mut col) = (1usize, 1usize);
@@ -250,12 +250,12 @@ fn tokens(m: &str) -> Vec<Token> {
 /// A path as written: segments, the position of its first segment (of the
 /// leaf for a `use` tree), and whether it is called or imported.
 #[derive(Debug, Clone)]
-struct PathRef {
-    segs: Vec<String>,
-    line: usize,
-    col: usize,
-    call: bool,
-    in_use: bool,
+pub(crate) struct PathRef {
+    pub(crate) segs: Vec<String>,
+    pub(crate) line: usize,
+    pub(crate) col: usize,
+    pub(crate) call: bool,
+    pub(crate) in_use: bool,
 }
 
 impl PathRef {
@@ -330,7 +330,7 @@ fn use_tree(t: &[Token], mut i: usize, prefix: Vec<String>, out: &mut Vec<PathRe
     i
 }
 
-fn paths(t: &[Token]) -> Vec<PathRef> {
+pub(crate) fn paths(t: &[Token]) -> Vec<PathRef> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < t.len() {

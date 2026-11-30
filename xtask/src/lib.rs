@@ -6,6 +6,7 @@
 //! [`EXIT_NOT_IMPLEMENTED`] and prints `not yet implemented: <check>`, so CI
 //! can never mistake an absent check for a pass (BD-0001).
 
+pub mod caps;
 pub mod deny;
 pub mod deps;
 pub mod det;
@@ -56,9 +57,9 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         name: "check-caps",
-        owner: "BD-0003",
-        about: "capability and authority caps",
-        run: None,
+        owner: "BD-0003.2",
+        about: "region CapSet ceilings and constructor sites (registries/regions.toml)",
+        run: Some(caps::check),
     },
     Check {
         name: "check-lifts",
@@ -225,7 +226,13 @@ mod tests {
         for c in CHECKS {
             let landed = matches!(
                 c.name,
-                "registry-check" | "check-deps" | "loc" | "check-det" | "deny" | "check-lifts"
+                "registry-check"
+                    | "check-deps"
+                    | "loc"
+                    | "check-det"
+                    | "deny"
+                    | "check-lifts"
+                    | "check-caps"
             );
             assert_eq!(c.run.is_some(), landed, "{}", c.name);
         }

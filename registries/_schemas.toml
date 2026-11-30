@@ -119,6 +119,25 @@ required = { id = "string", scope = "string", allows = "integer", responsibility
 optional = { date = "date" }
 
 [[registry]]
+name = "regions"
+files = ["registries/regions.toml"]
+note = "BD-0003.2 check-caps (xtask::caps::Regions)"
+[registry.section.region]
+type = "rows"
+required = { names = { type = "string-array", min_items = 1 }, caps = "string" }
+optional = { boundary = "string" }
+[registry.section.constructor]
+type = "rows"
+absent_ok = true
+id = "site"
+required = { site = "string", region = "string" }
+optional = { note = "string" }
+[registry.section.pure]
+type = "table"
+absent_ok = true
+optional = { crates = "string-array", note = "string" }
+
+[[registry]]
 name = "lifts"
 files = ["registries/lifts.toml"]
 note = "BD-0003.3 check-lifts; BD-0015 files the first row (the Philox lift)"

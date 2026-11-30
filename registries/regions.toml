@@ -1,0 +1,77 @@
+# Region capability ceilings (BD-0003.2; plan §33.4 table, §35.2 check row
+# `xtask check-caps`). The file name is an elaboration default (HYPOTHESIS).
+#
+# [[region]]      names (one row may name two regions), caps in
+#                 SPAWN,TIME,RANDOM,IO,REMOTE order (0/1; ceilings within a
+#                 process), boundary (the §33.4 text, abridged).
+# [[constructor]] site = "crate::module::fn" (exact), region: the only
+#                 places allowed to write a CapSet mask, call Cx::restrict
+#                 or open_child_region; masks there are checked against the
+#                 region's row. frr-runtime (BD-0043) registers the first.
+# [pure]          crates that take no Cx and reach no fs, net, process or
+#                 environment API: the §35.2 Foundation, Source-and-rules,
+#                 Pure-domain-leaf, World-and-study and Agent-and-wire
+#                 layers (py excepted), the same set as determinism.toml's
+#                 strict list. Feature-gated code is scanned like any other
+#                 (frr-src's `fetch` feature will need its own row).
+#
+# `cargo xtask check-caps` also treats `type <Region> = CapSet<…>` (or
+# `<Region>Caps`) as that region's mask wherever it appears. REMOTE stays 0
+# in the initial topology (caps/remote-on).
+
+[[region]]
+names = ["DaemonRegion"]
+caps = "1,1,0,1,0"
+boundary = "Creates authorized child scopes; configuration pins deployment and licence lane"
+
+[[region]]
+names = ["SessionRegion"]
+caps = "1,1,0,1,0"
+boundary = "Authenticated local RPC, per-agent bulkhead and session handles; never raw store handles or release credentials"
+
+[[region]]
+names = ["SweepRegion"]
+caps = "1,1,0,0,0"
+boundary = "Dispatch wrapper admits bounded blocking work; caps and hard counters travel separately from world inputs"
+
+[[region]]
+names = ["World"]
+caps = "0,0,0,0,0"
+boundary = "World compute, effective: integers, immutable inputs and a cancellation query; no Cx enters the core"
+
+[[region]]
+names = ["CellWriterRegion", "ObjectStoreRegion"]
+caps = "0,0,0,1,0"
+boundary = "Store handles scoped by cell and lane; time evidence comes in the request"
+
+[[region]]
+names = ["ProjectionRegion"]
+caps = "1,0,0,1,0"
+boundary = "Reads a pinned committed prefix, writes only its authorized derived views"
+
+[[region]]
+names = ["FetchRegion"]
+caps = "1,1,0,1,0"
+boundary = "Optional Waybill source allow-list; staging receives bytes and a fetch receipt"
+
+[[region]]
+names = ["FinanceBridgeRegion"]
+caps = "1,1,0,1,0"
+boundary = "Accounting lane with local subprocess control; training has no route here"
+
+[[region]]
+names = ["ReleaseRegion"]
+caps = "1,1,0,1,0"
+boundary = "Rooted in frr-release; process grants and endpoint allow-list implement the approved non-safety commercial domain"
+
+[pure]
+note = "§35.2 pure strata (Foundation through Agent and wire, py excepted)"
+crates = [
+    "frr-core", "frr-claim", "frr-store", "frr-authz",
+    "frr-src", "frr-ingest", "frr-net-schema", "frr-net", "frr-net-sa", "frr-regime",
+    "frr-maxplus", "frr-micro", "frr-yard", "frr-crew", "frr-assets", "frr-degrade", "frr-mow",
+    "frr-wheelrail", "frr-track", "frr-fatigue", "frr-demand",
+    "frr-kernel", "frr-macro", "frr-plan", "frr-plan-solve", "frr-interchange", "frr-ledger", "frr-econ",
+    "frr-decide", "frr-capital", "frr-infer", "frr-gen", "frr-flow", "frr-recon",
+    "frr-belief", "frr-gym", "frr-arena", "frr-agent-ref", "frr-verbs",
+]

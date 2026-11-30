@@ -46,14 +46,14 @@ fn xtask_dispatch_lists_checks() {
 /// Case 2: every unimplemented check exits non-zero with the canonical
 /// message; never exit 0. Landed checks (registry-check's ledger mode,
 /// check-deps from BD-0002, loc from BD-0003.4, check-det from BD-0003.1,
-/// check-lifts and the registries mode from BD-0003.3) are proved by their
-/// own suites.
+/// check-lifts and the registries mode from BD-0003.3, check-caps from
+/// BD-0003.2) are proved by their own suites.
 #[test]
 fn xtask_unimplemented_exits_nonzero() {
     for name in M0_CHECKS.iter().filter(|n| {
         !matches!(
             **n,
-            "registry-check" | "check-deps" | "loc" | "check-det" | "check-lifts"
+            "registry-check" | "check-deps" | "loc" | "check-det" | "check-lifts" | "check-caps"
         )
     }) {
         let out = xtask(&[name]);
