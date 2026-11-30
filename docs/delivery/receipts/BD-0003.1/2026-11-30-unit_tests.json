@@ -1,0 +1,247 @@
+{
+  "bead": "BD-0003.1",
+  "kind": "unit_tests",
+  "date": "2026-11-30",
+  "commit": "db8f261",
+  "lane": "aarch64-apple-darwin ([RCH] local fallback: no admissible workers)",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "real_workspace": {
+      "check": "check-det",
+      "exit": 3,
+      "scanned": [
+        "frr-core"
+      ],
+      "absent": 38,
+      "dependency_packages": 18,
+      "violations": [
+        {
+          "check": "check-det",
+          "crate": "frr-core",
+          "detail": "no [package.metadata.frr] determinism class (D0..D4, §36.1)",
+          "fixture": null,
+          "path": "crates/frr-core/Cargo.toml",
+          "rule": "det/undeclared-class",
+          "span": null
+        }
+      ],
+      "disposition": "one real finding: frr-core declares no §36.1 class; BD-0012.2 (frr-877.1.2) owns frr-core's Determinism declaration. Not suppressed."
+    }
+  },
+  "tests": [
+    {
+      "name": "det_clean_control",
+      "verdict": "pass"
+    },
+    {
+      "name": "det_ambient_time_planted",
+      "verdict": "pass"
+    },
+    {
+      "name": "det_ambient_time_transitive",
+      "verdict": "pass"
+    },
+    {
+      "name": "det_output_stable",
+      "verdict": "pass"
+    },
+    {
+      "name": "det_exception_without_evidence",
+      "verdict": "pass"
+    },
+    {
+      "name": "det_registry_not_hardcoded",
+      "verdict": "pass"
+    },
+    {
+      "name": "det_entropy_planted",
+      "verdict": "pass"
+    },
+    {
+      "name": "det_float_money_planted",
+      "verdict": "pass"
+    },
+    {
+      "name": "det_undeclared_class",
+      "verdict": "pass"
+    },
+    {
+      "name": "det_output_order_planted",
+      "verdict": "pass"
+    },
+    {
+      "name": "tests::routed_checks_are_exactly_the_landed_ones",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc::tests::mask_blanks_comments_and_literals",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc::tests::glob_segments",
+      "verdict": "pass"
+    },
+    {
+      "name": "det::tests::literals_and_tuple_indices",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc::tests::classify_cfg_test_items_and_mods",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc::tests::cfg_field_and_arm_extent",
+      "verdict": "pass"
+    },
+    {
+      "name": "det::tests::use_trees_expand",
+      "verdict": "pass"
+    },
+    {
+      "name": "det::tests::hash_iteration_only",
+      "verdict": "pass"
+    },
+    {
+      "name": "det::tests::cfg_features_and_declarations",
+      "verdict": "pass"
+    },
+    {
+      "name": "det::tests::own_versus_dependency",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_caps_match_plan",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_clean_control",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_generated_separate",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_generated_unmarked",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_unknown_crate",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_tests_and_fixtures_separate",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_lifted_counts_as_production",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_output_stable",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_group_cap",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_cap_changed_unreviewed",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_over_cap_planted",
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask_unimplemented_exits_nonzero",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "target/check-det/db8f261/report.json",
+      "sha256": "sha256:0c81a8e1297176660eb808aaa71cb2e303d8e3db170b5ab32969a01982b8be4f"
+    },
+    {
+      "path": "target/check-det/db8f261/lines.jsonl",
+      "sha256": "sha256:bd0724317dad5bfb56d87a416da732f741094eab13a83a7c979ea1bd45d904ee"
+    }
+  ],
+  "cmd": "rch exec -- cargo test -p xtask --locked (CARGO_TARGET_DIR=target/alt); cases 1-10 copy xtask/fixtures/det/clean and plant one change each; real workspace: xtask check-det --locked --out target/check-det/db8f261/report.json",
+  "extra_tests": [
+    "det::tests::* and loc::tests::* (use-tree expansion, literals, own-vs-dependency rules, cfg evaluation, cfg extent of fields and arms)",
+    "tests/loc.rs cases 1-11 rerun: loc's cfg(test) extent was generalized in this commit",
+    "tests::routed_checks_are_exactly_the_landed_ones and xtask_unimplemented_exits_nonzero (check-det is now routed)"
+  ],
+  "mutants": [
+    {
+      "mutant": "direct_only",
+      "cases": [
+        "det_ambient_time_transitive"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "random_state_dropped",
+      "cases": [
+        "det_entropy_planted"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "hashmap_ordered",
+      "cases": [
+        "det_output_order_planted"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "evidence_skipped",
+      "cases": [
+        "det_exception_without_evidence"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "dev_deps_in_closure",
+      "cases": [
+        "det_clean_control"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "cfg_test_scanned",
+      "cases": [
+        "det_clean_control"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "t2_ignored",
+      "cases": [
+        "det_float_money_planted"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "class_unchecked",
+      "cases": [
+        "det_undeclared_class"
+      ],
+      "verdict": "killed"
+    }
+  ],
+  "mutant_cmd": "per mutant at db8f261: patch xtask/src/det.rs at one site, rch exec -- cargo test -p xtask --locked --test det -- <case> --exact (CARGO_TARGET_DIR=target/alt-mut), require the case to FAIL (not a compile error), restore the file byte-for-byte; the four bead-named mutants (direct calls only, RandomState dropped, HashMap iteration ordered, evidence lookup skipped) plus four more",
+  "no_claim": [
+    "Resolution is lexical (masked tokens and use-tree expansion), not rustc or syn name resolution: an aliased re-export of a clock or a macro-generated call is not seen; a local type named Instant or SystemTime under a `time` module is flagged.",
+    "det/output-order flags any iteration of a hash-container binding, parameter or field in a strict crate; it does not trace whether the order reaches output (HYPOTHESIS: conservative reading).",
+    "Dependency scanning covers the normal-dependency closure's library sources for clock reads and entropy calls only; it evaluates #[cfg] against resolved features but treats target predicates and cfg_if! blocks as compiled in.",
+    "The #[frr_det::exception(...)] attribute form is not implemented (no such proc-macro crate exists); exceptions are registry rows. Evidence resolution is 'a repository file exists', not a receipt check.",
+    "det/undeclared-class covers strict crates; per-producer classes wait for frr_core::Determinism (BD-0012.2).",
+    "Only aarch64-apple-darwin ran. BDX-0002's xtask_plant/check-det step (frr-rlt.8, M0) is that bead's deliverable and not recorded here.",
+    "The real workspace does not pass yet (one finding on frr-core); CI wiring is BD-0004's."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criteria; no independent verifier."
+}
