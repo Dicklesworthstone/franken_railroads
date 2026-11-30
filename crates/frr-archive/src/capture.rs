@@ -577,14 +577,14 @@ fn arcgis(ctx: &mut Ctx<'_>, t: &Target, page_size: u32) -> Outcome {
         (meta1.body, "application/json".to_string()),
         (ids_resp.body, "application/json".to_string()),
     ];
+    // Each chunk is the OBJECTID range spanning the next `chunk` sorted IDs
+    // (a GET listing 2,000 IDs is refused by ArcGIS Online with HTTP 400, as
+    // the first live NARN read showed); the exact-set check below still
+    // compares the features returned with the IDs that range must hold.
     for part in ids.chunks(chunk) {
-        let list = part
-            .iter()
-            .map(i64::to_string)
-            .collect::<Vec<_>>()
-            .join(",");
+        let (lo, hi) = (part[0], part[part.len() - 1]);
         let r = match fetch(&format!(
-            "{layer}/query?objectIds={list}&outFields=*&f=json{moment}"
+            "{layer}/query?where={oid_field}%3E%3D{lo}%20AND%20{oid_field}%3C%3D{hi}&outFields=*&orderByFields={oid_field}&f=json{moment}"
         )) {
             Ok(r) => r,
             Err(o) => return o,

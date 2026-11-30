@@ -713,15 +713,15 @@ fn arcgis_server(n: i64, historic: bool, plant: Plant) -> (Server, Arc<AtomicUsi
                 )
                 .into_bytes(),
             )
-        } else if let Some(q) = p.split("objectIds=").nth(1) {
+        } else if p.contains("objectIds=") {
+            // ArcGIS Online refuses a long objectIds list (live, 2026-11-30).
+            (400, br#"{"error":{"code":400}}"#.to_vec())
+        } else if let Some(q) = p.split("where=OBJECTID%3E%3D").nth(1) {
             c2.fetch_add(1, Ordering::SeqCst);
-            let mut ids: Vec<i64> = q
-                .split('&')
-                .next()
-                .unwrap()
-                .split(',')
-                .map(|s| s.parse().unwrap())
-                .collect();
+            let range = q.split('&').next().unwrap();
+            let (lo, hi) = range.split_once("%20AND%20OBJECTID%3C%3D").unwrap();
+            let (lo, hi): (i64, i64) = (lo.parse().unwrap(), hi.parse().unwrap());
+            let mut ids: Vec<i64> = (lo.max(1)..=hi.min(n)).collect();
             match plant {
                 Plant::Duplicate if ids.contains(&2001) => ids.push(2001),
                 Plant::Missing if ids.contains(&4500) => {
