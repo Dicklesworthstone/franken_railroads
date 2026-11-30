@@ -1,0 +1,198 @@
+{
+  "bead": "BD-0003.3",
+  "kind": "unit_tests",
+  "date": "2026-11-30",
+  "commit": "fe9cbdc",
+  "lane": "aarch64-apple-darwin ([RCH] local fallback: no admissible workers)",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "real_workspace": {
+      "registry-check": {
+        "exit": 0,
+        "violations": 0,
+        "files": 9
+      },
+      "check-lifts": {
+        "exit": 0,
+        "violations": 0,
+        "rows": 0,
+        "lifted_files": 0
+      }
+    }
+  },
+  "tests": [
+    {
+      "name": "lifts_orphan_row",
+      "verdict": "pass"
+    },
+    {
+      "name": "lifts_hash_mismatch",
+      "verdict": "pass"
+    },
+    {
+      "name": "lifts_unregistered_file",
+      "verdict": "pass"
+    },
+    {
+      "name": "lifts_licence_missing",
+      "verdict": "pass"
+    },
+    {
+      "name": "registry_parity_mismatch",
+      "verdict": "pass"
+    },
+    {
+      "name": "registry_coverage_missing_doc",
+      "verdict": "pass"
+    },
+    {
+      "name": "registry_tombstone_reuse",
+      "verdict": "pass"
+    },
+    {
+      "name": "registry_duplicate_id",
+      "verdict": "pass"
+    },
+    {
+      "name": "registry_schema_violation",
+      "verdict": "pass"
+    },
+    {
+      "name": "lifts_header_missing",
+      "verdict": "pass"
+    },
+    {
+      "name": "lifts_registry_clean_control",
+      "verdict": "pass"
+    },
+    {
+      "name": "ledger_mode_untouched",
+      "verdict": "pass"
+    },
+    {
+      "name": "registry_w0_files_checked",
+      "verdict": "pass"
+    },
+    {
+      "name": "lifts::tests::path_of_dir_glob",
+      "verdict": "pass"
+    },
+    {
+      "name": "registry::tests::token_bounds",
+      "verdict": "pass"
+    },
+    {
+      "name": "lifts::tests::header_block",
+      "verdict": "pass"
+    },
+    {
+      "name": "registry::tests::tsv_render_escapes",
+      "verdict": "pass"
+    },
+    {
+      "name": "registry::tests::value_specs",
+      "verdict": "pass"
+    },
+    {
+      "name": "tests::routed_checks_are_exactly_the_landed_ones",
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask_unimplemented_exits_nonzero",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "target/registry-check/fe9cbdc/report.json",
+      "sha256": "sha256:2f6329a52c6e758fc316d8edb341fa40b090a43adf52cdb901244806cc775943"
+    },
+    {
+      "path": "target/check-lifts/fe9cbdc/report.json",
+      "sha256": "sha256:188838290b7297524ab3c87b3222399780b9eaa292ba4d4ffae0ce29d1778ac9"
+    }
+  ],
+  "cmd": "rch exec -- cargo test -p xtask --locked (CARGO_TARGET_DIR=target/alt); cases over copies of xtask/fixtures/lifts/clean, xtask/fixtures/registry/clean and (case 11) the real registries/; case 12 against xtask/fixtures/registry/ledger_before/ (written by the xtask binary built at 8923142, before this bead); real workspace: xtask registry-check registries and xtask check-lifts with --out",
+  "extra_tests": [
+    "registry::tests::* and lifts::tests::* (tokens, TSV rendering, field specs, header block, directory globs)",
+    "tests::routed_checks_are_exactly_the_landed_ones (check-lifts routed)",
+    "cli xtask_unimplemented_exits_nonzero (now asserts the registries mode is reached, not refused)"
+  ],
+  "mutants": [
+    {
+      "mutant": "tombstones_hardcoded",
+      "file": "xtask/src/registry.rs",
+      "cases": [
+        "registry_tombstone_reuse"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "unschemaed_skipped",
+      "file": "xtask/src/registry.rs",
+      "cases": [
+        "registry_schema_violation"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "ledger_via_registries",
+      "file": "xtask/src/lib.rs",
+      "cases": [
+        "ledger_mode_untouched"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "gate_keys_unvalidated",
+      "file": "xtask/src/registry.rs",
+      "cases": [
+        "registry_w0_files_checked"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "parity_unchecked",
+      "file": "xtask/src/registry.rs",
+      "cases": [
+        "registry_parity_mismatch"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "dispatch_one_way",
+      "file": "xtask/src/registry.rs",
+      "cases": [
+        "registry_coverage_missing_doc"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "lift_hash_unchecked",
+      "file": "xtask/src/lifts.rs",
+      "cases": [
+        "lifts_hash_mismatch"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "lift_dirs_ignored",
+      "file": "xtask/src/lifts.rs",
+      "cases": [
+        "lifts_unregistered_file"
+      ],
+      "verdict": "killed"
+    }
+  ],
+  "mutant_cmd": "per mutant at fe9cbdc: patch one site, rch exec -- cargo test -p xtask --locked --test lifts_registry -- <case> --exact (CARGO_TARGET_DIR=target/alt-mut), require the case to FAIL (not a compile error), restore the file byte-for-byte; the three bead-named mutants (tombstones hard-coded to App. B.6's three, unregistered files skipped, docs/delivery routed to the registries mode) plus five more",
+  "no_claim": [
+    "No file is lifted yet: the real check-lifts run has 0 rows; BD-0015's Philox lift files the first. upstream_sha256 is recorded and well-formed, not re-derived from the upstream snapshot (no upstream checkout here; OPEN-SUITE-1).",
+    "No real registry generates an artifact yet; generated parity (TSV) and doc/dispatch token coverage are proved on the fixture refusal registry only. registries/refusals.toml and frr-core::refusal's generated tables (§31.7) will need a renderer matching their real format.",
+    "The real registries' declarative schemas in registries/_schemas.toml restate the owning parsers' fields (deps, det, loc, frr-core key, frr-archive inventory); they check shape, ids and enumerations, not each owner's semantic rules.",
+    "Case 11 reads the real registries/ (week0_inventory has 6582 targets), so a future real-registry defect fails it; that coupling is intended.",
+    "lifts.toml field names, the header format, the _schemas.toml format and the rule names are elaboration defaults (HYPOTHESIS). lifts/row-incomplete is a sixth rule this bead adds beside the five the bead names.",
+    "BDX-0002's xtask_plant/check-lifts and xtask_plant/registry-check steps (M0) are that bead's deliverables and are not recorded here. Only aarch64-apple-darwin ran."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criteria; no independent verifier."
+}
