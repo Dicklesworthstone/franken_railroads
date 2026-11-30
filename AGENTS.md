@@ -73,6 +73,14 @@ The purpose of agent work here is working, deployable capability. Process serves
   - The full catalog is in `~/.claude/skills/just-say-no-to-process-porn-and-ceremony/references/REWARD-HACKING-CATALOG.md`.
 - **Never game the bead count.** Splitting a bead to harvest closes, and closing a bead to unblock its dependents, are reward hacking.
 
+## 3a. Network and data capture (Week-0 archive beads and similar)
+
+- **Fetch only public, unauthenticated sources** named in the bead. Use a plain tool User-Agent such as `frr-archive/0.1` from the very first request, never one starting `Mozilla/5.0`.
+- **Never spoof headers, retry around a 403 or a block, or log in.** Record the refusal and label the fact HYPOTHESIS.
+- **Be polite and frugal.** Space out requests, and fetch only the files the bead's inventory names. Captured data goes where the bead says; scratch goes under `$BUILD_SSD`.
+- **Never delete partial downloads**, even when the disk is full. Stop, and mail FoggySpring.
+- **Tests never hit the network.** Network behaviour is exercised through the bead's e2e script. Saved captures used as unit-test inputs are fixtures, never live proof.
+
 ## 4. Bug hunting and review (when you have no assignment)
 
 Run these over committed code, newest first. A real finding becomes either a fix (with a regression test) in your current bead, or a mail to FoggySpring naming the file and line plus a failing test. Never report a speculative finding as a bug.
