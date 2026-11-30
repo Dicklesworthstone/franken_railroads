@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "docs/delivery/_template/receipt.schema.json",
+  "title": "CV-7 bead receipt (BD-0005; also CV-12 upstream-ask filings and responses)",
+  "$comment": "Read by `cargo xtask registry-check docs/delivery` (BD-0005.1), which implements exactly these keywords: type, required, properties, additionalProperties, enum, const, items, minItems, minLength, format, allOf, if/then. Formats: date = YYYY-MM-DD; sha256-digest = sha256:<64 lower-case hex>; bead-key = BD-nnnn or BDX-nnnn with optional .n child suffixes; git-commit = 7 to 40 lower-case hex. The checker also requires `bead` to equal the receipt's folder name (CV-11). Field names are HYPOTHESIS (BD-0005); additions only, never renames.",
+  "type": "object",
+  "required": ["bead", "kind", "date", "commit", "lane", "runner", "run_dir_digest", "summary", "tests", "artifacts"],
+  "properties": {
+    "bead": {"type": "string", "format": "bead-key"},
+    "kind": {"enum": ["unit_tests", "e2e", "digest", "filing", "response"]},
+    "date": {"type": "string", "format": "date"},
+    "commit": {"type": "string", "format": "git-commit"},
+    "lane": {"type": ["string", "null"], "minLength": 1},
+    "runner": {"enum": ["week0-minimal", "e2e/lib/runner.sh", null]},
+    "run_dir_digest": {"type": ["string", "null"], "format": "sha256-digest"},
+    "summary": {"type": ["object", "null"]},
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "verdict"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "verdict": {"enum": ["pass", "fail", "skip"]}
+        }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "sha256"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1},
+          "sha256": {"type": "string", "format": "sha256-digest"}
+        }
+      }
+    },
+    "fd_id": {"type": "string", "minLength": 1},
+    "status": {"type": "string", "minLength": 1}
+  },
+  "additionalProperties": true,
+  "allOf": [
+    {
+      "if": {"required": ["kind"], "properties": {"kind": {"const": "unit_tests"}}},
+      "then": {"properties": {"tests": {"minItems": 1}}}
+    },
+    {
+      "if": {"required": ["kind"], "properties": {"kind": {"const": "e2e"}}},
+      "then": {
+        "properties": {
+          "runner": {"enum": ["week0-minimal", "e2e/lib/runner.sh"]},
+          "run_dir_digest": {"type": "string"},
+          "summary": {"type": "object"}
+        }
+      }
+    },
+    {
+      "if": {"required": ["kind"], "properties": {"kind": {"const": "digest"}}},
+      "then": {"properties": {"artifacts": {"minItems": 1}}}
+    },
+    {
+      "if": {"required": ["kind"], "properties": {"kind": {"enum": ["filing", "response"]}}},
+      "then": {"required": ["fd_id", "status"]}
+    }
+  ]
+}

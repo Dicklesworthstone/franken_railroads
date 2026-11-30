@@ -1,0 +1,15 @@
+# Check-key declaration template (BD-0005; CV-9; operator ruling OR3-02).
+# Copy to registries/gate_keys/<GATE-ID>.toml (one file per gate; the file
+# name is the gate ID). Each filing bead appends its own [keys.<check-key>]
+# tables, creating the file if it files first, and never edits or removes
+# another filer's table; adding `retired` is the only permitted change.
+
+gate = "GATE-XXXX-1"
+owner_row = "§nn.nn GATE-XXXX-1"
+
+[keys.check-key]                # lower-case kebab-case
+filer = "BD-xxxx"               # the bead that files receipts under this key
+kind = "Integrity"              # CheckKind
+criterion = "the owner-row criterion this key measures, verbatim"
+since = "YYYY-MM-DD"            # the date the key was declared
+# retired = "YYYY-MM-DD"        # a retired key is never reused; records under it stay valid

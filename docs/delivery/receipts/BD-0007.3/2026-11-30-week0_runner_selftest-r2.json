@@ -1,0 +1,73 @@
+{
+  "bead": "BD-0007.3",
+  "date": "2026-11-30",
+  "commit": "3f9cf4e",
+  "lane": "aarch64-apple-darwin (local; bash and python3 from the host)",
+  "runner": "week0-minimal",
+  "run_dir_digest": "sha256:51e6ea81e55149989bdea0cc71bb396ee716e164cdbfe27c95a400eb0350c729",
+  "summary": {
+    "denominator": 3,
+    "passed": 3,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "faults": 0,
+    "first_failing": null
+  },
+  "tests": [
+    {
+      "name": "w0_failing_step_stops",
+      "verdict": "pass"
+    },
+    {
+      "name": "w0_all_pass_exit0",
+      "verdict": "pass"
+    },
+    {
+      "name": "w0_setup_fault_exit3",
+      "verdict": "pass"
+    },
+    {
+      "name": "w0_forged_summary_rejected",
+      "verdict": "pass"
+    },
+    {
+      "name": "w0_unplanned_step_rejected",
+      "verdict": "pass"
+    },
+    {
+      "name": "w0_missing_summary_incomplete",
+      "verdict": "pass"
+    },
+    {
+      "name": "w0_skip_not_pass",
+      "verdict": "pass"
+    },
+    {
+      "name": "w0_record_shape_matches_bd0049",
+      "verdict": "pass"
+    },
+    {
+      "name": "e2e",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "target/e2e/week0_runner_selftest/2026-11-30-3f9cf4e/log.jsonl",
+      "sha256": "sha256:51e6ea81e55149989bdea0cc71bb396ee716e164cdbfe27c95a400eb0350c729"
+    },
+    {
+      "path": "target/e2e/week0_runner_selftest/2026-11-30-3f9cf4e/plan.json",
+      "sha256": "sha256:960103429823969842b53fc269c16713690f1344e2545a0e4f9e991c3ddae2aa"
+    },
+    {
+      "path": "target/e2e/week0_runner_selftest/2026-11-30-3f9cf4e-forge/log.jsonl",
+      "sha256": "sha256:ddd9287a3f096060e40322a656d08597b36b0bc491ce8a1c3dcb37495beb6c32"
+    }
+  ],
+  "supersedes": "docs/delivery/receipts/BD-0007.3/2026-11-30-week0_runner_selftest.json",
+  "supersedes_sha256": "sha256:a951c5dd53c1d48136bbe277d5fdd443da5fc460b90c16978734ee568113431d",
+  "note": "Schema transcription (BD-0005) of the legacy receipt named in supersedes, which stays filed and unchanged; no test was re-run. Each test verdict is the result the legacy receipt recorded at its commit, and every sha256 here was re-hashed from its file at transcription.",
+  "kind": "e2e"
+}

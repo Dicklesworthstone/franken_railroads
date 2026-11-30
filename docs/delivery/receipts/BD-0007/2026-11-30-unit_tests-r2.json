@@ -1,0 +1,72 @@
+{
+  "bead": "BD-0007",
+  "date": "2026-11-30",
+  "commit": "e08a4b0",
+  "lane": "aarch64-apple-darwin (local; rch had no admissible worker)",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": null,
+  "tests": [
+    {
+      "name": "inventory_freeze_digest_stable",
+      "verdict": "pass"
+    },
+    {
+      "name": "dry_run_one_row_per_file",
+      "verdict": "pass"
+    },
+    {
+      "name": "capture_writes_sha256_and_listed_title",
+      "verdict": "pass"
+    },
+    {
+      "name": "http_403_converts_to_manual",
+      "verdict": "pass"
+    },
+    {
+      "name": "lost_row_complete",
+      "verdict": "pass"
+    },
+    {
+      "name": "revision_is_separate_acquisition",
+      "verdict": "pass"
+    },
+    {
+      "name": "identical_bytes_two_retrievals",
+      "verdict": "pass"
+    },
+    {
+      "name": "hash_chain_detects_edit",
+      "verdict": "pass"
+    },
+    {
+      "name": "generic_client_string",
+      "verdict": "pass"
+    },
+    {
+      "name": "adoption_preserves_bytes",
+      "verdict": "pass"
+    },
+    {
+      "name": "disposition_maps_to_acquisition",
+      "verdict": "pass"
+    },
+    {
+      "name": "endpoint_not_in_inventory_refused",
+      "verdict": "pass"
+    },
+    {
+      "name": "second_copy_distinct_root",
+      "verdict": "pass"
+    },
+    {
+      "name": "e2e",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [],
+  "supersedes": "docs/delivery/receipts/BD-0007/2026-11-30-unit_tests.json",
+  "supersedes_sha256": "sha256:6b98a67d233367e0d117c78197311d25927c112e3b447ccddafc2e12a5d03add",
+  "note": "Schema transcription (BD-0005) of the legacy receipt named in supersedes, which stays filed and unchanged; no test was re-run. Each test verdict is the result the legacy receipt recorded at its commit, and every sha256 here was re-hashed from its file at transcription.",
+  "kind": "unit_tests"
+}

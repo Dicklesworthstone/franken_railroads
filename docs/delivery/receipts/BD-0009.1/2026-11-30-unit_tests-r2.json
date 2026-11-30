@@ -1,0 +1,32 @@
+{
+  "bead": "BD-0009.1",
+  "date": "2026-11-30",
+  "commit": "20825d5",
+  "lane": "aarch64-apple-darwin (local; rch had no admissible worker)",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": null,
+  "tests": [
+    {
+      "name": "probe_record_complete",
+      "verdict": "pass"
+    },
+    {
+      "name": "probe_evidence_hashed",
+      "verdict": "pass"
+    },
+    {
+      "name": "portal_rows_added_by_refreeze",
+      "verdict": "pass"
+    },
+    {
+      "name": "one_export_per_series",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [],
+  "supersedes": "docs/delivery/receipts/BD-0009.1/2026-11-30-unit_tests.json",
+  "supersedes_sha256": "sha256:f9f53281511ea2777e258dc96c3b1510bf7c5e6792977cb11b3003f2fb8c1dd4",
+  "note": "Schema transcription (BD-0005) of the legacy receipt named in supersedes, which stays filed and unchanged; no test was re-run. Each test verdict is the result the legacy receipt recorded at its commit, and every sha256 here was re-hashed from its file at transcription.",
+  "kind": "unit_tests"
+}

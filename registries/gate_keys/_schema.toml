@@ -1,0 +1,30 @@
+# Schema of registries/gate_keys/<GATE-ID>.toml (BD-0005.1; conventions CV-9,
+# CV-10; operator rulings OR3-02, OR4-06). `cargo xtask registry-check
+# docs/delivery` enforces it (rule ledger/schema) and skips this file. The
+# copy-ready template is docs/delivery/_template/gate-keys.toml.
+#
+# One file per gate or kill; the file name is the plan's ID verbatim
+# (upper-case segments joined by hyphens). Each filing bead appends its own
+# [keys.<check-key>] tables, creating the file if it files first. Nothing
+# edits or removes another filer's table; adding `retired` is the only
+# permitted change (rule ledger/key-table-mutated, judged against --base).
+# A record's `check` must be a key declared here and not retired on or
+# before the record's date (ledger/undeclared-key), and the record's
+# `filer` must equal the key's `filer` (ledger/wrong-filer). A milestone
+# exit's `m<n>-exit-kill-judgment` key is declared here by the exit review
+# that files it; there is no implicit key.
+
+[file]
+gate = { type = "string", rule = "equals the file name without .toml" }
+owner_row = { type = "string", rule = "non-empty: the plan's owner row, e.g. §11.12 GATE-SRC-EP724-ARCHIVE" }
+keys = { type = "table", rule = "at least one [keys.<check-key>] table" }
+unknown_fields = "rejected"
+
+[key]
+name = { rule = "lower-case kebab-case" }
+filer = { type = "string", rule = "a bead key (BD-nnnn or BDX-nnnn, optional .n suffixes)" }
+kind = { type = "string", rule = "a CheckKind: KnownAnswer | Parity | Holdout | Prospective | Reconciliation | Performance | Integrity | DecisionEvidence" }
+criterion = { type = "string", rule = "non-empty: the owner-row criterion this key measures, verbatim" }
+since = { type = "string", rule = "YYYY-MM-DD: the date the key was declared" }
+retired = { type = "string", optional = true, rule = "YYYY-MM-DD; a retired key is never reused, and records under it dated before it stay valid" }
+unknown_fields = "rejected"

@@ -1,0 +1,113 @@
+{
+  "bead": "BD-0007.2",
+  "date": "2026-11-30",
+  "commit": "e53e83f",
+  "lane": "aarch64-apple-darwin (local; rch had no admissible worker; bash and python3 from the host)",
+  "runner": "week0-minimal",
+  "run_dir_digest": "sha256:1b149c39c102853d884109c60c0a9c93d9b5333c71d562889239b9c8f7375e59",
+  "summary": {
+    "denominator": 5,
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "faults": 0,
+    "first_failing": null
+  },
+  "tests": [
+    {
+      "name": "dry_run_one_row_per_file",
+      "verdict": "pass"
+    },
+    {
+      "name": "capture_writes_sha256_and_listed_title",
+      "verdict": "pass"
+    },
+    {
+      "name": "http_403_converts_to_manual",
+      "verdict": "pass"
+    },
+    {
+      "name": "lost_row_complete",
+      "verdict": "pass"
+    },
+    {
+      "name": "revision_is_separate_acquisition",
+      "verdict": "pass"
+    },
+    {
+      "name": "identical_bytes_two_retrievals",
+      "verdict": "pass"
+    },
+    {
+      "name": "hash_chain_detects_edit",
+      "verdict": "pass"
+    },
+    {
+      "name": "generic_client_string",
+      "verdict": "pass"
+    },
+    {
+      "name": "disposition_maps_to_acquisition",
+      "verdict": "pass"
+    },
+    {
+      "name": "endpoint_not_in_inventory_refused",
+      "verdict": "pass"
+    },
+    {
+      "name": "second_copy_distinct_root",
+      "verdict": "pass"
+    },
+    {
+      "name": "soda_rowcount_mismatch_partial",
+      "verdict": "pass"
+    },
+    {
+      "name": "soda_updated_during_pull",
+      "verdict": "pass"
+    },
+    {
+      "name": "arcgis_id_set_exact",
+      "verdict": "pass"
+    },
+    {
+      "name": "arcgis_unpinned_marked",
+      "verdict": "pass"
+    },
+    {
+      "name": "manual_drop_needs_attestation",
+      "verdict": "pass"
+    },
+    {
+      "name": "append_conflict_exit6",
+      "verdict": "pass"
+    },
+    {
+      "name": "canonical_row_bytes",
+      "verdict": "pass"
+    },
+    {
+      "name": "observation",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "target/e2e/week0_snapshot_tool/e53e83f-green/log.jsonl",
+      "sha256": "sha256:1b149c39c102853d884109c60c0a9c93d9b5333c71d562889239b9c8f7375e59"
+    },
+    {
+      "path": "target/e2e/week0_snapshot_tool/e53e83f-green/plan.json",
+      "sha256": "sha256:fadaacd2dd65f44f82ef219059d0e90c9bfb55e4c48e12e7e216c94a79970472"
+    },
+    {
+      "path": "target/e2e/week0_snapshot_tool/e53e83f-plant/log.jsonl",
+      "sha256": "sha256:7be9dd153decad09fbba88664590e94d0b39ba5c06524296192fc10ed5372920"
+    }
+  ],
+  "supersedes": "docs/delivery/receipts/BD-0007.2/2026-11-30-week0_snapshot_tool.json",
+  "supersedes_sha256": "sha256:051c6dcd5257884e714ac9b0b02b0f919eb6e142c2ac21e036089f06fdfa7c7d",
+  "note": "Schema transcription (BD-0005) of the legacy receipt named in supersedes, which stays filed and unchanged; no test was re-run. Each test verdict is the result the legacy receipt recorded at its commit, and every sha256 here was re-hashed from its file at transcription.",
+  "kind": "e2e"
+}

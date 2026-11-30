@@ -1,0 +1,12 @@
+{
+  "bead": "BD-0010",
+  "kind": "e2e",
+  "date": "2026-12-30",
+  "commit": "889398b",
+  "lane": "aarch64-apple-darwin",
+  "runner": "week0-minimal",
+  "run_dir_digest": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+  "summary": {"denominator": 9, "passed": 9, "failed": 0, "skipped": 0, "unexecuted": 0, "faults": 0, "first_failing": null},
+  "tests": [],
+  "artifacts": [{"path": "target/e2e/week0_archive_verify/fixture-1/log.jsonl", "sha256": "sha256:8888888888888888888888888888888888888888888888888888888888888888"}]
+}

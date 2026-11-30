@@ -1,0 +1,9 @@
+# BD-0005.1 clean fixture ledger (not a real declaration).
+gate = "GATE-SRC-EP724-ARCHIVE"
+owner_row = "§11.12 GATE-SRC-EP724-ARCHIVE"
+
+[keys.archive]
+filer = "BD-0011"
+kind = "Integrity"
+criterion = "Every target has an expected-file disposition; a complete pass requires every target snapshot, the listing evidence and a verified restore from the second copy."
+since = "2026-12-01"

@@ -11,5 +11,15 @@ publish = false
 [lints]
 workspace = true
 
+[dependencies]
+serde_json.workspace = true
+sha2.workspace = true
+toml.workspace = true
+
+[features]
+# BD-0005.1's e2e planted run: the ledger checker with its filer comparison
+# skipped. Never enabled in a real check; its report carries "plant".
+plant-filer-check-off = []
+
 [dev-dependencies]
 serde_json.workspace = true

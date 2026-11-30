@@ -1,0 +1,45 @@
+{
+  "bead": "BD-0007.4",
+  "date": "2026-11-30",
+  "commit": "d80fa6e",
+  "lane": "aarch64-apple-darwin (local; rch had no admissible worker)",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": null,
+  "tests": [
+    {
+      "name": "adopt_preserves_hash_and_time",
+      "verdict": "pass"
+    },
+    {
+      "name": "adopt_hash_mismatch_refused",
+      "verdict": "pass"
+    },
+    {
+      "name": "adopt_unmapped_recorded",
+      "verdict": "pass"
+    },
+    {
+      "name": "adopt_idempotent",
+      "verdict": "pass"
+    },
+    {
+      "name": "extra",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "archive/listings/stb-rail-service-data/2026-11-30T030431Z.html",
+      "sha256": "sha256:331ded561d7e0b2e6ae590116d71c152d98577a18f183db78f1937a6f048516f"
+    },
+    {
+      "path": "archive/listings/stb-rail-service-data/2026-11-30T030431Z.headers",
+      "sha256": "sha256:64e277276a85ce9747c9e63f8ed246e7f7d6b4e6d159ddc17ecaa35575ab4c6a"
+    }
+  ],
+  "supersedes": "docs/delivery/receipts/BD-0007.4/2026-11-30-day_one_adoption.json",
+  "supersedes_sha256": "sha256:5c766d0de8d637e677b3a39cf2fbeb524dcb099f655d1caa1967e3aff68a95a8",
+  "note": "Schema transcription (BD-0005) of the legacy receipt named in supersedes, which stays filed and unchanged; no test was re-run. Each test verdict is the result the legacy receipt recorded at its commit, and every sha256 here was re-hashed from its file at transcription.",
+  "kind": "unit_tests"
+}

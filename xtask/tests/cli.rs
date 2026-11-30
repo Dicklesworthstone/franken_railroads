@@ -67,20 +67,31 @@ fn xtask_unimplemented_exits_nonzero() {
 }
 
 /// Case 3: `registry-check docs/delivery` reaches the ledger module (BD-0005.1),
-/// distinct from the registries mode. Until BD-0005.1 lands the ledger module
-/// itself refuses; the message proves which module was reached.
+/// distinct from the registries mode. BD-0005.1 has landed, so the proof is
+/// the ledger report it writes (`check = "ledger"`), not a refusal.
 #[test]
 fn xtask_registry_check_ledger_routed() {
-    let out = xtask(&["registry-check", "docs/delivery"]);
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let report = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("cli-ledger-{}.json", std::process::id()));
+    let out = xtask(&[
+        "registry-check",
+        "docs/delivery",
+        "--repo",
+        repo.to_str().unwrap(),
+        "--out",
+        report.to_str().unwrap(),
+    ]);
     let stderr = String::from_utf8(out.stderr).unwrap();
-    assert!(
-        stderr.contains("(ledger mode)") && stderr.contains("BD-0005.1"),
-        "ledger mode not reached: {stderr}"
-    );
+    assert!(!stderr.contains("not yet implemented"), "{stderr}");
+    let r: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&report).expect("ledger report written"))
+            .unwrap();
+    assert_eq!(r["check"], "ledger", "ledger mode reached");
     assert_ne!(
         out.status.code(),
-        Some(0),
-        "the unimplemented ledger must not pass"
+        Some(1),
+        "CV-4/CV-8: exit 1 is never used"
     );
 }
 

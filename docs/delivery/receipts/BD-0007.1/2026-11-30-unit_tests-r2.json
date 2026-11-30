@@ -1,0 +1,52 @@
+{
+  "bead": "BD-0007.1",
+  "date": "2026-11-30",
+  "commit": "c359adc",
+  "lane": "{\"commands\": [{\"cmd\": \"cargo test --locked -p frr-archive -p xtask\", \"exit\": 0, \"tests_failed\": 0, \"tests_passed\": 36}, {\"cmd\": \"cargo clippy --workspace --locked --all-targets -- -D warnings\", \"exit\": 0}, {\"cmd\": \"cargo fmt --all -- --check\", \"exit\": 0}], \"executed_by\": \"rch local fallback (no admissible remote worker: disk_headroom)\", \"target\": \"aarch64-apple-darwin\"}, {\"commands\": [{\"cmd\": \"cargo check --workspace --locked --all-targets --target x86_64-unknown-linux-gnu\", \"exit\": 0}], \"executed_by\": \"cross check from the macOS host\", \"not_run\": \"cargo test on an x86_64 Linux host (no admissible rch worker).\", \"target\": \"x86_64-unknown-linux-gnu\"}",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": null,
+  "tests": [
+    {
+      "name": "inventory_schema_valid",
+      "verdict": "pass"
+    },
+    {
+      "name": "target_id_unique_never_reused",
+      "verdict": "pass"
+    },
+    {
+      "name": "freeze_digest_reproducible",
+      "verdict": "pass"
+    },
+    {
+      "name": "refreeze_appends_only",
+      "verdict": "pass"
+    },
+    {
+      "name": "overlap_class_selector",
+      "verdict": "pass"
+    },
+    {
+      "name": "csxt_known_gap_present",
+      "verdict": "pass"
+    },
+    {
+      "name": "licence_evidence_rows_present",
+      "verdict": "pass"
+    },
+    {
+      "name": "built from the publisher inventory",
+      "verdict": "pass"
+    },
+    {
+      "name": "cli",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [],
+  "supersedes": "docs/delivery/receipts/BD-0007.1/2026-11-30-unit_tests.json",
+  "supersedes_sha256": "sha256:6165cc138d9ad81c881f2f7ee21757da26513704a1bc6115d852997af8941aef",
+  "note": "Schema transcription (BD-0005) of the legacy receipt named in supersedes, which stays filed and unchanged; no test was re-run. Each test verdict is the result the legacy receipt recorded at its commit, and every sha256 here was re-hashed from its file at transcription.",
+  "kind": "unit_tests"
+}

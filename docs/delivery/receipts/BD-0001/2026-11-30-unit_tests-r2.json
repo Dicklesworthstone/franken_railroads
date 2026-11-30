@@ -1,0 +1,48 @@
+{
+  "bead": "BD-0001",
+  "date": "2026-11-29",
+  "commit": "e608cf3",
+  "lane": "{\"commands\": [{\"cmd\": \"cargo test --locked -p xtask\", \"exit\": 0, \"tests_failed\": 0, \"tests_passed\": 15}, {\"cmd\": \"cargo check --workspace --locked --all-targets --target aarch64-apple-darwin\", \"exit\": 0}, {\"cmd\": \"cargo clippy --workspace --locked --all-targets -- -D warnings\", \"exit\": 0}, {\"cmd\": \"cargo fmt --all -- --check\", \"exit\": 0}], \"executed_by\": \"rch local fallback (no admissible remote worker: disk_headroom)\", \"target\": \"aarch64-apple-darwin\"}, {\"commands\": [{\"cmd\": \"cargo check --workspace --locked --all-targets --target x86_64-unknown-linux-gnu\", \"exit\": 0}], \"executed_by\": \"cross check from the macOS host\", \"not_run\": \"cargo test on an x86_64 Linux host: RCH_REQUIRE_REMOTE=1 refused (no admissible workers: disk_headroom). To re-run when a Linux worker is admissible; BDX-0002 owns the runner-grade both-lane evidence.\", \"target\": \"x86_64-unknown-linux-gnu\"}",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": null,
+  "tests": [
+    {
+      "name": "xtask_dispatch_lists_checks",
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask_unimplemented_exits_nonzero",
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask_registry_check_ledger_routed",
+      "verdict": "pass"
+    },
+    {
+      "name": "workspace_metadata_locked",
+      "verdict": "pass"
+    },
+    {
+      "name": "workspace_check_both_targets",
+      "verdict": "pass"
+    },
+    {
+      "name": "toolchain_pinned",
+      "verdict": "pass"
+    },
+    {
+      "name": "layout_present",
+      "verdict": "pass"
+    },
+    {
+      "name": "forbid_unsafe_default",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [],
+  "supersedes": "docs/delivery/receipts/BD-0001/2026-11-29-unit_tests.json",
+  "supersedes_sha256": "sha256:77ac8938c43ea9a7af045f835ef741a7ea2d4a12f4955508736a23537158fc12",
+  "note": "Schema transcription (BD-0005) of the legacy receipt named in supersedes, which stays filed and unchanged; no test was re-run. Each test verdict is the result the legacy receipt recorded at its commit, and every sha256 here was re-hashed from its file at transcription.",
+  "kind": "unit_tests"
+}
