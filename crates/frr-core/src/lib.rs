@@ -8,6 +8,7 @@
 //! and raw 32-byte digests. Text digest boundaries require lowercase hex.
 
 pub mod digest;
+pub mod ids;
 pub mod key;
 pub mod lane;
 pub mod quantity;

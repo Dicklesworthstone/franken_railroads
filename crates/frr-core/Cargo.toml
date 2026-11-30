@@ -8,6 +8,9 @@ license-file.workspace = true
 repository.workspace = true
 publish = false
 
+[package.metadata.frr]
+determinism = "D0"
+
 [dependencies]
 blake3.workspace = true
 serde.workspace = true
