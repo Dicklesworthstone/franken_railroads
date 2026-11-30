@@ -1,0 +1,867 @@
+{
+  "bead": "BD-0009.1",
+  "tracker_id": "frr-35w.3.1",
+  "suite": "open_src_1_probe",
+  "date": "2026-11-30",
+  "probed_at": "2026-11-30T05:31Z..05:49Z",
+  "client": "frr-archive/0.1",
+  "evidence": [
+    {
+      "target_id": "us042-portal-catalog",
+      "role": "ListingEvidence",
+      "url": "https://opendata.stb.gov/api/explore/v2.1/catalog/datasets?limit=100",
+      "sha256": "4240f11ae7eb04b11e722b8e36d09b59be500a2a88ee7aa4d14814c8784a73bd",
+      "bytes": 86973
+    },
+    {
+      "target_id": "us042-portal-homepage",
+      "role": "LicenceEvidence",
+      "url": "https://opendata.stb.gov/pages/homepage/",
+      "sha256": "5f97fe172610dbfd422441558576e37525dd84c3bc488aa0e1ef5ea60e8b3b6a",
+      "bytes": 79510
+    }
+  ],
+  "platform": "Opendatasoft (explore API v2.1; Server: openresty; the bare host 302-redirects to /pages/homepage/)",
+  "series_list": [
+    {
+      "dataset_id": "ctco_data",
+      "title": "Chicago Gateway Data",
+      "records_count": 21673,
+      "modified": "2026-06-17T22:55:06+00:00",
+      "data_processed": "2026-11-20T01:00:29+00:00",
+      "metadata_processed": "2026-11-27T01:00:10.217000+00:00",
+      "licence_field": null,
+      "licence_url_field": null,
+      "fields": [
+        {
+          "name": "measure_name_analytics",
+          "type": "text",
+          "label": "measure_name_analytics",
+          "description": "The Measure Name Analytics is the standardized STB analytics-ready identifier for a performance measure. It is formatted for consistency across dashboards, APIs, and analytical tools. Examples: average_car_counts, average_trains_held_chicago"
+        },
+        {
+          "name": "sub_measure",
+          "type": "text",
+          "label": "sub_measure",
+          "description": "The Sub Measure Name represents the sub-classification or descriptor of a performance measure as reported by the railroad in the STB source file. Examples: NS, Totals, CN, Corwith"
+        },
+        {
+          "name": "sub_measure_analytics",
+          "type": "text",
+          "label": "sub_measure_analytics",
+          "description": "The Sub Measure Analytics is a standardized analytics field created to support consistent reporting and analytics across Class I rail carriers\u2019 Rail Service Data. It normalizes carrier-reported sub-measure descriptions into a common, analytics-ready format to enable reliable filtering, grouping, and comparison. Examples: MARKHAM YARD, Corwith, Blue Island, Calumet, Total\t"
+        },
+        {
+          "name": "fact_value",
+          "type": "text",
+          "label": "fact_value",
+          "description": "The Fact Value represents the numeric value for a reported performance measure by the railroad in the STB source file. Values that are not numeric such as n/a are shown as nan. Examples: 1604, 1122.0, 706.0"
+        },
+        {
+          "name": "fact_value_analytics",
+          "type": "double",
+          "label": "fact_value_analytics",
+          "description": "The Fact Value (Analytics) represents the standardized numeric value for a reported performance measure. This field ensures consistent handling of zero values, NULLs, and missing data, enabling reliable aggregation and comparison. Examples: 3349, 1210, 3455, NULL"
+        },
+        {
+          "name": "report_period_start_date_analytics",
+          "type": "date",
+          "label": "report_period_start_date_analytics",
+          "description": "The Report Period Start Date Analytics is a calculated (derived) date field representing the start date of the reporting period for which performance metrics are calculated and reported. It is derived from the reporting week value provided in the source file and was added specifically to support analytics and reporting. Format: YYYY-MM-DD Example: 2026-01-03"
+        },
+        {
+          "name": "report_period_end_date_analytics",
+          "type": "date",
+          "label": "report_period_end_date_analytics",
+          "description": "The Report Period End Date Analytics is a calculated (derived) date field representing the end date of the reporting period for which performance metrics are calculated and reported. It is derived from the reporting week value provided in the source file and was added specifically to support analytics and reporting. Format: YYYY-MM-DD Example: 2026-01-09"
+        },
+        {
+          "name": "agency_name",
+          "type": "text",
+          "label": "agency_name",
+          "description": "The Agency Name is a standardized administrative field identifying the federal oversight body governing the data collection. It ensures that reporting entities and public users can verify the regulatory origin of the dataset, primarily the Surface Transportation Board (STB). Example: STB"
+        },
+        {
+          "name": "omb_control_number",
+          "type": "text",
+          "label": "omb_control_number",
+          "description": "The OMB Control Number is a unique regulatory identifier assigned by the Office of Management and Budget under the Paperwork Reduction Act. It serves as a compliance anchor, linking the dataset to specific approved information collection requests (ICR) for federal reporting. Example: 2140-0033"
+        },
+        {
+          "name": "report_docket_number_regulation",
+          "type": "text",
+          "label": "report_regulation",
+          "description": "The Report Regulation is a standardized legal reference field that maps the dataset to its specific mandate within the Code of Federal Regulations (CFR). This enables cross-referencing between raw performance data and the underlying legal requirements for Class I carriers. Example: 49_CFR_1250"
+        },
+        {
+          "name": "report_name_abbreviation",
+          "type": "text",
+          "label": "report_name_abbreviation",
+          "description": "The Report Name Abbreviation is a standardized short name for the rail service performance report. Example: wkly_report_rail_performance_CTCO"
+        },
+        {
+          "name": "report_name_full",
+          "type": "text",
+          "label": "report_name_full",
+          "description": "The Report Name Full is a comprehensive descriptive field providing the title of the filing. It normalizes various carrier-specific naming conventions into a singular title to ensure clarity for public stakeholders and researchers. Example: RAIL PERFORMANCE DATA REPORTING"
+        },
+        {
+          "name": "report_collection_frequency",
+          "type": "text",
+          "label": "report_collection_frequency",
+          "description": "The Report Collection Frequency indicates how often a report is collected (e.g., weekly, monthly, quarterly, annual), providing a standardized reporting interval to support consistent time-based analysis and comparisons. Example: weekly"
+        },
+        {
+          "name": "report_year",
+          "type": "text",
+          "label": "report_year",
+          "description": "The Report Year identifies the full calendar year for which a required STB Rail Service report is being submitted, as reported by the railroad in the source file. Format: YYYY Example: 2025"
+        },
+        {
+          "name": "report_year_analytics",
+          "type": "text",
+          "label": "report_year_analytics",
+          "description": "The Report Year Analytics is a standardized, derived calendar year used for analytical consistency. It is calculated using the analytics reporting period start and end dates and quality-checked against those dates to ensure temporal accuracy. Format: YYYY Example: 2025"
+        },
+        {
+          "name": "report_period_start_date",
+          "type": "date",
+          "label": "report_period_start_date",
+          "description": "The Report Period Start Date represents the start date of the reporting period as reported by the railroad in the STB source file. This value reflects the carrier-submitted reporting period and is retained for regulatory traceability. Format: YYYY-MM-DD Example: 2026-01-03"
+        },
+        {
+          "name": "report_period_end_date",
+          "type": "date",
+          "label": "report_period_end_date",
+          "description": "The Report Period End Date represents the end date of the reporting period as reported by the railroad in the STB source file. This value reflects the carrier-submitted reporting period and is retained for regulatory traceability. Format: YYYY-MM-DD Example: 2025-01-09"
+        },
+        {
+          "name": "data_element_num",
+          "type": "int",
+          "label": "data_element_num",
+          "description": "The Data Element Number is a derived field which corresponds to the numbered list of railroad performance data elements defined under 49 CFR \u00a71250.2. It identifies the specific performance metric category being reported. Examples: 1 (Average Car Counts), 2 (Average Number of Trains Held for Delivery to Chicago)"
+        },
+        {
+          "name": "measure_name_full",
+          "type": "text",
+          "label": "measure_name_full",
+          "description": "The Measure Name Full is a descriptive field providing the title of the measure. Example: Average Number of Trains Held for Delivery to Chicago"
+        },
+        {
+          "name": "measure_confidentiality",
+          "type": "text",
+          "label": "measure_confidentiality",
+          "description": "The Measure Confidentiality indicates whether the reported measure is confidential, restricted, or publicly reportable under STB guidelines.  The EP 724 dataset is publicly reportable. Example: Public"
+        },
+        {
+          "name": "measure_data_type",
+          "type": "text",
+          "label": "measure_data_type",
+          "description": "The Measure Data Type is a standardized technical metadata field created to support precise data ingestion and downstream analytical processing of Rail Service metrics. It specifies the underlying database structure and numerical precision required for the metric values reported by carriers into a common, analytics-ready format to enable accurate computational analysis and prevent rounding errors during aggregation. Example: decimal(18,5)"
+        },
+        {
+          "name": "measure_scale",
+          "type": "int",
+          "label": "measure_scale",
+          "description": "The Measure Scale identifies how the performance measure is reported or aggregated. Example: 1"
+        },
+        {
+          "name": "measure_units",
+          "type": "text",
+          "label": "measure_units",
+          "description": "The Measure Units is a derived field which specifies the unit of measurement associated with the fact value for a given performance metric. Examples: cars, trains"
+        }
+      ],
+      "target_id": "us042-ods-ctco-data",
+      "coverage": {
+        "report_period_end_min": "2017-03-25",
+        "report_period_end_max": "2026-11-14",
+        "source": "explore API aggregate select=min/max of the report-period-end field, 2026-11-30; HYPOTHESIS until the export row's observed_coverage confirms it"
+      }
+    },
+    {
+      "dataset_id": "ep724-average-terminal-dwell-time",
+      "title": "EP 724 Average Terminal Dwell Time Data",
+      "records_count": 37917,
+      "modified": "2026-11-20T01:00:38+00:00",
+      "data_processed": "2026-11-20T01:00:38+00:00",
+      "metadata_processed": "2026-11-27T01:00:04.754000+00:00",
+      "licence_field": null,
+      "licence_url_field": null,
+      "fields": [
+        {
+          "name": "railroad_mark",
+          "type": "text",
+          "label": "railroad_aar_reporting_mark",
+          "description": "The Railroad Mark is a standardized alphanumeric code assigned to each reporting Class I railroad carrier. It is commonly used across Surface Transportation Board (STB) and industry datasets to uniquely identify a railroad entity in a compact, consistent format. Examples: BNSF, UP, CSX, NS, CN, CPKC"
+        },
+        {
+          "name": "railroad_name",
+          "type": "text",
+          "label": "railroad_name",
+          "description": "The Railroad Name represents the standardized version of the \u201cRailroad Submitted\u201d by Class I carriers. This field ensures consistent naming and labeling across reporting, analytics, and visualizations, regardless of variations in how carriers submit their names. Examples: BNSF Railway Company, Union Pacific Railroad, CSX Transportation"
+        },
+        {
+          "name": "measure_name_analytics",
+          "type": "text",
+          "label": "measure_name_analytics",
+          "description": "The Measure Name Analytics is the standardized STB analytics-ready identifier for a performance measure. It is formatted for consistency across dashboards, APIs, and analytical tools. Example: terminal_dwell_time"
+        },
+        {
+          "name": "sub_measure",
+          "type": "text",
+          "label": "sub_measure",
+          "description": "The Sub Measure Name represents the sub-classification or descriptor of a performance measure as reported by the railroad in the STB source file. Examples: FOND DU LAC, Artesia, Fort Worth, TX"
+        },
+        {
+          "name": "sub_measure_analytics",
+          "type": "text",
+          "label": "sub_measure_analytics",
+          "description": "The Sub Measure Analytics is a standardized analytics field created to support consistent reporting and analytics across Class I rail carriers\u2019 Rail Service Data. It normalizes carrier-reported sub-measure descriptions into a common, analytics-ready format to enable reliable filtering, grouping, and comparison. Examples: FOND DU LAC, WI, ARTESIA, MS, FORT WORTH, TX (BNSF)"
+        },
+        {
+          "name": "fact_value",
+          "type": "double",
+          "label": "fact_value",
+          "description": "The Fact Value represents the numeric value for a reported performance measure by the railroad in the STB source file. Values that are not numeric such as n/a are shown as nan. Examples: 2.5, 0"
+        },
+        {
+          "name": "fact_value_analytics",
+          "type": "double",
+          "label": "fact_value_analytics",
+          "description": "The Fact Value Analytics represents the standardized numeric value for a reported performance measure. This field ensures consistent handling of zero values, NULLs, and missing data, enabling reliable aggregation and comparison. Examples: 23.45, NULL"
+        },
+        {
+          "name": "report_period_start_date_analytics",
+          "type": "date",
+          "label": "report_period_start_date_analytics",
+          "description": "The Report Period Start Date Analytics is a calculated (derived) date field representing the start date of the reporting period for which performance metrics are calculated and reported. It is derived from the reporting week value provided in the source file and was added specifically to support analytics and reporting. Format: YYYY-MM-DD Example: 2025-01-01"
+        },
+        {
+          "name": "report_period_end_date_analytics",
+          "type": "date",
+          "label": "report_period_end_date_analytics",
+          "description": "The Report Period End Date Analytics is a calculated (derived) date field representing the end date of the reporting period for which performance metrics are calculated and reported. It is derived from the reporting week value provided in the source file and was added specifically to support analytics and reporting. Format: YYYY-MM-DD Example: 2025-01-07"
+        },
+        {
+          "name": "railroad_name_submitted",
+          "type": "text",
+          "label": "railroad_name_submitted",
+          "description": "The Railroad Name Submitted represents the railroad identifier as reported in the original STB Rail Service data submission. This value reflects the carrier-provided identification and is preserved without modification to maintain regulatory traceability. Examples: CN, CPRS, Kansas City Southern, CPKC"
+        },
+        {
+          "name": "agency_name",
+          "type": "text",
+          "label": "agency_name",
+          "description": "The Agency Name is a standardized administrative field identifying the federal oversight body governing the data collection. It ensures that reporting entities and public users can verify the regulatory origin of the dataset, primarily the Surface Transportation Board (STB). \nExample: STB"
+        },
+        {
+          "name": "omb_control_number",
+          "type": "text",
+          "label": "omb_control_number",
+          "description": "The OMB Control Number is a unique regulatory identifier assigned by the Office of Management and Budget under the Paperwork Reduction Act. It serves as a compliance anchor, linking the dataset to specific approved information collection requests (ICR) for federal reporting. Examples: 2140-0033, 2140-0014, 2140-0025."
+        },
+        {
+          "name": "report_regulation",
+          "type": "text",
+          "label": "report_regulation",
+          "description": "The Report Regulation is a standardized legal reference field that maps the dataset to its specific mandate within the Code of Federal Regulations (CFR). This enables cross-referencing between raw performance data and the underlying legal requirements for Class I carriers. Examples: 49_CFR_1250, 49_CFR_1251, 49_CFR_1244."
+        },
+        {
+          "name": "report_name_abbreviation",
+          "type": "text",
+          "label": "report_name_abbreviation",
+          "description": "The Report Name Abbreviation is a standardized short name for the rail service performance report. Example Values: wkly_report_rail_performance"
+        },
+        {
+          "name": "report_name_full",
+          "type": "text",
+          "label": "report_name_full",
+          "description": "The Report Name Full is a comprehensive descriptive field providing the title of the filing. It normalizes various carrier-specific naming conventions into a singular title to ensure clarity for public stakeholders and researchers.\nExample Values: RAIL PERFORMANCE DATA REPORTING"
+        },
+        {
+          "name": "report_collection_frequency",
+          "type": "text",
+          "label": "report_collection_frequency",
+          "description": "The Report Collection Frequency indicates how often a report is collected (e.g., weekly, monthly, quarterly, annual), providing a standardized reporting interval to support consistent time-based analysis and comparisons. Example: weekly"
+        },
+        {
+          "name": "report_year",
+          "type": "text",
+          "label": "report_year",
+          "description": "The Report Year identifies the full calendar year for which a required STB Rail Service report is being submitted, as reported by the railroad in the source file. Format: YYYY Example: 2025"
+        },
+        {
+          "name": "report_year_analytics",
+          "type": "text",
+          "label": "report_year_analytics",
+          "description": "The Report Year Analytics is a standardized, derived calendar year used for analytical consistency. It is calculated using the analytics reporting period start and end dates and quality-checked against those dates to ensure temporal accuracy. Format: YYYY Example: 2025"
+        },
+        {
+          "name": "report_period_start_date",
+          "type": "date",
+          "label": "report_period_start_date",
+          "description": "The Report Period Start Date represents the start date of the reporting period as reported by the railroad in the STB source file. This value reflects the carrier-submitted reporting period and is retained for regulatory traceability. Format: YYYY-MM-DD Example: 2026-01-03"
+        },
+        {
+          "name": "report_period_end_date",
+          "type": "date",
+          "label": "report_period_end_date",
+          "description": "The Report Period End Date represents the end date of the reporting period as reported by the railroad in the STB source file. This value reflects the carrier-submitted reporting period and is retained for regulatory traceability. Format: YYYY-MM-DD Example: 2025-01-09"
+        },
+        {
+          "name": "data_element_num",
+          "type": "int",
+          "label": "data_element_num",
+          "description": "The Data Element Number is a derived field which corresponds to the numbered list of railroad performance data elements defined under 49 CFR \u00a71250.2. It identifies the specific performance metric category being reported. Example: 5 (Terminal Dwell)"
+        },
+        {
+          "name": "measure_name_full",
+          "type": "text",
+          "label": "measure_name_full",
+          "description": "The Measure Name Full is a descriptive field providing the title of the measure. Example: Average Terminal Dwell Time"
+        },
+        {
+          "name": "measure_confidentiality",
+          "type": "text",
+          "label": "measure_confidentiality",
+          "description": "The Measure Confidentiality indicates whether the reported measure is confidential, restricted, or publicly reportable under STB guidelines. Example: Public (The EP 724 terminal dwell time dataset is publicly reportable)"
+        },
+        {
+          "name": "measure_scale",
+          "type": "int",
+          "label": "measure_scale",
+          "description": "The Measure Scale identifies how the performance measure is reported or aggregated. Example: 1"
+        },
+        {
+          "name": "measure_units",
+          "type": "text",
+          "label": "measure_units",
+          "description": "The Measure Units is a derived field which specifies the unit of measurement associated with the fact value for a given performance metric. Example: hours"
+        }
+      ],
+      "target_id": "us042-ods-ep724-average-terminal-dwell-time",
+      "coverage": {
+        "report_period_end_min": "2017-03-24",
+        "report_period_end_max": "2026-11-13",
+        "source": "explore API aggregate select=min/max of the report-period-end field, 2026-11-30; HYPOTHESIS until the export row's observed_coverage confirms it"
+      }
+    },
+    {
+      "dataset_id": "ep-787-rail-service-data",
+      "title": "EP 787 Rail Service Data",
+      "records_count": 1060,
+      "modified": "2026-10-05T16:22:12+00:00",
+      "data_processed": "2026-11-19T21:01:39+00:00",
+      "metadata_processed": "2026-11-28T01:00:09.125000+00:00",
+      "licence_field": null,
+      "licence_url_field": null,
+      "fields": [
+        {
+          "name": "railroad_aar_reporting_mark",
+          "type": "text",
+          "label": "railroad_aar_reporting_mark",
+          "description": "The Railroad Mark is a standardized alphanumeric code assigned to each reporting Class I railroad carrier. It is commonly used across Surface Transportation Board (STB) and industry datasets to uniquely identify a railroad entity in a compact, consistent format. Examples: BNSF, UP, CSXT, NS, GTC, CPKC"
+        },
+        {
+          "name": "railroad_name",
+          "type": "text",
+          "label": "railroad_name",
+          "description": "The Railroad Name represents the standardized version of the \u201cRailroad Submitted\u201d by Class I carriers. This field ensures consistent naming and labeling across reporting, analytics, and visualizations, regardless of variations in how carriers submit their names. \nExamples: BNSF Railway, Union Pacific Railroad, CSX"
+        },
+        {
+          "name": "measure_name_full",
+          "type": "text",
+          "label": "measure_name_full",
+          "description": "The Measure Name Full is a descriptive field providing the title of the measure. \nExamples: Percentage of Shipments in Manifest Service, Delivered within 24 hrs of OETA, Percentage of Successful Local Planned Service Windows\n"
+        },
+        {
+          "name": "sub_measure",
+          "type": "text",
+          "label": "sub_measure",
+          "description": "The Sub Measure Name represents the sub-classification or descriptor of a performance measure as reported by the railroad in the STB source file. Examples: California, Montana, Northwest, Powder River, Red River, Southwest, Twin Cities, NEUS, US West, US East, Midwest, South East, South West, SYSTEM, MIDWEST, 01-GREAT LAKES, 05-HEARTLAND, 06-MID AMERICA.\n\n"
+        },
+        {
+          "name": "fact_value",
+          "type": "double",
+          "label": "fact_value",
+          "description": "The Fact Value represents the numeric value for a reported performance measure by the railroad in the STB source file. Examples: 0.88893,\n0.90406, 0.89843, 0.86959, 1"
+        },
+        {
+          "name": "report_period_start_date",
+          "type": "date",
+          "label": "report_period_start_date",
+          "description": "The Report Period Start Date represents the start date of the reporting period as reported by the railroad in the STB source file. This value reflects the carrier-submitted reporting period and is retained for regulatory traceability. Format: YYYY-MM-DD Example: 2026-06-27"
+        },
+        {
+          "name": "report_period_end_date",
+          "type": "date",
+          "label": "report_period_end_date",
+          "description": "The Report Period End Date represents the end date of the reporting period as reported by the railroad in the STB source file. This value reflects the carrier-submitted reporting period and is retained for regulatory traceability. Format: YYYY-MM-DD Example: 2026-07-03"
+        },
+        {
+          "name": "pk_compilation_line_number",
+          "type": "int",
+          "label": "pk_compilation_line_number",
+          "description": "The Pk Compilation Line Number is a unique surrogate primary key tracking the row sequence in the compiled dataset, sorted by report_period_start_date, railroad_aar_reporting_mark, and report_line_number. Examples: 1, 50, 506."
+        },
+        {
+          "name": "report_line_number",
+          "type": "int",
+          "label": "report_line_number",
+          "description": "The Report Line Number represents a sequence number for the sub measures as they appear or are ordered within the report. Examples: 1, 2, 3, 4, 5, 6."
+        },
+        {
+          "name": "agency_name_abbreviation",
+          "type": "text",
+          "label": "agency_name_abbreviation",
+          "description": "The Agency Name Abbreviation is a standardized administrative field identifying the federal oversight body governing the data collection. It ensures that reporting entities and public users can verify the regulatory origin of the dataset, primarily the Surface Transportation Board (STB). Example: STB"
+        },
+        {
+          "name": "omb_control_number",
+          "type": "text",
+          "label": "omb_control_number",
+          "description": "The OMB Control Number is a unique regulatory identifier assigned by the Office of Management and Budget under the Paperwork Reduction Act. It serves as a compliance anchor, linking the dataset to specific approved information collection requests (ICR) for Federal reporting. Example: 2140-0046"
+        },
+        {
+          "name": "report_office_abbreviation",
+          "type": "text",
+          "label": "report_office_abbreviation",
+          "description": "The Report Office Abbreviation is the internal regulatory office within the Surface Transportation Board (STB) that is responsible for overseeing the data being reported. Example: OE"
+        },
+        {
+          "name": "report_name_full",
+          "type": "text",
+          "label": "report_name_full",
+          "description": "The Report Name Full is a comprehensive descriptive field providing the title of the filing. It normalizes various carrier-specific naming conventions into a singular title to ensure clarity for public stakeholders and researchers. Example: WEEKLY RAILROAD SERVICE DATA REPORTING"
+        },
+        {
+          "name": "report_name_abbreviation",
+          "type": "text",
+          "label": "report_name_abbreviation",
+          "description": "The Report Name Abbreviation is a standardized short name for the railroad employees report. Example: wkly_railroad_service_data_reporting"
+        },
+        {
+          "name": "report_collection_frequency",
+          "type": "text",
+          "label": "report_collection_frequency",
+          "description": "The Report Collection Frequency indicates how often a report is collected (e.g., weekly, monthly, quarterly, annual), providing a standardized reporting interval to support consistent time-based analysis and comparisons. Example: weekly"
+        },
+        {
+          "name": "measure_name_abbreviation",
+          "type": "text",
+          "label": "measure_name_abbreviation",
+          "description": "The Measure Name Abbreviation is the short, standardized identifier of each performance measure reported to the Surface Transportation Board. Examples: percentage_manifest_delivered_24_hours, percentage_successful_local_planned_service\n"
+        },
+        {
+          "name": "measure_confidentiality",
+          "type": "text",
+          "label": "measure_confidentiality",
+          "description": "The Measure Confidentiality indicates whether the reported measure is confidential, restricted, or publicly reportable under STB guidelines. The Rail Service dataset is publicly reportable. Example: Public"
+        },
+        {
+          "name": "measure_scale",
+          "type": "int",
+          "label": "measure_scale",
+          "description": "The Measure Scale identifies how the rail service measure is reported or aggregated. Example: 1"
+        },
+        {
+          "name": "measure_units",
+          "type": "text",
+          "label": "measure_units",
+          "description": "The Measure Units specifies the unit of measurement associated with the fact value for a given rail service metric. No data reported for this data set."
+        },
+        {
+          "name": "measure_data_type",
+          "type": "text",
+          "label": "measure_data_type",
+          "description": "The Measure Data Type is a standardized technical metadata field created to support precise data ingestion and downstream analytical processing of Rail Service metrics. It specifies the underlying database structure and numerical precision required for the metric values reported by carriers into a common, analytics-ready format to enable accurate computational analysis and prevent rounding errors during aggregation. Example: decimal(18,0)"
+        },
+        {
+          "name": "report_amended_boolean",
+          "type": "int",
+          "label": "report_amended_boolean",
+          "description": "The Report Amended Boolean is an indicator flag specifying whether the current record represents a subsequent correction or update to a previously submitted STB employment record. This value is provided by the reporting railroad, where 0 indicates the original submission for that reporting period and 1 indicates an amended or corrected record. Examples: 0, 1"
+        }
+      ],
+      "target_id": "us042-ods-ep-787-rail-service-data",
+      "coverage": {
+        "report_period_end_min": "2026-07-03",
+        "report_period_end_max": "2026-11-13",
+        "source": "explore API aggregate select=min/max of the report-period-end field, 2026-11-30; HYPOTHESIS until the export row's observed_coverage confirms it"
+      }
+    },
+    {
+      "dataset_id": "ep724-element-10",
+      "title": "EP 724 Grain Shuttle Train Turns Data",
+      "records_count": 4350,
+      "modified": "2026-11-13T01:00:06+00:00",
+      "data_processed": "2026-11-13T01:00:06+00:00",
+      "metadata_processed": "2026-11-27T01:00:03.706000+00:00",
+      "licence_field": null,
+      "licence_url_field": null,
+      "fields": [
+        {
+          "name": "railroad_mark",
+          "type": "text",
+          "label": "railroad_aar_reporting_mark",
+          "description": "The Railroad Mark is a standardized alphanumeric code assigned to each reporting Class I railroad carrier. It is commonly used across Surface Transportation Board (STB) and industry datasets to uniquely identify a railroad entity in a compact, consistent format. Examples: BNSF, UP, CSXT, NS, CN, CPKC"
+        },
+        {
+          "name": "railroad_name",
+          "type": "text",
+          "label": "railroad_name",
+          "description": "The Railroad Name represents the standardized version of the \u201cRailroad Submitted\u201d by Class I carriers. This field ensures consistent naming and labeling across reporting, analytics, and visualizations, regardless of variations in how carriers submit their names. Examples: BNSF Railway Company Union Pacific Railroad CSX Transportation"
+        },
+        {
+          "name": "measure_name_analytics",
+          "type": "text",
+          "label": "measure_name_analytics",
+          "description": "The Measure Name Analytics is the standardized STB analytics-ready identifier for a performance measure. It is formatted for consistency across dashboards, APIs, and analytical tools. Examples: grain_shuttle_turns_actual, grain_shuttle_turns_planned"
+        },
+        {
+          "name": "sub_measure",
+          "type": "text",
+          "label": "sub_measure",
+          "description": "The Sub Measure represents the sub-classification or descriptor of a performance measure as reported by the railroad in the STB source file. Examples: PNW, West TX, System"
+        },
+        {
+          "name": "sub_measure_analytics",
+          "type": "text",
+          "label": "sub_measure_analytics",
+          "description": "The Sub Measure Analytics is a standardized analytics field created to support consistent reporting and analytics across Class I rail carriers\u2019 Rail Service Data. It normalizes carrier-reported sub-measure descriptions into a common, analytics-ready format to enable reliable filtering, grouping, and comparison. Examples: CA, Gulf, Mexico"
+        },
+        {
+          "name": "fact_value",
+          "type": "text",
+          "label": "fact_value",
+          "description": "The Fact Value represents the numeric value for a reported performance measure by the railroad in the STB source file. Values that are not numeric such as n/a are shown as nan. Examples: 2.5, 0"
+        },
+        {
+          "name": "fact_value_analytics",
+          "type": "double",
+          "label": "fact_value_analytics",
+          "description": "The Fact Value Analytics represents the standardized numeric value for a reported performance measure. This field ensures consistent handling of zero values, NULLs, and missing data, enabling reliable aggregation and comparison. Examples: 2.5, 0, NULL"
+        },
+        {
+          "name": "report_period_start_date_analytics",
+          "type": "date",
+          "label": "report_period_start_date_analytics",
+          "description": "The Report Period Start Date Analytics is a calculated (derived) date field representing the start date of the reporting period for which performance metrics are calculated and reported. It is derived from the reporting week value provided in the source file and was added specifically to support analytics and reporting. Format: YYYY-MM-DD Example: 2026-01-31"
+        },
+        {
+          "name": "report_period_end_date_analytics",
+          "type": "date",
+          "label": "report_period_end_date_analytics",
+          "description": "The Report Period End Date Analytics is a calculated (derived) date field representing the end date of the reporting period for which performance metrics are calculated and reported. It is derived from the reporting week value provided in the source file and was added specifically to support analytics and reporting. Format: YYYY-MM-DD Example: 2025-02-06"
+        },
+        {
+          "name": "railroad_name_submitted",
+          "type": "text",
+          "label": "railroad_name_submitted",
+          "description": "The Railroad Name Submitted represents the railroad identifier as reported in the original STB Rail Service data submission. This value reflects the carrier-provided identification and is preserved without modification to maintain regulatory traceability. Examples: CN, CPRS, Kansas City Southern, CPKC"
+        },
+        {
+          "name": "agency_name",
+          "type": "text",
+          "label": "agency_name",
+          "description": "The Agency Name is a standardized administrative field identifying the federal oversight body governing the data collection. It ensures that reporting entities and public users can verify the regulatory origin of the dataset, primarily the Surface Transportation Board (STB). Example: STB"
+        },
+        {
+          "name": "omb_control_number",
+          "type": "text",
+          "label": "omb_control_number",
+          "description": "The OMB Control Number is a unique regulatory identifier assigned by the Office of Management and Budget under the Paperwork Reduction Act. It serves as a compliance anchor, linking the dataset to specific approved information collection requests (ICR) for federal reporting. Examples: 2140-0033, 2140-0014, 2140-0025."
+        },
+        {
+          "name": "report_regulation",
+          "type": "text",
+          "label": "report_regulation",
+          "description": "The Report Regulation is a standardized legal reference field that maps the dataset to its specific mandate within the Code of Federal Regulations (CFR). This enables cross-referencing between raw performance data and the underlying legal requirements for Class I carriers. Examples: 49_CFR_1250, 49_CFR_1251, 49_CFR_1244."
+        },
+        {
+          "name": "report_name_abbreviation",
+          "type": "text",
+          "label": "report_name_abbreviation",
+          "description": "The Report Name Abbreviation is a standardized short-name created to support programmatic access and high-speed database indexing. It converts long-form report titles into a machine-readable format for consistent API filtering and internal data joins. Example: monthly_report_rail_performance_grain_shuttle"
+        },
+        {
+          "name": "report_name_full",
+          "type": "text",
+          "label": "report_name_full",
+          "description": "The Report Name Full is a comprehensive descriptive field providing the title of the filing. It normalizes various carrier-specific naming conventions into a singular title to ensure clarity for public stakeholders and researchers.\nExample Values: RAIL PERFORMANCE DATA REPORTING"
+        },
+        {
+          "name": "report_collection_frequency",
+          "type": "text",
+          "label": "report_collection_frequency",
+          "description": "The Report Collection Frequency is a standardized temporal interval field created to support consistent reporting cycles and longitudinal analytics across the national rail network. It normalizes the mandated reporting cadence into a common format to enable reliable time-series aggregation, synchronization of disparate carrier filings, and predictable trend analysis. Example: monthly"
+        },
+        {
+          "name": "report_year",
+          "type": "text",
+          "label": "report_year",
+          "description": "The Report Year identifies the full calendar year for which a required STB Rail Service report is being submitted, as reported by the railroad in the source file. Format: YYYY Example: 2026"
+        },
+        {
+          "name": "report_year_analytics",
+          "type": "text",
+          "label": "report_year_analytics",
+          "description": "The Report Year Analytics is a standardized, derived calendar year used for analytical consistency. It is calculated using the analytics reporting period start and end dates and quality-checked against those dates to ensure temporal accuracy. Format: YYYY Example: 2026"
+        },
+        {
+          "name": "report_period_start_date",
+          "type": "date",
+          "label": "report_period_start_date",
+          "description": "The Report Period Start Date represents the start date of the reporting period as reported by the railroad in the STB source file. This value reflects the carrier-submitted reporting period and is retained for regulatory traceability. Format: YYYY-MM-DD Example: 2026-01-31"
+        },
+        {
+          "name": "report_period_end_date",
+          "type": "date",
+          "label": "report_period_end_date",
+          "description": "The Report Period End Date represents the end date of the reporting period as reported by the railroad in the STB source file. This value reflects the carrier-submitted reporting period and is retained for regulatory traceability. Format: YYYY-MM-DD Example: 2026-02-06"
+        },
+        {
+          "name": "data_element_num",
+          "type": "int",
+          "label": "data_element_num",
+          "description": "The Data Element Number is a derived field which corresponds to the numbered list of railroad performance data elements defined under 49 CFR \u00a71250.2. It identifies the specific performance metric category being reported. Example: 10 (Average Grain Shuttle Turns)"
+        },
+        {
+          "name": "measure_name_full",
+          "type": "text",
+          "label": "measure_name_full",
+          "description": "The Measure Name Full is a descriptive field providing the title of the measure. Example: Average Grain Shuttle Turns"
+        },
+        {
+          "name": "measure_confidentiality",
+          "type": "text",
+          "label": "measure_confidentiality",
+          "description": "The Measure Confidentiality indicates whether the reported measure is confidential, restricted, or publicly reportable under STB guidelines. Example: Public (The EP 724 Grain Shuttle Train Turns Dataset is publicly reportable)"
+        },
+        {
+          "name": "measure_scale",
+          "type": "int",
+          "label": "measure_scale",
+          "description": "The Measure Scale identifies how the performance measure is reported or aggregated. Example: 1"
+        },
+        {
+          "name": "measure_units",
+          "type": "text",
+          "label": "measure_units",
+          "description": "The Measure Units is a derived field which specifies the unit of measurement associated with the fact value for a given performance metric. Example: turns"
+        }
+      ],
+      "target_id": "us042-ods-ep724-element-10",
+      "coverage": {
+        "report_period_end_min": "2017-04-01",
+        "report_period_end_max": "2026-11-06",
+        "source": "explore API aggregate select=min/max of the report-period-end field, 2026-11-30; HYPOTHESIS until the export row's observed_coverage confirms it"
+      }
+    },
+    {
+      "dataset_id": "ep724-public-data",
+      "title": "EP 724 Rail Service Data",
+      "records_count": 1487174,
+      "modified": "2026-11-20T01:12:54+00:00",
+      "data_processed": "2026-11-20T01:12:54+00:00",
+      "metadata_processed": "2026-11-28T01:00:07.357000+00:00",
+      "licence_field": null,
+      "licence_url_field": null,
+      "fields": [
+        {
+          "name": "railroad_mark",
+          "type": "text",
+          "label": "railroad_aar_reporting_mark",
+          "description": "The Railroad Mark is a standardized alphanumeric code assigned to each reporting Class I railroad carrier. It is commonly used across Surface Transportation Board (STB) and industry datasets to uniquely identify a railroad entity in a compact, consistent format.\nExamples: BNSF, UP, CSXT, NS, CN, CPKC"
+        },
+        {
+          "name": "railroad_name",
+          "type": "text",
+          "label": "railroad_name",
+          "description": "The Railroad Name represents the standardized version of the \u201cRailroad Submitted\u201d by Class I carriers. This field ensures consistent naming and labeling across reporting, analytics, and visualizations, regardless of variations in how carriers submit their names.\nExamples:\nBNSF Railway Company\nUnion Pacific Railroad\nCSX Transportation"
+        },
+        {
+          "name": "measure_name_analytics",
+          "type": "text",
+          "label": "measure_name_analytics",
+          "description": "The Measure Name Analytics is the standardized STB analytics-ready identifier for a performance measure. It is formatted for consistency across dashboards, APIs, and analytical tools.\nExamples: average_train_speed, terminal_dwell_time"
+        },
+        {
+          "name": "sub_measure",
+          "type": "text",
+          "label": "sub_measure",
+          "description": "The Sub Measure Name represents the sub-classification or descriptor of a performance measure as reported by the railroad in the STB source file.\nExamples: Covered hopper, Coal unit, Fertilizer, Open hopper, Gondola, WV, Fertilizer, Illinois Basin, farm products except grain"
+        },
+        {
+          "name": "sub_measure_analytics",
+          "type": "text",
+          "label": "sub_measure_analytics",
+          "description": "The Sub Measure Analytics is a standardized analytics field created to support consistent reporting and analytics across Class I rail carriers\u2019 Rail Service Data. It normalizes carrier-reported sub-measure descriptions into a common, analytics-ready format to enable reliable filtering, grouping, and comparison.\n\nExamples: Covered hopper, Coal unit, Fertilizer, Open hopper, Gondola, WV, Fertilizer, Illinois Basin, farm products except grain"
+        },
+        {
+          "name": "fact_value",
+          "type": "text",
+          "label": "fact_value",
+          "description": "The Fact Value represents the numeric value for a reported performance measure by the railroad in the STB source file. Values that are not numeric such as n/a are shown as nan. Examples: 23.45, 0"
+        },
+        {
+          "name": "fact_value_analytics",
+          "type": "double",
+          "label": "fact_value_analytics",
+          "description": "The Fact Value (Analytics) represents the standardized numeric value for a reported performance measure. This field ensures consistent handling of zero values, NULLs, and missing data, enabling reliable aggregation and comparison.\nExamples: 23.45, 0, NULL"
+        },
+        {
+          "name": "report_period_start_date_analytics",
+          "type": "date",
+          "label": "report_period_start_date_analytics",
+          "description": "The Report Period Start Date Analytics is a calculated (derived) date field representing the start date of the reporting period for which performance metrics are calculated and reported. It is derived from the reporting week value provided in the source file and was added specifically to support analytics and reporting.\nFormat: YYYY-MM-DD\nExample: 2026-01-03"
+        },
+        {
+          "name": "report_period_end_date_analytics",
+          "type": "date",
+          "label": "report_period_end_date_analytics",
+          "description": "The Report Period End Date Analytics is a calculated (derived) date field representing the end date of the reporting period for which performance metrics are calculated and reported. It is derived from the reporting week value provided in the source file and was added specifically to support analytics and reporting.\nFormat: YYYY-MM-DD\nExample: 2026-01-09"
+        },
+        {
+          "name": "railroad_name_submitted",
+          "type": "text",
+          "label": "railroad_name_submitted",
+          "description": "The Railroad Name Submitted represents the railroad identifier as reported in the original STB Rail Service data submission. This value reflects the carrier-provided identification and is preserved without modification to maintain regulatory traceability.\nExamples:\nCN, CPRS, Kansas City Southern, CPKC"
+        },
+        {
+          "name": "agency_name",
+          "type": "text",
+          "label": "agency_name",
+          "description": "The Agency Name is a standardized administrative field identifying the federal oversight body governing the data collection. It ensures that reporting entities and public users can verify the regulatory origin of the dataset, primarily the Surface Transportation Board (STB).\nExample: STB"
+        },
+        {
+          "name": "omb_control_number",
+          "type": "text",
+          "label": "omb_control_number",
+          "description": "The OMB Control Number is a unique regulatory identifier assigned by the Office of Management and Budget under the Paperwork Reduction Act. It serves as a compliance anchor, linking the dataset to specific approved information collection requests (ICR) for federal reporting.\nExamples: 2140-0033, 2140-0014, 2140-0025.\n"
+        },
+        {
+          "name": "report_regulation",
+          "type": "text",
+          "label": "report_regulation",
+          "description": "The Report Regulation is a standardized legal reference field that maps the dataset to its specific mandate within the Code of Federal Regulations (CFR). This enables cross-referencing between raw performance data and the underlying legal requirements for Class I carriers.\nExamples: 49_CFR_1250, 49_CFR_1251, 49_CFR_1244."
+        },
+        {
+          "name": "report_name_abbreviation",
+          "type": "text",
+          "label": "report_name_abbreviation",
+          "description": "The Report Name Abbreviation is a standardized short name for the rail service performance report.\nExample: wkly_report_rail_performance"
+        },
+        {
+          "name": "report_name_full",
+          "type": "text",
+          "label": "report_name_full",
+          "description": "The Report Name Full is a comprehensive descriptive field providing the title of the filing. It normalizes various carrier-specific naming conventions into a singular title to ensure clarity for public stakeholders and researchers.\nExample: RAIL PERFORMANCE DATA REPORTING"
+        },
+        {
+          "name": "report_collection_frequency",
+          "type": "text",
+          "label": "report_collection_frequency",
+          "description": "The Report Collection Frequency indicates how often a report is collected (e.g., weekly, monthly, quarterly, annual), providing a standardized reporting interval to support consistent time-based analysis and comparisons.\nExample: weekly"
+        },
+        {
+          "name": "report_year",
+          "type": "text",
+          "label": "report_year",
+          "description": "The Report Year identifies the full calendar year for which a required STB Rail Service report is being submitted, as reported by the railroad in the source file.\nFormat: YYYY\nExample: 2025"
+        },
+        {
+          "name": "report_year_analytics",
+          "type": "text",
+          "label": "report_year_analytics",
+          "description": "The Report Year Analytics is a standardized, derived calendar year used for analytical consistency. It is calculated using the analytics reporting period start and end dates and quality-checked against those dates to ensure temporal accuracy.\nFormat: YYYY\nExample: 2025"
+        },
+        {
+          "name": "report_period_start_date",
+          "type": "date",
+          "label": "report_period_start_date",
+          "description": "The Report Period Start Date represents the start date of the reporting period as reported by the railroad in the STB source file. This value reflects the carrier-submitted reporting period and is retained for regulatory traceability. Format: YYYY-MM-DD Example: 2026-01-03"
+        },
+        {
+          "name": "report_period_end_date",
+          "type": "date",
+          "label": "report_period_end_date",
+          "description": "The Report Period End Date represents the end date of the reporting period as reported by the railroad in the STB source file. This value reflects the carrier-submitted reporting period and is retained for regulatory traceability. Format: YYYY-MM-DD Example: 2025-01-09"
+        },
+        {
+          "name": "data_element_num",
+          "type": "int",
+          "label": "data_element_num",
+          "description": "The Data Element Number is a derived field which corresponds to the numbered list of railroad performance data elements defined under 49 CFR \u00a71250.2. It identifies the specific performance metric category being reported.\nExample: 1 (Train Velocity), 5 (Terminal Dwell)"
+        },
+        {
+          "name": "measure_name_full",
+          "type": "text",
+          "label": "measure_name_full",
+          "description": "The Measure Name Full is a descriptive field providing the title of the measure. Example: Average Train Speed"
+        },
+        {
+          "name": "measure_confidentiality",
+          "type": "text",
+          "label": "measure_confidentiality",
+          "description": "The Measure Confidentiality indicates whether the reported measure is confidential, restricted, or publicly reportable under STB guidelines.\nExample: Public (The EP 724 dataset is publicly reportable)"
+        },
+        {
+          "name": "measure_scale",
+          "type": "int",
+          "label": "measure_scale",
+          "description": "The Measure Scale identifies how the performance measure is reported or aggregated.\nExample: 1"
+        },
+        {
+          "name": "measure_units",
+          "type": "text",
+          "label": "measure_units",
+          "description": "The Measure Units is a derived field which specifies the unit of measurement associated with the fact value for a given performance metric.\nExamples: mph, hours, cars, trains, orders, carloads, turns"
+        }
+      ],
+      "target_id": "us042-ods-ep724-public-data",
+      "coverage": {
+        "report_period_end_min": "2017-03-24",
+        "report_period_end_max": "2026-11-13",
+        "source": "explore API aggregate select=min/max of the report-period-end field, 2026-11-30; HYPOTHESIS until the export row's observed_coverage confirms it"
+      }
+    }
+  ],
+  "not_inventoried": [
+    {
+      "dataset_id": "stb-1246-all-carriers",
+      "title": "Monthly Employment Data",
+      "reason": "not EP 724 or EP 787 (railroad employment); not inventoried"
+    },
+    {
+      "dataset_id": "employment-data-discontinued",
+      "title": "Employment Data Discontinued (EP 770)",
+      "reason": "not EP 724 or EP 787 (railroad employment); not inventoried"
+    }
+  ],
+  "coverage_dates": "per series in series_list[].coverage",
+  "api_surface": {
+    "catalog": "GET /api/explore/v2.1/catalog/datasets?limit=<n> (total_count, results[].metas.default, results[].fields)",
+    "metadata": "GET /api/explore/v2.1/catalog/datasets/<id>",
+    "records": "GET /api/explore/v2.1/catalog/datasets/<id>/records?select=&where=&group_by=&order_by=&limit=&offset= (paged; aggregates such as min(), max(), count(*) work)",
+    "export": "GET /api/explore/v2.1/catalog/datasets/<id>/exports/csv?delimiter=%2C&with_bom=false (whole dataset in one response, text/csv; a HEAD answered 200). Other export formats are not probed here.",
+    "capture_method": "frr-archive capture, Portal targets on an explore dataset URL: metadata, streamed CSV export, metadata again (data_processed and records_count checked)"
+  },
+  "licence_text": {
+    "status": "unavailable on the portal for the EP 724 and EP 787 series",
+    "reason": "their metas.default.license and license_url are null; the portal's terms link (/terms/terms-and-conditions/) 302-redirects to https://www.stb.gov/policies-and-notices, outside SRC-US-042's App. J endpoints, so it is not captured here; the portal labels its employment dataset stb-1246-all-carriers \"U.S. Government work\" (https://www.usa.gov/government-works)",
+    "label": "HYPOTHESIS: public domain as a U.S. Government work (17 U.S.C. 105)"
+  },
+  "publication_clock": {
+    "observed": "data_processed for the weekly EP 724 series is Thursday about 01:00Z (2026-11-20T01:00:38Z dwell, 01:12:54Z public data, 01:00:29Z CTCO) after the Wednesday filing; element 10 (monthly turns) 2026-11-13T01:00:06Z; EP 787 2026-11-19T21:01:39Z. On 2026-11-30 the newest report period ending is 2026-11-13 although metadata_processed moved to 2026-11-27/28.",
+    "label": "FACT for the stamps above; HYPOTHESIS for the weekly schedule (one observation)"
+  },
+  "revision_behaviour": {
+    "status": "unavailable from one probe",
+    "reason": "the explore API exposes one current version per dataset with modified/data_processed stamps and no version history, so a correction cannot be told from a first release without successive exports; BD-0030 polling must diff exports (each a separate acquisition). The CSXT week-ending-2026-10-30 restatement promise in two dataset descriptions implies in-place replacement (HYPOTHESIS)."
+  },
+  "field_definitions": "per series in series_list[].fields (name, type, label, description as the catalog gives them)",
+  "open_src_1": "The portal carries EP 724 history from report periods ending 2017-03-24, not the 2014-2017 per-carrier workbook years: the Week-0 archive stays primary for every legacy week through the 2026-12-31 cutoff (DESIGN default); this record decides nothing about equivalence (BD-0033).",
+  "verification": "Author and verifier are the same agent (FoggySpring); evidence sha256 values re-hash from the store."
+}
