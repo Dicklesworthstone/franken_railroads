@@ -3,8 +3,9 @@
 
 [inventory]
 schema = "frr-week0-inventory/1"
-frozen_at = "2026-11-30T03:04:31Z"
-digest = "sha256:d8500f4a88c9b6c7b1d858b4ad5edfd7251851fe6c0bf571fe19c2a81eab895a"
+frozen_at = "2026-11-30T05:45:00Z"
+digest = "sha256:9c6802eff8aa6e60aa51fd9e5e2757d29acc2d76a5a903c8b06fe06bac07700c"
+supersedes = "sha256:d8500f4a88c9b6c7b1d858b4ad5edfd7251851fe6c0bf571fe19c2a81eab895a"
 
 [[target]]
 target_id = "na001-dictionary"
@@ -84961,6 +84962,84 @@ listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-11-
 kind = "HttpFile"
 
 [[target]]
+target_id = "us042-ods-ctco-data"
+src = "SRC-US-042"
+class = "StbOpenDataPortal"
+role = "Data"
+expected_title = "Chicago Gateway Data"
+endpoint = "https://opendata.stb.gov/api/explore/v2.1/catalog/datasets/ctco_data"
+expected_support = "EP 724 Chicago gateway (CTCO) measures: 21,673 records, report periods ending 2017-03-25..2026-11-14 (probe 2026-11-30)"
+listing_evidence = "us042-portal-catalog (BD-0009.1 probe)"
+
+[target.method]
+kind = "Portal"
+
+[[target]]
+target_id = "us042-ods-ep-787-rail-service-data"
+src = "SRC-US-042"
+class = "StbOpenDataPortal"
+role = "Data"
+expected_title = "EP 787 Rail Service Data"
+endpoint = "https://opendata.stb.gov/api/explore/v2.1/catalog/datasets/ep-787-rail-service-data"
+expected_support = "EP 787 OETA and ISP on the portal (not EP 724; outside EP 724 overlap denominators): 1,060 records, report periods ending 2026-07-03..2026-11-13 (probe 2026-11-30)"
+listing_evidence = "us042-portal-catalog (BD-0009.1 probe)"
+
+[target.method]
+kind = "Portal"
+
+[[target]]
+target_id = "us042-ods-ep724-average-terminal-dwell-time"
+src = "SRC-US-042"
+class = "StbOpenDataPortal"
+role = "Data"
+expected_title = "EP 724 Average Terminal Dwell Time Data"
+endpoint = "https://opendata.stb.gov/api/explore/v2.1/catalog/datasets/ep724-average-terminal-dwell-time"
+expected_support = "EP 724 terminal dwell by carrier and yard: 37,917 records, report periods ending 2017-03-24..2026-11-13 (probe 2026-11-30)"
+listing_evidence = "us042-portal-catalog (BD-0009.1 probe)"
+
+[target.method]
+kind = "Portal"
+
+[[target]]
+target_id = "us042-ods-ep724-element-10"
+src = "SRC-US-042"
+class = "StbOpenDataPortal"
+role = "Data"
+expected_title = "EP 724 Grain Shuttle Train Turns Data"
+endpoint = "https://opendata.stb.gov/api/explore/v2.1/catalog/datasets/ep724-element-10"
+expected_support = "EP 724 element 10, grain shuttle turns per month: 4,350 records, report periods ending 2017-04-01..2026-11-06 (probe 2026-11-30)"
+listing_evidence = "us042-portal-catalog (BD-0009.1 probe)"
+
+[target.method]
+kind = "Portal"
+
+[[target]]
+target_id = "us042-ods-ep724-public-data"
+src = "SRC-US-042"
+class = "StbOpenDataPortal"
+role = "Data"
+expected_title = "EP 724 Rail Service Data"
+endpoint = "https://opendata.stb.gov/api/explore/v2.1/catalog/datasets/ep724-public-data"
+expected_support = "EP 724 all metrics by carrier: 1,487,174 records, report periods ending 2017-03-24..2026-11-13 (probe 2026-11-30)"
+listing_evidence = "us042-portal-catalog (BD-0009.1 probe)"
+
+[target.method]
+kind = "Portal"
+
+[[target]]
+target_id = "us042-portal-catalog"
+src = "SRC-US-042"
+class = "StbOpenDataPortal"
+role = "ListingEvidence"
+expected_title = "STB Open Data Portal dataset catalog"
+endpoint = "https://opendata.stb.gov/api/explore/v2.1/catalog/datasets?limit=100"
+expected_support = "Opendatasoft explore v2.1 catalog: seven datasets on 2026-11-30 (BD-0009.1 probe)"
+listing_evidence = "BD-0009.1 OPEN-SRC-1 probe of 2026-11-30 (this row is the portal's own listing)"
+
+[target.method]
+kind = "HttpFile"
+
+[[target]]
 target_id = "us042-portal-ep724-series"
 src = "SRC-US-042"
 class = "StbOpenDataPortal"
@@ -84974,6 +85053,19 @@ provisional = true
 
 [target.method]
 kind = "Portal"
+
+[[target]]
+target_id = "us042-portal-homepage"
+src = "SRC-US-042"
+class = "StbOpenDataPortal"
+role = "LicenceEvidence"
+expected_title = "STB Open Data Portal"
+endpoint = "https://opendata.stb.gov/pages/homepage/"
+expected_support = "Portal homepage (the bare host redirects here); its terms link redirects to www.stb.gov/policies-and-notices; the EP 724 and EP 787 datasets carry no licence field (HYPOTHESIS: U.S. Government work, as the portal labels stb-1246-all-carriers)"
+listing_evidence = "BD-0009.1 OPEN-SRC-1 probe of 2026-11-30"
+
+[target.method]
+kind = "HttpFile"
 
 [[target]]
 target_id = "us042-portal-licence"

@@ -301,7 +301,11 @@ fn licence_evidence_rows_present() {
 }
 
 /// The committed inventory is exactly what the committed listing capture
-/// enumerates to: built from the publisher inventory, not typed by hand.
+/// enumerates to (built from the publisher inventory, not typed by hand),
+/// plus rows appended by re-freeze only: the listing rows reproduce the
+/// first freeze's digest, and the committed inventory keeps every one of
+/// them byte-equal. Appended rows (BD-0009.1's portal series) cite the
+/// OPEN-SRC-1 probe, never the listing.
 #[test]
 fn inventory_rebuilds_from_committed_listing() {
     let bytes = fs::read(root().join(LISTING)).expect("read the listing capture");
@@ -311,9 +315,11 @@ fn inventory_rebuilds_from_committed_listing() {
         "331ded561d7e0b2e6ae590116d71c152d98577a18f183db78f1937a6f048516f"
     );
     let inv = committed();
+    let log = fs::read_to_string(root().join(LOG)).unwrap();
+    let first: serde_json::Value = serde_json::from_str(log.lines().next().unwrap()).unwrap();
     let capture = ListingCapture {
         url: appj::STB_RAIL_SERVICE_DATA.to_string(),
-        retrieved_at: inv.inventory.frozen_at.clone(),
+        retrieved_at: first["listing_retrieved_at"].as_str().unwrap().to_string(),
         sha256: sha.clone(),
     };
     let en = listing::enumerate(&String::from_utf8_lossy(&bytes), &capture);
@@ -331,13 +337,18 @@ fn inventory_rebuilds_from_committed_listing() {
     );
     let mut rows = catalog::static_targets(&capture.evidence());
     rows.extend(en.targets);
-    assert_eq!(inventory::digest(&rows), inv.inventory.digest);
-
-    let log = fs::read_to_string(root().join(LOG)).unwrap();
-    let first: serde_json::Value = serde_json::from_str(log.lines().next().unwrap()).unwrap();
+    let base = inventory::freeze(rows, first["frozen_at"].as_str().unwrap(), None);
     assert_eq!(first["listing_sha256"], sha.as_str());
-    assert_eq!(first["new_digest"], inv.inventory.digest.as_str());
+    assert_eq!(first["new_digest"], base.inventory.digest.as_str());
     assert_eq!(first["unique_listed_files"], en.unique_files);
+    if inv.inventory.digest != base.inventory.digest {
+        inventory::check_appends_only(&base, &inv).expect("only re-freeze appends since the listing freeze");
+        let base_ids: BTreeSet<&str> = base.target.iter().map(|t| t.target_id.as_str()).collect();
+        for t in inv.target.iter().filter(|t| !base_ids.contains(t.target_id.as_str())) {
+            assert_eq!(t.src, "SRC-US-042", "{} was appended outside the portal source", t.target_id);
+            assert!(t.listing_evidence.contains("BD-0009.1"), "{} does not cite the probe", t.target_id);
+        }
+    }
 }
 
 fn tool(args: &[&str]) -> std::process::Output {
