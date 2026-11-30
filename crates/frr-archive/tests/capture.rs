@@ -1132,3 +1132,34 @@ fn consecutive_failures_stop_the_run() {
         (None, 3, 3)
     );
 }
+
+/// A target with a known gap (CSXT outage week) is captured, and its
+/// observed coverage says partial with the inventory's cause; a target
+/// without one is not marked.
+#[test]
+fn known_gap_marks_coverage_partial() {
+    let srv = Server::start(|_| (200, b"week,v\n2026-10-30,1\n".to_vec()));
+    let r = roots("gap");
+    let mut gap = target("gap", &srv.url("/gap.csv"), AccessMode::HttpFile);
+    gap.known_gap = Some("CSXT outage 2026-10-27 to 10-29".to_string());
+    let plain = target("plain", &srv.url("/plain.csv"), AccessMode::HttpFile);
+    let rep = go(&inv(vec![gap, plain]), &r.opt);
+    assert_eq!((rep.exit, rep.captured), (EXIT_OK, 2));
+    let all = rows(&r.opt);
+    let by = |id: &str| {
+        all.iter()
+            .find(|x| x.target_id == id)
+            .unwrap()
+            .observed_coverage
+            .clone()
+    };
+    assert_eq!(
+        by("gap").as_deref(),
+        Some("2026-10-30..2026-10-30 (week); partial: CSXT outage 2026-10-27 to 10-29")
+    );
+    assert_eq!(
+        by("plain").as_deref(),
+        Some("2026-10-30..2026-10-30 (week)")
+    );
+    assert!(matches!(all[0].disposition, Disposition::Captured { .. }));
+}

@@ -877,6 +877,7 @@ fn run_inner(
                 if row.role == "Data" && row.observed_coverage.is_none() {
                     ctx.report.coverage_unobserved.push(t.target_id.clone());
                 }
+                mark_known_gap(&mut row, t);
                 if row.listed_title.is_none() && t.listing_evidence.contains("#sha256:") {
                     ctx.report.listed_title_missing.push(t.target_id.clone());
                 }
@@ -999,6 +1000,19 @@ pub(crate) fn store_and_fill(
     row.schema_observed = got.schema_observed;
     row.observed_coverage = got.observed_coverage;
     Ok(())
+}
+
+/// A target whose inventory row records a known gap (the CSXT outage week)
+/// keeps its bytes as `Captured`, but its `observed_coverage` says partial
+/// with the stated cause, so a partial week never reads as complete.
+pub(crate) fn mark_known_gap(row: &mut Row, t: &Target) {
+    if let Some(gap) = &t.known_gap {
+        let seen = row
+            .observed_coverage
+            .take()
+            .unwrap_or_else(|| "coverage unobserved".to_string());
+        row.observed_coverage = Some(format!("{seen}; partial: {gap}"));
+    }
 }
 
 /// Leave `<inbox>/<SRC-ID>/REQUEST-<target_id>.json` for a human; an
