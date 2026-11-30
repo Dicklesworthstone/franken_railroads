@@ -147,7 +147,9 @@ impl CsvAcc {
                 })
                 .collect();
             let named = |f: &dyn Fn(&str) -> bool| {
-                fields.iter().position(|h| f(&h.trim().to_ascii_lowercase()))
+                fields
+                    .iter()
+                    .position(|h| f(&h.trim().to_ascii_lowercase()))
             };
             let year = named(&|h| h == "year");
             let month = named(&|h| h == "month" || h.ends_with(" month"));
@@ -163,7 +165,9 @@ impl CsvAcc {
             let y = fields.get(ym.year).map(|v| v.trim().parse::<u16>());
             let m = fields.get(ym.month).map(|v| v.trim().parse::<u8>());
             match (y, m) {
-                (Some(Ok(y)), Some(Ok(m))) if (1800..=2200).contains(&y) && (1..=12).contains(&m) => {
+                (Some(Ok(y)), Some(Ok(m)))
+                    if (1800..=2200).contains(&y) && (1..=12).contains(&m) =>
+                {
                     let ym_v = (y, m);
                     if ym.min.is_none_or(|lo| ym_v < lo) {
                         ym.min = Some(ym_v);
@@ -660,7 +664,9 @@ pub(crate) mod tests {
         assert_eq!(observe_csv(b"Year,Month\n2021,1\nn/a,2\n").coverage, None);
         assert_eq!(observe_csv(b"Year,Count\n2021,1\n").coverage, None);
         assert_eq!(
-            observe_csv(b"Year,Month,Week\n2021,1,2021-01-08\n").coverage.as_deref(),
+            observe_csv(b"Year,Month,Week\n2021,1,2021-01-08\n")
+                .coverage
+                .as_deref(),
             Some("2021-01-08..2021-01-08 (Week)")
         );
         let mut split = CsvObserver::default();

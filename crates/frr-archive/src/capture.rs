@@ -1166,8 +1166,63 @@ pub struct ReplicateReport {
     pub rows: usize,
     pub blobs_total: usize,
     pub blobs_replicated: usize,
+    /// Rows in the manifest copy retained beside the replica (BD-0010's
+    /// "independently retained manifest"); 0 when it was not written.
+    pub retained_rows: usize,
     pub failures: Vec<String>,
     pub exit: u8,
+}
+
+/// Retain the first `rows` lines of the manifest bytes as `<to>/<name>`. An
+/// existing retained copy is only ever extended: it must be a prefix of the
+/// new bytes, or it is kept and the replication fails.
+fn retain_manifest(
+    manifest_path: &Path,
+    bytes: &[u8],
+    rows: usize,
+    to: &Path,
+) -> Result<usize, String> {
+    let mut end = 0;
+    let mut kept = 0;
+    for (i, b) in bytes.iter().enumerate() {
+        if kept == rows {
+            break;
+        }
+        if *b == b'\n' {
+            kept += 1;
+            end = i + 1;
+        }
+    }
+    let body = &bytes[..end];
+    let name = manifest_path
+        .file_name()
+        .ok_or_else(|| format!("{} has no file name", manifest_path.display()))?;
+    let dest = to.join(name);
+    match fs::read(&dest) {
+        Ok(old) if !body.starts_with(&old) => {
+            return Err(format!(
+                "retained manifest {} is not a prefix of the manifest; kept as it was",
+                dest.display()
+            ));
+        }
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("retained manifest {}: {e}", dest.display())),
+    }
+    let tmp = to.join(format!(
+        ".{}.partial-{}",
+        name.to_string_lossy(),
+        std::process::id()
+    ));
+    let written = fs::File::create_new(&tmp)
+        .and_then(|mut f| {
+            f.write_all(body)?;
+            f.sync_all()
+        })
+        .and_then(|()| fs::rename(&tmp, &dest))
+        .and_then(|()| fs::File::open(to)?.sync_all());
+    written.map_err(|e| format!("retained manifest {}: {e}", dest.display()))?;
+    Ok(kept)
 }
 
 /// Copy every blob the manifest names from `store_root` to `to`, which must
@@ -1175,6 +1230,16 @@ pub struct ReplicateReport {
 /// a primary blob that no longer re-hashes is reported and not copied.
 pub fn replicate(manifest_path: &Path, store_root: &Path, to: &Path) -> ReplicateReport {
     let mut v = ReplicateReport::default();
+    // The bytes are read before the rows, so the retained copy never holds a
+    // row whose blobs this run did not replicate.
+    let bytes = match fs::read(manifest_path) {
+        Ok(b) => b,
+        Err(e) => {
+            v.failures.push(format!("{}: {e}", manifest_path.display()));
+            v.exit = EXIT_IO;
+            return v;
+        }
+    };
     let rows = match manifest::read_rows(manifest_path) {
         Ok(r) => r,
         Err(e) => {
@@ -1220,6 +1285,12 @@ pub fn replicate(manifest_path: &Path, store_root: &Path, to: &Path) -> Replicat
                     .failures
                     .push(format!("{}: blob {}: {e}", r.target_id, b.sha256)),
             }
+        }
+    }
+    if v.failures.is_empty() {
+        match retain_manifest(manifest_path, &bytes, rows.len(), to) {
+            Ok(n) => v.retained_rows = n,
+            Err(e) => v.failures.push(e),
         }
     }
     v.exit = if v.failures.is_empty() {

@@ -113,6 +113,17 @@ impl Evidence {
                 if response.status != 200 {
                     return Err(format!("HTTP {} at {url}", response.status));
                 }
+                // Reasons land in the committed manifest: name the staging
+                // file relative to the archive root, never by host path.
+                let staged = destination
+                    .strip_prefix(ctx.out)
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|_| {
+                        destination
+                            .file_name()
+                            .map(std::path::PathBuf::from)
+                            .unwrap_or_default()
+                    });
                 if let Some(error) = &response.body_error {
                     let staging = if response.file_created {
                         "staged prefix retained at"
@@ -121,14 +132,11 @@ impl Evidence {
                     };
                     return Err(format!(
                         "incomplete response at {url}: {error}; {staging} {}",
-                        destination.display()
+                        staged.display()
                     ));
                 }
                 if !response.file_created || response.storage_error.is_some() {
-                    return Err(format!(
-                        "response staging failed at {}",
-                        destination.display()
-                    ));
+                    return Err(format!("response staging failed at {}", staged.display()));
                 }
                 Ok(response)
             }

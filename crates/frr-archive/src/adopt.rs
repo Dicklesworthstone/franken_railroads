@@ -293,15 +293,11 @@ fn adopt_inner(inv: &Inventory, opt: &AdoptOptions, r: &mut AdoptReport) -> u8 {
             .push(format!("raw dir {}: {e}", opt.raw_dir.display()));
         return EXIT_IO;
     }
-    let log_rel = opt
-        .log
-        .canonicalize()
-        .ok()
-        .and_then(|l| {
-            l.strip_prefix(&raw_root)
-                .ok()
-                .map(|p| p.to_string_lossy().into_owned())
-        });
+    let log_rel = opt.log.canonicalize().ok().and_then(|l| {
+        l.strip_prefix(&raw_root)
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned())
+    });
     on_disk.retain(|p| Some(p) != log_rel.as_ref());
     r.files_seen = on_disk.len();
     let named: BTreeSet<&str> = rows

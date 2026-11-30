@@ -351,7 +351,10 @@ fn inventory_rebuilds_from_committed_listing() {
     let mut cur = base;
     for line in log.lines().skip(1) {
         let e: serde_json::Value = serde_json::from_str(line).unwrap();
-        assert_eq!(e["kind"], "append", "only appends follow the listing freeze");
+        assert_eq!(
+            e["kind"], "append",
+            "only appends follow the listing freeze"
+        );
         assert_eq!(e["supersedes"], cur.inventory.digest.as_str());
         let file = e["rows_file"].as_str().unwrap();
         let rows: Rows = toml::from_str(&fs::read_to_string(root().join(file)).unwrap()).unwrap();
@@ -359,8 +362,16 @@ fn inventory_rebuilds_from_committed_listing() {
         assert_eq!(e["rows_added"], serde_json::json!(ids));
         if file.ends_with("portal_rows_2026-11-30.toml") {
             for t in &rows.target {
-                assert_eq!(t.src, "SRC-US-042", "{} was appended outside the portal source", t.target_id);
-                assert!(t.listing_evidence.contains("BD-0009.1"), "{} does not cite the probe", t.target_id);
+                assert_eq!(
+                    t.src, "SRC-US-042",
+                    "{} was appended outside the portal source",
+                    t.target_id
+                );
+                assert!(
+                    t.listing_evidence.contains("BD-0009.1"),
+                    "{} does not cite the probe",
+                    t.target_id
+                );
             }
         }
         let next = inventory::refreeze(&cur, rows.target, e["frozen_at"].as_str().unwrap())
@@ -369,7 +380,10 @@ fn inventory_rebuilds_from_committed_listing() {
         assert_eq!(e["new_digest"], next.inventory.digest.as_str());
         cur = next;
     }
-    assert_eq!(cur.inventory.digest, inv.inventory.digest, "the log replays to the committed inventory");
+    assert_eq!(
+        cur.inventory.digest, inv.inventory.digest,
+        "the log replays to the committed inventory"
+    );
     assert_eq!(inventory::to_toml(&cur), inventory::to_toml(&inv));
 }
 
@@ -767,7 +781,11 @@ fn cli_append_refreezes_new_rows_only() {
         )
     };
     let base_path = root().join(INVENTORY);
-    let (rows, out, log) = (dir.join("rows.toml"), dir.join("out.toml"), dir.join("log.jsonl"));
+    let (rows, out, log) = (
+        dir.join("rows.toml"),
+        dir.join("out.toml"),
+        dir.join("log.jsonl"),
+    );
     let run = |rows_text: &str| {
         fs::write(&rows, rows_text).unwrap();
         tool(&[
@@ -803,7 +821,10 @@ fn cli_append_refreezes_new_rows_only() {
     assert_eq!(entry["kind"], "append");
     assert_eq!(entry["new_digest"], new.inventory.digest.as_str());
     assert_eq!(entry["supersedes"], base.inventory.digest.as_str());
-    assert_eq!(entry["rows_added"], serde_json::json!(["us042-test-series"]));
+    assert_eq!(
+        entry["rows_added"],
+        serde_json::json!(["us042-test-series"])
+    );
     assert_eq!(entry["rows_file"], rows.to_str().unwrap());
 
     let written = fs::read(&out).unwrap();
@@ -819,5 +840,9 @@ fn cli_append_refreezes_new_rows_only() {
         written,
         "a refused append writes nothing"
     );
-    assert_eq!(fs::read_to_string(&log).unwrap(), logged, "nor logs anything");
+    assert_eq!(
+        fs::read_to_string(&log).unwrap(),
+        logged,
+        "nor logs anything"
+    );
 }

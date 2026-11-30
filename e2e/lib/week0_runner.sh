@@ -57,6 +57,40 @@ w0_artifact_step() {
   fi
 }
 
+# w0_plan_file <bead> <tsv> [<group> <value>]: the plan from a TSV of
+# step/object/predicate[/record-fields] lines (a plan too large for one argv);
+# with <group> <value> the summary carries the runner-computed breakdown of
+# the judged records (see week0_validate.py plan_file).
+w0_plan_file() {
+  mkdir -p "$W0_RUN_DIR" || { echo "[w0] cannot create $W0_RUN_DIR" >&2; W0_FINISHED=1; exit 3; }
+  if ! _w0_py plan_file "$W0_RUN_DIR" "$W0_SCRIPT" "$@"; then
+    W0_FINISHED=1
+    exit 3
+  fi
+  W0_PLANNED=1
+  echo "[w0] planned $W0_SCRIPT run $W0_RUN_ID in $W0_RUN_DIR" >&2
+}
+
+# w0_check_step <step> <object> <predicate> [-- <command> ...]: as
+# w0_artifact_step, but a failed predicate is recorded and the run goes on,
+# so independent later checks still run; a runner fault still stops it.
+w0_check_step() {
+  local rc=0
+  _w0_py step "$W0_RUN_DIR" "$@" || rc=$?
+  if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
+    w0_finish
+  fi
+}
+
+# w0_check_steps <tsv>: many command-less w0_check_step lines in one process.
+w0_check_steps() {
+  local rc=0
+  _w0_py steps "$W0_RUN_DIR" "$1" || rc=$?
+  if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
+    w0_finish
+  fi
+}
+
 # w0_skip <step> <reason>: a skip is never a pass.
 w0_skip() {
   local rc=0

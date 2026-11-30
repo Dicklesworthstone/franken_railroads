@@ -6,6 +6,13 @@ written here, so a script never writes its own evidence. Run with `python3 -I`.
 
 Subcommands (all take the run directory first):
   plan     <run> <script> <bead> <step> <object> <predicate> [...]   write plan.json
+  plan_file <run> <script> <bead> <tsv> [<group> <value>]          plan.json from a TSV of
+           step, object, predicate and optional record-field lines (the 4th column, comma
+           separated, names top-level fields of the judged object copied into the step's
+           record); with <group> <value> the summary carries `inventory_denominator`:
+           judged records counted by <group> then <value>, a failed one as "failed"
+  steps    <run> <tsv>                                               judge many command-less
+           steps in one process; a failed step does not stop the batch, a fault does
   step     <run> <step> <object> <predicate> [-- <cmd> ...]         run one artifact step
   skip     <run> <step> <reason>                                     record a skip
   interrupt <run> <cause>                                            record an interruption
@@ -47,7 +54,8 @@ FIELDS = {
                 "bead", "replay_refs", "runner"],
     "interruption": ["tag", "ts_utc", "run_id", "script", "step", "cause"],
 }
-OPTIONAL = {"artifact_step": {"reason"}, "summary": {"plant"}, "runner_fault": set(), "interruption": set()}
+OPTIONAL = {"artifact_step": {"reason"}, "summary": {"plant", "inventory_denominator"},
+            "runner_fault": set(), "interruption": set()}
 PHASES = {"setup", "launch", "output"}
 VERDICTS = {"pass", "fail", "skip", "unexecuted"}
 DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -85,9 +93,19 @@ def paths(run):
     return os.path.join(run, "plan.json"), os.path.join(run, "log.jsonl")
 
 
+_PLANS = {}
+
+
 def load_plan(run):
-    with open(paths(run)[0], encoding="utf-8") as f:
-        return json.load(f)
+    # plan.json never changes after `plan`, so one process reads it once
+    # (a batch of thousands of steps would otherwise re-parse it per step).
+    path = paths(run)[0]
+    st = os.stat(path)
+    key = (path, st.st_mtime_ns, st.st_size)
+    if key not in _PLANS:
+        with open(path, encoding="utf-8") as f:
+            _PLANS[key] = json.load(f)
+    return _PLANS[key]
 
 
 def read_records(run):
@@ -249,23 +267,40 @@ def object_context(path, child_exit):
 # ---------------------------------------------------------------- commands
 
 def cmd_plan(run, script, bead, triples):
+    if len(triples) % 3:
+        raise Fault("setup", "plan arguments come in <step> <object> <predicate> triples")
+    entries = [(triples[i], triples[i + 1], triples[i + 2], [])
+               for i in range(0, len(triples), 3)]
+    return write_plan(run, script, bead, entries, None)
+
+
+RESERVED_FIELDS = set(FIELDS["artifact_step"]) | OPTIONAL["artifact_step"] | {"tag"}
+
+
+def write_plan(run, script, bead, entries, breakdown):
     plan_path, _ = paths(run)
     if os.path.exists(plan_path):
         raise Fault("setup", f"{plan_path} already exists; a run is planned once")
-    if len(triples) % 3:
-        raise Fault("setup", "plan arguments come in <step> <object> <predicate> triples")
-    steps = []
-    for i in range(0, len(triples), 3):
-        step, obj, pred = triples[i:i + 3]
+    steps, seen = [], set()
+    for step, obj, pred, record in entries:
         try:
             tokenize(pred)
         except ValueError as e:
             raise Fault("setup", f"step {step}: {e}")
-        if any(s["step"] == step for s in steps):
+        if step in seen:
             raise Fault("setup", f"step {step} planned twice")
-        steps.append({"step": step, "object": obj, "predicate": pred})
+        seen.add(step)
+        clash = sorted(set(record) & RESERVED_FIELDS)
+        if clash:
+            raise Fault("setup", f"step {step}: record fields {clash} are runner fields")
+        entry = {"step": step, "object": obj, "predicate": pred}
+        if record:
+            entry["record"] = list(record)
+        steps.append(entry)
     plan = {"run_id": os.path.basename(run.rstrip("/")), "script": script, "bead": bead,
             "runner": RUNNER, "steps": steps}
+    if breakdown:
+        plan["breakdown"] = {"group": breakdown[0], "value": breakdown[1]}
     plant = os.environ.get("E2E_PLANT")
     if plant:
         plan["plant"] = plant
@@ -276,11 +311,46 @@ def cmd_plan(run, script, bead, triples):
     return EXIT_OK
 
 
+def read_tsv(tsv):
+    out = []
+    with open(tsv, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.rstrip("\n")
+            if not line:
+                continue
+            parts = line.split("\t")
+            if len(parts) not in (3, 4):
+                raise Fault("setup", f"{tsv} line {n}: expected <step> TAB <object> TAB <predicate> [TAB <fields>]")
+            record = [x for x in parts[3].split(",") if x] if len(parts) == 4 else []
+            out.append((parts[0], parts[1], parts[2], record))
+    return out
+
+
+def cmd_plan_file(run, script, bead, tsv, breakdown):
+    return write_plan(run, script, bead, read_tsv(tsv), breakdown)
+
+
+_STEP_INDEX = {}
+
+
 def planned(run, step):
-    for s in load_plan(run)["steps"]:
-        if s["step"] == step:
-            return s
-    return None
+    plan = load_plan(run)
+    index = _STEP_INDEX.get(id(plan))
+    if index is None:
+        index = {s["step"]: s for s in plan["steps"]}
+        _STEP_INDEX.clear()
+        _STEP_INDEX[id(plan)] = index
+    return index.get(step)
+
+
+def cmd_steps(run, tsv):
+    worst = EXIT_OK
+    for step, obj, pred, _record in read_tsv(tsv):
+        rc = cmd_step(run, step, obj, pred, [])
+        if rc == EXIT_FAULT:
+            return rc
+        worst = max(worst, rc)
+    return worst
 
 
 def record_fault(run, step, phase, cause):
@@ -330,6 +400,9 @@ def cmd_step(run, step, obj, pred, cmd):
                 "child_exit": child_exit, "verdict": "pass" if ok else "fail",
                 "duration_ms": duration_ms, "alloc": alloc()})
     rec.update({k: None for k in CAB_ONLY})
+    for k in p.get("record", []):
+        # Copied from the object whose digest this record carries.
+        rec[k] = ctx.get(k)
     append(run, rec)
     print(f"[w0] {step}: {rec['verdict']} ({pred}; child_exit={child_exit})", file=sys.stderr)
     return EXIT_OK if ok else EXIT_UNMET
@@ -381,10 +454,35 @@ def cmd_finish(run):
     s.update({"run_manifest": None, "bead": plan["bead"], "replay_refs": [], "runner": RUNNER})
     if "plant" in plan:
         s["plant"] = plan["plant"]
+    if "breakdown" in plan:
+        s["inventory_denominator"] = breakdown(plan, recs)
     append(run, s)
     v = validate(run)
     print(f"[w0] summary {json.dumps({k: s[k] for k in ('denominator', 'passed', 'failed', 'skipped', 'unexecuted', 'faults', 'first_failing')})} -> {v['verdict']} exit {v['exit']}", file=sys.stderr)
     return v["exit"]
+
+
+def breakdown(plan, recs):
+    """Judged records grouped by the plan's <group> field, then counted by
+    their <value> field; a failed record counts as "failed", a skipped or
+    unexecuted one under its verdict, and a step that faulted as "fault"."""
+    g, v = plan["breakdown"]["group"], plan["breakdown"]["value"]
+    wanted = {s["step"] for s in plan["steps"] if g in s.get("record", [])}
+    out = {}
+    for r in recs:
+        if r.get("step") not in wanted:
+            continue
+        if r.get("tag") == "runner_fault":
+            key, group = "fault", "unknown"
+        elif r.get("tag") == "artifact_step":
+            verdict = r.get("verdict")
+            key = str(r.get(v)) if verdict == "pass" else ("failed" if verdict == "fail" else verdict)
+            group = str(r.get(g)) if g in r else "unknown"
+        else:
+            continue
+        bucket = out.setdefault(group, {})
+        bucket[key] = bucket.get(key, 0) + 1
+    return {k: dict(sorted(b.items())) for k, b in sorted(out.items())}
 
 
 def counts(plan, recs):
@@ -420,6 +518,8 @@ def validate(run):
     if errors:
         return invalid("V1", errors[0])
     planned_ids = [s["step"] for s in plan.get("steps", [])]
+    planned_set = set(planned_ids)
+    steps_by_id = {s["step"]: s for s in plan.get("steps", [])}
     for i, r in enumerate(recs):
         tag = r.get("tag")
         if tag not in FIELDS:
@@ -427,7 +527,8 @@ def validate(run):
         missing = [k for k in FIELDS[tag] if k not in r]
         if missing:
             return invalid("V1", f"record {i + 1} ({tag}): missing {missing}")
-        extra = set(r) - set(FIELDS[tag]) - OPTIONAL[tag]
+        declared = set(steps_by_id.get(r.get("step"), {}).get("record", [])) if tag == "artifact_step" else set()
+        extra = set(r) - set(FIELDS[tag]) - OPTIONAL[tag] - declared
         if extra:
             return invalid("V1", f"record {i + 1} ({tag}): undeclared fields {sorted(extra)}")
         if tag == "runner_fault" and r["phase"] not in PHASES:
@@ -443,12 +544,15 @@ def validate(run):
                 return invalid("V6", f"record {i + 1}: malformed digest {r['digest']!r}")
             if r["verdict"] in ("pass", "fail") and r["digest"] is None:
                 return invalid("V6", f"record {i + 1}: a judged step needs a digest")
-        if tag in ("artifact_step", "runner_fault") and r.get("step") not in planned_ids:
+        if tag in ("artifact_step", "runner_fault") and r.get("step") not in planned_set:
             return invalid("V2", f"record {i + 1}: unplanned step {r.get('step')!r}")
         if r.get("run_id") != plan.get("run_id") or r.get("script") != plan.get("script"):
             return invalid("V1", f"record {i + 1}: run_id or script differs from plan.json")
     step_ids = [r["step"] for r in recs if r["tag"] in ("artifact_step", "runner_fault")]
-    dup = sorted({s for s in step_ids if step_ids.count(s) > 1})
+    seen, dups = set(), set()
+    for x in step_ids:
+        (dups if x in seen else seen).add(x)
+    dup = sorted(dups)
     if dup:
         return invalid("V2", f"step(s) recorded twice: {dup}")
     summaries = [i for i, r in enumerate(recs) if r["tag"] == "summary"]
@@ -459,7 +563,8 @@ def validate(run):
                 "detail": "no summary: an incomplete run, never a pass"}
     if summaries[0] != len(recs) - 1:
         return invalid("V3", "the summary is not the last record")
-    absent = [s for s in planned_ids if s not in step_ids]
+    recorded = set(step_ids)
+    absent = [s for s in planned_ids if s not in recorded]
     if absent:
         return invalid("V2", f"planned step(s) without a record: {absent}")
     s = recs[-1]
@@ -471,6 +576,9 @@ def validate(run):
         return invalid("V4", "summary bead or runner differs from plan.json")
     if ("plant" in s) != ("plant" in plan) or s.get("plant") != plan.get("plant"):
         return invalid("V4", "summary plant differs from plan.json")
+    if ("inventory_denominator" in s) != ("breakdown" in plan) or (
+            "breakdown" in plan and s["inventory_denominator"] != breakdown(plan, recs)):
+        return invalid("V4", "summary inventory_denominator differs from the records")
     if want["denominator"] == 0:
         return invalid("V5", "a zero-step plan is ineligible")
     if want["faults"]:
@@ -487,6 +595,10 @@ def main(argv):
     try:
         if cmd == "plan" and len(args) >= 3:
             return cmd_plan(args[0], args[1], args[2], args[3:])
+        if cmd == "plan_file" and len(args) in (4, 6):
+            return cmd_plan_file(args[0], args[1], args[2], args[3], tuple(args[4:6]) if len(args) == 6 else None)
+        if cmd == "steps" and len(args) == 2:
+            return cmd_steps(args[0], args[1])
         if cmd == "step" and len(args) >= 4:
             rest = args[4:]
             if rest and rest[0] != "--":

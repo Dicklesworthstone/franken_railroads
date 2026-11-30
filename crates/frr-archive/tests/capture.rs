@@ -27,6 +27,10 @@ use frr_archive::{sha256_hex, store};
 
 type Handler = dyn Fn(&str) -> (u16, Vec<u8>) + Send + Sync;
 
+/// Fixture-only handler status: answer 200 but close the connection 64
+/// bytes short of the declared Content-Length (an interrupted export).
+const TRUNCATED: u16 = 299;
+
 struct Server {
     base: String,
     log: Arc<Mutex<Vec<(String, String)>>>,
@@ -79,10 +83,14 @@ fn serve(stream: TcpStream, log: &Mutex<Vec<(String, String)>>, handler: &Handle
     }
     log.lock().unwrap().push((target.clone(), ua));
     let (status, body) = handler(&target);
+    let (status, declared) = if status == TRUNCATED {
+        (200, body.len() + 64)
+    } else {
+        (status, body.len())
+    };
     let mut stream = stream;
     let head = format!(
-        "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nContent-Type: application/octet-stream\r\nLast-Modified: Wed, 25 Nov 2026 10:00:00 GMT\r\nConnection: close\r\n\r\n",
-        body.len()
+        "HTTP/1.1 {status} X\r\nContent-Length: {declared}\r\nContent-Type: application/octet-stream\r\nLast-Modified: Wed, 25 Nov 2026 10:00:00 GMT\r\nConnection: close\r\n\r\n"
     );
     let _ = stream.write_all(head.as_bytes());
     let _ = stream.write_all(&body);
@@ -581,11 +589,40 @@ fn replicate_to_independent_device() {
         "{:?}",
         v.failures
     );
+    let retained = replica.join("week0_manifest.jsonl");
+    assert_eq!(v.retained_rows, 3);
+    assert_eq!(
+        fs::read(&retained).unwrap(),
+        fs::read(&r.opt.manifest).unwrap(),
+        "the manifest is retained beside the replica (BD-0010)"
+    );
     let again = capture::replicate(&r.opt.manifest, &r.opt.out, &replica);
     assert_eq!(
-        (again.exit, again.blobs_replicated),
-        (EXIT_OK, 3),
+        (again.exit, again.blobs_replicated, again.retained_rows),
+        (EXIT_OK, 3, 3),
         "idempotent"
+    );
+
+    // A retained copy that is not a prefix of the primary is evidence of
+    // divergence: refused, and kept byte for byte.
+    let diverged = independent_second_root(&r.dir, "replica-diverged");
+    let mut planted = fs::read(&r.opt.manifest).unwrap();
+    planted[10] ^= 1;
+    fs::write(diverged.join("week0_manifest.jsonl"), &planted).unwrap();
+    let refused_retain = capture::replicate(&r.opt.manifest, &r.opt.out, &diverged);
+    eprintln!("divergent retained copy: {:?}", refused_retain.failures);
+    assert_ne!(refused_retain.exit, EXIT_OK);
+    assert_eq!(refused_retain.retained_rows, 0);
+    assert!(
+        refused_retain
+            .failures
+            .iter()
+            .any(|f| f.contains("retained manifest"))
+    );
+    assert_eq!(
+        fs::read(diverged.join("week0_manifest.jsonl")).unwrap(),
+        planted,
+        "the divergent copy is kept"
     );
     let ok = capture::verify(&r.opt.manifest, Some(&r.opt.out), Some(&replica));
     assert_eq!(
@@ -776,6 +813,50 @@ fn soda_rowcount_mismatch_partial() {
     );
     assert!(
         matches!(&rows(&r2.opt)[0].disposition, Disposition::Captured { pinned_cut: Some(c) } if c == "rowsUpdatedAt=100")
+    );
+}
+
+/// An export cut off mid-body is `Partial` and its reason names the retained
+/// staging file relative to the archive root, never by host path: the reason
+/// is committed with the manifest (regression: the Form 71 history row of
+/// 2026-11-30 recorded an absolute path).
+#[test]
+fn interrupted_export_reason_is_archive_relative() {
+    let srv = Server::start(|p| {
+        if p.starts_with("/api/views/ds1.json") {
+            (200, br#"{"id":"ds1","rowsUpdatedAt":100}"#.to_vec())
+        } else if p.starts_with("/resource/ds1.json") {
+            (200, br#"[{"count":"2"}]"#.to_vec())
+        } else if p.starts_with("/api/v3/views/ds1/export.csv") {
+            (
+                TRUNCATED,
+                b"week,yard\n2026-11-01,A\n2026-11-02,B\n".to_vec(),
+            )
+        } else {
+            (404, Vec::new())
+        }
+    });
+    let r = roots("soda-truncated");
+    let rep = go(&inv(vec![soda_target(&srv)]), &r.opt);
+    assert!(rep.partial >= 1, "{rep:?}");
+    let rows = rows(&r.opt);
+    let Disposition::Partial { reason } = &rows[0].disposition else {
+        panic!("not Partial: {:?}", rows[0].disposition)
+    };
+    eprintln!("interrupted export reason: {reason}");
+    let root = r.opt.out.to_str().unwrap();
+    assert!(
+        !reason.contains(root),
+        "host path in a manifest reason: {reason}"
+    );
+    let staged = reason
+        .split("staged prefix retained at ")
+        .nth(1)
+        .unwrap_or_else(|| panic!("no staging file named: {reason}"));
+    assert!(staged.starts_with("store/open/raw/.incoming-"), "{staged}");
+    assert!(
+        r.opt.out.join(staged).is_file(),
+        "the named prefix exists under the archive root"
     );
 }
 

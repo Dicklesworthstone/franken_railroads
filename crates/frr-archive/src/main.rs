@@ -52,9 +52,12 @@ fn main() -> ExitCode {
         ["adopt", rest @ ..] => adopt(rest),
         ["manifest", "verify", rest @ ..] => manifest_verify(rest),
         ["manifest", "replicate", rest @ ..] => manifest_replicate(rest),
+        ["archive", "plan", rest @ ..] => archive_plan(rest),
+        ["archive", "audit", rest @ ..] => archive_audit(rest),
+        ["archive", "plant-missing-target", rest @ ..] => archive_plant_missing(rest),
         _ => {
             eprintln!(
-                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive inventory append <base.toml> --rows <rows.toml> --frozen-at <utc> --out <toml> --log <jsonl>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>] [--targets-file <path>] [--max-consecutive-failures <n>]\n       frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root> --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--head <sha256:hex>] [--report <json>]\n       frr-archive manifest replicate <jsonl> --store <root> --to <root> [--report <json>]"
+                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive inventory append <base.toml> --rows <rows.toml> --frozen-at <utc> --out <toml> --log <jsonl>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>] [--targets-file <path>] [--max-consecutive-failures <n>]\n       frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root> --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--head <sha256:hex>] [--report <json>]\n       frr-archive manifest replicate <jsonl> --store <root> --to <root> [--report <json>]\n       frr-archive archive plan <inventory> --manifest <jsonl> --out <tsv>\n       frr-archive archive audit <inventory> --manifest <jsonl> --retained <jsonl> --store <root> --second-copy <root> --out <dir>\n       frr-archive archive plant-missing-target <inventory> --frozen-at <utc> --out <toml>"
             );
             ExitCode::from(EXIT_USAGE)
         }
@@ -613,6 +616,150 @@ fn manifest_verify(rest: &[&str]) -> ExitCode {
         eprintln!("frr-archive: {f}");
     }
     ExitCode::from(v.exit)
+}
+
+/// `archive plan <inventory> --manifest <jsonl> --out <tsv>` (BD-0010): the
+/// runner steps, one tab-separated `<step> <object> <predicate>` per line.
+fn archive_plan(rest: &[&str]) -> ExitCode {
+    let a = match parse_args(rest, &["manifest", "out"], &[]) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+    let ([inv_path], Some(manifest), Some(out)) = (
+        a.positional.as_slice(),
+        a.values.get("manifest"),
+        a.values.get("out"),
+    ) else {
+        eprintln!("frr-archive: archive plan needs <inventory>, --manifest and --out");
+        return ExitCode::from(EXIT_USAGE);
+    };
+    let inv = match fs::read_to_string(inv_path)
+        .map_err(|e| format!("{inv_path}: {e}"))
+        .and_then(|t| inventory::parse(&t).map_err(|e| format!("{inv_path}: {e}")))
+    {
+        Ok(i) => i,
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            return ExitCode::from(EXIT_REFUSED);
+        }
+    };
+    let lines: Vec<String> = match fs::read_to_string(manifest) {
+        Ok(t) => t
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(str::to_string)
+            .collect(),
+        Err(e) => {
+            eprintln!("frr-archive: {manifest}: {e}");
+            return ExitCode::from(EXIT_IO);
+        }
+    };
+    let steps = match frr_archive::audit::plan(&inv, &lines) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            return ExitCode::from(EXIT_REFUSED);
+        }
+    };
+    if let Err(e) = fs::write(out, frr_archive::audit::plan_tsv(&steps)) {
+        eprintln!("frr-archive: cannot write {out}: {e}");
+        return ExitCode::from(EXIT_IO);
+    }
+    println!(
+        "{}",
+        serde_json::json!({"steps": steps.len(), "targets": inv.target.len()})
+    );
+    ExitCode::from(EXIT_OK)
+}
+
+/// `archive plant-missing-target <inventory> --frozen-at <utc> --out <toml>`
+/// (BD-0010 `E2E_PLANT=missing_target`): the inventory plus one row with no
+/// disposition, re-frozen. A verifier fixture; never an archive inventory.
+fn archive_plant_missing(rest: &[&str]) -> ExitCode {
+    let a = match parse_args(rest, &["frozen-at", "out"], &[]) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+    let ([inv_path], Some(frozen_at), Some(out)) = (
+        a.positional.as_slice(),
+        a.values.get("frozen-at"),
+        a.values.get("out"),
+    ) else {
+        eprintln!(
+            "frr-archive: archive plant-missing-target needs <inventory>, --frozen-at and --out"
+        );
+        return ExitCode::from(EXIT_USAGE);
+    };
+    let planted = fs::read_to_string(inv_path)
+        .map_err(|e| format!("{inv_path}: {e}"))
+        .and_then(|t| inventory::parse(&t).map_err(|e| format!("{inv_path}: {e}")))
+        .and_then(|inv| frr_archive::audit::plant_missing_target(&inv, frozen_at));
+    let planted = match planted {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            return ExitCode::from(EXIT_REFUSED);
+        }
+    };
+    if let Err(e) = fs::write(out, inventory::to_toml(&planted)) {
+        eprintln!("frr-archive: cannot write {out}: {e}");
+        return ExitCode::from(EXIT_IO);
+    }
+    println!(
+        "{}",
+        serde_json::json!({"rows": planted.target.len(), "digest": planted.inventory.digest, "supersedes": planted.inventory.supersedes})
+    );
+    ExitCode::from(EXIT_OK)
+}
+
+/// `archive audit <inventory> --manifest --retained --store --second-copy
+/// --out <dir>` (BD-0010): the per-check reports the runner judges.
+fn archive_audit(rest: &[&str]) -> ExitCode {
+    let a = match parse_args(
+        rest,
+        &["manifest", "retained", "store", "second-copy", "out"],
+        &[],
+    ) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+    let get = |k: &str| a.values.get(k).map(std::path::Path::new);
+    let ([inv_path], Some(manifest), Some(retained), Some(store), Some(second), Some(out)) = (
+        a.positional.as_slice(),
+        get("manifest"),
+        get("retained"),
+        get("store"),
+        get("second-copy"),
+        get("out"),
+    ) else {
+        eprintln!(
+            "frr-archive: archive audit needs <inventory>, --manifest, --retained, --store, --second-copy and --out"
+        );
+        return ExitCode::from(EXIT_USAGE);
+    };
+    let input = frr_archive::audit::Inputs {
+        inventory: std::path::Path::new(inv_path),
+        manifest,
+        retained,
+        store,
+        second,
+    };
+    match frr_archive::audit::audit(&input, out) {
+        Ok(()) => ExitCode::from(EXIT_OK),
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            ExitCode::from(EXIT_IO)
+        }
+    }
 }
 
 fn manifest_replicate(rest: &[&str]) -> ExitCode {

@@ -21,6 +21,7 @@
 
 pub mod adopt;
 pub mod appj;
+pub mod audit;
 pub mod capture;
 pub mod catalog;
 pub mod fetch;
