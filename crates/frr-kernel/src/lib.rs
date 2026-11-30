@@ -1,0 +1,18 @@
+//! Causal scheduling foundations for Train Sheet (BD-0105).
+//!
+//! Events use the shared core key, with a superdense round to keep same-tick
+//! reactions strictly after their cause. Nothing here reads ambient time,
+//! randomness, the network or the filesystem.
+//!
+//! This is the scheduling foundation, not the integrated railroad simulator.
+//! Railroad handlers, throughput qualification and cross-ISA evidence remain
+//! separate work. Domain crates continue to export pure steps; kernel adapters
+//! own scheduling and commit semantics.
+
+pub mod fault;
+pub mod frontier;
+pub mod queue;
+
+pub use fault::KernelFault;
+pub use frr_core::key::{EntityKey, EventKey, Phase};
+pub use frr_core::time::Tick;

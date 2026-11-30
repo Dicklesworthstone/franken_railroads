@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 
-# Consumer: core and archive changes on main.
+# Consumer: core, kernel and archive changes on main.
 # Gates: deterministic value contracts and archive custody behavior.
 # Defects: invalid boundary values, broken history and non-compiling integrations.
 # Replace with BD-0004's full reference-ISA CI once it supplies these checks.
@@ -34,7 +34,7 @@ jobs:
           printf 'BUILD_SSD=%s\nCARGO_TARGET_DIR=%s\n' "$RUNNER_TEMP/frr-build" "$RUNNER_TEMP/frr-build/target" >> "$GITHUB_ENV"
       - name: Check all targets against the committed lockfile
         run: rch exec -- cargo check --workspace --all-targets --locked
-      - name: Run core value and arithmetic regressions
-        run: rch exec -- cargo test -p frr-core --locked
+      - name: Run core and kernel foundation regressions
+        run: rch exec -- cargo test -p frr-core -p frr-kernel --locked
       - name: Run the workspace regression batch
         run: rch exec -- cargo test --workspace --locked
