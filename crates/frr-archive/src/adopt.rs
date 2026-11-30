@@ -18,6 +18,8 @@
 //!   `target_ids` (one row each, blobs shared), otherwise it is refused;
 //!   a row that maps to none, and a file no row names, are listed unmapped
 //!   and get no manifest row (never silently dropped);
+//! - logged paths must be relative regular files beneath the raw directory,
+//!   without parent components or symlinks; discovery never follows links;
 //! - every file is hashed; a file whose bytes differ from its logged sha256
 //!   is refused and recorded (exit 8), never repaired;
 //! - `retrieved_at` is the logged time, never the adoption time, and
@@ -28,7 +30,8 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::io::Read;
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -117,18 +120,79 @@ pub struct AdoptReport {
 }
 
 fn files_under(dir: &Path, base: &Path, out: &mut Vec<String>) -> std::io::Result<()> {
-    let mut entries: Vec<_> = fs::read_dir(dir)?.filter_map(Result::ok).collect();
+    let mut entries = fs::read_dir(dir)?.collect::<std::io::Result<Vec<_>>>()?;
     entries.sort_by_key(fs::DirEntry::path);
     for e in entries {
         let p = e.path();
-        if p.is_dir() {
+        // DirEntry::file_type does not follow symlinks. Keep links and special
+        // files visible in the unmapped report, but never recurse through them.
+        if e.file_type()?.is_dir() {
             files_under(&p, base, out)?;
-        } else if p.is_file() {
+        } else {
             let rel = p.strip_prefix(base).unwrap_or(&p);
             out.push(rel.to_string_lossy().into_owned());
         }
     }
     Ok(())
+}
+
+fn raw_path_error(reason: &str) -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::InvalidInput,
+        format!("raw capture path {reason}"),
+    )
+}
+
+/// Read a regular file below the canonical raw root. Reject traversal before
+/// resolving it, then inspect every component without following symlinks.
+/// Inputs must remain unchanged during adoption.
+fn read_raw_file(raw_root: &Path, relative: &str) -> std::io::Result<Vec<u8>> {
+    let path = Path::new(relative);
+    if relative.is_empty()
+        || path.components().any(|part| {
+            matches!(
+                part,
+                Component::Prefix(_) | Component::RootDir | Component::ParentDir
+            )
+        })
+    {
+        return Err(raw_path_error(
+            "must be relative and contain no '..' components",
+        ));
+    }
+    let mut resolved = raw_root.to_path_buf();
+    for part in path.components() {
+        if let Component::Normal(name) = part {
+            resolved.push(name);
+            if fs::symlink_metadata(&resolved)?.file_type().is_symlink() {
+                return Err(raw_path_error("contains a symbolic link"));
+            }
+        }
+    }
+    // Refuse directories, sockets, devices and FIFOs before opening them.
+    let expected = fs::symlink_metadata(&resolved)?;
+    if !expected.is_file() {
+        return Err(raw_path_error("is not a regular file"));
+    }
+    let canonical = resolved.canonicalize()?;
+    if !canonical.starts_with(raw_root) {
+        return Err(raw_path_error("escapes the raw directory"));
+    }
+    let mut file = fs::File::open(&canonical)?;
+    let opened = file.metadata()?;
+    if !opened.is_file() {
+        return Err(raw_path_error("is not a regular file"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (expected.dev(), expected.ino()) != (opened.dev(), opened.ino()) {
+            return Err(raw_path_error("changed while it was being opened"));
+        }
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 /// `Last-Modified` and `ETag` from an HTTP response head.
@@ -215,8 +279,16 @@ fn adopt_inner(inv: &Inventory, opt: &AdoptOptions, r: &mut AdoptReport) -> u8 {
     }
     r.log_rows = rows.len();
 
+    let raw_root = match opt.raw_dir.canonicalize() {
+        Ok(path) => path,
+        Err(e) => {
+            r.io_errors
+                .push(format!("raw dir {}: {e}", opt.raw_dir.display()));
+            return EXIT_IO;
+        }
+    };
     let mut on_disk = Vec::new();
-    if let Err(e) = files_under(&opt.raw_dir, &opt.raw_dir, &mut on_disk) {
+    if let Err(e) = files_under(&raw_root, &raw_root, &mut on_disk) {
         r.io_errors
             .push(format!("raw dir {}: {e}", opt.raw_dir.display()));
         return EXIT_IO;
@@ -225,9 +297,8 @@ fn adopt_inner(inv: &Inventory, opt: &AdoptOptions, r: &mut AdoptReport) -> u8 {
         .log
         .canonicalize()
         .ok()
-        .zip(opt.raw_dir.canonicalize().ok())
-        .and_then(|(l, d)| {
-            l.strip_prefix(d)
+        .and_then(|l| {
+            l.strip_prefix(&raw_root)
                 .ok()
                 .map(|p| p.to_string_lossy().into_owned())
         });
@@ -335,7 +406,7 @@ fn adopt_inner(inv: &Inventory, opt: &AdoptOptions, r: &mut AdoptReport) -> u8 {
         let mut upstream = Upstream::Absent;
         let mut ok = true;
         for f in &row.files {
-            let bytes = match fs::read(opt.raw_dir.join(&f.path)) {
+            let bytes = match read_raw_file(&raw_root, &f.path) {
                 Ok(b) => b,
                 Err(e) => {
                     r.refused.push(Note {

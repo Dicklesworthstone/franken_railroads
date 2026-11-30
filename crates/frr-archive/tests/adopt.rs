@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use frr_archive::adopt::{AdoptOptions, AdoptReport, adopt};
 use frr_archive::appj::TargetClass;
-use frr_archive::capture::{EXIT_INTEGRITY, EXIT_OK, EXIT_USAGE};
+use frr_archive::capture::{EXIT_INTEGRITY, EXIT_OK, EXIT_REFUSED, EXIT_USAGE};
 use frr_archive::inventory::{self, AccessMode, Inventory, Role, Target};
 use frr_archive::manifest::{self, Disposition, Retrieval, Row, Upstream};
 use frr_archive::{sha256_hex, store};
@@ -331,4 +331,143 @@ fn adopt_shared_endpoint_needs_target_ids() {
         0,
         "idempotent per target"
     );
+}
+
+fn replace_first_file_path(opt: &AdoptOptions, path: &str) {
+    let mut log: Vec<serde_json::Value> = fs::read_to_string(&opt.log)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    log[0]["files"][0]["path"] = serde_json::Value::String(path.to_string());
+    let text = log
+        .iter()
+        .map(serde_json::Value::to_string)
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(&opt.log, text + "\n").unwrap();
+}
+
+fn assert_first_file_refused(fx: &Fx, report: &AdoptReport) {
+    assert_eq!((report.exit, report.rows_written), (EXIT_REFUSED, 2));
+    assert_eq!(report.refused.len(), 1, "{:?}", report.refused);
+    assert_eq!(report.refused[0].target_id, "a");
+    assert!(
+        report.refused[0].reason.contains("raw capture path"),
+        "{:?}",
+        report.refused
+    );
+    let ids: Vec<_> = rows(&fx.opt).into_iter().map(|row| row.target_id).collect();
+    assert_eq!(ids, ["b", "listing"], "valid rows remain adoptable");
+    let rejected_hash = sha256_hex(&fx.files[0].1);
+    assert!(!store::blob_path(&fx.opt.out, &rejected_hash).exists());
+    assert!(!store::blob_path(&fx.opt.second_copy, &rejected_hash).exists());
+}
+
+/// A valid logged hash does not authorize reading outside the selected raw
+/// directory. Parent components are rejected even if they return inside it.
+#[test]
+fn adopt_refuses_absolute_and_parent_file_paths() {
+    eprintln!("checking absolute paths and parent traversal cannot adopt bytes from outside the raw directory");
+    for case in [
+        "absolute",
+        "parent",
+        "nested-parent",
+        "reentry",
+        "inside-parent",
+    ] {
+        let fx = fixture(&format!("confine-{case}"));
+        let outside = fx.opt.raw_dir.parent().unwrap().join("outside.xlsx");
+        fs::write(&outside, &fx.files[0].1).unwrap();
+        let absolute = outside.canonicalize().unwrap();
+        let path = match case {
+            "absolute" => absolute.to_str().unwrap(),
+            "parent" => "../outside.xlsx",
+            "nested-parent" => "listings/../../outside.xlsx",
+            "reentry" => "../raw/a.xlsx",
+            "inside-parent" => "listings/../a.xlsx",
+            _ => unreachable!(),
+        };
+        replace_first_file_path(&fx.opt, path);
+        assert_first_file_refused(&fx, &run(&fx.opt));
+    }
+}
+
+/// Empty paths and directory paths cannot stand in for captured file bytes.
+#[test]
+fn adopt_refuses_non_file_paths() {
+    eprintln!("checking empty and directory paths are refused while regular nested files remain adoptable");
+    for (name, path) in [("empty", ""), ("root", "."), ("directory", "listings")] {
+        let fx = fixture(&format!("confine-{name}"));
+        replace_first_file_path(&fx.opt, path);
+        assert_first_file_refused(&fx, &run(&fx.opt));
+    }
+}
+
+/// Reject links at every path component, including dangling links and cycles.
+/// No outside or aliased file receives a blob or manifest row.
+#[cfg(unix)]
+#[test]
+fn adopt_refuses_file_and_directory_symlinks() {
+    use std::os::unix::fs::symlink;
+
+    eprintln!("checking file links, directory links, internal aliases, dangling links and directory cycles");
+    for case in ["file", "directory", "internal", "dangling", "cycle"] {
+        let fx = fixture(&format!("confine-link-{case}"));
+        let outside = fx.opt.raw_dir.parent().unwrap().join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("a.xlsx"), &fx.files[0].1).unwrap();
+        let path = match case {
+            "file" => {
+                symlink("../outside/a.xlsx", fx.opt.raw_dir.join("linked.xlsx")).unwrap();
+                "linked.xlsx"
+            }
+            "directory" => {
+                symlink("../outside", fx.opt.raw_dir.join("linked")).unwrap();
+                "linked/a.xlsx"
+            }
+            "internal" => {
+                symlink("a.xlsx", fx.opt.raw_dir.join("linked.xlsx")).unwrap();
+                "linked.xlsx"
+            }
+            "dangling" => {
+                symlink("../outside/missing.xlsx", fx.opt.raw_dir.join("linked.xlsx")).unwrap();
+                "linked.xlsx"
+            }
+            "cycle" => {
+                symlink(".", fx.opt.raw_dir.join("cycle")).unwrap();
+                "cycle/a.xlsx"
+            }
+            _ => unreachable!(),
+        };
+        replace_first_file_path(&fx.opt, path);
+        let report = run(&fx.opt);
+        assert_first_file_refused(&fx, &report);
+        assert!(report.refused[0].reason.contains("symbolic link"));
+    }
+}
+
+/// An unreferenced link remains visible as one unmapped entry; discovery does
+/// not enumerate the outside tree or prevent ordinary files from being adopted.
+#[cfg(unix)]
+#[test]
+fn adopt_discovery_does_not_follow_unreferenced_directory_links() {
+    use std::os::unix::fs::symlink;
+
+    eprintln!("checking discovery reports an unreferenced link without traversing its target");
+    let fx = fixture("confine-unreferenced-link");
+    let outside = fx.opt.raw_dir.parent().unwrap().join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("foreign.csv"), b"outside the raw directory").unwrap();
+    symlink("../outside", fx.opt.raw_dir.join("linked")).unwrap();
+
+    let report = run(&fx.opt);
+    assert_eq!(
+        (report.exit, report.rows_written, report.files_seen),
+        (EXIT_OK, 3, 5)
+    );
+    assert_eq!(report.unmapped.len(), 1);
+    assert_eq!(report.unmapped[0].paths, ["linked"]);
+    assert_eq!(report.unmapped[0].url, None);
+    assert!(report.refused.is_empty());
 }
