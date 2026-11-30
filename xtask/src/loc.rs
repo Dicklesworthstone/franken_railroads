@@ -281,35 +281,36 @@ fn ws(b: &[u8], mut i: usize) -> usize {
     i
 }
 
-/// If `#[cfg(test)]` (or `#![cfg(test)]` when `inner`) starts at `i`, the
-/// offset after it.
-fn cfg_test_at(b: &[u8], i: usize, inner: bool) -> Option<usize> {
-    let mut j = i;
-    if b.get(j) != Some(&b'#') {
+/// If a `#[cfg(…)]` (or `#![cfg(…)]` when `inner`) attribute starts at `i`:
+/// the byte range of its predicate and the offset after the attribute.
+fn cfg_at(b: &[u8], i: usize, inner: bool) -> Option<(usize, usize, usize)> {
+    if b.get(i) != Some(&b'#') {
         return None;
     }
-    j += 1;
+    let mut j = ws(b, i + 1);
     if inner {
-        j = ws(b, j);
         if b.get(j) != Some(&b'!') {
             return None;
         }
-        j += 1;
+        j = ws(b, j + 1);
     }
-    for tok in ["[", "cfg", "(", "test", ")", "]"] {
-        j = ws(b, j);
-        if !b[j.min(b.len())..].starts_with(tok.as_bytes()) {
-            return None;
-        }
-        j += tok.len();
-        if tok.chars().all(char::is_alphanumeric)
-            && b.get(j)
-                .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')
-        {
-            return None;
-        }
+    if b.get(j) != Some(&b'[') {
+        return None;
     }
-    Some(j)
+    j = ws(b, j + 1);
+    if !b[j.min(b.len())..].starts_with(b"cfg") {
+        return None;
+    }
+    j = ws(b, j + 3);
+    if b.get(j) != Some(&b'(') {
+        return None;
+    }
+    let close = matching(b, j, b'(', b')');
+    let after = ws(b, close);
+    if b.get(after) != Some(&b']') {
+        return None;
+    }
+    Some((j + 1, close - 1, after + 1))
 }
 
 /// Offset just past the bracket matching the opener at `i`.
@@ -341,10 +342,61 @@ pub struct FileLines {
     pub test_only: bool,
 }
 
-/// Classify the lines of one Rust source file.
-pub fn classify(src: &str) -> FileLines {
+/// A masked source file with its `#[cfg(test)]` lines marked.
+#[derive(Debug, Clone, Default)]
+pub struct Masked {
+    /// [`mask`] of the source.
+    pub text: String,
+    /// Per line: inside a `#[cfg(test)]` item.
+    pub test_line: Vec<bool>,
+    /// The whole file is `#![cfg(test)]`.
+    pub test_only: bool,
+    /// `#[cfg(test)] mod name;` declarations.
+    pub test_mods: Vec<String>,
+}
+
+impl Masked {
+    /// Line `n` (0-based) is test code.
+    pub fn is_test(&self, n: usize) -> bool {
+        self.test_only || self.test_line.get(n).copied().unwrap_or(false)
+    }
+}
+
+/// Mask a source file and mark its `#[cfg(test)]` items.
+pub fn analyse(src: &str) -> Masked {
+    analyse_with(src, &|pred| {
+        pred.split_whitespace().collect::<String>() == "test"
+    })
+}
+
+const ITEM_WORDS: [&str; 12] = [
+    "fn",
+    "impl",
+    "struct",
+    "enum",
+    "trait",
+    "mod",
+    "union",
+    "type",
+    "use",
+    "static",
+    "const",
+    "macro_rules",
+];
+
+/// Mask a source file and mark the items under a `#[cfg(P)]` attribute for
+/// which `disabled(P)` holds (`P` as written in the original source). An
+/// item ends at its first `;`, at the `}` matching its first `{`, before an
+/// unmatched closer, or, for a field, statement, arm or list element (not
+/// an item keyword), at a `,` outside parentheses and generic brackets.
+pub fn analyse_with(src: &str, disabled: &dyn Fn(&str) -> bool) -> Masked {
     let m = mask(src);
     let b = m.as_bytes();
+    let orig: Vec<char> = src.chars().collect();
+    let pred = |s: usize, e: usize| -> String {
+        let (cs, ce) = (m[..s].chars().count(), m[..e].chars().count());
+        orig[cs..ce.min(orig.len())].iter().collect()
+    };
     let starts = line_starts(&m);
     let mut test_line = vec![false; starts.len()];
     let mut out = FileLines::default();
@@ -354,14 +406,22 @@ pub fn classify(src: &str) -> FileLines {
             i += 1;
             continue;
         }
-        if cfg_test_at(b, i, true).is_some() {
-            out.test_only = true;
-            break;
+        if let Some((s, e, after)) = cfg_at(b, i, true) {
+            if disabled(&pred(s, e)) {
+                out.test_only = true;
+                break;
+            }
+            i = after;
+            continue;
         }
-        let Some(mut j) = cfg_test_at(b, i, false) else {
+        let Some((s, e, mut j)) = cfg_at(b, i, false) else {
             i += 1;
             continue;
         };
+        if !disabled(&pred(s, e)) {
+            i = j;
+            continue;
+        }
         // Further attributes on the same item.
         loop {
             j = ws(b, j);
@@ -372,14 +432,38 @@ pub fn classify(src: &str) -> FileLines {
             }
         }
         let item = j;
-        // The item ends at its first `;` or at the `}` matching its first
-        // `{`, both outside parentheses and brackets.
-        let (mut paren, mut end) = (0i64, b.len());
+        let head = String::from_utf8_lossy(&b[item..b.len().min(item + 200)]).into_owned();
+        let is_item = head
+            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .filter(|w| !w.is_empty())
+            .find(|w| {
+                !matches!(
+                    *w,
+                    "pub"
+                        | "crate"
+                        | "super"
+                        | "self"
+                        | "in"
+                        | "unsafe"
+                        | "async"
+                        | "extern"
+                        | "default"
+                )
+            })
+            .is_some_and(|w| ITEM_WORDS.contains(&w));
+        let (mut paren, mut angle, mut end) = (0i64, 0i64, b.len());
         let mut k = item;
         while k < b.len() {
+            let prev = if k > item { b[k - 1] } else { b' ' };
             match b[k] {
                 b'(' | b'[' => paren += 1,
+                b')' | b']' if paren == 0 => {
+                    end = k;
+                    break;
+                }
                 b')' | b']' => paren -= 1,
+                b'<' if paren == 0 => angle += 1,
+                b'>' if paren == 0 && prev != b'-' && prev != b'=' => angle = (angle - 1).max(0),
                 b';' if paren == 0 => {
                     end = k + 1;
                     let decl = String::from_utf8_lossy(&b[item..k]);
@@ -392,26 +476,52 @@ pub fn classify(src: &str) -> FileLines {
                     }
                     break;
                 }
+                b',' if paren == 0 && angle == 0 && !is_item => {
+                    end = k + 1;
+                    break;
+                }
                 b'{' if paren == 0 => {
                     end = matching(b, k, b'{', b'}');
+                    break;
+                }
+                b'}' if paren == 0 => {
+                    end = k;
                     break;
                 }
                 _ => {}
             }
             k += 1;
         }
-        let (l0, l1) = (line_of(&starts, i), line_of(&starts, end.saturating_sub(1)));
+        let (l0, l1) = (line_of(&starts, i), line_of(&starts, end.max(i + 1) - 1));
         for t in &mut test_line[l0..=l1] {
             *t = true;
         }
-        i = end;
+        i = end.max(i + 1);
     }
+    Masked {
+        text: m,
+        test_line,
+        test_only: out.test_only,
+        test_mods: out.test_mods,
+    }
+}
+
+/// Classify the lines of one Rust source file.
+pub fn classify(src: &str) -> FileLines {
+    let a = analyse(src);
+    let m = &a.text;
+    let starts = line_starts(m);
+    let mut out = FileLines {
+        test_mods: a.test_mods.clone(),
+        test_only: a.test_only,
+        ..FileLines::default()
+    };
     for (n, s) in starts.iter().enumerate() {
         let e = starts.get(n + 1).copied().unwrap_or(m.len());
         if m[*s..e].trim().is_empty() {
             continue;
         }
-        if out.test_only || test_line[n] {
+        if a.is_test(n) {
             out.tests += 1;
         } else {
             out.production += 1;
@@ -470,14 +580,18 @@ pub struct Violation {
     pub detail: String,
 }
 
-fn rel(repo: &Path, p: &Path) -> String {
+pub(crate) fn rel(repo: &Path, p: &Path) -> String {
     p.strip_prefix(repo)
         .unwrap_or(p)
         .to_string_lossy()
         .replace('\\', "/")
 }
 
-fn walk(dir: &Path, skip: &BTreeSet<PathBuf>, out: &mut Vec<PathBuf>) -> Result<(), String> {
+pub(crate) fn walk(
+    dir: &Path,
+    skip: &BTreeSet<PathBuf>,
+    out: &mut Vec<PathBuf>,
+) -> Result<(), String> {
     let mut entries: Vec<_> = fs::read_dir(dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
         .filter_map(Result::ok)
@@ -500,7 +614,7 @@ fn walk(dir: &Path, skip: &BTreeSet<PathBuf>, out: &mut Vec<PathBuf>) -> Result<
 }
 
 /// The module directory a file's `mod x;` children live in.
-fn mod_dir(file: &Path) -> PathBuf {
+pub(crate) fn mod_dir(file: &Path) -> PathBuf {
     let parent = file.parent().unwrap_or(Path::new("")).to_path_buf();
     match file.file_name().and_then(|n| n.to_str()) {
         Some("lib.rs" | "main.rs" | "mod.rs") => parent,
@@ -933,6 +1047,21 @@ mod tests {
         let l = classify(src);
         assert_eq!((l.production, l.tests), (2, 7));
         assert_eq!(l.test_mods, ["more"]);
+    }
+
+    #[test]
+    fn cfg_field_and_arm_extent() {
+        let src = "struct S {\n    #[cfg(test)]\n    a: u32,\n    b: u32,\n}\nfn f(x: u8) -> u8 {\n    match x {\n        #[cfg(test)]\n        0 => 1,\n        _ => 2,\n    }\n}\n";
+        let a = analyse(src);
+        let t: Vec<usize> = (0..a.test_line.len())
+            .filter(|n| a.is_test(*n))
+            .map(|n| n + 1)
+            .collect();
+        assert_eq!(t, [2, 3, 8, 9]);
+        let feat = analyse_with("#[cfg(feature = \"x\")]\nfn g() {}\nfn h() {}\n", &|p| {
+            p.contains("\"x\"")
+        });
+        assert!(feat.is_test(1) && !feat.is_test(2));
     }
 
     #[test]

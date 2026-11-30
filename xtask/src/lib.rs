@@ -7,6 +7,7 @@
 //! can never mistake an absent check for a pass (BD-0001).
 
 pub mod deps;
+pub mod det;
 pub mod ledger;
 pub mod loc;
 
@@ -48,7 +49,7 @@ pub const CHECKS: &[Check] = &[
         name: "check-det",
         owner: "BD-0003.1",
         about: "determinism registry and banned nondeterminism sources",
-        run: None,
+        run: Some(det::check),
     },
     Check {
         name: "check-caps",
@@ -216,7 +217,10 @@ mod tests {
     #[test]
     fn routed_checks_are_exactly_the_landed_ones() {
         for c in CHECKS {
-            let landed = matches!(c.name, "registry-check" | "check-deps" | "loc");
+            let landed = matches!(
+                c.name,
+                "registry-check" | "check-deps" | "loc" | "check-det"
+            );
             assert_eq!(c.run.is_some(), landed, "{}", c.name);
         }
     }

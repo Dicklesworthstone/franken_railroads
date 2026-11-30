@@ -1,0 +1,7 @@
+# Fixture determinism registry (BD-0003.1), same schema as registries/determinism.toml.
+
+[strict]
+crates = ["pure", "offline", "absent-crate"]
+
+[t2]
+crates = ["offline"]

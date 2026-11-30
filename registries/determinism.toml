@@ -1,0 +1,37 @@
+# Determinism registry (BD-0003.1; plan §35.2 check row `xtask check-det`,
+# §36). `cargo xtask check-det` reads it. The file name is an elaboration
+# default (HYPOTHESIS).
+#
+# [strict]     crates scanned for ambient time, entropy, hash-order output,
+#              floats and an undeclared §36.1 class. A listed crate that is
+#              not yet a workspace member is reported as absent.
+# [t2]         strict crates that are T2 integrators or offline generators,
+#              where floats are allowed (§36.1); the other rules still apply.
+# [[exception]] id, crate, rule, path, reason, evidence: suppresses one rule
+#              in one file of one crate; `evidence` must be a repository
+#              file, or the row fails det/exception-without-evidence.
+#
+# Each strict crate declares its class in its Cargo.toml:
+#   [package.metadata.frr]
+#   determinism = "D0"   # D0..D4 (§36.1)
+
+[strict]
+note = "§35.2 Foundation, Source-and-rules, Pure-domain-leaf and World-and-study layers, plus belief, gym, arena, agent-ref and verbs (BD-0003.1 scope)"
+crates = [
+    # Foundation
+    "frr-core", "frr-claim", "frr-store", "frr-authz",
+    # Source and rules
+    "frr-src", "frr-ingest", "frr-net-schema", "frr-net", "frr-net-sa", "frr-regime",
+    # Pure domain leaves
+    "frr-maxplus", "frr-micro", "frr-yard", "frr-crew", "frr-assets", "frr-degrade", "frr-mow",
+    "frr-wheelrail", "frr-track", "frr-fatigue", "frr-demand",
+    # World and study
+    "frr-kernel", "frr-macro", "frr-plan", "frr-plan-solve", "frr-interchange", "frr-ledger", "frr-econ",
+    "frr-decide", "frr-capital", "frr-infer", "frr-gen", "frr-flow", "frr-recon",
+    # Agent layer, named by the bead
+    "frr-belief", "frr-gym", "frr-arena", "frr-agent-ref", "frr-verbs",
+]
+
+[t2]
+note = "frr-micro: fixed-dt T2 integrators (H-006, §15.14); frr-wheelrail, frr-track, frr-fatigue: Rail Mill offline generators (§35.1). Fit, calibration and solver crates register here when their beads admit them in that posture (§36.1)."
+crates = ["frr-micro", "frr-wheelrail", "frr-track", "frr-fatigue"]
