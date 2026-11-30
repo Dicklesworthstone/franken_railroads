@@ -1691,4 +1691,21 @@ fn redirect_chain_limits() {
     let all = serde_json::to_string(&rep).unwrap();
     assert!(all.contains("HTTP 403"), "{all}");
     assert!(!all.contains("SECRET"), "{all}");
+    // The operator request note left in the inbox names the 403 hop without
+    // its signed query.
+    let note = fs::read_to_string(
+        r.opt
+            .inbox
+            .join("SRC-US-041")
+            .join(format!("REQUEST-{id}.json")),
+    )
+    .unwrap();
+    assert!(
+        note.contains("HTTP 403") && note.contains("(query omitted)"),
+        "{note}"
+    );
+    assert!(
+        !note.contains("SECRET") && !note.contains("X-Amz"),
+        "{note}"
+    );
 }
