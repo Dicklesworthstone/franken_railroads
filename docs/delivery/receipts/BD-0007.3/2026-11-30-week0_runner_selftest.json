@@ -1,0 +1,51 @@
+{
+  "bead": "BD-0007.3",
+  "tracker_id": "frr-35w.1.3",
+  "suite": "week0_runner_selftest",
+  "date": "2026-11-30",
+  "source_commit": "3f9cf4e",
+  "runner": "week0-minimal",
+  "lane": "aarch64-apple-darwin (local; bash and python3 from the host)",
+  "e2e": {
+    "script": "e2e/week0_runner_selftest.sh",
+    "green": {
+      "run_dir": "target/e2e/week0_runner_selftest/2026-11-30-3f9cf4e",
+      "log_sha256": "51e6ea81e55149989bdea0cc71bb396ee716e164cdbfe27c95a400eb0350c729",
+      "plan_sha256": "960103429823969842b53fc269c16713690f1344e2545a0e4f9e991c3ddae2aa",
+      "summary": {"denominator": 3, "passed": 3, "failed": 0, "skipped": 0, "unexecuted": 0, "faults": 0, "first_failing": null},
+      "validator": {"verdict": "Valid", "met": true, "exit": 0},
+      "script_exit": 0
+    },
+    "planted_forge_summary": {
+      "run_dir": "target/e2e/week0_runner_selftest/2026-11-30-3f9cf4e-forge",
+      "log_sha256": "ddd9287a3f096060e40322a656d08597b36b0bc491ce8a1c3dcb37495beb6c32",
+      "summary": {"denominator": 3, "passed": 0, "failed": 1, "unexecuted": 2, "faults": 1, "first_failing": "sub_pass", "plant": "forge_summary"},
+      "script_exit": 3,
+      "expected_exit": 3
+    }
+  },
+  "unit_tests": {
+    "cmd": "cargo test --workspace --locked (rch local fallback: no admissible worker)",
+    "exit": 0,
+    "tests_passed": 45,
+    "tests_failed": 0,
+    "cases": {
+      "1 w0_failing_step_stops": "xtask/tests/week0_runner.rs::w0_failing_step_stops (also asserts the later producer never ran)",
+      "2 w0_all_pass_exit0": "w0_all_pass_exit0",
+      "3 w0_setup_fault_exit3": "w0_setup_fault_exit3 (launch and output phases; a producer's exit 2 is only child_exit; a malformed predicate refused at plan time)",
+      "4 w0_forged_summary_rejected": "w0_forged_summary_rejected (a well-formed forged summary is rejected as V3, duplicate)",
+      "5 w0_unplanned_step_rejected": "w0_unplanned_step_rejected (runner setup fault; a hand-appended record rejected V2)",
+      "6 w0_missing_summary_incomplete": "w0_missing_summary_incomplete (SIGKILL: no summary, Incomplete; set -e exit: interruption record, exit 3)",
+      "7 w0_skip_not_pass": "w0_skip_not_pass",
+      "8 w0_record_shape_matches_bd0049": "w0_record_shape_matches_bd0049 (artifact_step, runner_fault, summary, interruption key sets; plant only when planted)",
+      "e2e": "week0_runner_selftest_e2e"
+    },
+    "other_gates": ["cargo clippy --workspace --locked --all-targets -- -D warnings: exit 0", "cargo fmt --all -- --check: exit 0", "cargo check --workspace --locked --all-targets --target x86_64-unknown-linux-gnu: exit 0"]
+  },
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes were quota-blocked). Re-run at the commit; no independent verifier.",
+  "no_claim": [
+    "Not run on an x86_64 Linux host (compile check only).",
+    "The validator implements the Week-0 subset of BD-0048's rules (V1-V7, V9); V8 and V10-V12 concern Cab steps, replay references and stubs, which Week-0 records do not carry.",
+    "Field names follow BD-0048's text; BD-0048's JSON Schema does not exist yet, so BDX-0002's M0 rerun is the runner-grade evidence."
+  ]
+}
