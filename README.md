@@ -2,7 +2,7 @@
 
 **A pure-Rust, deterministic simulation system, gym and agent-management platform for the freight railroads of the United States, Canada and Mexico.**
 
-> **Status: early, partial implementation.** `frr-archive` provides inventory commands, `capture`, `adopt` and `manifest verify`; `frr-core` provides deterministic identities, licence lanes, checked quantities, typed clocks and event keys, and exact money/FX arithmetic. The simulation, gym and agent-management capabilities described below remain **DESIGN** or **TARGET**. The comprehensive plan, its research and review record, and the dependency-mapped graph of 1,144 implementation beads define the remaining work.
+> **Status: early, partial implementation.** `frr-archive` provides inventory commands, `capture`, `adopt` and `manifest verify`; `frr-core` provides deterministic identities, licence lanes, checked quantities, typed clocks and event keys, pinned operating calendars, and exact money/FX arithmetic. `frr-kernel` provides the causal event queue and committed frontier. The integrated simulation, gym and agent-management capabilities described below remain **DESIGN** or **TARGET**. The comprehensive plan, its research and review record, and the dependency-mapped graph of 1,144 implementation beads define the remaining work.
 
 FrankenRailroads models a railroad from the track up through operating rights, service, traffic and money. AI agents, operations-research solvers and humans can run whole simulated railroad companies end to end inside it and be scored.
 
@@ -89,12 +89,15 @@ The pure `frr-core` library has no clock, network or filesystem inputs. These in
 | `ids` | Kind-checked world, company, principal and desk identities; ordered desks; distinct generation and belief-revision values; schema IDs, signatures and content references. Fixed-width wire formats retain their kind tags and exact integer bits. |
 | `key` | Stable entity keys and arena handles, plus deterministic `EventKey` ordering by tick, round, phase, target, origin and origin sequence. `DpKey` preserves decision priority and desk order. The kernel will own key minting and uniqueness. |
 | `time` | Checked scenario ticks and POSIX instants, pinned scenario epochs, Gregorian dates, half-open windows, and separate simulation, delivery and publication cursors. Exact elapsed time is available on an explicitly admitted no-leap POSIX support; other scale conversions return a typed fault. |
+| `time::calendar` | Pure civil-time resolution over caller-supplied, content-addressed zone transition tables. Ambiguous and nonexistent labels require explicit resolution evidence; operating days use resolved boundaries, including DST and midnight-crossing rollbacks. Location/purpose assignments are effective-dated and have no implicit geographic fallback. |
 | `quantity` | Checked physical quantities, exact rational arithmetic, mass/car distance, native-unit speed thresholds, and reporting residuals. |
 | `money` | Checked USD/CAD/MXN minor-unit amounts, dated rational FX quotes, exact selection witnesses, ordered cross-rates, and receipts that replay to the input, output, residual and law. Missing synthetic days and late-publication selections refuse instead of borrowing another rate. |
 
 Money translation uses `ReportScale` with **zero decimal places**, because the reported unit is already the target currency's minor unit. It rounds once and retains the exact residual; JSON monetary amounts and FX quote/residual integers use canonical decimal strings. Paymaster supplies the admitted purpose, source field, applicability and information cutoff. The pure selector verifies those supplied identities; it does not choose legal payment conventions or banking calendars.
 
-These are partial foundation deliveries. Pinned zone resolution, clock witnesses, Gauge's claim semantics, the simulation kernel, FA posting/certification, cross-ISA qualification and the remaining bead acceptance evidence are still outstanding. The core regression batch runs independently before the workspace's archive-completeness gates so its results remain visible while the Week-0 capture work continues.
+Calendar callers supply the transition tables and source digest; the library does not read host time-zone settings or bundle an IANA release or TZif importer. Tests use explicitly synthetic tables. Tables must cover the complete candidate-instant range for a civil label; clipped coverage refuses instead of silently losing a fall-back occurrence.
+
+These are partial foundation deliveries. Clock witnesses, Gauge's claim semantics, the integrated simulation kernel, FA posting/certification, cross-ISA qualification and the remaining bead acceptance evidence are still outstanding. Core and kernel regressions run independently before the workspace's archive-completeness gates so their results remain visible while the Week-0 capture work continues.
 
 ## Repository layout
 
