@@ -792,14 +792,23 @@ enum Plant {
     None,
     Duplicate,
     Missing,
+    /// `dataLastEditDate` moves between the two metadata reads.
+    EditMoved,
 }
 
 fn arcgis_server(n: i64, historic: bool, plant: Plant) -> (Server, Arc<AtomicUsize>) {
     let chunks = Arc::new(AtomicUsize::new(0));
     let c2 = chunks.clone();
+    let metas = AtomicUsize::new(0);
     let srv = Server::start(move |p| {
         if p.starts_with("/layer?f=json") {
-            (200, format!("{{\"maxRecordCount\":2000,\"objectIdField\":\"OBJECTID\",\"supportsQueryWithHistoricMoment\":{historic},\"editingInfo\":{{\"dataLastEditDate\":1760832000000}}}}").into_bytes())
+            let n_meta = metas.fetch_add(1, Ordering::SeqCst);
+            let edit = if matches!(plant, Plant::EditMoved) && n_meta > 0 {
+                1_760_918_400_000_i64
+            } else {
+                1_760_832_000_000
+            };
+            (200, format!("{{\"maxRecordCount\":2000,\"objectIdField\":\"OBJECTID\",\"supportsQueryWithHistoricMoment\":{historic},\"editingInfo\":{{\"dataLastEditDate\":{edit}}}}}").into_bytes())
         } else if p.contains("returnIdsOnly=true") {
             let ids: Vec<String> = (1..=n).map(|i| i.to_string()).collect();
             (
@@ -935,6 +944,38 @@ fn arcgis_unpinned_marked() {
             .iter()
             .any(|(p, _)| p.contains("historicMoment="))
     );
+}
+
+/// BD-0009.3 test 3 (`narn_edit_date_moved`): the layer's dataLastEditDate
+/// moves between the metadata reads before and after the chunks, so the read
+/// is `Partial` with that reason, both stamps are kept, and a retry is
+/// scheduled; the unmoved control is admitted with no retry.
+#[test]
+fn narn_edit_date_moved() {
+    let (srv, _) = arcgis_server(4500, false, Plant::EditMoved);
+    let r = roots("arcgis-edit-moved");
+    let rep = go(&inv(vec![arcgis_target(&srv)]), &r.opt);
+    let row = &rows(&r.opt)[0];
+    assert!(
+        matches!(&row.disposition, Disposition::Partial { reason } if reason.contains("dataLastEditDate moved")),
+        "{:?}",
+        row.disposition
+    );
+    assert!(matches!(
+        row.upstream,
+        manifest::Upstream::ArcGis {
+            data_last_edit_before: Some(1_760_832_000_000),
+            data_last_edit_after: Some(1_760_918_400_000),
+            ..
+        }
+    ));
+    assert_eq!(rep.retry_scheduled, vec!["lines".to_string()]);
+
+    let (srv, _) = arcgis_server(4500, false, Plant::None);
+    let r2 = roots("arcgis-edit-still");
+    let rep2 = go(&inv(vec![arcgis_target(&srv)]), &r2.opt);
+    assert_eq!(rows(&r2.opt)[0].disposition, Disposition::CapturedUnpinned);
+    assert!(rep2.retry_scheduled.is_empty());
 }
 
 /// Test 18: a manual drop without `operator_role` or attestation is refused.

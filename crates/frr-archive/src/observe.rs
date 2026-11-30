@@ -117,10 +117,22 @@ struct DateCol {
     max: Option<String>,
 }
 
+/// A year column and a month column read together (Form 55's `Year` and
+/// `Report Month`): the span of `YYYY-MM` they hold, if every value parses.
+#[derive(Default)]
+struct YearMonth {
+    year: usize,
+    month: usize,
+    valid: bool,
+    min: Option<(u16, u8)>,
+    max: Option<(u16, u8)>,
+}
+
 #[derive(Default)]
 struct CsvAcc {
     header: Vec<String>,
     cols: Vec<DateCol>,
+    year_month: Option<YearMonth>,
 }
 
 impl CsvAcc {
@@ -134,7 +146,34 @@ impl CsvAcc {
                     ..DateCol::default()
                 })
                 .collect();
+            let named = |f: &dyn Fn(&str) -> bool| {
+                fields.iter().position(|h| f(&h.trim().to_ascii_lowercase()))
+            };
+            let year = named(&|h| h == "year");
+            let month = named(&|h| h == "month" || h.ends_with(" month"));
+            self.year_month = year.zip(month).map(|(year, month)| YearMonth {
+                year,
+                month,
+                valid: true,
+                ..YearMonth::default()
+            });
             return;
+        }
+        if let Some(ym) = self.year_month.as_mut().filter(|ym| ym.valid) {
+            let y = fields.get(ym.year).map(|v| v.trim().parse::<u16>());
+            let m = fields.get(ym.month).map(|v| v.trim().parse::<u8>());
+            match (y, m) {
+                (Some(Ok(y)), Some(Ok(m))) if (1800..=2200).contains(&y) && (1..=12).contains(&m) => {
+                    let ym_v = (y, m);
+                    if ym.min.is_none_or(|lo| ym_v < lo) {
+                        ym.min = Some(ym_v);
+                    }
+                    if ym.max.is_none_or(|hi| ym_v > hi) {
+                        ym.max = Some(ym_v);
+                    }
+                }
+                _ => ym.valid = false,
+            }
         }
         for (c, v) in self.cols.iter_mut().zip(fields) {
             if !c.all_dates || v.trim().is_empty() {
@@ -179,6 +218,14 @@ impl CsvObserver {
             .find_map(|(c, name)| match (c.all_dates, &c.min, &c.max) {
                 (true, Some(lo), Some(hi)) => Some(format!("{lo}..{hi} ({name})")),
                 _ => None,
+            })
+            .or_else(|| {
+                let ym = self.acc.year_month.as_ref().filter(|ym| ym.valid)?;
+                let ((y0, m0), (y1, m1)) = (ym.min?, ym.max?);
+                Some(format!(
+                    "{y0:04}-{m0:02}..{y1:04}-{m1:02} ({}, {})",
+                    self.acc.header[ym.year], self.acc.header[ym.month]
+                ))
             });
         CsvObservation {
             records: total.saturating_sub(1),
@@ -596,6 +643,30 @@ pub(crate) mod tests {
         assert_eq!(o.coverage.as_deref(), Some("2026-01-02..2026-01-02 (e)"));
         assert_eq!(observe_csv(b"a,b\n1,2\n").coverage, None);
         assert_eq!(observe_csv(b"").records, 0);
+    }
+
+    /// BD-0009.3 test 5 support: Form 55 keeps its period in `Year` and
+    /// `Report Month`; the span is the min and max (year, month) pair, not
+    /// the min year with the min month. A bad value in either column voids
+    /// it, and a real date column still wins.
+    #[test]
+    fn csv_year_month_coverage() {
+        let csv = b"Railroad,Report Month,Year\nA,12,2021\nB,01,2022\nC,08,2026\nD,11,2025\n";
+        assert_eq!(
+            observe_csv(csv).coverage.as_deref(),
+            Some("2021-12..2026-08 (Year, Report Month)")
+        );
+        assert_eq!(observe_csv(b"Year,Month\n2021,1\n2021,13\n").coverage, None);
+        assert_eq!(observe_csv(b"Year,Month\n2021,1\nn/a,2\n").coverage, None);
+        assert_eq!(observe_csv(b"Year,Count\n2021,1\n").coverage, None);
+        assert_eq!(
+            observe_csv(b"Year,Month,Week\n2021,1,2021-01-08\n").coverage.as_deref(),
+            Some("2021-01-08..2021-01-08 (Week)")
+        );
+        let mut split = CsvObserver::default();
+        split.feed(&csv[..17]);
+        split.feed(&csv[17..]);
+        assert_eq!(split.finish(), observe_csv(csv));
     }
 
     /// Feeding a CSV in two pieces split at every byte offset gives the

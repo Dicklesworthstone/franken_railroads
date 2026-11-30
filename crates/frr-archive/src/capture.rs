@@ -744,14 +744,26 @@ fn arcgis_disposition(
 
 fn arcgis(ctx: &mut Ctx<'_>, t: &Target, page_size: u32) -> Outcome {
     let cut = (ctx.now)();
-    arcgis_with_fetch(t, page_size, cut, &mut |url| {
+    let outcome = arcgis_with_fetch(t, page_size, cut, &mut |url| {
         let response = ctx.get(url).map_err(|reason| Outcome::Failed { reason })?;
         if response.status == 200 {
             Ok(response)
         } else {
             Err(not_ok(&response, url))
         }
-    })
+    });
+    // A mixed-release read is not admitted, and the layer is read again.
+    if let Outcome::Got(g) = &outcome
+        && let Upstream::ArcGis {
+            data_last_edit_before: Some(before),
+            data_last_edit_after: Some(after),
+            ..
+        } = &g.upstream
+        && before != after
+    {
+        ctx.report.retry_scheduled.push(t.target_id.clone());
+    }
+    outcome
 }
 
 fn arcgis_with_fetch(
