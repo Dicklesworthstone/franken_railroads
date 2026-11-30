@@ -1,0 +1,54 @@
+# BD-0009.3 (frr-35w.3.3): NARN rows appended on 2026-11-30 (frr-archive
+# inventory append; the base rows are unchanged and the new digest
+# supersedes the old one).
+#
+# The nodes layer was resolved under the organisation's services root, as
+# na002-nodes-data (ManualAcquisition) instructs: the root lists
+# NTAD_North_American_Rail_Network_Nodes/FeatureServer, whose layer 0 is
+# "North American Rail Network Nodes" (11 fields, 2,000 records per query,
+# not versioned, no historicMoment).
+#
+# The two DOI rows (na001-dictionary, na002-dictionary-licence) answer
+# HTTP 302 to an item on usdot.maps.arcgis.com. The capture tool never
+# follows a redirect, so each item's data URL gets its own row here; both
+# items are public Excel files (24,405 and 22,262 bytes per their metadata).
+
+[[target]]
+target_id = "na002-nodes-layer-data"
+src = "SRC-NA-002"
+class = "SameWeekLowerUrgency"
+role = "Data"
+expected_title = "North American Rail Network Nodes"
+endpoint = "https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_North_American_Rail_Network_Nodes/FeatureServer/0"
+expected_support = "250,204 nodes with BNDRY codes; layer 0 of NTAD_North_American_Rail_Network_Nodes (resolved 2026-11-30)"
+listing_evidence = "services root https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services?f=json, read 2026-11-30 (BD-0009.3)"
+
+[target.method]
+kind = "ArcGisRest"
+page_size = 2000
+
+[[target]]
+target_id = "na001-dictionary-item"
+src = "SRC-NA-001"
+class = "SameWeekLowerUrgency"
+role = "Documentation"
+expected_title = "North_American_Rail_Network_Lines NTAD Data Dictionary"
+endpoint = "https://usdot.maps.arcgis.com/sharing/rest/content/items/a25803f5d7a84de3a3f68ae21e3ec7d1/data"
+expected_support = "Field definitions for the 34 line fields (North_American_Rail_Network_Lines.xlsx)"
+listing_evidence = "https://doi.org/10.21949/1528950 answered HTTP 302 to this URL on 2026-11-30 (BD-0009.3)"
+
+[target.method]
+kind = "HttpFile"
+
+[[target]]
+target_id = "na002-dictionary-item"
+src = "SRC-NA-002"
+class = "SameWeekLowerUrgency"
+role = "LicenceEvidence"
+expected_title = "North_American_Rail_Network_Nodes NTAD Data Dictionary"
+endpoint = "https://usdot.maps.arcgis.com/sharing/rest/content/items/c7a6d42ad2c7477c8e35f2a80d970cac/data"
+expected_support = "Dictionary and use statement for the node layer (North_American_Rail_Network_Nodes.xlsx)"
+listing_evidence = "https://doi.org/10.21949/1529070 answered HTTP 302 to this URL on 2026-11-30 (BD-0009.3)"
+
+[target.method]
+kind = "HttpFile"

@@ -179,19 +179,27 @@ pub const SOURCES: &[Source] = &[
         src: "SRC-NA-001",
         class: TargetClass::SameWeekLowerUrgency,
         publisher: "BTS / FRA",
-        endpoints: &[NARN_LINES_LAYER, "https://doi.org/10.21949/1528950"],
+        endpoints: &[
+            NARN_LINES_LAYER,
+            "https://doi.org/10.21949/1528950",
+            "https://usdot.maps.arcgis.com/sharing/rest/content/items/a25803f5d7a84de3a3f68ae21e3ec7d1/data",
+        ],
         listed_roots: &[],
         datasets: &[],
-        provenance: "App. J.1 row SRC-NA-001 (layer and data dictionary DOI)",
+        provenance: "App. J.1 row SRC-NA-001 (layer and data dictionary DOI); the item data URL is the DOI's HTTP 302 target, observed 2026-11-30 (the capture tool never follows a redirect)",
     },
     Source {
         src: "SRC-NA-002",
         class: TargetClass::SameWeekLowerUrgency,
         publisher: "BTS / FRA",
-        endpoints: &[NARN_ORG_SERVICES, "https://doi.org/10.21949/1529070"],
+        endpoints: &[
+            NARN_ORG_SERVICES,
+            "https://doi.org/10.21949/1529070",
+            "https://usdot.maps.arcgis.com/sharing/rest/content/items/c7a6d42ad2c7477c8e35f2a80d970cac/data",
+        ],
         listed_roots: &[],
         datasets: &[],
-        provenance: "App. J.1 row SRC-NA-002 records \"Nodes FeatureServer (B1 W4)\" without a URL; only the dictionary DOI is verbatim, the services root is SRC-NA-001's organisation",
+        provenance: "App. J.1 row SRC-NA-002 records \"Nodes FeatureServer (B1 W4)\" without a URL; only the dictionary DOI is verbatim, the services root is SRC-NA-001's organisation; the item data URL is the DOI's HTTP 302 target, observed 2026-11-30",
     },
 ];
 

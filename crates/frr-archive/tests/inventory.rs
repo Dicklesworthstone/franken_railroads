@@ -341,14 +341,36 @@ fn inventory_rebuilds_from_committed_listing() {
     assert_eq!(first["listing_sha256"], sha.as_str());
     assert_eq!(first["new_digest"], base.inventory.digest.as_str());
     assert_eq!(first["unique_listed_files"], en.unique_files);
-    if inv.inventory.digest != base.inventory.digest {
-        inventory::check_appends_only(&base, &inv).expect("only re-freeze appends since the listing freeze");
-        let base_ids: BTreeSet<&str> = base.target.iter().map(|t| t.target_id.as_str()).collect();
-        for t in inv.target.iter().filter(|t| !base_ids.contains(t.target_id.as_str())) {
-            assert_eq!(t.src, "SRC-US-042", "{} was appended outside the portal source", t.target_id);
-            assert!(t.listing_evidence.contains("BD-0009.1"), "{} does not cite the probe", t.target_id);
-        }
+    // Replay every logged append from its committed rows file: each must
+    // re-freeze to its logged digest, and the last must be the committed
+    // inventory byte for byte.
+    #[derive(serde::Deserialize)]
+    struct Rows {
+        target: Vec<Target>,
     }
+    let mut cur = base;
+    for line in log.lines().skip(1) {
+        let e: serde_json::Value = serde_json::from_str(line).unwrap();
+        assert_eq!(e["kind"], "append", "only appends follow the listing freeze");
+        assert_eq!(e["supersedes"], cur.inventory.digest.as_str());
+        let file = e["rows_file"].as_str().unwrap();
+        let rows: Rows = toml::from_str(&fs::read_to_string(root().join(file)).unwrap()).unwrap();
+        let ids: Vec<&str> = rows.target.iter().map(|t| t.target_id.as_str()).collect();
+        assert_eq!(e["rows_added"], serde_json::json!(ids));
+        if file.ends_with("portal_rows_2026-11-30.toml") {
+            for t in &rows.target {
+                assert_eq!(t.src, "SRC-US-042", "{} was appended outside the portal source", t.target_id);
+                assert!(t.listing_evidence.contains("BD-0009.1"), "{} does not cite the probe", t.target_id);
+            }
+        }
+        let next = inventory::refreeze(&cur, rows.target, e["frozen_at"].as_str().unwrap())
+            .expect("logged append re-freezes");
+        inventory::check_appends_only(&cur, &next).expect("appends only");
+        assert_eq!(e["new_digest"], next.inventory.digest.as_str());
+        cur = next;
+    }
+    assert_eq!(cur.inventory.digest, inv.inventory.digest, "the log replays to the committed inventory");
+    assert_eq!(inventory::to_toml(&cur), inventory::to_toml(&inv));
 }
 
 fn tool(args: &[&str]) -> std::process::Output {
@@ -745,7 +767,7 @@ fn cli_append_refreezes_new_rows_only() {
         )
     };
     let base_path = root().join(INVENTORY);
-    let (rows, out) = (dir.join("rows.toml"), dir.join("out.toml"));
+    let (rows, out, log) = (dir.join("rows.toml"), dir.join("out.toml"), dir.join("log.jsonl"));
     let run = |rows_text: &str| {
         fs::write(&rows, rows_text).unwrap();
         tool(&[
@@ -758,6 +780,8 @@ fn cli_append_refreezes_new_rows_only() {
             "2026-11-30T06:00:00Z",
             "--out",
             out.to_str().unwrap(),
+            "--log",
+            log.to_str().unwrap(),
         ])
     };
     let ok = run(&row(
@@ -773,6 +797,14 @@ fn cli_append_refreezes_new_rows_only() {
     );
     inventory::check_appends_only(&base, &new).unwrap();
     assert!(inventory::validate(&new).is_empty());
+    let logged = fs::read_to_string(&log).unwrap();
+    assert_eq!(logged.lines().count(), 1, "one lineage entry per append");
+    let entry: serde_json::Value = serde_json::from_str(logged.trim_end()).unwrap();
+    assert_eq!(entry["kind"], "append");
+    assert_eq!(entry["new_digest"], new.inventory.digest.as_str());
+    assert_eq!(entry["supersedes"], base.inventory.digest.as_str());
+    assert_eq!(entry["rows_added"], serde_json::json!(["us042-test-series"]));
+    assert_eq!(entry["rows_file"], rows.to_str().unwrap());
 
     let written = fs::read(&out).unwrap();
     let reused = run(&row(
@@ -787,4 +819,5 @@ fn cli_append_refreezes_new_rows_only() {
         written,
         "a refused append writes nothing"
     );
+    assert_eq!(fs::read_to_string(&log).unwrap(), logged, "nor logs anything");
 }

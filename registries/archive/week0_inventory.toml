@@ -3,9 +3,9 @@
 
 [inventory]
 schema = "frr-week0-inventory/1"
-frozen_at = "2026-11-30T05:45:00Z"
-digest = "sha256:9c6802eff8aa6e60aa51fd9e5e2757d29acc2d76a5a903c8b06fe06bac07700c"
-supersedes = "sha256:d8500f4a88c9b6c7b1d858b4ad5edfd7251851fe6c0bf571fe19c2a81eab895a"
+frozen_at = "2026-11-30T05:55:00Z"
+digest = "sha256:9ca24acfe3b33bfd2acb5bc1942c9a9f4577258ce47fc6e39a5625c8cc96aada"
+supersedes = "sha256:9c6802eff8aa6e60aa51fd9e5e2757d29acc2d76a5a903c8b06fe06bac07700c"
 
 [[target]]
 target_id = "na001-dictionary"
@@ -16,6 +16,19 @@ expected_title = "NARN Lines data dictionary"
 endpoint = "https://doi.org/10.21949/1528950"
 expected_support = "Field definitions for the 34 line fields"
 listing_evidence = "plan App. J (no publisher listing; the target is named by the source table)"
+
+[target.method]
+kind = "HttpFile"
+
+[[target]]
+target_id = "na001-dictionary-item"
+src = "SRC-NA-001"
+class = "SameWeekLowerUrgency"
+role = "Documentation"
+expected_title = "North_American_Rail_Network_Lines NTAD Data Dictionary"
+endpoint = "https://usdot.maps.arcgis.com/sharing/rest/content/items/a25803f5d7a84de3a3f68ae21e3ec7d1/data"
+expected_support = "Field definitions for the 34 line fields (North_American_Rail_Network_Lines.xlsx)"
+listing_evidence = "https://doi.org/10.21949/1528950 answered HTTP 302 to this URL on 2026-11-30 (BD-0009.3)"
 
 [target.method]
 kind = "HttpFile"
@@ -48,6 +61,19 @@ listing_evidence = "plan App. J (no publisher listing; the target is named by th
 kind = "HttpFile"
 
 [[target]]
+target_id = "na002-dictionary-item"
+src = "SRC-NA-002"
+class = "SameWeekLowerUrgency"
+role = "LicenceEvidence"
+expected_title = "North_American_Rail_Network_Nodes NTAD Data Dictionary"
+endpoint = "https://usdot.maps.arcgis.com/sharing/rest/content/items/c7a6d42ad2c7477c8e35f2a80d970cac/data"
+expected_support = "Dictionary and use statement for the node layer (North_American_Rail_Network_Nodes.xlsx)"
+listing_evidence = "https://doi.org/10.21949/1529070 answered HTTP 302 to this URL on 2026-11-30 (BD-0009.3)"
+
+[target.method]
+kind = "HttpFile"
+
+[[target]]
 target_id = "na002-dictionary-licence"
 src = "SRC-NA-002"
 class = "SameWeekLowerUrgency"
@@ -74,6 +100,20 @@ provisional = true
 [target.method]
 kind = "ManualAcquisition"
 instructions = "App. J records the Nodes FeatureServer without a URL (B1 W4). Resolve the layer under this organisation's services root, append it as a new ArcGisRest row, then capture it ID-chunked"
+
+[[target]]
+target_id = "na002-nodes-layer-data"
+src = "SRC-NA-002"
+class = "SameWeekLowerUrgency"
+role = "Data"
+expected_title = "North American Rail Network Nodes"
+endpoint = "https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_North_American_Rail_Network_Nodes/FeatureServer/0"
+expected_support = "250,204 nodes with BNDRY codes; layer 0 of NTAD_North_American_Rail_Network_Nodes (resolved 2026-11-30)"
+listing_evidence = "services root https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services?f=json, read 2026-11-30 (BD-0009.3)"
+
+[target.method]
+kind = "ArcGisRest"
+page_size = 2000
 
 [[target]]
 target_id = "us021-m2f8-22s6-data"

@@ -127,11 +127,30 @@ fn portal_rows_added_by_refreeze() {
     let (inv, _) = committed();
     let log =
         fs::read_to_string(root().join("registries/archive/week0_reenumeration.jsonl")).unwrap();
-    let first: serde_json::Value = serde_json::from_str(log.lines().next().unwrap()).unwrap();
-    assert_eq!(
-        inv.inventory.supersedes.as_deref(),
-        first["new_digest"].as_str()
+    let entries: Vec<serde_json::Value> = log
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    // The portal append is the first after the listing freeze, and the
+    // committed inventory descends from it (inventory.rs replays the chain).
+    let portal = &entries[1];
+    assert_eq!(portal["kind"], "append");
+    assert!(
+        portal["rows_file"]
+            .as_str()
+            .unwrap()
+            .ends_with("portal_rows_2026-11-30.toml")
     );
+    assert_eq!(portal["supersedes"], entries[0]["new_digest"]);
+    let mut d = inv.inventory.digest.clone();
+    while d != portal["new_digest"].as_str().unwrap() {
+        d = entries
+            .iter()
+            .find(|e| e["new_digest"] == d.as_str())
+            .and_then(|e| e["supersedes"].as_str())
+            .expect("the committed inventory descends from the portal append")
+            .to_string();
+    }
     for s in probe()["series_list"].as_array().unwrap() {
         let id = s["target_id"].as_str().unwrap();
         let t = inv
