@@ -1,0 +1,59 @@
+{
+  "about": "plan-check's reasoned exemptions (BD-0003.7; §44.4 rules 10 and 33) and rule 33's source aliases, kept as data. Every exemption states its reason; plan_check.py refuses an entry without one (exit 2). Sources: i6_rules_r3.py (rule 10 POs), i6_rules_r4.py (rule 10 checks), i6_rules_r6b.py (rule 33). An exempt item is reported, never silently dropped.",
+  "rule10_po": [
+    {"gate": "GATE-SUITE-ONEASUP", "po": "PO-AUTH-10",
+     "reason": "trigger condition for the later frr-mcp fold into frrd, re-filed when that fold is proposed; not an input of the M2 exception record"}
+  ],
+  "rule10_check": [
+    {"gate": "GATE-NET-BUILD", "check": "T-KERN-1",
+     "reason": "D3 §12.14: a label condition (the wall-time target stays HYPOTHESIS until T-KERN-1 has run on a scheduled allocation), not a build input"},
+    {"gate": "GATE-KERN-1", "check": "T-KERN-1", "filer": 59,
+     "reason": "BD-0059 files the M0 spike record; the M1 kernel's T-KERN-1 (BD-0118) is the M1 filer's input (BD-0120, GATE-KERN-1 (M1))"},
+    {"gate": "GATE-REG-3", "check": "FX-MOW-1", "filer": 91,
+     "reason": "BD-0091 files the PTC part; FX-MOW-1…6 belong to the §213.237 part (BD-0232, M3)"},
+    {"gate": "GATE-REG-3", "check": "FX-MOW-1", "filer": 121,
+     "reason": "BD-0121 files the HOS part; FX-MOW-1…6 belong to the §213.237 part (BD-0232, M3)"},
+    {"gate": "GATE-REG-3", "check": "FX-MOW-6", "filer": 91,
+     "reason": "BD-0091 files the PTC part; FX-MOW-6 belongs to the §213.237 part (BD-0232, M3)"},
+    {"gate": "GATE-REG-3", "check": "FX-MOW-6", "filer": 121,
+     "reason": "BD-0121 files the HOS part; FX-MOW-6 belongs to the §213.237 part (BD-0232, M3)"},
+    {"gate": "GATE-YC-PARTNER", "check": "T-YC-12", "filer": 252,
+     "reason": "D4 §21.9: T-YC-12 feeds the month-9 public disposition (BD-0274); BD-0252 files the later sealed partner scoring"}
+  ],
+  "rule33_owner_rows": [
+    {"gate": "GATE-INF-SYN",
+     "reason": "synthetic Test Track worlds only; NEI, OSM and Form 54 name misspecification variants (D3 §14.4)"}
+  ],
+  "rule33_gate_prefix": [
+    {"prefix": "GATE-SRC-",
+     "reason": "capture, freeze and seal gates read snapshots, not interpretations (§11.4 steps 1-5); exempt unless the coverage table names the gate as a consuming gate (GATE-SRC-EP724-XWALK reads interpretations)"}
+  ],
+  "rule33_roles": [
+    {"role": "rule",
+     "reason": "'Cal (rule)' law snapshots enter through the Rule Book rows, not a parser coverage row"}
+  ],
+  "rule33_aliases": [
+    {"pattern": "\\bNARN\\b", "src": "SRC-NA-001"}, {"pattern": "\\bForm 71\\b", "src": "SRC-US-021"},
+    {"pattern": "\\bForm 55\\b", "src": "SRC-US-028"}, {"pattern": "\\bForm 54\\b", "src": "SRC-US-026"},
+    {"pattern": "\\bEP 724\\b", "src": "SRC-US-041"}, {"pattern": "\\bAgTransport\\b", "src": "SRC-US-043"},
+    {"pattern": "\\bFAF5?\\b(?! network)", "src": "SRC-US-066"}, {"pattern": "\\bPUWS\\b", "src": "SRC-US-061"},
+    {"pattern": "\\bNEI\\b", "src": "SRC-US-069"}, {"pattern": "\\bEIS\\b", "src": "SRC-US-071"},
+    {"pattern": "\\bWSDOT\\b|\\bFGTS\\b", "src": "SRC-US-013"}, {"pattern": "\\bStatCan\\b", "src": "SRC-CA-005"},
+    {"pattern": "\\bNRWN\\b", "src": "SRC-CA-001"}, {"pattern": "\\bOSM\\b", "src": "SRC-OSM-001"},
+    {"pattern": "\\bTOFC\\b|\\bCOFC\\b", "src": "SRC-US-005"}, {"pattern": "\\bERDC\\b", "src": "SRC-US-006"},
+    {"pattern": "\\bURCS\\b", "src": "SRC-US-033"}, {"pattern": "\\b3DEP\\b", "src": "SRC-US-019"},
+    {"pattern": "\\bRFN\\b", "src": "SRC-MX-001"}, {"pattern": "\\bmileposts?\\b", "src": "SRC-US-001"},
+    {"pattern": "\\bNAIP\\b", "src": "SRC-US-020"}, {"pattern": "\\bForm 57\\b", "src": "SRC-US-027"},
+    {"pattern": "\\bPTC (?:dashboard|Progress)", "src": "SRC-US-029"}, {"pattern": "\\bNTSB\\b", "src": "SRC-US-084"},
+    {"pattern": "\\bTSB\\b", "src": "SRC-CA-012"}, {"pattern": "\\bEP 787\\b", "src": "SRC-US-054"},
+    {"pattern": "\\bGTFS\\b", "src": "SRC-US-058"}, {"pattern": "\\bTransBorder\\b", "src": "SRC-US-064"},
+    {"pattern": "\\bQuorum\\b", "src": "SRC-CA-010"}, {"pattern": "\\bSNIF\\b", "src": "SRC-MX-005"},
+    {"pattern": "\\bCRSR\\b|\\bCARSSTATE\\b|Freight Commodity Statistics", "src": "SRC-US-062"},
+    {"pattern": "Commodity Flow Survey|\\bCFS\\b", "src": "SRC-US-063"}, {"pattern": "\\bEIA\\b", "src": "SRC-US-067"},
+    {"pattern": "\\bWage Forms?\\b", "src": "SRC-US-076"}, {"pattern": "\\bForm C\\b", "src": "SRC-US-077"},
+    {"pattern": "\\bPPI\\b", "src": "SRC-US-079"}, {"pattern": "fuel surcharges? (?:index|series)", "src": "SRC-US-080"},
+    {"pattern": "\\bAnuario\\b", "src": "SRC-MX-004"}, {"pattern": "\\bORWN\\b", "src": "SRC-CA-002"},
+    {"pattern": "\\bHRDEM\\b", "src": "SRC-CA-017"}, {"pattern": "\\bCEM\\b", "src": "SRC-MX-006"},
+    {"pattern": "\\bBank of Canada\\b", "src": "SRC-CA-023"}, {"pattern": "\\bBanxico\\b|\\bFIX\\b", "src": "SRC-MX-012"}
+  ]
+}

@@ -6,9 +6,12 @@ tables and §45.7, and runs the registered rules. Standard library only; no netw
 optional --out file.
 
 Usage:
-  python3 -I tools/plan-check/plan_check.py [--plan <md>] [--out <jsonl>]
-  python3 -I tools/plan-check/plan_check.py [--plan <md>] --selftest [<plant> ...] [--out <jsonl>]
+  python3 -I tools/plan-check/plan_check.py [--plan <md>] [--exemptions <json>] [--out <jsonl>]
+  python3 -I tools/plan-check/plan_check.py [--plan <md>] [--exemptions <json>] --selftest [<plant> ...] [--out <jsonl>]
   python3 -I tools/plan-check/plan_check.py --list-plants
+
+Rules 10 and 33's reasoned exemptions and rule 33's source aliases are data (tools/plan-check/exemptions.json by
+default); an exemption without a stated reason is refused at load (exit 2).
 
 Output (JSON lines on stdout): one line per failing violation
   {"rule": "plan-check/rule-<n>", "alias": "<prototype R-id>", "title": ..., "subject": ..., "detail": ...}
@@ -21,12 +24,15 @@ when the set of failing rules is exactly {expect}. Plants that change the graph 
 (§44.3 listing, §45.7 facts, next free number) first, as the plan's own regeneration does, so that only the planted
 rule fails. Exit 0 when every plant passes, 3 otherwise.
 
-Rules in this file (BD-0003.6): 1–7, 17–19, 29–32, 38. The other §44.4 rules plug into RULES (BD-0003.7–.10).
+Rules in this file: 1–7, 17–19, 29–32, 38 (BD-0003.6); 8–12, 24, 25, 33 (BD-0003.7); 15, 16 (BD-0003.9). The other
+§44.4 rules plug into RULES (BD-0003.8, .10).
 """
 import json
+import os
 import re
 import sys
 from collections import Counter, defaultdict
+from datetime import date
 
 EXIT_OK, EXIT_USAGE, EXIT_VIOLATIONS = 0, 2, 3
 DEFAULT_PLAN = "COMPREHENSIVE_PLAN_FOR_FRANKEN_RAILROADS.md"
@@ -101,7 +107,7 @@ def milestone_span(cell):
     return span | {int(x) for x in re.findall(r"\bM(\d)\b", cell)}
 
 
-def parse(text):
+def parse(text, exemptions=None):
     lines = text.splitlines()
     m = {"wp": {}, "bead": {}, "map": [], "listing": {}, "level": {}, "branch_marks": {}, "sink_mark": None,
          "chain_stated": None, "facts_stated": {}, "next_free_stated": [], "advisory_disposed": set(),
@@ -257,6 +263,7 @@ def parse(text):
             m["facts_stated"][c[0]] = c[1]
     m["next_free_stated"] = [int(x) for x in re.findall(r'(?<!")next free number is BD-(\d{4})', text)]
     index_text(m, lines)
+    m["ex"] = load_exemptions(exemptions or EXEMPTIONS_FILE)
     return m
 
 
@@ -834,6 +841,601 @@ def rule16(m, ctx):
     return out
 
 
+# ---------------------------------------------------------------- evidence rules (8–12, 24, 25, 33; BD-0003.7)
+
+EXEMPTIONS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "exemptions.json")
+# exemption section -> its key fields; every entry must also state a non-empty "reason"
+EX_SCHEMA = {"rule10_po": ("gate", "po"), "rule10_check": ("gate", "check"), "rule33_owner_rows": ("gate",),
+             "rule33_gate_prefix": ("prefix",), "rule33_roles": ("role",)}
+
+
+def load_exemptions(path=EXEMPTIONS_FILE):
+    """Rules 10 and 33's reasoned exemptions and rule 33's aliases. An entry without a stated reason is refused."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as e:
+        raise ParseError(f"exemptions {path}: {e}") from None
+    if not isinstance(data, dict):
+        raise ParseError(f"exemptions {path}: not a JSON object")
+    for k in data:
+        if k not in EX_SCHEMA and k not in ("about", "rule33_aliases"):
+            raise ParseError(f"exemptions: unknown section {k!r}")
+    for k, keys in EX_SCHEMA.items():
+        for i, e in enumerate(data.get(k, [])):
+            if not isinstance(e, dict) or any(not isinstance(e.get(x), str) or not e[x].strip() for x in keys):
+                raise ParseError(f"exemptions: {k}[{i}] lacks one of {', '.join(keys)}")
+            if not isinstance(e.get("reason"), str) or not e["reason"].strip():
+                raise ParseError(f"exemptions: {k}[{i}] ({' '.join(e[x] for x in keys)}) states no reason; an "
+                                 "exemption without a reason is refused")
+            if "filer" in e and not isinstance(e["filer"], int):
+                raise ParseError(f"exemptions: {k}[{i}] filer must be a bead number")
+    for i, e in enumerate(data.get("rule33_aliases", [])):
+        try:
+            re.compile(e["pattern"])
+            assert re.fullmatch(r"SRC-[A-Z]{2,3}-\d{3}", e["src"])
+        except (TypeError, KeyError, re.error, AssertionError):
+            raise ParseError(f"exemptions: rule33_aliases[{i}] needs a valid pattern and an SRC ID") from None
+    return data
+
+
+EVID = re.compile(r"(?<![A-Z0-9-])(TA-\d+|T-[A-Z]+-\d+[a-z]?|FX-(?:[A-Z]+-)?\d+[a-z]?)(?![0-9A-Za-z])")
+GATE_ROW = re.compile(r"^\|\s*[`*]*((?:GATE|KILL)-[A-Z0-9]+(?:-[A-Z0-9]+)*)[`*]*")
+PO_ROW = re.compile(r"^\|\s*[`*]*(PO-[A-Z]+-\d+)(?![0-9…–-])")
+PROVES_TOKEN = re.compile(r"(PO-[A-Z]+-\d+(?:\s*(?:…|\.\.|–)\s*\d+)?)(\s*\([^()]*\bpart\b[^()]*\))?")
+# Sections whose GATE/KILL/PO rows are history or crosswalks, not definitions (r3, r4).
+NOT_DEFINING = ("40.5", "40.6", "B.5", "B.6", "H.2", "K.4", "42.3", "B.2", "L")
+REGISTER = "40.3"  # §40.3's gate register (D10a): a gate's row there is used only when it has no owner row
+REGF = re.compile(r"registries/[a-z_]+\.toml")
+# §43.2 calendar: Week 0, then each milestone's start (rule 10's dated filers; r4).
+START = {"W0": date(2026, 11, 27), 0: date(2026, 12, 1), 1: date(2027, 3, 1), 2: date(2027, 6, 1),
+         3: date(2027, 12, 1), 4: date(2028, 6, 1), 5: date(2028, 12, 1), 6: date(2029, 6, 1)}
+TABLE_START = {0: START["W0"], 1: START[1], 2: START[2], 3: START[3]}
+NEVER = date(9999, 1, 1)
+# Milestone windows for a dated coverage-row cell (rule 33; r6b).
+WINDOW = {0: (date(2026, 11, 27), date(2027, 2, 28)), 1: (date(2027, 3, 1), date(2027, 5, 31)),
+          2: (date(2027, 6, 1), date(2027, 11, 30)), 3: (date(2027, 12, 1), date(2028, 5, 31)),
+          4: (date(2028, 6, 1), date(2028, 11, 30)), 5: (date(2028, 12, 1), date(2029, 5, 31)),
+          6: (date(2029, 6, 1), date(2029, 11, 30))}
+
+
+def expand_ids(s, kind):
+    """PO-X-1…4, PO-X-1..4, PO-X-1–4, PO-X-6/7, PO-X-3, -4, -14 and "PO-X-4…6 and PO-X-19" to full IDs."""
+    out, pos = [], 0
+    pat = re.compile(rf"{kind}-([A-Z]+)-(\d+)")
+    while True:
+        mm = pat.search(s, pos)
+        if not mm:
+            return out
+        area, a = mm.group(1), int(mm.group(2))
+        j = mm.end()
+        rm = re.match(r"\s*(?:…|\.\.|–)\s*(?:" + kind + r"-" + area + r"-)?(\d+)", s[j:])
+        if rm:
+            out += [f"{kind}-{area}-{k}" for k in range(a, int(rm.group(1)) + 1)]
+            j += rm.end()
+        else:
+            out.append(f"{kind}-{area}-{a}")
+        while True:
+            sm = re.match(r"/(\d+)", s[j:])
+            cm = re.match(r"\s*(?:,\s*(?:and\s+|or\s+)?|\s+and\s+|\s+or\s+)-(\d+)(?:\s*(?:…|\.\.|–)\s*(\d+))?", s[j:])
+            if sm:
+                out.append(f"{kind}-{area}-{sm.group(1)}")
+                j += sm.end()
+            elif cm:
+                x, y = int(cm.group(1)), int(cm.group(2) or cm.group(1))
+                out += [f"{kind}-{area}-{k}" for k in range(x, y + 1)]
+                j += cm.end()
+            else:
+                break
+        pos = j
+
+
+def expand_gates(s, kinds="GATE|KILL"):
+    """GATE-X-a, -b / GATE-X-1…3 / GATE-X-1/2 shorthands to full IDs."""
+    out, pos = [], 0
+    pat = re.compile(rf"({kinds})-([A-Z0-9]+)((?:-[A-Z0-9]+)*)")
+    while True:
+        mm = pat.search(s, pos)
+        if not mm:
+            return out
+        kind, area, rest = mm.groups()
+        base = f"{kind}-{area}{rest}"
+        j = mm.end()
+        rm, sm = re.match(r"…(\d+)", s[j:]), re.match(r"((?:/\d+)+)", s[j:])
+        num = re.search(r"-(\d+)$", base)
+        if rm and num:
+            stem = base[: base.rfind("-")]
+            out += [f"{stem}-{k}" for k in range(int(num.group(1)), int(rm.group(1)) + 1)]
+            j += rm.end()
+        elif sm and num:
+            stem = base[: base.rfind("-")]
+            out += [base] + [f"{stem}-{k}" for k in sm.group(1).strip("/").split("/")]
+            j += sm.end()
+        else:
+            out.append(base)
+        while True:
+            cm = re.match(r"\s*(?:\([^()]*\))?\s*(?:,\s*(?:and\s+)?|\s+and\s+)-([A-Z0-9]+(?:-[A-Z0-9]+)*)(?:…(\d+))?",
+                          s[j:])
+            if not cm:
+                break
+            suf = cm.group(1)
+            if cm.group(2) and re.fullmatch(r"\d+", suf):
+                out += [f"{kind}-{area}-{k}" for k in range(int(suf), int(cm.group(2)) + 1)]
+            else:
+                out.append(f"{kind}-{area}-{suf}")
+            j += cm.end()
+        pos = j
+
+
+def proves_sentence(acc):
+    """A bead's proved set is its "Proves …" sentence; later sentences may name POs that run elsewhere."""
+    if "Proves" not in acc:
+        return ""
+    return re.split(r"\.\s+(?=[A-Z])|\.$", acc[acc.index("Proves"):], maxsplit=1)[0]
+
+
+def strip_was(s):
+    return re.sub(r"\([^()]*\b[Ww]as\b[^()]*\)", "", s)
+
+
+def mods(s):
+    """`frr-crate::module` names (r5 R29), including "`frr-x::a` and `::b`" and "`frr-x` (`::a`, `::b`)" lists."""
+    out = set()
+    for mm in re.finditer(r"(frr[-_][a-z0-9_-]+?)((?:::[a-z_]+)+)", s):
+        out.add(mm.group(1).replace("_", "-") + "::" + mm.group(2).split("::")[1])
+    lists = r"(frr[-_][a-z0-9_-]+?)::([a-z_]+)`?((?:\s*(?:,|and|or)\s*(?:and\s+|or\s+)?`::[a-z_]+`)+)"
+    for mm in re.finditer(lists, s):
+        for x in re.findall(r"::([a-z_]+)", mm.group(3)):
+            out.add(mm.group(1).replace("_", "-") + "::" + x)
+    for mm in re.finditer(r"`(frr-[a-z0-9-]+)`\s*\(([^)]*)\)", s):
+        for x in re.findall(r"`::([a-z_]+)`", mm.group(2)):
+            out.add(mm.group(1) + "::" + x)
+    return out
+
+
+def section_rows(lines, start_prefix):
+    """The table rows of the paragraph that starts with `start_prefix`, up to the next non-table text line."""
+    out, on = [], False
+    for i, l in enumerate(lines):
+        if l.startswith(start_prefix):
+            on = True
+        elif on and l.startswith("| ") and not l.startswith("|---"):
+            out.append((i + 1, cells(l)))
+        elif on and l.strip() and not l.startswith("|"):
+            if out:
+                break
+    return out
+
+
+def ev(m, ctx):
+    """The shared evidence index (beads, claims, filers, runners, owner rows, maps), built once per run."""
+    if "ev" in ctx:
+        return ctx["ev"]
+    B, g = m["bead"], bead_graph(m)
+    memo, succ = {}, succ_of(g)
+    e = {"memo": memo}
+    e["clos"] = lambda n: ancestors(g, n, memo) | {n}
+
+    def desc(n):
+        seen, st = set(), [n]
+        while st:
+            for d in succ.get(st.pop(), ()):
+                if d not in seen:
+                    seen.add(d)
+                    st.append(d)
+        return seen
+    e["desc"] = desc
+    claims, full, part = defaultdict(list), defaultdict(set), defaultdict(set)
+    for n, b in B.items():
+        for mm in PROVES_TOKEN.finditer(proves_sentence(b["acc"])):
+            for po in expand_ids(mm.group(1), "PO"):
+                claims[n].append((po, mm.group(2) or ""))
+                (part if mm.group(2) else full)[po].add(n)
+    e["claims"], e["full"], e["part"] = claims, full, part
+    e["provers"] = {po: full[po] | part[po] for po in set(full) | set(part)}
+    filers, runners = defaultdict(set), defaultdict(set)
+    for n, b in B.items():
+        if b["type"] == "gate":
+            for x in expand_gates(b["title"]):
+                filers[x].add(n)
+        for x in set(EVID.findall(b["title"] + " " + b["acc"])):
+            runners[x].add(n)
+    e["filers"], e["runners"] = filers, runners
+    owner, reg, po_def = {}, {}, {}
+    for i, (l, k) in enumerate(zip(m["text_lines"], m["keys"])):
+        if not l.startswith("|"):
+            continue
+        p = part_of(k)
+        if p in ("D10b", "D11") or any(k == h or k.startswith(h + ".") for h in NOT_DEFINING):
+            continue
+        mm = GATE_ROW.match(l)
+        if mm:
+            in_reg = p == "D10a" and (k == REGISTER or k.startswith(REGISTER + "."))
+            (reg if in_reg else owner).setdefault(mm.group(1), (i + 1, l))
+        mm = PO_ROW.match(l)
+        if mm:
+            po_def.setdefault(mm.group(1), i + 1)
+    e["owner_gate"], e["reg_gate"], e["po_def"] = owner, reg, po_def
+    lines = m["text_lines"]
+    vmap = defaultdict(dict)  # po -> {part keyword or "": producers}
+    rows8 = section_rows(lines, "**Verification-input map")
+    for _, c in rows8:
+        if re.match(r"PO-[A-Z]+-\d+$", c[0]):
+            kw = re.search(r"part:\s*([^|)]+?)\s*$", c[1])
+            vmap[c[0]][kw.group(1).strip() if kw else ""] = {int(x) for x in re.findall(r"\b\d{4}\b", c[2])}
+    e["vmap"], e["vmap_rows"] = vmap, sum(1 for _, c in rows8 if c[0].startswith("PO-"))
+    pmap, amap, arows = defaultdict(dict), {}, 0
+    for line, c in section_rows(lines, "**Producer map"):
+        if c[0] == "Consumer":
+            continue
+        prods = {int(x) for x in re.findall(r"\b(\d{4})\b", c[1])}
+        if re.match(r"^(?:BD-)?\d{4}", c[0]):
+            for cb in re.findall(r"\b(\d{4})\b", c[0]):
+                for p_ in prods:
+                    pmap[int(cb)][p_] = (line, c[2] if len(c) > 2 else "")
+        else:
+            arows += 1
+            for art in re.findall(r"`([^`]+)`", c[0]):
+                amap[art] = (prods, "external" in c[1], line)
+    e["pmap"], e["amap"], e["artifact_rows"] = pmap, amap, arows
+    ctx["ev"] = e
+    return e
+
+
+def avail(m, n):
+    """Earliest availability (r4): the later of the WP's first milestone and the bead's §45 table start."""
+    b = m["bead"][n]
+    sp = m["wp"].get(b["wp"], {}).get("span", set())
+    return max(START[min(sp)] if sp else NEVER, TABLE_START.get(b["table"], NEVER))
+
+
+def dated_cutoff(acc):
+    mm = re.search(r"\bFile by (\d{4})-(\d{2})-(\d{2})", acc)
+    return date(*map(int, mm.groups())) if mm else None
+
+
+def reported(ctx, n, subject, detail):
+    ctx["reported"].append({"rule": f"plan-check/rule-{n}", "subject": subject, "detail": detail})
+
+
+def beads(ns):
+    return ", ".join(f"BD-{x:04d}" for x in sorted(ns))
+
+
+def part_row(rows, part):
+    """The map row a "(… part …)" claim uses: the keyword its text names first; None when it names none."""
+    found = sorted((part.lower().find(k.lower()), k) for k in rows if k and k.lower() in part.lower())
+    return found[0][1] if found else None
+
+
+def rule8(m, ctx):
+    e, out = ev(m, ctx), []
+    for n in sorted(e["claims"]):
+        c = e["clos"](n)
+        for po, part in e["claims"][n]:
+            rows = e["vmap"].get(po)
+            if not rows:
+                continue
+            key = part_row(rows, part) if part else ""
+            if key is None:
+                continue  # a part claim with no row of its own is not held to the whole PO's inputs
+            ctx.setdefault("rule8_checked", []).append((n, po, key))
+            need = rows.get(key, set())
+            if need - c:
+                out.append(V(f"BD-{n:04d}", f"proves {po}{' (' + key + ' part)' if key else ''} without producer(s) "
+                             f"{beads(need - c)} in its closure (verification-input map)"))
+    ctx["rule8"] = {"map_rows": e["vmap_rows"], "pos": len(e["vmap"])}
+    return out
+
+
+def rule9(m, ctx):
+    files = defaultdict(set)  # WP -> the gates its gate beads file
+    for b in m["bead"].values():
+        if b["type"] == "gate":
+            files[b["wp"]] |= set(expand_gates(b["title"]))
+    out = []
+    for w, wp in sorted(m["wp"].items()):
+        rest = wp["gates"]
+        for pm in re.finditer(r"\(([^()]*closed in [^()]*)\)", wp["gates"]):
+            seg = pm.group(1)
+            where = [int(x) for x in re.findall(r"WP-(\d+)", seg.split("closed in", 1)[1])]
+            for g in expand_gates(seg, "GATE"):
+                if not any(g in files[x] for x in where):
+                    out.append(V(f"WP-{w:02d}", f"{g} is said closed in {', '.join(f'WP-{x:02d}' for x in where)} "
+                                 "but no gate bead there files it"))
+            rest = rest.replace(pm.group(0), " ")
+        for g in expand_gates(rest, "GATE"):
+            if g not in files[w]:
+                out.append(V(f"WP-{w:02d}", f"{g} is listed as closed but no WP-{w:02d} gate bead files it"))
+    return out
+
+
+def rule10(m, ctx):
+    e, ex, out = ev(m, ctx), m["ex"], []
+    po_ex = {(x["gate"], x["po"]): x["reason"] for x in ex.get("rule10_po", [])}
+    ck_ex = {(x["gate"], x["check"], x.get("filer")): x["reason"] for x in ex.get("rule10_check", [])}
+    rows, pairs = {**e["reg_gate"], **e["owner_gate"]}, 0
+    for g in sorted(rows):
+        line, row = rows[g]
+        filers = e["filers"].get(g, set())
+        pos_ = sorted(set(expand_ids(row, "PO")))
+        if pos_ and not filers:
+            reported(ctx, 10, g, f"line {line} names {len(pos_)} PO(s) but no gate bead files it")
+        for f in sorted(filers):
+            c = e["clos"](f)
+            for po in pos_:
+                if (g, po) in po_ex:
+                    reported(ctx, 10, g, f"filed by BD-{f:04d}: {po} exempt ({po_ex[(g, po)]})")
+                elif po not in e["provers"]:
+                    out.append(V(g, f"line {line}: filed by BD-{f:04d}, needs {po}, which no bead proves"))
+                elif not e["full"].get(po, set()) & c:
+                    if e["part"].get(po, set()) & c:
+                        reported(ctx, 10, g, f"filed by BD-{f:04d}: {po} only through the partial claim(s) of "
+                                 f"{beads(e['part'][po] & c)}")
+                    else:
+                        out.append(V(g, f"line {line}: filed by BD-{f:04d}, needs {po}; its provers "
+                                     f"{beads(e['provers'][po])} are not in the filer's closure"))
+        ids = sorted(set(EVID.findall(strip_was(row))))
+        if not filers:
+            continue
+        for x in ids:
+            if (g, x, None) in ck_ex:
+                reported(ctx, 10, g, f"{x} exempt ({ck_ex[(g, x, None)]})")
+                continue
+            pairs += 1
+            run_ = {r for r in e["runners"].get(x, set()) if r not in filers or x in m["bead"][r]["acc"]}
+            if not run_:
+                out.append(V(g, f"line {line} names {x}, and no runner bead names it"))
+                continue
+            for f in sorted(filers):
+                if (g, x, f) in ck_ex:
+                    reported(ctx, 10, g, f"filed by BD-{f:04d}: {x} exempt ({ck_ex[(g, x, f)]})")
+                    continue
+                if run_ & e["clos"](f):
+                    continue
+                cut = dated_cutoff(m["bead"][f]["acc"])
+                ready = sorted(r for r in run_ if cut and avail(m, r) <= cut)
+                if ready:
+                    reported(ctx, 10, g, f"dated filer BD-{f:04d} (File by {cut}): {x} runner(s) {beads(ready)} "
+                             "available by the cutoff")
+                    continue
+                out.append(V(g, f"line {line}: filed by BD-{f:04d}, names {x}; its runner(s) {beads(run_)} are "
+                             "not in the filer's closure" + (f" nor available by {cut}" if cut else "")))
+    ctx["rule10_pairs"] = pairs
+    return out
+
+
+def rule11(m, ctx):
+    e, out = ev(m, ctx), []
+    for po, line in sorted(e["po_def"].items()):
+        if po not in e["provers"]:
+            out.append(V(po, f"line {line}: a PO definition row that no bead proves"))
+        elif not e["full"].get(po):
+            reported(ctx, 11, po, f"proved only in named parts, by {beads(e['part'][po])}")
+    for po in sorted(e["provers"]):
+        if po not in e["po_def"]:
+            out.append(V(po, f"proved by {beads(e['provers'][po])} but has no definition row"))
+    ctx["rule11"] = {"defined": len(e["po_def"]), "proved": len(set(e["po_def"]) & set(e["provers"])),
+                     "part_only": sum(1 for po in e["po_def"] if po in e["provers"] and not e["full"].get(po))}
+    return out
+
+
+def rule12(m, ctx):
+    """Producers a bead's acceptance names for its inputs: each `frr-crate::module` or `registries/*.toml` it cites
+    whose producer-map artifact row names a builder bead. Pairs the map declares are rule 24's."""
+    e, out, n12 = ev(m, ctx), [], 0
+    declared = {(c, p) for c, ps in e["pmap"].items() for p in ps}
+    for c, b in sorted(m["bead"].items()):
+        acc = strip_was(b["acc"])
+        for x in sorted(mods(acc) | set(REGF.findall(acc))):
+            for p in sorted(e["amap"].get(x, (set(), False, 0))[0]):
+                if p == c or (c, p) in declared or p not in m["bead"]:
+                    continue
+                n12 += 1
+                if p in e["desc"](c):
+                    out.append(V(f"BD-{c:04d}", f"misplaced witness: its acceptance names {x}, built by BD-{p:04d}, "
+                                 "which is downstream; the edge would induce a cycle, so the witness moves to a later "
+                                 "bead"))
+                elif p not in e["clos"](c):
+                    out.append(V(f"BD-{c:04d}", f"its acceptance names {x}, built by BD-{p:04d}, which is not in "
+                                 "its closure"))
+    ctx["rule12_pairs"] = n12
+    return out
+
+
+def rule24(m, ctx):
+    e, out = ev(m, ctx), []
+    for c, ps in sorted(e["pmap"].items()):
+        if c not in m["bead"]:
+            out.append(V(f"BD-{c:04d}", "a producer-map consumer that is not a bead"))
+            continue
+        for p, (line, why) in sorted(ps.items()):
+            if p not in m["bead"]:
+                out.append(V(f"BD-{c:04d}", f"line {line}: producer BD-{p:04d} is not a bead"))
+            elif p in e["desc"](c):
+                out.append(V(f"BD-{c:04d}", f"line {line}: misplaced witness, producer BD-{p:04d} is downstream "
+                             f"({why[:80]})"))
+            elif p not in e["clos"](c):
+                out.append(V(f"BD-{c:04d}", f"line {line}: producer BD-{p:04d} is not in its closure ({why[:80]})"))
+    for art, (ps, external, line) in sorted(e["amap"].items()):
+        if not ps and not external:
+            out.append(V(art, f"line {line}: an artifact row with no builder bead and no 'external' mark"))
+        for p in sorted(ps - set(m["bead"])):
+            out.append(V(art, f"line {line}: builder BD-{p:04d} is not a bead"))
+    ctx["rule24"] = {"bead_pairs": sum(len(v) for v in e["pmap"].values()), "consumers": len(e["pmap"]),
+                     "artifacts": len(e["amap"]), "artifact_rows": e["artifact_rows"]}
+    return out
+
+
+def rule25(m, ctx):
+    e, named = ev(m, ctx), defaultdict(set)
+    for i, (l, k) in enumerate(zip(m["text_lines"], m["keys"])):
+        if part_of(k) not in ("D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9") or not k:
+            continue
+        # history is not a producer claim: drop "(… was …)" notes and "Round 1 offered/wrote …" sentences
+        l = re.sub(r"\([^()]*\b(?:[Ww]as|r1|round [01])\b[^()]*\)", "", l)
+        l = " ".join(s for s in re.split(r"(?<=\.)\s+", l)
+                     if not re.search(r"[Rr]ound [01] (?:offered|wrote|said|had)", s))
+        for x in mods(l) | set(REGF.findall(l)):
+            named[x].add(f"line {i + 1}")
+    for n, b in m["bead"].items():
+        for x in mods(b["acc"]) | set(REGF.findall(b["acc"])):
+            named[x].add(f"BD-{n:04d}")
+    builders = set(e["amap"])
+    for b in m["bead"].values():
+        builders |= mods(b["title"]) | set(REGF.findall(b["title"]))
+    for wp in m["wp"].values():
+        builders |= mods(wp["crates"]) | set(REGF.findall(wp["crates"]))
+    out = [V(x, f"named at {', '.join(sorted(named[x])[:4])}{' …' if len(named[x]) > 4 else ''}; no builder bead "
+             "title, §44.2 crate cell or producer-map artifact row") for x in sorted(named) if x not in builders]
+    ctx["rule25"] = {"named": len(named), "with_builder": len(named) - len(out)}
+    return out
+
+
+def src_ids(s):
+    out = set()
+    for mm in re.finditer(r"SRC-([A-Z]{2,3})-(\d{3})((?:…\d{3})?)((?:(?:,\s*|\s+and\s+)-\d{3}(?:…\d{3})?)*)", s):
+        cc, a = mm.group(1), int(mm.group(2))
+        out |= ({f"SRC-{cc}-{k:03d}" for k in range(a, int(mm.group(3)[1:]) + 1)} if mm.group(3)
+                else {f"SRC-{cc}-{a:03d}"})
+        for x, y in re.findall(r"-(\d{3})(?:…(\d{3}))?", mm.group(4)):
+            out |= {f"SRC-{cc}-{k:03d}" for k in range(int(x), int(y) + 1)} if y else {f"SRC-{cc}-{x}"}
+    return out
+
+
+def coverage_ms(cell):
+    mm = re.search(r"\bM(\d)\b", cell)
+    if mm:
+        return int(mm.group(1))
+    d = re.search(r"(\d{4})-(\d{2})-(\d{2})", cell)
+    if d:
+        dd = date(*map(int, d.groups()))
+        return next((k for k, (a, b) in WINDOW.items() if a <= dd <= b), M_P)
+    return None
+
+
+def coverage(m):
+    """D3 §11.4's coverage table rows, its "Was" parser sentence, App. J's roles and names."""
+    rows, was, inside = [], "", False
+    for i, (l, k) in enumerate(zip(m["text_lines"], m["keys"])):
+        if l.startswith("| Source (App. J) | Interpreter"):
+            inside = True
+            continue
+        if inside and not l.startswith("|"):
+            inside = False
+        if inside and not l.startswith("|---"):
+            c = cells(l)
+            if len(c) >= 5:
+                rows.append({"line": i + 1, "src": c[0], "build": c[2], "gate": c[3], "ms": c[4]})
+        if "Parser and reference-set coverage" in l and part_of(k) == "D3":
+            was = l
+    role, name = {}, {}
+    for l, k in zip(m["text_lines"], m["keys"]):
+        mm = re.match(r"^\| (SRC-[A-Z]{2,3}-\d{3}) \|", l)
+        if mm and k.split(".")[0] == "J":
+            c = cells(l)
+            name[mm.group(1)], role[mm.group(1)] = c[1], (c[8] if len(c) > 8 else "")
+    return rows, was, role, name
+
+
+def rule33(m, ctx):
+    e, ex, out = ev(m, ctx), m["ex"], []
+    rows, was, role, name = coverage(m)
+    aliases = [(re.compile(a["pattern"]), a["src"]) for a in ex.get("rule33_aliases", [])]
+    exempt_rows = {x["gate"]: x["reason"] for x in ex.get("rule33_owner_rows", [])}
+    B = m["bead"]
+    row_beads = [{int(x) for x in re.findall(r"BD-(\d{4})", r["build"])} for r in rows]
+    covered = set().union(*(src_ids(r["src"]) for r in rows)) if rows else set()
+    provers = defaultdict(set)
+    for n, b in B.items():
+        mm = re.search(r"Proves ((?:PO-[A-Z]+-\d+[a-z]?(?: \([^)]*\))?(?:, | and |, and )?)+)", b["acc"])
+        for p in re.findall(r"PO-[A-Z]+-\d+[a-z]?", mm.group(1)) if mm else ():
+            provers[p].add(n)
+    reach_all = lambda bs, f: all(x in e["clos"](f) for x in bs if x in B)  # noqa: E731
+    # (a) table rows
+    for r, bs in zip(rows, row_beads):
+        tag = f"line {r['line']} ({r['src'][:40]})"
+        if not bs:
+            out.append(V(tag, "(a) the row names no building bead"))
+        for x in sorted(bs - set(B)):
+            out.append(V(tag, f"(a) building bead BD-{x:04d} does not exist"))
+        stated = coverage_ms(r["ms"])
+        for x in sorted(bs & set(B)):
+            if stated is not None and bead_milestone(m, x) > stated:
+                out.append(V(tag, f"(a) BD-{x:04d} sits at M{bead_milestone(m, x)}, after the row's milestone "
+                             f"{r['ms']}"))
+        explicit = {int(x) for x in re.findall(r"BD-(\d{4})", r["gate"])}
+        for g in dict.fromkeys(expand_gates(r["gate"]) + re.findall(r"PO-[A-Z]+-\d+", r["gate"])):
+            fl = e["filers"].get(g, set()) | provers.get(g, set())
+            if not fl and not explicit:
+                out.append(V(tag, f"(a) {g} has no filing bead"))
+                continue
+            for f in sorted(explicit & set(B)):
+                miss = [x for x in sorted(bs) if x in B and x not in e["clos"](f)]
+                if miss:
+                    out.append(V(tag, f"(a) {g}'s named filer BD-{f:04d} lacks {beads(miss)} in its closure"))
+            if fl and not any(reach_all(bs, f) for f in fl):
+                best = min(fl, key=lambda f: len([x for x in bs if x in B and x not in e["clos"](f)]))
+                out.append(V(tag, f"(a) no filer of {g} ({beads(fl)}) reaches "
+                             f"{beads(x for x in bs if x in B and x not in e['clos'](best))}"))
+    # (b) the parser list
+    mm = re.search(r"Parsers cover (.*?) \(spine", was)
+    names = re.split(r",\s*(?:and\s+)?|\s+and\s+", mm.group(1)) if mm else []
+    mm = re.search(r'\)":\s*(.*?) had no building bead', was)
+    if mm:
+        names += [x.replace("the ", "").replace("'s", "").strip()
+                  for x in re.split(r",\s*(?:and\s+)?|\s+and\s+", mm.group(1))]
+    for nm in dict.fromkeys(x.strip() for x in names if x.strip()):
+        key = {"FAF": "FAF5", "EIS counts": "EIS"}.get(nm, nm)
+        if not any(key in r["src"] for r in rows):
+            out.append(V(f"§11.4 parser {nm}", "(b) the parser has no coverage-table row"))
+    # (c) owner gate and kill rows naming a covered source; (d) uncovered v1 sources
+    table_gates = {g for r in rows for g in expand_gates(r["gate"])}
+    for i, (l, k) in enumerate(zip(m["text_lines"], m["keys"])):
+        if part_of(k) not in ("D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9") or k.split(".")[0] == "J":
+            continue
+        mm = re.match(r"^\|\s*[`*]*((?:GATE|KILL)-[A-Z0-9]+(?:-[A-Z0-9]+)*)[`*]*\s*(?:\([^|]*\))?\s*\|", l)
+        if not mm:
+            continue
+        g = mm.group(1)
+        body = "|".join(cells(l)[1:])
+        named = sorted(src_ids(body) | {s for p, s in aliases if p.search(body)})
+        why = exempt_rows.get(g) or next((x["reason"] for x in ex.get("rule33_gate_prefix", [])
+                                          if g.startswith(x["prefix"]) and g not in table_gates), None)
+        if why:
+            if named:
+                reported(ctx, 33, f"line {i + 1} {g}", f"names {', '.join(named)}; exempt ({why})")
+            continue
+        fl = e["filers"].get(g, set())
+        if not fl:
+            continue  # a gate with no filer is the timing rules' finding (BD-0003.8)
+        for s in named:
+            cand = [(bs, r) for bs, r in zip(row_beads, rows) if s in src_ids(r["src"])]
+            if cand:
+                if not any(reach_all(bs, f) for bs, _ in cand for f in fl):
+                    bs, r = cand[0]
+                    out.append(V(f"line {i + 1} {g}", f"(c) names {s}; its filer(s) {beads(fl)} reach none of "
+                                 f"coverage row line {r['line']}'s {beads(bs)}"))
+                continue
+            rl = role.get(s, "")
+            if s not in role or not re.search(r"Cal|Val|Mon", rl):
+                continue  # not a v1-role App. J source
+            why = next((x["reason"] for x in ex.get("rule33_roles", []) if x["role"] in rl), None)
+            if why:
+                reported(ctx, 33, f"line {i + 1} {g}", f"names {s} (role {rl[:20]}); exempt ({why})")
+                continue
+            pats = [p for p, ss in aliases if ss == s]
+            says = lambda t: s in t or any(p.search(t) for p in pats)  # noqa: E731
+            has = sorted({x for f in fl for x in e["clos"](f) if says(B[x]["acc"] + B[x]["title"])})
+            msg = f"(d) names {s} ({name.get(s, s)[:40]}; role {rl[:20]}), which no coverage row lists"
+            if has:
+                reported(ctx, 33, f"line {i + 1} {g}", f"{msg}; beads in its filer closure name it: {beads(has[:4])}")
+            else:
+                out.append(V(f"line {i + 1} {g}", f"{msg}, and no bead in its filer closure ({beads(fl)}) names it"))
+    ctx["rule33"] = {"rows": len(rows), "covered_sources": len(covered)}
+    return out
+
+
 # number -> (alias, title, function)
 RULES = {
     1: ("R1", "every predecessor exists and the graph has no cycle", rule1),
@@ -850,9 +1452,18 @@ RULES = {
     30: ("R32", "§45.7's latest column states the computed counts", rule30),
     31: ("R33", "the stated next free bead number is the highest bead number plus one", rule31),
     32: ("R34", "each \"Mk for BD-nnnn\" names a bead of that WP in the Mk table", rule32),
+    8: ("R8/R19", "rule (a): a PO's verification-input producers are in its prover's closure", rule8),
+    9: ("R7", "rule (b): every gate a WP's Gates-closed cell lists is filed by a gate bead of that WP", rule9),
+    10: ("R10/R18", "rule (c): a gate's filers see its owner row's POs and checks in their closure", rule10),
+    11: ("R11", "every defined PO is proved and every proved PO is defined", rule11),
+    12: ("R12", "rule (d): producers a bead's acceptance names are in its closure, never downstream", rule12),
     15: ("R16/R23", "tombstoned and App. B.5 old IDs appear outside the historical records only in a was-note",
          rule15),
     16: ("R15", "every type a Rust block uses is defined in the plan (opaque newtypes counted separately)", rule16),
+    24: ("R28", "the in-plan producer map's rows name producers in their consumer's closure and existing builders",
+         rule24),
+    25: ("R29", "every module and registry owner prose or an acceptance names has a builder", rule25),
+    33: ("R35", "source coverage: §11.4's coverage rows, parser list, owner rows and App. J sources", rule33),
     38: ("R40", "no edge touching a milestone exception runs from a later milestone into an earlier one", rule38),
 }
 
@@ -889,6 +1500,10 @@ def facts(m, ctx):
         "exception_beads": ctx.get("exception_beads"), "rule4_reduced": ctx.get("rule4_reduced"),
         "denylist": ctx.get("denylist"), "rust_blocks": len(m["rust"]),
         "opaque_by_part": {k: len(v) for k, v in ctx.get("opaque", {}).items()},
+        "evidence": {"verification_map": ctx.get("rule8"), "gate_check_pairs": ctx.get("rule10_pairs"),
+                     "pos": ctx.get("rule11"), "acceptance_producer_pairs": ctx.get("rule12_pairs"),
+                     "producer_map": ctx.get("rule24"), "named_modules": ctx.get("rule25"),
+                     "source_coverage": ctx.get("rule33")},
     }
 
 
@@ -1029,6 +1644,103 @@ def after_heading(text, heading="## 2. Bets"):
     return f
 
 
+def at_line(prefix, edit):
+    """Apply `edit(line) -> text` to the one line that starts with `prefix`."""
+    def f(t):
+        lines = t.split("\n")
+        hits = [i for i, l in enumerate(lines) if l.startswith(prefix)]
+        if len(hits) != 1:
+            raise ParseError(f"plant line {prefix!r} occurs {len(hits)} times")
+        lines[hits[0]] = edit(lines[hits[0]])
+        return "\n".join(lines)
+    return f
+
+
+def insert_after(prefix, text):
+    return at_line(prefix, lambda l: l + "\n" + text)
+
+
+def drop_line(prefix):
+    return at_line(prefix, lambda l: "")
+
+
+def edit_acc(n, old, new):
+    def f(m):
+        acc = m["bead"][n]["acc"]
+        if old not in acc:
+            raise ParseError(f"plant: {old!r} not in BD-{n:04d}'s acceptance")
+        m["bead"][n]["acc"] = acc.replace(old, new, 1)
+    return f
+
+
+def model_chain(*edits):
+    def f(m):
+        for e in edits:
+            e(m)
+    return f
+
+
+def p_bd0157_without_bd0090(m):
+    # The round-3 state of PO-YC-8: its prover BD-0157 without the Rule Book fixture producer BD-0090. r4 added the
+    # edge together with the WP-17 -> WP-29 edge and the §45.1 map row that exist only for it, so all three go;
+    # the bare edge removal is also caught by rules 6 and 7.
+    m["bead"][157]["deps"].discard(90)
+    m["map"] = [r for r in m["map"] if r["pairs"] != [(157, 90)]]
+    m["wp"][29]["deps"].discard(17)
+
+
+def p_gate_kern3_without_po_kern19(m):
+    # the round-2 state: PO-KERN-19's prover is not in the closure of GATE-KERN-3's filer BD-0119
+    edit_acc(113, "PO-KERN-19, ", "")(m)
+    g = bead_graph(m)
+    clos = ancestors(g, 119, {}) | {119}
+    n = min(x for x, b in m["bead"].items() if x not in clos and b["type"] == "test" and "Proves " in b["acc"])
+    edit_acc(n, "Proves ", "Proves PO-KERN-19, ")(m)
+
+
+def runner_outside(m):
+    """Move T-KERN-1's run from BD-0118 to the first M2 bead outside BD-0120's closure; return that bead."""
+    g = bead_graph(m)
+    clos = ancestors(g, 120, {}) | {120}
+    r = min(x for x, b in m["bead"].items() if x not in clos and b["table"] == 2)
+    for k in ("title", "acc"):
+        m["bead"][118][k] = re.sub(r"T-KERN-1(?![0-9A-Za-z])", "T-KERN-one", m["bead"][118][k])
+    m["bead"][r]["acc"] += " Runs T-KERN-1."
+    return r
+
+
+def p_gate_kern1_without_t_kern1(m):
+    # GATE-KERN-1's M1 filer BD-0120 without BD-0118's T-KERN-1 run in its closure
+    runner_outside(m)
+
+
+def p_dated_filer(days):
+    """BD-0120 becomes a dated filer whose cutoff is `days` after its moved runner's availability."""
+    def f(m):
+        r = runner_outside(m)
+        cut = date.fromordinal(avail(m, r).toordinal() + days)
+        m["bead"][120]["acc"] = f"File by {cut.isoformat()}. " + m["bead"][120]["acc"]
+    return f
+
+
+def p_gates_closed_without_filer(m):
+    m["wp"][1]["gates"] += ", GATE-PLANTED-1"
+
+
+ECON3_ROW = "| GATE-ECON-3 (was B5 GATE-DEMAND-01, amended) | FAF rail-share"  # D7's owner row
+
+
+def p_no_path(c, p):
+    """Cut every edge into `p` from `c`'s closure (r6b: GATE-YC-HOLD-02 filed with no EIS interpreter)."""
+    def f(m):
+        g = bead_graph(m)
+        for x in ancestors(g, c, {}) | {c}:
+            m["bead"][x]["deps"].discard(p)
+        if p in ancestors(bead_graph(m), c, {}):
+            raise ParseError(f"plant: BD-{c:04d} still reaches BD-{p:04d}")
+    return f
+
+
 def chain(*edits):
     def f(t):
         for e in edits:
@@ -1039,13 +1751,17 @@ def chain(*edits):
 
 # What a plant that must fail nothing still has to show (that the planted text was seen, not skipped).
 NO_FAIL = {
-    "reported_wp_without_beads": ("reported only", lambda rep, ctx: len(rep) > 0),
+    "reported_wp_without_beads": ("reported only", lambda rep, ctx: any(r["rule"] == "plan-check/rule-6" for r in rep)),
     "rule15_was_note_allowed": ("was-note exempt", lambda rep, ctx: any(
         "planted" in l for l in ctx["rule15_exempt_lines"])),
     "rule15_historical_section_allowed": ("historical record", lambda rep, ctx: any(
         "planted" in l for l in ctx["rule15_hist_lines"])),
     "rule15_same_id_not_denied": ("not deny-listed", lambda rep, ctx: "OPEN-PLT-1" not in ctx["deny"]),
     "rule16_opaque_counted_separately": ("opaque, counted", lambda rep, ctx: "PlantedFooRef" in ctx["opaque"]["D1"]),
+    "rule8_part_claim_uses_part_row": ("drain row only", lambda rep, ctx: (46, "PO-RT-1", "drain") in ctx.get(
+        "rule8_checked", [])),
+    "rule10_dated_filer_runner_by_cutoff": ("runner by cutoff", lambda rep, ctx: any(
+        "dated filer BD-0120" in r["detail"] for r in rep)),
 }
 
 
@@ -1089,6 +1805,31 @@ PLANTS = {
     "rule16_undefined_type": (16, after_heading(PLANT_RUST.format("PlantedUndefinedType")), None, False),
     "rule16_opaque_counted_separately": (None, after_heading(PLANT_RUST.format("PlantedFooRef")), None, False),
     "rule16_third_party_needs_admission": (16, after_heading(PLANT_RUST.format("SmolStr")), None, False),
+    # BD-0003.7: rules 8–12, 24, 25 and 33.
+    "rule8_bd0157_without_bd0090": (8, None, p_bd0157_without_bd0090, True),
+    "rule8_part_claim_uses_part_row": (None, text_plant("| PO-RT-1 | part: slice |", "| 0043 |", "| 0080 |"), None,
+                                       False),
+    "rule8_part_claim_other_row": (8, None, edit_acc(80, "(slice-continuation part", "(drain part"), False),
+    "rule9_closed_gate_no_filer": (9, None, p_gates_closed_without_filer, False),
+    "rule10_gate_kern3_without_po_kern19": (10, None, p_gate_kern3_without_po_kern19, False),
+    "rule10_gate_kern1_without_t_kern1": (10, None, p_gate_kern1_without_t_kern1, False),
+    "rule10_dated_filer_runner_by_cutoff": (None, None, p_dated_filer(30), False),
+    "rule10_dated_filer_runner_after_cutoff": (10, None, p_dated_filer(-30), False),
+    "rule11_undefined_po": (11, None, edit_acc(117, "Proves PO-KERN-2", "Proves PO-PLANT-1, PO-KERN-2"), False),
+    "rule12_misplaced_witness": (12, None, edit_acc(95, "", "Its positive schema compilation witness runs the yard "
+                                                    "step (`frr_yard::step`). "), False),
+    "rule24_bd0095_mapped_to_bd0100": (24, insert_after("| 0106 | 0112 |", "| 0095 | 0100 | planted: BD-0095's "
+                                                        "positive schema witness on the yard step (round 2) |"),
+                                       None, False),
+    "rule25_nobuilder_module": (25, after_heading("Planted: the quote path reads `frr-planted::nobuilder`.",
+                                                  "## 22. Tariff"), None, False),
+    "rule33_bd0189_no_path_to_bd0324": (33, drop_line("| 0189 | 0324 |"), p_no_path(189, 324), True),
+    "rule33_part_a": (33, text_plant("| NARN lines and nodes", "| BD-0032 | GATE-NET-CARRIER",
+                                     "| BD-0999 | GATE-NET-CARRIER"), None, False),
+    "rule33_part_b": (33, drop_line("| NRWN marker posts"), None, False),
+    "rule33_part_c": (33, insert_after(ECON3_ROW, "| GATE-ECON-3 | planted: reads Form 54 | x |"), None, False),
+    "rule33_part_d": (33, insert_after(ECON3_ROW, "| GATE-ECON-3 | planted: reads SRC-US-063 microdata | x |"), None,
+                      False),
 }
 
 
@@ -1107,7 +1848,9 @@ def selftest(text, names):
         label, seen = NO_FAIL.get(name, (None, None))
         ok = failed == want and (expect is not None or bool(seen and seen(reported, ctx)))
         out.append({"plant": name, "expect": want[0] if want else label, "failed": failed, "pass": ok,
-                    "reported": len(reported), "violations": [v["subject"] + ": " + v["detail"] for v in viol][:5]})
+                    "reported": len(reported),
+                    "reported_by_rule": dict(sorted(Counter(r["rule"] for r in reported).items())),
+                    "violations": [v["subject"] + ": " + v["detail"] for v in viol][:5]})
     return out
 
 
@@ -1115,11 +1858,14 @@ def selftest(text, names):
 
 
 def main(argv):
+    global EXEMPTIONS_FILE
     plan, out, st, names, i = DEFAULT_PLAN, None, False, [], 0
     while i < len(argv):
         a = argv[i]
         if a == "--plan" and i + 1 < len(argv):
             plan, i = argv[i + 1], i + 2
+        elif a == "--exemptions" and i + 1 < len(argv):
+            EXEMPTIONS_FILE, i = argv[i + 1], i + 2
         elif a == "--out" and i + 1 < len(argv):
             out, i = argv[i + 1], i + 2
         elif a == "--selftest":

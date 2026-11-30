@@ -279,7 +279,18 @@ fn graph_rules_clean_r7() {
     assert_eq!(s["check"], "plan-check");
     assert_eq!(s["violations"], 0);
     assert_eq!(s["exit"], 0);
-    assert_eq!(s["reported"], serde_json::json!([]));
+    // No rule of this child reports anything on the committed plan; the
+    // reported items there are BD-0003.7's (rules 10, 11 and 33).
+    let rep = s["reported"].as_array().unwrap();
+    assert!(
+        rep.iter().all(|r| [
+            "plan-check/rule-10",
+            "plan-check/rule-11",
+            "plan-check/rule-33"
+        ]
+        .contains(&r["rule"].as_str().unwrap())),
+        "{rep:?}"
+    );
     // This child's rules run (later children add theirs: 15 and 16 from BD-0003.9).
     let ran = s["rules"].as_array().unwrap();
     for n in [1, 2, 3, 4, 5, 6, 7, 17, 18, 19, 29, 30, 31, 32, 38] {
@@ -325,7 +336,9 @@ fn reported_not_failing() {
     let (code, _, lines) = xtask(&["--selftest", "reported_wp_without_beads"]);
     let p = &lines[0];
     assert_eq!(p["failed"], serde_json::json!([]), "{p}");
-    assert_eq!(p["reported"], 2, "{p}");
+    // Two rule-6 items (the edges into and out of the planted empty WP);
+    // the other reported items are the committed plan's own (rules 10, 11, 33).
+    assert_eq!(p["reported_by_rule"]["plan-check/rule-6"], 2, "{p}");
     assert_eq!(p["pass"], true);
     assert_eq!(code, Some(0));
 }
