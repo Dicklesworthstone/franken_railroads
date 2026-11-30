@@ -2112,12 +2112,15 @@ def round_trip(seed, export):
         fc, fp = orig.get(c, c), orig.get(p, p)
         if fc != fp and fc in S and fp in S and fp not in closure(fc):
             out.append(V(c, f"blocker {p} adds a plan-level dependency the seed does not imply ({fc} on {fp})"))
-    full = defaultdict(set)
-    for c, p in exp | child_edges:
-        full[c].add(p)
-        full.setdefault(p, set())
+    # A cycle among plan references alone needs a non-seed edge, already failed above (the seed is acyclic); only a
+    # cycle the expansion closes is a defect of its own.
+    plan, full = defaultdict(set), defaultdict(set)
+    for g, edges in ((plan, exp), (full, exp | child_edges)):
+        for c, p in edges:
+            g[c].add(p)
+            g.setdefault(p, set())
     left = unsorted_nodes(dict(full))
-    if left:
+    if left and not unsorted_nodes(dict(plan)):
         out.append(V("expanded graph", f"blocking cycle through {', '.join(left[:6])}"))
     stats = {"seed_records": len(S), "references": sum(1 for r in S if len(ids.get(r, [])) == 1),
              "seed_edges": len(E), "edges": len(E & exp), "advisory_realized": realized,

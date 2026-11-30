@@ -450,8 +450,17 @@ fn rule21_reversed_blocker() {
         return;
     }
     let (code, lines) = planted("reversed", |iss| {
-        let i = iss.iter().position(|t| !blocks(t).is_empty()).unwrap();
-        let p = blocks(&iss[i])[0].clone();
+        // the lowest plan reference with a blocker, and its lowest blocker (br's IDs are random)
+        let ext = |t: &Value| t["external_ref"].as_str().unwrap().to_string();
+        let i = (0..iss.len())
+            .filter(|&i| !blocks(&iss[i]).is_empty())
+            .min_by_key(|&i| ext(&iss[i]))
+            .unwrap();
+        let ref_of = |id: &str| ext(iss.iter().find(|t| t["id"] == id).unwrap());
+        let p = blocks(&iss[i])
+            .into_iter()
+            .min_by_key(|b| ref_of(b))
+            .unwrap();
         let c = iss[i]["id"].as_str().unwrap().to_string();
         iss[i]["dependencies"]
             .as_array_mut()
@@ -466,6 +475,27 @@ fn rule21_reversed_blocker() {
     assert!(
         v[0].contains(": reversed blocker: the export has frr:BD-"),
         "{v:?}"
+    );
+    // a reversal that closes a cycle (BD-0281 <- BD-0111 has a second path) still fails once
+    let (code, lines) = planted("reversed-cycle", |iss| {
+        let id = |r: &str| by_ref(iss, r)["id"].as_str().unwrap().to_string();
+        let (c, p) = (id("frr:BD-0281"), id("frr:BD-0111"));
+        let i = iss.iter().position(|t| t["id"] == c.as_str()).unwrap();
+        assert!(blocks(&iss[i]).contains(&p));
+        iss[i]["dependencies"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|d| d["depends_on_id"] != p.as_str());
+        let j = iss.iter().position(|t| t["id"] == p.as_str()).unwrap();
+        add_block(&mut iss[j], &c);
+    });
+    assert_eq!(code, Some(3));
+    assert_eq!(
+        viol(&lines, R21),
+        vec![
+            "frr:BD-0111: reversed blocker: the export has frr:BD-0111 blocked by frr:BD-0281; the seed has \
+             frr:BD-0281 blocked by frr:BD-0111"
+        ]
     );
     plant21("rule21_reversed_blocker", "reversed blocker");
 }
