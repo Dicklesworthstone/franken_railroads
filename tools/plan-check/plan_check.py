@@ -24,8 +24,8 @@ when the set of failing rules is exactly {expect}. Plants that change the graph 
 (§44.3 listing, §45.7 facts, next free number) first, as the plan's own regeneration does, so that only the planted
 rule fails. Exit 0 when every plant passes, 3 otherwise.
 
-Rules in this file: 1–7, 17–19, 29–32, 38 (BD-0003.6); 8–12, 24, 25, 33 (BD-0003.7); 15, 16 (BD-0003.9). The other
-§44.4 rules plug into RULES (BD-0003.8, .10).
+Rules in this file: 1–7, 17–19, 29–32, 38 (BD-0003.6); 8–12, 24, 25, 33 (BD-0003.7); 13, 14, 20, 22, 23, 26–28
+(BD-0003.8); 15, 16 (BD-0003.9). Rule 21 plugs into RULES (BD-0003.10).
 """
 import json
 import os
@@ -105,6 +105,36 @@ def milestone_span(cell):
     for a, b in re.findall(r"M(\d)\s*[–-]\s*M(\d)", cell):
         span |= set(range(int(a), int(b) + 1))
     return span | {int(x) for x in re.findall(r"\bM(\d)\b", cell)}
+
+
+CAL_ROW = re.compile(r"^\| (Week 0|M\d|M-P) \|")
+
+
+def calendar(lines):
+    """§43.2's calendar table: Week 0 and M0–M6 as (start, end); M-P has no window (it opens on OD-11)."""
+    a = find(lines, "### 43.2")
+    cal = {}
+    for i in range(a, find(lines, "### 43.3", a)):
+        mm = CAL_ROW.match(lines[i])
+        if not mm:
+            continue
+        c, lab = cells(lines[i]), mm.group(1)
+        k = "W0" if lab == "Week 0" else M_P if lab == "M-P" else int(lab[1:])
+        if k in cal:
+            raise ParseError(f"line {i + 1}: §43.2 names {lab} twice")
+        d = [date(*map(int, x)) for x in re.findall(r"(\d{4})-(\d{2})-(\d{2})", c[2] if len(c) > 2 else "")]
+        if k == M_P:
+            if d:
+                raise ParseError(f"line {i + 1}: §43.2 gives M-P a calendar window")
+            cal[k] = None
+        elif len(d) != 2 or d[1] < d[0]:
+            raise ParseError(f"line {i + 1}: §43.2's {lab} window is not 'start → end'")
+        else:
+            cal[k] = (d[0], d[1])
+    missing = [x for x in ["W0", *range(7), M_P] if x not in cal]
+    if missing:
+        raise ParseError(f"§43.2's calendar lacks {missing}")
+    return cal
 
 
 def parse(text, exemptions=None):
@@ -263,6 +293,7 @@ def parse(text, exemptions=None):
             m["facts_stated"][c[0]] = c[1]
     m["next_free_stated"] = [int(x) for x in re.findall(r'(?<!")next free number is BD-(\d{4})', text)]
     index_text(m, lines)
+    m["cal"] = calendar(lines)
     m["ex"] = load_exemptions(exemptions or EXEMPTIONS_FILE)
     return m
 
@@ -887,16 +918,7 @@ PROVES_TOKEN = re.compile(r"(PO-[A-Z]+-\d+(?:\s*(?:…|\.\.|–)\s*\d+)?)(\s*\([
 NOT_DEFINING = ("40.5", "40.6", "B.5", "B.6", "H.2", "K.4", "42.3", "B.2", "L")
 REGISTER = "40.3"  # §40.3's gate register (D10a): a gate's row there is used only when it has no owner row
 REGF = re.compile(r"registries/[a-z_]+\.toml")
-# §43.2 calendar: Week 0, then each milestone's start (rule 10's dated filers; r4).
-START = {"W0": date(2026, 11, 27), 0: date(2026, 12, 1), 1: date(2027, 3, 1), 2: date(2027, 6, 1),
-         3: date(2027, 12, 1), 4: date(2028, 6, 1), 5: date(2028, 12, 1), 6: date(2029, 6, 1)}
-TABLE_START = {0: START["W0"], 1: START[1], 2: START[2], 3: START[3]}
-NEVER = date(9999, 1, 1)
-# Milestone windows for a dated coverage-row cell (rule 33; r6b).
-WINDOW = {0: (date(2026, 11, 27), date(2027, 2, 28)), 1: (date(2027, 3, 1), date(2027, 5, 31)),
-          2: (date(2027, 6, 1), date(2027, 11, 30)), 3: (date(2027, 12, 1), date(2028, 5, 31)),
-          4: (date(2028, 6, 1), date(2028, 11, 30)), 5: (date(2028, 12, 1), date(2029, 5, 31)),
-          6: (date(2029, 6, 1), date(2029, 11, 30))}
+NEVER = date(9999, 1, 1)  # M-P and owner-decision WPs: never available by a dated cutoff
 
 
 def expand_ids(s, kind):
@@ -1083,10 +1105,32 @@ def ev(m, ctx):
 
 
 def avail(m, n):
-    """Earliest availability (r4): the later of the WP's first milestone and the bead's §45 table start."""
-    b = m["bead"][n]
+    """Earliest availability (r4): the later of the WP's first milestone and the bead's §45 table start (§43.2;
+    the M0 table opens with Week 0; M-P never)."""
+    b, cal = m["bead"][n], m["cal"]
     sp = m["wp"].get(b["wp"], {}).get("span", set())
-    return max(START[min(sp)] if sp else NEVER, TABLE_START.get(b["table"], NEVER))
+    t = b["table"]
+    tstart = cal["W0"][0] if t == 0 else cal[t][0] if t in (1, 2, 3) else NEVER
+    return max(cal[min(sp)][0] if sp else NEVER, tstart)
+
+
+def latest_end(m, n):
+    """Latest registered completion of an undated bead (r5): the end of its WP's last milestone; a Week-0-only WP
+    ends with Week 0; an owner-decision WP never."""
+    w = m["wp"].get(m["bead"][n]["wp"], {})
+    if "Week 0" in w.get("ms", "") and not re.search(r"\bM\d\b", w["ms"]):
+        return m["cal"]["W0"][1]
+    sp = w.get("span", set())
+    return m["cal"][max(sp)][1] if sp else NEVER
+
+
+def window_start(m, d):
+    """The start of the §43.2 window that contains `d` (Week 0 first, since it overlaps M0)."""
+    for k in ["W0", *range(7)]:
+        a, b = m["cal"][k]
+        if a <= d <= b:
+            return a
+    return d
 
 
 def dated_cutoff(acc):
@@ -1303,14 +1347,14 @@ def src_ids(s):
     return out
 
 
-def coverage_ms(cell):
+def coverage_ms(cell, window):
     mm = re.search(r"\bM(\d)\b", cell)
     if mm:
         return int(mm.group(1))
     d = re.search(r"(\d{4})-(\d{2})-(\d{2})", cell)
     if d:
         dd = date(*map(int, d.groups()))
-        return next((k for k, (a, b) in WINDOW.items() if a <= dd <= b), M_P)
+        return next((k for k, (a, b) in window.items() if a <= dd <= b), M_P)
     return None
 
 
@@ -1341,6 +1385,9 @@ def coverage(m):
 def rule33(m, ctx):
     e, ex, out = ev(m, ctx), m["ex"], []
     rows, was, role, name = coverage(m)
+    # a dated coverage cell counts in the milestone whose window holds it; M0's opens with Week 0 (r6b)
+    cal = m["cal"]
+    window = {0: (cal["W0"][0], cal[0][1]), **{k: cal[k] for k in range(1, 7)}}
     aliases = [(re.compile(a["pattern"]), a["src"]) for a in ex.get("rule33_aliases", [])]
     exempt_rows = {x["gate"]: x["reason"] for x in ex.get("rule33_owner_rows", [])}
     B = m["bead"]
@@ -1359,7 +1406,7 @@ def rule33(m, ctx):
             out.append(V(tag, "(a) the row names no building bead"))
         for x in sorted(bs - set(B)):
             out.append(V(tag, f"(a) building bead BD-{x:04d} does not exist"))
-        stated = coverage_ms(r["ms"])
+        stated = coverage_ms(r["ms"], window)
         for x in sorted(bs & set(B)):
             if stated is not None and bead_milestone(m, x) > stated:
                 out.append(V(tag, f"(a) BD-{x:04d} sits at M{bead_milestone(m, x)}, after the row's milestone "
@@ -1437,6 +1484,420 @@ def rule33(m, ctx):
 
 
 # number -> (alias, title, function)
+# ---------------------------------------------------------------- BD-0003.8: timing and register rules
+# Each defect is reported once. Rule 5 (BD-0003.6) owns §45 table order and WP-span availability; rule 13 adds the
+# milestone windows inside a table and the dated checkpoints. Rules 23 and 27 extend rule 13 and rule 28 tightens
+# rule 22 (§44.4), so a subject the base rule failed is reported by the extension, not failed again.
+
+DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+OPEN_ROW = re.compile(r"^\|\s*[`*]*((?:OPEN-[A-Z]+-\d+|OD-\d+))[`*]*")
+EVAL_NOTE = re.compile(r"first evaluation|evaluation note")
+# r4 R20: checkable-criterion tokens; clauses that only report a filing, comparison or evaluation.
+CRIT = re.compile(r"≥|≤|<|>|±|\bwithin\b|\bpass(?:es|ed)?\b|\bfails?\b|\bfailed\b|refus|\bmust\b|\bnever\b|"
+                  r"\bexactly\b|\bequals?\b|\bidentical\b|\bzero\b|owner row|Proves PO-|\bunmet\b|\bno\b|\bnone\b|"
+                  r"\bonly if\b|\bat most\b|\bat least\b|\b[Ee]very\b|\b[Ee]ach\b|\b[Aa]ll\b|\bgreen\b|\bbefore\b|"
+                  r"\bby \d{4}-|\bfires?\b|\btriggers?\b|\breject|\bblock|\bunchanged\b|\bcannot\b|\breproduces?\b|"
+                  r"\bmatch(?:es)?\b|\bagrees?\b|\bdetect|\bbounded\b|\bwithheld\b|\bunless\b|\bconserved\b|"
+                  r"\bchanges? on\b|\braises?\b|\bnot met\b", re.I)
+VACUOUS = re.compile(r"\bRecords? filed\b|\breceipts? filed\b|\bcompared with\b|\bevaluated\b|"
+                     r"\bVerdict is\b[^.]*\bor\b|\bfinds no\b", re.I)
+EXIT_TITLE = re.compile(r"exit review|M\d exit")
+# r5 R30: a gate bead's decision clause.
+DEC = re.compile(r"\bpass(?:es|ed)?\b|\bfail(?:s|ed|ure)?\b|\bfires?\b|\bfired\b|\bmet\b|\bunmet\b|owner row|"
+                 r"Proves PO-|≥|≤|\b\d+(?:\.\d+)?\s*%|\brefus|\btriggers?\b|\bNo M\d exit\b|\bone D2 digest\b|"
+                 r"\bowning predicates?\b|\bbarred\b", re.I)
+# r5 R26: When cells that are standing (not due at a milestone), so an empty filing cell is expected.
+STANDING = re.compile(r"every CI run|per merge|every merge|always|every campaign|standing|each NARN release|"
+                      r"at each|at surface|at store|at solver|at offline|at external|at proof|per pack|per decision",
+                      re.I)
+# §43.n exit lists; the M1 list (§43.6) is rule 20's.
+EXIT_SECS = (("43.5", 0), ("43.6", 1), ("43.7", 2), ("43.8", 3), ("43.9", 4), ("43.10", 6))
+EXIT_SKIP = ("Expected failure", "Source of this list", "Dispositions, not only passes", "The spine's examples",
+             "not blocking")
+
+
+def history_free(acc):
+    """Acceptance text without its history notes: "(… was …)", 'was "…"' and "was (round n) …"."""
+    a = re.sub(r"\([^()]*\b[Ww]as\b[^()]*\)", "", acc)
+    return re.sub(r"\b[Ww]as \(round \d\)[^.]*\.?|\b[Ww]as \"[^\"]*\"", "", a)
+
+
+def register(m, ctx):
+    """§40.3's index rows (D10a): ID, line, ID cell, owner cell, When, filing-bead cell and filers, kind, pointer."""
+    if "reg" in ctx:
+        return ctx["reg"]
+    rows = []
+    for i, (l, k) in enumerate(zip(m["text_lines"], m["keys"])):
+        if not (k == REGISTER or k.startswith(REGISTER + ".")) or part_of(k) != "D10a":
+            continue
+        mm = GATE_ROW.match(l)
+        if not mm:
+            continue
+        c = cells(l)
+        if len(c) != 6:
+            raise ParseError(f"line {i + 1}: §40.3 row has {len(c)} cells, not 6")
+        rows.append({"line": i + 1, "id": mm.group(1), "idcell": c[0], "owner": c[1], "when": c[2],
+                     "filers": {int(x) for x in re.findall(r"BD-(\d{4})", c[3])}, "kind": c[4], "ptr": c[5],
+                     "raw": l})
+    ctx["reg"] = rows
+    return rows
+
+
+def checkpoint_filers(m, row):
+    """A checkpoint's filers: its filing-bead cell; for a row without one (a kill), the beads whose acceptance
+    names the ID (r4)."""
+    if row["filers"]:
+        return {f for f in row["filers"] if f in m["bead"]}
+    pat = re.compile(rf"{re.escape(row['id'])}(?![0-9A-Z-])")
+    return {n for n, b in m["bead"].items() if pat.search(b["acc"])}
+
+
+def names_date(acc, d):
+    """A bead is a checkpoint's dated filer when its acceptance names the date, unless it names the date only to
+    say another bead owns that disposition (later reevaluation or claim admission)."""
+    iso = d.isoformat()
+    return iso in acc and not re.search(rf"{iso}\)? is owned by", acc)
+
+
+def checkpoints(m, ctx):
+    """(row, date, dated filers) for every date a §40.3 When cell names, in cell order (r4 R21, r5 R25)."""
+    out = []
+    for r in register(m, ctx):
+        cand = checkpoint_filers(m, r)
+        for d in (date(*map(int, x)) for x in DATE.findall(r["when"])):
+            out.append((r, d, cand, sorted(f for f in cand if names_date(m["bead"][f]["acc"], d))))
+    return out
+
+
+def rule13(m, ctx):
+    out, B, e = [], m["bead"], ev(m, ctx)
+    ms, exc = {n: bead_milestone(m, n) for n in B}, exc_beads(m)
+    # (a) milestone windows inside one §45 table (table order is rule 5's; exception edges are rule 38's; M-P is
+    # off the ladder)
+    for n, b in sorted(B.items()):
+        for p in sorted(b["deps"]):
+            if p not in B or B[p]["table"] != b["table"] or n in exc or p in exc or M_P in (ms[n], ms[p]):
+                continue
+            if ms[p] > ms[n]:
+                out.append(V(f"BD-{n:04d}", f"in the M{ms[n]} window depends on BD-{p:04d} in the later M{ms[p]} "
+                             f"window (both in §45 table {b['table']})"))
+    # (b) dated checkpoints
+    failed, n13 = set(), 0
+    for r, d, cand, dated in checkpoints(m, ctx):
+        n13 += 1
+        if not dated:
+            failed.add((r["id"], d))
+            out.append(V(r["id"], f"line {r['line']}: checkpoint {d}: no filer's acceptance names that date "
+                         f"(filers: {beads(cand) or 'none'})"))
+        for f in dated:
+            sus = suspect_in(m, ctx, e, f)
+            if sus:
+                reported(ctx, 13, r["id"], f"checkpoint {d}, filer BD-{f:04d}: not checked; rule 5, 13 (a) or 38 "
+                         f"fails in its closure ({beads(sus[:4])})")
+                continue
+            late = sorted(a for a in e["clos"](f) - {f} if avail(m, a) > d)
+            if late:
+                failed.add((r["id"], d))
+                out.append(V(r["id"], f"line {r['line']}: checkpoint {d}: filer BD-{f:04d} has ancestor(s) "
+                             "available only after the cutoff: "
+                             + ", ".join(f"BD-{a:04d} ({avail(m, a)})" for a in late[:6])))
+    ctx["rule13"], ctx["rule13_failed"] = n13, failed
+    return out
+
+
+def owner_text(m, g, owner_cell):
+    """An ID the owner defines in prose or kill bullets: it is named in a section the owner cell cites."""
+    secs = re.findall(r"§(\d+(?:\.\d+)*)", owner_cell)
+    pat = re.compile(rf"(?<![A-Z0-9-]){re.escape(g)}(?![0-9A-Z-])")
+    return any(pat.search(l) for l, k in zip(m["text_lines"], m["keys"])
+               if not (k == REGISTER or k.startswith(REGISTER + ".")) and any(k == s or k.startswith(s + ".")
+                                                                              for s in secs))
+
+
+def rule14(m, ctx):
+    out, e, keys = [], ev(m, ctx), m["keys"]
+    rows, seen, notes = register(m, ctx), Counter(), 0
+    for r in rows:
+        g = r["id"]
+        if EVAL_NOTE.search(r["idcell"]):
+            notes += 1
+        else:
+            seen[g] += 1
+        if g not in e["owner_gate"] and "register-owned" not in r["raw"].lower() \
+                and not ("owner text" in r["ptr"] and owner_text(m, g, r["owner"])):
+            out.append(V(g, f"line {r['line']}: no owner row, no owner text in {r['owner']} and no Register-owned "
+                         "mark"))
+        filed = e["filers"].get(g, set())
+        if r["filers"] != filed:
+            out.append(V(g, f"line {r['line']}: filing-bead cell [{beads(r['filers'])}] differs from the gate beads "
+                         f"that file it [{beads(filed)}]"))
+    idcells, was = [r["idcell"] for r in rows], []
+    for g, (line, _) in sorted(e["owner_gate"].items()):
+        if part_of(keys[line - 1]) == "D10a":
+            continue  # defined in D10a itself: the register is its owner
+        if seen[g] == 0 and any(re.search(rf"\(was [^)]*(?<![A-Z0-9-]){re.escape(g)}(?![0-9A-Z-])", c)
+                                for c in idcells):
+            was.append(g)  # an owner crosswalk row for a retired name, indexed through its successor's note
+        elif seen[g] != 1:
+            out.append(V(g, f"owner row line {line} has {seen[g]} §40.3 index rows, not 1"))
+    reg_open, owner_open, n42 = {}, {}, 0
+    for i, (l, k) in enumerate(zip(m["text_lines"], keys)):
+        mm = OPEN_ROW.match(l)
+        if not mm:
+            continue
+        p = part_of(k)
+        if p == "D10a" and k == "42.2":
+            n42 += 1
+            reg_open.setdefault(mm.group(1), (i + 1, cells(l)))
+        elif p not in ("D10a", "D10b", "D11") and not any(k == h or k.startswith(h + ".") for h in NOT_DEFINING):
+            owner_open.setdefault(mm.group(1), i + 1)
+    for o, (line, c) in sorted(reg_open.items()):
+        if o not in owner_open and "register-owned" not in " ".join(c).lower() \
+                and not owner_text(m, o, c[1] if len(c) > 1 else ""):
+            out.append(V(o, f"line {line}: §42.2 row names an ID with no owner row, owner text or Register-owned "
+                         "mark"))
+    for o, line in sorted(owner_open.items()):
+        if o not in reg_open:
+            out.append(V(o, f"owner row line {line} has no §42.2 index row"))
+    ctx["rule14"] = {"register_rows": len(rows), "register_ids": sum(seen.values()), "evaluation_notes": notes,
+                     "open_rows": n42, "indexed_by_was": was}
+    return out
+
+
+def exit_bullet(lines, keys, sec, last=False):
+    """The lines of a §43.n "- **Exit gates.**" bullet, up to the next bullet; §43.10's M6 list is its last."""
+    idx = [i for i, k in enumerate(keys) if k == sec]
+    starts = [i for i in idx if lines[i].startswith("- **Exit gates.**")]
+    if not starts:
+        raise ParseError(f"§{sec} has no '- **Exit gates.**' bullet")
+    a = starts[-1] if last else starts[0]
+    b = next((i for i in range(a + 1, idx[-1] + 1) if lines[i].startswith("- **")), idx[-1] + 1)
+    return lines[a:b]
+
+
+def exit_list(m, sec):
+    return {g for l in exit_bullet(m["text_lines"], m["keys"], sec, last=sec == "43.10")
+            if not any(x in l for x in EXIT_SKIP) for g in expand_gates(l) if g.startswith("GATE-")}
+
+
+def exit_review_of(m):
+    """Milestone -> its exit-review gate bead (rule 4's exit beads)."""
+    return {int(re.match(r"^gate: M(\d)", m["bead"][n]["title"]).group(1)): n for n in exit_beads(m)}
+
+
+def schedule_suspects(m, ctx):
+    """Consumers whose schedule rules 5, 38 or 13 (a) fail (an earlier §45 table than a producer, a table outside the
+    WP's span, an edge across a milestone exception or into a later window), plus beads outside their WP's span. The
+    timing checks of rules 13 (b), 23 and 27 assume a consistent schedule: a filer whose closure holds one of these is
+    reported as not checked rather than failed a second time."""
+    if "suspects" in ctx:
+        return ctx["suspects"]
+    B, exc, out = m["bead"], exc_beads(m), set()
+    ms = {n: bead_milestone(m, n) for n in B}
+    for n, b in B.items():
+        w = m["wp"].get(b["wp"])
+        if w is not None and not ((b["table"] == 3 and (not w["span"] or max(w["span"]) >= 3))
+                                  or (b["table"] in (0, 1, 2) and b["table"] in w["span"])):
+            out.add(n)  # rule 5: outside the WP's milestone span
+        for p in b["deps"] & set(B):
+            if B[p]["table"] > b["table"]:
+                out.add(n)  # rule 5: table order
+            elif {n, p} & exc:
+                if ms[p] > ms[n]:
+                    out.add(n)  # rule 38
+            elif B[p]["table"] == b["table"] and M_P not in (ms[n], ms[p]) and ms[p] > ms[n]:
+                out.add(n)  # rule 13 (a)
+    ctx["suspects"] = out
+    return out
+
+
+def suspect_in(m, ctx, e, f):
+    return sorted(e["clos"](f) & schedule_suspects(m, ctx))
+
+
+def rule20(m, ctx):
+    out, e, B = [], ev(m, ctx), m["bead"]
+    eb = exit_review_of(m).get(1)
+    if eb is None:
+        return [V("§43.6", "no M1 exit review bead")]
+    listed, filed = exit_list(m, "43.6"), defaultdict(set)
+    for b in e["clos"](eb):
+        if B[b]["type"] == "gate" and (B[b]["table"] == 1 or b == eb):
+            for g in expand_gates(B[b]["title"]):
+                if g.startswith("GATE-"):
+                    filed[g].add(b)
+    for g in sorted(set(filed) - listed):
+        out.append(V(g, f"filed by {beads(filed[g])} in BD-{eb:04d}'s closure but not listed in §43.6"))
+    for g in sorted(listed - set(filed)):
+        out.append(V(g, f"listed in §43.6 but no M1 gate bead in BD-{eb:04d}'s closure files it"))
+    ctx["rule20"] = {"listed": len(listed), "filed": len(filed)}
+    return out
+
+
+def has_criterion(m, n, acc):
+    """(criterion found, a report-only clause was set aside) for a bead's acceptance (r4 R20)."""
+    parts = re.split(r"(?<=[.;:])\s+", history_free(acc))
+    kept = [s for s in parts if not VACUOUS.search(s)]
+    rest = " ".join(kept)
+    if CRIT.search(rest):
+        return True, len(kept) < len(parts)
+    return bool(EXIT_TITLE.search(m["bead"][n]["title"]) and re.search(r"§43\.\d+", rest)), len(kept) < len(parts)
+
+
+def rule22(m, ctx):
+    out, failed, terse = [], set(), 0
+    for n, b in sorted(m["bead"].items()):
+        ok, vac = has_criterion(m, n, b["acc"])
+        if ok:
+            continue
+        msg = f"({b['type']}) no checkable criterion: {b['acc'][:90]}"
+        if b["type"] in ("gate", "test") or vac:
+            failed.add(n)
+            out.append(V(f"BD-{n:04d}", msg))
+        else:
+            terse += 1
+            reported(ctx, 22, f"BD-{n:04d}", f"terse {b['type']} row: {msg}")
+    ctx["rule22"], ctx["rule22_failed"] = {"beads": len(m["bead"]), "terse": terse}, failed
+    return out
+
+
+def rule23(m, ctx):
+    out, B, e = [], m["bead"], ev(m, ctx)
+    n23, base = 0, ctx.get("rule13_failed", set())
+    for r, d, _, dated in checkpoints(m, ctx):
+        decision = r["id"].startswith("KILL-") or "disposition" in r["when"].lower()
+        w0 = window_start(m, d)
+        for f in dated:
+            n23 += 1
+            if (r["id"], d) in base:
+                reported(ctx, 23, r["id"], f"checkpoint {d}, filer BD-{f:04d}: failed under rule 13")
+                continue
+            sus = suspect_in(m, ctx, e, f)
+            if sus:
+                reported(ctx, 23, r["id"], f"checkpoint {d}, filer BD-{f:04d}: not checked; rule 5, 13 (a) or 38 "
+                         f"fails in its closure ({beads(sus[:4])})")
+                continue
+            bad = []
+            # direct predecessors first, so the message names the edge to cut
+            for a in sorted(e["clos"](f) - {f}, key=lambda x: (x not in B[f]["deps"], x)):
+                ca = dated_cutoff(B[a]["acc"])
+                if ca and ca > d:
+                    bad.append(f"BD-{a:04d} (dated {ca})")
+                elif not ca and latest_end(m, a) >= w0:
+                    bad.append(f"BD-{a:04d} (undated, ends {latest_end(m, a)})")
+            if bad and decision:
+                out.append(V(r["id"], f"line {r['line']}: checkpoint {d}: dated filer BD-{f:04d} waits on "
+                             f"{', '.join(bad[:6])}, which can finish inside or after the cutoff window (from {w0})"))
+            elif bad:
+                reported(ctx, 23, r["id"], f"checkpoint {d}: pass/fail filer BD-{f:04d} needs its producers "
+                         f"{', '.join(bad[:4])} (a capture or crosswalk gate, not a decision)")
+    ctx["rule23"] = n23
+    return out
+
+
+def rule26(m, ctx):
+    out, B, e = [], m["bead"], ev(m, ctx)
+    ebs, sets = exit_review_of(m), {}
+    for sec, k in EXIT_SECS:
+        eb = ebs.get(k)
+        if eb is None:
+            out.append(V(f"§{sec}", f"no M{k} exit review bead"))
+            continue
+        listed = exit_list(m, sec)
+        cited = {int(x) for x in re.findall(r"BD-(\d{4})", B[eb]["acc"])} & set(B)
+        filed = {g for b in e["clos"](eb) | cited if B[b]["type"] == "gate" for g in expand_gates(B[b]["title"])}
+        sets[f"M{k}"] = [len(listed & filed), len(listed)]
+        if k == 1:
+            continue  # §43.6 is rule 20's
+        for g in sorted(listed - filed):
+            out.append(V(g, f"M{k} exit (§{sec}) lists it, but no gate bead in BD-{eb:04d}'s closure (or cited by "
+                         "it) files it"))
+    for r in register(m, ctx):
+        w = r["when"]
+        if not r["id"].startswith("GATE-") or r["filers"] or "alias" in w.lower() or w.strip() in ("—", ""):
+            continue
+        if not STANDING.search(w) and re.search(r"\bM\d\b|week|\d{4}-\d{2}-\d{2}|month", w, re.I):
+            out.append(V(r["id"], f"line {r['line']}: due '{w[:60]}' but its §40.3 filing-bead cell is empty"))
+    ctx["rule26"] = sets
+    return out
+
+
+def rule27(m, ctx):
+    out, B, e, n27 = [], m["bead"], ev(m, ctx), 0
+    base = {g for g, _ in ctx.get("rule13_failed", set())}
+    mile = {n: bead_milestone(m, n) for n in B}
+    for r in register(m, ctx):
+        g, fl = r["id"], {f for f in r["filers"] if f in B}
+        w = re.sub(r"\([^()]*\b(?:was|r4|r3|round|filed|input|Roadbed|D\d|alias)\b[^()]*\)", "", r["when"])
+        w = w.replace("*", "")
+        if not fl or not re.search(r"\bM\d\b", w):
+            continue
+        n27 += 1
+        if g in base:
+            reported(ctx, 27, g, f"line {r['line']}: a dated checkpoint failed under rule 13")
+            continue
+        sus = sorted({x for f in fl for x in suspect_in(m, ctx, e, f)})
+        if sus:
+            reported(ctx, 27, g, f"line {r['line']}: not checked; rule 5, 13 (a) or 38 fails in a filer's closure "
+                     f"({beads(sus[:4])})")
+            continue
+        mf, tag = {f: mile[f] for f in fl}, f"line {r['line']}: When '{r['when'][:50]}'"
+        w = re.sub(r"\bM(\d)\s*\+\s*\d+\s*months?", lambda x: f"M{int(x.group(1)) + 1}", w)
+        before = [int(k) for k in re.findall(r"(?<!not )\bBefore M(\d)\b(?! exit)(?=\s*(?:$|[(,;.]))", w, re.I)]
+        lower = [int(k) for k in re.findall(r"(?:Post-|after |not before )M(\d)\b", w, re.I)]
+        plain = [int(k) for k in re.findall(r"\bM(\d)\b", w)]
+        for k in before + lower:
+            if k in plain:
+                plain.remove(k)
+        rng = [int(b) for _, b in re.findall(r"M(\d)\s*[–-]\s*M(\d)", w)]
+        fls = ", ".join(f"BD-{f:04d} M{x}" for f, x in sorted(mf.items()))
+        if plain and min(mf.values()) > max(plain + rng):
+            out.append(V(g, f"{tag}: every filer is later ({fls})"))
+        for k in before:
+            if not any(x < k for x in mf.values()):
+                out.append(V(g, f"{tag} says before M{k}, but its filers are {fls}"))
+        for k in lower:
+            early = sorted(f for f, x in mf.items() if x < k)
+            if early:
+                out.append(V(g, f"{tag} is not before M{k}, but BD-{early[0]:04d} is M{mf[early[0]]}"))
+        segs = [s.strip() for s in re.split(r"\s/\s|;", w)]
+        parts = [int(re.match(r"M(\d)", s).group(1)) for s in segs if re.match(r"M(\d)\b", s)]
+        if len(set(parts)) > 1:
+            for k in sorted(set(parts)):
+                if not any(x == k for x in mf.values()):
+                    out.append(V(g, f"{tag} has an M{k} part, but no filer is an M{k} bead ({fls})"))
+        deadlines = sorted(set(parts)) if len(set(parts)) > 1 else sorted(set(plain + rng))
+        condition_part = any(s and not re.match(r"M\d", s) for s in segs)
+        for f, x in sorted(mf.items()):
+            if deadlines and x > max(deadlines) and condition_part:
+                continue  # this filer files a condition-timed part ("before the first campaign")
+            dl = next((k for k in deadlines if k >= x), max(deadlines) if deadlines else M_P)
+            # M-P beads open on an owner decision; a branch filer may wait on them by design
+            late = sorted(a for a in e["clos"](f) - {f} if M_P > mile[a] > dl)
+            if late:
+                out.append(V(g, f"filer BD-{f:04d} (part M{dl}) has ancestor(s) in a later milestone: "
+                             + ", ".join(f"BD-{a:04d} M{mile[a]}" for a in late[:5])))
+    ctx["rule27"] = n27
+    return out
+
+
+def rule28(m, ctx):
+    out, gates, base = [], 0, ctx.get("rule22_failed", set())
+    for n, b in sorted(m["bead"].items()):
+        if b["type"] != "gate":
+            continue
+        gates += 1
+        if DEC.search(history_free(b["acc"])):
+            continue
+        if n in base:
+            reported(ctx, 28, f"BD-{n:04d}", "no decision clause; failed under rule 22")
+            continue
+        out.append(V(f"BD-{n:04d}", f"({b['title'][:50]}) no pass/fail, fired, met/unmet, owner-row, Proves or "
+                     f"numeric-bound clause: {b['acc'][:80]}"))
+    ctx["rule28"] = gates
+    return out
+
+
 RULES = {
     1: ("R1", "every predecessor exists and the graph has no cycle", rule1),
     2: ("R1", "WP-01 and BD-0001 are the only roots and reach everything", rule2),
@@ -1457,12 +1918,22 @@ RULES = {
     10: ("R10/R18", "rule (c): a gate's filers see its owner row's POs and checks in their closure", rule10),
     11: ("R11", "every defined PO is proved and every proved PO is defined", rule11),
     12: ("R12", "rule (d): producers a bead's acceptance names are in its closure, never downstream", rule12),
+    13: ("R13/R21", "milestone windows inside a §45 table, and each dated checkpoint's filer available by its "
+         "cutoff", rule13),
+    14: ("R14", "the §40.3 and §42.2 index rows match owner rows, filing beads and one row per ID", rule14),
     15: ("R16/R23", "tombstoned and App. B.5 old IDs appear outside the historical records only in a was-note",
          rule15),
     16: ("R15", "every type a Rust block uses is defined in the plan (opaque newtypes counted separately)", rule16),
     24: ("R28", "the in-plan producer map's rows name producers in their consumer's closure and existing builders",
          rule24),
     25: ("R29", "every module and registry owner prose or an acceptance names has a builder", rule25),
+    20: ("R17", "§43.6's M1 exit list equals the gates M1 gate beads in the M1 review's closure file", rule20),
+    22: ("R20", "every acceptance states a checkable criterion (terse task rows are reported)", rule22),
+    23: ("R25", "a decision-kind dated filer waits only on evidence eligible at its cutoff", rule23),
+    26: ("R26", "every exit list's gates are filed in that review's closure; every timed GATE row has a filer",
+         rule26),
+    27: ("R27", "a §40.3 When cell agrees with its filers' milestones", rule27),
+    28: ("R30", "every gate bead's acceptance states a decision", rule28),
     33: ("R35", "source coverage: §11.4's coverage rows, parser list, owner rows and App. J sources", rule33),
     38: ("R40", "no edge touching a milestone exception runs from a later milestone into an earlier one", rule38),
 }
@@ -1504,6 +1975,13 @@ def facts(m, ctx):
                      "pos": ctx.get("rule11"), "acceptance_producer_pairs": ctx.get("rule12_pairs"),
                      "producer_map": ctx.get("rule24"), "named_modules": ctx.get("rule25"),
                      "source_coverage": ctx.get("rule33")},
+        "timing": {"calendar": {("Week 0" if k == "W0" else "M-P" if k == M_P else f"M{k}"):
+                                ([v[0].isoformat(), v[1].isoformat()] if v else None)
+                                for k, v in m["cal"].items()},
+                   "dated_cells": ctx.get("rule13"), "register": ctx.get("rule14"), "m1_exit": ctx.get("rule20"),
+                   "acceptance": ctx.get("rule22"), "dated_pairs": ctx.get("rule23"),
+                   "exit_sets": ctx.get("rule26"), "timed_rows": ctx.get("rule27"),
+                   "gate_beads": ctx.get("rule28")},
     }
 
 
@@ -1728,6 +2206,79 @@ def p_gates_closed_without_filer(m):
 
 
 ECON3_ROW = "| GATE-ECON-3 (was B5 GATE-DEMAND-01, amended) | FAF rail-share"  # D7's owner row
+KILL_FA2_ROW = "| KILL-FA-2 (was B5 KILL-FA-1, MXN half)"  # §40.3.5
+PLANTED_TIMING_ROW = "| GATE-PLANTED-TIMING | §18 | Before M1 | BD-0099 | INT | Register-owned (planted) |"
+ROUND3_BD0193 = ("Independent delivery (GATE-KERN-9) and T1 performance (GATE-KERN-8) receipts filed. "
+                 "Measured T1 cost compared with both ID-33 targets (2 µs floor, 1.1 µs target); campaigns "
+                 "budgeted from the tested profile, with the 72-minute projection used only where the floor "
+                 "was demonstrated")
+
+
+def p_later_window_producer(m):
+    """An M3 bead consuming a later-window bead of the same §45 table (neither an exception bead; the producer is
+    neither a leaf nor in a sink or branch-terminal WP): the WP edge and the bead edge are added together, so only
+    the window order is wrong."""
+    B, exc = m["bead"], exc_beads(m)
+    ms = {n: bead_milestone(m, n) for n in B}
+    wg, wm, bg, bm = wp_graph(m), {}, bead_graph(m), {}
+    used = {p for b in B.values() for p in b["deps"]}
+    wused = {p for w in m["wp"].values() for p in w["deps"]}
+    for c in sorted(B):
+        for p in sorted(B):
+            wc, wp = B[c]["wp"], B[p]["wp"]
+            if B[c]["table"] == B[p]["table"] == 3 and not {c, p} & exc and ms[c] == 3 and 3 < ms[p] < M_P \
+                    and p in used and wp in wused and wc != wp and wc not in ancestors(wg, wp, wm) \
+                    and c not in ancestors(bg, p, bm) and wp not in m["terminals"]:
+                m["wp"][wc]["deps"].add(wp)
+                B[c]["deps"].add(p)
+                return
+    raise ParseError("no M3/M4+ bead pair for the rule-13 plant")
+
+
+def p_mxn_on_bd0255(m):
+    # r3: KILL-FA-2's month-12 MXN disposition filed by BD-0255 (GATE-FA-3, M5), which waits on the M4 exit
+    m["bead"][275]["title"] = m["bead"][275]["title"].replace("KILL-FA-2, ", "")
+    m["bead"][255]["title"] += ", KILL-FA-2"
+    m["bead"][255]["acc"] += " File by 2027-11-30 the KILL-FA-2 MXN disposition."
+
+
+def set_acc(n, text, keep_runs=False):
+    """Replace a bead's acceptance; `keep_runs` keeps the T/TA/FX checks it names (rule 10's runner evidence)."""
+    def f(m):
+        runs = sorted(set(EVID.findall(m["bead"][n]["acc"])))
+        m["bead"][n]["acc"] = text + (f" Runs {', '.join(runs)}." if keep_runs and runs else "")
+    return f
+
+
+def p_bd0292_waits_on_bd0276(m):
+    # KILL-AUTH-SHADOW's month-18 disposition waiting on the first Shortline-1 campaign (r5's planted wait)
+    B, wg = m["bead"], wp_graph(m)
+    B[292]["deps"].add(276)
+    if B[276]["wp"] not in ancestors(wg, B[292]["wp"], {}):
+        m["wp"][B[292]["wp"]]["deps"].add(B[276]["wp"])
+
+
+def in_section(heading, prefix, text):
+    """Insert a line after the first line starting with `prefix` below the heading line starting with `heading`."""
+    def f(t):
+        lines = t.split("\n")
+        hs = [i for i, l in enumerate(lines) if l.startswith(heading)]
+        if len(hs) != 1:
+            raise ParseError(f"plant heading {heading!r} occurs {len(hs)} times")
+        i = next((j for j in range(hs[0] + 1, len(lines)) if lines[j].startswith(prefix)), None)
+        if i is None:
+            raise ParseError(f"plant line {prefix!r} not under {heading!r}")
+        lines.insert(i + 1, text)
+        return "\n".join(lines)
+    return f
+
+
+def p_planted_timing_filer(m):
+    m["bead"][99]["title"] += ", GATE-PLANTED-TIMING"
+
+
+HISTORY_ONLY = ('Records reviewed (r4; was "each record must pass against its owner row"). Was (round 3) "fails on any '
+                'drift".')
 
 
 def p_no_path(c, p):
@@ -1762,6 +2313,12 @@ NO_FAIL = {
         "rule8_checked", [])),
     "rule10_dated_filer_runner_by_cutoff": ("runner by cutoff", lambda rep, ctx: any(
         "dated filer BD-0120" in r["detail"] for r in rep)),
+    "rule22_terse_task_reported": ("terse row reported", lambda rep, ctx: any(
+        r["rule"] == "plan-check/rule-22" and r["subject"] == "BD-0153" for r in rep)),
+    "rule22_criterion_outside_history": ("criterion kept", lambda rep, ctx: 266 not in ctx["rule22_failed"]),
+    "rule23_capacity_note_reported": ("capacity note reported", lambda rep, ctx: any(
+        r["rule"] == "plan-check/rule-23" and r["subject"] == "GATE-HARN-1" and "BD-0293" in r["detail"]
+        for r in rep)),
 }
 
 
@@ -1830,6 +2387,35 @@ PLANTS = {
     "rule33_part_c": (33, insert_after(ECON3_ROW, "| GATE-ECON-3 | planted: reads Form 54 | x |"), None, False),
     "rule33_part_d": (33, insert_after(ECON3_ROW, "| GATE-ECON-3 | planted: reads SRC-US-063 microdata | x |"), None,
                       False),
+    # BD-0003.8: rules 13, 14, 20, 22, 23 and 26-28.
+    "rule13_later_window_producer": (13, None, p_later_window_producer, True),
+    "rule13_mxn_disposition_on_bd0255": (13, text_plant(KILL_FA2_ROW, "| BD-0275 |", "| BD-0255 |"), p_mxn_on_bd0255,
+                                         False),
+    "rule14_wrong_filer_gate_kern3": (14, text_plant("| GATE-KERN-3 (new, C-B2-01", "| BD-0119 |", "| BD-0120 |"),
+                                      None, False),
+    "rule20_gate_econ7_dropped": (20, text_plant("  - Commercial and finance: GATE-ECON-2, -3, -4 and GATE-ECON-7",
+                                                 " and GATE-ECON-7's first disposition (§22; all four",
+                                                 " (§22; all three"), None, False),
+    "rule22_round3_bd0153": (22, None, set_acc(153, "Verdict is Identified, Partial, Unidentified or Unresolved"),
+                             False),
+    "rule22_round3_bd0178": (22, None, set_acc(178, "Coupon-scale prediction compared with the reference"), False),
+    "rule22_round3_bd0193": (22, None, set_acc(193, ROUND3_BD0193), False),
+    "rule22_round3_bd0232": (22, None, set_acc(232, "Records filed", keep_runs=True), False),
+    "rule22_round3_bd0236": (22, None, set_acc(236, "The red-team pass finds no movement path"), False),
+    "rule22_round3_bd0266": (22, None, set_acc(266, "Records filed at M2"), False),
+    "rule22_terse_task_reported": (None, None, set_acc(153, "Wire the identifiability report into the CLI."), False),
+    "rule22_history_notes_ignored": (22, None, set_acc(266, HISTORY_ONLY), False),
+    "rule22_criterion_outside_history": (None, None, set_acc(266, "Each record must pass against its owner row."),
+                                         False),
+    "rule23_bd0292_waits_on_bd0276": (23, None, p_bd0292_waits_on_bd0276, True),
+    "rule23_capacity_note_reported": (None, None, None, False),
+    "rule26_planted_exit_gate": (26, in_section("### 43.7 ", "- **Exit gates.**", "  - Planted: GATE-PLANTED-EXIT."),
+                                 None, False),
+    "rule27_planted_timing": (27, chain(insert_after("| GATE-KERN-3 (new, C-B2-01", PLANTED_TIMING_ROW),
+                                        in_section("### 43.6 ", "- **Exit gates.**",
+                                                   "  - Planted: GATE-PLANTED-TIMING.")),
+                              p_planted_timing_filer, False),
+    "rule28_bd0223_reduced": (28, None, set_acc(223, "IDFREEZE not before M2"), False),
 }
 
 
