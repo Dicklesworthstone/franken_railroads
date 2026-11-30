@@ -1,0 +1,1 @@
+{"check":"ledger","detail":"no _index.jsonl row","path":"docs/delivery/receipts/BD-0005/2026-12-01-unit_tests.json","rule":"ledger/unindexed"}

@@ -1,0 +1,9 @@
+# BD-0005.1 clean fixture ledger (not a real declaration).
+gate = "GATE-HARN-1"
+owner_row = "§39.12 GATE-HARN-1"
+
+[keys.inventory]
+filer = "BD-0293"
+kind = "Integrity"
+criterion = "Every M0 and M1 criterion is inventoried with no vacuous pass."
+since = "2026-12-01"

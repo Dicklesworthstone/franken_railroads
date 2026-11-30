@@ -1,0 +1,31 @@
+{
+  "check": "ledger",
+  "details": [
+    {
+      "check": "ledger",
+      "detail": "no _index.jsonl row",
+      "path": "docs/delivery/receipts/BD-0005/2026-12-01-unit_tests.json",
+      "rule": "ledger/unindexed"
+    }
+  ],
+  "events": 1,
+  "files": 7,
+  "first_detail": "no _index.jsonl row",
+  "first_path": "docs/delivery/receipts/BD-0005/2026-12-01-unit_tests.json",
+  "key_table_mutations": 0,
+  "last_detail": "no _index.jsonl row",
+  "last_path": "docs/delivery/receipts/BD-0005/2026-12-01-unit_tests.json",
+  "mutated_records": 0,
+  "path_violations": 0,
+  "receipts": 3,
+  "records": 2,
+  "repeat_violations": 0,
+  "schema_errors": 0,
+  "template_violations": 0,
+  "undeclared_keys": 0,
+  "unindexed": 1,
+  "unresolved_links": 0,
+  "uses": 1,
+  "violations": 1,
+  "wrong_filers": 0
+}

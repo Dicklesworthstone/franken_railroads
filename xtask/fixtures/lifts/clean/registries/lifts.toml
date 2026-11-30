@@ -1,0 +1,28 @@
+# BD-0003.3 check-lifts fixture (clean control). The upstream repository is a
+# fixture name; upstream_sha256 is the hash of the body below each header.
+
+lift_dirs = ["crates/*/src/lifted"]
+
+[[lift]]
+lift_id = "LIFT-FX-1"
+upstream_repo = "https://example.invalid/fixture/upstream-sim"
+upstream_commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+upstream_path = "crates/fs-rand/src/philox.rs"
+upstream_sha256 = "sha256:d058bab2687a400714d461a84237ee6c8f1b083f8ee5aa17e4b66472c9ab2d87"
+local_path = "crates/alpha/src/lifted/philox.rs"
+local_sha256 = "sha256:582c5758eb1f50a2028ac6fc8487d9670f9af9c59797d96a0ee3e4e01a89fbaf"
+licence = "MIT"
+posture = "Lift"
+independent_tests = ["alpha::tests::philox_kat"]
+
+[[lift]]
+lift_id = "LIFT-FX-2"
+upstream_repo = "https://example.invalid/fixture/upstream-sim"
+upstream_commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+upstream_path = "crates/fs-rand/src/splitmix.rs"
+upstream_sha256 = "sha256:4d19866a188d1b2457ca32e88786bdfad195ec614fc75cf8c8890062036a24ce"
+local_path = "crates/beta/src/lifted/splitmix.rs"
+local_sha256 = "sha256:736509b0a80c720e5dbb164f86ca9a95486759ee9f4f69f9b05a107369d43821"
+licence = "Apache-2.0"
+posture = "Lift"
+independent_tests = ["beta::tests::splitmix_kat"]

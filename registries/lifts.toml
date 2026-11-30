@@ -1,0 +1,14 @@
+# Lifted files (BD-0003.3; plan §35.2, §34.4 `Consumption` posture `Lift`,
+# ID-31). `cargo xtask check-lifts` verifies each row: the local file exists
+# and hashes to `local_sha256`; it opens with the provenance header
+# (`// frr-lift: <lift_id>`, `// upstream-repo:`, `// upstream-commit:`,
+# `// upstream-path:`, `// licence:`, `// modifications:`) agreeing with
+# the row; a licence is recorded (GATE-SUITE-1); the upstream snapshot
+# reference (repo, 40-hex commit, path, `sha256:` of the upstream file),
+# posture and independent tests are recorded. Every file under a
+# `lift_dirs` directory, and every crates/ file carrying the header
+# marker, needs a row. `admission` names the ConsumerAdmission once
+# BD-0333's schema exists. Field names are an elaboration default
+# (HYPOTHESIS). No file is lifted yet; BD-0015's Philox lift is the first.
+
+lift_dirs = ["crates/*/src/lifted"]

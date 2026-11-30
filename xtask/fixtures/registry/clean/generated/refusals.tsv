@@ -1,0 +1,6 @@
+id	name	exit
+RC-101	unknown-verb	2
+RC-402	actor-safety	4
+RC-415	legal-premise-missing	4
+RC-720	crew-deadline	7
+RC-730	deadlock	7

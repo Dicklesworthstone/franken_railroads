@@ -1,0 +1,53 @@
+# BD-0003.3 fixture schema list (format: registries/_schemas.toml).
+
+[[registry]]
+name = "refusals"
+files = ["registries/refusals.toml"]
+[registry.section.schema_version]
+type = "integer"
+[registry.section.code]
+type = "rows"
+id = "id"
+unique = ["name"]
+tombstones = "tombstone"
+required = { id = "string", name = "string", exit = "integer", family = "string" }
+[registry.section.tombstone]
+type = "rows"
+absent_ok = true
+id = "id"
+required = { id = "string", successor = "string", reason = "string" }
+
+[[registry.generated]]
+section = "code"
+path = "generated/refusals.tsv"
+check = "parity"
+columns = ["id", "name", "exit"]
+
+[[registry.generated]]
+section = "code"
+path = "docs/generated/refusals.md"
+check = "doc"
+token = "RC-"
+
+[[registry.generated]]
+section = "code"
+path = "src/refusal_dispatch.rs"
+check = "dispatch"
+token = "RC-"
+
+[[registry]]
+name = "kinds"
+files = ["registries/kinds.toml"]
+[registry.section.schema_version]
+type = "integer"
+[registry.section.kind]
+type = "rows"
+id = "code"
+unique = ["name"]
+required = { code = "integer", name = "string" }
+
+[[registry]]
+name = "gate-keys"
+files = ["registries/gate_keys/*.toml"]
+validator = "gate-keys"
+schema = "registries/gate_keys/_schema.toml"

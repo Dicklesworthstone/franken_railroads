@@ -10,7 +10,9 @@ pub mod deny;
 pub mod deps;
 pub mod det;
 pub mod ledger;
+pub mod lifts;
 pub mod loc;
+pub mod registry;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -60,9 +62,9 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         name: "check-lifts",
-        owner: "BD-0003",
+        owner: "BD-0003.3",
         about: "registered lifts (registries/lifts.toml)",
-        run: None,
+        run: Some(lifts::check),
     },
     Check {
         name: "registry-check",
@@ -122,10 +124,7 @@ fn registry_check(args: &[String]) -> ExitCode {
     };
     match route_registry_check(target) {
         RegistryRoute::Ledger => ledger::check(target, &args[1..]),
-        RegistryRoute::Registries(path) => not_implemented(
-            &format!("registry-check {path}"),
-            "BD-0003.3 (registries mode)",
-        ),
+        RegistryRoute::Registries(path) => registry::check(&path, &args[1..]),
     }
 }
 
@@ -226,7 +225,7 @@ mod tests {
         for c in CHECKS {
             let landed = matches!(
                 c.name,
-                "registry-check" | "check-deps" | "loc" | "check-det" | "deny"
+                "registry-check" | "check-deps" | "loc" | "check-det" | "deny" | "check-lifts"
             );
             assert_eq!(c.run.is_some(), landed, "{}", c.name);
         }

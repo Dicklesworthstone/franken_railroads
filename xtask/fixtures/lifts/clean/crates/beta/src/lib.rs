@@ -1,0 +1,1 @@
+//! Fixture crate: not lifted.

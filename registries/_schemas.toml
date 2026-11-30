@@ -1,0 +1,164 @@
+# Registered schemas for registries/**/*.toml (BD-0003.3; plan §35.2
+# `registry-check`). `cargo xtask registry-check registries` fails any
+# registry file no registration here matches (registry/schema); it never
+# skips one. The format is an elaboration default (HYPOTHESIS):
+#
+# [[registry]]: `name`, `files` (repository-relative paths or globs, `*`
+#   within a segment), and either `validator` + `schema` (a validator owned
+#   by another bead) or `[registry.section.<key>]` tables describing every
+#   top-level key of the file. Keys no section names are rejected.
+# section `type`: `rows` (an array of tables), `table`, or a value type
+#   (string, integer, float, boolean, date, string-array, array, table).
+#   `required` / `optional` map field names to a type name or to
+#   `{ type, one_of, min_items, required, optional }`. `rows` sections take
+#   `id` and `unique` (registry/duplicate-id) and `tombstones`, the rows
+#   section whose ids the live rows may not reuse (registry/tombstone-reuse).
+#   `absent_ok = true` admits a missing section.
+# [[registry.generated]]: an artifact generated from one rows section of a
+#   single-file registration: `check = "parity"` (the file is exactly the
+#   TSV of `columns`, header line first, rows in registry order),
+#   `"doc"` (every live id appears as a `token` id) or `"dispatch"` (the
+#   `token` ids it names are exactly the live ids) (registry/parity,
+#   registry/coverage). No registry here generates an artifact yet; the
+#   refusal registry (registries/refusals.toml, §31.7) is the first that
+#   will.
+
+[[registry]]
+name = "entity-kinds"
+files = ["registries/entity_kinds.toml"]
+note = "frr-core key (EntityKindRegistry::from_toml)"
+[registry.section.schema_version]
+type = "integer"
+[registry.section.kind]
+type = "rows"
+id = "code"
+unique = ["name"]
+required = { code = "integer", name = "string", owner_section = "string" }
+
+[[registry]]
+name = "topology"
+files = ["registries/topology.toml"]
+note = "BD-0002 check-deps (xtask::deps::Topology)"
+[registry.section.edge]
+type = "rows"
+absent_ok = true
+required = { from = "string", to = "string" }
+optional = { kind = "string", feature = "string" }
+[registry.section.root]
+type = "rows"
+absent_ok = true
+id = "id"
+required = { id = "string", package = "string", target = "string", lane = "string" }
+optional = { features = "string-array", profile = "string", asupersync = "string", test = "boolean" }
+
+[[registry]]
+name = "closure-rules"
+files = ["registries/closure_rules.toml"]
+note = "BD-0002 check-deps (xtask::deps::RuleFile)"
+[registry.section.layer]
+type = "rows"
+absent_ok = true
+id = "name"
+required = { name = "string", crates = "string-array" }
+[registry.section.rule]
+type = "rows"
+absent_ok = true
+id = "name"
+required = { name = "string", kind = "string" }
+optional = { from = "string-array", from_layers = "string-array", to = "string-array", to_layers = "string-array", lane = "string", scope = "string", note = "string" }
+
+[[registry]]
+name = "determinism"
+files = ["registries/determinism.toml"]
+note = "BD-0003.1 check-det (xtask::det::Registry)"
+[registry.section.strict]
+type = "table"
+absent_ok = true
+optional = { crates = "string-array", note = "string" }
+[registry.section.t2]
+type = "table"
+absent_ok = true
+optional = { crates = "string-array", note = "string" }
+[registry.section.exception]
+type = "rows"
+absent_ok = true
+id = "id"
+required = { id = "string", crate = "string", rule = "string", path = "string", reason = "string", evidence = "string" }
+
+[[registry]]
+name = "loc-caps"
+files = ["registries/loc_caps.toml"]
+note = "BD-0003.4 loc (xtask::loc::Caps)"
+[registry.section.generated]
+type = "table"
+absent_ok = true
+optional = { paths = "string-array" }
+[registry.section.crate]
+type = "rows"
+absent_ok = true
+id = "name"
+required = { name = "string", cap = "integer" }
+optional = { record = "string", note = "string" }
+[registry.section.group]
+type = "rows"
+absent_ok = true
+id = "name"
+required = { name = "string", crates = "string-array", cap = "integer" }
+optional = { record = "string", note = "string" }
+[registry.section.uncapped]
+type = "rows"
+absent_ok = true
+id = "name"
+required = { name = "string" }
+optional = { note = "string" }
+[registry.section.record]
+type = "rows"
+absent_ok = true
+id = "id"
+required = { id = "string", scope = "string", allows = "integer", responsibility = "string", verification = "string", reviewed_by = "string" }
+optional = { date = "date" }
+
+[[registry]]
+name = "lifts"
+files = ["registries/lifts.toml"]
+note = "BD-0003.3 check-lifts; BD-0015 files the first row (the Philox lift)"
+[registry.section.lift_dirs]
+type = "string-array"
+[registry.section.lift]
+type = "rows"
+absent_ok = true
+id = "lift_id"
+unique = ["local_path"]
+required = { lift_id = "string", upstream_repo = "string", upstream_commit = "string", upstream_path = "string", upstream_sha256 = "string", local_path = "string", local_sha256 = "string", licence = "string", posture = { type = "string", one_of = ["Lift"] }, independent_tests = { type = "string-array", min_items = 1 } }
+optional = { admission = "string" }
+
+[[registry]]
+name = "gate-keys"
+files = ["registries/gate_keys/*.toml"]
+validator = "gate-keys"
+schema = "registries/gate_keys/_schema.toml"
+note = "BD-0005.1 (xtask::ledger::key_file_problems; rule ledger/schema in the ledger mode)"
+
+[[registry]]
+name = "week0-inventory"
+files = ["registries/archive/week0_inventory.toml"]
+note = "BD-0007.1 (frr-archive inventory::Inventory, frr-week0-inventory/1)"
+[registry.section.inventory]
+type = "table"
+required = { schema = { type = "string", one_of = ["frr-week0-inventory/1"] }, frozen_at = "string", digest = "string" }
+optional = { supersedes = "string" }
+[registry.section.target]
+type = "rows"
+id = "target_id"
+required = { target_id = "string", src = "string", class = { type = "string", one_of = ["Ep724Workbook", "Ep787ServiceMetrics", "StbOpenDataPortal", "AgTransportEp724Mirror", "AgTransportSecondary", "AgTransportPuwsMirror", "SameWeekLowerUrgency"] }, role = { type = "string", one_of = ["Data", "LicenceEvidence", "ListingEvidence", "Documentation"] }, expected_title = "string", endpoint = "string", method = { type = "table", required = { kind = { type = "string", one_of = ["HttpFile", "Portal", "Soda", "ArcGisRest", "ManualAcquisition"] } }, optional = { dataset = "string", page_size = "integer", instructions = "string" } }, expected_support = "string", listing_evidence = "string" }
+optional = { known_gap = "string", revision_of = "string", publisher_note = "string", provisional = "boolean" }
+
+[[registry]]
+name = "week0-inventory-rows"
+files = ["registries/archive/*_rows_*.toml"]
+note = "rows appended to the inventory by `frr-archive inventory append` (BD-0009.x); same target schema"
+[registry.section.target]
+type = "rows"
+id = "target_id"
+required = { target_id = "string", src = "string", class = { type = "string", one_of = ["Ep724Workbook", "Ep787ServiceMetrics", "StbOpenDataPortal", "AgTransportEp724Mirror", "AgTransportSecondary", "AgTransportPuwsMirror", "SameWeekLowerUrgency"] }, role = { type = "string", one_of = ["Data", "LicenceEvidence", "ListingEvidence", "Documentation"] }, expected_title = "string", endpoint = "string", method = { type = "table", required = { kind = { type = "string", one_of = ["HttpFile", "Portal", "Soda", "ArcGisRest", "ManualAcquisition"] } }, optional = { dataset = "string", page_size = "integer", instructions = "string" } }, expected_support = "string", listing_evidence = "string" }
+optional = { known_gap = "string", revision_of = "string", publisher_note = "string", provisional = "boolean" }

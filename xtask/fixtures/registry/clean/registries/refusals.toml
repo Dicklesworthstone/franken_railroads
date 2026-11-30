@@ -1,0 +1,52 @@
+# BD-0003.3 registry-check fixture: a refusal registry with its tombstone table.
+schema_version = 1
+
+[[code]]
+id = "RC-101"
+name = "unknown-verb"
+exit = 2
+family = "protocol"
+
+[[code]]
+id = "RC-402"
+name = "actor-safety"
+exit = 4
+family = "actor-safety"
+
+[[code]]
+id = "RC-415"
+name = "legal-premise-missing"
+exit = 4
+family = "crew"
+
+[[code]]
+id = "RC-720"
+name = "crew-deadline"
+exit = 7
+family = "private-actuation"
+
+[[code]]
+id = "RC-730"
+name = "deadlock"
+exit = 7
+family = "private-actuation"
+
+[[tombstone]]
+id = "RC-706"
+successor = "RC-720"
+reason = "D5's private crew deadline (App. B.6)"
+
+[[tombstone]]
+id = "RC-521"
+successor = "RC-730"
+reason = "D5's deadlock (App. B.6)"
+
+[[tombstone]]
+id = "RC-140"
+successor = "RC-415"
+reason = "withdrawn r7 draft, never registered (ID-58 (b))"
+
+[[tombstone]]
+id = "RC-901"
+successor = "RC-101"
+reason = "fixture-only tombstone outside App. B.6's list"
