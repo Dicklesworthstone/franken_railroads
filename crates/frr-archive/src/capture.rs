@@ -842,31 +842,6 @@ fn run_inner(
     if let Err(code) = check_inventory(inv, report) {
         return code;
     }
-    if !opt.dry_run {
-        let Some(second) = &opt.second_copy else {
-            report.refused.push(Note {
-                target_id: String::new(),
-                reason: "--second-copy is required for a capture".to_string(),
-            });
-            return EXIT_USAGE;
-        };
-        match store::distinct_roots(&opt.out, second) {
-            Ok(true) => {}
-            Ok(false) => {
-                report.refused.push(Note {
-                    target_id: String::new(),
-                    reason:
-                        "the second copy must be an independent root (not the primary, not nested)"
-                            .to_string(),
-                });
-                return EXIT_USAGE;
-            }
-            Err(e) => {
-                report.io_errors.push(format!("archive roots: {e}"));
-                return EXIT_IO;
-            }
-        }
-    }
     let mut selected: Vec<&Target> = inv
         .target
         .iter()
@@ -902,6 +877,33 @@ fn run_inner(
                 reason: "not a target of the frozen inventory".to_string(),
             });
             return EXIT_REFUSED;
+        }
+    }
+    // Roots are prepared (and created) only for a selection that will run:
+    // a refused URL or target ID leaves no archive directories behind.
+    if !opt.dry_run {
+        let Some(second) = &opt.second_copy else {
+            report.refused.push(Note {
+                target_id: String::new(),
+                reason: "--second-copy is required for a capture".to_string(),
+            });
+            return EXIT_USAGE;
+        };
+        match store::distinct_roots(&opt.out, second) {
+            Ok(true) => {}
+            Ok(false) => {
+                report.refused.push(Note {
+                    target_id: String::new(),
+                    reason:
+                        "the second copy must be an independent root (not the primary, not nested)"
+                            .to_string(),
+                });
+                return EXIT_USAGE;
+            }
+            Err(e) => {
+                report.io_errors.push(format!("archive roots: {e}"));
+                return EXIT_IO;
+            }
         }
     }
     report.selected = selected.len();
