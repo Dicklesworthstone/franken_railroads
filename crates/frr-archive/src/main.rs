@@ -51,9 +51,10 @@ fn main() -> ExitCode {
         ["capture", rest @ ..] => capture(rest),
         ["adopt", rest @ ..] => adopt(rest),
         ["manifest", "verify", rest @ ..] => manifest_verify(rest),
+        ["manifest", "replicate", rest @ ..] => manifest_replicate(rest),
         _ => {
             eprintln!(
-                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive inventory append <base.toml> --rows <rows.toml> --frozen-at <utc> --out <toml> --log <jsonl>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>] [--targets-file <path>] [--max-consecutive-failures <n>]\n       frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root> --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--report <json>]"
+                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive inventory append <base.toml> --rows <rows.toml> --frozen-at <utc> --out <toml> --log <jsonl>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>] [--targets-file <path>] [--max-consecutive-failures <n>]\n       frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root> --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--report <json>]\n       frr-archive manifest replicate <jsonl> --store <root> --to <root> [--report <json>]"
             );
             ExitCode::from(EXIT_USAGE)
         }
@@ -554,6 +555,40 @@ fn manifest_verify(rest: &[&str]) -> ExitCode {
         std::path::Path::new(path),
         a.values.get("store").map(std::path::Path::new),
         a.values.get("second-copy").map(std::path::Path::new),
+    );
+    let json = serde_json::to_value(&v).expect("a report always serializes");
+    if let Err(code) = write_report(a.values.get("report"), &json) {
+        return ExitCode::from(code);
+    }
+    for f in &v.failures {
+        eprintln!("frr-archive: {f}");
+    }
+    ExitCode::from(v.exit)
+}
+
+fn manifest_replicate(rest: &[&str]) -> ExitCode {
+    let a = match parse_args(rest, &["store", "to", "report"], &[]) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+    let ([path], Some(store), Some(to)) = (
+        a.positional.as_slice(),
+        a.values.get("store"),
+        a.values.get("to"),
+    ) else {
+        eprintln!("frr-archive: manifest replicate needs <manifest>, --store and --to");
+        return ExitCode::from(EXIT_USAGE);
+    };
+    if let Err(code) = report_preflight(&a) {
+        return ExitCode::from(code);
+    }
+    let v = frr_archive::capture::replicate(
+        std::path::Path::new(path),
+        std::path::Path::new(store),
+        std::path::Path::new(to),
     );
     let json = serde_json::to_value(&v).expect("a report always serializes");
     if let Err(code) = write_report(a.values.get("report"), &json) {

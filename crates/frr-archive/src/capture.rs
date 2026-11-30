@@ -1430,6 +1430,76 @@ fn leave_request(inbox: &Path, t: &Target, reason: &str, now: i64, report: &mut 
     }
 }
 
+/// `manifest replicate`: every manifest blob copied (or found) in a second
+/// root on another device, each copy re-hashed before it counts.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ReplicateReport {
+    pub rows: usize,
+    pub blobs_total: usize,
+    pub blobs_replicated: usize,
+    pub failures: Vec<String>,
+    pub exit: u8,
+}
+
+/// Copy every blob the manifest names from `store_root` to `to`, which must
+/// be an independent device. Existing copies are re-hashed, never replaced;
+/// a primary blob that no longer re-hashes is reported and not copied.
+pub fn replicate(manifest_path: &Path, store_root: &Path, to: &Path) -> ReplicateReport {
+    let mut v = ReplicateReport::default();
+    let rows = match manifest::read_rows(manifest_path) {
+        Ok(r) => r,
+        Err(e) => {
+            v.failures.push(e.to_string());
+            v.exit = EXIT_INTEGRITY;
+            return v;
+        }
+    };
+    v.rows = rows.len();
+    match store::distinct_roots(store_root, to) {
+        Ok(true) => {}
+        Ok(false) => {
+            v.failures.push(format!(
+                "{} is not an independent device from {}",
+                to.display(),
+                store_root.display()
+            ));
+            v.exit = EXIT_USAGE;
+            return v;
+        }
+        Err(e) => {
+            v.failures.push(format!("archive roots: {e}"));
+            v.exit = EXIT_IO;
+            return v;
+        }
+    }
+    let mut seen = BTreeSet::new();
+    for r in &rows {
+        for b in &r.blobs {
+            if !seen.insert(b.sha256.as_str()) {
+                continue;
+            }
+            v.blobs_total += 1;
+            let done = store::copy_blob(store_root, to, &b.sha256)
+                .and_then(|()| store::rehash(to, &b.sha256));
+            match done {
+                Ok(true) => v.blobs_replicated += 1,
+                Ok(false) => v
+                    .failures
+                    .push(format!("{}: copy of {} does not re-hash", r.target_id, b.sha256)),
+                Err(e) => v
+                    .failures
+                    .push(format!("{}: blob {}: {e}", r.target_id, b.sha256)),
+            }
+        }
+    }
+    v.exit = if v.failures.is_empty() {
+        EXIT_OK
+    } else {
+        EXIT_INTEGRITY
+    };
+    v
+}
+
 /// `manifest verify`: chain, per-row rules, and blob re-hash in both roots.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct VerifyReport {
@@ -1461,6 +1531,18 @@ pub fn verify(
     match manifest::verify_chain(&rows) {
         Ok(_) => v.chain_ok = true,
         Err(e) => v.failures.push(e.to_string()),
+    }
+    // A second copy on the primary's own device is not independent custody.
+    if let (Some(primary), Some(copy)) = (store_root, second) {
+        match store::verify_distinct_roots(primary, copy) {
+            Ok(true) => {}
+            Ok(false) => v.failures.push(format!(
+                "second copy {} is not an independent device from {}",
+                copy.display(),
+                primary.display()
+            )),
+            Err(e) => v.failures.push(format!("archive roots: {e}")),
+        }
     }
     for r in &rows {
         let status = match &r.disposition {

@@ -555,6 +555,61 @@ fn hash_chain_detects_edit() {
     );
 }
 
+/// `manifest replicate` (BD-0008 custody): every blob reaches a root on
+/// another device and re-hashes there, so `verify` passes against it; a root
+/// on the primary's device is refused by both; a primary blob that no
+/// longer re-hashes is reported and never copied.
+#[test]
+fn replicate_to_independent_device() {
+    let srv = Server::start(|p| (200, p.as_bytes().to_vec()));
+    let r = roots("replicate");
+    let ts: Vec<Target> = (1..=3)
+        .map(|n| {
+            target(
+                &format!("r{n}"),
+                &srv.url(&format!("/r{n}.xlsx")),
+                AccessMode::HttpFile,
+            )
+        })
+        .collect();
+    go(&inv(ts), &r.opt);
+    let replica = independent_second_root(&r.dir, "replica");
+    let v = capture::replicate(&r.opt.manifest, &r.opt.out, &replica);
+    assert_eq!(
+        (v.exit, v.rows, v.blobs_total, v.blobs_replicated),
+        (EXIT_OK, 3, 3, 3),
+        "{:?}",
+        v.failures
+    );
+    let again = capture::replicate(&r.opt.manifest, &r.opt.out, &replica);
+    assert_eq!((again.exit, again.blobs_replicated), (EXIT_OK, 3), "idempotent");
+    let ok = capture::verify(&r.opt.manifest, Some(&r.opt.out), Some(&replica));
+    assert_eq!((ok.exit, ok.second_copy_ok), (EXIT_OK, 3), "{:?}", ok.failures);
+
+    let same = r.dir.join("same-device");
+    let refused = capture::replicate(&r.opt.manifest, &r.opt.out, &same);
+    assert_eq!((refused.exit, refused.blobs_replicated), (EXIT_USAGE, 0));
+    fs::create_dir_all(same.join("store/open/raw")).unwrap();
+    let not_independent = capture::verify(&r.opt.manifest, Some(&r.opt.out), Some(&same));
+    assert_eq!(not_independent.exit, EXIT_INTEGRITY);
+    assert!(
+        not_independent
+            .failures
+            .iter()
+            .any(|f| f.contains("not an independent device"))
+    );
+
+    let blob = rows(&r.opt)[0].blobs[0].sha256.clone();
+    fs::write(store::blob_path(&r.opt.out, &blob), b"flipped").unwrap();
+    let fresh = independent_second_root(&r.dir, "replica-2");
+    let bad = capture::replicate(&r.opt.manifest, &r.opt.out, &fresh);
+    assert_eq!((bad.exit, bad.blobs_replicated), (EXIT_INTEGRITY, 2));
+    assert!(
+        !store::blob_path(&fresh, &blob).exists(),
+        "a blob that no longer re-hashes is not copied"
+    );
+}
+
 /// Parent test 11: every disposition maps onto BD-0025's `AcquisitionDisposition`.
 #[test]
 fn disposition_maps_to_acquisition() {
