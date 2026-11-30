@@ -127,9 +127,23 @@ pub fn file_staged(root: &Path, staged: &Path, sha256_hex: &str) -> io::Result<P
             ),
         ));
     }
-    File::open(staged)?.sync_all()?;
+    let mut source = File::open(staged)?;
+    source.sync_all()?;
     sync_directory(&raw)?;
-    publish_staged(&raw, staged, sha256_hex, bytes)
+
+    // The caller may still own a writable handle to the source. Publish an
+    // independently copied inode so later source writes cannot alter custody.
+    let partial = raw.parent().expect("raw directory has a parent").join("partial");
+    directory(&partial, true)?;
+    let (private_path, mut private) = new_staged_file(&partial, sha256_hex)?;
+    io::copy(&mut source, &mut private)?;
+    private.flush()?;
+    private.sync_all()?;
+    sync_directory(&partial)?;
+    // Re-hash the copied bytes before publication: the source may have changed
+    // between its first verification and this copy.
+    require_matching_blob(&private_path, sha256_hex, bytes)?;
+    publish_staged(&raw, &private_path, sha256_hex, bytes)
 }
 
 /// Copy a canonical blob to another archive using bounded memory. Both a
