@@ -549,3 +549,222 @@ fn narn_dictionaries_and_licence_captured() {
         .collect();
     assert!(!licensed(&planted, "SRC-NA-002"));
 }
+
+// ------------------------------------------------ BD-0009 (frr-35w.3) tests 1-4
+
+/// The 16 sources BD-0009 archives: the portal, the ten AgTransport series,
+/// Form 55, the NARN lines and nodes, and Form 71 current and history.
+const BD0009_SOURCES: [&str; 16] = [
+    "SRC-US-042",
+    "SRC-US-043",
+    "SRC-US-044",
+    "SRC-US-045",
+    "SRC-US-046",
+    "SRC-US-047",
+    "SRC-US-048",
+    "SRC-US-049",
+    "SRC-US-050",
+    "SRC-US-051",
+    "SRC-US-052",
+    "SRC-US-028",
+    "SRC-NA-001",
+    "SRC-NA-002",
+    "SRC-US-021",
+    "SRC-US-022",
+];
+
+const PROBE: &str = "docs/delivery/receipts/BD-0009.1/2026-11-30-open_src_1_probe.json";
+
+/// Inventory targets of the BD-0009 sources whose latest row is not a
+/// settled disposition (`Captured`, `CapturedUnpinned`, `Partial`, `Lost`),
+/// including targets with no row at all.
+fn undisposed<'a>(inv: &'a Inventory, rows: &[Row]) -> Vec<&'a str> {
+    let l = latest(rows);
+    inv.target
+        .iter()
+        .filter(|t| BD0009_SOURCES.contains(&t.src.as_str()))
+        .filter(|t| {
+            !l.get(t.target_id.as_str())
+                .is_some_and(|r| settled(&r.disposition))
+        })
+        .map(|t| t.target_id.as_str())
+        .collect()
+}
+
+/// BD-0009 test 1 (`every_target_disposed`): every inventory target of the
+/// 16 sources has one current disposition. Planted: dropping one target's
+/// rows makes it missing. Red while a provisional placeholder has no row of
+/// its own (it is `Lost` only after the 2027-01-01 cutoff).
+#[test]
+fn every_target_disposed() {
+    let (inv, rows) = committed();
+    let planted: Vec<Row> = rows
+        .iter()
+        .filter(|r| r.target_id != "us043-9z94-b4fw-data")
+        .cloned()
+        .collect();
+    let base = undisposed(&inv, &rows);
+    let with_plant = undisposed(&inv, &planted);
+    assert!(!base.contains(&"us043-9z94-b4fw-data"));
+    assert!(
+        with_plant.contains(&"us043-9z94-b4fw-data") && with_plant.len() == base.len() + 1,
+        "a dropped target must be reported"
+    );
+    assert!(
+        base.is_empty(),
+        "{} BD-0009 targets without a disposition: {}",
+        base.len(),
+        preview(&base)
+    );
+}
+
+/// The first portal export (a SRC-US-042 `Data` row) must follow the
+/// OPEN-SRC-1 probe: the probe receipt's date and the start of its probe
+/// window are no later than the export, and every evidence capture the probe
+/// cites has a manifest row retrieved before it.
+fn probe_precedes(probe: &serde_json::Value, rows: &[Row]) -> Result<(), String> {
+    let first = rows
+        .iter()
+        .filter(|r| {
+            r.src == "SRC-US-042" && r.role == "Data" && r.disposition != Disposition::Planned
+        })
+        .filter_map(|r| r.retrieved_at)
+        .min()
+        .ok_or("no SRC-US-042 Data row")?;
+    let day = |ms: i64| frr_archive::time::format_utc(ms)[..10].to_string();
+    let date = probe["date"].as_str().ok_or("probe receipt has no date")?;
+    if date > day(first).as_str() {
+        return Err(format!(
+            "probe receipt dated {date}, after the first export ({})",
+            day(first)
+        ));
+    }
+    let window = probe["probed_at"]
+        .as_str()
+        .ok_or("probe receipt has no probed_at")?;
+    let start = window.split("..").next().unwrap_or("");
+    let start = match start.strip_suffix('Z') {
+        Some(s) if s.len() == 16 => format!("{s}:00Z"),
+        _ => start.to_string(),
+    };
+    let start =
+        frr_archive::time::parse_utc(&start).ok_or(format!("probed_at {window:?} has no start"))?;
+    if start > first {
+        return Err(format!("probe started after the first export: {window}"));
+    }
+    let evidence = probe["evidence"]
+        .as_array()
+        .ok_or("probe receipt cites no evidence")?;
+    if evidence.is_empty() {
+        return Err("probe receipt cites no evidence".into());
+    }
+    for e in evidence {
+        let (id, sha) = (
+            e["target_id"].as_str().unwrap_or(""),
+            e["sha256"].as_str().unwrap_or(""),
+        );
+        let ok = rows.iter().any(|r| {
+            r.target_id == id
+                && r.blobs.iter().any(|b| b.sha256 == sha)
+                && r.retrieved_at.is_some_and(|t| t < first)
+        });
+        if !ok {
+            return Err(format!(
+                "probe evidence {id} ({sha}) has no row retrieved before the first export"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// BD-0009 test 2 (`probe_before_portal`). Planted: the probe's evidence
+/// rows re-stamped after the first export, and a receipt dated the next day.
+#[test]
+fn probe_before_portal() {
+    let (_, rows) = committed();
+    let probe: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(root().join(PROBE)).expect("read the probe receipt"),
+    )
+    .unwrap();
+    probe_precedes(&probe, &rows).unwrap();
+    let late: Vec<Row> = rows
+        .iter()
+        .cloned()
+        .map(|mut r| {
+            if r.src == "SRC-US-042" && r.role != "Data" {
+                r.retrieved_at = r.retrieved_at.map(|t| t + 86_400_000);
+            }
+            r
+        })
+        .collect();
+    assert!(probe_precedes(&probe, &late).is_err());
+    let mut next_day = probe.clone();
+    next_day["date"] = "2026-12-01".into();
+    assert!(probe_precedes(&next_day, &rows).is_err());
+}
+
+/// Sources whose disposed manifest rows the EP 724 overlap selector picks.
+fn overlap_sources(inv: &Inventory, rows: &[Row]) -> Vec<String> {
+    let l = latest(rows);
+    let mut out: Vec<String> = inventory::ep724_overlap(&inv.target)
+        .iter()
+        .filter(|t| {
+            l.get(t.target_id.as_str())
+                .is_some_and(|r| settled(&r.disposition))
+        })
+        .map(|t| t.src.clone())
+        .collect();
+    out.dedup();
+    out
+}
+
+/// BD-0009 test 3 (`overlap_denominator_selector`): over the manifest joined
+/// to the inventory classes, the selector picks SRC-US-043…049 and never
+/// -050, -051 or -052. Planted: SRC-US-050 reclassified as an EP 724 mirror
+/// is picked.
+#[test]
+fn overlap_denominator_selector() {
+    let (inv, rows) = committed();
+    assert_eq!(overlap_sources(&inv, &rows), &AGT[..7]);
+    let mut planted = inv.clone();
+    for t in planted.target.iter_mut().filter(|t| t.src == "SRC-US-050") {
+        t.class = TargetClass::AgTransportEp724Mirror;
+    }
+    assert!(
+        overlap_sources(&planted, &rows)
+            .iter()
+            .any(|s| s == "SRC-US-050")
+    );
+}
+
+/// BD-0009 test 4 (`licence_evidence_per_source`): each of the 16 sources has
+/// a captured `LicenceEvidence` row with blobs and a second copy of each.
+/// Planted: without SRC-US-050's licence rows, it has none.
+#[test]
+fn licence_evidence_per_source() {
+    let (_, rows) = committed();
+    let has = |rows: &[Row], src: &str| {
+        latest(rows).values().any(|r| {
+            r.src == src
+                && r.role == "LicenceEvidence"
+                && matches!(r.disposition, Disposition::Captured { .. })
+                && !r.blobs.is_empty()
+                && r.second_copy.len() == r.blobs.len()
+        })
+    };
+    let missing: Vec<&str> = BD0009_SOURCES
+        .iter()
+        .copied()
+        .filter(|s| !has(&rows, s))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "no captured licence evidence: {missing:?}"
+    );
+    let planted: Vec<Row> = rows
+        .iter()
+        .filter(|r| !(r.src == "SRC-US-050" && r.role == "LicenceEvidence"))
+        .cloned()
+        .collect();
+    assert!(!has(&planted, "SRC-US-050"));
+}
