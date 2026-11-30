@@ -109,6 +109,8 @@ pub struct Inventory {
 pub enum InventoryError {
     /// The TOML does not parse or does not match the schema.
     Parse(String),
+    /// An invalid base cannot be re-sealed or used to prove lineage.
+    InvalidBase(Vec<Violation>),
     /// A re-freeze tried to add a row under an ID that already exists.
     TargetIdReused(String),
     /// A re-freeze lost or changed an existing row.
@@ -126,6 +128,13 @@ impl fmt::Display for InventoryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Parse(e) => write!(f, "inventory does not parse: {e}"),
+            Self::InvalidBase(violations) => {
+                write!(f, "base inventory is invalid")?;
+                for violation in violations {
+                    write!(f, "; {violation}")?;
+                }
+                Ok(())
+            }
             Self::TargetIdReused(id) => {
                 write!(f, "target_id {id} already exists and is never reused")
             }
@@ -220,6 +229,7 @@ pub fn refreeze(
     additions: Vec<Target>,
     frozen_at: &str,
 ) -> Result<Inventory, InventoryError> {
+    validate_base(old)?;
     let mut ids: BTreeSet<&str> = old.target.iter().map(|t| t.target_id.as_str()).collect();
     for a in &additions {
         if !ids.insert(a.target_id.as_str()) {
@@ -252,11 +262,7 @@ fn descends_from(row: &Target, ancestor: &str, by_id: &BTreeMap<&str, &Target>) 
         if current.target_id == ancestor {
             return true;
         }
-        let Some(parent) = current
-            .revision_of
-            .as_deref()
-            .and_then(|id| by_id.get(id))
-        else {
+        let Some(parent) = current.revision_of.as_deref().and_then(|id| by_id.get(id)) else {
             return false;
         };
         current = parent;
@@ -329,6 +335,7 @@ pub fn reenumeration_additions(
 /// Prove that `new` re-freezes `old` append-only: every old row is present
 /// and canonically equal, and `supersedes` names the old digest.
 pub fn check_appends_only(old: &Inventory, new: &Inventory) -> Result<(), InventoryError> {
+    validate_base(old)?;
     if new.inventory.supersedes.as_deref() != Some(old.inventory.digest.as_str()) {
         return Err(InventoryError::WrongSupersedes {
             expected: old.inventory.digest.clone(),
@@ -347,6 +354,15 @@ pub fn check_appends_only(old: &Inventory, new: &Inventory) -> Result<(), Invent
         }
     }
     Ok(())
+}
+
+fn validate_base(old: &Inventory) -> Result<(), InventoryError> {
+    let violations = validate(old);
+    if violations.is_empty() {
+        Ok(())
+    } else {
+        Err(InventoryError::InvalidBase(violations))
+    }
 }
 
 /// The EP 724 overlap selector BD-0033 reads: the data rows of SRC-US-043 …

@@ -436,7 +436,6 @@ fn cli_reenumeration_same_listing_adds_nothing() {
     assert_eq!(new.inventory.digest, old.inventory.digest);
 }
 
-
 /// In-place corrections create a new obligation without rewriting history.
 /// Re-reading that revision is idempotent, while a later reversion to the
 /// original title is another revision rather than an old row being reused.
@@ -477,7 +476,9 @@ fn reenumeration_revisions_preserve_history() {
     observed.publisher_note = Some("corrected values at the existing URL".to_string());
     let notes = inventory::reenumeration_additions(&new, vec![observed]).unwrap();
     assert_eq!(notes.len(), 1, "in-place corrections must not disappear");
-    eprintln!("checked title revisions, custody-only re-enumeration, reversions and correction notes");
+    eprintln!(
+        "checked title revisions, custody-only re-enumeration, reversions and correction notes"
+    );
 }
 
 #[test]
@@ -504,15 +505,28 @@ fn revision_lineage_rejects_unrelated_duplicates_and_cycles() {
     assert!(rules(&forked).contains("target_unique"));
 
     let mut cycle = good.clone();
-    cycle.target.iter_mut().find(|t| t.target_id == original.target_id).unwrap()
+    cycle
+        .target
+        .iter_mut()
+        .find(|t| t.target_id == original.target_id)
+        .unwrap()
         .revision_of = Some(revision.target_id.clone());
     cycle.inventory.digest = inventory::digest(&cycle.target);
     assert!(rules(&cycle).contains("revision_of"));
 
     let mut wrong_source = good;
-    let other = wrong_source.target.iter()
-        .find(|t| t.src != original.src && t.role == original.role).unwrap().target_id.clone();
-    wrong_source.target.iter_mut().find(|t| t.target_id == revision.target_id).unwrap()
+    let other = wrong_source
+        .target
+        .iter()
+        .find(|t| t.src != original.src && t.role == original.role)
+        .unwrap()
+        .target_id
+        .clone();
+    wrong_source
+        .target
+        .iter_mut()
+        .find(|t| t.target_id == revision.target_id)
+        .unwrap()
         .revision_of = Some(other);
     wrong_source.inventory.digest = inventory::digest(&wrong_source.target);
     assert!(rules(&wrong_source).contains("revision_of"));
@@ -526,7 +540,9 @@ fn cli_reenumeration_retains_revised_targets() {
     let old = committed();
     let original = find(&old, "rsir/CSX/CSX%20Data%202026-11-04.xlsx");
     let mut html = fs::read_to_string(root().join(LISTING)).unwrap();
-    let start = html.find(&original.endpoint).expect("fixture contains the file link");
+    let start = html
+        .find(&original.endpoint)
+        .expect("fixture contains the file link");
     let end = start + html[start..].find("</a>").unwrap();
     html.insert_str(end, " (restated)");
     let listing_path = dir.join("revised.html");
@@ -534,12 +550,24 @@ fn cli_reenumeration_retains_revised_targets() {
     let output = dir.join("revised.toml");
     let log = dir.join("revised.jsonl");
     let base = root().join(INVENTORY);
-    let run = |base: &Path, output: &Path| tool(&[
-        "inventory", "build", "--listing", listing_path.to_str().unwrap(),
-        "--retrieved-at", "2026-12-07T00:00:00Z", "--frozen-at", "2026-12-07T00:00:00Z",
-        "--out", output.to_str().unwrap(), "--log", log.to_str().unwrap(),
-        "--base", base.to_str().unwrap(),
-    ]);
+    let run = |base: &Path, output: &Path| {
+        tool(&[
+            "inventory",
+            "build",
+            "--listing",
+            listing_path.to_str().unwrap(),
+            "--retrieved-at",
+            "2026-12-07T00:00:00Z",
+            "--frozen-at",
+            "2026-12-07T00:00:00Z",
+            "--out",
+            output.to_str().unwrap(),
+            "--log",
+            log.to_str().unwrap(),
+            "--base",
+            base.to_str().unwrap(),
+        ])
+    };
     let first = run(&base, &output);
     assert_eq!(first.status.code(), Some(0));
     let report: serde_json::Value = serde_json::from_slice(&first.stdout).unwrap();
@@ -547,9 +575,15 @@ fn cli_reenumeration_retains_revised_targets() {
     assert_eq!(report["rows_added"], 1);
     let new = inventory::parse(&fs::read_to_string(&output).unwrap()).unwrap();
     inventory::check_appends_only(&old, &new).unwrap();
-    let revision = new.target.iter().find(|t| t.revision_of.as_ref() == Some(&original.target_id))
+    let revision = new
+        .target
+        .iter()
+        .find(|t| t.revision_of.as_ref() == Some(&original.target_id))
         .expect("the revised obligation is retained");
-    assert_eq!(revision.expected_title, format!("{} (restated)", original.expected_title));
+    assert_eq!(
+        revision.expected_title,
+        format!("{} (restated)", original.expected_title)
+    );
 
     let again = dir.join("again.toml");
     let second = run(&output, &again);
@@ -559,10 +593,130 @@ fn cli_reenumeration_retains_revised_targets() {
     assert_eq!(report["rows_revised_title"], 0);
 
     let mut tampered = new;
-    tampered.target[0].expected_title.push_str(" unrecorded edit");
+    tampered.target[0]
+        .expected_title
+        .push_str(" unrecorded edit");
     let bad_base = dir.join("tampered.toml");
     fs::write(&bad_base, inventory::to_toml(&tampered)).unwrap();
     let refused_output = dir.join("refused.toml");
     assert_eq!(run(&bad_base, &refused_output).status.code(), Some(8));
-    assert!(!refused_output.exists(), "re-freezing cannot bless a corrupt base");
+    assert!(
+        !refused_output.exists(),
+        "re-freezing cannot bless a corrupt base"
+    );
+}
+
+fn assert_invalid_base_refused(old: &Inventory, rule: &str) {
+    let error = inventory::refreeze(old, Vec::new(), "2026-12-07T00:00:00Z")
+        .expect_err("an invalid base must not be re-sealed");
+    eprintln!("refreeze rejected {rule}: {error}");
+    assert!(matches!(&error, InventoryError::InvalidBase(violations)
+        if violations.iter().any(|v| v.rule == rule)));
+
+    // This is the former laundering path: recompute a valid successor over
+    // the invalid base's rows while still citing its claimed old digest.
+    let resealed = inventory::freeze(
+        old.target.clone(),
+        "2026-12-07T00:00:00Z",
+        Some(old.inventory.digest.clone()),
+    );
+    assert!(rules(&resealed).is_empty());
+    let error = inventory::check_appends_only(old, &resealed)
+        .expect_err("append-only equality cannot legitimize an invalid ancestor");
+    eprintln!("lineage rejected {rule}: {error}");
+    assert!(matches!(&error, InventoryError::InvalidBase(violations)
+        if violations.iter().any(|v| v.rule == rule)));
+}
+
+#[test]
+fn refreeze_rejects_tampered_base_digest() {
+    let mut tampered = committed();
+    tampered.target[0]
+        .expected_title
+        .push_str(" (unrecorded edit)");
+    assert_ne!(
+        inventory::digest(&tampered.target),
+        tampered.inventory.digest
+    );
+    assert_invalid_base_refused(&tampered, "digest");
+}
+
+#[test]
+fn refreeze_rejects_invalid_base_schema() {
+    let mut unsupported = committed();
+    unsupported.inventory.schema = "frr-week0-inventory/unsupported".to_string();
+    assert_eq!(
+        inventory::digest(&unsupported.target),
+        unsupported.inventory.digest
+    );
+    assert_invalid_base_refused(&unsupported, "schema");
+}
+
+fn assert_cli_invalid_base_preserves_files(inv: &Inventory, rule: &str, exit: i32) {
+    let dir = scratch(&format!("invalid-base-{rule}"));
+    let base = dir.join("base.toml");
+    let out = dir.join("out.toml");
+    let log = dir.join("log.jsonl");
+    let original_base = inventory::to_toml(inv);
+    fs::write(&base, &original_base).unwrap();
+    let listing_path = root().join(LISTING);
+
+    // Check both newly requested output files and already existing ones.
+    for existing in [false, true] {
+        if existing {
+            fs::write(&out, "previous inventory bytes\n").unwrap();
+            fs::write(&log, "previous log bytes\n").unwrap();
+        }
+        let result = tool(&[
+            "inventory",
+            "build",
+            "--listing",
+            listing_path.to_str().unwrap(),
+            "--retrieved-at",
+            "2026-11-30T03:04:31Z",
+            "--frozen-at",
+            "2026-12-07T00:00:00Z",
+            "--out",
+            out.to_str().unwrap(),
+            "--log",
+            log.to_str().unwrap(),
+            "--base",
+            base.to_str().unwrap(),
+        ]);
+        assert_eq!(result.status.code(), Some(exit), "invalid base: {rule}");
+        assert!(result.stdout.is_empty(), "no successful re-freeze report");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(stderr.contains("base inventory"), "{stderr}");
+        assert!(stderr.contains(&format!("[{rule}]")), "{stderr}");
+        assert_eq!(fs::read_to_string(&base).unwrap(), original_base);
+        if existing {
+            assert_eq!(
+                fs::read_to_string(&out).unwrap(),
+                "previous inventory bytes\n"
+            );
+            assert_eq!(fs::read_to_string(&log).unwrap(), "previous log bytes\n");
+        } else {
+            assert!(
+                !out.exists(),
+                "a refused re-freeze must not create an inventory"
+            );
+            assert!(!log.exists(), "a refused re-freeze must not create a log");
+        }
+    }
+}
+
+#[test]
+fn cli_reenumeration_rejects_tampered_base_before_writing() {
+    let mut tampered = committed();
+    tampered.target[0]
+        .expected_title
+        .push_str(" (unrecorded edit)");
+    assert_cli_invalid_base_preserves_files(&tampered, "digest", 8);
+}
+
+#[test]
+fn cli_reenumeration_rejects_invalid_base_schema_before_writing() {
+    let mut unsupported = committed();
+    unsupported.inventory.schema = "frr-week0-inventory/unsupported".to_string();
+    assert_cli_invalid_base_preserves_files(&unsupported, "schema", 3);
 }
