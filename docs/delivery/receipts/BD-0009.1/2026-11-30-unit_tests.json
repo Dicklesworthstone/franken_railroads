@@ -1,0 +1,238 @@
+{
+  "bead": "BD-0009.1",
+  "tracker_id": "frr-35w.3.1",
+  "suite": "unit_tests",
+  "date": "2026-11-30",
+  "source_commit": "20825d5",
+  "lane": "aarch64-apple-darwin (local; rch had no admissible worker)",
+  "cmd": "cargo test -p frr-archive --test week0_portal (CARGO_TARGET_DIR=target/alt while a capture held target/debug)",
+  "exit": 0,
+  "tests_passed": 4,
+  "tests_failed": 0,
+  "cases": {
+    "1 probe_record_complete": "tests/week0_portal.rs::probe_record_complete (planted: unavailable licence item without its reason)",
+    "2 probe_evidence_hashed": "probe_evidence_hashed (catalog 4240f11a..., homepage 5f97fe17... found in manifest rows; planted: altered sha256)",
+    "3 portal_rows_added_by_refreeze": "portal_rows_added_by_refreeze (supersedes = the first freeze digest d8500f4a...; every probed series has its row) and tests/inventory.rs::inventory_rebuilds_from_committed_listing (base rows byte-equal, appended rows only SRC-US-042 citing the probe)",
+    "4 one_export_per_series": "one_export_per_series (5 series, each an Opendatasoft row with metadata + CSV and a second copy of each blob)"
+  },
+  "supporting_tests": [
+    "tests/capture.rs::portal_ods_full_export (fixture: captured+pinned, short export Partial, moving data_processed Partial+retry, bare portal URL landing-page Partial)",
+    "tests/inventory.rs::cli_append_refreezes_new_rows_only"
+  ],
+  "probe_record": "docs/delivery/receipts/BD-0009.1/2026-11-30-open_src_1_probe.json (commit 31d0844 at 2026-11-30T05:39:07Z, before the first export request)",
+  "inventory": {
+    "digest": "sha256:9c6802eff8aa6e60aa51fd9e5e2757d29acc2d76a5a903c8b06fe06bac07700c",
+    "supersedes": "sha256:d8500f4a88c9b6c7b1d858b4ad5edfd7251851fe6c0bf571fe19c2a81eab895a",
+    "rows_added": 7,
+    "rows_file": "registries/archive/portal_rows_2026-11-30.toml"
+  },
+  "captures": [
+    {
+      "target_id": "us042-portal-catalog",
+      "retrieved_at_ms": 1796017107438,
+      "disposition": {
+        "Captured": {
+          "pinned_cut": null
+        }
+      },
+      "upstream": {
+        "Http": {
+          "etag": null,
+          "last_modified": null
+        }
+      },
+      "blobs": [
+        {
+          "sha256": "4240f11ae7eb04b11e722b8e36d09b59be500a2a88ee7aa4d14814c8784a73bd",
+          "bytes": 86973,
+          "media_type": "application/json"
+        }
+      ],
+      "observed_coverage": null
+    },
+    {
+      "target_id": "us042-portal-homepage",
+      "retrieved_at_ms": 1796017108524,
+      "disposition": {
+        "Captured": {
+          "pinned_cut": null
+        }
+      },
+      "upstream": {
+        "Http": {
+          "etag": null,
+          "last_modified": null
+        }
+      },
+      "blobs": [
+        {
+          "sha256": "5f97fe172610dbfd422441558576e37525dd84c3bc488aa0e1ef5ea60e8b3b6a",
+          "bytes": 79510,
+          "media_type": "text/html"
+        }
+      ],
+      "observed_coverage": null
+    },
+    {
+      "target_id": "us042-ods-ctco-data",
+      "retrieved_at_ms": 1796017158544,
+      "disposition": {
+        "Captured": {
+          "pinned_cut": "data_processed=2026-11-20T01:00:29+00:00"
+        }
+      },
+      "upstream": {
+        "Opendatasoft": {
+          "data_processed_after": "2026-11-20T01:00:29+00:00",
+          "data_processed_before": "2026-11-20T01:00:29+00:00",
+          "metadata_rows": 21673,
+          "observed_rows": 21673
+        }
+      },
+      "blobs": [
+        {
+          "sha256": "bc9747628a51c57db89d184caa9e017172ec458f6f368c7a9bc9f74bc3fad854",
+          "bytes": 10287,
+          "media_type": "application/json"
+        },
+        {
+          "sha256": "b277aeda9eb8ca2354c83c0b07da78d8a9c0c086323eb87f612f3bfe8d6de379",
+          "bytes": 6133681,
+          "media_type": "text/csv"
+        }
+      ],
+      "observed_coverage": "2017-03-19..2026-11-08 (report_period_start_date_analytics)"
+    },
+    {
+      "target_id": "us042-ods-ep-787-rail-service-data",
+      "retrieved_at_ms": 1796017161357,
+      "disposition": {
+        "Captured": {
+          "pinned_cut": "data_processed=2026-11-19T21:01:39+00:00"
+        }
+      },
+      "upstream": {
+        "Opendatasoft": {
+          "data_processed_after": "2026-11-19T21:01:39+00:00",
+          "data_processed_before": "2026-11-19T21:01:39+00:00",
+          "metadata_rows": 1060,
+          "observed_rows": 1060
+        }
+      },
+      "blobs": [
+        {
+          "sha256": "d82450f7780b0b54e5778ae19e4d0bbac88ef78679e8eeae6bd20a362f13958f",
+          "bytes": 14501,
+          "media_type": "application/json"
+        },
+        {
+          "sha256": "6e4d43bd929a7271b93356bb9b7db794d4f13c87fff6ceb4fa287c02c8d886f0",
+          "bytes": 312347,
+          "media_type": "text/csv"
+        }
+      ],
+      "observed_coverage": "2026-06-27..2026-11-07 (report_period_start_date)"
+    },
+    {
+      "target_id": "us042-ods-ep724-average-terminal-dwell-time",
+      "retrieved_at_ms": 1796017165719,
+      "disposition": {
+        "Captured": {
+          "pinned_cut": "data_processed=2026-11-20T01:00:38+00:00"
+        }
+      },
+      "upstream": {
+        "Opendatasoft": {
+          "data_processed_after": "2026-11-20T01:00:38+00:00",
+          "data_processed_before": "2026-11-20T01:00:38+00:00",
+          "metadata_rows": 37917,
+          "observed_rows": 37917
+        }
+      },
+      "blobs": [
+        {
+          "sha256": "8e18fc916e555a238078dfc339ed9c4c20f380f0013a304d4437b7be60f76626",
+          "bytes": 14892,
+          "media_type": "application/json"
+        },
+        {
+          "sha256": "c4368b6526209d3429d8b74fadedfc2e445a05cbe31563b2d5ef5b57b571fb79",
+          "bytes": 11609926,
+          "media_type": "text/csv"
+        }
+      ],
+      "observed_coverage": "2017-03-18..2026-11-07 (report_period_start_date_analytics)"
+    },
+    {
+      "target_id": "us042-ods-ep724-element-10",
+      "retrieved_at_ms": 1796017168772,
+      "disposition": {
+        "Captured": {
+          "pinned_cut": "data_processed=2026-11-13T01:00:06+00:00"
+        }
+      },
+      "upstream": {
+        "Opendatasoft": {
+          "data_processed_after": "2026-11-13T01:00:06+00:00",
+          "data_processed_before": "2026-11-13T01:00:06+00:00",
+          "metadata_rows": 4350,
+          "observed_rows": 4350
+        }
+      },
+      "blobs": [
+        {
+          "sha256": "29f10575102f88fc93dde21e46e5248b416fb8cd52283e4a5d3a9e5d847bc84e",
+          "bytes": 15444,
+          "media_type": "application/json"
+        },
+        {
+          "sha256": "377af7f85ee975620d7218c292f666858430935fe780253f53856623070468ad",
+          "bytes": 1432534,
+          "media_type": "text/csv"
+        }
+      ],
+      "observed_coverage": "2017-03-26..2026-10-31 (report_period_start_date_analytics)"
+    },
+    {
+      "target_id": "us042-ods-ep724-public-data",
+      "retrieved_at_ms": 1796017250489,
+      "disposition": {
+        "Captured": {
+          "pinned_cut": "data_processed=2026-11-20T01:12:54+00:00"
+        }
+      },
+      "upstream": {
+        "Opendatasoft": {
+          "data_processed_after": "2026-11-20T01:12:54+00:00",
+          "data_processed_before": "2026-11-20T01:12:54+00:00",
+          "metadata_rows": 1487174,
+          "observed_rows": 1487174
+        }
+      },
+      "blobs": [
+        {
+          "sha256": "dcbbaa3522cb8707bf4b01e0067dc9742521d2000a237513e3ef46a44a3b2f50",
+          "bytes": 18073,
+          "media_type": "application/json"
+        },
+        {
+          "sha256": "eeaa15e091033f043ca6a0c587713139c0652d510397f33abde6f1ba8dd6cce7",
+          "bytes": 442840253,
+          "media_type": "text/csv"
+        }
+      ],
+      "observed_coverage": "2017-03-18..2026-11-07 (report_period_start_date_analytics)"
+    }
+  ],
+  "other_gates": [
+    "cargo clippy -p frr-archive --all-targets -- -D warnings: exit 0 (workspace clippy fails only in frr-core, another writer's open BD-0012.2; noted on frr-877.1.2)"
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring). Not independently verified.",
+  "no_claim": [
+    "The two original placeholder rows (us042-portal-ep724-series, us042-portal-licence; endpoint the bare host, which 302-redirects) have no manifest row; they are superseded by the appended rows but stay in the inventory, and BD-0010 join_completeness will list them until the cutoff makes them Lost.",
+    "Licence text is unavailable on the portal (null licence fields; the terms link leaves the portal); public domain is HYPOTHESIS.",
+    "Revision behaviour is not observable from one probe; BD-0030 polling decides it.",
+    "observed_coverage is the first all-date column, which in these exports is report_period_start_date_analytics; the probe record gives report-period-end ranges.",
+    "Blobs are on internal disk only (primary under archive/store, second copy outside the repo on the same disk); not on an x86_64 Linux host."
+  ]
+}
