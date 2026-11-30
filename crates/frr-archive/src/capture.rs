@@ -785,10 +785,18 @@ fn arcgis_with_fetch(
         (meta1.body, "application/json".to_string()),
         (ids_resp.body, "application/json".to_string()),
     ];
+    // Each chunk asks for the OBJECTID range spanning the next `chunk` sorted
+    // IDs: ArcGIS Online answered HTTP 400 to a GET listing 2,000 object IDs
+    // on the first live NARN read (2026-11-30, 40f294d). The exact-set check
+    // still compares the returned features with the IDs the range must hold.
     for part in ids.chunks(chunk) {
-        let list = part.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        let (lo, hi) = (part[0], part[part.len() - 1]);
         let url = arcgis_query(
-            layer, &format!("objectIds={list}&outFields=*&f=json"), historic_moment,
+            layer,
+            &format!(
+                "where={oid_field}%3E%3D{lo}%20AND%20{oid_field}%3C%3D{hi}&outFields=*&orderByFields={oid_field}&f=json"
+            ),
+            historic_moment,
         );
         let response = match fetch(&url) {
             Ok(r) => r,
