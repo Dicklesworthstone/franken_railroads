@@ -2,7 +2,7 @@
 
 **A pure-Rust, deterministic simulation system, gym and agent-management platform for the freight railroads of the United States, Canada and Mexico.**
 
-> **Status: planning.** No `frr-*` code exists yet. This repository holds the comprehensive plan, the research and review record behind it, and a dependency-mapped graph of 1,144 implementation beads derived from it. Every capability described here is **DESIGN** or **TARGET** unless the plan labels it **FACT**.
+> **Status: early implementation.** `frr-archive` now provides inventory commands, `capture`, `adopt` and `manifest verify`; `frr-core` provides deterministic identities, licence-lane wire types and checked exact quantities. The simulation, gym and agent-management capabilities described below remain **DESIGN** or **TARGET**. The comprehensive plan, its research and review record, and the dependency-mapped graph of 1,144 implementation beads define the remaining work.
 
 FrankenRailroads models a railroad from the track up through operating rights, service, traffic and money. AI agents, operations-research solvers and humans can run whole simulated railroad companies end to end inside it and be scored.
 
