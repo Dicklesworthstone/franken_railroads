@@ -2,7 +2,7 @@
 
 **A pure-Rust, deterministic simulation system, gym and agent-management platform for the freight railroads of the United States, Canada and Mexico.**
 
-> **Status: early, partial implementation.** `frr-archive` provides inventory commands, `capture`, `adopt` and `manifest verify`; `frr-core` provides deterministic identities, licence lanes, checked quantities, typed clocks and event keys, pinned operating calendars, and exact money/FX arithmetic. `frr-kernel` provides the causal event queue and committed frontier. The integrated simulation, gym and agent-management capabilities described below remain **DESIGN** or **TARGET**. The comprehensive plan, its research and review record, and the dependency-mapped graph of 1,144 implementation beads define the remaining work.
+> **Status: early, partial implementation.** `frr-archive` provides inventory commands, `capture`, `adopt` and `manifest verify`; `frr-core` provides deterministic identities, licence lanes, checked quantities, typed clocks and event keys, pinned operating calendars, and exact money/FX arithmetic. `frr-kernel` provides causal event scheduling, atomic adapter transactions and canonical checkpoint/restore. The integrated simulation, gym and agent-management capabilities described below remain **DESIGN** or **TARGET**. The comprehensive plan, its research and review record, and the dependency-mapped graph of 1,144 implementation beads define the remaining work.
 
 FrankenRailroads models a railroad from the track up through operating rights, service, traffic and money. AI agents, operations-research solvers and humans can run whole simulated railroad companies end to end inside it and be scored.
 
@@ -98,6 +98,16 @@ Money translation uses `ReportScale` with **zero decimal places**, because the r
 Calendar callers supply the transition tables and source digest; the library does not read host time-zone settings or bundle an IANA release or TZif importer. Tests use explicitly synthetic tables. Tables must cover the complete candidate-instant range for a civil label; clipped coverage refuses instead of silently losing a fall-back occurrence.
 
 These are partial foundation deliveries. Clock witnesses, Gauge's claim semantics, the integrated simulation kernel, FA posting/certification, cross-ISA qualification and the remaining bead acceptance evidence are still outstanding. Core and kernel regressions run independently before the workspace's archive-completeness gates so their results remain visible while the Week-0 capture work continues.
+
+## Current scheduler foundation
+
+`frr-kernel` uses the existing core `EventKey` and a four-ary priority queue. Handler children are assigned against the executing event; external work at the current tick enters the next round. Per-origin 64-bit counters make ordering independent of payload arena slots. Backward or stale scheduling raises the plan's RC-522 integrity fault; round/event limits and undeclared same-tick children raise RC-523.
+
+The generic `scheduler::Scheduler<P>` is a kernel assembly component. An adapter prepares record writes, child requests, observations and usage against a read-only view, then supplies a mandatory invariant validator. The scheduler preflights the complete transition and commits the event, writes, children, counters, outputs, trace and frontier together. Refused preparation, validation, ordering or arithmetic leaves the semantic checkpoint unchanged. Same-tick limits count committed events: the last permitted round commits, and a subsequent out-of-limit event refuses before its handler runs.
+
+`checkpoint()` encodes pending events in key order with their canonical payloads, all origin counters, records, committed outputs and trace. `restore()` requires the expected content digest and replay configuration, checks structural and history consistency, and reconstructs fresh arena slots. Configuration identity binds the caller's scenario/code/table digest, epoch, limits and declared same-tick edges. The regression suite compares a restored continuation with an uninterrupted run and rejects malformed checkpoints even when their digests have been recomputed.
+
+This component does not yet implement railroad event adapters, resource authority, car or crew conservation, actor acceptance/idempotency, integrated world forks, or throughput qualification. Opaque adapter records acquire their domain semantics in the adapter's validator. The static zero-delay cycle/variant registry and cross-ISA evidence also remain outstanding; dynamic bounds do not certify those obligations.
 
 ## Repository layout
 

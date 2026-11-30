@@ -12,6 +12,8 @@
 pub mod fault;
 pub mod frontier;
 pub mod queue;
+pub mod scheduler;
+pub mod snapshot;
 
 pub use fault::KernelFault;
 pub use frr_core::key::{EntityKey, EventKey, Phase};

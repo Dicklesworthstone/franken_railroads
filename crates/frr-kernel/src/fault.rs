@@ -7,6 +7,8 @@ use frr_core::time::Tick;
 /// A scheduling integrity failure, never a railroad or gym outcome.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KernelFault {
+    /// A scheduler adapter supplied an invalid structural input.
+    InvalidInput(&'static str),
     /// A requested event precedes the event or boundary which caused it.
     BackwardInsertion { at: EventKey },
     /// Dispatch or an external request used a boundary which is no longer valid.
@@ -41,6 +43,7 @@ impl KernelFault {
 impl fmt::Display for KernelFault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::InvalidInput(field) => write!(f, "invalid scheduler input: {field}"),
             Self::BackwardInsertion { at } => write!(f, "backward event insertion: {at:?}"),
             Self::StaleBoundary => f.write_str("event does not advance the committed frontier"),
             Self::ZeroTimeCycle { tick } => {

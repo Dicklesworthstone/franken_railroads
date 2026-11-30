@@ -36,5 +36,7 @@ jobs:
         run: rch exec -- cargo check --workspace --all-targets --locked
       - name: Run core and kernel foundation regressions
         run: rch exec -- cargo test -p frr-core -p frr-kernel --locked
+      - name: Check kernel transactions in release mode
+        run: rch exec -- cargo test -p frr-kernel --release --locked
       - name: Run the workspace regression batch
         run: rch exec -- cargo test --workspace --locked
