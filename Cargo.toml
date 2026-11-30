@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = ["xtask"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.100"
+license-file = "LICENSE"
+repository = "https://github.com/Dicklesworthstone/franken_railroads"
+
+# Locked dependency identities. Later beads add entries here and reference them
+# from members with `<name>.workspace = true`; members never pin versions
+# themselves (§35.3: lockfiles and dependency identities are build inputs).
+[workspace.dependencies]
+
+# Pure crates forbid `unsafe` by default (§8.2). A crate that needs an
+# exception declares it in its own manifest and the exception is reviewed.
+[workspace.lints.rust]
+unsafe_code = "forbid"

@@ -1,0 +1,260 @@
+//! Workspace automation for FrankenRailroads, run as `cargo xtask <check>`.
+//!
+//! Every check is one row of [`CHECKS`]. Later beads add rows, or give an
+//! existing row its implementation; they never edit the dispatcher itself.
+//! A registered check without an implementation exits with
+//! [`EXIT_NOT_IMPLEMENTED`] and prints `not yet implemented: <check>`, so CI
+//! can never mistake an absent check for a pass (BD-0001).
+
+pub mod ledger;
+
+use std::io::Write;
+use std::process::ExitCode;
+
+/// Exit status of a check that is registered but not implemented yet.
+pub const EXIT_NOT_IMPLEMENTED: u8 = 3;
+/// Exit status of a usage error: unknown check, missing or bad arguments.
+pub const EXIT_USAGE: u8 = 2;
+
+/// Signature of a check implementation: it receives the arguments that follow
+/// the check name.
+pub type RunFn = fn(&[String]) -> ExitCode;
+
+/// One row of the registered subcommand table.
+pub struct Check {
+    /// Subcommand name, as typed after `cargo xtask`.
+    pub name: &'static str,
+    /// The bead that owns (implements) the check.
+    pub owner: &'static str,
+    /// One-line description printed by `--list`.
+    pub about: &'static str,
+    /// `None` until the owning bead lands; the dispatcher then refuses with
+    /// [`EXIT_NOT_IMPLEMENTED`].
+    pub run: Option<RunFn>,
+}
+
+/// The registered subcommand table. The seven M0 checks are registered from
+/// day one (BD-0001); `registry-check` already routes its ledger mode.
+pub const CHECKS: &[Check] = &[
+    Check {
+        name: "check-deps",
+        owner: "BD-0002",
+        about: "layer table, dependency bans and build-unit receipts (§35.2)",
+        run: None,
+    },
+    Check {
+        name: "check-det",
+        owner: "BD-0003.1",
+        about: "determinism registry and banned nondeterminism sources",
+        run: None,
+    },
+    Check {
+        name: "check-caps",
+        owner: "BD-0003",
+        about: "capability and authority caps",
+        run: None,
+    },
+    Check {
+        name: "check-lifts",
+        owner: "BD-0003",
+        about: "registered lifts (registries/lifts.toml)",
+        run: None,
+    },
+    Check {
+        name: "registry-check",
+        owner: "BD-0003.3",
+        about: "registry schemas; `registry-check docs/delivery` checks the gate ledger (BD-0005.1)",
+        run: Some(registry_check),
+    },
+    Check {
+        name: "loc",
+        owner: "BD-0003.4",
+        about: "per-crate LOC caps (registries/loc_caps.toml)",
+        run: None,
+    },
+    Check {
+        name: "plan-check",
+        owner: "BD-0003",
+        about: "plan size budget and anchor checks (tools/plan-check)",
+        run: None,
+    },
+];
+
+/// Look up a registered check by name.
+pub fn find(name: &str) -> Option<&'static Check> {
+    CHECKS.iter().find(|c| c.name == name)
+}
+
+/// Where `registry-check <path>` is routed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RegistryRoute {
+    /// `docs/delivery`: the gate ledger, checked by [`ledger`] (BD-0005.1, W0).
+    Ledger,
+    /// Any other path: the `registries/` schema mode (BD-0003.3, M0).
+    Registries(String),
+}
+
+/// Route a `registry-check` argument. Only the exact ledger root goes to the
+/// ledger module; everything else stays in the registries mode.
+pub fn route_registry_check(arg: &str) -> RegistryRoute {
+    let trimmed = arg.trim_start_matches("./").trim_end_matches('/');
+    if trimmed == "docs/delivery" {
+        RegistryRoute::Ledger
+    } else {
+        RegistryRoute::Registries(arg.to_string())
+    }
+}
+
+fn registry_check(args: &[String]) -> ExitCode {
+    let Some(target) = args.first() else {
+        eprintln!("usage: cargo xtask registry-check <docs/delivery | registries[/<file>]>");
+        return ExitCode::from(EXIT_USAGE);
+    };
+    match route_registry_check(target) {
+        RegistryRoute::Ledger => ledger::check(target, &args[1..]),
+        RegistryRoute::Registries(path) => not_implemented(
+            &format!("registry-check {path}"),
+            "BD-0003.3 (registries mode)",
+        ),
+    }
+}
+
+/// Refuse a registered-but-absent check: print the canonical message and
+/// return [`EXIT_NOT_IMPLEMENTED`].
+pub fn not_implemented(what: &str, owner: &str) -> ExitCode {
+    eprintln!("not yet implemented: {what} (owner {owner})");
+    ExitCode::from(EXIT_NOT_IMPLEMENTED)
+}
+
+fn print_list(out: &mut impl Write) -> std::io::Result<()> {
+    for c in CHECKS {
+        let state = if c.run.is_some() {
+            "routed"
+        } else {
+            "not yet implemented"
+        };
+        writeln!(
+            out,
+            "{:<16} {:<10} {:<20} {}",
+            c.name, c.owner, state, c.about
+        )?;
+    }
+    Ok(())
+}
+
+fn print_usage(out: &mut impl Write) -> std::io::Result<()> {
+    writeln!(out, "usage: cargo xtask <check> [args...]")?;
+    writeln!(out, "       cargo xtask --list")?;
+    writeln!(out)?;
+    print_list(out)
+}
+
+/// Dispatch `args` (everything after the program name).
+pub fn run(args: &[String]) -> ExitCode {
+    let Some(first) = args.first() else {
+        let _ = print_usage(&mut std::io::stderr());
+        return ExitCode::from(EXIT_USAGE);
+    };
+    match first.as_str() {
+        "--list" | "list" => match print_list(&mut std::io::stdout()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("xtask: cannot write the check list: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        "-h" | "--help" | "help" => {
+            let _ = print_usage(&mut std::io::stdout());
+            ExitCode::SUCCESS
+        }
+        name => match find(name) {
+            Some(check) => match check.run {
+                Some(f) => f(&args[1..]),
+                None => not_implemented(check.name, check.owner),
+            },
+            None => {
+                eprintln!("xtask: unknown check `{name}`");
+                let _ = print_usage(&mut std::io::stderr());
+                ExitCode::from(EXIT_USAGE)
+            }
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const M0_CHECKS: [&str; 7] = [
+        "check-deps",
+        "check-det",
+        "check-caps",
+        "check-lifts",
+        "registry-check",
+        "loc",
+        "plan-check",
+    ];
+
+    #[test]
+    fn table_registers_the_seven_m0_checks() {
+        for name in M0_CHECKS {
+            assert!(find(name).is_some(), "{name} missing from CHECKS");
+        }
+    }
+
+    #[test]
+    fn table_names_are_unique() {
+        for (i, a) in CHECKS.iter().enumerate() {
+            for b in &CHECKS[i + 1..] {
+                assert_ne!(a.name, b.name, "duplicate check row");
+            }
+        }
+    }
+
+    #[test]
+    fn only_registry_check_is_routed_at_w0() {
+        for c in CHECKS {
+            assert_eq!(c.run.is_some(), c.name == "registry-check", "{}", c.name);
+        }
+    }
+
+    #[test]
+    fn ledger_root_routes_to_ledger() {
+        assert_eq!(route_registry_check("docs/delivery"), RegistryRoute::Ledger);
+        assert_eq!(
+            route_registry_check("docs/delivery/"),
+            RegistryRoute::Ledger
+        );
+        assert_eq!(
+            route_registry_check("./docs/delivery"),
+            RegistryRoute::Ledger
+        );
+    }
+
+    #[test]
+    fn other_paths_stay_in_registries_mode() {
+        for p in [
+            "registries",
+            "registries/lifts.toml",
+            "docs",
+            "docs/delivery/gates",
+            "docs/deliveryx",
+        ] {
+            assert_eq!(
+                route_registry_check(p),
+                RegistryRoute::Registries(p.to_string()),
+                "{p}"
+            );
+        }
+    }
+
+    #[test]
+    fn list_output_names_every_row() {
+        let mut buf = Vec::new();
+        print_list(&mut buf).unwrap();
+        let text = String::from_utf8(buf).unwrap();
+        for c in CHECKS {
+            assert!(text.lines().any(|l| l.starts_with(c.name)), "{}", c.name);
+        }
+    }
+}

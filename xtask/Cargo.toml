@@ -1,0 +1,12 @@
+[package]
+name = "xtask"
+version = "0.1.0"
+description = "Workspace automation for FrankenRailroads (`cargo xtask <check>`)"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
