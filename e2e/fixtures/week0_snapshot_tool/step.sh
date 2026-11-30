@@ -4,9 +4,8 @@
 # its report, never used to stop the step, and every step always writes its
 # object in the run directory, so the declared predicate does the judging.
 set -uo pipefail
-: "${BIN:?}" "${WORK:?}" "${FIXTURE_INV:?}" "${COMMITTED_INV:?}" "${HELPER:?}"
+: "${BIN:?}" "${WORK:?}" "${FIXTURE_INV:?}" "${COMMITTED_INV:?}" "${HELPER:?}" "${SECOND:?}"
 PRIMARY="$WORK/primary"
-SECOND="$WORK/second"
 MANIFEST="$PRIMARY/week0_manifest.jsonl"
 H() { python3 -I "$HELPER" "$@"; }
 CAPTURE=(capture "$FIXTURE_INV" --out "$PRIMARY" --second-copy "$SECOND" --delay-ms 0)

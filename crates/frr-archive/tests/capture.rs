@@ -19,7 +19,8 @@ use frr_archive::capture::{
 };
 use frr_archive::fetch::{CLIENT, Http};
 use frr_archive::inventory::{self, AccessMode, Inventory, Role, Target};
-use frr_archive::manifest::{self, AcquisitionDisposition, Disposition, Retrieval, Row, Upstream};
+use frr_archive::manifest::{self, AcquisitionDisposition, Disposition, Retrieval, Row};
+use frr_archive::manifest::Upstream;
 use frr_archive::{sha256_hex, store};
 
 // ------------------------------------------------------------ fixture server
@@ -100,6 +101,38 @@ fn scratch(name: &str) -> PathBuf {
     d
 }
 
+#[cfg(unix)]
+fn independent_second_root(primary: &Path, name: &str) -> PathBuf {
+    use std::os::unix::fs::MetadataExt;
+    let primary_device = fs::metadata(primary).unwrap().dev();
+    let configured = std::env::var_os("FRR_TEST_SECOND_COPY_ROOT");
+    let candidates: Vec<PathBuf> = match configured {
+        Some(path) => vec![PathBuf::from(path)],
+        None => vec![PathBuf::from("/dev/shm"), std::env::temp_dir()],
+    };
+    for parent in candidates {
+        if let Ok(metadata) = fs::metadata(&parent)
+            && metadata.is_dir()
+            && metadata.dev() != primary_device
+        {
+            let secondary = parent.join(format!(
+                "bd0007-capture-second-{name}-{}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&secondary).unwrap();
+            return secondary;
+        }
+    }
+    panic!(
+        "tests require an independent filesystem; set FRR_TEST_SECOND_COPY_ROOT to a different device"
+    );
+}
+
+#[cfg(not(unix))]
+fn independent_second_root(_primary: &Path, _name: &str) -> PathBuf {
+    panic!("independent archive device verification requires a supported Unix platform");
+}
+
 fn target(id: &str, endpoint: &str, method: AccessMode) -> Target {
     Target {
         target_id: id.to_string(),
@@ -131,7 +164,7 @@ fn roots(name: &str) -> Roots {
     let dir = scratch(name);
     let opt = Options {
         out: dir.join("primary"),
-        second_copy: Some(dir.join("second")),
+        second_copy: Some(independent_second_root(&dir, name)),
         second_copy_label: "second".to_string(),
         order: None,
         max_consecutive_failures: 0,

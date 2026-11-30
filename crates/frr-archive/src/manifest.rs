@@ -10,8 +10,9 @@
 //! `UpstreamMeta`, so BD-0026's adoption is a field-for-field mapping;
 //! [`acquisition_disposition`] is the disposition contract.
 
+use std::collections::BTreeSet;
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read, Write};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -221,25 +222,53 @@ impl From<std::io::Error> for ManifestError {
 
 /// Parse every row; a line that does not parse is an integrity failure.
 pub fn read_rows(path: &Path) -> Result<Vec<Row>, ManifestError> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
+    refuse_alias(path)?;
+    let mut file = match File::open(path) {
+        Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e.into()),
     };
+    file.lock_shared()?;
+    let mut text = String::new();
+    read_text(&mut file, &mut text)?;
     parse_rows(&text)
 }
 
+fn refuse_alias(path: &Path) -> Result<(), ManifestError> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if !meta.file_type().is_file() => Err(ManifestError::Integrity {
+            line: 0,
+            reason: "the manifest must be a regular file, not a symlink or directory".into(),
+        }),
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
 fn parse_rows(text: &str) -> Result<Vec<Row>, ManifestError> {
-    text.lines()
-        .enumerate()
-        .filter(|(_, l)| !l.trim().is_empty())
-        .map(|(i, l)| {
-            serde_json::from_str(l).map_err(|e| ManifestError::Integrity {
+    if !text.is_empty() && !text.ends_with('\n') {
+        return Err(ManifestError::Integrity {
+            line: text.lines().count(),
+            reason: "manifest ends with an incomplete row (missing newline)".into(),
+        });
+    }
+    let mut rows = Vec::new();
+    for (i, line) in text.split_terminator('\n').enumerate() {
+        let row: Row = serde_json::from_str(line).map_err(|e| ManifestError::Integrity {
+            line: i + 1,
+            reason: format!("row does not parse: {e}"),
+        })?;
+        if canonical(&row) != line {
+            return Err(ManifestError::Integrity {
                 line: i + 1,
-                reason: format!("row does not parse: {e}"),
-            })
-        })
-        .collect()
+                reason: "row bytes are not canonical JSON".into(),
+            });
+        }
+        rows.push(row);
+    }
+    verify_chain(&rows)?;
+    Ok(rows)
 }
 
 /// The chain head: the last row's hash, or [`GENESIS`] for an empty manifest.
@@ -250,6 +279,7 @@ pub fn head(rows: &[Row]) -> String {
 /// Verify the hash chain and the per-row rules; returns the row count.
 pub fn verify_chain(rows: &[Row]) -> Result<usize, ManifestError> {
     let mut prev = GENESIS.to_string();
+    let mut previous_hashes = BTreeSet::new();
     for (i, r) in rows.iter().enumerate() {
         if r.prev != prev {
             return Err(ManifestError::Integrity {
@@ -263,7 +293,17 @@ pub fn verify_chain(rows: &[Row]) -> Result<usize, ManifestError> {
                 reason,
             });
         }
+        if r.revision_of
+            .as_ref()
+            .is_some_and(|h| !previous_hashes.contains(h))
+        {
+            return Err(ManifestError::Integrity {
+                line: i + 1,
+                reason: "revision_of does not name an earlier acquisition in this manifest".into(),
+            });
+        }
         prev = row_hash(r);
+        previous_hashes.insert(prev.clone());
     }
     Ok(rows.len())
 }
@@ -271,6 +311,62 @@ pub fn verify_chain(rows: &[Row]) -> Result<usize, ManifestError> {
 /// Per-row rules: a `Lost` row carries its four fields; a captured row has
 /// bytes, a retrieval, a time and one second copy per blob.
 pub fn validate_row(r: &Row) -> Result<(), String> {
+    if [
+        &r.target_id,
+        &r.src,
+        &r.role,
+        &r.expected_title,
+        &r.endpoint,
+    ]
+    .iter()
+    .any(|s| s.trim().is_empty())
+    {
+        return Err("a manifest row needs its target identity and expected title".into());
+    }
+    if !is_digest(&r.inventory_digest)
+        || !is_digest(&r.prev)
+        || r.revision_of.as_ref().is_some_and(|h| !is_digest(h))
+    {
+        return Err(format!(
+            "{}: malformed inventory or chain digest",
+            r.target_id
+        ));
+    }
+    for b in &r.blobs {
+        if !is_sha256(&b.sha256) || b.media_type.trim().is_empty() {
+            return Err(format!("{}: malformed blob reference", r.target_id));
+        }
+    }
+    let mut blobs: Vec<_> = r.blobs.iter().map(|b| b.sha256.as_str()).collect();
+    let mut copies: Vec<_> = r.second_copy.iter().map(|c| c.sha256.as_str()).collect();
+    blobs.sort_unstable();
+    copies.sort_unstable();
+    if blobs != copies
+        || r.second_copy.iter().any(|c| {
+            c.location.trim().is_empty() || !c.location.ends_with(&format!("/{}", c.sha256))
+        })
+    {
+        return Err(format!(
+            "{}: every blob needs one matching second-copy reference",
+            r.target_id
+        ));
+    }
+    if let Some(retrieval) = &r.retrieval {
+        let valid = match retrieval {
+            Retrieval::Automated {
+                client,
+                http_status,
+            } => !client.trim().is_empty() && (100..600).contains(http_status),
+            Retrieval::Manual {
+                operator_role,
+                attestation,
+            } => !operator_role.trim().is_empty() && !attestation.trim().is_empty(),
+            Retrieval::Archive { origin } => !origin.trim().is_empty(),
+        };
+        if !valid {
+            return Err(format!("{}: incomplete retrieval evidence", r.target_id));
+        }
+    }
     match &r.disposition {
         Disposition::Lost {
             expected_title,
@@ -295,22 +391,38 @@ pub fn validate_row(r: &Row) -> Result<(), String> {
             }
         }
         Disposition::Planned => {
-            if !r.blobs.is_empty() || r.retrieval.is_some() {
+            if !r.blobs.is_empty()
+                || r.retrieval.is_some()
+                || r.retrieved_at.is_some()
+                || r.upstream != Upstream::Absent
+                || r.published.is_some()
+                || r.observed_coverage.is_some()
+                || r.schema_observed.is_some()
+            {
                 return Err(format!("{}: a Planned row holds no bytes", r.target_id));
             }
         }
         Disposition::Captured { .. }
         | Disposition::CapturedUnpinned
         | Disposition::Partial { .. } => {
-            if r.blobs.is_empty() || r.retrieval.is_none() || r.retrieved_at.is_none() {
+            if r.blobs.is_empty() || r.retrieval.is_none() || r.retrieved_at.is_none_or(|t| t <= 0)
+            {
                 return Err(format!(
                     "{}: a captured row needs blobs, a retrieval and retrieved_at",
                     r.target_id
                 ));
             }
-            let copies: Vec<&str> = r.second_copy.iter().map(|c| c.sha256.as_str()).collect();
-            if r.blobs.iter().any(|b| !copies.contains(&b.sha256.as_str())) {
-                return Err(format!("{}: every blob needs a second copy", r.target_id));
+            if matches!(&r.disposition, Disposition::Partial { reason } if reason.trim().is_empty())
+            {
+                return Err(format!("{}: Partial needs a reason", r.target_id));
+            }
+            if !matches!(r.disposition, Disposition::Partial { .. })
+                && matches!(r.retrieval, Some(Retrieval::Automated { http_status, .. }) if !(200..300).contains(&http_status))
+            {
+                return Err(format!(
+                    "{}: a complete capture needs a successful HTTP response",
+                    r.target_id
+                ));
             }
         }
     }
@@ -332,7 +444,17 @@ pub fn append_batch(
     expected_head: &str,
     rows: &[Row],
 ) -> Result<String, ManifestError> {
-    if let Some(dir) = path.parent() {
+    // Validate the complete proposed batch before opening or changing the file.
+    for (i, row) in rows.iter().enumerate() {
+        let mut row = row.clone();
+        row.prev = expected_head.to_string();
+        validate_row(&row).map_err(|reason| ManifestError::Integrity {
+            line: i + 1,
+            reason,
+        })?;
+    }
+    refuse_alias(path)?;
+    if let Some(dir) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)?;
     }
     let mut f: File = OpenOptions::new()
@@ -341,73 +463,70 @@ pub fn append_batch(
         .create(true)
         .open(path)?;
     f.lock()?;
-    let result = (|| {
-        let (last, ends_with_newline) = last_line(&mut f)?;
-        let found = match last {
-            None => GENESIS.to_string(),
-            Some(line) => {
-                let r: Row = serde_json::from_str(&line).map_err(|e| ManifestError::Integrity {
-                    line: 0,
-                    reason: format!("the last row does not parse: {e}"),
-                })?;
-                row_hash(&r)
-            }
-        };
-        if found != expected_head {
-            return Err(ManifestError::Conflict {
-                expected: expected_head.to_string(),
-                found,
+    let mut text = String::new();
+    read_text(&mut f, &mut text)?;
+    let existing = parse_rows(&text)?;
+    let found = head(&existing);
+    if found != expected_head {
+        return Err(ManifestError::Conflict {
+            expected: expected_head.to_string(),
+            found,
+        });
+    }
+    let mut previous_hashes: BTreeSet<String> = existing.iter().map(row_hash).collect();
+    let mut buf = Vec::new();
+    let mut new_head = found;
+    for (i, row) in rows.iter().enumerate() {
+        if row
+            .revision_of
+            .as_ref()
+            .is_some_and(|h| !previous_hashes.contains(h))
+        {
+            return Err(ManifestError::Integrity {
+                line: existing.len() + i + 1,
+                reason: "revision_of does not name an earlier acquisition in this manifest".into(),
             });
         }
-        let mut buf = Vec::new();
-        if !ends_with_newline {
-            buf.push(b'\n');
-        }
-        let mut head = expected_head.to_string();
-        for row in rows {
-            let mut r = row.clone();
-            r.prev = head;
-            let line = canonical(&r);
-            head = format!("sha256:{}", crate::sha256_hex(line.as_bytes()));
-            buf.extend_from_slice(line.as_bytes());
-            buf.push(b'\n');
-        }
-        f.write_all(&buf)?;
-        f.sync_data()?;
-        Ok(head)
-    })();
-    let _ = f.unlock();
-    result
+        let mut row = row.clone();
+        row.prev = new_head;
+        let line = canonical(&row);
+        new_head = row_hash(&row);
+        previous_hashes.insert(new_head.clone());
+        buf.extend_from_slice(line.as_bytes());
+        buf.push(b'\n');
+    }
+    f.write_all(&buf)?;
+    f.sync_all()?;
+    #[cfg(unix)]
+    File::open(
+        path.parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new(".")),
+    )?
+    .sync_all()?;
+    Ok(new_head)
 }
 
-/// The last non-empty line of the file (read from the end in growing
-/// windows) and whether the file ends with a newline (true when empty).
-fn last_line(f: &mut File) -> Result<(Option<String>, bool), ManifestError> {
-    let len = f.seek(SeekFrom::End(0))?;
-    if len == 0 {
-        return Ok((None, true));
-    }
-    let mut window: u64 = 64 * 1024;
-    loop {
-        let start = len.saturating_sub(window);
-        f.seek(SeekFrom::Start(start))?;
-        let mut buf = Vec::with_capacity(usize::try_from(len - start).unwrap_or(0));
-        f.read_to_end(&mut buf)?;
-        let ends_with_newline = buf.last() == Some(&b'\n');
-        let trimmed = buf.trim_ascii_end();
-        if trimmed.is_empty() && start == 0 {
-            return Ok((None, true));
+pub fn is_sha256(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+pub fn is_digest(value: &str) -> bool {
+    value.strip_prefix("sha256:").is_some_and(is_sha256)
+}
+
+fn read_text(file: &mut File, text: &mut String) -> Result<(), ManifestError> {
+    file.read_to_string(text).map(|_| ()).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::InvalidData {
+            ManifestError::Integrity {
+                line: 0,
+                reason: format!("manifest is not UTF-8: {e}"),
+            }
+        } else {
+            ManifestError::Io(e)
         }
-        if let Some(pos) = trimmed.iter().rposition(|&b| b == b'\n') {
-            let line = String::from_utf8_lossy(&trimmed[pos + 1..]).into_owned();
-            return Ok((Some(line), ends_with_newline));
-        }
-        if start == 0 {
-            return Ok((
-                Some(String::from_utf8_lossy(trimmed).into_owned()),
-                ends_with_newline,
-            ));
-        }
-        window *= 4;
-    }
+    })
 }
