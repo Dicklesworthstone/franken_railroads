@@ -1,0 +1,437 @@
+//! BD-0007.1 tests 1–7 against the committed inventory, plus the rebuild of
+//! that inventory from the committed listing capture and the CLI exits.
+//!
+//! Scratch files live under `CARGO_TARGET_TMPDIR`; nothing in the source tree
+//! is written and nothing is deleted.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use frr_archive::appj::{self, TargetClass};
+use frr_archive::inventory::{self, Inventory, InventoryError, Role, Target};
+use frr_archive::listing::{self, ListingCapture};
+use frr_archive::{catalog, sha256_hex};
+
+const LISTING: &str = "archive/listings/stb-rail-service-data/2026-11-30T030431Z.html";
+const INVENTORY: &str = "registries/archive/week0_inventory.toml";
+const LOG: &str = "registries/archive/week0_reenumeration.jsonl";
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn committed() -> Inventory {
+    let text = fs::read_to_string(root().join(INVENTORY)).expect("read the committed inventory");
+    inventory::parse(&text).expect("the committed inventory parses")
+}
+
+fn find<'a>(inv: &'a Inventory, endpoint_part: &str) -> &'a Target {
+    let hits: Vec<&Target> = inv
+        .target
+        .iter()
+        .filter(|t| t.endpoint.contains(endpoint_part))
+        .collect();
+    assert_eq!(
+        hits.len(),
+        1,
+        "expected one row for {endpoint_part}, got {}",
+        hits.len()
+    );
+    hits[0]
+}
+
+fn rules(inv: &Inventory) -> BTreeSet<&'static str> {
+    let v = inventory::validate(inv);
+    for x in &v {
+        eprintln!("violation: {x}");
+    }
+    v.into_iter().map(|x| x.rule).collect()
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("bd0007-1-{name}-{}", std::process::id()));
+    fs::create_dir_all(&dir).expect("create scratch dir");
+    dir
+}
+
+/// Test 1: every row has all fields, a BD-0025 `AccessMode`, and an App. J
+/// endpoint; planted rows that break each rule are caught.
+#[test]
+fn inventory_schema_valid() {
+    let inv = committed();
+    eprintln!(
+        "rows: {}, digest {}",
+        inv.target.len(),
+        inv.inventory.digest
+    );
+    assert!(
+        rules(&inv).is_empty(),
+        "the committed inventory must be valid"
+    );
+
+    let mut off_app_j = inv.clone();
+    off_app_j.target[0].endpoint = "https://example.org/not-registered.xlsx".to_string();
+    assert!(rules(&off_app_j).contains("endpoint_app_j"));
+
+    let mut no_capture = inv.clone();
+    let listed = no_capture
+        .target
+        .iter_mut()
+        .find(|t| t.endpoint.contains("/files/rsir/"))
+        .unwrap();
+    listed.listing_evidence = "trust me".to_string();
+    assert!(rules(&no_capture).contains("listing_capture"));
+
+    let mut bad_dataset = inv.clone();
+    let soda = bad_dataset
+        .target
+        .iter_mut()
+        .find(|t| t.target_id == "us043-9z94-b4fw-data")
+        .unwrap();
+    soda.method = inventory::AccessMode::Soda {
+        dataset: "zzzz-zzzz".to_string(),
+    };
+    assert!(rules(&bad_dataset).contains("dataset_app_j"));
+
+    let mut empty_title = inv.clone();
+    empty_title.target[3].expected_title = " ".to_string();
+    assert!(rules(&empty_title).contains("field_present"));
+
+    // An AccessMode outside BD-0025's names does not even parse.
+    let text = fs::read_to_string(root().join(INVENTORY)).unwrap();
+    let bad = text.replacen("kind = \"HttpFile\"", "kind = \"Ftp\"", 1);
+    assert!(matches!(
+        inventory::parse(&bad),
+        Err(InventoryError::Parse(_))
+    ));
+}
+
+/// Test 2: a re-freeze that reuses an existing `target_id` is refused, and a
+/// duplicated ID inside one inventory is a violation.
+#[test]
+fn target_id_unique_never_reused() {
+    let inv = committed();
+    let mut reuse = inv.target[10].clone();
+    reuse.endpoint = "https://www.stb.gov/wp-content/uploads/files/rsir/CSX/new.xlsx".to_string();
+    let err = inventory::refreeze(&inv, vec![reuse.clone()], "2026-12-07T00:00:00Z").unwrap_err();
+    eprintln!("{err}");
+    assert_eq!(err, InventoryError::TargetIdReused(reuse.target_id.clone()));
+
+    let mut dup = inv.clone();
+    dup.target.push(reuse);
+    dup.inventory.digest = inventory::digest(&dup.target);
+    assert!(rules(&dup).contains("target_id_unique"));
+}
+
+/// Test 3: the digest is reproducible, independent of row order in the
+/// source file, and changes when any field changes.
+#[test]
+fn freeze_digest_reproducible() {
+    let inv = committed();
+    let d1 = inventory::digest(&inv.target);
+    let d2 = inventory::digest(&inv.target);
+    assert_eq!(d1, d2);
+    assert_eq!(d1, inv.inventory.digest);
+
+    // Reverse the rows in the TOML itself, re-parse, re-digest.
+    let mut reversed = inv.clone();
+    reversed.target.reverse();
+    let reversed_text = toml::to_string(&reversed).unwrap();
+    let reparsed = inventory::parse(&reversed_text).unwrap();
+    assert_ne!(
+        reparsed.target[0].target_id, inv.target[0].target_id,
+        "rows really were reordered"
+    );
+    assert_eq!(inventory::digest(&reparsed.target), d1);
+
+    // Mutant: one edited field moves the digest.
+    let mut edited = inv.clone();
+    edited.target[5].expected_support.push('!');
+    assert_ne!(inventory::digest(&edited.target), d1);
+    assert!(rules(&edited).contains("digest"));
+}
+
+/// Test 4: a re-enumeration appends one row, records `supersedes`, and keeps
+/// every old row byte-equal; a re-freeze that edits or drops a row fails.
+#[test]
+fn refreeze_appends_only() {
+    let old = committed();
+    let original = find(&old, "rsir/CSX/CSX%20Data%202026-11-04.xlsx").clone();
+    let mut restated = original.clone();
+    restated.endpoint =
+        "https://www.stb.gov/wp-content/uploads/files/rsir/CSX/CSX%20Data%202026-11-04%20Restated.xlsx".to_string();
+    restated.target_id = listing::target_id("SRC-US-041", &restated.endpoint);
+    restated.revision_of = Some(original.target_id.clone());
+    restated.known_gap = None;
+
+    let new = inventory::refreeze(&old, vec![restated], "2026-12-07T00:00:00Z").unwrap();
+    assert_eq!(
+        new.inventory.supersedes.as_deref(),
+        Some(old.inventory.digest.as_str())
+    );
+    assert_ne!(new.inventory.digest, old.inventory.digest);
+    assert_eq!(new.target.len(), old.target.len() + 1);
+    inventory::check_appends_only(&old, &new).unwrap();
+    assert!(
+        rules(&new).is_empty(),
+        "the appended restatement row is valid"
+    );
+
+    let mut edited = new.clone();
+    let row = edited
+        .target
+        .iter_mut()
+        .find(|t| t.target_id == original.target_id)
+        .unwrap();
+    row.expected_title = "rewritten".to_string();
+    assert_eq!(
+        inventory::check_appends_only(&old, &edited),
+        Err(InventoryError::NotAppendOnly(original.target_id.clone()))
+    );
+
+    let mut dropped = new.clone();
+    dropped.target.retain(|t| t.target_id != original.target_id);
+    assert!(matches!(
+        inventory::check_appends_only(&old, &dropped),
+        Err(InventoryError::NotAppendOnly(_))
+    ));
+
+    let mut unlinked = new.clone();
+    unlinked.inventory.supersedes = None;
+    assert!(matches!(
+        inventory::check_appends_only(&old, &unlinked),
+        Err(InventoryError::WrongSupersedes { .. })
+    ));
+}
+
+/// Test 5: the EP 724 overlap selector returns exactly the SRC-US-043 … 049
+/// data rows; a mislabelled class is caught by validation.
+#[test]
+fn overlap_class_selector() {
+    let inv = committed();
+    let picked: BTreeSet<&str> = inventory::ep724_overlap(&inv.target)
+        .iter()
+        .map(|t| t.src.as_str())
+        .collect();
+    eprintln!("overlap selector: {picked:?}");
+    let want: BTreeSet<&str> = [
+        "SRC-US-043",
+        "SRC-US-044",
+        "SRC-US-045",
+        "SRC-US-046",
+        "SRC-US-047",
+        "SRC-US-048",
+        "SRC-US-049",
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(picked, want);
+    assert_eq!(inventory::ep724_overlap(&inv.target).len(), 7);
+
+    let mut mislabelled = inv.clone();
+    let row = mislabelled
+        .target
+        .iter_mut()
+        .find(|t| t.src == "SRC-US-050" && t.role == Role::Data)
+        .unwrap();
+    row.class = TargetClass::AgTransportEp724Mirror;
+    mislabelled.inventory.digest = inventory::digest(&mislabelled.target);
+    assert!(rules(&mislabelled).contains("class_matches_src"));
+}
+
+/// Test 6: the week-ending-2026-10-30 rows for SRC-US-041 and SRC-US-054
+/// carry `known_gap`; the week before does not (control).
+#[test]
+fn csxt_known_gap_present() {
+    let inv = committed();
+    for part in [
+        "rsir/CSX/CSX%20Data%202026-11-04.xlsx",
+        "All%20Class%201%20Railroads/",
+        "STB-1145-CSXT.csv",
+        "STB-1145-ALL-CARRIERS.csv",
+        "STB-1251-ALL-CARRIERS.csv",
+    ] {
+        let t = find(&inv, part);
+        let gap = t
+            .known_gap
+            .as_deref()
+            .unwrap_or_else(|| panic!("{part} has no known_gap"));
+        eprintln!("{part}: {} {gap}", t.src);
+        assert!(
+            gap.contains("2026-10-30") && gap.contains("2026-10-27"),
+            "{part}: {gap}"
+        );
+    }
+    assert_eq!(find(&inv, "STB-1145-CSXT.csv").src, "SRC-US-054");
+    assert_eq!(
+        find(&inv, "rsir/CSX/CSX%20Data%202026-11-04.xlsx").src,
+        "SRC-US-041"
+    );
+    assert!(
+        find(&inv, "rsir/CSX/CSX%20Data%202026-10-28.xlsx")
+            .known_gap
+            .is_none()
+    );
+    assert!(find(&inv, "STB-1145-BNSF.csv").known_gap.is_none());
+}
+
+/// Test 7: every SRC has a `LicenceEvidence` row; removing one source's is a
+/// violation.
+#[test]
+fn licence_evidence_rows_present() {
+    let inv = committed();
+    for s in appj::SOURCES {
+        assert!(
+            inv.target
+                .iter()
+                .any(|t| t.src == s.src && t.role == Role::LicenceEvidence),
+            "{} has no LicenceEvidence row",
+            s.src
+        );
+    }
+    let mut stripped = inv.clone();
+    stripped
+        .target
+        .retain(|t| !(t.src == "SRC-US-043" && t.role == Role::LicenceEvidence));
+    stripped.inventory.digest = inventory::digest(&stripped.target);
+    assert!(rules(&stripped).contains("licence_evidence"));
+}
+
+/// The committed inventory is exactly what the committed listing capture
+/// enumerates to: built from the publisher inventory, not typed by hand.
+#[test]
+fn inventory_rebuilds_from_committed_listing() {
+    let bytes = fs::read(root().join(LISTING)).expect("read the listing capture");
+    let sha = sha256_hex(&bytes);
+    assert_eq!(
+        sha,
+        "331ded561d7e0b2e6ae590116d71c152d98577a18f183db78f1937a6f048516f"
+    );
+    let inv = committed();
+    let capture = ListingCapture {
+        url: appj::STB_RAIL_SERVICE_DATA.to_string(),
+        retrieved_at: inv.inventory.frozen_at.clone(),
+        sha256: sha.clone(),
+    };
+    let en = listing::enumerate(&String::from_utf8_lossy(&bytes), &capture);
+    eprintln!(
+        "anchors {} unique {} rows {} excluded {:?}",
+        en.anchors,
+        en.unique_files,
+        en.targets.len(),
+        en.excluded
+    );
+    assert_eq!(
+        en.unique_files,
+        en.targets.len() + en.excluded.len(),
+        "every listed file is a row or an exclusion"
+    );
+    let mut rows = catalog::static_targets(&capture.evidence());
+    rows.extend(en.targets);
+    assert_eq!(inventory::digest(&rows), inv.inventory.digest);
+
+    let log = fs::read_to_string(root().join(LOG)).unwrap();
+    let first: serde_json::Value = serde_json::from_str(log.lines().next().unwrap()).unwrap();
+    assert_eq!(first["listing_sha256"], sha.as_str());
+    assert_eq!(first["new_digest"], inv.inventory.digest.as_str());
+    assert_eq!(first["unique_listed_files"], en.unique_files);
+}
+
+fn tool(args: &[&str]) -> std::process::Output {
+    let out = Command::new(env!("CARGO_BIN_EXE_frr-archive"))
+        .args(args)
+        .output()
+        .expect("spawn frr-archive");
+    eprintln!(
+        "[frr-archive {args:?}] status={:?}\nstdout: {}\nstderr: {}",
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    out
+}
+
+/// CLI exits: verify passes on the committed inventory, reports an integrity
+/// failure (8) on a tampered copy, refuses garbage (3), and usage is 2.
+#[test]
+fn cli_verify_exit_codes() {
+    let path = root().join(INVENTORY);
+    assert_eq!(
+        tool(&["inventory", "verify", path.to_str().unwrap()])
+            .status
+            .code(),
+        Some(0)
+    );
+
+    let dir = scratch("verify");
+    let text = fs::read_to_string(&path).unwrap();
+    let tampered = dir.join("tampered.toml");
+    fs::write(
+        &tampered,
+        text.replacen(
+            "NARN Lines data dictionary",
+            "NARN Lines data dictionary (edited)",
+            1,
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        tool(&["inventory", "verify", tampered.to_str().unwrap()])
+            .status
+            .code(),
+        Some(8)
+    );
+
+    let garbage = dir.join("garbage.toml");
+    fs::write(&garbage, "[inventory]\nschema = 1\n").unwrap();
+    assert_eq!(
+        tool(&["inventory", "verify", garbage.to_str().unwrap()])
+            .status
+            .code(),
+        Some(3)
+    );
+
+    assert_eq!(tool(&[]).status.code(), Some(2));
+    assert_eq!(
+        tool(&["inventory", "build", "--listing"]).status.code(),
+        Some(2)
+    );
+}
+
+/// CLI re-enumeration over the same listing appends nothing, keeps the
+/// digest, and logs zero added rows.
+#[test]
+fn cli_reenumeration_same_listing_adds_nothing() {
+    let dir = scratch("reenum");
+    let out = dir.join("inv.toml");
+    let log = dir.join("log.jsonl");
+    let base = root().join(INVENTORY);
+    let listing_path = root().join(LISTING);
+    let o = tool(&[
+        "inventory",
+        "build",
+        "--listing",
+        listing_path.to_str().unwrap(),
+        "--retrieved-at",
+        "2026-11-30T03:04:31Z",
+        "--frozen-at",
+        "2026-12-07T00:00:00Z",
+        "--out",
+        out.to_str().unwrap(),
+        "--log",
+        log.to_str().unwrap(),
+        "--base",
+        base.to_str().unwrap(),
+    ]);
+    assert_eq!(o.status.code(), Some(0));
+    let entry: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(entry["rows_added"], 0);
+    assert_eq!(entry["rows_unlisted"].as_array().map(Vec::len), Some(0));
+    let old = committed();
+    let new = inventory::parse(&fs::read_to_string(&out).unwrap()).unwrap();
+    inventory::check_appends_only(&old, &new).unwrap();
+    assert_eq!(new.inventory.digest, old.inventory.digest);
+}

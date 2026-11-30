@@ -42,18 +42,41 @@ fn copy(rel: &str, dst_root: &Path) {
     fs::copy(root().join(rel), &dst).unwrap_or_else(|e| panic!("copy {rel}: {e}"));
 }
 
-/// The manifest files `cargo metadata` needs to resolve the workspace.
+/// The `members` list of the root manifest, as written.
+fn manifest_members() -> Vec<String> {
+    let text = fs::read_to_string(root().join("Cargo.toml")).unwrap();
+    let line = text
+        .lines()
+        .find(|l| l.trim_start().starts_with("members"))
+        .expect("members line in Cargo.toml");
+    line.split('"')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_string)
+        .collect()
+}
+
+fn copy_tree(rel: &str, dst_root: &Path) {
+    for entry in fs::read_dir(root().join(rel)).unwrap() {
+        let entry = entry.unwrap();
+        let child = format!("{rel}/{}", entry.file_name().to_string_lossy());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&child, dst_root);
+        } else {
+            copy(&child, dst_root);
+        }
+    }
+}
+
+/// The manifest files `cargo metadata` needs to resolve the workspace: the
+/// root manifest and lock, and every member's manifest and `src/` tree.
 fn copy_workspace(dst: &Path) {
-    for rel in [
-        "Cargo.toml",
-        "Cargo.lock",
-        "LICENSE",
-        "xtask/Cargo.toml",
-        "xtask/src/lib.rs",
-        "xtask/src/main.rs",
-        "xtask/src/ledger.rs",
-    ] {
+    for rel in ["Cargo.toml", "Cargo.lock", "LICENSE"] {
         copy(rel, dst);
+    }
+    for m in manifest_members() {
+        copy(&format!("{m}/Cargo.toml"), dst);
+        copy_tree(&format!("{m}/src"), dst);
     }
 }
 
@@ -63,8 +86,9 @@ fn metadata_locked(dir: &Path) -> Output {
         .current_dir(dir))
 }
 
-/// Case 4: `cargo metadata --locked` succeeds and reports exactly `xtask`;
-/// a lockfile edited to an unknown version fails.
+/// Case 4: `cargo metadata --locked` succeeds and reports exactly the members
+/// the root manifest lists (BD-0001 shipped only `xtask`; later beads add
+/// crates); a lockfile edited to an unknown version fails.
 #[test]
 fn workspace_metadata_locked() {
     let out = metadata_locked(&root());
@@ -79,8 +103,22 @@ fn workspace_metadata_locked() {
         .and_then(|s| s.split(']').next())
         .expect("workspace_members in metadata");
     let members: Vec<&str> = members_field.split(',').filter(|s| !s.is_empty()).collect();
-    assert_eq!(members.len(), 1, "expected exactly one member: {members:?}");
-    assert!(members[0].contains("xtask"), "{members:?}");
+    let listed = manifest_members();
+    assert_eq!(
+        members.len(),
+        listed.len(),
+        "metadata members {members:?} vs manifest {listed:?}"
+    );
+    for m in &listed {
+        let name = m.rsplit('/').next().unwrap();
+        assert!(
+            members.iter().any(|id| id.contains(&format!("/{m}#"))
+                || id.contains(&format!("{name}@"))
+                || id.contains(&format!("#{name}@"))),
+            "{m} missing from metadata members {members:?}"
+        );
+    }
+    assert!(listed.iter().any(|m| m == "xtask"), "xtask stays a member");
 
     // Positive control: an unedited copy resolves.
     let good = scratch("lock-good");

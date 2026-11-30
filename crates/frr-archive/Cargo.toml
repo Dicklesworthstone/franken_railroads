@@ -1,0 +1,18 @@
+[package]
+name = "frr-archive"
+version = "0.1.0"
+description = "Week-0 archive tooling: the frozen target inventory and the snapshot tool (BD-0007)"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

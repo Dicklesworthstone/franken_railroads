@@ -1,0 +1,24 @@
+HTTP/2 200 
+server: nginx
+date: Mon, 30 Nov 2026 03:04:31 GMT
+content-type: text/html; charset=UTF-8
+vary: Accept-Encoding
+host-header: a9130478a60e5f9135f765b23f26593b
+access-control-allow-origin: https://dcms-external.s3.amazonaws.com
+content-security-policy: frame-ancestors https://www.stb.gov https://dcms-external.s3.amazonaws.com https://admin.govdelivery.com
+cross-origin-opener-policy: same-origin
+permissions-policy: fullscreen=()
+referrer-policy: no-referrer-when-downgrade
+x-content-type-options: nosniff
+x-frame-options: SAMEORIGIN
+x-hacker: Official Website of the United States Government
+x-xss-protection: 1; mode=block
+link: <https://www.stb.gov/wp-json/>; rel="https://api.w.org/"
+link: <https://www.stb.gov/wp-json/wp/v2/pages/3790>; rel="alternate"; title="JSON"; type="application/json"
+link: <https://www.stb.gov/?p=3790>; rel=shortlink
+x-rq: jfk2 181 249 80
+x-cache: MISS
+accept-ranges: bytes
+cache-control: max-age=86400
+strict-transport-security: max-age=31536000;includeSubdomains;preload
+

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["xtask"]
+members = ["xtask", "crates/frr-archive"]
 
 [workspace.package]
 edition = "2024"
@@ -12,6 +12,10 @@ repository = "https://github.com/Dicklesworthstone/franken_railroads"
 # from members with `<name>.workspace = true`; members never pin versions
 # themselves (§35.3: lockfiles and dependency identities are build inputs).
 [workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+toml = "0.9"
 
 # Pure crates forbid `unsafe` by default (§8.2). A crate that needs an
 # exception declares it in its own manifest and the exception is reviewed.
