@@ -1,0 +1,45 @@
+{
+  "bead": "BD-0001",
+  "tracker_id": "frr-6sf.1",
+  "suite": "unit_tests",
+  "date": "2026-11-29",
+  "source_commit": "e608cf3",
+  "toolchain": "1.100.0 (rust-toolchain.toml)",
+  "lanes": [
+    {
+      "target": "aarch64-apple-darwin",
+      "executed_by": "rch local fallback (no admissible remote worker: disk_headroom)",
+      "commands": [
+        {"cmd": "cargo test --locked -p xtask", "exit": 0, "tests_passed": 15, "tests_failed": 0},
+        {"cmd": "cargo check --workspace --locked --all-targets --target aarch64-apple-darwin", "exit": 0},
+        {"cmd": "cargo clippy --workspace --locked --all-targets -- -D warnings", "exit": 0},
+        {"cmd": "cargo fmt --all -- --check", "exit": 0}
+      ]
+    },
+    {
+      "target": "x86_64-unknown-linux-gnu",
+      "executed_by": "cross check from the macOS host",
+      "commands": [
+        {"cmd": "cargo check --workspace --locked --all-targets --target x86_64-unknown-linux-gnu", "exit": 0}
+      ],
+      "not_run": "cargo test on an x86_64 Linux host: RCH_REQUIRE_REMOTE=1 refused (no admissible workers: disk_headroom). To re-run when a Linux worker is admissible; BDX-0002 owns the runner-grade both-lane evidence."
+    }
+  ],
+  "cases": {
+    "1 xtask_dispatch_lists_checks": "tests/cli.rs::xtask_dispatch_lists_checks + lib::list_output_names_every_row",
+    "2 xtask_unimplemented_exits_nonzero": "tests/cli.rs::xtask_unimplemented_exits_nonzero",
+    "3 xtask_registry_check_ledger_routed": "tests/cli.rs::xtask_registry_check_ledger_routed + lib::ledger_root_routes_to_ledger + lib::other_paths_stay_in_registries_mode",
+    "4 workspace_metadata_locked": "tests/workspace.rs::workspace_metadata_locked (edited-lock negative)",
+    "5 workspace_check_both_targets": "cargo check commands above, one per target",
+    "6 toolchain_pinned": "tests/workspace.rs::toolchain_pinned + toolchain_parser_rejects_two_channels",
+    "7 layout_present": "tests/workspace.rs::layout_present",
+    "8 forbid_unsafe_default": "tests/workspace.rs::forbid_unsafe_default (paired safe control)"
+  },
+  "mutants": {
+    "dispatcher returns 0 for an unimplemented check": "case 2 asserts exit 3",
+    "registry-check routes every argument to the ledger": "case 3 + lib::other_paths_stay_in_registries_mode",
+    "--locked dropped from metadata": "case 4 edited-lock negative",
+    "rustfmt removed from the toolchain file": "case 6"
+  },
+  "no_claim": "Does not prove test execution on x86_64 Linux (compile-check only on that lane) and implements no check beyond routing."
+}
