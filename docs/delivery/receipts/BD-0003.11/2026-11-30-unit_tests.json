@@ -1,0 +1,214 @@
+{
+  "bead": "BD-0003.11",
+  "date": "2026-11-30",
+  "commit": "5c18c1d",
+  "lane": "aarch64-apple-darwin ([RCH] local fallback: no admissible workers); python3 3.15.0; cargo-deny 0.20.2",
+  "runner": null,
+  "run_dir_digest": null,
+  "kind": "unit_tests",
+  "summary": {
+    "cases": 13,
+    "passed": 13,
+    "plan_check_corpus": {
+      "plants": 56,
+      "corpus_a": 6,
+      "corpus_b": 35,
+      "corpus_c": 21,
+      "passed": 51,
+      "expected_red": 5,
+      "failed": 0
+    },
+    "selftest_corpus_a": {
+      "controls_passed": 6,
+      "plants_passed": 6,
+      "failed": 0
+    }
+  },
+  "tests": [
+    {
+      "name": "corpus_xtask_checks",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_prototype_r7_rule38",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_prototype_r6",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_prototype_r3",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_prototype_r4",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_prototype_r5",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_created_plants",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_prototype_r6b",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_clean_r7",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_one_rule_each",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_deterministic",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_manifest_complete",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_prototype_r7_expected_red",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "target/plan-check/5c18c1d/corpus.jsonl",
+      "sha256": "sha256:93a3b76d0da1f887d7fda38a8047f370880a42afc93b402097fe790fe050ceca"
+    },
+    {
+      "path": "target/plan-check/5c18c1d/selftest.jsonl",
+      "sha256": "sha256:7e546bddbfe80aec80510a12c5583763218eaf3c2a39672c941a8389a4f6df42"
+    }
+  ],
+  "cmd": "rch exec -- cargo test -p xtask --locked (CARGO_TARGET_DIR=target/alt), full xtask suite green; xtask/tests/corpus.rs runs the xtask binary: selftest (Corpus A on scratch copies of xtask/fixtures/<check>/clean) and plan-check --corpus (python3 -I tools/plan-check/plan_check.py), with planted manifests and known answers for the negatives",
+  "mutants": [
+    {
+      "mutant": "no_rule_name_plan_check",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "corpus_prototype_r3"
+      ],
+      "test_file": "corpus",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "no_rule_name_det",
+      "file": "xtask/src/det.rs",
+      "cases": [
+        "corpus_xtask_checks"
+      ],
+      "test_file": "corpus",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "any_failing_rule_corpus",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "corpus_one_rule_each"
+      ],
+      "test_file": "corpus",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "any_failing_rule_selftest",
+      "file": "xtask/src/selftest.rs",
+      "cases": [
+        "corpus_xtask_checks"
+      ],
+      "test_file": "corpus",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "expected_red_counted_pass",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "corpus_prototype_r7_expected_red"
+      ],
+      "test_file": "corpus",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "expected_red_reported_pass",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "corpus_prototype_r7_expected_red"
+      ],
+      "test_file": "corpus",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "manifest_missing_rule_2",
+      "file": "tools/plan-check/fixtures/corpus.toml",
+      "cases": [
+        "corpus_manifest_complete"
+      ],
+      "test_file": "corpus",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "unmarked_unimplemented_accepted",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "corpus_prototype_r7_expected_red"
+      ],
+      "test_file": "corpus",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "coverage_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "corpus_manifest_complete"
+      ],
+      "test_file": "corpus",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "known_answers_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "corpus_clean_r7"
+      ],
+      "test_file": "corpus",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "rule33_part_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "corpus_prototype_r6b"
+      ],
+      "test_file": "corpus",
+      "verdict": "killed"
+    }
+  ],
+  "mutant_cmd": "per mutant at 5c18c1d: patch one site, rch exec -- cargo test -p xtask --locked --test corpus -- <case> --exact (CARGO_TARGET_DIR=target/alt-mut), require the case to FAIL, restore byte-for-byte",
+  "deviations": [
+    "Plant count. The spec counts P = 51 (35 prototype plants plus 16 created) and registers the duplicate rule-10 construction once, which leaves 15 created plants. This manifest also registers six plants that BD-0003.7-9 built for their rules: rule 8 part claim, rule 10 dated filer, rule 15 denylist from the appendix, rule 16 third-party admission, rule 22 history notes, and rule 33 (a) unknown builder. Corpus C therefore holds 21 plants and P = 56. The spec says 'the manifest's count governs', so BDX-0002's plan_plant denominator is 56.",
+    "Corpus C's 'rule 21 interrupt after issue creation and retry'. A retried import passes, so it cannot be a failing plant. The corpus registers rule21_interrupted_import (interrupted and not retried) as c-rule21-interrupted-import. The passing retry is BD-0003.10's case 2 (rule21_interrupt_and_retry, real br).",
+    "r3's rule-13 plant. As stated (BD-0002 depending on BD-0263), it closes a cycle and also fails rules 1 and 5. The corpus uses rule13_later_window_producer instead (BD-0003.8's deviation).",
+    "Corpus A id cargo-deny runs the registered `deny` check. Its rule names are `deny/<cargo-deny check>`, from the wrapper's failed() set, so the plant's rule is deny/licenses.",
+    "Runner split. `cargo xtask selftest` runs Corpus A only (a clean control and a plant per check). `cargo xtask plan-check --corpus` runs the manifest checks, the clean r7 run against known_answers_r7.toml, and the Corpus B and C plants. This matches BDX-0002's two step families: xtask_clean and xtask_plant/<id>, then plan_check_clean and plan_plant/<id>.",
+    "The five rule-34-37 plants are registered selftest PLANTS. Plain --selftest reports them ExpectedRed (72 plants: 67 passed, 5 expected_red, exit 0). The marker logic is the corpus runner's: the marker is required while the rule is unimplemented, and refused once the rule is implemented.",
+    "The rule-34-37 constructions reproduce the r7 prototype's (i6_rules_r7.py):\n- BD-0328 <- BD-0036, and BD-0343 dropped from BD-0348's predecessors, each with the derived statements regenerated so that rule 30 does not fire;\n- the `static-count` mutant cell of case 9's D10a suite row emptied;\n- `pub enum GuaranteeKind { X }` in a rust block after §27's heading (D8; parsed: 141 -> 142 rust blocks);\n- ' Revocation invalidates every older release.' appended outside the was-quotation on §43.10's Demo line (phrase count 4 -> 5).\nEach currently fails no implemented rule.",
+    "The rule-33 part check. The runner requires each rule-33 plant's violations to name its part (': (<part>) ' in the detail). Case 6 plants a wrong part and the plant fails.",
+    "Ten --selftest plants are pass-controls (expected rule None, for example reported_wp_without_beads). They fail nothing by design and are not corpus entries.",
+    "Mutants. Beyond the spec's four classes (no rule name, run once on the plan-check side and once on check-det; any failing rule accepted, in the corpus runner and in selftest; ExpectedRed counted as passed, and reported as pass; a manifest missing rule 2, as a data mutation of corpus.toml), four further sites: an unmarked unimplemented plant accepted, coverage unchecked, known answers unchecked, and the rule-33 part unchecked.",
+    "Case 13 (determinism). Reports hold no paths or times. selftest's scratch copies are left in place under target/selftest, or under --scratch, and are never deleted."
+  ],
+  "no_claim": [
+    "Rules 34-37 are not implemented (BD-0333). Their five plants are ExpectedRed, which is never a pass; the corpus fails them once the rules exist and the marker has not been retired.",
+    "Each rule is shown to fail on its planted violation(s); the corpus does not measure how complete each rule's detection is beyond those plants.",
+    "BDX-0002's e2e/w0_workspace_checks.sh (the runner-grade M0 evidence over this manifest) is not part of this bead.",
+    "The cargo-deny plant needs a cargo-deny binary (CARGO_DENY) and git for the fixture snapshot; the receipt's run pins --today 2026-11-30 for cargo-deny's review dates."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criteria and known answers; no independent verifier."
+}

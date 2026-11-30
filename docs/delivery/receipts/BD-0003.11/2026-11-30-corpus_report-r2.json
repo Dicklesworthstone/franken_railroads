@@ -1,0 +1,958 @@
+{
+  "bead": "BD-0003.11",
+  "date": "2026-11-30",
+  "commit": "5c18c1d",
+  "lane": "aarch64-apple-darwin ([RCH] local fallback: no admissible workers); python3 3.15.0; cargo-deny 0.20.2",
+  "runner": null,
+  "run_dir_digest": null,
+  "kind": "digest",
+  "summary": {
+    "plan_check_corpus": {
+      "check": "plan-check --corpus",
+      "corpus_a": 6,
+      "corpus_b": 35,
+      "corpus_c": 21,
+      "exit": 0,
+      "expected_red": 5,
+      "failed": 0,
+      "known_answers_sha256": "sha256:2e68b195af070860a6881118b19972c520d55da3f86eb69ef5eac9d183cff031",
+      "manifest_sha256": "sha256:30ae9785ec29a7c458c3148804ff68a48eca948d34727ee7a1fd6bd1bb876ece",
+      "passed": 51,
+      "plants": 56,
+      "run": 56
+    },
+    "selftest_corpus_a": {
+      "check": "selftest",
+      "controls_passed": 6,
+      "corpus": "A",
+      "exit": 0,
+      "failed": 0,
+      "plants_passed": 6
+    }
+  },
+  "inputs": [
+    {
+      "path": "tools/plan-check/fixtures/corpus.toml",
+      "sha256": "sha256:30ae9785ec29a7c458c3148804ff68a48eca948d34727ee7a1fd6bd1bb876ece"
+    },
+    {
+      "path": "tools/plan-check/fixtures/known_answers_r7.toml",
+      "sha256": "sha256:2e68b195af070860a6881118b19972c520d55da3f86eb69ef5eac9d183cff031"
+    }
+  ],
+  "corpus_report": [
+    {
+      "corpus": "manifest",
+      "id": "corpus.toml",
+      "problems": [],
+      "verdict": "pass"
+    },
+    {
+      "corpus": "clean",
+      "id": "plan-check-clean",
+      "known_answers": 20,
+      "mismatches": [],
+      "observed": [],
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r3-rule10-gate-kern3-without-po-kern19",
+      "observed": [
+        "plan-check/rule-10"
+      ],
+      "patch": [
+        "selftest:rule10_gate_kern3_without_po_kern19"
+      ],
+      "rule": "plan-check/rule-10",
+      "source": "r3",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r3-rule11-undefined-po",
+      "observed": [
+        "plan-check/rule-11"
+      ],
+      "patch": [
+        "selftest:rule11_undefined_po"
+      ],
+      "rule": "plan-check/rule-11",
+      "source": "r3",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r3-rule12-misplaced-witness",
+      "observed": [
+        "plan-check/rule-12"
+      ],
+      "patch": [
+        "selftest:rule12_misplaced_witness"
+      ],
+      "rule": "plan-check/rule-12",
+      "source": "r3",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r3-rule13-later-window-producer",
+      "observed": [
+        "plan-check/rule-13"
+      ],
+      "patch": [
+        "selftest:rule13_later_window_producer"
+      ],
+      "rule": "plan-check/rule-13",
+      "source": "r3",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r3-rule14-wrong-filer-gate-kern3",
+      "observed": [
+        "plan-check/rule-14"
+      ],
+      "patch": [
+        "selftest:rule14_wrong_filer_gate_kern3"
+      ],
+      "rule": "plan-check/rule-14",
+      "source": "r3",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r3-rule15-tombstone-as-current",
+      "observed": [
+        "plan-check/rule-15"
+      ],
+      "patch": [
+        "selftest:rule15_tombstone_as_current"
+      ],
+      "rule": "plan-check/rule-15",
+      "source": "r3",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r3-rule16-undefined-type",
+      "observed": [
+        "plan-check/rule-16"
+      ],
+      "patch": [
+        "selftest:rule16_undefined_type"
+      ],
+      "rule": "plan-check/rule-16",
+      "source": "r3",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r3-rule20-gate-econ7-dropped",
+      "observed": [
+        "plan-check/rule-20"
+      ],
+      "patch": [
+        "selftest:rule20_gate_econ7_dropped"
+      ],
+      "rule": "plan-check/rule-20",
+      "source": "r3",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r4-rule10-gate-kern1-without-t-kern1",
+      "observed": [
+        "plan-check/rule-10"
+      ],
+      "patch": [
+        "selftest:rule10_gate_kern1_without_t_kern1"
+      ],
+      "rule": "plan-check/rule-10",
+      "source": "r4",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r4-rule8-bd0157-without-bd0090",
+      "observed": [
+        "plan-check/rule-8"
+      ],
+      "patch": [
+        "selftest:rule8_bd0157_without_bd0090"
+      ],
+      "rule": "plan-check/rule-8",
+      "source": "r4",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r4-rule22-round3-texts",
+      "observed": [
+        "plan-check/rule-22"
+      ],
+      "patch": [
+        "selftest:rule22_round3_bd0153",
+        "selftest:rule22_round3_bd0178",
+        "selftest:rule22_round3_bd0193",
+        "selftest:rule22_round3_bd0232",
+        "selftest:rule22_round3_bd0236",
+        "selftest:rule22_round3_bd0266"
+      ],
+      "rule": "plan-check/rule-22",
+      "source": "r4",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r4-rule13-kill-fa2-on-bd0255",
+      "observed": [
+        "plan-check/rule-13"
+      ],
+      "patch": [
+        "selftest:rule13_mxn_disposition_on_bd0255"
+      ],
+      "rule": "plan-check/rule-13",
+      "source": "r4",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r4-rule5-bd0001-in-m2",
+      "observed": [
+        "plan-check/rule-5"
+      ],
+      "patch": [
+        "selftest:rule5_bd0001_in_m2"
+      ],
+      "rule": "plan-check/rule-5",
+      "source": "r4",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r4-rule15-b5-old-id-as-current",
+      "observed": [
+        "plan-check/rule-15"
+      ],
+      "patch": [
+        "selftest:rule15_b5_old_id_as_current"
+      ],
+      "rule": "plan-check/rule-15",
+      "source": "r4",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r4-rule21-duplicate-identity-and-advisory",
+      "observed": [
+        "plan-check/rule-21"
+      ],
+      "patch": [
+        "selftest:rule21_duplicate_external_ref",
+        "selftest:rule21_advisory_exported_as_blocker"
+      ],
+      "rule": "plan-check/rule-21",
+      "source": "r4",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r5-rule23-bd0292-waits-on-bd0276",
+      "observed": [
+        "plan-check/rule-23"
+      ],
+      "patch": [
+        "selftest:rule23_bd0292_waits_on_bd0276"
+      ],
+      "rule": "plan-check/rule-23",
+      "source": "r5",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r5-rule24-bd0095-mapped-to-bd0100",
+      "observed": [
+        "plan-check/rule-24"
+      ],
+      "patch": [
+        "selftest:rule24_bd0095_mapped_to_bd0100"
+      ],
+      "rule": "plan-check/rule-24",
+      "source": "r5",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r5-rule25-nobuilder-module",
+      "observed": [
+        "plan-check/rule-25"
+      ],
+      "patch": [
+        "selftest:rule25_nobuilder_module"
+      ],
+      "rule": "plan-check/rule-25",
+      "source": "r5",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r5-rule26-planted-exit-gate",
+      "observed": [
+        "plan-check/rule-26"
+      ],
+      "patch": [
+        "selftest:rule26_planted_exit_gate"
+      ],
+      "rule": "plan-check/rule-26",
+      "source": "r5",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r5-rule27-planted-timing",
+      "observed": [
+        "plan-check/rule-27"
+      ],
+      "patch": [
+        "selftest:rule27_planted_timing"
+      ],
+      "rule": "plan-check/rule-27",
+      "source": "r5",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r5-rule28-bd0223-reduced",
+      "observed": [
+        "plan-check/rule-28"
+      ],
+      "patch": [
+        "selftest:rule28_bd0223_reduced"
+      ],
+      "rule": "plan-check/rule-28",
+      "source": "r5",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r6-rule29-wp16-without-wp15",
+      "observed": [
+        "plan-check/rule-29"
+      ],
+      "patch": [
+        "selftest:rule29_wp16_without_wp15"
+      ],
+      "rule": "plan-check/rule-29",
+      "source": "r6",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r6-rule30-bead-count-999",
+      "observed": [
+        "plan-check/rule-30"
+      ],
+      "patch": [
+        "selftest:rule30_bead_count_999"
+      ],
+      "rule": "plan-check/rule-30",
+      "source": "r6",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r6-rule31-next-free-bd0001",
+      "observed": [
+        "plan-check/rule-31"
+      ],
+      "patch": [
+        "selftest:rule31_next_free_bd0001"
+      ],
+      "rule": "plan-check/rule-31",
+      "source": "r6",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r6-rule32-wp15-names-bd0296",
+      "observed": [
+        "plan-check/rule-32"
+      ],
+      "patch": [
+        "selftest:rule32_wp15_names_bd0296"
+      ],
+      "rule": "plan-check/rule-32",
+      "source": "r6",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r6b-rule33-a-bd0189-no-path-to-bd0324",
+      "observed": [
+        "plan-check/rule-33"
+      ],
+      "part": "a",
+      "patch": [
+        "selftest:rule33_bd0189_no_path_to_bd0324"
+      ],
+      "rule": "plan-check/rule-33",
+      "source": "r6b",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r6b-rule33-b-parser-without-row",
+      "observed": [
+        "plan-check/rule-33"
+      ],
+      "part": "b",
+      "patch": [
+        "selftest:rule33_part_b"
+      ],
+      "rule": "plan-check/rule-33",
+      "source": "r6b",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r6b-rule33-c-filer-outside-builders",
+      "observed": [
+        "plan-check/rule-33"
+      ],
+      "part": "c",
+      "patch": [
+        "selftest:rule33_part_c"
+      ],
+      "rule": "plan-check/rule-33",
+      "source": "r6b",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r6b-rule33-d-unlisted-source",
+      "observed": [
+        "plan-check/rule-33"
+      ],
+      "part": "d",
+      "patch": [
+        "selftest:rule33_part_d"
+      ],
+      "rule": "plan-check/rule-33",
+      "source": "r6b",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "B",
+      "id": "r7-rule34-bd0328-on-bd0036",
+      "marker": "implemented by BD-0333",
+      "observed": [],
+      "patch": [
+        "selftest:rule34_bd0328_on_bd0036"
+      ],
+      "rule": "plan-check/rule-34",
+      "source": "r7",
+      "verdict": "ExpectedRed"
+    },
+    {
+      "corpus": "B",
+      "id": "r7-rule35-bd0343-dropped",
+      "marker": "implemented by BD-0333",
+      "observed": [],
+      "patch": [
+        "selftest:rule35_bd0343_dropped"
+      ],
+      "rule": "plan-check/rule-35",
+      "source": "r7",
+      "verdict": "ExpectedRed"
+    },
+    {
+      "corpus": "B",
+      "id": "r7-rule35-empty-mutant-cell",
+      "marker": "implemented by BD-0333",
+      "observed": [],
+      "patch": [
+        "selftest:rule35_empty_mutant_cell"
+      ],
+      "rule": "plan-check/rule-35",
+      "source": "r7",
+      "verdict": "ExpectedRed"
+    },
+    {
+      "corpus": "B",
+      "id": "r7-rule36-second-guaranteekind",
+      "marker": "implemented by BD-0333",
+      "observed": [],
+      "patch": [
+        "selftest:rule36_second_guaranteekind"
+      ],
+      "rule": "plan-check/rule-36",
+      "source": "r7",
+      "verdict": "ExpectedRed"
+    },
+    {
+      "corpus": "B",
+      "id": "r7-rule37-older-release-restored",
+      "marker": "implemented by BD-0333",
+      "observed": [],
+      "patch": [
+        "selftest:rule37_older_release_restored"
+      ],
+      "rule": "plan-check/rule-37",
+      "source": "r7",
+      "verdict": "ExpectedRed"
+    },
+    {
+      "corpus": "B",
+      "id": "r7-rule38-wp66-widened-to-bd0373",
+      "observed": [
+        "plan-check/rule-38"
+      ],
+      "patch": [
+        "selftest:rule38_wp66_widened_to_bd0373"
+      ],
+      "rule": "plan-check/rule-38",
+      "source": "r7",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule1-unknown-predecessor",
+      "observed": [
+        "plan-check/rule-1"
+      ],
+      "patch": [
+        "selftest:rule1_unknown_predecessor"
+      ],
+      "rule": "plan-check/rule-1",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule1-two-bead-cycle",
+      "observed": [
+        "plan-check/rule-1"
+      ],
+      "patch": [
+        "selftest:rule1_two_bead_cycle"
+      ],
+      "rule": "plan-check/rule-1",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule2-second-root",
+      "observed": [
+        "plan-check/rule-2"
+      ],
+      "patch": [
+        "selftest:rule2_second_root"
+      ],
+      "rule": "plan-check/rule-2",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule3-orphan-wp",
+      "observed": [
+        "plan-check/rule-3"
+      ],
+      "patch": [
+        "selftest:rule3_orphan_wp"
+      ],
+      "rule": "plan-check/rule-3",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule4-exit-review-branch-ancestor",
+      "observed": [
+        "plan-check/rule-4"
+      ],
+      "patch": [
+        "selftest:rule4_exit_review_branch_ancestor"
+      ],
+      "rule": "plan-check/rule-4",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule5-consumer-earlier-table",
+      "observed": [
+        "plan-check/rule-5"
+      ],
+      "patch": [
+        "selftest:rule5_consumer_earlier_table"
+      ],
+      "rule": "plan-check/rule-5",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule6-missing-mapped-edge",
+      "observed": [
+        "plan-check/rule-6"
+      ],
+      "patch": [
+        "selftest:rule6_missing_mapped_edge"
+      ],
+      "rule": "plan-check/rule-6",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule6-advisory-as-blocker",
+      "observed": [
+        "plan-check/rule-6"
+      ],
+      "patch": [
+        "selftest:rule6_advisory_as_blocker"
+      ],
+      "rule": "plan-check/rule-6",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule7-map-producer-missing",
+      "observed": [
+        "plan-check/rule-7"
+      ],
+      "patch": [
+        "selftest:rule7_map_producer_missing"
+      ],
+      "rule": "plan-check/rule-7",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule9-closed-gate-no-filer",
+      "observed": [
+        "plan-check/rule-9"
+      ],
+      "patch": [
+        "selftest:rule9_closed_gate_no_filer"
+      ],
+      "rule": "plan-check/rule-9",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule17-dangling-bead",
+      "observed": [
+        "plan-check/rule-17"
+      ],
+      "patch": [
+        "selftest:rule17_dangling_bead"
+      ],
+      "rule": "plan-check/rule-17",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule18-two-owners",
+      "observed": [
+        "plan-check/rule-18"
+      ],
+      "patch": [
+        "selftest:rule18_two_owners"
+      ],
+      "rule": "plan-check/rule-18",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule19-non-ancestor-dep",
+      "observed": [
+        "plan-check/rule-19"
+      ],
+      "patch": [
+        "selftest:rule19_non_ancestor_dep"
+      ],
+      "rule": "plan-check/rule-19",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule21-interrupted-import",
+      "observed": [
+        "plan-check/rule-21"
+      ],
+      "patch": [
+        "selftest:rule21_interrupted_import"
+      ],
+      "rule": "plan-check/rule-21",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule21-reversed-blocker",
+      "observed": [
+        "plan-check/rule-21"
+      ],
+      "patch": [
+        "selftest:rule21_reversed_blocker"
+      ],
+      "rule": "plan-check/rule-21",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule8-part-claim-other-row",
+      "observed": [
+        "plan-check/rule-8"
+      ],
+      "patch": [
+        "selftest:rule8_part_claim_other_row"
+      ],
+      "rule": "plan-check/rule-8",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule10-dated-filer-runner-after-cutoff",
+      "observed": [
+        "plan-check/rule-10"
+      ],
+      "patch": [
+        "selftest:rule10_dated_filer_runner_after_cutoff"
+      ],
+      "rule": "plan-check/rule-10",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule15-denylist-loaded-from-appendix",
+      "observed": [
+        "plan-check/rule-15"
+      ],
+      "patch": [
+        "selftest:denylist_loaded_from_appendix"
+      ],
+      "rule": "plan-check/rule-15",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule16-third-party-needs-admission",
+      "observed": [
+        "plan-check/rule-16"
+      ],
+      "patch": [
+        "selftest:rule16_third_party_needs_admission"
+      ],
+      "rule": "plan-check/rule-16",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule22-history-notes-ignored",
+      "observed": [
+        "plan-check/rule-22"
+      ],
+      "patch": [
+        "selftest:rule22_history_notes_ignored"
+      ],
+      "rule": "plan-check/rule-22",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "C",
+      "id": "c-rule33-a-unknown-builder",
+      "observed": [
+        "plan-check/rule-33"
+      ],
+      "part": "a",
+      "patch": [
+        "selftest:rule33_part_a"
+      ],
+      "rule": "plan-check/rule-33",
+      "source": "created",
+      "verdict": "pass"
+    },
+    {
+      "check": "plan-check --corpus",
+      "corpus_a": 6,
+      "corpus_b": 35,
+      "corpus_c": 21,
+      "exit": 0,
+      "expected_red": 5,
+      "failed": 0,
+      "known_answers_sha256": "sha256:2e68b195af070860a6881118b19972c520d55da3f86eb69ef5eac9d183cff031",
+      "manifest_sha256": "sha256:30ae9785ec29a7c458c3148804ff68a48eca948d34727ee7a1fd6bd1bb876ece",
+      "passed": 51,
+      "plants": 56,
+      "run": 56
+    }
+  ],
+  "selftest_report": [
+    {
+      "corpus": "A",
+      "id": "check-det",
+      "observed": [],
+      "rule": "det/ambient-time",
+      "step": "clean",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "A",
+      "id": "check-det",
+      "observed": [
+        "det/ambient-time"
+      ],
+      "rule": "det/ambient-time",
+      "step": "plant",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "A",
+      "id": "check-caps",
+      "observed": [],
+      "rule": "caps/ceiling-exceeded",
+      "step": "clean",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "A",
+      "id": "check-caps",
+      "observed": [
+        "caps/ceiling-exceeded"
+      ],
+      "rule": "caps/ceiling-exceeded",
+      "step": "plant",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "A",
+      "id": "check-lifts",
+      "observed": [],
+      "rule": "lifts/hash-mismatch",
+      "step": "clean",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "A",
+      "id": "check-lifts",
+      "observed": [
+        "lifts/hash-mismatch"
+      ],
+      "rule": "lifts/hash-mismatch",
+      "step": "plant",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "A",
+      "id": "registry-check",
+      "observed": [],
+      "rule": "registry/tombstone-reuse",
+      "step": "clean",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "A",
+      "id": "registry-check",
+      "observed": [
+        "registry/tombstone-reuse"
+      ],
+      "rule": "registry/tombstone-reuse",
+      "step": "plant",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "A",
+      "id": "loc",
+      "observed": [],
+      "rule": "loc/over-cap",
+      "step": "clean",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "A",
+      "id": "loc",
+      "observed": [
+        "loc/over-cap"
+      ],
+      "rule": "loc/over-cap",
+      "step": "plant",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "A",
+      "id": "cargo-deny",
+      "observed": [],
+      "rule": "deny/licenses",
+      "step": "clean",
+      "verdict": "pass"
+    },
+    {
+      "corpus": "A",
+      "id": "cargo-deny",
+      "observed": [
+        "deny/licenses"
+      ],
+      "rule": "deny/licenses",
+      "step": "plant",
+      "verdict": "pass"
+    },
+    {
+      "check": "selftest",
+      "controls_passed": 6,
+      "corpus": "A",
+      "exit": 0,
+      "failed": 0,
+      "plants_passed": 6
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "target/plan-check/5c18c1d/corpus.jsonl",
+      "sha256": "sha256:93a3b76d0da1f887d7fda38a8047f370880a42afc93b402097fe790fe050ceca"
+    },
+    {
+      "path": "target/plan-check/5c18c1d/selftest.jsonl",
+      "sha256": "sha256:7e546bddbfe80aec80510a12c5583763218eaf3c2a39672c941a8389a4f6df42"
+    }
+  ],
+  "cmd": "xtask plan-check --corpus tools/plan-check/fixtures/corpus.toml --out target/plan-check/5c18c1d/corpus.jsonl; xtask selftest --today 2026-11-30 --out target/plan-check/5c18c1d/selftest.jsonl; each run twice, byte-identical stdout",
+  "deviations": [
+    "Plant count. The spec counts P = 51 (35 prototype plants plus 16 created) and registers the duplicate rule-10 construction once, which leaves 15 created plants. This manifest also registers six plants that BD-0003.7-9 built for their rules: rule 8 part claim, rule 10 dated filer, rule 15 denylist from the appendix, rule 16 third-party admission, rule 22 history notes, and rule 33 (a) unknown builder. Corpus C therefore holds 21 plants and P = 56. The spec says 'the manifest's count governs', so BDX-0002's plan_plant denominator is 56.",
+    "Corpus C's 'rule 21 interrupt after issue creation and retry'. A retried import passes, so it cannot be a failing plant. The corpus registers rule21_interrupted_import (interrupted and not retried) as c-rule21-interrupted-import. The passing retry is BD-0003.10's case 2 (rule21_interrupt_and_retry, real br).",
+    "r3's rule-13 plant. As stated (BD-0002 depending on BD-0263), it closes a cycle and also fails rules 1 and 5. The corpus uses rule13_later_window_producer instead (BD-0003.8's deviation).",
+    "Corpus A id cargo-deny runs the registered `deny` check. Its rule names are `deny/<cargo-deny check>`, from the wrapper's failed() set, so the plant's rule is deny/licenses.",
+    "Runner split. `cargo xtask selftest` runs Corpus A only (a clean control and a plant per check). `cargo xtask plan-check --corpus` runs the manifest checks, the clean r7 run against known_answers_r7.toml, and the Corpus B and C plants. This matches BDX-0002's two step families: xtask_clean and xtask_plant/<id>, then plan_check_clean and plan_plant/<id>.",
+    "The five rule-34-37 plants are registered selftest PLANTS. Plain --selftest reports them ExpectedRed (72 plants: 67 passed, 5 expected_red, exit 0). The marker logic is the corpus runner's: the marker is required while the rule is unimplemented, and refused once the rule is implemented.",
+    "The rule-34-37 constructions reproduce the r7 prototype's (i6_rules_r7.py):\n- BD-0328 <- BD-0036, and BD-0343 dropped from BD-0348's predecessors, each with the derived statements regenerated so that rule 30 does not fire;\n- the `static-count` mutant cell of case 9's D10a suite row emptied;\n- `pub enum GuaranteeKind { X }` in a rust block after §27's heading (D8; parsed: 141 -> 142 rust blocks);\n- ' Revocation invalidates every older release.' appended outside the was-quotation on §43.10's Demo line (phrase count 4 -> 5).\nEach currently fails no implemented rule.",
+    "The rule-33 part check. The runner requires each rule-33 plant's violations to name its part (': (<part>) ' in the detail). Case 6 plants a wrong part and the plant fails.",
+    "Ten --selftest plants are pass-controls (expected rule None, for example reported_wp_without_beads). They fail nothing by design and are not corpus entries.",
+    "Mutants. Beyond the spec's four classes (no rule name, run once on the plan-check side and once on check-det; any failing rule accepted, in the corpus runner and in selftest; ExpectedRed counted as passed, and reported as pass; a manifest missing rule 2, as a data mutation of corpus.toml), four further sites: an unmarked unimplemented plant accepted, coverage unchecked, known answers unchecked, and the rule-33 part unchecked.",
+    "Case 13 (determinism). Reports hold no paths or times. selftest's scratch copies are left in place under target/selftest, or under --scratch, and are never deleted.",
+    "Receipt correction: 2026-11-30-corpus_report.json declared kind 'corpus_report', which the ledger schema does not admit (unit_tests, e2e, digest, filing, response), and had no tests array. This -r2 file restates it as a digest receipt with tests [], as BD-0002's check_deps and BD-0005.1's ledger_check receipts are, and supersedes it. The content is otherwise unchanged; the cases are in 2026-11-30-unit_tests.json."
+  ],
+  "no_claim": [
+    "Rules 34-37 are not implemented (BD-0333). Their five plants are ExpectedRed, which is never a pass; the corpus fails them once the rules exist and the marker has not been retired.",
+    "Each rule is shown to fail on its planted violation(s); the corpus does not measure how complete each rule's detection is beyond those plants.",
+    "BDX-0002's e2e/w0_workspace_checks.sh (the runner-grade M0 evidence over this manifest) is not part of this bead.",
+    "The cargo-deny plant needs a cargo-deny binary (CARGO_DENY) and git for the fixture snapshot; the receipt's run pins --today 2026-11-30 for cargo-deny's review dates."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criteria and known answers; no independent verifier.",
+  "tests": []
+}
