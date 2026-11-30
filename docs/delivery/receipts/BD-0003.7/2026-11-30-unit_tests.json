@@ -1,0 +1,501 @@
+{
+  "bead": "BD-0003.7",
+  "kind": "unit_tests",
+  "date": "2026-11-30",
+  "commit": "e6118d7",
+  "lane": "aarch64-apple-darwin ([RCH] local fallback: no admissible workers); python3 3.15.0",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "committed_plan": {
+      "violations": 0,
+      "rules": [
+        "plan-check/rule-1",
+        "plan-check/rule-2",
+        "plan-check/rule-3",
+        "plan-check/rule-4",
+        "plan-check/rule-5",
+        "plan-check/rule-6",
+        "plan-check/rule-7",
+        "plan-check/rule-8",
+        "plan-check/rule-9",
+        "plan-check/rule-10",
+        "plan-check/rule-11",
+        "plan-check/rule-12",
+        "plan-check/rule-15",
+        "plan-check/rule-16",
+        "plan-check/rule-17",
+        "plan-check/rule-18",
+        "plan-check/rule-19",
+        "plan-check/rule-24",
+        "plan-check/rule-25",
+        "plan-check/rule-29",
+        "plan-check/rule-30",
+        "plan-check/rule-31",
+        "plan-check/rule-32",
+        "plan-check/rule-33",
+        "plan-check/rule-38"
+      ],
+      "facts": {
+        "evidence": {
+          "acceptance_producer_pairs": 8,
+          "gate_check_pairs": 52,
+          "named_modules": {
+            "named": 65,
+            "with_builder": 65
+          },
+          "pos": {
+            "defined": 310,
+            "part_only": 12,
+            "proved": 310
+          },
+          "producer_map": {
+            "artifact_rows": 19,
+            "artifacts": 31,
+            "bead_pairs": 62,
+            "consumers": 39
+          },
+          "source_coverage": {
+            "covered_sources": 52,
+            "rows": 18
+          },
+          "verification_map": {
+            "map_rows": 38,
+            "pos": 31
+          }
+        }
+      },
+      "reported": [
+        {
+          "detail": "filed by BD-0071: PO-EPI-3 only through the partial claim(s) of BD-0070",
+          "rule": "plan-check/rule-10",
+          "subject": "GATE-EPI-1"
+        },
+        {
+          "detail": "filed by BD-0059: T-KERN-1 exempt (BD-0059 files the M0 spike record; the M1 kernel's T-KERN-1 (BD-0118) is the M1 filer's input (BD-0120, GATE-KERN-1 (M1)))",
+          "rule": "plan-check/rule-10",
+          "subject": "GATE-KERN-1"
+        },
+        {
+          "detail": "T-KERN-1 exempt (D3 §12.14: a label condition (the wall-time target stays HYPOTHESIS until T-KERN-1 has run on a scheduled allocation), not a build input)",
+          "rule": "plan-check/rule-10",
+          "subject": "GATE-NET-BUILD"
+        },
+        {
+          "detail": "filed by BD-0042: PO-NET-13 only through the partial claim(s) of BD-0041",
+          "rule": "plan-check/rule-10",
+          "subject": "GATE-NET-CARRIER"
+        },
+        {
+          "detail": "filed by BD-0042: PO-NET-4 only through the partial claim(s) of BD-0041",
+          "rule": "plan-check/rule-10",
+          "subject": "GATE-NET-REPLAY"
+        },
+        {
+          "detail": "filed by BD-0208: PO-EPI-3 only through the partial claim(s) of BD-0070, BD-0206",
+          "rule": "plan-check/rule-10",
+          "subject": "GATE-REG-2"
+        },
+        {
+          "detail": "filed by BD-0091: FX-MOW-1 exempt (BD-0091 files the PTC part; FX-MOW-1…6 belong to the §213.237 part (BD-0232, M3))",
+          "rule": "plan-check/rule-10",
+          "subject": "GATE-REG-3"
+        },
+        {
+          "detail": "filed by BD-0121: FX-MOW-1 exempt (BD-0121 files the HOS part; FX-MOW-1…6 belong to the §213.237 part (BD-0232, M3))",
+          "rule": "plan-check/rule-10",
+          "subject": "GATE-REG-3"
+        },
+        {
+          "detail": "filed by BD-0091: FX-MOW-6 exempt (BD-0091 files the PTC part; FX-MOW-6 belongs to the §213.237 part (BD-0232, M3))",
+          "rule": "plan-check/rule-10",
+          "subject": "GATE-REG-3"
+        },
+        {
+          "detail": "filed by BD-0121: FX-MOW-6 exempt (BD-0121 files the HOS part; FX-MOW-6 belongs to the §213.237 part (BD-0232, M3))",
+          "rule": "plan-check/rule-10",
+          "subject": "GATE-REG-3"
+        },
+        {
+          "detail": "filed by BD-0031: PO-SRC-11 only through the partial claim(s) of BD-0029",
+          "rule": "plan-check/rule-10",
+          "subject": "GATE-SRC-FREEZE"
+        },
+        {
+          "detail": "filed by BD-0031: PO-SRC-4 only through the partial claim(s) of BD-0010, BD-0029",
+          "rule": "plan-check/rule-10",
+          "subject": "GATE-SRC-FREEZE"
+        },
+        {
+          "detail": "filed by BD-0269: PO-SRC-11 only through the partial claim(s) of BD-0029, BD-0073",
+          "rule": "plan-check/rule-10",
+          "subject": "GATE-SRC-MIRROR"
+        },
+        {
+          "detail": "filed by BD-0215: PO-AUTH-10 exempt (trigger condition for the later frr-mcp fold into frrd, re-filed when that fold is proposed; not an input of the M2 exception record)",
+          "rule": "plan-check/rule-10",
+          "subject": "GATE-SUITE-ONEASUP"
+        },
+        {
+          "detail": "filed by BD-0262: PO-AUTH-10 exempt (trigger condition for the later frr-mcp fold into frrd, re-filed when that fold is proposed; not an input of the M2 exception record)",
+          "rule": "plan-check/rule-10",
+          "subject": "GATE-SUITE-ONEASUP"
+        },
+        {
+          "detail": "filed by BD-0252: T-YC-12 exempt (D4 §21.9: T-YC-12 feeds the month-9 public disposition (BD-0274); BD-0252 files the later sealed partner scoring)",
+          "rule": "plan-check/rule-10",
+          "subject": "GATE-YC-PARTNER"
+        },
+        {
+          "detail": "line 13440 names 1 PO(s) but no gate bead files it",
+          "rule": "plan-check/rule-10",
+          "subject": "KILL-FA-3"
+        },
+        {
+          "detail": "proved only in named parts, by BD-0358, BD-0359, BD-0366",
+          "rule": "plan-check/rule-11",
+          "subject": "PO-ASSET-10"
+        },
+        {
+          "detail": "proved only in named parts, by BD-0104, BD-0132",
+          "rule": "plan-check/rule-11",
+          "subject": "PO-ASSET-3"
+        },
+        {
+          "detail": "proved only in named parts, by BD-0070, BD-0206",
+          "rule": "plan-check/rule-11",
+          "subject": "PO-EPI-3"
+        },
+        {
+          "detail": "proved only in named parts, by BD-0067, BD-0329",
+          "rule": "plan-check/rule-11",
+          "subject": "PO-GEN-1"
+        },
+        {
+          "detail": "proved only in named parts, by BD-0265, BD-0280",
+          "rule": "plan-check/rule-11",
+          "subject": "PO-MICRO-5"
+        },
+        {
+          "detail": "proved only in named parts, by BD-0041, BD-0078",
+          "rule": "plan-check/rule-11",
+          "subject": "PO-NET-13"
+        },
+        {
+          "detail": "proved only in named parts, by BD-0041, BD-0078",
+          "rule": "plan-check/rule-11",
+          "subject": "PO-NET-4"
+        },
+        {
+          "detail": "proved only in named parts, by BD-0192, BD-0214",
+          "rule": "plan-check/rule-11",
+          "subject": "PO-NET-6"
+        },
+        {
+          "detail": "proved only in named parts, by BD-0041, BD-0078",
+          "rule": "plan-check/rule-11",
+          "subject": "PO-NET-7"
+        },
+        {
+          "detail": "proved only in named parts, by BD-0046, BD-0080",
+          "rule": "plan-check/rule-11",
+          "subject": "PO-RT-1"
+        },
+        {
+          "detail": "proved only in named parts, by BD-0029, BD-0073",
+          "rule": "plan-check/rule-11",
+          "subject": "PO-SRC-11"
+        },
+        {
+          "detail": "proved only in named parts, by BD-0010, BD-0029",
+          "rule": "plan-check/rule-11",
+          "subject": "PO-SRC-4"
+        },
+        {
+          "detail": "names SRC-US-041; exempt (capture, freeze and seal gates read snapshots, not interpretations (§11.4 steps 1-5); exempt unless the coverage table names the gate as a consuming gate (GATE-SRC-EP724-XWALK reads interpretations))",
+          "rule": "plan-check/rule-33",
+          "subject": "line 3221 GATE-SRC-EP724-ARCHIVE"
+        },
+        {
+          "detail": "names SRC-NA-001; exempt (capture, freeze and seal gates read snapshots, not interpretations (§11.4 steps 1-5); exempt unless the coverage table names the gate as a consuming gate (GATE-SRC-EP724-XWALK reads interpretations))",
+          "rule": "plan-check/rule-33",
+          "subject": "line 3223 GATE-SRC-FREEZE"
+        },
+        {
+          "detail": "names SRC-US-013, SRC-US-020, SRC-US-021, SRC-US-071; exempt (capture, freeze and seal gates read snapshots, not interpretations (§11.4 steps 1-5); exempt unless the coverage table names the gate as a consuming gate (GATE-SRC-EP724-XWALK reads interpretations))",
+          "rule": "plan-check/rule-33",
+          "subject": "line 3224 GATE-SRC-HOLDOUT"
+        },
+        {
+          "detail": "names SRC-OSM-001, SRC-US-026, SRC-US-069; exempt (synthetic Test Track worlds only; NEI, OSM and Form 54 name misspecification variants (D3 §14.4))",
+          "rule": "plan-check/rule-33",
+          "subject": "line 4646 GATE-INF-SYN"
+        }
+      ]
+    },
+    "selftest": {
+      "plants": 45,
+      "passed": 45
+    }
+  },
+  "tests": [
+    {
+      "name": "exemptions_are_data",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule12_misplaced_witness",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule8_bd0157_without_bd0090",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule10_gate_kern1_without_t_kern1",
+      "verdict": "pass"
+    },
+    {
+      "name": "evidence_rules_clean_r7",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule11_undefined_po",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule25_nobuilder_module",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule10_gate_kern3_without_po_kern19",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule24_bd0095_mapped_to_bd0100",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule9_closed_gate_no_filer",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule10_dated_filer_runner_by_cutoff",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule8_part_claim_uses_part_row",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule33_source_coverage_plants",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule17_dangling_bead",
+      "verdict": "pass"
+    },
+    {
+      "name": "selftest_requires_exactly_the_expected_rule",
+      "verdict": "pass"
+    },
+    {
+      "name": "graph_rules_clean_r7",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule1_unknown_predecessor",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule2_second_root",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule3_orphan_wp",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule1_two_bead_cycle",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule5_consumer_earlier_table",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule7_map_producer_missing",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule6_advisory_as_blocker",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule5_bd0001_in_m2",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule6_missing_mapped_edge",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule4_feasible_without_branches",
+      "verdict": "pass"
+    },
+    {
+      "name": "reported_not_failing",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule19_non_ancestor_dep",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule18_two_owners",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule4_exit_review_branch_ancestor",
+      "verdict": "pass"
+    },
+    {
+      "name": "plants_cover_the_rules_and_usage_errors",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule29_32_38_planted_texts",
+      "verdict": "pass"
+    },
+    {
+      "name": "plan_check_output_stable",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "target/plan-check/e6118d7/report.jsonl",
+      "sha256": "sha256:b03e03fca51a4e2eaaf5601f069ea460692549b12e3c89bf49b9c39e04e4405d"
+    },
+    {
+      "path": "target/plan-check/e6118d7/selftest.jsonl",
+      "sha256": "sha256:f1bb0eeaa88d58d983826090456b9cd2e7bb62a01e79a82b7a9c05007ea9d984"
+    }
+  ],
+  "cmd": "rch exec -- cargo test -p xtask --locked (CARGO_TARGET_DIR=target/alt); xtask/tests/plan_check_evidence.rs runs the xtask binary, which runs python3 -I tools/plan-check/plan_check.py: --selftest <plant> for cases 1-10 (17 plants: the 13 tabled plus case 2's and case 5's paired controls and rule 33's four part plants), --exemptions <patched copy> for case 11, the committed plan for case 12; BD-0003.6's and BD-0003.9's cases re-run with the new rules present; artifacts: xtask plan-check --out target/plan-check/e6118d7/report.jsonl and --selftest --out target/plan-check/e6118d7/selftest.jsonl",
+  "mutants": [
+    {
+      "mutant": "any_part_row",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule8_part_claim_uses_part_row"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "runner_check_dropped",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule10_gate_kern1_without_t_kern1"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "exemptions_without_reasons",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "exemptions_are_data"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "cutoff_ignored",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule10_dated_filer_runner_by_cutoff"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "partial_counts_as_full",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "evidence_rules_clean_r7"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "full_claims_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule8_bd0157_without_bd0090"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "gates_closed_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule9_closed_gate_no_filer"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "undefined_po_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule11_undefined_po"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "acceptance_downstream_skipped",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule12_misplaced_witness"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "map_misplaced_unnamed",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule24_bd0095_mapped_to_bd0100"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "named_counts_as_builder",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule25_nobuilder_module"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "parser_list_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule33_source_coverage_plants"
+      ],
+      "verdict": "killed"
+    }
+  ],
+  "mutant_cmd": "per mutant at e6118d7: patch tools/plan-check/plan_check.py at one site, rch exec -- cargo test -p xtask --locked --test plan_check_evidence -- <case> --exact (CARGO_TARGET_DIR=target/alt-mut), require the case to FAIL, restore byte-for-byte; the bead's three (any satisfied part row accepted for a part claim, case 2; the runner check dropped, case 4; exemptions loaded without reasons, case 11) plus nine more sites: cutoff ignored (5), partial claims counted as full (12), full claims unchecked (1), Gates-closed cell unchecked (3), undefined POs unchecked (6), acceptance-named downstream producers skipped (7), the map's misplaced witness unnamed (8), named modules counted as builders (9), the §11.4 parser list unchecked (10)",
+  "deviations": [
+    "Rules 12 and 24 read different sources. The plan states them as one check over the in-plan producer map (§44.4: 'Rule 12 and 24: 62 bead pairs over 39 consumers'; rule 24 is 'rule 12's map moved from the script'), so with one source the case-7 and case-8 plants (the same BD-0095 <- BD-0100 misplaced witness) would each fail both rules. Rule 24 owns the map's declared rows (62 pairs, 31 artifacts in 19 rows, as published). Rule 12 checks the producers a bead's own acceptance names: each `frr-crate::module` or `registries/*.toml` it cites whose producer-map artifact row names a builder bead, skipping pairs the map declares. On the committed plan that is 8 pairs, 0 failures.",
+    "Case 1's plant removes the BD-0157 <- BD-0090 edge together with the WP-17 -> WP-29 edge and the §45.1 ID-55 map row that r4 added for it (the round-3 state). Removing the bare edge is also caught by rules 6 and 7, so it cannot fail rule 8 alone.",
+    "Case 2's control: no bead has BD-0044 in its closure without BD-0043, so the control points PO-RT-1's slice row at BD-0080 (outside BD-0046's closure) and requires BD-0046's '(drain, … part)' claim to pass, which it does only against the drain row. The failing half rewrites BD-0080's claim as the drain part (BD-0044 is not in its closure).",
+    "Case 4's plants move evidence instead of cutting edges the producer map declares. GATE-KERN-3: PO-KERN-19's proof moves from BD-0113 to the first test bead outside BD-0119's closure (BD-0006), since cutting BD-0119 <- BD-0113 also breaks the map's row (rule 24). GATE-KERN-1: T-KERN-1's run moves from BD-0118 to the first M2 bead outside BD-0120's closure (BD-0182), where r4 deleted every runner; the failure then names a runner outside the closure. Case 5 makes BD-0120 a dated filer 30 days after (passes, reported) or 30 days before (fails) BD-0182's availability.",
+    "The rule-33 plant 'BD-0189 with no path to BD-0324' cuts the edges into BD-0324 from BD-0189's closure (BD-0185, BD-0189) and drops the map row 0189 <- 0324 that r6b added with that edge; r6b's selftest removed every edge to BD-0324 in a script with no map. Parts (a)-(d): a coverage row naming BD-0999; the NRWN row removed; a D7 GATE-ECON-3 row naming Form 54; one naming SRC-US-063.",
+    "BD-0003.6's tests asserted that the committed plan reports nothing and that the reported-only plant reports exactly 2 items. Rules 10, 11 and 33 now report 33 items on the committed plan, so those two assertions are scoped to rule 6. Selftest lines carry reported_by_rule, and the reported_wp_without_beads plant's seen-check now requires a rule-6 report, where it previously accepted any report.",
+    "Rule 33's exemptions report the owner rows they exempt (4 on the committed plan: three GATE-SRC-* capture rows and GATE-INF-SYN); r6b skipped them silently. The exemptions and aliases live in tools/plan-check/exemptions.json; --exemptions <file> selects another copy."
+  ],
+  "no_claim": [
+    "Rules 13, 14, 20, 22, 23 and 26-28 (BD-0003.8) and rule 21 (BD-0003.10) are not implemented; the aggregate corpus and BDX-0002's plan_plant/<id> records (M0) are BD-0003.11's and BDX-0002's.",
+    "Rule 8 reads the in-plan verification-input map, not registries/obligations.toml (§40.4, later).",
+    "Rule 33's aliases (source names written without SRC IDs) are elaboration data carried over from the r6b prototype (the bead's HYPOTHESIS); a source named by an alias missing from the list is not checked.",
+    "Rule 10's dated-filer availability uses the §43.2 milestone starts and the §45 table starts as the prototype did; it is not a schedule simulation."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criteria and known answers; no independent verifier."
+}
