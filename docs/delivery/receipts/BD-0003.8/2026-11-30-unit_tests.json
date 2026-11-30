@@ -1,0 +1,607 @@
+{
+  "bead": "BD-0003.8",
+  "kind": "unit_tests",
+  "date": "2026-11-30",
+  "commit": "f724097",
+  "lane": "aarch64-apple-darwin ([RCH] local fallback: no admissible workers); python3 3.15.0",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "committed_plan": {
+      "violations": 0,
+      "rules": [
+        "plan-check/rule-1",
+        "plan-check/rule-2",
+        "plan-check/rule-3",
+        "plan-check/rule-4",
+        "plan-check/rule-5",
+        "plan-check/rule-6",
+        "plan-check/rule-7",
+        "plan-check/rule-8",
+        "plan-check/rule-9",
+        "plan-check/rule-10",
+        "plan-check/rule-11",
+        "plan-check/rule-12",
+        "plan-check/rule-13",
+        "plan-check/rule-14",
+        "plan-check/rule-15",
+        "plan-check/rule-16",
+        "plan-check/rule-17",
+        "plan-check/rule-18",
+        "plan-check/rule-19",
+        "plan-check/rule-20",
+        "plan-check/rule-22",
+        "plan-check/rule-23",
+        "plan-check/rule-24",
+        "plan-check/rule-25",
+        "plan-check/rule-26",
+        "plan-check/rule-27",
+        "plan-check/rule-28",
+        "plan-check/rule-29",
+        "plan-check/rule-30",
+        "plan-check/rule-31",
+        "plan-check/rule-32",
+        "plan-check/rule-33",
+        "plan-check/rule-38"
+      ],
+      "facts": {
+        "timing": {
+          "acceptance": {
+            "beads": 404,
+            "terse": 30
+          },
+          "calendar": {
+            "M-P": null,
+            "M0": [
+              "2026-12-01",
+              "2027-02-28"
+            ],
+            "M1": [
+              "2027-03-01",
+              "2027-05-31"
+            ],
+            "M2": [
+              "2027-06-01",
+              "2027-11-30"
+            ],
+            "M3": [
+              "2027-12-01",
+              "2028-05-31"
+            ],
+            "M4": [
+              "2028-06-01",
+              "2028-11-30"
+            ],
+            "M5": [
+              "2028-12-01",
+              "2029-05-31"
+            ],
+            "M6": [
+              "2029-06-01",
+              "2029-11-30"
+            ],
+            "Week 0": [
+              "2026-11-27",
+              "2026-12-31"
+            ]
+          },
+          "dated_cells": 7,
+          "dated_pairs": 7,
+          "exit_sets": {
+            "M0": [
+              11,
+              11
+            ],
+            "M1": [
+              55,
+              55
+            ],
+            "M2": [
+              43,
+              43
+            ],
+            "M3": [
+              19,
+              19
+            ],
+            "M4": [
+              6,
+              6
+            ],
+            "M6": [
+              5,
+              5
+            ]
+          },
+          "gate_beads": 88,
+          "m1_exit": {
+            "filed": 55,
+            "listed": 55
+          },
+          "register": {
+            "evaluation_notes": 1,
+            "indexed_by_was": [
+              "KILL-LLM-OPS"
+            ],
+            "open_rows": 179,
+            "register_ids": 258,
+            "register_rows": 259
+          },
+          "timed_rows": 142
+        }
+      },
+      "reported_by_rule": {
+        "plan-check/rule-10": 17,
+        "plan-check/rule-11": 12,
+        "plan-check/rule-22": 30,
+        "plan-check/rule-23": 3,
+        "plan-check/rule-33": 4
+      },
+      "reported": [
+        {
+          "detail": "terse task row: (task) no checkable criterion: Both lanes report per commit; a failing check names its rule",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0004"
+        },
+        {
+          "detail": "terse doc row: (doc) no checkable criterion: Template carries gate ID, evidence links, verdict, date and reviewer; one worked record",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0005"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Target list committed from the STB publisher inventory; a dry run writes one JSONL manifes",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0007"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: The four worked Claim fixtures construct",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0019"
+        },
+        {
+          "detail": "terse doc row: (doc) no checkable criterion: ADR lists the frozen types and the additive-field rule",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0028"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: 100% manifests; GATE-SRC-MIRROR record at M0 + 1 month",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0030"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Separate interactive and sweep budgets (C-B2-04)",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0043"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Envelope schema generated from the registry",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0052"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: A retry returns the original receipt",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0054"
+        },
+        {
+          "detail": "terse spike row: (spike) no checkable criterion: Events/s and µs/event measured, with the workload digest",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0057"
+        },
+        {
+          "detail": "terse spike row: (spike) no checkable criterion: ADR by week 4 with the lift list and GATE-FSIM-RECONV status",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0060"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Profile recorded; US-only is the fallback (draft says \"one 36-core host\"; MF-4 wording app",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0075"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: The audit flags the planted row",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0089"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Work runs only inside a possession",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0103"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Backward insertion is a kernel fault (Appendix E.1)",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0105"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Receipt names allocation and host load; the label stays TARGET/HYPOTHESIS (MF-4)",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0118"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Proxy used only where its admission rule holds. Emits both D8 §28.7 terminal receipts, `Te",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0136"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Single confirmatory look by default, sized from discovery pairs; `Indeterminate{se}` with ",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0140"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Card schema in the registry",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0149"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Public rows typed parity, holdout or prospective",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0155"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Verdict schema in the registry",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0171"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Pack bytes pinned",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0177"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Period, offsets or contradicting cycle, and any exact slack carry an Appendix E.8 certific",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0182"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: p99 per post measured at 10⁵ entries",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0209"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Congested ranks cite the joint receipt (CF-08). The three predicates and the CA and MX §18",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0230"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Contributions filed with provenance",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0239"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Opens only on OD-11: the signed agreement and named steward are verified; real ingress sta",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0250"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Override reasons recorded",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0253"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Untested platforms marked unsupported",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0260"
+        },
+        {
+          "detail": "terse task row: (task) no checkable criterion: Fixed dt inside `frr-micro` only (B2 H-006)",
+          "rule": "plan-check/rule-22",
+          "subject": "BD-0264"
+        },
+        {
+          "detail": "checkpoint 2026-12-31: pass/fail filer BD-0011 needs its producers BD-0005 (undated, ends 2027-02-28), BD-0010 (undated, ends 2026-12-31), BD-0001 (undated, ends 2027-02-28), BD-0007 (undated, ends 2026-12-31) (a capture or crosswalk gate, not a decision)",
+          "rule": "plan-check/rule-23",
+          "subject": "GATE-SRC-EP724-ARCHIVE"
+        },
+        {
+          "detail": "checkpoint 2026-12-07: pass/fail filer BD-0293 needs its producers BD-0005 (undated, ends 2027-02-28), BD-0047 (undated, ends 2027-02-28), BD-0001 (undated, ends 2027-02-28), BD-0002 (undated, ends 2027-02-28) (a capture or crosswalk gate, not a decision)",
+          "rule": "plan-check/rule-23",
+          "subject": "GATE-HARN-1"
+        },
+        {
+          "detail": "checkpoint 2027-01-31: pass/fail filer BD-0035 needs its producers BD-0033 (undated, ends 2027-11-30), BD-0034 (undated, ends 2027-11-30), BD-0001 (undated, ends 2027-02-28), BD-0002 (undated, ends 2027-02-28) (a capture or crosswalk gate, not a decision)",
+          "rule": "plan-check/rule-23",
+          "subject": "GATE-SRC-EP724-XWALK"
+        }
+      ]
+    },
+    "selftest": {
+      "plants": 63,
+      "passed": 63
+    }
+  },
+  "tests": [
+    {
+      "name": "calendar_matches_43_2",
+      "verdict": "pass"
+    },
+    {
+      "name": "timing_rules_clean_r7",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule23_capacity_note_reported",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule22_terse_task_reported",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule20_gate_econ7_dropped",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule26_planted_exit_gate",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule13_mxn_disposition_on_bd0255",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule23_bd0292_waits_on_bd0276",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule13_later_window_producer",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule28_bd0223_reduced",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule27_planted_timing",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule14_wrong_filer_gate_kern3",
+      "verdict": "pass"
+    },
+    {
+      "name": "history_notes_ignored",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule22_round3_texts",
+      "verdict": "pass"
+    },
+    {
+      "name": "plants_cover_the_rules_and_usage_errors",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule18_two_owners",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule19_non_ancestor_dep",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule1_unknown_predecessor",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule1_two_bead_cycle",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule6_missing_mapped_edge",
+      "verdict": "pass"
+    },
+    {
+      "name": "reported_not_failing",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule17_dangling_bead",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule5_bd0001_in_m2",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule4_exit_review_branch_ancestor",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule5_consumer_earlier_table",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule2_second_root",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule4_feasible_without_branches",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule6_advisory_as_blocker",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule3_orphan_wp",
+      "verdict": "pass"
+    },
+    {
+      "name": "selftest_requires_exactly_the_expected_rule",
+      "verdict": "pass"
+    },
+    {
+      "name": "graph_rules_clean_r7",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule7_map_producer_missing",
+      "verdict": "pass"
+    },
+    {
+      "name": "rule29_32_38_planted_texts",
+      "verdict": "pass"
+    },
+    {
+      "name": "plan_check_output_stable",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "target/plan-check/f724097/report.jsonl",
+      "sha256": "sha256:4be649903e3798d5083450dfbdbf6628c1d2f88f7ee5265749b98c5370bbbbb4"
+    },
+    {
+      "path": "target/plan-check/f724097/selftest.jsonl",
+      "sha256": "sha256:9c73e523e31f2745bcb05b3eb9aaa95dbffd3a5abcc8ae3ca7ef234d80b13038"
+    }
+  ],
+  "cmd": "rch exec -- cargo test -p xtask --locked (CARGO_TARGET_DIR=target/alt); xtask/tests/plan_check_timing.rs runs the xtask binary, which runs python3 -I tools/plan-check/plan_check.py: --selftest <plant> for cases 1-8 and 10 (18 plants: the tabled ones, the six round-3 texts one plant each, and the terse-row, capacity-note and criterion-outside-history controls), the committed plan for cases 9 and 11; BD-0003.6's, BD-0003.7's and BD-0003.9's cases re-run with the new rules present; artifacts: xtask plan-check --out target/plan-check/f724097/report.jsonl and --selftest --out target/plan-check/f724097/selftest.jsonl",
+  "mutants": [
+    {
+      "mutant": "milestone_label_string",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule13_later_window_producer"
+      ],
+      "test_file": "plan_check_timing",
+      "verdict": "survived (equivalent: see deviations)"
+    },
+    {
+      "mutant": "reported_counted_as_failure_22",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule22_terse_task_reported"
+      ],
+      "test_file": "plan_check_timing",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "reported_counted_as_failure_23",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule23_capacity_note_reported"
+      ],
+      "test_file": "plan_check_timing",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "was_clause_as_criterion",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "history_notes_ignored"
+      ],
+      "test_file": "plan_check_timing",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "window_by_table",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule13_later_window_producer"
+      ],
+      "test_file": "plan_check_timing",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "dated_ancestors_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule13_mxn_disposition_on_bd0255"
+      ],
+      "test_file": "plan_check_timing",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "extension_refails_base",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule13_mxn_disposition_on_bd0255"
+      ],
+      "test_file": "plan_check_timing",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "suspect_closure_ignored",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule5_bd0001_in_m2"
+      ],
+      "test_file": "plan_check",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "filer_cell_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule14_wrong_filer_gate_kern3"
+      ],
+      "test_file": "plan_check_timing",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "filed_not_listed_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule20_gate_econ7_dropped"
+      ],
+      "test_file": "plan_check_timing",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "decision_wait_only_reported",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule23_bd0292_waits_on_bd0276"
+      ],
+      "test_file": "plan_check_timing",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "exit_list_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule26_planted_exit_gate"
+      ],
+      "test_file": "plan_check_timing",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "before_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule27_planted_timing"
+      ],
+      "test_file": "plan_check_timing",
+      "verdict": "killed"
+    },
+    {
+      "mutant": "decision_clause_unchecked",
+      "file": "tools/plan-check/plan_check.py",
+      "cases": [
+        "rule28_bd0223_reduced"
+      ],
+      "test_file": "plan_check_timing",
+      "verdict": "killed"
+    }
+  ],
+  "mutant_cmd": "per mutant at f724097: patch tools/plan-check/plan_check.py at one site, rch exec -- cargo test -p xtask --locked --test <file> -- <case> --exact (CARGO_TARGET_DIR=target/alt-mut), require the case to FAIL, restore byte-for-byte; the bead's three (milestones compared by label string, case 1; reported items counted as failures, cases 4 and 5, one site each; was-clauses classified as criteria, case 10) plus ten more sites: rule 13(a) by table instead of window (1), dated-filer ancestors unchecked (1), extension rules re-failing rule 13's checkpoint (1), the schedule-suspect precondition ignored (BD-0003.6's rule5_bd0001_in_m2), filing-bead cell unchecked (2), filed-but-unlisted M1 gates unchecked (3), decision-kind waits only reported (5), exit lists unchecked (6), 'Before Mk' unchecked (7), gate decision clause unchecked (8)",
+  "deviations": [
+    "Rule 13's order half. §44.4's rule-5 row already assigns r3 R13's producer-before-consumer order to rule 5, and BD-0003.6 implements it there with its own plant. The spec's case-1 plant, BD-0002 <- BD-0263, also closes a cycle (BD-0263's closure holds BD-0002), so it fails rules 1, 5, 12, 17, 19 and 24 at once and cannot be a rule-13 plant. Rule 13 (a) therefore checks the milestone windows inside one §45 table (table 3 holds M3-M6), which rule 5 cannot see. Exception edges stay rule 38's, and M-P is off the ladder: BD-0253 (M4) <- BD-0252 (M-P) is the one such edge on the committed plan. The case-1a plant is rule13_later_window_producer: BD-0239 (M3) <- BD-0243 (M4), with the WP edge and regenerated facts. 'Every bead sits in its milestone's table' is rule 5's span check and rule 32's exception check, and is not repeated.",
+    "Each defect fails once. §44.4 says rules 23 and 27 extend rule 13 and rule 28 tightens rule 22, so those rules report a subject their base rule failed instead of failing it again. Rules 13 (b), 23 and 27 also report, rather than fail, a filer whose closure holds a bead that rules 5, 38 or 13 (a) fail. Without this, BD-0003.6's plants rule5_consumer_earlier_table, rule5_bd0001_in_m2 and rule38_wp66_widened_to_bd0373 also failed rules 13 and 27, and the MXN plant also failed rules 23 and 27. The mutants extension_refails_base and suspect_closure_ignored are killed, so both behaviours are tested.",
+    "Case 1b reproduces the r3 state ('r4: was filed by BD-0255'). The plant moves KILL-FA-2 from BD-0275 to BD-0255 in both the §40.3 filing-bead cell and the gate titles, and gives BD-0255 the dated acceptance. Rule 14's filer equality therefore holds and only rule 13 fails; rules 23 and 27 report the checkpoint.",
+    "BD-0232's round-3 plant keeps the checks BD-0232 runs ('Records filed Runs FX-MOW-1, T-ASSET-8.'), because rule 10 reads its acceptance as runner evidence. The vacuous 'Records filed' still fails rule 22. Each of the six round-3 texts is its own plant.",
+    "The rule-27 plant is a full M1 gate: a Register-owned §40.3.4 row, BD-0099's title, and a §43.6 exit-list line. Rules 14 and 20 therefore hold and only rule 27 fails. GATE-PLANTED-EXIT needs no register row, and fails rule 26 alone.",
+    "The calendar now comes from §43.2's table; a missing or malformed row is a ParseError (exit 2). It replaces the constants BD-0003.7 used for rule 10's availability and rule 33's coverage windows, and their outputs are unchanged. Rule 26 reports M1's exit set (55/55) as a fact but leaves M1 failures to rule 20, as its spec text names §43.5 and §43.7-§43.10.",
+    "Equivalent mutant, not caught: milestone_label_string. Rule 13 compares bead milestones as integers 0-6 (M-P excluded). The single-digit labels 'M0'...'M6' sort exactly like those integers, so no plan can tell the mutant from the code. The defect it models, ordering by labels such as 'Week 0' or 'M-P', cannot arise because no rule compares labels: the calendar keeps Week 0 and M-P as separate keys, and availability compares dates. It is recorded here rather than claimed as caught. The other 13 mutants are killed: the bead's other two (reported items counted as failures, one site each in cases 4 and 5; was-clauses classified as criteria, case 10) and eleven more sites.",
+    "BD-0003.6's clean test listed the rules allowed to report on the committed plan (10, 11 and 33); it now also allows rules 22 (30 terse rows) and 23 (3 capacity notes)."
+  ],
+  "no_claim": [
+    "Rule 21 (BD-0003.10) is not implemented; the aggregate corpus and BDX-0002's plan_plant/<id> records (M0) are BD-0003.11's and BDX-0002's.",
+    "The milestone of a bead is rule 38's (BD-0003.6); availability is the r4 registered earliest availability (WP first milestone or §45 table start, from §43.2); neither is a schedule simulation.",
+    "Rule 22's and rule 28's criterion and decision tokens are the r4/r5 prototype regexes: a text can name a token without stating a checkable criterion, so passing them is necessary, not sufficient."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criteria and known answers; no independent verifier."
+}
