@@ -1,0 +1,159 @@
+{
+  "bead": "BD-0003.2",
+  "kind": "unit_tests",
+  "date": "2026-11-30",
+  "commit": "b3257a9",
+  "lane": "aarch64-apple-darwin ([RCH] local fallback: no admissible workers)",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "real_workspace": {
+      "check": "check-caps",
+      "exit": 0,
+      "scanned": [
+        "frr-archive",
+        "frr-core",
+        "xtask"
+      ],
+      "findings": 0,
+      "absent_pure": 38
+    }
+  },
+  "tests": [
+    {
+      "name": "caps_table_matches_plan",
+      "verdict": "pass"
+    },
+    {
+      "name": "caps_clean_control",
+      "verdict": "pass"
+    },
+    {
+      "name": "caps_prohibited_net",
+      "verdict": "pass"
+    },
+    {
+      "name": "caps_env_read",
+      "verdict": "pass"
+    },
+    {
+      "name": "caps_remote_on",
+      "verdict": "pass"
+    },
+    {
+      "name": "caps_cx_in_model",
+      "verdict": "pass"
+    },
+    {
+      "name": "caps_unregistered_constructor",
+      "verdict": "pass"
+    },
+    {
+      "name": "caps_prohibited_process",
+      "verdict": "pass"
+    },
+    {
+      "name": "caps_ceiling_exceeded",
+      "verdict": "pass"
+    },
+    {
+      "name": "caps_output_stable",
+      "verdict": "pass"
+    },
+    {
+      "name": "caps::tests::modules",
+      "verdict": "pass"
+    },
+    {
+      "name": "caps::tests::masks_parse",
+      "verdict": "pass"
+    },
+    {
+      "name": "caps::tests::capset_and_alias",
+      "verdict": "pass"
+    },
+    {
+      "name": "tests::routed_checks_are_exactly_the_landed_ones",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "target/check-caps/b3257a9/report.jsonl",
+      "sha256": "sha256:7d9e7be435682f5fec25cee914ee12715937a27a21a1bd83eaab2f5778a58267"
+    }
+  ],
+  "cmd": "rch exec -- cargo test -p xtask --locked (CARGO_TARGET_DIR=target/alt); cases 1-7, 9, 10 over copies of xtask/fixtures/caps/clean (scanned, not compiled); case 8 reads registries/regions.toml and the plan's §33.4 table; real workspace: xtask check-caps --out target/check-caps/b3257a9/report.jsonl",
+  "extra_tests": [
+    "caps::tests::* (mask parsing, CapSet and alias recognition, module paths)",
+    "tests::routed_checks_are_exactly_the_landed_ones (check-caps routed)"
+  ],
+  "mutants": [
+    {
+      "mutant": "mask_ge",
+      "file": "xtask/src/caps.rs",
+      "cases": [
+        "caps_clean_control"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "mask_ge_case1",
+      "file": "xtask/src/caps.rs",
+      "cases": [
+        "caps_ceiling_exceeded"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "sites_by_prefix",
+      "file": "xtask/src/caps.rs",
+      "cases": [
+        "caps_unregistered_constructor"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "env_skipped",
+      "file": "xtask/src/caps.rs",
+      "cases": [
+        "caps_env_read"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "cx_unchecked",
+      "file": "xtask/src/caps.rs",
+      "cases": [
+        "caps_cx_in_model"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "remote_rows_unchecked",
+      "file": "xtask/src/caps.rs",
+      "cases": [
+        "caps_remote_on"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "test_code_scanned",
+      "file": "xtask/src/caps.rs",
+      "cases": [
+        "caps_clean_control"
+      ],
+      "verdict": "killed"
+    }
+  ],
+  "mutant_cmd": "per mutant at b3257a9: patch xtask/src/caps.rs at one site, rch exec -- cargo test -p xtask --locked --test caps -- <case> --exact (CARGO_TARGET_DIR=target/alt-mut), require the case to FAIL (not a compile error), restore byte-for-byte; the bead's three (masks compared with >= instead of >, killed by cases 1 and 9 separately; constructor sites matched by prefix; std::env skipped) plus Cx unchecked, REMOTE rows unchecked and test code scanned",
+  "no_claim": [
+    "Static half only. Runtime mask verification at dispatch, deployment tests and the PO-SEC-3 authority matrix are BD-0043's and BD-0122's.",
+    "No real region code exists yet: the real run scans frr-archive, frr-core and xtask with no registered site and finds nothing; 38 of the 39 pure crates are not members yet. frr-runtime (BD-0043) is the first real subject.",
+    "A mask is recognised only as a literal CapSet<bool × 5> (directly, or in a `type <Region>[Caps] =` alias). Masks built through other aliases, generics or macros are checked only through the restrict / open_child_region call sites, which must be registered. Prohibited I/O is matched on resolved paths, so a re-export alias of std is not followed.",
+    "Feature-gated code in pure crates is scanned like any other; frr-src's fetch feature will need an exemption row when it lands. Test code (cfg(test)) is not scanned.",
+    "regions.toml's file name, the rule names, the site syntax and the alias convention are elaboration defaults (HYPOTHESIS).",
+    "BDX-0002's xtask_plant/check-caps step (M0) is that bead's and not recorded here. Only aarch64-apple-darwin ran."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criteria; no independent verifier."
+}
