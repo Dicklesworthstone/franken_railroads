@@ -1,6 +1,6 @@
 use frr_core::{
     Digest,
-    ids::ClaimRef,
+    ids::{ClaimRef, EvidenceCutId},
     money::{
         CrossRate, CrossRateLeg, Currency, ExactMonetaryArithmetic, FxLegDirection, FxRate,
         FxRateKind, FxRateRecord, FxReceipt, FxSelectionRequest, FxSelectionWitness,
@@ -43,6 +43,7 @@ fn rate(from: Currency, to: Currency, num: u128, den: u128) -> FxRate {
 fn witness(day: u8, field: &str) -> FxSelectionWitness {
     FxSelectionWitness {
         purpose: digest(3),
+        principal_cut: EvidenceCutId::from_digest(digest(6)),
         source_series: "fixture-series".into(),
         source_field: field.into(),
         source_release: digest(4),
@@ -665,6 +666,7 @@ mod fx {
             applies_on: date(27),
             rate_kind: FxRateKind::DailyReference,
             purpose: digest(3),
+            principal_cut: EvidenceCutId::from_digest(digest(6)),
             source_series: "fixture-Banxico-table".into(),
             source_field: "DOF".into(),
             information_cut: cut(27),
@@ -769,4 +771,192 @@ mod fx {
             );
         }
     }
+}
+
+#[test]
+fn translation_preserves_representable_full_width_products() {
+    eprintln!(
+        "checking 256-bit intermediate products with representable rounded money and exact residuals"
+    );
+    let denominator = u128::MAX - 1;
+    for amount in [3_i128, -3] {
+        let quote = rate(Currency::Usd, Currency::Cad, u128::MAX - 2, denominator);
+        let (output, receipt) = translate(amount, &quote, Rounding::HalfEven);
+        assert_eq!(output.minor(), amount);
+        assert_eq!(
+            receipt.residual().value(),
+            Rational::new(-amount, denominator).unwrap()
+        );
+        assert_eq!(receipt.verify(&quote), Ok(()));
+    }
+
+    // The product needs almost all 256 bits. Its exact rounded value still fits
+    // i128, and the negative residual is independently x / (2^128 - 1).
+    let quote = rate(Currency::Usd, Currency::Cad, u128::MAX - 1, u128::MAX);
+    for amount in [i128::MAX, -i128::MAX] {
+        let (output, receipt) = translate(amount, &quote, Rounding::HalfEven);
+        assert_eq!(output.minor(), amount);
+        assert_eq!(
+            receipt.residual().value(),
+            Rational::new(-amount, u128::MAX).unwrap()
+        );
+        assert_eq!(receipt.verify(&quote), Ok(()));
+    }
+    let (output, receipt) = translate(i128::MIN, &quote, Rounding::HalfEven);
+    assert_eq!(output.minor(), i128::MIN + 1);
+    assert_eq!(
+        receipt.residual().value(),
+        Rational::new(-i128::MAX, u128::MAX).unwrap()
+    );
+
+    // Widening must not turn a genuinely unrepresentable output into success.
+    let too_large = rate(Currency::Usd, Currency::Cad, u128::MAX, u128::MAX - 2);
+    assert_eq!(
+        ExactMonetaryArithmetic.translate(
+            Money::new(i128::MAX, Currency::Usd),
+            &too_large,
+            policy(Rounding::HalfEven),
+        ),
+        Err(MoneyFault::Overflow),
+    );
+}
+
+#[test]
+fn equal_wallclock_cuts_do_not_share_principal_eligibility() {
+    eprintln!(
+        "checking two principal cuts at one clock instant select distinct rate and receipt identities"
+    );
+    let original = witness(27, "CAD-per-USD");
+    let mut other_principal = original.clone();
+    other_principal.principal_cut = EvidenceCutId::from_digest(digest(99));
+    assert_eq!(original.information_cut, other_principal.information_cut);
+    assert_eq!(original.available_at, other_principal.available_at);
+    assert_ne!(original.digest(), other_principal.digest());
+    assert!(
+        original
+            .canonical_bytes()
+            .starts_with(b"frr:fx-selection:v2\0")
+    );
+    let first = record(Currency::Usd, Currency::Cad, 135, 100, original.clone());
+    let second = record(
+        Currency::Usd,
+        Currency::Cad,
+        135,
+        100,
+        other_principal.clone(),
+    );
+    assert_ne!(first.rate().digest(), second.rate().digest());
+    let (_, first_receipt) = translate(100, first.rate(), Rounding::ExactRequired);
+    let (_, second_receipt) = translate(100, second.rate(), Rounding::ExactRequired);
+    assert_eq!(first_receipt.output(), second_receipt.output());
+    assert_ne!(first_receipt.rate(), second_receipt.rate());
+    assert_eq!(first_receipt.verify(first.rate()), Ok(()));
+    assert_eq!(
+        first_receipt.verify(second.rate()),
+        Err(FxVerificationFault::WrongRate)
+    );
+
+    let request = FxSelectionRequest {
+        from: Currency::Usd,
+        to: Currency::Cad,
+        observation_date: date(27),
+        applies_on: date(27),
+        rate_kind: FxRateKind::DailyReference,
+        purpose: original.purpose,
+        principal_cut: original.principal_cut,
+        source_series: original.source_series.clone(),
+        source_field: original.source_field.clone(),
+        information_cut: original.information_cut,
+    };
+    let other_only = [second.clone()];
+    assert_eq!(
+        select_rate(&other_only, &request),
+        Err(MoneyFault::MissingRate)
+    );
+    let both = [second.clone(), first.clone()];
+    assert_eq!(select_rate(&both, &request), Ok(first.rate()));
+    let other_request = FxSelectionRequest {
+        principal_cut: other_principal.principal_cut,
+        ..request
+    };
+    assert_eq!(select_rate(&both, &other_request), Ok(second.rate()));
+    assert_eq!(
+        FxRateRecord::new(*first.rate(), other_principal),
+        Err(MoneyFault::MissingRate)
+    );
+
+    // Old unbound witness JSON is not silently assigned a default principal.
+    let mut unbound = serde_json::to_value(&first).unwrap();
+    unbound["witness"]
+        .as_object_mut()
+        .unwrap()
+        .remove("principal_cut");
+    assert!(serde_json::from_value::<FxRateRecord>(unbound).is_err());
+}
+
+#[test]
+fn cross_rate_refuses_mixed_purpose_or_principal_cut() {
+    eprintln!(
+        "checking every cross-rate leg belongs to the same purpose and principal evidence cut"
+    );
+    let first = record(
+        Currency::Usd,
+        Currency::Cad,
+        135,
+        100,
+        witness(27, "CAD-per-USD"),
+    );
+    for changed_field in ["purpose", "principal_cut"] {
+        let mut incompatible = witness(27, "CAD-per-MXN");
+        match changed_field {
+            "purpose" => incompatible.purpose = digest(88),
+            _ => incompatible.principal_cut = EvidenceCutId::from_digest(digest(88)),
+        }
+        let second = record(Currency::Mxn, Currency::Cad, 75, 1000, incompatible);
+        assert_eq!(
+            CrossRate::compose(
+                vec![
+                    CrossRateLeg {
+                        record: first.clone(),
+                        direction: FxLegDirection::Forward
+                    },
+                    CrossRateLeg {
+                        record: second,
+                        direction: FxLegDirection::Inverse
+                    },
+                ],
+                cut(27),
+                ClaimRef::from_digest(digest(8)),
+                law(),
+            ),
+            Err(MoneyFault::MissingRate),
+            "cross-rate admitted incompatible {changed_field}",
+        );
+    }
+
+    let second = record(
+        Currency::Mxn,
+        Currency::Cad,
+        75,
+        1000,
+        witness(27, "CAD-per-MXN"),
+    );
+    let control = CrossRate::compose(
+        vec![
+            CrossRateLeg {
+                record: first,
+                direction: FxLegDirection::Forward,
+            },
+            CrossRateLeg {
+                record: second,
+                direction: FxLegDirection::Inverse,
+            },
+        ],
+        cut(27),
+        ClaimRef::from_digest(digest(8)),
+        law(),
+    )
+    .unwrap();
+    assert_eq!(control.rate().numerator(), 18);
+    assert_eq!(control.rate().denominator().get(), 1);
 }

@@ -13,8 +13,8 @@
 
 use crate::{
     digest::{ContentHash, Digest},
-    ids::ClaimRef,
-    quantity::{ConversionLawId, Rational, RationalReceipt, ReportScale, Rounding},
+    ids::{ClaimRef, EvidenceCutId},
+    quantity::{ConversionLawId, Rational, RationalReceipt, ReportScale, Rounding, Wide},
     time::{CivilDate, UtcMillis},
 };
 use core::{fmt, num::NonZeroU128};
@@ -328,14 +328,17 @@ impl MonetaryArithmetic for ExactMonetaryArithmetic {
         if policy.decimal_places() != 0 {
             return Err(MoneyFault::InexactRounding);
         }
-        let magnitude = amount.minor.unsigned_abs();
-        let cancel = gcd(magnitude, rate.denominator.get());
-        let numerator = (magnitude / cancel)
-            .checked_mul(rate.numerator)
-            .ok_or(MoneyFault::Overflow)?;
-        let denominator = rate.denominator.get() / cancel;
-        let (minor, residual) =
-            round_fraction(numerator, denominator, amount.minor < 0, policy.rounding())?;
+        // Both operands fit their declared wire types, but their exact product
+        // can need 256 bits even when the final money and residual both fit.
+        // Divide before narrowing; pre-cancellation alone does not handle
+        // coprime near-unit quotes at the u128 boundary.
+        let numerator = Wide::product(amount.minor.unsigned_abs(), rate.numerator);
+        let (minor, residual) = round_fraction(
+            numerator,
+            rate.denominator.get(),
+            amount.minor < 0,
+            policy.rounding(),
+        )?;
         let output = Money::new(minor, rate.to);
         Ok((
             output,
@@ -486,6 +489,9 @@ impl MoneyRegistryBinding {
 #[serde(deny_unknown_fields)]
 pub struct FxSelectionWitness {
     pub purpose: Digest,
+    /// The resolved, principal-specific eligible evidence cut. Equal wall-clock
+    /// cutoffs do not imply equal delivered or authorized source versions.
+    pub principal_cut: EvidenceCutId,
     pub source_series: String,
     pub source_field: String,
     pub source_release: Digest,
@@ -524,8 +530,9 @@ impl FxSelectionWitness {
     }
 
     pub fn canonical_bytes(&self) -> Vec<u8> {
-        let mut bytes = b"frr:fx-selection:v1\0".to_vec();
+        let mut bytes = b"frr:fx-selection:v2\0".to_vec();
         bytes.extend_from_slice(&self.purpose.to_bytes());
+        bytes.extend_from_slice(&self.principal_cut.digest().to_bytes());
         append_text(&mut bytes, &self.source_series);
         append_text(&mut bytes, &self.source_field);
         bytes.extend_from_slice(&self.source_release.to_bytes());
@@ -593,6 +600,7 @@ pub struct FxSelectionRequest {
     pub applies_on: CivilDate,
     pub rate_kind: FxRateKind,
     pub purpose: Digest,
+    pub principal_cut: EvidenceCutId,
     pub source_series: String,
     pub source_field: String,
     pub information_cut: UtcMillis,
@@ -611,6 +619,7 @@ pub fn select_rate<'a>(
             || rate.observation_date != request.observation_date
             || rate.rate_kind != request.rate_kind
             || witness.purpose != request.purpose
+            || witness.principal_cut != request.principal_cut
             || witness.source_series != request.source_series
             || witness.source_field != request.source_field
             || witness.information_cut != request.information_cut
@@ -686,12 +695,14 @@ impl CrossRate {
         let first = legs.first().ok_or(MoneyFault::MissingRate)?;
         let observation_date = first.record.rate.observation_date;
         let rate_kind = first.record.rate.rate_kind;
+        let purpose = first.record.witness.purpose;
+        let principal_cut = first.record.witness.principal_cut;
         let (from, _, _, _) = leg_quote(first);
         let mut current = from;
         let (mut numerator, mut denominator) = (1_u128, 1_u128);
         let mut applies_from = first.record.witness.applies_from;
         let mut applies_until = first.record.witness.applies_until;
-        let mut selection = b"frr:fx-cross-selection:v1\0".to_vec();
+        let mut selection = b"frr:fx-cross-selection:v2\0".to_vec();
         selection.extend_from_slice(&information_cut.get().to_be_bytes());
         selection.extend_from_slice(&(legs.len() as u64).to_be_bytes());
         for leg in &legs {
@@ -701,6 +712,8 @@ impl CrossRate {
             if witness.information_cut != information_cut
                 || rate.observation_date != observation_date
                 || rate.rate_kind != rate_kind
+                || witness.purpose != purpose
+                || witness.principal_cut != principal_cut
             {
                 return Err(MoneyFault::MissingRate);
             }
@@ -796,13 +809,13 @@ fn signed_magnitude(magnitude: u128, negative: bool) -> Result<i128, MoneyFault>
 }
 
 fn round_fraction(
-    numerator: u128,
+    numerator: Wide,
     denominator: u128,
     negative: bool,
     rounding: Rounding,
 ) -> Result<(i128, Rational), MoneyFault> {
-    let quotient = numerator / denominator;
-    let remainder = numerator % denominator;
+    let (quotient, remainder) = numerator.div_rem(denominator);
+    let quotient = quotient.to_u128().ok_or(MoneyFault::Overflow)?;
     let increment = match rounding {
         Rounding::ExactRequired if remainder != 0 => return Err(MoneyFault::InexactRounding),
         Rounding::ExactRequired | Rounding::TowardZero => false,
