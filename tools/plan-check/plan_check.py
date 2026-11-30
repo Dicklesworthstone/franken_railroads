@@ -1,0 +1,931 @@
+#!/usr/bin/env python3
+"""tools/plan-check: the §44.4 plan checker (BD-0003.6), committed from the round-1…7 scratchpad prototypes.
+
+Reads the committed plan (COMPREHENSIVE_PLAN_FOR_FRANKEN_RAILROADS.md), parses §44.1–§44.4, §45.1, the §45 bead
+tables and §45.7, and runs the registered rules. Standard library only; no network; writes nothing except the
+optional --out file.
+
+Usage:
+  python3 -I tools/plan-check/plan_check.py [--plan <md>] [--out <jsonl>]
+  python3 -I tools/plan-check/plan_check.py [--plan <md>] --selftest [<plant> ...] [--out <jsonl>]
+  python3 -I tools/plan-check/plan_check.py --list-plants
+
+Output (JSON lines on stdout): one line per failing violation
+  {"rule": "plan-check/rule-<n>", "alias": "<prototype R-id>", "title": ..., "subject": ..., "detail": ...}
+then one summary line {"check": "plan-check", "rules": [...], "facts": {...}, "violations": n, "reported": [...],
+"exit": 0|3}. Reported items never fail. Exit 0 with no failing violation, 3 with any, 2 on a usage or parse error.
+
+--selftest applies each registered plant (all by default) to an in-memory copy of the plan text and its parsed
+model, re-runs every rule, and prints one line per plant {"plant", "expect", "failed", "pass"}; `pass` holds only
+when the set of failing rules is exactly {expect}. Plants that change the graph regenerate the derived statements
+(§44.3 listing, §45.7 facts, next free number) first, as the plan's own regeneration does, so that only the planted
+rule fails. Exit 0 when every plant passes, 3 otherwise.
+
+Rules in this file (BD-0003.6): 1–7, 17–19, 29–32, 38. The other §44.4 rules plug into RULES (BD-0003.7–.10).
+"""
+import json
+import re
+import sys
+from collections import Counter, defaultdict
+
+EXIT_OK, EXIT_USAGE, EXIT_VIOLATIONS = 0, 2, 3
+DEFAULT_PLAN = "COMPREHENSIVE_PLAN_FOR_FRANKEN_RAILROADS.md"
+TABLES = {"45.3": 0, "45.4": 1, "45.5": 2, "45.6": 3}  # Week 0 and M0, M1, M2, M3 and later
+M_P = 9  # a WP that opens on an owner decision (WP-59): never available by a dated milestone
+TYPES = ("task", "test", "gate", "doc", "spike")
+# §44.1: "the modules ID-31 adds (`frr-core::rng`, the `frr-plan`, `frr-crew` and `frr-yard` splits, with the Trip
+# Plan engine modules now in `frr-plan-solve` under ID-57)"; the round-1 prototype's enumeration of that sentence.
+REQUIRED_MODULES = ("frr-core::rng", "frr-core::refusal", "frr-core::time", "frr-plan::schema", "frr-plan::check",
+                    "frr-plan-solve::dispatch", "frr-plan-solve::decomp", "frr-crew::plan", "frr-crew::verify",
+                    "frr-recon::ident", "frr-demand::prospect", "bindings/frr-gymnasium/")
+OWNABLE = re.compile(r"^(frr-[a-z0-9-]+(::[a-z_]+)*|xtask|bindings/\S+|packs/\S+|tools/\S+|registries/\S+)$")
+PRIORITIES = ("P0", "P1", "P2")
+
+
+class ParseError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- parsing
+
+
+def cells(line):
+    """Split a Markdown table row; a pipe inside a code span or escaped as \\| is cell text."""
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|") and not s.endswith("\\|"):
+        s = s[:-1]
+    out, cur, code, i = [], [], False, 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "\\" and s[i + 1:i + 2] == "|":
+            cur.append("|")
+            i += 2
+            continue
+        if ch == "`":
+            code = not code
+        if ch == "|" and not code:
+            out.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    out.append("".join(cur).strip())
+    return out
+
+
+def find(lines, prefix, start=0):
+    for i in range(start, len(lines)):
+        if lines[i].startswith(prefix):
+            return i
+    raise ParseError(f"heading {prefix!r} not found")
+
+
+def expand_wp(text):
+    out = set()
+    for a, b in re.findall(r"WP-(\d\d)\s*(?:…|\.\.\.)\s*WP-(\d\d)", text):
+        out |= set(range(int(a), int(b) + 1))
+    out |= {int(x) for x in re.findall(r"WP-(\d\d)", text)}
+    return out
+
+
+EXC_RE = r"\bM(\d) for ((?:BD-\d{4}(?:,\s*|\s+and\s+)?)+)"
+
+
+def milestone_span(cell):
+    """Every milestone a §44.2 milestone cell names (Week 0 counts as 0, with M0)."""
+    span = {0} if "Week 0" in cell else set()
+    for a, b in re.findall(r"M(\d)\s*[–-]\s*M(\d)", cell):
+        span |= set(range(int(a), int(b) + 1))
+    return span | {int(x) for x in re.findall(r"\bM(\d)\b", cell)}
+
+
+def parse(text):
+    lines = text.splitlines()
+    m = {"wp": {}, "bead": {}, "map": [], "listing": {}, "level": {}, "branch_marks": {}, "sink_mark": None,
+         "chain_stated": None, "facts_stated": {}, "next_free_stated": [], "advisory_disposed": set(),
+         "exit_wps": [], "terminals": [], "allowed_sinks": [], "allowed_leaves": [], "owners": defaultdict(list),
+         "crate_rows": [], "lines": {}}
+    # §44.1: exit-review WPs and branch terminals
+    a, b = find(lines, "### 44.1"), find(lines, "### 44.2")
+    s441 = "\n".join(lines[a:b])
+    ex = re.search(r"Exit-review WPs \(([^)]*)\)", s441)
+    if not ex:
+        raise ParseError("§44.1 names no exit-review WPs")
+    m["exit_wps"] = sorted(int(x) for x in re.findall(r"(\d\d)", ex.group(1)))
+    bt = re.search(r"\(branch terminals\):(.*?)\.\s", s441)
+    if not bt:
+        raise ParseError("§44.1 names no branch terminals")
+    m["terminals"] = sorted({int(x) for x in re.findall(r"WP-(\d\d)", bt.group(1))})
+    # §44.2
+    a, b = b, find(lines, "### 44.3")
+    for i in range(a, b):
+        l = lines[i]
+        mm = re.match(r"^\| WP-(\d\d) \|", l)
+        if not mm:
+            continue
+        c = cells(l)
+        if len(c) != 8:
+            raise ParseError(f"line {i + 1}: §44.2 row has {len(c)} cells, not 8")
+        n = int(mm.group(1))
+        if n in m["wp"]:
+            raise ParseError(f"line {i + 1}: WP-{n:02d} has two §44.2 rows")
+        dep = c[5]
+        deps = set() if dep.startswith("—") else expand_wp(dep) - {n}
+        exc = {}
+        for k, rest in re.findall(EXC_RE, c[4]):
+            for x in re.findall(r"BD-(\d{4})", rest):
+                exc[int(x)] = int(k)
+        m["wp"][n] = {"line": i + 1, "title": c[1], "crates": c[3], "ms": c[4], "dep": dep, "gates": c[6],
+                      "deps": deps, "advisory": {int(x) for x in re.findall(r"WP-(\d\d)[^,;]*?\(advisory", dep)},
+                      "span": milestone_span(c[4]), "base": milestone_span(re.sub(EXC_RE, "", c[4])), "exc": exc}
+        cr = re.sub(r"\(extends[^)]*\)", "", c[3])
+        for cm in re.finditer(r"`([a-z0-9/_.-]+)` \(((?:`::[a-z_]+`(?:, )?)+)\)", cr):
+            for mod in re.findall(r"`(::[a-z_]+)`", cm.group(2)):
+                m["owners"][cm.group(1) + mod].append(n)
+        for name in re.findall(r"`([a-z0-9/_:.-]+)`", re.sub(r"\((?:`[a-z:_-]+`(?:, )?)+\)", "", cr)):
+            if OWNABLE.match(name):
+                m["owners"][name].append(n)
+    if not m["wp"]:
+        raise ParseError("§44.2 has no WP rows")
+    # §44.3 listing, branch marks and the stated chain
+    a, b = b, find(lines, "### 44.4")
+    inblock, cur = False, None
+    for i in range(a, b):
+        l = lines[i]
+        if l.startswith("```"):
+            inblock = not inblock
+            continue
+        mm = re.search(r"Longest blocking chain \(DESIGN; (\d+) WPs", l)
+        if mm and m["chain_stated"] is None:
+            m["chain_stated"] = int(mm.group(1))
+        if not inblock:
+            continue
+        mm = re.match(r"^L(\d+)\s", l)
+        if mm:
+            cur = int(mm.group(1))
+        for part in l.split("|"):
+            mm = re.search(r"WP-(\d\d)\s*←\s*([\d,\s]+)(.*)", part)
+            if mm:
+                n = int(mm.group(1))
+                m["listing"][n] = {int(x) for x in re.findall(r"\d+", mm.group(2))}
+                m["level"][n] = cur
+                tail = mm.group(3)
+            elif re.search(r"WP-(\d\d) \(root\)", part):
+                n = int(re.search(r"WP-(\d\d) \(root\)", part).group(1))
+                m["listing"][n], m["level"][n], tail = set(), cur, ""
+            else:
+                continue
+            if "branch" in tail:
+                m["branch_marks"][n] = tail.strip()
+            if "main-ladder sink" in tail:
+                m["sink_mark"] = n
+    # §44.4: rule rows (allowed sinks and leaves) and the advisory dispositions
+    a, b = b, find(lines, "### 44.5")
+    for i in range(a, b):
+        l = lines[i]
+        c = cells(l) if l.startswith("| ") else []
+        if len(c) > 2 and c[0] == "3":
+            m["allowed_sinks"] = sorted({int(x) for x in re.findall(r"WP-(\d\d)", c[1])})
+        if len(c) > 2 and c[0] == "17":
+            m["allowed_leaves"] = sorted({int(x) for x in re.findall(r"BD-(\d{4})", c[1])})
+        mm = re.match(r"^- \*\*WP-(\d\d) → WP-(\d\d)\.\*\*", l)
+        if mm:
+            m["advisory_disposed"].add((int(mm.group(1)), int(mm.group(2))))
+    if not m["allowed_sinks"] or not m["allowed_leaves"]:
+        raise ParseError("§44.4 rule rows 3 and 17 name no sinks or leaves")
+    # §35.1 crate map: the committed crate list (it adds to spine §8 what ID-31, ID-36 and ID-57 require)
+    a = find(lines, "| Crate or data |")
+    for l in lines[a + 2:]:
+        if not l.startswith("| `"):
+            break
+        m["crate_rows"] += re.findall(r"`([a-z0-9/_-]+)`", cells(l)[0])
+    if not m["crate_rows"]:
+        raise ParseError("§35.1 crate map has no rows")
+    # §45.1 ID-55 edge map
+    a, b = find(lines, "### 45.1"), find(lines, "### 45.2")
+    on = False
+    for i in range(a, b):
+        l = lines[i]
+        if l.startswith("| Consumer bead"):
+            on = True
+            continue
+        if on and l.startswith("|---"):
+            continue
+        if on and l.startswith("| "):
+            c = cells(l)
+            cons = [int(x) for x in re.findall(r"\b(\d{4})\b", c[0])]
+            if c[1].startswith("Respectively"):
+                prods = [int(x) for x in re.findall(r"\b(\d{4})\b", c[1])][:len(cons)]
+                pairs = list(zip(cons, prods))
+            else:
+                prods = [int(x) for x in re.findall(r"\b(\d{4})\b", c[1].split(":")[0])]
+                pairs = [(x, p) for x in cons for p in prods]
+            m["map"].append({"line": i + 1, "pairs": pairs})
+        elif on and not l.startswith("|"):
+            on = False
+    # §45 bead tables
+    a, b = find(lines, "### 45.3"), find(lines, "### 45.7")
+    tab = None
+    for i in range(a, b):
+        l = lines[i]
+        if l.startswith("### 45."):
+            tab = TABLES.get(l[4:8])
+        mm = re.match(r"^\| BD-(\d{4}) \|", l)
+        if not mm:
+            continue
+        if tab is None:
+            raise ParseError(f"line {i + 1}: bead row outside a milestone table")
+        c = cells(l)
+        if len(c) < 7:
+            raise ParseError(f"line {i + 1}: bead row has {len(c)} cells, not 7")
+        # An unescaped pipe in acceptance prose (e.g. "P(high | long)") splits the last cell; rejoin it.
+        c = c[:6] + [" | ".join(c[6:])]
+        n = int(mm.group(1))
+        if n in m["bead"]:
+            raise ParseError(f"line {i + 1}: BD-{n:04d} has two rows")
+        w = re.fullmatch(r"WP-(\d\d)", c[2])
+        m["bead"][n] = {"line": i + 1, "title": c[1], "wp": int(w.group(1)) if w else None, "type": c[3],
+                        "pri": c[4], "deps": set() if c[5].startswith("—") else
+                        {int(x) for x in re.findall(r"\b(\d{4})\b", c[5])}, "acc": c[6], "table": tab}
+    # §45.7 latest column, and the stated next free number (outside quotation marks)
+    a = find(lines, "### 45.7")
+    for l in lines[a:a + 60]:
+        c = cells(l) if l.startswith("| ") else []
+        if len(c) > 2 and c[0] not in m["facts_stated"] and c[0] not in ("Fact", "---"):
+            m["facts_stated"][c[0]] = c[1]
+    m["next_free_stated"] = [int(x) for x in re.findall(r'(?<!")next free number is BD-(\d{4})', text)]
+    return m
+
+
+# ---------------------------------------------------------------- graph helpers
+
+
+def succ_of(graph):
+    s = defaultdict(set)
+    for n, ps in graph.items():
+        for p in ps:
+            s[p].add(n)
+    return s
+
+
+def find_cycle(graph):
+    """One cycle as a node list, or None (iterative DFS over known nodes)."""
+    color, parent = {}, {}
+    for root in sorted(graph):
+        if root in color:
+            continue
+        stack = [(root, iter(sorted(graph[root])))]
+        color[root] = 1
+        while stack:
+            n, it = stack[-1]
+            nxt = next((p for p in it if p in graph), None)
+            if nxt is None:
+                color[n] = 2
+                stack.pop()
+                continue
+            if color.get(nxt) == 1:
+                cyc, x = [nxt], n
+                while x != nxt:
+                    cyc.append(x)
+                    x = parent[x]
+                return cyc[::-1]
+            if nxt not in color:
+                color[nxt], parent[nxt] = 1, n
+                stack.append((nxt, iter(sorted(graph[nxt]))))
+    return None
+
+
+def ancestors(graph, n, memo):
+    if n in memo:
+        return memo[n]
+    out, stack = set(), [n]
+    while stack:
+        for p in graph.get(stack.pop(), ()):
+            if p in graph and p not in out:
+                out.add(p)
+                stack.append(p)
+    memo[n] = out
+    return out
+
+
+def longest(graph, skip=frozenset()):
+    """Longest path in nodes ending at each node (skip: edges (consumer, producer) left out); None on a cycle."""
+    if find_cycle(graph):
+        return None
+    memo = {}
+    for root in sorted(graph):
+        stack = [root]
+        while stack:
+            n = stack[-1]
+            if n in memo:
+                stack.pop()
+                continue
+            ps = [p for p in graph[n] if p in graph and (n, p) not in skip]
+            todo = [p for p in ps if p not in memo]
+            if todo:
+                stack.extend(todo)
+                continue
+            memo[n] = 1 + max((memo[p] for p in ps), default=0)
+            stack.pop()
+    return memo
+
+
+# ---------------------------------------------------------------- derived values
+
+
+def wp_graph(m):
+    return {n: set(w["deps"]) for n, w in m["wp"].items()}
+
+
+def bead_graph(m):
+    return {n: set(b["deps"]) for n, b in m["bead"].items()}
+
+
+def advisory_edges(m):
+    return {(p, n) for n, w in m["wp"].items() for p in w["advisory"]}
+
+
+def derived(m):
+    """Computed counts that §44.3, §45.7 and the next-free statement must state."""
+    wg, bg = wp_graph(m), bead_graph(m)
+    lv = longest(wg)
+    adv = {(n, p) for (p, n) in advisory_edges(m)}
+    ch = longest(wg, frozenset(adv))
+    bl = longest(bg)
+    types, pris = Counter(b["type"] for b in m["bead"].values()), Counter(b["pri"] for b in m["bead"].values())
+    facts = {
+        "Work packages": str(len(wg)),
+        "WP edges (advisory)": f"{sum(len(v) for v in wg.values())} ({len(adv)})",
+        "Longest blocking WP chain (§44.3)": str(max(ch.values())) if ch else None,
+        "Beads": str(len(bg)),
+        "Bead edges": str(sum(len(v) for v in bg.values())),
+        "Type: task / test / gate / doc / spike": " / ".join(str(types[t]) for t in TYPES),
+        "Priority: P0 / P1 / P2": " / ".join(str(pris[p]) for p in PRIORITIES),
+        "Longest bead chain": str(max(bl.values())) if bl else None,
+    }
+    levels = {n: v - 1 for n, v in lv.items()} if lv else None
+    return {"facts": facts, "levels": levels, "chain": max(ch.values()) if ch else None,
+            "next_free": max(m["bead"]) + 1 if m["bead"] else 1}
+
+
+def rederive(m):
+    """Regenerate the derived statements from the tables (what the plan's regeneration pass does)."""
+    d = derived(m)
+    m["listing"] = {n: set(w["deps"]) for n, w in m["wp"].items()}
+    if d["levels"] is not None:
+        m["level"] = dict(d["levels"])
+    m["chain_stated"] = d["chain"]
+    for k, v in d["facts"].items():
+        if v is not None:
+            m["facts_stated"][k] = v
+    m["next_free_stated"] = [d["next_free"]]
+
+
+def bead_milestone(m, n):
+    """Rule 38's milestone: the §45 table for M0–M2, else a named exception, else the first M3+ milestone of the
+    WP's span outside the exceptions (M-P when the WP opens on an owner decision)."""
+    b = m["bead"][n]
+    if b["table"] in (0, 1, 2):
+        return b["table"]
+    for w in m["wp"].values():
+        if n in w["exc"]:
+            return w["exc"][n]
+    sp = {x for x in m["wp"].get(b["wp"], {}).get("base", set()) if x >= 3}
+    return min(sp) if sp else M_P
+
+
+# ---------------------------------------------------------------- rules
+
+
+def V(subject, detail):
+    return {"subject": subject, "detail": detail}
+
+
+def rule1(m, ctx):
+    out = []
+    for n, w in sorted(m["wp"].items()):
+        for p in sorted(w["deps"] - set(m["wp"])):
+            out.append(V(f"WP-{n:02d}", f"depends on unknown WP-{p:02d}"))
+    for n, b in sorted(m["bead"].items()):
+        if b["wp"] not in m["wp"]:
+            out.append(V(f"BD-{n:04d}", f"names unknown WP {b['wp']}"))
+        for p in sorted(b["deps"] - set(m["bead"])):
+            out.append(V(f"BD-{n:04d}", f"depends on unknown BD-{p:04d}"))
+    for kind, g, f in (("WP", wp_graph(m), "WP-{:02d}"), ("bead", bead_graph(m), "BD-{:04d}")):
+        cyc = find_cycle(g)
+        if cyc:
+            out.append(V(f"{kind} graph", "cycle " + " -> ".join(f.format(x) for x in cyc + cyc[:1])))
+    return out
+
+
+def reach(start, graph):
+    s, seen, stack = succ_of(graph), {start}, [start]
+    while stack:
+        for x in s[stack.pop()]:
+            if x not in seen:
+                seen.add(x)
+                stack.append(x)
+    return seen
+
+
+def rule2(m, ctx):
+    out = []
+    for kind, g, root, f in (("WP", wp_graph(m), 1, "WP-{:02d}"), ("bead", bead_graph(m), 1, "BD-{:04d}")):
+        roots = sorted(n for n, ps in g.items() if not (ps & set(g)))
+        if roots != [root]:
+            out.append(V(f"{kind} roots", f"roots {[f.format(x) for x in roots]}, expected only {f.format(root)}"))
+        if root in g:
+            lost = sorted(set(g) - reach(root, g))
+            if lost:
+                out.append(V(f"{kind} reachability", f"{len(lost)} unreachable from {f.format(root)}: "
+                             + ", ".join(f.format(x) for x in lost[:20])))
+    return out
+
+
+def rule3(m, ctx):
+    g = wp_graph(m)
+    s = succ_of(g)
+    sinks = sorted(n for n in g if not s[n])
+    if sinks != m["allowed_sinks"]:
+        extra = sorted(set(sinks) - set(m["allowed_sinks"]))
+        return [V("WP sinks", f"sinks {sinks}, the named sinks are {m['allowed_sinks']}"
+                  + (f"; orphan WP(s) {['WP-%02d' % x for x in extra]}" if extra else ""))]
+    return []
+
+
+def optional_wps(m):
+    return set(m["terminals"]) | set(m["branch_marks"])
+
+
+def exit_beads(m):
+    return sorted(n for n, b in m["bead"].items()
+                  if b["wp"] in m["exit_wps"] and re.match(r"^gate: M\d exit review", b["title"]))
+
+
+def rule4(m, ctx):
+    out, opt = [], optional_wps(m)
+    wg, bg, wm, bm = wp_graph(m), bead_graph(m), {}, {}
+    for w in m["exit_wps"]:
+        bad = sorted(ancestors(wg, w, wm) & opt)
+        if bad:
+            out.append(V(f"WP-{w:02d}", f"exit review has optional-branch ancestor(s) {['WP-%02d' % x for x in bad]}"))
+    for n in exit_beads(m):
+        bad = sorted(x for x in ancestors(bg, n, bm) if m["bead"][x]["wp"] in opt)
+        if bad:
+            out.append(V(f"BD-{n:04d}", f"exit review has ancestor bead(s) in optional WPs: "
+                         + ", ".join(f"BD-{x:04d} (WP-{m['bead'][x]['wp']:02d})" for x in bad)))
+    # The reduced graph: no partner, no MXN upstream, pending Rail Mill (every optional WP's beads removed).
+    keep = {n: {p for p in b["deps"] if p in m["bead"] and m["bead"][p]["wp"] not in opt}
+            for n, b in m["bead"].items() if b["wp"] not in opt}
+    exits = [n for n in exit_beads(m) if n in keep]
+    last = max(exits, key=lambda n: (bead_milestone(m, n), n)) if exits else None
+    broken = sorted(n for n in exits if keep[n] != m["bead"][n]["deps"])
+    held = sorted(n for n, b in m["bead"].items() if b["wp"] in m["terminals"] and b["type"] == "gate")
+    ctx["rule4_reduced"] = {"optional_wps": sorted(opt), "removed_beads": len(m["bead"]) - len(keep),
+                            "m6_exit": f"BD-{last:04d}" if last else None,
+                            "m6_closure": len(ancestors(keep, last, {})) if last else 0,
+                            "withheld": [f"BD-{x:04d}" for x in held], "exits_intact": not broken}
+    reached = set().union(*(ancestors(keep, n, {}) | {n} for n in exits)) if exits else set()
+    if broken:
+        out.append(V("reduced graph", "without the optional WPs, exit review(s) lose predecessors: "
+                     + ", ".join(f"BD-{x:04d}" for x in broken)))
+    if set(held) & reached:
+        out.append(V("reduced graph", "a branch-terminal qualification is required by an exit review"))
+    return out
+
+
+def rule5(m, ctx):
+    out, multi = [], 0
+    for n, b in sorted(m["bead"].items()):
+        for p in sorted(b["deps"]):
+            if p in m["bead"] and m["bead"][p]["table"] > b["table"]:
+                out.append(V(f"BD-{n:04d}", f"in §45 table {b['table']} depends on BD-{p:04d} in later table "
+                             f"{m['bead'][p]['table']}"))
+        w = m["wp"].get(b["wp"])
+        if w is None:
+            continue
+        sp, t = w["span"], b["table"]
+        ok = (t == 3 and (not sp or max(sp) >= 3)) or (t in (0, 1, 2) and t in sp)
+        if not ok:
+            out.append(V(f"BD-{n:04d}", f"sits in §45 table {t} outside WP-{b['wp']:02d}'s milestone span "
+                         f"{sorted(sp) or 'owner decision'}"))
+    multi = sum(1 for w in m["wp"].values() if len(w["span"]) > 1)
+    ctx["multi_milestone_wps"] = multi
+    return out
+
+
+def rule6(m, ctx):
+    out, beads_of = [], defaultdict(list)
+    for n, b in m["bead"].items():
+        beads_of[b["wp"]].append(n)
+    for w, wp in sorted(m["wp"].items()):
+        for p in sorted(wp["deps"] & set(m["wp"])):
+            direct = sorted((c, x) for c in beads_of[w] for x in m["bead"][c]["deps"]
+                            if x in m["bead"] and m["bead"][x]["wp"] == p)
+            if p in wp["advisory"]:
+                if direct:
+                    out.append(V(f"WP-{p:02d} → WP-{w:02d}", "advisory edge exported as a bead blocker: "
+                                 + ", ".join(f"BD-{c:04d} ← BD-{x:04d}" for c, x in direct)))
+                if (p, w) not in m["advisory_disposed"]:
+                    out.append(V(f"WP-{p:02d} → WP-{w:02d}", "advisory edge has no §44.4 disposition"))
+                continue
+            if not beads_of[w] or not beads_of[p]:
+                empty = w if not beads_of[w] else p
+                ctx["reported"].append({"rule": "plan-check/rule-6", "subject": f"WP-{p:02d} → WP-{w:02d}",
+                                        "detail": f"WP-{empty:02d} owns no bead yet, so the edge has no bead "
+                                                  "edge to check (reported, not failed)"})
+            elif not direct:
+                out.append(V(f"WP-{p:02d} → WP-{w:02d}", "no direct producer-to-consumer bead edge and no "
+                             "advisory disposition"))
+    for (p, w) in sorted(m["advisory_disposed"]):
+        if p not in m["wp"].get(w, {}).get("advisory", set()):
+            out.append(V(f"WP-{p:02d} → WP-{w:02d}", "§44.4 disposes an edge the consumer's cell does not mark "
+                         "(advisory, §44.4)"))
+    return out
+
+
+def rule7(m, ctx):
+    out = []
+    for row in m["map"]:
+        for c, p in row["pairs"]:
+            if c not in m["bead"]:
+                out.append(V(f"§45.1 line {row['line']}", f"map consumer BD-{c:04d} does not exist"))
+            elif p not in m["bead"][c]["deps"]:
+                out.append(V(f"BD-{c:04d}", f"§45.1 map producer BD-{p:04d} is missing from its Depends-on cell"))
+    return out
+
+
+def rule17(m, ctx):
+    g = bead_graph(m)
+    s = succ_of(g)
+    leaves = sorted(n for n in g if not s[n])
+    if leaves != m["allowed_leaves"]:
+        return [V("bead leaves", f"leaves {['BD-%04d' % x for x in leaves]}, the named leaves are "
+                  f"{['BD-%04d' % x for x in m['allowed_leaves']]}")]
+    return []
+
+
+def required_owned(m):
+    return sorted(set(m["crate_rows"]) | {"xtask"} | set(REQUIRED_MODULES))
+
+
+def rule18(m, ctx):
+    out = [V(name, f"owned by {', '.join('WP-%02d' % w for w in ws)}") for name, ws in sorted(m["owners"].items())
+           if len(ws) > 1]
+    out += [V(name, "named in §44.1 or the §35.1 crate map but owned by no §44.2 row")
+            for name in required_owned(m) if name not in m["owners"]]
+    ctx["owned"] = len(required_owned(m))
+    return out
+
+
+def rule19(m, ctx):
+    out, g, memo = [], wp_graph(m), {}
+    for n, b in sorted(m["bead"].items()):
+        if b["wp"] not in g:
+            continue
+        ok = {b["wp"]} | ancestors(g, b["wp"], memo)
+        for p in sorted(b["deps"]):
+            if p in m["bead"] and m["bead"][p]["wp"] not in ok:
+                out.append(V(f"BD-{n:04d}", f"(WP-{b['wp']:02d}) depends on BD-{p:04d} of WP-"
+                             f"{m['bead'][p]['wp']:02d}, neither its WP nor an ancestor"))
+    return out
+
+
+def rule29(m, ctx):
+    out, d = [], derived(m)
+    for n, w in sorted(m["wp"].items()):
+        if n not in m["listing"]:
+            out.append(V(f"WP-{n:02d}", "missing from the §44.3 listing"))
+            continue
+        want = w["deps"] & set(m["wp"])
+        if m["listing"][n] != want:
+            out.append(V(f"WP-{n:02d}", f"§44.3 lists ← {sorted(m['listing'][n])}, §44.2 has {sorted(want)}"))
+        if d["levels"] is not None and m["level"].get(n) != d["levels"][n]:
+            out.append(V(f"WP-{n:02d}", f"listed at L{m['level'].get(n)}, longest-path level L{d['levels'][n]}"))
+    for n in sorted(set(m["listing"]) - set(m["wp"])):
+        out.append(V(f"WP-{n:02d}", "listed in §44.3 but has no §44.2 row"))
+    if d["chain"] is not None and m["chain_stated"] != d["chain"]:
+        out.append(V("§44.3 chain", f"states a {m['chain_stated']}-WP blocking chain; computed {d['chain']}"))
+    return out
+
+
+def rule30(m, ctx):
+    out = []
+    for k, v in derived(m)["facts"].items():
+        if v is not None and m["facts_stated"].get(k) != v:
+            out.append(V(f"§45.7 {k}", f"states {m['facts_stated'].get(k)!r}, computed {v!r}"))
+    return out
+
+
+def rule31(m, ctx):
+    nxt = derived(m)["next_free"]
+    st = m["next_free_stated"]
+    if not st or any(x != nxt for x in st):
+        return [V("next free bead number", f"stated {['BD-%04d' % x for x in st] or 'nowhere'}, "
+                  f"computed BD-{nxt:04d}")]
+    return []
+
+
+def rule32(m, ctx):
+    out, k = [], 0
+    for w, wp in sorted(m["wp"].items()):
+        for x, mk in sorted(wp["exc"].items()):
+            k += 1
+            want = 3 if mk >= 3 else mk
+            b = m["bead"].get(x)
+            if b is None:
+                out.append(V(f"WP-{w:02d}", f"M{mk} for BD-{x:04d}: no such bead"))
+            elif b["wp"] != w:
+                out.append(V(f"WP-{w:02d}", f"M{mk} for BD-{x:04d}: the bead belongs to WP-{b['wp']:02d}"))
+            elif b["table"] != want:
+                out.append(V(f"WP-{w:02d}", f"M{mk} for BD-{x:04d}: the bead sits in §45 table {b['table']}"))
+    ctx["exceptions"] = k
+    return out
+
+
+def rule38(m, ctx):
+    out, exc = [], {x for w in m["wp"].values() for x in w["exc"]}
+    for c, b in sorted(m["bead"].items()):
+        for p in sorted(b["deps"]):
+            if p in m["bead"] and (c in exc or p in exc) and bead_milestone(m, p) > bead_milestone(m, c):
+                out.append(V(f"BD-{c:04d}", f"(M{bead_milestone(m, c)}) depends on BD-{p:04d} "
+                             f"(M{bead_milestone(m, p)}) across a named milestone exception"))
+    ctx["exception_beads"] = len(exc)
+    return out
+
+
+# number -> (alias, title, function)
+RULES = {
+    1: ("R1", "every predecessor exists and the graph has no cycle", rule1),
+    2: ("R1", "WP-01 and BD-0001 are the only roots and reach everything", rule2),
+    3: ("R2", "the only WP sinks are the named main-ladder sink and branch terminals", rule3),
+    4: ("R3", "no exit review has an optional-branch ancestor; the main ladder is feasible without branches", rule4),
+    5: ("R13/R22", "producers are scheduled no later than consumers and inside their WP's milestone span", rule5),
+    6: ("R5", "each direct WP edge has a direct bead edge or a named advisory disposition (ID-55)", rule6),
+    7: ("R6", "each §45.1 map producer appears in its consumer's Depends-on cell", rule7),
+    17: ("R2", "the only bead leaves are the M6 exit and the branch-terminal gate beads", rule17),
+    18: ("I1", "every crate and module named in §44.1 has exactly one owning WP", rule18),
+    19: ("R4", "every bead's predecessors lie in its WP or an ancestor WP", rule19),
+    29: ("R31", "the §44.3 listing, levels and stated chain match §44.2", rule29),
+    30: ("R32", "§45.7's latest column states the computed counts", rule30),
+    31: ("R33", "the stated next free bead number is the highest bead number plus one", rule31),
+    32: ("R34", "each \"Mk for BD-nnnn\" names a bead of that WP in the Mk table", rule32),
+    38: ("R40", "no edge touching a milestone exception runs from a later milestone into an earlier one", rule38),
+}
+
+
+def run(m):
+    """(violations, reported, ctx): violations carry their rule name; reported items never fail."""
+    ctx = {"reported": []}
+    viol = []
+    for n in sorted(RULES):
+        alias, title, fn = RULES[n]
+        for v in fn(m, ctx):
+            viol.append({"rule": f"plan-check/rule-{n}", "alias": alias, "title": title, **v})
+    return viol, ctx["reported"], ctx
+
+
+def facts(m, ctx):
+    d = derived(m)
+    g, bg = wp_graph(m), bead_graph(m)
+    s, bs = succ_of(g), succ_of(bg)
+    return {
+        "wps": len(g), "wp_edges": sum(len(v) for v in g.values()), "advisory": sorted(
+            f"WP-{p:02d} -> WP-{n:02d}" for p, n in advisory_edges(m)),
+        "beads": len(bg), "bead_edges": sum(len(v) for v in bg.values()),
+        "wp_roots": [f"WP-{n:02d}" for n in sorted(g) if not g[n] & set(g)],
+        "bead_roots": [f"BD-{n:04d}" for n in sorted(bg) if not bg[n] & set(bg)],
+        "wp_sinks": [f"WP-{n:02d}" for n in sorted(g) if not s[n]],
+        "bead_leaves": [f"BD-{n:04d}" for n in sorted(bg) if not bs[n]],
+        "types": d["facts"]["Type: task / test / gate / doc / spike"],
+        "priorities": d["facts"]["Priority: P0 / P1 / P2"],
+        "wp_levels": max(d["levels"].values()) if d["levels"] else None, "wp_chain": d["chain"],
+        "bead_chain": int(d["facts"]["Longest bead chain"]) if d["facts"]["Longest bead chain"] else None,
+        "next_free": f"BD-{d['next_free']:04d}", "map_rows": len(m["map"]), "owned": ctx.get("owned"),
+        "multi_milestone_wps": ctx.get("multi_milestone_wps"), "exceptions": ctx.get("exceptions"),
+        "exception_beads": ctx.get("exception_beads"), "rule4_reduced": ctx.get("rule4_reduced"),
+    }
+
+
+# ---------------------------------------------------------------- plants (--selftest)
+
+
+def text_plant(prefix, old, new):
+    """Replace `old` once on the one line that starts with `prefix`."""
+    def f(text):
+        lines = text.split("\n")
+        hits = [i for i, l in enumerate(lines) if l.startswith(prefix) and old in l]
+        if len(hits) != 1:
+            raise ParseError(f"plant line {prefix!r} with {old!r} occurs {len(hits)} times")
+        lines[hits[0]] = lines[hits[0]].replace(old, new, 1)
+        return "\n".join(lines)
+    return f
+
+
+def add_dep(c, p):
+    def f(m):
+        m["bead"][c]["deps"].add(p)
+    return f
+
+
+def wp_owned(m, w):
+    return sorted(n for n, b in m["bead"].items() if b["wp"] == w)
+
+
+def p_second_root(m):
+    m["bead"][5]["deps"] = set()
+
+
+def p_orphan_wp(m):
+    n = max(m["wp"]) + 1
+    m["wp"][n] = {"line": 0, "title": "planted orphan", "crates": "", "ms": "M6", "dep": f"WP-{max(m['wp'])}",
+                  "gates": "", "deps": {max(m["wp"])}, "advisory": set(), "span": {6}, "base": {6}, "exc": {}}
+
+
+def p_exit_branch_ancestor(m):
+    # WP-46 (M2 exit) gains the optional WP-45 as a predecessor, with a direct bead edge into its exit review.
+    m["wp"][46]["deps"].add(45)
+    m["bead"][224]["deps"].add(min(n for n in wp_owned(m, 45) if m["bead"][n]["table"] <= 2))
+
+
+def p_consumer_earlier_table(m):
+    bg, memo = bead_graph(m), {}
+    for w in sorted(m["wp"]):
+        early = [n for n in wp_owned(m, w) if m["bead"][n]["table"] == 0]
+        late = [n for n in wp_owned(m, w) if m["bead"][n]["table"] == 1]
+        for c in early:
+            for p in late:
+                if c not in ancestors(bg, p, memo) and p not in m["bead"][c]["deps"] and c not in exc_beads(m) \
+                        and p not in exc_beads(m):
+                    m["bead"][c]["deps"].add(p)
+                    return
+    raise ParseError("no WP with an M0 and an M1 bead for the rule-5 plant")
+
+
+def exc_beads(m):
+    return {x for w in m["wp"].values() for x in w["exc"]}
+
+
+def p_bd0001_in_m2(m):
+    m["bead"][1]["table"] = 2
+
+
+def p_missing_mapped_edge(m):
+    # A new WP edge WP-02 -> WP-05 with no bead edge (WP-02 is not an ancestor of WP-05).
+    m["wp"][5]["deps"].add(2)
+
+
+def p_advisory_as_blocker(m):
+    (p, w), = advisory_edges(m)
+    bg, memo = bead_graph(m), {}
+    for c in wp_owned(m, w):
+        for x in wp_owned(m, p):
+            if c not in ancestors(bg, x, memo) and m["bead"][x]["table"] <= m["bead"][c]["table"] \
+                    and c not in exc_beads(m) and x not in exc_beads(m):
+                m["bead"][c]["deps"].add(x)
+                return
+    raise ParseError("no bead pair for the advisory plant")
+
+
+def p_map_producer_missing(m):
+    bg = bead_graph(m)
+    s = succ_of(bg)
+    for row in m["map"]:
+        for c, p in row["pairs"]:
+            b = m["bead"].get(c)
+            if b is None or p not in b["deps"] or len(b["deps"]) < 2 or len(s[p]) < 2:
+                continue
+            wc, wpp = b["wp"], m["bead"][p]["wp"]
+            other = [(x, y) for x in wp_owned(m, wc) for y in m["bead"][x]["deps"]
+                     if (x, y) != (c, p) and y in m["bead"] and m["bead"][y]["wp"] == wpp]
+            if wc == wpp or other:
+                b["deps"].discard(p)
+                return
+    raise ParseError("no removable map edge for the rule-7 plant")
+
+
+def p_dangling_bead(m):
+    n = max(m["bead"]) + 1
+    m["bead"][n] = {"line": 0, "title": "planted dangling bead", "wp": 1, "type": "task", "pri": "P0",
+                    "deps": {1}, "acc": "", "table": 0}
+
+
+def p_two_owners(m):
+    name = sorted(k for k, v in m["owners"].items() if len(v) == 1 and v[0] != 2)[0]
+    m["owners"][name].append(2)
+
+
+def p_wp_without_beads(m):
+    # A new WP-68 between WP-01 and WP-02 that owns no bead yet: its edges are reported, nothing fails.
+    n = max(m["wp"]) + 1
+    m["wp"][n] = {"line": 0, "title": "planted WP without beads", "crates": "", "ms": "Week 0", "dep": "WP-01",
+                  "gates": "", "deps": {1}, "advisory": set(), "span": {0}, "base": {0}, "exc": {}}
+    m["wp"][2]["deps"].add(n)
+
+
+def p_non_ancestor_dep(m):
+    # BD-0002 (WP-01) depends on a WP-02 bead; WP-02 is not an ancestor of WP-01.
+    m["bead"][2]["deps"].add(min(wp_owned(m, 2)))
+
+
+# name -> (expected rule, text edit or None, model edit or None, regenerate derived statements)
+PLANTS = {
+    "rule1_unknown_predecessor": (1, None, add_dep(2, 9999), True),
+    "rule1_two_bead_cycle": (1, None, add_dep(2, 3), True),
+    "rule2_second_root": (2, None, p_second_root, True),
+    "rule3_orphan_wp": (3, None, p_orphan_wp, True),
+    "rule4_exit_review_branch_ancestor": (4, None, p_exit_branch_ancestor, True),
+    "rule5_consumer_earlier_table": (5, None, p_consumer_earlier_table, True),
+    "rule5_bd0001_in_m2": (5, None, p_bd0001_in_m2, True),
+    "rule6_missing_mapped_edge": (6, None, p_missing_mapped_edge, True),
+    "rule6_advisory_as_blocker": (6, None, p_advisory_as_blocker, True),
+    "rule7_map_producer_missing": (7, None, p_map_producer_missing, True),
+    "rule17_dangling_bead": (17, None, p_dangling_bead, True),
+    "rule18_two_owners": (18, None, p_two_owners, False),
+    "rule19_non_ancestor_dep": (19, None, p_non_ancestor_dep, True),
+    "reported_wp_without_beads": (None, None, p_wp_without_beads, True),
+    "rule29_wp16_without_wp15": (29, text_plant("L9 ", "WP-16 ← 03,15", "WP-16 ← 03"), None, False),
+    "rule30_bead_count_999": (30, text_plant("| Beads |", "| Beads | 404 |", "| Beads | 999 |"), None, False),
+    "rule31_next_free_bd0001": (31, text_plant("**Beads added after", "the next free number is BD-0405",
+                                           "the next free number is BD-0001"),
+                                None, False),
+    "rule32_wp15_names_bd0296": (32, text_plant("| WP-15 |", "M2 for BD-0291", "M2 for BD-0296"), None, False),
+    "rule38_wp66_widened_to_bd0373": (38, text_plant("| WP-66 |", "M3 for BD-0370 and BD-0371",
+                                                     "M3 for BD-0370, BD-0371 and BD-0373"), None, False),
+}
+
+
+def selftest(text, names):
+    out = []
+    for name in names:
+        expect, tedit, medit, regen = PLANTS[name]
+        m = parse(tedit(text) if tedit else text)
+        if medit:
+            medit(m)
+        if regen:
+            rederive(m)
+        viol, reported, _ = run(m)
+        failed = sorted({v["rule"] for v in viol}, key=lambda r: int(r.rsplit("-", 1)[1]))
+        want = [f"plan-check/rule-{expect}"] if expect else []
+        ok = failed == want and (expect is not None or bool(reported))
+        out.append({"plant": name, "expect": want[0] if want else "reported only", "failed": failed, "pass": ok,
+                    "reported": len(reported), "violations": [v["subject"] + ": " + v["detail"] for v in viol][:5]})
+    return out
+
+
+# ---------------------------------------------------------------- CLI
+
+
+def main(argv):
+    plan, out, st, names, i = DEFAULT_PLAN, None, False, [], 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--plan" and i + 1 < len(argv):
+            plan, i = argv[i + 1], i + 2
+        elif a == "--out" and i + 1 < len(argv):
+            out, i = argv[i + 1], i + 2
+        elif a == "--selftest":
+            st, i = True, i + 1
+        elif a == "--list-plants":
+            print("\n".join(f"{k}\t{'plan-check/rule-%d' % v[0] if v[0] else 'reported only'}"
+                            for k, v in PLANTS.items()))
+            return EXIT_OK
+        elif st and a in PLANTS:
+            names.append(a)
+            i += 1
+        else:
+            print(f"plan-check: unknown or incomplete argument {a!r}", file=sys.stderr)
+            return EXIT_USAGE
+    try:
+        text = open(plan, encoding="utf-8").read()
+        if st:
+            res = selftest(text, names or list(PLANTS))
+            lines = [json.dumps(r, sort_keys=True, ensure_ascii=False) for r in res]
+            ok = all(r["pass"] for r in res)
+            lines.append(json.dumps({"check": "plan-check --selftest", "plants": len(res),
+                                     "passed": sum(r["pass"] for r in res),
+                                     "exit": EXIT_OK if ok else EXIT_VIOLATIONS}, sort_keys=True))
+            code = EXIT_OK if ok else EXIT_VIOLATIONS
+        else:
+            m = parse(text)
+            viol, reported, ctx = run(m)
+            lines = [json.dumps(v, sort_keys=True, ensure_ascii=False) for v in viol]
+            code = EXIT_OK if not viol else EXIT_VIOLATIONS
+            lines.append(json.dumps({"check": "plan-check", "rules": [f"plan-check/rule-{n}" for n in sorted(RULES)],
+                                     "facts": facts(m, ctx), "violations": len(viol), "reported": reported,
+                                     "exit": code}, sort_keys=True, ensure_ascii=False))
+    except (OSError, ParseError) as e:
+        print(f"plan-check: {e}", file=sys.stderr)
+        return EXIT_USAGE
+    body = "\n".join(lines) + "\n"
+    if out:
+        with open(out, "w", encoding="utf-8") as f:
+            f.write(body)
+    sys.stdout.write(body)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

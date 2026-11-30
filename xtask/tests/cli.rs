@@ -47,15 +47,32 @@ fn xtask_dispatch_lists_checks() {
 /// message; never exit 0. Landed checks (registry-check's ledger mode,
 /// check-deps from BD-0002, loc from BD-0003.4, check-det from BD-0003.1,
 /// check-lifts and the registries mode from BD-0003.3, check-caps from
-/// BD-0003.2) are proved by their own suites.
+/// BD-0003.2, plan-check from BD-0003.6) are proved by their own suites.
+/// With plan-check landed no M0 check is unimplemented: the set is asserted
+/// empty (so this case is not a silent zero-run) and `--list` must not mark
+/// any check "not yet implemented".
 #[test]
 fn xtask_unimplemented_exits_nonzero() {
-    for name in M0_CHECKS.iter().filter(|n| {
-        !matches!(
-            **n,
-            "registry-check" | "check-deps" | "loc" | "check-det" | "check-lifts" | "check-caps"
-        )
-    }) {
+    let unlanded: Vec<&str> = M0_CHECKS
+        .iter()
+        .copied()
+        .filter(|n| {
+            !matches!(
+                *n,
+                "registry-check"
+                    | "check-deps"
+                    | "loc"
+                    | "check-det"
+                    | "check-lifts"
+                    | "check-caps"
+                    | "plan-check"
+            )
+        })
+        .collect();
+    assert!(unlanded.is_empty(), "unlanded M0 checks: {unlanded:?}");
+    let list = String::from_utf8(xtask(&["--list"]).stdout).unwrap();
+    assert!(!list.contains("not yet implemented"), "{list}");
+    for name in unlanded {
         let out = xtask(&[name]);
         assert_eq!(out.status.code(), Some(3), "{name} must exit 3");
         let stderr = String::from_utf8(out.stderr).unwrap();

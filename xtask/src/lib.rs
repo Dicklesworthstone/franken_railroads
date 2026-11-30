@@ -13,6 +13,7 @@ pub mod det;
 pub mod ledger;
 pub mod lifts;
 pub mod loc;
+pub mod plan_check;
 pub mod registry;
 
 use std::io::Write;
@@ -87,9 +88,9 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         name: "plan-check",
-        owner: "BD-0003",
-        about: "plan size budget and anchor checks (tools/plan-check)",
-        run: None,
+        owner: "BD-0003.6",
+        about: "the §44.4 plan checker (tools/plan-check/plan_check.py)",
+        run: Some(plan_check::check),
     },
 ];
 
@@ -233,6 +234,7 @@ mod tests {
                     | "deny"
                     | "check-lifts"
                     | "check-caps"
+                    | "plan-check"
             );
             assert_eq!(c.run.is_some(), landed, "{}", c.name);
         }
