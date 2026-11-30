@@ -65,7 +65,10 @@ impl Evidence {
                 .location
                 .as_deref()
                 .map_or(String::new(), |location| {
-                    format!(" (Location: {location}; not followed)")
+                    format!(
+                        " (Location: {}; not followed)",
+                        crate::fetch::recordable_location(location)
+                    )
                 });
             return Err(format!("HTTP {} at {url}{location}", response.status));
         }
@@ -1242,11 +1245,17 @@ mod tests {
     fn redirect_is_preserved_without_following_response_supplied_url() {
         let response = Response {
             status: 302,
-            location: Some("https://other.invalid/export".into()),
+            location: Some("https://other.invalid/export?Expires=1&Signature=s3cr3t".into()),
             ..response("redirect")
         };
         let (got, requests, _, _) = run(soda_method(), vec![Ok(response)]);
         assert!(partial(&got).contains("not followed"));
+        assert!(
+            partial(&got).contains("https://other.invalid/export (query omitted)")
+                && !partial(&got).contains("s3cr3t"),
+            "a signed redirect's credential is never recorded: {}",
+            partial(&got)
+        );
         assert_eq!(requests.len(), 1);
         assert!(requests[0].starts_with("https://fixture.invalid/"));
         assert_eq!(got.blobs[0].0, b"redirect");

@@ -286,7 +286,7 @@ fn not_ok(r: &Response, url: &str) -> Outcome {
     let loc = r
         .location
         .as_deref()
-        .map(|l| format!(" (Location: {l})"))
+        .map(|l| format!(" (Location: {})", crate::fetch::recordable_location(l)))
         .unwrap_or_default();
     Outcome::Failed {
         reason: format!("HTTP {} at {url}{loc}", r.status),

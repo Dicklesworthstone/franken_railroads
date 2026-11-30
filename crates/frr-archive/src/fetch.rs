@@ -14,6 +14,17 @@ use std::time::Duration;
 /// The registered generic tool client string.
 pub const CLIENT: &str = "frr-archive/0.1";
 
+/// A redirect target as it may be recorded: its query and fragment dropped.
+/// A redirect to signed storage carries an expiring credential in the query
+/// (for example `Signature=`, `Expires=`), and a reason lands in the
+/// committed manifest and in manual-request notes.
+pub fn recordable_location(location: &str) -> String {
+    match location.find(['?', '#']) {
+        Some(i) => format!("{} (query omitted)", &location[..i]),
+        None => location.to_string(),
+    }
+}
+
 /// Largest body admitted as complete. At most one additional byte is read
 /// and retained to distinguish a body at the limit from an oversized body.
 const BODY_LIMIT: u64 = 4 << 30;
@@ -345,6 +356,22 @@ impl Transport for Http {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn recordable_location_drops_the_query() {
+        assert_eq!(
+            super::recordable_location("https://s3.invalid/a/b.xlsx?Expires=1&Signature=abc"),
+            "https://s3.invalid/a/b.xlsx (query omitted)"
+        );
+        assert_eq!(
+            super::recordable_location("https://x.invalid/p#frag"),
+            "https://x.invalid/p (query omitted)"
+        );
+        assert_eq!(
+            super::recordable_location("https://x.invalid/p"),
+            "https://x.invalid/p"
+        );
+    }
+
     use super::*;
     use std::io::{self, Cursor};
 
