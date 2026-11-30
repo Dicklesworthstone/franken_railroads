@@ -1,0 +1,87 @@
+{
+  "bead": "BD-0007.2",
+  "tracker_id": "frr-35w.1.2",
+  "suite": "week0_snapshot_tool",
+  "date": "2026-11-30",
+  "source_commit": "e53e83f",
+  "runner": "week0-minimal",
+  "lane": "aarch64-apple-darwin (local; rch had no admissible worker; bash and python3 from the host)",
+  "e2e": {
+    "script": "e2e/week0_snapshot_tool.sh",
+    "green": {
+      "run_dir": "target/e2e/week0_snapshot_tool/e53e83f-green",
+      "log_sha256": "1b149c39c102853d884109c60c0a9c93d9b5333c71d562889239b9c8f7375e59",
+      "plan_sha256": "fadaacd2dd65f44f82ef219059d0e90c9bfb55e4c48e12e7e216c94a79970472",
+      "summary": {
+        "denominator": 5,
+        "passed": 5,
+        "failed": 0,
+        "skipped": 0,
+        "unexecuted": 0,
+        "faults": 0,
+        "first_failing": null
+      },
+      "script_exit": 0,
+      "dry_run_inventory_rows": 6572
+    },
+    "planted_flip_blob_byte": {
+      "run_dir": "target/e2e/week0_snapshot_tool/e53e83f-plant",
+      "log_sha256": "7be9dd153decad09fbba88664590e94d0b39ba5c06524296192fc10ed5372920",
+      "summary": {
+        "denominator": 5,
+        "passed": 1,
+        "failed": 1,
+        "skipped": 0,
+        "unexecuted": 3,
+        "faults": 0,
+        "first_failing": "fixture_capture",
+        "plant": "flip_blob_byte"
+      },
+      "failure_cause": "manifest verify: fx-a blob does not re-hash in the primary store (blobs_rehash_ok 2 of 3; chain_ok true)",
+      "script_exit": 2,
+      "expected_exit": 2
+    },
+    "also_in_cargo_test": "crates/frr-archive/tests/e2e_week0_snapshot_tool.rs runs the green and the planted run against CARGO_BIN_EXE_frr-archive"
+  },
+  "unit_tests": {
+    "cmd": "cargo test --workspace --locked (rch local fallback: no admissible worker)",
+    "exit": 0,
+    "tests_passed": 72,
+    "tests_failed": 0,
+    "cases": {
+      "2 dry_run_one_row_per_file": "crates/frr-archive/tests/capture.rs::dry_run_one_row_per_file (7 Planned rows, chain verifies, no request; duplicate target_id refused exit 3, no row)",
+      "3 capture_writes_sha256_and_listed_title": "capture_writes_sha256_and_listed_title (1,024-byte file over loopback HTTP; second copy re-hashes)",
+      "4 http_403_converts_to_manual": "http_403_converts_to_manual (one request, generic client; request note; attested drop ingests as Retrieval::Manual without fetching)",
+      "5 lost_row_complete": "lost_row_complete (unreachable port past the cutoff; incomplete Lost row fails validate_row; before the cutoff only a failed attempt, exit 4)",
+      "6 revision_is_separate_acquisition": "revision_is_separate_acquisition (no recapture without --recapture; revision_of = first row hash; first row and blob unchanged)",
+      "7 identical_bytes_two_retrievals": "identical_bytes_two_retrievals (one blob, two rows, distinct retrieved_at)",
+      "8 hash_chain_detects_edit": "hash_chain_detects_edit (edited row breaks at the next row; edited prev breaks at that row; flipped blob is exit 8 in manifest verify)",
+      "9 generic_client_string": "generic_client_string (server-observed User-Agent == frr-archive/0.1)",
+      "11 disposition_maps_to_acquisition": "disposition_maps_to_acquisition",
+      "12 endpoint_not_in_inventory_refused": "endpoint_not_in_inventory_refused (exit 3, zero requests, no store, no row)",
+      "13 second_copy_distinct_root": "second_copy_distinct_root (same, nested and missing second root: exit 2)",
+      "14 soda_rowcount_mismatch_partial": "soda_rowcount_mismatch_partial (1,000 vs 1,001 is Partial; control with equal counts is Captured with pinned rowsUpdatedAt; date coverage observed)",
+      "15 soda_updated_during_pull": "soda_updated_during_pull (moving rowsUpdatedAt: Partial and retry_scheduled)",
+      "16 arcgis_id_set_exact": "arcgis_id_set_exact (4,500 IDs in 3 chunks; duplicated and missing feature plants are Partial)",
+      "17 arcgis_unpinned_marked": "arcgis_unpinned_marked (no historic moment: CapturedUnpinned with equal edit dates; control pins historicMoment)",
+      "18 manual_drop_needs_attestation": "manual_drop_needs_attestation (no attestation.json, then no operator_role: exit 3, no row; complete attestation captures)",
+      "19 append_conflict_exit6": "append_conflict_exit6 (two racing writers from one head: exactly one wins; one attempt gives exit 6; a retry lands; chain verifies)",
+      "20 canonical_row_bytes": "canonical_row_bytes (fixed sorted-key bytes; parse round trip)",
+      "observation": "observed_schema_and_coverage (xlsx sheet names; CSV date range; a workbook without date cells listed in coverage_unobserved; rows with listing evidence but no --listing listed in listed_title_missing) and observe::tests (CSV quoting and dates; xlsx date cells with planted cellStyleXfs date style, quoted-d format, date inside text, 1904 system; zip stored/deflated, truncated, size-bounded)"
+    },
+    "other_gates": [
+      "cargo clippy --workspace --all-targets --locked -- -D warnings: exit 0",
+      "cargo fmt --all -- --check: exit 0",
+      "cargo check --workspace --locked --all-targets --target x86_64-unknown-linux-gnu: FAILS on this host (ring's build script needs x86_64-linux-gnu-gcc, not installed); not a code result"
+    ]
+  },
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes were quota-blocked). Re-run at the commit; no independent verifier.",
+  "no_claim": [
+    "Not run on an x86_64 Linux host, and since ureq/rustls/ring entered the build the local x86_64 cross-check no longer compiles here (ring needs x86_64-linux-gnu-gcc); the Linux lane is unproven.",
+    "No live publisher was contacted: every capture in these tests is loopback fixture HTTP. The Socrata export path (rows.csv?accessType=DOWNLOAD) and the ArcGIS query shapes are HYPOTHESIS until BD-0009 runs them against the live hosts.",
+    "observed_coverage is the date range over date-valued CSV columns or xlsx date cells. It does not identify which column is the reporting week, and a workbook that carries its period only as text (\"Week ending 11/21/2026\") has no observed coverage and is listed in coverage_unobserved; the real EP 724 layout is first read in BD-0008, which also records the CSXT partial week.",
+    "Test 10 (adoption_preserves_bytes) belongs to BD-0007.4 and is not part of this receipt.",
+    "The dry run writes in one locked batch; real captures append and sync one row per custody event."
+  ],
+  "history": "First written at b35ffb7 (CSV-only coverage); re-run at e53e83f after workbook date-cell coverage closed that AC gap."
+}
