@@ -1,0 +1,498 @@
+//! BD-0008 (frr-35w.2): the committed Week-0 manifest against the frozen
+//! inventory, for SRC-US-041 (EP 724) and SRC-US-054 (EP 787).
+//!
+//! These read the real `archive/week0_manifest.jsonl`, not a fixture: they
+//! are red until every inventoried file of both sources has a custody row
+//! (or a complete `Lost` row). Each check also runs on a planted copy to
+//! show it can fail. Tests 4 and 8 are fixture tests in `capture.rs`
+//! (`revision_is_separate_acquisition`, `http_403_converts_to_manual`).
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use frr_archive::appj::TargetClass;
+use frr_archive::inventory::{self, Inventory, Role};
+use frr_archive::manifest::{self, Disposition, Row};
+
+const INVENTORY: &str = "registries/archive/week0_inventory.toml";
+const MANIFEST: &str = "archive/week0_manifest.jsonl";
+const SOURCES: [&str; 2] = ["SRC-US-041", "SRC-US-054"];
+
+/// Every digest from the committed inventory back to the listing freeze,
+/// following the re-enumeration log's `supersedes` links.
+fn lineage(inv: &Inventory) -> Vec<String> {
+    let log = fs::read_to_string(root().join("registries/archive/week0_reenumeration.jsonl"))
+        .expect("re-enumeration log");
+    let parent: BTreeMap<String, Option<String>> = log
+        .lines()
+        .map(|l| {
+            let e: serde_json::Value = serde_json::from_str(l).expect("log entry");
+            (
+                e["new_digest"].as_str().expect("new_digest").to_string(),
+                e["supersedes"].as_str().map(str::to_string),
+            )
+        })
+        .collect();
+    let (mut out, mut next) = (Vec::new(), Some(inv.inventory.digest.clone()));
+    while let Some(d) = next {
+        assert!(!out.contains(&d), "lineage cycle at {d}");
+        next = parent
+            .get(&d)
+            .unwrap_or_else(|| panic!("{d} is not logged"))
+            .clone();
+        out.push(d);
+    }
+    out
+}
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn committed() -> (Inventory, Vec<Row>) {
+    let text = fs::read_to_string(root().join(INVENTORY)).expect("read the committed inventory");
+    let inv = inventory::parse(&text).expect("the committed inventory parses");
+    let rows = manifest::read_rows(&root().join(MANIFEST)).expect("read the committed manifest");
+    (inv, rows)
+}
+
+/// The latest custody row per target (dry-run `Planned` rows never count).
+fn latest(rows: &[Row]) -> BTreeMap<&str, &Row> {
+    let mut m = BTreeMap::new();
+    for r in rows
+        .iter()
+        .filter(|r| r.disposition != Disposition::Planned)
+    {
+        m.insert(r.target_id.as_str(), r);
+    }
+    m
+}
+
+fn settled(d: &Disposition) -> bool {
+    matches!(
+        d,
+        Disposition::Captured { .. }
+            | Disposition::CapturedUnpinned
+            | Disposition::Partial { .. }
+            | Disposition::Lost { .. }
+    )
+}
+
+/// Inventory targets of `src` (optionally one role) with no settled custody
+/// row, or whose captured row lacks a blob or a second copy of each blob.
+fn unsettled<'a>(inv: &'a Inventory, rows: &[Row], src: &str, role: Option<Role>) -> Vec<&'a str> {
+    let l = latest(rows);
+    inv.target
+        .iter()
+        .filter(|t| t.src == src && role.as_ref().is_none_or(|r| &t.role == r))
+        .filter(|t| match l.get(t.target_id.as_str()) {
+            None => true,
+            Some(r) if !settled(&r.disposition) => true,
+            Some(r) if matches!(r.disposition, Disposition::Lost { .. }) => false,
+            Some(r) => {
+                r.blobs.is_empty()
+                    || r.blobs
+                        .iter()
+                        .any(|b| !r.second_copy.iter().any(|c| c.sha256 == b.sha256))
+            }
+        })
+        .map(|t| t.target_id.as_str())
+        .collect()
+}
+
+fn preview(ids: &[&str]) -> String {
+    format!(
+        "{} unsettled, first: {:?}",
+        ids.len(),
+        &ids[..ids.len().min(5)]
+    )
+}
+
+/// Test 1: every SRC-US-041 inventory row has exactly one current
+/// disposition, every row belongs to the frozen inventory, and the chain
+/// verifies. Planted: dropping one target's rows is detected.
+#[test]
+fn ep724_inventory_coverage() {
+    let (inv, rows) = committed();
+    manifest::verify_chain(&rows).expect("manifest chain verifies");
+    // Rows name the inventory they were captured against: the committed one
+    // or an ancestor on its logged lineage (re-freeze appends only, so their
+    // targets are still present byte-equal; inventory.rs replays the log).
+    let lineage = lineage(&inv);
+    for r in &rows {
+        assert!(
+            lineage.contains(&r.inventory_digest),
+            "{} names another inventory",
+            r.target_id
+        );
+        assert!(
+            inv.target.iter().any(|t| t.target_id == r.target_id),
+            "{} is not inventoried",
+            r.target_id
+        );
+    }
+    let gaps = unsettled(&inv, &rows, "SRC-US-041", None);
+    assert!(gaps.is_empty(), "SRC-US-041: {}", preview(&gaps));
+
+    let victim = rows
+        .iter()
+        .find(|r| r.src == "SRC-US-041" && r.role == "Data")
+        .map(|r| r.target_id.clone());
+    if let Some(v) = victim {
+        let planted: Vec<Row> = rows.iter().filter(|r| r.target_id != v).cloned().collect();
+        assert_eq!(unsettled(&inv, &planted, "SRC-US-041", None), [v.as_str()]);
+    }
+}
+
+/// Test 2: SRC-US-054 rows are EP 787 service metrics, covered like
+/// SRC-US-041, and the EP 724 overlap selector picks none of them.
+/// Planted: a 054 row relabelled as an EP 724 mirror is picked.
+#[test]
+fn ep787_outside_overlap() {
+    let (inv, rows) = committed();
+    let ep787: Vec<_> = inv
+        .target
+        .iter()
+        .filter(|t| t.src == "SRC-US-054")
+        .collect();
+    assert!(!ep787.is_empty());
+    assert!(
+        ep787
+            .iter()
+            .all(|t| t.class == TargetClass::Ep787ServiceMetrics)
+    );
+    assert!(
+        inventory::ep724_overlap(&inv.target)
+            .iter()
+            .all(|t| t.src != "SRC-US-054")
+    );
+    let gaps = unsettled(&inv, &rows, "SRC-US-054", None);
+    assert!(gaps.is_empty(), "SRC-US-054: {}", preview(&gaps));
+
+    let mut planted = inv.clone();
+    let t = planted
+        .target
+        .iter_mut()
+        .find(|t| t.src == "SRC-US-054" && t.role == Role::Data)
+        .unwrap();
+    t.class = TargetClass::AgTransportEp724Mirror;
+    assert!(
+        inventory::ep724_overlap(&planted.target)
+            .iter()
+            .any(|t| t.src == "SRC-US-054")
+    );
+}
+
+fn partial_marked(r: &Row) -> bool {
+    r.observed_coverage.as_deref().is_some_and(|c| {
+        c.contains("; partial: ") && c.contains("CSXT") && c.contains("2026-10-27")
+    })
+}
+
+/// Test 3: every target the inventory marks with the CSXT outage gap has
+/// a captured row whose observed coverage says partial with the cause; the
+/// CSX filing of the week before is not marked (control). Planted: the
+/// mark stripped is detected.
+#[test]
+fn csxt_partial_week_recorded() {
+    let (inv, rows) = committed();
+    let l = latest(&rows);
+    let gapped: Vec<_> = inv
+        .target
+        .iter()
+        .filter(|t| SOURCES.contains(&t.src.as_str()) && t.known_gap.is_some())
+        .collect();
+    assert!(
+        gapped.len() >= 3,
+        "consolidated, CSX 2026-11-04 and EP 787 CSXT rows carry the gap"
+    );
+    for t in &gapped {
+        let r = l
+            .get(t.target_id.as_str())
+            .unwrap_or_else(|| panic!("{} has no row", t.target_id));
+        assert!(
+            partial_marked(r),
+            "{}: {:?}",
+            t.target_id,
+            r.observed_coverage
+        );
+    }
+    let before = inv
+        .target
+        .iter()
+        .find(|t| {
+            t.src == "SRC-US-041"
+                && t.expected_support.contains("folder CSX,")
+                && t.expected_support.contains("2026-10-28")
+        })
+        .expect("the CSX filing of 2026-10-28 is inventoried");
+    let r = l
+        .get(before.target_id.as_str())
+        .expect("the 2026-10-28 CSX filing is captured");
+    assert!(
+        !partial_marked(r),
+        "control week is not marked: {:?}",
+        r.observed_coverage
+    );
+
+    let mut planted = (*l[gapped[0].target_id.as_str()]).clone();
+    planted.observed_coverage = planted
+        .observed_coverage
+        .map(|c| c.split("; partial: ").next().unwrap().to_string());
+    assert!(!partial_marked(&planted));
+}
+
+/// Test 5: the listing, migration notice, metric definitions, final rule
+/// and methodology notes of both sources are each captured or `Lost`.
+#[test]
+fn documentation_captured() {
+    let (inv, rows) = committed();
+    for src in SOURCES {
+        for role in [
+            Role::Documentation,
+            Role::ListingEvidence,
+            Role::LicenceEvidence,
+        ] {
+            let gaps = unsettled(&inv, &rows, src, Some(role));
+            assert!(gaps.is_empty(), "{src} {role:?}: {}", preview(&gaps));
+        }
+    }
+    assert!(
+        inv.target
+            .iter()
+            .any(|t| t.src == "SRC-US-054" && t.endpoint.contains("govinfo.gov")),
+        "FR 2026-09189 is inventoried"
+    );
+}
+
+/// Test 6: at least one captured `LicenceEvidence` row with bytes for each
+/// source, so BD-0026 can cite it. Planted: without them the check fails.
+#[test]
+fn licence_evidence_rows() {
+    let (_, rows) = committed();
+    let has = |rows: &[Row], src: &str| {
+        latest(rows).values().any(|r| {
+            r.src == src
+                && r.role == "LicenceEvidence"
+                && matches!(r.disposition, Disposition::Captured { .. })
+                && !r.blobs.is_empty()
+        })
+    };
+    for src in SOURCES {
+        assert!(has(&rows, src), "{src} has no captured licence evidence");
+    }
+    let planted: Vec<Row> = rows
+        .iter()
+        .filter(|r| r.role != "LicenceEvidence")
+        .cloned()
+        .collect();
+    assert!(!has(&planted, "SRC-US-041"));
+}
+
+fn consolidated_precedes(rows: &[Row]) -> Result<(), String> {
+    let is_cons = |r: &Row| {
+        r.target_id
+            .starts_with("us041-all-class-1-railroads-ep724-consolidated")
+    };
+    let cons = rows
+        .iter()
+        .filter(|r| is_cons(r))
+        .filter_map(|r| r.retrieved_at)
+        .min()
+        .ok_or("the consolidated workbook has no capture")?;
+    match rows
+        .iter()
+        .filter(|r| r.src == "SRC-US-041" && r.role == "Data" && !is_cons(r))
+        .filter_map(|r| r.retrieved_at.map(|at| (at, &r.target_id)))
+        .min()
+    {
+        Some((at, id)) if at <= cons => Err(format!(
+            "{id} was retrieved at {at}, before the consolidated workbook ({cons})"
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Test 7: the consolidated workbook's first retrieval precedes every
+/// per-carrier file's. Planted: a per-carrier row dated earlier fails.
+#[test]
+fn consolidated_first() {
+    let (_, rows) = committed();
+    consolidated_precedes(&rows).unwrap();
+    let mut planted = rows.clone();
+    let mut early = planted
+        .iter()
+        .find(|r| r.src == "SRC-US-041" && r.role == "Data" && r.retrieved_at.is_some())
+        .unwrap()
+        .clone();
+    early.target_id = "us041-planted-per-carrier".to_string();
+    early.retrieved_at = Some(0);
+    planted.push(early);
+    assert!(consolidated_precedes(&planted).is_err());
+}
+
+// ---- BD-0009.2 (frr-35w.3.2): the AgTransport Socrata mirrors ----------
+
+const AGT: [&str; 10] = [
+    "SRC-US-043",
+    "SRC-US-044",
+    "SRC-US-045",
+    "SRC-US-046",
+    "SRC-US-047",
+    "SRC-US-048",
+    "SRC-US-049",
+    "SRC-US-050",
+    "SRC-US-051",
+    "SRC-US-052",
+];
+
+/// A Socrata data row is complete: captured with equal metadata and observed
+/// row counts, `rowsUpdatedAt` recorded before and after, columns observed,
+/// and a second copy of each blob; or `Partial`/`Lost` with its reason.
+fn soda_settled(r: &Row) -> Result<(), String> {
+    use frr_archive::manifest::Upstream;
+    match (&r.disposition, &r.upstream) {
+        (Disposition::Lost { .. } | Disposition::Partial { .. }, _) => Ok(()),
+        (
+            Disposition::Captured {
+                pinned_cut: Some(_),
+            },
+            Upstream::Socrata {
+                rows_updated_at_before: Some(b),
+                rows_updated_at_after: Some(a),
+                metadata_rows: Some(m),
+                observed_rows,
+            },
+        ) if b == a && m == observed_rows => {
+            let cols = r.schema_observed.as_ref().map_or(0, Vec::len);
+            let copies = r
+                .blobs
+                .iter()
+                .all(|b| r.second_copy.iter().any(|c| c.sha256 == b.sha256));
+            // The export and its dataset metadata are both kept (the SODA3
+            // path of 46c8181 also keeps the second metadata snapshot).
+            let has = |media: &str| r.blobs.iter().any(|b| b.media_type.starts_with(media));
+            let (csv, meta) = (has("text/csv"), has("application/json"));
+            if cols > 0 && csv && meta && copies {
+                Ok(())
+            } else {
+                Err(format!(
+                    "{}: {cols} columns, csv {csv}, metadata {meta}, second copies {copies}",
+                    r.target_id
+                ))
+            }
+        }
+        (d, u) => Err(format!("{}: {d:?} with {u:?}", r.target_id)),
+    }
+}
+
+/// BD-0009.2 test 3: all ten datasets have a disposition with their
+/// metadata recorded, and a captured licence-evidence row. Planted: a
+/// short export (observed below metadata) reads as unsettled.
+#[test]
+fn all_ten_datasets_disposed() {
+    let (inv, rows) = committed();
+    let l = latest(&rows);
+    for src in AGT {
+        let data = inv
+            .target
+            .iter()
+            .find(|t| t.src == src && t.role == Role::Data)
+            .unwrap();
+        let r = l
+            .get(data.target_id.as_str())
+            .unwrap_or_else(|| panic!("{src} has no data row"));
+        soda_settled(r).unwrap();
+        let lic = inv
+            .target
+            .iter()
+            .find(|t| t.src == src && t.role == Role::LicenceEvidence)
+            .unwrap();
+        let lr = l
+            .get(lic.target_id.as_str())
+            .unwrap_or_else(|| panic!("{src} has no licence row"));
+        assert!(matches!(lr.disposition, Disposition::Captured { .. }) && !lr.blobs.is_empty());
+    }
+    let mut short = (*l["us043-9z94-b4fw-data"]).clone();
+    if let frr_archive::manifest::Upstream::Socrata { observed_rows, .. } = &mut short.upstream {
+        *observed_rows -= 1;
+    }
+    assert!(soda_settled(&short).is_err());
+}
+
+/// BD-0009.2 test 4: -043…-049 are EP 724 mirrors (the overlap selector
+/// picks exactly their data rows, each with a manifest row); -050…-052 are
+/// archive-only.
+#[test]
+fn overlap_role_recorded() {
+    let (inv, rows) = committed();
+    let l = latest(&rows);
+    let picked: Vec<&str> = inventory::ep724_overlap(&inv.target)
+        .iter()
+        .map(|t| t.src.as_str())
+        .collect();
+    assert_eq!(picked, &AGT[..7]);
+    for t in inventory::ep724_overlap(&inv.target) {
+        assert!(
+            l.contains_key(t.target_id.as_str()),
+            "{} has no manifest row",
+            t.target_id
+        );
+    }
+    for src in &AGT[7..] {
+        assert!(
+            inv.target
+                .iter()
+                .filter(|t| t.src == *src)
+                .all(|t| t.class != TargetClass::AgTransportEp724Mirror)
+        );
+    }
+}
+
+/// BD-0009.3 test 4 (`form71_history_captured`): SRC-US-022's data target has
+/// a full export (metadata count equal to the rows read, stamp unmoved, with
+/// second copies) or a `Lost` row; `Partial` does not count. Planted: the
+/// same row one row short is refused.
+#[test]
+fn form71_history_captured() {
+    let (_, rows) = committed();
+    let l = latest(&rows);
+    let r = l
+        .get("us022-vhwz-raag-data")
+        .expect("SRC-US-022 has no data row");
+    if !matches!(r.disposition, Disposition::Lost { .. }) {
+        assert!(
+            !matches!(r.disposition, Disposition::Partial { .. }),
+            "{:?}",
+            r.disposition
+        );
+        soda_settled(r).unwrap();
+        let mut short = (*r).clone();
+        if let frr_archive::manifest::Upstream::Socrata { observed_rows, .. } = &mut short.upstream
+        {
+            *observed_rows -= 1;
+        }
+        assert!(soda_settled(&short).is_err());
+    }
+}
+
+/// BD-0009.3 test 5 (`form55_six_year_window`): the Form 55 six-year view's
+/// latest row records the window it held (from January 2021 to a 2026
+/// month, read from `Year` and `Report Month`), so its rolling loss can be
+/// measured later; the export itself is complete.
+#[test]
+fn form55_six_year_window() {
+    let (_, rows) = committed();
+    let l = latest(&rows);
+    let r = l
+        .get("us028-8wvp-gjhh-data")
+        .expect("SRC-US-028 has no data row");
+    soda_settled(r).unwrap();
+    let cov = r.observed_coverage.as_deref().expect("coverage observed");
+    let (span, cols) = cov.split_once(' ').unwrap();
+    assert_eq!(cols, "(Year, Report Month)");
+    let (lo, hi) = span.split_once("..").unwrap();
+    assert_eq!(lo, "2021-01", "{cov}");
+    assert!(hi.starts_with("2026-") && hi.len() == 7, "{cov}");
+}
