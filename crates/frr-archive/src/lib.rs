@@ -14,9 +14,12 @@
 //!   Federal Register notice, the Open Data Portal, the Socrata and ArcGIS
 //!   series).
 //!
-//! - [`capture`], [`manifest`], [`store`], [`fetch`]: the snapshot tool
-//!   `frr-archive capture` and its hash-chained manifest (BD-0007.2).
+//! - [`capture`], [`manifest`], [`store`], [`fetch`], [`observe`]: the
+//!   snapshot tool `frr-archive capture` and its hash-chained manifest
+//!   (BD-0007.2);
+//! - [`adopt`]: adoption of raw captures taken outside the tool (BD-0007.4).
 
+pub mod adopt;
 pub mod appj;
 pub mod capture;
 pub mod catalog;

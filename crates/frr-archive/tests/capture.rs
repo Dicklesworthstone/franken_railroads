@@ -132,6 +132,7 @@ fn roots(name: &str) -> Roots {
     let opt = Options {
         out: dir.join("primary"),
         second_copy: Some(dir.join("second")),
+        second_copy_label: "second".to_string(),
         manifest: dir.join("primary/week0_manifest.jsonl"),
         inbox: dir.join("inbox"),
         dry_run: false,
@@ -239,6 +240,11 @@ fn capture_writes_sha256_and_listed_title() {
     assert_eq!(row.blobs[0].bytes, 1024);
     assert_eq!(row.listed_title.as_deref(), Some("11-04-26.xlsx"));
     assert_eq!(row.second_copy[0].sha256, expect);
+    assert_eq!(
+        row.second_copy[0].location,
+        format!("second:store/open/raw/{expect}"),
+        "no host path"
+    );
     assert!(store::rehash(&opt.out, &expect).unwrap());
     assert!(store::rehash(opt.second_copy.as_ref().unwrap(), &expect).unwrap());
     assert_eq!(

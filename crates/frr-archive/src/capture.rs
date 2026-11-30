@@ -36,6 +36,9 @@ pub const EXIT_IO: u8 = 5;
 pub const EXIT_CONFLICT: u8 = 6;
 pub const EXIT_INTEGRITY: u8 = 8;
 
+/// Default `--second-copy-label`.
+pub const DEFAULT_SECOND_COPY_LABEL: &str = "second-copy";
+
 /// Default `lost_after`: the EP 724 consolidated workbook is discontinued
 /// after 2026-12-31.
 pub const DEFAULT_LOST_AFTER: &str = "2027-01-01T00:00:00Z";
@@ -44,6 +47,8 @@ pub const DEFAULT_LOST_AFTER: &str = "2027-01-01T00:00:00Z";
 pub struct Options {
     pub out: PathBuf,
     pub second_copy: Option<PathBuf>,
+    /// Names the second-copy root in manifest `second_copy.location`.
+    pub second_copy_label: String,
     pub manifest: PathBuf,
     pub inbox: PathBuf,
     pub dry_run: bool,
@@ -98,14 +103,14 @@ pub struct Report {
 }
 
 /// The bytes and metadata of one successful acquisition, before storage.
-struct Got {
-    blobs: Vec<(Vec<u8>, String)>,
-    retrieval: Retrieval,
-    retrieved_at: i64,
-    upstream: Upstream,
-    disposition: Disposition,
-    schema_observed: Option<Vec<String>>,
-    observed_coverage: Option<String>,
+pub(crate) struct Got {
+    pub(crate) blobs: Vec<(Vec<u8>, String)>,
+    pub(crate) retrieval: Retrieval,
+    pub(crate) retrieved_at: i64,
+    pub(crate) upstream: Upstream,
+    pub(crate) disposition: Disposition,
+    pub(crate) schema_observed: Option<Vec<String>>,
+    pub(crate) observed_coverage: Option<String>,
 }
 
 enum Outcome {
@@ -120,7 +125,7 @@ fn got(g: Got) -> Outcome {
 }
 
 /// Media type of a blob from the response header or the file extension.
-fn media_type(name: &str, header: Option<&str>) -> String {
+pub(crate) fn media_type(name: &str, header: Option<&str>) -> String {
     if let Some(h) = header
         .and_then(|h| h.split(';').next())
         .map(str::trim)
@@ -147,7 +152,11 @@ fn media_type(name: &str, header: Option<&str>) -> String {
 
 /// `schema_observed` and `observed_coverage` for one blob: CSV column names
 /// and date range; xlsx sheet names and the range over its date cells.
-fn observe_blob(name: &str, media: &str, bytes: &[u8]) -> (Option<Vec<String>>, Option<String>) {
+pub(crate) fn observe_blob(
+    name: &str,
+    media: &str,
+    bytes: &[u8],
+) -> (Option<Vec<String>>, Option<String>) {
     if media == "text/csv" {
         let o = observe::observe_csv(bytes);
         (Some(o.header), o.coverage)
@@ -554,7 +563,7 @@ fn manual(dir: &Path) -> Outcome {
     })
 }
 
-fn base_row(t: &Target, inventory_digest: &str, listed: Option<&String>) -> Row {
+pub(crate) fn base_row(t: &Target, inventory_digest: &str, listed: Option<&String>) -> Row {
     Row {
         target_id: t.target_id.clone(),
         src: t.src.clone(),
@@ -577,7 +586,12 @@ fn base_row(t: &Target, inventory_digest: &str, listed: Option<&String>) -> Row 
     }
 }
 
-fn append(path: &Path, head: &mut String, row: &Row, report: &mut Report) -> Result<(), u8> {
+pub(crate) fn append(
+    path: &Path,
+    head: &mut String,
+    row: &Row,
+    report: &mut Report,
+) -> Result<(), u8> {
     append_retrying(path, head, row, report, 5)
 }
 
@@ -616,7 +630,7 @@ pub fn append_retrying(
 }
 
 /// Validate the inventory the run answers to: digest and unique IDs.
-fn check_inventory(inv: &Inventory, report: &mut Report) -> Result<(), u8> {
+pub(crate) fn check_inventory(inv: &Inventory, report: &mut Report) -> Result<(), u8> {
     let want = crate::inventory::digest(&inv.target);
     if inv.inventory.digest != want {
         report.integrity_failures.push(format!(
@@ -803,7 +817,14 @@ fn run_inner(
         let mut row = base_row(t, &inv.inventory.digest, opt.listed_titles.get(&t.endpoint));
         match outcome {
             Outcome::Got(g) => {
-                if let Err(code) = store_and_fill(&mut row, *g, &opt.out, &second, ctx.report) {
+                if let Err(code) = store_and_fill(
+                    &mut row,
+                    *g,
+                    &opt.out,
+                    &second,
+                    &opt.second_copy_label,
+                    ctx.report,
+                ) {
                     worst = worst.max(code);
                     continue;
                 }
@@ -882,13 +903,21 @@ fn run_inner(
     EXIT_OK
 }
 
+/// `<label>:store/open/raw/<sha256>`: where a blob sits under the second-copy
+/// root, named by a label rather than an absolute path, so committed
+/// manifests carry no host paths.
+pub fn second_copy_location(label: &str, hex: &str) -> String {
+    format!("{label}:store/open/raw/{hex}")
+}
+
 /// Write every blob to the primary and the second root, re-hash the second
 /// copy, and fill the row.
-fn store_and_fill(
+pub(crate) fn store_and_fill(
     row: &mut Row,
     got: Got,
     out: &Path,
     second: &Path,
+    second_label: &str,
     report: &mut Report,
 ) -> Result<(), u8> {
     for (bytes, media) in &got.blobs {
@@ -925,9 +954,7 @@ fn store_and_fill(
         });
         row.second_copy.push(SecondCopy {
             sha256: hex.clone(),
-            location: store::blob_path(second, &hex)
-                .to_string_lossy()
-                .into_owned(),
+            location: second_copy_location(second_label, &hex),
         });
     }
     row.retrieved_at = Some(got.retrieved_at);

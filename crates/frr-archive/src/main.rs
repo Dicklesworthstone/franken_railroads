@@ -8,6 +8,8 @@
 //! frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>]
 //!             [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>]
 //!             [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>]
+//! frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root>
+//!             --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]
 //! frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--report <json>]
 //! ```
 //!
@@ -45,10 +47,11 @@ fn main() -> ExitCode {
         ["inventory", "verify", path] => verify(path),
         ["inventory", "freeze", rest @ ..] => freeze(rest),
         ["capture", rest @ ..] => capture(rest),
+        ["adopt", rest @ ..] => adopt(rest),
         ["manifest", "verify", rest @ ..] => manifest_verify(rest),
         _ => {
             eprintln!(
-                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--report <json>]"
+                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>]\n       frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root> --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--report <json>]"
             );
             ExitCode::from(EXIT_USAGE)
         }
@@ -151,13 +154,11 @@ fn build(rest: &[&str]) -> ExitCode {
                 for violation in &base_violations {
                     eprintln!("frr-archive: base inventory: {violation}");
                 }
-                return ExitCode::from(
-                    if base_violations.iter().any(|v| v.rule == "digest") {
-                        EXIT_INTEGRITY
-                    } else {
-                        EXIT_REFUSED
-                    },
-                );
+                return ExitCode::from(if base_violations.iter().any(|v| v.rule == "digest") {
+                    EXIT_INTEGRITY
+                } else {
+                    EXIT_REFUSED
+                });
             }
             let new_endpoints: BTreeSet<&str> = rows.iter().map(|t| t.endpoint.as_str()).collect();
 
@@ -181,9 +182,9 @@ fn build(rest: &[&str]) -> ExitCode {
                 .iter()
                 .filter(|t| {
                     t.revision_of.as_ref().is_some_and(|parent| {
-                        old.target.iter().any(|o| {
-                            &o.target_id == parent && o.expected_title != t.expected_title
-                        })
+                        old.target
+                            .iter()
+                            .any(|o| &o.target_id == parent && o.expected_title != t.expected_title)
                     })
                 })
                 .count();
@@ -355,6 +356,7 @@ fn capture(rest: &[&str]) -> ExitCode {
         &[
             "out",
             "second-copy",
+            "second-copy-label",
             "manifest",
             "inbox",
             "report",
@@ -436,6 +438,10 @@ fn capture(rest: &[&str]) -> ExitCode {
             .get("inbox")
             .map_or_else(|| out.join("inbox/manual"), std::path::PathBuf::from),
         second_copy: a.values.get("second-copy").map(std::path::PathBuf::from),
+        second_copy_label: a.values.get("second-copy-label").map_or_else(
+            || capture::DEFAULT_SECOND_COPY_LABEL.to_string(),
+            |s| (*s).to_string(),
+        ),
         out,
         dry_run: a.bools.contains("dry-run"),
         targets: (!a.targets.is_empty())
@@ -542,4 +548,81 @@ fn freeze(rest: &[&str]) -> ExitCode {
         serde_json::json!({"rows": inv.target.len(), "digest": inv.inventory.digest})
     );
     ExitCode::from(EXIT_OK)
+}
+
+fn adopt(rest: &[&str]) -> ExitCode {
+    let a = match parse_args(
+        rest,
+        &[
+            "log",
+            "inventory",
+            "origin",
+            "out",
+            "second-copy",
+            "second-copy-label",
+            "manifest",
+            "report",
+        ],
+        &[],
+    ) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("frr-archive: {e}");
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+    let get = |k: &str| a.values.get(k).copied();
+    let ([raw_dir], Some(log), Some(inv_path), Some(origin), Some(out), Some(second)) = (
+        a.positional.as_slice(),
+        get("log"),
+        get("inventory"),
+        get("origin"),
+        get("out"),
+        get("second-copy"),
+    ) else {
+        eprintln!(
+            "frr-archive: adopt needs <raw-dir>, --log, --inventory, --origin, --out and --second-copy"
+        );
+        return ExitCode::from(EXIT_USAGE);
+    };
+    let inv = match fs::read_to_string(inv_path)
+        .map_err(|e| e.to_string())
+        .and_then(|t| inventory::parse(&t).map_err(|e| e.to_string()))
+    {
+        Ok(i) => i,
+        Err(e) => {
+            eprintln!("frr-archive: inventory {inv_path}: {e}");
+            return ExitCode::from(EXIT_REFUSED);
+        }
+    };
+    let out = std::path::PathBuf::from(out);
+    let opt = frr_archive::adopt::AdoptOptions {
+        raw_dir: raw_dir.into(),
+        log: log.into(),
+        origin: origin.to_string(),
+        manifest: get("manifest").map_or_else(
+            || out.join("week0_manifest.jsonl"),
+            std::path::PathBuf::from,
+        ),
+        second_copy: second.into(),
+        second_copy_label: get("second-copy-label")
+            .unwrap_or(frr_archive::capture::DEFAULT_SECOND_COPY_LABEL)
+            .to_string(),
+        out,
+    };
+    let report = frr_archive::adopt::adopt(&inv, &opt, frr_archive::time::now_ms());
+    let json = serde_json::to_value(&report).expect("a report always serializes");
+    if let Err(code) = write_report(a.values.get("report"), &json) {
+        return ExitCode::from(code);
+    }
+    for n in report.refused.iter().chain(&report.hash_mismatches) {
+        eprintln!("frr-archive: {} {}", n.target_id, n.reason);
+    }
+    for u in &report.unmapped {
+        eprintln!("frr-archive: unmapped {:?}: {}", u.paths, u.reason);
+    }
+    for f in report.integrity_failures.iter().chain(&report.io_errors) {
+        eprintln!("frr-archive: {f}");
+    }
+    ExitCode::from(report.exit)
 }
