@@ -5,15 +5,18 @@
 //!   and the date range of the first column whose every non-empty value is a
 //!   date (`YYYY-MM-DD[...]` or `M/D/YYYY`). That range is the data period
 //!   actually present.
-//! - xlsx: sheet names, read from `xl/workbook.xml` inside the zip container.
-//!   Where a workbook keeps its reporting period is not defined by the format,
-//!   so workbook coverage is not inferred here; the EP 724 layout is read from
-//!   real bytes by BD-0008.
+//! - xlsx: sheet names from `xl/workbook.xml`, and the date range over the
+//!   workbook's date cells as OOXML defines them: numeric cells whose number
+//!   format is a date format (built-in date IDs or a custom code with `d` or
+//!   `y`; 1900 or 1904 date system), `t="d"` cells, and string cells whose
+//!   whole value is a date. Dates embedded in longer text are not read, and
+//!   which sheet or column carries the reporting week is not interpreted; a
+//!   workbook with no date cell has no observed coverage.
 
 use std::io::Read;
 
-/// Largest decompressed `xl/workbook.xml` read (a zip-bomb bound).
-const WORKBOOK_XML_LIMIT: u64 = 16 << 20;
+/// Largest decompressed xlsx part read (a zip-bomb bound).
+const XML_LIMIT: u64 = 64 << 20;
 
 /// What a CSV file shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -174,76 +177,295 @@ fn u32_at(b: &[u8], at: usize) -> Option<usize> {
     usize::try_from(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?)).ok()
 }
 
-/// The uncompressed bytes of one zip member (stored or deflated; no ZIP64).
-pub fn zip_member(zip: &[u8], name: &str, limit: u64) -> Option<Vec<u8>> {
+/// One zip central-directory entry.
+struct ZipEntry {
+    name: String,
+    method: usize,
+    compressed: usize,
+    uncompressed: usize,
+    local: usize,
+}
+
+/// The central directory of a zip (no ZIP64); `None` when unreadable.
+fn zip_entries(zip: &[u8]) -> Option<Vec<ZipEntry>> {
     let tail_start = zip.len().saturating_sub(22 + 65_535);
     let eocd = (tail_start..=zip.len().checked_sub(22)?)
         .rev()
         .find(|&i| zip[i..i + 4] == [0x50, 0x4b, 0x05, 0x06])?;
-    let (entries, mut at) = (u16_at(zip, eocd + 10)?, u32_at(zip, eocd + 16)?);
-    for _ in 0..entries {
+    let (count, mut at) = (u16_at(zip, eocd + 10)?, u32_at(zip, eocd + 16)?);
+    let mut out = Vec::with_capacity(count);
+    for _ in 0..count {
         if zip.get(at..at + 4)? != [0x50, 0x4b, 0x01, 0x02] {
             return None;
         }
-        let (method, csize, usize_) = (
-            u16_at(zip, at + 10)?,
-            u32_at(zip, at + 20)?,
-            u32_at(zip, at + 24)?,
-        );
         let (nlen, elen, clen) = (
             u16_at(zip, at + 28)?,
             u16_at(zip, at + 30)?,
             u16_at(zip, at + 32)?,
         );
-        let local = u32_at(zip, at + 42)?;
-        let entry_name = zip.get(at + 46..at + 46 + nlen)?;
+        out.push(ZipEntry {
+            name: String::from_utf8_lossy(zip.get(at + 46..at + 46 + nlen)?).into_owned(),
+            method: u16_at(zip, at + 10)?,
+            compressed: u32_at(zip, at + 20)?,
+            uncompressed: u32_at(zip, at + 24)?,
+            local: u32_at(zip, at + 42)?,
+        });
         at += 46 + nlen + elen + clen;
-        if entry_name != name.as_bytes() {
-            continue;
-        }
-        if zip.get(local..local + 4)? != [0x50, 0x4b, 0x03, 0x04] {
-            return None;
-        }
-        let start = local + 30 + u16_at(zip, local + 26)? + u16_at(zip, local + 28)?;
-        let data = zip.get(start..start.checked_add(csize)?)?;
-        return match method {
-            0 if (usize_ as u64) <= limit => Some(data.to_vec()),
-            8 => {
-                let mut out = Vec::new();
-                flate2::read::DeflateDecoder::new(data)
-                    .take(limit + 1)
-                    .read_to_end(&mut out)
-                    .ok()?;
-                (out.len() as u64 <= limit).then_some(out)
-            }
-            _ => None,
-        };
     }
-    None
+    Some(out)
+}
+
+fn zip_read(zip: &[u8], e: &ZipEntry, limit: u64) -> Option<Vec<u8>> {
+    if zip.get(e.local..e.local + 4)? != [0x50, 0x4b, 0x03, 0x04] {
+        return None;
+    }
+    let start = e.local + 30 + u16_at(zip, e.local + 26)? + u16_at(zip, e.local + 28)?;
+    let data = zip.get(start..start.checked_add(e.compressed)?)?;
+    match e.method {
+        0 if (e.uncompressed as u64) <= limit => Some(data.to_vec()),
+        8 => {
+            let mut out = Vec::new();
+            flate2::read::DeflateDecoder::new(data)
+                .take(limit + 1)
+                .read_to_end(&mut out)
+                .ok()?;
+            (out.len() as u64 <= limit).then_some(out)
+        }
+        _ => None,
+    }
+}
+
+/// The uncompressed bytes of one zip member (stored or deflated; no ZIP64).
+pub fn zip_member(zip: &[u8], name: &str, limit: u64) -> Option<Vec<u8>> {
+    let entries = zip_entries(zip)?;
+    zip_read(zip, entries.iter().find(|e| e.name == name)?, limit)
 }
 
 /// Sheet names of an xlsx workbook, in workbook order; `None` when the bytes
 /// are not a readable xlsx container.
 pub fn xlsx_sheet_names(bytes: &[u8]) -> Option<Vec<String>> {
-    let xml = zip_member(bytes, "xl/workbook.xml", WORKBOOK_XML_LIMIT)?;
-    let xml = String::from_utf8_lossy(&xml);
-    let mut names = Vec::new();
-    let mut rest = xml.as_ref();
-    while let Some(pos) = rest.find("sheet ") {
+    observe_xlsx(bytes).map(|o| o.sheets)
+}
+
+/// What an xlsx workbook shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct XlsxObservation {
+    pub sheets: Vec<String>,
+    /// `<min>..<max> (workbook date cells)`.
+    pub coverage: Option<String>,
+    pub date_cells: u64,
+}
+
+/// Every `<tag ...>` start tag (with `<prefix:tag` too), as the text between
+/// the tag name and `>`, and what follows it.
+fn start_tags<'a>(xml: &'a str, tag: &str) -> Vec<(&'a str, &'a str)> {
+    let mut out = Vec::new();
+    let mut rest = xml;
+    while let Some(pos) = rest.find(tag) {
         let before = &rest[..pos];
-        rest = &rest[pos + 6..];
-        if !(before.ends_with('<') || before.ends_with(':')) {
+        let after = &rest[pos + tag.len()..];
+        rest = after;
+        let opens = before.ends_with('<')
+            || before.strip_suffix(':').is_some_and(|b| {
+                b.rfind('<').is_some_and(|i| {
+                    let prefix = &b[i + 1..];
+                    !prefix.is_empty() && prefix.bytes().all(|c| c.is_ascii_alphanumeric())
+                })
+            });
+        if !opens || !after.starts_with([' ', '>', '/']) {
             continue;
         }
-        let tag = &rest[..rest.find('>').unwrap_or(rest.len())];
-        if let Some(i) = tag.find("name=\"") {
-            let v = &tag[i + 6..];
-            if let Some(end) = v.find('"') {
-                names.push(crate::listing::decode_entities(&v[..end]));
+        let end = after.find('>').unwrap_or(after.len());
+        out.push((&after[..end], after.get(end + 1..).unwrap_or("")));
+    }
+    out
+}
+
+fn xml_attr(tag: &str, name: &str) -> Option<String> {
+    let mut rest = tag;
+    let pat = format!("{name}=\"");
+    while let Some(i) = rest.find(&pat) {
+        let ok = i == 0 || rest.as_bytes()[i - 1].is_ascii_whitespace();
+        let v = &rest[i + pat.len()..];
+        if ok {
+            return v
+                .find('"')
+                .map(|e| crate::listing::decode_entities(&v[..e]));
+        }
+        rest = v;
+    }
+    None
+}
+
+/// Text of every `<t ...>…</t>` inside `xml`, concatenated.
+fn t_text(xml: &str) -> String {
+    let mut out = String::new();
+    for (tag, after) in start_tags(xml, "t") {
+        if tag.ends_with('/') {
+            continue;
+        }
+        if let Some(e) = after.find("</") {
+            out.push_str(&crate::listing::decode_entities(&after[..e]));
+        }
+    }
+    out
+}
+
+/// Is a number-format code a date format? Quoted text, `[...]` sections and
+/// escaped characters are ignored; a date code has a `d` or a `y`.
+fn date_format_code(code: &str) -> bool {
+    let (mut quoted, mut bracket, mut escaped) = (false, false, false);
+    for c in code.chars() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match c {
+            '\\' => escaped = true,
+            '"' => quoted = !quoted,
+            '[' if !quoted => bracket = true,
+            ']' if !quoted => bracket = false,
+            'd' | 'D' | 'y' | 'Y' if !quoted && !bracket => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+fn builtin_date_format(id: u32) -> bool {
+    matches!(id, 14..=17 | 22 | 27..=36 | 50..=58)
+}
+
+/// Per cell-style index: is its number format a date format?
+fn date_styles(styles: &str) -> Vec<bool> {
+    let mut custom = std::collections::BTreeMap::new();
+    for (tag, _) in start_tags(styles, "numFmt") {
+        if let (Some(id), Some(code)) = (xml_attr(tag, "numFmtId"), xml_attr(tag, "formatCode"))
+            && let Ok(id) = id.parse::<u32>()
+        {
+            custom.insert(id, date_format_code(&code));
+        }
+    }
+    let Some((open, after)) = start_tags(styles, "cellXfs").into_iter().next() else {
+        return Vec::new();
+    };
+    if open.ends_with('/') {
+        return Vec::new();
+    }
+    let section = &after[..after.find("cellXfs>").unwrap_or(after.len())];
+    start_tags(section, "xf")
+        .iter()
+        .map(|(tag, _)| {
+            let id = xml_attr(tag, "numFmtId")
+                .and_then(|v| v.parse::<u32>().ok())
+                .unwrap_or(0);
+            custom
+                .get(&id)
+                .copied()
+                .unwrap_or_else(|| builtin_date_format(id))
+        })
+        .collect()
+}
+
+/// Excel serial day (1900 system from 1899-12-30, or 1904) as `YYYY-MM-DD`.
+fn serial_date(serial: f64, date1904: bool) -> Option<String> {
+    if !serial.is_finite() || serial < 61.0 || serial >= 2_958_466.0 {
+        return None;
+    }
+    let epoch_days: i64 = if date1904 { -24_107 } else { -25_569 };
+    let day = epoch_days + serial.floor() as i64;
+    let s = crate::time::format_utc(day * 86_400_000);
+    date_value(&s[..10])
+}
+
+/// Sheet names and the date range over the workbook's date cells; `None`
+/// when the bytes are not a readable xlsx container.
+pub fn observe_xlsx(bytes: &[u8]) -> Option<XlsxObservation> {
+    let entries = zip_entries(bytes)?;
+    let read = |name: &str| {
+        entries
+            .iter()
+            .find(|e| e.name == name)
+            .and_then(|e| zip_read(bytes, e, XML_LIMIT))
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+    };
+    let workbook = read("xl/workbook.xml")?;
+    let sheets: Vec<String> = start_tags(&workbook, "sheet")
+        .iter()
+        .filter_map(|(tag, _)| xml_attr(tag, "name"))
+        .collect();
+    let date1904 = start_tags(&workbook, "workbookPr")
+        .iter()
+        .any(|(tag, _)| matches!(xml_attr(tag, "date1904").as_deref(), Some("1" | "true")));
+    let styles = read("xl/styles.xml")
+        .map(|s| date_styles(&s))
+        .unwrap_or_default();
+    let shared: Vec<String> = read("xl/sharedStrings.xml")
+        .map(|x| {
+            x.split("</si>")
+                .filter_map(|chunk| chunk.rfind("<si").map(|i| t_text(&chunk[i..])))
+                .collect()
+        })
+        .unwrap_or_default();
+    let (mut lo, mut hi, mut date_cells): (Option<String>, Option<String>, u64) = (None, None, 0);
+    for e in entries
+        .iter()
+        .filter(|e| e.name.starts_with("xl/worksheets/") && e.name.ends_with(".xml"))
+    {
+        let Some(xml) = zip_read(bytes, e, XML_LIMIT) else {
+            continue;
+        };
+        let xml = String::from_utf8_lossy(&xml);
+        for (tag, after) in start_tags(&xml, "c") {
+            if tag.ends_with('/') {
+                continue;
+            }
+            let inner = &after[..after.find("</c>").unwrap_or(after.len())];
+            let v = || {
+                start_tags(inner, "v")
+                    .first()
+                    .and_then(|(_, a)| a.find("</").map(|i| a[..i].to_string()))
+            };
+            let kind = xml_attr(tag, "t").unwrap_or_else(|| "n".to_string());
+            let date = match kind.as_str() {
+                "n" => {
+                    let style = xml_attr(tag, "s")
+                        .and_then(|s| s.parse::<usize>().ok())
+                        .unwrap_or(0);
+                    if styles.get(style).copied().unwrap_or(false) {
+                        v().and_then(|x| x.trim().parse::<f64>().ok())
+                            .and_then(|x| serial_date(x, date1904))
+                    } else {
+                        None
+                    }
+                }
+                "d" => v().and_then(|x| date_value(&x)),
+                "s" => v()
+                    .and_then(|x| x.trim().parse::<usize>().ok())
+                    .and_then(|i| shared.get(i))
+                    .and_then(|x| date_value(x)),
+                "inlineStr" => date_value(&t_text(inner)),
+                "str" => v().and_then(|x| date_value(&crate::listing::decode_entities(&x))),
+                _ => None,
+            };
+            if let Some(d) = date {
+                date_cells += 1;
+                if lo.as_ref().is_none_or(|m| &d < m) {
+                    lo = Some(d.clone());
+                }
+                if hi.as_ref().is_none_or(|m| &d > m) {
+                    hi = Some(d);
+                }
             }
         }
     }
-    Some(names)
+    Some(XlsxObservation {
+        sheets,
+        coverage: lo
+            .zip(hi)
+            .map(|(lo, hi)| format!("{lo}..{hi} (workbook date cells)")),
+        date_cells,
+    })
 }
 
 /// Is this blob an xlsx workbook (by media type or file name)?
@@ -351,6 +573,66 @@ pub(crate) mod tests {
         );
         let z = zip(&[("xl/workbook.xml", WORKBOOK, true)]);
         assert_eq!(xlsx_sheet_names(&z[..z.len() / 2]), None);
+    }
+
+    const STYLES: &[u8] = br#"<styleSheet><numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy\-mm\-dd"/><numFmt numFmtId="165" formatCode="0.00&quot;d&quot;"/></numFmts><cellStyleXfs count="1"><xf numFmtId="14"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs></styleSheet>"#;
+    const SHARED: &[u8] = br#"<sst><si><t>Week Ending</t></si><si><t>11/7/2026</t></si><si><r><t>Data as of </t></r><r><t>11/30/2026</t></r></si></sst>"#;
+    const SHEET: &[u8] = br#"<worksheet><cols><col min="1" max="1"/></cols><sheetData>
+<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>2</v></c></row>
+<row r="2"><c r="A2" s="1"><v>46347</v></c><c r="B2" s="0"><v>46400</v></c><c r="C2" s="3"><v>46500</v></c></row>
+<row r="3"><c r="A3" t="s"><v>1</v></c><c r="B3" t="inlineStr"><is><t>2026-11-14</t></is></c><c r="C3"/></row>
+<row r="4"><c r="A4" s="2"><v>46327.5</v></c><c r="B4" t="d"><v>2026-11-10T00:00:00</v></c></row>
+</sheetData></worksheet>"#;
+
+    #[test]
+    fn xlsx_date_cells_coverage() {
+        let z = zip(&[
+            ("xl/workbook.xml", WORKBOOK, true),
+            ("xl/styles.xml", STYLES, true),
+            ("xl/sharedStrings.xml", SHARED, false),
+            ("xl/worksheets/sheet1.xml", SHEET, true),
+        ]);
+        let o = observe_xlsx(&z).unwrap();
+        // A2 (built-in 14), A3 (shared "11/7/2026"), B3 (inline), A4 (custom
+        // yyyy-mm-dd), B4 (t="d"). Not dates: B2 (General), C2 (0.00"d"),
+        // "Data as of 11/30/2026" (date inside longer text), and style 0 even
+        // though cellStyleXfs lists 14 first.
+        assert_eq!(o.date_cells, 5);
+        assert_eq!(
+            o.coverage.as_deref(),
+            Some("2026-11-01..2026-11-21 (workbook date cells)")
+        );
+
+        // 1904 date system: serial 44885 is 2026-11-21.
+        let wb1904 = br#"<workbook><workbookPr date1904="1"/><sheets><sheet name="S" sheetId="1"/></sheets></workbook>"#;
+        let sheet = br#"<worksheet><sheetData><row><c r="A1" s="1"><v>44885</v></c></row></sheetData></worksheet>"#;
+        let z = zip(&[
+            ("xl/workbook.xml", wb1904, false),
+            ("xl/styles.xml", STYLES, false),
+            ("xl/worksheets/sheet1.xml", sheet, false),
+        ]);
+        assert_eq!(
+            observe_xlsx(&z).unwrap().coverage.as_deref(),
+            Some("2026-11-21..2026-11-21 (workbook date cells)")
+        );
+
+        // Planted negative: numbers without a date style are not dates.
+        let z = zip(&[
+            ("xl/workbook.xml", WORKBOOK, false),
+            ("xl/worksheets/sheet1.xml", sheet, false),
+        ]);
+        let o = observe_xlsx(&z).unwrap();
+        assert_eq!((o.coverage, o.date_cells), (None, 0));
+    }
+
+    #[test]
+    fn date_format_codes() {
+        assert!(date_format_code("mm/dd/yyyy"));
+        assert!(date_format_code("[$-409]d-mmm-yy;@"));
+        assert!(!date_format_code("0.00\"d\""));
+        assert!(!date_format_code("[h]:mm:ss"));
+        assert!(!date_format_code("General"));
+        assert!(!date_format_code("0\\d"));
     }
 
     #[test]

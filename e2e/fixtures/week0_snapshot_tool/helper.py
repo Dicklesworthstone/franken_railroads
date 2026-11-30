@@ -63,7 +63,7 @@ def fixture_rows(port, dead, rows_path, listing_path):
             f'target_id = "{tid}"\nsrc = "{src}"\nclass = "Ep724Workbook"\nrole = "{role}"\n'
             f'expected_title = "{title}"\nendpoint = "{endpoint}"\n'
             f'expected_support = "fixture: weekly dwell by railroad, weeks ending 2026-11-07 to 2026-11-21"\n'
-            'listing_evidence = "e2e fixture listing"\nprovisional = false\n\n'
+            'listing_evidence = "e2e fixture listing#sha256:fixture"\nprovisional = false\n\n'
             '[target.method]\nkind = "HttpFile"\n'
         )
     with open(rows_path, "w") as f:

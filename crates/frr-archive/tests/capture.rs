@@ -996,9 +996,9 @@ fn stored_zip(members: &[(&str, &[u8])]) -> Vec<u8> {
     out
 }
 
-/// Workbook sheet names are observed into `schema_observed`; a workbook's
-/// coverage is not inferred and the row is listed as `coverage_unobserved`;
-/// a CSV file's date range is observed.
+/// Workbook sheet names are observed into `schema_observed`; a workbook with
+/// no date cell has no coverage and is listed as `coverage_unobserved`; a CSV
+/// file's date range is observed.
 #[test]
 fn observed_schema_and_coverage() {
     let workbook = stored_zip(&[(
@@ -1036,6 +1036,11 @@ fn observed_schema_and_coverage() {
     assert_eq!(
         rep.coverage_unobserved,
         vec!["wb".to_string()],
-        "the unobserved workbook is reported, not hidden"
+        "a workbook without date cells is reported, not hidden"
+    );
+    assert_eq!(
+        rep.listed_title_missing,
+        vec!["csv".to_string(), "wb".to_string()],
+        "rows with listing evidence captured without --listing are reported"
     );
 }

@@ -8,6 +8,7 @@
 #   fixture_capture     3 targets from a loopback fixture server: every blob
 #                       re-hashes in the primary and the second copy; rows carry
 #                       listed title, retrieval, observed schema and coverage
+#                       (workbook date cells and CSV date column)
 #   fixture_403_manual  a 403 target: awaits ManualAcquisition, one request with
 #                       the generic client string, a request note, no row
 #   fixture_lost        an unreachable target past --lost-after: a complete Lost row
@@ -30,7 +31,7 @@ export COMMITTED_INV="$W0_REPO/registries/archive/week0_inventory.toml"
 export FIXTURE_INV="$WORK/inventory.toml"
 
 P_DRY='inventory.rows > 0 && capture.planned == inventory.rows && verify.rows == inventory.rows && verify.rows_by_status.Planned == inventory.rows && verify.chain_ok == true && capture.inventory_digest == inventory.digest && capture.http_requests == 0 && capture.exit == 0'
-P_CAPTURE='capture.captured == 3 && verify.blobs_total == 3 && verify.blobs_rehash_ok == 3 && verify.second_copy_ok == 3 && len(verify.failures) == 0 && len(rows) == 3 && rows[0].listed_title == "EP 724 fixture workbook (listed)" && rows[1].listed_title == "EP 724 fixture CSV (listed)" && rows[2].listed_title == "EP 724 fixture methodology (listed)" && rows[0].retrieval.Automated.client == "frr-archive/0.1" && rows[0].schema_observed[0] == "Terminal Dwell" && rows[1].observed_coverage == "2026-11-07..2026-11-21 (Week Ending)" && len(rows[2].second_copy) == 1 && len(capture.coverage_unobserved) == 1 && capture.coverage_unobserved[0] == "fx-a"'
+P_CAPTURE='capture.captured == 3 && verify.blobs_total == 3 && verify.blobs_rehash_ok == 3 && verify.second_copy_ok == 3 && len(verify.failures) == 0 && len(rows) == 3 && rows[0].listed_title == "EP 724 fixture workbook (listed)" && rows[1].listed_title == "EP 724 fixture CSV (listed)" && rows[2].listed_title == "EP 724 fixture methodology (listed)" && rows[0].retrieval.Automated.client == "frr-archive/0.1" && rows[0].schema_observed[0] == "Terminal Dwell" && rows[0].observed_coverage == "2026-11-07..2026-11-21 (workbook date cells)" && rows[1].observed_coverage == "2026-11-07..2026-11-21 (Week Ending)" && len(rows[2].second_copy) == 1 && len(capture.coverage_unobserved) == 0 && len(capture.listed_title_missing) == 0'
 P_403='len(capture.awaiting_manual) == 1 && capture.awaiting_manual[0].target_id == "fx-blocked" && capture.rows_written == 0 && requests.count == 1 && requests.user_agents[0] == "frr-archive/0.1" && note == true && len(rows) == 3'
 P_LOST='capture.lost == 1 && last.target_id == "fx-gone" && last.disposition.Lost.expected_title == "EP 724 fixture that cannot be reached" && last.disposition.Lost.reason != "" && last.disposition.Lost.last_attempt > 0 && last.disposition.Lost.expected_support != "" && len(last.blobs) == 0'
 P_CHAIN='tool.chain_ok == true && tool.rows == 4 && tool.rows_by_status.Captured == 3 && tool.rows_by_status.Lost == 1 && tool.blobs_rehash_ok == 3 && tool.second_copy_ok == 3 && tool.exit == 0 && independent.rows == 4 && independent.links_ok == true && independent.lines_canonical == true'

@@ -84,9 +84,13 @@ pub struct Report {
     pub failed_attempts: Vec<Note>,
     pub refused: Vec<Note>,
     pub retry_scheduled: Vec<String>,
-    /// Data rows written without an observed coverage (for example a
-    /// workbook, whose reporting period the format does not locate).
+    /// Data rows written without an observed coverage (no date column or
+    /// date cell in the bytes, or a format the tool does not read).
     pub coverage_unobserved: Vec<String>,
+    /// Rows whose inventory evidence names a listing capture but which were
+    /// written without a listed title (run without `--listing`, or the
+    /// listing no longer shows the endpoint).
+    pub listed_title_missing: Vec<String>,
     pub conflicts: usize,
     pub integrity_failures: Vec<String>,
     pub io_errors: Vec<String>,
@@ -142,13 +146,16 @@ fn media_type(name: &str, header: Option<&str>) -> String {
 }
 
 /// `schema_observed` and `observed_coverage` for one blob: CSV column names
-/// and date range; xlsx sheet names (workbook coverage is not inferred).
+/// and date range; xlsx sheet names and the range over its date cells.
 fn observe_blob(name: &str, media: &str, bytes: &[u8]) -> (Option<Vec<String>>, Option<String>) {
     if media == "text/csv" {
         let o = observe::observe_csv(bytes);
         (Some(o.header), o.coverage)
     } else if observe::is_xlsx(media, name) {
-        (observe::xlsx_sheet_names(bytes), None)
+        match observe::observe_xlsx(bytes) {
+            Some(o) => (Some(o.sheets), o.coverage),
+            None => (None, None),
+        }
     } else {
         (None, None)
     }
@@ -816,6 +823,9 @@ fn run_inner(
                 }
                 if row.role == "Data" && row.observed_coverage.is_none() {
                     ctx.report.coverage_unobserved.push(t.target_id.clone());
+                }
+                if row.listed_title.is_none() && t.listing_evidence.contains("#sha256:") {
+                    ctx.report.listed_title_missing.push(t.target_id.clone());
                 }
             }
             Outcome::Refused(reason) => {

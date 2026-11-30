@@ -28,6 +28,20 @@ def workbook():
             '<workbook><sheets><sheet name="Terminal Dwell" sheetId="1"/>'
             '<sheet name="Cars Online" sheetId="2"/></sheets></workbook>',
         )
+        z.writestr(
+            "xl/styles.xml",
+            '<styleSheet><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>',
+        )
+        # Week-ending dates 2026-11-07, 11-14 and 11-21 as Excel serials in a
+        # date-formatted column; the dwell values are plain numbers.
+        z.writestr(
+            "xl/worksheets/sheet1.xml",
+            "<worksheet><sheetData>"
+            '<row r="2"><c r="A2" s="1"><v>46333</v></c><c r="B2"><v>24.1</v></c></row>'
+            '<row r="3"><c r="A3" s="1"><v>46340</v></c><c r="B3"><v>23.8</v></c></row>'
+            '<row r="4"><c r="A4" s="1"><v>46347</v></c><c r="B4"><v>25.0</v></c></row>'
+            "</sheetData></worksheet>",
+        )
     return buf.getvalue()
 
 
