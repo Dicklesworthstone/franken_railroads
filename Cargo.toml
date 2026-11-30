@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["xtask", "crates/frr-archive"]
+members = ["xtask", "crates/frr-archive", "crates/frr-core"]
 
 [workspace.package]
 edition = "2024"
@@ -12,6 +12,7 @@ repository = "https://github.com/Dicklesworthstone/franken_railroads"
 # from members with `<name>.workspace = true`; members never pin versions
 # themselves (§35.3: lockfiles and dependency identities are build inputs).
 [workspace.dependencies]
+blake3 = { version = "1", features = ["pure"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

@@ -1,0 +1,20 @@
+[package]
+name = "frr-core"
+version = "0.1.0"
+description = "Deterministic identities, licence lanes and exact arithmetic for FrankenRailroads"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+blake3.workspace = true
+serde.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

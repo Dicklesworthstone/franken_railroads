@@ -1,0 +1,38 @@
+name: Rust verification
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Consumer: core and archive changes on main.
+# Gates: deterministic value contracts and archive custody behavior.
+# Defects: invalid boundary values, broken history and non-compiling integrations.
+# Replace with BD-0004's full reference-ISA CI once it supplies these checks.
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain and build helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/frr-rch.tar.gz" \
+            https://github.com/Dicklesworthstone/remote_compilation_helper/releases/download/v2.1.37/rch-v2.1.37-x86_64-unknown-linux-gnu.tar.gz
+          printf '%s  %s\n' b5456fc28e6a738961c9631fb8dc3435270044914e7376fe828a9b398107c745 "$RUNNER_TEMP/frr-rch.tar.gz" | sha256sum --check -
+          mkdir -p "$RUNNER_TEMP/frr-tools" "$RUNNER_TEMP/frr-build"
+          tar -xzf "$RUNNER_TEMP/frr-rch.tar.gz" -C "$RUNNER_TEMP/frr-tools" rch
+          printf '%s\n' "$RUNNER_TEMP/frr-tools" >> "$GITHUB_PATH"
+          printf 'BUILD_SSD=%s\nCARGO_TARGET_DIR=%s\n' "$RUNNER_TEMP/frr-build" "$RUNNER_TEMP/frr-build/target" >> "$GITHUB_ENV"
+      - name: Check all targets against the committed lockfile
+        run: rch exec -- cargo check --workspace --all-targets --locked
+      - name: Run the workspace regression batch
+        run: rch exec -- cargo test --workspace --locked
