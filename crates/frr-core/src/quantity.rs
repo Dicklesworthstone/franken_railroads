@@ -439,7 +439,7 @@ fn compare_unsigned_fractions(mut an: u128, mut ad: u128, mut bn: u128, mut bd: 
 // Two-word integer used only for rational addition's temporary cross-products.
 // The public numerator and denominator remain the required i128/u128 wire types.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
-struct Wide {
+pub(crate) struct Wide {
     hi: u128,
     lo: u128,
 }
@@ -447,7 +447,7 @@ struct Wide {
 impl Wide {
     const ZERO: Self = Self { hi: 0, lo: 0 };
 
-    fn product(a: u128, b: u128) -> Self {
+    pub(crate) fn product(a: u128, b: u128) -> Self {
         let mask = u128::from(u64::MAX);
         let (a0, a1, b0, b1) = (a & mask, a >> 64, b & mask, b >> 64);
         let (p00, p01, p10, p11) = (a0 * b0, a0 * b1, a1 * b0, a1 * b1);
@@ -471,11 +471,11 @@ impl Wide {
         Self { hi: self.hi - other.hi - u128::from(borrow), lo }
     }
 
-    fn to_u128(self) -> Option<u128> {
+    pub(crate) fn to_u128(self) -> Option<u128> {
         if self.hi == 0 { Some(self.lo) } else { None }
     }
 
-    fn div_rem(self, divisor: u128) -> (Self, u128) {
+    pub(crate) fn div_rem(self, divisor: u128) -> (Self, u128) {
         debug_assert_ne!(divisor, 0);
         if self.hi == 0 {
             return (Self { hi: 0, lo: self.lo / divisor }, self.lo % divisor);

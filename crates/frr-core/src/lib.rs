@@ -8,8 +8,12 @@
 //! and raw 32-byte digests. Text digest boundaries require lowercase hex.
 
 pub mod digest;
+pub mod ids;
 pub mod key;
 pub mod lane;
+pub mod money;
 pub mod quantity;
+pub mod rng;
+pub mod time;
 
 pub use digest::{Blake3, ContentHash, Digest, MmrRoot};
