@@ -15,7 +15,10 @@ fn source_write_after_publish_keeps_raw_hash() {
     let root = parent.join(format!(
         "staged-source-isolation-{}-{}",
         std::process::id(),
-        SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
     ));
     fs::create_dir(&root).unwrap();
 
@@ -26,17 +29,25 @@ fn source_write_after_publish_keeps_raw_hash() {
     caller.write_all(original).unwrap();
     caller.sync_all().unwrap();
 
-    assert_eq!(store::file_staged(&root, &staged, &hash).unwrap(), store::Put::Written);
+    assert_eq!(
+        store::file_staged(&root, &staged, &hash).unwrap(),
+        store::Put::Written
+    );
     assert!(staged.exists(), "the caller's source remains available");
 
     // Keep using the handle opened before publication. Merely renaming or
     // hard-linking that inode into the raw store cannot isolate this write.
     caller.set_len(0).unwrap();
     caller.rewind().unwrap();
-    caller.write_all(b"caller changed its original source").unwrap();
+    caller
+        .write_all(b"caller changed its original source")
+        .unwrap();
     caller.sync_all().unwrap();
 
-    assert_eq!(fs::read(&staged).unwrap(), b"caller changed its original source");
+    assert_eq!(
+        fs::read(&staged).unwrap(),
+        b"caller changed its original source"
+    );
     assert_eq!(fs::read(store::blob_path(&root, &hash)).unwrap(), original);
     assert!(store::rehash_sized(&root, &hash, original.len() as u64).unwrap());
 }
