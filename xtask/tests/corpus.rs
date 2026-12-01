@@ -191,7 +191,7 @@ fn drop_entry(text: &str, id: &str) -> String {
 #[test]
 fn corpus_xtask_checks() {
     let a = corpus_a();
-    assert_eq!(a.code, Some(0));
+    assert_eq!(a.code, Some(0), "{}", String::from_utf8_lossy(&a.out));
     let ids: Vec<&str> = a
         .lines
         .iter()
