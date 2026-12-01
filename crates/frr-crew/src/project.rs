@@ -29,6 +29,11 @@ pub(crate) fn end_of(from: Tick, records: &[ActivityRecord]) -> Option<Tick> {
     })
 }
 
+/// Missing history may describe an interval for which no records exist.
+pub(crate) fn undocumented(history: &DutyHistory) -> bool {
+    history.basis == HistoryBasis::Missing && history.records.is_empty() && history.from <= history.through
+}
+
 pub(crate) fn check_regime(regime: &HosRegime) -> Result<(), DutyFault> {
     if regime.minimum_rest_ms == 0 || regime.max_tour_duty_ms == 0
         || regime.rolling.is_some_and(|cap| cap.max_duty_ms == 0 || cap.max_duty_ms > cap.window_ms) {
@@ -54,7 +59,7 @@ pub(crate) fn history_tour(employee: EmployeeRef, history: &DutyHistory, regime:
     if employee != history.employee || !registered_employee {
         return Err(DutyFault::WrongEmployee);
     }
-    if end_of(history.from, &history.records) != Some(history.through) {
+    if !undocumented(history) && end_of(history.from, &history.records) != Some(history.through) {
         return Err(DutyFault::InvalidHistory);
     }
     let rested = match history.basis {

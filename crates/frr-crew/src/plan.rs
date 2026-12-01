@@ -10,6 +10,10 @@ pub fn validate_regime(regime: &HosRegime) -> Result<(), DutyFault> {
 /// Extend a committed factual prefix. Gaps require actual records and validation
 /// precedes mutation, so an invalid extension leaves the history unchanged.
 pub fn advance_history(history: &mut DutyHistory, records: &[ActivityRecord]) -> Result<(), DutyFault> {
+    if project::undocumented(history) && history.from != history.through {
+        if records.is_empty() { return Ok(()); }
+        return Err(DutyFault::HistoryMissing { clause: Clause::MinimumRest });
+    }
     if project::end_of(history.from, &history.records) != Some(history.through) {
         return Err(DutyFault::InvalidHistory);
     }

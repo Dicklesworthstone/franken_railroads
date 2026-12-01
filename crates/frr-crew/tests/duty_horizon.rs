@@ -159,3 +159,17 @@ fn exact_rolling_horizons_agree_with_tick_by_tick_enumeration() {
         }
     }
 }
+
+#[test]
+fn missing_history_can_describe_an_undocumented_interval_without_becoming_malformed() {
+    let mut h=rested(-20);
+    h.basis=HistoryBasis::Missing;
+    h.through=Tick::ZERO;
+    assert_eq!(check_report_rest(h.employee,&h,&regime()),Err(DutyFault::HistoryMissing {clause:Clause::MinimumRest}));
+    assert_eq!(advance_history(&mut h,&[]),Ok(()));
+    let before=h.clone();
+    assert!(matches!(advance_history(&mut h,&[record(0,1,Rest)]),Err(DutyFault::HistoryMissing{..})));
+    assert_eq!(h,before);
+    h.from=Tick::new(1);
+    assert_eq!(check_report_rest(h.employee,&h,&regime()),Err(DutyFault::InvalidHistory));
+}
