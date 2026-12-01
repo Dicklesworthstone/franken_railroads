@@ -13,6 +13,7 @@ determinism = "D0"
 
 [dependencies]
 frr-core.workspace = true
+frr-net-schema.workspace = true
 
 [lints]
 workspace = true
