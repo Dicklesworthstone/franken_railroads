@@ -9,6 +9,7 @@
 //! separate work. Domain crates continue to export pure steps; kernel adapters
 //! own scheduling and commit semantics.
 
+pub mod entity;
 pub mod fault;
 pub mod fork;
 pub mod frontier;
