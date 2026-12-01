@@ -1,0 +1,11 @@
+{
+  "unit_length_mm": 22000,
+  "turnaround_ms": 600000,
+  "units": [
+    {"id": 90, "carrier": 1, "terminal": "west", "available_ms": -10800000, "serviceable": false},
+    {"id": 101, "carrier": 1, "terminal": "west", "available_ms": -7200000, "serviceable": true},
+    {"id": 102, "carrier": 1, "terminal": "west", "available_ms": -3600000, "serviceable": true},
+    {"id": 201, "carrier": 1, "terminal": "east", "available_ms": -7200000, "serviceable": true},
+    {"id": 202, "carrier": 1, "terminal": "east", "available_ms": -3600000, "serviceable": true}
+  ]
+}

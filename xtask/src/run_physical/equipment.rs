@@ -13,6 +13,7 @@ use frr_kernel::movement::{
 };
 use frr_net_schema::{TrackSlot, rights::TravelDirection};
 use frr_plan::check::equipment::{AxleLoad, EquipmentKind, EquipmentSpan, Point, VehicleBasis};
+use frr_plan::power::PowerPlan;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -136,6 +137,7 @@ impl Card {
         run: &TrainRun,
         script: &MovementScript,
         freight: Option<&Admission>,
+        power: Option<&PowerPlan>,
     ) -> Result<Vec<VehicleBasis>, String> {
         let mut vehicles = Vec::new();
         let cars = if let Some(f) = freight {
@@ -155,12 +157,21 @@ impl Card {
                 .locomotive
                 .as_ref()
                 .ok_or("missing locomotive geometry for powered freight")?;
-            // The generated Shortline service owns its leading power units.
-            // Car IDs are in a separate registered entity kind.
+            let assigned = power.map(|p| p.assignments.iter()
+                .find(|a| a.train == run.train).ok_or("power plan omits equipment train"))
+                .transpose()?;
+            if assigned.is_some_and(|a| a.units.len() as u64 != count) {
+                return Err("power and equipment locomotive counts differ".into());
+            }
+            // Compatibility and physical custody share the ordered unit IDs.
+            // Count-only legacy runs retain their synthetic identifiers.
             for unit in 0..count {
-                let serial = (run.train.serial() << 32) | unit;
+                let locomotive = match assigned {
+                    Some(a) => a.units[unit as usize].locomotive,
+                    None => key(7, (run.train.serial() << 32) | unit)?,
+                };
                 vehicles.push(profile.vehicle(
-                    key(7, serial)?,
+                    locomotive,
                     EquipmentKind::Locomotive,
                     0,
                     mass / count,
@@ -236,6 +247,7 @@ pub(super) fn load(
     script: &MovementScript,
     specs: &[Train; 2],
     freight: Option<&Admission>,
+    power: Option<&PowerPlan>,
 ) -> Result<(EquipmentPlan, Value), String> {
     let bytes = std::fs::read(path).map_err(|e| format!("read equipment scenario {path}: {e}"))?;
     let card: Card =
@@ -250,7 +262,7 @@ pub(super) fn load(
     let mut report = Vec::new();
     let mut observed = BTreeSet::new();
     for (index, run) in script.runs.iter().enumerate() {
-        let vehicles = card.vehicles(index, run, script, freight)?;
+        let vehicles = card.vehicles(index, run, script, freight, power)?;
         let (route, directions) = card.route(run, &by_unit, scenario)?;
         let consist = consist_revision(run.train, card.revision, scenario, &vehicles);
         let speed_mm_s = u32::try_from(specs[index].speed_mm_per_s)
@@ -262,6 +274,8 @@ pub(super) fn load(
             .collect();
         report.push(json!({"train":format!("{:016x}",run.train.raw()),
             "consist_digest":consist.digest, "cars":cars, "locomotives":vehicles.len()-cars.len(),
+            "locomotive_ids": vehicles.iter().filter(|v| v.kind == EquipmentKind::Locomotive)
+                .map(|v| v.entity.serial().to_string()).collect::<Vec<_>>(),
             "spans":route.len(), "speed_mm_s":speed_mm_s}));
         let proposed = EquipmentFacts {
             consist,

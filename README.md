@@ -268,6 +268,59 @@ different availability or qualification evidence. If either named employee
 is ineligible, entry fails before the kernel grants track authority. Resume
 the checkpoint with the same crew and equipment inputs.
 
+### Assign and reuse individual locomotives
+
+```sh
+rch exec -- cargo xtask run-physical --card shortline-mini/v1 --seed 42 \
+  --freight fixtures/shortline/retimed-freight.json \
+  --power fixtures/shortline/power-pool.json \
+  --equipment fixtures/shortline/replay-equipment.json \
+  --crew fixtures/shortline/replay-crews.json
+```
+
+The power pool gives each locomotive a stable identity, operator, terminal,
+availability time and serviceability status. The default selects the
+longest-available eligible units, breaking ties by locomotive identity. In
+this fixture the older unserviceable unit 90 is skipped; eastbound takes 101
+and westbound takes 201. The existing Shortline force model checks the requested
+total and powered locomotive counts. Pool units use that same pinned mass and
+traction card and the pool's declared common length.
+
+Assignment checks the complete dated chain. An engine must be at the departure
+terminal, belong to the physical operator, and have completed its prior duty
+and turnaround. No implicit repositioning connects different locations.
+Insufficient power leaves a request unassigned and prevents this physical replay
+from starting. Supply `assignments.eastbound` and `assignments.westbound` arrays
+of `{"locomotive":101,"powered":true}` to check an explicit allocation instead.
+
+The kernel reserves the named units with the train's first track entry and
+releases them at its final rear clearance. A later train can take those units
+only after that release has committed and the turnaround has elapsed. Equipment
+route checks use the same ordered locomotive identities. Crew, equipment and
+power guards operate together. The JSON `power` field shows assignments and the
+fleet's current custody, terminal and next availability. While an engine belongs
+to a train, its anchor denotes the last pool location, not a claimed arrival.
+Checkpoints bind all supplied guards and preserve the committed power state.
+
+One engine can perform both directions when the second departure leaves enough
+time for the first train to arrive and turn around:
+
+```sh
+rch exec -- cargo xtask run-physical --card shortline-mini/v1 --seed 42 \
+  --freight fixtures/shortline/one-engine-cycle.json \
+  --power fixtures/shortline/one-engine-pool.json
+```
+
+The timetable uses a direct terminal-to-terminal sequence when one train's rear
+clears the entire corridor before the other starts; overlapping services retain
+the passing-meet scheduler. The report identifies `schedule_kind` and uses null
+siding fields when no passing meet occurs.
+
+This bounded synthetic fleet model uses supplied serviceability and homogeneous
+traction units. Fuel consumption, inspection expiry, shops and explicit
+repositioning services remain separate integrations. Crew eligibility is checked
+when `--crew` is supplied.
+
 ### Retime a freight meet after a pickup
 
 ```sh

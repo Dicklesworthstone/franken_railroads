@@ -8,7 +8,7 @@ use frr_core::{
 };
 use frr_gen::{
     GeneratedTopology,
-    movement::freight::{FreightTrain, schedule_freight_meet},
+    movement::freight::{FreightTrain, schedule_freight_services},
     performance::{Makeup, RailCondition, ShortlinePerformance, VehicleClass},
 };
 use frr_kernel::{
@@ -84,6 +84,7 @@ pub(super) struct Admission {
     pub departures: Vec<DepartureConsist>,
     /// In the same east/west order as departures; each service uses equal-sized power units.
     pub locomotives: [u32; 2],
+    pub powered: [u32; 2],
 }
 
 fn cars(ids: &[u64]) -> Result<Vec<EntityKey>, String> {
@@ -171,7 +172,7 @@ pub(super) fn load(path: &str, topology: &GeneratedTopology, east: EntityKey, we
     }
     let (east_spec, mut east_binding) = scenario.east.departure(east, &departure_roster, &loads, &model)?;
     let (west_spec, mut west_binding) = scenario.west.departure(west, &departure_roster, &loads, &model)?;
-    let meet = schedule_freight_meet(topology, &model, east_spec, west_spec).map_err(|e| e.to_string())?;
+    let meet = schedule_freight_services(topology, &model, east_spec, west_spec).map_err(|e| e.to_string())?;
     east_binding.speed_mm_per_s = meet.east.train.speed_mm_per_s;
     west_binding.speed_mm_per_s = meet.west.train.speed_mm_per_s;
     let mut input = b"frr.xtask.freight-input.v1\0".to_vec();
@@ -182,6 +183,7 @@ pub(super) fn load(path: &str, topology: &GeneratedTopology, east: EntityKey, we
         roster, specs: [meet.east.train, meet.west.train], timetable: meet.timetable,
         admission: Some(Admission { input: ContentHash::hash(&input),
             switches, locomotives: [scenario.east.locomotives, scenario.west.locomotives],
+            powered: [scenario.east.powered, scenario.west.powered],
             departures: vec![east_binding, west_binding] }),
     })
 }

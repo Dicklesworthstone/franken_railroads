@@ -1,0 +1,13 @@
+{
+  "unit_length_mm": 22000,
+  "turnaround_ms": 600000,
+  "units": [
+    {
+      "id": 101,
+      "carrier": 1,
+      "terminal": "west",
+      "available_ms": -7200000,
+      "serviceable": true
+    }
+  ]
+}

@@ -3,6 +3,7 @@ mod crews;
 mod equipment;
 mod freight;
 mod operating;
+mod power;
 
 use crate::gen_topology::write_report;
 use frr_core::{
@@ -14,8 +15,8 @@ use frr_core::{
 use frr_gen::{
     GeneratedTopology, generate_topology,
     movement::{
-        corridor::{Corridor, Passage, Timetable, Train},
-        verify::verify_timetable,
+        corridor::{Corridor, Passage, ServiceTimetable, Train},
+        verify::verify_service_timetable,
     },
 };
 use frr_kernel::{
@@ -26,7 +27,7 @@ use frr_net_schema::LinkId;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, io::{self, Write}, path::Path, process::ExitCode};
 
-const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--operation <owner|trackage|haulage>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>]";
+const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--power <fleet.json>] [--operation <owner|trackage|haulage>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>]";
 
 struct Options<'a> {
     card: &'a str,
@@ -34,6 +35,7 @@ struct Options<'a> {
     freight: Option<&'a str>,
     equipment: Option<&'a str>,
     crew: Option<&'a str>,
+    power: Option<&'a str>,
     operation: operating::Operation,
     max_events: u64,
     checkpoint: Option<&'a str>,
@@ -48,6 +50,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     let mut operation = None;
     let mut equipment = None;
     let mut crew = None;
+    let mut power = None;
     let mut args = args.iter().map(String::as_str);
     while let Some(flag) = args.next() {
         let value = args.next()
@@ -61,6 +64,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
                 .map_err(|_| "expected an unsigned 64-bit event budget")?),
             "--freight" if freight.is_none() => freight = Some(value),
             "--crew" if crew.is_none() => crew = Some(value),
+            "--power" if power.is_none() => power = Some(value),
             "--equipment" if equipment.is_none() => equipment = Some(value),
             "--operation" if operation.is_none() => operation = Some(operating::Operation::parse(value)?),
             "--checkpoint" if checkpoint.is_none() => checkpoint = Some(value),
@@ -74,7 +78,10 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     {
         return Err("checkpoint and JSON report must use different files".into());
     }
-    for (kind, input) in [("freight", freight), ("equipment", equipment), ("crew", crew)] {
+    if power.is_some() && freight.is_none() {
+        return Err("--power requires --freight with a force-checked locomotive complement".into());
+    }
+    for (kind, input) in [("freight", freight), ("equipment", equipment), ("crew", crew), ("power", power)] {
         let Some(input) = input else { continue };
         for output in [checkpoint, report].into_iter().flatten() {
             if Path::new(output) == Path::new(input) || std::fs::canonicalize(input).ok()
@@ -84,7 +91,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
         }
     }
     Ok(Options {
-        freight, equipment, crew,
+        freight, equipment, crew, power,
         operation: operation.unwrap_or(operating::Operation::Owner),
         card: card.ok_or("--card is required")?,
         seed: seed.ok_or("--seed is required")?,
@@ -132,7 +139,7 @@ fn train_run(train: EntityKey, path: &[Passage], units: &BTreeMap<LinkId, UnitId
 struct RunInputs {
     roster: EntityRoster,
     specs: [Train; 2],
-    timetable: Timetable,
+    timetable: ServiceTimetable,
     admission: Option<freight::Admission>,
 }
 
@@ -145,8 +152,8 @@ fn fixed_meet(topology: &GeneratedTopology, east: EntityKey, west: EntityKey)
     let west_train = Train { length: roster.train_length(west).map_err(|e| e.to_string())?,
         ready: Tick::ZERO, speed_mm_per_s: 12_000 };
     let timetable = Corridor::from_generated(topology).map_err(|e| e.to_string())?
-        .schedule(east_train, west_train).map_err(|e| e.to_string())?;
-    verify_timetable(topology, east_train, west_train, &timetable).map_err(|e| e.to_string())?;
+        .schedule_services(east_train, west_train).map_err(|e| e.to_string())?;
+    verify_service_timetable(topology, east_train, west_train, &timetable).map_err(|e| e.to_string())?;
     Ok(RunInputs { roster, specs: [east_train, west_train], timetable, admission: None })
 }
 
@@ -170,8 +177,8 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         units.insert(span.link().link, unit);
         resources.push(TrackResource { unit, span, from, to });
     }
-    let mut runs = vec![train_run(east, &timetable.east, &units)?,
-                    train_run(west, &timetable.west, &units)?];
+    let mut runs = vec![train_run(east, timetable.east(), &units)?,
+                    train_run(west, timetable.west(), &units)?];
     let epoch = ScenarioEpoch::new(UtcMillis::new(0),
         ContentHash::hash(b"frr.synthetic.elapsed-time/v1"));
     let (operating_plan, rights_report) = operating::build(
@@ -194,7 +201,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
             "speed_mm_per_s": spec.speed_mm_per_s.to_string(),
         });
         if admission.is_some() {
-            let path = if index == 0 { &timetable.east } else { &timetable.west };
+            let path = if index == 0 { timetable.east() } else { timetable.west() };
             let arrival = path.last().ok_or("empty freight traversal")?;
             row["planned_head_arrival_ms"] = json!(arrival.exit.get());
             row["planned_tail_clear_ms"] = json!(arrival.clear.get());
@@ -206,13 +213,15 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         epoch,
         resources, roster, runs,
     };
+    let powered = options.power.map(|path| power::load(path, &script, admission.as_ref())).transpose()?;
     let equipment = options.equipment.map(|path| {
-        equipment::load(path, &script, &specs, admission.as_ref())
+        equipment::load(path, &script, &specs, admission.as_ref(), powered.as_ref().map(|p| &p.plan))
     }).transpose()?;
     let (equipment, equipment_report) = equipment.unzip();
     let crews = options.crew.map(|path| crews::load(path, &script)).transpose()?;
     let (crews, crew_digest) = crews.unzip();
-    let guards = ReplayGuards { equipment, crews, power: None };
+    let (power, mut power_report) = powered.map_or((None, None), |p| (Some(p.plan), Some(p.report)));
+    let guards = ReplayGuards { equipment, crews, power };
     let saved = options.resume.map(|path| std::fs::read(path)
         .map_err(|e| format!("read checkpoint {path}: {e}"))).transpose()?;
     let model = if admission.is_some() {
@@ -256,8 +265,10 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         "frontier_tick_ms": result.frontier.map(|key| key.t.get()),
         "cars": result.cars, "trace": result.trace,
         "checkpoint_digest": checkpoint.digest(),
-        "siding": format!("{:032x}", timetable.siding.get()),
-        "siding_train": format!("{:016x}", (if timetable.east_uses_siding { east } else { west }).raw()),
+        "schedule_kind": if timetable.meet().is_some() { "passing_meet" } else { "terminal_sequence" },
+        "siding": timetable.meet().map(|meet| format!("{:032x}", meet.siding.get())),
+        "siding_train": timetable.meet().map(|meet| format!("{:016x}",
+            (if meet.east_uses_siding { east } else { west }).raw())),
         "trains": trains,
         "totals": {
             "gross_mass_distance_kg_mm": result.kg_mm.get().to_string(),
@@ -272,6 +283,18 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
     if let Some(digest) = crew_digest {
         report["crew"] = crews::report(&replay, digest);
     }
+    if let Some(power) = &mut power_report {
+        let states = replay.power_state().map_err(|e| e.to_string())?
+            .ok_or("power-enabled replay lost its locomotive state")?;
+        power["fleet"] = json!(states.into_iter().map(|unit| json!({
+            "locomotive": unit.locomotive.serial().to_string(),
+            "at_anchor": format!("{:032x}", unit.at.get()),
+            "available_ms": unit.available_at.get(),
+            "train": unit.train.map(|train| format!("{:016x}", train.raw())),
+            "last_train": unit.last_train.map(|train| format!("{:016x}", train.raw())),
+        })).collect::<Vec<_>>());
+    }
+    if let Some(power) = power_report { report["power"] = power; }
     Ok(report)
 }
 
