@@ -1,0 +1,127 @@
+{
+  "bead": "BD-0003",
+  "kind": "unit_tests",
+  "date": "2026-12-01",
+  "commit": "c4218c4",
+  "lane": "aarch64-apple-darwin ([RCH] local: no admissible workers, disk_headroom); cargo-deny from the host",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "children_closed": 11,
+    "child_receipts": [
+      "docs/delivery/receipts/BD-0003.1/2026-11-30-unit_tests.json",
+      "docs/delivery/receipts/BD-0003.2/2026-11-30-unit_tests.json",
+      "docs/delivery/receipts/BD-0003.3/2026-11-30-unit_tests.json",
+      "docs/delivery/receipts/BD-0003.4/2026-11-30-unit_tests.json",
+      "docs/delivery/receipts/BD-0003.5/2026-11-30-unit_tests.json",
+      "docs/delivery/receipts/BD-0003.6/2026-11-30-unit_tests.json",
+      "docs/delivery/receipts/BD-0003.7/2026-11-30-unit_tests.json",
+      "docs/delivery/receipts/BD-0003.8/2026-11-30-unit_tests.json",
+      "docs/delivery/receipts/BD-0003.9/2026-11-30-unit_tests.json",
+      "docs/delivery/receipts/BD-0003.10/2026-11-30-unit_tests.json",
+      "docs/delivery/receipts/BD-0003.11/2026-11-30-corpus_report-r2.json",
+      "docs/delivery/receipts/BD-0003.11/2026-11-30-corpus_report.json",
+      "docs/delivery/receipts/BD-0003.11/2026-11-30-unit_tests.json"
+    ],
+    "corpus_report": "docs/delivery/receipts/BD-0003.11/2026-11-30-corpus_report.json",
+    "passed": 14,
+    "failed": 0
+  },
+  "tests": [
+    {
+      "name": "corpus_xtask_checks",
+      "case": "1 every_check_has_a_plant",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_one_rule_each",
+      "case": "2 every_rule_has_a_plant",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_prototype_r3",
+      "case": "3 prototype_plants_carried",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_prototype_r4",
+      "case": "3 prototype_plants_carried",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_prototype_r5",
+      "case": "3 prototype_plants_carried",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_prototype_r6",
+      "case": "3 prototype_plants_carried",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_prototype_r6b",
+      "case": "3 prototype_plants_carried",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_prototype_r7_rule38",
+      "case": "3 prototype_plants_carried",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_prototype_r7_expected_red",
+      "case": "3 prototype_plants_carried",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_manifest_complete",
+      "case": "3 prototype_plants_carried",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_clean_r7",
+      "case": "4 clean_r7_known_answers",
+      "verdict": "pass"
+    },
+    {
+      "name": "plan_check_from_repository",
+      "case": "5 plan_check_from_repository",
+      "verdict": "pass"
+    },
+    {
+      "name": "corpus_deterministic",
+      "case": "6 checks_deterministic",
+      "verdict": "pass"
+    }
+  ],
+  "extra_tests": [
+    "corpus_created_plants (corpus.rs; not mapped to a numbered case)"
+  ],
+  "artifacts": [],
+  "cmd": "rch exec -- cargo test -p xtask --locked --no-fail-fast --test corpus --test plan_check_repository (CARGO_TARGET_DIR=target/alt)",
+  "mutants": [
+    {
+      "mutant": "tool_outside_repo",
+      "cases": [
+        "plan_check_from_repository"
+      ],
+      "verdict": "killed"
+    },
+    {
+      "mutant": "tool_from_scratch",
+      "cases": [
+        "plan_check_from_repository"
+      ],
+      "verdict": "killed"
+    }
+  ],
+  "mutant_cmd": "run at 6b5d2d2 (bead comment 2026-11-30); xtask/src/plan_check.rs, selftest.rs, tests/corpus.rs, tests/plan_check_repository.rs and tools/plan-check are unchanged from 6b5d2d2 to c4218c4",
+  "deviations": [
+    "Case 1 (corpus_xtask_checks) fails on the x86_64 GitHub CI lane: .github/workflows/rust.yml does not install cargo-deny, so selftest's cargo-deny clean and plant steps exit 5 and selftest exits 3 (reproduced locally with CARGO_DENY pointing to a missing binary). Recorded on BD-0004 (frr-6sf.4), which owns the CI lanes; the workflow is not edited here. BD-0003's acceptance criteria name no ISA."
+  ],
+  "no_claim": [
+    "Not a two-lane result: only aarch64-apple-darwin ran these cases; BD-0004 owns the CI lanes.",
+    "Children's evidence is their own receipts (listed in summary), not re-run here."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criteria; no independent verifier."
+}
