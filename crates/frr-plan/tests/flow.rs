@@ -173,3 +173,32 @@ fn residual_checker_agrees_with_exhaustive_integer_optima() {
         }
     }
 }
+
+#[test]
+fn offsetting_costs_can_cross_either_integer_boundary_before_the_final_total() {
+    let q = i64::MAX;
+    let charges: Vec<_> = (0..3).map(|i| arc(2 * i, 2 * i + 1, q, q)).collect();
+    let credits: Vec<_> = (0..3).map(|i| arc(2 * i, 2 * i, q, -q)).collect();
+    // Demands force all three costly transfers. Optimality saturates the
+    // three rebate loops. Each subtotal exceeds i128, but they cancel.
+    let demands = [-q, q, -q, q, -q, q];
+    for groups in [[&charges, &credits], [&credits, &charges]] {
+        let mut arcs: Vec<_> = groups.into_iter().flatten().copied().collect();
+        arcs.push(arc(6, 7, 1, 17));
+        let mut mixed = model(&demands, arcs);
+        mixed.demands.extend([-1, 1]);
+        let flows = [q, q, q, q, q, q, 1];
+        let receipt = check_flow(&mixed, mixed.digest(), &flows, 17, None).unwrap();
+        assert_eq!(receipt.objective, 17);
+        assert_eq!(
+            check_flow(&mixed, mixed.digest(), &flows, 0, None),
+            Err(FlowFault::Objective { actual: 17 })
+        );
+    }
+    for m in [model(&demands, charges), model(&[0; 6], credits)] {
+        assert_eq!(
+            check_flow(&m, m.digest(), &[q; 3], 0, None),
+            Err(FlowFault::Overflow)
+        );
+    }
+}

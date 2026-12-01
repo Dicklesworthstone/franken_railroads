@@ -107,7 +107,7 @@ pub fn check_flow(
         return Err(FlowFault::FlowCount);
     }
     let mut net = vec![0i128; model.demands.len()];
-    let mut cost = 0i128;
+    let mut cost = Some(0i128);
     let mut residual = Vec::new();
     for (i, (&flow, arc)) in flows.iter().zip(&model.arcs).enumerate() {
         if arc.from >= net.len() || arc.to >= net.len() {
@@ -119,9 +119,7 @@ pub fn check_flow(
         net[arc.from] -= i128::from(flow);
         net[arc.to] += i128::from(flow);
         let weight = i128::from(arc.unit_cost);
-        cost = cost
-            .checked_add(i128::from(flow) * weight)
-            .ok_or(FlowFault::Overflow)?;
+        cost = cost.and_then(|subtotal| subtotal.checked_add(i128::from(flow) * weight));
         if flow < arc.capacity {
             residual.push(ResidualArc {
                 from: arc.from,
@@ -150,6 +148,10 @@ pub fn check_flow(
             return Err(FlowFault::Balance { node, actual });
         }
     }
+    let cost = match cost {
+        Some(total) => total,
+        None => sum_offsetting_costs(&model.arcs, flows)?,
+    };
     if cost != objective {
         return Err(FlowFault::Objective { actual: cost });
     }
@@ -176,6 +178,28 @@ pub fn check_flow(
         witness: Digest::hash(&bytes),
         objective: cost,
     })
+}
+
+// An ordered subtotal can overflow even when the full objective fits. On
+// that rare path, take a term of the opposite sign whenever possible. Such
+// an addition always fits. Once only one sign remains, overflow is final.
+fn sum_offsetting_costs(arcs: &[FlowArc], flows: &[i64]) -> Result<i128, FlowFault> {
+    let terms = arcs
+        .iter()
+        .zip(flows)
+        .map(|(arc, &flow)| i128::from(arc.unit_cost) * i128::from(flow));
+    let mut charges = terms.clone().filter(|&term| term > 0);
+    let mut credits = terms.filter(|&term| term < 0);
+    let mut total = 0i128;
+    loop {
+        let next = if total < 0 {
+            charges.next().or_else(|| credits.next())
+        } else {
+            credits.next().or_else(|| charges.next())
+        };
+        let Some(term) = next else { return Ok(total) };
+        total = total.checked_add(term).ok_or(FlowFault::Overflow)?;
+    }
 }
 
 fn check_cycles(nodes: usize, edges: &[ResidualArc]) -> Result<(), FlowFault> {
