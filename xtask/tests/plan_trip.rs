@@ -95,3 +95,63 @@ fn dates_do_not_alias_across_the_week_boundary() {
     scenario["timetable"]["services"][0]["arrive_ms"] = json!(605_400_000 + 604_800_000);
     assert_eq!(run("trip-week", &scenario).status.code(), Some(2));
 }
+
+const WEEKDAY_INPUT: &[u8] = include_bytes!("../../fixtures/shortline/weekday-freight.json");
+
+#[test]
+fn weekly_release_after_friday_cutoff_finds_monday_connection() {
+    let mut scenario: Value = serde_json::from_slice(WEEKDAY_INPUT).unwrap();
+    let day = 86_400_000;
+    let result = report(run("trip-weekly", &scenario), 0);
+    assert_eq!(result["legs"][0]["run"]["service_day"], 7);
+    assert_eq!(result["legs"][0]["name"], "mill-local");
+    assert_eq!(result["legs"][0]["handoff"], 15);
+    assert_eq!(result["legs"][1]["run"]["service_day"], 7);
+    assert_eq!(result["planned_delivery_ms"], 7 * day + 34_800_000);
+
+    // An equality at the *repeated* interchange blocks boarding on day 7.
+    // Treating the example's Monday eligibility as an absolute tick lets it pass.
+    scenario["timetable"]["connections"][0]["handoff"]["eligible_ms"] = json!(30_000_000);
+    let direct = report(run("trip-weekly", &scenario), 0);
+    assert_eq!(direct["legs"][0]["name"], "mill-direct");
+    assert_eq!(direct["planned_delivery_ms"], 7 * day + 36_600_000);
+}
+
+#[test]
+fn weekly_connection_preserves_example_operating_date_displacement() {
+    let mut scenario: Value = serde_json::from_slice(INPUT).unwrap();
+    let day = 86_400_000;
+    scenario["timetable"]["services"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    let express = &mut scenario["timetable"]["services"][1];
+    for field in ["cutoff_ms", "depart_ms", "arrive_ms"] {
+        express[field] = json!(express[field].as_i64().unwrap() + day);
+    }
+    scenario["timetable"]["weekly"] = json!({
+        "start_ms": 0, "end_ms": 9 * day,
+        "service_days": {"mill-local":1, "junction-express":3}
+    });
+    scenario["release"]["ready_ms"] = json!(7 * day);
+    let trip = report(run("trip-pair", &scenario), 0);
+    // The express also operates Monday. Only Tuesday has a declared transfer.
+    assert_eq!(trip["legs"][0]["run"]["service_day"], 7);
+    assert_eq!(trip["legs"][1]["run"]["service_day"], 8);
+    assert_eq!(trip["planned_delivery_ms"], 8 * day + 34_800_000);
+}
+
+#[test]
+fn weekly_mask_typos_and_incomplete_rosters_fail_explicitly() {
+    let mut scenario: Value = serde_json::from_slice(WEEKDAY_INPUT).unwrap();
+    let mask = &mut scenario["timetable"]["weekly"]["service_days"];
+    mask["mill-direct"] = json!(128);
+    assert_eq!(run("trip-weekly-invalid", &scenario).status.code(), Some(2));
+    scenario["timetable"]["weekly"]["service_days"]
+        .as_object_mut()
+        .unwrap()
+        .remove("mill-direct");
+    assert_eq!(run("trip-weekly-invalid", &scenario).status.code(), Some(2));
+    scenario["timetable"]["weekly"]["service_days"]["mill-express"] = json!(31);
+    assert_eq!(run("trip-weekly-invalid", &scenario).status.code(), Some(2));
+}

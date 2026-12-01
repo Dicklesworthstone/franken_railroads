@@ -28,6 +28,8 @@ edge = [
     { from = "frr-plan-solve", to = "frr-plan", kind = "normal", feature = "" },
     { from = "xtask", to = "frr-core", kind = "normal", feature = "" },
     { from = "xtask", to = "frr-kernel", kind = "normal", feature = "" },
+    { from = "xtask", to = "frr-plan", kind = "normal", feature = "" },
+    { from = "xtask", to = "frr-plan-solve", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-net-schema", kind = "normal", feature = "" },
     { from = "frr-plan", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-gen", to = "frr-core", kind = "normal", feature = "" },

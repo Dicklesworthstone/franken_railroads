@@ -129,6 +129,19 @@ of the input, timetable and checked trip. If the car cannot reach its destinatio
 it reports the first gap and exits 3. Invalid scenario data exits 2. Service times
 are timetable inputs; this command plans a trip and makes no real-carrier claim.
 
+For a car released on Friday after both origin cutoffs, run the weekday timetable:
+
+```sh
+rch exec -- cargo xtask plan-trip --scenario fixtures/shortline/weekday-freight.json
+```
+
+The car boards the following Monday and arrives at 09:40 UTC. In `timetable.weekly`,
+each named service has a `service_days` mask from Monday (bit 0) through Sunday
+(bit 6). The planner includes occurrences that intersect `[start_ms, end_ms)` and
+retains their complete dated stops, including runs already in transit. Each named
+connection keeps the number of operating dates between its example departures.
+Handoff eligibility shifts with the inbound occurrence on the fixed UTC calendar.
+
 ## Contents
 
 - [Design in brief](#design-in-brief)

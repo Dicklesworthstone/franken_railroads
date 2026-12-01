@@ -1,9 +1,10 @@
 //! Shortline operating-plan scenario adapter for the dated itinerary producer (BD-0097.3).
+mod weekly;
+
 use frr_core::{
     Digest,
     ids::EvidenceCutId,
-    key::{BlockId, EntityKey, EntityKindRegistry, InterchangeId, RailroadId, ShipmentId, YardId},
-    quantity::DurationMs,
+    key::{BlockId, EntityKey, EntityKindRegistry, RailroadId, ShipmentId, YardId},
     service::{PlanId, ServiceDate, ServiceRun, ServiceSymbol, WeekTime},
     time::{
         CivilDate, LocalResolution, LocalTime, OperatingCalendar, PinnedZoneRules, ScenarioEpoch,
@@ -13,7 +14,7 @@ use frr_core::{
 use frr_plan::{
     check::{
         connections::{AmbiguityRule, PickupStop, expand_pickups},
-        itinerary::{CarryingLeg, CheckInput, Handoff, ReleasedCar, Transfer},
+        itinerary::{CarryingLeg, CheckInput, ReleasedCar},
     },
     schema::{PlanVersionRef, ServicePromiseId},
 };
@@ -21,7 +22,6 @@ use frr_plan_solve::itinerary::{Gap, SearchFault, earliest_itinerary};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet},
     io::{self, Write},
     process::ExitCode,
 };
@@ -44,6 +44,8 @@ struct Timetable {
     version: u32,
     services: Vec<Service>,
     connections: Vec<Connection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    weekly: Option<weekly::Weekly>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -139,21 +141,8 @@ impl Calendar {
             date: ServiceDate::new(day),
             section: row.section,
         };
-        let weekly =
-            |ms: i64| WeekTime::new(ms.rem_euclid(WEEK) as u32).expect("reduced modulo week");
         let block = BlockId::new_checked(row.block);
-        let pattern = [
-            PickupStop {
-                departure: weekly(row.depart_ms),
-                pickups: vec![block],
-                cutoffs: vec![(block, weekly(row.cutoff_ms))],
-            },
-            PickupStop {
-                departure: weekly(row.arrive_ms),
-                pickups: vec![],
-                cutoffs: vec![],
-            },
-        ];
+        let pattern = row.pattern();
         let stops = expand_pickups(
             run,
             &pattern,
@@ -181,6 +170,26 @@ impl Calendar {
             block,
             arrival: Tick::new(row.arrive_ms),
         })
+    }
+}
+
+impl Service {
+    fn pattern(&self) -> [PickupStop; 2] {
+        let weekly =
+            |ms: i64| WeekTime::new(ms.rem_euclid(WEEK) as u32).expect("reduced modulo week");
+        let block = BlockId::new_checked(self.block);
+        [
+            PickupStop {
+                departure: weekly(self.depart_ms),
+                pickups: vec![block],
+                cutoffs: vec![(block, weekly(self.cutoff_ms))],
+            },
+            PickupStop {
+                departure: weekly(self.arrive_ms),
+                pickups: vec![],
+                cutoffs: vec![],
+            },
+        ]
     }
 }
 
@@ -215,62 +224,7 @@ fn plan_trip(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
         digest,
     };
     let calendar = Calendar::synthetic_utc();
-    let mut names = BTreeMap::new();
-    let mut runs = BTreeSet::new();
-    let mut movements = Vec::with_capacity(table.services.len());
-    for service in &table.services {
-        if service.name.trim().is_empty()
-            || names
-                .insert(service.name.as_str(), movements.len())
-                .is_some()
-        {
-            return Err(format!("empty or repeated service name {:?}", service.name));
-        }
-        let movement = calendar
-            .movement(service, plan)
-            .map_err(|e| format!("service {}: {e}", service.name))?;
-        if !runs.insert(movement.board.run()) {
-            return Err(format!(
-                "duplicate dated service occurrence at {}",
-                service.name
-            ));
-        }
-        movements.push(movement);
-    }
-    let resolve = |name: &str| {
-        names
-            .get(name)
-            .copied()
-            .ok_or_else(|| format!("unknown service {name:?}"))
-    };
-    let mut transfers = Vec::new();
-    for connection in &table.connections {
-        let inbound = resolve(&connection.inbound)?;
-        let outbound = resolve(&connection.outbound)?;
-        if movements[inbound].to != movements[outbound].from {
-            return Err(format!(
-                "connection {} to {} crosses yards",
-                connection.inbound, connection.outbound
-            ));
-        }
-        let standard = DurationMs::new(connection.standard_ms);
-        movements[inbound]
-            .arrival
-            .checked_add(standard)
-            .map_err(|_| "transfer readiness overflows the clock")?;
-        let handoff = connection.handoff.as_ref().map(|h| Handoff {
-            interchange: InterchangeId::new_checked(h.interchange),
-            from: RailroadId::new_checked(h.from_carrier),
-            to: RailroadId::new_checked(h.to_carrier),
-            eligible_at: Tick::new(h.eligible_ms),
-        });
-        transfers.push(Transfer {
-            inbound,
-            outbound,
-            standard,
-            handoff,
-        });
-    }
+    let dated = weekly::graph(table, &calendar, plan)?;
     let row = scenario.release;
     let kind = EntityKindRegistry::built_in()
         .and_then(|r| r.kind(3))
@@ -288,8 +242,8 @@ fn plan_trip(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
         cut,
         plan,
         release,
-        movements: &movements,
-        transfers: &transfers,
+        movements: &dated.movements,
+        transfers: &dated.transfers,
         carried: &[],
         ready_orders: &[],
         local: None,
@@ -300,7 +254,7 @@ fn plan_trip(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
     match earliest_itinerary(&input, Tick::new(scenario.built_at_ms), 0) {
         Ok(found) => {
             let legs: Vec<_> = found.trip.legs.iter().zip(&found.witnesses).map(|(leg, witness)| {
-                let service = &table.services[witness.movement];
+                let service = &table.services[dated.source[witness.movement]];
                 json!({"name": service.name, "run": occurrence(leg.run), "from": leg.yard.get(), "to": service.to,
                     "carrier": service.carrier, "block": leg.block.get(), "board_at_stop": leg.board_at_stop,
                     "cutoff_ms": leg.cutoff.get(), "depart_ms": leg.planned_depart.get(),
