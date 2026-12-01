@@ -104,6 +104,31 @@ the exact bytes of the freight file, departure consists and operating permission
 Grades are direction-specific synthetic inputs. Timing uses one speed per train
 with explicit meet holds and off-corridor terminal staging.
 
+### Find a freight car’s earliest delivery
+
+```sh
+rch exec -- cargo xtask plan-trip --scenario fixtures/shortline/connecting-freight.json
+```
+
+Car 20 can take a direct train or change carriers at yard 2. In the supplied timetable
+the connecting route arrives at **09:40 UTC**, 30 minutes before the direct service.
+Change the handoff’s `eligible_ms` to `30000000` (08:20 UTC) and the car takes the
+direct train. The interchange now reaches the express cutoff exactly, and the scenario
+supplies no evidence that the car became ready before boarding closed.
+
+The JSON supplies a released car, its original promise, two-stop dated service
+occurrences, and explicit connections. Times are elapsed milliseconds from Monday
+2026-11-30 00:00 UTC on the synthetic fixed-offset calendar. Each named occurrence
+has one pickup block. The cutoff uses the departure’s template week; the arrival must
+be representable by that two-stop weekly pattern. A carrier change needs an eligible
+handoff between those carriers. The search uses the later of the release and planning
+times and independently checks the selected trip against the dated service rows.
+
+The command prints the legs, cutoffs, handoffs, planned delivery, and the digests
+of the input, timetable and checked trip. If the car cannot reach its destination,
+it reports the first gap and exits 3. Invalid scenario data exits 2. Service times
+are timetable inputs; this command plans a trip and makes no real-carrier claim.
+
 ## Contents
 
 - [Design in brief](#design-in-brief)

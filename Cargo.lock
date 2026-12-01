@@ -676,6 +676,8 @@ dependencies = [
  "frr-gen",
  "frr-kernel",
  "frr-net-schema",
+ "frr-plan",
+ "frr-plan-solve",
  "serde",
  "serde_json",
  "sha2",

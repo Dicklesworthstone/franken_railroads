@@ -1,0 +1,20 @@
+{
+  "release": {"car": 20, "shipment": 7, "promise": 4, "origin": 1, "destination": 3, "ready_ms": 24600000},
+  "built_at_ms": 24720000,
+  "timetable": {
+    "plan": 7,
+    "version": 2,
+    "services": [
+      {"name": "mill-local", "symbol": 10, "section": 1, "carrier": 101, "block": 31, "from": 1, "to": 2,
+       "cutoff_ms": 25200000, "depart_ms": 25800000, "arrive_ms": 29400000},
+      {"name": "junction-express", "symbol": 11, "section": 1, "carrier": 202, "block": 52, "from": 2, "to": 3,
+       "cutoff_ms": 30000000, "depart_ms": 30600000, "arrive_ms": 34800000},
+      {"name": "mill-direct", "symbol": 12, "section": 1, "carrier": 101, "block": 33, "from": 1, "to": 3,
+       "cutoff_ms": 28200000, "depart_ms": 28800000, "arrive_ms": 36600000}
+    ],
+    "connections": [
+      {"inbound": "mill-local", "outbound": "junction-express", "standard_ms": 480000,
+       "handoff": {"interchange": 15, "from_carrier": 101, "to_carrier": 202, "eligible_ms": 29940000}}
+    ]
+  }
+}

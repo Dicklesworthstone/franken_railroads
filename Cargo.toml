@@ -18,6 +18,7 @@ frr-core = { path = "crates/frr-core" }
 frr-gen = { path = "crates/frr-gen" }
 frr-kernel = { path = "crates/frr-kernel" }
 frr-plan = { path = "crates/frr-plan" }
+frr-plan-solve = { path = "crates/frr-plan-solve" }
 frr-net-schema = { path = "crates/frr-net-schema" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
