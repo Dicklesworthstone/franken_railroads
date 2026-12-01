@@ -1,6 +1,6 @@
 //! Resumable execution of committed events for trusted simulation adapters.
 
-use crate::KernelFault;
+use crate::{EventKey, KernelFault};
 use crate::frontier::Frontier;
 use crate::scheduler::{EventView, Payload, Scheduler, Transaction};
 use frr_core::time::{EventBudget, Tick};
@@ -33,13 +33,16 @@ pub enum StopReason {
 pub struct Boundary {
     pub frontier: Frontier,
     pub reason: StopReason,
+    /// Newly committed decision requested by on_decision, even when a cancel
+    /// poll also fires on this event. The adapter can service both signals.
+    pub decision: Option<EventKey>,
 }
 
 impl<P: Payload> Scheduler<P> {
     /// Dispatch complete transactions up to the first applicable boundary.
     /// A cancel poll occurs after every 4096th commit in the world's history,
     /// including commits separated by a pause or checkpoint. Cancellation wins
-    /// a tie with a decision. The committed frontier still identifies the event.
+    /// a tie with a decision, which is reported independently on the boundary.
     pub fn run_until(
         &mut self,
         stop: StopRule,
@@ -49,6 +52,7 @@ impl<P: Payload> Scheduler<P> {
         mut validate: impl FnMut(&EventView<'_, P>, &Transaction<P>) -> Result<(), KernelFault>,
     ) -> Result<Boundary, KernelFault> {
         let mut remaining = budget.max_events;
+        let mut stopped_decision = None;
         let reason = loop {
             let Some((key, payload)) = self.next() else {
                 break StopReason::Quiescent;
@@ -62,6 +66,9 @@ impl<P: Payload> Scheduler<P> {
             let decision = stop.on_decision && payload.kind() == DECISION_KIND;
             self.dispatch(&mut prepare, &mut validate)?;
             remaining -= 1;
+            if decision {
+                stopped_decision = Some(key);
+            }
             if self.poll_offset == 0 && cancel() {
                 break StopReason::Cancelled;
             }
@@ -72,6 +79,7 @@ impl<P: Payload> Scheduler<P> {
         Ok(Boundary {
             frontier: self.frontier(),
             reason,
+            decision: stopped_decision,
         })
     }
 }

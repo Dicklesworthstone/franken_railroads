@@ -414,6 +414,13 @@ impl<P: Payload> Scheduler<P> {
                 .into_iter()
                 .map(|body| CommittedOutput { source: executing, body }),
         );
+        // The previous frontier is about to disappear. Keep its intervention
+        // serial allocated even when it emitted no children or output records.
+        if let Some(target) = self.frontier.last().map(|key| key.target)
+            && target.kind().code() == crate::fork::INTERVENTION_ORIGIN
+        {
+            self.origins.entry(target).or_insert(OriginCounter::new(target));
+        }
         self.frontier = frontier;
         self.trace = trace;
         self.poll_offset = (self.poll_offset + 1) % crate::run::POLL_INTERVAL;

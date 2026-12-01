@@ -63,12 +63,20 @@ impl<P: Payload> Scheduler<P> {
         // map, including control branches whose origin emitted no events.
         let largest = EntityKey::new_checked(kind, EntityKey::MAX_SERIAL)
             .expect("registered kind and bounded serial");
+        // Older checkpoints and ordinary scheduler inputs may reference a
+        // pseudo-entity only as an event target. Its missing origin counter
+        // means it has emitted no children, not that its serial is available.
+        let targets = self.queue.targets()
+            .chain(self.frontier.last().map(|key| key.target))
+            .chain(self.observations.iter().chain(&self.usage).map(|output| output.source.target));
         let serial = [
             self.origins.range(..=largest).next_back().map(|(key, _)| key),
             self.records.range(..=largest).next_back().map(|(key, _)| key),
         ]
         .into_iter()
         .flatten()
+        .copied()
+        .chain(targets)
         .filter(|key| key.kind() == kind)
         .map(|key| key.serial() + 1)
         .max()

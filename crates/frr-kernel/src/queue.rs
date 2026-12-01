@@ -35,6 +35,11 @@ impl EventQueue {
         self.heap.first().copied()
     }
 
+    /// Identity membership only; heap traversal order is not canonical.
+    pub(crate) fn targets(&self) -> impl Iterator<Item = EntityKey> + '_ {
+        self.heap.iter().map(|(key, _)| key.target)
+    }
+
     pub fn contains_origin_sequence(&self, origin: EntityKey, oseq: u64) -> bool {
         self.pending.contains(&(origin, oseq))
     }

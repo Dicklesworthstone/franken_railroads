@@ -133,3 +133,33 @@ fn refork_after_empty_control_and_restore_mints_fresh_origin() {
     assert_eq!(new.origin.serial(), first_origin.serial() + 1);
     assert_eq!(new.oseq, 0);
 }
+
+#[test]
+fn target_only_identity_is_reserved_before_and_after_dispatch() {
+    let registry = EntityKindRegistry::built_in().unwrap();
+    let target = EntityKey::new_checked(registry.kind(4).unwrap(), 0).unwrap();
+    let mut w = cut();
+    let requests = vec![
+        Request { at: Tick::new(43), target, phase: Phase::Exogenous, payload: Event(8, 1) },
+        Request { at: Tick::new(44), target: entity(1), phase: Phase::Movement, payload: Event(1, 2) },
+    ];
+    w.enqueue(w.frontier(), entity(2), requests).unwrap();
+    for _ in 0..4 {
+        // Exercise a pending target, then the last frontier, then a consumed
+        // event with no record, children or observation to retain its serial.
+        let cp = w.checkpoint();
+        let restored = Scheduler::<Event>::restore(w.config().clone(), cp.bytes(), cp.digest()).unwrap();
+        assert_eq!(restored.checkpoint(), cp);
+        let row = intervention(10, InjectAt::AtTick(Tick::new(50)), None);
+        let mut branch = restored.fork_interventions(vec![vec![row]], admit).unwrap().pop().unwrap();
+        loop {
+            let (key, payload) = branch.next().unwrap();
+            if payload.kind() == 9 {
+                assert_eq!(key.origin.serial(), 1, "must not alias an existing target");
+                break;
+            }
+            branch.dispatch(|_, _| Ok(()), |_, _| Ok(())).unwrap();
+        }
+        w.dispatch(|_, _| Ok(()), |_, _| Ok(())).unwrap();
+    }
+}
