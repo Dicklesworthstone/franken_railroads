@@ -25,7 +25,7 @@ pub(super) struct Weekly {
     service_days: BTreeMap<String, u8>,
 }
 
-pub(super) struct DatedGraph {
+pub(crate) struct DatedGraph {
     pub movements: Vec<CarryingLeg>,
     pub source: Vec<usize>,
     pub transfers: Vec<Transfer>,

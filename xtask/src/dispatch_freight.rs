@@ -1,0 +1,246 @@
+//! Book released cars against the capacity of dated synthetic train services.
+use crate::plan_trip::{DatedGraph, Release, Timetable, gap_report, occurrence};
+use frr_core::{Digest, ids::EvidenceCutId, time::Tick};
+use frr_plan_solve::booking::{
+    BookingFault, BookingOutcome, BookingRequest, Section, SectionCapacity, book_freight,
+};
+use frr_plan_solve::itinerary::SearchFault;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::{self, Write},
+    process::ExitCode,
+};
+
+const USAGE: &str = "cargo xtask dispatch-freight --scenario <scenario.json>";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Scenario {
+    timetable: Timetable,
+    built_at_ms: i64,
+    capacities: Vec<Capacity>,
+    requests: Vec<Request>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    priority: u32,
+    release: Release,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Capacity {
+    service: String,
+    service_day: Option<i32>,
+    cars: u32,
+}
+
+struct CapacityTable<'a> {
+    issued: Vec<SectionCapacity>,
+    names: BTreeMap<Section, &'a str>,
+}
+
+fn capacity_table<'a>(
+    timetable: &'a Timetable,
+    dated: &DatedGraph,
+    rows: &[Capacity],
+) -> Result<CapacityTable<'a>, String> {
+    let services: Vec<_> = timetable.service_names().collect();
+    let known: BTreeSet<_> = services.iter().copied().collect();
+    let mut defaults = BTreeMap::new();
+    let mut overrides = BTreeMap::new();
+    for row in rows {
+        let name = row.service.as_str();
+        if !known.contains(name) {
+            return Err(format!("capacity names unknown service {name:?}"));
+        }
+        let duplicate = match row.service_day {
+            Some(day) => overrides.insert((name, day), row.cars).is_some(),
+            None => defaults.insert(name, row.cars).is_some(),
+        };
+        if duplicate {
+            return Err(format!(
+                "duplicate capacity for service {name:?}, day {:?}",
+                row.service_day
+            ));
+        }
+    }
+
+    let mut issued = Vec::new();
+    let mut names = BTreeMap::new();
+    for (movement, &source) in dated.movements.iter().zip(&dated.source) {
+        let run = movement.board.run();
+        let name = services[source];
+        let date = run.date.get();
+        let capacity = overrides
+            .remove(&(name, date))
+            .or_else(|| defaults.get(name).copied())
+            .ok_or_else(|| format!("missing capacity for service {name:?} on day {date}"))?;
+        // These timetable rows are complete two-stop services.
+        let section = Section {
+            run,
+            from_stop: movement.board.stop(),
+        };
+        names.insert(section, name);
+        issued.push(SectionCapacity { section, capacity });
+    }
+    if let Some(((name, day), _)) = overrides.first_key_value() {
+        return Err(format!(
+            "capacity overrides absent occurrence {name:?} on day {day}"
+        ));
+    }
+    Ok(CapacityTable { issued, names })
+}
+
+fn dispatch(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
+    let scenario: Scenario = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    let (plan, dated) = scenario.timetable.expand()?;
+    let capacities = capacity_table(&scenario.timetable, &dated, &scenario.capacities)?;
+    let requests = scenario
+        .requests
+        .iter()
+        .map(|row| {
+            Ok(BookingRequest {
+                priority: row.priority,
+                release: row.release.car_facts()?,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let cut = EvidenceCutId::from_digest(Digest::hash(bytes));
+    let batch = match book_freight(
+        plan,
+        cut,
+        &dated.movements,
+        &dated.transfers,
+        &capacities.issued,
+        &requests,
+        Tick::new(scenario.built_at_ms),
+    ) {
+        Ok(batch) => batch,
+        Err(BookingFault::Search(SearchFault::Checker(fault))) => {
+            return Ok((
+                json!({
+                    "schema": "frr.freight-booking/v1",
+                    "status": "checker_failure",
+                    "input_digest": cut,
+                    "fault": format!("{fault:?}"),
+                }),
+                ExitCode::FAILURE,
+            ));
+        }
+        Err(err) => return Err(format!("freight booking: {err:?}")),
+    };
+
+    let section_report = |section: Section| {
+        json!({
+            "service": capacities.names[&section],
+            "run": occurrence(section.run),
+            "from_stop": section.from_stop,
+        })
+    };
+    let mut decisions = Vec::with_capacity(batch.bookings.len());
+    let mut accepted = 0usize;
+    for decision in batch.bookings {
+        let release = decision.request.release;
+        let mut row = json!({
+            "priority": decision.request.priority,
+            "car": release.car.serial().to_string(),
+            "shipment": release.shipment.get().to_string(),
+            "promise": release.promise.0.to_string(),
+            "origin": release.origin.get(),
+            "destination": release.destination.get(),
+            "ready_ms": release.ready.get(),
+        });
+        match decision.outcome {
+            BookingOutcome::Booked(trip) => {
+                accepted += 1;
+                row["status"] = json!("booked");
+                row["legs"] = json!(scenario.timetable.checked_legs(&dated, &trip));
+                row["delivery_ms"] = json!(trip.trip.planned_delivery.get());
+                row["itinerary_digest"] = json!(trip.receipt.itinerary);
+            }
+            BookingOutcome::NoItinerary {
+                first_gap,
+                reachable_movements,
+            } => {
+                row["status"] = json!("no_itinerary");
+                row["first_gap"] = gap_report(first_gap);
+                row["reachable_movements"] = json!(reachable_movements);
+            }
+            BookingOutcome::Capacity { section } => {
+                row["status"] = json!("capacity_exhausted");
+                row["full_section"] = section_report(section);
+            }
+        }
+        decisions.push(row);
+    }
+    let mut utilization = Vec::with_capacity(batch.utilization.len());
+    for (section, usage) in batch.utilization {
+        let mut row = section_report(section);
+        row["capacity_cars"] = json!(usage.capacity);
+        row["booked_cars"] = json!(usage.booked);
+        row["available_cars"] = json!(usage.capacity - usage.booked);
+        utilization.push(row);
+    }
+    Ok((
+        json!({
+            "schema": "frr.freight-booking/v1",
+            "status": "completed",
+            "reality": "no-claim",
+            "plan": plan.plan.get(),
+            "version": plan.version,
+            "built_at_ms": scenario.built_at_ms,
+            "input_digest": cut,
+            "timetable_digest": plan.digest,
+            "policy": "ascending_priority_then_car",
+            "requested": requests.len(),
+            "booked": accepted,
+            "unserved": requests.len() - accepted,
+            "bookings": decisions,
+            "utilization": utilization,
+        }),
+        ExitCode::SUCCESS,
+    ))
+}
+
+pub fn run(args: &[String]) -> ExitCode {
+    if matches!(args, [flag] if flag == "--help" || flag == "-h") {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    let [flag, path] = args else {
+        eprintln!("{USAGE}");
+        return ExitCode::from(crate::EXIT_USAGE);
+    };
+    if flag != "--scenario" {
+        eprintln!("{USAGE}");
+        return ExitCode::from(crate::EXIT_USAGE);
+    }
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            eprintln!("dispatch-freight: read {path}: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let (report, status) = match dispatch(&bytes) {
+        Ok(report) => report,
+        Err(err) => {
+            eprintln!("dispatch-freight: {err}");
+            return ExitCode::from(crate::EXIT_USAGE);
+        }
+    };
+    let mut stdout = io::stdout().lock();
+    if let Err(err) = serde_json::to_writer_pretty(&mut stdout, &report)
+        .map_err(io::Error::other)
+        .and_then(|()| writeln!(stdout))
+    {
+        eprintln!("dispatch-freight: write report: {err}");
+        return ExitCode::FAILURE;
+    }
+    status
+}

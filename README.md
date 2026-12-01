@@ -12,6 +12,21 @@ Every number the system emits says how it is known. An admitted filing can be re
 
 ---
 
+## Dispatch freight across scheduled trains
+
+```sh
+rch exec -- cargo xtask dispatch-freight --scenario fixtures/shortline/dispatch-freight.json
+```
+
+The highest-priority car takes the single place on the junction express and arrives
+at 09:40 UTC. The next car takes the direct service and arrives at 10:10 UTC.
+A third through car cannot be booked. Its failed request leaves room on the mill
+local for a car that only needs to reach the junction. The report gives each car's
+decision and the remaining places on each dated train. Lower priority numbers
+dispatch first, with equal priorities ordered by car identity. Each booking is final
+for the rest of this batch. Supply a `service_day` on a capacity row to override
+the usual number of places for a particular occurrence.
+
 ## Distribute empty freight cars
 
 ```sh

@@ -1,5 +1,6 @@
 //! Shortline operating-plan scenario adapter for the dated itinerary producer (BD-0097.3).
 mod weekly;
+pub(crate) use weekly::DatedGraph;
 
 use frr_core::{
     Digest,
@@ -18,7 +19,7 @@ use frr_plan::{
     },
     schema::{PlanVersionRef, ServicePromiseId},
 };
-use frr_plan_solve::itinerary::{Gap, SearchFault, earliest_itinerary};
+use frr_plan_solve::itinerary::{CheckedTrip, Gap, SearchFault, earliest_itinerary};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -39,7 +40,7 @@ struct Scenario {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Timetable {
+pub(crate) struct Timetable {
     plan: u32,
     version: u32,
     services: Vec<Service>,
@@ -79,7 +80,7 @@ struct Interchange {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Release {
+pub(crate) struct Release {
     car: u64,
     shipment: u64,
     promise: u64,
@@ -193,10 +194,10 @@ impl Service {
     }
 }
 
-fn occurrence(run: ServiceRun) -> Value {
+pub(crate) fn occurrence(run: ServiceRun) -> Value {
     json!({"symbol": run.service.get(), "service_day": run.date.get(), "section": run.section})
 }
-fn gap_report(gap: Gap) -> Value {
+pub(crate) fn gap_report(gap: Gap) -> Value {
     match gap {
         Gap::MissingConnection { yard, after } => {
             json!({"reason": "missing_connection", "yard": yard.get(), "after": after.map(occurrence)})
@@ -214,29 +215,69 @@ fn gap_report(gap: Gap) -> Value {
     }
 }
 
+impl Timetable {
+    pub(crate) fn expand(&self) -> Result<(PlanVersionRef, DatedGraph), String> {
+        let digest = Digest::hash(&serde_json::to_vec(self).map_err(|e| e.to_string())?);
+        let plan = PlanVersionRef {
+            plan: PlanId::new(self.plan),
+            version: self.version,
+            digest,
+        };
+        let dated = weekly::graph(self, &Calendar::synthetic_utc(), plan)?;
+        Ok((plan, dated))
+    }
+
+    pub(crate) fn service_names(&self) -> impl Iterator<Item = &str> {
+        self.services.iter().map(|service| service.name.as_str())
+    }
+
+    pub(crate) fn checked_legs(&self, dated: &DatedGraph, trip: &CheckedTrip) -> Vec<Value> {
+        trip.trip
+            .legs
+            .iter()
+            .zip(&trip.witnesses)
+            .map(|(leg, witness)| {
+                let service = &self.services[dated.source[witness.movement]];
+                json!({
+                    "name": service.name,
+                    "run": occurrence(leg.run),
+                    "from": leg.yard.get(),
+                    "to": service.to,
+                    "carrier": service.carrier,
+                    "block": leg.block.get(),
+                    "board_at_stop": leg.board_at_stop,
+                    "cutoff_ms": leg.cutoff.get(),
+                    "depart_ms": leg.planned_depart.get(),
+                    "arrive_ms": leg.planned_arrive.get(),
+                    "handoff": leg.handoff.map(|id| id.get()),
+                })
+            })
+            .collect()
+    }
+}
+
+impl Release {
+    pub(crate) fn car_facts(&self) -> Result<ReleasedCar, String> {
+        let kind = EntityKindRegistry::built_in()
+            .and_then(|r| r.kind(3))
+            .map_err(|e| e.to_string())?;
+        Ok(ReleasedCar {
+            car: EntityKey::new_checked(kind, self.car).map_err(|e| e.to_string())?,
+            shipment: ShipmentId::new_checked(self.shipment),
+            origin: YardId::new(self.origin),
+            destination: YardId::new(self.destination),
+            ready: Tick::new(self.ready_ms),
+            promise: ServicePromiseId(self.promise),
+        })
+    }
+}
+
 fn plan_trip(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
     let scenario: Scenario = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     let table = &scenario.timetable;
-    let digest = Digest::hash(&serde_json::to_vec(table).map_err(|e| e.to_string())?);
-    let plan = PlanVersionRef {
-        plan: PlanId::new(table.plan),
-        version: table.version,
-        digest,
-    };
-    let calendar = Calendar::synthetic_utc();
-    let dated = weekly::graph(table, &calendar, plan)?;
+    let (plan, dated) = table.expand()?;
     let row = scenario.release;
-    let kind = EntityKindRegistry::built_in()
-        .and_then(|r| r.kind(3))
-        .map_err(|e| e.to_string())?;
-    let release = ReleasedCar {
-        car: EntityKey::new_checked(kind, row.car).map_err(|e| e.to_string())?,
-        shipment: ShipmentId::new_checked(row.shipment),
-        origin: YardId::new(row.origin),
-        destination: YardId::new(row.destination),
-        ready: Tick::new(row.ready_ms),
-        promise: ServicePromiseId(row.promise),
-    };
+    let release = row.car_facts()?;
     let cut = EvidenceCutId::from_digest(Digest::hash(bytes));
     let input = CheckInput {
         cut,
@@ -253,13 +294,7 @@ fn plan_trip(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
         "car": row.car.to_string(), "shipment": row.shipment.to_string(), "promise": row.promise.to_string()});
     match earliest_itinerary(&input, Tick::new(scenario.built_at_ms), 0) {
         Ok(found) => {
-            let legs: Vec<_> = found.trip.legs.iter().zip(&found.witnesses).map(|(leg, witness)| {
-                let service = &table.services[dated.source[witness.movement]];
-                json!({"name": service.name, "run": occurrence(leg.run), "from": leg.yard.get(), "to": service.to,
-                    "carrier": service.carrier, "block": leg.block.get(), "board_at_stop": leg.board_at_stop,
-                    "cutoff_ms": leg.cutoff.get(), "depart_ms": leg.planned_depart.get(),
-                    "arrive_ms": leg.planned_arrive.get(), "handoff": leg.handoff.map(|id| id.get())})
-            }).collect();
+            let legs = table.checked_legs(&dated, &found);
             report["status"] = json!("planned");
             report["legs"] = json!(legs);
             report["planned_delivery_ms"] = json!(found.trip.planned_delivery.get());

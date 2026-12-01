@@ -1,0 +1,129 @@
+{
+  "timetable": {
+    "plan": 7,
+    "version": 2,
+    "services": [
+      {
+        "name": "mill-local",
+        "symbol": 10,
+        "section": 1,
+        "carrier": 101,
+        "block": 31,
+        "from": 1,
+        "to": 2,
+        "cutoff_ms": 25200000,
+        "depart_ms": 25800000,
+        "arrive_ms": 29400000
+      },
+      {
+        "name": "junction-express",
+        "symbol": 11,
+        "section": 1,
+        "carrier": 202,
+        "block": 52,
+        "from": 2,
+        "to": 3,
+        "cutoff_ms": 30000000,
+        "depart_ms": 30600000,
+        "arrive_ms": 34800000
+      },
+      {
+        "name": "mill-direct",
+        "symbol": 12,
+        "section": 1,
+        "carrier": 101,
+        "block": 33,
+        "from": 1,
+        "to": 3,
+        "cutoff_ms": 28200000,
+        "depart_ms": 28800000,
+        "arrive_ms": 36600000
+      }
+    ],
+    "connections": [
+      {
+        "inbound": "mill-local",
+        "outbound": "junction-express",
+        "standard_ms": 480000,
+        "handoff": {
+          "interchange": 15,
+          "from_carrier": 101,
+          "to_carrier": 202,
+          "eligible_ms": 29940000
+        }
+      }
+    ]
+  },
+  "built_at_ms": 24720000,
+  "capacities": [
+    {
+      "service": "mill-local",
+      "cars": 2
+    },
+    {
+      "service": "junction-express",
+      "cars": 1
+    },
+    {
+      "service": "mill-direct",
+      "cars": 1
+    }
+  ],
+  "requests": [
+    {
+      "priority": 2,
+      "release": {
+        "car": 25,
+        "shipment": 5,
+        "promise": 125,
+        "origin": 1,
+        "destination": 2,
+        "ready_ms": 24600000
+      }
+    },
+    {
+      "priority": 1,
+      "release": {
+        "car": 22,
+        "shipment": 7,
+        "promise": 122,
+        "origin": 1,
+        "destination": 3,
+        "ready_ms": 24600000
+      }
+    },
+    {
+      "priority": 0,
+      "release": {
+        "car": 21,
+        "shipment": 7,
+        "promise": 121,
+        "origin": 1,
+        "destination": 3,
+        "ready_ms": 24600000
+      }
+    },
+    {
+      "priority": 1,
+      "release": {
+        "car": 23,
+        "shipment": 8,
+        "promise": 123,
+        "origin": 1,
+        "destination": 3,
+        "ready_ms": 24600000
+      }
+    },
+    {
+      "priority": 3,
+      "release": {
+        "car": 24,
+        "shipment": 4,
+        "promise": 124,
+        "origin": 3,
+        "destination": 1,
+        "ready_ms": 24600000
+      }
+    }
+  ]
+}
