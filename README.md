@@ -41,6 +41,19 @@ Capacity rows refer to the physical train and can specify a zero-based
 `from_stop` for a single section. Dated capacities take precedence over
 recurring capacities, and section-specific rows take precedence within each date.
 
+## Check a loaded consist against alternate routes
+
+```sh
+rch exec -- cargo xtask check-equipment-route --scenario fixtures/shortline/equipment-routes.json
+```
+
+The second car in the example carries a 4,650 mm load. The 4,400 mm canopy
+on the direct route excludes it. The 5,300 mm bypass admits the same consist
+at its proposed speed of 6,000 mm/s. The report identifies the span and car
+that govern each refusal, along with any speed, spacing or special-movement
+conditions on an admitted route. The scenario supplies the operating ratings,
+axle loads and clearance profiles.
+
 ## Check yard-track capacity
 
 ```sh

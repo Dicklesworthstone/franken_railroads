@@ -15,6 +15,7 @@ mod run_physical;
 mod plan_trip;
 mod dispatch_freight;
 mod yard_capacity;
+mod equipment_route;
 mod distribute_empties;
 pub mod ledger;
 pub mod lifts;
@@ -51,6 +52,12 @@ pub struct Check {
 /// The registered subcommand table. The seven M0 checks are registered from
 /// day one (BD-0001); `registry-check` already routes its ledger mode.
 pub const CHECKS: &[Check] = &[
+    Check {
+        name: "check-equipment-route",
+        owner: "BD-0352",
+        about: "compare a loaded freight consist against each proposed route's dated ratings and clearance",
+        run: Some(equipment_route::run),
+    },
     Check {
         name: "yard-capacity",
         owner: "BD-0096.3",
@@ -291,6 +298,7 @@ mod tests {
                     | "distribute-empties"
                     | "dispatch-freight"
                     | "yard-capacity"
+                    | "check-equipment-route"
             );
             assert_eq!(c.run.is_some(), landed, "{}", c.name);
         }

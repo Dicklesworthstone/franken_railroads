@@ -1,0 +1,326 @@
+{
+  "train": 31,
+  "consist_revision": 2,
+  "origin": 10,
+  "destination": 30,
+  "cars": [
+    {
+      "id": 101,
+      "lading_revision": 1,
+      "length_mm": 18000,
+      "truck_centres_mm": 14000,
+      "axles": [
+        {
+          "offset_mm": 1000,
+          "mass_kg": 17000
+        },
+        {
+          "offset_mm": 3000,
+          "mass_kg": 17000
+        },
+        {
+          "offset_mm": 15000,
+          "mass_kg": 17000
+        },
+        {
+          "offset_mm": 17000,
+          "mass_kg": 17000
+        }
+      ],
+      "loaded_outline_mm": [
+        [
+          -1200,
+          300
+        ],
+        [
+          1200,
+          300
+        ],
+        [
+          1200,
+          3900
+        ],
+        [
+          -1200,
+          3900
+        ]
+      ]
+    },
+    {
+      "id": 102,
+      "lading_revision": 1,
+      "length_mm": 18000,
+      "truck_centres_mm": 14000,
+      "axles": [
+        {
+          "offset_mm": 1000,
+          "mass_kg": 17000
+        },
+        {
+          "offset_mm": 3000,
+          "mass_kg": 17000
+        },
+        {
+          "offset_mm": 15000,
+          "mass_kg": 17000
+        },
+        {
+          "offset_mm": 17000,
+          "mass_kg": 17000
+        }
+      ],
+      "loaded_outline_mm": [
+        [
+          -1200,
+          300
+        ],
+        [
+          1200,
+          300
+        ],
+        [
+          1200,
+          4650
+        ],
+        [
+          -1200,
+          4650
+        ]
+      ]
+    }
+  ],
+  "spans": [
+    {
+      "id": 1,
+      "name": "Mill approach",
+      "from": 10,
+      "to": 20,
+      "length_mm": 80000,
+      "rating": {
+        "revision": 3,
+        "evidence": "scenario",
+        "valid_ms": [
+          0,
+          3600000
+        ],
+        "car_rows": [
+          {
+            "length_mm": [
+              15000,
+              22000
+            ],
+            "normal_gross_kg": 72000,
+            "maximum_gross_kg": 84000,
+            "max_axle_kg": 21000
+          }
+        ],
+        "always": [
+          {
+            "speed_limit_mm_s": 8000
+          }
+        ]
+      },
+      "restriction_revision": 2,
+      "restrictions_valid_ms": [
+        0,
+        3600000
+      ],
+      "restrictions": [],
+      "clearance": {
+        "evidence": "scenario",
+        "free_outline_mm": [
+          [
+            -2000,
+            0
+          ],
+          [
+            2000,
+            0
+          ],
+          [
+            2000,
+            5300
+          ],
+          [
+            -2000,
+            5300
+          ]
+        ],
+        "tolerance_mm": 50,
+        "curve": "tangent"
+      }
+    },
+    {
+      "id": 2,
+      "name": "Old canopy",
+      "from": 20,
+      "to": 30,
+      "length_mm": 80000,
+      "rating": {
+        "revision": 3,
+        "evidence": "scenario",
+        "valid_ms": [
+          0,
+          3600000
+        ],
+        "car_rows": [
+          {
+            "length_mm": [
+              15000,
+              22000
+            ],
+            "normal_gross_kg": 72000,
+            "maximum_gross_kg": 84000,
+            "max_axle_kg": 21000
+          }
+        ],
+        "always": [
+          {
+            "speed_limit_mm_s": 8000
+          }
+        ]
+      },
+      "restriction_revision": 2,
+      "restrictions_valid_ms": [
+        0,
+        3600000
+      ],
+      "restrictions": [],
+      "clearance": {
+        "evidence": "scenario",
+        "free_outline_mm": [
+          [
+            -2000,
+            0
+          ],
+          [
+            2000,
+            0
+          ],
+          [
+            2000,
+            4400
+          ],
+          [
+            -2000,
+            4400
+          ]
+        ],
+        "tolerance_mm": 50,
+        "curve": "tangent"
+      }
+    },
+    {
+      "id": 3,
+      "name": "Bypass",
+      "from": 20,
+      "to": 30,
+      "length_mm": 80000,
+      "rating": {
+        "revision": 3,
+        "evidence": "scenario",
+        "valid_ms": [
+          0,
+          3600000
+        ],
+        "car_rows": [
+          {
+            "length_mm": [
+              15000,
+              22000
+            ],
+            "normal_gross_kg": 72000,
+            "maximum_gross_kg": 84000,
+            "max_axle_kg": 21000
+          }
+        ],
+        "always": [
+          {
+            "speed_limit_mm_s": 8000
+          }
+        ]
+      },
+      "restriction_revision": 2,
+      "restrictions_valid_ms": [
+        0,
+        3600000
+      ],
+      "restrictions": [
+        {
+          "valid_ms": [
+            600000,
+            720000
+          ],
+          "limit": "closed"
+        }
+      ],
+      "clearance": {
+        "evidence": "scenario",
+        "free_outline_mm": [
+          [
+            -2000,
+            0
+          ],
+          [
+            2000,
+            0
+          ],
+          [
+            2000,
+            5300
+          ],
+          [
+            -2000,
+            5300
+          ]
+        ],
+        "tolerance_mm": 50,
+        "curve": "tangent"
+      }
+    }
+  ],
+  "routes": [
+    {
+      "name": "Canopy lead",
+      "passages": [
+        {
+          "span": 1,
+          "occupied_ms": [
+            100000,
+            180000
+          ],
+          "speed_mm_s": 6000
+        },
+        {
+          "span": 2,
+          "occupied_ms": [
+            160000,
+            240000
+          ],
+          "speed_mm_s": 6000
+        }
+      ]
+    },
+    {
+      "name": "High-clearance bypass",
+      "passages": [
+        {
+          "span": 1,
+          "occupied_ms": [
+            100000,
+            180000
+          ],
+          "speed_mm_s": 6000
+        },
+        {
+          "span": 3,
+          "occupied_ms": [
+            160000,
+            240000
+          ],
+          "speed_mm_s": 6000
+        }
+      ]
+    }
+  ]
+}
