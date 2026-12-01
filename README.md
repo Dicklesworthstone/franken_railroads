@@ -121,7 +121,9 @@ rch exec -- cargo xtask recover-freight --scenario fixtures/shortline/missed-con
 Here the regular recovery train has no crew. Car 20 takes the evening train
 and is due at 11:30 UTC. Car 21 keeps its earlier reservation on that train.
 With only one evening slot, car 20 keeps its original itinerary and the report
-shows which crew call would permit a replacement.
+shows which crew call would permit a replacement. If a dated section is full,
+the recovery report names the cars holding its slots at the time of the decision,
+including slots retained for track the cars have already traveled.
 
 The scenario processes release batches and delivered reports in timestamp order.
 Reports precede new releases at the same tick; reports are ordered by identity,

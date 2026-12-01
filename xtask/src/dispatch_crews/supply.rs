@@ -2,15 +2,14 @@
 use crate::plan_trip::{DatedGraph, occurrence};
 use frr_core::{ids::EvidenceCutId, service::ServiceRun, time::Tick};
 use frr_plan::schema::PlanVersionRef;
-use frr_plan_solve::{booking::{book_freight, BookingFault, BookingOutcome, BookingPlan, Section, SectionCapacity, SectionUse}, itinerary::CheckedTrip};
+use frr_plan_solve::{booking::{book_freight, BookingFault, BookingOutcome, BookingPlan, Section, SectionCapacity, SectionUse, sections}, itinerary::CheckedTrip};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn trip_sections(dated: &DatedGraph, trip: &CheckedTrip) -> BTreeSet<Section> {
-    trip.witnesses.iter().flat_map(|w| {
-        let leg = &dated.movements[w.movement];
-        (leg.board.stop()..leg.set_out.stop()).map(|from_stop| Section {run:leg.board.run(), from_stop})
-    }).collect()
+    trip.witnesses.iter()
+        .flat_map(|witness| sections(&dated.movements[witness.movement]))
+        .collect()
 }
 
 pub(crate) fn explain_crew_witness(

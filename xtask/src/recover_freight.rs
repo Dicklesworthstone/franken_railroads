@@ -11,7 +11,7 @@ use frr_core::{
 };
 use frr_plan::schema::ServicePromiseId;
 use frr_plan_solve::{
-    booking::{BookingOutcome, BookingRequest, FreightBook, Section},
+    booking::{BookingOutcome, BookingRequest, FreightBook, Section, SectionOwnership},
     itinerary::CheckedTrip,
     recovery::{MissReport, RecoveryOutcome},
 };
@@ -135,6 +135,28 @@ fn booking_report(
             "full_section": section_report(capacities, *section),
         }),
     }
+}
+
+fn recovery_reason(
+    table: &Timetable,
+    dated: &DatedGraph,
+    capacities: &CapacityTable<'_>,
+    reason: &BookingOutcome,
+    promise: Promise,
+    blocked_space: Option<&SectionOwnership>,
+) -> Value {
+    let mut report = booking_report(table, dated, capacities, reason, promise);
+    if let Some(space) = blocked_space {
+        let section = &mut report["full_section"];
+        section["capacity_cars"] = json!(space.usage.capacity);
+        section["booked_cars"] = json!(space.usage.booked);
+        section["reservation_owners"] = space.owners.iter().map(|owner| json!({
+            "car": owner.car.serial().to_string(),
+            "active_itinerary": owner.active_itinerary,
+            "traversed_prefix": owner.traversed_prefix,
+        })).collect();
+    }
+    report
 }
 
 fn replay(bytes: &[u8]) -> Result<Value, String> {
@@ -265,8 +287,8 @@ fn replay(bytes: &[u8]) -> Result<Value, String> {
                             RecoveryOutcome::Unchanged { active, reason } => {
                                 event["status"] = json!("unchanged");
                                 event["active_itinerary_digest"] = json!(active);
-                                let mut explanation = booking_report(
-                                    table, &dated, &capacities, &reason, promise,
+                                let mut explanation = recovery_reason(
+                                    table, &dated, &capacities, &reason, promise, decision.blocked_space.as_ref(),
                                 );
                                 if let Some(previous) = crew_explanations.get(&report.id) {
                                     explanation = previous.clone();
@@ -280,7 +302,9 @@ fn replay(bytes: &[u8]) -> Result<Value, String> {
                                             explain_crew_witness(&mut explanation, &dated, &staffing.held, &trip);
                                         }
                                         RecoveryOutcome::Unchanged { reason, .. } => {
-                                            explanation = booking_report(table, &dated, &capacities, &reason, promise);
+                                            explanation = recovery_reason(
+                                                table, &dated, &capacities, &reason, promise, hypothetical.blocked_space.as_ref(),
+                                            );
                                         }
                                     }
                                     crew_explanations.insert(report.id, explanation.clone());

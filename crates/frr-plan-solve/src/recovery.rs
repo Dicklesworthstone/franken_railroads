@@ -19,7 +19,7 @@ use frr_plan::{
 };
 
 use crate::{
-    booking::{BookingFault, BookingOutcome, FreightBook, Section, book_one, sections, trip_sections},
+    booking::{BookingFault, BookingOutcome, FreightBook, Section, SectionOwnership, book_one, sections, trip_sections},
     itinerary::{CheckedTrip, Gap, SearchFault},
 };
 
@@ -49,6 +49,8 @@ pub struct RecoveryDecision {
     pub report: MissReport,
     /// A repeated report returns its original outcome without another replan.
     pub repeated: bool,
+    /// Slot holders at the original decision, retained even if a later revision frees space.
+    pub blocked_space: Option<SectionOwnership>,
     pub outcome: RecoveryOutcome,
 }
 
@@ -261,7 +263,13 @@ impl FreightBook {
             }
             reason => RecoveryOutcome::Unchanged { active: previous, reason },
         };
-        let decision = RecoveryDecision { report, repeated: false, outcome };
+        let blocked_space = match &outcome {
+            RecoveryOutcome::Unchanged { reason: BookingOutcome::Capacity { section }, .. } => {
+                Some(self.section_ownership(*section).map_err(RecoveryFault::Booking)?)
+            }
+            _ => None,
+        };
+        let decision = RecoveryDecision { report, repeated: false, blocked_space, outcome };
         self.reports.insert(report.id, decision.clone());
         self.last_built_at = Some(built_at);
         Ok(decision)

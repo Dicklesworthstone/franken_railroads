@@ -34,6 +34,22 @@ pub struct SectionUse {
     pub booked: u32,
 }
 
+/// One reserved place for a car on a dated adjacent stop pair.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SectionOwner {
+    pub car: EntityKey,
+    pub active_itinerary: bool,
+    pub traversed_prefix: bool,
+}
+
+/// Owners are sorted by car identity. Their count agrees with the slot ledger.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SectionOwnership {
+    pub section: Section,
+    pub usage: SectionUse,
+    pub owners: Vec<SectionOwner>,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct BookingRequest {
     /// Lower numbers dispatch first. Equal priority is ordered by car key.
@@ -76,11 +92,13 @@ pub enum BookingFault {
     MissingCapacity(Section),
     ReducedCapacity(Section),
     UnexpectedCapacity(Section),
+    OwnerCountMismatch(Section),
     Backdated { previous: Tick, supplied: Tick },
     Search(SearchFault),
 }
 
-pub(crate) fn sections(leg: &CarryingLeg) -> impl Iterator<Item = Section> {
+/// Adjacent physical sections occupied from boarding up to set-out, in travel order.
+pub fn sections(leg: &CarryingLeg) -> impl Iterator<Item = Section> + use<> {
     let run = leg.board.run();
     (leg.board.stop()..leg.set_out.stop()).map(move |from_stop| Section { run, from_stop })
 }
@@ -200,6 +218,24 @@ impl FreightBook {
     /// The iterator's order is report identity, not delivery time.
     pub fn reports(&self) -> impl Iterator<Item = &RecoveryDecision> {
         self.reports.values()
+    }
+
+    pub fn section_ownership(&self, section: Section) -> Result<SectionOwnership, BookingFault> {
+        let usage = *self.utilization.get(&section).ok_or(BookingFault::MissingCapacity(section))?;
+        let mut owners = Vec::new();
+        for (&car, booking) in &self.cars {
+            let traversed_prefix = booking.retained.contains(&section);
+            let active_itinerary = booking.current.witnesses.iter()
+                .flat_map(|w| sections(&self.movements[w.movement]))
+                .any(|used| used == section);
+            if active_itinerary || traversed_prefix {
+                owners.push(SectionOwner { car, active_itinerary, traversed_prefix });
+            }
+        }
+        if u32::try_from(owners.len()).ok() != Some(usage.booked) {
+            return Err(BookingFault::OwnerCountMismatch(section));
+        }
+        Ok(SectionOwnership { section, usage, owners })
     }
 
     pub fn last_built_at(&self) -> Option<Tick> {

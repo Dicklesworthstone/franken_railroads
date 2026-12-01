@@ -7,7 +7,7 @@ use frr_plan::{
     schema::ServicePromiseId,
 };
 use frr_plan_solve::{
-    booking::{BookingFault, BookingOutcome, FreightBook},
+    booking::{BookingFault, BookingOutcome, FreightBook, Section, SectionOwner},
     itinerary::Gap,
     recovery::{MissReport, RecoveryFault, RecoveryOutcome},
 };
@@ -95,6 +95,20 @@ fn delivered_miss_replaces_only_future_space_and_retains_identity_and_original_t
     assert_eq!(trip.trip.planned_delivery, at(300));
     assert_eq!(book.history(car(1)).unwrap()[0].trip, original);
     assert_eq!((used(&book, 10), used(&book, 20), used(&book, 21)), (1, 0, 1));
+    for (&section, usage) in book.utilization() {
+        let expected = match section.run.service.get() {
+            10 => vec![SectionOwner { car: car(1), active_itinerary: false, traversed_prefix: true }],
+            20 => vec![],
+            21 => vec![SectionOwner { car: car(1), active_itinerary: true, traversed_prefix: false }],
+            _ => panic!("unknown service in fixture"),
+        };
+        let ownership = book.section_ownership(section).unwrap();
+        assert_eq!(ownership.usage, *usage);
+        assert_eq!(ownership.owners, expected);
+    }
+    let known = *book.utilization().keys().next().unwrap();
+    let unknown = Section { from_stop: known.from_stop + 1, ..known };
+    assert_eq!(book.section_ownership(unknown).unwrap_err(), BookingFault::MissingCapacity(unknown));
 }
 
 #[test]
@@ -367,4 +381,49 @@ fn second_recovery_retains_prefixes_from_both_previous_itineraries() {
     for symbol in [20, 30] {
         assert_eq!(used(&book, symbol), 0, "replaced suffix run {symbol}");
     }
+}
+
+#[test]
+fn repeated_capacity_denial_retains_its_original_owners_after_another_car_changes_trains() {
+    let mut book = book(
+        vec![
+            movement(10, 1, 2, 100, 150, 101),
+            movement(20, 2, 3, 180, 240, 202),
+            movement(21, 2, 3, 240, 300, 202),
+            movement(22, 2, 3, 280, 340, 202),
+        ],
+        // The inbound has a handoff to 20 and 21. Car 2 originates at the
+        // junction, so it can board 22 without an inbound transfer.
+        vec![transfer(1, 202), transfer(2, 202)],
+        1,
+    );
+    book.dispatch(&[request(1, 1, 3, 80, 0)], at(80)).unwrap();
+    book.dispatch(&[request(2, 2, 3, 171, 0)], at(171)).unwrap();
+    let first_miss = miss(&book);
+    let denied = book.recover(first_miss, at(200)).unwrap();
+    let frozen = denied.blocked_space.unwrap();
+    assert_eq!(frozen.section.run.service.get(), 21);
+    assert_eq!(frozen.usage.booked, 1);
+    assert_eq!(frozen.owners, [SectionOwner { car: car(2), active_itinerary: true, traversed_prefix: false }]);
+
+    let holder = &book.active(car(2)).unwrap().trip;
+    let second_miss = MissReport {
+        id: Digest::hash(b"holder missed its own original departure"),
+        car: car(2),
+        shipment: holder.shipment,
+        promise: holder.promise,
+        replaces: holder.digest(),
+        missed_leg: 0,
+        location: YardId::new(2),
+        arrived_at: at(230),
+        ready_at: at(231),
+        observed_at: at(235),
+        delivered_at: at(240),
+    };
+    let revised = book.recover(second_miss, at(240)).unwrap();
+    assert!(matches!(revised.outcome, RecoveryOutcome::Replaced { .. }));
+    assert!(book.section_ownership(frozen.section).unwrap().owners.is_empty());
+    let repeated = book.recover(first_miss, at(241)).unwrap();
+    assert!(repeated.repeated);
+    assert_eq!(repeated.blocked_space, Some(frozen));
 }

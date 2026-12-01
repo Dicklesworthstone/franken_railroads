@@ -24,6 +24,7 @@
 # BD-0093's symbol-level rule.
 
 edge = [
+    { from = "frr-plan-solve", to = "frr-net-schema", kind = "dev", feature = "" },
     { from = "xtask", to = "frr-crew", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-crew", kind = "normal", feature = "" },
     { from = "frr-crew", to = "frr-core", kind = "normal", feature = "" },

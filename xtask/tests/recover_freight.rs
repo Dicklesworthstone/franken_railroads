@@ -82,6 +82,15 @@ fn recovery_scenario_preserves_reservations_reports_and_promises() {
     assert!(no_room["events"].as_array().unwrap().iter().any(|event|
         event["status"] == "unchanged" && event["reason"]["status"] == "capacity_exhausted"));
 
+    let blocked = no_room["events"].as_array().unwrap().iter()
+        .find(|event| event["status"] == "unchanged").unwrap();
+    let space = &blocked["reason"]["full_section"];
+    assert_eq!(space["capacity_cars"], 1);
+    assert_eq!(space["booked_cars"], 1);
+    assert_eq!(space["reservation_owners"], json!([{
+        "car": "21", "active_itinerary": true, "traversed_prefix": false
+    }]));
+
     let mut no_handoff = scenario.clone();
     no_handoff["timetable"]["connections"][1]["handoff"] = Value::Null;
     let refused_handoff = report(&no_handoff, "handoff");
@@ -162,6 +171,7 @@ fn unchanged_recovery_guards_prior_claims_and_separates_crew_capacity_and_handof
     assert_eq!(attempts[0]["reason"], attempts[1]["reason"]);
     assert_eq!(attempts[1]["repeated"], true);
     assert_eq!(attempts[0]["reason"]["status"], "crew_unavailable");
+    assert!(attempts[0]["reason"].get("full_section").is_none());
     assert_eq!(attempts[0]["reason"]["required_calls"][0]["service"], "junction-recovery");
 
     scenario["capacities"][2]["cars"] = json!(0);
