@@ -106,3 +106,74 @@ impl Wire for IntQuantileTable {
             .map_err(|_| ServiceError::InvalidField("quantile table"))
     }
 }
+
+use crate::key::{
+    BlockId, EntityKey, EntityKindRegistry, EventKey, GrantId, HandoffAttemptId, HandoffLineageId,
+    LawVersionId, LeadId, ShipmentId, TrackEnd,
+};
+use crate::time::Tick;
+
+fixed_values!(
+    Tick => 8, BlockId => 4, LeadId => 4, HandoffAttemptId => 8,
+    HandoffLineageId => 8, GrantId => 8, LawVersionId => 4, ShipmentId => 8
+);
+
+impl<T: Wire> Wire for Option<T> {
+    fn write(&self, out: &mut Vec<u8>) {
+        match self {
+            None => out.push(0),
+            Some(value) => {
+                out.push(1);
+                value.write(out);
+            }
+        }
+    }
+    fn read(input: &mut &[u8]) -> Result<Self, ServiceError> {
+        match u8::read(input)? {
+            0 => Ok(None),
+            1 => Ok(Some(T::read(input)?)),
+            tag => Err(ServiceError::InvalidTag("Option", tag)),
+        }
+    }
+}
+
+impl Wire for bool {
+    fn write(&self, out: &mut Vec<u8>) {
+        out.push(u8::from(*self));
+    }
+    fn read(input: &mut &[u8]) -> Result<Self, ServiceError> {
+        match u8::read(input)? {
+            0 => Ok(false),
+            1 => Ok(true),
+            tag => Err(ServiceError::InvalidTag("bool", tag)),
+        }
+    }
+}
+
+impl Wire for TrackEnd {
+    fn write(&self, out: &mut Vec<u8>) {
+        out.push(*self as u8);
+    }
+    fn read(input: &mut &[u8]) -> Result<Self, ServiceError> {
+        match u8::read(input)? {
+            0 => Ok(Self::A),
+            1 => Ok(Self::B),
+            tag => Err(ServiceError::InvalidTag("TrackEnd", tag)),
+        }
+    }
+}
+
+macro_rules! registered_keys {
+    ($($ty:ty => $len:expr),+) => {$(
+        impl Wire for $ty {
+            fn write(&self, out: &mut Vec<u8>) { out.extend(self.to_bytes()); }
+            fn read(input: &mut &[u8]) -> Result<Self, ServiceError> {
+                let registry = EntityKindRegistry::built_in()
+                    .map_err(|_| ServiceError::InvalidField("entity kind registry"))?;
+                Self::from_bytes(take(input, $len)?, registry)
+                    .map_err(|_| ServiceError::InvalidField(stringify!($ty)))
+            }
+        }
+    )+}
+}
+registered_keys!(EntityKey => 8, EventKey => 35);

@@ -211,3 +211,33 @@ fields!(LocalService {
     max_cars,
     assignment
 });
+
+// Wire tags are explicit because these variants are carried in saved plans.
+macro_rules! tagged_enum {
+    ($name:ident { $($tag:literal => $variant:ident $( { $($field:ident: $ty:ty),+ } )?),+ $(,)? }) => {
+        #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub enum $name {
+            $($variant $( { $($field: $ty),+ } )?),+
+        }
+        impl Wire for $name {
+            fn write(&self, out: &mut Vec<u8>) {
+                match self {
+                    $(Self::$variant $( { $($field),+ } )? => {
+                        out.push($tag);
+                        $( $( $field.write(out); )+ )?
+                    }),+
+                }
+            }
+            fn read(input: &mut &[u8]) -> Result<Self, ServiceError> {
+                match u8::read(input)? {
+                    $($tag => Ok(Self::$variant $( { $($field: <$ty>::read(input)?),+ } )?)),+,
+                    tag => Err(ServiceError::InvalidTag(stringify!($name), tag)),
+                }
+            }
+        }
+        codec!($name);
+    }
+}
+
+mod traffic;
+pub use traffic::*;
