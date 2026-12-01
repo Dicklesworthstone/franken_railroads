@@ -37,3 +37,8 @@ owner_section = "15.4"
 code = 7
 name = "Locomotive"
 owner_section = "15.9"
+
+[[kind]]
+code = 8
+name = "Employee"
+owner_section = "20.3"

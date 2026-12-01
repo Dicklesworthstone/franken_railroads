@@ -166,6 +166,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-crew"
+version = "0.1.0"
+dependencies = [
+ "frr-core",
+ "serde",
+]
+
+[[package]]
 name = "frr-gen"
 version = "0.1.0"
 dependencies = [

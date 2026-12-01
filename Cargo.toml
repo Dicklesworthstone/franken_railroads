@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["xtask", "crates/frr-archive", "crates/frr-core", "crates/frr-kernel", "crates/frr-net-schema", "crates/frr-gen", "crates/frr-plan", "crates/frr-plan-solve"]
+members = ["xtask", "crates/frr-archive", "crates/frr-core", "crates/frr-crew", "crates/frr-kernel", "crates/frr-net-schema", "crates/frr-gen", "crates/frr-plan", "crates/frr-plan-solve"]
 
 [workspace.package]
 edition = "2024"
@@ -15,6 +15,7 @@ repository = "https://github.com/Dicklesworthstone/franken_railroads"
 blake3 = { version = "1", features = ["pure"] }
 flate2 = "1"
 frr-core = { path = "crates/frr-core" }
+frr-crew = { path = "crates/frr-crew" }
 frr-gen = { path = "crates/frr-gen" }
 frr-kernel = { path = "crates/frr-kernel" }
 frr-plan = { path = "crates/frr-plan" }
