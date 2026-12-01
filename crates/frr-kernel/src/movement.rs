@@ -134,7 +134,11 @@ pub enum MovementError {
     Rights(frr_net_schema::rights::RightsFinding),
     CrewRoster(frr_crew::roster::RosterError),
     CrewHold { train: EntityKey, candidates: Vec<frr_crew::roster::CandidateRejection> },
-    CrewEntry { train: EntityKey, reason: frr_crew::roster::RosterRefusal },
+    CrewEntry {
+        train: EntityKey,
+        member: Option<(frr_crew::roster::Role, EntityKey)>,
+        reason: frr_crew::roster::RosterRefusal,
+    },
     /// RC-410 on the proposed, synthetic movement.
     EquipmentProposal(frr_plan::check::equipment::EquipmentFault),
     /// RC-731 on evaluator truth at entry. This record is private to replay.
@@ -162,7 +166,10 @@ impl std::fmt::Display for MovementError {
                  train {first_train:?} step {first_step} and train {second_train:?} step {second_step}");
         }
         match self {
-            Self::CrewEntry { train, reason } => write!(f, "crew entry refused for {train:?}: {reason:?}"),
+            Self::CrewEntry { train, member: Some((role,id)), reason } =>
+                write!(f, "crew entry refused for {train:?}, {role:?} {id:?}: {reason:?}"),
+            Self::CrewEntry { train, member: None, reason } =>
+                write!(f, "crew entry refused for {train:?}: {reason:?}"),
             Self::EquipmentProposal(fault) => write!(f, "RC-410 equipment proposal: {fault:?}"),
             Self::EquipmentEntry(fault) => write!(f, "RC-731 equipment entry: {fault:?}"),
             _ => write!(f, "physical movement replay: {self:?}"),

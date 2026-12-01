@@ -5,7 +5,7 @@ use crate::{EntityKey, Tick};
 use frr_core::{ContentHash, key::UnitId, service::AssignmentRef};
 use frr_crew::{
     hos::{ActivityKind, EmployeeDeadlines, EmployeeRef, HosRegime},
-    roster::{CallOutcome, CrewJob, Employee, Role, Roster, RosterRefusal},
+    roster::{CallOutcome, CrewJob, Employee, Role, Roster, NamedRefusal},
 };
 use frr_net_schema::AnchorId;
 use std::collections::{BTreeMap, BTreeSet};
@@ -48,7 +48,7 @@ pub struct CrewCoverage {
 pub(super) struct BoundCrews {
     pub(super) digest: ContentHash,
     pub(super) coverage: Vec<CrewCoverage>,
-    actual: Vec<Result<Vec<EmployeeDeadlines>, RosterRefusal>>,
+    actual: Vec<Result<Vec<EmployeeDeadlines>, NamedRefusal>>,
 }
 
 impl CrewMovementPlan {
@@ -139,7 +139,7 @@ impl CrewMovementPlan {
                 CallOutcome::Hold { rejections } => return Err(MovementError::CrewHold { train:call.train, candidates:rejections }),
             };
             let members = [(Role::Engineer, engineer), (Role::Conductor, conductor)];
-            let truth = actual.assign_named(&call.job, &members, &self.regimes);
+            let truth = actual.assign_named_detailed(&call.job, &members, &self.regimes);
             booked.insert(call.train, (CrewCoverage { train:call.train, assignment:call.job.id,
                 engineer, conductor, operate_from, operate_until, release, deadlines }, truth));
         }
@@ -158,7 +158,9 @@ impl BoundCrews {
     pub(super) fn check_entry(&self, index: usize, run: &TrainRun, step: &RunStep, at: Tick) -> Result<(), MovementError> {
         let crew = self.coverage.get(index).ok_or(MovementError::Snapshot)?;
         let deadlines = self.actual.get(index).ok_or(MovementError::Snapshot)?.as_ref()
-            .map_err(|reason| MovementError::CrewEntry { train:run.train, reason:reason.clone() })?;
+            .map_err(|refusal| MovementError::CrewEntry {
+                train:run.train, member:refusal.member, reason:refusal.reason.clone()
+            })?;
         if crew.train != run.train || at != step.enter || at < crew.operate_from || step.clear > crew.operate_until
             || deadlines.is_empty() || deadlines.iter().any(|employee|
                 employee.operating.is_none_or(|end| end < step.clear) || employee.final_release < crew.release) {

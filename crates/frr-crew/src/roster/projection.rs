@@ -65,7 +65,7 @@ impl Roster {
     }
 
     pub(super) fn prepare(&self,job:&CrewJob,members:&[(Role,EmployeeRef)],regimes:&[HosRegime])
-        ->Result<[Prepared;2],RosterRefusal>
+        ->Result<[Prepared;2],NamedRefusal>
     {
         let duty=self.validate_call(job,regimes).map_err(RosterRefusal::Roster)?;
         let find = |role| members.iter().find_map(|&(r,id)|(r==role).then_some(id))
@@ -75,16 +75,27 @@ impl Roster {
         let mut seen=BTreeMap::new();
         for &(role,id) in members{
             if let Some(previous)=seen.insert(id,role){
-                return Err(if role==previous {RosterRefusal::DuplicateMember(id)} else {RosterRefusal::DuplicateRole(id)});
+                let reason = if role==previous {RosterRefusal::DuplicateMember(id)} else {RosterRefusal::DuplicateRole(id)};
+                return Err(reason.into());
             }
         }
-        if members.len()!=ROLES.len(){return Err(RosterRefusal::Roster(RosterError::InvalidJob("expected exactly two crew members")));}
+        if members.len()!=ROLES.len(){return Err(RosterRefusal::Roster(RosterError::InvalidJob("expected exactly two crew members")).into());}
         let check=|role,id|{
-            self.members.get(&id).ok_or((1,RosterRefusal::UnknownEmployee(id)))?.project(job,duty,role,regimes)
+            self.members.get(&id).ok_or((1,RosterRefusal::UnknownEmployee(id)))
+                .and_then(|member| member.project(job,duty,role,regimes))
+                .map_err(|(stage,reason)| (stage,NamedRefusal { member:Some((role,id)),reason }))
         };
         match(check(Role::Engineer,engineer),check(Role::Conductor,conductor)){
             (Ok(e),Ok(c))=>Ok([e,c]),
-            (Err(a),Err(b))=>Err(if a.0<=b.0 {a.1}else{b.1}),
+            (Err(a),Err(b))=>{
+                // Preserve stage priority. When both faults have a legal crossing
+                // in that stage, report the first. Exact ties stay in role order.
+                let earlier_breach = a.0 == b.0 && matches!(
+                    (a.1.reason.first_breach(), b.1.reason.first_breach()),
+                    (Some(engineer), Some(conductor)) if conductor < engineer
+                );
+                Err(if b.0 < a.0 || earlier_breach { b.1 } else { a.1 })
+            }
             (Err((_,e)),_)|(_,Err((_,e)))=>Err(e),
         }
     }

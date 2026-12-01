@@ -202,3 +202,20 @@ fn invalid_or_duplicate_rules_fail_even_on_an_empty_board() {
     assert!(roster.assign(&work, &[profile(), profile()]).is_err());
     assert!(matches!(roster.assign(&work, &[profile()]), Ok(CallOutcome::Hold { .. })));
 }
+
+#[test]
+fn roster_reports_the_first_breached_profile_inside_the_same_long_work_interval() {
+    use frr_crew::hos::{Clause, RollingCap};
+    let work = job(1,0,0,90);
+    let mut tour = profile();
+    tour.id=1;
+    tour.max_tour_duty_ms=12;
+    let mut rolling = profile();
+    rolling.id=2;
+    rolling.rolling=Some(RollingCap {window_ms:20,max_duty_ms:4});
+    let expected = Err(RosterRefusal::HosInRegime {regime_id:2,regime_version:1,
+        fault:DutyFault::LimitExceeded {clause:Clause::RollingDuty,at:t(5),used_ms:5,limit_ms:4}});
+    let board=basic();
+    assert_eq!(eligible(&board,&work,&named(),&[tour.clone(),rolling.clone()]),expected);
+    assert_eq!(eligible(&board,&work,&named(),&[rolling,tour]),expected);
+}

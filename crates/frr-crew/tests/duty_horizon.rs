@@ -173,3 +173,47 @@ fn missing_history_can_describe_an_undocumented_interval_without_becoming_malfor
     h.from=Tick::new(1);
     assert_eq!(check_report_rest(h.employee,&h,&regime()),Err(DutyFault::InvalidHistory));
 }
+
+#[test]
+fn first_illegal_cut_wins_across_clauses_inside_a_long_record() {
+    let h = rested(-5);
+    let mut rules = regime();
+    let proposed = vec![record(-5, 95, Operating), record(95, 98, Securement)];
+    rules.max_tour_duty_ms = 12;
+    rules.rolling = Some(RollingCap {window_ms: 20, max_duty_ms: 4});
+    assert_eq!(run(&h, StartKind::Report, proposed.clone(), &rules),
+        Err(DutyFault::LimitExceeded {clause: Clause::RollingDuty, at: Tick::ZERO, used_ms: 5, limit_ms: 4}));
+    rules.max_tour_duty_ms = 3;
+    assert_eq!(run(&h, StartKind::Report, proposed.clone(), &rules),
+        Err(DutyFault::LimitExceeded {clause: Clause::TourDuty, at: Tick::new(-1), used_ms: 4, limit_ms: 3}));
+    rules.max_tour_duty_ms = 4;
+    assert_eq!(run(&h, StartKind::Report, proposed, &rules),
+        Err(DutyFault::LimitExceeded {clause: Clause::TourDuty, at: Tick::ZERO, used_ms: 5, limit_ms: 4}));
+}
+
+#[test]
+fn a_budget_exceeded_before_the_cut_reports_the_observed_balance_at_the_cut() {
+    let mut h = rested(-9);
+    advance_history(&mut h, &[record(-9,0,YardOrLocalWork)]).unwrap();
+    let mut rules = regime();
+    rules.max_tour_duty_ms = 4;
+    let wait = vec![record(0,100,AwaitingTransport)];
+    assert_eq!(run(&h, StartKind::Continue, wait.clone(), &rules),
+        Err(DutyFault::LimitExceeded {clause: Clause::TourDuty, at: Tick::ZERO, used_ms: 9, limit_ms: 4}));
+    rules.max_tour_duty_ms = 100;
+    rules.rolling = Some(RollingCap {window_ms:7,max_duty_ms:4});
+    assert_eq!(run(&h, StartKind::Continue, wait, &rules),
+        Err(DutyFault::LimitExceeded {clause: Clause::RollingDuty, at: Tick::ZERO, used_ms: 7, limit_ms:4}));
+}
+
+#[test]
+fn rolling_search_finds_the_first_hump_even_when_a_later_hump_is_higher() {
+    let h = rested(0);
+    let mut rules = regime();
+    rules.max_tour_duty_ms = 50;
+    rules.rolling = Some(RollingCap {window_ms:8,max_duty_ms:3});
+    let work = vec![record(0,4,OtherMandatoryService),record(4,24,AwaitingTransport),
+        record(24,34,Operating),record(34,35,Securement)];
+    assert_eq!(run(&h, StartKind::Report, work, &rules),
+        Err(DutyFault::LimitExceeded {clause:Clause::RollingDuty,at:Tick::new(4),used_ms:4,limit_ms:3}));
+}

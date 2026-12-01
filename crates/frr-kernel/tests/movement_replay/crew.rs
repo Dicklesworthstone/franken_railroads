@@ -81,3 +81,36 @@ fn guarded_checkpoint_restores_all_entries_and_binds_unused_truth() {
     crew.actual_employees.as_mut().unwrap()[0].board_rank=99;
     assert!(MovementReplay::restore_with_guards(single(),ReplayOptions::default(),guards(crew),checkpoint.bytes(),checkpoint.digest()).is_err());
 }
+
+#[test]
+fn named_entry_reports_the_first_proved_limit_across_both_employees() {
+    use frr_crew::{hos::{Clause, DutyFault, RollingCap}, roster::RosterRefusal};
+    // The proposed pair is legal at exactly 50 ms. Earlier actual service is
+    // still in the rolling window after both employees have earned fresh rest.
+    for (conductor_prior, role, serial, first_tick) in [
+        (9, Role::Conductor, 2, 32),
+        (4, Role::Engineer, 1, 37),
+    ] {
+        let mut crew = plan();
+        crew.regimes[0].rolling = Some(RollingCap {window_ms:200,max_duty_ms:50});
+        let mut truth = crew.employees.clone();
+        for (employee, prior) in truth.iter_mut().zip([4,conductor_prior]) {
+            let from=Tick::new(-16-prior);
+            employee.history.from=from;
+            employee.history.records=vec![
+                ActivityRecord {from,to:Tick::new(-16),activity:ActivityKind::OtherMandatoryService},
+                ActivityRecord {from:Tick::new(-16),to:Tick::new(-10),activity:ActivityKind::Rest},
+            ];
+        }
+        crew.actual_employees=Some(truth);
+        let mut replay=MovementReplay::with_guards(single(),ReplayOptions::default(),guards(crew)).unwrap();
+        let before = replay.checkpoint();
+        assert!(matches!(replay.step(),Err(MovementError::CrewEntry {
+            member:Some((failed_role,employee)),
+            reason:RosterRefusal::HosInRegime {fault:DutyFault::LimitExceeded {
+                clause:Clause::RollingDuty,at,used_ms:51,limit_ms:50
+            }, ..}, ..
+        }) if (failed_role,employee,at)==(role,key(8,serial),Tick::new(first_tick))));
+        assert_eq!(replay.checkpoint().bytes(),before.bytes());
+    }
+}

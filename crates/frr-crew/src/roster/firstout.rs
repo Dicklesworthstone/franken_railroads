@@ -48,6 +48,13 @@ impl Roster {
     pub fn assign_named(&mut self,job:&CrewJob,members:&[(Role,EmployeeRef)],regimes:&[HosRegime])
         ->Result<Vec<EmployeeDeadlines>,RosterRefusal>
     {
+        self.assign_named_detailed(job,members,regimes).map_err(|refusal|refusal.reason)
+    }
+
+    /// Keep the identity of the limiting member when rechecking an issued call.
+    pub fn assign_named_detailed(&mut self,job:&CrewJob,members:&[(Role,EmployeeRef)],regimes:&[HosRegime])
+        ->Result<Vec<EmployeeDeadlines>,NamedRefusal>
+    {
         let prepared=self.prepare(job,members,regimes)?;
         Ok(self.commit(job,prepared))
     }

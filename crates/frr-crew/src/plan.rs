@@ -51,25 +51,36 @@ pub fn deadline(employee: EmployeeRef, history: &DutyHistory, proposal: &DutyPro
         return Err(DutyFault::HistoryMissing { clause: Clause::RollingDuty });
     }
 
-    let mut duty = tour.duty;
-    for record in suffix {
-        if project::charged(record.activity) { duty += project::duration(record); }
-        if duty > i128::from(regime.max_tour_duty_ms) {
-            return Err(DutyFault::LimitExceeded { clause: Clause::TourDuty, at: record.to,
-                used_ms: duty as u64, limit_ms: regime.max_tour_duty_ms });
+    let (duty, tour_breach) = tour_charge(tour.duty, history.through, suffix, regime.max_tour_duty_ms);
+    let mut rolling_peak_ms = None;
+    let mut rolling_breach = None;
+    if let Some(cap) = regime.rolling {
+        let timeline = Timeline::new(history, suffix, suffix.len(), 0);
+        let cut = time(history.through);
+        let (peak, peak_at) = timeline.rolling_peak(cut, time(release), cap.window_ms);
+        rolling_peak_ms = Some(peak as u64);
+        if peak > i128::from(cap.max_duty_ms) {
+            let (at, used) = timeline.first_rolling_over(cut, peak_at, cap);
+            rolling_breach = Some(Breach {
+                at: Tick::new(at as i64),
+                clause: Clause::RollingDuty,
+                used_ms: used as u64,
+                limit_ms: cap.max_duty_ms,
+            });
         }
+    }
+    // Stable clause order breaks simultaneous refusals. Accepted horizons still
+    // retain every tied clause for both the operating and final-release limits.
+    if let Some(breach) = tour_breach.into_iter().chain(rolling_breach).min_by_key(|b| (b.at, b.clause)) {
+        return Err(DutyFault::LimitExceeded {
+            clause: breach.clause,
+            at: breach.at,
+            used_ms: breach.used_ms,
+            limit_ms: breach.limit_ms,
+        });
     }
     let horizon = Horizon { history, suffix, release: time(release), rolling: regime.rolling,
         tour_slack: i128::from(regime.max_tour_duty_ms) - duty };
-    let mut rolling_peak_ms = None;
-    if let Some(cap) = regime.rolling {
-        let (used, at) = horizon.rolling_peak(suffix.len(), 0, cap);
-        if used > i128::from(cap.max_duty_ms) {
-            return Err(DutyFault::LimitExceeded { clause: Clause::RollingDuty, at: Tick::new(at as i64),
-                used_ms: used as u64, limit_ms: cap.max_duty_ms });
-        }
-        rolling_peak_ms = Some(used as u64);
-    }
     let (final_release, release_clauses) = horizon.last_legal(suffix.len(), release);
     let (operating, operating_clauses) = match operating {
         Some(i) => {
@@ -81,6 +92,35 @@ pub fn deadline(employee: EmployeeRef, history: &DutyHistory, proposal: &DutyPro
     Ok(EmployeeDeadlines { employee, regime_id: regime.id, regime_version: regime.version,
         operating, final_release, operating_clauses, release_clauses,
         tour_duty_ms: duty as u64, rolling_peak_ms })
+}
+
+struct Breach {
+    at: Tick,
+    clause: Clause,
+    used_ms: u64,
+    limit_ms: u64,
+}
+
+fn tour_charge(prior: i128, cut: Tick, suffix: &[ActivityRecord], limit_ms: u64) -> (i128, Option<Breach>) {
+    let limit = i128::from(limit_ms);
+    let mut used = prior;
+    let mut first = (prior > limit).then_some((cut, prior));
+    for record in suffix.iter().filter(|record| project::charged(record.activity)) {
+        let next = used + project::duration(record);
+        if first.is_none() && next > limit {
+            // The count grows by one per millisecond on this interval. This
+            // crossing is strictly after the start and at or before its end.
+            let at = time(record.from) + (limit - used) + 1;
+            first = Some((Tick::new(at as i64), limit + 1));
+        }
+        used = next;
+    }
+    (used, first.map(|(at, value)| Breach {
+        at,
+        clause: Clause::TourDuty,
+        used_ms: value as u64,
+        limit_ms,
+    }))
 }
 
 struct Horizon<'a> {

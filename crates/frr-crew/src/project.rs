@@ -153,6 +153,28 @@ impl Timeline {
         span.prior + at.min(span.to) - span.from
     }
 
+    /// The caller has found an over-budget peak in [from, over]. Instantaneous
+    /// exposure can fall again, but maximum exposure in a growing prefix cannot.
+    pub(crate) fn first_rolling_over(&self, from: i128, over: i128, cap: RollingCap) -> (i128, i128) {
+        let limit = i128::from(cap.max_duty_ms);
+        let window = i128::from(cap.window_ms);
+        let at_cut = self.integral(from) - self.integral(from - window);
+        if at_cut > limit {
+            return (from, at_cut);
+        }
+        let mut low = from + 1;
+        let mut high = over;
+        while low < high {
+            let mid = low + (high - low) / 2;
+            if self.rolling_peak(from, mid, cap.window_ms).0 > limit {
+                high = mid;
+            } else {
+                low = mid + 1;
+            }
+        }
+        (low, self.integral(low) - self.integral(low - window))
+    }
+
     /// Window exposure changes slope at a span boundary or that boundary plus
     /// the window. Its maxima occur at a counted span end or a shifted start.
     pub(crate) fn rolling_peak(&self, from: i128, through: i128, window: u64) -> (i128, i128) {

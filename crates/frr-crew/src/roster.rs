@@ -78,7 +78,28 @@ pub enum RosterRefusal{
     Hos(DutyFault),
     HosInRegime{regime_id:u32,regime_version:u32,fault:DutyFault},
 }
+/// Failed eligibility of a named crew. Whole-job errors have no individual member.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NamedRefusal {
+    pub member: Option<(Role, EmployeeRef)>,
+    pub reason: RosterRefusal,
+}
+
+impl From<RosterRefusal> for NamedRefusal {
+    fn from(reason: RosterRefusal) -> Self {
+        Self { member: None, reason }
+    }
+}
+
 impl RosterRefusal{
+    fn first_breach(&self) -> Option<Tick> {
+        match self {
+            Self::HosInRegime { fault: DutyFault::LimitExceeded { at, .. }, .. }
+            | Self::Hos(DutyFault::LimitExceeded { at, .. }) => Some(*at),
+            _ => None,
+        }
+    }
+
     pub const fn code(&self)->&'static str{
         match self{
             Self::Roster(_)=>"invalid_request",
@@ -161,5 +182,5 @@ impl Roster{
 pub fn eligible(roster:&Roster,job:&CrewJob,members:&[(Role,EmployeeRef)],regimes:&[HosRegime])
     ->Result<Vec<EmployeeDeadlines>,RosterRefusal>
 {
-    Ok(roster.prepare(job,members,regimes)?.into_iter().flat_map(|p|p.deadlines).collect())
+    Ok(roster.prepare(job,members,regimes).map_err(|refusal| refusal.reason)?.into_iter().flat_map(|p|p.deadlines).collect())
 }
