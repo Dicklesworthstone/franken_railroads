@@ -98,7 +98,11 @@ impl<P: Payload> Scheduler<P> {
             strictly_after(previous, origin, "origin ordering")?;
             previous = Some(origin);
             let next = reader.u64()?;
-            if next == 0 { return Err(KernelFault::InvalidSnapshot("unused origin counter")); }
+            // An empty control branch reserves its fork origin even though it
+            // has no interventions to enqueue. Descendants must mint a fresh one.
+            if next == 0 && origin.kind().code() != crate::fork::INTERVENTION_ORIGIN {
+                return Err(KernelFault::InvalidSnapshot("unused origin counter"));
+            }
             scheduler.origins.insert(origin, OriginCounter::from_next(origin, next));
         }
         let records = reader.count(16)?;

@@ -10,6 +10,7 @@
 //! own scheduling and commit semantics.
 
 pub mod fault;
+pub mod fork;
 pub mod frontier;
 pub mod queue;
 pub mod run;
