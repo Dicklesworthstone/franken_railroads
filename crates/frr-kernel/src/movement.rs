@@ -4,6 +4,9 @@
 //! and progress commit with the scheduler record. The caller supplies physical
 //! timing. Optional issued legs enforce declared scenario operating rights at
 //! admission and every entry; crew and regulatory eligibility remain separate.
+//! Internal path anchors are exclusive turnout boundaries. Their protected
+//! intervals are checked independently before this fixed timetable is admitted;
+//! the caller provides off-network staging at each run's terminal endpoints.
 
 use std::collections::BTreeMap;
 use crate::{
@@ -29,6 +32,7 @@ pub use operating::{OperatingAssignment, OperatingPlan};
 mod switches;
 pub use switches::ScheduledSwitch;
 use switches::ReplayEvent;
+mod turnouts;
 mod wire;
 use wire::{Progress, ReplayState, RunProgress};
 
@@ -115,11 +119,28 @@ pub enum MovementError {
     Authority(crate::authority::AuthorityError),
     Roster(crate::entity::EntityError),
     Rights(frr_net_schema::rights::RightsFinding),
+    /// Fixed-timetable admission found two internal route transitions using
+    /// the same turnout before rear release. No replay has been constructed.
+    /// Step indices name the outgoing entries in the corresponding train runs.
+    TurnoutConflict {
+        anchor: AnchorId,
+        first_train: EntityKey,
+        first_step: u32,
+        second_train: EntityKey,
+        second_step: u32,
+    },
     Overflow,
     Snapshot,
 }
 impl std::fmt::Display for MovementError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Self::TurnoutConflict {
+            anchor, first_train, first_step, second_train, second_step,
+        } = self {
+            return write!(f,
+                "physical movement replay admission: turnout {anchor:?} overlaps between \
+                 train {first_train:?} step {first_step} and train {second_train:?} step {second_step}");
+        }
         write!(f, "physical movement replay: {self:?}")
     }
 }
@@ -531,7 +552,7 @@ fn validate_script(script: &MovementScript) -> Result<(), MovementError> {
             }
         }
     }
-    Ok(())
+    turnouts::check(script)
 }
 
 fn script_digest(script: &MovementScript) -> ContentHash {
