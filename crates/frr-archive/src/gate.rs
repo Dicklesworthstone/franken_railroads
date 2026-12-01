@@ -106,7 +106,7 @@ pub fn counts(inv: &Inventory, rows: &[Row]) -> BTreeMap<String, BTreeMap<String
     m
 }
 
-/// BD-0010's run, as read from its `log.jsonl`.
+/// BD-0010's run, as read from its `log.jsonl` or its CV-7 receipt.
 #[derive(Debug, Clone)]
 pub struct Run {
     pub run_id: String,
@@ -163,9 +163,28 @@ fn n(v: &Value, k: &str) -> u64 {
     v[k].as_u64().unwrap_or(0)
 }
 
+/// Whether the run covers exactly these inputs: its summary must name the
+/// inventory's digest and the manifest file's sha256 (BD-0010's CV-7
+/// receipt carries both). A re-enumeration or capture after the run leaves
+/// it unbound until BD-0010 runs again.
+pub fn run_binding(run: &Run, inv: &Inventory, manifest_sha256: &str) -> Vec<String> {
+    let mut p = Vec::new();
+    for (k, want) in [
+        ("inventory_digest", inv.inventory.digest.as_str()),
+        ("manifest_sha256", manifest_sha256),
+    ] {
+        match run.summary[k].as_str() {
+            Some(got) if got == want => {}
+            Some(got) => p.push(format!("the run's {k} is {got}, the input's is {want}")),
+            None => p.push(format!("the run summary names no {k}")),
+        }
+    }
+    p
+}
+
 /// The verdict the evidence supports, with the reasons for a `Fail`. A pass
-/// needs a clean run over the whole inventory and no `Lost` or missing
-/// target ("a complete pass requires every target snapshot").
+/// needs a clean run over the whole inventory and no `Lost`, `Partial` or
+/// missing target ("a complete pass requires every target snapshot").
 pub fn verdict(inv: &Inventory, rows: &[Row], run: &Run) -> (&'static str, Vec<String>) {
     let s = &run.summary;
     let mut why = Vec::new();
@@ -189,19 +208,24 @@ pub fn verdict(inv: &Inventory, rows: &[Row], run: &Run) -> (&'static str, Vec<S
             inv.target.len()
         ));
     }
-    let mut lost = 0;
-    let mut missing = 0;
+    let (mut lost, mut partial, mut missing) = (0, 0, 0);
     let l = latest(rows);
     for t in &inv.target {
         match l.get(t.target_id.as_str()).map(|r| &r.disposition) {
             None => missing += 1,
             Some(Disposition::Lost { .. }) => lost += 1,
+            Some(Disposition::Partial { .. }) => partial += 1,
             Some(_) => {}
         }
     }
     if lost > 0 {
         why.push(format!(
             "{lost} target(s) are Lost, so not every target has a snapshot"
+        ));
+    }
+    if partial > 0 {
+        why.push(format!(
+            "{partial} target(s) are Partial, so their snapshot is incomplete"
         ));
     }
     if missing > 0 {
@@ -282,7 +306,8 @@ pub fn build(b: &Build<'_>) -> Result<String, String> {
     scope.insert(
         "Vintage".into(),
         s(&format!(
-            "captures through {DEADLINE}; manifest head {head}"
+            "captures through {}; manifest head {head}",
+            b.date
         )),
     );
     t.insert("scope".into(), Toml::Table(scope));
@@ -461,31 +486,42 @@ pub fn build(b: &Build<'_>) -> Result<String, String> {
     Ok(o)
 }
 
+/// `YYYY-MM-DD` with month 01-12 and day 01-31.
 pub fn is_date(d: &str) -> bool {
     let b = d.as_bytes();
+    let num = |r: std::ops::Range<usize>| d.get(r).and_then(|x| x.parse::<u32>().ok());
     b.len() == 10
         && b[4] == b'-'
         && b[7] == b'-'
         && b.iter()
             .enumerate()
             .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+        && num(5..7).is_some_and(|m| (1..=12).contains(&m))
+        && num(8..10).is_some_and(|x| (1..=31).contains(&x))
 }
 
 /// The record's TOML front matter.
 pub fn front_matter(text: &str) -> Result<Table, String> {
-    let mut lines = text.lines();
+    split_front_matter(text).map(|(t, _)| t)
+}
+
+/// The front matter and the text after its closing `+++` line.
+pub fn split_front_matter(text: &str) -> Result<(Table, &str), String> {
+    let mut lines = text.split_inclusive('\n');
     if lines.next().map(str::trim_end) != Some("+++") {
         return Err("no +++ front matter".into());
     }
-    let mut body = String::new();
+    let mut toml_text = String::new();
+    let mut at = text.find('\n').map_or(text.len(), |i| i + 1);
     for line in lines {
+        at += line.len();
         if line.trim_end() == "+++" {
-            return body
+            let t = toml_text
                 .parse::<Table>()
-                .map_err(|e| format!("front matter: {e}"));
+                .map_err(|e| format!("front matter: {e}"))?;
+            return Ok((t, &text[at..]));
         }
-        body.push_str(line);
-        body.push('\n');
+        toml_text.push_str(line);
     }
     Err("unterminated +++ front matter".into())
 }
@@ -518,8 +554,12 @@ pub struct CheckReport {
     pub verdict_ok: bool,
     pub verdict_matches_evidence: bool,
     pub inventory_digest_in_inputs: bool,
+    /// [`run_binding`] problems: the run is not over these inputs.
+    pub run_binding: Vec<String>,
     pub count_mismatches: Vec<String>,
     pub lost_unlisted: Vec<String>,
+    /// `[[lost]]` entries that name no Lost target, or repeat one.
+    pub lost_extra: Vec<String>,
     pub unresolved_links: Vec<String>,
     /// Whether the key file was judged ([`apply_keys`]), and its problems.
     pub key_checked: bool,
@@ -533,25 +573,32 @@ impl CheckReport {
     }
 }
 
-fn link_resolves(repo: &Path, index: &str, link: &str) -> bool {
-    if let Some(hex) = link.strip_prefix("sha256:") {
-        return hex.len() == 64 && index.contains(link);
-    }
-    let p = Path::new(link);
-    p.is_relative()
+/// A non-empty relative path with no `..`: it names a file inside the repository.
+pub fn repo_relative(path: &str) -> bool {
+    let p = Path::new(path);
+    !path.is_empty()
+        && p.is_relative()
         && !p
             .components()
             .any(|c| matches!(c, std::path::Component::ParentDir))
-        && repo.join(p).is_file()
+}
+
+fn link_resolves(repo: &Path, index: &str, link: &str) -> bool {
+    if let Some(hex) = link.strip_prefix("sha256:") {
+        return hex.len() == 64
+            && hex.bytes().all(|c| c.is_ascii_hexdigit())
+            && index.contains(link);
+    }
+    repo_relative(link) && repo.join(link).is_file()
 }
 
 /// Judge a filed record (`rel` is its path under `repo`) against the
-/// inventory, the manifest and BD-0010's run.
+/// inventory, the manifest (its rows and file sha256) and BD-0010's run.
 pub fn check(
     rel: &str,
     text: &str,
     inv: &Inventory,
-    rows: &[Row],
+    (rows, manifest_sha256): (&[Row], &str),
     run: &Run,
     repo: &Path,
 ) -> CheckReport {
@@ -630,6 +677,8 @@ pub fn check(
             inv.inventory.digest
         ));
     }
+    r.run_binding = run_binding(run, inv, manifest_sha256);
+    r.problems.extend(r.run_binding.iter().cloned());
     // Test 2: counts by class equal the run's summary.
     let mut recorded: BTreeMap<String, u64> = BTreeMap::new();
     for m in t
@@ -717,6 +766,28 @@ pub fn check(
             r.lost_unlisted.len()
         ));
     }
+    let mut seen = BTreeSet::new();
+    for x in t
+        .get("lost")
+        .and_then(Toml::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+    {
+        let id = x.get("target_id").and_then(Toml::as_str).unwrap_or("");
+        let is_lost = matches!(
+            l.get(id).map(|r| &r.disposition),
+            Some(Disposition::Lost { .. })
+        ) && inv.target.iter().any(|tg| tg.target_id == id);
+        if !is_lost || !seen.insert(id) {
+            r.lost_extra.push(id.to_string());
+        }
+    }
+    if !r.lost_extra.is_empty() {
+        r.problems.push(format!(
+            "{} [[lost]] entries name no Lost target or repeat one",
+            r.lost_extra.len()
+        ));
+    }
     // Test 7: evidence links resolve (a repository file or an indexed digest).
     let index =
         std::fs::read_to_string(repo.join("docs/delivery/_index.jsonl")).unwrap_or_default();
@@ -736,8 +807,9 @@ pub fn check(
     if let Some(ev) = t.get("evidence").and_then(Toml::as_table) {
         let path = ev.get("path").and_then(Toml::as_str).unwrap_or("");
         let want = ev.get("sha256").and_then(Toml::as_str).unwrap_or("");
-        let got = std::fs::read(repo.join(path))
-            .ok()
+        let got = repo_relative(path)
+            .then(|| std::fs::read(repo.join(path)).ok())
+            .flatten()
             .map(|b| format!("sha256:{}", crate::sha256_hex(&b)));
         if got.as_deref() != Some(want) {
             r.unresolved_links
@@ -885,27 +957,51 @@ pub fn ledger_scope(
         let at = path.starts_with("docs/delivery/uses/")
             && path.ends_with(&format!("/{GATE}.md"))
             && path.matches('/').count() == 4;
-        if !(at && text.contains(record.0) && text.contains(record.1) && text.contains(KEY)) {
+        if !(at && use_cites(text, record)) {
             s.bad_uses.push(path.clone());
         }
     }
     s
 }
 
+/// A uses file cites the record under `archive`: its registration is for
+/// this gate and requires the key, a `[[decision]]` selects the record's
+/// path, and the file states the record's sha256.
+fn use_cites(text: &str, record: (&str, &str)) -> bool {
+    let Ok(t) = front_matter(text) else {
+        return false;
+    };
+    let strs = |v: Option<&Toml>| -> Vec<String> {
+        v.and_then(Toml::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(Toml::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    t.get("gate").and_then(Toml::as_str) == Some(GATE)
+        && strs(t.get("required_keys")).iter().any(|k| k == KEY)
+        && t.get("decision")
+            .and_then(Toml::as_array)
+            .is_some_and(|ds| {
+                ds.iter()
+                    .any(|d| strs(d.get("selected")).iter().any(|p| p == record.0))
+            })
+        && text.contains(record.1)
+}
+
 /// The planted negative of `E2E_PLANT=lost_unlisted`: the record with its
 /// first `[[lost]]` entry removed. Refuses a record that lists none.
 pub fn plant_lost_unlisted(text: &str) -> Result<String, String> {
-    let mut t = front_matter(text)?;
+    let (mut t, body) = split_front_matter(text)?;
     let lost = t
         .get_mut("lost")
         .and_then(Toml::as_array_mut)
         .filter(|a| !a.is_empty())
         .ok_or("the record lists no Lost file to remove")?;
     lost.remove(0);
-    let body = text
-        .splitn(3, "+++\n")
-        .nth(2)
-        .ok_or("no body after the front matter")?;
     let fm = toml::to_string(&t).map_err(|e| format!("front matter: {e}"))?;
     Ok(format!("+++\n{fm}+++\n{body}"))
 }

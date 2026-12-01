@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use toml::{Table, Value as Toml};
 
 const DATE: &str = "2026-12-31";
+const MANIFEST_SHA: &str = "sha256:fixture-manifest";
 const RECEIPT: &str = "docs/delivery/receipts/BD-0010/2026-12-31-week0_archive_verify.json";
 
 fn repo() -> PathBuf {
@@ -81,7 +82,7 @@ struct Fx {
     run: Run,
 }
 
-fn run_of(den: Value, failed: u64) -> Run {
+fn run_of(inv: &Inventory, den: Value, failed: u64) -> Run {
     let total: u64 = den
         .as_object()
         .unwrap()
@@ -91,7 +92,8 @@ fn run_of(den: Value, failed: u64) -> Run {
     gate::read_run(
         &json!({"tag": "summary", "run_id": "fx", "runner": "week0-minimal", "script": "week0_archive_verify",
                 "denominator": total + 4, "passed": total + 4 - failed, "failed": failed, "skipped": 0,
-                "unexecuted": 0, "faults": 0, "first_failing": null, "inventory_denominator": den})
+                "unexecuted": 0, "faults": 0, "first_failing": null, "inventory_denominator": den,
+                "inventory_digest": inv.inventory.digest, "manifest_sha256": MANIFEST_SHA})
         .to_string(),
     )
     .unwrap()
@@ -126,6 +128,7 @@ fn fx(name: &str, with_lost: bool) -> Fx {
         json!({"Captured": 2})
     };
     let run = run_of(
+        &inv,
         json!({"Ep724Workbook": w, "Ep787ServiceMetrics": {"Captured": 1},
                "SameWeekLowerUrgency": {"CapturedUnpinned": 1}}),
         0,
@@ -173,7 +176,7 @@ fn record(f: &Fx, date: &str) -> String {
 }
 
 fn check(f: &Fx, rel: &str, text: &str) -> gate::CheckReport {
-    let r = gate::check(rel, text, &f.inv, &f.rows, &f.run, &f.dir);
+    let r = gate::check(rel, text, &f.inv, (&f.rows, MANIFEST_SHA), &f.run, &f.dir);
     eprintln!("check {rel}: {}", serde_json::to_string(&r).unwrap());
     r
 }
@@ -256,6 +259,7 @@ fn counts_match_evidence() {
     assert!(r.count_mismatches.is_empty());
 
     f.run = run_of(
+        &f.inv,
         json!({"Ep724Workbook": {"Captured": 2, "Lost": 1}, "Ep787ServiceMetrics": {"Captured": 1},
                "SameWeekLowerUrgency": {"CapturedUnpinned": 1}}),
         0,
@@ -266,6 +270,42 @@ fn counts_match_evidence() {
         ["Ep724Workbook/Captured: record 1 vs run summary 2"]
     );
     assert!(!r.ok());
+}
+
+/// The run judged covers exactly the record's inputs. Planted: a run over
+/// another manifest, one over another inventory, and one naming neither.
+#[test]
+fn run_is_over_the_inputs() {
+    let f = fx("binding", true);
+    let text = record(&f, DATE);
+    let rel = gate::record_path(DATE);
+    assert!(check(&f, &rel, &text).run_binding.is_empty());
+    let r = gate::check(
+        &rel,
+        &text,
+        &f.inv,
+        (&f.rows, "sha256:other"),
+        &f.run,
+        &f.dir,
+    );
+    assert_eq!(
+        r.run_binding,
+        ["the run's manifest_sha256 is sha256:fixture-manifest, the input's is sha256:other"]
+    );
+    assert!(!r.ok());
+    let mut other = f.run.clone();
+    other.summary["inventory_digest"] = json!("sha256:older");
+    assert_eq!(gate::run_binding(&other, &f.inv, MANIFEST_SHA).len(), 1);
+    let obj = other.summary.as_object_mut().unwrap();
+    obj.remove("inventory_digest");
+    obj.remove("manifest_sha256");
+    assert_eq!(
+        gate::run_binding(&other, &f.inv, MANIFEST_SHA),
+        [
+            "the run summary names no inventory_digest",
+            "the run summary names no manifest_sha256"
+        ]
+    );
 }
 
 /// Test 3: every `Lost` row is listed with its four fields. Planted: the
@@ -310,6 +350,19 @@ fn every_lost_listed() {
         check(&f, &gate::record_path(DATE), &changed).lost_unlisted,
         ["w2"]
     );
+    // Planted: a captured target listed as Lost, and the Lost one twice.
+    let padded = edited(&text, |t| {
+        let lost = t["lost"].as_array_mut().unwrap();
+        let mut w1 = lost[0].as_table().unwrap().clone();
+        w1.insert("target_id".into(), Toml::String("w1".into()));
+        let again = lost[0].clone();
+        lost.push(Toml::Table(w1));
+        lost.push(again);
+    });
+    let r = check(&f, &gate::record_path(DATE), &padded);
+    assert!(r.lost_unlisted.is_empty(), "{r:?}");
+    assert_eq!(r.lost_extra, ["w1", "w2"]);
+    assert!(!r.ok());
 }
 
 /// Test 4: the date is on or before 2026-12-31. Planted: 2027-01-01.
@@ -322,6 +375,10 @@ fn filed_by_deadline() {
     assert!(r.path_ok, "the path matches its own date");
     assert!(!r.date_ok);
     assert!(!r.ok());
+    for bad in ["2026-00-15", "2026-12-32", "2026-1-015", "26-12-2026"] {
+        assert!(!gate::is_date(bad), "{bad}");
+    }
+    assert!(gate::is_date("2026-12-31") && gate::is_date("2026-01-01"));
 }
 
 /// Test 5: the record sits at its CV-1 path. Planted: a `-v2` file name and
@@ -419,6 +476,22 @@ fn evidence_links_resolve() {
     let r = check(&f, &rel, &text);
     assert_eq!(r.unresolved_links.len(), 1);
     assert!(r.unresolved_links[0].starts_with("evidence docs/delivery/receipts/BD-0010/"));
+    // Planted: [evidence] pointing outside the repository, with its true digest.
+    let outside = f.dir.join(RECEIPT).to_string_lossy().into_owned();
+    let sha = format!(
+        "sha256:{}",
+        frr_archive::sha256_hex(&fs::read(&outside).unwrap())
+    );
+    let escaped = edited(&text, |t| {
+        let ev = t["evidence"].as_table_mut().unwrap();
+        ev.insert("path".into(), Toml::String(outside.clone()));
+        ev.insert("sha256".into(), Toml::String(sha.clone()));
+    });
+    let r = check(&f, &rel, &escaped);
+    assert_eq!(
+        r.unresolved_links,
+        [format!("evidence {outside} (sha256 {sha})")]
+    );
 }
 
 /// The verdict is derived from the evidence: a Lost target or a failed run
@@ -446,12 +519,35 @@ fn verdict_follows_evidence() {
     let text = record(&g, DATE);
     let r = check(&g, &gate::record_path(DATE), &text);
     assert!(r.ok() && r.verdict == "Pass", "{r:?}");
+    let clean = g.run.clone();
     g.run = run_of(
-        json!({"Ep724Workbook": {"Captured": 1, "failed": 1}, "Ep787ServiceMetrics": {"Captured": 1},
+        &g.inv,
+        json!({"Ep724Workbook": {"Captured": 2}, "Ep787ServiceMetrics": {"Captured": 1},
                "SameWeekLowerUrgency": {"CapturedUnpinned": 1}}),
         1,
     );
-    assert_eq!(gate::verdict(&g.inv, &g.rows, &g.run).0, "Fail");
+    assert_eq!(
+        gate::verdict(&g.inv, &g.rows, &g.run),
+        (
+            "Fail",
+            vec!["the verification run has failed = 1".to_string()]
+        )
+    );
+    g.run = clean;
+    let full = g.rows.clone();
+    g.rows[1] = row(
+        "w2",
+        json!({"Partial": {"reason": "truncated body"}}),
+        blob('b'),
+    );
+    assert_eq!(
+        gate::verdict(&g.inv, &g.rows, &g.run),
+        (
+            "Fail",
+            vec!["1 target(s) are Partial, so their snapshot is incomplete".to_string()]
+        )
+    );
+    g.rows = full;
     g.rows.pop();
     let (_, why) = gate::verdict(&g.inv, &g.rows, &g.run);
     assert!(
@@ -516,15 +612,25 @@ fn ledger_scope_narrows_to_gate() {
         {"rule": "ledger/unindexed", "path": v2, "detail": "no _index.jsonl row"},
         {"rule": "ledger/template", "path": "docs/delivery/gates/GATE-OTHER-1/2026-12-01-x.md", "detail": "elsewhere"}]});
     let index = format!("{{\"path\":\"{rec}\",\"sha256\":\"sha256:abc\"}}\n");
-    let good = format!("cites {rec} sha256:abc under archive");
+    let use_file = |keys: &str| {
+        format!(
+            "+++\nconsumer = \"M0-exit\"\ngate = \"GATE-SRC-EP724-ARCHIVE\"\nrequired_keys = [{keys}]\n\n[[decision]]\nselected = [\"{rec}\"]\nlinkage = \"record sha256:abc\"\n+++\n\nUse.\n"
+        )
+    };
     let uses = vec![
         (
             "docs/delivery/uses/M0-exit/GATE-SRC-EP724-ARCHIVE.md".to_string(),
-            good,
+            use_file("\"archive\""),
         ),
         (
             "docs/delivery/uses/BD-0033/GATE-SRC-EP724-ARCHIVE.md".to_string(),
             "cites nothing".to_string(),
+        ),
+        // Planted: cites the record (whose path contains "archive") by path
+        // and sha256 but requires another key.
+        (
+            "docs/delivery/uses/BD-0034/GATE-SRC-EP724-ARCHIVE.md".to_string(),
+            use_file("\"other\""),
         ),
     ];
     let s = gate::ledger_scope(&report, "sha256:r", &index, (&rec, "sha256:abc"), &uses);
@@ -538,7 +644,10 @@ fn ledger_scope_narrows_to_gate() {
     assert!(s.record_indexed);
     assert_eq!(
         s.bad_uses,
-        ["docs/delivery/uses/BD-0033/GATE-SRC-EP724-ARCHIVE.md"]
+        [
+            "docs/delivery/uses/BD-0033/GATE-SRC-EP724-ARCHIVE.md",
+            "docs/delivery/uses/BD-0034/GATE-SRC-EP724-ARCHIVE.md"
+        ]
     );
     let edited = gate::ledger_scope(&report, "sha256:r", &index, (&rec, "sha256:changed"), &[]);
     assert!(
@@ -551,39 +660,50 @@ fn ledger_scope_narrows_to_gate() {
     );
 }
 
-/// The committed BD-0010 receipt reads as the run it summarises, and over
-/// the committed inventory and manifest the counts agree with it and the
-/// derived verdict is Fail for exactly the Lost targets. Planted: a receipt
-/// whose artifacts name no run directory is refused.
+/// The latest committed BD-0010 receipt reads as the run it summarises and
+/// covers the committed archive: its inventory digest and manifest sha256 are
+/// the committed files' (a re-enumeration or capture must be followed by a
+/// new BD-0010 run before the record is built). Over that inventory and
+/// manifest the counts agree with it, and the derived verdict's reasons are
+/// exactly the Lost and Partial targets. Planted: a receipt whose artifacts
+/// name no run directory is refused.
 #[test]
 fn bd0010_receipt_is_the_run() {
     let root = repo();
-    let receipt = fs::read_to_string(
-        root.join("docs/delivery/receipts/BD-0010/2026-12-01-week0_archive_verify.json"),
-    )
-    .unwrap();
+    let dir = root.join("docs/delivery/receipts/BD-0010");
+    let latest = fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with("-week0_archive_verify.json"))
+        .max()
+        .expect("a BD-0010 receipt");
+    let receipt = fs::read_to_string(dir.join(&latest)).unwrap();
     let run = gate::read_run(&receipt).unwrap();
+    eprintln!("{latest}: run {}", run.run_id);
     assert_eq!(
-        (
-            run.script.as_str(),
-            run.runner.as_str(),
-            run.run_id.as_str()
-        ),
-        (
-            "week0_archive_verify",
-            "week0-minimal",
-            "20261201T0752Z-real"
-        )
+        (run.script.as_str(), run.runner.as_str()),
+        ("week0_archive_verify", "week0-minimal")
     );
+    assert!(!run.run_id.is_empty());
     let inv = inventory::parse(
         &fs::read_to_string(root.join("registries/archive/week0_inventory.toml")).unwrap(),
     )
     .unwrap();
-    let rows =
-        frr_archive::manifest::read_rows(&root.join("archive/week0_manifest.jsonl")).unwrap();
+    let manifest = root.join("archive/week0_manifest.jsonl");
+    let sha = format!(
+        "sha256:{}",
+        frr_archive::sha256_hex(&fs::read(&manifest).unwrap())
+    );
+    assert_eq!(
+        gate::run_binding(&run, &inv, &sha),
+        Vec::<String>::new(),
+        "{latest} is not over the committed inventory and manifest"
+    );
+    let rows = frr_archive::manifest::read_rows(&manifest).unwrap();
     let counts = gate::counts(&inv, &rows);
-    let lost: u64 = counts.values().filter_map(|d| d.get("Lost")).sum();
-    eprintln!("counts {counts:?}; lost {lost}");
+    let sum = |d: &str| -> u64 { counts.values().filter_map(|m| m.get(d)).sum() };
+    let (lost, partial) = (sum("Lost"), sum("Partial"));
+    eprintln!("counts {counts:?}; lost {lost}; partial {partial}");
     for (class, ds) in &counts {
         for (d, c) in ds {
             assert_eq!(
@@ -593,14 +713,20 @@ fn bd0010_receipt_is_the_run() {
             );
         }
     }
-    let (v, why) = gate::verdict(&inv, &rows, &run);
-    assert_eq!(v, "Fail");
-    assert_eq!(
-        why,
-        [format!(
+    let mut want = Vec::new();
+    if lost > 0 {
+        want.push(format!(
             "{lost} target(s) are Lost, so not every target has a snapshot"
-        )]
-    );
+        ));
+    }
+    if partial > 0 {
+        want.push(format!(
+            "{partial} target(s) are Partial, so their snapshot is incomplete"
+        ));
+    }
+    let (v, why) = gate::verdict(&inv, &rows, &run);
+    assert_eq!(why, want);
+    assert_eq!(v, if want.is_empty() { "Pass" } else { "Fail" });
 
     let mut bad: Value = serde_json::from_str(&receipt).unwrap();
     bad["artifacts"] = json!([{"path": "elsewhere/log.jsonl", "sha256": "sha256:0"}]);
@@ -614,6 +740,11 @@ fn plant_lost_unlisted_removes_one() {
     let f = fx("plant", true);
     let text = record(&f, DATE);
     let planted = gate::plant_lost_unlisted(&text).unwrap();
+    assert_eq!(
+        gate::split_front_matter(&planted).unwrap().1,
+        gate::split_front_matter(&text).unwrap().1,
+        "the prose is kept"
+    );
     let r = check(&f, &gate::record_path(DATE), &planted);
     assert_eq!(r.lost_unlisted, ["w2"]);
     assert!(r.path_ok && r.date_ok && r.verdict_ok && r.count_mismatches.is_empty());

@@ -65,7 +65,7 @@ fn main() -> ExitCode {
         ["gate-record", "plant-lost-unlisted", rest @ ..] => gate_record_plant(rest),
         _ => {
             eprintln!(
-                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive inventory append <base.toml> --rows <rows.toml> --frozen-at <utc> --out <toml> --log <jsonl>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>] [--targets-file <path>] [--max-consecutive-failures <n>]\n       frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root> --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--head <sha256:hex>] [--report <json>]\n       frr-archive manifest replicate <jsonl> --store <root> --to <root> [--report <json>]\n       frr-archive manifest supersede <inventory> --manifest <jsonl> --target <placeholder> --by <id[,id...]> --reason <text>\n       frr-archive archive plan <inventory> --manifest <jsonl> --out <tsv>\n       frr-archive archive audit <inventory> --manifest <jsonl> --retained <jsonl> --store <root> --second-copy <root> --out <dir>\n       frr-archive archive plant-missing-target <inventory> --frozen-at <utc> --out <toml>\n       frr-archive gate-record build --repo <root> --inventory <toml> --manifest <jsonl> --run-log <jsonl> --run-receipt <path> --links <path[,path...]> --commit <sha> --date <YYYY-MM-DD> --measured-by <id> --reviewer <name> --out <md>\n       frr-archive gate-record check <record.md> --repo <root> --inventory <toml> --manifest <jsonl> --run-log <jsonl> [--keys <toml>] [--as <rel>] [--report <json>]\n       frr-archive gate-record ledger <report.json> --repo <root> --record <rel> --out <json>\n       frr-archive gate-record plant-lost-unlisted <record.md> --out <md>"
+                "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive inventory append <base.toml> --rows <rows.toml> --frozen-at <utc> --out <toml> --log <jsonl>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>] [--targets-file <path>] [--max-consecutive-failures <n>]\n       frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root> --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--head <sha256:hex>] [--report <json>]\n       frr-archive manifest replicate <jsonl> --store <root> --to <root> [--report <json>]\n       frr-archive manifest supersede <inventory> --manifest <jsonl> --target <placeholder> --by <id[,id...]> --reason <text>\n       frr-archive archive plan <inventory> --manifest <jsonl> --out <tsv>\n       frr-archive archive audit <inventory> --manifest <jsonl> --retained <jsonl> --store <root> --second-copy <root> --out <dir>\n       frr-archive archive plant-missing-target <inventory> --frozen-at <utc> --out <toml>\n       frr-archive gate-record build --repo <root> --inventory <rel> --manifest <rel> --run-receipt <rel> --links <path[,path...]> --commit <sha> --date <YYYY-MM-DD> --measured-by <id> --reviewer <name> --out <md>\n       frr-archive gate-record check <record.md> --repo <root> --inventory <toml> --manifest <jsonl> [--run-log <jsonl|receipt>] [--keys <toml>] [--as <rel>] [--report <json>]\n       frr-archive gate-record ledger <report.json> --repo <root> --record <rel> --out <json>\n       frr-archive gate-record plant-lost-unlisted <record.md> --out <md>"
             );
             ExitCode::from(EXIT_USAGE)
         }
@@ -1106,49 +1106,70 @@ fn adopt(rest: &[&str]) -> ExitCode {
     ExitCode::from(report.exit)
 }
 
-/// Inputs both `gate-record` verbs read: the inventory, manifest and run log.
+/// The inventory, the manifest's rows and file sha256, and BD-0010's run.
+type GateInputs = (
+    Inventory,
+    Vec<frr_archive::manifest::Row>,
+    String,
+    frr_archive::gate::Run,
+);
+
+/// Inputs both `gate-record` verbs read: the inventory, the manifest and
+/// BD-0010's run (its `log.jsonl` or its CV-7 receipt).
 fn gate_inputs(
-    a: &Args<'_>,
-    log: &str,
-) -> Result<
-    (
-        Inventory,
-        Vec<frr_archive::manifest::Row>,
-        frr_archive::gate::Run,
-    ),
-    (u8, String),
-> {
-    let need = |k: &str| {
-        a.values
-            .get(k)
-            .copied()
-            .ok_or((EXIT_USAGE, format!("gate-record needs --{k}")))
-    };
-    let (inv_path, manifest) = (need("inventory")?, need("manifest")?);
+    inv_path: &std::path::Path,
+    manifest: &std::path::Path,
+    log: &std::path::Path,
+) -> Result<GateInputs, (u8, String)> {
+    let shown = |p: &std::path::Path| p.display().to_string();
     let inv = fs::read_to_string(inv_path)
-        .map_err(|e| (EXIT_IO, format!("{inv_path}: {e}")))
+        .map_err(|e| (EXIT_IO, format!("{}: {e}", shown(inv_path))))
         .and_then(|t| {
-            inventory::parse(&t).map_err(|e| (EXIT_REFUSED, format!("{inv_path}: {e}")))
+            inventory::parse(&t).map_err(|e| (EXIT_REFUSED, format!("{}: {e}", shown(inv_path))))
         })?;
-    let rows = frr_archive::manifest::read_rows(std::path::Path::new(manifest))
-        .map_err(|e| (EXIT_INTEGRITY, format!("{manifest}: {e}")))?;
+    let rows = frr_archive::manifest::read_rows(manifest)
+        .map_err(|e| (EXIT_INTEGRITY, format!("{}: {e}", shown(manifest))))?;
+    let manifest_sha = fs::read(manifest)
+        .map(|b| format!("sha256:{}", sha256_hex(&b)))
+        .map_err(|e| (EXIT_IO, format!("{}: {e}", shown(manifest))))?;
     let run = fs::read_to_string(log)
-        .map_err(|e| (EXIT_IO, format!("{log}: {e}")))
+        .map_err(|e| (EXIT_IO, format!("{}: {e}", shown(log))))
         .and_then(|t| {
-            frr_archive::gate::read_run(&t).map_err(|e| (EXIT_REFUSED, format!("{log}: {e}")))
+            frr_archive::gate::read_run(&t)
+                .map_err(|e| (EXIT_REFUSED, format!("{}: {e}", shown(log))))
         })?;
-    Ok((inv, rows, run))
+    Ok((inv, rows, manifest_sha, run))
+}
+
+/// Host-specific or signed text that must never reach a committed record.
+fn host_text(text: &str, repo: &std::path::Path) -> Option<String> {
+    let mut marks: Vec<String> = [
+        "/Users/",
+        "/Volumes/",
+        "/private/",
+        "X-Amz",
+        "Signature=",
+        "Security-Token",
+    ]
+    .iter()
+    .map(|m| m.to_string())
+    .collect();
+    if let Ok(abs) = repo.canonicalize() {
+        marks.push(abs.to_string_lossy().into_owned());
+    }
+    marks.into_iter().find(|m| text.contains(m.as_str()))
 }
 
 /// `gate-record build` (BD-0011): write the GATE-SRC-EP724-ARCHIVE record
-/// from the evidence; the verdict is derived, never given. Refuses to
-/// overwrite an existing file (the record is immutable).
+/// from the evidence; the verdict is derived, never given, from the run the
+/// cited BD-0010 receipt summarises. Paths are relative to `--repo` (they
+/// are written into the record). Refuses to overwrite an existing file (the
+/// record is immutable) and to write host paths or signed URLs.
 fn gate_record_build(rest: &[&str]) -> ExitCode {
     let flags = [
         "repo",
         "inventory",
         "manifest",
-        "run-log",
         "run-receipt",
         "links",
         "commit",
@@ -1168,15 +1189,37 @@ fn gate_record_build(rest: &[&str]) -> ExitCode {
         eprintln!("frr-archive: gate-record build needs --{missing}");
         return ExitCode::from(EXIT_USAGE);
     }
-    let (inv, rows, run) = match gate_inputs(&a, a.values["run-log"]) {
+    let repo = std::path::Path::new(a.values["repo"]);
+    let receipt = a.values["run-receipt"];
+    if let Some(f) = ["inventory", "manifest", "run-receipt"]
+        .into_iter()
+        .find(|f| !frr_archive::gate::repo_relative(a.values[*f]))
+    {
+        eprintln!(
+            "frr-archive: --{f} {} is not a path inside --repo",
+            a.values[f]
+        );
+        return ExitCode::from(EXIT_USAGE);
+    }
+    let (inv, rows, manifest_sha, run) = match gate_inputs(
+        &repo.join(a.values["inventory"]),
+        &repo.join(a.values["manifest"]),
+        &repo.join(receipt),
+    ) {
         Ok(x) => x,
         Err((code, e)) => {
             eprintln!("frr-archive: {e}");
             return ExitCode::from(code);
         }
     };
-    let repo = std::path::Path::new(a.values["repo"]);
-    let receipt = a.values["run-receipt"];
+    let unbound = frr_archive::gate::run_binding(&run, &inv, &manifest_sha);
+    if !unbound.is_empty() {
+        for p in &unbound {
+            eprintln!("frr-archive: {receipt}: {p}");
+        }
+        eprintln!("frr-archive: refusing to build from a run over other inputs; rerun BD-0010");
+        return ExitCode::from(EXIT_REFUSED);
+    }
     let receipt_sha = match fs::read(repo.join(receipt)) {
         Ok(b) => format!("sha256:{}", sha256_hex(&b)),
         Err(e) => {
@@ -1219,6 +1262,10 @@ fn gate_record_build(rest: &[&str]) -> ExitCode {
             return ExitCode::from(EXIT_REFUSED);
         }
     };
+    if let Some(m) = host_text(&text, repo) {
+        eprintln!("frr-archive: refusing to write a record containing {m:?}");
+        return ExitCode::from(EXIT_REFUSED);
+    }
     let out = a.values["out"];
     match fs::OpenOptions::new()
         .write(true)
@@ -1288,12 +1335,29 @@ fn gate_record_check(rest: &[&str]) -> ExitCode {
                 .and_then(|e| e.get("path"))
                 .and_then(|p| p.as_str().map(str::to_string))
         })
-        .map(|p| repo.join(p).to_string_lossy().into_owned());
-    let Some(log) = a.values.get("run-log").map(|s| s.to_string()).or(cited) else {
-        eprintln!("frr-archive: {record} cites no [evidence] path; pass --run-log");
+        .filter(|p| frr_archive::gate::repo_relative(p))
+        .map(|p| repo.join(p));
+    let Some(log) = a
+        .values
+        .get("run-log")
+        .map(std::path::PathBuf::from)
+        .or(cited)
+    else {
+        eprintln!(
+            "frr-archive: {record} cites no [evidence] path inside the repository; pass --run-log"
+        );
         return ExitCode::from(EXIT_USAGE);
     };
-    let (inv, rows, run) = match gate_inputs(&a, &log) {
+    let (Some(inv_path), Some(manifest)) = (a.values.get("inventory"), a.values.get("manifest"))
+    else {
+        eprintln!("frr-archive: gate-record check needs --inventory and --manifest");
+        return ExitCode::from(EXIT_USAGE);
+    };
+    let (inv, rows, manifest_sha, run) = match gate_inputs(
+        std::path::Path::new(inv_path),
+        std::path::Path::new(manifest),
+        &log,
+    ) {
         Ok(x) => x,
         Err((code, e)) => {
             eprintln!("frr-archive: {e}");
@@ -1302,7 +1366,7 @@ fn gate_record_check(rest: &[&str]) -> ExitCode {
     };
     // `--as`: judge the text as if filed at that path (a planted copy).
     let rel = a.values.get("as").copied().unwrap_or(record);
-    let mut report = frr_archive::gate::check(rel, &text, &inv, &rows, &run, repo);
+    let mut report = frr_archive::gate::check(rel, &text, &inv, (&rows, &manifest_sha), &run, repo);
     if let Some(keys) = a.values.get("keys") {
         match fs::read_to_string(repo.join(keys)) {
             Ok(k) => frr_archive::gate::apply_keys(&mut report, &k, &text),

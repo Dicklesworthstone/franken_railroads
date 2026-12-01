@@ -12,11 +12,12 @@
 #   2. record                 the record sits at its CV-1 path, is dated on or
 #                             before 2026-12-31, states Pass or Fail (never
 #                             NotRun here) as the evidence supports, names the
-#                             inventory digest, and every evidence link
-#                             resolves
+#                             inventory digest, cites a run over exactly the
+#                             inventory and manifest judged, and every
+#                             evidence link resolves
 #   3. counts_match_evidence  counts by class and disposition equal BD-0010's
 #                             summary, and every Lost file is listed with its
-#                             four fields
+#                             four fields (and no other file is listed)
 #   4. ledger_check           BD-0005.1's `xtask registry-check docs/delivery`
 #                             (its report digest kept) names no violation under
 #                             this gate's record folder, key file or uses
@@ -30,8 +31,9 @@
 #                             exactly one undeclared key, naming that copy
 #
 # Inputs: FRR_ARCHIVE_BIN, XTASK_BIN, W0_ARCHIVE_INVENTORY, W0_ARCHIVE_MANIFEST
-# (defaults: the repository's) and W0_GATE_RECORD (default: the one record
-# under docs/delivery/gates/GATE-SRC-EP724-ARCHIVE/).
+# (defaults: the repository's) and W0_GATE_RECORD (repository-relative or
+# under W0_REPO; default: the one record under
+# docs/delivery/gates/GATE-SRC-EP724-ARCHIVE/).
 #
 # Planted negative: E2E_PLANT=lost_unlisted judges a scratch copy of the
 # record with one Lost file removed (`frr-archive gate-record
@@ -61,7 +63,7 @@ if [ -z "${W0_GATE_RECORD:-}" ]; then
     exit 3
   fi
 fi
-REC="$W0_GATE_RECORD"
+REC="${W0_GATE_RECORD#"$W0_REPO"/}"
 V2="${REC%-archive.md}-archive-v2.md"
 JUDGED="$REC"
 mkdir -p "$W0_RUN_DIR/gate" "$W0_RUN_DIR/ledger" "$W0_RUN_DIR/plant"
@@ -82,8 +84,8 @@ case "${E2E_PLANT:-}" in
 esac
 
 P1='key_checked == true && len(key_problems) == 0'
-P2='path_ok == true && date_ok == true && verdict_ok == true && verdict != "NotRun" && verdict_matches_evidence == true && inventory_digest_in_inputs == true && len(unresolved_links) == 0'
-P3='len(count_mismatches) == 0 && len(lost_unlisted) == 0'
+P2='path_ok == true && date_ok == true && verdict_ok == true && verdict != "NotRun" && verdict_matches_evidence == true && inventory_digest_in_inputs == true && len(run_binding) == 0 && len(unresolved_links) == 0'
+P3='len(count_mismatches) == 0 && len(lost_unlisted) == 0 && len(lost_extra) == 0'
 P4='len(gate_violations) == 0 && record_indexed == true'
 P5='len(bad_uses) == 0'
 P6="undeclared_keys == 1 && undeclared_key_first == \"$V2\""
