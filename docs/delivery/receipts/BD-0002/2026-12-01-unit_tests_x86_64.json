@@ -1,0 +1,111 @@
+{
+  "bead": "BD-0002",
+  "kind": "unit_tests",
+  "date": "2026-12-01",
+  "commit": "46ca38d",
+  "lane": "x86_64-unknown-linux-gnu (GitHub Actions ubuntu-24.04, workflow 'Rust verification', rustc 1.100.0 installed for 1.100.0-x86_64-unknown-linux-gnu; rch with no workers, so local to the runner)",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci_run_id": 46607219168,
+    "job": "verify",
+    "step": "Run the workspace regression batch",
+    "check_deps_binary": "xtask tests/check_deps.rs",
+    "passed": 14,
+    "failed": 0,
+    "extra_tests_passed": 5,
+    "check_deps_log_excerpt_sha256": "sha256:c378104ad554cd1f2449b790b173770e7d05f1ba2fb49cd54fc38450b9c3ee46",
+    "ci_run_conclusion": "failure",
+    "ci_run_failure": "xtask tests/corpus.rs corpus_xtask_checks (selftest exit 3)"
+  },
+  "tests": [
+    {
+      "name": "extension_rule_registers_as_data",
+      "verdict": "pass"
+    },
+    {
+      "name": "host_only_dependency_not_linked",
+      "verdict": "pass"
+    },
+    {
+      "name": "incomplete_unit_evidence_ineligible",
+      "verdict": "pass"
+    },
+    {
+      "name": "planted_daemon_fa_edge",
+      "verdict": "pass"
+    },
+    {
+      "name": "planted_kernel_plan_solve_edge",
+      "verdict": "pass"
+    },
+    {
+      "name": "planted_kernel_runtime_edge",
+      "verdict": "pass"
+    },
+    {
+      "name": "clean_control_passes",
+      "verdict": "pass"
+    },
+    {
+      "name": "co_selected_target_dependency_linked",
+      "verdict": "pass"
+    },
+    {
+      "name": "planted_release_inbound_edge",
+      "verdict": "pass"
+    },
+    {
+      "name": "same_version_other_source_distinct",
+      "verdict": "pass"
+    },
+    {
+      "name": "output_deterministic",
+      "verdict": "pass"
+    },
+    {
+      "name": "planted_open_to_sharealike_edge",
+      "verdict": "pass"
+    },
+    {
+      "name": "undeclared_edge_fails",
+      "verdict": "pass"
+    },
+    {
+      "name": "test_root_receipt_rejected",
+      "verdict": "pass"
+    },
+    {
+      "name": "tests::routed_checks_are_exactly_the_landed_ones",
+      "verdict": "pass"
+    },
+    {
+      "name": "deps::tests::shell_words_handles_cargo_quoting",
+      "verdict": "pass"
+    },
+    {
+      "name": "deps::tests::invocation_parsed",
+      "verdict": "pass"
+    },
+    {
+      "name": "deps::tests::matcher_prefix_and_layers",
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask_unimplemented_exits_nonzero",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [],
+  "cmd": "GitHub Actions run 46607219168 at 46ca38d: rch exec -- cargo test --workspace --locked (.github/workflows/rust.yml); results read from `gh run view 46607219168 --log`",
+  "deviations": [
+    "The CI run's conclusion is failure: in the same step, xtask tests/corpus.rs corpus_xtask_checks failed (selftest exit 3) because the workflow does not install cargo-deny. Reproduced locally at 46ca38d with CARGO_DENY pointing to a missing binary: selftest exits 3, and its cargo-deny clean and plant steps fail with 'cargo-deny exit 5: No such file or directory'. That failure is outside BD-0002's files. The check_deps binary ran before it and finished 14 passed, 0 failed.",
+    "xtask/src/deps.rs, xtask/tests/check_deps.rs and xtask/fixtures/check-deps are unchanged from 236a226 (the aarch64 receipt) to 46ca38d; registries/topology.toml and closure_rules.toml gained rows for crates added since, and the clean control passes over them."
+  ],
+  "no_claim": [
+    "Mutants were run on aarch64 only (2026-11-30 receipt); this receipt adds the x86_64 pass of tests 1-14.",
+    "The CI log is not committed; the check_deps excerpt is bound by its sha256 and the run id.",
+    "The rest of the workspace regression batch after the failing corpus binary did not run in this CI job."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Results read from the CI log against the bead's acceptance criteria; no independent verifier."
+}
