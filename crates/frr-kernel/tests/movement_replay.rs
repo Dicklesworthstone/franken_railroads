@@ -286,3 +286,111 @@ fn yard_work_cannot_change_admitted_clearance_length_or_switch_a_train_on_the_li
     let mut world = MovementReplay::with_switches(input, vec![visit]).unwrap();
     assert!(matches!(world.step(), Err(MovementError::Script("predeparture cut changes admitted train length"))));
 }
+
+fn retimed_input() -> (
+    MovementScript, Vec<frr_kernel::movement::ScheduledSwitch>,
+    Vec<frr_kernel::movement::DepartureConsist>,
+) {
+    use frr_kernel::movement::DepartureConsist;
+    let (mut input, mut pickup) = switching_script();
+    pickup.work.set_out.clear();
+    let train = key(2, 1);
+    let departures = vec![
+        DepartureConsist {
+            train, cars: vec![key(3, 1), key(3, 4), key(3, 5), key(3, 2)],
+            car_mass: Kg::new(2200), car_length: Mm::new(3000),
+            locomotive_mass: Kg::new(400), locomotive_length: Mm::new(3000),
+            speed_mm_per_s: 1_000_000,
+        },
+        DepartureConsist {
+            train: key(2, 2), cars: vec![key(3, 3)], car_mass: Kg::new(2000),
+            car_length: Mm::new(1000), locomotive_mass: Kg::new(500),
+            locomotive_length: Mm::new(4000), speed_mm_per_s: 1_000_000,
+        },
+    ];
+    // The first head reaches the boundary at 10 but waits until 20. Its
+    // longer tail remains on the first unit for six further milliseconds.
+    input.runs[0].steps[0].clear = Tick::new(26);
+    input.runs[0].steps[1].enter = Tick::new(20);
+    input.runs[0].steps[1].exit = Tick::new(40);
+    input.runs[0].steps[1].clear = Tick::new(46);
+    input.runs[1].steps[0].enter = Tick::new(26);
+    input.runs[1].steps[0].exit = Tick::new(36);
+    input.runs[1].steps[0].clear = Tick::new(41);
+    (input, vec![pickup], departures)
+}
+
+#[test]
+fn retimed_pickup_uses_real_departure_weight_and_replays_every_cut() {
+    let (input, switches, departures) = retimed_input();
+    let mut world = MovementReplay::with_departures(input.clone(), switches.clone(), departures.clone()).unwrap();
+    let binding = world.script_digest();
+    let mut baseline = MovementReplay::with_switches(input.clone(), switches.clone()).unwrap();
+    assert_ne!(binding, baseline.script_digest());
+    assert!(baseline.step().is_err(), "unmodified fixed-roster mode must reject the longer train");
+    let report = world.run(100).unwrap();
+    assert_eq!(report.kg_mm, KgMm::new(103_000_000)); // 2600×30,000 + 2500×10,000
+    assert_eq!(report.car_mm, CarMm::new(130_000)); // four freight cars, then one
+    assert_eq!(report.cars, 5);
+    assert_eq!(report.events, 10);
+    let mut prefix = MovementReplay::with_departures(input.clone(), switches.clone(), departures.clone()).unwrap();
+    for _ in 0..=report.events {
+        let cut = prefix.checkpoint();
+        let mut reversed = departures.clone();
+        reversed.reverse();
+        let mut resumed = MovementReplay::restore_with_departures(input.clone(), switches.clone(), reversed,
+            cut.bytes(), cut.digest()).unwrap();
+        resumed.run(100).unwrap();
+        assert_eq!(resumed.checkpoint(), world.checkpoint());
+        prefix.step().unwrap();
+    }
+}
+
+#[test]
+fn retimed_admission_refuses_stale_cars_stale_times_and_conflicting_slots() {
+    let (input, switches, departures) = retimed_input();
+    let mut changed = departures.clone();
+    changed[0].cars.swap(1, 2); // Identical weight and length, different order.
+    assert!(matches!(MovementReplay::with_departures(input.clone(), switches.clone(), changed),
+        Err(MovementError::Script("departure consist differs from admitted roster"))));
+    let mut early = input.clone();
+    early.runs[0].steps[0].clear = Tick::new(25);
+    assert!(matches!(MovementReplay::with_departures(early, switches.clone(), departures.clone()),
+        Err(MovementError::Script("rear clearance does not match admitted train length"))));
+    let mut conflicting = input.clone();
+    let reverse = &mut conflicting.runs[1].steps[0];
+    reverse.enter = Tick::new(25);
+    reverse.exit = Tick::new(35);
+    reverse.clear = Tick::new(40);
+    assert!(matches!(MovementReplay::with_departures(conflicting, switches.clone(), departures.clone()),
+        Err(MovementError::Script("retimed occupation conflicts before rear clearance"))));
+    let mut no_power = departures.clone();
+    no_power[0].locomotive_mass = Kg::ZERO;
+    assert!(MovementReplay::with_departures(input.clone(), switches.clone(), no_power).is_err());
+    let world = MovementReplay::with_departures(input.clone(), switches.clone(), departures.clone()).unwrap();
+    let cut = world.checkpoint();
+    let mut heavier = departures;
+    heavier[0].locomotive_mass = Kg::new(401);
+    assert!(MovementReplay::restore_with_departures(input, switches, heavier, cut.bytes(), cut.digest()).is_err());
+}
+
+#[test]
+fn long_retimed_train_spans_multiple_units_and_clears_before_a_downstream_dwell() {
+    let (mut input, switches, mut departures) = retimed_input();
+    input.runs.truncate(1);
+    departures.truncate(1);
+    departures[0].locomotive_length = Mm::new(17_000); // total length exactly 20,000
+    let third = resource(3, 3, 4, 5_000);
+    input.runs[0].steps[0].clear = Tick::new(40); // head reaches the second exit, then waits
+    input.runs[0].steps[1].clear = Tick::new(70);
+    input.runs[0].steps.push(step(&third, 50, 55, 75));
+    input.resources.push(third);
+    assert!(MovementReplay::with_departures(input.clone(), switches.clone(), departures.clone()).is_ok());
+    // One extra millimetre makes the first tail wait through the dwell.
+    departures[0].locomotive_length = Mm::new(17_001);
+    assert!(MovementReplay::with_departures(input.clone(), switches.clone(), departures.clone()).is_err());
+    input.runs[0].steps[0].clear = Tick::new(51);
+    input.runs[0].steps[1].clear = Tick::new(71);
+    input.runs[0].steps[2].clear = Tick::new(76);
+    assert!(MovementReplay::with_departures(input, switches, departures).is_ok());
+}

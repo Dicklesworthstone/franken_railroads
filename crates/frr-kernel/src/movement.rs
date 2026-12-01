@@ -21,6 +21,8 @@ use frr_core::{
 };
 use frr_net_schema::{AnchorId, LinkId, LinkVersionRef, Measure, SpanRef, TrackSlot};
 
+mod departures;
+pub use departures::DepartureConsist;
 mod switches;
 pub use switches::ScheduledSwitch;
 use switches::ReplayEvent;
@@ -161,6 +163,7 @@ pub struct MovementReplay {
     script: MovementScript,
     scheduler: Scheduler<ReplayEvent>,
     switch_plan: Vec<ScheduledSwitch>,
+    departures: Option<Vec<DepartureConsist>>,
     roster_key: EntityKey,
     input_digest: ContentHash,
     resources: BTreeMap<UnitId, TrackResource>,
@@ -176,7 +179,22 @@ impl MovementReplay {
     /// Run an admitted timetable with physical yard work before departure or
     /// after final tail clearance. Input times remain fixed during this replay.
     pub fn with_switches(
+        script: MovementScript, switch_plan: Vec<ScheduledSwitch>,
+    ) -> Result<Self, MovementError> {
+        Self::assemble(script, switch_plan, None)
+    }
+
+    /// Admit explicit replacement timings for the ordered, post-switch consists.
+    /// All runs use their supplied constant speeds, including terminal runout.
+    pub fn with_departures(
+        script: MovementScript, switch_plan: Vec<ScheduledSwitch>, departures: Vec<DepartureConsist>,
+    ) -> Result<Self, MovementError> {
+        Self::assemble(script, switch_plan, Some(departures))
+    }
+
+    fn assemble(
         mut script: MovementScript, mut switch_plan: Vec<ScheduledSwitch>,
+        mut departures: Option<Vec<DepartureConsist>>,
     ) -> Result<Self, MovementError> {
         script.resources.sort_unstable_by_key(|resource| resource.unit);
         script.runs.sort_unstable_by_key(|run| run.train);
@@ -186,7 +204,11 @@ impl MovementReplay {
             segment: None, conflicts: Vec::new(),
         }).collect::<Vec<_>>();
         let authority = PhysicalAuthority::new(specs.clone(), Vec::new())?;
-        let input_digest = switches::bind(&script, &mut switch_plan)?;
+        let movement_digest = switches::bind(&script, &mut switch_plan)?;
+        let input_digest = match &mut departures {
+            Some(rows) => departures::admit(&script, &switch_plan, rows, movement_digest)?,
+            None => movement_digest,
+        };
         let config = SchedulerConfig::new(
             input_digest, script.epoch, FrontierLimits::DEFAULT, [],
         )?;
@@ -222,7 +244,7 @@ impl MovementReplay {
             }])?;
         }
         let resources = script.resources.iter().cloned().map(|r| (r.unit, r)).collect();
-        Ok(Self { script, scheduler, resources, specs, state_key, switch_plan, roster_key, input_digest })
+        Ok(Self { script, scheduler, resources, specs, state_key, switch_plan, departures, roster_key, input_digest })
     }
 
     pub fn step(&mut self) -> Result<Option<EventKey>, MovementError> {
@@ -273,6 +295,7 @@ impl MovementReplay {
         let bytes = self.scheduler.record(run.train).ok_or(MovementError::Snapshot)?;
         let mut progress = RunProgress::decode(bytes, run.steps.len())?;
         let before = progress.states[event.step as usize];
+        let departure = self.departures.as_ref().map(|rows| &rows[event.run as usize]);
         let mut usage = None;
         match (event.stage, before) {
             (MovementStage::Enter, Progress::Pending) => {
@@ -282,9 +305,16 @@ impl MovementReplay {
                 ) {
                     return Err(MovementError::Snapshot);
                 }
+                if event.step == 0 && let Some(row) = departure {
+                    row.verify(&self.script.roster)?;
+                }
+                let length = match departure {
+                    Some(row) => row.length()?,
+                    None => self.script.roster.train_length(run.train)?,
+                };
                 let grant = state.authority.reserve(Reservation {
                     train: run.train,
-                    length: self.script.roster.train_length(run.train)?,
+                    length,
                     route: vec![UnitClaim { unit: step.unit, standing: false }],
                     directions: Vec::new(),
                 })?;
@@ -293,7 +323,10 @@ impl MovementReplay {
             }
             (MovementStage::HeadExit, Progress::Entered(grant)) => {
                 let distance = self.resources[&step.unit].span.length();
-                let mass = self.script.roster.train_mass(run.train)?;
+                let mass = match departure {
+                    Some(row) => row.gross_mass()?,
+                    None => self.script.roster.train_mass(run.train)?,
+                };
                 let cars = self.script.roster.consist(run.train).ok_or(MovementError::Snapshot)?.cars.len();
                 let cars = u64::try_from(cars).map_err(|_| MovementError::Overflow)?;
                 let mass_distance = mass.checked_mul_mm(distance).map_err(|_| MovementError::Overflow)?;
@@ -364,18 +397,28 @@ impl MovementReplay {
     pub fn restore_with_switches(
         script: MovementScript, switches: Vec<ScheduledSwitch>, bytes: &[u8], digest: ContentHash,
     ) -> Result<Self, MovementError> {
-        let mut replay = Self::with_switches(script, switches)?;
-        let restored = Scheduler::<ReplayEvent>::restore(replay.scheduler.config().clone(), bytes, digest)?;
+        Self::with_switches(script, switches)?.restore_prefix(bytes, digest)
+    }
+
+    pub fn restore_with_departures(
+        script: MovementScript, switches: Vec<ScheduledSwitch>, departures: Vec<DepartureConsist>,
+        bytes: &[u8], digest: ContentHash,
+    ) -> Result<Self, MovementError> {
+        Self::with_departures(script, switches, departures)?.restore_prefix(bytes, digest)
+    }
+
+    fn restore_prefix(mut self, bytes: &[u8], digest: ContentHash) -> Result<Self, MovementError> {
+        let restored = Scheduler::<ReplayEvent>::restore(self.scheduler.config().clone(), bytes, digest)?;
         if let Some(frontier) = restored.frontier().last() {
-            while let Some((next, _)) = replay.scheduler.next() {
+            while let Some((next, _)) = self.scheduler.next() {
                 if next > frontier { break; }
-                replay.step()?;
+                self.step()?;
             }
         }
-        if replay.checkpoint().bytes() != bytes {
+        if self.checkpoint().bytes() != bytes {
             return Err(MovementError::Snapshot);
         }
-        Ok(replay)
+        Ok(self)
     }
 
     pub fn script_digest(&self) -> ContentHash { self.input_digest }

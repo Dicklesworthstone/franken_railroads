@@ -85,7 +85,7 @@ impl MovementReplay {
         }
         let mut roster = self.script.roster.clone();
         roster.switch(&visit.work)?;
-        if before_departure && roster.train_length(key.target).ok() != Some(self.script.roster.train_length(key.target)?) {
+        if before_departure && self.departures.is_none() && roster.train_length(key.target).ok() != Some(self.script.roster.train_length(key.target)?) {
             return Err(MovementError::Script("predeparture cut changes admitted train length"));
         }
 
