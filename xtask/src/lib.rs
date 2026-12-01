@@ -13,6 +13,7 @@ pub mod det;
 mod gen_topology;
 mod run_physical;
 mod plan_trip;
+mod audit_crew_duty;
 mod dispatch_crews;
 mod dispatch_freight;
 mod recover_freight;
@@ -71,6 +72,12 @@ pub const CHECKS: &[Check] = &[
         owner: "BD-0096.3",
         about: "check dated yard-track capacity against overlapping jobs and outages",
         run: Some(yard_capacity::run),
+    },
+    Check {
+        name: "audit-crew-duty",
+        owner: "BD-0093",
+        about: "audit factual crew journals and unfinished duty against authored limits",
+        run: Some(audit_crew_duty::run),
     },
     Check {
         name: "dispatch-crews",
@@ -310,6 +317,7 @@ mod tests {
                     | "run-physical"
                     | "plan-trip"
                     | "distribute-empties"
+                    | "audit-crew-duty"
                     | "dispatch-crews"
                     | "dispatch-freight"
                     | "recover-freight"

@@ -40,6 +40,19 @@ on the staffed valley relief. The report identifies the express as the missing
 crew call for car 22. Car 23's destination has no scheduled route. The
 scenario supplies its own rest windows, credentials, territories and duty limits.
 
+To audit what employees actually did, pass their recorded activity and the
+time through which the current activity has been observed.
+
+```sh
+rch exec -- cargo xtask audit-crew-duty --scenario fixtures/crew/actual_duty_audit.json
+```
+
+This short synthetic fixture deliberately exits with status 1. One employee
+finishes securement at tick 6 and waits for transport. The other keeps working
+through tick 9. The report identifies the first tour-duty overrun at tick 7
+and the first rolling-window overrun at tick 8. Missing prior history is
+reported alongside any overrun that the observed work alone proves.
+
 The three-stop example uses one car slot between each adjacent pair of yards.
 A car can get off at the junction and another can take that place for the
 second section. A through car needs both sections in the same booking.

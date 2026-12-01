@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "regime": {
+    "scenario": "0000000000000000000000000000000000000000000000000000000000000001",
+    "id": 5,
+    "version": 1,
+    "minimum_rest_ms": 4,
+    "max_tour_duty_ms": 6,
+    "rolling": {
+      "window_ms": 8,
+      "max_duty_ms": 7
+    }
+  },
+  "employees": [
+    {
+      "employee_serial": 1,
+      "history": {
+        "basis": "observed",
+        "from": -12,
+        "through": 0,
+        "records": [
+          {
+            "from": -12,
+            "to": 0,
+            "activity": "rest"
+          }
+        ]
+      },
+      "actual": {
+        "start": "report",
+        "closed": [
+          {
+            "from": 0,
+            "to": 4,
+            "activity": "operating"
+          },
+          {
+            "from": 4,
+            "to": 6,
+            "activity": "securement"
+          }
+        ],
+        "open": "awaiting_transport",
+        "through": 9
+      }
+    },
+    {
+      "employee_serial": 2,
+      "history": {
+        "basis": "observed",
+        "from": -12,
+        "through": 0,
+        "records": [
+          {
+            "from": -12,
+            "to": 0,
+            "activity": "rest"
+          }
+        ]
+      },
+      "actual": {
+        "start": "report",
+        "closed": [
+          {
+            "from": 0,
+            "to": 4,
+            "activity": "operating"
+          }
+        ],
+        "open": "securement",
+        "through": 9
+      }
+    }
+  ]
+}
