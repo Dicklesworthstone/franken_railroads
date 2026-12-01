@@ -2,7 +2,8 @@
 //!
 //! Head entry, head exit and rear clearance are separate events. Reservations
 //! and progress commit with the scheduler record. The caller supplies physical
-//! timing; rights, crew and regulatory admission belong to their own adapters.
+//! timing. Optional issued legs enforce declared scenario operating rights at
+//! admission and every entry; crew and regulatory eligibility remain separate.
 
 use std::collections::BTreeMap;
 use crate::{
@@ -23,6 +24,8 @@ use frr_net_schema::{AnchorId, LinkId, LinkVersionRef, Measure, SpanRef, TrackSl
 
 mod departures;
 pub use departures::DepartureConsist;
+mod operating;
+pub use operating::{OperatingAssignment, OperatingPlan};
 mod switches;
 pub use switches::ScheduledSwitch;
 use switches::ReplayEvent;
@@ -61,6 +64,15 @@ pub struct MovementScript {
     pub resources: Vec<TrackResource>,
     pub roster: EntityRoster,
     pub runs: Vec<TrainRun>,
+}
+
+/// Independently supplied admission inputs. Combining them preserves both the
+/// post-switch consist checks and the issued-leg scope in replay and restore.
+#[derive(Clone, Debug, Default)]
+pub struct ReplayOptions {
+    pub switches: Vec<ScheduledSwitch>,
+    pub departures: Option<Vec<DepartureConsist>>,
+    pub operating_plan: Option<OperatingPlan>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,6 +114,7 @@ pub enum MovementError {
     Kernel(KernelFault),
     Authority(crate::authority::AuthorityError),
     Roster(crate::entity::EntityError),
+    Rights(frr_net_schema::rights::RightsFinding),
     Overflow,
     Snapshot,
 }
@@ -164,6 +177,7 @@ pub struct MovementReplay {
     scheduler: Scheduler<ReplayEvent>,
     switch_plan: Vec<ScheduledSwitch>,
     departures: Option<Vec<DepartureConsist>>,
+    operating_plan: Option<OperatingPlan>,
     roster_key: EntityKey,
     input_digest: ContentHash,
     resources: BTreeMap<UnitId, TrackResource>,
@@ -181,7 +195,7 @@ impl MovementReplay {
     pub fn with_switches(
         script: MovementScript, switch_plan: Vec<ScheduledSwitch>,
     ) -> Result<Self, MovementError> {
-        Self::assemble(script, switch_plan, None)
+        Self::assemble(script, switch_plan, None, None)
     }
 
     /// Admit explicit replacement timings for the ordered, post-switch consists.
@@ -189,12 +203,25 @@ impl MovementReplay {
     pub fn with_departures(
         script: MovementScript, switch_plan: Vec<ScheduledSwitch>, departures: Vec<DepartureConsist>,
     ) -> Result<Self, MovementError> {
-        Self::assemble(script, switch_plan, Some(departures))
+        Self::assemble(script, switch_plan, Some(departures), None)
+    }
+
+    /// Enforce one complete issued leg per train before granting track, then
+    /// recheck the actual operator, direction and event time at every entry.
+    pub fn with_operating_plan(
+        script: MovementScript, switch_plan: Vec<ScheduledSwitch>, plan: OperatingPlan,
+    ) -> Result<Self, MovementError> {
+        Self::assemble(script, switch_plan, None, Some(plan))
+    }
+
+    pub fn with_options(script: MovementScript, options: ReplayOptions) -> Result<Self, MovementError> {
+        Self::assemble(script, options.switches, options.departures, options.operating_plan)
     }
 
     fn assemble(
         mut script: MovementScript, mut switch_plan: Vec<ScheduledSwitch>,
         mut departures: Option<Vec<DepartureConsist>>,
+        mut operating_plan: Option<OperatingPlan>,
     ) -> Result<Self, MovementError> {
         script.resources.sort_unstable_by_key(|resource| resource.unit);
         script.runs.sort_unstable_by_key(|run| run.train);
@@ -205,9 +232,13 @@ impl MovementReplay {
         }).collect::<Vec<_>>();
         let authority = PhysicalAuthority::new(specs.clone(), Vec::new())?;
         let movement_digest = switches::bind(&script, &mut switch_plan)?;
-        let input_digest = match &mut departures {
+        let physical_digest = match &mut departures {
             Some(rows) => departures::admit(&script, &switch_plan, rows, movement_digest)?,
             None => movement_digest,
+        };
+        let input_digest = match &mut operating_plan {
+            Some(plan) => plan.bind(&script, physical_digest)?,
+            None => physical_digest,
         };
         let config = SchedulerConfig::new(
             input_digest, script.epoch, FrontierLimits::DEFAULT, [],
@@ -244,7 +275,7 @@ impl MovementReplay {
             }])?;
         }
         let resources = script.resources.iter().cloned().map(|r| (r.unit, r)).collect();
-        Ok(Self { script, scheduler, resources, specs, state_key, switch_plan, departures, roster_key, input_digest })
+        Ok(Self { script, scheduler, resources, specs, state_key, switch_plan, departures, operating_plan, roster_key, input_digest })
     }
 
     pub fn step(&mut self) -> Result<Option<EventKey>, MovementError> {
@@ -255,7 +286,7 @@ impl MovementReplay {
             ReplayEvent::Movement(event) => event,
             ReplayEvent::Switch(index) => return self.commit_switch(key, index),
         };
-        let (next, progress, usage) = self.prepare(event)?;
+        let (next, progress, usage) = self.prepare(event, key.t)?;
         let progress = progress.encode();
         let record = next.encode();
         let observation = event.encode();
@@ -288,7 +319,7 @@ impl MovementReplay {
         ReplayState::decode(bytes, &self.specs)
     }
 
-    fn prepare(&self, event: MovementEvent) -> Result<(ReplayState, RunProgress, Option<TrainMovement>), MovementError> {
+    fn prepare(&self, event: MovementEvent, at: Tick) -> Result<(ReplayState, RunProgress, Option<TrainMovement>), MovementError> {
         let mut state = self.state()?;
         let run = self.script.runs.get(event.run as usize).ok_or(MovementError::Snapshot)?;
         let step = run.steps.get(event.step as usize).ok_or(MovementError::Snapshot)?;
@@ -304,6 +335,10 @@ impl MovementReplay {
                     Progress::Exited(_) | Progress::Cleared,
                 ) {
                     return Err(MovementError::Snapshot);
+                }
+                if let Some(plan) = &self.operating_plan {
+                    let resource = self.resources.get(&step.unit).ok_or(MovementError::Snapshot)?;
+                    plan.admit_entry(run, event.step as usize, resource, step, at, self.script.epoch.id())?;
                 }
                 if event.step == 0 && let Some(row) = departure {
                     row.verify(&self.script.roster)?;
@@ -407,6 +442,19 @@ impl MovementReplay {
         Self::with_departures(script, switches, departures)?.restore_prefix(bytes, digest)
     }
 
+    pub fn restore_with_operating_plan(
+        script: MovementScript, switches: Vec<ScheduledSwitch>, plan: OperatingPlan,
+        bytes: &[u8], digest: ContentHash,
+    ) -> Result<Self, MovementError> {
+        Self::with_operating_plan(script, switches, plan)?.restore_prefix(bytes, digest)
+    }
+
+    pub fn restore_with_options(
+        script: MovementScript, options: ReplayOptions, bytes: &[u8], digest: ContentHash,
+    ) -> Result<Self, MovementError> {
+        Self::with_options(script, options)?.restore_prefix(bytes, digest)
+    }
+
     fn restore_prefix(mut self, bytes: &[u8], digest: ContentHash) -> Result<Self, MovementError> {
         let restored = Scheduler::<ReplayEvent>::restore(self.scheduler.config().clone(), bytes, digest)?;
         if let Some(frontier) = restored.frontier().last() {
@@ -422,6 +470,8 @@ impl MovementReplay {
     }
 
     pub fn script_digest(&self) -> ContentHash { self.input_digest }
+
+    pub fn operating_plan(&self) -> Option<&OperatingPlan> { self.operating_plan.as_ref() }
 
     /// The conserved physical roster at the committed frontier.
     pub fn roster(&self) -> &EntityRoster { &self.script.roster }
