@@ -3,6 +3,7 @@
 //! carries no legal-turn, occupancy, access-right or operating-plan decision.
 mod card;
 mod draw;
+pub mod movement;
 pub mod routes;
 
 use card::Card;

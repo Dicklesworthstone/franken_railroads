@@ -1,0 +1,152 @@
+use frr_core::{
+    ContentHash,
+    quantity::{Kg, KgMm, Mm, QuantityFault},
+};
+use frr_gen::{
+    generate_topology,
+    movement::accounting::{AccountingError, SupportInterval, SupportTotals, account_movements},
+};
+use frr_net_schema::{GeometryVersionId, LinkVersionRef, SpanRef, TrackSlot};
+
+fn link() -> LinkVersionRef {
+    generate_topology("shortline-mini/v1", 0)
+        .unwrap()
+        .graph
+        .spans()[0]
+        .link()
+}
+fn span(link: LinkVersionRef, from: u64, to: u64, track: u8) -> SpanRef {
+    SpanRef::linear(link, Mm::new(from), Mm::new(to), TrackSlot::Main(track)).unwrap()
+}
+fn cut(
+    link: LinkVersionRef,
+    support: u32,
+    start: u64,
+    end: u64,
+    track_count: u16,
+) -> SupportInterval {
+    SupportInterval {
+        support,
+        link,
+        start: Mm::new(start),
+        end: Mm::new(end),
+        track_count,
+    }
+}
+fn totals(mass_distance: i128, route: u64, track: u64) -> SupportTotals {
+    SupportTotals {
+        mass_distance: KgMm::new(mass_distance),
+        route_length: Mm::new(route),
+        track_length: Mm::new(track),
+    }
+}
+
+#[test]
+fn i128_accumulator_exact() {
+    let link = link();
+    let traversals = std::iter::repeat_n((span(link, 0, 37_001, 1), Kg::new(3_800_003)), 1_000_000);
+    let rows = account_movements(&[cut(link, 7, 0, 37_001, 1)], traversals).unwrap();
+    // Exact decimal reference: 3,800,003 kg × 37,001 mm × 1,000,000 movements.
+    assert_eq!(rows[&7], totals(140_603_911_003_000_000, 37_001, 37_001));
+}
+
+#[test]
+fn proration_at_support_boundary() {
+    let link = link();
+    // Supplied out of order; both counties use the same absolute chainage.
+    let cuts = [cut(link, 2, 370, 1_000, 1), cut(link, 1, 0, 370, 1)];
+    let rows = account_movements(&cuts, [(span(link, 0, 1_000, 1), Kg::new(111))]).unwrap();
+    assert_eq!(rows[&1], totals(41_070, 370, 370));
+    assert_eq!(rows[&2], totals(69_930, 630, 630));
+    let rows = account_movements(&cuts, [(span(link, 369, 371, 1), Kg::new(111))]).unwrap();
+    assert_eq!(rows[&1].mass_distance, KgMm::new(111));
+    assert_eq!(rows[&2].mass_distance, KgMm::new(111));
+}
+
+#[test]
+fn route_vs_track_mile_denominators() {
+    let link = link();
+    let cuts = [cut(link, 5, 0, 100, 2)];
+    let empty = account_movements(&cuts, []).unwrap();
+    assert_eq!(empty[&5], totals(0, 100, 200));
+    let rows = account_movements(
+        &cuts,
+        [
+            (span(link, 0, 100, 1), Kg::new(60)),
+            (span(link, 0, 100, 2), Kg::new(70)),
+        ],
+    )
+    .unwrap();
+    assert_eq!(rows[&5], totals(13_000, 100, 200));
+}
+
+#[test]
+fn partial_traversal_crosses_disjoint_parts_of_one_support() {
+    let link = link();
+    let cuts = [
+        cut(link, 5, 0, 10, 1),
+        cut(link, 9, 10, 20, 1),
+        cut(link, 5, 30, 40, 2),
+    ];
+    let rows = account_movements(&cuts, [(span(link, 7, 34, 1), Kg::new(10))]).unwrap();
+    assert_eq!(rows[&5], totals(70, 20, 30));
+    assert_eq!(rows[&9], totals(100, 10, 10));
+}
+
+#[test]
+fn refuses_invalid_partitions_and_incompatible_geometry() {
+    let link = link();
+    let a = cut(link, 1, 0, 10, 1);
+    assert!(matches!(
+        account_movements(&[a, cut(link, 2, 9, 12, 1)], []),
+        Err(AccountingError::OverlappingIntervals { .. })
+    ));
+    assert!(matches!(
+        account_movements(&[cut(link, 2, 3, 3, 1)], []),
+        Err(AccountingError::EmptyInterval(_))
+    ));
+    assert!(matches!(
+        account_movements(&[cut(link, 2, 3, 4, 0)], []),
+        Err(AccountingError::NoTracks(_))
+    ));
+    let other = LinkVersionRef {
+        geometry_version: GeometryVersionId::new(ContentHash::hash(b"revised")),
+        ..link
+    };
+    assert!(matches!(
+        account_movements(&[a], [(span(other, 0, 10, 1), Kg::new(1))]),
+        Err(AccountingError::GeometryMismatch { .. })
+    ));
+    assert!(matches!(
+        account_movements(&[a, cut(other, 2, 10, 20, 1)], []),
+        Err(AccountingError::GeometryMismatch { .. })
+    ));
+    let circle = SpanRef::circular(
+        link,
+        Mm::new(8),
+        Mm::new(2),
+        Mm::new(10),
+        TrackSlot::Main(1),
+    )
+    .unwrap();
+    assert_eq!(
+        account_movements(&[a], [(circle, Kg::new(1))]),
+        Err(AccountingError::CircularTraversal(link))
+    );
+}
+
+#[test]
+fn refuses_mass_distance_and_denominator_overflow() {
+    let link = link();
+    // Each product fits in i128. Adding two exceeds i128::MAX.
+    let distance = 1_u64 << 63;
+    let traversal = (span(link, 0, distance, 1), Kg::new(distance));
+    assert_eq!(
+        account_movements(&[cut(link, 1, 0, distance, 1)], [traversal; 2]),
+        Err(AccountingError::Quantity(QuantityFault::Overflow))
+    );
+    assert_eq!(
+        account_movements(&[cut(link, 1, 0, u64::MAX, 2)], []),
+        Err(AccountingError::Quantity(QuantityFault::Overflow))
+    );
+}
