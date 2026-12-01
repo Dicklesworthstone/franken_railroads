@@ -2,7 +2,7 @@
 
 **A pure-Rust, deterministic simulation system, gym and agent-management platform for the freight railroads of the United States, Canada and Mexico.**
 
-> **Status: early, partial implementation.** `frr-archive` provides inventory commands, `capture`, `adopt` and `manifest verify`; `frr-core` provides deterministic identities, licence lanes, checked quantities, typed clocks and event keys, pinned operating calendars, and exact money/FX arithmetic. `frr-kernel` provides causal event scheduling, atomic adapter transactions and canonical checkpoint/restore. The integrated simulation, gym and agent-management capabilities described below remain **DESIGN** or **TARGET**. The comprehensive plan, its research and review record, and the dependency-mapped graph of 1,144 implementation beads define the remaining work.
+> **Status: early, partial implementation.** `frr-archive` provides inventory commands, `capture`, `adopt` and `manifest verify`; `frr-core` provides deterministic identities, licence lanes, checked quantities, typed clocks and event keys, pinned operating calendars, and exact money/FX arithmetic. `frr-kernel` provides causal event scheduling, atomic physical reservations, conserved car rosters, and a physical movement replay with exact usage and canonical checkpoint/restore. The integrated simulation, gym and agent-management capabilities described below remain **DESIGN** or **TARGET**. The comprehensive plan, its research and review record, and the dependency-mapped graph of 1,144 implementation beads define the remaining work.
 
 FrankenRailroads models a railroad from the track up through operating rights, service, traffic and money. AI agents, operations-research solvers and humans can run whole simulated railroad companies end to end inside it and be scored.
 
@@ -27,6 +27,39 @@ rch exec -- cargo run --locked -p frr-gen --example shortline_meet -- shortline-
 ```
 
 Two trains leave opposite terminals on the generated corridor. The example uses a 250-metre, 600-tonne eastbound train and a 450-metre, 900-tonne westbound train, each with a fixed speed. The timetable selects a passing siding that fits the shorter train and accounts for the rear of the opposing train clearing the shared track. The output gives each train's departure, arrival and rear-clearance times in simulated milliseconds, followed by the combined gross kg·mm over the tracks traversed. This engineering fixture models one meet with off-corridor terminal staging.
+
+### Execute the meet through the kernel
+
+```sh
+rch exec -- cargo xtask run-physical --card shortline-mini/v1 --seed 42 --report completed.json
+```
+
+This command derives the train lengths and masses from 28 individually identified cars,
+checks the generated timetable independently, and executes head-entry, head-exit and
+rear-clearance events through the kernel. Each track unit stays reserved until the owning
+train's rear clears it. Movement usage commits with each head exit and accumulates exact
+gross kg·mm, car·mm and train distance. The JSON contains the committed usage rows, event
+frontier, trace and checkpoint digests. Integer quantities use decimal strings, preserving
+their exact value in JSON consumers.
+
+Pause after a bounded number of additional events and continue from that state:
+
+```sh
+rch exec -- cargo xtask run-physical --card shortline-mini/v1 --seed 42 --max-events 7 --checkpoint meet.snapshot --report paused.json
+rch exec -- cargo xtask run-physical --card shortline-mini/v1 --seed 42 --resume meet.snapshot --report resumed.json
+```
+
+The resumed final report is identical to an uninterrupted execution. A checkpoint binds
+the card, seed, roster, physical spans, routes, epoch and event times. Restore checks its
+committed history before continuation; changing the seed or altering saved state refuses
+the resume. The event budget counts new work for this invocation, while report totals are
+cumulative. A zero budget inspects the initial or restored state. Omit `--report` to print
+the JSON, and use `--checkpoint` on any invocation to save its resulting state.
+
+The full `shortline/v1` card uses the same execution path. Both cards currently run a
+two-train engineering fixture with imposed constant speeds and off-corridor terminal
+staging. Crew, operating-rights, locomotive traction, full car-cycle and dynamic dispatch
+adapters remain separate work.
 
 ## Contents
 

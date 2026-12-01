@@ -16,6 +16,7 @@ blake3 = { version = "1", features = ["pure"] }
 flate2 = "1"
 frr-core = { path = "crates/frr-core" }
 frr-gen = { path = "crates/frr-gen" }
+frr-kernel = { path = "crates/frr-kernel" }
 frr-net-schema = { path = "crates/frr-net-schema" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

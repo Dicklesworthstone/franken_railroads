@@ -11,6 +11,7 @@ pub mod deny;
 pub mod deps;
 pub mod det;
 mod gen_topology;
+mod run_physical;
 pub mod ledger;
 pub mod lifts;
 pub mod loc;
@@ -46,6 +47,12 @@ pub struct Check {
 /// The registered subcommand table. The seven M0 checks are registered from
 /// day one (BD-0001); `registry-check` already routes its ledger mode.
 pub const CHECKS: &[Check] = &[
+    Check {
+        name: "run-physical",
+        owner: "BD-0108.1",
+        about: "execute a generated meet with physical reservations, usage and checkpoint/resume",
+        run: Some(run_physical::run),
+    },
     Check {
         name: "gen-topology",
         owner: "BD-0328",
@@ -251,6 +258,7 @@ mod tests {
                     | "plan-check"
                     | "selftest"
                     | "gen-topology"
+                    | "run-physical"
             );
             assert_eq!(c.run.is_some(), landed, "{}", c.name);
         }

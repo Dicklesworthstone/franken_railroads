@@ -12,7 +12,9 @@ publish = false
 workspace = true
 
 [dependencies]
+frr-core.workspace = true
 frr-gen.workspace = true
+frr-kernel.workspace = true
 frr-net-schema.workspace = true
 serde.workspace = true
 serde_json.workspace = true

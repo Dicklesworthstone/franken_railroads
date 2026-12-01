@@ -43,7 +43,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
 }
 
 /// Complete the new file before replacing a previous report.
-fn write_report(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_report(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut name = path
         .file_name()
         .ok_or_else(|| io::Error::other("invalid report filename"))?
