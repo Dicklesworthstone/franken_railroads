@@ -358,7 +358,11 @@ fn loc_caps_match_plan() {
             assert!(crates.iter().all(|c| c.starts_with("packs/")), "{crates:?}");
             continue;
         }
-        if crates.len() > 1 {
+        // §35.1 lists Roadbed under frr-net. BD-0327 ships its parser-free
+        // schema as a second package inside that same production budget.
+        if crates.as_slice() == ["frr-net"] {
+            want_groups.push((vec!["frr-net".into(), "frr-net-schema".into()], kilo(cell)));
+        } else if crates.len() > 1 {
             assert!(cell.ends_with(" total"), "{crates:?}: {cell}");
             want_groups.push((crates.clone(), kilo(cell)));
         } else {
