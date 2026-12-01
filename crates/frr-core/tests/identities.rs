@@ -55,9 +55,10 @@ fn kind_registry_load() {
     let registry = EntityKindRegistry::built_in().unwrap();
     assert!(registry.records().any(|r| r.name == "Intervention"));
     assert!(registry.records().any(|r| r.name == "Cut"));
+    assert_eq!(registry.record(7).unwrap().name, "Locomotive");
     assert_eq!(registry.kind(255), Err(KeyError::UnknownKind(255)));
     assert!(matches!(EntityKindRegistry::from_toml(&format!("{ENTITY_KINDS_TOML}\n[[kind]]\ncode=3\nname='Other'\nowner_section='15'\n")), Err(KeyError::DuplicateKindCode(3))));
-    assert!(matches!(EntityKindRegistry::from_toml(&format!("{ENTITY_KINDS_TOML}\n[[kind]]\ncode=7\nname='Car'\nowner_section='15'\n")), Err(KeyError::DuplicateKindName(_))));
+    assert!(matches!(EntityKindRegistry::from_toml(&format!("{ENTITY_KINDS_TOML}\n[[kind]]\ncode=255\nname='Car'\nowner_section='15'\n")), Err(KeyError::DuplicateKindName(_))));
     assert!(EntityKindRegistry::from_toml("schema_version=2\nkind=[]").is_err());
     assert!(EntityKindRegistry::from_toml("schema_version=1\nkind=[]").is_err());
     assert!(serde_json::from_str::<EntityKind>("255").is_err());

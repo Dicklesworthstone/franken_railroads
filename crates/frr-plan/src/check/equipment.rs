@@ -1,7 +1,7 @@
 //! Equipment-table and clearance checks on a dated, declared synthetic route (§16.6).
 //! Each span covers the same geometry/profile throughout its occupation. Callers
 //! split at changes of geometry or structure. Inputs include yard and industry tracks.
-use std::collections::BTreeSet;
+use std::{borrow::Cow, collections::BTreeSet};
 
 use frr_core::{
     Digest,
@@ -11,7 +11,9 @@ use frr_core::{
 use frr_net_schema::SpanRef;
 
 mod clearance;
+mod identity;
 pub use clearance::{Clearance, Curve, Point};
+pub use identity::equipment_basis_digest;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EquipmentKind {
@@ -169,8 +171,8 @@ pub struct SpanAdmission {
 pub struct EquipmentRouteCompatibility<'a> {
     admissions: Vec<SpanAdmission>,
     consist: ConsistRevision,
-    vehicles: &'a [VehicleBasis],
-    route: &'a [EquipmentSpan],
+    vehicles: Cow<'a, [VehicleBasis]>,
+    route: Cow<'a, [EquipmentSpan]>,
     scenario: Digest,
 }
 
@@ -424,13 +426,25 @@ pub fn check_equipment_route<'a>(
     Ok(EquipmentRouteCompatibility {
         admissions,
         consist,
-        vehicles,
-        route,
+        vehicles: Cow::Borrowed(vehicles),
+        route: Cow::Borrowed(route),
         scenario,
     })
 }
 
 impl EquipmentRouteCompatibility<'_> {
+    /// Retain a checked proposal independently of its caller for repeated entry
+    /// checks; polygon and structure admission need not rerun at each event.
+    pub fn into_owned(self) -> EquipmentRouteCompatibility<'static> {
+        EquipmentRouteCompatibility {
+            admissions: self.admissions,
+            consist: self.consist,
+            vehicles: Cow::Owned(self.vehicles.into_owned()),
+            route: Cow::Owned(self.route.into_owned()),
+            scenario: self.scenario,
+        }
+    }
+
     pub fn admissions(&self) -> &[SpanAdmission] {
         &self.admissions
     }
@@ -484,7 +498,7 @@ impl EquipmentRouteCompatibility<'_> {
     ) -> Result<(), EquipmentFault> {
         if scenario != self.scenario
             || self.consist != consist
-            || self.vehicles != vehicles
+            || self.vehicles.as_ref() != vehicles
             || self.route.get(position) != Some(span)
             || span.occupied.start != at
         {

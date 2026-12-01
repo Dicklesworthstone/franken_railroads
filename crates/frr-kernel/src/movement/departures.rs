@@ -58,7 +58,7 @@ pub(super) fn admit(
             return Err(MovementError::Script("invalid admitted departure"));
         }
         departure.gross_mass()?;
-        verify_times(run, departure, &lengths)?;
+        verify_times(run, departure.length()?, departure.speed_mm_per_s, &lengths)?;
         for step in &run.steps {
             occupation.entry(step.unit).or_default().push((step.enter, step.clear));
         }
@@ -103,12 +103,12 @@ fn travel_ms(mm: u128, speed: u64) -> Result<i128, MovementError> {
 /// At a boundary the rear arrives when the head has advanced one whole train
 /// length beyond it. An exact endpoint uses head arrival, before any dwell.
 /// Past the terminal the head continues into staging at the admitted speed.
-fn verify_times(run: &TrainRun, departure: &DepartureConsist, lengths: &BTreeMap<UnitId, Mm>) -> Result<(), MovementError> {
-    let length = u128::from(departure.length()?.get());
+pub(super) fn verify_times(run: &TrainRun, train_length: Mm, speed: u64, lengths: &BTreeMap<UnitId, Mm>) -> Result<(), MovementError> {
+    let length = u128::from(train_length.get());
     let mut boundaries = vec![0_u128];
     for step in &run.steps {
         let mm = u128::from(lengths[&step.unit].get());
-        if i128::from(step.exit.get()) - i128::from(step.enter.get()) != travel_ms(mm, departure.speed_mm_per_s)? {
+        if i128::from(step.exit.get()) - i128::from(step.enter.get()) != travel_ms(mm, speed)? {
             return Err(MovementError::Script("head travel does not match admitted speed"));
         }
         boundaries.push(boundaries.last().copied().unwrap().checked_add(mm).ok_or(MovementError::Overflow)?);
@@ -123,7 +123,7 @@ fn verify_times(run: &TrainRun, departure: &DepartureConsist, lengths: &BTreeMap
             let segment = boundaries.partition_point(|&boundary| boundary < point) - 1;
             (run.steps[segment].enter, point - boundaries[segment])
         };
-        let clear = i128::from(start_time.get()).checked_add(travel_ms(distance, departure.speed_mm_per_s)?)
+        let clear = i128::from(start_time.get()).checked_add(travel_ms(distance, speed)?)
             .ok_or(MovementError::Overflow)?;
         if i128::from(step.clear.get()) != clear {
             return Err(MovementError::Script("rear clearance does not match admitted train length"));
