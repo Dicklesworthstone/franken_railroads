@@ -27,6 +27,18 @@ dispatch first, with equal priorities ordered by car identity. Each booking is f
 for the rest of this batch. Supply a `service_day` on a capacity row to override
 the usual number of places for a particular occurrence.
 
+## Check yard-track capacity
+
+```sh
+rch exec -- cargo xtask yard-capacity --scenario fixtures/shortline/yard-capacity.json
+```
+
+At 08:30 the interchange track's available space drops from two slots to one.
+The inbound mill local and the outbound interchange cut both need that slot until
+09:00. The report names both jobs and the time of the conflict. Moving the
+outbound job to 09:00 fits because the inbound job releases its slot at that
+instant. The command exits 3 for an overload and 2 for invalid or missing supply.
+
 ## Distribute empty freight cars
 
 ```sh
