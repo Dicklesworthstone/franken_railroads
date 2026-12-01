@@ -5,7 +5,10 @@ use frr_core::{
 };
 use frr_gen::{
     generate_topology,
-    movement::corridor::{Corridor, Train},
+    movement::{
+        corridor::{Corridor, Train},
+        verify::verify_timetable,
+    },
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -17,18 +20,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let topology = generate_topology(card, seed)?;
     let corridor = Corridor::from_generated(&topology)?;
-    let schedule = corridor.schedule(
-        Train {
-            length: Mm::new(250_000),
-            ready: Tick::ZERO,
-            speed_mm_per_s: 15_000,
-        },
-        Train {
-            length: Mm::new(450_000),
-            ready: Tick::ZERO,
-            speed_mm_per_s: 12_000,
-        },
-    )?;
+    let east = Train {
+        length: Mm::new(250_000),
+        ready: Tick::ZERO,
+        speed_mm_per_s: 15_000,
+    };
+    let west = Train {
+        length: Mm::new(450_000),
+        ready: Tick::ZERO,
+        speed_mm_per_s: 12_000,
+    };
+    let schedule = corridor.schedule(east, west)?;
+    verify_timetable(&topology, east, west, &schedule)?;
     let east_mass = Kg::new(600_000);
     let west_mass = Kg::new(900_000);
     let totals = schedule.totals_by_coverage(topology.mileage_supports(0), east_mass, west_mass)?;
