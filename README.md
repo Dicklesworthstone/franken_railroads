@@ -18,7 +18,15 @@ Every number the system emits says how it is known. An admitted filing can be re
 rch exec -- cargo xtask gen-topology --card shortline-mini/v1 --seed 42 --report mini.json
 ```
 
-The mini card generates three customer sites. Use `shortline/v1` for twelve. Omit `--report` to print the JSON. Each report includes the yard and interchange, track lengths in millimetres, the topology digest, and the ordered links on a shortest physical path from the yard to each destination. The same card and seed reproduce the layout. These distances describe connectivity. Service schedules, operating rights and train movements are separate layers.
+The mini card generates three customer sites. Use `shortline/v1` for twelve. Omit `--report` to print the JSON. Each report includes the yard and interchange, track lengths in millimetres, the topology digest, and the ordered links on a shortest physical path from the yard to each destination. The same card and seed reproduce the layout. These distances describe connectivity. Operating rights and timetables are separate layers.
+
+### Run a synthetic passing meet
+
+```sh
+rch exec -- cargo run --locked -p frr-gen --example shortline_meet -- shortline-mini/v1 42
+```
+
+Two trains leave opposite terminals on the generated corridor. The example uses a 250-metre, 600-tonne eastbound train and a 450-metre, 900-tonne westbound train, each with a fixed speed. The timetable selects a passing siding that fits the shorter train and accounts for the rear of the opposing train clearing the shared track. The output gives each train's departure, arrival and rear-clearance times in simulated milliseconds, followed by the combined gross kg·mm over the tracks traversed. This engineering fixture models one meet with off-corridor terminal staging.
 
 ## Contents
 
