@@ -66,6 +66,16 @@ pub fn earliest_itinerary(
     built_at: Tick,
     revision: u16,
 ) -> Result<CheckedTrip, SearchFault> {
+    earliest_available(input, built_at, revision, |_| true)
+}
+
+/// Restrict usable movements without renumbering the frozen evidence rows.
+pub(crate) fn earliest_available(
+    input: &CheckInput<'_>,
+    built_at: Tick,
+    revision: u16,
+    available: impl Fn(usize) -> bool,
+) -> Result<CheckedTrip, SearchFault> {
     let release = input.release;
     let mut trip = TripPlan {
         car: release.car, shipment: release.shipment, legs: Vec::new(),
@@ -108,7 +118,7 @@ pub fn earliest_itinerary(
         if node.is_some() && !unique.insert(key) {
             return Err(SearchFault::AmbiguousMovement {run,stop:m.board.stop(),block:m.block});
         }
-        nodes.push(node);
+        nodes.push(node.filter(|_| available(nodes.len())));
     }
 
     let mut outgoing = vec![Vec::new(); nodes.len()];

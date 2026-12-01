@@ -168,3 +168,186 @@ fn missing_all_origin_trains_reports_the_most_recent_expired_cutoff() {
         }) if cutoff == at(540) && run == moves[1].board.run()
     ));
 }
+
+/// Two blocks boarding at different stops of one physical train. The
+/// through move and the short move share capacity only on their overlap.
+#[test]
+fn fleet_books_adjacent_sections_and_never_partially_reserves_a_refused_trip() {
+    use frr_plan_solve::booking::*;
+    let run = movement(10, 2, 101, 1, 3, 440, 580).board.run();
+    let day = CivilDate::new(2026, 11, 30).unwrap();
+    let zone = ZoneRulesId::new("Test/Booking").unwrap();
+    let rules = PinnedZoneRules::new(
+        Digest::hash(b"booking UTC"),
+        vec![
+            ZoneRules::new(
+                zone.clone(),
+                UtcMillis::new(i64::MIN),
+                UtcMillis::new(i64::MAX),
+                0,
+                vec![],
+            )
+            .unwrap(),
+        ],
+    )
+    .unwrap();
+    let calendar = OperatingCalendar::new(
+        zone,
+        rules.revision(),
+        LocalTime::new(0, 0, 0, 0).unwrap(),
+        LocalResolution::RequireOffset,
+    );
+    let a = BlockId::new_checked(50);
+    let b = BlockId::new_checked(51);
+    let stop = |minute, blocks: &[BlockId]| {
+        let time = |m| WeekTime::new(u32::try_from(at(m).get()).unwrap()).unwrap();
+        PickupStop {
+            departure: time(minute),
+            pickups: blocks.to_vec(),
+            cutoffs: blocks.iter().map(|b| (*b, time(minute - 5))).collect(),
+        }
+    };
+    let stops = expand_pickups(
+        run,
+        &[stop(440, &[a]), stop(500, &[b]), stop(580, &[])],
+        day,
+        ScenarioEpoch::new(day.start_of_day().unwrap(), calendar.digest()),
+        &rules,
+        &calendar,
+        AmbiguityRule::Refuse,
+    )
+    .unwrap();
+    let leg = |start: usize, end: usize, block| CarryingLeg {
+        plan: plan(2),
+        board: stops[start].clone(),
+        set_out: stops[end].clone(),
+        from: YardId::new(1 + start as u32),
+        to: YardId::new(1 + end as u32),
+        carrier: RailroadId::new_checked(101),
+        block,
+        arrival: stops[end].departure(),
+    };
+    let movements = [leg(0, 2, a), leg(1, 2, b), leg(0, 1, a)];
+    let rows = [0, 1].map(|from_stop| SectionCapacity {
+        section: Section { run, from_stop },
+        capacity: 1,
+    });
+    let request = |id, priority, from, to| BookingRequest {
+        priority,
+        release: ReleasedCar {
+            car: car(id),
+            origin: YardId::new(from),
+            destination: YardId::new(to),
+            ..release()
+        },
+    };
+    let requests = [
+        request(31, 1, 1, 2),
+        request(30, 1, 1, 3),
+        request(32, 0, 2, 3),
+    ];
+    let cut_id = cut(&movements, &[]).cut;
+    let run_batch = |requests: &[BookingRequest], rows: &[SectionCapacity]| {
+        book_freight(plan(2), cut_id, &movements, &[], rows, requests, at(410))
+    };
+    for order in [requests, [requests[1], requests[2], requests[0]]] {
+        let batch = run_batch(&order, &rows).unwrap();
+        assert_eq!(
+            batch
+                .bookings
+                .iter()
+                .map(|d| d.request.release.car)
+                .collect::<Vec<_>>(),
+            vec![car(32), car(30), car(31)]
+        );
+        assert!(matches!(
+            batch.bookings[0].outcome,
+            BookingOutcome::Booked(_)
+        ));
+        assert!(
+            matches!(batch.bookings[1].outcome, BookingOutcome::Capacity { section } if section == rows[1].section)
+        );
+        assert!(matches!(
+            batch.bookings[2].outcome,
+            BookingOutcome::Booked(_)
+        ));
+        for row in rows {
+            assert_eq!(batch.utilization[&row.section].booked, 1);
+        }
+    }
+    assert_eq!(
+        run_batch(&requests, &rows[..1]).unwrap_err(),
+        BookingFault::MissingCapacity(rows[1].section)
+    );
+    assert_eq!(
+        run_batch(&[requests[0]; 2], &rows).unwrap_err(),
+        BookingFault::DuplicateCar(car(31))
+    );
+    assert_eq!(
+        run_batch(&requests, &[rows[0]; 2]).unwrap_err(),
+        BookingFault::DuplicateCapacity(rows[0].section)
+    );
+}
+
+#[test]
+fn fleet_replans_over_a_later_train_and_preserves_original_witness_indices() {
+    use frr_plan_solve::booking::*;
+    let movements = [
+        movement(10, 2, 101, 1, 3, 440, 570),
+        movement(11, 2, 101, 1, 3, 450, 600),
+    ];
+    let rows = movements.each_ref().map(|leg| SectionCapacity {
+        section: Section {
+            run: leg.board.run(),
+            from_stop: 0,
+        },
+        capacity: 1,
+    });
+    let reqs = [1, 2, 3].map(|id| BookingRequest {
+        priority: 0,
+        release: ReleasedCar {
+            car: car(id),
+            ..release()
+        },
+    });
+    let batch = book_freight(
+        plan(2),
+        cut(&movements, &[]).cut,
+        &movements,
+        &[],
+        &rows,
+        &reqs,
+        at(410),
+    )
+    .unwrap();
+    for (index, decision) in batch.bookings[..2].iter().enumerate() {
+        let BookingOutcome::Booked(found) = &decision.outcome else {
+            panic!("expected booked route")
+        };
+        assert_eq!(found.witnesses[0].movement, index);
+        let mut input = cut(&movements, &[]);
+        input.release = decision.request.release;
+        assert_eq!(
+            check_itinerary(&found.trip, &input, &found.witnesses).unwrap(),
+            found.receipt
+        );
+    }
+    assert!(
+        matches!(batch.bookings[2].outcome, BookingOutcome::Capacity { section } if section == rows[0].section)
+    );
+    let late = book_freight(
+        plan(2),
+        cut(&movements, &[]).cut,
+        &movements,
+        &[],
+        &rows,
+        &reqs,
+        at(500),
+    )
+    .unwrap();
+    assert!(
+        late.bookings
+            .iter()
+            .all(|d| matches!(d.outcome, BookingOutcome::NoItinerary { .. }))
+    );
+}
