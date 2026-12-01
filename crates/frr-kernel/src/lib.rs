@@ -4,16 +4,17 @@
 //! reactions strictly after their cause. Nothing here reads ambient time,
 //! randomness, the network or the filesystem.
 //!
-//! This is the scheduling foundation, not the integrated railroad simulator.
-//! Railroad handlers, throughput qualification and cross-ISA evidence remain
-//! separate work. Domain crates continue to export pure steps; kernel adapters
-//! own scheduling and commit semantics.
+//! The physical replay adapter handles exclusive track units and car usage.
+//! Other railroad handlers, throughput qualification and cross-ISA evidence
+//! remain separate work. Domain crates export pure steps; kernel adapters own
+//! scheduling and commit semantics.
 
 pub mod authority;
 pub mod entity;
 pub mod fault;
 pub mod fork;
 pub mod frontier;
+pub mod movement;
 pub mod queue;
 pub mod run;
 pub mod scheduler;

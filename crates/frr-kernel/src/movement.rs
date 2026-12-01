@@ -1,0 +1,435 @@
+//! Deterministic physical replay of an admitted timetable on exclusive units.
+//!
+//! Head entry, head exit and rear clearance are separate events. Reservations
+//! and progress commit with the scheduler record. The caller supplies physical
+//! timing; rights, crew and regulatory admission belong to their own adapters.
+
+use std::collections::BTreeMap;
+use crate::{
+    authority::{PhysicalAuthority, Reservation, UnitClaim, UnitSpec},
+    entity::EntityRoster,
+    frontier::{Frontier, FrontierLimits},
+    scheduler::{Payload, Request, Scheduler, SchedulerConfig},
+    snapshot::Checkpoint,
+    EntityKey, EventKey, KernelFault, Phase, Tick,
+};
+use frr_core::{
+    ContentHash,
+    key::{EntityKind, EntityKindRegistry, GrantId, RailroadId, UnitId},
+    quantity::{CarMm, KgMm, Mm},
+    time::ScenarioEpoch,
+};
+use frr_net_schema::{AnchorId, LinkId, LinkVersionRef, Measure, SpanRef, TrackSlot};
+
+mod wire;
+use wire::{Progress, ReplayState, RunProgress};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrackResource {
+    pub unit: UnitId,
+    pub span: SpanRef,
+    pub from: AnchorId,
+    pub to: AnchorId,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunStep {
+    pub unit: UnitId,
+    pub from: AnchorId,
+    pub to: AnchorId,
+    pub enter: Tick,
+    pub exit: Tick,
+    pub clear: Tick,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrainRun {
+    pub train: EntityKey,
+    pub railroad: RailroadId,
+    pub steps: Vec<RunStep>,
+}
+
+#[derive(Clone, Debug)]
+pub struct MovementScript {
+    pub input: ContentHash,
+    pub epoch: ScenarioEpoch,
+    pub resources: Vec<TrackResource>,
+    pub roster: EntityRoster,
+    pub runs: Vec<TrainRun>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MovementStage { Enter, HeadExit, RearClear }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MovementObservation {
+    pub train: EntityKey,
+    pub unit: UnitId,
+    pub step: u32,
+    pub stage: MovementStage,
+}
+
+/// The TrainMovement fields from the quantity-only usage contract.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TrainMovement {
+    pub train: EntityKey,
+    pub unit: UnitId,
+    pub railroad: RailroadId,
+    pub mm: u64,
+    pub gross_kg: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MovementReport {
+    pub events: u64,
+    pub pending: usize,
+    pub frontier: Option<EventKey>,
+    pub kg_mm: KgMm,
+    pub distance_mm: u128,
+    pub car_mm: CarMm,
+    pub cars: usize,
+    pub trace: ContentHash,
+}
+
+#[derive(Debug)]
+pub enum MovementError {
+    Script(&'static str),
+    Kernel(KernelFault),
+    Authority(crate::authority::AuthorityError),
+    Roster(crate::entity::EntityError),
+    Overflow,
+    Snapshot,
+}
+impl std::fmt::Display for MovementError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "physical movement replay: {self:?}")
+    }
+}
+impl std::error::Error for MovementError {}
+impl From<KernelFault> for MovementError {
+    fn from(value: KernelFault) -> Self { Self::Kernel(value) }
+}
+impl From<crate::authority::AuthorityError> for MovementError {
+    fn from(value: crate::authority::AuthorityError) -> Self { Self::Authority(value) }
+}
+impl From<crate::entity::EntityError> for MovementError {
+    fn from(value: crate::entity::EntityError) -> Self { Self::Roster(value) }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MovementEvent {
+    run: u32,
+    step: u32,
+    stage: MovementStage,
+}
+impl Payload for MovementEvent {
+    fn kind(&self) -> u8 { 1 } // EventKind::Train, §15.5.
+    fn encode(&self) -> Vec<u8> {
+        let mut bytes = vec![1, self.stage.tag()];
+        bytes.extend_from_slice(&self.run.to_be_bytes());
+        bytes.extend_from_slice(&self.step.to_be_bytes());
+        bytes
+    }
+    fn decode(bytes: &[u8]) -> Result<Self, KernelFault> {
+        if bytes.len() != 10 || bytes[0] != 1 {
+            return Err(KernelFault::InvalidSnapshot("movement payload"));
+        }
+        Ok(Self {
+            run: u32::from_be_bytes(bytes[2..6].try_into().expect("fixed field")),
+            step: u32::from_be_bytes(bytes[6..10].try_into().expect("fixed field")),
+            stage: MovementStage::from_tag(bytes[1])
+                .ok_or(KernelFault::InvalidSnapshot("movement stage"))?,
+        })
+    }
+}
+impl MovementStage {
+    fn tag(self) -> u8 {
+        match self { Self::Enter => 0, Self::HeadExit => 1, Self::RearClear => 2 }
+    }
+    fn from_tag(tag: u8) -> Option<Self> {
+        match tag { 0 => Some(Self::Enter), 1 => Some(Self::HeadExit), 2 => Some(Self::RearClear), _ => None }
+    }
+    fn phase(self) -> Phase {
+        match self { Self::RearClear => Phase::Release, _ => Phase::Movement }
+    }
+}
+
+pub struct MovementReplay {
+    script: MovementScript,
+    scheduler: Scheduler<MovementEvent>,
+    resources: BTreeMap<UnitId, TrackResource>,
+    specs: Vec<UnitSpec>,
+    state_key: EntityKey,
+}
+
+impl MovementReplay {
+    pub fn new(mut script: MovementScript) -> Result<Self, MovementError> {
+        script.resources.sort_unstable_by_key(|resource| resource.unit);
+        script.runs.sort_unstable_by_key(|run| run.train);
+        validate_script(&script)?;
+        let specs = script.resources.iter().map(|resource| UnitSpec {
+            id: resource.unit, capacity: 1, clear_length: resource.span.length(),
+            segment: None, conflicts: Vec::new(),
+        }).collect::<Vec<_>>();
+        let authority = PhysicalAuthority::new(specs.clone(), Vec::new())?;
+        let config = SchedulerConfig::new(
+            script_digest(&script), script.epoch, FrontierLimits::DEFAULT, [],
+        )?;
+        let registry = EntityKindRegistry::built_in().map_err(|_| MovementError::Script("entity registry"))?;
+        let kind = EntityKind::new_checked(1, registry).map_err(|_| MovementError::Script("scenario kind"))?;
+        let state_key = EntityKey::new_checked(kind, 0).map_err(|_| MovementError::Script("scenario key"))?;
+        let state = ReplayState::new(authority);
+        let mut records = vec![(state_key, state.encode())];
+        records.extend(script.runs.iter().map(|run| (run.train, RunProgress::new(run.steps.len()).encode())));
+        let mut scheduler = Scheduler::new(config, records)?;
+        for (run_index, run) in script.runs.iter().enumerate() {
+            let mut requests = Vec::new();
+            for (step_index, step) in run.steps.iter().enumerate() {
+                for (stage, at) in [
+                    (MovementStage::Enter, step.enter),
+                    (MovementStage::HeadExit, step.exit),
+                    (MovementStage::RearClear, step.clear),
+                ] {
+                    requests.push(Request {
+                        at, phase: stage.phase(), target: run.train,
+                        payload: MovementEvent { run: run_index as u32, step: step_index as u32, stage },
+                    });
+                }
+            }
+            scheduler.enqueue(Frontier::EMPTY, run.train, requests)?;
+        }
+        let resources = script.resources.iter().cloned().map(|r| (r.unit, r)).collect();
+        Ok(Self { script, scheduler, resources, specs, state_key })
+    }
+
+    pub fn step(&mut self) -> Result<Option<EventKey>, MovementError> {
+        let Some((key, event)) = self.scheduler.next().map(|(key, event)| (key, *event)) else {
+            return Ok(None);
+        };
+        let (next, progress, usage) = self.prepare(event)?;
+        let progress = progress.encode();
+        let record = next.encode();
+        let observation = event.encode();
+        let usage = usage.map(|usage| usage.encode());
+        let state_key = self.state_key;
+        let committed = self.scheduler.dispatch(
+            |view, txn| {
+                if view.key() != key || *view.payload() != event {
+                    return Err(KernelFault::StaleBoundary);
+                }
+                txn.write(state_key, record.clone());
+                txn.write(key.target, progress.clone());
+                txn.observe(observation.clone());
+                if let Some(usage) = &usage { txn.record_usage(usage.clone()); }
+                Ok(())
+            },
+            |_, txn| {
+                let valid = txn.writes().eq([(state_key, record.as_slice()), (key.target, progress.as_slice())])
+                    && txn.scheduled().is_empty()
+                    && txn.observations() == std::slice::from_ref(&observation)
+                    && txn.usage().iter().eq(usage.iter());
+                if valid { Ok(()) } else { Err(KernelFault::InvariantBreach { po: 19, at: key }) }
+            },
+        )?;
+        Ok(committed)
+    }
+
+    fn state(&self) -> Result<ReplayState, MovementError> {
+        let bytes = self.scheduler.record(self.state_key).ok_or(MovementError::Snapshot)?;
+        ReplayState::decode(bytes, &self.specs)
+    }
+
+    fn prepare(&self, event: MovementEvent) -> Result<(ReplayState, RunProgress, Option<TrainMovement>), MovementError> {
+        let mut state = self.state()?;
+        let run = self.script.runs.get(event.run as usize).ok_or(MovementError::Snapshot)?;
+        let step = run.steps.get(event.step as usize).ok_or(MovementError::Snapshot)?;
+        let bytes = self.scheduler.record(run.train).ok_or(MovementError::Snapshot)?;
+        let mut progress = RunProgress::decode(bytes, run.steps.len())?;
+        let before = progress.states[event.step as usize];
+        let mut usage = None;
+        match (event.stage, before) {
+            (MovementStage::Enter, Progress::Pending) => {
+                if event.step > 0 && !matches!(
+                    progress.states[event.step as usize - 1],
+                    Progress::Exited(_) | Progress::Cleared,
+                ) {
+                    return Err(MovementError::Snapshot);
+                }
+                let grant = state.authority.reserve(Reservation {
+                    train: run.train,
+                    length: self.script.roster.train_length(run.train)?,
+                    route: vec![UnitClaim { unit: step.unit, standing: false }],
+                    directions: Vec::new(),
+                })?;
+                state.authority.enter(grant, step.unit, run.train)?;
+                progress.states[event.step as usize] = Progress::Entered(grant);
+            }
+            (MovementStage::HeadExit, Progress::Entered(grant)) => {
+                let distance = self.resources[&step.unit].span.length();
+                let mass = self.script.roster.train_mass(run.train)?;
+                let cars = self.script.roster.consist(run.train).ok_or(MovementError::Snapshot)?.cars.len();
+                let cars = u64::try_from(cars).map_err(|_| MovementError::Overflow)?;
+                let mass_distance = mass.checked_mul_mm(distance).map_err(|_| MovementError::Overflow)?;
+                let car_distance = CarMm::from_movement(cars, distance).map_err(|_| MovementError::Overflow)?;
+                state.kg_mm = state.kg_mm.checked_add(mass_distance).map_err(|_| MovementError::Overflow)?;
+                state.car_mm = state.car_mm.checked_add(car_distance).map_err(|_| MovementError::Overflow)?;
+                state.distance_mm = state.distance_mm.checked_add(u128::from(distance.get())).ok_or(MovementError::Overflow)?;
+                progress.states[event.step as usize] = Progress::Exited(grant);
+                usage = Some(TrainMovement {
+                    train: run.train, unit: step.unit, railroad: run.railroad,
+                    mm: distance.get(), gross_kg: mass.get(),
+                });
+            }
+            (MovementStage::RearClear, Progress::Exited(grant)) => {
+                state.authority.tail_clear(grant, step.unit, run.train)?;
+                progress.states[event.step as usize] = Progress::Cleared;
+            }
+            _ => return Err(MovementError::Snapshot),
+        }
+        state.events = state.events.checked_add(1).ok_or(MovementError::Overflow)?;
+        Ok((state, progress, usage))
+    }
+
+    pub fn run(&mut self, max_events: u64) -> Result<MovementReport, MovementError> {
+        for _ in 0..max_events {
+            if self.step()?.is_none() { break; }
+        }
+        Ok(self.report())
+    }
+
+    pub fn report(&self) -> MovementReport {
+        let state = self.state().expect("replay only commits validated state");
+        MovementReport {
+            events: state.events,
+            pending: self.scheduler.pending_len(),
+            frontier: self.scheduler.frontier().last(),
+            kg_mm: state.kg_mm, distance_mm: state.distance_mm, car_mm: state.car_mm,
+            cars: self.script.roster.cars().len(), trace: self.scheduler.trace(),
+        }
+    }
+
+    pub fn observations(&self) -> impl ExactSizeIterator<Item = (EventKey, MovementObservation)> + '_ {
+        self.scheduler.observations().iter().map(|row| {
+            let event = MovementEvent::decode(&row.body).expect("validated movement observation");
+            let run = &self.script.runs[event.run as usize];
+            (row.source, MovementObservation {
+                train: run.train, unit: run.steps[event.step as usize].unit,
+                step: event.step, stage: event.stage,
+            })
+        })
+    }
+
+    pub fn usage(&self) -> impl ExactSizeIterator<Item = (EventKey, TrainMovement)> + '_ {
+        self.scheduler.usage().iter().map(|row| {
+            (row.source, TrainMovement::decode(&row.body).expect("validated movement usage"))
+        })
+    }
+
+    pub fn checkpoint(&self) -> Checkpoint { self.scheduler.checkpoint() }
+
+    /// Replay the bounded committed prefix and compare the entire canonical
+    /// checkpoint. A new digest alone cannot authorize an altered state, output
+    /// record, origin counter or pending event.
+    pub fn restore(script: MovementScript, bytes: &[u8], digest: ContentHash) -> Result<Self, MovementError> {
+        let mut replay = Self::new(script)?;
+        let restored = Scheduler::<MovementEvent>::restore(replay.scheduler.config().clone(), bytes, digest)?;
+        if let Some(frontier) = restored.frontier().last() {
+            while let Some((next, _)) = replay.scheduler.next() {
+                if next > frontier { break; }
+                replay.step()?;
+            }
+        }
+        if replay.checkpoint().bytes() != bytes {
+            return Err(MovementError::Snapshot);
+        }
+        Ok(replay)
+    }
+
+    pub fn script_digest(&self) -> ContentHash { script_digest(&self.script) }
+}
+
+fn validate_script(script: &MovementScript) -> Result<(), MovementError> {
+    script.roster.verify()?;
+    let mut resources = BTreeMap::new();
+    let mut versions = BTreeMap::<LinkId, LinkVersionRef>::new();
+    let mut intervals = BTreeMap::<(LinkVersionRef, TrackSlot), Vec<(Mm, Mm)>>::new();
+    for resource in &script.resources {
+        if resources.insert(resource.unit, resource).is_some() {
+            return Err(MovementError::Script("duplicate unit"));
+        }
+        if resource.from == resource.to { return Err(MovementError::Script("resource endpoints")); }
+        let (Measure::Linear { s: start }, Measure::Linear { s: end }) = (resource.span.start(), resource.span.end()) else {
+            return Err(MovementError::Script("linear movement resource required"));
+        };
+        let link = resource.span.link();
+        if let Some(known) = versions.insert(link.link, link) && known != link {
+            return Err(MovementError::Script("conflicting geometry versions"));
+        }
+        intervals.entry((link, resource.span.track())).or_default().push((start, end));
+    }
+    for intervals in intervals.values_mut() {
+        intervals.sort_unstable();
+        if intervals.windows(2).any(|pair| pair[1].0 < pair[0].1) {
+            return Err(MovementError::Script("overlapping physical resources"));
+        }
+    }
+    if script.runs.len() > u32::MAX as usize { return Err(MovementError::Overflow); }
+    for pair in script.runs.windows(2) {
+        if pair[0].train == pair[1].train { return Err(MovementError::Script("duplicate train run")); }
+    }
+    for run in &script.runs {
+        script.roster.train_mass(run.train)?;
+        if run.steps.is_empty() { return Err(MovementError::Script("empty train run")); }
+        if run.steps.len() > u32::MAX as usize { return Err(MovementError::Overflow); }
+        for step in &run.steps {
+            let resource = resources.get(&step.unit).ok_or(MovementError::Script("unknown movement unit"))?;
+            if !((step.from == resource.from && step.to == resource.to)
+                || (step.from == resource.to && step.to == resource.from)) {
+                return Err(MovementError::Script("step endpoints do not match resource"));
+            }
+            if !(step.enter < step.exit && step.exit < step.clear) {
+                return Err(MovementError::Script("head and tail chronology"));
+            }
+        }
+        for pair in run.steps.windows(2) {
+            // A stopped head retains the approach until it moves onward.
+            // A positive-length consist cannot clear at that head-entry tick.
+            if pair[0].clear <= pair[1].enter {
+                return Err(MovementError::Script("rear clears before onward head movement"));
+            }
+            if pair[0].to != pair[1].from || pair[1].enter < pair[0].exit || pair[1].clear < pair[0].clear {
+                return Err(MovementError::Script("disconnected or retrograde train route"));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn script_digest(script: &MovementScript) -> ContentHash {
+    let mut bytes = b"frr-kernel/physical-movement-script/v1\0".to_vec();
+    bytes.extend_from_slice(script.input.as_bytes());
+    bytes.extend_from_slice(&script.epoch.to_bytes());
+    wire::write_blob(&mut bytes, &script.roster.encode());
+    wire::write_len(&mut bytes, script.resources.len());
+    for resource in &script.resources {
+        bytes.extend_from_slice(&resource.unit.to_bytes());
+        wire::write_blob(&mut bytes, &resource.span.canonical_bytes());
+        bytes.extend_from_slice(&resource.from.to_bytes());
+        bytes.extend_from_slice(&resource.to.to_bytes());
+    }
+    wire::write_len(&mut bytes, script.runs.len());
+    for run in &script.runs {
+        bytes.extend_from_slice(&run.train.to_bytes());
+        bytes.extend_from_slice(&run.railroad.to_bytes());
+        wire::write_len(&mut bytes, run.steps.len());
+        for step in &run.steps {
+            bytes.extend_from_slice(&step.unit.to_bytes());
+            bytes.extend_from_slice(&step.from.to_bytes());
+            bytes.extend_from_slice(&step.to.to_bytes());
+            for tick in [step.enter, step.exit, step.clear] {
+                bytes.extend_from_slice(&tick.to_bytes());
+            }
+        }
+    }
+    ContentHash::hash(&bytes)
+}
