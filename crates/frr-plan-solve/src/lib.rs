@@ -3,3 +3,4 @@
 pub mod booking;
 pub mod empty;
 pub mod itinerary;
+pub mod recovery;

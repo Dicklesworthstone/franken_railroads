@@ -4,13 +4,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use frr_core::{ids::EvidenceCutId, key::EntityKey, service::ServiceRun, time::Tick};
+use frr_core::{Digest, ids::EvidenceCutId, key::EntityKey, service::ServiceRun, time::Tick};
 use frr_plan::{
     check::itinerary::{CarryingLeg, CheckInput, ReleasedCar, Transfer},
     schema::PlanVersionRef,
 };
 
-use crate::itinerary::{CheckedTrip, Gap, SearchFault, earliest_available_from};
+use crate::{
+    itinerary::{CheckedTrip, Gap, SearchFault, earliest_available_from},
+    recovery::{ArrivalAnchor, RecoveryDecision},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Section {
@@ -89,8 +92,13 @@ pub(crate) fn trip_sections(movements: &[CarryingLeg], trip: &CheckedTrip) -> BT
 
 #[derive(Clone, Debug)]
 pub(crate) struct CarBooking {
+    pub original: BookingRequest,
     pub current: CheckedTrip,
     pub history: Vec<CheckedTrip>,
+    /// Sections preceding a reported missed boarding stay booked, even when
+    /// a replacement itinerary starts at a later yard.
+    pub retained: BTreeSet<Section>,
+    pub anchor: Option<ArrivalAnchor>,
 }
 
 /// In-memory commitments over one frozen dated graph. A later batch sees
@@ -105,6 +113,7 @@ pub struct FreightBook {
     pub(crate) utilization: BTreeMap<Section, SectionUse>,
     pub(crate) cars: BTreeMap<EntityKey, CarBooking>,
     pub(crate) last_built_at: Option<Tick>,
+    pub(crate) reports: BTreeMap<Digest, RecoveryDecision>,
 }
 
 impl FreightBook {
@@ -138,6 +147,7 @@ impl FreightBook {
             utilization,
             cars: BTreeMap::new(),
             last_built_at: None,
+            reports: BTreeMap::new(),
         })
     }
 
@@ -154,6 +164,12 @@ impl FreightBook {
 
     pub fn utilization(&self) -> &BTreeMap<Section, SectionUse> {
         &self.utilization
+    }
+
+    /// All admitted recovery attempts, including attempts with no replacement.
+    /// The iterator's order is report identity, not delivery time.
+    pub fn reports(&self) -> impl Iterator<Item = &RecoveryDecision> {
+        self.reports.values()
     }
 
     pub fn last_built_at(&self) -> Option<Tick> {
@@ -219,8 +235,11 @@ impl FreightBook {
                 self.cars.insert(
                     decision.request.release.car,
                     CarBooking {
+                        original: decision.request,
                         current: trip.clone(),
                         history: Vec::new(),
+                        retained: BTreeSet::new(),
+                        anchor: None,
                     },
                 );
             }
@@ -234,8 +253,8 @@ impl FreightBook {
     }
 }
 
-/// One-batch convenience API. Use FreightBook for successive dispatches against
-/// existing commitments.
+/// One-batch convenience API. Use FreightBook for successive dispatches and
+/// delivered-miss recovery against existing commitments.
 pub fn book_freight(
     plan: PlanVersionRef,
     cut: EvidenceCutId,
