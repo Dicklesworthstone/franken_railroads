@@ -70,6 +70,8 @@ pub enum UsageUnit {
     CarMiles,
     Mgt,
     Days,
+    /// One addressed placement choice while constructing synthetic network topology.
+    TopologyPlacement,
 }
 
 /// Payload-free Gauge colour tag. A tag does not establish the card's evidence.

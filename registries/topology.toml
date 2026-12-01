@@ -24,9 +24,20 @@
 # BD-0093's symbol-level rule.
 
 edge = [
+    { from = "frr-gen", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-gen", to = "frr-net-schema", kind = "normal", feature = "" },
+    { from = "xtask", to = "frr-gen", kind = "normal", feature = "" },
+    { from = "xtask", to = "frr-net-schema", kind = "normal", feature = "" },
     { from = "frr-net-schema", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-core", kind = "normal", feature = "" },
 ]
+
+[[root]]
+id = "frr-gen"
+package = "frr-gen"
+target = "lib"
+lane = "open"
+asupersync = "none"
 
 [[root]]
 id = "frr-net-schema"

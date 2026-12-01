@@ -34,8 +34,10 @@ jobs:
           printf 'BUILD_SSD=%s\nCARGO_TARGET_DIR=%s\n' "$RUNNER_TEMP/frr-build" "$RUNNER_TEMP/frr-build/target" >> "$GITHUB_ENV"
       - name: Check all targets against the committed lockfile
         run: rch exec -- cargo check --workspace --all-targets --locked
-      - name: Run core and kernel foundation regressions
-        run: rch exec -- cargo test -p frr-core -p frr-kernel --locked
+      - name: Run model and synthetic layout regressions
+        run: |
+          rch exec -- cargo test -p frr-core -p frr-kernel -p frr-net-schema -p frr-gen --locked
+          rch exec -- cargo test -p xtask --test gen_topology --locked
       - name: Check kernel transactions in release mode
         run: rch exec -- cargo test -p frr-kernel --release --locked
       - name: Run the workspace regression batch

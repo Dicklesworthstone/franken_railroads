@@ -1,0 +1,17 @@
+[package]
+name = "frr-gen"
+version = "0.1.0"
+description = "Deterministic generation of synthetic railroad worlds"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+frr-core.workspace = true
+frr-net-schema.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

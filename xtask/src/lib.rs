@@ -10,6 +10,7 @@ pub mod caps;
 pub mod deny;
 pub mod deps;
 pub mod det;
+mod gen_topology;
 pub mod ledger;
 pub mod lifts;
 pub mod loc;
@@ -45,6 +46,12 @@ pub struct Check {
 /// The registered subcommand table. The seven M0 checks are registered from
 /// day one (BD-0001); `registry-check` already routes its ledger mode.
 pub const CHECKS: &[Check] = &[
+    Check {
+        name: "gen-topology",
+        owner: "BD-0328",
+        about: "generate a synthetic Shortline track layout and physical routes",
+        run: Some(gen_topology::run),
+    },
     Check {
         name: "check-deps",
         owner: "BD-0002",
@@ -243,6 +250,7 @@ mod tests {
                     | "check-caps"
                     | "plan-check"
                     | "selftest"
+                    | "gen-topology"
             );
             assert_eq!(c.run.is_some(), landed, "{}", c.name);
         }

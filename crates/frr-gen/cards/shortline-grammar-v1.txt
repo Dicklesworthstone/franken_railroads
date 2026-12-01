@@ -1,0 +1,9 @@
+frr.gen.shortline-topology/v1
+Incidence only. One open main-line spine; one yard lead from the origin and one interchange lead at the far end.
+Exact spine length is card statute miles times 1609344 mm. The N interior stops start at N equal bay boundaries (N+1 bays).
+Shift each stop uniformly within plus or minus one sixth of a bay. Rank customer slots by a separate placement word, breaking ties by customer number.
+Attach each customer to its stop with a single-ended 150000..500000 mm spur. Orient each spur facing or trailing as drawn, relative to increasing spine chainage. Full Shortline's fourth spur always faces the outbound local and has no local runaround. If C4 draws a siding stop, swap it with the preceding customer.
+Place one passing siding centered on each siding_every-th stop; its diverging turnouts are 350000..550000 mm to either side of the stop. Siding rail is 10000 mm longer than parallel main track.
+Yard lead is 400000 mm; interchange lead is 500000 mm. The yard's internal track layout is outside this grammar.
+Draw with the shared Philox word-zero profile. Placement stream 0x46525201, entity kind Scenario, serial = 1-based stop/customer slot. Ordinals 0 chainage, 1 customer placement rank, 2 spur length, 3 spur orientation, 4 siding half-length. Bounded indices use multiply-high with an inclusive upper bound.
+Canonical release = SHA-256(frr.gen.topology-release.v1 NUL, grammar digest, parameter-card digest, big-endian seed). Anchor IDs xor the release's first 128 bits with (role shifted 32 bits, serial). Source rows identify link role and physical stop or turnout serial.

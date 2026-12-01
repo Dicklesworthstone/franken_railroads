@@ -57,6 +57,13 @@ name = "proof"
 crates = ["frr-harness", "frr-bench"]
 
 [[rule]]
+name = "ban/generated-topology-adapters"
+kind = "forbid-path"
+from = ["frr-gen", "frr-net-schema"]
+to = ["frr-net", "frr-ingest", "frr-infer", "frr-src"]
+note = "BD-0327/0328: generated topology must build from schema and card data alone"
+
+[[rule]]
 name = "ban/kernel-runtime"
 kind = "forbid-path"
 from = ["frr-kernel"]

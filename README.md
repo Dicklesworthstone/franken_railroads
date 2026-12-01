@@ -12,6 +12,14 @@ Every number the system emits says how it is known. An admitted filing can be re
 
 ---
 
+## Generate a Shortline layout
+
+```sh
+rch exec -- cargo xtask gen-topology --card shortline-mini/v1 --seed 42 --report mini.json
+```
+
+The mini card generates three customer sites. Use `shortline/v1` for twelve. Omit `--report` to print the JSON. Each report includes the yard and interchange, track lengths in millimetres, the topology digest, and the ordered links on a shortest physical path from the yard to each destination. The same card and seed reproduce the layout. These distances describe connectivity. Service schedules, operating rights and train movements are separate layers.
+
 ## Contents
 
 - [Design in brief](#design-in-brief)
