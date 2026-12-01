@@ -91,7 +91,7 @@ fn connecting_freight_uses_booked_close_and_checks_equal_tick_order() {
     let stop = &stops[0];
     let boarding = Boarding { run: run(), stop:0, block: block() };
     let cutoff = Tick::new(590*MIN);
-    let board = |minute, order| check_connection(stop, boarding, car(), cutoff,
+    let board = |minute: i64, order| check_connection(stop, boarding, car(), cutoff,
         CarReadiness::Transfer {arrival: Tick::new((540+minute)*MIN), standard: DurationMs::new(15*MIN as u64)}, None, order);
     assert_eq!(board(40,None), Err(ConnectionFault::Missed {ready: Tick::new(595*MIN),cutoff}));
     assert_eq!(board(30,None),Ok(Tick::new(585*MIN)));
