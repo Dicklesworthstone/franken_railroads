@@ -51,32 +51,10 @@ w0_plan BD-0007.2 \
 # script), a port with nothing listening, and the fixture inventory frozen by
 # the tool itself. A setup failure ends the run as an interruption (exit 3).
 mkdir -p "$WORK"
-SECOND="$(python3 -I - "$WORK" "${W0_SECOND_ROOT:-}" <<'PY'
-import os
-import sys
-import tempfile
-from pathlib import Path
-
-primary_device = Path(sys.argv[1]).stat().st_dev
-explicit = sys.argv[2]
-candidates = [explicit] if explicit else ["/dev/shm", tempfile.gettempdir()]
-for candidate in candidates:
-    root = Path(candidate).resolve()
-    if explicit:
-        root.mkdir(parents=True, exist_ok=True)
-    if not root.is_dir() or root.stat().st_dev == primary_device:
-        continue
-    second = tempfile.mkdtemp(prefix="frr-week0-snapshot-", dir=root)
-    if os.stat(second).st_dev == primary_device:
-        print("[week0_snapshot_tool] second-copy volume changed during setup", file=sys.stderr)
-        sys.exit(3)
-    print(second)
-    break
-else:
-    print("[week0_snapshot_tool] no independent second-copy volume; set W0_SECOND_ROOT", file=sys.stderr)
-    sys.exit(3)
-PY
-)"
+# A file, not a heredoc: bash writes a heredoc into a pipe before starting
+# the reader, and blocks forever when the host pipe buffer is smaller than
+# the document (macOS shrinks pipes to 512 bytes under pipe-memory pressure).
+SECOND="$(python3 -I "$FX/second_root.py" "$WORK" "${W0_SECOND_ROOT:-}")"
 export SECOND
 : > "$WORK/requests.jsonl"
 python3 -I "$FX/server.py" --port-file "$WORK/port" --log "$WORK/requests.jsonl" --parent-pid $$ &

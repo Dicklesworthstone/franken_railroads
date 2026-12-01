@@ -50,44 +50,44 @@ new_tree() {
 
 # record <gate> <check> <date> <filer>: a complete gate record.
 record() {
-  cat <<EOF
-+++
-gate = "$1"
-spec = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
-check = "$2"
-kind = "Integrity"
-commit = "889398b"
+  # printf, not a heredoc: a heredoc over the host pipe buffer blocks bash
+  # (macOS shrinks pipes to 512 bytes under pipe-memory pressure).
+  printf '%s\n' "+++
+gate = \"$1\"
+spec = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\"
+check = \"$2\"
+kind = \"Integrity\"
+commit = \"889398b\"
 inputs = []
 measured = []
-measured_by = "w0_ledger_check"
-date = "$3"
-verdict = "Pass"
-filer = "$4"
-reviewer = "fixture reviewer"
-owner_row = "§0 $1"
-evidence_links = ["$LINK"]
+measured_by = \"w0_ledger_check\"
+date = \"$3\"
+verdict = \"Pass\"
+filer = \"$4\"
+reviewer = \"fixture reviewer\"
+owner_row = \"§0 $1\"
+evidence_links = [\"$LINK\"]
 
 [scope]
-Profile = "core/reference"
+Profile = \"core/reference\"
 
 [execution]
-tool = "e2e/w0_ledger_check.sh"
-config = ""
-fixture = ""
-result = "exit 0"
+tool = \"e2e/w0_ledger_check.sh\"
+config = \"\"
+fixture = \"\"
+result = \"exit 0\"
 
 [evidence]
-path = "$LINK"
-sha256 = "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+path = \"$LINK\"
+sha256 = \"sha256:3333333333333333333333333333333333333333333333333333333333333333\"
 
 [denominator]
-unit = "targets"
+unit = \"targets\"
 count = 1
-dependence_unit = "target"
+dependence_unit = \"target\"
 +++
 
-planted record
-EOF
+planted record"
 }
 
 KERN_HEAD='gate = "GATE-KERN-1"
