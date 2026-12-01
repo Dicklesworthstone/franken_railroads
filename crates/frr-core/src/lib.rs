@@ -14,6 +14,7 @@ pub mod lane;
 pub mod money;
 pub mod quantity;
 pub mod rng;
+pub mod service;
 pub mod time;
 
 pub use digest::{Blake3, ContentHash, Digest, MmrRoot};

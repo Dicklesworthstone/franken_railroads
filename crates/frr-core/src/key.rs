@@ -369,7 +369,19 @@ macro_rules! integer_keys {
     )+};
 }
 
+/// The same yard identity is used in service plans and the Yard desk.
+pub use crate::ids::YardId;
+
+/// Orientation in the yard's ordered track model.
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum TrackEnd {
+    A,
+    B,
+}
+
 integer_keys! {
+    TrackId(u32), BlockId(u32), LeadId(u32),
     UnitId(u32), SegId(u32), GrantId(u64), RailroadId(u32),
     InterchangeId(u32), HandoffLineageId(u64), HandoffAttemptId(u64),
     ShipmentId(u64), ShipperSiteId(u64), ChargeId(u64), SettlementId(u64),
