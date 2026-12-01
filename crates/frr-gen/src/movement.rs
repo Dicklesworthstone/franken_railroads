@@ -14,7 +14,7 @@ use accounting::{
     AccountingError, MileageCoverage, SupportInterval, SupportTotals,
     account_movements_with_coverage,
 };
-use corridor::Timetable;
+use corridor::{ServiceTimetable, Timetable};
 use frr_core::quantity::Kg;
 use frr_net_schema::TrackSlot;
 use std::collections::BTreeMap;
@@ -47,6 +47,34 @@ impl Timetable {
     ) -> Result<BTreeMap<u32, SupportTotals>, AccountingError> {
         let east = self.east.iter().map(|passage| (passage.span, east_mass));
         let west = self.west.iter().map(|passage| (passage.span, west_mass));
+        account_movements_with_coverage(supports, east.chain(west))
+    }
+}
+
+
+impl ServiceTimetable {
+    /// Account for the actual paths, including a siding only for a real meet.
+    pub fn totals_by_support(
+        &self,
+        supports: &[SupportInterval],
+        east_mass: Kg,
+        west_mass: Kg,
+    ) -> Result<BTreeMap<u32, SupportTotals>, AccountingError> {
+        self.totals_by_coverage(
+            supports.iter().map(|&cut| (cut, MileageCoverage::RouteAndTrack)),
+            east_mass,
+            west_mass,
+        )
+    }
+
+    pub fn totals_by_coverage(
+        &self,
+        supports: impl IntoIterator<Item = (SupportInterval, MileageCoverage)>,
+        east_mass: Kg,
+        west_mass: Kg,
+    ) -> Result<BTreeMap<u32, SupportTotals>, AccountingError> {
+        let east = self.east().iter().map(|passage| (passage.span, east_mass));
+        let west = self.west().iter().map(|passage| (passage.span, west_mass));
         account_movements_with_coverage(supports, east.chain(west))
     }
 }

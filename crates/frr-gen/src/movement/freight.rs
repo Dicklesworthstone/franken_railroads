@@ -3,9 +3,9 @@
 //! the assembled length and an uphill ruling grade for each direction. The
 //! approximation does not integrate accelerations or a downhill braking curve.
 use super::{
-    corridor::{Corridor, MeetError, Timetable, Train},
+    corridor::{Corridor, MeetError, ServiceTimetable, Timetable, Train},
     sampling::OperatingSetup,
-    verify::{Direction, VerificationError, verify_timetable},
+    verify::{Direction, VerificationError, verify_service_timetable, verify_timetable},
 };
 use crate::{
     GeneratedTopology,
@@ -52,6 +52,14 @@ pub struct FreightMeet {
     pub east: OperatingSetup,
     pub west: OperatingSetup,
     pub timetable: Timetable,
+}
+
+/// Performance-checked services that may run sequentially without a meet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FreightServices {
+    pub east: OperatingSetup,
+    pub west: OperatingSetup,
+    pub timetable: ServiceTimetable,
 }
 
 impl FreightTrain {
@@ -111,4 +119,23 @@ pub fn schedule_freight_meet(
     verify_timetable(topology, east.train, west.train, &timetable)
         .map_err(FreightMeetError::Verification)?;
     Ok(FreightMeet { east, west, timetable })
+}
+
+/// Schedule independently when the fixed readiness times allow complete
+/// terminal separation, otherwise use a passing meet. The same pinned force
+/// model and independent physical verifier apply to both cases.
+pub fn schedule_freight_services(
+    topology: &GeneratedTopology,
+    model: &ShortlinePerformance,
+    east: FreightTrain,
+    west: FreightTrain,
+) -> Result<FreightServices, FreightMeetError> {
+    let east = east.operating_setup(model, Direction::East)?;
+    let west = west.operating_setup(model, Direction::West)?;
+    let timetable = Corridor::from_generated(topology)
+        .and_then(|corridor| corridor.schedule_services(east.train, west.train))
+        .map_err(FreightMeetError::Meet)?;
+    verify_service_timetable(topology, east.train, west.train, &timetable)
+        .map_err(FreightMeetError::Verification)?;
+    Ok(FreightServices { east, west, timetable })
 }

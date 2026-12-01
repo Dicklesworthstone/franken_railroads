@@ -10,6 +10,9 @@ use frr_core::{quantity::Mm, time::Tick};
 use frr_net_schema::{AnchorId, LinkId, Measure, SpanRef, TrackSlot};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod services;
+pub use services::verify_service_timetable;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
     East,
@@ -40,6 +43,10 @@ pub enum VerificationError {
     },
     TrackConflict { link: LinkId, east: usize, west: usize },
     TurnoutConflict { anchor: AnchorId, east: usize, west: usize },
+    NonMainline { direction: Direction, passage: usize, link: LinkId },
+    SequentialOverlap {
+        east_enter: Tick, east_clear: Tick, west_enter: Tick, west_clear: Tick,
+    },
     Overflow,
 }
 
@@ -92,16 +99,20 @@ pub fn verify_timetable(
     }
     verify_path(
         &network, &timetable.east, east, Direction::East, topology.yard, topology.interchange,
-        timetable.siding, timetable.east_uses_siding,
+        Some(timetable.siding), timetable.east_uses_siding,
     )?;
     verify_path(
         &network, &timetable.west, west, Direction::West, topology.interchange, topology.yard,
-        timetable.siding, !timetable.east_uses_siding,
+        Some(timetable.siding), !timetable.east_uses_siding,
     )?;
-    let east_tracks: BTreeMap<_, _> = timetable.east.iter().enumerate()
+    verify_occupation(&timetable.east, &timetable.west)
+}
+
+fn verify_occupation(east: &[Passage], west: &[Passage]) -> Result<(), VerificationError> {
+    let east_tracks: BTreeMap<_, _> = east.iter().enumerate()
         .map(|(i, passage)| ((passage.span.link().link, passage.span.track()), (i, passage)))
         .collect();
-    for (west, passage) in timetable.west.iter().enumerate() {
+    for (west, passage) in west.iter().enumerate() {
         let track = (passage.span.link().link, passage.span.track());
         if let Some(&(east, other)) = east_tracks.get(&track)
             && other.enter < passage.clear && passage.enter < other.clear
@@ -113,10 +124,10 @@ pub fn verify_timetable(
     // On these generated single-track corridors, an internal anchor is one
     // turnout/track boundary. A stopped train remains behind its outgoing
     // switch until the next head entry, then occupies it until its rear clears.
-    let east_turnouts: BTreeMap<_, _> = timetable.east.windows(2).enumerate()
+    let east_turnouts: BTreeMap<_, _> = east.windows(2).enumerate()
         .map(|(i, pair)| (pair[0].to, (i, pair[1].enter, pair[0].clear)))
         .collect();
-    for (west, pair) in timetable.west.windows(2).enumerate() {
+    for (west, pair) in west.windows(2).enumerate() {
         if let Some(&(east, enter, clear)) = east_turnouts.get(&pair[0].to)
             && enter < pair[0].clear && pair[1].enter < clear
         {
@@ -181,7 +192,7 @@ fn verify_path(
     direction: Direction,
     origin: AnchorId,
     destination: AnchorId,
-    siding: LinkId,
+    siding: Option<LinkId>,
     uses_siding: bool,
 ) -> Result<(), VerificationError> {
     let first = path.first().ok_or(VerificationError::EmptyPath { direction })?;
@@ -217,7 +228,7 @@ fn verify_path(
             });
         }
         if link.kind == LinkKind::PassingSiding {
-            if id != siding || !uses_siding {
+            if Some(id) != siding || !uses_siding {
                 return Err(VerificationError::SidingAssignment { direction });
             }
             siding_count += 1;

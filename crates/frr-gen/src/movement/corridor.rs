@@ -33,6 +33,51 @@ pub struct Timetable {
     pub east_uses_siding: bool,
 }
 
+    
+/// Two terminal-to-terminal runs whose full occupations do not overlap.
+/// Both use the mainline; no passing place is named or implied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SequentialTimetable {
+    pub east: Vec<Passage>,
+    pub west: Vec<Passage>,
+}
+
+/// Either a genuine passing meet or two disjoint mainline services.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ServiceTimetable {
+    Meet(Timetable),
+    Sequential(SequentialTimetable),
+}
+
+impl ServiceTimetable {
+    pub fn east(&self) -> &[Passage] {
+        match self {
+            Self::Meet(t) => &t.east,
+            Self::Sequential(t) => &t.east,
+        }
+    }
+
+    pub fn west(&self) -> &[Passage] {
+        match self {
+            Self::Meet(t) => &t.west,
+            Self::Sequential(t) => &t.west,
+        }
+    }
+
+    pub fn meet(&self) -> Option<&Timetable> {
+        match self {
+            Self::Meet(t) => Some(t),
+            Self::Sequential(_) => None,
+        }
+    }
+}
+
+impl From<Timetable> for ServiceTimetable {
+    fn from(timetable: Timetable) -> Self {
+        Self::Meet(timetable)
+    }
+}
+
 /// Result over a finite, ordered roster of already drawn operating setups.
 /// A successful table uses setup index `failures.len()`. An empty selection
 /// means the roster was exhausted or its last failure was non-retryable.
@@ -240,6 +285,31 @@ impl Corridor {
             }
         }
         report
+    }
+
+    /// Run independently when either train clears the whole corridor before
+    /// the other enters it. Otherwise retain the existing passing-meet policy.
+    /// Departure readiness is never delayed to manufacture this separation.
+    pub fn schedule_services(
+        &self, east: Train, west: Train,
+    ) -> Result<ServiceTimetable, MeetError> {
+        for train in [east, west] {
+            if train.length == Mm::ZERO || train.speed_mm_per_s == 0 {
+                return Err(MeetError::InvalidTrain);
+            }
+        }
+        let east_path = Motion::new(east, &self.main)?.passages(&self.main)?;
+        let mut west_route = self.main.clone();
+        reverse(&mut west_route);
+        let west_path = Motion::new(west, &west_route)?.passages(&west_route)?;
+        if east_path.last().unwrap().clear <= west_path[0].enter
+            || west_path.last().unwrap().clear <= east_path[0].enter
+        {
+            return Ok(ServiceTimetable::Sequential(SequentialTimetable {
+                east: east_path, west: west_path,
+            }));
+        }
+        self.schedule(east, west).map(ServiceTimetable::Meet)
     }
 
     /// Pick the earliest final rear clearance among feasible passing places,
