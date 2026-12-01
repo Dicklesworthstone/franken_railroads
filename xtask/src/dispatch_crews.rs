@@ -120,11 +120,21 @@ fn refusal_detail(reason: &RosterRefusal) -> Value {
 
 fn dispatch(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
     let Scenario { freight, crew, calls } = serde_json::from_slice(bytes).map_err(|e|e.to_string())?;
-    let digest = Digest::hash(bytes);
+    if freight.staffing.is_some() {
+        return Err("crew staffing was supplied both inside freight and in the crew scenario".into());
+    }
+    dispatch_staffed(freight, StaffingInput { crew, calls }, Digest::hash(bytes))
+}
+
+pub(crate) fn dispatch_staffed(
+    freight: Freight,
+    staffing: StaffingInput,
+    digest: Digest,
+) -> Result<(Value, ExitCode), String> {
     let cut = EvidenceCutId::from_digest(digest);
     let (plan, dated) = freight.timetable.expand()?;
     let published = capacity_table(&freight.timetable, &dated, &freight.capacities)?;
-    let staffing = staff(StaffingInput { crew, calls }, &freight.timetable, &dated, digest)?;
+    let staffing = staff(staffing, &freight.timetable, &dated, digest)?;
     let effective = staffing.effective_capacity(&published.issued);
     let built_at = Tick::new(freight.built_at_ms);
     let requests = freight.requests()?;

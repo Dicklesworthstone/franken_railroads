@@ -21,6 +21,7 @@ pub(crate) struct Scenario {
     pub(crate) built_at_ms: i64,
     pub(crate) capacities: Vec<Capacity>,
     requests: Vec<Request>,
+    pub(crate) staffing: Option<crate::dispatch_crews::StaffingInput>,
 }
 
 #[derive(Deserialize)]
@@ -132,7 +133,10 @@ impl Scenario {
 }
 
 fn dispatch(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
-    let scenario: Scenario = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    let mut scenario: Scenario = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    if let Some(staffing) = scenario.staffing.take() {
+        return crate::dispatch_crews::dispatch_staffed(scenario, staffing, Digest::hash(bytes));
+    }
     let (plan, dated) = scenario.timetable.expand()?;
     let capacities = capacity_table(&scenario.timetable, &dated, &scenario.capacities)?;
     let requests = scenario.requests()?;

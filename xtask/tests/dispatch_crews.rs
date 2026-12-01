@@ -5,9 +5,12 @@ use std::{fs, path::Path, process::{Command, Output}};
 const FIXTURE: &str = include_str!("../../fixtures/shortline/crewed-freight.json");
 fn scenario() -> Value { serde_json::from_str(FIXTURE).unwrap() }
 fn run(scenario: &Value, name: &str) -> Output {
+    run_command("dispatch-crews", scenario, name)
+}
+fn run_command(command: &str, scenario: &Value, name: &str) -> Output {
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("crew-dispatch-{name}-{}.json",std::process::id()));
     fs::write(&path, serde_json::to_vec(scenario).unwrap()).unwrap();
-    Command::new(env!("CARGO_BIN_EXE_xtask")).args(["dispatch-crews","--scenario"]).arg(path).output().unwrap()
+    Command::new(env!("CARGO_BIN_EXE_xtask")).args([command,"--scenario"]).arg(path).output().unwrap()
 }
 fn report(scenario:&Value,name:&str)->Value {
     let result=run(scenario,name);
@@ -160,4 +163,27 @@ fn adding_a_complete_relief_pair_restores_the_faster_run_at_its_published_capaci
         assert_eq!(booking["legs"][0]["name"],"river-express");
         assert_eq!(booking["delivery_ms"],39_600_000);
     }
+}
+
+#[test]
+fn ordinary_freight_command_honors_the_same_crew_calls_and_bookings() {
+    let fixture = scenario();
+    let crew_report = report(&fixture, "explicit-crew");
+    let mut freight = fixture["freight"].clone();
+    freight["staffing"] = json!({ "crew": fixture["crew"], "calls": fixture["calls"] });
+    let result = run_command("dispatch-freight", &freight, "normal-staffing");
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    let normal: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(normal["schema"], "frr.crewed-freight/v1");
+    assert_eq!(normal["crew_calls"], crew_report["crew_calls"]);
+    assert_eq!(normal["utilization"], crew_report["utilization"]);
+    let bookings = normal["bookings"].as_array().unwrap();
+    assert_eq!(bookings[0]["status"], "booked");
+    assert_eq!(bookings[0]["delivery_ms"], 45_000_000);
+    assert_eq!(bookings[1]["status"], "crew_unavailable");
+    assert_eq!(bookings[2]["status"], "no_itinerary");
+    let mut ambiguous = fixture;
+    ambiguous["freight"] = freight;
+    let invalid = run(&ambiguous, "duplicated-staffing");
+    assert_eq!(invalid.status.code(), Some(2));
 }

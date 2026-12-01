@@ -39,6 +39,8 @@ In this fixture the quarry turn has already called engineer 101 and conductor
 on the staffed valley relief. The report identifies the express as the missing
 crew call for car 22. Car 23's destination has no scheduled route. The
 scenario supplies its own rest windows, credentials, territories and duty limits.
+The regular `dispatch-freight` command accepts the same `crew` and `calls` fields
+inside an optional `staffing` object alongside `timetable` and `requests`.
 
 To audit what employees actually did, pass their recorded activity and the
 time through which the current activity has been observed.
