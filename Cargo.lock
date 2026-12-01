@@ -190,8 +190,10 @@ name = "frr-kernel"
 version = "0.1.0"
 dependencies = [
  "frr-core",
+ "frr-crew",
  "frr-net-schema",
  "frr-plan",
+ "serde_json",
 ]
 
 [[package]]

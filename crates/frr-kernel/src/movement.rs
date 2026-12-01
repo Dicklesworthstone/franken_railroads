@@ -3,7 +3,7 @@
 //! Head entry, head exit and rear clearance are separate events. Reservations
 //! and progress commit with the scheduler record. The caller supplies physical
 //! timing. Optional issued legs enforce declared scenario operating rights at
-//! admission and every entry; crew and regulatory eligibility remain separate.
+//! admission and every entry. Optional crew calls bind named employees to each run.
 //! Internal path anchors are exclusive turnout boundaries. Their protected
 //! intervals are checked independently before this fixed timetable is admitted;
 //! the caller provides off-network staging at each run's terminal endpoints.
@@ -25,6 +25,9 @@ use frr_core::{
 };
 use frr_net_schema::{AnchorId, LinkId, LinkVersionRef, Measure, SpanRef, TrackSlot};
 
+mod crew;
+pub use crew::{CrewCoverage, CrewDistrict, CrewMovementPlan, TrainCrewJob};
+use crew::BoundCrews;
 mod departures;
 pub use departures::DepartureConsist;
 mod equipment;
@@ -82,6 +85,13 @@ pub struct ReplayOptions {
     pub operating_plan: Option<OperatingPlan>,
 }
 
+/// Scenario-authored eligibility checks for physical entry and checkpoint replay.
+#[derive(Clone, Debug, Default)]
+pub struct ReplayGuards {
+    pub equipment: Option<EquipmentPlan>,
+    pub crews: Option<CrewMovementPlan>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MovementStage { Enter, HeadExit, RearClear }
 
@@ -122,6 +132,9 @@ pub enum MovementError {
     Authority(crate::authority::AuthorityError),
     Roster(crate::entity::EntityError),
     Rights(frr_net_schema::rights::RightsFinding),
+    CrewRoster(frr_crew::roster::RosterError),
+    CrewHold { train: EntityKey, candidates: Vec<frr_crew::roster::CandidateRejection> },
+    CrewEntry { train: EntityKey, reason: frr_crew::roster::RosterRefusal },
     /// RC-410 on the proposed, synthetic movement.
     EquipmentProposal(frr_plan::check::equipment::EquipmentFault),
     /// RC-731 on evaluator truth at entry. This record is private to replay.
@@ -149,6 +162,7 @@ impl std::fmt::Display for MovementError {
                  train {first_train:?} step {first_step} and train {second_train:?} step {second_step}");
         }
         match self {
+            Self::CrewEntry { train, reason } => write!(f, "crew entry refused for {train:?}: {reason:?}"),
             Self::EquipmentProposal(fault) => write!(f, "RC-410 equipment proposal: {fault:?}"),
             Self::EquipmentEntry(fault) => write!(f, "RC-731 equipment entry: {fault:?}"),
             _ => write!(f, "physical movement replay: {self:?}"),
@@ -211,6 +225,7 @@ pub struct MovementReplay {
     departures: Option<Vec<DepartureConsist>>,
     operating_plan: Option<OperatingPlan>,
     equipment: Option<BoundEquipment>,
+    crews: Option<BoundCrews>,
     roster_key: EntityKey,
     input_digest: ContentHash,
     resources: BTreeMap<UnitId, TrackResource>,
@@ -228,7 +243,7 @@ impl MovementReplay {
     pub fn with_switches(
         script: MovementScript, switch_plan: Vec<ScheduledSwitch>,
     ) -> Result<Self, MovementError> {
-        Self::assemble(script, switch_plan, None, None, None)
+        Self::assemble(script, switch_plan, None, None, ReplayGuards::default())
     }
 
     /// Admit explicit replacement timings for the ordered, post-switch consists.
@@ -236,7 +251,7 @@ impl MovementReplay {
     pub fn with_departures(
         script: MovementScript, switch_plan: Vec<ScheduledSwitch>, departures: Vec<DepartureConsist>,
     ) -> Result<Self, MovementError> {
-        Self::assemble(script, switch_plan, Some(departures), None, None)
+        Self::assemble(script, switch_plan, Some(departures), None, ReplayGuards::default())
     }
 
     /// Enforce one complete issued leg per train before granting track, then
@@ -244,17 +259,17 @@ impl MovementReplay {
     pub fn with_operating_plan(
         script: MovementScript, switch_plan: Vec<ScheduledSwitch>, plan: OperatingPlan,
     ) -> Result<Self, MovementError> {
-        Self::assemble(script, switch_plan, None, Some(plan), None)
+        Self::assemble(script, switch_plan, None, Some(plan), ReplayGuards::default())
     }
 
     pub fn with_options(script: MovementScript, options: ReplayOptions) -> Result<Self, MovementError> {
-        Self::assemble(script, options.switches, options.departures, options.operating_plan, None)
+        Self::assemble(script, options.switches, options.departures, options.operating_plan, ReplayGuards::default())
     }
 
     /// Bind each run's checked equipment proposal and separately supplied entry
     /// facts to the replay identity alongside switches and operating rights.
     pub fn with_equipment(script: MovementScript, options: ReplayOptions, equipment: EquipmentPlan) -> Result<Self, MovementError> {
-        Self::assemble(script, options.switches, options.departures, options.operating_plan, Some(equipment))
+        Self::with_guards(script, options, ReplayGuards { equipment: Some(equipment), crews: None })
     }
 
     pub fn restore_with_equipment(script: MovementScript, options: ReplayOptions, equipment: EquipmentPlan,
@@ -262,11 +277,24 @@ impl MovementReplay {
         Self::with_equipment(script, options, equipment)?.restore_prefix(bytes, digest)
     }
 
+    pub fn with_guards(script: MovementScript, options: ReplayOptions, guards: ReplayGuards) -> Result<Self, MovementError> {
+        Self::assemble(script, options.switches, options.departures, options.operating_plan, guards)
+    }
+
+    pub fn restore_with_guards(script: MovementScript, options: ReplayOptions, guards: ReplayGuards,
+        bytes: &[u8], digest: ContentHash) -> Result<Self, MovementError> {
+        Self::with_guards(script, options, guards)?.restore_prefix(bytes, digest)
+    }
+
+    pub fn crew_coverage(&self) -> &[CrewCoverage] {
+        self.crews.as_ref().map_or(&[], |bound| bound.coverage.as_slice())
+    }
+
     fn assemble(
         mut script: MovementScript, mut switch_plan: Vec<ScheduledSwitch>,
         mut departures: Option<Vec<DepartureConsist>>,
         mut operating_plan: Option<OperatingPlan>,
-        equipment_plan: Option<EquipmentPlan>,
+        guards: ReplayGuards,
     ) -> Result<Self, MovementError> {
         script.resources.sort_unstable_by_key(|resource| resource.unit);
         script.runs.sort_unstable_by_key(|run| run.train);
@@ -285,8 +313,10 @@ impl MovementReplay {
             Some(plan) => plan.bind(&script, physical_digest)?,
             None => physical_digest,
         };
-        let equipment = equipment_plan.map(|plan| plan.bind(&script, departures.as_deref(), input_digest)).transpose()?;
+        let equipment = guards.equipment.map(|plan| plan.bind(&script, departures.as_deref(), input_digest)).transpose()?;
         let input_digest = equipment.as_ref().map_or(input_digest, |plan| plan.digest);
+        let crews = guards.crews.map(|plan| plan.bind(&script, input_digest)).transpose()?;
+        let input_digest = crews.as_ref().map_or(input_digest, |plan| plan.digest);
         let config = SchedulerConfig::new(
             input_digest, script.epoch, FrontierLimits::DEFAULT, [],
         )?;
@@ -322,7 +352,7 @@ impl MovementReplay {
             }])?;
         }
         let resources = script.resources.iter().cloned().map(|r| (r.unit, r)).collect();
-        Ok(Self { script, scheduler, resources, specs, state_key, switch_plan, departures, operating_plan, equipment, roster_key, input_digest })
+        Ok(Self { script, scheduler, resources, specs, state_key, switch_plan, departures, operating_plan, equipment, crews, roster_key, input_digest })
     }
 
     pub fn step(&mut self) -> Result<Option<EventKey>, MovementError> {
@@ -377,6 +407,9 @@ impl MovementReplay {
         let mut usage = None;
         match (event.stage, before) {
             (MovementStage::Enter, Progress::Pending) => {
+                if let Some(crews) = &self.crews {
+                    crews.check_entry(event.run as usize, run, step, at)?;
+                }
                 if event.step > 0 && !matches!(
                     progress.states[event.step as usize - 1],
                     Progress::Exited(_) | Progress::Cleared,

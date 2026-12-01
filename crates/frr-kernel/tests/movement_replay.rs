@@ -394,3 +394,6 @@ fn long_retimed_train_spans_multiple_units_and_clears_before_a_downstream_dwell(
     input.runs[0].steps[2].clear = Tick::new(76);
     assert!(MovementReplay::with_departures(input, switches, departures).is_ok());
 }
+
+#[path = "movement_replay/crew.rs"]
+mod crew;
