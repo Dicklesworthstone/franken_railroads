@@ -4,6 +4,7 @@
 //! accounting is also available for externally supplied linear traversals.
 pub mod accounting;
 pub mod corridor;
+pub mod freight;
 pub mod projection;
 pub mod sampling;
 pub mod verify;

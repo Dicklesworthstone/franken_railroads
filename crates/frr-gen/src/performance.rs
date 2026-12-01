@@ -78,6 +78,14 @@ struct TeDb {
     low_adhesion_permille: u32,
 }
 
+/// Vehicle classes with distinct mass and drag on the pinned Davis card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VehicleClass {
+    LoadedCar,
+    EmptyCar,
+    Locomotive,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum RailCondition {
     Dry,
@@ -128,6 +136,16 @@ impl ShortlinePerformance {
             davis: toml::from_str(davis).map_err(|_| PerformanceError::InvalidCard)?,
             tedb: toml::from_str(tedb).map_err(|_| PerformanceError::InvalidCard)?,
         })
+    }
+
+    /// Nominal gross mass of one vehicle on the loaded Shortline card.
+    pub fn vehicle_mass_kg(&self, class: VehicleClass) -> Kg {
+        let row = match class {
+            VehicleClass::LoadedCar => &self.davis.loaded,
+            VehicleClass::EmptyCar => &self.davis.empty,
+            VehicleClass::Locomotive => &self.davis.locomotive,
+        };
+        Kg::new(u64::from(row.mass_kg))
     }
 
     pub fn speed_limit_mm_s(&self) -> u32 {
