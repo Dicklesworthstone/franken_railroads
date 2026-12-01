@@ -38,7 +38,7 @@ fn single() -> frr_kernel::movement::MovementScript {
     input
 }
 fn guards(plan:CrewMovementPlan) -> ReplayGuards {
-    ReplayGuards {equipment:None, crews:Some(plan)}
+    ReplayGuards {crews:Some(plan), ..ReplayGuards::default()}
 }
 #[test]
 fn actual_named_refusal_leaves_authority_event_and_usage_unchanged() {

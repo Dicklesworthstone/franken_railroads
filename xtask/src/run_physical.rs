@@ -212,7 +212,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
     let (equipment, equipment_report) = equipment.unzip();
     let crews = options.crew.map(|path| crews::load(path, &script)).transpose()?;
     let (crews, crew_digest) = crews.unzip();
-    let guards = ReplayGuards { equipment, crews };
+    let guards = ReplayGuards { equipment, crews, power: None };
     let saved = options.resume.map(|path| std::fs::read(path)
         .map_err(|e| format!("read checkpoint {path}: {e}"))).transpose()?;
     let model = if admission.is_some() {
