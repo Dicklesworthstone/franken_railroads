@@ -1,0 +1,19 @@
+[package]
+name = "frr-plan-solve"
+version = "0.1.0"
+description = "Deterministic freight itinerary search"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[package.metadata.frr]
+determinism = "D0"
+
+[dependencies]
+frr-core.workspace = true
+frr-plan.workspace = true
+
+[lints]
+workspace = true
