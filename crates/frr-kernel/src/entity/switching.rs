@@ -74,3 +74,92 @@ impl EntityRoster {
         Ok(())
     }
 }
+
+use crate::scheduler::{EventView, Payload, Transaction};
+use crate::{KernelFault, Phase};
+use super::{Reader, write_u64};
+use frr_core::key::EntityKindRegistry;
+
+/// Top-level Yard event, §15.5. The subtype tag pins the cut encoding so a
+/// different yard event cannot be decoded as a switch on resume.
+const EVENT_HEADER: &[u8] = b"\x04frr-switch\x01";
+
+impl Payload for SwitchWork {
+    fn kind(&self) -> u8 {
+        EVENT_HEADER[0]
+    }
+
+    fn encode(&self) -> Vec<u8> {
+        let mut bytes = EVENT_HEADER.to_vec();
+        bytes.extend_from_slice(&self.train.to_bytes());
+        bytes.extend_from_slice(&self.custodian.to_bytes());
+        match self.after {
+            None => bytes.push(0),
+            Some(anchor) => {
+                bytes.push(1);
+                bytes.extend_from_slice(&anchor.to_bytes());
+            }
+        }
+        for cut in [&self.set_out, &self.pick_up] {
+            write_u64(&mut bytes, cut.len() as u64);
+            for car in cut {
+                bytes.extend_from_slice(&car.to_bytes());
+            }
+        }
+        bytes
+    }
+
+    fn decode(bytes: &[u8]) -> Result<Self, KernelFault> {
+        Self::read_work(bytes).map_err(|_| KernelFault::InvalidSnapshot("invalid switch work"))
+    }
+}
+
+impl SwitchWork {
+    fn read_work(bytes: &[u8]) -> Result<Self, EntityError> {
+        let registry = EntityKindRegistry::built_in().map_err(|_| EntityError::InvalidWire)?;
+        let mut input = Reader {
+            remaining: bytes.strip_prefix(EVENT_HEADER).ok_or(EntityError::InvalidWire)?,
+            registry,
+        };
+        let train = input.key()?;
+        let custodian = RailroadId::from_bytes(input.take(4)?).map_err(|_| EntityError::InvalidWire)?;
+        let after = match input.take(1)?[0] {
+            0 => None,
+            1 => Some(input.key()?),
+            _ => return Err(EntityError::InvalidWire),
+        };
+        let mut read_cut = || {
+            (0..input.count(8)?).map(|_| input.key()).collect::<Result<Vec<_>, EntityError>>()
+        };
+        let set_out = read_cut()?;
+        let pick_up = read_cut()?;
+        if !input.remaining.is_empty() {
+            return Err(EntityError::InvalidWire);
+        }
+        Ok(Self { train, custodian, after, set_out, pick_up })
+    }
+
+    /// Prepare an admitted cut on the roster stored in the named scheduler
+    /// record. The caller's invariant validator still runs before publication.
+    /// The record may contain the roster for a small scenario or work district.
+    pub fn prepare(
+        roster_key: EntityKey,
+        event: &EventView<'_, Self>,
+        txn: &mut Transaction<Self>,
+    ) -> Result<(), KernelFault> {
+        let work = event.payload();
+        let at = event.key();
+        if at.phase != Phase::Yard || at.target != work.train {
+            return Err(KernelFault::InvalidInput("switch work requires its train in the Yard phase"));
+        }
+        let encoded = event.record(roster_key).ok_or(KernelFault::InvalidInput("missing entity roster"))?;
+        let mut roster = EntityRoster::restore(encoded)
+            .map_err(|_| KernelFault::InvariantBreach { po: 3, at })?;
+        roster.switch(work).map_err(|error| match error {
+            EntityError::Overflow => KernelFault::Overflow { at },
+            _ => KernelFault::InvalidInput("switch work does not match the committed roster"),
+        })?;
+        txn.write(roster_key, roster.encode());
+        Ok(())
+    }
+}
