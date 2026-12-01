@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 frr-core.workspace = true
+frr-crew.workspace = true
 frr-gen.workspace = true
 frr-kernel.workspace = true
 frr-net-schema.workspace = true

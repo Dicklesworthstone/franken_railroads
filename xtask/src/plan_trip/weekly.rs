@@ -41,7 +41,15 @@ enum Change {
     Extra,
 }
 
+pub(crate) struct RunWindow {
+    pub origin: u32,
+    pub destination: u32,
+    pub departure: Tick,
+    pub finish: Tick,
+}
+
 pub(crate) struct DatedGraph {
+    pub windows: BTreeMap<ServiceRun, RunWindow>,
     pub movements: Vec<CarryingLeg>,
     pub labels: Vec<String>,
     pub trains: BTreeMap<ServiceRun, String>,
@@ -97,6 +105,7 @@ pub(super) fn graph(
         })
         .transpose()?;
     let mut graph = DatedGraph {
+        windows: BTreeMap::new(),
         movements: Vec::new(),
         labels: Vec::new(),
         trains: BTreeMap::new(),
@@ -137,6 +146,13 @@ pub(super) fn graph(
             .occurrences(plan, calendar, weekly)
             .map_err(|e| format!("service {}: {e}", train.name))?;
         for stops in &instances {
+            let last = stops.len() - 1;
+            graph.windows.insert(stops[0].run(), RunWindow {
+                origin: train.stops[0].yard,
+                destination: train.stops[last].yard,
+                departure: stops[0].departure(),
+                finish: stops[last].departure(),
+            });
             if graph
                 .trains
                 .insert(stops[0].run(), train.name.clone())

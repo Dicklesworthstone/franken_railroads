@@ -1,0 +1,154 @@
+{
+  "freight": {
+    "timetable": {
+      "plan": 4,
+      "version": 1,
+      "services": [
+        {
+          "name": "quarry-turn",
+          "symbol": 100,
+          "section": 0,
+          "carrier": 1,
+          "block": 100,
+          "from": 1,
+          "to": 8,
+          "cutoff_ms": 28200000,
+          "depart_ms": 28800000,
+          "arrive_ms": 43200000
+        },
+        {
+          "name": "river-express",
+          "symbol": 110,
+          "section": 0,
+          "carrier": 1,
+          "block": 110,
+          "from": 1,
+          "to": 3,
+          "cutoff_ms": 35400000,
+          "depart_ms": 36000000,
+          "arrive_ms": 39600000
+        },
+        {
+          "name": "valley-relief",
+          "symbol": 120,
+          "section": 0,
+          "carrier": 1,
+          "block": 120,
+          "from": 1,
+          "to": 3,
+          "cutoff_ms": 39000000,
+          "depart_ms": 39600000,
+          "arrive_ms": 45000000
+        }
+      ],
+      "connections": []
+    },
+    "built_at_ms": 0,
+    "capacities": [
+      {"service": "quarry-turn", "cars": 1},
+      {"service": "river-express", "cars": 2},
+      {"service": "valley-relief", "cars": 1}
+    ],
+    "requests": [
+      {
+        "priority": 1,
+        "release": {"car": 21, "shipment": 622, "promise": 2221, "origin": 1, "destination": 3, "ready_ms": 25200000}
+      },
+      {
+        "priority": 2,
+        "release": {"car": 22, "shipment": 623, "promise": 2222, "origin": 1, "destination": 3, "ready_ms": 25200000}
+      },
+      {
+        "priority": 3,
+        "release": {"car": 23, "shipment": 624, "promise": 2223, "origin": 1, "destination": 4, "ready_ms": 25200000}
+      }
+    ]
+  },
+  "crew": {
+    "regimes": [
+      {
+        "id": 1,
+        "version": 1,
+        "minimum_rest_ms": 7200000,
+        "max_tour_duty_ms": 28800000,
+        "rolling": {"window_ms": 86400000, "max_duty_ms": 43200000}
+      }
+    ],
+    "employees": [
+      {
+        "employee": 101,
+        "terminal": 1,
+        "board_rank": 101,
+        "certificates": [{"role": "engineer", "jurisdiction": 1, "valid": {"start": 0, "end": 86400000}}],
+        "territories": [{"territory": 7, "valid": {"start": 0, "end": 86400000}}],
+        "rest_windows": [{"start": 0, "end": 86400000}],
+        "history": {"basis": "declared_rested", "from_ms": 0, "through_ms": 0, "records": []}
+      },
+      {
+        "employee": 102,
+        "terminal": 1,
+        "board_rank": 102,
+        "certificates": [{"role": "conductor", "jurisdiction": 1, "valid": {"start": 0, "end": 86400000}}],
+        "territories": [{"territory": 7, "valid": {"start": 0, "end": 86400000}}],
+        "rest_windows": [{"start": 0, "end": 86400000}],
+        "history": {"basis": "declared_rested", "from_ms": 0, "through_ms": 0, "records": []}
+      },
+      {
+        "employee": 103,
+        "terminal": 1,
+        "board_rank": 103,
+        "certificates": [{"role": "engineer", "jurisdiction": 1, "valid": {"start": 0, "end": 32400000}}],
+        "territories": [{"territory": 7, "valid": {"start": 0, "end": 86400000}}],
+        "rest_windows": [{"start": 0, "end": 86400000}],
+        "history": {"basis": "declared_rested", "from_ms": 0, "through_ms": 0, "records": []}
+      },
+      {
+        "employee": 105,
+        "terminal": 1,
+        "board_rank": 105,
+        "certificates": [{"role": "engineer", "jurisdiction": 1, "valid": {"start": 0, "end": 86400000}}],
+        "territories": [{"territory": 9, "valid": {"start": 0, "end": 86400000}}],
+        "rest_windows": [{"start": 0, "end": 86400000}],
+        "history": {"basis": "declared_rested", "from_ms": 0, "through_ms": 0, "records": []}
+      },
+      {
+        "employee": 106,
+        "terminal": 1,
+        "board_rank": 106,
+        "certificates": [{"role": "conductor", "jurisdiction": 1, "valid": {"start": 0, "end": 86400000}}],
+        "territories": [{"territory": 9, "valid": {"start": 0, "end": 86400000}}],
+        "rest_windows": [{"start": 0, "end": 86400000}],
+        "history": {"basis": "declared_rested", "from_ms": 0, "through_ms": 0, "records": []}
+      }
+    ]
+  },
+  "calls": {
+    "quarry-turn": {
+      "territories": [7],
+      "jurisdictions": [1],
+      "call_before_ms": 3600000,
+      "lead_ms": 3600000,
+      "prepare_ms": 900000,
+      "securement_ms": 600000,
+      "handover_ms": 300000
+    },
+    "river-express": {
+      "territories": [7],
+      "jurisdictions": [1],
+      "call_before_ms": 3600000,
+      "lead_ms": 3600000,
+      "prepare_ms": 900000,
+      "securement_ms": 600000,
+      "handover_ms": 300000
+    },
+    "valley-relief": {
+      "territories": [9],
+      "jurisdictions": [1],
+      "call_before_ms": 3600000,
+      "lead_ms": 3600000,
+      "prepare_ms": 900000,
+      "securement_ms": 600000,
+      "handover_ms": 300000
+    }
+  }
+}

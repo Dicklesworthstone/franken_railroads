@@ -1,8 +1,9 @@
 //! Book released cars against the capacity of dated synthetic train services.
 use crate::plan_trip::{DatedGraph, Release, Timetable, gap_report, occurrence};
 use frr_core::{Digest, ids::EvidenceCutId, time::Tick};
+use frr_plan::schema::PlanVersionRef;
 use frr_plan_solve::booking::{
-    BookingFault, BookingOutcome, BookingRequest, Section, SectionCapacity, book_freight,
+    BookingFault, BookingPlan, BookingOutcome, BookingRequest, Section, SectionCapacity, book_freight,
 };
 use frr_plan_solve::itinerary::SearchFault;
 use serde::Deserialize;
@@ -13,14 +14,12 @@ use std::{
     process::ExitCode,
 };
 
-const USAGE: &str = "cargo xtask dispatch-freight --scenario <scenario.json>";
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Scenario {
-    timetable: Timetable,
-    built_at_ms: i64,
-    capacities: Vec<Capacity>,
+pub(crate) struct Scenario {
+    pub(crate) timetable: Timetable,
+    pub(crate) built_at_ms: i64,
+    pub(crate) capacities: Vec<Capacity>,
     requests: Vec<Request>,
 }
 
@@ -117,11 +116,9 @@ pub(crate) fn capacity_table<'a>(
     Ok(CapacityTable { issued, names })
 }
 
-fn dispatch(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
-    let scenario: Scenario = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    let (plan, dated) = scenario.timetable.expand()?;
-    let capacities = capacity_table(&scenario.timetable, &dated, &scenario.capacities)?;
-    let requests = scenario
+impl Scenario {
+    pub(crate) fn requests(&self) -> Result<Vec<BookingRequest>, String> {
+        self
         .requests
         .iter()
         .map(|row| {
@@ -130,7 +127,15 @@ fn dispatch(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
                 release: row.release.car_facts()?,
             })
         })
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect()
+    }
+}
+
+fn dispatch(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
+    let scenario: Scenario = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    let (plan, dated) = scenario.timetable.expand()?;
+    let capacities = capacity_table(&scenario.timetable, &dated, &scenario.capacities)?;
+    let requests = scenario.requests()?;
     let cut = EvidenceCutId::from_digest(Digest::hash(bytes));
     let batch = match book_freight(
         plan,
@@ -156,6 +161,17 @@ fn dispatch(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
         Err(err) => return Err(format!("freight booking: {err:?}")),
     };
 
+    Ok((booking_report(&scenario, plan, cut, &dated, &capacities, &batch), ExitCode::SUCCESS))
+}
+
+pub(crate) fn booking_report(
+    scenario: &Scenario,
+    plan: PlanVersionRef,
+    cut: EvidenceCutId,
+    dated: &DatedGraph,
+    capacities: &CapacityTable<'_>,
+    batch: &BookingPlan,
+) -> Value {
     let section_report = |section: Section| {
         json!({
             "service": capacities.names[&section],
@@ -165,7 +181,7 @@ fn dispatch(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
     };
     let mut decisions = Vec::with_capacity(batch.bookings.len());
     let mut accepted = 0usize;
-    for decision in batch.bookings {
+    for decision in &batch.bookings {
         let release = decision.request.release;
         let mut row = json!({
             "priority": decision.request.priority,
@@ -176,11 +192,11 @@ fn dispatch(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
             "destination": release.destination.get(),
             "ready_ms": release.ready.get(),
         });
-        match decision.outcome {
+        match &decision.outcome {
             BookingOutcome::Booked(trip) => {
                 accepted += 1;
                 row["status"] = json!("booked");
-                row["legs"] = json!(scenario.timetable.checked_legs(&dated, &trip));
+                row["legs"] = json!(scenario.timetable.checked_legs(dated, trip));
                 row["delivery_ms"] = json!(trip.trip.planned_delivery.get());
                 row["itinerary_digest"] = json!(trip.receipt.itinerary);
                 row["checked_path_digest"] = json!(trip.receipt.checked_path);
@@ -190,26 +206,25 @@ fn dispatch(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
                 reachable_movements,
             } => {
                 row["status"] = json!("no_itinerary");
-                row["first_gap"] = gap_report(first_gap);
+                row["first_gap"] = gap_report(*first_gap);
                 row["reachable_movements"] = json!(reachable_movements);
             }
             BookingOutcome::Capacity { section } => {
                 row["status"] = json!("capacity_exhausted");
-                row["full_section"] = section_report(section);
+                row["full_section"] = section_report(*section);
             }
         }
         decisions.push(row);
     }
     let mut utilization = Vec::with_capacity(batch.utilization.len());
-    for (section, usage) in batch.utilization {
-        let mut row = section_report(section);
+    for (section, usage) in &batch.utilization {
+        let mut row = section_report(*section);
         row["capacity_cars"] = json!(usage.capacity);
         row["booked_cars"] = json!(usage.booked);
         row["available_cars"] = json!(usage.capacity - usage.booked);
         utilization.push(row);
     }
-    Ok((
-        json!({
+    json!({
             "schema": "frr.freight-booking/v1",
             "status": "completed",
             "reality": "no-claim",
@@ -219,40 +234,47 @@ fn dispatch(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
             "input_digest": cut,
             "timetable_digest": plan.digest,
             "policy": "ascending_priority_then_car",
-            "requested": requests.len(),
+            "requested": batch.bookings.len(),
             "booked": accepted,
-            "unserved": requests.len() - accepted,
+            "unserved": batch.bookings.len() - accepted,
             "bookings": decisions,
             "utilization": utilization,
-        }),
-        ExitCode::SUCCESS,
-    ))
+        })
 }
 
 pub fn run(args: &[String]) -> ExitCode {
+    run_scenario_command("dispatch-freight", args, dispatch)
+}
+
+pub(crate) fn run_scenario_command(
+    command: &str,
+    args: &[String],
+    dispatch: fn(&[u8]) -> Result<(Value, ExitCode), String>,
+) -> ExitCode {
+    let usage = format!("cargo xtask {command} --scenario <scenario.json>");
     if matches!(args, [flag] if flag == "--help" || flag == "-h") {
-        println!("{USAGE}");
+        println!("{usage}");
         return ExitCode::SUCCESS;
     }
     let [flag, path] = args else {
-        eprintln!("{USAGE}");
+        eprintln!("{usage}");
         return ExitCode::from(crate::EXIT_USAGE);
     };
     if flag != "--scenario" {
-        eprintln!("{USAGE}");
+        eprintln!("{usage}");
         return ExitCode::from(crate::EXIT_USAGE);
     }
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(err) => {
-            eprintln!("dispatch-freight: read {path}: {err}");
+            eprintln!("{command}: read {path}: {err}");
             return ExitCode::FAILURE;
         }
     };
     let (report, status) = match dispatch(&bytes) {
         Ok(report) => report,
         Err(err) => {
-            eprintln!("dispatch-freight: {err}");
+            eprintln!("{command}: {err}");
             return ExitCode::from(crate::EXIT_USAGE);
         }
     };
@@ -261,7 +283,7 @@ pub fn run(args: &[String]) -> ExitCode {
         .map_err(io::Error::other)
         .and_then(|()| writeln!(stdout))
     {
-        eprintln!("dispatch-freight: write report: {err}");
+        eprintln!("{command}: write report: {err}");
         return ExitCode::FAILURE;
     }
     status

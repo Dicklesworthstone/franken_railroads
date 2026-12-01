@@ -686,6 +686,7 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "frr-core",
+ "frr-crew",
  "frr-gen",
  "frr-kernel",
  "frr-net-schema",

@@ -27,6 +27,19 @@ dispatch first, with equal priorities ordered by car identity. Each booking is f
 for the rest of this batch. Supply a `service_day` on a capacity row to override
 the usual number of places for a particular occurrence.
 
+To dispatch against the crew board, supply the employees, their duty histories
+and a call for each dated service.
+
+```sh
+rch exec -- cargo xtask dispatch-crews --scenario fixtures/shortline/crewed-freight.json
+```
+
+In this fixture the quarry turn has already called engineer 101 and conductor
+102 when the river express needs them. Car 21 reaches yard 3 at 12:30 UTC
+on the staffed valley relief. The report identifies the express as the missing
+crew call for car 22. Car 23's destination has no scheduled route. The
+scenario supplies its own rest windows, credentials, territories and duty limits.
+
 The three-stop example uses one car slot between each adjacent pair of yards.
 A car can get off at the junction and another can take that place for the
 second section. A through car needs both sections in the same booking.
