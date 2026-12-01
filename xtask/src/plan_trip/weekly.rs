@@ -1,17 +1,14 @@
 //! Materialize dated connections from explicit examples or a weekly pattern.
 
-use super::{Calendar, Connection, DAY, Service, Timetable};
+use super::{Calendar, Connection, DAY, Timetable, train::Train};
 use frr_core::{
     key::InterchangeId,
     quantity::DurationMs,
-    service::{ServiceDate, ServiceDays, ServiceSymbol},
+    service::{ServiceDate, ServiceDays, ServiceRun},
     time::{Tick, TickInterval},
 };
 use frr_plan::{
-    check::{
-        connections::{AmbiguityRule, RunCalendar, WeeklyService, expand_runs},
-        itinerary::{CarryingLeg, Handoff, Transfer},
-    },
+    check::itinerary::{CarryingLeg, Handoff, Transfer},
     schema::PlanVersionRef,
 };
 use serde::{Deserialize, Serialize};
@@ -27,11 +24,14 @@ pub(super) struct Weekly {
 
 pub(crate) struct DatedGraph {
     pub movements: Vec<CarryingLeg>,
-    pub source: Vec<usize>,
+    pub labels: Vec<String>,
+    pub trains: BTreeMap<ServiceRun, String>,
     pub transfers: Vec<Transfer>,
 }
 
 struct ServiceDates {
+    from: u32,
+    to: u32,
     example: ServiceDate,
     indices: BTreeMap<ServiceDate, usize>,
 }
@@ -41,10 +41,12 @@ pub(super) fn graph(
     calendar: &Calendar,
     plan: PlanVersionRef,
 ) -> Result<DatedGraph, String> {
-    let mut names = BTreeMap::new();
-    for (i, service) in table.services.iter().enumerate() {
-        if service.name.trim().is_empty() || names.insert(service.name.as_str(), i).is_some() {
-            return Err(format!("empty or repeated service name {:?}", service.name));
+    let legacy: Vec<_> = table.services.iter().map(Train::from).collect();
+    let trains: Vec<_> = legacy.iter().chain(&table.trains).collect();
+    let mut names = BTreeSet::new();
+    for train in &trains {
+        if train.name.trim().is_empty() || !names.insert(train.name.as_str()) {
+            return Err(format!("empty or repeated service name {:?}", train.name));
         }
     }
     let schedule = table
@@ -54,7 +56,7 @@ pub(super) fn graph(
             if let Some(name) = weekly
                 .service_days
                 .keys()
-                .find(|n| !names.contains_key(n.as_str()))
+                .find(|n| !names.contains(n.as_str()))
             {
                 return Err(format!(
                     "weekly service_days names unknown service {name:?}"
@@ -67,60 +69,76 @@ pub(super) fn graph(
         .transpose()?;
     let mut graph = DatedGraph {
         movements: Vec::new(),
-        source: Vec::new(),
+        labels: Vec::new(),
+        trains: BTreeMap::new(),
         transfers: Vec::new(),
     };
-    let mut runs = BTreeSet::new();
-    let mut services = Vec::new();
-    for (index, row) in table.services.iter().enumerate() {
-        let anchor = calendar
-            .movement(row, plan)
-            .map_err(|e| format!("service {}: {e}", row.name))?;
-        let example = anchor.board.run().date;
-        let instances = match schedule {
-            Some((weekly, horizon)) => {
+    let mut services = BTreeMap::new();
+    for train in trains {
+        let weekly = schedule
+            .map(|(weekly, horizon)| {
                 let mask = weekly
                     .service_days
-                    .get(&row.name)
-                    .ok_or_else(|| format!("missing weekly service_days for {:?}", row.name))?;
+                    .get(&train.name)
+                    .ok_or_else(|| format!("missing weekly service_days for {:?}", train.name))?;
                 let days = ServiceDays::new(*mask)
-                    .map_err(|e| format!("invalid service_days for {}: {e}", row.name))?;
-                occurrences(row, days, horizon, calendar, &anchor)?
-            }
-            None => vec![anchor],
-        };
-        let mut indices = BTreeMap::new();
-        for movement in instances {
-            let run = movement.board.run();
-            if !runs.insert(run) {
+                    .map_err(|e| format!("invalid service_days for {}: {e}", train.name))?;
+                Ok::<_, String>((days, horizon))
+            })
+            .transpose()?;
+        let (example, instances) = train
+            .occurrences(plan, calendar, weekly)
+            .map_err(|e| format!("service {}: {e}", train.name))?;
+        for stops in &instances {
+            if graph
+                .trains
+                .insert(stops[0].run(), train.name.clone())
+                .is_some()
+            {
                 return Err(format!(
                     "duplicate dated service occurrence at {}",
-                    row.name
+                    train.name
                 ));
             }
-            indices.insert(run.date, graph.movements.len());
-            graph.movements.push(movement);
-            graph.source.push(index);
         }
-        services.push(ServiceDates { example, indices });
+        for block in &train.blocks {
+            let mut indices = BTreeMap::new();
+            for stops in &instances {
+                indices.insert(stops[0].run().date, graph.movements.len());
+                graph
+                    .movements
+                    .push(train.carrying_leg(plan, stops, block)?);
+                graph.labels.push(block.name.clone());
+            }
+            let info = ServiceDates {
+                example,
+                indices,
+                from: train.stops[usize::from(block.board_at_stop)].yard,
+                to: train.stops[usize::from(block.set_out_at_stop)].yard,
+            };
+            if block.name.trim().is_empty() || services.insert(block.name.as_str(), info).is_some()
+            {
+                return Err(format!(
+                    "empty or repeated carrying movement name {:?}",
+                    block.name
+                ));
+            }
+        }
     }
     for connection in &table.connections {
         let resolve = |name: &str| {
-            names
+            services
                 .get(name)
-                .copied()
                 .ok_or_else(|| format!("unknown service {name:?}"))
         };
-        let from = resolve(&connection.inbound)?;
-        let to = resolve(&connection.outbound)?;
-        if table.services[from].to != table.services[to].from {
+        let inbound = resolve(&connection.inbound)?;
+        let outbound = resolve(&connection.outbound)?;
+        if inbound.to != outbound.from {
             return Err(format!(
                 "connection {} to {} crosses yards",
                 connection.inbound, connection.outbound
             ));
         }
-        let inbound = &services[from];
-        let outbound = &services[to];
         for (&date, &i) in &inbound.indices {
             let days = i64::from(date.get()) - i64::from(inbound.example.get());
             let Some(j) = i32::try_from(i64::from(outbound.example.get()) + days)
@@ -138,50 +156,6 @@ pub(super) fn graph(
         }
     }
     Ok(graph)
-}
-
-fn occurrences(
-    service: &Service,
-    days: ServiceDays,
-    horizon: TickInterval,
-    calendar: &Calendar,
-    example: &CarryingLeg,
-) -> Result<Vec<CarryingLeg>, String> {
-    let template = WeeklyService {
-        symbol: ServiceSymbol::new(service.symbol),
-        section: service.section,
-        days,
-        stops: service.pattern().into(),
-        local_time_rule: AmbiguityRule::Refuse,
-        contingencies: None,
-    };
-    let pin = RunCalendar {
-        service_date_origin: calendar.origin,
-        epoch: calendar.epoch,
-        rules: &calendar.rules,
-        calendar: &calendar.calendar,
-    };
-    let runs = expand_runs(&[template], example.plan, horizon, &pin)
-        .map_err(|e| format!("weekly service {}: {e:?}", service.name))?;
-    Ok(runs
-        .into_iter()
-        .map(|occurrence| {
-            let [board, set_out]: [_; 2] = occurrence
-                .stops
-                .try_into()
-                .expect("expanded two-stop pattern");
-            CarryingLeg {
-                arrival: set_out.departure(),
-                board,
-                set_out,
-                from: example.from,
-                to: example.to,
-                block: example.block,
-                plan: example.plan,
-                carrier: example.carrier,
-            }
-        })
-        .collect())
 }
 
 impl Connection {

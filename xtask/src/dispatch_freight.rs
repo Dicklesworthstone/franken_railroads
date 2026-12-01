@@ -36,6 +36,7 @@ struct Request {
 struct Capacity {
     service: String,
     service_day: Option<i32>,
+    from_stop: Option<u16>,
     cars: u32,
 }
 
@@ -49,49 +50,69 @@ fn capacity_table<'a>(
     dated: &DatedGraph,
     rows: &[Capacity],
 ) -> Result<CapacityTable<'a>, String> {
-    let services: Vec<_> = timetable.service_names().collect();
-    let known: BTreeSet<_> = services.iter().copied().collect();
-    let mut defaults = BTreeMap::new();
-    let mut overrides = BTreeMap::new();
+    let section_counts: BTreeMap<_, _> = timetable.service_sections().collect();
+    let mut supplies = BTreeMap::new();
+    let dates: BTreeSet<_> = dated
+        .trains
+        .iter()
+        .map(|(run, name)| (name.as_str(), run.date.get()))
+        .collect();
     for row in rows {
         let name = row.service.as_str();
-        if !known.contains(name) {
-            return Err(format!("capacity names unknown service {name:?}"));
+        let count = section_counts
+            .get(name)
+            .ok_or_else(|| format!("capacity names unknown service {name:?}"))?;
+        if row
+            .from_stop
+            .is_some_and(|stop| usize::from(stop) >= *count)
+        {
+            return Err(format!("capacity names absent section on service {name:?}"));
         }
-        let duplicate = match row.service_day {
-            Some(day) => overrides.insert((name, day), row.cars).is_some(),
-            None => defaults.insert(name, row.cars).is_some(),
-        };
-        if duplicate {
+        if let Some(day) = row.service_day
+            && !dates.contains(&(name, day))
+        {
             return Err(format!(
-                "duplicate capacity for service {name:?}, day {:?}",
-                row.service_day
+                "capacity overrides absent occurrence {name:?} on day {day}"
+            ));
+        }
+        if supplies
+            .insert((name, row.service_day, row.from_stop), row.cars)
+            .is_some()
+        {
+            return Err(format!(
+                "duplicate capacity for service {name:?}, day {:?}, stop {:?}",
+                row.service_day, row.from_stop
             ));
         }
     }
-
     let mut issued = Vec::new();
     let mut names = BTreeMap::new();
-    for (movement, &source) in dated.movements.iter().zip(&dated.source) {
-        let run = movement.board.run();
-        let name = services[source];
-        let date = run.date.get();
-        let capacity = overrides
-            .remove(&(name, date))
-            .or_else(|| defaults.get(name).copied())
-            .ok_or_else(|| format!("missing capacity for service {name:?} on day {date}"))?;
-        // These timetable rows are complete two-stop services.
-        let section = Section {
-            run,
-            from_stop: movement.board.stop(),
-        };
-        names.insert(section, name);
-        issued.push(SectionCapacity { section, capacity });
-    }
-    if let Some(((name, day), _)) = overrides.first_key_value() {
-        return Err(format!(
-            "capacity overrides absent occurrence {name:?} on day {day}"
-        ));
+    for (&run, train) in &dated.trains {
+        let (name, count) = section_counts
+            .get_key_value(train.as_str())
+            .expect("known train");
+        for stop in 0..*count {
+            let from_stop = u16::try_from(stop).expect("validated calls");
+            let day = run.date.get();
+            // A dated change takes precedence over the ordinary weekly supply.
+            let keys = [
+                (Some(day), Some(from_stop)),
+                (Some(day), None),
+                (None, Some(from_stop)),
+                (None, None),
+            ];
+            let capacity = keys
+                .into_iter()
+                .find_map(|(d, s)| supplies.get(&(*name, d, s)).copied())
+                .ok_or_else(|| {
+                    format!(
+                        "missing capacity for service {name:?} on day {day}, section {from_stop}"
+                    )
+                })?;
+            let section = Section { run, from_stop };
+            names.insert(section, *name);
+            issued.push(SectionCapacity { section, capacity });
+        }
     }
     Ok(CapacityTable { issued, names })
 }

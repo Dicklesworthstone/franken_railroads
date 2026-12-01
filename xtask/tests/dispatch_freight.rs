@@ -126,3 +126,71 @@ fn duplicate_car_missing_capacity_and_absent_override_are_input_errors() {
     assert_eq!(result.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&result.stderr).contains("absent occurrence"));
 }
+
+const MULTISTOP: &[u8] = include_bytes!("../../fixtures/shortline/multistop-freight.json");
+
+#[test]
+fn two_cars_share_one_train_slot_on_disjoint_physical_sections() {
+    let mut scenario: Value = serde_json::from_slice(MULTISTOP).unwrap();
+    let first = report(run(&scenario, "multistop"));
+    assert_eq!(first["booked"], 2);
+    assert_eq!(first["bookings"][0]["legs"][0]["board_at_stop"], 1);
+    assert_eq!(first["bookings"][1]["full_section"]["from_stop"], 1);
+    assert_eq!(first["bookings"][2]["legs"][0]["set_out_at_stop"], 1);
+    // The car is available at arrival, before the train departs the junction.
+    assert_eq!(first["bookings"][2]["delivery_ms"], 30_600_000);
+    assert_eq!(first["utilization"].as_array().unwrap().len(), 2);
+    assert!(
+        first["utilization"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["booked_cars"] == 1)
+    );
+    scenario["capacities"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"service":"valley-local","from_stop":1,"cars":2}));
+    let expanded = report(run(&scenario, "multistop"));
+    assert_eq!(expanded["bookings"][1]["legs"][0]["name"], "mill-through");
+    assert_eq!(expanded["bookings"][2]["full_section"]["from_stop"], 0);
+    assert_eq!(expanded["utilization"][1]["booked_cars"], 2);
+}
+
+#[test]
+fn dated_section_override_and_junction_connection_use_real_set_out_arrival() {
+    let mut scenario: Value = serde_json::from_slice(MULTISTOP).unwrap();
+    scenario["timetable"]["services"] = json!([{"name":"spur","symbol":22,"section":1,"carrier":101,
+        "block":43,"from":2,"to":4,"cutoff_ms":30_850_000,"depart_ms":31_000_000,"arrive_ms":32_000_000}]);
+    scenario["timetable"]["connections"] =
+        json!([{"inbound":"mill-junction","outbound":"spur","standard_ms":60_000}]);
+    scenario["timetable"]["weekly"] =
+        json!({"start_ms":0,"end_ms":172_800_000,"service_days":{"valley-local":3,"spur":3}});
+    scenario["capacities"].as_array_mut().unwrap().extend([
+        json!({"service":"valley-local","service_day":0,"from_stop":0,"cars":0}),
+        json!({"service":"spur","cars":1}),
+    ]);
+    scenario["requests"] = json!([scenario["requests"][1].clone()]);
+    scenario["requests"][0]["release"]["destination"] = json!(4);
+    let result = report(run(&scenario, "multistop-connection"));
+    let trip = &result["bookings"][0];
+    assert_eq!(trip["legs"][0]["name"], "mill-junction");
+    assert_eq!(trip["legs"][1]["name"], "spur");
+    assert_eq!(trip["delivery_ms"], 86_400_000 + 32_000_000);
+    assert_eq!(trip["legs"][0]["run"]["service_day"], 1);
+    assert_eq!(result["utilization"].as_array().unwrap().len(), 6);
+}
+
+#[test]
+fn ambiguous_block_cutoffs_and_nonexistent_physical_sections_fail_closed() {
+    let mut scenario: Value = serde_json::from_slice(MULTISTOP).unwrap();
+    scenario["timetable"]["trains"][0]["blocks"][1]["cutoff_ms"] = json!(28_100_000);
+    let out = run(&scenario, "bad-calls");
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("conflicting cutoffs"));
+    let mut scenario: Value = serde_json::from_slice(MULTISTOP).unwrap();
+    scenario["capacities"][0]["from_stop"] = json!(2);
+    let out = run(&scenario, "bad-calls");
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("absent section"));
+}

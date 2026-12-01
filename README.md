@@ -27,6 +27,20 @@ dispatch first, with equal priorities ordered by car identity. Each booking is f
 for the rest of this batch. Supply a `service_day` on a capacity row to override
 the usual number of places for a particular occurrence.
 
+The three-stop example uses one car slot between each adjacent pair of yards.
+A car can get off at the junction and another can take that place for the
+second section. A through car needs both sections in the same booking.
+
+```sh
+rch exec -- cargo xtask dispatch-freight --scenario fixtures/shortline/multistop-freight.json
+```
+
+In a multi-stop timetable, each train lists its calls and the blocks it carries
+between named pairs of stops. Connections refer to block-movement names.
+Capacity rows refer to the physical train and can specify a zero-based
+`from_stop` for a single section. Dated capacities take precedence over
+recurring capacities, and section-specific rows take precedence within each date.
+
 ## Check yard-track capacity
 
 ```sh

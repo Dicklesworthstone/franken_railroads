@@ -1,0 +1,26 @@
+{
+  "timetable": {
+    "plan": 7, "version": 2,
+    "trains": [{
+      "name": "valley-local", "symbol": 21, "section": 1, "carrier": 101,
+      "stops": [
+        {"yard": 1, "arrive_ms": 28800000, "depart_ms": 28800000},
+        {"yard": 2, "arrive_ms": 30600000, "depart_ms": 31200000},
+        {"yard": 3, "arrive_ms": 33000000, "depart_ms": 33300000}
+      ],
+      "blocks": [
+        {"name": "mill-through", "block": 41, "board_at_stop": 0, "set_out_at_stop": 2, "cutoff_ms": 28200000},
+        {"name": "mill-junction", "block": 41, "board_at_stop": 0, "set_out_at_stop": 1, "cutoff_ms": 28200000},
+        {"name": "junction-terminal", "block": 42, "board_at_stop": 1, "set_out_at_stop": 2, "cutoff_ms": 30900000}
+      ]
+    }],
+    "connections": []
+  },
+  "built_at_ms": 27000000,
+  "capacities": [{"service": "valley-local", "cars": 1}],
+  "requests": [
+    {"priority": 0, "release": {"car": 41, "shipment": 1, "promise": 101, "origin": 2, "destination": 3, "ready_ms": 27000000}},
+    {"priority": 1, "release": {"car": 42, "shipment": 2, "promise": 102, "origin": 1, "destination": 3, "ready_ms": 27000000}},
+    {"priority": 2, "release": {"car": 43, "shipment": 3, "promise": 103, "origin": 1, "destination": 2, "ready_ms": 27000000}}
+  ]
+}

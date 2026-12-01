@@ -1,22 +1,20 @@
 //! Shortline operating-plan scenario adapter for the dated itinerary producer (BD-0097.3).
+mod train;
 mod weekly;
 pub(crate) use weekly::DatedGraph;
 
 use frr_core::{
     Digest,
     ids::EvidenceCutId,
-    key::{BlockId, EntityKey, EntityKindRegistry, RailroadId, ShipmentId, YardId},
-    service::{PlanId, ServiceDate, ServiceRun, ServiceSymbol, WeekTime},
+    key::{EntityKey, EntityKindRegistry, ShipmentId, YardId},
+    service::{PlanId, ServiceRun},
     time::{
         CivilDate, LocalResolution, LocalTime, OperatingCalendar, PinnedZoneRules, ScenarioEpoch,
         Tick, UtcMillis, ZoneRules, ZoneRulesId,
     },
 };
 use frr_plan::{
-    check::{
-        connections::{AmbiguityRule, PickupStop, expand_pickups},
-        itinerary::{CarryingLeg, CheckInput, ReleasedCar},
-    },
+    check::itinerary::{CheckInput, ReleasedCar},
     schema::{PlanVersionRef, ServicePromiseId},
 };
 use frr_plan_solve::itinerary::{CheckedTrip, Gap, SearchFault, earliest_itinerary};
@@ -43,7 +41,10 @@ struct Scenario {
 pub(crate) struct Timetable {
     plan: u32,
     version: u32,
+    #[serde(default)]
     services: Vec<Service>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    trains: Vec<train::Train>,
     connections: Vec<Connection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     weekly: Option<weekly::Weekly>,
@@ -128,70 +129,6 @@ impl Calendar {
             epoch,
         }
     }
-
-    fn movement(&self, row: &Service, plan: PlanVersionRef) -> Result<CarryingLeg, String> {
-        if row.cutoff_ms > row.depart_ms || row.depart_ms > row.arrive_ms {
-            return Err("expected cutoff <= departure <= arrival".into());
-        }
-        let day = i32::try_from(row.depart_ms.div_euclid(DAY))
-            .map_err(|_| "service date out of range")?;
-        let run = ServiceRun {
-            plan: plan.plan,
-            version: plan.version,
-            service: ServiceSymbol::new(row.symbol),
-            date: ServiceDate::new(day),
-            section: row.section,
-        };
-        let block = BlockId::new_checked(row.block);
-        let pattern = row.pattern();
-        let stops = expand_pickups(
-            run,
-            &pattern,
-            self.origin,
-            self.epoch,
-            &self.rules,
-            &self.calendar,
-            AmbiguityRule::Refuse,
-        )
-        .map_err(|e| format!("dated boarding timetable: {e:?}"))?;
-        let [board, set_out]: [_; 2] = stops.try_into().expect("expanded two-stop pattern");
-        if board.cutoff(block) != Some(Tick::new(row.cutoff_ms))
-            || board.departure() != Tick::new(row.depart_ms)
-            || set_out.departure() != Tick::new(row.arrive_ms)
-        {
-            return Err("dated expansion does not reproduce the supplied times".into());
-        }
-        Ok(CarryingLeg {
-            plan,
-            board,
-            set_out,
-            from: YardId::new(row.from),
-            to: YardId::new(row.to),
-            carrier: RailroadId::new_checked(row.carrier),
-            block,
-            arrival: Tick::new(row.arrive_ms),
-        })
-    }
-}
-
-impl Service {
-    fn pattern(&self) -> [PickupStop; 2] {
-        let weekly =
-            |ms: i64| WeekTime::new(ms.rem_euclid(WEEK) as u32).expect("reduced modulo week");
-        let block = BlockId::new_checked(self.block);
-        [
-            PickupStop {
-                departure: weekly(self.depart_ms),
-                pickups: vec![block],
-                cutoffs: vec![(block, weekly(self.cutoff_ms))],
-            },
-            PickupStop {
-                departure: weekly(self.arrive_ms),
-                pickups: vec![],
-                cutoffs: vec![],
-            },
-        ]
-    }
 }
 
 pub(crate) fn occurrence(run: ServiceRun) -> Value {
@@ -227,8 +164,12 @@ impl Timetable {
         Ok((plan, dated))
     }
 
-    pub(crate) fn service_names(&self) -> impl Iterator<Item = &str> {
-        self.services.iter().map(|service| service.name.as_str())
+    pub(crate) fn service_sections(&self) -> impl Iterator<Item = (&str, usize)> {
+        self.services.iter().map(|s| (s.name.as_str(), 1)).chain(
+            self.trains
+                .iter()
+                .map(|t| (t.name.as_str(), t.stops.len().saturating_sub(1))),
+        )
     }
 
     pub(crate) fn checked_legs(&self, dated: &DatedGraph, trip: &CheckedTrip) -> Vec<Value> {
@@ -237,15 +178,16 @@ impl Timetable {
             .iter()
             .zip(&trip.witnesses)
             .map(|(leg, witness)| {
-                let service = &self.services[dated.source[witness.movement]];
+                let movement = &dated.movements[witness.movement];
                 json!({
-                    "name": service.name,
+                    "name": dated.labels[witness.movement],
                     "run": occurrence(leg.run),
                     "from": leg.yard.get(),
-                    "to": service.to,
-                    "carrier": service.carrier,
+                    "to": movement.to.get(),
+                    "carrier": movement.carrier.get(),
                     "block": leg.block.get(),
                     "board_at_stop": leg.board_at_stop,
+                    "set_out_at_stop": movement.set_out.stop(),
                     "cutoff_ms": leg.cutoff.get(),
                     "depart_ms": leg.planned_depart.get(),
                     "arrive_ms": leg.planned_arrive.get(),
