@@ -56,10 +56,30 @@ the resume. The event budget counts new work for this invocation, while report t
 cumulative. A zero budget inspects the initial or restored state. Omit `--report` to print
 the JSON, and use `--checkpoint` on any invocation to save its resulting state.
 
-The full `shortline/v1` card uses the same execution path. Both cards currently run a
-two-train engineering fixture with imposed constant speeds and off-corridor terminal
-staging. Crew, operating-rights, locomotive traction, full car-cycle and dynamic dispatch
-adapters remain separate work.
+### Retime a freight meet after a pickup
+
+```sh
+rch exec -- cargo xtask run-physical --card shortline-mini/v1 --seed 42 --freight fixtures/shortline/retimed-freight.json
+```
+
+In this scenario the eastbound train picks up two loaded cars before departure on a
+1.2% ruling grade. The generator uses the Shortline traction and resistance cards to
+calculate a steady speed for each direction, capped at the service's speed limit.
+It reschedules both trains, choosing a siding for the revised lengths and holding the
+opposing train until the turnout clears. The report gives the planned head arrival
+and tail clearance for each train alongside the kernel's committed usage.
+
+The JSON lists every car once. Each service names its initial cars in consist order,
+its locomotive complement, and its operating conditions. Unassigned cars start in
+terminal custody. Each pickup or setout identifies the cut by car IDs and the car
+immediately ahead of it. Use `null` for an exchange at the head. The time of a
+switch must precede that service's ready time. Locomotives contribute to train length
+and gross mass. Only freight cars contribute to car-distance.
+
+Both generated cards support this mode. Resume with the same freight file, topology
+card and seed. The input digest binds the exact bytes of the freight file.
+Grades are direction-specific synthetic inputs. Timing uses one speed per train
+with explicit meet holds and off-corridor terminal staging.
 
 ## Contents
 

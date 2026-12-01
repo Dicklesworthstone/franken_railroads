@@ -118,6 +118,11 @@ pub struct ShortlinePerformance {
 }
 
 impl ShortlinePerformance {
+    /// Content addresses of the nominal Davis and TE/DB cards, in that order.
+    pub fn card_digests(&self) -> [ContentHash; 2] {
+        [ContentHash::hash(DAVIS.as_bytes()), ContentHash::hash(TEDB.as_bytes())]
+    }
+
     pub fn load() -> Result<Self, PerformanceError> {
         Self::from_card_bytes(DAVIS, TEDB)
     }

@@ -1,0 +1,28 @@
+{
+  "cars": [
+    {"id": 1, "loaded": true, "length_mm": 21000},
+    {"id": 2, "loaded": true, "length_mm": 21000},
+    {"id": 3, "loaded": true, "length_mm": 21000},
+    {"id": 4, "loaded": true, "length_mm": 21000},
+    {"id": 5, "loaded": true, "length_mm": 21000},
+    {"id": 6, "loaded": true, "length_mm": 21000},
+    {"id": 7, "loaded": true, "length_mm": 21000},
+    {"id": 8, "loaded": true, "length_mm": 21000},
+    {"id": 9, "loaded": false, "length_mm": 21000},
+    {"id": 10, "loaded": false, "length_mm": 21000},
+    {"id": 11, "loaded": false, "length_mm": 21000},
+    {"id": 12, "loaded": false, "length_mm": 21000},
+    {"id": 13, "loaded": false, "length_mm": 21000},
+    {"id": 14, "loaded": false, "length_mm": 21000},
+    {"id": 15, "loaded": false, "length_mm": 21000},
+    {"id": 16, "loaded": false, "length_mm": 21000},
+    {"id": 17, "loaded": false, "length_mm": 21000},
+    {"id": 18, "loaded": true, "length_mm": 21000},
+    {"id": 19, "loaded": true, "length_mm": 21000}
+  ],
+  "east": {"cars":[1,2,3,4,5,6,7,8],"locomotives":1,"powered":1,"locomotive_length_mm":22000,"ready_ms":0,"speed_limit_mm_s":16000,"notch":8,"rail":"dry","ruling_grade_ppm":12000},
+  "west": {"cars":[9,10,11,12,13,14,15,16,17],"locomotives":1,"powered":1,"locomotive_length_mm":22000,"ready_ms":0,"speed_limit_mm_s":16000,"notch":8,"rail":"dry","ruling_grade_ppm":0},
+  "switches": [
+    {"train": "east", "at_ms": -1, "after": 8, "set_out": [], "pick_up": [18, 19]}
+  ]
+}

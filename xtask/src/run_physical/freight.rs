@@ -1,0 +1,184 @@
+//! Load identity-bearing freight cars and bind the admitted meet to the departure consists.
+use super::{RunInputs, key};
+use frr_core::{
+    ContentHash,
+    key::{EntityKey, RailroadId},
+    quantity::{Kg, Mm},
+    time::Tick,
+};
+use frr_gen::{
+    GeneratedTopology,
+    movement::freight::{FreightTrain, schedule_freight_meet},
+    performance::{Makeup, RailCondition, ShortlinePerformance, VehicleClass},
+};
+use frr_kernel::{
+    entity::{Car, Consist, EntityRoster, SwitchWork},
+    movement::{DepartureConsist, ScheduledSwitch},
+};
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Scenario {
+    cars: Vec<CarRow>,
+    east: Service,
+    west: Service,
+    #[serde(default)]
+    switches: Vec<Cut>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CarRow {
+    id: u64,
+    loaded: bool,
+    length_mm: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Service {
+    cars: Vec<u64>,
+    locomotives: u32,
+    powered: u32,
+    locomotive_length_mm: u64,
+    ready_ms: i64,
+    speed_limit_mm_s: u32,
+    notch: u8,
+    rail: Rail,
+    ruling_grade_ppm: i32,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Rail { Dry, Wet, LowAdhesion }
+
+impl From<Rail> for RailCondition {
+    fn from(value: Rail) -> Self {
+        match value {
+            Rail::Dry => Self::Dry,
+            Rail::Wet => Self::Wet,
+            Rail::LowAdhesion => Self::LowAdhesion,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Direction { East, West }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Cut {
+    train: Direction,
+    at_ms: i64,
+    after: Option<u64>,
+    set_out: Vec<u64>,
+    pick_up: Vec<u64>,
+}
+
+pub(super) struct Admission {
+    pub input: ContentHash,
+    pub switches: Vec<ScheduledSwitch>,
+    pub departures: Vec<DepartureConsist>,
+}
+
+fn cars(ids: &[u64]) -> Result<Vec<EntityKey>, String> {
+    ids.iter().map(|&id| key(3, id)).collect()
+}
+
+impl Service {
+    fn departure(
+        &self,
+        train: EntityKey,
+        roster: &EntityRoster,
+        loads: &BTreeMap<EntityKey, bool>,
+        model: &ShortlinePerformance,
+    ) -> Result<(FreightTrain, DepartureConsist), String> {
+        let consist = roster.consist(train).ok_or("departure consist has no freight cars")?;
+        let count = u32::try_from(consist.cars.len()).map_err(|_| "too many freight cars")?;
+        let loaded = consist.cars.iter().filter(|&&car| loads[&car]).count() as u32;
+        let locomotive_mass = model.vehicle_mass_kg(VehicleClass::Locomotive).get()
+            .checked_mul(u64::from(self.locomotives)).ok_or("locomotive mass overflow")?;
+        if self.locomotives == 0 || self.locomotive_length_mm == 0 {
+            return Err("a service needs a locomotive with a positive length".into());
+        }
+        let locomotive_length = self.locomotive_length_mm.checked_mul(u64::from(self.locomotives))
+            .ok_or("locomotive length overflow")?;
+        let car_mass = roster.train_mass(train).map_err(|e| e.to_string())?;
+        let car_length = roster.train_length(train).map_err(|e| e.to_string())?;
+        let length = car_length.checked_add(Mm::new(locomotive_length)).map_err(|e| e.to_string())?;
+        let spec = FreightTrain {
+            makeup: Makeup { loaded_cars: loaded, empty_cars: count-loaded,
+                locomotives: self.locomotives, powered_locomotives: self.powered },
+            length, ready: Tick::new(self.ready_ms), speed_limit_mm_s: self.speed_limit_mm_s,
+            notch: self.notch, rail: self.rail.into(), ruling_grade_ppm: self.ruling_grade_ppm,
+        };
+        let admission = DepartureConsist {
+            train, cars: consist.cars.clone(), car_mass, car_length,
+            locomotive_mass: Kg::new(locomotive_mass), locomotive_length: Mm::new(locomotive_length),
+            speed_mm_per_s: u64::from(self.speed_limit_mm_s),
+        };
+        Ok((spec, admission))
+    }
+}
+
+pub(super) fn load(path: &str, topology: &GeneratedTopology, east: EntityKey, west: EntityKey)
+    -> Result<RunInputs, String>
+{
+    let bytes = std::fs::read(path).map_err(|e| format!("read freight scenario {path}: {e}"))?;
+    let scenario: Scenario = serde_json::from_slice(&bytes).map_err(|e| format!("freight scenario {path}: {e}"))?;
+    let model = ShortlinePerformance::load().map_err(|e| e.to_string())?;
+    let owner = RailroadId::new_checked(1);
+    let consists = [
+        Consist { train: east, cars: cars(&scenario.east.cars)? },
+        Consist { train: west, cars: cars(&scenario.west.cars)? },
+    ];
+    let assigned: BTreeSet<_> = consists.iter().flat_map(|c| c.cars.iter().copied()).collect();
+    let mut fleet = Vec::new();
+    let mut external = Vec::new();
+    let mut loads = BTreeMap::new();
+    let tare = model.vehicle_mass_kg(VehicleClass::EmptyCar);
+    for row in scenario.cars {
+        let car = key(3, row.id)?;
+        let gross = if row.loaded { model.vehicle_mass_kg(VehicleClass::LoadedCar) } else { tare };
+        fleet.push(Car { key: car, tare, load: Kg::new(gross.get().checked_sub(tare.get())
+            .ok_or("loaded car mass is below tare")?), length: Mm::new(row.length_mm) });
+        loads.insert(car, row.loaded);
+        if !assigned.contains(&car) { external.push((car, owner)); }
+    }
+    let roster = EntityRoster::new(fleet, consists, external).map_err(|e| e.to_string())?;
+    let mut switches = Vec::new();
+    for cut in scenario.switches {
+        let (train, service) = match cut.train {
+            Direction::East => (east, &scenario.east),
+            Direction::West => (west, &scenario.west),
+        };
+        if cut.at_ms >= service.ready_ms {
+            return Err("a departure exchange must occur before the service is ready".into());
+        }
+        let work = SwitchWork { train, after: cut.after.map(|id| key(3, id)).transpose()?,
+            set_out: cars(&cut.set_out)?, pick_up: cars(&cut.pick_up)?, custodian: owner };
+        switches.push(ScheduledSwitch { at: Tick::new(cut.at_ms), work });
+    }
+    switches.sort_by_key(|s| (s.at, s.work.train));
+    let mut departure_roster = roster.clone();
+    for visit in &switches {
+        departure_roster.switch(&visit.work).map_err(|e| format!("departure exchange: {e}"))?;
+    }
+    let (east_spec, mut east_binding) = scenario.east.departure(east, &departure_roster, &loads, &model)?;
+    let (west_spec, mut west_binding) = scenario.west.departure(west, &departure_roster, &loads, &model)?;
+    let meet = schedule_freight_meet(topology, &model, east_spec, west_spec).map_err(|e| e.to_string())?;
+    east_binding.speed_mm_per_s = meet.east.train.speed_mm_per_s;
+    west_binding.speed_mm_per_s = meet.west.train.speed_mm_per_s;
+    let mut input = b"frr.xtask.freight-input.v1\0".to_vec();
+    input.extend_from_slice(topology.digest().as_bytes());
+    input.extend_from_slice(ContentHash::hash(&bytes).as_bytes());
+    for card in model.card_digests() { input.extend_from_slice(card.as_bytes()); }
+    Ok(RunInputs {
+        roster, specs: [meet.east.train, meet.west.train], timetable: meet.timetable,
+        admission: Some(Admission { input: ContentHash::hash(&input),
+            switches, departures: vec![east_binding, west_binding] }),
+    })
+}

@@ -1,4 +1,6 @@
 //! Execute a generated constant-speed meet through the deterministic kernel.
+mod freight;
+
 use crate::gen_topology::write_report;
 use frr_core::{
     ContentHash,
@@ -7,9 +9,9 @@ use frr_core::{
     time::{ScenarioEpoch, Tick, UtcMillis},
 };
 use frr_gen::{
-    generate_topology,
+    GeneratedTopology, generate_topology,
     movement::{
-        corridor::{Corridor, Passage, Train},
+        corridor::{Corridor, Passage, Timetable, Train},
         verify::verify_timetable,
     },
 };
@@ -21,11 +23,12 @@ use frr_net_schema::LinkId;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, io::{self, Write}, path::Path, process::ExitCode};
 
-const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>]";
+const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>]";
 
 struct Options<'a> {
     card: &'a str,
     seed: u64,
+    freight: Option<&'a str>,
     max_events: u64,
     checkpoint: Option<&'a str>,
     resume: Option<&'a str>,
@@ -35,6 +38,7 @@ struct Options<'a> {
 fn parse(args: &[String]) -> Result<Options<'_>, String> {
     let (mut card, mut seed, mut max_events) = (None, None, None);
     let (mut checkpoint, mut resume, mut report) = (None, None, None);
+    let mut freight = None;
     let mut args = args.iter().map(String::as_str);
     while let Some(flag) = args.next() {
         let value = args.next()
@@ -46,6 +50,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
                 .map_err(|_| "expected an unsigned 64-bit seed")?),
             "--max-events" if max_events.is_none() => max_events = Some(value.parse::<u64>()
                 .map_err(|_| "expected an unsigned 64-bit event budget")?),
+            "--freight" if freight.is_none() => freight = Some(value),
             "--checkpoint" if checkpoint.is_none() => checkpoint = Some(value),
             "--resume" if resume.is_none() => resume = Some(value),
             "--report" if report.is_none() => report = Some(value),
@@ -57,7 +62,16 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     {
         return Err("checkpoint and JSON report must use different files".into());
     }
+    if let Some(input) = freight {
+        for output in [checkpoint, report].into_iter().flatten() {
+            if Path::new(output) == Path::new(input) || std::fs::canonicalize(input).ok()
+                .zip(std::fs::canonicalize(output).ok()).is_some_and(|(a, b)| a == b) {
+                return Err("freight input and output must use different files".into());
+            }
+        }
+    }
     Ok(Options {
+        freight,
         card: card.ok_or("--card is required")?,
         seed: seed.ok_or("--seed is required")?,
         max_events: max_events.unwrap_or(u64::MAX),
@@ -101,18 +115,35 @@ fn train_run(train: EntityKey, path: &[Passage], units: &BTreeMap<LinkId, UnitId
     Ok(TrainRun { train, railroad: RailroadId::new_checked(1), steps })
 }
 
-fn execute(options: &Options<'_>) -> Result<Value, String> {
-    let topology = generate_topology(options.card, options.seed).map_err(|e| e.to_string())?;
-    let east = key(2, 1)?;
-    let west = key(2, 2)?;
+struct RunInputs {
+    roster: EntityRoster,
+    specs: [Train; 2],
+    timetable: Timetable,
+    admission: Option<freight::Admission>,
+}
+
+fn fixed_meet(topology: &GeneratedTopology, east: EntityKey, west: EntityKey)
+    -> Result<RunInputs, String>
+{
     let roster = consist_fixture(east, west)?;
     let east_train = Train { length: roster.train_length(east).map_err(|e| e.to_string())?,
         ready: Tick::ZERO, speed_mm_per_s: 15_000 };
     let west_train = Train { length: roster.train_length(west).map_err(|e| e.to_string())?,
         ready: Tick::ZERO, speed_mm_per_s: 12_000 };
-    let timetable = Corridor::from_generated(&topology).map_err(|e| e.to_string())?
+    let timetable = Corridor::from_generated(topology).map_err(|e| e.to_string())?
         .schedule(east_train, west_train).map_err(|e| e.to_string())?;
-    verify_timetable(&topology, east_train, west_train, &timetable).map_err(|e| e.to_string())?;
+    verify_timetable(topology, east_train, west_train, &timetable).map_err(|e| e.to_string())?;
+    Ok(RunInputs { roster, specs: [east_train, west_train], timetable, admission: None })
+}
+
+fn execute(options: &Options<'_>) -> Result<Value, String> {
+    let topology = generate_topology(options.card, options.seed).map_err(|e| e.to_string())?;
+    let east = key(2, 1)?;
+    let west = key(2, 2)?;
+    let RunInputs { roster, specs, timetable, admission } = match options.freight {
+        Some(path) => freight::load(path, &topology, east, west)?,
+        None => fixed_meet(&topology, east, west)?,
+    };
 
     let edges: BTreeMap<_, _> = topology.graph.edges().iter()
         .map(|&(link, from, to)| (link, (from, to))).collect();
@@ -127,29 +158,51 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
     }
     let runs = vec![train_run(east, &timetable.east, &units)?,
                     train_run(west, &timetable.west, &units)?];
-    let trains = [(east, east_train), (west, west_train)].iter().map(|&(train, spec)| {
-        Ok(json!({
-            "train": format!("{:016x}", train.raw()),
-            "cars": roster.consist(train).ok_or("missing consist")?.cars.len(),
-            "gross_kg": roster.train_mass(train).map_err(|e| e.to_string())?.get().to_string(),
-            "length_mm": spec.length.get().to_string(),
+    let mut trains = Vec::new();
+    for (index, train) in [east, west].into_iter().enumerate() {
+        let spec = specs[index];
+        let (car_count, mass) = match &admission {
+            Some(freight) => {
+                let departure = &freight.departures[index];
+                (departure.cars.len(), departure.car_mass.checked_add(departure.locomotive_mass)
+                    .map_err(|e| e.to_string())?)
+            }
+            None => (roster.consist(train).ok_or("missing consist")?.cars.len(),
+                     roster.train_mass(train).map_err(|e| e.to_string())?),
+        };
+        let mut row = json!({
+            "train": format!("{:016x}", train.raw()), "cars": car_count,
+            "gross_kg": mass.get().to_string(), "length_mm": spec.length.get().to_string(),
             "speed_mm_per_s": spec.speed_mm_per_s.to_string(),
-        }))
-    }).collect::<Result<Vec<Value>, String>>()?;
+        });
+        if admission.is_some() {
+            let path = if index == 0 { &timetable.east } else { &timetable.west };
+            let arrival = path.last().ok_or("empty freight traversal")?;
+            row["planned_head_arrival_ms"] = json!(arrival.exit.get());
+            row["planned_tail_clear_ms"] = json!(arrival.clear.get());
+        }
+        trains.push(row);
+    }
     let script = MovementScript {
-        input: topology.digest(),
+        input: admission.as_ref().map_or_else(|| topology.digest(), |a| a.input),
         epoch: ScenarioEpoch::new(UtcMillis::new(0),
             ContentHash::hash(b"frr.synthetic.elapsed-time/v1")),
         resources, roster, runs,
     };
-    let mut replay = match options.resume {
-        Some(path) => {
-            let bytes = std::fs::read(path).map_err(|e| format!("read checkpoint {path}: {e}"))?;
-            MovementReplay::restore(script, &bytes, ContentHash::hash(&bytes))
-                .map_err(|e| e.to_string())?
-        }
-        None => MovementReplay::new(script).map_err(|e| e.to_string())?,
+    let saved = options.resume.map(|path| std::fs::read(path)
+        .map_err(|e| format!("read checkpoint {path}: {e}"))).transpose()?;
+    let model = if admission.is_some() {
+        "synthetic ruling-grade steady speeds with admitted departure consists"
+    } else {
+        "synthetic constant-speed meet with off-corridor terminal staging"
     };
+    let mut replay = match (admission, saved) {
+        (Some(a), Some(bytes)) => MovementReplay::restore_with_departures(
+            script, a.switches, a.departures, &bytes, ContentHash::hash(&bytes)),
+        (Some(a), None) => MovementReplay::with_departures(script, a.switches, a.departures),
+        (None, Some(bytes)) => MovementReplay::restore(script, &bytes, ContentHash::hash(&bytes)),
+        (None, None) => MovementReplay::new(script),
+    }.map_err(|e| e.to_string())?;
     let result = replay.run(options.max_events).map_err(|e| e.to_string())?;
     let checkpoint = replay.checkpoint();
     if let Some(path) = options.checkpoint {
@@ -166,7 +219,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
     })).collect();
     Ok(json!({
         "schema": "frr.physical-replay/v1",
-        "model": "synthetic constant-speed meet with off-corridor terminal staging",
+        "model": model,
         "card": topology.card, "seed": topology.seed.to_string(),
         "topology_digest": topology.digest(),
         "status": if result.pending == 0 { "completed" } else { "paused" },
