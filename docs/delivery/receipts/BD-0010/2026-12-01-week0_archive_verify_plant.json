@@ -1,0 +1,90 @@
+{
+  "bead": "BD-0010",
+  "kind": "e2e",
+  "date": "2026-12-01",
+  "commit": "9a0d84e",
+  "lane": "aarch64-apple-darwin (local; bash and python3 from the host; frr-archive built through rch's local fallback at 44cb90d, crates/ e2e/ xtask/ unchanged at the receipt commit)",
+  "runner": "week0-minimal",
+  "run_dir_digest": "sha256:ed21c26b52c62bba80b4c285694daaaad72bc71bab9b47ec0c016dd03444e57f",
+  "summary": {
+    "denominator": 6587,
+    "passed": 6585,
+    "failed": 2,
+    "skipped": 0,
+    "unexecuted": 0,
+    "faults": 0,
+    "first_failing": "join_completeness",
+    "inventory_denominator": {
+      "AgTransportEp724Mirror": {
+        "Captured": 14
+      },
+      "AgTransportPuwsMirror": {
+        "Captured": 2
+      },
+      "AgTransportSecondary": {
+        "Captured": 4
+      },
+      "Ep724Workbook": {
+        "Captured": 6503,
+        "Lost": 20
+      },
+      "Ep787ServiceMetrics": {
+        "Captured": 16
+      },
+      "SameWeekLowerUrgency": {
+        "Captured": 11,
+        "CapturedUnpinned": 2,
+        "Superseded": 1,
+        "failed": 1
+      },
+      "StbOpenDataPortal": {
+        "Captured": 7,
+        "Superseded": 2
+      }
+    },
+    "run_id": "20261201T0806Z-plant",
+    "exit": 2,
+    "plant": "missing_target",
+    "failing_steps": [
+      "join_completeness",
+      "target/zz-plant-missing-target"
+    ],
+    "real_target_steps_passed": 6582,
+    "plant_inventory": {
+      "digest": "sha256:d9938a43940bc4db0e022fc4a76bb09b88d40cd1555ec19baf05e63172f92c54",
+      "rows": 6583,
+      "supersedes": "sha256:9ca24acfe3b33bfd2acb5bc1942c9a9f4577258ce47fc6e39a5625c8cc96aada"
+    }
+  },
+  "tests": [],
+  "artifacts": [
+    {
+      "path": "target/e2e/week0_archive_verify/20261201T0806Z-plant/log.jsonl",
+      "sha256": "sha256:ed21c26b52c62bba80b4c285694daaaad72bc71bab9b47ec0c016dd03444e57f"
+    },
+    {
+      "path": "target/e2e/week0_archive_verify/20261201T0806Z-plant/plan.json",
+      "sha256": "sha256:facaeb22a85c24e1dc2d918006aa346a18c56395355468f96283a66e1ec03938"
+    },
+    {
+      "path": "target/e2e/week0_archive_verify/20261201T0806Z-plant/plant.json",
+      "sha256": "sha256:5f0962affa84e4578b2cbb9c3f679911bc21f251d14cfe4290e9a9d6d34f6830"
+    },
+    {
+      "path": "target/e2e/week0_archive_verify/20261201T0806Z-plant/plant_inventory.toml",
+      "sha256": "sha256:024070e9c6c7685790351ea263c54552ef2227877568d8180b5e98e447c167dc"
+    },
+    {
+      "path": "target/e2e/week0_archive_verify/20261201T0806Z-plant/audit/join.json",
+      "sha256": "sha256:c0f6ec5fe83de6bc09326bcddd8bb839b0f5e39b1ae4ddfa6322c16df891f355"
+    }
+  ],
+  "cmd": "E2E_PLANT=missing_target FRR_ARCHIVE_BIN=target/alt/debug/frr-archive W0_SECOND_ROOT=<SSD second-copy root> W0_RUN_ID=20261201T0806Z-plant bash e2e/week0_archive_verify.sh  (exit 2)",
+  "deviations": [],
+  "no_claim": [
+    "The run directories live under target/ and are not committed; their files are bound by the sha256 digests in artifacts and run_dir_digest (the log.jsonl digest, as in the BD-0007.x receipts).",
+    "Not run on the shared runner: BDX-0002 (frr-rlt.8) reruns these steps there at M0.",
+    "The plant re-freezes a copy of the inventory with one extra target and no disposition; the committed inventory and manifest are not touched."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; the swarm panes are quota-blocked). Re-run at the commit against the bead's acceptance criteria; no independent verifier."
+}
