@@ -49,6 +49,13 @@ pub(super) struct Span {
     pub from: u64,
     pub to: u64,
     length_mm: u64,
+    #[serde(flatten)]
+    support: SpanSupport,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SpanSupport {
     rating: Rating,
     clearance: Option<Profile>,
     restriction_revision: u32,
@@ -78,6 +85,8 @@ struct Rating {
     evidence: Evidence,
     valid_ms: [i64; 2],
     car_rows: Vec<TableRow>,
+    #[serde(default)]
+    locomotive_rows: Vec<TableRow>,
     #[serde(default)]
     above_normal: Vec<Condition>,
     #[serde(default)]
@@ -291,12 +300,30 @@ impl Span {
         occupied_ms: [i64; 2],
         input: Digest,
     ) -> Result<model::EquipmentSpan, String> {
+        self.support.at(reference, occupied_ms, input)
+    }
+}
+
+impl SpanSupport {
+    pub(crate) fn at(
+        &self,
+        reference: SpanRef,
+        occupied_ms: [i64; 2],
+        input: Digest,
+    ) -> Result<model::EquipmentSpan, String> {
         let rows = self
             .rating
             .car_rows
             .iter()
-            .map(|r| model::EquipmentRatingRow {
-                kind: model::EquipmentKind::Car,
+            .map(|row| (model::EquipmentKind::Car, row))
+            .chain(
+                self.rating
+                    .locomotive_rows
+                    .iter()
+                    .map(|row| (model::EquipmentKind::Locomotive, row)),
+            )
+            .map(|(kind, r)| model::EquipmentRatingRow {
+                kind,
                 length_mm: r.length_mm[0]..r.length_mm[1],
                 normal_gross_kg: r.normal_gross_kg,
                 maximum_gross_kg: r.maximum_gross_kg,

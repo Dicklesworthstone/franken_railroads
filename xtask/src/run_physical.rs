@@ -1,4 +1,5 @@
 //! Execute a generated constant-speed meet through the deterministic kernel.
+mod equipment;
 mod freight;
 mod operating;
 
@@ -24,12 +25,13 @@ use frr_net_schema::LinkId;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, io::{self, Write}, path::Path, process::ExitCode};
 
-const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--operation <owner|trackage|haulage>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>]";
+const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--equipment <envelope.json>] [--operation <owner|trackage|haulage>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>]";
 
 struct Options<'a> {
     card: &'a str,
     seed: u64,
     freight: Option<&'a str>,
+    equipment: Option<&'a str>,
     operation: operating::Operation,
     max_events: u64,
     checkpoint: Option<&'a str>,
@@ -42,6 +44,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     let (mut checkpoint, mut resume, mut report) = (None, None, None);
     let mut freight = None;
     let mut operation = None;
+    let mut equipment = None;
     let mut args = args.iter().map(String::as_str);
     while let Some(flag) = args.next() {
         let value = args.next()
@@ -54,6 +57,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
             "--max-events" if max_events.is_none() => max_events = Some(value.parse::<u64>()
                 .map_err(|_| "expected an unsigned 64-bit event budget")?),
             "--freight" if freight.is_none() => freight = Some(value),
+            "--equipment" if equipment.is_none() => equipment = Some(value),
             "--operation" if operation.is_none() => operation = Some(operating::Operation::parse(value)?),
             "--checkpoint" if checkpoint.is_none() => checkpoint = Some(value),
             "--resume" if resume.is_none() => resume = Some(value),
@@ -66,16 +70,17 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     {
         return Err("checkpoint and JSON report must use different files".into());
     }
-    if let Some(input) = freight {
+    for (kind, input) in [("freight", freight), ("equipment", equipment)] {
+        let Some(input) = input else { continue };
         for output in [checkpoint, report].into_iter().flatten() {
             if Path::new(output) == Path::new(input) || std::fs::canonicalize(input).ok()
                 .zip(std::fs::canonicalize(output).ok()).is_some_and(|(a, b)| a == b) {
-                return Err("freight input and output must use different files".into());
+                return Err(format!("{kind} input and output must use different files"));
             }
         }
     }
     Ok(Options {
-        freight,
+        freight, equipment,
         operation: operation.unwrap_or(operating::Operation::Owner),
         card: card.ok_or("--card is required")?,
         seed: seed.ok_or("--seed is required")?,
@@ -197,6 +202,9 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         epoch,
         resources, roster, runs,
     };
+    let guarded = options.equipment.map(|path| {
+        equipment::load(path, &script, &specs, admission.as_ref())
+    }).transpose()?;
     let saved = options.resume.map(|path| std::fs::read(path)
         .map_err(|e| format!("read checkpoint {path}: {e}"))).transpose()?;
     let model = if admission.is_some() {
@@ -209,11 +217,25 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
     let replay_options = ReplayOptions {
         switches, departures, operating_plan: Some(operating_plan),
     };
-    let mut replay = match saved {
-        Some(bytes) => MovementReplay::restore_with_options(
-            script, replay_options, &bytes, ContentHash::hash(&bytes)),
-        None => MovementReplay::with_options(script, replay_options),
-    }.map_err(|e| e.to_string())?;
+    let (replay, equipment_report) = match guarded {
+        Some((plan, report)) => {
+            let replay = match saved {
+                Some(bytes) => MovementReplay::restore_with_equipment(
+                    script, replay_options, plan, &bytes, ContentHash::hash(&bytes)),
+                None => MovementReplay::with_equipment(script, replay_options, plan),
+            };
+            (replay, Some(report))
+        }
+        None => {
+            let replay = match saved {
+                Some(bytes) => MovementReplay::restore_with_options(
+                    script, replay_options, &bytes, ContentHash::hash(&bytes)),
+                None => MovementReplay::with_options(script, replay_options),
+            };
+            (replay, None)
+        }
+    };
+    let mut replay = replay.map_err(|e| e.to_string())?;
     let result = replay.run(options.max_events).map_err(|e| e.to_string())?;
     let checkpoint = replay.checkpoint();
     if let Some(path) = options.checkpoint {
@@ -228,7 +250,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         "distance_mm": movement.mm.to_string(),
         "gross_kg": movement.gross_kg.to_string(),
     })).collect();
-    Ok(json!({
+    let mut report = json!({
         "schema": "frr.physical-replay/v1",
         "model": model,
         "admission": rights_report,
@@ -249,7 +271,11 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
             "car_distance_mm": result.car_mm.get().to_string(),
         },
         "usage": usage,
-    }))
+    });
+    if let Some(equipment) = equipment_report {
+        report["equipment"] = equipment;
+    }
+    Ok(report)
 }
 
 pub fn run(args: &[String]) -> ExitCode {

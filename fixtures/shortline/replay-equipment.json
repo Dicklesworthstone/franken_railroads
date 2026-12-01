@@ -1,0 +1,17 @@
+{
+  "revision": 1,
+  "empty_car": {"truck_pivot_from_end_mm": 2500, "axles_from_end_mm": [1500, 3500],
+    "loaded_outline_mm": [[-1500, 100], [1500, 100], [1500, 4000], [-1500, 4000]]},
+  "loaded_car": {"truck_pivot_from_end_mm": 2500, "axles_from_end_mm": [1500, 3500],
+    "loaded_outline_mm": [[-1600, 100], [1600, 100], [1600, 4500], [-1600, 4500]]},
+  "locomotive": {"truck_pivot_from_end_mm": 3000, "axles_from_end_mm": [1500, 3000, 4500],
+    "loaded_outline_mm": [[-1550, 100], [1550, 100], [1550, 4400], [-1550, 4400]]},
+  "route": {
+    "rating": {"evidence":"scenario", "revision":1, "valid_ms":[0,86400000],
+      "car_rows":[{"length_mm":[10000,30001], "normal_gross_kg":150000,"max_axle_kg":40000}],
+      "locomotive_rows":[{"length_mm":[10000,30001],"normal_gross_kg":220000,"max_axle_kg":40000}],
+      "always":[{"speed_limit_mm_s":20000}]},
+    "clearance":{"evidence":"scenario","free_outline_mm":[[-2000,0],[2000,0],[2000,5200],[-2000,5200]],"tolerance_mm":25,"curve":"tangent"},
+    "restriction_revision":1,"restrictions_valid_ms":[0,86400000],"restrictions":[]
+  }
+}

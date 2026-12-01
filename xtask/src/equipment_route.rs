@@ -1,5 +1,6 @@
 //! Compare proposed freight-car consists and route envelopes in one authored scenario.
 mod input;
+pub(crate) use input::SpanSupport;
 
 use frr_core::{Digest, key::ConsistRevision};
 use frr_net_schema::{LinkId, SpanRef};

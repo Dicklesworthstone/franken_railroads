@@ -160,6 +160,23 @@ the resume. The event budget counts new work for this invocation, while report t
 cumulative. A zero budget inspects the initial or restored state. Omit `--report` to print
 the JSON, and use `--checkpoint` on any invocation to save its resulting state.
 
+### Recheck the loaded train before it enters each track
+
+```sh
+rch exec -- cargo xtask run-physical --card shortline-mini/v1 --seed 42 \
+  --freight fixtures/shortline/retimed-freight.json \
+  --equipment fixtures/shortline/replay-equipment.json --operation haulage
+```
+
+The eastbound train picks up cars 18 and 19. Before each track entry, the
+kernel compares the ordered train, its actual car masses and lengths, its
+locomotive complement, the dated span and the scheduled speed against the
+equipment approval. In this synthetic scenario a low siding clearance can
+prevent the proposed route from being admitted (RC-410). If car 18's lading
+revision changes after approval, the kernel refuses entry (RC-731) before it
+reserves the track or records any mileage for that passage. A checkpoint also
+binds the equipment inputs used for that run.
+
 ### Retime a freight meet after a pickup
 
 ```sh

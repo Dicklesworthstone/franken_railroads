@@ -82,6 +82,8 @@ pub(super) struct Admission {
     pub input: ContentHash,
     pub switches: Vec<ScheduledSwitch>,
     pub departures: Vec<DepartureConsist>,
+    /// In the same east/west order as departures; each service uses equal-sized power units.
+    pub locomotives: [u32; 2],
 }
 
 fn cars(ids: &[u64]) -> Result<Vec<EntityKey>, String> {
@@ -179,6 +181,7 @@ pub(super) fn load(path: &str, topology: &GeneratedTopology, east: EntityKey, we
     Ok(RunInputs {
         roster, specs: [meet.east.train, meet.west.train], timetable: meet.timetable,
         admission: Some(Admission { input: ContentHash::hash(&input),
-            switches, departures: vec![east_binding, west_binding] }),
+            switches, locomotives: [scenario.east.locomotives, scenario.west.locomotives],
+            departures: vec![east_binding, west_binding] }),
     })
 }
