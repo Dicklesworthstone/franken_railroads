@@ -8,8 +8,8 @@ use frr_core::{
 use frr_plan::{
     check::{
         connections::{
-            AmbiguityRule, DatedStop, PickupStop, RunCalendar, WeeklyService, expand_pickups,
-            expand_runs,
+            AmbiguityRule, DatedChange, DatedStop, PickupStop, RunCalendar, WeeklyService,
+            expand_changed_runs, expand_pickups,
         },
         itinerary::CarryingLeg,
     },
@@ -134,7 +134,7 @@ impl Train {
         &self,
         plan: PlanVersionRef,
         calendar: &Calendar,
-        weekly: Option<(ServiceDays, TickInterval)>,
+        weekly: Option<(ServiceDays, TickInterval, Vec<DatedChange>)>,
     ) -> Result<(ServiceDate, Vec<Vec<DatedStop>>), String> {
         let pattern = self.pattern()?;
         let day = i32::try_from(self.stops[0].depart_ms.div_euclid(DAY))
@@ -167,7 +167,7 @@ impl Train {
         {
             return Err("dated expansion does not reproduce the supplied times".into());
         }
-        let Some((days, horizon)) = weekly else {
+        let Some((days, horizon, changes)) = weekly else {
             return Ok((run.date, vec![anchor]));
         };
         let template = WeeklyService {
@@ -184,7 +184,7 @@ impl Train {
             rules: &calendar.rules,
             calendar: &calendar.calendar,
         };
-        let runs = expand_runs(&[template], plan, horizon, &pin)
+        let runs = expand_changed_runs(&[template], &changes, plan, horizon, &pin)
             .map_err(|e| format!("weekly occurrence: {e:?}"))?;
         Ok((run.date, runs.into_iter().map(|r| r.stops).collect()))
     }

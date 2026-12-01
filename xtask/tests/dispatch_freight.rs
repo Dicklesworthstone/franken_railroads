@@ -194,3 +194,56 @@ fn ambiguous_block_cutoffs_and_nonexistent_physical_sections_fail_closed() {
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("absent section"));
 }
+
+#[test]
+fn equally_timed_setouts_keep_the_proposal_id_but_have_distinct_checked_paths() {
+    let mut scenario: Value = serde_json::from_slice(MULTISTOP).unwrap();
+    let train = &mut scenario["timetable"]["trains"][0];
+    // Distinct calls at the same tick. Both alternatives board block 41
+    // at stop 0. All fields of the legacy proposal are therefore identical.
+    train["stops"][1]["depart_ms"] = train["stops"][1]["arrive_ms"].clone();
+    train["stops"][2]["arrive_ms"] = train["stops"][1]["arrive_ms"].clone();
+    train["blocks"][2]["cutoff_ms"] = json!(30_599_000);
+    scenario["requests"] = json!([scenario["requests"][1].clone()]);
+    scenario["requests"][0]["release"]["destination"] = json!(2);
+    let near = report(run(&scenario, "setout-path"));
+    scenario["requests"][0]["release"]["destination"] = json!(3);
+    let far = report(run(&scenario, "setout-path"));
+
+    let near = &near["bookings"][0];
+    let far = &far["bookings"][0];
+    assert_eq!(near["legs"][0]["set_out_at_stop"], 1);
+    assert_eq!(far["legs"][0]["set_out_at_stop"], 2);
+    assert_eq!(near["delivery_ms"], far["delivery_ms"]);
+    assert_eq!(
+        near["itinerary_digest"],
+        "f4c797417cda0cbaf6af0c1a0c4e47dbb951dd2ae6327eb85851cab04722dfd7"
+    );
+    assert_eq!(near["itinerary_digest"], far["itinerary_digest"]);
+    assert_ne!(near["checked_path_digest"], far["checked_path_digest"]);
+}
+
+#[test]
+fn a_dated_annulment_removes_every_block_and_extra_restores_the_connection() {
+    let mut scenario: Value = serde_json::from_slice(MULTISTOP).unwrap();
+    scenario["requests"] = json!([scenario["requests"][1].clone()]);
+    scenario["timetable"]["weekly"] = json!({"start_ms":0,"end_ms":8*86_400_000,"service_days":{"valley-local":1},
+        "exceptions":[{"service":"valley-local","service_day":0,"change":"annul"},{"service":"valley-local","service_day":2,"change":"extra"}]});
+    let moved = report(run(&scenario, "changed-roster"));
+    assert_eq!(moved["bookings"][0]["legs"][0]["run"]["service_day"], 2);
+    assert_eq!(
+        moved["bookings"][0]["delivery_ms"],
+        2 * 86_400_000 + 33_000_000
+    );
+    assert!(
+        moved["utilization"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|u| u["run"]["service_day"] != 0)
+    );
+    scenario["timetable"]["weekly"]["exceptions"][1]["service_day"] = json!(7);
+    let out = run(&scenario, "changed-roster");
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("UnchangedServiceDay"));
+}

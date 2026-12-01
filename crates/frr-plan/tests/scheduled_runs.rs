@@ -245,3 +245,61 @@ fn expanded_dates_require_an_ordered_horizon_and_covered_rules() {
         Err(ExpansionFault::Calendar(CalendarFault::OutsideRuleRevision))
     );
 }
+
+#[test]
+fn dated_extras_and_annulments_change_only_the_named_operating_run() {
+    let clock = Calendar::new(0, vec![]);
+    let pin = RunCalendar {
+        service_date_origin: CivilDate::from_unix_day(MONDAY).unwrap(),
+        epoch: clock.epoch,
+        rules: &clock.rules,
+        calendar: &clock.calendar,
+    };
+    let mut train = service(9, 1, vec![stop(0, 10, None)]);
+    let run = |day| ServiceRun {
+        plan: plan().plan,
+        version: plan().version,
+        service: train.symbol,
+        date: ServiceDate::new(day),
+        section: train.section,
+    };
+    let annul = DatedChange {
+        run: run(0),
+        change: CalendarChange::Annul,
+    };
+    let extra = DatedChange {
+        run: run(1),
+        change: CalendarChange::Extra,
+    };
+    let horizon = TickInterval::new(Tick::new(0), Tick::new(9 * DAY)).unwrap();
+    let expand = |train: &WeeklyService, rows: &[DatedChange]| {
+        expand_changed_runs(std::slice::from_ref(train), rows, plan(), horizon, &pin)
+    };
+    let runs = expand(&train, &[extra, annul]).unwrap();
+    assert_eq!(
+        runs.iter().map(|r| r.run.date.get()).collect::<Vec<_>>(),
+        [1, 7]
+    );
+    assert_eq!(runs[0].stops[0].departure().get(), DAY + 10 * HOUR);
+    assert_eq!(
+        expand(&train, &[extra, extra]),
+        Err(ExpansionFault::DuplicateChange(extra.run))
+    );
+    assert_eq!(
+        expand(
+            &train,
+            &[DatedChange {
+                change: CalendarChange::Extra,
+                ..annul
+            }]
+        ),
+        Err(ExpansionFault::UnchangedServiceDay(annul.run))
+    );
+    train.days = ServiceDays::new(0).unwrap();
+    assert_eq!(expand(&train, &[extra]).unwrap().len(), 1);
+    train.contingencies = Some(BTreeMap::new());
+    assert_eq!(
+        expand(&train, &[extra]),
+        Err(ExpansionFault::MissingContingency(extra.run))
+    );
+}

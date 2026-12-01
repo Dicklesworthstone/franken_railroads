@@ -41,6 +41,12 @@ Capacity rows refer to the physical train and can specify a zero-based
 `from_stop` for a single section. Dated capacities take precedence over
 recurring capacities, and section-specific rows take precedence within each date.
 
+For a holiday or an extra train, add an item such as
+`{"service":"valley-local","service_day":0,"change":"annul"}` to
+`timetable.weekly.exceptions`. Use `extra` for a date the weekday pattern
+normally omits. A change applies to the whole dated train, including its blocks,
+connections and available places.
+
 ## Check a loaded consist against alternate routes
 
 ```sh

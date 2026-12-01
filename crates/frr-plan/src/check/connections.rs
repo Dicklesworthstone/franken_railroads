@@ -13,7 +13,7 @@ use frr_core::{
 };
 
 mod schedule;
-pub use schedule::{Contingency, RunCalendar, RunOccurrence, WeeklyService, expand_runs};
+pub use schedule::{CalendarChange, Contingency, DatedChange, RunCalendar, RunOccurrence, WeeklyService, expand_runs, expand_changed_runs};
 
 const DAY_MS: u32 = 86_400_000;
 
@@ -45,6 +45,9 @@ pub enum ExpansionFault {
     InvalidHorizon,
     DuplicateRun(ServiceRun),
     MissingContingency(ServiceRun),
+    UnknownChangedRun(ServiceRun),
+    DuplicateChange(ServiceRun),
+    UnchangedServiceDay(ServiceRun),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

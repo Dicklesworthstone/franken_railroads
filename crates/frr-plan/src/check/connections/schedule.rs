@@ -32,6 +32,19 @@ pub struct WeeklyService {
     pub contingencies: Option<BTreeMap<ServiceDate, Contingency>>,
 }
 
+/// An announced exception to the base weekday roster for one physical train.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CalendarChange {
+    Annul,
+    Extra,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DatedChange {
+    pub run: ServiceRun,
+    pub change: CalendarChange,
+}
+
 pub struct RunCalendar<'a> {
     pub service_date_origin: CivilDate,
     pub epoch: ScenarioEpoch,
@@ -60,6 +73,44 @@ pub fn expand_runs(
     horizon: TickInterval,
     pin: &RunCalendar<'_>,
 ) -> Result<Vec<RunOccurrence>, ExpansionFault> {
+    expand_changed_runs(services, &[], plan, horizon, pin)
+}
+
+/// Expand the effective published timetable, including dated extras and
+/// annulments. Extras use their own operating date and the same stop pattern,
+/// cutoff evidence and contingency requirements as ordinary occurrences.
+pub fn expand_changed_runs(
+    services: &[WeeklyService],
+    changes: &[DatedChange],
+    plan: PlanVersionRef,
+    horizon: TickInterval,
+    pin: &RunCalendar<'_>,
+) -> Result<Vec<RunOccurrence>, ExpansionFault> {
+    let origin = pin.service_date_origin.days_since_unix_epoch();
+    let mut by_service = vec![BTreeMap::new(); services.len()];
+    for change in changes {
+        let run = change.run;
+        let date = i128::from(origin) + i128::from(run.date.get());
+        let mut matching = services
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.symbol == run.service && s.section == run.section);
+        let (index, service) = matching
+            .next()
+            .ok_or(ExpansionFault::UnknownChangedRun(run))?;
+        if run.plan != plan.plan || run.version != plan.version {
+            return Err(ExpansionFault::UnknownChangedRun(run));
+        }
+        if matching.next().is_some() {
+            return Err(ExpansionFault::DuplicateRun(run));
+        }
+        if by_service[index].insert(date, change.change).is_some() {
+            return Err(ExpansionFault::DuplicateChange(run));
+        }
+        if regularly_scheduled(service, date) == (change.change == CalendarChange::Extra) {
+            return Err(ExpansionFault::UnchangedServiceDay(run));
+        }
+    }
     horizon
         .validate()
         .map_err(|_| ExpansionFault::InvalidHorizon)?;
@@ -97,9 +148,11 @@ pub fn expand_runs(
             (min.min(t.seconds_east), max.max(t.seconds_east))
         });
     let day = i128::from(DAY_MS);
-    let origin = pin.service_date_origin.days_since_unix_epoch();
     let mut occurrences = BTreeMap::new();
-    for service in services.iter().filter(|s| s.days.get() != 0) {
+    for (service, changes) in services.iter().zip(&by_service) {
+        if service.days.get() == 0 && changes.is_empty() {
+            continue;
+        }
         // Bound prospective dates in civil coordinates before expanding.
         // This also catches multi-week carry-ins and cutoffs preceding the
         // service date. Only the pinned rules perform the actual conversion.
@@ -123,12 +176,18 @@ pub fn expand_runs(
         let first_day = -(-lower).div_euclid(day);
         let last_day =
             (i128::from(through.get()) + i128::from(max_offset) * 1000 - earliest).div_euclid(day);
-        for date in first_day..=last_day {
-            // Unix day zero (1970-01-01) was a Thursday.
-            let weekday = (date + 3).rem_euclid(7) as u32;
-            if service.days.get() & (1 << weekday) == 0 {
-                continue;
-            }
+        if last_day < first_day {
+            continue;
+        }
+        let regular = (service.days.get() != 0)
+            .then_some(first_day..=last_day)
+            .into_iter()
+            .flatten()
+            .filter(|&d| regularly_scheduled(service, d) && !changes.contains_key(&d));
+        let extras = changes
+            .range(first_day..=last_day)
+            .filter_map(|(&date, &change)| (change == CalendarChange::Extra).then_some(date));
+        for date in regular.chain(extras) {
             let offset = i32::try_from(date - i128::from(origin))
                 .map_err(|_| ExpansionFault::TimeOverflow)?;
             let run = ServiceRun {
@@ -187,4 +246,10 @@ pub fn expand_runs(
     let mut result: Vec<_> = occurrences.into_values().collect();
     result.sort_unstable_by_key(|o| (o.stops[0].departure(), o.run));
     Ok(result)
+}
+
+fn regularly_scheduled(service: &WeeklyService, civil_day: i128) -> bool {
+    // Unix day zero was Thursday. Bit zero denotes Monday.
+    let weekday = (civil_day + 3).rem_euclid(7) as u32;
+    service.days.get() & (1 << weekday) != 0
 }

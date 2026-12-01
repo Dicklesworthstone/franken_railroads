@@ -8,7 +8,10 @@ use frr_core::{
     time::{Tick, TickInterval},
 };
 use frr_plan::{
-    check::itinerary::{CarryingLeg, Handoff, Transfer},
+    check::{
+        connections::{CalendarChange, DatedChange},
+        itinerary::{CarryingLeg, Handoff, Transfer},
+    },
     schema::PlanVersionRef,
 };
 use serde::{Deserialize, Serialize};
@@ -20,6 +23,22 @@ pub(super) struct Weekly {
     start_ms: i64,
     end_ms: i64,
     service_days: BTreeMap<String, u8>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    exceptions: Vec<Exception>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Exception {
+    service: String,
+    service_day: i32,
+    change: Change,
+}
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Change {
+    Annul,
+    Extra,
 }
 
 pub(crate) struct DatedGraph {
@@ -62,6 +81,16 @@ pub(super) fn graph(
                     "weekly service_days names unknown service {name:?}"
                 ));
             }
+            if let Some(change) = weekly
+                .exceptions
+                .iter()
+                .find(|e| !names.contains(e.service.as_str()))
+            {
+                return Err(format!(
+                    "calendar exception names unknown service {:?}",
+                    change.service
+                ));
+            }
             TickInterval::new(Tick::new(weekly.start_ms), Tick::new(weekly.end_ms))
                 .map(|horizon| (weekly, horizon))
                 .map_err(|_| "weekly horizon end precedes its start".to_owned())
@@ -83,7 +112,25 @@ pub(super) fn graph(
                     .ok_or_else(|| format!("missing weekly service_days for {:?}", train.name))?;
                 let days = ServiceDays::new(*mask)
                     .map_err(|e| format!("invalid service_days for {}: {e}", train.name))?;
-                Ok::<_, String>((days, horizon))
+                let changes = weekly
+                    .exceptions
+                    .iter()
+                    .filter(|e| e.service == train.name)
+                    .map(|e| DatedChange {
+                        run: ServiceRun {
+                            plan: plan.plan,
+                            version: plan.version,
+                            service: frr_core::service::ServiceSymbol::new(train.symbol),
+                            section: train.section,
+                            date: ServiceDate::new(e.service_day),
+                        },
+                        change: match e.change {
+                            Change::Annul => CalendarChange::Annul,
+                            Change::Extra => CalendarChange::Extra,
+                        },
+                    })
+                    .collect();
+                Ok::<_, String>((days, horizon, changes))
             })
             .transpose()?;
         let (example, instances) = train
