@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["xtask", "crates/frr-archive", "crates/frr-core", "crates/frr-kernel", "crates/frr-net-schema", "crates/frr-gen"]
+members = ["xtask", "crates/frr-archive", "crates/frr-core", "crates/frr-kernel", "crates/frr-net-schema", "crates/frr-gen", "crates/frr-plan"]
 
 [workspace.package]
 edition = "2024"
