@@ -72,6 +72,44 @@ The inbound mill local and the outbound interchange cut both need that slot unti
 outbound job to 09:00 fits because the inbound job releases its slot at that
 instant. The command exits 3 for an overload and 2 for invalid or missing supply.
 
+## Recover a missed freight connection
+
+```sh
+rch exec -- cargo xtask recover-freight --scenario fixtures/shortline/missed-connection.json
+```
+
+Car 20 misses the junction express. Its miss report reaches the planner at
+08:40 UTC, after another release batch has reserved one of the later train's
+two places. Recovery books the remaining place and changes the planned delivery
+from 09:40 to 10:40. The original 09:40 promise remains visible, together with
+the resulting hour of predicted lateness and the previous itinerary.
+
+The scenario processes release batches and delivered reports in timestamp order.
+Reports precede new releases at the same tick; reports are ordered by identity,
+and releases by priority and car identity. Bookings persist across batches.
+A successful replacement releases the unused suffix, retains reservations for
+the reported traversed prefix, and increments the car's itinerary revision.
+A failed replacement leaves the current trip and its reservations intact.
+Repeating an identical report returns its recorded decision; changing the payload
+under the same report ID or attempting a stale replacement produces a refusal.
+
+Every miss identifies the car, shipment, promise, old revision and missed leg,
+with the reported location, arrival, readiness, observation and delivery times.
+At an intermediate yard, the replacement still needs an explicit connection and
+any required carrier handoff from the last traversed inbound movement. A later
+miss at that yard retains the same inbound anchor. The original promise deadline
+comes from the initial request and cannot be revised by a miss report.
+
+Set `until_ms` to `31140000` (08:39 UTC) to inspect the bookings before the
+report arrives; car 20 still has revision zero. The JSON includes active trips,
+immutable prior itineraries, recovery decisions, input and checked-path digests,
+and cumulative use of every dated train section. Predicted lateness uses decimal
+strings to preserve exact arithmetic.
+
+This is a finite timetable planning replay over supplied synthetic facts.
+The book is held in memory within the scenario; physical movement, report
+generation, kernel activation and durable recovery remain separate integrations.
+
 ## Distribute empty freight cars
 
 ```sh

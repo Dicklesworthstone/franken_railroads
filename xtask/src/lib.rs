@@ -14,6 +14,7 @@ mod gen_topology;
 mod run_physical;
 mod plan_trip;
 mod dispatch_freight;
+mod recover_freight;
 mod yard_capacity;
 mod equipment_route;
 mod distribute_empties;
@@ -52,6 +53,12 @@ pub struct Check {
 /// The registered subcommand table. The seven M0 checks are registered from
 /// day one (BD-0001); `registry-check` already routes its ledger mode.
 pub const CHECKS: &[Check] = &[
+    Check {
+        name: "recover-freight",
+        owner: "BD-0169.3",
+        about: "recover delivered missed connections while retaining bookings, history and original promises",
+        run: Some(recover_freight::run),
+    },
     Check {
         name: "check-equipment-route",
         owner: "BD-0352",
@@ -297,6 +304,7 @@ mod tests {
                     | "plan-trip"
                     | "distribute-empties"
                     | "dispatch-freight"
+                    | "recover-freight"
                     | "yard-capacity"
                     | "check-equipment-route"
             );

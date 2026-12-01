@@ -33,19 +33,19 @@ struct Request {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Capacity {
+pub(crate) struct Capacity {
     service: String,
     service_day: Option<i32>,
     from_stop: Option<u16>,
     cars: u32,
 }
 
-struct CapacityTable<'a> {
-    issued: Vec<SectionCapacity>,
-    names: BTreeMap<Section, &'a str>,
+pub(crate) struct CapacityTable<'a> {
+    pub(crate) issued: Vec<SectionCapacity>,
+    pub(crate) names: BTreeMap<Section, &'a str>,
 }
 
-fn capacity_table<'a>(
+pub(crate) fn capacity_table<'a>(
     timetable: &'a Timetable,
     dated: &DatedGraph,
     rows: &[Capacity],
