@@ -12,6 +12,9 @@ use frr_core::{
     },
 };
 
+mod schedule;
+pub use schedule::{Contingency, RunCalendar, RunOccurrence, WeeklyService, expand_runs};
+
 const DAY_MS: u32 = 86_400_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,6 +42,9 @@ pub enum ExpansionFault {
     UnexpectedCutoff { stop: u16, block: BlockId },
     AfterDeparture { stop: u16, block: BlockId },
     ServiceDayMismatch,
+    InvalidHorizon,
+    DuplicateRun(ServiceRun),
+    MissingContingency(ServiceRun),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,11 +77,8 @@ pub fn expand_pickups(
     if epoch.calendar_rules() != calendar.digest() {
         return Err(ExpansionFault::EpochCalendarMismatch);
     }
-    let first = stops.first().ok_or(ExpansionFault::MissingStop)?.departure;
+    let weeks = service_weeks(stops, calendar)?;
     let service_date = service_date_origin.checked_add_days(i64::from(run.date.get()))
-        .map_err(|_| ExpansionFault::TimeOverflow)?;
-    let after_midnight = i64::from(first.get() % DAY_MS) < calendar.local_day_boundary().millis_since_midnight();
-    let mut week_start = service_date.checked_add_days(i64::from(after_midnight) - i64::from(first.get() / DAY_MS))
         .map_err(|_| ExpansionFault::TimeOverflow)?;
     let evidence = match ambiguity {
         AmbiguityRule::EarlierInstant => LocalTimeEvidence::Occurrence(LocalResolution::EarlierOccurrence),
@@ -91,13 +94,10 @@ pub fn expand_pickups(
         epoch.tick_at(instant).map_err(|_| ExpansionFault::TimeOverflow)
     };
     let mut dated = Vec::with_capacity(stops.len());
-    let mut previous = first;
-    for (index, pattern) in stops.iter().enumerate() {
-        let stop = u16::try_from(index).map_err(|_| ExpansionFault::TooManyStops)?;
-        if pattern.departure < previous {
-            week_start = week_start.checked_add_days(7).map_err(|_| ExpansionFault::TimeOverflow)?;
-        }
-        previous = pattern.departure;
+    for (index, (week_offset, pattern)) in weeks.enumerate() {
+        let stop = index as u16; // service_weeks checked the stop count.
+        let week_start = service_date.checked_add_days(week_offset)
+            .map_err(|_| ExpansionFault::TimeOverflow)?;
         let departure = resolve(week_start, pattern.departure)?;
         if index == 0 {
             let instant = epoch.at(departure).map_err(|_| ExpansionFault::TimeOverflow)?;
@@ -122,6 +122,26 @@ pub fn expand_pickups(
         dated.push(DatedStop { run, stop, departure, cutoffs });
     }
     Ok(dated)
+}
+
+/// Offset of each template week's Monday from the selected operating date.
+fn service_weeks<'a>(
+    stops: &'a [PickupStop], calendar: &OperatingCalendar,
+) -> Result<impl Iterator<Item = (i64, &'a PickupStop)>, ExpansionFault> {
+    let first = stops.first().ok_or(ExpansionFault::MissingStop)?.departure;
+    if stops.len() > usize::from(u16::MAX) + 1 {
+        return Err(ExpansionFault::TooManyStops);
+    }
+    let next_civil_day = i64::from(first.get() % DAY_MS) < calendar.local_day_boundary().millis_since_midnight();
+    let mut offset = i64::from(next_civil_day) - i64::from(first.get() / DAY_MS);
+    let mut previous = first;
+    Ok(stops.iter().map(move |pattern| {
+        if pattern.departure < previous {
+            offset += 7;
+        }
+        previous = pattern.departure;
+        (offset, pattern)
+    }))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
