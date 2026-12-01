@@ -1,6 +1,6 @@
 //! Exact movement exposure on a disjoint geographic reporting partition.
 //!
-//! Each cut describes one route interval and the number of parallel tracks on
+//! Each cut describes one infrastructure interval and the number of parallel tracks on
 //! it. Route and track denominators come from the infrastructure once, even
 //! when no trains run. Each train contributes its mass times just the length
 //! inside each cut. The resulting kg·mm can be converted by the report owner.
@@ -19,6 +19,16 @@ pub struct SupportInterval {
     pub start: Mm,
     pub end: Mm,
     pub track_count: u16,
+}
+
+/// How an interval contributes to the reporting region's infrastructure totals.
+/// Both variants accumulate gross mass-distance over the traversed overlap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MileageCoverage {
+    /// Count its length once as route and count all declared tracks.
+    RouteAndTrack,
+    /// Count its tracks only, e.g. a passing siding with its own linear link.
+    TrackOnly,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,14 +87,30 @@ pub fn account_movements(
     supports: &[SupportInterval],
     traversals: impl IntoIterator<Item = (SpanRef, Kg)>,
 ) -> Result<BTreeMap<u32, SupportTotals>, AccountingError> {
-    let mut links: BTreeMap<LinkId, (GeometryVersionId, Vec<&SupportInterval>)> = BTreeMap::new();
+    account_movements_with_coverage(
+        supports
+            .iter()
+            .map(|&cut| (cut, MileageCoverage::RouteAndTrack)),
+        traversals,
+    )
+}
+
+/// Account for an explicit mileage classification on each cut. All cuts,
+/// including track-only cuts, undergo the same geometry and overlap checks.
+/// A track-only cut still contributes track length without traffic and the
+/// actual gross mass-distance of any train that traverses it.
+pub fn account_movements_with_coverage(
+    supports: impl IntoIterator<Item = (SupportInterval, MileageCoverage)>,
+    traversals: impl IntoIterator<Item = (SpanRef, Kg)>,
+) -> Result<BTreeMap<u32, SupportTotals>, AccountingError> {
+    let mut links: BTreeMap<LinkId, (GeometryVersionId, Vec<SupportInterval>)> = BTreeMap::new();
     let mut totals = BTreeMap::<u32, SupportTotals>::new();
-    for cut in supports {
+    for (cut, coverage) in supports {
         if cut.start >= cut.end {
-            return Err(AccountingError::EmptyInterval(*cut));
+            return Err(AccountingError::EmptyInterval(cut));
         }
         if cut.track_count == 0 {
-            return Err(AccountingError::NoTracks(*cut));
+            return Err(AccountingError::NoTracks(cut));
         }
         let (version, cuts) = links
             .entry(cut.link.link)
@@ -105,7 +131,9 @@ pub fn account_movements(
             .checked_mul(u64::from(cut.track_count))
             .ok_or(QuantityFault::Overflow)?;
         let row = totals.entry(cut.support).or_default();
-        row.route_length = row.route_length.checked_add(Mm::new(length))?;
+        if coverage == MileageCoverage::RouteAndTrack {
+            row.route_length = row.route_length.checked_add(Mm::new(length))?;
+        }
         row.track_length = row.track_length.checked_add(Mm::new(track_length))?;
     }
 
@@ -114,8 +142,8 @@ pub fn account_movements(
         for pair in cuts.windows(2) {
             if pair[1].start < pair[0].end {
                 return Err(AccountingError::OverlappingIntervals {
-                    left: *pair[0],
-                    right: *pair[1],
+                    left: pair[0],
+                    right: pair[1],
                 });
             }
         }

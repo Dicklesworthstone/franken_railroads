@@ -5,10 +5,7 @@ use frr_core::{
 };
 use frr_gen::{
     generate_topology,
-    movement::{
-        accounting::SupportInterval,
-        corridor::{Corridor, Train},
-    },
+    movement::corridor::{Corridor, Train},
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -32,21 +29,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             speed_mm_per_s: 12_000,
         },
     )?;
-    // One reporting region covering all generated track, including both
-    // alternatives at the meet. Only traversed track contributes kg·mm.
-    let supports: Vec<_> = topology
-        .graph
-        .spans()
-        .iter()
-        .map(|span| SupportInterval {
-            support: 0,
-            link: span.link(),
-            start: Mm::ZERO,
-            end: span.length(),
-            track_count: 1,
-        })
-        .collect();
-    let totals = schedule.totals_by_support(&supports, Kg::new(600_000), Kg::new(900_000))?;
+    let totals = schedule.totals_by_coverage(
+        topology.mileage_supports(0),
+        Kg::new(600_000),
+        Kg::new(900_000),
+    )?;
     println!("Synthetic meet on {} (seed {})", topology.card, seed);
     println!(
         "Siding {:032x} used by the {} train",
@@ -68,6 +55,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             last.clear.get()
         );
     }
+    println!(
+        "Route length {} mm, track length {} mm",
+        totals[&0].route_length.get(),
+        totals[&0].track_length.get()
+    );
     println!(
         "Total gross mass-distance: {} kg·mm",
         totals[&0].mass_distance.get()

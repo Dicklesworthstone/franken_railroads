@@ -4,10 +4,7 @@ use frr_core::{
 };
 use frr_gen::{
     generate_topology,
-    movement::{
-        accounting::SupportInterval,
-        corridor::{Corridor, Train},
-    },
+    movement::corridor::{Corridor, Train},
 };
 
 #[test]
@@ -32,21 +29,17 @@ fn scheduled_freight_uses_actual_track_and_each_single_track_link_is_exclusive()
                 },
             )
             .unwrap();
-        let supports: Vec<_> = topology
-            .graph
-            .spans()
-            .iter()
-            .map(|span| SupportInterval {
-                support: 0,
-                link: span.link(),
-                start: Mm::ZERO,
-                end: span.length(),
-                track_count: 1,
-            })
-            .collect();
         let totals = timetable
-            .totals_by_support(&supports, Kg::new(600_000), Kg::new(900_000))
+            .totals_by_coverage(
+                topology.mileage_supports(0),
+                Kg::new(600_000),
+                Kg::new(900_000),
+            )
             .unwrap();
+        assert_eq!(
+            i128::from(totals[&0].route_length.get()),
+            direct_length - 900_000
+        );
         let siding_mass = if timetable.east_uses_siding {
             600_000
         } else {
@@ -58,6 +51,16 @@ fn scheduled_freight_uses_actual_track_and_each_single_track_link_is_exclusive()
             totals[&0].mass_distance.get(),
             direct_length * 1_500_000 + 10_000 * siding_mass
         );
+
+        if card == "shortline-mini/v1" {
+            assert_eq!(totals[&0].track_length.get(), 28_885_351);
+            // Independent integer evaluation of seed 42's chainages and
+            // per-link travel times, with a rear-clearance hold at the meet.
+            let east = timetable.east.last().unwrap();
+            let west = timetable.west.last().unwrap();
+            assert_eq!((east.exit.get(), east.clear.get()), (1_902_947, 1_919_614));
+            assert_eq!((west.exit.get(), west.clear.get()), (3_092_037, 3_129_537));
+        }
 
         for east in &timetable.east {
             for west in &timetable.west {

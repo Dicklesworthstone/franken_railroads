@@ -150,3 +150,47 @@ fn refuses_mass_distance_and_denominator_overflow() {
         Err(AccountingError::Quantity(QuantityFault::Overflow))
     );
 }
+
+#[test]
+fn siding_on_a_separate_link_counts_track_and_actual_traversal_only() {
+    use frr_gen::movement::accounting::{MileageCoverage, account_movements_with_coverage};
+    use frr_net_schema::TrackSlot;
+
+    let world = generate_topology("shortline-mini/v1", 7).unwrap();
+    let main = world
+        .graph
+        .spans()
+        .iter()
+        .find(|span| matches!(span.track(), TrackSlot::Main(_)))
+        .unwrap()
+        .link();
+    let siding = world
+        .graph
+        .spans()
+        .iter()
+        .find(|span| matches!(span.track(), TrackSlot::Siding(_)))
+        .unwrap();
+    assert_ne!(main.link, siding.link().link);
+    let covered = [
+        (cut(main, 7, 0, 900, 1), MileageCoverage::RouteAndTrack),
+        (
+            cut(siding.link(), 7, 0, 1000, 1),
+            MileageCoverage::TrackOnly,
+        ),
+    ];
+    let on_siding =
+        SpanRef::linear(siding.link(), Mm::new(100), Mm::new(800), siding.track()).unwrap();
+    let empty = account_movements_with_coverage(covered, []).unwrap();
+    assert_eq!(empty[&7], totals(0, 900, 1900));
+    let traffic = account_movements_with_coverage(
+        covered,
+        [(span(main, 0, 900, 1), Kg::new(3)), (on_siding, Kg::new(2))],
+    )
+    .unwrap();
+    assert_eq!(traffic[&7], totals(4100, 900, 1900));
+    let overlap = [(covered[1].0, MileageCoverage::RouteAndTrack), covered[1]];
+    assert!(matches!(
+        account_movements_with_coverage(overlap, []),
+        Err(AccountingError::OverlappingIntervals { .. })
+    ));
+}
