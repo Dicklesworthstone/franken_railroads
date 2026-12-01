@@ -1,0 +1,12 @@
+# Check keys of GATE-SRC-EP724-ARCHIVE (BD-0011; CV-9; operator ruling OR3-02).
+# BD-0011 files first and creates this file; a later filer appends its own
+# [keys.<check-key>] tables and never edits [keys.archive].
+
+gate = "GATE-SRC-EP724-ARCHIVE"
+owner_row = "§11.12 GATE-SRC-EP724-ARCHIVE"
+
+[keys.archive]
+filer = "BD-0011"
+kind = "Integrity"
+criterion = "Freeze the enumerated §11.5 inventory, and capture each listed artifact with sha256, retrieval and observed coverage. Re-enumerate through the cutoff and retain revisions. Every target has an expected-file disposition. A complete pass requires every target snapshot, the listing evidence and a verified restore from the second copy. Report complete and lost counts by target class."
+since = "2026-12-01"

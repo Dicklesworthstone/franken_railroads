@@ -25,6 +25,7 @@ pub mod audit;
 pub mod capture;
 pub mod catalog;
 pub mod fetch;
+pub mod gate;
 pub mod inventory;
 pub mod listing;
 pub mod manifest;
