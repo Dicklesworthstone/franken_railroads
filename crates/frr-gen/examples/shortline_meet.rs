@@ -7,33 +7,55 @@ use frr_gen::{
     generate_topology,
     movement::{
         corridor::{Corridor, Train},
+        sampling::{MeetSampler, OperatingSetup},
         verify::verify_timetable,
     },
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let (card, seed) = match &args[..] {
+    let sampled = args.last().is_some_and(|arg| arg == "--sampled");
+    let positional = &args[..args.len() - usize::from(sampled)];
+    let (card, seed) = match positional {
         [] => ("shortline-mini/v1", 42),
         [card, seed] => (card.as_str(), seed.parse::<u64>()?),
-        _ => return Err("usage: shortline_meet [CARD SEED]".into()),
+        _ => return Err("usage: shortline_meet [CARD SEED] [--sampled]".into()),
     };
     let topology = generate_topology(card, seed)?;
     let corridor = Corridor::from_generated(&topology)?;
-    let east = Train {
-        length: Mm::new(250_000),
-        ready: Tick::ZERO,
-        speed_mm_per_s: 15_000,
+    let setup = |length, ready, speed, mass| OperatingSetup {
+        train: Train {
+            length: Mm::new(length),
+            ready: Tick::new(ready),
+            speed_mm_per_s: speed,
+        },
+        gross_mass: Kg::new(mass),
     };
-    let west = Train {
-        length: Mm::new(450_000),
-        ready: Tick::ZERO,
-        speed_mm_per_s: 12_000,
+    let east = [
+        setup(250_000, 0, 15_000, 600_000),
+        setup(380_000, 120_000, 13_000, 850_000),
+    ];
+    let west = [
+        setup(450_000, 0, 12_000, 900_000),
+        setup(320_000, 90_000, 14_000, 720_000),
+    ];
+    let (schedule, selected_east, selected_west) = if sampled {
+        let sampler = MeetSampler::new((1, &east), (2, &west))?;
+        let report = sampler.schedule(seed, &corridor, 10)?;
+        let Some(table) = report.attempts.selected else {
+            return Err(format!("no scheduled meet: {:?}", report.attempts.failures).into());
+        };
+        let &[e, w] = report.rows.last().ok_or("missing selected operating rows")?;
+        println!(
+            "Sampled operating rows east={e}, west={w} on attempt {}",
+            report.rows.len()
+        );
+        (table, east[e as usize], west[w as usize])
+    } else {
+        (corridor.schedule(east[0].train, west[0].train)?, east[0], west[0])
     };
-    let schedule = corridor.schedule(east, west)?;
-    verify_timetable(&topology, east, west, &schedule)?;
-    let east_mass = Kg::new(600_000);
-    let west_mass = Kg::new(900_000);
+    verify_timetable(&topology, selected_east.train, selected_west.train, &schedule)?;
+    let (east_mass, west_mass) = (selected_east.gross_mass, selected_west.gross_mass);
     let totals = schedule.totals_by_coverage(topology.mileage_supports(0), east_mass, west_mass)?;
     println!("Synthetic meet on {} (seed {})", topology.card, seed);
     println!(

@@ -5,6 +5,7 @@
 pub mod accounting;
 pub mod corridor;
 pub mod projection;
+pub mod sampling;
 pub mod verify;
 
 use crate::GeneratedTopology;

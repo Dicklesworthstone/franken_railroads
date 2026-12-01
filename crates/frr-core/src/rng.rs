@@ -72,6 +72,8 @@ pub enum UsageUnit {
     Days,
     /// One addressed placement choice while constructing synthetic network topology.
     TopologyPlacement,
+    /// One addressed selection from a train's exogenous operating setup rows.
+    OperatingSetup,
 }
 
 /// Payload-free Gauge colour tag. A tag does not establish the card's evidence.

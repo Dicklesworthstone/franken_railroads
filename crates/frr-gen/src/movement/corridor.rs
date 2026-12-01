@@ -43,7 +43,24 @@ pub struct MeetAttempts {
     pub selected: Option<Timetable>,
 }
 
-const MEET_RULE: &[u8] = b"frr.gen.meet.v1:ordered-setup-roster;retry-no-feasible-meet-only;shorter-to-siding;east-on-length-tie;single-speed-ceil-ms-per-link;rear-release-through-far-turnout;min-final-clear-then-link-id";
+impl MeetAttempts {
+    /// Return true only when another operating setup should be tried.
+    pub(super) fn record(&mut self, result: Result<Timetable, MeetError>) -> bool {
+        match result {
+            Ok(table) => {
+                self.selected = Some(table);
+                false
+            }
+            Err(error) => {
+                let retry = matches!(error, MeetError::NoFeasibleMeet { .. });
+                self.failures.push(error);
+                retry
+            }
+        }
+    }
+}
+
+pub(super) const MEET_RULE: &[u8] = b"frr.gen.meet.v1:ordered-setup-roster;retry-no-feasible-meet-only;shorter-to-siding;east-on-length-tie;single-speed-ceil-ms-per-link;rear-release-through-far-turnout;min-final-clear-then-link-id";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MeetError {
@@ -218,18 +235,8 @@ impl Corridor {
             selected: None,
         };
         for &(east, west) in roster {
-            match self.schedule(east, west) {
-                Ok(table) => {
-                    report.selected = Some(table);
-                    break;
-                }
-                Err(error) => {
-                    let retry = matches!(error, MeetError::NoFeasibleMeet { .. });
-                    report.failures.push(error);
-                    if !retry {
-                        break;
-                    }
-                }
+            if !report.record(self.schedule(east, west)) {
+                break;
             }
         }
         report
