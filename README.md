@@ -110,6 +110,17 @@ two places. Recovery books the remaining place and changes the planned delivery
 from 09:40 to 10:40. The original 09:40 promise remains visible, together with
 the resulting hour of predicted lateness and the previous itinerary.
 
+A recovery scenario can also include the crew board and dated calls.
+
+```sh
+rch exec -- cargo xtask recover-freight --scenario fixtures/shortline/missed-connection-crews.json
+```
+
+Here the regular recovery train has no crew. Car 20 takes the evening train
+and is due at 11:30 UTC. Car 21 keeps its earlier reservation on that train.
+With only one evening slot, car 20 keeps its original itinerary and the report
+shows which crew call would permit a replacement.
+
 The scenario processes release batches and delivered reports in timestamp order.
 Reports precede new releases at the same tick; reports are ordered by identity,
 and releases by priority and car identity. Bookings persist across batches.

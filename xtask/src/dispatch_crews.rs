@@ -1,10 +1,10 @@
 //! Assign complete crews to dated timetable occurrences before priority freight dispatch.
 pub(crate) mod input;
-mod supply;
+pub(crate) mod supply;
 
 use crate::{
     dispatch_freight::{Scenario as Freight, booking_report, capacity_table, run_scenario_command},
-    plan_trip::{DatedGraph, occurrence},
+    plan_trip::{DatedGraph, Timetable, occurrence},
 };
 use frr_core::{Digest, ids::EvidenceCutId, service::{AssignmentId, AssignmentRef, ServiceRun}, time::Tick};
 use frr_crew::roster::{CallOutcome, RosterRefusal};
@@ -22,15 +22,32 @@ struct Scenario {
     calls: BTreeMap<String, CallTerms>,
 }
 
-struct Staffing {
-    held: BTreeSet<ServiceRun>,
-    calls: Vec<Value>,
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StaffingInput {
+    pub crew: CrewRoster,
+    pub calls: BTreeMap<String, CallTerms>,
 }
 
-fn staff(roster: CrewRoster, terms: BTreeMap<String, CallTerms>, freight: &Freight, dated: &DatedGraph, digest: Digest)
+pub(crate) struct Staffing {
+    pub held: BTreeSet<ServiceRun>,
+    pub calls: Vec<Value>,
+}
+
+impl Staffing {
+    pub(crate) fn effective_capacity(&self, published: &[SectionCapacity]) -> Vec<SectionCapacity> {
+        published.iter().map(|row| SectionCapacity {
+            section: row.section,
+            capacity: if self.held.contains(&row.section.run) { 0 } else { row.capacity },
+        }).collect()
+    }
+}
+
+pub(crate) fn staff(input: StaffingInput, table: &Timetable, dated: &DatedGraph, digest: Digest)
     -> Result<Staffing, String> {
+    let StaffingInput { crew: roster, calls: terms } = input;
     let (mut board, regimes) = roster.build(digest)?;
-    let services: BTreeSet<_> = freight.timetable.service_sections().map(|(name, _)| name).collect();
+    let services: BTreeSet<_> = table.service_sections().map(|(name, _)| name).collect();
     if let Some(unknown) = terms.keys().find(|s| !services.contains(s.as_str())) {
         return Err(format!("crew call names unknown service {unknown:?}"));
     }
@@ -107,10 +124,8 @@ fn dispatch(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
     let cut = EvidenceCutId::from_digest(digest);
     let (plan, dated) = freight.timetable.expand()?;
     let published = capacity_table(&freight.timetable, &dated, &freight.capacities)?;
-    let staffing = staff(crew, calls, &freight, &dated, digest)?;
-    let effective = published.issued.iter().map(|r| SectionCapacity {
-        section:r.section, capacity: if staffing.held.contains(&r.section.run) {0} else {r.capacity}
-    }).collect::<Vec<_>>();
+    let staffing = staff(StaffingInput { crew, calls }, &freight.timetable, &dated, digest)?;
+    let effective = staffing.effective_capacity(&published.issued);
     let built_at = Tick::new(freight.built_at_ms);
     let requests = freight.requests()?;
     let supply = supply::ServiceSupply {dated:&dated, plan, cut, built_at, published:&published.issued, held:&staffing.held};

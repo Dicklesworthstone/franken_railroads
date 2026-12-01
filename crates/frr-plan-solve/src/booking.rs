@@ -74,6 +74,8 @@ pub enum BookingFault {
     AlreadyBooked(EntityKey),
     DuplicateCapacity(Section),
     MissingCapacity(Section),
+    ReducedCapacity(Section),
+    UnexpectedCapacity(Section),
     Backdated { previous: Tick, supplied: Tick },
     Search(SearchFault),
 }
@@ -149,6 +151,34 @@ impl FreightBook {
             last_built_at: None,
             reports: BTreeMap::new(),
         })
+    }
+
+    /// Create an independent planning view over precisely the same dated sections.
+    /// Space may be restored for a counterfactual. Every existing reservation,
+    /// traversed prefix, itinerary revision and delivered report remains in force.
+    pub fn preview_with_restored_capacity(
+        &self,
+        capacities: &[SectionCapacity],
+    ) -> Result<Self, BookingFault> {
+        let mut seen = BTreeSet::new();
+        for row in capacities {
+            if !seen.insert(row.section) {
+                return Err(BookingFault::DuplicateCapacity(row.section));
+            }
+            let current = self.utilization.get(&row.section)
+                .ok_or(BookingFault::UnexpectedCapacity(row.section))?;
+            if row.capacity < current.capacity {
+                return Err(BookingFault::ReducedCapacity(row.section));
+            }
+        }
+        if let Some(missing) = self.utilization.keys().find(|section| !seen.contains(*section)) {
+            return Err(BookingFault::MissingCapacity(*missing));
+        }
+        let mut preview = self.clone();
+        for row in capacities {
+            preview.utilization.get_mut(&row.section).expect("validated section").capacity = row.capacity;
+        }
+        Ok(preview)
     }
 
     pub fn active(&self, car: EntityKey) -> Option<&CheckedTrip> {

@@ -1,7 +1,7 @@
 mod common;
 
 use common::{at, book, car, movement, request};
-use frr_plan_solve::booking::{BookingFault, BookingOutcome};
+use frr_plan_solve::booking::{BookingFault, BookingOutcome, SectionCapacity};
 
 #[test]
 fn successive_batches_share_train_space_without_displacing_earlier_cars() {
@@ -70,4 +70,28 @@ fn backdated_batch_cannot_obtain_space_before_the_book_frontier() {
     );
     assert_eq!(book.utilization(), &snapshot);
     assert!(book.active(car(2)).is_none());
+}
+
+#[test]
+fn capacity_preview_preserves_prior_reservations_and_requires_a_nondecreasing_identical_section_set() {
+    let mut book = book(vec![movement(10, 1, 3, 100, 200, 101)], vec![], 1);
+    book.dispatch(&[request(1, 1, 3, 80, 0)], at(80)).unwrap();
+    let section = *book.utilization().keys().next().unwrap();
+    let raised = SectionCapacity { section, capacity: 2 };
+    assert_eq!(book.preview_with_restored_capacity(&[]).unwrap_err(), BookingFault::MissingCapacity(section));
+    assert_eq!(book.preview_with_restored_capacity(&[raised, raised]).unwrap_err(), BookingFault::DuplicateCapacity(section));
+    let smaller = SectionCapacity { section, capacity: 0 };
+    assert_eq!(book.preview_with_restored_capacity(&[smaller]).unwrap_err(), BookingFault::ReducedCapacity(section));
+    let mut elsewhere = raised;
+    elsewhere.section.from_stop += 1;
+    assert_eq!(book.preview_with_restored_capacity(&[elsewhere]).unwrap_err(), BookingFault::UnexpectedCapacity(elsewhere.section));
+
+    let mut preview = book.preview_with_restored_capacity(&[raised]).unwrap();
+    assert_eq!(preview.active(car(1)).unwrap().receipt.itinerary, book.active(car(1)).unwrap().receipt.itinerary);
+    preview.dispatch(&[request(2, 1, 3, 81, 0)], at(81)).unwrap();
+    assert_eq!(preview.utilization()[&section].booked, 2);
+    assert_eq!(book.utilization()[&section].capacity, 1);
+    assert_eq!(book.utilization()[&section].booked, 1);
+    assert!(book.active(car(2)).is_none());
+    assert_eq!(book.last_built_at(), Some(at(80)));
 }

@@ -1,5 +1,6 @@
 //! Replay delivered missed-connection reports against persistent freight bookings.
 //! This is a finite synthetic planning scenario, not a physical kernel or gym run.
+use crate::dispatch_crews::{StaffingInput, staff, supply::{ServiceSupply, explain_crew_witness}};
 use crate::dispatch_freight::{Capacity, CapacityTable, capacity_table};
 use crate::plan_trip::{DatedGraph, Release, Timetable, gap_report, occurrence};
 use frr_core::{
@@ -33,6 +34,7 @@ struct Scenario {
     #[serde(default)]
     reports: Vec<Report>,
     until_ms: i64,
+    staffing: Option<StaffingInput>,
 }
 
 #[derive(Deserialize)]
@@ -140,10 +142,19 @@ fn replay(bytes: &[u8]) -> Result<Value, String> {
     let table = &scenario.timetable;
     let (plan, dated) = table.expand()?;
     let capacities = capacity_table(table, &dated, &scenario.capacities)?;
-    let cut = EvidenceCutId::from_digest(Digest::hash(bytes));
+    let digest = Digest::hash(bytes);
+    let cut = EvidenceCutId::from_digest(digest);
+    let staffing = scenario.staffing
+        .map(|input| staff(input, table, &dated, digest))
+        .transpose()?;
+    let effective = staffing.as_ref().map_or_else(
+        || capacities.issued.clone(),
+        |staffing| staffing.effective_capacity(&capacities.issued),
+    );
     let mut book = FreightBook::new(
-        plan, cut, dated.movements.clone(), dated.transfers.clone(), capacities.issued.clone(),
+        plan, cut, dated.movements.clone(), dated.transfers.clone(), effective,
     ).map_err(|e| format!("booking inputs: {e:?}"))?;
+    let mut crew_explanations = BTreeMap::<Digest, Value>::new();
 
     // Merge same-tick batches before priority ordering. Input array order is
     // never an implicit dispatch preference.
@@ -225,6 +236,12 @@ fn replay(bytes: &[u8]) -> Result<Value, String> {
                     observed_at: Tick::new(row.observed_ms),
                     delivered_at: Tick::new(row.delivered_ms),
                 };
+                // Capture the ledger before this report. The comparison retains earlier
+                // bookings and traversed prefixes and uses the identical opening handoff.
+                let preview = staffing.as_ref()
+                    .filter(|s| !s.held.is_empty() && !crew_explanations.contains_key(&report.id))
+                    .map(|_| book.preview_with_restored_capacity(&capacities.issued))
+                    .transpose().map_err(|e| format!("crew capacity preview: {e:?}"))?;
                 match book.recover(report, Tick::new(at)) {
                     Ok(decision) => {
                         event["repeated"] = json!(decision.repeated);
@@ -248,9 +265,27 @@ fn replay(bytes: &[u8]) -> Result<Value, String> {
                             RecoveryOutcome::Unchanged { active, reason } => {
                                 event["status"] = json!("unchanged");
                                 event["active_itinerary_digest"] = json!(active);
-                                event["reason"] = booking_report(
+                                let mut explanation = booking_report(
                                     table, &dated, &capacities, &reason, promise,
                                 );
+                                if let Some(previous) = crew_explanations.get(&report.id) {
+                                    explanation = previous.clone();
+                                } else if let (BookingOutcome::Capacity { .. }, Some(mut probe), Some(staffing)) =
+                                    (&reason, preview, staffing.as_ref())
+                                {
+                                    let hypothetical = probe.recover(report, Tick::new(at))
+                                        .map_err(|e| format!("crew recovery preview: {e:?}"))?;
+                                    match hypothetical.outcome {
+                                        RecoveryOutcome::Replaced { trip, .. } => {
+                                            explain_crew_witness(&mut explanation, &dated, &staffing.held, &trip);
+                                        }
+                                        RecoveryOutcome::Unchanged { reason, .. } => {
+                                            explanation = booking_report(table, &dated, &capacities, &reason, promise);
+                                        }
+                                    }
+                                    crew_explanations.insert(report.id, explanation.clone());
+                                }
+                                event["reason"] = explanation;
                             }
                         }
                     }
@@ -272,9 +307,10 @@ fn replay(bytes: &[u8]) -> Result<Value, String> {
             events.push(event);
         }
         if let Some(requests) = batches.get(&at) {
+            let prior = staffing.as_ref().map(|_| book.utilization().clone());
             let batch = book.dispatch(requests, Tick::new(at))
                 .map_err(|e| format!("dispatch at {at}: {e:?}"))?;
-            let decisions: Vec<_> = batch.bookings.iter().map(|decision| {
+            let mut decisions: Vec<_> = batch.bookings.iter().map(|decision| {
                 let car = decision.request.release.car;
                 let mut row = booking_report(
                     table, &dated, &capacities, &decision.outcome, promises[&car],
@@ -283,6 +319,14 @@ fn replay(bytes: &[u8]) -> Result<Value, String> {
                 row["priority"] = json!(decision.request.priority);
                 row
             }).collect();
+            if let Some(staffing) = &staffing {
+                let supply = ServiceSupply {
+                    dated: &dated, plan, cut, built_at: Tick::new(at),
+                    published: &capacities.issued, held: &staffing.held,
+                };
+                supply.explain_bookings(&batch, &mut decisions, prior.as_ref())
+                    .map_err(|e| format!("crew booking preview at {at}: {e:?}"))?;
+            }
             events.push(json!({"at_ms": at, "kind": "release_batch", "bookings": decisions}));
         }
     }
@@ -296,14 +340,19 @@ fn replay(bytes: &[u8]) -> Result<Value, String> {
             history.push(trip_report(table, &dated, trip, promise));
         }
     }
+    let published: BTreeMap<_, _> = capacities.issued.iter().map(|r| (r.section, r.capacity)).collect();
     let utilization: Vec<_> = book.utilization().iter().map(|(&section, usage)| {
         let mut row = section_report(&capacities, section);
         row["capacity_cars"] = json!(usage.capacity);
         row["booked_cars"] = json!(usage.booked);
         row["available_cars"] = json!(usage.capacity - usage.booked);
+        if let Some(staffing) = &staffing {
+            row["published_capacity_cars"] = json!(published[&section]);
+            row["staffed"] = json!(!staffing.held.contains(&section.run));
+        }
         row
     }).collect();
-    Ok(json!({
+    let mut result = json!({
         "schema": "frr.freight-recovery/v1",
         "status": "completed",
         "reality": "no-claim",
@@ -319,7 +368,14 @@ fn replay(bytes: &[u8]) -> Result<Value, String> {
         "history": history,
         "events": events,
         "utilization": utilization,
-    }))
+    });
+    if let Some(staffing) = staffing {
+        result["staffing_policy"] = json!("fixed_dated_calls_for_replay");
+        result["staffed_runs"] = json!(staffing.calls.len() - staffing.held.len());
+        result["unstaffed_runs"] = json!(staffing.held.len());
+        result["crew_calls"] = json!(staffing.calls);
+    }
+    Ok(result)
 }
 
 pub fn run(args: &[String]) -> ExitCode {

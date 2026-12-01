@@ -116,3 +116,74 @@ fn conflicting_promises_and_reversed_report_chronology_are_input_errors() {
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("reversed chronology"));
 }
+
+const STAFFED: &[u8] = include_bytes!("../../fixtures/shortline/missed-connection-crews.json");
+
+#[test]
+fn recovery_uses_a_staffed_alternative_preserving_consumed_sections_and_competing_bookings() {
+    let scenario: Value = serde_json::from_slice(STAFFED).unwrap();
+    let result = report(&scenario, "crew-alternative");
+    assert_eq!(result["staffed_runs"], 3);
+    assert_eq!(result["unstaffed_runs"], 1);
+    assert_eq!(result["replacements"], 1);
+    assert_eq!(result["repeated_reports"], 1);
+    assert_eq!(usage(&result, "mill-local"), 1);
+    assert_eq!(usage(&result, "junction-express"), 0);
+    assert_eq!(usage(&result, "junction-recovery"), 0);
+    assert_eq!(usage(&result, "junction-evening"), 2);
+    let replacement = active(&result, "20");
+    assert_eq!(replacement["legs"][0]["name"], "junction-evening");
+    assert_eq!(replacement["planned_delivery_ms"], 41_400_000);
+    assert_eq!(active(&result, "21")["legs"][0]["name"], "junction-evening");
+    assert_eq!(result["history"][0]["legs"][0]["name"], "mill-local");
+    let events = result["events"].as_array().unwrap();
+    let changed = events.iter().find(|r|r["status"] == "replaced").unwrap();
+    assert_eq!(changed["opening_handoff"]["interchange"], 15);
+    let last_batch = events.iter().find(|r|r["at_ms"] == 31_500_000).unwrap();
+    assert_eq!(last_batch["bookings"][0]["status"], "crew_unavailable");
+    assert_eq!(last_batch["bookings"][0]["required_calls"][0]["service"], "junction-recovery");
+}
+
+#[test]
+fn unchanged_recovery_guards_prior_claims_and_separates_crew_capacity_and_handoff_failures() {
+    let mut scenario: Value = serde_json::from_slice(STAFFED).unwrap();
+    // A higher-priority earlier batch holds the sole evening slot.
+    scenario["capacities"][3]["cars"] = json!(1);
+    let result = report(&scenario, "crew-denied");
+    assert_eq!(result["replacements"], 0);
+    assert_eq!(active(&result, "20")["revision"], 0);
+    assert!(result["history"].as_array().unwrap().is_empty());
+    assert_eq!(usage(&result, "mill-local"), 1);
+    assert_eq!(usage(&result, "junction-express"), 1);
+    assert_eq!(usage(&result, "junction-evening"), 1);
+    let attempts: Vec<_> = result["events"].as_array().unwrap().iter()
+        .filter(|r|r["report"] == "miss-express-car-20").collect();
+    assert_eq!(attempts.len(), 2);
+    assert_eq!(attempts[0]["reason"], attempts[1]["reason"]);
+    assert_eq!(attempts[1]["repeated"], true);
+    assert_eq!(attempts[0]["reason"]["status"], "crew_unavailable");
+    assert_eq!(attempts[0]["reason"]["required_calls"][0]["service"], "junction-recovery");
+
+    scenario["capacities"][2]["cars"] = json!(0);
+    let sold = report(&scenario, "crew-sold");
+    let events = sold["events"].as_array().unwrap();
+    let miss = events.iter().find(|r|r["status"] == "unchanged").unwrap();
+    assert_eq!(miss["reason"]["status"], "capacity_exhausted");
+
+    for edge in scenario["timetable"]["connections"].as_array_mut().unwrap().iter_mut().skip(1) {
+        edge["handoff"] = Value::Null;
+    }
+    let disconnected = report(&scenario, "crew-no-handoff");
+    let miss = disconnected["events"].as_array().unwrap().iter()
+        .find(|r|r["status"] == "unchanged").unwrap();
+    assert_eq!(miss["reason"]["status"], "no_itinerary");
+}
+
+#[test]
+fn incomplete_recovery_staffing_cannot_default_an_occurrence_to_available() {
+    let mut scenario: Value = serde_json::from_slice(STAFFED).unwrap();
+    scenario["staffing"]["calls"].as_object_mut().unwrap().remove("junction-recovery");
+    let failed = run(&scenario, "crew-missing");
+    assert_eq!(failed.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("missing crew call"));
+}
