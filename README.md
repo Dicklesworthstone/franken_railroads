@@ -12,6 +12,28 @@ Every number the system emits says how it is known. An admitted filing can be re
 
 ---
 
+## Distribute empty freight cars
+
+```sh
+rch exec -- cargo xtask distribute-empties --scenario fixtures/shortline/empty-car-orders.json
+```
+
+The grain elevator and feed mill order seven covered hoppers between them. Five are
+available, and the elevator’s train can take three. The minimum-cost plan sends
+three cars to the elevator and two to the mill. Its modeled cost is **$26.00**, including
+$6.00 for the moves and $20.00 in penalties for the two unfilled requests.
+
+The JSON specifies one pool of interchangeable cars, yard stocks, storage limits,
+dated movement slots and order windows (both endpoints included). Movement capacity
+is the number of slots already allotted to this pool. Buckets default to one hour.
+Use `bucket_ms` to change their duration. Specify a single currency (USD, CAD or
+MXN) and express costs in its minor units.
+
+The report lists the movements to make, deliveries, shortages, storage intervals and
+remaining cars by yard. Its cost breakdown and flow receipt cover the supplied capacities, costs and
+order penalties. With infeasible physical storage it reports `infeasible` and
+exits 3. Malformed scenarios exit 2.
+
 ## Generate a Shortline layout
 
 ```sh

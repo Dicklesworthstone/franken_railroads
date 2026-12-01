@@ -164,3 +164,43 @@ fn costs_are_wide_and_the_model_rejects_invalid_slots() {
         Err(SolveFault::Invalid(_))
     ));
 }
+
+#[test]
+fn holding_timeline_and_costs_explain_the_optimum() {
+    let mut movement = slot(11, 1, 2, 2, 5);
+    movement.depart = 2;
+    movement.arrive = 3;
+    let mut demand = order(7, 2, 3, 40);
+    demand.first = 4;
+    demand.last = 4;
+    let mut unused = slot(12, 1, 2, 0, 1);
+    unused.depart = 1;
+    unused.arrive = 2;
+    let input = EmptyInput {
+        pool: 1,
+        currency: Currency::Usd,
+        yards: vec![yard(1, 3, 3, 3), yard(2, 0, 2, 7)],
+        moves: vec![movement, unused],
+        orders: vec![demand],
+    };
+    let plan = empties(&input, &policy(4)).unwrap();
+    let hold = |id, first, end, cars| YardHold {
+        yard: YardId::new(id),
+        first,
+        end,
+        cars,
+    };
+    assert_eq!(
+        plan.holds,
+        [hold(1, 0, 2, 3), hold(1, 2, 4, 1), hold(2, 3, 4, 2)]
+    );
+    assert_eq!(
+        plan.costs,
+        EmptyCosts {
+            movement: 10,
+            holding: 38,
+            shortfall: 40
+        }
+    );
+    assert_eq!(plan.receipt.objective, 88);
+}

@@ -13,6 +13,7 @@ pub mod det;
 mod gen_topology;
 mod run_physical;
 mod plan_trip;
+mod distribute_empties;
 pub mod ledger;
 pub mod lifts;
 pub mod loc;
@@ -48,6 +49,12 @@ pub struct Check {
 /// The registered subcommand table. The seven M0 checks are registered from
 /// day one (BD-0001); `registry-check` already routes its ledger mode.
 pub const CHECKS: &[Check] = &[
+    Check {
+        name: "distribute-empties",
+        owner: "BD-0097.1",
+        about: "allocate one pool of empty freight cars to dated yard orders and check its exact cost",
+        run: Some(distribute_empties::run),
+    },
     Check {
         name: "plan-trip",
         owner: "BD-0097.3",
@@ -266,6 +273,8 @@ mod tests {
                     | "selftest"
                     | "gen-topology"
                     | "run-physical"
+                    | "plan-trip"
+                    | "distribute-empties"
             );
             assert_eq!(c.run.is_some(), landed, "{}", c.name);
         }

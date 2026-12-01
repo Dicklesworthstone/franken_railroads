@@ -52,6 +52,24 @@ pub struct EmptyInput {
     pub moves: Vec<EmptyMove>,
     pub orders: Vec<EmptyOrder>,
 }
+/// Parked stock after arrivals, deliveries and departures at `first`.
+/// Occupancy is constant on the half-open interval [first, end).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct YardHold {
+    pub yard: YardId,
+    pub first: u32,
+    pub end: u32,
+    pub cars: u32,
+}
+
+/// Components of the checked objective, in the pool's declared minor currency unit.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct EmptyCosts {
+    pub movement: i128,
+    pub holding: i128,
+    pub shortfall: i128,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EmptyPlan {
     pub bucket_ms: u64,
@@ -61,6 +79,9 @@ pub struct EmptyPlan {
     pub filled: BTreeMap<(u64, u32), u32>,
     pub unfilled: BTreeMap<u64, u32>,
     pub closing_stock: BTreeMap<YardId, u32>,
+    /// Nonempty storage intervals in yard and time order.
+    pub holds: Vec<YardHold>,
+    pub costs: EmptyCosts,
     pub receipt: FlowReceipt,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,7 +94,7 @@ pub enum SolveFault {
 
 #[derive(Clone, Copy)]
 enum Action {
-    Hold,
+    Hold { yard: YardId, first: u32, end: u32 },
     Move(u64),
     Deliver(u64, u32),
     Short(u64),
@@ -198,7 +219,11 @@ fn encode(input: &EmptyInput, horizon: u32, bucket_ms: u64) -> Result<Network, S
                 nodes[&(yard, b)],
                 y.storage_capacity,
                 u64::from(y.holding_cost) * u64::from(b - a),
-                Action::Hold,
+                Action::Hold {
+                    yard,
+                    first: a,
+                    end: b,
+                },
             )?;
         }
         // All cars left over must fit on real storage at the end of the horizon.
@@ -280,12 +305,40 @@ pub fn empties(
         filled: BTreeMap::new(),
         unfilled: BTreeMap::new(),
         closing_stock: BTreeMap::new(),
+        holds: Vec::new(),
+        costs: EmptyCosts::default(),
     };
-    for (action, flow) in network.actions.into_iter().zip(flows) {
+    for ((action, arc), flow) in network
+        .actions
+        .into_iter()
+        .zip(network.model.arcs)
+        .zip(flows)
+    {
+        // Nonnegative contributions to an already checked i128 objective.
+        let cost = i128::from(flow) * i128::from(arc.unit_cost);
         let cars = u32::try_from(flow).map_err(|_| SolveFault::Overflow)?;
         match action {
-            Action::Hold => {}
+            Action::Hold { yard, first, end } => {
+                plan.costs.holding += cost;
+                if cars > 0 {
+                    if let Some(last) = plan.holds.last_mut()
+                        && last.yard == yard
+                        && last.end == first
+                        && last.cars == cars
+                    {
+                        last.end = end;
+                    } else {
+                        plan.holds.push(YardHold {
+                            yard,
+                            first,
+                            end,
+                            cars,
+                        });
+                    }
+                }
+            }
             Action::Move(id) => {
+                plan.costs.movement += cost;
                 plan.moved.insert(id, cars);
             }
             Action::Deliver(id, date) if cars != 0 => {
@@ -293,6 +346,7 @@ pub fn empties(
             }
             Action::Deliver(_, _) => {}
             Action::Short(id) => {
+                plan.costs.shortfall += cost;
                 plan.unfilled.insert(id, cars);
             }
             Action::Store(yard) => {

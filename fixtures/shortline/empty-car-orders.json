@@ -1,0 +1,19 @@
+{
+  "pool_id": 9,
+  "pool_name": "Shortline covered hoppers",
+  "currency": "USD",
+  "horizon_buckets": 2,
+  "yards": [
+    {"id": 1, "name": "Interchange", "initial_cars": 5, "storage_capacity_cars": 5, "holding_minor_per_car_bucket": 0},
+    {"id": 2, "name": "Grain elevator", "initial_cars": 0, "storage_capacity_cars": 5, "holding_minor_per_car_bucket": 0},
+    {"id": 3, "name": "Feed mill", "initial_cars": 0, "storage_capacity_cars": 5, "holding_minor_per_car_bucket": 0}
+  ],
+  "moves": [
+    {"id": 11, "from": 1, "to": 2, "depart_bucket": 0, "arrive_bucket": 1, "capacity_cars": 3, "move_minor_per_car": 100},
+    {"id": 12, "from": 1, "to": 3, "depart_bucket": 1, "arrive_bucket": 2, "capacity_cars": 4, "move_minor_per_car": 150}
+  ],
+  "orders": [
+    {"id": 21, "yard": 2, "first_bucket": 1, "last_bucket": 1, "requested_cars": 4, "penalty_minor_per_unfilled_car": 1200},
+    {"id": 22, "yard": 3, "first_bucket": 2, "last_bucket": 2, "requested_cars": 3, "penalty_minor_per_unfilled_car": 800}
+  ]
+}
