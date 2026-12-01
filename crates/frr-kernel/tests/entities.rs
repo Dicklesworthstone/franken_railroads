@@ -203,3 +203,69 @@ fn restore_refuses_bad_counts_membership_and_trailing_data() {
     mismatch[location_payload..location_payload + 8].copy_from_slice(&key(2, 9).to_bytes());
     assert_eq!(EntityRoster::restore(&mismatch), Err(EntityError::LocationMismatch(car(1).key)));
 }
+
+#[test]
+fn intermediate_stop_exchanges_the_named_cut_and_final_setout_retires_train() {
+    use frr_kernel::entity::SwitchWork;
+    let mut roster = roster();
+    let train = key(2, 1);
+    let work = SwitchWork {
+        train, after: Some(car(3).key), set_out: vec![car(1).key],
+        pick_up: vec![car(2).key], custodian: carrier(),
+    };
+    roster.switch(&work).unwrap();
+    assert_eq!(roster.consist(train).unwrap().cars, [car(3).key, car(2).key]);
+    assert_eq!(roster.location(car(1).key), Some(CarLocation::External(carrier())));
+    assert_eq!(roster.location(car(2).key), Some(CarLocation::Train(train)));
+    assert_eq!(roster.train_mass(train).unwrap().get(), 160_010);
+    assert_eq!(roster.train_length(train).unwrap().get(), 24_005);
+    assert_eq!(EntityRoster::restore(&roster.encode()).unwrap(), roster);
+    assert_eq!(roster.verify(), Ok(()));
+    roster.switch(&SwitchWork {
+        train, after: None, set_out: vec![car(3).key, car(2).key],
+        pick_up: vec![], custodian: carrier(),
+    }).unwrap();
+    assert!(roster.consist(train).is_none());
+    assert!(roster.cars().all(|car| roster.location(car.key) == Some(CarLocation::External(carrier()))));
+    assert_eq!(roster.verify(), Ok(()));
+}
+
+#[test]
+fn stale_cuts_duplicate_pickups_and_wrong_custody_roll_back_the_whole_stop() {
+    use frr_kernel::entity::SwitchWork;
+    let mut roster = roster();
+    let train = key(2, 1);
+    let before = roster.encode();
+    let work = SwitchWork {
+        train, after: None, set_out: vec![car(3).key], pick_up: vec![car(2).key], custodian: carrier(),
+    };
+    for (invalid, fault) in [
+        (SwitchWork { after: Some(car(2).key), ..work.clone() }, EntityError::CutMismatch(train)),
+        (SwitchWork { set_out: vec![car(1).key], ..work.clone() }, EntityError::CutMismatch(train)),
+        (SwitchWork { pick_up: vec![car(2).key; 2], ..work.clone() }, EntityError::DuplicateLocation(car(2).key)),
+        (SwitchWork { custodian: RailroadId::new_checked(99), ..work.clone() }, EntityError::LocationMismatch(car(2).key)),
+        (SwitchWork { pick_up: vec![], set_out: vec![], ..work }, EntityError::EmptySwitchWork),
+    ] {
+        assert_eq!(roster.switch(&invalid), Err(fault));
+        assert_eq!(roster.encode(), before);
+    }
+}
+
+#[test]
+fn heavy_pickup_is_checked_against_the_post_setout_mass() {
+    use frr_kernel::entity::SwitchWork;
+    let heavy = Car { tare: Kg::new(u64::MAX), load: Kg::ZERO, ..car(1) };
+    let replacement = Car { key: car(2).key, ..heavy };
+    let train = key(2, 1);
+    let mut roster = EntityRoster::new([heavy, replacement], [
+        Consist { train, cars: vec![heavy.key] },
+    ], [(replacement.key, carrier())]).unwrap();
+    let before = roster.encode();
+    let work = SwitchWork { train, after: None, set_out: vec![], pick_up: vec![replacement.key], custodian: carrier() };
+    assert_eq!(roster.switch(&work), Err(EntityError::Overflow));
+    assert_eq!(roster.encode(), before);
+    roster.switch(&SwitchWork { set_out: vec![heavy.key], ..work }).unwrap();
+    assert_eq!(roster.consist(train).unwrap().cars, [replacement.key]);
+    assert_eq!(roster.train_mass(train).unwrap(), Kg::new(u64::MAX));
+    assert_eq!(roster.verify(), Ok(()));
+}

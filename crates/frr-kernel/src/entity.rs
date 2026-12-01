@@ -17,6 +17,9 @@ use frr_core::{
     quantity::{Kg, Mm},
 };
 
+mod switching;
+pub use switching::SwitchWork;
+
 const CAR_KIND: u8 = 3;
 const TRAIN_KIND: u8 = 2;
 const WIRE_TAG: &[u8] = b"frr-kernel/entity-roster/v1\0";
@@ -81,6 +84,8 @@ pub enum EntityError {
     MissingLocation(EntityKey),
     LocationMismatch(EntityKey),
     InvalidSplit,
+    EmptySwitchWork,
+    CutMismatch(EntityKey),
     Overflow,
     InvalidWire,
 }
