@@ -3,6 +3,7 @@
 //! historical availability require separate evidence before a train can route.
 mod graph;
 mod identity;
+pub mod rights;
 mod span;
 mod wire;
 
