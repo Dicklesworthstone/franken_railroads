@@ -171,7 +171,9 @@ version = "0.1.0"
 dependencies = [
  "frr-core",
  "frr-net-schema",
+ "serde",
  "sha2",
+ "toml",
 ]
 
 [[package]]

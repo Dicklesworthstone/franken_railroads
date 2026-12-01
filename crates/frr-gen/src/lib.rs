@@ -4,6 +4,7 @@
 mod card;
 mod draw;
 pub mod movement;
+pub mod performance;
 pub mod routes;
 
 use card::Card;

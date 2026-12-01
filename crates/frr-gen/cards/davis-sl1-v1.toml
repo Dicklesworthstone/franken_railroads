@@ -1,0 +1,18 @@
+# davis:sl1-synthetic/v1. Synthetic per-vehicle coefficients from §14.4.
+[loaded]
+mass_kg = 120000
+a_mn = 1100000
+b_mn_s_m = 20000
+c_mn_s2_m2 = 1600
+
+[empty]
+mass_kg = 30000
+a_mn = 450000
+b_mn_s_m = 6000
+c_mn_s2_m2 = 2400
+
+[locomotive]
+mass_kg = 180000
+a_mn = 1800000
+b_mn_s_m = 35000
+c_mn_s2_m2 = 6000

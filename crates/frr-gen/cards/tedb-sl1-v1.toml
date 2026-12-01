@@ -1,0 +1,11 @@
+# tedb:sl1-synthetic/v1. Per powered unit, with full power at notch 8.
+rail_power_w = 2000000
+continuous_force_n = 400000
+brake_power_w = 1800000
+brake_force_n = 250000
+brake_cutout_kmh = 3
+brake_full_kmh = 10
+max_speed_kmh = 105
+dry_adhesion_permille = 300
+wet_adhesion_permille = 200
+low_adhesion_permille = 120
