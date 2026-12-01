@@ -1,5 +1,6 @@
 //! Execute a generated constant-speed meet through the deterministic kernel.
 mod freight;
+mod operating;
 
 use crate::gen_topology::write_report;
 use frr_core::{
@@ -17,18 +18,19 @@ use frr_gen::{
 };
 use frr_kernel::{
     entity::{Car, Consist, EntityRoster},
-    movement::{MovementReplay, MovementScript, RunStep, TrackResource, TrainRun},
+    movement::{MovementReplay, MovementScript, ReplayOptions, RunStep, TrackResource, TrainRun},
 };
 use frr_net_schema::LinkId;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, io::{self, Write}, path::Path, process::ExitCode};
 
-const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>]";
+const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--operation <owner|trackage|haulage>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>]";
 
 struct Options<'a> {
     card: &'a str,
     seed: u64,
     freight: Option<&'a str>,
+    operation: operating::Operation,
     max_events: u64,
     checkpoint: Option<&'a str>,
     resume: Option<&'a str>,
@@ -39,6 +41,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     let (mut card, mut seed, mut max_events) = (None, None, None);
     let (mut checkpoint, mut resume, mut report) = (None, None, None);
     let mut freight = None;
+    let mut operation = None;
     let mut args = args.iter().map(String::as_str);
     while let Some(flag) = args.next() {
         let value = args.next()
@@ -51,6 +54,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
             "--max-events" if max_events.is_none() => max_events = Some(value.parse::<u64>()
                 .map_err(|_| "expected an unsigned 64-bit event budget")?),
             "--freight" if freight.is_none() => freight = Some(value),
+            "--operation" if operation.is_none() => operation = Some(operating::Operation::parse(value)?),
             "--checkpoint" if checkpoint.is_none() => checkpoint = Some(value),
             "--resume" if resume.is_none() => resume = Some(value),
             "--report" if report.is_none() => report = Some(value),
@@ -72,6 +76,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     }
     Ok(Options {
         freight,
+        operation: operation.unwrap_or(operating::Operation::Owner),
         card: card.ok_or("--card is required")?,
         seed: seed.ok_or("--seed is required")?,
         max_events: max_events.unwrap_or(u64::MAX),
@@ -156,8 +161,12 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         units.insert(span.link().link, unit);
         resources.push(TrackResource { unit, span, from, to });
     }
-    let runs = vec![train_run(east, &timetable.east, &units)?,
+    let mut runs = vec![train_run(east, &timetable.east, &units)?,
                     train_run(west, &timetable.west, &units)?];
+    let epoch = ScenarioEpoch::new(UtcMillis::new(0),
+        ContentHash::hash(b"frr.synthetic.elapsed-time/v1"));
+    let (operating_plan, rights_report) = operating::build(
+        topology.digest(), epoch.id(), &resources, &mut runs, options.operation)?;
     let mut trains = Vec::new();
     for (index, train) in [east, west].into_iter().enumerate() {
         let spec = specs[index];
@@ -185,8 +194,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
     }
     let script = MovementScript {
         input: admission.as_ref().map_or_else(|| topology.digest(), |a| a.input),
-        epoch: ScenarioEpoch::new(UtcMillis::new(0),
-            ContentHash::hash(b"frr.synthetic.elapsed-time/v1")),
+        epoch,
         resources, roster, runs,
     };
     let saved = options.resume.map(|path| std::fs::read(path)
@@ -196,12 +204,15 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
     } else {
         "synthetic constant-speed meet with off-corridor terminal staging"
     };
-    let mut replay = match (admission, saved) {
-        (Some(a), Some(bytes)) => MovementReplay::restore_with_departures(
-            script, a.switches, a.departures, &bytes, ContentHash::hash(&bytes)),
-        (Some(a), None) => MovementReplay::with_departures(script, a.switches, a.departures),
-        (None, Some(bytes)) => MovementReplay::restore(script, &bytes, ContentHash::hash(&bytes)),
-        (None, None) => MovementReplay::new(script),
+    let (switches, departures) = admission.map_or((Vec::new(), None),
+        |a| (a.switches, Some(a.departures)));
+    let replay_options = ReplayOptions {
+        switches, departures, operating_plan: Some(operating_plan),
+    };
+    let mut replay = match saved {
+        Some(bytes) => MovementReplay::restore_with_options(
+            script, replay_options, &bytes, ContentHash::hash(&bytes)),
+        None => MovementReplay::with_options(script, replay_options),
     }.map_err(|e| e.to_string())?;
     let result = replay.run(options.max_events).map_err(|e| e.to_string())?;
     let checkpoint = replay.checkpoint();
@@ -220,6 +231,8 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
     Ok(json!({
         "schema": "frr.physical-replay/v1",
         "model": model,
+        "admission": rights_report,
+        "input_digest": replay.script_digest(),
         "card": topology.card, "seed": topology.seed.to_string(),
         "topology_digest": topology.digest(),
         "status": if result.pending == 0 { "completed" } else { "paused" },

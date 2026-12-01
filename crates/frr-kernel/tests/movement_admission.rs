@@ -626,3 +626,83 @@ fn assignment_insertion_order_preserves_the_qualified_trace() {
     second.run(100).unwrap();
     assert_eq!(first.checkpoint(), second.checkpoint());
 }
+
+#[test]
+fn retimed_departures_switches_and_rights_share_one_replay_and_restore_binding() {
+    use frr_kernel::movement::{DepartureConsist, ReplayOptions};
+
+    let (mut input, mut switches) = fixture();
+    // Add the third car without setting one out: the departure really grows.
+    switches[0].work.after = Some(key(3, 2));
+    switches[0].work.set_out.clear();
+    input.runs[0].steps = vec![
+        step(&input.resources[0], 0, 10_000, 15_000),
+        step(&input.resources[1], 10_000, 30_000, 35_000),
+    ];
+    let departure = DepartureConsist {
+        train: key(2, 1),
+        cars: vec![key(3, 1), key(3, 2), key(3, 3)],
+        car_mass: Kg::new(1_900),
+        car_length: Mm::new(3_000),
+        locomotive_mass: Kg::new(100),
+        locomotive_length: Mm::new(2_000),
+        speed_mm_per_s: 1_000,
+    };
+    let mut plan = plan_for(&input);
+    reissue(&mut plan.assignments[0], |permission, _| {
+        permission.valid = interval(-100, 35_000);
+    });
+    let options = ReplayOptions {
+        switches,
+        departures: Some(vec![departure]),
+        operating_plan: Some(plan),
+    };
+    let mut complete = MovementReplay::with_options(input.clone(), options.clone()).unwrap();
+    let report = complete.run(100).unwrap();
+    assert_eq!(report.pending, 0);
+    assert_eq!(report.events, 7);
+    assert_eq!(report.kg_mm, KgMm::new(60_000_000));
+    assert_eq!(report.car_mm, CarMm::new(90_000));
+    assert_eq!(complete.usage().len(), 2);
+    assert!(complete.usage().all(|(_, movement)| movement.gross_kg == 2_000));
+
+    let mut prefix = MovementReplay::with_options(input.clone(), options.clone()).unwrap();
+    assert_eq!(prefix.step().unwrap().unwrap().phase, Phase::Yard);
+    assert_eq!(prefix.roster().train_length(key(2, 1)).unwrap(), Mm::new(3_000));
+    assert_eq!(prefix.usage().len(), 0);
+    let cut = prefix.checkpoint();
+    let mut resumed = MovementReplay::restore_with_options(
+        input.clone(), options.clone(), cut.bytes(), cut.digest(),
+    ).unwrap();
+    resumed.run(100).unwrap();
+    assert_eq!(resumed.checkpoint(), complete.checkpoint());
+    assert_eq!(resumed.roster(), complete.roster());
+
+    // Before the pickup, the shorter formation would clear at 34,000. Its
+    // permission cannot authorize the retimed train's tail through 35,000.
+    let mut expired = options.clone();
+    reissue(&mut expired.operating_plan.as_mut().unwrap().assignments[0], |permission, _| {
+        permission.valid = interval(-100, 34_000);
+    });
+    assert!(matches!(MovementReplay::with_options(input.clone(), expired),
+        Err(MovementError::Rights(RightsFinding { predicate: RightsPredicate::Validity, .. }))));
+
+    let mut other_departure = options.clone();
+    other_departure.departures.as_mut().unwrap()[0].locomotive_mass = Kg::new(101);
+    let independently_valid = MovementReplay::with_options(input.clone(), other_departure.clone()).unwrap();
+    assert_ne!(independently_valid.script_digest(), prefix.script_digest());
+    assert!(MovementReplay::restore_with_options(
+        input.clone(), other_departure, cut.bytes(), cut.digest(),
+    ).is_err(), "a different locomotive mass cannot replace the admitted departure at restore");
+
+    let mut other_witness = options;
+    reissue(&mut other_witness.operating_plan.as_mut().unwrap().assignments[0], |permission, _| {
+        permission.evidence.declaration = ContentHash::hash(b"replacement retimed operating declaration");
+    });
+    let independently_valid = MovementReplay::with_options(input.clone(), other_witness.clone()).unwrap();
+    assert_ne!(independently_valid.script_digest(), prefix.script_digest());
+    assert!(MovementReplay::restore_with_options(
+        input, other_witness, cut.bytes(), cut.digest(),
+    ).is_err(), "a new rights witness cannot replace the one bound to the saved departure");
+    eprintln!("pickup, locomotive mass, retimed tail clearance and operating rights survive restore together");
+}

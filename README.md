@@ -42,6 +42,27 @@ gross kg·mm, car·mm and train distance. The JSON contains the committed usage 
 frontier, trace and checkpoint digests. Integer quantities use decimal strings, preserving
 their exact value in JSON consumers.
 
+The replay also admits an explicit synthetic operating leg for each train. The
+default `--operation owner` uses carrier 1 for both operation and commercial service.
+Two alternatives exercise the same physical meet with different carrier roles:
+
+```sh
+rch exec -- cargo xtask run-physical --card shortline-mini/v1 --seed 42 --operation trackage
+rch exec -- cargo xtask run-physical --card shortline-mini/v1 --seed 42 --operation haulage
+```
+
+Trackage uses carrier 2 as the operator and commercial carrier. Haulage keeps
+carrier 1 as the physical operator while carrier 2 supplies the commercial service.
+The bounded service selector considers complete declared legs and checks ordered
+spans, direction, endpoints, traffic and the interval through final rear clearance.
+The kernel repeats admission at each actual entry. The JSON `admission` field
+identifies the selected permission and leg; movement usage names the actual operator.
+The `input_digest` binds the full scenario and operating permissions. The event
+`trace` can remain equal when those permissions change without changing physical
+event keys or payloads; the input and checkpoint digests distinguish those scenarios.
+These are declared synthetic transit rights, not claims about real railroad agreements
+or authorization of terminal switching.
+
 Pause after a bounded number of additional events and continue from that state:
 
 ```sh
@@ -50,8 +71,9 @@ rch exec -- cargo xtask run-physical --card shortline-mini/v1 --seed 42 --resume
 ```
 
 The resumed final report is identical to an uninterrupted execution. A checkpoint binds
-the card, seed, roster, physical spans, routes, epoch and event times. Restore checks its
-committed history before continuation; changing the seed or altering saved state refuses
+the card, seed, roster, physical spans, routes, epoch, event times and issued operating
+legs. Restore checks its committed history before continuation; changing the operation
+mode, seed or saved state refuses
 the resume. The event budget counts new work for this invocation, while report totals are
 cumulative. A zero budget inspects the initial or restored state. Omit `--report` to print
 the JSON, and use `--checkpoint` on any invocation to save its resulting state.
@@ -76,8 +98,9 @@ immediately ahead of it. Use `null` for an exchange at the head. The time of a
 switch must precede that service's ready time. Locomotives contribute to train length
 and gross mass. Only freight cars contribute to car-distance.
 
-Both generated cards support this mode. Resume with the same freight file, topology
-card and seed. The input digest binds the exact bytes of the freight file.
+Both generated cards support this mode and the three `--operation` choices. Resume
+with the same freight file, topology card, seed and operation. The input digest binds
+the exact bytes of the freight file, departure consists and operating permissions.
 Grades are direction-specific synthetic inputs. Timing uses one speed per train
 with explicit meet holds and off-corridor terminal staging.
 
