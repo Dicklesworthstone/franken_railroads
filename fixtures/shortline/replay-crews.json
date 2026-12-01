@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "west_terminal": 11,
+  "east_terminal": 12,
+  "territory": 7,
+  "jurisdiction": 1,
+  "roster": {
+    "regimes": [
+      {
+        "id": 1,
+        "version": 1,
+        "minimum_rest_ms": 7200000,
+        "max_tour_duty_ms": 28800000,
+        "rolling": {"window_ms": 86400000, "max_duty_ms": 43200000}
+      }
+    ],
+    "employees": [
+      {
+        "employee": 101,
+        "terminal": 11,
+        "board_rank": 101,
+        "certificates": [{"role": "engineer", "jurisdiction": 1, "valid": {"start": -86400000, "end": 86400000}}],
+        "territories": [{"territory": 7, "valid": {"start": -86400000, "end": 86400000}}],
+        "rest_windows": [{"start": -86400000, "end": 86400000}],
+        "history": {"basis": "declared_rested", "from_ms": -86400000, "through_ms": -86400000, "records": []}
+      },
+      {
+        "employee": 102,
+        "terminal": 11,
+        "board_rank": 102,
+        "certificates": [{"role": "conductor", "jurisdiction": 1, "valid": {"start": -86400000, "end": 86400000}}],
+        "territories": [{"territory": 7, "valid": {"start": -86400000, "end": 86400000}}],
+        "rest_windows": [{"start": -86400000, "end": 86400000}],
+        "history": {"basis": "declared_rested", "from_ms": -86400000, "through_ms": -86400000, "records": []}
+      },
+      {
+        "employee": 201,
+        "terminal": 12,
+        "board_rank": 201,
+        "certificates": [{"role": "engineer", "jurisdiction": 1, "valid": {"start": -86400000, "end": 86400000}}],
+        "territories": [{"territory": 7, "valid": {"start": -86400000, "end": 86400000}}],
+        "rest_windows": [{"start": -86400000, "end": 86400000}],
+        "history": {"basis": "declared_rested", "from_ms": -86400000, "through_ms": -86400000, "records": []}
+      },
+      {
+        "employee": 202,
+        "terminal": 12,
+        "board_rank": 202,
+        "certificates": [{"role": "conductor", "jurisdiction": 1, "valid": {"start": -86400000, "end": 86400000}}],
+        "territories": [{"territory": 7, "valid": {"start": -86400000, "end": 86400000}}],
+        "rest_windows": [{"start": -86400000, "end": 86400000}],
+        "history": {"basis": "declared_rested", "from_ms": -86400000, "through_ms": -86400000, "records": []}
+      }
+    ]
+  },
+  "eastbound": {
+    "territories": [7],
+    "jurisdictions": [1],
+    "call_before_ms": 3600000,
+    "lead_ms": 3600000,
+    "prepare_ms": 900000,
+    "securement_ms": 600000,
+    "handover_ms": 300000
+  },
+  "westbound": {
+    "territories": [7],
+    "jurisdictions": [1],
+    "call_before_ms": 3600000,
+    "lead_ms": 3600000,
+    "prepare_ms": 900000,
+    "securement_ms": 600000,
+    "handover_ms": 300000
+  }
+}

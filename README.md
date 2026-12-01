@@ -228,6 +228,20 @@ revision changes after approval, the kernel refuses entry (RC-731) before it
 reserves the track or records any mileage for that passage. A checkpoint also
 binds the equipment inputs used for that run.
 
+### Run the meet with named crews
+
+```sh
+rch exec -- cargo xtask run-physical --card shortline-mini/v1 --seed 42 \
+  --crew fixtures/shortline/replay-crews.json --equipment fixtures/shortline/replay-equipment.json
+```
+
+Each crew covers its train from the first track entry through final rear
+clearance and securement. The report lists the engineer, conductor, operating
+interval and release time. A crew card may supply an `actual_roster` with
+different availability or qualification evidence. If either named employee
+is ineligible, entry fails before the kernel grants track authority. Resume
+the checkpoint with the same crew and equipment inputs.
+
 ### Retime a freight meet after a pickup
 
 ```sh
