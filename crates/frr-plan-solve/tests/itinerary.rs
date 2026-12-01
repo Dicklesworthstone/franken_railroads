@@ -135,3 +135,36 @@ fn eligible_local_competes_with_linehaul_and_must_pass_the_checker() {
     input.local.as_mut().unwrap().window.1=at(570);
     assert_eq!(earliest_itinerary(&input,at(410),1).unwrap().trip.legs.len(),1);
 }
+
+#[test]
+fn expired_alternative_does_not_hide_an_onward_dead_end() {
+    let moves = [
+        movement(10, 2, 101, 1, 2, 430, 490),
+        movement(11, 2, 101, 2, 3, 480, 520),
+        movement(12, 2, 101, 2, 4, 530, 580),
+    ];
+    let transfers = [
+        Transfer { inbound: 0, outbound: 1, standard: DurationMs::new(0), handoff: None },
+        Transfer { inbound: 0, outbound: 2, standard: DurationMs::new(0), handoff: None },
+    ];
+    assert!(matches!(
+        earliest_itinerary(&cut(&moves, &transfers), at(410), 1),
+        Err(SearchFault::NoItinerary {
+            first_gap: Gap::MissingConnection { yard, after: Some(run) }, reachable_movements: 2,
+        }) if yard == YardId::new(4) && run == moves[2].board.run()
+    ));
+}
+
+#[test]
+fn missing_all_origin_trains_reports_the_most_recent_expired_cutoff() {
+    let moves = [
+        movement(10, 2, 101, 1, 3, 430, 490),
+        movement(11, 2, 101, 1, 3, 550, 600),
+    ];
+    assert!(matches!(
+        earliest_itinerary(&cut(&moves, &[]), at(560), 1),
+        Err(SearchFault::NoItinerary {
+            first_gap: Gap::MissedBoarding { run, cutoff, .. }, reachable_movements: 0,
+        }) if cutoff == at(540) && run == moves[1].board.run()
+    ));
+}

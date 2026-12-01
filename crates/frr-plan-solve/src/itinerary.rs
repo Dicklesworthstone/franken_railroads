@@ -126,7 +126,7 @@ pub fn earliest_itinerary(
         });
     }
 
-    let mut gap = None;
+    let mut origin_gap = None;
     let mut starts: Vec<_> = nodes.iter().enumerate().filter_map(|(i,n)| {
         (input.movements[i].from == release.origin).then(|| n.as_ref().map(|n|(n.key,i))).flatten()
     }).collect();
@@ -134,7 +134,7 @@ pub fn earliest_itinerary(
     let mut stack = Vec::new();
     for (_, i) in starts {
         let node = nodes[i].as_ref().unwrap();
-        if may_board(input, i, node, CarReadiness::ReadyAt(release.ready.max(built_at)), None, &mut gap) {
+        if may_board(input, i, node, CarReadiness::ReadyAt(release.ready.max(built_at)), None, &mut origin_gap) {
             stack.push(Entry { movement: i, transfer: None, parent: None });
         }
     }
@@ -143,6 +143,10 @@ pub fn earliest_itinerary(
     let mut best = None;
     let mut earliest = local_receipt.as_ref().map(|_| trip.planned_delivery);
     let mut count = 0;
+    // Prefer the first stranded, actually reached yard in stable search order.
+    // A failed alternative does not strand the car at a yard it can leave.
+    let mut stranded = None;
+    let mut first_reached = None;
     while let Some(entry) = stack.pop() {
         let i = entry.movement;
         if seen[i].is_some() { continue; }
@@ -156,26 +160,40 @@ pub fn earliest_itinerary(
             }
             continue;
         }
+        let end_of_leg = Gap::MissingConnection { yard: m.to, after: Some(m.board.run()) };
+        first_reached.get_or_insert(end_of_leg);
         let mut next = Vec::new();
+        let mut blocked = None;
+        let mut has_connection = false;
         for &j in &outgoing[i] {
             let t = input.transfers[j];
             let out = &input.movements[t.outbound];
-            if m.to != out.from || seen[t.outbound].is_some() { continue; }
-            let eligible = match t.handoff {
-                None if m.carrier == out.carrier => None,
-                Some(h) if m.carrier != out.carrier && h.from == m.carrier && h.to == out.carrier => Some(h.eligible_at),
-                _ => {
-                    gap.get_or_insert(Gap::MissingHandoff {inbound:m.board.run(),outbound:out.board.run()});
-                    continue;
+            if m.to != out.from { continue; }
+            let (handoff_ok, eligible) = match t.handoff {
+                None if m.carrier == out.carrier => (true, None),
+                Some(h) if m.carrier != out.carrier && h.from == m.carrier && h.to == out.carrier => {
+                    (true, Some(h.eligible_at))
                 }
+                _ => (false, None),
             };
-            let readiness = CarReadiness::Transfer {arrival:m.arrival,standard:t.standard};
-            if may_board(input, t.outbound, nodes[t.outbound].as_ref().unwrap(), readiness, eligible, &mut gap) {
+            let readiness = CarReadiness::Transfer { arrival: m.arrival, standard: t.standard };
+            if !may_board(input, t.outbound, nodes[t.outbound].as_ref().unwrap(), readiness, eligible, &mut blocked) {
+                continue;
+            }
+            if !handoff_ok {
+                // The transfer would meet the cutoff if the carrier supplied evidence.
+                if !matches!(blocked, Some(Gap::MissingHandoff { .. })) {
+                    blocked = Some(Gap::MissingHandoff { inbound: m.board.run(), outbound: out.board.run() });
+                }
+                continue;
+            }
+            has_connection = true;
+            if seen[t.outbound].is_none() {
                 next.push(Entry {movement:t.outbound, transfer:Some(j), parent:Some(i)});
             }
         }
-        if outgoing[i].is_empty() {
-            gap.get_or_insert(Gap::MissingConnection { yard:m.to, after:Some(m.board.run()) });
+        if !has_connection {
+            stranded.get_or_insert(blocked.unwrap_or(end_of_leg));
         }
         stack.extend(next.into_iter().rev());
     }
@@ -183,7 +201,10 @@ pub fn earliest_itinerary(
     let Some(mut index) = best else {
         return local_receipt.map(|receipt| CheckedTrip {trip, witnesses:vec![], receipt})
             .ok_or(SearchFault::NoItinerary {
-                first_gap: gap.unwrap_or(Gap::MissingConnection {yard:release.origin,after:None}),
+                // A reachable cycle can have no dead-end node. Anchor
+                // its failure to the reached component.
+                first_gap: stranded.or(first_reached).or(origin_gap)
+                    .unwrap_or(Gap::MissingConnection {yard:release.origin,after:None}),
                 reachable_movements: count,
             });
     };
@@ -218,8 +239,12 @@ fn may_board(
     match check_connection(&m.board,boarding,input.release.car,node.cutoff,readiness,handoff,order) {
         Ok(_) => true,
         Err(ConnectionFault::Missed {..} | ConnectionFault::UnprovenOrder) => {
-            gap.get_or_insert(Gap::MissedBoarding {run:boarding.run,stop:boarding.stop,
-                block:boarding.block,cutoff:node.cutoff});
+            // Of the failed departures here, retain the most recent cutoff,
+            // or a timely transfer lacking a handoff if one exists.
+            if gap.is_none() || matches!(gap, Some(Gap::MissedBoarding { cutoff, .. }) if *cutoff < node.cutoff) {
+                *gap = Some(Gap::MissedBoarding {run:boarding.run,stop:boarding.stop,
+                    block:boarding.block,cutoff:node.cutoff});
+            }
             false
         }
         Err(_) => false,

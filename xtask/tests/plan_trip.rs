@@ -155,3 +155,16 @@ fn weekly_mask_typos_and_incomplete_rosters_fail_explicitly() {
     scenario["timetable"]["weekly"]["service_days"]["mill-express"] = json!(31);
     assert_eq!(run("trip-weekly-invalid", &scenario).status.code(), Some(2));
 }
+
+#[test]
+fn weekly_failure_reports_the_handoff_after_the_car_reaches_the_junction() {
+    let mut scenario: Value = serde_json::from_slice(WEEKDAY_INPUT).unwrap();
+    scenario["timetable"]["services"].as_array_mut().unwrap().pop();
+    scenario["timetable"]["weekly"]["service_days"].as_object_mut().unwrap().remove("mill-direct");
+    scenario["timetable"]["connections"][0]["handoff"] = Value::Null;
+    let gap = report(run("trip-stranded", &scenario), 3);
+    assert_eq!(gap["reachable_movements"], 1);
+    assert_eq!(gap["first_gap"]["reason"], "missing_handoff");
+    assert_eq!(gap["first_gap"]["inbound"]["service_day"], 7);
+    assert_eq!(gap["first_gap"]["outbound"]["symbol"], 11);
+}
