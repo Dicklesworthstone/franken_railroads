@@ -4,6 +4,7 @@
 //! accounting is also available for externally supplied linear traversals.
 pub mod accounting;
 pub mod corridor;
+pub mod projection;
 
 use crate::GeneratedTopology;
 use accounting::{

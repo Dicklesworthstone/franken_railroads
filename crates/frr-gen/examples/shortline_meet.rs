@@ -1,7 +1,7 @@
 //! Engineering fixture with two constant-speed trains and a physical passing siding.
 use frr_core::{
     quantity::{Kg, Mm},
-    time::Tick,
+    time::{Tick, TickInterval},
 };
 use frr_gen::{
     generate_topology,
@@ -29,11 +29,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             speed_mm_per_s: 12_000,
         },
     )?;
-    let totals = schedule.totals_by_coverage(
-        topology.mileage_supports(0),
-        Kg::new(600_000),
-        Kg::new(900_000),
-    )?;
+    let east_mass = Kg::new(600_000);
+    let west_mass = Kg::new(900_000);
+    let totals = schedule.totals_by_coverage(topology.mileage_supports(0), east_mass, west_mass)?;
     println!("Synthetic meet on {} (seed {})", topology.card, seed);
     println!(
         "Siding {:032x} used by the {} train",
@@ -55,6 +53,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             last.clear.get()
         );
     }
+    let first = schedule.east.first().ok_or("empty eastbound path")?;
+    let east_clear = schedule.east.last().ok_or("empty eastbound path")?.clear;
+    let west_clear = schedule.west.last().ok_or("empty westbound path")?.clear;
+    let windows = [TickInterval::new(Tick::ZERO, east_clear.max(west_clear))?];
+    let traffic = schedule.span_traffic(first.span, &windows, east_mass, west_mass)?;
+    println!(
+        "Yard lead during the meet: {} entries, {} gross kg, {} train-ms occupied",
+        traffic[0].entries,
+        traffic[0].gross_mass.get(),
+        traffic[0].train_time.get()
+    );
     println!(
         "Route length {} mm, track length {} mm",
         totals[&0].route_length.get(),
