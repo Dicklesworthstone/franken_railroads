@@ -10,7 +10,7 @@ use frr_plan::{
     schema::PlanVersionRef,
 };
 
-use crate::itinerary::{CheckedTrip, Gap, SearchFault, earliest_available, earliest_itinerary};
+use crate::itinerary::{CheckedTrip, Gap, SearchFault, earliest_available_from};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Section {
@@ -38,7 +38,7 @@ pub struct BookingRequest {
     pub release: ReleasedCar,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum BookingOutcome {
     Booked(CheckedTrip),
     NoItinerary {
@@ -52,35 +52,190 @@ pub enum BookingOutcome {
     },
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct BookingDecision {
     pub request: BookingRequest,
     pub outcome: BookingOutcome,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct BookingPlan {
     pub bookings: Vec<BookingDecision>,
+    /// Cumulative use, including commitments from previous batches.
     pub utilization: BTreeMap<Section, SectionUse>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BookingFault {
     DuplicateCar(EntityKey),
+    AlreadyBooked(EntityKey),
     DuplicateCapacity(Section),
     MissingCapacity(Section),
+    Backdated { previous: Tick, supplied: Tick },
     Search(SearchFault),
 }
 
-fn sections(leg: &CarryingLeg) -> impl Iterator<Item = Section> {
+pub(crate) fn sections(leg: &CarryingLeg) -> impl Iterator<Item = Section> {
     let run = leg.board.run();
     (leg.board.stop()..leg.set_out.stop()).map(move |from_stop| Section { run, from_stop })
 }
 
-/// Dispatch one whole car per request on the earliest remaining checked route.
-/// Each accepted booking is final for lower-priority requests. A rejected trip
-/// consumes no space, even when part of its route was available. This policy
-/// orders commitments; it does not optimize total cars delivered.
+pub(crate) fn trip_sections(movements: &[CarryingLeg], trip: &CheckedTrip) -> BTreeSet<Section> {
+    trip.witnesses
+        .iter()
+        .flat_map(|w| sections(&movements[w.movement]))
+        .collect()
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct CarBooking {
+    pub current: CheckedTrip,
+    pub history: Vec<CheckedTrip>,
+}
+
+/// In-memory commitments over one frozen dated graph. A later batch sees
+/// earlier reservations. This is a planning book, not physical execution or
+/// a kernel snapshot; report admission and persistence belong to its caller.
+#[derive(Clone, Debug)]
+pub struct FreightBook {
+    pub(crate) plan: PlanVersionRef,
+    pub(crate) cut: EvidenceCutId,
+    pub(crate) movements: Vec<CarryingLeg>,
+    pub(crate) transfers: Vec<Transfer>,
+    pub(crate) utilization: BTreeMap<Section, SectionUse>,
+    pub(crate) cars: BTreeMap<EntityKey, CarBooking>,
+    pub(crate) last_built_at: Option<Tick>,
+}
+
+impl FreightBook {
+    pub fn new(
+        plan: PlanVersionRef,
+        cut: EvidenceCutId,
+        movements: Vec<CarryingLeg>,
+        transfers: Vec<Transfer>,
+        capacities: Vec<SectionCapacity>,
+    ) -> Result<Self, BookingFault> {
+        let mut utilization = BTreeMap::new();
+        for row in capacities {
+            let usage = SectionUse {
+                capacity: row.capacity,
+                booked: 0,
+            };
+            if utilization.insert(row.section, usage).is_some() {
+                return Err(BookingFault::DuplicateCapacity(row.section));
+            }
+        }
+        for section in movements.iter().flat_map(sections) {
+            if !utilization.contains_key(&section) {
+                return Err(BookingFault::MissingCapacity(section));
+            }
+        }
+        Ok(Self {
+            plan,
+            cut,
+            movements,
+            transfers,
+            utilization,
+            cars: BTreeMap::new(),
+            last_built_at: None,
+        })
+    }
+
+    pub fn active(&self, car: EntityKey) -> Option<&CheckedTrip> {
+        self.cars.get(&car).map(|booking| &booking.current)
+    }
+
+    /// Previously active, immutable itineraries in replacement order.
+    pub fn history(&self, car: EntityKey) -> Option<&[CheckedTrip]> {
+        self.cars
+            .get(&car)
+            .map(|booking| booking.history.as_slice())
+    }
+
+    pub fn utilization(&self) -> &BTreeMap<Section, SectionUse> {
+        &self.utilization
+    }
+
+    pub fn last_built_at(&self) -> Option<Tick> {
+        self.last_built_at
+    }
+
+    pub(crate) fn check_clock(&self, built_at: Tick) -> Result<(), BookingFault> {
+        if let Some(previous) = self.last_built_at
+            && built_at < previous
+        {
+            return Err(BookingFault::Backdated {
+                previous,
+                supplied: built_at,
+            });
+        }
+        Ok(())
+    }
+
+    /// Dispatch one whole car per request on the earliest remaining checked
+    /// route. Bookings are final for lower-priority requests and future batches.
+    /// A rejected trip spends no space. A malformed batch changes no state.
+    /// This priority policy does not optimize the total number delivered.
+    pub fn dispatch(
+        &mut self,
+        requests: &[BookingRequest],
+        built_at: Tick,
+    ) -> Result<BookingPlan, BookingFault> {
+        self.check_clock(built_at)?;
+        let mut order = requests.to_vec();
+        order.sort_unstable_by_key(|r| (r.priority, r.release.car));
+        let mut unique = BTreeSet::new();
+        for request in &order {
+            if !unique.insert(request.release.car) {
+                return Err(BookingFault::DuplicateCar(request.release.car));
+            }
+            if self.cars.contains_key(&request.release.car) {
+                return Err(BookingFault::AlreadyBooked(request.release.car));
+            }
+        }
+
+        let mut utilization = self.utilization.clone();
+        let mut bookings = Vec::with_capacity(order.len());
+        for request in order {
+            let input = CheckInput {
+                cut: self.cut,
+                plan: self.plan,
+                release: request.release,
+                movements: &self.movements,
+                transfers: &self.transfers,
+                carried: &[],
+                ready_orders: &[],
+                local: None,
+            };
+            let outcome = book_one(&input, built_at, 0, &mut utilization, |_| true)
+                .map_err(BookingFault::Search)?;
+            bookings.push(BookingDecision { request, outcome });
+        }
+
+        // Nothing above mutates the book. Search/checker faults therefore do
+        // not leave earlier cars in this batch committed without a result.
+        for decision in &bookings {
+            if let BookingOutcome::Booked(trip) = &decision.outcome {
+                self.cars.insert(
+                    decision.request.release.car,
+                    CarBooking {
+                        current: trip.clone(),
+                        history: Vec::new(),
+                    },
+                );
+            }
+        }
+        self.utilization = utilization.clone();
+        self.last_built_at = Some(built_at);
+        Ok(BookingPlan {
+            bookings,
+            utilization,
+        })
+    }
+}
+
+/// One-batch convenience API. Use FreightBook for successive dispatches against
+/// existing commitments.
 pub fn book_freight(
     plan: PlanVersionRef,
     cut: EvidenceCutId,
@@ -90,56 +245,24 @@ pub fn book_freight(
     requests: &[BookingRequest],
     built_at: Tick,
 ) -> Result<BookingPlan, BookingFault> {
-    let mut utilization = BTreeMap::new();
-    for row in capacities {
-        let usage = SectionUse {
-            capacity: row.capacity,
-            booked: 0,
-        };
-        if utilization.insert(row.section, usage).is_some() {
-            return Err(BookingFault::DuplicateCapacity(row.section));
-        }
-    }
-    for section in movements.iter().flat_map(sections) {
-        if !utilization.contains_key(&section) {
-            return Err(BookingFault::MissingCapacity(section));
-        }
-    }
-    let mut order = requests.to_vec();
-    order.sort_unstable_by_key(|r| (r.priority, r.release.car));
-    let mut unique = BTreeSet::new();
-    for request in &order {
-        if !unique.insert(request.release.car) {
-            return Err(BookingFault::DuplicateCar(request.release.car));
-        }
-    }
-    let mut bookings = Vec::with_capacity(order.len());
-    for request in order {
-        let input = CheckInput {
-            cut,
-            plan,
-            release: request.release,
-            movements,
-            transfers,
-            carried: &[],
-            ready_orders: &[],
-            local: None,
-        };
-        let outcome = book_one(&input, built_at, &mut utilization).map_err(BookingFault::Search)?;
-        bookings.push(BookingDecision { request, outcome });
-    }
-    Ok(BookingPlan {
-        bookings,
-        utilization,
-    })
+    FreightBook::new(
+        plan,
+        cut,
+        movements.to_vec(),
+        transfers.to_vec(),
+        capacities.to_vec(),
+    )?
+    .dispatch(requests, built_at)
 }
 
-fn book_one(
+pub(crate) fn book_one(
     input: &CheckInput<'_>,
     built_at: Tick,
+    revision: u16,
     utilization: &mut BTreeMap<Section, SectionUse>,
+    can_start: impl Fn(usize) -> bool,
 ) -> Result<BookingOutcome, SearchFault> {
-    let preferred = match earliest_itinerary(input, built_at, 0) {
+    let preferred = match earliest_available_from(input, built_at, revision, |_| true, &can_start) {
         Ok(trip) => trip,
         Err(SearchFault::NoItinerary {
             first_gap,
@@ -162,9 +285,13 @@ fn book_one(
         .flat_map(|w| sections(&input.movements[w.movement]))
         .find(full);
     let trip = if let Some(section) = obstruction {
-        match earliest_available(input, built_at, 0, |index| {
-            !sections(&input.movements[index]).any(|s| full(&s))
-        }) {
+        match earliest_available_from(
+            input,
+            built_at,
+            revision,
+            |index| !sections(&input.movements[index]).any(|s| full(&s)),
+            &can_start,
+        ) {
             Ok(alternative) => alternative,
             Err(SearchFault::NoItinerary { .. }) => {
                 return Ok(BookingOutcome::Capacity { section });
@@ -175,12 +302,7 @@ fn book_one(
         preferred
     };
     // A car occupies at most one place on a given physical train section.
-    let occupied: BTreeSet<_> = trip
-        .witnesses
-        .iter()
-        .flat_map(|w| sections(&input.movements[w.movement]))
-        .collect();
-    for section in occupied {
+    for section in trip_sections(input.movements, &trip) {
         utilization
             .get_mut(&section)
             .expect("validated section supply")

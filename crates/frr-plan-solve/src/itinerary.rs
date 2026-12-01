@@ -76,6 +76,18 @@ pub(crate) fn earliest_available(
     revision: u16,
     available: impl Fn(usize) -> bool,
 ) -> Result<CheckedTrip, SearchFault> {
+    earliest_available_from(input, built_at, revision, available, |_| true)
+}
+
+/// Apply an additional predicate only to initial boardings. Recovery uses it
+/// to retain the inbound carrier and connection evidence at a later yard.
+pub(crate) fn earliest_available_from(
+    input: &CheckInput<'_>,
+    built_at: Tick,
+    revision: u16,
+    available: impl Fn(usize) -> bool,
+    can_start: impl Fn(usize) -> bool,
+) -> Result<CheckedTrip, SearchFault> {
     let release = input.release;
     let mut trip = TripPlan {
         car: release.car, shipment: release.shipment, legs: Vec::new(),
@@ -138,7 +150,8 @@ pub(crate) fn earliest_available(
 
     let mut origin_gap = None;
     let mut starts: Vec<_> = nodes.iter().enumerate().filter_map(|(i,n)| {
-        (input.movements[i].from == release.origin).then(|| n.as_ref().map(|n|(n.key,i))).flatten()
+        (input.movements[i].from == release.origin && can_start(i))
+            .then(|| n.as_ref().map(|n|(n.key,i))).flatten()
     }).collect();
     starts.sort_unstable();
     let mut stack = Vec::new();
