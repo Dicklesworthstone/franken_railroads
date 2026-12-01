@@ -21,6 +21,9 @@ use frr_core::{
 };
 use frr_net_schema::{AnchorId, LinkId, LinkVersionRef, Measure, SpanRef, TrackSlot};
 
+mod switches;
+pub use switches::ScheduledSwitch;
+use switches::ReplayEvent;
 mod wire;
 use wire::{Progress, ReplayState, RunProgress};
 
@@ -156,14 +159,25 @@ impl MovementStage {
 
 pub struct MovementReplay {
     script: MovementScript,
-    scheduler: Scheduler<MovementEvent>,
+    scheduler: Scheduler<ReplayEvent>,
+    switch_plan: Vec<ScheduledSwitch>,
+    roster_key: EntityKey,
+    input_digest: ContentHash,
     resources: BTreeMap<UnitId, TrackResource>,
     specs: Vec<UnitSpec>,
     state_key: EntityKey,
 }
 
 impl MovementReplay {
-    pub fn new(mut script: MovementScript) -> Result<Self, MovementError> {
+    pub fn new(script: MovementScript) -> Result<Self, MovementError> {
+        Self::with_switches(script, Vec::new())
+    }
+
+    /// Run an admitted timetable with physical yard work before departure or
+    /// after final tail clearance. Input times remain fixed during this replay.
+    pub fn with_switches(
+        mut script: MovementScript, mut switch_plan: Vec<ScheduledSwitch>,
+    ) -> Result<Self, MovementError> {
         script.resources.sort_unstable_by_key(|resource| resource.unit);
         script.runs.sort_unstable_by_key(|run| run.train);
         validate_script(&script)?;
@@ -172,14 +186,17 @@ impl MovementReplay {
             segment: None, conflicts: Vec::new(),
         }).collect::<Vec<_>>();
         let authority = PhysicalAuthority::new(specs.clone(), Vec::new())?;
+        let input_digest = switches::bind(&script, &mut switch_plan)?;
         let config = SchedulerConfig::new(
-            script_digest(&script), script.epoch, FrontierLimits::DEFAULT, [],
+            input_digest, script.epoch, FrontierLimits::DEFAULT, [],
         )?;
         let registry = EntityKindRegistry::built_in().map_err(|_| MovementError::Script("entity registry"))?;
         let kind = EntityKind::new_checked(1, registry).map_err(|_| MovementError::Script("scenario kind"))?;
         let state_key = EntityKey::new_checked(kind, 0).map_err(|_| MovementError::Script("scenario key"))?;
+        let roster_key = EntityKey::new_checked(kind, 1).map_err(|_| MovementError::Script("roster key"))?;
         let state = ReplayState::new(authority);
         let mut records = vec![(state_key, state.encode())];
+        if !switch_plan.is_empty() { records.push((roster_key, script.roster.encode())); }
         records.extend(script.runs.iter().map(|run| (run.train, RunProgress::new(run.steps.len()).encode())));
         let mut scheduler = Scheduler::new(config, records)?;
         for (run_index, run) in script.runs.iter().enumerate() {
@@ -192,19 +209,29 @@ impl MovementReplay {
                 ] {
                     requests.push(Request {
                         at, phase: stage.phase(), target: run.train,
-                        payload: MovementEvent { run: run_index as u32, step: step_index as u32, stage },
+                        payload: ReplayEvent::Movement(MovementEvent { run: run_index as u32, step: step_index as u32, stage }),
                     });
                 }
             }
             scheduler.enqueue(Frontier::EMPTY, run.train, requests)?;
         }
+        for (index, visit) in switch_plan.iter().enumerate() {
+            scheduler.enqueue(Frontier::EMPTY, visit.work.train, vec![Request {
+                at: visit.at, phase: Phase::Yard, target: visit.work.train,
+                payload: ReplayEvent::Switch(index as u32),
+            }])?;
+        }
         let resources = script.resources.iter().cloned().map(|r| (r.unit, r)).collect();
-        Ok(Self { script, scheduler, resources, specs, state_key })
+        Ok(Self { script, scheduler, resources, specs, state_key, switch_plan, roster_key, input_digest })
     }
 
     pub fn step(&mut self) -> Result<Option<EventKey>, MovementError> {
         let Some((key, event)) = self.scheduler.next().map(|(key, event)| (key, *event)) else {
             return Ok(None);
+        };
+        let event = match event {
+            ReplayEvent::Movement(event) => event,
+            ReplayEvent::Switch(index) => return self.commit_switch(key, index),
         };
         let (next, progress, usage) = self.prepare(event)?;
         let progress = progress.encode();
@@ -214,7 +241,7 @@ impl MovementReplay {
         let state_key = self.state_key;
         let committed = self.scheduler.dispatch(
             |view, txn| {
-                if view.key() != key || *view.payload() != event {
+                if view.key() != key || *view.payload() != ReplayEvent::Movement(event) {
                     return Err(KernelFault::StaleBoundary);
                 }
                 txn.write(state_key, record.clone());
@@ -331,8 +358,14 @@ impl MovementReplay {
     /// checkpoint. A new digest alone cannot authorize an altered state, output
     /// record, origin counter or pending event.
     pub fn restore(script: MovementScript, bytes: &[u8], digest: ContentHash) -> Result<Self, MovementError> {
-        let mut replay = Self::new(script)?;
-        let restored = Scheduler::<MovementEvent>::restore(replay.scheduler.config().clone(), bytes, digest)?;
+        Self::restore_with_switches(script, Vec::new(), bytes, digest)
+    }
+
+    pub fn restore_with_switches(
+        script: MovementScript, switches: Vec<ScheduledSwitch>, bytes: &[u8], digest: ContentHash,
+    ) -> Result<Self, MovementError> {
+        let mut replay = Self::with_switches(script, switches)?;
+        let restored = Scheduler::<ReplayEvent>::restore(replay.scheduler.config().clone(), bytes, digest)?;
         if let Some(frontier) = restored.frontier().last() {
             while let Some((next, _)) = replay.scheduler.next() {
                 if next > frontier { break; }
@@ -345,7 +378,10 @@ impl MovementReplay {
         Ok(replay)
     }
 
-    pub fn script_digest(&self) -> ContentHash { script_digest(&self.script) }
+    pub fn script_digest(&self) -> ContentHash { self.input_digest }
+
+    /// The conserved physical roster at the committed frontier.
+    pub fn roster(&self) -> &EntityRoster { &self.script.roster }
 }
 
 fn validate_script(script: &MovementScript) -> Result<(), MovementError> {

@@ -209,3 +209,80 @@ fn held_head_cannot_free_its_occupied_approach() {
     }
     eprintln!("a held head retains its approach, including at the same tick");
 }
+
+fn switching_script() -> (MovementScript, frr_kernel::movement::ScheduledSwitch) {
+    use frr_kernel::{entity::SwitchWork, movement::ScheduledSwitch};
+    let mut input = script();
+    let owner = RailroadId::new_checked(7);
+    for id in [4, 5] {
+        input.roster.add_car(Car {
+            key: key(3, id), tare: Kg::new(500), load: Kg::new(100),
+            length: Mm::new(500),
+        }, owner).unwrap();
+    }
+    let switch = ScheduledSwitch {
+        at: Tick::new(-1),
+        work: SwitchWork {
+            train: key(2, 1), after: Some(key(3, 1)),
+            set_out: vec![key(3, 2)], pick_up: vec![key(3, 4), key(3, 5)],
+            custodian: owner,
+        },
+    };
+    (input, switch)
+}
+
+#[test]
+fn yard_cut_changes_moving_mass_and_car_count_and_replays_through_final_setout() {
+    let (input, departure) = switching_script();
+    let mut terminal = departure.clone();
+    terminal.at = Tick::new(35); // Final rear clear commits in Release, before Yard.
+    terminal.work.after = None;
+    terminal.work.set_out = vec![key(3, 1), key(3, 4), key(3, 5)];
+    terminal.work.pick_up.clear();
+    let visits = vec![terminal, departure];
+    let mut reference = MovementReplay::with_switches(input.clone(), visits.clone()).unwrap();
+    let binding = reference.script_digest();
+    let report = reference.run(100).unwrap();
+    assert_eq!(report.events, 11);
+    assert_eq!(report.kg_mm, KgMm::new(65_000_000)); // 1,500 × 30,000 + 2,000 × 10,000
+    assert_eq!(report.car_mm, CarMm::new(100_000));
+    assert_eq!(report.cars, 5);
+    assert!(reference.roster().consist(key(2, 1)).is_none());
+    assert_eq!(reference.roster().verify(), Ok(()));
+    assert_eq!(reference.script_digest(), binding);
+    assert_eq!(reference.observations().len(), 9);
+    assert_eq!(reference.usage().filter(|(_, u)| u.train == key(2, 1) && u.gross_kg == 1_500).count(), 2);
+    let mut prefix = MovementReplay::with_switches(input.clone(), visits.clone()).unwrap();
+    for _ in 0..=report.events {
+        let cut = prefix.checkpoint();
+        let mut restored = MovementReplay::restore_with_switches(
+            input.clone(), visits.clone(), cut.bytes(), cut.digest(),
+        ).unwrap();
+        restored.run(100).unwrap();
+        assert_eq!(restored.checkpoint(), reference.checkpoint());
+        assert_eq!(restored.roster(), reference.roster());
+        prefix.step().unwrap();
+    }
+}
+
+#[test]
+fn yard_work_cannot_change_admitted_clearance_length_or_switch_a_train_on_the_line() {
+    let (input, mut visit) = switching_script();
+    for at in [0, 14, 30, 34] {
+        visit.at = Tick::new(at);
+        assert!(matches!(MovementReplay::with_switches(input.clone(), vec![visit.clone()]),
+            Err(MovementError::Script("yard work requires a clear train"))));
+    }
+    visit.at = Tick::new(-1);
+    visit.work.set_out.clear(); // length increases by 1,000 mm
+    let mut world = MovementReplay::with_switches(input.clone(), vec![visit.clone()]).unwrap();
+    let before = world.checkpoint();
+    assert!(matches!(world.step(), Err(MovementError::Script("predeparture cut changes admitted train length"))));
+    assert_eq!(world.checkpoint(), before);
+    assert_eq!(world.roster(), &input.roster);
+    visit.work.pick_up.clear();
+    visit.work.set_out = vec![key(3, 1), key(3, 2)];
+    visit.work.after = None;
+    let mut world = MovementReplay::with_switches(input, vec![visit]).unwrap();
+    assert!(matches!(world.step(), Err(MovementError::Script("predeparture cut changes admitted train length"))));
+}
