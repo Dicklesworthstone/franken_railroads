@@ -34,6 +34,8 @@ fn transfer_or_later_direct_is_selected_by_the_actual_cutoff() {
     let mut scenario: Value = serde_json::from_slice(INPUT).unwrap();
     let initial = report(run("trip-choice", &scenario), 0);
     assert_eq!(initial["status"], "planned");
+    assert!(initial["checked_path_digest"].as_str().is_some_and(|digest| digest.len() == 64));
+    assert_ne!(initial["checked_path_digest"], initial["itinerary_digest"]);
     assert_eq!(initial["planned_delivery_ms"], 34_800_000);
     assert_eq!(initial["legs"][0]["name"], "mill-local");
     assert_eq!(initial["legs"][0]["handoff"], 15);
@@ -66,6 +68,7 @@ fn transfer_or_later_direct_is_selected_by_the_actual_cutoff() {
     assert_eq!(blocked["first_gap"]["reason"], "missing_handoff");
     assert_eq!(blocked["reachable_movements"], 1);
     assert!(blocked.get("itinerary_digest").is_none());
+    assert!(blocked.get("checked_path_digest").is_none());
 }
 
 #[test]

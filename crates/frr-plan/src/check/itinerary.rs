@@ -123,7 +123,11 @@ pub enum ItineraryFault {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ItineraryReceipt {
+    /// Unchanged v1 identity of the proposed TripPlan.
     pub itinerary: Digest,
+    /// Identity of the accepted proposal and resolved path, independent of the
+    /// order of evidence rows. The evidence cut remains separately identified.
+    pub checked_path: Digest,
     pub input: EvidenceCutId,
     pub issued_by: PlanVersionRef,
 }
@@ -146,6 +150,12 @@ pub fn check_itinerary(
     if trip.legs.len() != witnesses.len() {
         return Err(ItineraryFault::WitnessCount);
     }
+    // Record resolved values, never evidence-table indices. The proposal digest
+    // already covers run, boarding stop, block, cutoff, departure and arrival.
+    let mut path = b"frr-plan/checked-path/v1\0".to_vec();
+    path.extend(release.origin.to_bytes());
+    path.extend(release.destination.to_bytes());
+    path.extend((trip.legs.len() as u64).to_be_bytes());
     let mut yard = release.origin;
     let mut ready = release.ready.max(trip.built_at);
     let mut last: Option<(usize, RailroadId, Option<InterchangeId>)> = None;
@@ -162,6 +172,13 @@ pub fn check_itinerary(
         {
             return Err(ItineraryFault::InvalidLocalService);
         }
+        path.extend(local.service.to_bytes());
+        path.extend(local.from.to_bytes());
+        path.extend(local.to.to_bytes());
+        path.extend(local.window.0.to_bytes());
+        path.extend(local.window.1.to_bytes());
+        path.extend(local.pickup.to_bytes());
+        path.extend(local.delivered.to_bytes());
         yard = local.to;
         ready = local.delivered;
     }
@@ -263,6 +280,14 @@ pub fn check_itinerary(
             order,
         )
         .map_err(|err| fault(LegFault::Boarding(err)))?;
+        path.extend(movement.from.to_bytes());
+        path.extend(movement.to.to_bytes());
+        path.extend(movement.set_out.stop().to_be_bytes());
+        path.extend(movement.set_out.departure().to_bytes());
+        path.extend(movement.carrier.to_bytes());
+        path.extend(movement.plan.plan.to_bytes());
+        path.extend(movement.plan.version.to_be_bytes());
+        path.extend(movement.plan.digest.to_bytes());
         yard = movement.to;
         ready = movement.arrival;
         last = Some((w.movement, movement.carrier, leg.handoff));
@@ -280,8 +305,11 @@ pub fn check_itinerary(
     if ready != trip.planned_delivery {
         return Err(ItineraryFault::WrongDelivery);
     }
+    let itinerary = trip.digest();
+    path.extend(itinerary.to_bytes());
     Ok(ItineraryReceipt {
-        itinerary: trip.digest(),
+        itinerary,
+        checked_path: Digest::hash(&path),
         input: input.cut,
         issued_by: trip.plan,
     })

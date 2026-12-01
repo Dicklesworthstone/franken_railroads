@@ -183,6 +183,7 @@ fn dispatch(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
                 row["legs"] = json!(scenario.timetable.checked_legs(&dated, &trip));
                 row["delivery_ms"] = json!(trip.trip.planned_delivery.get());
                 row["itinerary_digest"] = json!(trip.receipt.itinerary);
+                row["checked_path_digest"] = json!(trip.receipt.checked_path);
             }
             BookingOutcome::NoItinerary {
                 first_gap,

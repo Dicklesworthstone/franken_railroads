@@ -6,7 +6,7 @@ use frr_core::{
     time::*,
 };
 use frr_plan::{
-    check::{connections::{AmbiguityRule, ConnectionFault, PickupStop, expand_pickups}, itinerary::*},
+    check::{connections::{AmbiguityRule, ConnectionFault, DatedStop, PickupStop, expand_pickups}, itinerary::*},
     schema::{PlanVersionRef, ServicePromiseId, TripLeg, TripPlan},
 };
 
@@ -19,9 +19,7 @@ fn car(n:u64) -> EntityKey {
     EntityKey::new_checked(EntityKind::new_checked(3, EntityKindRegistry::built_in().unwrap()).unwrap(), n).unwrap()
 }
 
-fn movement(symbol:u32, version:u32, carrier:u32, from:u32, to:u32, depart:i64, arrive:i64) -> CarryingLeg {
-    let issuer = plan(version);
-    let run = ServiceRun {plan:issuer.plan,version,service:ServiceSymbol::new(symbol),date:ServiceDate::new(0),section:1};
+fn dated_stops(run: ServiceRun, block: BlockId, depart: i64, arrive: i64) -> Vec<DatedStop> {
     let date = CivilDate::new(2026,11,30).unwrap();
     let zero = date.start_of_day().unwrap();
     let zone = ZoneRulesId::new("Fixture/Freight").unwrap();
@@ -29,13 +27,20 @@ fn movement(symbol:u32, version:u32, carrier:u32, from:u32, to:u32, depart:i64, 
     let rules = PinnedZoneRules::new(Digest::hash(b"synthetic itinerary"), vec![table]).unwrap();
     let cal = OperatingCalendar::new(zone,rules.revision(),LocalTime::new(0,0,0,0).unwrap(),LocalResolution::RequireOffset);
     let epoch = ScenarioEpoch::new(zero,cal.digest());
-    let block = BlockId::new_checked(symbol);
     let weekly = |m| WeekTime::new(u32::try_from(at(m).get()).unwrap()).unwrap();
     let patterns = [
         PickupStop { departure:weekly(depart), pickups:vec![block], cutoffs:vec![(block, weekly(depart-10))] },
         PickupStop { departure:weekly(arrive+2), pickups:vec![], cutoffs:vec![] },
+        PickupStop { departure:weekly(arrive+2), pickups:vec![], cutoffs:vec![] },
     ];
-    let stops = expand_pickups(run,&patterns,date,epoch,&rules,&cal,AmbiguityRule::Refuse).unwrap();
+    expand_pickups(run,&patterns,date,epoch,&rules,&cal,AmbiguityRule::Refuse).unwrap()
+}
+
+fn movement(symbol:u32, version:u32, carrier:u32, from:u32, to:u32, depart:i64, arrive:i64) -> CarryingLeg {
+    let issuer = plan(version);
+    let run = ServiceRun {plan:issuer.plan,version,service:ServiceSymbol::new(symbol),date:ServiceDate::new(0),section:1};
+    let block = BlockId::new_checked(symbol);
+    let stops = dated_stops(run, block, depart, arrive);
     CarryingLeg { plan:issuer, board:stops[0].clone(), set_out:stops[1].clone(), carrier:RailroadId::new_checked(carrier),
         from:YardId::new(from),to:YardId::new(to),block,arrival:at(arrive) }
 }
@@ -165,4 +170,70 @@ fn empty_trip_requires_dated_local_delivery_within_window() {
     local.window.1 = at(600);
     input.local = Some(local);
     assert_eq!(check_itinerary(&f.trip,&input,&[]),Err(ItineraryFault::InvalidLocalService));
+}
+
+#[test]
+fn checked_path_uses_resolved_carrier_and_issuer_but_ignores_row_order() {
+    let mut fixture = Fixture::new(1);
+    fixture.carry.push(CarryDisposition { run: fixture.trip.legs[0].run, issued_by: plan(1) });
+    fixture.witnesses[0].carry = Some(0);
+    let first = fixture.check().unwrap();
+
+    fixture.movements.swap(0, 1);
+    fixture.witnesses[0].movement = 1;
+    fixture.witnesses[1].movement = 0;
+    fixture.transfers[0].inbound = 1;
+    fixture.transfers[0].outbound = 0;
+    assert_eq!(fixture.check().unwrap(), first);
+
+    let new_issuer = Digest::hash(b"alternative admitted carried-run body");
+    fixture.movements[1].plan.digest = new_issuer;
+    fixture.carry[0].issued_by.digest = new_issuer;
+    let reissued = fixture.check().unwrap();
+    assert_eq!(first.itinerary, reissued.itinerary);
+    assert_ne!(first.checked_path, reissued.checked_path);
+
+    let new_carrier = RailroadId::new_checked(303);
+    fixture.movements[1].carrier = new_carrier;
+    fixture.transfers[0].handoff.as_mut().unwrap().from = new_carrier;
+    let transferred = fixture.check().unwrap();
+    assert_eq!(reissued.itinerary, transferred.itinerary);
+    assert_ne!(reissued.checked_path, transferred.checked_path);
+}
+
+#[test]
+fn local_only_checked_path_binds_the_selected_service_and_pickup() {
+    let mut fixture = Fixture::new(2);
+    fixture.trip.legs.clear();
+    let mut input = fixture.input();
+    input.local = Some(LocalCompletion {
+        service: fixture.movements[0].board.run(),
+        from: fixture.release.origin,
+        to: fixture.release.destination,
+        window: (at(400), at(601)),
+        pickup: at(440),
+        delivered: at(600),
+    });
+    let first = check_itinerary(&fixture.trip, &input, &[]).unwrap();
+    input.local.as_mut().unwrap().service = fixture.movements[1].board.run();
+    let alternative = check_itinerary(&fixture.trip, &input, &[]).unwrap();
+    assert_eq!(first.itinerary, alternative.itinerary);
+    assert_ne!(first.checked_path, alternative.checked_path);
+    input.local.as_mut().unwrap().pickup = at(445);
+    let retimed = check_itinerary(&fixture.trip, &input, &[]).unwrap();
+    assert_eq!(alternative.itinerary, retimed.itinerary);
+    assert_ne!(alternative.checked_path, retimed.checked_path);
+}
+
+#[test]
+fn checked_path_binds_the_setout_index_even_at_the_same_yard_and_tick() {
+    let mut fixture = Fixture::new(2);
+    let original = fixture.check().unwrap();
+    let movement = &mut fixture.movements[1];
+    let stops = dated_stops(movement.board.run(), movement.block, 515, 600);
+    assert_eq!(movement.set_out.departure(), stops[2].departure());
+    movement.set_out = stops[2].clone();
+    let later_call = fixture.check().unwrap();
+    assert_eq!(original.itinerary, later_call.itinerary);
+    assert_ne!(original.checked_path, later_call.checked_path);
 }

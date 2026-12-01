@@ -241,6 +241,7 @@ fn plan_trip(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
             report["legs"] = json!(legs);
             report["planned_delivery_ms"] = json!(found.trip.planned_delivery.get());
             report["itinerary_digest"] = json!(found.receipt.itinerary);
+            report["checked_path_digest"] = json!(found.receipt.checked_path);
             Ok((report, ExitCode::SUCCESS))
         }
         Err(SearchFault::NoItinerary {
