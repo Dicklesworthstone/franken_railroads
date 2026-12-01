@@ -40,9 +40,11 @@ cap = 14000
 name = "frr-ingest"
 cap = 20000
 
-[[crate]]
-name = "frr-net"
+[[group]]
+name = "roadbed"
+crates = ["frr-net", "frr-net-schema"]
 cap = 22000
+note = "§35.1 Roadbed budget, including its parser-free schema (BD-0327)"
 
 [[crate]]
 name = "frr-net-sa"

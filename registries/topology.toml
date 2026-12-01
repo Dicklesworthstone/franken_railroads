@@ -23,9 +23,24 @@
 # Module rows for intra-package rules (for example frr-crew::verify) land with
 # BD-0093's symbol-level rule.
 
-# No member depends on another member yet (frr-core, frr-archive, xtask).
 edge = [
+    { from = "frr-net-schema", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-kernel", to = "frr-core", kind = "normal", feature = "" },
 ]
+
+[[root]]
+id = "frr-net-schema"
+package = "frr-net-schema"
+target = "lib"
+lane = "open"
+asupersync = "none"
+
+[[root]]
+id = "frr-kernel"
+package = "frr-kernel"
+target = "lib"
+lane = "open"
+asupersync = "none"
 
 [[root]]
 id = "frr-core"
