@@ -12,6 +12,7 @@
 pub mod fault;
 pub mod frontier;
 pub mod queue;
+pub mod run;
 pub mod scheduler;
 pub mod snapshot;
 

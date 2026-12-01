@@ -196,17 +196,20 @@ impl<P: Payload> Scheduler<P> {
                 return Err(KernelFault::InvalidSnapshot("frontier count is below known committed history"));
             }
         }
+        // Every minted origin sequence names one pending or committed event.
+        // Derive the polling cadence so a pause or checkpoint never resets it.
+        let minted: u128 = scheduler.origins.values().map(|counter| u128::from(counter.next())).sum();
+        let committed_count = minted.checked_sub(scheduler.queue.len() as u128)
+            .ok_or(KernelFault::InvalidSnapshot("pending events exceed minted events"))?;
         if let Some(last) = last {
             if frontier.events_this_tick() < u32::from(last.round) + 1 {
                 return Err(KernelFault::InvalidSnapshot("frontier count cannot reach its round"));
             }
-            let minted: u128 = scheduler.origins.values().map(|counter| u128::from(counter.next())).sum();
-            let committed_count = minted.checked_sub(scheduler.queue.len() as u128)
-                .ok_or(KernelFault::InvalidSnapshot("pending events exceed minted events"))?;
             if u128::from(frontier.events_this_tick()) > committed_count {
                 return Err(KernelFault::InvalidSnapshot("frontier count exceeds committed events"));
             }
         }
+        scheduler.poll_offset = (committed_count % u128::from(crate::run::POLL_INTERVAL)) as u16;
         Ok(scheduler)
     }
 }

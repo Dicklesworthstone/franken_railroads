@@ -192,6 +192,8 @@ pub struct Scheduler<P> {
     pub(crate) observations: Vec<CommittedOutput>,
     pub(crate) usage: Vec<CommittedOutput>,
     pub(crate) trace: ContentHash,
+    /// Commit count modulo the cancellation polling period, derived on restore.
+    pub(crate) poll_offset: u16,
 }
 
 impl<P: Payload> Scheduler<P> {
@@ -219,6 +221,7 @@ impl<P: Payload> Scheduler<P> {
             observations: Vec::new(),
             usage: Vec::new(),
             trace: ContentHash::hash(b"frr-kernel/event-trace/v1\0"),
+            poll_offset: 0,
         })
     }
 
@@ -413,6 +416,7 @@ impl<P: Payload> Scheduler<P> {
         );
         self.frontier = frontier;
         self.trace = trace;
+        self.poll_offset = (self.poll_offset + 1) % crate::run::POLL_INTERVAL;
         Ok(Some(executing))
     }
 
