@@ -1,0 +1,12 @@
+# Check keys of GATE-HARN-1 (BD-0293; CV-9; operator ruling OR3-02).
+# BD-0293 files first and creates this file; a later filer appends its own
+# [keys.<check-key>] tables and never edits [keys.week1-harness].
+
+gate = "GATE-HARN-1"
+owner_row = "§39.12 GATE-HARN-1"
+
+[keys.week1-harness]
+filer = "BD-0293"
+kind = "Integrity"
+criterion = "§39.9 criterion inventory complete; present-subject assertions execute; absent subjects return their registered missing-capability failures; PO registry, fixtures and the implemented checker pass their integrity checks, and the claim-lint case is registered under its BD-0021 marker; zero vacuous passes"
+since = "2026-12-02"

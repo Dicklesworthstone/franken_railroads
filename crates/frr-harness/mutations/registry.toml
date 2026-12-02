@@ -62,6 +62,13 @@ kills = ["week1_skipped_assertion_rejected"]
 bead = "BD-0047"
 
 [[mutant]]
+id = "mut-harn1-ignore-defects"
+package = "frr-harness"
+test = "harn1"
+kills = ["harn1_record_planted_vacuous_fails", "harn1_record_planted_skip_fails", "harn1_record_planted_wrong_failure_fails"]
+bead = "BD-0293"
+
+[[mutant]]
 id = "mut-val-skip-totals"
 package = "frr-harness"
 test = "e2elog"
