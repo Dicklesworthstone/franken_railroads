@@ -1,0 +1,380 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://franken-railroads.local/schemas/e2e_log.schema.json",
+  "title": "FrankenRailroads E2E Structured Log Record (plan §45.2, BD-0048)",
+  "description": "Schema for one NDJSON line in target/e2e/<script>/<run_id>/log.jsonl. Tagged variants: cab_step, artifact_step, runner_fault, summary, and interruption.",
+  "oneOf": [
+    { "$ref": "#/$defs/cab_step" },
+    { "$ref": "#/$defs/artifact_step" },
+    { "$ref": "#/$defs/runner_fault" },
+    { "$ref": "#/$defs/summary" },
+    { "$ref": "#/$defs/interruption" }
+  ],
+  "$defs": {
+    "non_empty_string": {
+      "type": "string",
+      "minLength": 1
+    },
+    "step_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Runner-bound planned step identifier."
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^(blake3|sha256):[0-9a-f]{64}$",
+      "description": "Algorithm-tagged digest: default blake3 (HYPOTHESIS) or sha256 (Week-0 / PO-SRC-4). Algorithms are never mixed across comparisons (V6)."
+    },
+    "nullable_digest": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/digest" }
+      ]
+    },
+    "step_verdict": {
+      "type": "string",
+      "enum": ["pass", "fail", "skip", "unexecuted"]
+    },
+    "fault_phase": {
+      "type": "string",
+      "enum": ["setup", "launch", "output"]
+    },
+    "claim_type": {
+      "description": "Closed MF-1 / §39.2 claim-type vocabulary (HYPOTHESIS wire strings aligned with BD-0019.1) or null.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "string",
+          "enum": [
+            "KnownAnswer",
+            "Parity",
+            "ValidatedScoped:Holdout",
+            "ValidatedScoped:Prospective",
+            "Performance"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^Reconciliation:[A-Za-z0-9._-]+$"
+        }
+      ]
+    },
+    "refusal_code": {
+      "description": "Registered §31.7 refusal code (e.g. RC-302) or null.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "string",
+          "pattern": "^RC-[0-9]{3}$"
+        }
+      ]
+    },
+    "envelope_flags": {
+      "type": "object",
+      "description": "The four PO-CAB-1 envelope flags (§31.5), logged as read.",
+      "additionalProperties": false,
+      "required": [
+        "movement_authority_issued",
+        "track_safety_signoff",
+        "regulatory_compliance_claim",
+        "real_carrier_forecast"
+      ],
+      "properties": {
+        "movement_authority_issued": { "type": "boolean" },
+        "track_safety_signoff": { "type": "boolean" },
+        "regulatory_compliance_claim": { "type": "boolean" },
+        "real_carrier_forecast": { "type": "boolean" }
+      }
+    },
+    "alloc_info": {
+      "type": "object",
+      "description": "Recorded core allocation and host load (MF-4).",
+      "additionalProperties": false,
+      "required": ["cores", "load1"],
+      "properties": {
+        "cores": { "type": ["integer", "null"], "minimum": 1 },
+        "load1": { "type": ["number", "null"], "minimum": 0 },
+        "scheduled_cores": { "type": ["integer", "null"], "minimum": 1 },
+        "host_contended": { "type": ["boolean", "null"] }
+      }
+    },
+    "projection_kind": {
+      "type": "string",
+      "enum": ["full_trace", "sampled_projection"],
+      "description": "Replay trace projection kind (§39.11, V10)."
+    },
+    "replay_ref": {
+      "type": "object",
+      "description": "Replay receipt reference with explicit projection kind (§45.2, V10).",
+      "additionalProperties": false,
+      "required": ["receipt_id", "projection_kind", "digest"],
+      "properties": {
+        "receipt_id": { "$ref": "#/$defs/non_empty_string" },
+        "projection_kind": { "$ref": "#/$defs/projection_kind" },
+        "digest": { "$ref": "#/$defs/digest" },
+        "compared_against_kind": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/projection_kind" }
+          ]
+        },
+        "compared_against_digest": { "$ref": "#/$defs/nullable_digest" }
+      }
+    },
+    "log_budget": {
+      "type": "object",
+      "description": "Bounded diagnostics byte-budget accounting with summary and interruption reservations (MF-5, GATE-RT-3).",
+      "additionalProperties": false,
+      "required": ["byte_budget", "summary_reserve_bytes", "interruption_reserve_bytes"],
+      "properties": {
+        "byte_budget": { "type": "integer", "minimum": 0 },
+        "bytes_used": { "type": ["integer", "null"], "minimum": 0 },
+        "summary_reserve_bytes": { "type": "integer", "minimum": 0 },
+        "interruption_reserve_bytes": { "type": "integer", "minimum": 0 },
+        "sampled_bytes_admitted": { "type": ["integer", "null"], "minimum": 0 },
+        "truncated": { "type": ["boolean", "null"] }
+      }
+    },
+    "cab_step": {
+      "type": "object",
+      "description": "Cab verb execution step record (§45.2; 18 required fields plus tag and optional skip/stateful fields).",
+      "additionalProperties": false,
+      "required": [
+        "tag",
+        "ts_utc",
+        "run_id",
+        "script",
+        "step",
+        "verb",
+        "argv_digest",
+        "world_digest",
+        "artifact_digest",
+        "input_digest",
+        "output_digest",
+        "exit_code",
+        "refusal_code",
+        "flags",
+        "duration_ms",
+        "alloc",
+        "claim_type",
+        "reality",
+        "verdict"
+      ],
+      "properties": {
+        "tag": { "const": "cab_step" },
+        "ts_utc": { "$ref": "#/$defs/non_empty_string" },
+        "run_id": { "$ref": "#/$defs/non_empty_string" },
+        "script": { "$ref": "#/$defs/non_empty_string" },
+        "step": { "$ref": "#/$defs/step_id" },
+        "verb": { "$ref": "#/$defs/non_empty_string" },
+        "argv_digest": { "$ref": "#/$defs/digest" },
+        "world_digest": { "$ref": "#/$defs/nullable_digest" },
+        "artifact_digest": { "$ref": "#/$defs/nullable_digest" },
+        "input_digest": { "$ref": "#/$defs/nullable_digest" },
+        "output_digest": { "$ref": "#/$defs/nullable_digest" },
+        "exit_code": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "integer", "not": { "const": 1 } }
+          ],
+          "description": "Actual Cab process exit code (never 1 per PO-CAB-4 / V8); null permitted only for skip/unexecuted."
+        },
+        "refusal_code": { "$ref": "#/$defs/refusal_code" },
+        "flags": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/envelope_flags" }
+          ]
+        },
+        "duration_ms": { "type": "integer", "minimum": 0 },
+        "alloc": { "$ref": "#/$defs/alloc_info" },
+        "claim_type": { "$ref": "#/$defs/claim_type" },
+        "reality": { "$ref": "#/$defs/non_empty_string" },
+        "verdict": { "$ref": "#/$defs/step_verdict" },
+        "reason": { "type": ["string", "null"] },
+        "anchor_before": { "type": ["string", "null"] },
+        "anchor_after": { "type": ["string", "null"] },
+        "receipt_refs": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "array",
+              "items": { "$ref": "#/$defs/non_empty_string" }
+            }
+          ]
+        }
+      }
+    },
+    "artifact_step": {
+      "type": "object",
+      "description": "Artifact verification step record (§45.2); Cab-only fields must be null. Extra keys are allowed only when declared in plan.steps[].record.",
+      "additionalProperties": true,
+      "required": [
+        "tag",
+        "ts_utc",
+        "run_id",
+        "script",
+        "step",
+        "object",
+        "digest",
+        "verdict",
+        "duration_ms"
+      ],
+      "properties": {
+        "tag": { "const": "artifact_step" },
+        "ts_utc": { "$ref": "#/$defs/non_empty_string" },
+        "run_id": { "$ref": "#/$defs/non_empty_string" },
+        "script": { "$ref": "#/$defs/non_empty_string" },
+        "step": { "$ref": "#/$defs/step_id" },
+        "object": { "$ref": "#/$defs/non_empty_string" },
+        "digest": { "$ref": "#/$defs/nullable_digest" },
+        "verdict": { "$ref": "#/$defs/step_verdict" },
+        "duration_ms": { "type": "integer", "minimum": 0 },
+        "alloc": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/alloc_info" }
+          ]
+        },
+        "predicate": { "type": ["string", "null"] },
+        "child_exit": {
+          "type": ["integer", "null"],
+          "description": "Exit status of producer child process (data for predicate; never compared with CV-3 / PO-CAB-4)."
+        },
+        "reason": { "type": ["string", "null"] },
+        "verb": { "type": "null" },
+        "argv_digest": { "type": "null" },
+        "world_digest": { "type": "null" },
+        "artifact_digest": { "type": "null" },
+        "input_digest": { "type": "null" },
+        "output_digest": { "type": "null" },
+        "exit_code": { "type": "null" },
+        "refusal_code": { "type": "null" },
+        "flags": { "type": "null" },
+        "claim_type": { "type": "null" },
+        "reality": { "type": "null" }
+      }
+    },
+    "runner_fault": {
+      "type": "object",
+      "description": "Runner execution fault record (§45.2), kept distinct from Cab exits and refusals.",
+      "additionalProperties": false,
+      "required": [
+        "tag",
+        "ts_utc",
+        "run_id",
+        "script",
+        "step",
+        "cause",
+        "phase"
+      ],
+      "properties": {
+        "tag": { "const": "runner_fault" },
+        "ts_utc": { "$ref": "#/$defs/non_empty_string" },
+        "run_id": { "$ref": "#/$defs/non_empty_string" },
+        "script": { "$ref": "#/$defs/non_empty_string" },
+        "step": { "$ref": "#/$defs/step_id" },
+        "cause": { "$ref": "#/$defs/non_empty_string" },
+        "phase": { "$ref": "#/$defs/fault_phase" }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "description": "Runner-computed terminal summary record (§45.2); must appear exactly once as the last record.",
+      "additionalProperties": false,
+      "required": [
+        "tag",
+        "ts_utc",
+        "run_id",
+        "script",
+        "denominator",
+        "passed",
+        "failed",
+        "skipped",
+        "unexecuted",
+        "first_failing",
+        "run_manifest",
+        "bead",
+        "replay_refs"
+      ],
+      "properties": {
+        "tag": { "const": "summary" },
+        "ts_utc": { "$ref": "#/$defs/non_empty_string" },
+        "run_id": { "$ref": "#/$defs/non_empty_string" },
+        "script": { "$ref": "#/$defs/non_empty_string" },
+        "denominator": { "type": "integer", "minimum": 0 },
+        "passed": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 },
+        "skipped": { "type": "integer", "minimum": 0 },
+        "unexecuted": { "type": "integer", "minimum": 0 },
+        "first_failing": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/step_id" }
+          ]
+        },
+        "run_manifest": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/non_empty_string" }
+          ]
+        },
+        "bead": { "$ref": "#/$defs/non_empty_string" },
+        "replay_refs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/replay_ref" }
+        },
+        "faults": { "type": ["integer", "null"], "minimum": 0 },
+        "runner": { "type": ["string", "null"] },
+        "plant": { "type": ["string", "null"] },
+        "reruns": { "type": ["string", "null"] },
+        "budget": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/log_budget" }
+          ]
+        },
+        "inventory_denominator": { "type": ["object", "null"] }
+      }
+    },
+    "interruption": {
+      "type": "object",
+      "description": "Abrupt-termination record (§45.2, MF-5, V9). Without a terminal summary, yields Incomplete.",
+      "additionalProperties": false,
+      "required": [
+        "tag",
+        "ts_utc",
+        "run_id",
+        "script",
+        "step",
+        "cause"
+      ],
+      "properties": {
+        "tag": { "const": "interruption" },
+        "ts_utc": { "$ref": "#/$defs/non_empty_string" },
+        "run_id": { "$ref": "#/$defs/non_empty_string" },
+        "script": { "$ref": "#/$defs/non_empty_string" },
+        "step": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/step_id" }
+          ]
+        },
+        "cause": { "$ref": "#/$defs/non_empty_string" },
+        "last_step": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/step_id" }
+          ]
+        },
+        "signal": { "type": ["string", "null"] },
+        "budget": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/log_budget" }
+          ]
+        }
+      }
+    }
+  }
+}

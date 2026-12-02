@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://franken-railroads.local/schemas/e2e_plan.schema.json",
+  "title": "FrankenRailroads E2E Step Plan (plan §45.2, BD-0048)",
+  "description": "Schema for runner-bound target/e2e/<script>/<run_id>/plan.json written before execution.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["run_id", "script", "bead", "steps"],
+  "properties": {
+    "run_id": { "$ref": "#/$defs/non_empty_string" },
+    "script": { "$ref": "#/$defs/non_empty_string" },
+    "bead": { "$ref": "#/$defs/non_empty_string" },
+    "runner": { "type": ["string", "null"] },
+    "self_test": {
+      "type": "boolean",
+      "default": false,
+      "description": "HYPOTHESIS (V12): true only for BD-0049/BD-0050 plans exercising frr-harness/fixtures/e2e/ stubs; self-test logs never supply acceptance evidence for another criterion."
+    },
+    "frr_binary": {
+      "type": ["string", "null"],
+      "description": "Subject binary path declared for Cab steps; stub paths under frr-harness/fixtures/e2e/ are rejected outside BD-0049/BD-0050 self_test plans (V12)."
+    },
+    "secret_values": {
+      "type": "array",
+      "default": [],
+      "items": { "$ref": "#/$defs/non_empty_string" },
+      "description": "Raw argument values flagged as secret; any occurrence in log.jsonl is rejected (V11)."
+    },
+    "budget": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/log_budget" }
+      ]
+    },
+    "plant": { "type": ["string", "null"] },
+    "reruns": { "type": ["string", "null"] },
+    "breakdown": { "type": ["object", "null"] },
+    "steps": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/planned_step" }
+    }
+  },
+  "$defs": {
+    "non_empty_string": {
+      "type": "string",
+      "minLength": 1
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^(blake3|sha256):[0-9a-f]{64}$"
+    },
+    "log_budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["byte_budget", "summary_reserve_bytes", "interruption_reserve_bytes"],
+      "properties": {
+        "byte_budget": { "type": "integer", "minimum": 0 },
+        "bytes_used": { "type": ["integer", "null"], "minimum": 0 },
+        "summary_reserve_bytes": { "type": "integer", "minimum": 0 },
+        "interruption_reserve_bytes": { "type": "integer", "minimum": 0 },
+        "sampled_bytes_admitted": { "type": ["integer", "null"], "minimum": 0 },
+        "truncated": { "type": ["boolean", "null"] }
+      }
+    },
+    "planned_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["step"],
+      "properties": {
+        "step": { "$ref": "#/$defs/non_empty_string" },
+        "kind": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "enum": ["cab_step", "artifact_step"] }
+          ]
+        },
+        "required": { "type": "boolean", "default": true },
+        "stateful": { "type": "boolean", "default": false },
+        "object": { "type": ["string", "null"] },
+        "expected_digest": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/digest" }
+          ]
+        },
+        "predicate": { "type": ["string", "null"] },
+        "expected_exit": { "type": ["integer", "null"] },
+        "expected_refusal": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^RC-[0-9]{3}$" }
+          ]
+        },
+        "binary": { "type": ["string", "null"] },
+        "command": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          ]
+        },
+        "fixture_id": { "type": ["string", "null"] },
+        "record": {
+          "type": "array",
+          "default": [],
+          "items": { "$ref": "#/$defs/non_empty_string" }
+        }
+      }
+    }
+  }
+}
