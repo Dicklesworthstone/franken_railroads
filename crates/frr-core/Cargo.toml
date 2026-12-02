@@ -24,6 +24,9 @@ mut-input-rounding = []
 mut-cap-round-up = []
 mut-leg-rounding = []
 mut-weakest-min = []
+# §39.6 planted potency mutants (BD-0012.3 test 10).
+mut-stale-rate = []
+mut-mixed-currency-add = []
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -186,3 +186,17 @@ package = "frr-core"
 test = "quantity"
 kills = ["determinism_weakest_is_maximum"]
 bead = "BD-0012.2"
+
+[[mutant]]
+id = "mut-stale-rate"
+package = "frr-core"
+test = "money"
+kills = ["fx::fix_roles", "fx::late_leg_refused", "fx::missing_rate"]
+bead = "BD-0012.3"
+
+[[mutant]]
+id = "mut-mixed-currency-add"
+package = "frr-core"
+test = "money"
+kills = ["money::checked_currency_and_overflow"]
+bead = "BD-0012.3"

@@ -126,7 +126,10 @@ mod money {
             .unwrap()
             .checked_mul_integer(100_000)
             .unwrap();
-        assert_eq!(numerator.minor(), 6_560_i128 * 10_i128.pow(27));
+        assert_eq!(
+            numerator.minor(),
+            6_560_000_000_000_000_000_000_000_000_000_i128
+        );
         assert!(numerator.minor() > i128::from(i64::MAX));
     }
 
@@ -135,10 +138,19 @@ mod money {
         eprintln!(
             "checking canonical decimal strings retain every bit of extreme monetary amounts"
         );
-        for amount in [i128::MIN, i128::MAX, 0, -1, 9_007_199_254_740_993] {
+        for (amount, expected_minor_text) in [
+            (i128::MIN, "-170141183460469231731687303715884105728"),
+            (i128::MAX, "170141183460469231731687303715884105727"),
+            (0, "0"),
+            (-1, "-1"),
+            (9_007_199_254_740_993, "9007199254740993"),
+        ] {
             let money = Money::new(amount, Currency::Mxn);
             let json = serde_json::to_string(&money).unwrap();
-            assert_eq!(json, format!(r#"{{"minor":"{amount}","currency":"Mxn"}}"#));
+            assert_eq!(
+                json,
+                format!(r#"{{"minor":"{expected_minor_text}","currency":"Mxn"}}"#)
+            );
             assert_eq!(serde_json::from_str::<Money>(&json).unwrap(), money);
             assert_eq!(&money.to_bytes()[1..], &amount.to_be_bytes());
         }

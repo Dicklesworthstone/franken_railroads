@@ -6,9 +6,24 @@
 //! Paymaster owns policy admission. These pure helpers verify supplied selection
 //! witnesses; they never infer publication or banking calendars from a date.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0369
 //! use frr_core::{money::{Currency, Money}, quantity::Kg};
 //! let _ = Money::new(100, Currency::Usd) + Kg::new(100);
+//! ```
+//!
+//! ```compile_fail,E0308
+//! use frr_core::{money::{Currency, Money}, quantity::Kg};
+//! let _ = Money::new(100, Currency::Usd).checked_add(Kg::new(100));
+//! ```
+//!
+//! `Money + Kg` fails because `Money` does not implement `Add`; its checked
+//! form is the second case, whose compiling control below differs only in the
+//! operand's type (stable rustdoc does not check a `compile_fail` error code;
+//! BD-0012.3 test 1).
+//!
+//! ```
+//! use frr_core::money::{Currency, Money};
+//! let _ = Money::new(100, Currency::Usd).checked_add(Money::new(100, Currency::Usd));
 //! ```
 
 use crate::{
@@ -61,7 +76,21 @@ impl Money {
     }
 
     pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyFault> {
-        if self.currency != rhs.currency {
+        #[cfg(not(feature = "mut-mixed-currency-add"))]
+        let currency_mismatch = self.currency != rhs.currency;
+        #[cfg(feature = "mut-mixed-currency-add")]
+        let currency_mismatch = {
+            // §39.6 planted potency mutant `mut-mixed-currency-add` (BD-0012.3
+            // test 10): drop the currency check in `checked_add`.
+            if self.currency != rhs.currency {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-mixed-currency-add ({:?} + {:?})",
+                    self.currency, rhs.currency
+                );
+            }
+            false
+        };
+        if currency_mismatch {
             return Err(MoneyFault::CurrencyMismatch);
         }
         self.minor
@@ -515,16 +544,35 @@ impl FxSelectionWitness {
         let clean_name = |name: &str| {
             !name.is_empty() && name.trim() == name && !name.chars().any(char::is_control)
         };
+        let observed_after_cut = self
+            .observation_date
+            .start_of_day()
+            .map_err(|_| MoneyFault::MissingRate)?
+            > self.information_cut;
+        let late_for_cut = self.published_at > self.information_cut
+            || self.available_at > self.information_cut
+            || observed_after_cut;
+        #[cfg(not(feature = "mut-stale-rate"))]
+        let reject_late = late_for_cut;
+        #[cfg(feature = "mut-stale-rate")]
+        let reject_late = {
+            // §39.6 planted potency mutant `mut-stale-rate` (BD-0012.3 test 10):
+            // accept a rate whose publication, delivery or observation date is after the cut.
+            if late_for_cut {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-stale-rate (accepting late witness obs={:?} pub={} avail={} cut={})",
+                    self.observation_date,
+                    self.published_at.get(),
+                    self.available_at.get(),
+                    self.information_cut.get()
+                );
+            }
+            false
+        };
         if !clean_name(&self.source_series)
             || !clean_name(&self.source_field)
             || self.applies_from >= self.applies_until
-            || self.published_at > self.information_cut
-            || self.available_at > self.information_cut
-            || self
-                .observation_date
-                .start_of_day()
-                .map_err(|_| MoneyFault::MissingRate)?
-                > self.information_cut
+            || reject_late
             || self.source_scale > 38
             || self.target_scale > 38
         {
@@ -638,6 +686,37 @@ pub fn select_rate<'a>(
         }
         selected = Some(rate);
     }
+    #[cfg(feature = "mut-stale-rate")]
+    let selected = selected.or_else(|| {
+        // §39.6 planted potency mutant `mut-stale-rate` (BD-0012.3 test 10):
+        // carry forward a prior banking day's matching candidate when the requested day is absent.
+        let prior = candidates
+            .iter()
+            .filter(|c| {
+                let r = &c.rate;
+                let w = &c.witness;
+                r.from == request.from
+                    && r.to == request.to
+                    && r.observation_date < request.observation_date
+                    && r.rate_kind == request.rate_kind
+                    && w.purpose == request.purpose
+                    && w.principal_cut == request.principal_cut
+                    && w.source_series == request.source_series
+                    && w.source_field == request.source_field
+                    && w.information_cut == request.information_cut
+                    && request.applies_on >= w.applies_from
+                    && request.applies_on < w.applies_until
+            })
+            .max_by_key(|c| c.rate.observation_date)
+            .map(|c| &c.rate);
+        if let Some(r) = prior {
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-stale-rate (select_rate carried forward obs={:?} for req={:?})",
+                r.observation_date, request.observation_date
+            );
+        }
+        prior
+    });
     selected.ok_or(MoneyFault::MissingRate)
 }
 
@@ -664,6 +743,27 @@ pub fn daily_rate(
         }
         selected = Some(rate);
     }
+    #[cfg(feature = "mut-stale-rate")]
+    let selected = selected.or_else(|| {
+        // §39.6 planted potency mutant `mut-stale-rate` (BD-0012.3 test 10):
+        // silently borrow the prior day's quote in a sealed world when `day` is missing.
+        let prior = rates
+            .iter()
+            .filter(|r| {
+                r.observation_date < day
+                    && r.from == from
+                    && r.to == to
+                    && r.rate_kind == FxRateKind::DailyReference
+            })
+            .max_by_key(|r| r.observation_date);
+        if let Some(r) = prior {
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-stale-rate (daily_rate carried forward obs={:?} for day={:?})",
+                r.observation_date, day
+            );
+        }
+        prior
+    });
     selected.ok_or(MoneyFault::MissingRate)
 }
 

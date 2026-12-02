@@ -341,7 +341,18 @@ pub fn validate_registry(repo: &Path, registry_path: &Path) -> Result<Registry, 
                         if !seen_kills.insert(kill.as_str()) {
                             problems.push(format!("{label}: duplicate kill test `{kill}`"));
                         }
-                        let needle = format!("fn {kill}(");
+                        let segs: Vec<&str> = kill.split("::").collect();
+                        let fn_name = segs.last().copied().unwrap_or(kill.as_str());
+                        let missing_mod = segs[..segs.len().saturating_sub(1)]
+                            .iter()
+                            .find(|m| !src.contains(&format!("mod {m}")));
+                        if let Some(m) = missing_mod {
+                            problems.push(format!(
+                                "{label}: kill test module `mod {m}` for `{kill}` not found in package `{}` `tests/{}.rs`",
+                                pkg.name, row.test
+                            ));
+                        }
+                        let needle = format!("fn {fn_name}(");
                         if !src.contains(&needle) {
                             problems.push(format!(
                                 "{label}: kill test `{needle}` not found in package `{}` `tests/{}.rs`",
