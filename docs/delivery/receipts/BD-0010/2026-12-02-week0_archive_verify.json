@@ -1,0 +1,168 @@
+{
+  "bead": "BD-0010",
+  "kind": "e2e",
+  "date": "2026-12-02",
+  "commit": "7831302c012d85aad715654dc6b629402d312eb6",
+  "lane": "aarch64-apple-darwin (local; bash and python3 from the host; frr-archive release build through rch's local fallback at 7831302, crates/ e2e/ xtask/ unchanged at the receipt commit)",
+  "runner": "week0-minimal",
+  "run_dir_digest": "sha256:d5e278055e5285592416ece3a21cdc2650c78ae7e813c441ca55565cce650f02",
+  "summary": {
+    "denominator": 6595,
+    "passed": 6595,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "faults": 0,
+    "first_failing": null,
+    "inventory_denominator": {
+      "AgTransportEp724Mirror": {
+        "Captured": 14
+      },
+      "AgTransportPuwsMirror": {
+        "Captured": 2
+      },
+      "AgTransportSecondary": {
+        "Captured": 4
+      },
+      "Ep724Workbook": {
+        "Captured": 6512,
+        "Lost": 20
+      },
+      "Ep787ServiceMetrics": {
+        "Captured": 16
+      },
+      "SameWeekLowerUrgency": {
+        "Captured": 11,
+        "CapturedUnpinned": 2,
+        "Superseded": 1
+      },
+      "StbOpenDataPortal": {
+        "Captured": 7,
+        "Superseded": 2
+      }
+    },
+    "run_id": "20261202T2113Z-real",
+    "exit": 0,
+    "checks": {
+      "inventory_digest": "pass",
+      "manifest_chain": "pass",
+      "retained_manifest_match": "pass",
+      "join_completeness": "pass"
+    },
+    "target_steps": 6591,
+    "inventory_digest": "sha256:7da9385a0d4c098ef978306460714d453f4d9aa593a5b9f3a5edb3642c816936",
+    "manifest": "archive/week0_manifest.jsonl",
+    "manifest_sha256": "sha256:be38b1fef8aac5650a56bf0ecd4a04eb42ce17748cdc31ab5d8d90e7d3962741",
+    "plant_receipt": "docs/delivery/receipts/BD-0010/2026-12-02-week0_archive_verify_plant.json"
+  },
+  "tests": [
+    {
+      "name": "all_good",
+      "case": "1 all_good",
+      "verdict": "pass"
+    },
+    {
+      "name": "missing_target",
+      "case": "2 missing_target",
+      "verdict": "pass"
+    },
+    {
+      "name": "unreadable_second_copy",
+      "case": "3 unreadable_second_copy",
+      "verdict": "pass"
+    },
+    {
+      "name": "tampered_primary_byte",
+      "case": "4 tampered_primary_byte",
+      "verdict": "pass"
+    },
+    {
+      "name": "retained_manifest_divergence",
+      "case": "5 retained_manifest_divergence",
+      "verdict": "pass"
+    },
+    {
+      "name": "lost_incomplete",
+      "case": "6 lost_incomplete",
+      "verdict": "pass"
+    },
+    {
+      "name": "orphan_disposition",
+      "case": "7 orphan_disposition",
+      "verdict": "pass"
+    },
+    {
+      "name": "forged_summary",
+      "case": "8 forged_summary",
+      "verdict": "pass"
+    },
+    {
+      "name": "broken_chain",
+      "case": "9 broken_chain",
+      "verdict": "pass"
+    },
+    {
+      "name": "all_good",
+      "case": "10 unpinned_capture_checked (inside all_good)",
+      "verdict": "pass"
+    },
+    {
+      "name": "all_good",
+      "case": "11 exit_never_one (assert in the shared run helper, every case)",
+      "verdict": "pass"
+    },
+    {
+      "name": "retained_manifest_on_primary_device_refused",
+      "case": "added: retained manifest on the primary's device is refused",
+      "verdict": "pass"
+    },
+    {
+      "name": "superseded_placeholder",
+      "case": "added: only a resolved Superseded row passes",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "target/e2e/week0_archive_verify/20261202T2113Z-real/log.jsonl",
+      "sha256": "sha256:d5e278055e5285592416ece3a21cdc2650c78ae7e813c441ca55565cce650f02"
+    },
+    {
+      "path": "target/e2e/week0_archive_verify/20261202T2113Z-real/plan.json",
+      "sha256": "sha256:fdb2d87c0f21f9811876d66e9e65e778779a94920e483e0a50c488391cd57dd7"
+    },
+    {
+      "path": "target/e2e/week0_archive_verify/20261202T2113Z-real/steps.json",
+      "sha256": "sha256:efa5fd773cf0715012657cdabc2aaea113b6099b2e20b98c8d25c6535b18444c"
+    },
+    {
+      "path": "target/e2e/week0_archive_verify/20261202T2113Z-real/audit/join.json",
+      "sha256": "sha256:3b2e6e593a301348a19baaf142e83d00ea328b4227cf4e8d1ea554bd4ad878f2"
+    },
+    {
+      "path": "target/e2e/week0_archive_verify/20261202T2113Z-real/audit/chain.json",
+      "sha256": "sha256:844ca7596a61eef1159de84a257c43c1f7c7cb2764c4bb88b63b67537788bcc2"
+    },
+    {
+      "path": "target/e2e/week0_archive_verify/20261202T2113Z-real/audit/retained.json",
+      "sha256": "sha256:2ee1d962fae5f3b612a06724b131ede1a291d327bfaf83db486245e908e4ce97"
+    },
+    {
+      "path": "target/e2e/week0_archive_verify/20261202T2113Z-real/audit/inventory.json",
+      "sha256": "sha256:7995e3871102d239fbb8c0cc4e7a59f15fcbdf5593974221c860859a6a3680ad"
+    }
+  ],
+  "cmd": "FRR_ARCHIVE_BIN=<repo>/target/alt/release/frr-archive W0_SECOND_ROOT=<SSD second-copy root> W0_RUN_ID=20261202T2113Z-real bash e2e/week0_archive_verify.sh  (exit 0); fixture cases: rch exec -- cargo test -p frr-archive --locked --no-fail-fast --test archive_verify (CARGO_TARGET_DIR=target/alt) at 7831302, 11 passed, 0 failed",
+  "deviations": [
+    "Fixture cases 10 and 11 have no functions of their own: case 10 is asserted inside all_good (the CapturedUnpinned target logs status CapturedUnpinned, passes the same re-hash and restore predicate as Captured, and is counted under SameWeekLowerUrgency/CapturedUnpinned), and case 11 is assert_ne!(exit, 1) in the run helper every case goes through.",
+    "The fixture-case results come from the archive_verify.rs run at 7831302; git diff 7831302..receipt commit touches no file under crates/, e2e/ or xtask/.",
+    "This run follows BD-0011's 2026-12-02 weekly re-enumeration (listing recaptured 2026-12-02T21:00:50Z, 9 targets added and captured, 1 unlisted target kept), so the inventory and manifest it binds are the ones committed with it, superseding the 2026-12-01 receipt's.",
+    "The 20 SRC-US-041 targets with Lost rows pass their steps as complete Lost dispositions; their bytes do not exist (STB answers HTTP 404). This run proves custody of what was captured, not that those files were obtained."
+  ],
+  "no_claim": [
+    "The run directories live under target/ and are not committed; their files are bound by the sha256 digests in artifacts and run_dir_digest (the log.jsonl digest, as in the BD-0007.x receipts).",
+    "Not run on the shared runner: BDX-0002 (frr-rlt.8) reruns these steps there at M0.",
+    "PO-SRC-4's registry part (SnapshotId binding) is BD-0029's; this run proves the re-hash, chain and restore part on the Week-0 archive only."
+  ],
+  "verification": "Author and verifier are the same agent (FoggySpring; no swarm pane holds this bead). Re-run at the commit against the bead's acceptance criteria; no independent verifier."
+}
