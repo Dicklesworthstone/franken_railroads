@@ -148,13 +148,14 @@ jobs:
       # frr-archive's second-copy tests refuse a second root on the checkout's
       # device. macOS has no /dev/shm and TMPDIR shares the data volume, so
       # mount a 256 MiB RAM disk as the independent filesystem.
-      - name: Provision an independent filesystem for archive second-copy tests
+      - name: Provision an independent filesystem for archive second-copy tests and Week-0 e2e scripts
         shell: bash
         run: |
           set -euo pipefail
           dev="$(hdiutil attach -nomount ram://524288 | awk '{print $1}')"
           diskutil erasevolume APFS frr-second-copy "$dev"
           echo "FRR_TEST_SECOND_COPY_ROOT=/Volumes/frr-second-copy" >> "$GITHUB_ENV"
+          echo "W0_SECOND_ROOT=/Volumes/frr-second-copy/w0" >> "$GITHUB_ENV"
       - name: Run lane-aarch64-macos
         shell: bash
         run: |
