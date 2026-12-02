@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -68,6 +69,21 @@ pub const EXPECTED_DR_CASE_COUNT: u8 = 18;
 
 /// Fixture ID of the planted stale legal status row (§39.5 line 20238, ERR-4).
 pub const PLANTED_STALE_LEGAL_FIXTURE_ID: &str = "planted-stale-legal-status";
+
+static MUTANT_SKIP_DIGEST_ACTIVATED: AtomicBool = AtomicBool::new(false);
+static MUTANT_ORACLE_FRR_ACTIVATED: AtomicBool = AtomicBool::new(false);
+
+/// Return the §39.6 mutant names that executed in this process (activation evidence).
+pub fn mutant_activations() -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if MUTANT_SKIP_DIGEST_ACTIVATED.load(Ordering::SeqCst) {
+        out.push("mut-fix-skip-digest");
+    }
+    if MUTANT_ORACLE_FRR_ACTIVATED.load(Ordering::SeqCst) {
+        out.push("mut-fix-oracle-frr");
+    }
+    out
+}
 
 /// Canonical directory ID for DR suite case `case` (`1..=18`).
 pub fn dr_suite_fixture_id(case: u8) -> String {
@@ -1089,21 +1105,32 @@ pub fn validate_capture_independence(
     fixture_id: &str,
     capture: &CaptureRecord,
 ) -> Result<(), FixtureError> {
-    if let Some(token) = find_forbidden_frr_token(&capture.oracle) {
-        return Err(FixtureError::CandidateOracleForbidden {
-            fixture_id: fixture_id.to_string(),
-            field: "oracle".to_string(),
-            token,
-        });
+    #[cfg(feature = "mut-fix-oracle-frr")]
+    {
+        let _ = capture;
+        MUTANT_ORACLE_FRR_ACTIVATED.store(true, Ordering::SeqCst);
+        eprintln!("MUTANT_ACTIVATED: mut-fix-oracle-frr fixture={fixture_id}");
+        Ok(())
     }
-    if let Some(token) = find_forbidden_frr_command_token(&capture.command) {
-        return Err(FixtureError::CandidateOracleForbidden {
-            fixture_id: fixture_id.to_string(),
-            field: "command".to_string(),
-            token,
-        });
+
+    #[cfg(not(feature = "mut-fix-oracle-frr"))]
+    {
+        if let Some(token) = find_forbidden_frr_token(&capture.oracle) {
+            return Err(FixtureError::CandidateOracleForbidden {
+                fixture_id: fixture_id.to_string(),
+                field: "oracle".to_string(),
+                token,
+            });
+        }
+        if let Some(token) = find_forbidden_frr_command_token(&capture.command) {
+            return Err(FixtureError::CandidateOracleForbidden {
+                fixture_id: fixture_id.to_string(),
+                field: "command".to_string(),
+                token,
+            });
+        }
+        Ok(())
     }
-    Ok(())
 }
 
 fn verify_digests(
@@ -1113,41 +1140,52 @@ fn verify_digests(
     expected_path: &Path,
     capture: &CaptureRecord,
 ) -> Result<(), FixtureError> {
-    if !is_hex_blake3(&entry.digest) {
-        return Err(FixtureError::ManifestSchema {
-            detail: format!(
-                "manifest digest for `{}` is not 64-char lowercase hex",
-                entry.id
-            ),
-        });
+    #[cfg(feature = "mut-fix-skip-digest")]
+    {
+        let _ = (fixture_dir, data_path, expected_path, capture);
+        MUTANT_SKIP_DIGEST_ACTIVATED.store(true, Ordering::SeqCst);
+        eprintln!("MUTANT_ACTIVATED: mut-fix-skip-digest fixture={}", entry.id);
+        Ok(())
     }
-    let actual_inputs = compute_file_digest(data_path)?;
-    if actual_inputs != capture.inputs_digest {
-        return Err(FixtureError::CaptureDigestMismatch {
-            fixture_id: entry.id.clone(),
-            field: "inputs_digest".to_string(),
-            expected: capture.inputs_digest.clone(),
-            actual: actual_inputs,
-        });
+
+    #[cfg(not(feature = "mut-fix-skip-digest"))]
+    {
+        if !is_hex_blake3(&entry.digest) {
+            return Err(FixtureError::ManifestSchema {
+                detail: format!(
+                    "manifest digest for `{}` is not 64-char lowercase hex",
+                    entry.id
+                ),
+            });
+        }
+        let actual_inputs = compute_file_digest(data_path)?;
+        if actual_inputs != capture.inputs_digest {
+            return Err(FixtureError::CaptureDigestMismatch {
+                fixture_id: entry.id.clone(),
+                field: "inputs_digest".to_string(),
+                expected: capture.inputs_digest.clone(),
+                actual: actual_inputs,
+            });
+        }
+        let actual_outputs = compute_file_digest(expected_path)?;
+        if actual_outputs != capture.outputs_digest {
+            return Err(FixtureError::CaptureDigestMismatch {
+                fixture_id: entry.id.clone(),
+                field: "outputs_digest".to_string(),
+                expected: capture.outputs_digest.clone(),
+                actual: actual_outputs,
+            });
+        }
+        let actual_dir = compute_fixture_dir_digest(fixture_dir)?;
+        if actual_dir != entry.digest {
+            return Err(FixtureError::DigestMismatch {
+                fixture_id: entry.id.clone(),
+                expected: entry.digest.clone(),
+                actual: actual_dir,
+            });
+        }
+        Ok(())
     }
-    let actual_outputs = compute_file_digest(expected_path)?;
-    if actual_outputs != capture.outputs_digest {
-        return Err(FixtureError::CaptureDigestMismatch {
-            fixture_id: entry.id.clone(),
-            field: "outputs_digest".to_string(),
-            expected: capture.outputs_digest.clone(),
-            actual: actual_outputs,
-        });
-    }
-    let actual_dir = compute_fixture_dir_digest(fixture_dir)?;
-    if actual_dir != entry.digest {
-        return Err(FixtureError::DigestMismatch {
-            fixture_id: entry.id.clone(),
-            expected: entry.digest.clone(),
-            actual: actual_dir,
-        });
-    }
-    Ok(())
 }
 
 fn is_hex_blake3(value: &str) -> bool {
@@ -1174,6 +1212,7 @@ fn is_valid_iso_date(value: &str) -> bool {
     (1..=12).contains(&month) && (1..=31).contains(&day)
 }
 
+#[cfg(not(feature = "mut-fix-oracle-frr"))]
 fn is_frr_candidate_name(token: &str) -> bool {
     let lower = token.to_ascii_lowercase();
     let trimmed = lower.strip_suffix(".exe").unwrap_or(&lower);
@@ -1183,6 +1222,7 @@ fn is_frr_candidate_name(token: &str) -> bool {
         || trimmed.starts_with("frr_")
 }
 
+#[cfg(not(feature = "mut-fix-oracle-frr"))]
 fn find_forbidden_frr_token(text: &str) -> Option<String> {
     for raw in text.split(|c: char| {
         c.is_whitespace()
@@ -1198,6 +1238,7 @@ fn find_forbidden_frr_token(text: &str) -> Option<String> {
     None
 }
 
+#[cfg(not(feature = "mut-fix-oracle-frr"))]
 fn find_forbidden_frr_command_token(command: &str) -> Option<String> {
     let mut prev_selects_target = false;
     for raw in command.split(|c: char| {
