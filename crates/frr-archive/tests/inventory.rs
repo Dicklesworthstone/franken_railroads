@@ -42,6 +42,31 @@ fn find<'a>(inv: &'a Inventory, endpoint_part: &str) -> &'a Target {
     hits[0]
 }
 
+/// The committed copy of a listing capture, found by its sha256 among the
+/// listings kept beside the first one.
+fn committed_listing(sha: &str) -> PathBuf {
+    let dir = root().join(LISTING).parent().unwrap().to_path_buf();
+    let hits: Vec<PathBuf> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "html"))
+        .filter(|p| sha256_hex(&fs::read(p).unwrap()) == sha)
+        .collect();
+    assert_eq!(hits.len(), 1, "one committed listing with sha256 {sha}");
+    hits.into_iter().next().unwrap()
+}
+
+/// The last log entry that read a listing (the first freeze or a weekly
+/// re-enumeration).
+fn latest_listing_entry() -> serde_json::Value {
+    let log = fs::read_to_string(root().join(LOG)).unwrap();
+    log.lines()
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        .filter(|e| e.get("listing_sha256").is_some())
+        .last()
+        .expect("a logged listing")
+}
+
 fn rules(inv: &Inventory) -> BTreeSet<&'static str> {
     let v = inventory::validate(inv);
     for x in &v {
@@ -254,16 +279,41 @@ fn csxt_known_gap_present() {
         "STB-1145-ALL-CARRIERS.csv",
         "STB-1251-ALL-CARRIERS.csv",
     ] {
-        let t = find(&inv, part);
-        let gap = t
-            .known_gap
-            .as_deref()
-            .unwrap_or_else(|| panic!("{part} has no known_gap"));
-        eprintln!("{part}: {} {gap}", t.src);
-        assert!(
-            gap.contains("2026-10-30") && gap.contains("2026-10-27"),
-            "{part}: {gap}"
-        );
+        // The consolidated workbook is re-issued weekly ("through <date>"),
+        // and a re-enumeration keeps the earlier issue as an unlisted row.
+        // Every issue through a date on or after the gap week spans that
+        // week, so every such row carries the gap.
+        let rows: Vec<&Target> = if part == "All%20Class%201%20Railroads/" {
+            let all: Vec<&Target> = inv
+                .target
+                .iter()
+                .filter(|t| t.endpoint.contains(part))
+                .collect();
+            assert!(!all.is_empty(), "no row for {part}");
+            for t in &all {
+                let through = t
+                    .endpoint
+                    .split("through%20")
+                    .nth(1)
+                    .and_then(|s| s.get(..10))
+                    .unwrap_or_else(|| panic!("{} names no through-date", t.endpoint));
+                assert!(through >= "2026-10-30", "{}: {through}", t.endpoint);
+            }
+            all
+        } else {
+            vec![find(&inv, part)]
+        };
+        for t in rows {
+            let gap = t
+                .known_gap
+                .as_deref()
+                .unwrap_or_else(|| panic!("{part} has no known_gap"));
+            eprintln!("{part}: {} {} {gap}", t.target_id, t.src);
+            assert!(
+                gap.contains("2026-10-30") && gap.contains("2026-10-27"),
+                "{part}: {gap}"
+            );
+        }
     }
     assert_eq!(find(&inv, "STB-1145-CSXT.csv").src, "SRC-US-054");
     assert_eq!(
@@ -305,7 +355,8 @@ fn licence_evidence_rows_present() {
 /// plus rows appended by re-freeze only: the listing rows reproduce the
 /// first freeze's digest, and the committed inventory keeps every one of
 /// them byte-equal. Appended rows (BD-0009.1's portal series) cite the
-/// OPEN-SRC-1 probe, never the listing.
+/// OPEN-SRC-1 probe, never the listing. Weekly re-enumerations (BD-0011)
+/// replay from the committed copy of each later listing.
 #[test]
 fn inventory_rebuilds_from_committed_listing() {
     let bytes = fs::read(root().join(LISTING)).expect("read the listing capture");
@@ -351,11 +402,54 @@ fn inventory_rebuilds_from_committed_listing() {
     let mut cur = base;
     for line in log.lines().skip(1) {
         let e: serde_json::Value = serde_json::from_str(line).unwrap();
+        assert_eq!(e["supersedes"], cur.inventory.digest.as_str());
+        if e.get("kind").is_none() {
+            // A weekly re-enumeration (`inventory build --base`), replayed
+            // from the committed copy of the listing it read: the same
+            // additions, the same unlisted rows, the same digest.
+            let lsha = e["listing_sha256"]
+                .as_str()
+                .expect("a re-enumeration names its listing");
+            assert_eq!(e["listing_url"], appj::STB_RAIL_SERVICE_DATA);
+            let lbytes = fs::read(committed_listing(lsha)).unwrap();
+            let cap = ListingCapture {
+                url: appj::STB_RAIL_SERVICE_DATA.to_string(),
+                retrieved_at: e["listing_retrieved_at"].as_str().unwrap().to_string(),
+                sha256: lsha.to_string(),
+            };
+            let en = listing::enumerate(&String::from_utf8_lossy(&lbytes), &cap);
+            assert_eq!(e["unique_listed_files"], en.unique_files);
+            assert_eq!(
+                en.unique_files,
+                en.targets.len() + en.excluded.len(),
+                "every listed file is a row or an exclusion"
+            );
+            let mut rows = catalog::static_targets(&cap.evidence());
+            rows.extend(en.targets);
+            let listed: BTreeSet<&str> = rows.iter().map(|t| t.endpoint.as_str()).collect();
+            let unlisted: Vec<&str> = cur
+                .target
+                .iter()
+                .filter(|o| {
+                    o.listing_evidence.contains("#sha256:") && !listed.contains(o.endpoint.as_str())
+                })
+                .map(|o| o.target_id.as_str())
+                .collect();
+            assert_eq!(e["rows_unlisted"], serde_json::json!(unlisted));
+            let additions =
+                inventory::reenumeration_additions(&cur, rows).expect("re-enumeration additions");
+            assert_eq!(e["rows_added"], additions.len());
+            let next = inventory::refreeze(&cur, additions, e["frozen_at"].as_str().unwrap())
+                .expect("logged re-enumeration re-freezes");
+            inventory::check_appends_only(&cur, &next).expect("appends only");
+            assert_eq!(e["new_digest"], next.inventory.digest.as_str());
+            cur = next;
+            continue;
+        }
         assert_eq!(
             e["kind"], "append",
-            "only appends follow the listing freeze"
+            "an entry after the first freeze is an append or a re-enumeration"
         );
-        assert_eq!(e["supersedes"], cur.inventory.digest.as_str());
         let file = e["rows_file"].as_str().unwrap();
         let rows: Rows = toml::from_str(&fs::read_to_string(root().join(file)).unwrap()).unwrap();
         let ids: Vec<&str> = rows.target.iter().map(|t| t.target_id.as_str()).collect();
@@ -448,24 +542,26 @@ fn cli_verify_exit_codes() {
     );
 }
 
-/// CLI re-enumeration over the same listing appends nothing, keeps the
-/// digest, and logs zero added rows.
+/// CLI re-enumeration over the latest logged listing appends nothing, keeps
+/// the digest, logs zero added rows, and reports the same unlisted rows as
+/// the logged entry that read that listing.
 #[test]
 fn cli_reenumeration_same_listing_adds_nothing() {
     let dir = scratch("reenum");
     let out = dir.join("inv.toml");
     let log = dir.join("log.jsonl");
     let base = root().join(INVENTORY);
-    let listing_path = root().join(LISTING);
+    let latest = latest_listing_entry();
+    let listing_path = committed_listing(latest["listing_sha256"].as_str().unwrap());
     let o = tool(&[
         "inventory",
         "build",
         "--listing",
         listing_path.to_str().unwrap(),
         "--retrieved-at",
-        "2026-11-30T03:04:31Z",
+        latest["listing_retrieved_at"].as_str().unwrap(),
         "--frozen-at",
-        "2026-12-07T00:00:00Z",
+        "2027-01-31T00:00:00Z",
         "--out",
         out.to_str().unwrap(),
         "--log",
@@ -476,7 +572,11 @@ fn cli_reenumeration_same_listing_adds_nothing() {
     assert_eq!(o.status.code(), Some(0));
     let entry: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
     assert_eq!(entry["rows_added"], 0);
-    assert_eq!(entry["rows_unlisted"].as_array().map(Vec::len), Some(0));
+    let logged_unlisted = latest
+        .get("rows_unlisted")
+        .cloned()
+        .unwrap_or(serde_json::json!([]));
+    assert_eq!(entry["rows_unlisted"], logged_unlisted);
     let old = committed();
     let new = inventory::parse(&fs::read_to_string(&out).unwrap()).unwrap();
     inventory::check_appends_only(&old, &new).unwrap();
