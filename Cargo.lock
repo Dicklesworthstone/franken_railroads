@@ -188,6 +188,11 @@ dependencies = [
 [[package]]
 name = "frr-harness"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "sha2",
+ "toml",
+]
 
 [[package]]
 name = "frr-kernel"

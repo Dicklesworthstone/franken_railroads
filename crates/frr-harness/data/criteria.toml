@@ -1,0 +1,1280 @@
+# BD-0047.1 — M0 and M1 acceptance-criterion inventory (plan §39.9, §43.5, §43.6).
+#
+# HYPOTHESIS: file path (crates/frr-harness/data/criteria.toml), criterion keys,
+# marker IDs and TOML schema are proposals resolved at BD-0293's GATE-HARN-1 review;
+# the plan fixes the semantics (§39.9) and the exact §43.5 (11 M0 exit gates, 3 M0 demos)
+# and §43.6 (55 M1 exit gates, 3 M1 demos) lists plus the BD-0021 claim-lint case.
+#
+# Every row cites its exact line in COMPREHENSIVE_PLAN_FOR_FRANKEN_RAILROADS.md.
+# No criterion in M0/M1 uses ClaimType::Reconciliation (ID-40; partner records open at M2+).
+# RC-402 in M1.demo.NS-6 is named as text only (BD-0047 C-12); no refusal registry is read.
+
+schema_version = 1
+
+# ============================================================================
+# Expected-red capability markers (72 rows)
+# ============================================================================
+
+[[marker]]
+marker = "MKR-M0-BD-0059-KERN-1"
+capability = "GATE-KERN-1 M0 exit capability (§15) — BD-0059"
+retire_with = "BD-0059"
+plan_line = 21441
+expected_failure = { code = "CAP-MISSING-M0-KERN-1", message = "GATE-KERN-1 (M0 exit gate, §15) is not yet delivered; retires with BD-0059" }
+
+[[marker]]
+marker = "MKR-M0-BD-0042-NET-CARRIER"
+capability = "GATE-NET-CARRIER M0 exit capability (§12) — BD-0042"
+retire_with = "BD-0042"
+plan_line = 21439
+expected_failure = { code = "CAP-MISSING-M0-NET-CARRIER", message = "GATE-NET-CARRIER (M0 exit gate, §12) is not yet delivered; retires with BD-0042" }
+
+[[marker]]
+marker = "MKR-M0-BD-0042-NET-LIC"
+capability = "GATE-NET-LIC M0 exit capability (§12) — BD-0042"
+retire_with = "BD-0042"
+plan_line = 21440
+expected_failure = { code = "CAP-MISSING-M0-NET-LIC", message = "GATE-NET-LIC (M0 exit gate, §12) is not yet delivered; retires with BD-0042" }
+
+[[marker]]
+marker = "MKR-M0-BD-0042-NET-REPLAY"
+capability = "GATE-NET-REPLAY M0 exit capability (§12) — BD-0042"
+retire_with = "BD-0042"
+plan_line = 21439
+expected_failure = { code = "CAP-MISSING-M0-NET-REPLAY", message = "GATE-NET-REPLAY (M0 exit gate, §12) is not yet delivered; retires with BD-0042" }
+
+[[marker]]
+marker = "MKR-M0-BD-0042-NET-RIGHTS"
+capability = "GATE-NET-RIGHTS M0 exit capability (§12) — BD-0042"
+retire_with = "BD-0042"
+plan_line = 21439
+expected_failure = { code = "CAP-MISSING-M0-NET-RIGHTS", message = "GATE-NET-RIGHTS (M0 exit gate, §12) is not yet delivered; retires with BD-0042" }
+
+[[marker]]
+marker = "MKR-M0-BD-0035-SRC-EP724-XWALK"
+capability = "GATE-SRC-EP724-XWALK M0 exit capability (§11) — BD-0035"
+retire_with = "BD-0035"
+plan_line = 21442
+expected_failure = { code = "CAP-MISSING-M0-SRC-EP724-XWALK", message = "GATE-SRC-EP724-XWALK (M0 exit gate, §11) is not yet delivered; retires with BD-0035" }
+
+[[marker]]
+marker = "MKR-M0-BD-0031-SRC-FREEZE"
+capability = "GATE-SRC-FREEZE M0 exit capability (§11) — BD-0031"
+retire_with = "BD-0031"
+plan_line = 21438
+expected_failure = { code = "CAP-MISSING-M0-SRC-FREEZE", message = "GATE-SRC-FREEZE (M0 exit gate, §11) is not yet delivered; retires with BD-0031" }
+
+[[marker]]
+marker = "MKR-M0-BD-0031-SRC-HOLDOUT"
+capability = "GATE-SRC-HOLDOUT M0 exit capability (§11) — BD-0031"
+retire_with = "BD-0031"
+plan_line = 21438
+expected_failure = { code = "CAP-MISSING-M0-SRC-HOLDOUT", message = "GATE-SRC-HOLDOUT (M0 exit gate, §11) is not yet delivered; retires with BD-0031" }
+
+[[marker]]
+marker = "MKR-M0-BD-0062-SUITE-1"
+capability = "GATE-SUITE-1 M0 exit capability (§34) — BD-0062, BD-0347"
+retire_with = "BD-0062, BD-0347"
+plan_line = 21443
+expected_failure = { code = "CAP-MISSING-M0-SUITE-1", message = "GATE-SUITE-1 (M0 exit gate, §34) is not yet delivered; retires with BD-0062, BD-0347" }
+
+[[marker]]
+marker = "MKR-M0-BD-0035-YC-EP724-XWALK"
+capability = "GATE-YC-EP724-XWALK M0 exit capability (§21) — BD-0035"
+retire_with = "BD-0035"
+plan_line = 21442
+expected_failure = { code = "CAP-MISSING-M0-YC-EP724-XWALK", message = "GATE-YC-EP724-XWALK (M0 exit gate, §21) is not yet delivered; retires with BD-0035" }
+
+[[marker]]
+marker = "MKR-BD-0053-M0-DEMO-NS6"
+capability = "Cab M0 skeleton (frr robot-docs, bare frr, frr doctor; NS-6) — BD-0053"
+retire_with = "BD-0053"
+plan_line = 21446
+expected_failure = { code = "CAP-MISSING-M0-DEMO-NS6", message = "M0 NS-6 Cab skeleton (frr robot-docs, bare frr, frr doctor) is not yet delivered; retires with BD-0053" }
+
+[[marker]]
+marker = "MKR-BD-0068-M0-DEMO-RECEIPT"
+capability = "M0 receipt review (R-1 702/700 parity residuals, release-pair metrics, hashed holdouts) — BD-0068"
+retire_with = "BD-0068"
+plan_line = 21447
+expected_failure = { code = "CAP-MISSING-M0-DEMO-RECEIPT", message = "M0 exit receipt bundle (R-1 702/700 parity, release-pair metrics, hashed holdouts) is not yet delivered; retires with BD-0068" }
+
+[[marker]]
+marker = "MKR-BD-0059-M0-DEMO-TKERN1"
+capability = "T-KERN-1 spike receipt rerun with core allocation and host load — BD-0059"
+retire_with = "BD-0059"
+plan_line = 21448
+expected_failure = { code = "CAP-MISSING-M0-DEMO-TKERN1", message = "T-KERN-1 spike benchmark receipt and rerun harness are not yet delivered; retires with BD-0059" }
+
+[[marker]]
+marker = "MKR-BD-0021-CLAIM-LINT"
+capability = "claim lint (GATE-EPI-7, MF-1 reconciled and guarantee wording lints) — BD-0021"
+retire_with = "BD-0021"
+plan_line = 20332
+expected_failure = { code = "CAP-MISSING-BD-0021-CLAIM-LINT", message = "GATE-EPI-7 claim lint (frr-claim::lint) is not yet delivered because BD-0021 builds on frr-core after GATE-HARN-1; retires with BD-0021" }
+
+[[marker]]
+marker = "MKR-M1-BD-0139-ARENA-2"
+capability = "GATE-ARENA-2 M1 exit capability (§28) — BD-0139"
+retire_with = "BD-0139"
+plan_line = 21475
+expected_failure = { code = "CAP-MISSING-M1-ARENA-2", message = "GATE-ARENA-2 (M1 exit gate, §28) is not yet delivered; retires with BD-0139" }
+
+[[marker]]
+marker = "MKR-M1-BD-0175-ARENA-4"
+capability = "GATE-ARENA-4 M1 exit capability (§28) — BD-0175"
+retire_with = "BD-0175"
+plan_line = 21475
+expected_failure = { code = "CAP-MISSING-M1-ARENA-4", message = "GATE-ARENA-4 (M1 exit gate, §28) is not yet delivered; retires with BD-0175" }
+
+[[marker]]
+marker = "MKR-M1-BD-0176-ASSET-1"
+capability = "GATE-ASSET-1 M1 exit capability (§18) — BD-0176"
+retire_with = "BD-0176"
+plan_line = 21481
+expected_failure = { code = "CAP-MISSING-M1-ASSET-1", message = "GATE-ASSET-1 (M1 exit gate, §18) is not yet delivered; retires with BD-0176" }
+
+[[marker]]
+marker = "MKR-M1-BD-0125-AUTH-MATRIX"
+capability = "GATE-AUTH-MATRIX M1 exit capability (§29) — BD-0125"
+retire_with = "BD-0125"
+plan_line = 21476
+expected_failure = { code = "CAP-MISSING-M1-AUTH-MATRIX", message = "GATE-AUTH-MATRIX (M1 exit gate, §29) is not yet delivered; retires with BD-0125" }
+
+[[marker]]
+marker = "MKR-M1-BD-0168-CAB-1"
+capability = "GATE-CAB-1 M1 exit capability (§31) — BD-0168"
+retire_with = "BD-0168"
+plan_line = 21476
+expected_failure = { code = "CAP-MISSING-M1-CAB-1", message = "GATE-CAB-1 (M1 exit gate, §31) is not yet delivered; retires with BD-0168" }
+
+[[marker]]
+marker = "MKR-M1-BD-0168-CAB-3"
+capability = "GATE-CAB-3 M1 exit capability (§31) — BD-0168"
+retire_with = "BD-0168"
+plan_line = 21476
+expected_failure = { code = "CAP-MISSING-M1-CAB-3", message = "GATE-CAB-3 (M1 exit gate, §31) is not yet delivered; retires with BD-0168" }
+
+[[marker]]
+marker = "MKR-M1-BD-0175-CREW-1"
+capability = "GATE-CREW-1 M1 exit capability (§20) — BD-0175"
+retire_with = "BD-0175"
+plan_line = 21474
+expected_failure = { code = "CAP-MISSING-M1-CREW-1", message = "GATE-CREW-1 (M1 exit gate, §20) is not yet delivered; retires with BD-0175" }
+
+[[marker]]
+marker = "MKR-M1-BD-0121-CREW-2"
+capability = "GATE-CREW-2 M1 exit capability (§20) — BD-0121"
+retire_with = "BD-0121"
+plan_line = 21474
+expected_failure = { code = "CAP-MISSING-M1-CREW-2", message = "GATE-CREW-2 (M1 exit gate, §20) is not yet delivered; retires with BD-0121" }
+
+[[marker]]
+marker = "MKR-M1-BD-0152-DEC-1"
+capability = "GATE-DEC-1 M1 exit capability (§24) — BD-0152"
+retire_with = "BD-0152"
+plan_line = 21479
+expected_failure = { code = "CAP-MISSING-M1-DEC-1", message = "GATE-DEC-1 (M1 exit gate, §24) is not yet delivered; retires with BD-0152" }
+
+[[marker]]
+marker = "MKR-M1-BD-0176-DET-INPUTS"
+capability = "GATE-DET-INPUTS M1 exit capability (§32) — BD-0176"
+retire_with = "BD-0176"
+plan_line = 21481
+expected_failure = { code = "CAP-MISSING-M1-DET-INPUTS", message = "GATE-DET-INPUTS (M1 exit gate, §32) is not yet delivered; retires with BD-0176" }
+
+[[marker]]
+marker = "MKR-M1-BD-0120-DET-REPLAY"
+capability = "GATE-DET-REPLAY M1 exit capability (§36) — BD-0120"
+retire_with = "BD-0120"
+plan_line = 21473
+expected_failure = { code = "CAP-MISSING-M1-DET-REPLAY", message = "GATE-DET-REPLAY (M1 exit gate, §36) is not yet delivered; retires with BD-0120" }
+
+[[marker]]
+marker = "MKR-M1-BD-0146-ECON-2"
+capability = "GATE-ECON-2 M1 exit capability (§22) — BD-0146"
+retire_with = "BD-0146"
+plan_line = 21479
+expected_failure = { code = "CAP-MISSING-M1-ECON-2", message = "GATE-ECON-2 (M1 exit gate, §22) is not yet delivered; retires with BD-0146" }
+
+[[marker]]
+marker = "MKR-M1-BD-0146-ECON-3"
+capability = "GATE-ECON-3 M1 exit capability (§22) — BD-0146"
+retire_with = "BD-0146"
+plan_line = 21479
+expected_failure = { code = "CAP-MISSING-M1-ECON-3", message = "GATE-ECON-3 (M1 exit gate, §22) is not yet delivered; retires with BD-0146" }
+
+[[marker]]
+marker = "MKR-M1-BD-0146-ECON-4"
+capability = "GATE-ECON-4 M1 exit capability (§22) — BD-0146"
+retire_with = "BD-0146"
+plan_line = 21479
+expected_failure = { code = "CAP-MISSING-M1-ECON-4", message = "GATE-ECON-4 (M1 exit gate, §22) is not yet delivered; retires with BD-0146" }
+
+[[marker]]
+marker = "MKR-M1-BD-0146-ECON-7"
+capability = "GATE-ECON-7 M1 exit capability (§22) — BD-0146"
+retire_with = "BD-0146"
+plan_line = 21479
+expected_failure = { code = "CAP-MISSING-M1-ECON-7", message = "GATE-ECON-7 (M1 exit gate, §22) is not yet delivered; retires with BD-0146" }
+
+[[marker]]
+marker = "MKR-M1-BD-0071-EPI-1"
+capability = "GATE-EPI-1 M1 exit capability (§6) — BD-0071"
+retire_with = "BD-0071"
+plan_line = 21478
+expected_failure = { code = "CAP-MISSING-M1-EPI-1", message = "GATE-EPI-1 (M1 exit gate, §6) is not yet delivered; retires with BD-0071" }
+
+[[marker]]
+marker = "MKR-M1-BD-0168-EPI-3"
+capability = "GATE-EPI-3 M1 exit capability (§8) — BD-0168"
+retire_with = "BD-0168"
+plan_line = 21478
+expected_failure = { code = "CAP-MISSING-M1-EPI-3", message = "GATE-EPI-3 (M1 exit gate, §8) is not yet delivered; retires with BD-0168" }
+
+[[marker]]
+marker = "MKR-M1-BD-0270-EPI-5"
+capability = "GATE-EPI-5 M1 exit capability (§10) — BD-0270"
+retire_with = "BD-0270"
+plan_line = 21478
+expected_failure = { code = "CAP-MISSING-M1-EPI-5", message = "GATE-EPI-5 (M1 exit gate, §10) is not yet delivered; retires with BD-0270" }
+
+[[marker]]
+marker = "MKR-M1-BD-0175-FA-7"
+capability = "GATE-FA-7 M1 exit capability (§23) — BD-0175"
+retire_with = "BD-0175"
+plan_line = 21474
+expected_failure = { code = "CAP-MISSING-M1-FA-7", message = "GATE-FA-7 (M1 exit gate, §23) is not yet delivered; retires with BD-0175" }
+
+[[marker]]
+marker = "MKR-M1-BD-0160-GEN-COVERAGE"
+capability = "GATE-GEN-COVERAGE M1 exit capability (§14) — BD-0160"
+retire_with = "BD-0160"
+plan_line = 21478
+expected_failure = { code = "CAP-MISSING-M1-GEN-COVERAGE", message = "GATE-GEN-COVERAGE (M1 exit gate, §14) is not yet delivered; retires with BD-0160" }
+
+[[marker]]
+marker = "MKR-M1-BD-0084-GEN-SEAL"
+capability = "GATE-GEN-SEAL M1 exit capability (§14) — BD-0084, BD-0330"
+retire_with = "BD-0084, BD-0330"
+plan_line = 21478
+expected_failure = { code = "CAP-MISSING-M1-GEN-SEAL", message = "GATE-GEN-SEAL (M1 exit gate, §14) is not yet delivered; retires with BD-0084, BD-0330" }
+
+[[marker]]
+marker = "MKR-M1-BD-0175-GEN-SHORTLINE"
+capability = "GATE-GEN-SHORTLINE M1 exit capability (§14) — BD-0175"
+retire_with = "BD-0175"
+plan_line = 21474
+expected_failure = { code = "CAP-MISSING-M1-GEN-SHORTLINE", message = "GATE-GEN-SHORTLINE (M1 exit gate, §14) is not yet delivered; retires with BD-0175" }
+
+[[marker]]
+marker = "MKR-M1-BD-0134-GYM-1"
+capability = "GATE-GYM-1 M1 exit capability (§27) — BD-0134"
+retire_with = "BD-0134"
+plan_line = 21475
+expected_failure = { code = "CAP-MISSING-M1-GYM-1", message = "GATE-GYM-1 (M1 exit gate, §27) is not yet delivered; retires with BD-0134" }
+
+[[marker]]
+marker = "MKR-M1-BD-0134-GYM-2"
+capability = "GATE-GYM-2 M1 exit capability (§27) — BD-0134"
+retire_with = "BD-0134"
+plan_line = 21475
+expected_failure = { code = "CAP-MISSING-M1-GYM-2", message = "GATE-GYM-2 (M1 exit gate, §27) is not yet delivered; retires with BD-0134" }
+
+[[marker]]
+marker = "MKR-M1-BD-0175-GYM-3"
+capability = "GATE-GYM-3 M1 exit capability (§27) — BD-0175"
+retire_with = "BD-0175"
+plan_line = 21475
+expected_failure = { code = "CAP-MISSING-M1-GYM-3", message = "GATE-GYM-3 (M1 exit gate, §27) is not yet delivered; retires with BD-0175" }
+
+[[marker]]
+marker = "MKR-M1-BD-0134-GYM-7"
+capability = "GATE-GYM-7 M1 exit capability (§27) — BD-0134, BD-0168, BD-0175"
+retire_with = "BD-0134, BD-0168, BD-0175"
+plan_line = 21475
+expected_failure = { code = "CAP-MISSING-M1-GYM-7", message = "GATE-GYM-7 (M1 exit gate, §27) is not yet delivered; retires with BD-0134, BD-0168, BD-0175" }
+
+[[marker]]
+marker = "MKR-M1-BD-0134-GYM-CENSUS"
+capability = "GATE-GYM-CENSUS M1 exit capability (§27) — BD-0134"
+retire_with = "BD-0134"
+plan_line = 21475
+expected_failure = { code = "CAP-MISSING-M1-GYM-CENSUS", message = "GATE-GYM-CENSUS (M1 exit gate, §27) is not yet delivered; retires with BD-0134" }
+
+[[marker]]
+marker = "MKR-M1-BD-0175-GYM-SHORTLINE"
+capability = "GATE-GYM-SHORTLINE M1 exit capability (§27) — BD-0175"
+retire_with = "BD-0175"
+plan_line = 21474
+expected_failure = { code = "CAP-MISSING-M1-GYM-SHORTLINE", message = "GATE-GYM-SHORTLINE (M1 exit gate, §27) is not yet delivered; retires with BD-0175" }
+
+[[marker]]
+marker = "MKR-M1-BD-0332-HARN-6"
+capability = "GATE-HARN-6 M1 exit capability (§39 (§39.12 table)) — BD-0332"
+retire_with = "BD-0332"
+plan_line = 21477
+expected_failure = { code = "CAP-MISSING-M1-HARN-6", message = "GATE-HARN-6 (M1 exit gate, §39 (§39.12 table)) is not yet delivered; retires with BD-0332" }
+
+[[marker]]
+marker = "MKR-M1-BD-0348-HARN-7"
+capability = "GATE-HARN-7 M1 exit capability (§39 (§39.12 table)) — BD-0348"
+retire_with = "BD-0348"
+plan_line = 21477
+expected_failure = { code = "CAP-MISSING-M1-HARN-7", message = "GATE-HARN-7 (M1 exit gate, §39 (§39.12 table)) is not yet delivered; retires with BD-0348" }
+
+[[marker]]
+marker = "MKR-M1-BD-0163-INF-RULES"
+capability = "GATE-INF-RULES M1 exit capability (§13) — BD-0163"
+retire_with = "BD-0163"
+plan_line = 21478
+expected_failure = { code = "CAP-MISSING-M1-INF-RULES", message = "GATE-INF-RULES (M1 exit gate, §13) is not yet delivered; retires with BD-0163" }
+
+[[marker]]
+marker = "MKR-M1-BD-0120-KERN-1"
+capability = "GATE-KERN-1 M1 exit capability (§15) — BD-0120"
+retire_with = "BD-0120"
+plan_line = 21473
+expected_failure = { code = "CAP-MISSING-M1-KERN-1", message = "GATE-KERN-1 (M1 exit gate, §15) is not yet delivered; retires with BD-0120" }
+
+[[marker]]
+marker = "MKR-M1-BD-0120-KERN-2"
+capability = "GATE-KERN-2 M1 exit capability (§15) — BD-0120"
+retire_with = "BD-0120"
+plan_line = 21473
+expected_failure = { code = "CAP-MISSING-M1-KERN-2", message = "GATE-KERN-2 (M1 exit gate, §15) is not yet delivered; retires with BD-0120" }
+
+[[marker]]
+marker = "MKR-M1-BD-0119-KERN-3"
+capability = "GATE-KERN-3 M1 exit capability (§15) — BD-0119"
+retire_with = "BD-0119"
+plan_line = 21472
+expected_failure = { code = "CAP-MISSING-M1-KERN-3", message = "GATE-KERN-3 (M1 exit gate, §15) is not yet delivered; retires with BD-0119" }
+
+[[marker]]
+marker = "MKR-M1-BD-0120-KERN-4"
+capability = "GATE-KERN-4 M1 exit capability (§15) — BD-0120"
+retire_with = "BD-0120"
+plan_line = 21473
+expected_failure = { code = "CAP-MISSING-M1-KERN-4", message = "GATE-KERN-4 (M1 exit gate, §15) is not yet delivered; retires with BD-0120" }
+
+[[marker]]
+marker = "MKR-M1-BD-0168-KERN-5"
+capability = "GATE-KERN-5 M1 exit capability (§15) — BD-0168"
+retire_with = "BD-0168"
+plan_line = 21473
+expected_failure = { code = "CAP-MISSING-M1-KERN-5", message = "GATE-KERN-5 (M1 exit gate, §15) is not yet delivered; retires with BD-0168" }
+
+[[marker]]
+marker = "MKR-M1-BD-0079-NET-BORDER"
+capability = "GATE-NET-BORDER M1 exit capability (§12) — BD-0079"
+retire_with = "BD-0079"
+plan_line = 21478
+expected_failure = { code = "CAP-MISSING-M1-NET-BORDER", message = "GATE-NET-BORDER (M1 exit gate, §12) is not yet delivered; retires with BD-0079" }
+
+[[marker]]
+marker = "MKR-M1-BD-0079-NET-BUILD"
+capability = "GATE-NET-BUILD M1 exit capability (§12) — BD-0079"
+retire_with = "BD-0079"
+plan_line = 21478
+expected_failure = { code = "CAP-MISSING-M1-NET-BUILD", message = "GATE-NET-BUILD (M1 exit gate, §12) is not yet delivered; retires with BD-0079" }
+
+[[marker]]
+marker = "MKR-M1-BD-0079-NET-LIN"
+capability = "GATE-NET-LIN M1 exit capability (§12) — BD-0079"
+retire_with = "BD-0079"
+plan_line = 21478
+expected_failure = { code = "CAP-MISSING-M1-NET-LIN", message = "GATE-NET-LIN (M1 exit gate, §12) is not yet delivered; retires with BD-0079" }
+
+[[marker]]
+marker = "MKR-M1-BD-0079-NET-PARTY"
+capability = "GATE-NET-PARTY M1 exit capability (§12) — BD-0079"
+retire_with = "BD-0079"
+plan_line = 21478
+expected_failure = { code = "CAP-MISSING-M1-NET-PARTY", message = "GATE-NET-PARTY (M1 exit gate, §12) is not yet delivered; retires with BD-0079" }
+
+[[marker]]
+marker = "MKR-M1-BD-0079-NET-PT"
+capability = "GATE-NET-PT M1 exit capability (§12) — BD-0079"
+retire_with = "BD-0079"
+plan_line = 21478
+expected_failure = { code = "CAP-MISSING-M1-NET-PT", message = "GATE-NET-PT (M1 exit gate, §12) is not yet delivered; retires with BD-0079" }
+
+[[marker]]
+marker = "MKR-M1-BD-0099-PLAN-1"
+capability = "GATE-PLAN-1 M1 exit capability (§16) — BD-0099"
+retire_with = "BD-0099"
+plan_line = 21479
+expected_failure = { code = "CAP-MISSING-M1-PLAN-1", message = "GATE-PLAN-1 (M1 exit gate, §16) is not yet delivered; retires with BD-0099" }
+
+[[marker]]
+marker = "MKR-M1-BD-0099-PLAN-2"
+capability = "GATE-PLAN-2 M1 exit capability (§16) — BD-0099"
+retire_with = "BD-0099"
+plan_line = 21479
+expected_failure = { code = "CAP-MISSING-M1-PLAN-2", message = "GATE-PLAN-2 (M1 exit gate, §16) is not yet delivered; retires with BD-0099" }
+
+[[marker]]
+marker = "MKR-M1-BD-0175-PLAN-4"
+capability = "GATE-PLAN-4 M1 exit capability (§16) — BD-0175"
+retire_with = "BD-0175"
+plan_line = 21474
+expected_failure = { code = "CAP-MISSING-M1-PLAN-4", message = "GATE-PLAN-4 (M1 exit gate, §16) is not yet delivered; retires with BD-0175" }
+
+[[marker]]
+marker = "MKR-M1-BD-0091-REG-3"
+capability = "GATE-REG-3 M1 exit capability (§26) — BD-0091, BD-0121"
+retire_with = "BD-0091, BD-0121"
+plan_line = 21479
+expected_failure = { code = "CAP-MISSING-M1-REG-3", message = "GATE-REG-3 (M1 exit gate, §26) is not yet delivered; retires with BD-0091, BD-0121" }
+
+[[marker]]
+marker = "MKR-M1-BD-0168-RT-1"
+capability = "GATE-RT-1 M1 exit capability (§33) — BD-0168"
+retire_with = "BD-0168"
+plan_line = 21473
+expected_failure = { code = "CAP-MISSING-M1-RT-1", message = "GATE-RT-1 (M1 exit gate, §33) is not yet delivered; retires with BD-0168" }
+
+[[marker]]
+marker = "MKR-M1-BD-0168-RT-2"
+capability = "GATE-RT-2 M1 exit capability (§33) — BD-0168"
+retire_with = "BD-0168"
+plan_line = 21473
+expected_failure = { code = "CAP-MISSING-M1-RT-2", message = "GATE-RT-2 (M1 exit gate, §33) is not yet delivered; retires with BD-0168" }
+
+[[marker]]
+marker = "MKR-M1-BD-0074-SRC-DRIFT"
+capability = "GATE-SRC-DRIFT M1 exit capability (§11) — BD-0074"
+retire_with = "BD-0074"
+plan_line = 21478
+expected_failure = { code = "CAP-MISSING-M1-SRC-DRIFT", message = "GATE-SRC-DRIFT (M1 exit gate, §11) is not yet delivered; retires with BD-0074" }
+
+[[marker]]
+marker = "MKR-M1-BD-0074-SRC-LIC"
+capability = "GATE-SRC-LIC M1 exit capability (§11) — BD-0074"
+retire_with = "BD-0074"
+plan_line = 21478
+expected_failure = { code = "CAP-MISSING-M1-SRC-LIC", message = "GATE-SRC-LIC (M1 exit gate, §11) is not yet delivered; retires with BD-0074" }
+
+[[marker]]
+marker = "MKR-M1-BD-0269-SRC-MIRROR"
+capability = "GATE-SRC-MIRROR M1 exit capability (§11) — BD-0269"
+retire_with = "BD-0269"
+plan_line = 21478
+expected_failure = { code = "CAP-MISSING-M1-SRC-MIRROR", message = "GATE-SRC-MIRROR (M1 exit gate, §11) is not yet delivered; retires with BD-0269" }
+
+[[marker]]
+marker = "MKR-M1-BD-0081-SUITE-3"
+capability = "GATE-SUITE-3 M1 exit capability (§34) — BD-0081"
+retire_with = "BD-0081"
+plan_line = 21480
+expected_failure = { code = "CAP-MISSING-M1-SUITE-3", message = "GATE-SUITE-3 (M1 exit gate, §34) is not yet delivered; retires with BD-0081" }
+
+[[marker]]
+marker = "MKR-M1-BD-0099-SUITE-4"
+capability = "GATE-SUITE-4 M1 exit capability (§34) — BD-0099"
+retire_with = "BD-0099"
+plan_line = 21480
+expected_failure = { code = "CAP-MISSING-M1-SUITE-4", message = "GATE-SUITE-4 (M1 exit gate, §34) is not yet delivered; retires with BD-0099" }
+
+[[marker]]
+marker = "MKR-M1-BD-0125-SUITE-7"
+capability = "GATE-SUITE-7 M1 exit capability (§34) — BD-0125"
+retire_with = "BD-0125"
+plan_line = 21480
+expected_failure = { code = "CAP-MISSING-M1-SUITE-7", message = "GATE-SUITE-7 (M1 exit gate, §34) is not yet delivered; retires with BD-0125" }
+
+[[marker]]
+marker = "MKR-M1-BD-0175-YARD-1"
+capability = "GATE-YARD-1 M1 exit capability (§17) — BD-0175"
+retire_with = "BD-0175"
+plan_line = 21474
+expected_failure = { code = "CAP-MISSING-M1-YARD-1", message = "GATE-YARD-1 (M1 exit gate, §17) is not yet delivered; retires with BD-0175" }
+
+[[marker]]
+marker = "MKR-M1-BD-0160-YC-PARITY-01"
+capability = "GATE-YC-PARITY-01 M1 exit capability (§21) — BD-0160"
+retire_with = "BD-0160"
+plan_line = 21478
+expected_failure = { code = "CAP-MISSING-M1-YC-PARITY-01", message = "GATE-YC-PARITY-01 (M1 exit gate, §21) is not yet delivered; retires with BD-0160" }
+
+[[marker]]
+marker = "MKR-BD-0175-M1-DEMO-NS1"
+capability = "NS-1 ten-year Shortline-1 trajectory with verdict record, movement_authority_issued: false, reality: no-claim — BD-0175"
+retire_with = "BD-0175"
+plan_line = 21485
+expected_failure = { code = "CAP-MISSING-M1-DEMO-NS1", message = "M1 NS-1 ten-year Shortline-1 trajectory and verdict record are not yet delivered; retires with BD-0175" }
+
+[[marker]]
+marker = "MKR-BD-0168-M1-DEMO-NS6"
+capability = "NS-6 M1 Shortline-1 belief-fork preview, commit, RC-402 HOS repair ranking and idempotent retry — BD-0168"
+retire_with = "BD-0168"
+plan_line = 21486
+expected_failure = { code = "CAP-MISSING-M1-DEMO-NS6", message = "M1 NS-6 Shortline-1 daemon/CLI belief-fork preview, commit, RC-402 repair ranking and retry are not yet delivered; retires with BD-0168" }
+
+[[marker]]
+marker = "MKR-BD-0175-M1-DEMO-D2-REPLAY"
+capability = "Shortline-1 D2 action-log deterministic replay producing equal digest — BD-0175"
+retire_with = "BD-0175"
+plan_line = 21487
+expected_failure = { code = "CAP-MISSING-M1-DEMO-D2-REPLAY", message = "Shortline-1 D2 action-log replay harness is not yet delivered; retires with BD-0175" }
+
+# ============================================================================
+# Acceptance criteria (73 rows: 11 M0 exit gates, 3 M0 demos, 1 M0 standing claim-lint, 55 M1 exit gates, 3 M1 demos)
+# ============================================================================
+
+[[criterion]]
+criterion = "M0.exit.GATE-HARN-1"
+milestone = "M0"
+kind = "exit_gate"
+gate_id = "GATE-HARN-1"
+plan_line = 21437
+source = "The GATE-HARN-1 week-one record (§39.12; BD-0293, filed by 2026-12-07), cited at exit; its production-work trigger is evaluated in week one (r5, R5 review F item 5)."
+subject = { kind = "present", check = "harness_week1_integrity" }
+expected = { kind = "pass" }
+
+[[criterion]]
+criterion = "M0.exit.GATE-KERN-1"
+milestone = "M0"
+kind = "exit_gate"
+gate_id = "GATE-KERN-1"
+plan_line = 21441
+source = "GATE-KERN-1 spike record (§15): floor 2 µs/event, target 1.1 µs/event (ID-33). Below 5×10⁵ events/s, the queue and layout are redesigned before features are built (D5:1011)."
+claim_type = "performance"
+subject = { kind = "absent", marker = "MKR-M0-BD-0059-KERN-1" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M0-KERN-1", message = "GATE-KERN-1 (M0 exit gate, §15) is not yet delivered; retires with BD-0059" }
+
+[[criterion]]
+criterion = "M0.exit.GATE-NET-CARRIER"
+milestone = "M0"
+kind = "exit_gate"
+gate_id = "GATE-NET-CARRIER"
+plan_line = 21439
+source = "GATE-NET-CARRIER, GATE-NET-REPLAY and GATE-NET-RIGHTS (§12; carrier coverage at M0 per ID-35). A US GATE-NET-CARRIER failure blocks M0 exit; a Canadian or Mexican release-set failure yields the US-only fallback, with a coverage disposition filed for each omitted country (BD-0039), and M0 exits on the US scope (D3 §12.14; r5, CO5-I2-2)."
+claim_type = "parity"
+subject = { kind = "absent", marker = "MKR-M0-BD-0042-NET-CARRIER" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M0-NET-CARRIER", message = "GATE-NET-CARRIER (M0 exit gate, §12) is not yet delivered; retires with BD-0042" }
+
+[[criterion]]
+criterion = "M0.exit.GATE-NET-LIC"
+milestone = "M0"
+kind = "exit_gate"
+gate_id = "GATE-NET-LIC"
+plan_line = 21440
+source = "GATE-NET-LIC (§12) on every CI run from M0."
+subject = { kind = "absent", marker = "MKR-M0-BD-0042-NET-LIC" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M0-NET-LIC", message = "GATE-NET-LIC (M0 exit gate, §12) is not yet delivered; retires with BD-0042" }
+
+[[criterion]]
+criterion = "M0.exit.GATE-NET-REPLAY"
+milestone = "M0"
+kind = "exit_gate"
+gate_id = "GATE-NET-REPLAY"
+plan_line = 21439
+source = "GATE-NET-CARRIER, GATE-NET-REPLAY and GATE-NET-RIGHTS (§12; carrier coverage at M0 per ID-35). A US GATE-NET-CARRIER failure blocks M0 exit; a Canadian or Mexican release-set failure yields the US-only fallback, with a coverage disposition filed for each omitted country (BD-0039), and M0 exits on the US scope (D3 §12.14; r5, CO5-I2-2)."
+subject = { kind = "absent", marker = "MKR-M0-BD-0042-NET-REPLAY" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M0-NET-REPLAY", message = "GATE-NET-REPLAY (M0 exit gate, §12) is not yet delivered; retires with BD-0042" }
+
+[[criterion]]
+criterion = "M0.exit.GATE-NET-RIGHTS"
+milestone = "M0"
+kind = "exit_gate"
+gate_id = "GATE-NET-RIGHTS"
+plan_line = 21439
+source = "GATE-NET-CARRIER, GATE-NET-REPLAY and GATE-NET-RIGHTS (§12; carrier coverage at M0 per ID-35). A US GATE-NET-CARRIER failure blocks M0 exit; a Canadian or Mexican release-set failure yields the US-only fallback, with a coverage disposition filed for each omitted country (BD-0039), and M0 exits on the US scope (D3 §12.14; r5, CO5-I2-2)."
+claim_type = "parity"
+subject = { kind = "absent", marker = "MKR-M0-BD-0042-NET-RIGHTS" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M0-NET-RIGHTS", message = "GATE-NET-RIGHTS (M0 exit gate, §12) is not yet delivered; retires with BD-0042" }
+
+[[criterion]]
+criterion = "M0.exit.GATE-SRC-EP724-XWALK"
+milestone = "M0"
+kind = "exit_gate"
+gate_id = "GATE-SRC-EP724-XWALK"
+plan_line = 21442
+source = "The crosswalk records GATE-SRC-EP724-XWALK and GATE-YC-EP724-XWALK (due 2027-01-31)."
+claim_type = "parity"
+subject = { kind = "absent", marker = "MKR-M0-BD-0035-SRC-EP724-XWALK" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M0-SRC-EP724-XWALK", message = "GATE-SRC-EP724-XWALK (M0 exit gate, §11) is not yet delivered; retires with BD-0035" }
+
+[[criterion]]
+criterion = "M0.exit.GATE-SRC-FREEZE"
+milestone = "M0"
+kind = "exit_gate"
+gate_id = "GATE-SRC-FREEZE"
+plan_line = 21438
+source = "GATE-SRC-FREEZE and GATE-SRC-HOLDOUT (§11; \"M0 does not exit\" on failure)."
+subject = { kind = "absent", marker = "MKR-M0-BD-0031-SRC-FREEZE" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M0-SRC-FREEZE", message = "GATE-SRC-FREEZE (M0 exit gate, §11) is not yet delivered; retires with BD-0031" }
+
+[[criterion]]
+criterion = "M0.exit.GATE-SRC-HOLDOUT"
+milestone = "M0"
+kind = "exit_gate"
+gate_id = "GATE-SRC-HOLDOUT"
+plan_line = 21438
+source = "GATE-SRC-FREEZE and GATE-SRC-HOLDOUT (§11; \"M0 does not exit\" on failure)."
+subject = { kind = "absent", marker = "MKR-M0-BD-0031-SRC-HOLDOUT" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M0-SRC-HOLDOUT", message = "GATE-SRC-HOLDOUT (M0 exit gate, §11) is not yet delivered; retires with BD-0031" }
+
+[[criterion]]
+criterion = "M0.exit.GATE-SUITE-1"
+milestone = "M0"
+kind = "exit_gate"
+gate_id = "GATE-SUITE-1"
+plan_line = 21443
+source = "GATE-SUITE-1 (§34; BD-0062, BD-0347): each dependency admission, including the `fa-money-core` `ConsumerAdmission` (r7, review §4, DR EX-03). For `fa-money-core` a failing case means the library is not adopted: the in-repo money core stays the reference and the disagreeing case is recorded (D9 §34.2 \"Decision\"), so M0 exits on the disposition either way."
+subject = { kind = "absent", marker = "MKR-M0-BD-0062-SUITE-1" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M0-SUITE-1", message = "GATE-SUITE-1 (M0 exit gate, §34) is not yet delivered; retires with BD-0062, BD-0347" }
+
+[[criterion]]
+criterion = "M0.exit.GATE-YC-EP724-XWALK"
+milestone = "M0"
+kind = "exit_gate"
+gate_id = "GATE-YC-EP724-XWALK"
+plan_line = 21442
+source = "The crosswalk records GATE-SRC-EP724-XWALK and GATE-YC-EP724-XWALK (due 2027-01-31)."
+subject = { kind = "absent", marker = "MKR-M0-BD-0035-YC-EP724-XWALK" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M0-YC-EP724-XWALK", message = "GATE-YC-EP724-XWALK (M0 exit gate, §21) is not yet delivered; retires with BD-0035" }
+
+[[criterion]]
+criterion = "M0.demo.NS-6"
+milestone = "M0"
+kind = "demo"
+plan_line = 21446
+source = "A fresh agent with no context runs `frr robot-docs`, then bare `frr`, then `frr doctor`, and gets a machine-readable list of what exists and what is missing (NS-6, M0 skeleton)."
+subject = { kind = "absent", marker = "MKR-BD-0053-M0-DEMO-NS6" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M0-DEMO-NS6", message = "M0 NS-6 Cab skeleton (frr robot-docs, bare frr, frr doctor) is not yet delivered; retires with BD-0053" }
+
+[[criterion]]
+criterion = "M0.demo.m0-receipt"
+milestone = "M0"
+kind = "demo"
+plan_line = 21447
+source = "A reviewer reads the M0 receipt: the R-1 Schedule 702/700 parity report with every residual classed, the three release-pair metrics reported separately (ID persistence, Jaccard, independent match precision; C-B1-03), and the hashed holdout manifests that predate every model."
+subject = { kind = "absent", marker = "MKR-BD-0068-M0-DEMO-RECEIPT" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M0-DEMO-RECEIPT", message = "M0 exit receipt bundle (R-1 702/700 parity, release-pair metrics, hashed holdouts) is not yet delivered; retires with BD-0068" }
+
+[[criterion]]
+criterion = "M0.demo.t-kern-1-rerun"
+milestone = "M0"
+kind = "demo"
+plan_line = 21448
+source = "A reviewer reruns T-KERN-1 from its receipt, which records the core allocation and host load."
+claim_type = "performance"
+subject = { kind = "absent", marker = "MKR-BD-0059-M0-DEMO-TKERN1" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M0-DEMO-TKERN1", message = "T-KERN-1 spike benchmark receipt and rerun harness are not yet delivered; retires with BD-0059" }
+
+[[criterion]]
+criterion = "M0.standing.GATE-EPI-7"
+milestone = "M0"
+kind = "standing_check"
+gate_id = "GATE-EPI-7"
+plan_line = 20332
+source = "the implemented checker (`tools/plan-check`, BD-0003) running, and the claim-lint case registered: it is expected-red under its BD-0021 marker until the Gauge lints land, because BD-0021 builds on `frr-core` and so follows GATE-HARN-1."
+subject = { kind = "absent", marker = "MKR-BD-0021-CLAIM-LINT" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-BD-0021-CLAIM-LINT", message = "GATE-EPI-7 claim lint (frr-claim::lint) is not yet delivered because BD-0021 builds on frr-core after GATE-HARN-1; retires with BD-0021" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-ARENA-2"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-ARENA-2"
+plan_line = 21475
+source = "Gym and arena: GATE-GYM-1, -2, -3, -7 (core and CLI), GATE-GYM-CENSUS (§27), GATE-ARENA-2 (fixtures) and GATE-ARENA-4's M1 part (CLI and daemon; the MCP and annex part is M2) (§28)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0139-ARENA-2" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-ARENA-2", message = "GATE-ARENA-2 (M1 exit gate, §28) is not yet delivered; retires with BD-0139" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-ARENA-4"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-ARENA-4"
+plan_line = 21475
+source = "Gym and arena: GATE-GYM-1, -2, -3, -7 (core and CLI), GATE-GYM-CENSUS (§27), GATE-ARENA-2 (fixtures) and GATE-ARENA-4's M1 part (CLI and daemon; the MCP and annex part is M2) (§28)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0175-ARENA-4" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-ARENA-4", message = "GATE-ARENA-4 (M1 exit gate, §28) is not yet delivered; retires with BD-0175" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-ASSET-1"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-ASSET-1"
+plan_line = 21481
+source = "Filed by the review itself (BD-0176) before the exit decision: GATE-DET-INPUTS (§32.7), joining the core, draw-identity, refusal-registry, actual-duty and native forecast clock-witness fixtures on both reference ISAs, and GATE-ASSET-1's M1 default-prior clause (§18.11) (r6, R6 review F item 2: GATE-DET-INPUTS was filed by the kernel bead BD-0120, whose closure lacks BD-0017, BD-0018 and BD-0159; the clause's owner was cited as §19)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0176-ASSET-1" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-ASSET-1", message = "GATE-ASSET-1 (M1 exit gate, §18) is not yet delivered; retires with BD-0176" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-AUTH-MATRIX"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-AUTH-MATRIX"
+plan_line = 21476
+source = "Authority and surfaces: GATE-AUTH-MATRIX (§29), GATE-CAB-1 and GATE-CAB-3 (§31)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0125-AUTH-MATRIX" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-AUTH-MATRIX", message = "GATE-AUTH-MATRIX (M1 exit gate, §29) is not yet delivered; retires with BD-0125" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-CAB-1"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-CAB-1"
+plan_line = 21476
+source = "Authority and surfaces: GATE-AUTH-MATRIX (§29), GATE-CAB-1 and GATE-CAB-3 (§31)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0168-CAB-1" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-CAB-1", message = "GATE-CAB-1 (M1 exit gate, §31) is not yet delivered; retires with BD-0168" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-CAB-3"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-CAB-3"
+plan_line = 21476
+source = "Authority and surfaces: GATE-AUTH-MATRIX (§29), GATE-CAB-1 and GATE-CAB-3 (§31)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0168-CAB-3" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-CAB-3", message = "GATE-CAB-3 (M1 exit gate, §31) is not yet delivered; retires with BD-0168" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-CREW-1"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-CREW-1"
+plan_line = 21474
+source = "Company trajectory: GATE-GYM-SHORTLINE (§27), GATE-GEN-SHORTLINE (§14; Test Track signs its world-side receipt from the same integrated run, filed by BD-0175; GATE-GEN-SEAL, BD-0084, is the pre-run check), GATE-PLAN-4 (§16), GATE-CREW-1, GATE-CREW-2 (§20), GATE-YARD-1 (§17), GATE-FA-7 (§23)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0175-CREW-1" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-CREW-1", message = "GATE-CREW-1 (M1 exit gate, §20) is not yet delivered; retires with BD-0175" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-CREW-2"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-CREW-2"
+plan_line = 21474
+source = "Company trajectory: GATE-GYM-SHORTLINE (§27), GATE-GEN-SHORTLINE (§14; Test Track signs its world-side receipt from the same integrated run, filed by BD-0175; GATE-GEN-SEAL, BD-0084, is the pre-run check), GATE-PLAN-4 (§16), GATE-CREW-1, GATE-CREW-2 (§20), GATE-YARD-1 (§17), GATE-FA-7 (§23)."
+claim_type = "known_answer"
+subject = { kind = "absent", marker = "MKR-M1-BD-0121-CREW-2" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-CREW-2", message = "GATE-CREW-2 (M1 exit gate, §20) is not yet delivered; retires with BD-0121" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-DEC-1"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-DEC-1"
+plan_line = 21479
+source = "Commercial and finance: GATE-ECON-2, -3, -4 and GATE-ECON-7's first disposition (§22; all four filed by BD-0146), GATE-DEC-1 (§24), GATE-REG-3 for HOS and PTC (§26; the PTC predicate and rule rows filed in WP-17 by BD-0091, the HOS predicate in WP-22 by BD-0121 once the WP-20 automaton exists), GATE-PLAN-1 and internal GATE-PLAN-2 (§16)."
+claim_type = "known_answer"
+subject = { kind = "absent", marker = "MKR-M1-BD-0152-DEC-1" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-DEC-1", message = "GATE-DEC-1 (M1 exit gate, §24) is not yet delivered; retires with BD-0152" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-DET-INPUTS"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-DET-INPUTS"
+plan_line = 21481
+source = "Filed by the review itself (BD-0176) before the exit decision: GATE-DET-INPUTS (§32.7), joining the core, draw-identity, refusal-registry, actual-duty and native forecast clock-witness fixtures on both reference ISAs, and GATE-ASSET-1's M1 default-prior clause (§18.11) (r6, R6 review F item 2: GATE-DET-INPUTS was filed by the kernel bead BD-0120, whose closure lacks BD-0017, BD-0018 and BD-0159; the clause's owner was cited as §19)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0176-DET-INPUTS" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-DET-INPUTS", message = "GATE-DET-INPUTS (M1 exit gate, §32) is not yet delivered; retires with BD-0176" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-DET-REPLAY"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-DET-REPLAY"
+plan_line = 21473
+source = "Train Sheet and determinism: GATE-KERN-1 (M1 measurement), GATE-KERN-2, GATE-KERN-4 and GATE-DET-REPLAY (§36). The daemon checkpoint (WP-31, BD-0168) files GATE-KERN-5 (co-owned with §33) and GATE-RT-1 from one T-KERN-17 run on the actual daemon build, and files the GATE-RT-2 protocol and restart evidence (§33). Ballast's early saturation and restart battery (BD-0081) supplies the registered workload and fixtures for that run."
+subject = { kind = "absent", marker = "MKR-M1-BD-0120-DET-REPLAY" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-DET-REPLAY", message = "GATE-DET-REPLAY (M1 exit gate, §36) is not yet delivered; retires with BD-0120" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-ECON-2"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-ECON-2"
+plan_line = 21479
+source = "Commercial and finance: GATE-ECON-2, -3, -4 and GATE-ECON-7's first disposition (§22; all four filed by BD-0146), GATE-DEC-1 (§24), GATE-REG-3 for HOS and PTC (§26; the PTC predicate and rule rows filed in WP-17 by BD-0091, the HOS predicate in WP-22 by BD-0121 once the WP-20 automaton exists), GATE-PLAN-1 and internal GATE-PLAN-2 (§16)."
+claim_type = "known_answer"
+subject = { kind = "absent", marker = "MKR-M1-BD-0146-ECON-2" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-ECON-2", message = "GATE-ECON-2 (M1 exit gate, §22) is not yet delivered; retires with BD-0146" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-ECON-3"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-ECON-3"
+plan_line = 21479
+source = "Commercial and finance: GATE-ECON-2, -3, -4 and GATE-ECON-7's first disposition (§22; all four filed by BD-0146), GATE-DEC-1 (§24), GATE-REG-3 for HOS and PTC (§26; the PTC predicate and rule rows filed in WP-17 by BD-0091, the HOS predicate in WP-22 by BD-0121 once the WP-20 automaton exists), GATE-PLAN-1 and internal GATE-PLAN-2 (§16)."
+claim_type = "validated_scoped_holdout"
+subject = { kind = "absent", marker = "MKR-M1-BD-0146-ECON-3" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-ECON-3", message = "GATE-ECON-3 (M1 exit gate, §22) is not yet delivered; retires with BD-0146" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-ECON-4"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-ECON-4"
+plan_line = 21479
+source = "Commercial and finance: GATE-ECON-2, -3, -4 and GATE-ECON-7's first disposition (§22; all four filed by BD-0146), GATE-DEC-1 (§24), GATE-REG-3 for HOS and PTC (§26; the PTC predicate and rule rows filed in WP-17 by BD-0091, the HOS predicate in WP-22 by BD-0121 once the WP-20 automaton exists), GATE-PLAN-1 and internal GATE-PLAN-2 (§16)."
+claim_type = "parity"
+subject = { kind = "absent", marker = "MKR-M1-BD-0146-ECON-4" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-ECON-4", message = "GATE-ECON-4 (M1 exit gate, §22) is not yet delivered; retires with BD-0146" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-ECON-7"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-ECON-7"
+plan_line = 21479
+source = "Commercial and finance: GATE-ECON-2, -3, -4 and GATE-ECON-7's first disposition (§22; all four filed by BD-0146), GATE-DEC-1 (§24), GATE-REG-3 for HOS and PTC (§26; the PTC predicate and rule rows filed in WP-17 by BD-0091, the HOS predicate in WP-22 by BD-0121 once the WP-20 automaton exists), GATE-PLAN-1 and internal GATE-PLAN-2 (§16)."
+claim_type = "known_answer"
+subject = { kind = "absent", marker = "MKR-M1-BD-0146-ECON-7" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-ECON-7", message = "GATE-ECON-7 (M1 exit gate, §22) is not yet delivered; retires with BD-0146" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-EPI-1"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-EPI-1"
+plan_line = 21478
+source = "Evidence: GATE-EPI-1, GATE-EPI-3, GATE-EPI-5 (§6–§10), GATE-GEN-SEAL (BD-0084 for the Roadbed-derived family, BD-0330 for the generated family; r7) and GATE-GEN-COVERAGE (§14), GATE-YC-PARITY-01 (§21), GATE-INF-RULES (§13), GATE-SRC-DRIFT and GATE-SRC-LIC (§11; BD-0074 also waits for GATE-SRC-MIRROR, filed at M0 + 1 month by BD-0269, §43.5), GATE-NET-BUILD, -PARTY, -PT, -BORDER and -LIN (§12; all five filed by BD-0079)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0071-EPI-1" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-EPI-1", message = "GATE-EPI-1 (M1 exit gate, §6) is not yet delivered; retires with BD-0071" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-EPI-3"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-EPI-3"
+plan_line = 21478
+source = "Evidence: GATE-EPI-1, GATE-EPI-3, GATE-EPI-5 (§6–§10), GATE-GEN-SEAL (BD-0084 for the Roadbed-derived family, BD-0330 for the generated family; r7) and GATE-GEN-COVERAGE (§14), GATE-YC-PARITY-01 (§21), GATE-INF-RULES (§13), GATE-SRC-DRIFT and GATE-SRC-LIC (§11; BD-0074 also waits for GATE-SRC-MIRROR, filed at M0 + 1 month by BD-0269, §43.5), GATE-NET-BUILD, -PARTY, -PT, -BORDER and -LIN (§12; all five filed by BD-0079)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0168-EPI-3" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-EPI-3", message = "GATE-EPI-3 (M1 exit gate, §8) is not yet delivered; retires with BD-0168" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-EPI-5"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-EPI-5"
+plan_line = 21478
+source = "Evidence: GATE-EPI-1, GATE-EPI-3, GATE-EPI-5 (§6–§10), GATE-GEN-SEAL (BD-0084 for the Roadbed-derived family, BD-0330 for the generated family; r7) and GATE-GEN-COVERAGE (§14), GATE-YC-PARITY-01 (§21), GATE-INF-RULES (§13), GATE-SRC-DRIFT and GATE-SRC-LIC (§11; BD-0074 also waits for GATE-SRC-MIRROR, filed at M0 + 1 month by BD-0269, §43.5), GATE-NET-BUILD, -PARTY, -PT, -BORDER and -LIN (§12; all five filed by BD-0079)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0270-EPI-5" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-EPI-5", message = "GATE-EPI-5 (M1 exit gate, §10) is not yet delivered; retires with BD-0270" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-FA-7"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-FA-7"
+plan_line = 21474
+source = "Company trajectory: GATE-GYM-SHORTLINE (§27), GATE-GEN-SHORTLINE (§14; Test Track signs its world-side receipt from the same integrated run, filed by BD-0175; GATE-GEN-SEAL, BD-0084, is the pre-run check), GATE-PLAN-4 (§16), GATE-CREW-1, GATE-CREW-2 (§20), GATE-YARD-1 (§17), GATE-FA-7 (§23)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0175-FA-7" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-FA-7", message = "GATE-FA-7 (M1 exit gate, §23) is not yet delivered; retires with BD-0175" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-GEN-COVERAGE"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-GEN-COVERAGE"
+plan_line = 21478
+source = "Evidence: GATE-EPI-1, GATE-EPI-3, GATE-EPI-5 (§6–§10), GATE-GEN-SEAL (BD-0084 for the Roadbed-derived family, BD-0330 for the generated family; r7) and GATE-GEN-COVERAGE (§14), GATE-YC-PARITY-01 (§21), GATE-INF-RULES (§13), GATE-SRC-DRIFT and GATE-SRC-LIC (§11; BD-0074 also waits for GATE-SRC-MIRROR, filed at M0 + 1 month by BD-0269, §43.5), GATE-NET-BUILD, -PARTY, -PT, -BORDER and -LIN (§12; all five filed by BD-0079)."
+claim_type = "known_answer"
+subject = { kind = "absent", marker = "MKR-M1-BD-0160-GEN-COVERAGE" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-GEN-COVERAGE", message = "GATE-GEN-COVERAGE (M1 exit gate, §14) is not yet delivered; retires with BD-0160" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-GEN-SEAL"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-GEN-SEAL"
+plan_line = 21478
+source = "Evidence: GATE-EPI-1, GATE-EPI-3, GATE-EPI-5 (§6–§10), GATE-GEN-SEAL (BD-0084 for the Roadbed-derived family, BD-0330 for the generated family; r7) and GATE-GEN-COVERAGE (§14), GATE-YC-PARITY-01 (§21), GATE-INF-RULES (§13), GATE-SRC-DRIFT and GATE-SRC-LIC (§11; BD-0074 also waits for GATE-SRC-MIRROR, filed at M0 + 1 month by BD-0269, §43.5), GATE-NET-BUILD, -PARTY, -PT, -BORDER and -LIN (§12; all five filed by BD-0079)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0084-GEN-SEAL" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-GEN-SEAL", message = "GATE-GEN-SEAL (M1 exit gate, §14) is not yet delivered; retires with BD-0084, BD-0330" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-GEN-SHORTLINE"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-GEN-SHORTLINE"
+plan_line = 21474
+source = "Company trajectory: GATE-GYM-SHORTLINE (§27), GATE-GEN-SHORTLINE (§14; Test Track signs its world-side receipt from the same integrated run, filed by BD-0175; GATE-GEN-SEAL, BD-0084, is the pre-run check), GATE-PLAN-4 (§16), GATE-CREW-1, GATE-CREW-2 (§20), GATE-YARD-1 (§17), GATE-FA-7 (§23)."
+claim_type = "known_answer"
+subject = { kind = "absent", marker = "MKR-M1-BD-0175-GEN-SHORTLINE" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-GEN-SHORTLINE", message = "GATE-GEN-SHORTLINE (M1 exit gate, §14) is not yet delivered; retires with BD-0175" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-GYM-1"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-GYM-1"
+plan_line = 21475
+source = "Gym and arena: GATE-GYM-1, -2, -3, -7 (core and CLI), GATE-GYM-CENSUS (§27), GATE-ARENA-2 (fixtures) and GATE-ARENA-4's M1 part (CLI and daemon; the MCP and annex part is M2) (§28)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0134-GYM-1" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-GYM-1", message = "GATE-GYM-1 (M1 exit gate, §27) is not yet delivered; retires with BD-0134" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-GYM-2"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-GYM-2"
+plan_line = 21475
+source = "Gym and arena: GATE-GYM-1, -2, -3, -7 (core and CLI), GATE-GYM-CENSUS (§27), GATE-ARENA-2 (fixtures) and GATE-ARENA-4's M1 part (CLI and daemon; the MCP and annex part is M2) (§28)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0134-GYM-2" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-GYM-2", message = "GATE-GYM-2 (M1 exit gate, §27) is not yet delivered; retires with BD-0134" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-GYM-3"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-GYM-3"
+plan_line = 21475
+source = "Gym and arena: GATE-GYM-1, -2, -3, -7 (core and CLI), GATE-GYM-CENSUS (§27), GATE-ARENA-2 (fixtures) and GATE-ARENA-4's M1 part (CLI and daemon; the MCP and annex part is M2) (§28)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0175-GYM-3" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-GYM-3", message = "GATE-GYM-3 (M1 exit gate, §27) is not yet delivered; retires with BD-0175" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-GYM-7"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-GYM-7"
+plan_line = 21475
+source = "Gym and arena: GATE-GYM-1, -2, -3, -7 (core and CLI), GATE-GYM-CENSUS (§27), GATE-ARENA-2 (fixtures) and GATE-ARENA-4's M1 part (CLI and daemon; the MCP and annex part is M2) (§28)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0134-GYM-7" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-GYM-7", message = "GATE-GYM-7 (M1 exit gate, §27) is not yet delivered; retires with BD-0134, BD-0168, BD-0175" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-GYM-CENSUS"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-GYM-CENSUS"
+plan_line = 21475
+source = "Gym and arena: GATE-GYM-1, -2, -3, -7 (core and CLI), GATE-GYM-CENSUS (§27), GATE-ARENA-2 (fixtures) and GATE-ARENA-4's M1 part (CLI and daemon; the MCP and annex part is M2) (§28)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0134-GYM-CENSUS" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-GYM-CENSUS", message = "GATE-GYM-CENSUS (M1 exit gate, §27) is not yet delivered; retires with BD-0134" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-GYM-SHORTLINE"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-GYM-SHORTLINE"
+plan_line = 21474
+source = "Company trajectory: GATE-GYM-SHORTLINE (§27), GATE-GEN-SHORTLINE (§14; Test Track signs its world-side receipt from the same integrated run, filed by BD-0175; GATE-GEN-SEAL, BD-0084, is the pre-run check), GATE-PLAN-4 (§16), GATE-CREW-1, GATE-CREW-2 (§20), GATE-YARD-1 (§17), GATE-FA-7 (§23)."
+claim_type = "known_answer"
+subject = { kind = "absent", marker = "MKR-M1-BD-0175-GYM-SHORTLINE" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-GYM-SHORTLINE", message = "GATE-GYM-SHORTLINE (M1 exit gate, §27) is not yet delivered; retires with BD-0175" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-HARN-6"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-HARN-6"
+plan_line = 21477
+source = "Harness (r7): GATE-HARN-6 (the earliest complete synthetic company loop, BD-0332) and GATE-HARN-7 (the DR counterexample suite, BD-0348) (§39.12)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0332-HARN-6" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-HARN-6", message = "GATE-HARN-6 (M1 exit gate, §39 (§39.12 table)) is not yet delivered; retires with BD-0332" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-HARN-7"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-HARN-7"
+plan_line = 21477
+source = "Harness (r7): GATE-HARN-6 (the earliest complete synthetic company loop, BD-0332) and GATE-HARN-7 (the DR counterexample suite, BD-0348) (§39.12)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0348-HARN-7" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-HARN-7", message = "GATE-HARN-7 (M1 exit gate, §39 (§39.12 table)) is not yet delivered; retires with BD-0348" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-INF-RULES"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-INF-RULES"
+plan_line = 21478
+source = "Evidence: GATE-EPI-1, GATE-EPI-3, GATE-EPI-5 (§6–§10), GATE-GEN-SEAL (BD-0084 for the Roadbed-derived family, BD-0330 for the generated family; r7) and GATE-GEN-COVERAGE (§14), GATE-YC-PARITY-01 (§21), GATE-INF-RULES (§13), GATE-SRC-DRIFT and GATE-SRC-LIC (§11; BD-0074 also waits for GATE-SRC-MIRROR, filed at M0 + 1 month by BD-0269, §43.5), GATE-NET-BUILD, -PARTY, -PT, -BORDER and -LIN (§12; all five filed by BD-0079)."
+claim_type = "known_answer"
+subject = { kind = "absent", marker = "MKR-M1-BD-0163-INF-RULES" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-INF-RULES", message = "GATE-INF-RULES (M1 exit gate, §13) is not yet delivered; retires with BD-0163" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-KERN-1"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-KERN-1"
+plan_line = 21473
+source = "Train Sheet and determinism: GATE-KERN-1 (M1 measurement), GATE-KERN-2, GATE-KERN-4 and GATE-DET-REPLAY (§36). The daemon checkpoint (WP-31, BD-0168) files GATE-KERN-5 (co-owned with §33) and GATE-RT-1 from one T-KERN-17 run on the actual daemon build, and files the GATE-RT-2 protocol and restart evidence (§33). Ballast's early saturation and restart battery (BD-0081) supplies the registered workload and fixtures for that run."
+claim_type = "performance"
+subject = { kind = "absent", marker = "MKR-M1-BD-0120-KERN-1" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-KERN-1", message = "GATE-KERN-1 (M1 exit gate, §15) is not yet delivered; retires with BD-0120" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-KERN-2"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-KERN-2"
+plan_line = 21473
+source = "Train Sheet and determinism: GATE-KERN-1 (M1 measurement), GATE-KERN-2, GATE-KERN-4 and GATE-DET-REPLAY (§36). The daemon checkpoint (WP-31, BD-0168) files GATE-KERN-5 (co-owned with §33) and GATE-RT-1 from one T-KERN-17 run on the actual daemon build, and files the GATE-RT-2 protocol and restart evidence (§33). Ballast's early saturation and restart battery (BD-0081) supplies the registered workload and fixtures for that run."
+subject = { kind = "absent", marker = "MKR-M1-BD-0120-KERN-2" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-KERN-2", message = "GATE-KERN-2 (M1 exit gate, §15) is not yet delivered; retires with BD-0120" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-KERN-3"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-KERN-3"
+plan_line = 21472
+source = "**Blocking:** GATE-KERN-3 (§15; C-B2-01, \"No M1 exit\")."
+subject = { kind = "absent", marker = "MKR-M1-BD-0119-KERN-3" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-KERN-3", message = "GATE-KERN-3 (M1 exit gate, §15) is not yet delivered; retires with BD-0119" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-KERN-4"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-KERN-4"
+plan_line = 21473
+source = "Train Sheet and determinism: GATE-KERN-1 (M1 measurement), GATE-KERN-2, GATE-KERN-4 and GATE-DET-REPLAY (§36). The daemon checkpoint (WP-31, BD-0168) files GATE-KERN-5 (co-owned with §33) and GATE-RT-1 from one T-KERN-17 run on the actual daemon build, and files the GATE-RT-2 protocol and restart evidence (§33). Ballast's early saturation and restart battery (BD-0081) supplies the registered workload and fixtures for that run."
+claim_type = "known_answer"
+subject = { kind = "absent", marker = "MKR-M1-BD-0120-KERN-4" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-KERN-4", message = "GATE-KERN-4 (M1 exit gate, §15) is not yet delivered; retires with BD-0120" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-KERN-5"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-KERN-5"
+plan_line = 21473
+source = "Train Sheet and determinism: GATE-KERN-1 (M1 measurement), GATE-KERN-2, GATE-KERN-4 and GATE-DET-REPLAY (§36). The daemon checkpoint (WP-31, BD-0168) files GATE-KERN-5 (co-owned with §33) and GATE-RT-1 from one T-KERN-17 run on the actual daemon build, and files the GATE-RT-2 protocol and restart evidence (§33). Ballast's early saturation and restart battery (BD-0081) supplies the registered workload and fixtures for that run."
+claim_type = "performance"
+subject = { kind = "absent", marker = "MKR-M1-BD-0168-KERN-5" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-KERN-5", message = "GATE-KERN-5 (M1 exit gate, §15) is not yet delivered; retires with BD-0168" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-NET-BORDER"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-NET-BORDER"
+plan_line = 21478
+source = "Evidence: GATE-EPI-1, GATE-EPI-3, GATE-EPI-5 (§6–§10), GATE-GEN-SEAL (BD-0084 for the Roadbed-derived family, BD-0330 for the generated family; r7) and GATE-GEN-COVERAGE (§14), GATE-YC-PARITY-01 (§21), GATE-INF-RULES (§13), GATE-SRC-DRIFT and GATE-SRC-LIC (§11; BD-0074 also waits for GATE-SRC-MIRROR, filed at M0 + 1 month by BD-0269, §43.5), GATE-NET-BUILD, -PARTY, -PT, -BORDER and -LIN (§12; all five filed by BD-0079)."
+claim_type = "parity"
+subject = { kind = "absent", marker = "MKR-M1-BD-0079-NET-BORDER" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-NET-BORDER", message = "GATE-NET-BORDER (M1 exit gate, §12) is not yet delivered; retires with BD-0079" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-NET-BUILD"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-NET-BUILD"
+plan_line = 21478
+source = "Evidence: GATE-EPI-1, GATE-EPI-3, GATE-EPI-5 (§6–§10), GATE-GEN-SEAL (BD-0084 for the Roadbed-derived family, BD-0330 for the generated family; r7) and GATE-GEN-COVERAGE (§14), GATE-YC-PARITY-01 (§21), GATE-INF-RULES (§13), GATE-SRC-DRIFT and GATE-SRC-LIC (§11; BD-0074 also waits for GATE-SRC-MIRROR, filed at M0 + 1 month by BD-0269, §43.5), GATE-NET-BUILD, -PARTY, -PT, -BORDER and -LIN (§12; all five filed by BD-0079)."
+claim_type = "performance"
+subject = { kind = "absent", marker = "MKR-M1-BD-0079-NET-BUILD" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-NET-BUILD", message = "GATE-NET-BUILD (M1 exit gate, §12) is not yet delivered; retires with BD-0079" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-NET-LIN"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-NET-LIN"
+plan_line = 21478
+source = "Evidence: GATE-EPI-1, GATE-EPI-3, GATE-EPI-5 (§6–§10), GATE-GEN-SEAL (BD-0084 for the Roadbed-derived family, BD-0330 for the generated family; r7) and GATE-GEN-COVERAGE (§14), GATE-YC-PARITY-01 (§21), GATE-INF-RULES (§13), GATE-SRC-DRIFT and GATE-SRC-LIC (§11; BD-0074 also waits for GATE-SRC-MIRROR, filed at M0 + 1 month by BD-0269, §43.5), GATE-NET-BUILD, -PARTY, -PT, -BORDER and -LIN (§12; all five filed by BD-0079)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0079-NET-LIN" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-NET-LIN", message = "GATE-NET-LIN (M1 exit gate, §12) is not yet delivered; retires with BD-0079" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-NET-PARTY"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-NET-PARTY"
+plan_line = 21478
+source = "Evidence: GATE-EPI-1, GATE-EPI-3, GATE-EPI-5 (§6–§10), GATE-GEN-SEAL (BD-0084 for the Roadbed-derived family, BD-0330 for the generated family; r7) and GATE-GEN-COVERAGE (§14), GATE-YC-PARITY-01 (§21), GATE-INF-RULES (§13), GATE-SRC-DRIFT and GATE-SRC-LIC (§11; BD-0074 also waits for GATE-SRC-MIRROR, filed at M0 + 1 month by BD-0269, §43.5), GATE-NET-BUILD, -PARTY, -PT, -BORDER and -LIN (§12; all five filed by BD-0079)."
+claim_type = "validated_scoped_holdout"
+subject = { kind = "absent", marker = "MKR-M1-BD-0079-NET-PARTY" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-NET-PARTY", message = "GATE-NET-PARTY (M1 exit gate, §12) is not yet delivered; retires with BD-0079" }
+stated_expected_failure = { target = "95% party/alias resolution target", baseline = "89.5% measured baseline (ID-38)", fallback = "rights by mark rendered Conflicted; M1 exits with GATE-NET-PARTY recorded as failed", plan_line = 21483 }
+
+[[criterion]]
+criterion = "M1.exit.GATE-NET-PT"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-NET-PT"
+plan_line = 21478
+source = "Evidence: GATE-EPI-1, GATE-EPI-3, GATE-EPI-5 (§6–§10), GATE-GEN-SEAL (BD-0084 for the Roadbed-derived family, BD-0330 for the generated family; r7) and GATE-GEN-COVERAGE (§14), GATE-YC-PARITY-01 (§21), GATE-INF-RULES (§13), GATE-SRC-DRIFT and GATE-SRC-LIC (§11; BD-0074 also waits for GATE-SRC-MIRROR, filed at M0 + 1 month by BD-0269, §43.5), GATE-NET-BUILD, -PARTY, -PT, -BORDER and -LIN (§12; all five filed by BD-0079)."
+claim_type = "validated_scoped_holdout"
+subject = { kind = "absent", marker = "MKR-M1-BD-0079-NET-PT" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-NET-PT", message = "GATE-NET-PT (M1 exit gate, §12) is not yet delivered; retires with BD-0079" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-PLAN-1"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-PLAN-1"
+plan_line = 21479
+source = "Commercial and finance: GATE-ECON-2, -3, -4 and GATE-ECON-7's first disposition (§22; all four filed by BD-0146), GATE-DEC-1 (§24), GATE-REG-3 for HOS and PTC (§26; the PTC predicate and rule rows filed in WP-17 by BD-0091, the HOS predicate in WP-22 by BD-0121 once the WP-20 automaton exists), GATE-PLAN-1 and internal GATE-PLAN-2 (§16)."
+claim_type = "known_answer"
+subject = { kind = "absent", marker = "MKR-M1-BD-0099-PLAN-1" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-PLAN-1", message = "GATE-PLAN-1 (M1 exit gate, §16) is not yet delivered; retires with BD-0099" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-PLAN-2"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-PLAN-2"
+plan_line = 21479
+source = "Commercial and finance: GATE-ECON-2, -3, -4 and GATE-ECON-7's first disposition (§22; all four filed by BD-0146), GATE-DEC-1 (§24), GATE-REG-3 for HOS and PTC (§26; the PTC predicate and rule rows filed in WP-17 by BD-0091, the HOS predicate in WP-22 by BD-0121 once the WP-20 automaton exists), GATE-PLAN-1 and internal GATE-PLAN-2 (§16)."
+claim_type = "parity"
+subject = { kind = "absent", marker = "MKR-M1-BD-0099-PLAN-2" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-PLAN-2", message = "GATE-PLAN-2 (M1 exit gate, §16) is not yet delivered; retires with BD-0099" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-PLAN-4"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-PLAN-4"
+plan_line = 21474
+source = "Company trajectory: GATE-GYM-SHORTLINE (§27), GATE-GEN-SHORTLINE (§14; Test Track signs its world-side receipt from the same integrated run, filed by BD-0175; GATE-GEN-SEAL, BD-0084, is the pre-run check), GATE-PLAN-4 (§16), GATE-CREW-1, GATE-CREW-2 (§20), GATE-YARD-1 (§17), GATE-FA-7 (§23)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0175-PLAN-4" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-PLAN-4", message = "GATE-PLAN-4 (M1 exit gate, §16) is not yet delivered; retires with BD-0175" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-REG-3"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-REG-3"
+plan_line = 21479
+source = "Commercial and finance: GATE-ECON-2, -3, -4 and GATE-ECON-7's first disposition (§22; all four filed by BD-0146), GATE-DEC-1 (§24), GATE-REG-3 for HOS and PTC (§26; the PTC predicate and rule rows filed in WP-17 by BD-0091, the HOS predicate in WP-22 by BD-0121 once the WP-20 automaton exists), GATE-PLAN-1 and internal GATE-PLAN-2 (§16)."
+claim_type = "known_answer"
+subject = { kind = "absent", marker = "MKR-M1-BD-0091-REG-3" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-REG-3", message = "GATE-REG-3 (M1 exit gate, §26) is not yet delivered; retires with BD-0091, BD-0121" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-RT-1"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-RT-1"
+plan_line = 21473
+source = "Train Sheet and determinism: GATE-KERN-1 (M1 measurement), GATE-KERN-2, GATE-KERN-4 and GATE-DET-REPLAY (§36). The daemon checkpoint (WP-31, BD-0168) files GATE-KERN-5 (co-owned with §33) and GATE-RT-1 from one T-KERN-17 run on the actual daemon build, and files the GATE-RT-2 protocol and restart evidence (§33). Ballast's early saturation and restart battery (BD-0081) supplies the registered workload and fixtures for that run."
+claim_type = "performance"
+subject = { kind = "absent", marker = "MKR-M1-BD-0168-RT-1" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-RT-1", message = "GATE-RT-1 (M1 exit gate, §33) is not yet delivered; retires with BD-0168" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-RT-2"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-RT-2"
+plan_line = 21473
+source = "Train Sheet and determinism: GATE-KERN-1 (M1 measurement), GATE-KERN-2, GATE-KERN-4 and GATE-DET-REPLAY (§36). The daemon checkpoint (WP-31, BD-0168) files GATE-KERN-5 (co-owned with §33) and GATE-RT-1 from one T-KERN-17 run on the actual daemon build, and files the GATE-RT-2 protocol and restart evidence (§33). Ballast's early saturation and restart battery (BD-0081) supplies the registered workload and fixtures for that run."
+subject = { kind = "absent", marker = "MKR-M1-BD-0168-RT-2" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-RT-2", message = "GATE-RT-2 (M1 exit gate, §33) is not yet delivered; retires with BD-0168" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-SRC-DRIFT"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-SRC-DRIFT"
+plan_line = 21478
+source = "Evidence: GATE-EPI-1, GATE-EPI-3, GATE-EPI-5 (§6–§10), GATE-GEN-SEAL (BD-0084 for the Roadbed-derived family, BD-0330 for the generated family; r7) and GATE-GEN-COVERAGE (§14), GATE-YC-PARITY-01 (§21), GATE-INF-RULES (§13), GATE-SRC-DRIFT and GATE-SRC-LIC (§11; BD-0074 also waits for GATE-SRC-MIRROR, filed at M0 + 1 month by BD-0269, §43.5), GATE-NET-BUILD, -PARTY, -PT, -BORDER and -LIN (§12; all five filed by BD-0079)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0074-SRC-DRIFT" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-SRC-DRIFT", message = "GATE-SRC-DRIFT (M1 exit gate, §11) is not yet delivered; retires with BD-0074" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-SRC-LIC"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-SRC-LIC"
+plan_line = 21478
+source = "Evidence: GATE-EPI-1, GATE-EPI-3, GATE-EPI-5 (§6–§10), GATE-GEN-SEAL (BD-0084 for the Roadbed-derived family, BD-0330 for the generated family; r7) and GATE-GEN-COVERAGE (§14), GATE-YC-PARITY-01 (§21), GATE-INF-RULES (§13), GATE-SRC-DRIFT and GATE-SRC-LIC (§11; BD-0074 also waits for GATE-SRC-MIRROR, filed at M0 + 1 month by BD-0269, §43.5), GATE-NET-BUILD, -PARTY, -PT, -BORDER and -LIN (§12; all five filed by BD-0079)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0074-SRC-LIC" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-SRC-LIC", message = "GATE-SRC-LIC (M1 exit gate, §11) is not yet delivered; retires with BD-0074" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-SRC-MIRROR"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-SRC-MIRROR"
+plan_line = 21478
+source = "Evidence: GATE-EPI-1, GATE-EPI-3, GATE-EPI-5 (§6–§10), GATE-GEN-SEAL (BD-0084 for the Roadbed-derived family, BD-0330 for the generated family; r7) and GATE-GEN-COVERAGE (§14), GATE-YC-PARITY-01 (§21), GATE-INF-RULES (§13), GATE-SRC-DRIFT and GATE-SRC-LIC (§11; BD-0074 also waits for GATE-SRC-MIRROR, filed at M0 + 1 month by BD-0269, §43.5), GATE-NET-BUILD, -PARTY, -PT, -BORDER and -LIN (§12; all five filed by BD-0079)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0269-SRC-MIRROR" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-SRC-MIRROR", message = "GATE-SRC-MIRROR (M1 exit gate, §11) is not yet delivered; retires with BD-0269" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-SUITE-3"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-SUITE-3"
+plan_line = 21480
+source = "Substrate admissions filed by M1 beads: GATE-SUITE-3 for the native driver (BD-0081), GATE-SUITE-4 (BD-0099) and GATE-SUITE-7 only if a proof tool is adopted (BD-0125) (§34)."
+claim_type = "performance"
+subject = { kind = "absent", marker = "MKR-M1-BD-0081-SUITE-3" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-SUITE-3", message = "GATE-SUITE-3 (M1 exit gate, §34) is not yet delivered; retires with BD-0081" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-SUITE-4"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-SUITE-4"
+plan_line = 21480
+source = "Substrate admissions filed by M1 beads: GATE-SUITE-3 for the native driver (BD-0081), GATE-SUITE-4 (BD-0099) and GATE-SUITE-7 only if a proof tool is adopted (BD-0125) (§34)."
+claim_type = "known_answer"
+subject = { kind = "absent", marker = "MKR-M1-BD-0099-SUITE-4" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-SUITE-4", message = "GATE-SUITE-4 (M1 exit gate, §34) is not yet delivered; retires with BD-0099" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-SUITE-7"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-SUITE-7"
+plan_line = 21480
+source = "Substrate admissions filed by M1 beads: GATE-SUITE-3 for the native driver (BD-0081), GATE-SUITE-4 (BD-0099) and GATE-SUITE-7 only if a proof tool is adopted (BD-0125) (§34)."
+subject = { kind = "absent", marker = "MKR-M1-BD-0125-SUITE-7" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-SUITE-7", message = "GATE-SUITE-7 (M1 exit gate, §34) is not yet delivered; retires with BD-0125" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-YARD-1"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-YARD-1"
+plan_line = 21474
+source = "Company trajectory: GATE-GYM-SHORTLINE (§27), GATE-GEN-SHORTLINE (§14; Test Track signs its world-side receipt from the same integrated run, filed by BD-0175; GATE-GEN-SEAL, BD-0084, is the pre-run check), GATE-PLAN-4 (§16), GATE-CREW-1, GATE-CREW-2 (§20), GATE-YARD-1 (§17), GATE-FA-7 (§23)."
+claim_type = "known_answer"
+subject = { kind = "absent", marker = "MKR-M1-BD-0175-YARD-1" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-YARD-1", message = "GATE-YARD-1 (M1 exit gate, §17) is not yet delivered; retires with BD-0175" }
+
+[[criterion]]
+criterion = "M1.exit.GATE-YC-PARITY-01"
+milestone = "M1"
+kind = "exit_gate"
+gate_id = "GATE-YC-PARITY-01"
+plan_line = 21478
+source = "Evidence: GATE-EPI-1, GATE-EPI-3, GATE-EPI-5 (§6–§10), GATE-GEN-SEAL (BD-0084 for the Roadbed-derived family, BD-0330 for the generated family; r7) and GATE-GEN-COVERAGE (§14), GATE-YC-PARITY-01 (§21), GATE-INF-RULES (§13), GATE-SRC-DRIFT and GATE-SRC-LIC (§11; BD-0074 also waits for GATE-SRC-MIRROR, filed at M0 + 1 month by BD-0269, §43.5), GATE-NET-BUILD, -PARTY, -PT, -BORDER and -LIN (§12; all five filed by BD-0079)."
+claim_type = "parity"
+subject = { kind = "absent", marker = "MKR-M1-BD-0160-YC-PARITY-01" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-YC-PARITY-01", message = "GATE-YC-PARITY-01 (M1 exit gate, §21) is not yet delivered; retires with BD-0160" }
+
+[[criterion]]
+criterion = "M1.demo.NS-1"
+milestone = "M1"
+kind = "demo"
+plan_line = 21485
+source = "**NS-1.** A frozen agent artifact, pinned by digest, runs Shortline-1 for ten simulated years through every desk. The verdict record shows the requirements verdict, ten-year EV with its 80% interval against the paired F-02 default, hazard non-inferiority, terminal share, ARH flags, overrides, decision cost, and `movement_authority_issued: false` on every envelope (D1:827–849). The result is labelled `reality: no-claim`. A qualified claim needs an M3 campaign (D8:445)."
+claim_type = "known_answer"
+subject = { kind = "absent", marker = "MKR-BD-0175-M1-DEMO-NS1" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-DEMO-NS1", message = "M1 NS-1 ten-year Shortline-1 trajectory and verdict record are not yet delivered; retires with BD-0175" }
+
+[[criterion]]
+criterion = "M1.demo.NS-6"
+milestone = "M1"
+kind = "demo"
+plan_line = 21486
+source = "**NS-6.** The fresh agent from M0 now opens a Shortline-1 world, previews an action on a belief fork, commits it, and gets `RC-402` with ranked repairs when a crew call would breach hours of service. A retry after a lost response returns the original receipt (D1:918–929)."
+subject = { kind = "absent", marker = "MKR-BD-0168-M1-DEMO-NS6" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-DEMO-NS6", message = "M1 NS-6 Shortline-1 daemon/CLI belief-fork preview, commit, RC-402 repair ranking and retry are not yet delivered; retires with BD-0168" }
+
+[[criterion]]
+criterion = "M1.demo.shortline-1-d2-replay"
+milestone = "M1"
+kind = "demo"
+plan_line = 21487
+source = "A reviewer replays any Shortline-1 episode at D2 from its action log and gets the same digest."
+subject = { kind = "absent", marker = "MKR-BD-0175-M1-DEMO-D2-REPLAY" }
+expected = { kind = "missing_capability", code = "CAP-MISSING-M1-DEMO-D2-REPLAY", message = "Shortline-1 D2 action-log replay harness is not yet delivered; retires with BD-0175" }
