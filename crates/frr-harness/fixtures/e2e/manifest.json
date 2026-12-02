@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "path": "bin/frr",
+      "digest": "blake3:d10c5f6acaef1f2e4a93d6d04291d25b1cea69e5819a4d234b2920aa082bb635"
+    },
+    {
+      "path": "cab_path.sh",
+      "digest": "blake3:cb1bdc1c3fa505830e5cafbb51189b0e0fa45ba61e1a7f2142f03ea64e46a3b9"
+    },
+    {
+      "path": "forge_summary.sh",
+      "digest": "blake3:ce2d37360c91bb2c3aac0e43642f326553ff234d0b27a955005fa1b8ad694a19"
+    }
+  ]
+}

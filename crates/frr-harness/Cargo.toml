@@ -19,6 +19,9 @@ mut-week1-marker-any = []
 mut-val-skip-totals = []
 mut-val-accept-exit1 = []
 mut-val-summary-optional = []
+mut-run-continue-after-fail = []
+mut-run-script-summary = []
+mut-run-exit1-ok = []
 
 [dependencies]
 blake3.workspace = true

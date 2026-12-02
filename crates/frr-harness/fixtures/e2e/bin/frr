@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# BD-0049 harness self-test fixture stub for `frr` (§45.2, V12).
+# Permitted ONLY inside BD-0049 / BD-0050 plans with `self_test: true`; rejected
+# everywhere else by BD-0048 validator rule V12.
+set -euo pipefail
+
+verb="${1:-}"
+if [ $# -gt 0 ]; then
+  shift
+fi
+
+case "$verb" in
+  flags)
+    printf '{"ok":true,"verb":"flags","flags":{"movement_authority_issued":false,"track_safety_signoff":false,"regulatory_compliance_claim":false,"real_carrier_forecast":false},"refusal_code":null,"claim_type":null,"reality":"no-claim"}\n'
+    exit 0
+    ;;
+  check-refusal|refuse)
+    code="${FRR_STUB_REFUSAL:-RC-617}"
+    rc="${FRR_STUB_EXIT:-4}"
+    if [ "${E2E_PLANT:-}" = "wrong_refusal" ] || [ "${FRR_STUB_PLANT:-}" = "wrong_refusal" ]; then
+      code="RC-302"
+      rc=4
+    fi
+    printf '{"ok":false,"verb":"%s","flags":{"movement_authority_issued":false,"track_safety_signoff":false,"regulatory_compliance_claim":false,"real_carrier_forecast":false},"refusal_code":"%s","claim_type":null,"reality":"no-claim"}\n' \
+      "$verb" "$code"
+    exit "$rc"
+    ;;
+  state-check)
+    ready="${FRR_STUB_STATE_READY:-true}"
+    count="${FRR_STUB_STATE_COUNT:-3}"
+    printf '{"ok":true,"verb":"state-check","flags":{"movement_authority_issued":false,"track_safety_signoff":false,"regulatory_compliance_claim":false,"real_carrier_forecast":false},"refusal_code":null,"claim_type":null,"reality":"no-claim","state":{"ready":%s,"count":%s}}\n' \
+      "$ready" "$count"
+    exit 0
+    ;;
+  flood)
+    target="${FRR_STUB_FLOOD_BYTES:-65536}"
+    chunk="FRR-DIAG-FLOOD-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    # Build a ~4 KiB block without spawning extra tools (bash 3.2 compatible).
+    block="$chunk
+$chunk
+$chunk
+$chunk
+$chunk
+$chunk
+$chunk
+$chunk"
+    block="$block
+$block
+$block
+$block
+$block
+$block
+$block
+$block"
+    written=0
+    block_len=${#block}
+    while [ "$written" -lt "$target" ]; do
+      printf '%s\n' "$block" >&2
+      written=$((written + block_len + 1))
+    done
+    printf '{"ok":true,"verb":"flood","flags":{"movement_authority_issued":false,"track_safety_signoff":false,"regulatory_compliance_claim":false,"real_carrier_forecast":false},"refusal_code":null,"claim_type":null,"reality":"no-claim"}\n'
+    exit 0
+    ;;
+  exit-one)
+    printf '{"ok":false,"verb":"exit-one","flags":{"movement_authority_issued":false,"track_safety_signoff":false,"regulatory_compliance_claim":false,"real_carrier_forecast":false},"refusal_code":null,"claim_type":null,"reality":"no-claim"}\n'
+    exit 1
+    ;;
+  hang)
+    if [ -n "${FRR_STUB_PID_FILE:-}" ]; then
+      printf '%s\n' "$$" > "$FRR_STUB_PID_FILE"
+    fi
+    i=0
+    while [ "$i" -lt 60 ]; do
+      sleep 1
+      i=$((i + 1))
+    done
+    printf '{"ok":false,"verb":"hang","flags":{"movement_authority_issued":false,"track_safety_signoff":false,"regulatory_compliance_claim":false,"real_carrier_forecast":false},"refusal_code":null,"claim_type":null,"reality":"no-claim"}\n'
+    exit 2
+    ;;
+  bad-envelope)
+    printf 'not-valid-json-envelope\n'
+    exit 0
+    ;;
+  *)
+    printf '{"ok":false,"verb":"%s","flags":{"movement_authority_issued":false,"track_safety_signoff":false,"regulatory_compliance_claim":false,"real_carrier_forecast":false},"refusal_code":"RC-302","claim_type":null,"reality":"no-claim"}\n' \
+      "${verb:-unknown}"
+    exit 4
+    ;;
+esac

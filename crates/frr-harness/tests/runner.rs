@@ -1,0 +1,1164 @@
+//! BD-0049 unit tests for the §45.2 e2e runner contract (`crates/frr-harness/src/runner.rs`).
+//!
+//! Twelve required unit tests from the BD-0049 test table, covering:
+//! 1. `runner_failing_step_stops` (kills `mut-run-continue-after-fail`)
+//! 2. `runner_expected_refusal_passes`
+//! 3. `runner_missing_executable_fails`
+//! 4. `runner_wrong_refusal_fails`
+//! 5. `runner_failed_assertion_fails`
+//! 6. `runner_byte_cap_keeps_summary`
+//! 7. `runner_interruption_recorded`
+//! 8. `runner_summary_not_script_writable` (kills `mut-run-script-summary`)
+//! 9. `runner_artifact_step_digest`
+//! 10. `runner_exit_one_rejected` (kills `mut-run-exit1-ok`)
+//! 11. `runner_producer_child_faults`
+//! 12. `runner_plant_recorded`
+
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use frr_harness::e2elog::{
+    Digest, FaultPhase, LogRecord, PlannedStep, PlannedStepKind, StepVerdict, ValidationVerdict,
+    ViolationKind, validate_run_dir,
+};
+use frr_harness::runner::{
+    EXIT_FAULT, EXIT_OK, EXIT_UNMET, PlanSpec, TRUNCATION_MARKER, finish_run, init_plan,
+    run_artifact_step, run_cab_step,
+};
+use serde_json::{Value, json};
+
+static RUN_SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn fresh_run_dir(label: &str) -> PathBuf {
+    let seq = RUN_SEQ.fetch_add(1, Ordering::Relaxed);
+    let pid = std::process::id();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("bd0049_runner_tests")
+        .join(format!("{label}_{pid}_{seq}_{nanos}"));
+    fs::create_dir_all(&dir).expect("create unique scratch run dir");
+    dir
+}
+
+fn harness_bin() -> PathBuf {
+    PathBuf::from(env!("CARGO_BIN_EXE_frr-harness"))
+}
+
+fn stub_frr_path() -> PathBuf {
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/e2e/bin/frr");
+    assert!(p.is_file(), "fixture stub must exist at `{}`", p.display());
+    p
+}
+
+fn stub_frr_str() -> String {
+    stub_frr_path().to_string_lossy().into_owned()
+}
+
+fn cab_planned(
+    step: &str,
+    expected_exit: i32,
+    expected_refusal: Option<&str>,
+    predicate: Option<&str>,
+) -> PlannedStep {
+    PlannedStep {
+        step: step.to_owned(),
+        kind: Some(PlannedStepKind::CabStep),
+        required: true,
+        stateful: false,
+        object: None,
+        expected_digest: None,
+        predicate: predicate.map(str::to_owned),
+        expected_exit: Some(expected_exit),
+        expected_refusal: expected_refusal.map(str::to_owned),
+        binary: None,
+        command: None,
+        fixture_id: None,
+        record: Vec::new(),
+    }
+}
+
+fn artifact_planned(
+    step: &str,
+    object: &str,
+    expected_digest: Option<&str>,
+    predicate: Option<&str>,
+) -> PlannedStep {
+    PlannedStep {
+        step: step.to_owned(),
+        kind: Some(PlannedStepKind::ArtifactStep),
+        required: true,
+        stateful: false,
+        object: Some(object.to_owned()),
+        expected_digest: expected_digest.map(str::to_owned),
+        predicate: predicate.map(str::to_owned),
+        expected_exit: None,
+        expected_refusal: None,
+        binary: None,
+        command: None,
+        fixture_id: None,
+        record: Vec::new(),
+    }
+}
+
+fn self_test_spec(script: &str, steps: Vec<PlannedStep>) -> PlanSpec {
+    PlanSpec {
+        run_id: Some(format!("{script}-run")),
+        script: Some(script.to_owned()),
+        bead: "BD-0049".to_owned(),
+        self_test: true,
+        frr_binary: Some("crates/frr-harness/fixtures/e2e/bin/frr".to_owned()),
+        secret_values: Vec::new(),
+        byte_budget: None,
+        summary_reserve_bytes: None,
+        interruption_reserve_bytes: None,
+        plant: None,
+        reruns: None,
+        breakdown: None,
+        steps,
+    }
+}
+
+fn read_jsonl_values(run_dir: &Path) -> Vec<Value> {
+    let raw = fs::read_to_string(run_dir.join("log.jsonl")).expect("read log.jsonl");
+    raw.lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str::<Value>(l).expect("valid json line"))
+        .collect()
+}
+
+fn run_harness_cli(
+    args: &[&str],
+    envs: &[(&str, &str)],
+    remove_envs: &[&str],
+) -> (i32, String, String) {
+    let mut cmd = Command::new(harness_bin());
+    cmd.args(args);
+    for key in remove_envs {
+        cmd.env_remove(key);
+    }
+    for (k, v) in envs {
+        cmd.env(k, v);
+    }
+    let out = cmd.output().expect("spawn frr-harness CLI");
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    for line in stderr.lines() {
+        if line.contains("MUTANT_ACTIVATED:") {
+            eprintln!("{line}");
+        }
+    }
+    (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        stderr,
+    )
+}
+
+#[test]
+fn runner_failing_step_stops() {
+    let dir = fresh_run_dir("failing_step_stops");
+    let frr = stub_frr_str();
+    let spec = self_test_spec(
+        "test_stop_rule",
+        vec![
+            cab_planned("step1_flags", 0, None, None),
+            cab_planned("step2_wrong_refusal", 4, Some("RC-313"), None),
+            cab_planned("step3_after", 0, None, None),
+            cab_planned("step4_after", 0, None, None),
+        ],
+    );
+    let init = init_plan(&dir, spec, None, None);
+    assert_eq!(init.exit_code, EXIT_OK, "init_plan failed: {}", init.stderr);
+
+    // Emulate e2e/lib/runner.sh's stop-on-nonzero loop.
+    let invocations: [(&str, Vec<String>); 4] = [
+        ("step1_flags", vec![frr.clone(), "flags".to_owned()]),
+        (
+            "step2_wrong_refusal",
+            vec![frr.clone(), "check-refusal".to_owned()],
+        ),
+        ("step3_after", vec![frr.clone(), "flags".to_owned()]),
+        ("step4_after", vec![frr, "state-check".to_owned()]),
+    ];
+
+    let mut stopped_at: Option<&str> = None;
+    for (step_id, argv) in &invocations {
+        let res = run_cab_step(&dir, step_id, argv);
+        if res.exit_code != EXIT_OK {
+            stopped_at = Some(step_id);
+            break;
+        }
+    }
+
+    let fin = finish_run(&dir);
+    let report = validate_run_dir(&dir);
+    assert_eq!(
+        stopped_at,
+        Some("step2_wrong_refusal"),
+        "failing step 2 must stop the script before steps 3-4 execute; finish={fin:?}, verdict={:?}",
+        report.verdict
+    );
+    assert_eq!(
+        fin.exit_code, EXIT_UNMET,
+        "failing step must exit non-zero (CV-4 exit 2): {}",
+        fin.stderr
+    );
+    assert!(
+        matches!(report.verdict, ValidationVerdict::Valid { met: false, .. }),
+        "log must validate as Valid(met=false), got {:?}",
+        report.verdict
+    );
+
+    let mut step2_refusal = None;
+    let mut step3_verdict = None;
+    let mut step4_verdict = None;
+    let mut summary = None;
+    for rec in &report.records {
+        match rec {
+            LogRecord::CabStep(c) if c.step == "step2_wrong_refusal" => {
+                assert_eq!(c.verdict, StepVerdict::Fail, "step2 must record fail");
+                step2_refusal = c.refusal_code.clone();
+            }
+            LogRecord::CabStep(c) if c.step == "step3_after" => {
+                step3_verdict = Some(c.verdict);
+            }
+            LogRecord::CabStep(c) if c.step == "step4_after" => {
+                step4_verdict = Some(c.verdict);
+            }
+            LogRecord::Summary(s) => summary = Some(s.clone()),
+            _ => {}
+        }
+    }
+
+    assert_eq!(
+        step2_refusal.as_deref(),
+        Some("RC-617"),
+        "observed refusal code RC-617 must be logged on failing step 2"
+    );
+    assert_eq!(
+        step3_verdict,
+        Some(StepVerdict::Unexecuted),
+        "step 3 must be recorded unexecuted after step 2 fails"
+    );
+    assert_eq!(
+        step4_verdict,
+        Some(StepVerdict::Unexecuted),
+        "step 4 must be recorded unexecuted after step 2 fails"
+    );
+
+    let sum = summary.expect("summary record must be present");
+    assert_eq!(sum.denominator, 4);
+    assert_eq!(sum.passed, 1);
+    assert_eq!(sum.failed, 1);
+    assert_eq!(sum.unexecuted, 2);
+    assert_eq!(sum.first_failing.as_deref(), Some("step2_wrong_refusal"));
+    assert!(
+        dir.join("crash_pack/bundle.json").is_file()
+            && dir.join("crash_pack/failing_record.json").is_file(),
+        "crash pack replay bundle must be retained on failing step"
+    );
+}
+
+#[test]
+fn runner_expected_refusal_passes() {
+    let dir = fresh_run_dir("expected_refusal_passes");
+    let frr = stub_frr_str();
+    let spec = self_test_spec(
+        "test_expected_refusal",
+        vec![
+            cab_planned("expected_refusal", 4, Some("RC-617"), None),
+            cab_planned("next_assertion", 0, None, Some("state.ready == true")),
+        ],
+    );
+    assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+
+    let r1 = run_cab_step(
+        &dir,
+        "expected_refusal",
+        &[frr.clone(), "check-refusal".to_owned()],
+    );
+    assert_eq!(
+        r1.exit_code, EXIT_OK,
+        "planned typed refusal RC-617 (exit 4) must pass its step: {}",
+        r1.stderr
+    );
+
+    let r2 = run_cab_step(&dir, "next_assertion", &[frr, "state-check".to_owned()]);
+    assert_eq!(
+        r2.exit_code, EXIT_OK,
+        "next assertion step after expected refusal must run and pass: {}",
+        r2.stderr
+    );
+
+    let fin = finish_run(&dir);
+    assert_eq!(fin.exit_code, EXIT_OK, "finish failed: {}", fin.stderr);
+
+    let report = validate_run_dir(&dir);
+    assert!(
+        matches!(report.verdict, ValidationVerdict::Valid { met: true, .. }),
+        "expected Valid(met=true), got {:?}",
+        report.verdict
+    );
+
+    let mut saw_refusal_pass = false;
+    let mut saw_next_pass = false;
+    for rec in &report.records {
+        if let LogRecord::CabStep(c) = rec {
+            if c.step == "expected_refusal" {
+                assert_eq!(c.exit_code, Some(4));
+                assert_eq!(c.refusal_code.as_deref(), Some("RC-617"));
+                assert_eq!(c.verdict, StepVerdict::Pass);
+                saw_refusal_pass = true;
+            } else if c.step == "next_assertion" {
+                assert_eq!(c.exit_code, Some(0));
+                assert_eq!(c.verdict, StepVerdict::Pass);
+                saw_next_pass = true;
+            }
+        }
+    }
+    assert!(saw_refusal_pass && saw_next_pass);
+}
+
+#[test]
+fn runner_missing_executable_fails() {
+    let dir = fresh_run_dir("missing_executable_fails");
+    let spec = self_test_spec(
+        "test_missing_exec",
+        vec![
+            cab_planned("missing_bin", 0, None, None),
+            cab_planned("after_missing", 0, None, None),
+        ],
+    );
+    assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+
+    let r1 = run_cab_step(
+        &dir,
+        "missing_bin",
+        &[
+            "/nonexistent/frr-missing-executable-bd0049".to_owned(),
+            "flags".to_owned(),
+        ],
+    );
+    assert_eq!(
+        r1.exit_code, EXIT_FAULT,
+        "missing binary must return CV-4 exit 3: {}",
+        r1.stderr
+    );
+
+    let fin = finish_run(&dir);
+    assert_eq!(
+        fin.exit_code, EXIT_FAULT,
+        "run with launch runner_fault must exit 3: {}",
+        fin.stderr
+    );
+
+    let report = validate_run_dir(&dir);
+    assert!(
+        matches!(report.verdict, ValidationVerdict::Valid { met: false, .. }),
+        "log with runner_fault must validate structurally as unmet, got {:?}",
+        report.verdict
+    );
+
+    let mut saw_launch_fault = false;
+    let mut saw_unexecuted = false;
+    for rec in &report.records {
+        match rec {
+            LogRecord::RunnerFault(f) if f.step == "missing_bin" => {
+                assert_eq!(f.phase, FaultPhase::Launch);
+                saw_launch_fault = true;
+            }
+            LogRecord::CabStep(c) if c.step == "after_missing" => {
+                assert_eq!(c.verdict, StepVerdict::Unexecuted);
+                saw_unexecuted = true;
+            }
+            LogRecord::Summary(s) => {
+                assert_eq!(s.faults, Some(1));
+                assert_eq!(s.failed, 1);
+                assert_eq!(s.unexecuted, 1);
+                assert_eq!(s.first_failing.as_deref(), Some("missing_bin"));
+            }
+            _ => {}
+        }
+    }
+    assert!(saw_launch_fault, "must log runner_fault with phase launch");
+    assert!(saw_unexecuted, "remaining step must be unexecuted");
+}
+
+#[test]
+fn runner_wrong_refusal_fails() {
+    let dir = fresh_run_dir("wrong_refusal_fails");
+    let frr = stub_frr_str();
+    let spec = self_test_spec(
+        "test_wrong_refusal",
+        vec![cab_planned("expect_rc313", 4, Some("RC-313"), None)],
+    );
+    assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+
+    let dir_str = dir.to_string_lossy().into_owned();
+    let (_step_rc, _out, step_err) = run_harness_cli(
+        &[
+            "e2e",
+            "cab-step",
+            &dir_str,
+            "expect_rc313",
+            "--",
+            &frr,
+            "check-refusal",
+        ],
+        &[("FRR_STUB_REFUSAL", "RC-302"), ("FRR_STUB_EXIT", "4")],
+        &["E2E_PLANT"],
+    );
+
+    let fin = finish_run(&dir);
+    assert_eq!(
+        fin.exit_code, EXIT_UNMET,
+        "wrong refusal must produce failing receipt (exit 2); step_err={step_err}, fin={}",
+        fin.stderr
+    );
+
+    let report = validate_run_dir(&dir);
+    assert!(
+        matches!(report.verdict, ValidationVerdict::Valid { met: false, .. }),
+        "expected Valid(met=false), got {:?}",
+        report.verdict
+    );
+
+    let cab = report
+        .records
+        .iter()
+        .find_map(|r| match r {
+            LogRecord::CabStep(c) if c.step == "expect_rc313" => Some(c),
+            _ => None,
+        })
+        .expect("cab_step record must exist");
+    assert_eq!(cab.verdict, StepVerdict::Fail);
+    assert_eq!(cab.exit_code, Some(4));
+    assert_eq!(cab.refusal_code.as_deref(), Some("RC-302"));
+}
+
+#[test]
+fn runner_failed_assertion_fails() {
+    let dir = fresh_run_dir("failed_assertion_fails");
+    let frr = stub_frr_str();
+    let spec = self_test_spec(
+        "test_failed_assertion",
+        vec![cab_planned(
+            "state_must_be_ready",
+            0,
+            None,
+            Some("state.ready == true"),
+        )],
+    );
+    assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+
+    let dir_str = dir.to_string_lossy().into_owned();
+    let (_step_rc, _out, step_err) = run_harness_cli(
+        &[
+            "e2e",
+            "cab-step",
+            &dir_str,
+            "state_must_be_ready",
+            "--",
+            &frr,
+            "state-check",
+        ],
+        &[("FRR_STUB_STATE_READY", "false")],
+        &["E2E_PLANT"],
+    );
+
+    let fin = finish_run(&dir);
+    assert_eq!(
+        fin.exit_code, EXIT_UNMET,
+        "exit 0 with false state assertion must fail the run (exit 2); step_err={step_err}, fin={}",
+        fin.stderr
+    );
+
+    let report = validate_run_dir(&dir);
+    assert!(
+        matches!(report.verdict, ValidationVerdict::Valid { met: false, .. }),
+        "expected Valid(met=false), got {:?}",
+        report.verdict
+    );
+    let cab = report
+        .records
+        .iter()
+        .find_map(|r| match r {
+            LogRecord::CabStep(c) if c.step == "state_must_be_ready" => Some(c),
+            _ => None,
+        })
+        .expect("cab_step record must exist");
+    assert_eq!(cab.exit_code, Some(0), "child really exited 0");
+    assert_eq!(
+        cab.verdict,
+        StepVerdict::Fail,
+        "exit 0 alone must NOT pass when state assertion is false"
+    );
+}
+
+#[test]
+fn runner_byte_cap_keeps_summary() {
+    let dir = fresh_run_dir("byte_cap_keeps_summary");
+    let frr = stub_frr_str();
+    let mut spec = self_test_spec("test_byte_cap", vec![cab_planned("noisy", 0, None, None)]);
+    spec.byte_budget = Some(8192);
+    spec.summary_reserve_bytes = Some(2048);
+    spec.interruption_reserve_bytes = Some(2048);
+    assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+
+    let dir_str = dir.to_string_lossy().into_owned();
+    let (step_rc, _out, step_err) = run_harness_cli(
+        &["e2e", "cab-step", &dir_str, "noisy", "--", &frr, "flood"],
+        &[("FRR_STUB_FLOOD_BYTES", "65536")],
+        &["E2E_PLANT"],
+    );
+    assert_eq!(step_rc, EXIT_OK, "flooding step failed: {step_err}");
+
+    let fin = finish_run(&dir);
+    assert_eq!(
+        fin.exit_code, EXIT_OK,
+        "terminal summary must survive diagnostic flood: {}",
+        fin.stderr
+    );
+
+    let diag_path = dir.join("steps/noisy/stderr.diag");
+    let diag_text = fs::read_to_string(&diag_path).expect("read stderr.diag");
+    assert!(
+        diag_text.contains(TRUNCATION_MARKER.trim()),
+        "truncated diagnostics must carry truncation marker"
+    );
+    assert!(
+        diag_text.len() <= 4096,
+        "diagnostics ({} bytes) must stay within byte_budget - reserves (4096)",
+        diag_text.len()
+    );
+
+    let report = validate_run_dir(&dir);
+    assert!(
+        matches!(report.verdict, ValidationVerdict::Valid { met: true, .. }),
+        "summary must be present and valid after flood, got {:?}",
+        report.verdict
+    );
+    let summary = report
+        .records
+        .iter()
+        .find_map(|r| match r {
+            LogRecord::Summary(s) => Some(s),
+            _ => None,
+        })
+        .expect("summary must be present");
+    let budget = summary.budget.as_ref().expect("summary budget recorded");
+    assert_eq!(budget.truncated, Some(true));
+    assert_eq!(budget.byte_budget, 8192);
+    assert_eq!(budget.summary_reserve_bytes, 2048);
+    assert_eq!(budget.interruption_reserve_bytes, 2048);
+}
+
+#[test]
+fn runner_interruption_recorded() {
+    let dir = fresh_run_dir("interruption_recorded");
+    let frr = stub_frr_str();
+    let spec = self_test_spec(
+        "test_interrupt",
+        vec![cab_planned("hang_step", 0, None, None)],
+    );
+    assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+
+    let pid_file = dir.join("stub_hang.pid");
+    let child = Command::new(harness_bin())
+        .args([
+            "e2e",
+            "cab-step",
+            &dir.to_string_lossy(),
+            "hang_step",
+            "--",
+            &frr,
+            "hang",
+        ])
+        .env("FRR_STUB_PID_FILE", &pid_file)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn frr-harness cab-step hang");
+
+    // Wait for the stub to record its exact PID, then kill ONLY that recorded PID.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let stub_pid: u32 = loop {
+        if let Ok(raw) = fs::read_to_string(&pid_file)
+            && let Ok(pid) = raw.trim().parse::<u32>()
+        {
+            break pid;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for hang stub to write its PID to {}",
+            pid_file.display()
+        );
+        thread::sleep(Duration::from_millis(25));
+    };
+
+    let kill_status = Command::new("/bin/kill")
+        .args(["-KILL", &stub_pid.to_string()])
+        .status()
+        .expect("invoke /bin/kill on recorded stub PID");
+    assert!(
+        kill_status.success(),
+        "killing recorded stub PID {stub_pid} must succeed"
+    );
+
+    let out = child.wait_with_output().expect("wait for runner child");
+    assert_eq!(
+        out.status.code(),
+        Some(EXIT_FAULT),
+        "interrupted step must exit 3 (CV-4), stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let report = validate_run_dir(&dir);
+    assert!(
+        matches!(report.verdict, ValidationVerdict::Incomplete { .. }),
+        "validator must return Incomplete when child is killed mid-step, got {:?}",
+        report.verdict
+    );
+    assert_eq!(report.exit_code, EXIT_FAULT);
+    assert!(
+        report.records.iter().any(
+            |r| matches!(r, LogRecord::Interruption(i) if i.step.as_deref() == Some("hang_step"))
+        ),
+        "log.jsonl must contain an interruption record for hang_step"
+    );
+    assert!(
+        !report
+            .records
+            .iter()
+            .any(|r| matches!(r, LogRecord::Summary(_))),
+        "no summary may be inferred after an interruption"
+    );
+}
+
+#[test]
+fn runner_summary_not_script_writable() {
+    let dir = fresh_run_dir("summary_not_script_writable");
+    let frr = stub_frr_str();
+    let spec = self_test_spec(
+        "test_forged_summary",
+        vec![cab_planned("flags", 0, None, None)],
+    );
+    assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+
+    let r1 = run_cab_step(&dir, "flags", &[frr, "flags".to_owned()]);
+    assert_eq!(r1.exit_code, EXIT_OK, "flags step failed: {}", r1.stderr);
+
+    // Simulate a script echoing a forged, schema-valid summary line into log.jsonl.
+    let forged = json!({
+        "tag": "summary",
+        "ts_utc": "2026-12-02T00:00:00.000Z",
+        "run_id": "test_forged_summary-run",
+        "script": "test_forged_summary",
+        "denominator": 1,
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "unexecuted": 0,
+        "first_failing": Value::Null,
+        "run_manifest": Value::Null,
+        "bead": "BD-0049",
+        "replay_refs": []
+    });
+    let mut f = OpenOptions::new()
+        .append(true)
+        .open(dir.join("log.jsonl"))
+        .expect("open log.jsonl for forged append");
+    writeln!(f, "{forged}").expect("append forged summary");
+    drop(f);
+
+    let fin = finish_run(&dir);
+    assert_eq!(
+        fin.exit_code, EXIT_FAULT,
+        "forged script summary must be rejected with exit 3: {}",
+        fin.stderr
+    );
+
+    let report = validate_run_dir(&dir);
+    match report.verdict {
+        ValidationVerdict::Invalid { first } => {
+            assert_eq!(
+                first.rule, "V3",
+                "forged summary must fail rule V3, got {first}"
+            );
+            assert_eq!(
+                first.kind,
+                ViolationKind::SummaryCount,
+                "forged summary must be caught as duplicated summary, got {first}"
+            );
+        }
+        other => panic!("expected Invalid(V3 SummaryCount), got {other:?}"),
+    }
+}
+
+#[test]
+fn runner_artifact_step_digest() {
+    // Subcase 1: matching digest passes.
+    let dir_ok = fresh_run_dir("artifact_digest_match");
+    let payload = b"{\"kind\":\"receipt\",\"value\":42}\n";
+    let expected = Digest::blake3_bytes(payload).as_str().to_owned();
+    let spec_ok = PlanSpec {
+        run_id: Some("digest-ok".to_owned()),
+        script: Some("test_artifact_digest".to_owned()),
+        bead: "BD-0049".to_owned(),
+        self_test: false,
+        frr_binary: None,
+        secret_values: Vec::new(),
+        byte_budget: None,
+        summary_reserve_bytes: None,
+        interruption_reserve_bytes: None,
+        plant: None,
+        reruns: None,
+        breakdown: None,
+        steps: vec![artifact_planned(
+            "check_obj",
+            "payload.json",
+            Some(&expected),
+            None,
+        )],
+    };
+    assert_eq!(init_plan(&dir_ok, spec_ok, None, None).exit_code, EXIT_OK);
+    fs::write(dir_ok.join("payload.json"), payload).expect("write matching payload");
+
+    let step_ok = run_artifact_step(&dir_ok, "check_obj", "payload.json", &expected, &[]);
+    assert_eq!(
+        step_ok.exit_code, EXIT_OK,
+        "matching digest failed: {}",
+        step_ok.stderr
+    );
+    let fin_ok = finish_run(&dir_ok);
+    assert_eq!(
+        fin_ok.exit_code, EXIT_OK,
+        "finish failed: {}",
+        fin_ok.stderr
+    );
+    assert!(matches!(
+        validate_run_dir(&dir_ok).verdict,
+        ValidationVerdict::Valid { met: true, .. }
+    ));
+
+    // Subcase 2: mismatched digest fails.
+    let dir_bad = fresh_run_dir("artifact_digest_mismatch");
+    let spec_bad = PlanSpec {
+        run_id: Some("digest-bad".to_owned()),
+        script: Some("test_artifact_digest".to_owned()),
+        bead: "BD-0049".to_owned(),
+        self_test: false,
+        frr_binary: None,
+        secret_values: Vec::new(),
+        byte_budget: None,
+        summary_reserve_bytes: None,
+        interruption_reserve_bytes: None,
+        plant: None,
+        reruns: None,
+        breakdown: None,
+        steps: vec![artifact_planned(
+            "check_obj",
+            "payload.json",
+            Some(&expected),
+            None,
+        )],
+    };
+    assert_eq!(init_plan(&dir_bad, spec_bad, None, None).exit_code, EXIT_OK);
+    fs::write(
+        dir_bad.join("payload.json"),
+        b"{\"kind\":\"receipt\",\"value\":99}\n",
+    )
+    .expect("write mismatched payload");
+
+    let _step_bad = run_artifact_step(&dir_bad, "check_obj", "payload.json", &expected, &[]);
+    let fin_bad = finish_run(&dir_bad);
+    assert_ne!(
+        fin_bad.exit_code, EXIT_OK,
+        "mismatched artifact digest must fail: {}",
+        fin_bad.stderr
+    );
+    let lines = read_jsonl_values(&dir_bad);
+    let art = lines
+        .iter()
+        .find(|v| v.get("tag").and_then(Value::as_str) == Some("artifact_step"))
+        .expect("artifact_step record must be logged");
+    assert_eq!(
+        art.get("verdict").and_then(Value::as_str),
+        Some("fail"),
+        "mismatched digest must log verdict=fail"
+    );
+    assert!(
+        dir_bad.join("crash_pack/failing_record.json").is_file(),
+        "crash pack must be written on mismatched digest"
+    );
+}
+
+#[test]
+fn runner_exit_one_rejected() {
+    let dir = fresh_run_dir("exit_one_rejected");
+    let frr = stub_frr_str();
+    let spec = self_test_spec(
+        "test_exit_one",
+        vec![cab_planned("cab_exit_one", 0, None, None)],
+    );
+    assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+
+    let _step = run_cab_step(&dir, "cab_exit_one", &[frr, "exit-one".to_owned()]);
+    let fin = finish_run(&dir);
+    let report = validate_run_dir(&dir);
+
+    assert_eq!(
+        fin.exit_code, EXIT_FAULT,
+        "Cab exit 1 must be rejected with exit 3: {}",
+        fin.stderr
+    );
+
+    let lines = read_jsonl_values(&dir);
+    let cab = lines
+        .iter()
+        .find(|v| v.get("tag").and_then(Value::as_str) == Some("cab_step"))
+        .expect("cab_step must be logged");
+    assert_eq!(cab.get("exit_code").and_then(Value::as_i64), Some(1));
+    assert_eq!(cab.get("verdict").and_then(Value::as_str), Some("fail"));
+
+    match report.verdict {
+        ValidationVerdict::Invalid { first } => {
+            assert_eq!(first.rule, "V8", "validator must flag V8, got {first}");
+            assert_eq!(first.kind, ViolationKind::CabExitCodeOne);
+        }
+        other => panic!("expected Invalid(V8 CabExitCodeOne), got {other:?}"),
+    }
+}
+
+#[test]
+fn runner_producer_child_faults() {
+    // 1. Missing producer -> runner_fault phase=launch, exit 3.
+    let dir_launch = fresh_run_dir("producer_missing");
+    let spec_launch = PlanSpec {
+        run_id: Some("prod-launch".to_owned()),
+        script: Some("test_producer".to_owned()),
+        bead: "BD-0049".to_owned(),
+        self_test: false,
+        frr_binary: None,
+        secret_values: Vec::new(),
+        byte_budget: None,
+        summary_reserve_bytes: None,
+        interruption_reserve_bytes: None,
+        plant: None,
+        reruns: None,
+        breakdown: None,
+        steps: vec![artifact_planned(
+            "produce",
+            "out.json",
+            None,
+            Some("ok == true"),
+        )],
+    };
+    assert_eq!(
+        init_plan(&dir_launch, spec_launch, None, None).exit_code,
+        EXIT_OK
+    );
+    let r_launch = run_artifact_step(
+        &dir_launch,
+        "produce",
+        "out.json",
+        "ok == true",
+        &["/nonexistent/producer-bd0049".to_owned()],
+    );
+    assert_eq!(r_launch.exit_code, EXIT_FAULT);
+    let fin_launch = finish_run(&dir_launch);
+    assert_eq!(fin_launch.exit_code, EXIT_FAULT);
+    let rep_launch = validate_run_dir(&dir_launch);
+    assert!(
+        rep_launch.records.iter().any(|r| matches!(
+            r,
+            LogRecord::RunnerFault(f) if f.step == "produce" && f.phase == FaultPhase::Launch
+        )),
+        "missing producer must log runner_fault phase=launch"
+    );
+
+    // 2a. Producer exits 0 without writing declared object -> runner_fault phase=output, exit 3.
+    let dir_no_out = fresh_run_dir("producer_no_output");
+    let spec_no_out = PlanSpec {
+        run_id: Some("prod-no-out".to_owned()),
+        script: Some("test_producer".to_owned()),
+        bead: "BD-0049".to_owned(),
+        self_test: false,
+        frr_binary: None,
+        secret_values: Vec::new(),
+        byte_budget: None,
+        summary_reserve_bytes: None,
+        interruption_reserve_bytes: None,
+        plant: None,
+        reruns: None,
+        breakdown: None,
+        steps: vec![artifact_planned(
+            "produce",
+            "missing.json",
+            None,
+            Some("ok == true"),
+        )],
+    };
+    assert_eq!(
+        init_plan(&dir_no_out, spec_no_out, None, None).exit_code,
+        EXIT_OK
+    );
+    let r_no_out = run_artifact_step(
+        &dir_no_out,
+        "produce",
+        "missing.json",
+        "ok == true",
+        &["/bin/sh".to_owned(), "-c".to_owned(), "exit 0".to_owned()],
+    );
+    assert_eq!(r_no_out.exit_code, EXIT_FAULT);
+    assert_eq!(finish_run(&dir_no_out).exit_code, EXIT_FAULT);
+    let rep_no_out = validate_run_dir(&dir_no_out);
+    assert!(
+        rep_no_out.records.iter().any(|r| matches!(
+            r,
+            LogRecord::RunnerFault(f) if f.step == "produce" && f.phase == FaultPhase::Output
+        )),
+        "producer exiting 0 without writing object must log runner_fault phase=output"
+    );
+
+    // 2b. Stale object pre-exists from an earlier run; no-op producer exits 0 without touching it -> phase=output, exit 3.
+    let dir_stale = fresh_run_dir("producer_stale_object");
+    let spec_stale = PlanSpec {
+        run_id: Some("prod-stale".to_owned()),
+        script: Some("test_producer".to_owned()),
+        bead: "BD-0049".to_owned(),
+        self_test: false,
+        frr_binary: None,
+        secret_values: Vec::new(),
+        byte_budget: None,
+        summary_reserve_bytes: None,
+        interruption_reserve_bytes: None,
+        plant: None,
+        reruns: None,
+        breakdown: None,
+        steps: vec![artifact_planned(
+            "produce",
+            "stale.json",
+            None,
+            Some("ok == true"),
+        )],
+    };
+    assert_eq!(
+        init_plan(&dir_stale, spec_stale, None, None).exit_code,
+        EXIT_OK
+    );
+    fs::write(dir_stale.join("stale.json"), b"{\"ok\":true}\n").expect("plant stale object");
+    let r_stale = run_artifact_step(
+        &dir_stale,
+        "produce",
+        "stale.json",
+        "ok == true",
+        &["/bin/sh".to_owned(), "-c".to_owned(), "exit 0".to_owned()],
+    );
+    assert_eq!(
+        r_stale.exit_code, EXIT_FAULT,
+        "stale object left untouched by no-op producer must fault with phase=output"
+    );
+    assert_eq!(finish_run(&dir_stale).exit_code, EXIT_FAULT);
+    let rep_stale = validate_run_dir(&dir_stale);
+    assert!(
+        rep_stale.records.iter().any(|r| matches!(
+            r,
+            LogRecord::RunnerFault(f) if f.step == "produce" && f.phase == FaultPhase::Output
+        )),
+        "stale object from earlier run must produce runner_fault phase=output"
+    );
+
+    // 3. Producer writes object and exits 2 -> ordinary artifact_step with child_exit=2 judged by predicate.
+    let dir_exit2 = fresh_run_dir("producer_exit_two");
+    let pred = "ready == true && child_exit == 2";
+    let spec_exit2 = PlanSpec {
+        run_id: Some("prod-exit2".to_owned()),
+        script: Some("test_producer".to_owned()),
+        bead: "BD-0049".to_owned(),
+        self_test: false,
+        frr_binary: None,
+        secret_values: Vec::new(),
+        byte_budget: None,
+        summary_reserve_bytes: None,
+        interruption_reserve_bytes: None,
+        plant: None,
+        reruns: None,
+        breakdown: None,
+        steps: vec![artifact_planned("produce", "out.json", None, Some(pred))],
+    };
+    assert_eq!(
+        init_plan(&dir_exit2, spec_exit2, None, None).exit_code,
+        EXIT_OK
+    );
+    let r_exit2 = run_artifact_step(
+        &dir_exit2,
+        "produce",
+        "out.json",
+        pred,
+        &[
+            "/bin/sh".to_owned(),
+            "-c".to_owned(),
+            "printf '{\"ready\":true}\\n' > out.json; exit 2".to_owned(),
+        ],
+    );
+    assert_eq!(
+        r_exit2.exit_code, EXIT_OK,
+        "producer exiting 2 after writing object matching predicate must pass: {}",
+        r_exit2.stderr
+    );
+    assert_eq!(finish_run(&dir_exit2).exit_code, EXIT_OK);
+    let rep_exit2 = validate_run_dir(&dir_exit2);
+    assert!(matches!(
+        rep_exit2.verdict,
+        ValidationVerdict::Valid { met: true, .. }
+    ));
+    let art = rep_exit2
+        .records
+        .iter()
+        .find_map(|r| match r {
+            LogRecord::ArtifactStep(a) if a.step == "produce" => Some(a),
+            _ => None,
+        })
+        .expect("artifact_step must be logged");
+    assert_eq!(art.child_exit, Some(2));
+    assert_eq!(art.exit_code, None, "Cab-only exit_code must remain null");
+    assert_eq!(art.verdict, StepVerdict::Pass);
+}
+
+#[test]
+fn runner_plant_recorded() {
+    let frr = stub_frr_str();
+    let base_spec = json!({
+        "bead": "BD-0049",
+        "self_test": true,
+        "frr_binary": "crates/frr-harness/fixtures/e2e/bin/frr",
+        "steps": [
+            {
+                "step": "flags",
+                "kind": "cab_step",
+                "required": true,
+                "expected_exit": 0
+            }
+        ]
+    });
+
+    // Subcase A: with E2E_PLANT=wrong_refusal -> both plan.json and summary carry `plant: "wrong_refusal"`.
+    let dir_planted = fresh_run_dir("plant_set");
+    let spec_file_a = dir_planted.join("spec.json");
+    fs::write(&spec_file_a, base_spec.to_string()).expect("write spec a");
+    let run_a = dir_planted.join("run");
+    let run_a_str = run_a.to_string_lossy().into_owned();
+    let spec_a_str = spec_file_a.to_string_lossy().into_owned();
+
+    let (rc, _, err) = run_harness_cli(
+        &[
+            "e2e",
+            "plan",
+            &run_a_str,
+            "--spec",
+            &spec_a_str,
+            "--script",
+            "plant_test",
+            "--run-id",
+            "plant-a",
+        ],
+        &[("E2E_PLANT", "wrong_refusal")],
+        &[],
+    );
+    assert_eq!(rc, EXIT_OK, "plan with E2E_PLANT failed: {err}");
+    let (rc, _, err) = run_harness_cli(
+        &["e2e", "cab-step", &run_a_str, "flags", "--", &frr, "flags"],
+        &[("E2E_PLANT", "wrong_refusal")],
+        &[],
+    );
+    assert_eq!(rc, EXIT_OK, "cab-step failed: {err}");
+    let (rc, _, err) = run_harness_cli(
+        &["e2e", "finish", &run_a_str],
+        &[("E2E_PLANT", "wrong_refusal")],
+        &[],
+    );
+    assert_eq!(rc, EXIT_OK, "finish failed: {err}");
+
+    let plan_a: Value =
+        serde_json::from_str(&fs::read_to_string(run_a.join("plan.json")).expect("read plan a"))
+            .expect("parse plan a");
+    assert_eq!(
+        plan_a.get("plant").and_then(Value::as_str),
+        Some("wrong_refusal"),
+        "plan.json must carry plant=wrong_refusal"
+    );
+    let lines_a = read_jsonl_values(&run_a);
+    let sum_a = lines_a
+        .iter()
+        .find(|v| v.get("tag").and_then(Value::as_str) == Some("summary"))
+        .expect("summary a");
+    assert_eq!(
+        sum_a.get("plant").and_then(Value::as_str),
+        Some("wrong_refusal"),
+        "summary must carry plant=wrong_refusal"
+    );
+    let rep_a = validate_run_dir(&run_a);
+    assert_eq!(rep_a.plan_plant.as_deref(), Some("wrong_refusal"));
+    assert!(
+        !rep_a.eligible_for_criterion_evidence("BD-0049"),
+        "planted run must never count as criterion evidence"
+    );
+
+    // Subcase B: without E2E_PLANT -> neither plan.json nor summary carries `plant`.
+    let dir_clean = fresh_run_dir("plant_unset");
+    let spec_file_b = dir_clean.join("spec.json");
+    fs::write(&spec_file_b, base_spec.to_string()).expect("write spec b");
+    let run_b = dir_clean.join("run");
+    let run_b_str = run_b.to_string_lossy().into_owned();
+    let spec_b_str = spec_file_b.to_string_lossy().into_owned();
+
+    let (rc, _, err) = run_harness_cli(
+        &[
+            "e2e",
+            "plan",
+            &run_b_str,
+            "--spec",
+            &spec_b_str,
+            "--script",
+            "plant_test",
+            "--run-id",
+            "plant-b",
+        ],
+        &[],
+        &["E2E_PLANT"],
+    );
+    assert_eq!(rc, EXIT_OK, "clean plan failed: {err}");
+    let (rc, _, err) = run_harness_cli(
+        &["e2e", "cab-step", &run_b_str, "flags", "--", &frr, "flags"],
+        &[],
+        &["E2E_PLANT"],
+    );
+    assert_eq!(rc, EXIT_OK, "clean cab-step failed: {err}");
+    let (rc, _, err) = run_harness_cli(&["e2e", "finish", &run_b_str], &[], &["E2E_PLANT"]);
+    assert_eq!(rc, EXIT_OK, "clean finish failed: {err}");
+
+    let plan_b: Value =
+        serde_json::from_str(&fs::read_to_string(run_b.join("plan.json")).expect("read plan b"))
+            .expect("parse plan b");
+    assert!(
+        plan_b.as_object().is_some_and(|o| !o.contains_key("plant")),
+        "plan.json must omit `plant` when E2E_PLANT is unset: {plan_b}"
+    );
+    let lines_b = read_jsonl_values(&run_b);
+    let sum_b = lines_b
+        .iter()
+        .find(|v| v.get("tag").and_then(Value::as_str) == Some("summary"))
+        .expect("summary b");
+    assert!(
+        sum_b.as_object().is_some_and(|o| !o.contains_key("plant")),
+        "summary must omit `plant` when E2E_PLANT is unset: {sum_b}"
+    );
+}
