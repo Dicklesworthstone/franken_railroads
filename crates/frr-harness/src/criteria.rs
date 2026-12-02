@@ -857,7 +857,7 @@ impl CriterionInventory {
         let fallback = row
             .stated_expected_failure
             .as_ref()
-            .or_else(|| match &row.expected {
+            .or(match &row.expected {
                 ExpectedOutcome::ExpectedFailureWithFallback(f) => Some(f),
                 _ => None,
             })
