@@ -1,0 +1,11 @@
+# §39.10 capture record for DR suite case 6 (plan line 20254).
+oracle = "exact-hooke-spring-energy"
+version = "plan-r7"
+platform = "platform-independent-exact-rational"
+inputs_digest = "ef1224556aa3f37d219356d6c233d78553baf7ed21844519da80dfa3cde17731"
+outputs_digest = "96ea7ac1cccca24847674fad4dc572a081e11a3f91cfba52cf13615b619edf6e"
+command = "exact-rational: (1/2) * 1_000_000 * (10/1000)^2 = 50 J"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

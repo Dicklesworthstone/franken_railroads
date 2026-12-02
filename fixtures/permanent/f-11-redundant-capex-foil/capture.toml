@@ -1,0 +1,11 @@
+# §39.10 capture record for Redundant-capex terminal-value foil (F-11; disposal foil F-12) (plan line 20225).
+oracle = "plan-terminal-basis-invariance-spec"
+version = "plan-r7"
+platform = "platform-independent-specification"
+inputs_digest = "4af94773dacf90cb470cd091a0af732453a9650fec14da52f6ab0558f7175739"
+outputs_digest = "24ac1b6336ca9f8b3c63ac858356903c0b46024be4e5d4a8c88782cac4cc1e58"
+command = "plan §39.5 line 20225 & D8 §28.4 terminal-value foil specification"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

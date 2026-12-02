@@ -1,0 +1,20 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20266).
+fixture_id = "dr-suite-case-18"
+display_name = "DR suite case 18"
+suite = "dr_suite"
+dr_case = 18
+plan_line = 20266
+source = "§39.5 DR suite case 18 (D7 §24.3, D2 PO-EPI-11; PO-DEC-9, PO-DEC-10; BD-0341)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0341"
+reason = "Executable flip-boundary canonicalization and witness-bound check runs in BD-0341; equivalent 1.5 h / 90 min boundary values are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+boundary_a_hours_num = 3
+boundary_a_hours_den = 2
+boundary_b_minutes = 90
+equivalent_seconds = 5400
+witness_promoted_to_checked_bound = true

@@ -1,0 +1,12 @@
+# Expected outcome for DR suite case 16 (plan §39.5 line 20264).
+summary = "A mantissa forwarded with a bare UnitId from another registry is rejected; pinned fa-money-core and frr-core agree on every battery case."
+must_happen = [
+    "Mantissa forwarded with a bare UnitId lacking registry binding is refused.",
+    "Pinned fa-money-core and frr-core agree on every battery case.",
+    "Named mutant mut-dr-ex03-bare-unit fails.",
+]
+green_control = "The pinned fa-money-core and frr-core agree on every battery case"
+named_mutants = ["mut-dr-ex03-bare-unit"]
+
+[values]
+bare_foreign_unit_id_accepted = false

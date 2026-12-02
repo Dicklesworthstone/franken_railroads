@@ -1,0 +1,10 @@
+# Expected outcome for Swapped-segment county (F-ID-2) (plan §39.5 line 20222).
+summary = "If the preferred siding investment switches between observationally equivalent swapped-segment worlds, output a decision interval or supported aggregate, never a point."
+must_happen = [
+    "Worlds A and B preserve county tonnage sum, density histogram, and train counts identically.",
+    "When preferred siding investment switches between segments A and B, report a decision interval or supported county aggregate, never a point estimate.",
+]
+
+[values]
+forbid_point_on_preference_switch = true
+permitted_outputs = ["decision_interval", "supported_aggregate"]

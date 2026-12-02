@@ -1,0 +1,8 @@
+# Consumers of Three-link capital chain (PO-CAP-1) (plan §39.5 line 20223).
+plan_line = 20223
+source = "C-B5-01; GB-CAP-2"
+proof_obligations = ["PO-CAP-1"]
+gates = ["GATE-CAP-3"]
+kills = []
+tests = []
+owner_refs = ["GB-CAP-2", "BD-0201"]

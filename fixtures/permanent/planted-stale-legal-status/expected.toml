@@ -1,0 +1,15 @@
+# Expected outcome for Planted stale legal status (plan §39.5 line 20238).
+summary = "Register audit flags Part 1145 (planted as InForce, vacated 2025-07-08, ERR-4) as stale; fixture stays labelled as a planted error and is never corrected in place."
+must_happen = [
+    "Rule Book register audit flags Part 1145 marked InForce as stale against vacation date 2025-07-08 (ERR-4).",
+    "Fixture remains labelled as a planted error (planted_error = true) and is never corrected in place.",
+]
+planted_error = true
+never_correct_in_place = true
+
+[values]
+expected_audit_flag = "stale"
+expected_error_code = "ERR-4"
+rule_citation = "49 CFR Part 1145"
+planted_status = "InForce"
+vacated_date = "2025-07-08"

@@ -1,0 +1,11 @@
+# §39.10 capture record for DR suite case 8 (plan line 20256).
+oracle = "rail-switching-topology-spec"
+version = "plan-r7"
+platform = "platform-independent-specification"
+inputs_digest = "adbcebffb8aab2ab1a428be71acf04542b7a13d8805493f0e1256f88a07c8044"
+outputs_digest = "d75d2eb2042e28198a490bc8354165b9ee252f96e64c74c295fc6f0bfccd5fd3"
+command = "plan §39.5 line 20256 & D5 §17.6 FX-KERN-15 facing-point spur specification"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

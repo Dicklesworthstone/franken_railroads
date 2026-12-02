@@ -1,0 +1,21 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20263).
+fixture_id = "dr-suite-case-15"
+display_name = "DR suite case 15"
+suite = "dr_suite"
+dr_case = 15
+plan_line = 20263
+source = "§39.5 DR suite case 15 (D9 §32.4; PO-DET-7; BD-0345)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0345"
+reason = "Executable leap-second and smear boundary checker runs in BD-0345; IERS leap-second and smear stamps are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+leap_second_utc = "2016-12-31T23:59:60Z"
+smeared_stamp = "2017-01-01T00:00:00.300"
+true_utc_of_smeared_stamp = "2016-12-31T23:59:60.800Z"
+midnight_cutoff_utc = "2017-01-01T00:00:00.000Z"
+true_delta_before_cutoff_ms = -200
+misread_plain_utc_delta_ms = 300

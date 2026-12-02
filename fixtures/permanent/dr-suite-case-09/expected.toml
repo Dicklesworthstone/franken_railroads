@@ -1,0 +1,13 @@
+# Expected outcome for DR suite case 9 (plan §39.5 line 20257).
+summary = "Four blocks on two classification tracks in disjoint morning and evening windows pass under dated BlockTrackAssignments; static-count (4 > 2) fails."
+must_happen = [
+    "Disjoint-window plan (2 tracks, 4 blocks across 04:00-10:00 and 12:00-18:00) passes under dated BlockTrackAssignments.",
+    "Named mutant static-count (requiring blocks <= tracks) fails.",
+]
+green_control = "The disjoint-window plan passes under dated BlockTrackAssignments"
+named_mutants = ["static-count"]
+
+[values]
+max_concurrent_blocks = 2
+available_tracks = 2
+disjoint_plan_feasible = true

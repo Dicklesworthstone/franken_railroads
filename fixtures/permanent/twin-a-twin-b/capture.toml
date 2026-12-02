@@ -1,0 +1,11 @@
+# §39.10 capture record for Twin A / Twin B (plan line 20235).
+oracle = "plan-information-wall-indistinguishability"
+version = "plan-r7"
+platform = "platform-independent-specification"
+inputs_digest = "7a6db27d1975d50a13c35fdeaded6c821ea3223786be00d98c9c7e5553774d32"
+outputs_digest = "5a27e4a3940b06c372df804fb61740d79bd52e1593e150f45e17f52200f49101"
+command = "plan §39.5 line 20235 & CF-02 equal-delivery indistinguishability specification"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

@@ -1,0 +1,11 @@
+# §39.10 capture record for Three-link capital chain (PO-CAP-1) (plan line 20223).
+oracle = "exact-subset-enumeration"
+version = "plan-r7"
+platform = "platform-independent-exact-integer"
+inputs_digest = "a4a5d4a91faf0710ddd7e026db514529af16b87bf7472fe3982b45a16a847e52"
+outputs_digest = "e1576cf5d8f70c728bdca1a23a2d03ef018572a862db4ba2d7092bfd812dd59e"
+command = "exact-integer: surrogate = -3*1_000_000 + 0 = -3_000_000; true = 10_000_000 - 3*1_000_000 = +7_000_000"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

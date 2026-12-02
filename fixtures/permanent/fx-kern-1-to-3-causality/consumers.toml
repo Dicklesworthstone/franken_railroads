@@ -1,0 +1,8 @@
+# Consumers of Causality hand-traces (FX-KERN-1…3) (plan §39.5 line 20234).
+plan_line = 20234
+source = "C-B2-01"
+proof_obligations = ["PO-KERN-4", "PO-KERN-5", "PO-KERN-6"]
+gates = ["GATE-KERN-3"]
+kills = []
+tests = ["T-KERN-12"]
+owner_refs = ["C-B2-01", "D5:235-237", "BD-0113"]

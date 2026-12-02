@@ -1,0 +1,33 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20231).
+fixture_id = "fx-mow-6-continuous-test-annual-report"
+display_name = "Continuous-test annual report (FX-MOW-6)"
+suite = "core"
+plan_line = 20231
+source = "FACT: 49 CFR §213.240(c), (e) and (g) as stated in D6 §18.5 and D7 §26.9 (govinfo 2025 annual CFR, read 2026-11-28 by I3 and I4); run by BD-0231"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0231"
+reason = "Executable frr-mow continuous-test annual filing reducer fixtures await BD-0231; all variants, 45-day calendar clock, (e)(6)/(e)(3) rules, and 5 planted defects are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+cfr_section = "49 CFR §213.240(c),(e),(g)"
+section_213_237_period_ends_dec_31 = false
+calendar_year_filing_window_days = 45
+retained_portfolio_includes_stop_and_verify_only_zero_failure_segment = true
+variants = [
+    "all_indications_disposed_no_annual_filing",
+    "timely_filing_omitting_required_segment",
+    "complete_timely_annual_report",
+]
+alternate_purpose_test_paragraph = "213.240(e)(6)"
+alternate_purpose_exempt_from = ["(e)(1)", "(e)(2)", "(e)(5)"]
+broken_rail_with_separation_requires = "(e)(3)"
+planted_defects = [
+    "shared_date_reducer_for_two_45_day_clocks",
+    "filter_dropping_segments_without_continuous_run",
+    "filter_dropping_zero_failures",
+    "scan_completion_only_reducer",
+    "reducer_discharging_annual_filing_from_field_verification",
+]

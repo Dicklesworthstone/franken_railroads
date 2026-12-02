@@ -1,0 +1,15 @@
+# Expected outcome for DR suite case 2 (plan §39.5 line 20250).
+summary = "For stopped exponential at lambda*H = 3, Var(N) = 0.04731 < Var(Lambda) = 0.69880 at equal mean 0.95021, so integrated hazard is no lower-variance substitute for count."
+must_happen = [
+    "Integrated hazard Lambda is rejected as an unconditional lower-variance substitute for count N when Var(Lambda) > Var(N).",
+    "Fixed-exposure Poisson green control passes.",
+    "Named mutant rao-blackwell-everywhere fails.",
+]
+green_control = "Fixed-exposure Poisson"
+named_mutants = ["rao-blackwell-everywhere"]
+
+[values]
+mean_5dp = "0.95021"
+var_n_5dp = "0.04731"
+var_lambda_5dp = "0.69880"
+integrated_hazard_lower_variance = false

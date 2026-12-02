@@ -1,0 +1,21 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20253).
+fixture_id = "dr-suite-case-05"
+display_name = "DR suite case 5"
+suite = "dr_suite"
+dr_case = 5
+plan_line = 20253
+source = "§39.5 DR suite case 5 (D7 §22.4.6, D8 §29.7; BD-0342, BD-0258)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0342"
+reason = "Executable exposure-meter and standing-release check runs in BD-0342/BD-0258; exposure and cap parameters are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+quote_basis = "band_reference_rate"
+ell_floor = 0
+agent_ell = 0
+modelled_exposure_usd = 100000
+standing_cap_usd = 25000
+refusal_codes = ["RC-309", "RC-321"]

@@ -1,0 +1,12 @@
+# Expected outcome for DR suite case 14 (plan §39.5 line 20262).
+summary = "Adding dollars to car-hours in a registered equation is rejected; a correctly typed equation compiles and checks."
+must_happen = [
+    "Registered equation adding USD to car-hours fails dimensional checking.",
+    "Correctly typed equation compiles and passes.",
+    "Named mutant mut-dr-14-units fails.",
+]
+green_control = "The correctly typed equation compiles and checks"
+named_mutants = ["mut-dr-14-units"]
+
+[values]
+cross_dimension_add_allowed = false

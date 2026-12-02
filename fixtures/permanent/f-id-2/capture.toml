@@ -1,0 +1,11 @@
+# §39.10 capture record for Swapped-segment county (F-ID-2) (plan line 20222).
+oracle = "plan-observational-equivalence-construction"
+version = "plan-r7"
+platform = "platform-independent-specification"
+inputs_digest = "93b5c8c5430aa2d7640c57f934a59dc8bfad8fc92b6568fe956e6a1b0536d66d"
+outputs_digest = "8ed49576dcbd95332d9ce173480a6427f4bda78a081107b7210993d455c19208"
+command = "hand-verified swap symmetry: sum(700000, 300000) == sum(300000, 700000) == 1000000"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

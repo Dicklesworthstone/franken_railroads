@@ -1,0 +1,11 @@
+# §39.10 capture record for DR suite case 5 (plan line 20253).
+oracle = "plan-exposure-cap-comparison"
+version = "plan-r7"
+platform = "platform-independent-exact-integer"
+inputs_digest = "7c9e4f265d7e79756bd4d1982f0efde6d7d22f13b93c830c079f2c64e1784630"
+outputs_digest = "f05cecc0f2ad8e2e3a260ad04ec055c7dae8f0c2ea1cef678de93a0f1d3d12b7"
+command = "exact-integer: modelled_exposure 100_000 USD > cap 25_000 USD despite ell_floor = 0"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

@@ -1,0 +1,13 @@
+# Expected outcome for DR suite case 8 (plan §39.5 line 20256).
+summary = "Facing-point local with fixed consist order and no locomotive escape is refused; trailing-point shove passes."
+must_happen = [
+    "Facing-point spur with fixed consist order and no locomotive escape/runaround is refused.",
+    "Trailing-point shove green control passes.",
+    "Named mutant capacity-and-length-only fails.",
+]
+green_control = "Trailing-point shove"
+named_mutants = ["capacity-and-length-only"]
+
+[values]
+facing_point_no_escape_feasible = false
+trailing_point_shove_feasible = true

@@ -1,0 +1,11 @@
+# §39.10 capture record for Unrelated extra draw and slot reuse (plan line 20236).
+oracle = "keyed-counter-rng-invariance-spec"
+version = "plan-r7"
+platform = "platform-independent-specification"
+inputs_digest = "d952883a95f76db24514a5ab7e600ef6e6573ced571bcf6bf15c242c6e61304b"
+outputs_digest = "ed2905b791bc2ac0fcea7d4ce2b784854cb2b1b53d9bd3593a4462c06f7be3b7"
+command = "plan §39.5 line 20236 & C-B2-03 keyed draw and arena generation isolation specification"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

@@ -1,0 +1,19 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20262).
+fixture_id = "dr-suite-case-14"
+display_name = "DR suite case 14"
+suite = "dr_suite"
+dr_case = 14
+plan_line = 20262
+source = "§39.5 DR suite case 14 (D9 §32.2; PO-DET-8, DR EX-04; BD-0344)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0344"
+reason = "Executable dimensional equation checker runs in BD-0344; cross-dimension counterexample is encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+lhs_unit = "USD"
+rhs_unit = "car_hours"
+operation = "add"
+registered_equation = true

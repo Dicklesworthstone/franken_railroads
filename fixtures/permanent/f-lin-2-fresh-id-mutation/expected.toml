@@ -1,0 +1,18 @@
+# Expected outcome for 6% fresh-ID mutation (F-LIN-2; companion F-LIN-1 at 5%) (plan §39.5 line 20227).
+summary = "F-LIN-2 Jaccard = 0.94/1.06 = 0.8868 < 0.90 fires KILL-NET-2 and geometric lineage becomes primary; F-LIN-1 reports 0.9048, not 0.95."
+must_happen = [
+    "F-LIN-2 (6% fresh IDs in equal-size copy) yields Jaccard = 94/106 = 47/53 = 0.8868 (< 0.90).",
+    "F-LIN-2 fires KILL-NET-2 and switches primary lineage to geometric lineage.",
+    "Companion F-LIN-1 (5% fresh IDs) yields Jaccard = 95/105 = 19/21 = 0.9048 (>= 0.90), never 0.95.",
+]
+
+[values]
+f_lin_2_jaccard_num = 47
+f_lin_2_jaccard_den = 53
+f_lin_2_jaccard_4dp = "0.8868"
+f_lin_2_fires_kill_net_2 = true
+f_lin_2_primary_lineage = "geometric"
+f_lin_1_jaccard_num = 19
+f_lin_1_jaccard_den = 21
+f_lin_1_jaccard_4dp = "0.9048"
+f_lin_1_fires_kill_net_2 = false

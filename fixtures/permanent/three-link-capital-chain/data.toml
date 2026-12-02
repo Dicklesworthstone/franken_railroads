@@ -1,0 +1,15 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20223).
+fixture_id = "three-link-capital-chain"
+display_name = "Three-link capital chain (PO-CAP-1)"
+suite = "core"
+plan_line = 20223
+source = "C-B5-01; GB-CAP-2"
+data_state = "complete"
+
+[inputs]
+links = ["A", "B", "C"]
+link_costs_usd = [1000000, 1000000, 1000000]
+standalone_benefits_usd = [0, 0, 0]
+pair_interaction_benefits_usd = [0, 0, 0]
+full_path_bundle = ["A", "B", "C"]
+full_path_benefit_usd = 10000000

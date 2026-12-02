@@ -1,0 +1,20 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20221).
+fixture_id = "f-id-1"
+display_name = "Two-coordinate identifiability (F-ID-1)"
+suite = "core"
+plan_line = 20221
+source = "C-B4-01; B8 §1.4; D3:1180"
+data_state = "complete"
+
+[inputs]
+model = "bivariate_normal_single_coordinate_observation"
+prior_var_x_num = 1
+prior_var_x_den = 1
+prior_var_y_num = 1
+prior_var_y_den = 1
+prior_corr_num = 99
+prior_corr_den = 100
+observed_coordinate = "X"
+obs_error_var_x_num = 1
+obs_error_var_x_den = 100
+likelihood_depends_on_y_given_x = false

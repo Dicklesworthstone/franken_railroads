@@ -1,0 +1,24 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20255).
+fixture_id = "dr-suite-case-07"
+display_name = "DR suite case 7"
+suite = "dr_suite"
+dr_case = 7
+plan_line = 20255
+source = "§39.5 DR suite case 7 (D3 §12.7, D5 §15.13 FX-KERN-14; BD-0337, BD-0162, BD-0365)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0337"
+reason = "Executable RailProfile bridge/tunnel grade check runs in BD-0337/BD-0162/BD-0365; bridge valley and tunnel geometry parameters are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+fixture_alias = "FX-KERN-14"
+bridge_true_grade_pct = 0
+valley_drop_m = 20
+valley_run_m = 200
+spurious_terrain_grade_pct = 10
+train_mass_tonnes = 10000
+gravity_m_s2_num = 981
+gravity_m_s2_den = 100
+tunnel_through_ridge = true

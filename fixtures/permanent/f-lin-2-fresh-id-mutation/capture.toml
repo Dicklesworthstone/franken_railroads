@@ -1,0 +1,11 @@
+# §39.10 capture record for 6% fresh-ID mutation (F-LIN-2; companion F-LIN-1 at 5%) (plan line 20227).
+oracle = "exact-jaccard-set-ratio"
+version = "plan-r7"
+platform = "platform-independent-exact-rational"
+inputs_digest = "d86cc2c11fd5a6d87d32fc4fd3f4d9d3037bcc12290b9a6ecd24598198256aaa"
+outputs_digest = "c734e3b6be1c2a4864be42ec9b9b2277363b9394e8f2e540eee0422c341f29b5"
+command = "exact-rational: F-LIN-2 = 94/(100+6) = 47/53 = 0.8868; F-LIN-1 = 95/(100+5) = 19/21 = 0.9048"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

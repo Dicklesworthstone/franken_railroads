@@ -1,0 +1,19 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20234).
+fixture_id = "fx-kern-1-to-3-causality"
+display_name = "Causality hand-traces (FX-KERN-1…3)"
+suite = "core"
+plan_line = 20234
+source = "C-B2-01"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0113"
+reason = "Kernel frontier/event-queue hand-traces await BD-0113; all three causality cases and B2 backward-insertion mutant expectation are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+fx_kern_1 = "committed_Decision(t,0)_with_pending_Observe(t,0)"
+fx_kern_2 = "mid_tick_fork_with_storm_injection"
+fx_kern_3 = "same_tick_handler_insertion_sorting_earlier"
+reference_trace = "D5:235-237"
+planted_mutant = "restore_b2_backward_insertion"

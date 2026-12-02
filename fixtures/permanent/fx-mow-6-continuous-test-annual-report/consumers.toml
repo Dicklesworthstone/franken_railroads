@@ -1,0 +1,8 @@
+# Consumers of Continuous-test annual report (FX-MOW-6) (plan §39.5 line 20231).
+plan_line = 20231
+source = "FACT: 49 CFR §213.240(c), (e) and (g) as stated in D6 §18.5 and D7 §26.9 (govinfo 2025 annual CFR, read 2026-11-28 by I3 and I4); run by BD-0231"
+proof_obligations = ["PO-MOW-1"]
+gates = ["GATE-MOW-1", "GATE-REG-3"]
+kills = []
+tests = []
+owner_refs = ["D6 §18.5", "D7 §26.9", "BD-0231"]

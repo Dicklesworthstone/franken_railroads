@@ -1,0 +1,11 @@
+# §39.10 capture record for DR suite case 17 (plan line 20265).
+oracle = "exact-npv-financing-separation"
+version = "plan-r7"
+platform = "platform-independent-exact-rational"
+inputs_digest = "729753f048c44b11f31c41e1a79627ec2c172bd1f3612e5e1e2b3b6e7ef38cf1"
+outputs_digest = "9541da80170894638923a748500a63b30de833c4ee16822c9b5e77521796a38e"
+command = "exact-rational: 100 - 105 / (11/10) = 100 - 1050/11 = 50/11; enterprise operating value = 0"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

@@ -1,0 +1,11 @@
+# §39.10 capture record for Two-coordinate identifiability (F-ID-1) (plan line 20221).
+oracle = "closed-form-gaussian-conditioning"
+version = "plan-r7"
+platform = "platform-independent-exact-rational"
+inputs_digest = "4019118ecc75c03d988cf3b2f88c82e6460cec88338e98d90da822f362f1e8ae"
+outputs_digest = "720116bb3beb2fa30682b0be81b427d89fcfa503943272a98169dfefd9c5f97c"
+command = "exact-rational: delta_y = (99/100)^2 / (1 + 1/100) = 9801/10100"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

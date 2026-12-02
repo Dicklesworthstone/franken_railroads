@@ -1,0 +1,13 @@
+# Expected outcome for Five §213.237 and §213.240 cases (FX-MOW-1…5) (plan §39.5 line 20230).
+summary = "Each of FX-MOW-1..5 opens its own statutory obligation independently of modeled hazard; violated obligation terminates episode; scan-completion-only fails case 5."
+must_happen = [
+    "Cases 1-5 each open their distinct statutory response obligation (interval breach, 45-day §213.237(d) notice, §213.237(d)(1) 10 mgt/Class 2 response, §213.237(d)(2) single-failure rule, §213.240 84 h / 36 h field verification + pending protection) independently of modeled hazard.",
+    "Paragraph (e) defective-rail marking stays a separate obligation in cases 2-4.",
+    "A violated obligation terminates the episode; a timely field-verification control passes case 5; scan-completion-only fails case 5.",
+]
+
+[values]
+case_count = 5
+two_year_response_paragraph = "213.237(d)(1)"
+marking_paragraph = "213.237(e)"
+scan_completion_only_fails_case_5 = true

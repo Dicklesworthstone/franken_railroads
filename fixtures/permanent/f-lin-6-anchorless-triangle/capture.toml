@@ -1,0 +1,11 @@
+# §39.10 capture record for Anchorless triangle (F-LIN-6) (plan line 20228).
+oracle = "graph-cycle-canonicalization-spec"
+version = "plan-r7"
+platform = "platform-independent-specification"
+inputs_digest = "36aaaa7c7f3594efb37d67547cc6806da103624f5572a5d7be0f19330826f764"
+outputs_digest = "7fd0e47506412ad35dd7ad5357dab24a2a11c05691049f6b19bbab855501c3ae"
+command = "plan §39.5 line 20228 & D3:901 3-cycle degree-2 symmetry specification"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

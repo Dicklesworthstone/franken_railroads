@@ -1,0 +1,20 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20229).
+fixture_id = "t-kern-14-hos-continuation"
+display_name = "12-hour HOS continuation (T-KERN-14)"
+suite = "core"
+plan_line = 20229
+source = "C-B2-02; 49 U.S.C. §21103; D5:1815"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0115"
+reason = "Kernel duty-journal and movement-envelope verifier fixture awaits BD-0115; 12h duty alarm continuation and US-D exception parameters are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+statute = "49 U.S.C. §21103"
+crew_class = "regular_train_service"
+hos_limit_hours = 12
+alarm_fired_at_ms = 43200000
+continued_working_after_alarm = true
+control_qualifying_exception = "US-D"

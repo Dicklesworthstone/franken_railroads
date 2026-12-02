@@ -1,0 +1,11 @@
+# §39.10 capture record for DR suite case 13 (plan line 20261).
+oracle = "exact-interval-arithmetic"
+version = "plan-r7"
+platform = "platform-independent-exact-integer"
+inputs_digest = "d848ba381e8864c46f0faa48b223d92d38cdd6ce77ff2c79b716c16037f73346"
+outputs_digest = "9d19f02aa019293c19f94f320e1771ed7316208bbeffa8dd3a88b66c2c424f24"
+command = "exact-interval: [90,110] - [85,105] = [90-105, 110-85] = [-15, 25]; paired 100 - 95 = 5"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

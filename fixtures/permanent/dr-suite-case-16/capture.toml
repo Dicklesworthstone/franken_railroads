@@ -1,0 +1,11 @@
+# §39.10 capture record for DR suite case 16 (plan line 20264).
+oracle = "plan-money-registry-binding-spec"
+version = "plan-r7"
+platform = "platform-independent-specification"
+inputs_digest = "ac50d9210743174647620136d6fdd587c06b817ee20baa3252bbcf7a0e2b6daf"
+outputs_digest = "2fbb79e8c471220dfb04cbb5076e87a865c7ea3b254b2bdd560c3ee4e6c79732"
+command = "plan §39.5 line 20264 & D9 §32.3/§34.2 registry-bound UnitId specification"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

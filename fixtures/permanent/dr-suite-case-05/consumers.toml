@@ -1,0 +1,8 @@
+# Consumers of DR suite case 5 (plan §39.5 line 20253).
+plan_line = 20253
+source = "§39.5 DR suite case 5 (D7 §22.4.6, D8 §29.7; BD-0342, BD-0258)"
+proof_obligations = ["PO-ECON-15", "PO-AUTH-13"]
+gates = ["GATE-HARN-7"]
+kills = []
+tests = []
+owner_refs = ["D7 §22.4.6", "D8 §29.7", "BD-0342", "BD-0258"]

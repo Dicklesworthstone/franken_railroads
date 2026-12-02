@@ -1,0 +1,11 @@
+# §39.10 capture record for Lowest-baseline fixture (plan line 20233).
+oracle = "exact-rational-minimum-comparison"
+version = "plan-r7"
+platform = "platform-independent-exact-rational"
+inputs_digest = "299cafec591afe0720ef68a689af0afa1378beeeb63d191f819a9e57a319845d"
+outputs_digest = "db0f38ba2d3d53310d216e1020714db38fd12313c3b91d7b72f1da861769a409"
+command = "exact-rational: min(20/100, 30/100, 40/100) = 20/100 < 32/100 => fail"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

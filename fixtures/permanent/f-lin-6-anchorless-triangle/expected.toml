@@ -1,0 +1,10 @@
+# Expected outcome for Anchorless triangle (F-LIN-6) (plan §39.5 line 20228).
+summary = "Exactly one Closed link per arc chain and an identical carrier Merkle root across edge reversals and ingest permutations."
+must_happen = [
+    "Closed 3-edge degree-2 component normalizes to exactly one Closed link per arc chain.",
+    "Carrier Merkle root is bit-identical across source-edge reversals and ingest-order permutations.",
+]
+
+[values]
+closed_links_per_arc_chain = 1
+carrier_merkle_root_invariant = true

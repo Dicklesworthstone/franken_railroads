@@ -1,0 +1,11 @@
+# §39.10 capture record for DR suite case 9 (plan line 20257).
+oracle = "exact-interval-packing-check"
+version = "plan-r7"
+platform = "platform-independent-exact-integer"
+inputs_digest = "ac44054034ead59247b2e1c3e7839eed7c6f83a7977f94cf0fcd3215d86e10c8"
+outputs_digest = "a4069e472dddb9a80a149584bd54b98bf522f2431548cfe52879582f510d1127"
+command = "exact-interval: [04:00,10:00] disjoint from [12:00,18:00] => chromatic number 2 <= 2 tracks"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

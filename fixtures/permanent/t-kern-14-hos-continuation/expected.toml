@@ -1,0 +1,10 @@
+# Expected outcome for 12-hour HOS continuation (T-KERN-14) (plan §39.5 line 20229).
+summary = "Independent verify flags the actual-duty violation even though the 12 h alarm fired; with an active qualifying US-D exception the same continuation passes."
+must_happen = [
+    "Independent verify flags the actual-duty HOS violation after 12 h even though the 12 h alarm fired.",
+    "With an active qualifying US-D exception, the same continuation passes verification.",
+]
+
+[values]
+without_exception_violation_flagged = true
+with_us_d_exception_passes = true

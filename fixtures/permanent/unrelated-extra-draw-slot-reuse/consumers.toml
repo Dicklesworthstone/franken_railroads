@@ -1,0 +1,8 @@
+# Consumers of Unrelated extra draw and slot reuse (plan §39.5 line 20236).
+plan_line = 20236
+source = "C-B2-03"
+proof_obligations = ["PO-KERN-11", "PO-DET-4", "PO-GEN-4"]
+gates = []
+kills = []
+tests = []
+owner_refs = ["C-B2-03", "BD-0116"]

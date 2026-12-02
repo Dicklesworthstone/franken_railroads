@@ -1,0 +1,12 @@
+# Expected outcome for DR suite case 6 (plan §39.5 line 20254).
+summary = "Compressed draft gear stores 1 MN/m * (0.01 m)^2 / 2 = 50 J as recoverable potential energy, not dissipation or residual error."
+must_happen = [
+    "Recoverable stored energy equals exactly 50 J (1_000_000 N/m * (1/100 m)^2 / 2).",
+    "Closed loop with no hysteresis shows zero dissipation and zero net storage.",
+    "Named mutants no-storage-term (off by 50 J) and storage-as-dissipation fail.",
+]
+green_control = "A closed loop with no hysteresis: zero dissipation and zero net storage"
+named_mutants = ["no-storage-term", "storage-as-dissipation"]
+
+[values]
+stored_energy_joules = 50

@@ -1,0 +1,17 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20236).
+fixture_id = "unrelated-extra-draw-slot-reuse"
+display_name = "Unrelated extra draw and slot reuse"
+suite = "core"
+plan_line = 20236
+source = "C-B2-03"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0116"
+reason = "Kernel paired-arm keyed-draw and arena-slot reuse scenario awaits BD-0116; keyed invariance contract is encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+arm_a = "baseline_keyed_draws_and_entity_allocation"
+arm_b_perturbation_1 = "add_unrelated_draw_with_distinct_draw_key"
+arm_b_perturbation_2 = "reuse_arena_slot_for_different_entity_new_generation"

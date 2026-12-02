@@ -1,0 +1,14 @@
+# Expected outcome for Copied stale batch (plan §39.5 line 20226).
+summary = "Planted copied Form 71 batch fails age and independence checks; stale-batch posterior >= 0.9 (TARGET)."
+must_happen = [
+    "Age check fails on the copied batch across nominal holdout split boundaries.",
+    "Independence check fails on the copied batch across nominal holdout split boundaries.",
+    "Stale-batch posterior is >= 0.9 (TARGET).",
+]
+
+[values]
+age_check_passes = false
+independence_check_passes = false
+min_stale_batch_posterior_num = 9
+min_stale_batch_posterior_den = 10
+threshold_status = "TARGET"

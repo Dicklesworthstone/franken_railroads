@@ -1,0 +1,15 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20227).
+fixture_id = "f-lin-2-fresh-id-mutation"
+display_name = "6% fresh-ID mutation (F-LIN-2; companion F-LIN-1 at 5%)"
+suite = "core"
+plan_line = 20227
+source = "C-B1-03; B8 §1.1; D3:896-897"
+data_state = "complete"
+
+[inputs]
+total_fraarcids = 100
+f_lin_2_replaced_with_fresh_ids = 6
+f_lin_1_replaced_with_fresh_ids = 5
+equal_size_copy = true
+kill_net_2_threshold_num = 9
+kill_net_2_threshold_den = 10

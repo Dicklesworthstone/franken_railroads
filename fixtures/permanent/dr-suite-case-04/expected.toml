@@ -1,0 +1,11 @@
+# Expected outcome for DR suite case 4 (plan §39.5 line 20252).
+summary = "A company artifact keeping a Commercial bit in self must not alter Yard's option under identical Yard views; per-role RoleInstances isolate state and mixed-batch refuses with RC-320."
+must_happen = [
+    "Per-role RoleInstances produce identical Yard options under identical Yard views regardless of Commercial state.",
+    "Named mutants shared-self and mixed-batch (RC-320) fail.",
+]
+green_control = "Per-role RoleInstances"
+named_mutants = ["shared-self", "mixed-batch"]
+
+[values]
+mixed_batch_refusal_code = "RC-320"

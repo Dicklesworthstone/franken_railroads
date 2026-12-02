@@ -1,0 +1,19 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20226).
+fixture_id = "copied-stale-batch"
+display_name = "Copied stale batch"
+suite = "core"
+plan_line = 20226
+source = "C-B4-03; B8 §1.4"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0162"
+reason = "Hashed Form 71 holdout split manifest and inference error model await BD-0162/BD-0245; planted stale-batch construction and posterior threshold are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+dataset = "STB Form 71"
+defect_kind = "copied_batch_across_nominal_holdout_split_boundaries"
+planted_milestone = "M0"
+planted_in = "hashed_manifest"
+expected_target_label = "TARGET"

@@ -1,0 +1,11 @@
+# §39.10 capture record for Five §213.237 and §213.240 cases (FX-MOW-1…5) (plan line 20230).
+oracle = "49-cfr-213-237-and-213-240-lii"
+version = "2026-11-27-lii-read-i3"
+platform = "platform-independent-regulatory-text"
+inputs_digest = "fec53015b43991d6943db043762e1764de8324e196bbafb2031cea30ef80e049"
+outputs_digest = "9a9644fb521512c5113401cae11293d9653e33df94fc67657537445eba3324e8"
+command = "manual transcription of 49 CFR §§213.237, 213.240 and §213.113(c) from plan §39.5 line 20230"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "CC0-1.0-public-domain-cfr"
+candidate_independence = "Transcribed directly from published 49 CFR text cited in plan §39.5; no candidate executable was built or run."

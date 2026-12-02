@@ -1,0 +1,18 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20264).
+fixture_id = "dr-suite-case-16"
+display_name = "DR suite case 16"
+suite = "dr_suite"
+dr_case = 16
+plan_line = 20264
+source = "§39.5 DR suite case 16 (D9 §32.3, §34.2; PO-DET-9, DR EX-03; BD-0346)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0346"
+reason = "Executable fa-money-core / frr-core registry-binding parity battery runs in BD-0346; bare-UnitId rejection spec is encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+forwarded_payload = "mantissa_with_bare_UnitId_from_foreign_registry"
+registry_binding_present = false
+compared_crates = ["fa-money-core", "frr-core"]

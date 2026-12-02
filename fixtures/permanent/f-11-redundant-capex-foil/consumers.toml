@@ -1,0 +1,8 @@
+# Consumers of Redundant-capex terminal-value foil (F-11; disposal foil F-12) (plan §39.5 line 20225).
+plan_line = 20225
+source = "C-B3-03; D8 §28.4"
+proof_obligations = ["PO-CAP-6", "PO-CAP-7"]
+gates = ["GATE-ARENA-2", "GATE-GYM-4"]
+kills = []
+tests = []
+owner_refs = ["D8 §28.4", "BD-0201"]

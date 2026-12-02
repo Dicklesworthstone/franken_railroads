@@ -1,0 +1,31 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20232).
+fixture_id = "fa-rail-acc-14-18-two-book-half-commit"
+display_name = "Two-book half-commit (FA-RAIL-ACC-14, FA-RAIL-ACC-18)"
+suite = "core"
+plan_line = 20232
+source = "C-B5-03; D7:661, :844"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0210"
+reason = "Executable FA bridge outbox/pair-state traces await BD-0209/BD-0210; all seven half-commit cuts and §23.6 transition-oracle expectations are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+fixture_ids = ["FA-RAIL-ACC-14", "FA-RAIL-ACC-18"]
+oracle_section = "§23.6"
+resume_by_original_manifest_keys_section = "§23.13"
+cuts = [
+    "commit_a_refuse_b",
+    "commit_b_while_a_unavailable",
+    "kill_after_fa_commits_before_receipt_read",
+    "retry_through_fallback",
+    "interrupt_multipart_side",
+    "race_retry_with_compensation",
+    "deliver_delayed_receipt_after_deadline",
+]
+planted_defects = [
+    "disable_pending_pair_state",
+    "treat_timeout_as_absence",
+    "drop_published_sibling",
+]

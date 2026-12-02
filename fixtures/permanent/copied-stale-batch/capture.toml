@@ -1,0 +1,11 @@
+# §39.10 capture record for Copied stale batch (plan line 20226).
+oracle = "plan-holdout-contamination-spec"
+version = "plan-r7"
+platform = "platform-independent-specification"
+inputs_digest = "ec703f500eef4f4d882697d46c3b227008c05748a75cf33897eaeef77707f343"
+outputs_digest = "a0704c382ccea64524d267ab1087aef97b448693490cc40db99c93491393c59e"
+command = "plan §39.5 line 20226 copied stale Form 71 holdout specification"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

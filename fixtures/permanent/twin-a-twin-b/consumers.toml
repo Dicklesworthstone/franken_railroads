@@ -1,0 +1,8 @@
+# Consumers of Twin A / Twin B (plan §39.5 line 20235).
+plan_line = 20235
+source = "CF-02"
+proof_obligations = ["PO-EPI-2", "PO-GYM-8", "PO-GYM-9", "PO-SEC-1"]
+gates = ["GATE-GYM-7"]
+kills = []
+tests = ["T-GYM-3"]
+owner_refs = ["CF-02", "BD-0132"]

@@ -1,0 +1,13 @@
+# Expected outcome for Continuous-test annual report (FX-MOW-6) (plan §39.5 line 20231).
+summary = "Independent §213.240(g) report is due within 45 days after calendar year-end including every eligible segment, zero values, and both test-mode counts; all 5 planted defects fail; (e)(6) keeps (e)(3) protection."
+must_happen = [
+    "Independent §213.240(g) annual report is due within 45 days after calendar year-end even when §213.237 period ends on another date.",
+    "Report includes every eligible segment, zero service failures, and both continuous and stop-and-verify counts.",
+    "Missing or incomplete filing remains due even when all indications are disposed and no §213.237(d) notice applies.",
+    "All five planted defects fail; (e)(6) alternate-purpose test takes no (e)(1)/(e)(2)/(e)(5) limit while broken rail with separation still requires (e)(3) immediate protection.",
+]
+
+[values]
+annual_report_due_days_after_calendar_year_end = 45
+planted_defect_count = 5
+e6_preserves_e3_protection = true

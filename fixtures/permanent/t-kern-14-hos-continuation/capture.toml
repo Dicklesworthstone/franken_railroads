@@ -1,0 +1,11 @@
+# §39.10 capture record for 12-hour HOS continuation (T-KERN-14) (plan line 20229).
+oracle = "49-usc-21103-statutory-hos-limit"
+version = "plan-r7"
+platform = "platform-independent-statutory-rule"
+inputs_digest = "0e1ba5d5bfa6d3742eb662d6f94761d47c780fa12290bde96799f93c5df82409"
+outputs_digest = "6a0421ed59f880a8ab31a7678d215bef67daa9ea27d85c5a30be79d8ede14cc5"
+command = "transcription of 49 U.S.C. §21103 12-hour duty limit and US-D exception from plan §39.5 line 20229"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "CC0-1.0-public-domain-statute"
+candidate_independence = "Transcribed directly from published 49 CFR text cited in plan §39.5; no candidate executable was built or run."

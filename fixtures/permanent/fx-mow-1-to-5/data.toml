@@ -1,0 +1,26 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20230).
+fixture_id = "fx-mow-1-to-5"
+display_name = "Five §213.237 and §213.240 cases (FX-MOW-1…5)"
+suite = "core"
+plan_line = 20230
+source = "C-B6-02 evidence_to_confirm; D6 §18.5 (49 CFR §§213.237, 213.240, LII text read 2026-11-27 by I3)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0231"
+reason = "Executable frr-mow inspection/obligation event traces await BD-0104/BD-0230/BD-0231; all five statutory case parameters and limits are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+cfr_sections = ["49 CFR §213.237", "49 CFR §213.240", "49 CFR §213.113(c)"]
+case_1 = "inspection_interval_breach"
+case_2 = "first_reportable_target_miss_213_237_d_notice_due_45_days"
+case_2_notice_days = 45
+case_3 = "two_consecutive_annual_misses_213_237_d_1_10mgt_or_class2"
+case_3_remedial_mgt = 10
+case_3_remedial_track_class = 2
+case_4 = "lone_failure_short_segment_213_237_d_2_single_failure_rule"
+case_5 = "continuous_test_213_240_missed_field_verification_pending_protection"
+case_5_default_verification_limit_hours = 84
+case_5_remedial_a_a2_b_verification_limit_hours = 36
+paragraph_e_defective_rail_marking_cases = [2, 3, 4]

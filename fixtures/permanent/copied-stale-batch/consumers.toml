@@ -1,0 +1,8 @@
+# Consumers of Copied stale batch (plan §39.5 line 20226).
+plan_line = 20226
+source = "C-B4-03; B8 §1.4"
+proof_obligations = ["PO-EPI-7", "PO-INF-8", "PO-YC-6"]
+gates = ["GATE-SRC-HOLDOUT"]
+kills = []
+tests = []
+owner_refs = ["B8 §1.4", "BD-0162", "BD-0245"]

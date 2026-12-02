@@ -1,0 +1,25 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20249).
+fixture_id = "dr-suite-case-01"
+display_name = "DR suite case 1"
+suite = "dr_suite"
+dr_case = 1
+plan_line = 20249
+source = "§39.5 DR suite case 1 (D2 §7.3, D4 §21.4; BD-0157)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0157"
+reason = "Executable region-semantics and guarantee-wording lint test runs in BD-0157; exact Normal(theta,1) parameters and regions are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+distribution = "Normal(theta, 1)"
+observed_y_num = 11
+observed_y_den = 10
+half_nat_drop_num = 1
+half_nat_drop_den = 2
+half_nat_domain = ["0.1", "2.1"]
+half_nat_coverage_4dp = "0.6827"
+region_95_nat_drop = "1.920729"
+region_95_interval = ["-0.860", "3.060"]
+boundary_case = "theta >= 0 (coverage 0.8413) and discrete tie"

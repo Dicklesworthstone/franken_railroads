@@ -1,0 +1,14 @@
+# Expected outcome for DR suite case 10 (plan §39.5 line 20258).
+summary = "Missing DutyHistory is never treated as fresh; 30 starts * 8 h * 2 persons = 480 employee-hours = 3 employees (not 240 crew-hours / 1.5 employees)."
+must_happen = [
+    "A two-person crew with one member's DutyHistory Missing is refused rather than treated as fresh.",
+    "Employee-hours equal 30 * 8 * 2 = 480 h, requiring 480 / 160 = 3 employees.",
+    "DeclaredSynthetic history with ample margin passes; named mutants None-as-fresh and crew-hours (240 h, 1.5 employees) fail.",
+]
+green_control = "DeclaredSynthetic history; ample margin"
+named_mutants = ["None-as-fresh", "crew-hours"]
+
+[values]
+employee_hours = 480
+required_employees = 3
+wrong_crew_hours = 240

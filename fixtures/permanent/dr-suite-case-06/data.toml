@@ -1,0 +1,19 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20254).
+fixture_id = "dr-suite-case-06"
+display_name = "DR suite case 6"
+suite = "dr_suite"
+dr_case = 6
+plan_line = 20254
+source = "§39.5 DR suite case 6 (D5 §15.13 FX-KERN-13; BD-0336, BD-0265)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0336"
+reason = "Executable T2 energy-closure check runs in BD-0336/BD-0265; draft-gear spring parameters and exact 50 J storage are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+fixture_alias = "FX-KERN-13"
+draft_gear_stiffness_n_per_m = 1000000
+compression_mm = 10
+end_state = "stopped_with_compressed_draft_gear"

@@ -1,0 +1,16 @@
+# Expected outcome for Two-coordinate identifiability (F-ID-1) (plan §39.5 line 20221).
+summary = "Contraction delta(Y) = 0.9704 (exact 9801/10100), yet likelihood is invariant in Y at fixed X; Y is never Identified, at best prior-assisted."
+must_happen = [
+    "Posterior variance contraction delta(Y) equals 9801/10100 (0.9704 rounded to 4 decimal places).",
+    "Likelihood p(Z | X, Y) is invariant in Y at fixed X.",
+    "Y is never classified as Identified; at best prior-assisted.",
+]
+
+[values]
+contraction_delta_y_num = 9801
+contraction_delta_y_den = 10100
+contraction_delta_y_4dp = "0.9704"
+posterior_var_y_num = 299
+posterior_var_y_den = 10100
+y_never_identified = true
+max_classification = "prior-assisted"

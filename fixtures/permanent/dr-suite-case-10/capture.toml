@@ -1,0 +1,11 @@
+# §39.10 capture record for DR suite case 10 (plan line 20258).
+oracle = "exact-employee-hours-arithmetic"
+version = "plan-r7"
+platform = "platform-independent-exact-integer"
+inputs_digest = "6e759e37d17396543545012181f8c7212cc59d723463c45c0961c41b814d87dc"
+outputs_digest = "af91d5d92bf16d0b6166bacf6d0a2abfd57533115113a817f997c3d12f2d4b3f"
+command = "exact-integer: 30 * 8 * 2 = 480 employee-hours; 480 / 160 = 3 employees"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

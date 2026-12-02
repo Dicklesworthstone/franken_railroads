@@ -1,0 +1,8 @@
+# Consumers of 6% fresh-ID mutation (F-LIN-2; companion F-LIN-1 at 5%) (plan §39.5 line 20227).
+plan_line = 20227
+source = "C-B1-03; B8 §1.1; D3:896-897"
+proof_obligations = ["PO-NET-14"]
+gates = []
+kills = ["KILL-NET-2"]
+tests = []
+owner_refs = ["B8 §1.1", "D3:896-897", "BD-0041"]

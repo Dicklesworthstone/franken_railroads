@@ -1,0 +1,11 @@
+# §39.10 capture record for DR suite case 2 (plan line 20250).
+oracle = "exact-stopped-exponential-moments"
+version = "plan-r7"
+platform = "platform-independent-analytic-math"
+inputs_digest = "8a7c0e0df862acf72c126f9d1a380360e17ba73a0f2b7fd0eff2da4cf6091247"
+outputs_digest = "5e5ece8aa7b264117dc0202f35afc27e5d7c97905b4215512afff592767c88ac"
+command = "analytic stopped exponential lambda*H=3: E[N]=E[Lambda]=1-exp(-3)=0.95021, Var(N)=0.04731, Var(Lambda)=0.69880"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

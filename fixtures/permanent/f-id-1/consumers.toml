@@ -1,0 +1,8 @@
+# Consumers of Two-coordinate identifiability (F-ID-1) (plan §39.5 line 20221).
+plan_line = 20221
+source = "C-B4-01; B8 §1.4; D3:1180"
+proof_obligations = ["PO-EPI-6", "PO-INF-10", "PO-INF-11"]
+gates = []
+kills = []
+tests = []
+owner_refs = ["§13", "§21.4 fixture 1", "GB-INF-4", "BD-0162.3"]

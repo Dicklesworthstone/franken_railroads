@@ -1,0 +1,8 @@
+# Consumers of Planted stale legal status (plan §39.5 line 20238).
+plan_line = 20238
+source = "ID-41; B5 T-011 (T-ECON-11)"
+proof_obligations = []
+gates = ["GATE-REG-1"]
+kills = ["KILL-REG-1"]
+tests = ["T-ECON-11"]
+owner_refs = ["ID-41", "BD-0089", "BD-0208"]

@@ -1,0 +1,20 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20252).
+fixture_id = "dr-suite-case-04"
+display_name = "DR suite case 4"
+suite = "dr_suite"
+dr_case = 4
+plan_line = 20252
+source = "§39.5 DR suite case 4 (D8 §30.8; BD-0335, BD-0196)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0335"
+reason = "Executable per-role RoleInstance isolation test runs in BD-0335/BD-0196; cross-role leak construction is encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+leaked_role = "Commercial"
+affected_role = "Yard"
+identical_yard_views = true
+shared_company_self_bit = true
+refusal_code_on_mixed_batch = "RC-320"

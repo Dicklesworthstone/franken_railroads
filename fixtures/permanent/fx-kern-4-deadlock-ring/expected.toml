@@ -1,0 +1,12 @@
+# Expected outcome for Three-location deadlock ring (FX-KERN-4; control FX-KERN-5) (plan §39.5 line 20224).
+summary = "No grant is admissible in FX-KERN-4; first Observe builds wait-for cycle and classifies NoFeasibleProgress { origin: Initial }; 4-location control FX-KERN-5 makes progress."
+must_happen = [
+    "No movement grant is admissible on the 3-location full ring (FX-KERN-4).",
+    "First Observe constructs the wait-for cycle A->B->C->A and classifies NoFeasibleProgress { origin: Initial }.",
+    "Four-location control FX-KERN-5 with one free slot makes progress.",
+]
+
+[values]
+fx_kern_4_classification = "NoFeasibleProgress { origin: Initial }"
+fx_kern_4_admissible_grants = 0
+fx_kern_5_progress_required = true

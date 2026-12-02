@@ -1,0 +1,22 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20261).
+fixture_id = "dr-suite-case-13"
+display_name = "DR suite case 13"
+suite = "dr_suite"
+dr_case = 13
+plan_line = 20261
+source = "§39.5 DR suite case 13 (D9 §32.2; PO-DET-8, DR E07; BD-0344, BD-0341)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0344"
+reason = "Executable AmountResult<T> unpaired subtraction check runs in BD-0344/BD-0341; exact interval operands and bounds are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+lhs_point = 100
+lhs_lower = 90
+lhs_upper = 110
+rhs_point = 95
+rhs_lower = 85
+rhs_upper = 105
+pairing_witness_present = false

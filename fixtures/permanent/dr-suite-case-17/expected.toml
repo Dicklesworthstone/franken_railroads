@@ -1,0 +1,15 @@
+# Expected outcome for DR suite case 17 (plan §39.5 line 20265).
+summary = "Draw 100, repay 105 a year later at beta = ln(1.10): ScenarioCashUtility = +50/11 while EnterpriseOperatingValue = 0; matched 5% kernel gives 0."
+must_happen = [
+    "ScenarioCashUtility equals 100 - 105 * (10/11) = +50/11.",
+    "EnterpriseOperatingValue equals 0 (financing draw/repay creates no operating value).",
+    "Matched 5% kernel gives 0; named mutants all-cash-as-enterprise and open-legs-only fail.",
+]
+green_control = "A matched 5% kernel gives 0"
+named_mutants = ["all-cash-as-enterprise", "open-legs-only"]
+
+[values]
+scenario_cash_utility_num = 50
+scenario_cash_utility_den = 11
+enterprise_operating_value_num = 0
+enterprise_operating_value_den = 1

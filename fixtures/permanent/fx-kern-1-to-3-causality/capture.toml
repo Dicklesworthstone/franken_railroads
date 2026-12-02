@@ -1,0 +1,11 @@
+# §39.10 capture record for Causality hand-traces (FX-KERN-1…3) (plan line 20234).
+oracle = "plan-d5-causality-hand-traces"
+version = "plan-r7"
+platform = "platform-independent-specification"
+inputs_digest = "aceb4a457271b0115b1745e84f504fb2580f04cc028ea5e3be18cc536b5c24b9"
+outputs_digest = "99423337a349571bd0b026f6b243e32ee3a40793379d69c331740da6370c916d"
+command = "plan §39.5 line 20234 & D5:235-237 causality hand-trace specification"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

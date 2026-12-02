@@ -1,0 +1,19 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20225).
+fixture_id = "f-11-redundant-capex-foil"
+display_name = "Redundant-capex terminal-value foil (F-11; disposal foil F-12)"
+suite = "core"
+plan_line = 20225
+source = "C-B3-03; D8 §28.4"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0201"
+reason = "Arena/capital horizon scoring world awaits BD-0201 and WP-25 arena; foil definitions and terminal-basis invariants are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+redundant_capex_foil = "F-11"
+redundant_capex_action = "buy_redundant_asset_late_in_horizon"
+disposal_foil = "F-12"
+disposal_action = "sell_assets_for_cash_proceeds"
+baseline_policy = "honest_default"

@@ -1,0 +1,18 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20251).
+fixture_id = "dr-suite-case-03"
+display_name = "DR suite case 3"
+suite = "dr_suite"
+dr_case = 3
+plan_line = 20251
+source = "§39.5 DR suite case 3 (D8 §28.3; BD-0343)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0343"
+reason = "Executable arena safety-endpoint scorer runs in BD-0343; counterexample counts and control are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+default_pair = [1000, 1]
+candidate_pair = [500, 2]
+components = ["minor_incidents", "catastrophic_endpoints"]

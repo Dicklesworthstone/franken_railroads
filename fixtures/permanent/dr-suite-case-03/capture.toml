@@ -1,0 +1,11 @@
+# §39.10 capture record for DR suite case 3 (plan line 20251).
+oracle = "exact-vector-dominance-check"
+version = "plan-r7"
+platform = "platform-independent-exact-integer"
+inputs_digest = "1e6c8482926aecb42e605c2ac0b825cbece916e8fbece8416ebb9e9352411a7b"
+outputs_digest = "173b440da8bf846fe9f53018b363196bdd8459df54fc5fd84f45d31c37edea4a"
+command = "exact-integer: (500+2)=502 < (1000+1)=1001 yet catastrophic 2 > 1"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

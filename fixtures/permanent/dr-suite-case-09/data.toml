@@ -1,0 +1,22 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20257).
+fixture_id = "dr-suite-case-09"
+display_name = "DR suite case 9"
+suite = "dr_suite"
+dr_case = 9
+plan_line = 20257
+source = "§39.5 DR suite case 9 (D5 §17.3 FX-KERN-16; BD-0353)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0353"
+reason = "Executable dated BlockTrackAssignment check runs in BD-0353; 4-block / 2-track disjoint windows are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+fixture_alias = "FX-KERN-16"
+classification_tracks = ["T1", "T2"]
+block_count = 4
+morning_window = "04:00-10:00"
+morning_blocks = ["B1@T1", "B2@T2"]
+evening_window = "12:00-18:00"
+evening_blocks = ["B3@T1", "B4@T2"]

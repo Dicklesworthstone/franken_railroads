@@ -1,0 +1,11 @@
+# Expected outcome for Lowest-baseline fixture (plan §39.5 line 20233).
+summary = "Candidate error 0.32 fails against baselines [0.20, 0.30, 0.40]: it must beat the lowest baseline (0.20) on common cases."
+must_happen = [
+    "Lowest eligible baseline error on common cases is 0.20 (20/100).",
+    "Candidate error 0.32 (32/100) fails because it does not beat 0.20 (even though it beats 0.40).",
+]
+
+[values]
+lowest_baseline_error_num = 20
+lowest_baseline_error_den = 100
+candidate_passes = false

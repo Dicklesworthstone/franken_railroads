@@ -1,0 +1,20 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20250).
+fixture_id = "dr-suite-case-02"
+display_name = "DR suite case 2"
+suite = "dr_suite"
+dr_case = 2
+plan_line = 20250
+source = "§39.5 DR suite case 2 (D8 §28.14; BD-0343)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0343"
+reason = "Executable arena variance-reduction check runs in BD-0343; stopped-exponential parameters and variances are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+process = "stopped_exponential"
+lambda_h = 3
+equal_mean_5dp = "0.95021"
+var_count_n_5dp = "0.04731"
+var_integrated_hazard_lambda_5dp = "0.69880"

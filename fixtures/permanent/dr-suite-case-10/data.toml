@@ -1,0 +1,21 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20258).
+fixture_id = "dr-suite-case-10"
+display_name = "DR suite case 10"
+suite = "dr_suite"
+dr_case = 10
+plan_line = 20258
+source = "§39.5 DR suite case 10 (D5 §20.5, §20.8 FX-KERN-17; BD-0357)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0357"
+reason = "Executable crew DutyHistory and employee-hours sizing check runs in BD-0357; exact crew sizing math and Missing history contract are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+fixture_alias = "FX-KERN-17"
+crew_size_persons = 2
+member_duty_history_state = "Missing"
+starts = 30
+hours_per_start = 8
+monthly_hours_per_employee = 160

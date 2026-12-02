@@ -1,0 +1,8 @@
+# Consumers of Five §213.237 and §213.240 cases (FX-MOW-1…5) (plan §39.5 line 20230).
+plan_line = 20230
+source = "C-B6-02 evidence_to_confirm; D6 §18.5 (49 CFR §§213.237, 213.240, LII text read 2026-11-27 by I3)"
+proof_obligations = ["PO-MOW-1"]
+gates = ["GATE-MOW-1", "GATE-REG-3"]
+kills = []
+tests = []
+owner_refs = ["D6 §18.5", "BD-0231"]

@@ -1,0 +1,22 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20224).
+fixture_id = "fx-kern-4-deadlock-ring"
+display_name = "Three-location deadlock ring (FX-KERN-4; control FX-KERN-5)"
+suite = "core"
+plan_line = 20224
+source = "C-B2-02; D5:385"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0114"
+reason = "Kernel deadlock/progress scenario file awaits BD-0108/BD-0114 kernel schema; ring topology, train placement, and FX-KERN-5 control are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+ring_locations = ["L1", "L2", "L3"]
+location_capacity = 1
+ring_edges = ["L1->L2", "L2->L3", "L3->L1"]
+trains = ["A@L1->L2", "B@L2->L3", "C@L3->L1"]
+control_fixture = "FX-KERN-5"
+control_ring_locations = ["L1", "L2", "L3", "L4"]
+control_ring_edges = ["L1->L2", "L2->L3", "L3->L4", "L4->L1"]
+control_free_location = "L4"

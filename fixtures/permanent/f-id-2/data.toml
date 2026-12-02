@@ -1,0 +1,23 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20222).
+fixture_id = "f-id-2"
+display_name = "Swapped-segment county (F-ID-2)"
+suite = "core"
+plan_line = 20222
+source = "C-B4-01; D3:1181; D4:802"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0162"
+reason = "Full schema-bound Fieldbook/Recon county-segment ensemble awaits BD-0153/BD-0162; construction parameters and observational-equivalence invariant are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+county_id = "county-synthetic-01"
+carrier_count = 1
+segment_ids = ["seg-a", "seg-b"]
+equal_segment_length_miles = 10
+county_gross_tonnage_total = 1000000
+world_a_segment_tonnage = [700000, 300000]
+world_b_segment_tonnage = [300000, 700000]
+preserved_observables = ["county_tonnage_sum", "density_histogram", "train_counts"]
+unobserved_nuisance = "gross_tons_per_train"

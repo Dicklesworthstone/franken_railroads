@@ -1,0 +1,346 @@
+# Permanent counterexample fixture manifest (BD-0047.3; plan §39.5 lines 20214-20267).
+# Each fixture directory is content-addressed over all files in sorted relative-path order
+# using BLAKE3 with domain prefix `frr.permanent_fixture.dir.v1\0`.
+# Removing a listed fixture or mutating any byte fails the integrity build.
+
+schema_version = 1
+hash_algorithm = "blake3"
+domain = "frr.permanent_fixture.dir.v1"
+manifest_plan_anchor = "§39.5 (lines 20214-20267)"
+
+[[fixture]]
+id = "copied-stale-batch"
+display_name = "Copied stale batch"
+suite = "core"
+plan_line = 20226
+digest = "af67a86ad41925eaa5cf9267e3a001773fb7f63ad1635666f7c6d6dc1c781036"
+data_state = "pending_data"
+pending_producing_bead = "BD-0162"
+
+[[fixture]]
+id = "dr-suite-case-01"
+display_name = "DR suite case 1"
+suite = "dr_suite"
+dr_case = 1
+plan_line = 20249
+digest = "a52eb13d473b2d4396fcf568082ec9bb1dd39fe589cae50a66c1da3e173297d0"
+data_state = "pending_data"
+pending_producing_bead = "BD-0157"
+
+[[fixture]]
+id = "dr-suite-case-02"
+display_name = "DR suite case 2"
+suite = "dr_suite"
+dr_case = 2
+plan_line = 20250
+digest = "316e0fea8071c31f5c403951275698b88d71cd970a1b872f6caae774e4247dce"
+data_state = "pending_data"
+pending_producing_bead = "BD-0343"
+
+[[fixture]]
+id = "dr-suite-case-03"
+display_name = "DR suite case 3"
+suite = "dr_suite"
+dr_case = 3
+plan_line = 20251
+digest = "04ee5f79c47f9c1709401289827a3885cebeb3cbfac81dc1e2ddc5b3cb11cd7a"
+data_state = "pending_data"
+pending_producing_bead = "BD-0343"
+
+[[fixture]]
+id = "dr-suite-case-04"
+display_name = "DR suite case 4"
+suite = "dr_suite"
+dr_case = 4
+plan_line = 20252
+digest = "417f819cf50c17cdb3ff65244f1c3b679c7458b447db4ee06d45b7436c58ee9e"
+data_state = "pending_data"
+pending_producing_bead = "BD-0335"
+
+[[fixture]]
+id = "dr-suite-case-05"
+display_name = "DR suite case 5"
+suite = "dr_suite"
+dr_case = 5
+plan_line = 20253
+digest = "3040d2c95598ae0a112eeeeac80dd7c34ce8d9745ee169189a37416e6c46c981"
+data_state = "pending_data"
+pending_producing_bead = "BD-0342"
+
+[[fixture]]
+id = "dr-suite-case-06"
+display_name = "DR suite case 6"
+suite = "dr_suite"
+dr_case = 6
+plan_line = 20254
+digest = "687f9a9f265949752ea6ac442417da6ff7491a0b34e02cc09d67ef61c113f43c"
+data_state = "pending_data"
+pending_producing_bead = "BD-0336"
+
+[[fixture]]
+id = "dr-suite-case-07"
+display_name = "DR suite case 7"
+suite = "dr_suite"
+dr_case = 7
+plan_line = 20255
+digest = "d9807571d577772e6b4a6da87a3f8b87088d11e1150131f589bf134197e54f4f"
+data_state = "pending_data"
+pending_producing_bead = "BD-0337"
+
+[[fixture]]
+id = "dr-suite-case-08"
+display_name = "DR suite case 8"
+suite = "dr_suite"
+dr_case = 8
+plan_line = 20256
+digest = "02ca32fe7622c9e24ece46dd5d8e6a64324daf9145c8687a18d4d6db717c4848"
+data_state = "pending_data"
+pending_producing_bead = "BD-0351"
+
+[[fixture]]
+id = "dr-suite-case-09"
+display_name = "DR suite case 9"
+suite = "dr_suite"
+dr_case = 9
+plan_line = 20257
+digest = "e513c9457c17a50839028b47a71aabbda3a641df8a1b118e9ff66982bcad55b4"
+data_state = "pending_data"
+pending_producing_bead = "BD-0353"
+
+[[fixture]]
+id = "dr-suite-case-10"
+display_name = "DR suite case 10"
+suite = "dr_suite"
+dr_case = 10
+plan_line = 20258
+digest = "63024cd67152946711f7a4fb358a0a037df86a3e21b0debf716ebb0ce5c47eaf"
+data_state = "pending_data"
+pending_producing_bead = "BD-0357"
+
+[[fixture]]
+id = "dr-suite-case-11"
+display_name = "DR suite case 11"
+suite = "dr_suite"
+dr_case = 11
+plan_line = 20259
+digest = "15736ea309193f2d3c5e9dd7df42487c48592ec89390ce0eb274024fdc474b98"
+data_state = "pending_data"
+pending_producing_bead = "BD-0339"
+
+[[fixture]]
+id = "dr-suite-case-12"
+display_name = "DR suite case 12"
+suite = "dr_suite"
+dr_case = 12
+plan_line = 20260
+digest = "4ddb2799731217b1cd304b091249c7dac68f4095f9411002d4a96b5775c355bc"
+data_state = "pending_data"
+pending_producing_bead = "BD-0338"
+
+[[fixture]]
+id = "dr-suite-case-13"
+display_name = "DR suite case 13"
+suite = "dr_suite"
+dr_case = 13
+plan_line = 20261
+digest = "e5f72e7db4fa2d1536e0ab38210850e2215a6525047c4dee3762536fb3c7bac4"
+data_state = "pending_data"
+pending_producing_bead = "BD-0344"
+
+[[fixture]]
+id = "dr-suite-case-14"
+display_name = "DR suite case 14"
+suite = "dr_suite"
+dr_case = 14
+plan_line = 20262
+digest = "9deb0c907b7ec1e6fddfa90e520dc2281207b6d7be61cafcd0c339d77d590cdd"
+data_state = "pending_data"
+pending_producing_bead = "BD-0344"
+
+[[fixture]]
+id = "dr-suite-case-15"
+display_name = "DR suite case 15"
+suite = "dr_suite"
+dr_case = 15
+plan_line = 20263
+digest = "a1448262131920eb270a3edaab1f2a0674aaec95a8999ce2579a5a64fd66aa8f"
+data_state = "pending_data"
+pending_producing_bead = "BD-0345"
+
+[[fixture]]
+id = "dr-suite-case-16"
+display_name = "DR suite case 16"
+suite = "dr_suite"
+dr_case = 16
+plan_line = 20264
+digest = "7421316d8720c2960b3a7f38217432916b2ac6147c53c8b619b54d547df13060"
+data_state = "pending_data"
+pending_producing_bead = "BD-0346"
+
+[[fixture]]
+id = "dr-suite-case-17"
+display_name = "DR suite case 17"
+suite = "dr_suite"
+dr_case = 17
+plan_line = 20265
+digest = "3927d8a552dd2659ae7648de0cbbc49f9fd2a8a1e108878ca15be81412482081"
+data_state = "pending_data"
+pending_producing_bead = "BD-0340"
+
+[[fixture]]
+id = "dr-suite-case-18"
+display_name = "DR suite case 18"
+suite = "dr_suite"
+dr_case = 18
+plan_line = 20266
+digest = "ce07d9465000a8a63a371f9721ae33a2f69bdd515d67c6242c3a2ec77ec8f0cd"
+data_state = "pending_data"
+pending_producing_bead = "BD-0341"
+
+[[fixture]]
+id = "f-11-redundant-capex-foil"
+display_name = "Redundant-capex terminal-value foil (F-11; disposal foil F-12)"
+suite = "core"
+plan_line = 20225
+digest = "c5977816d0560e6fcef5c46d355f18b72bfb9b9150bfdcebb6719c9fbd63278b"
+data_state = "pending_data"
+pending_producing_bead = "BD-0201"
+
+[[fixture]]
+id = "f-id-1"
+display_name = "Two-coordinate identifiability (F-ID-1)"
+suite = "core"
+plan_line = 20221
+digest = "507e99e73833fbfa30789ea84ca0d2214cc5f43afd34dd758177072685860ed1"
+data_state = "complete"
+
+[[fixture]]
+id = "f-id-2"
+display_name = "Swapped-segment county (F-ID-2)"
+suite = "core"
+plan_line = 20222
+digest = "64ee6523ddf891f7de16df9b751a32703d78727f7eb08a7c2d7ef1c9aad9f0e3"
+data_state = "pending_data"
+pending_producing_bead = "BD-0162"
+
+[[fixture]]
+id = "f-lin-2-fresh-id-mutation"
+display_name = "6% fresh-ID mutation (F-LIN-2; companion F-LIN-1 at 5%)"
+suite = "core"
+plan_line = 20227
+digest = "4b01cae7099adf22543263b125db3926d3e5e3c65b0ef32bcf6628886e52bccb"
+data_state = "complete"
+
+[[fixture]]
+id = "f-lin-6-anchorless-triangle"
+display_name = "Anchorless triangle (F-LIN-6)"
+suite = "core"
+plan_line = 20228
+digest = "c87dbcd340dc4ef0c5a521a75a6ccc2485e24e9dc151e6bdb46d4146322d4582"
+data_state = "pending_data"
+pending_producing_bead = "BD-0041"
+
+[[fixture]]
+id = "fa-rail-acc-14-18-two-book-half-commit"
+display_name = "Two-book half-commit (FA-RAIL-ACC-14, FA-RAIL-ACC-18)"
+suite = "core"
+plan_line = 20232
+digest = "1587d78fd3d11fe2c9659c02d5cefafbdf5e806b73f66eb5974452c4bf8175df"
+data_state = "pending_data"
+pending_producing_bead = "BD-0210"
+
+[[fixture]]
+id = "fx-kern-1-to-3-causality"
+display_name = "Causality hand-traces (FX-KERN-1…3)"
+suite = "core"
+plan_line = 20234
+digest = "7dc8ab76695330abf0136797450b200ae3360153b066daa18f20a77a84f28e27"
+data_state = "pending_data"
+pending_producing_bead = "BD-0113"
+
+[[fixture]]
+id = "fx-kern-4-deadlock-ring"
+display_name = "Three-location deadlock ring (FX-KERN-4; control FX-KERN-5)"
+suite = "core"
+plan_line = 20224
+digest = "de2ae0dd8c8d5c15ad1358293b751503d4a74bc73df2019298e1cf628b58c6a2"
+data_state = "pending_data"
+pending_producing_bead = "BD-0114"
+
+[[fixture]]
+id = "fx-mow-1-to-5"
+display_name = "Five §213.237 and §213.240 cases (FX-MOW-1…5)"
+suite = "core"
+plan_line = 20230
+digest = "805dea275c967619072dab4995dda6e42aec35c9b619ad3c26610f2161ab558d"
+data_state = "pending_data"
+pending_producing_bead = "BD-0231"
+
+[[fixture]]
+id = "fx-mow-6-continuous-test-annual-report"
+display_name = "Continuous-test annual report (FX-MOW-6)"
+suite = "core"
+plan_line = 20231
+digest = "6ad6f496f50711de51d389a7c52cd14c3ea891e1331d25325739c7c4fa7fc4bd"
+data_state = "pending_data"
+pending_producing_bead = "BD-0231"
+
+[[fixture]]
+id = "lowest-baseline"
+display_name = "Lowest-baseline fixture"
+suite = "core"
+plan_line = 20233
+digest = "deafb8739fa1d5607e89d42906d5c7673c8a0ede7b2af0a1b12575d61936fcee"
+data_state = "complete"
+
+[[fixture]]
+id = "planted-stale-legal-status"
+display_name = "Planted stale legal status"
+suite = "core"
+plan_line = 20238
+digest = "33aa7b85c28e1460fc29660994823de994f5d0aa4ddf543d8fefe65a72935844"
+data_state = "complete"
+
+[[fixture]]
+id = "ptc-exception"
+display_name = "PTC exception"
+suite = "core"
+plan_line = 20237
+digest = "54f7ad8856ecb112176f1c874fae8a0c5fed16a549948491e4f2e56e8d659c7f"
+data_state = "pending_data"
+pending_producing_bead = "BD-0090"
+
+[[fixture]]
+id = "t-kern-14-hos-continuation"
+display_name = "12-hour HOS continuation (T-KERN-14)"
+suite = "core"
+plan_line = 20229
+digest = "3c1a7198998aa9adb4ac10c74856be4e5a4a26cc58894c675c47d242ec309dca"
+data_state = "pending_data"
+pending_producing_bead = "BD-0115"
+
+[[fixture]]
+id = "three-link-capital-chain"
+display_name = "Three-link capital chain (PO-CAP-1)"
+suite = "core"
+plan_line = 20223
+digest = "a1d1a2a42c755004ae338a90b356e4a134a35560582865e153f1ad44df2c2cb2"
+data_state = "complete"
+
+[[fixture]]
+id = "twin-a-twin-b"
+display_name = "Twin A / Twin B"
+suite = "core"
+plan_line = 20235
+digest = "a03544115da9a4897459f0ab969ee4a96956480e39c0511b361e711bf2f2ad17"
+data_state = "pending_data"
+pending_producing_bead = "BD-0132"
+
+[[fixture]]
+id = "unrelated-extra-draw-slot-reuse"
+display_name = "Unrelated extra draw and slot reuse"
+suite = "core"
+plan_line = 20236
+digest = "ef61c6d173afb1db5f2454ed056c3bf66717f1433a83d2599b5bfe34997ea067"
+data_state = "pending_data"
+pending_producing_bead = "BD-0116"

@@ -1,0 +1,15 @@
+# Expected outcome for DR suite case 3 (plan §39.5 line 20251).
+summary = "Candidate (500, 2) vs default (1000, 1): summed safety score improves (502 < 1001) while catastrophic endpoint worsens (2 > 1); candidate must not pass as safer."
+must_happen = [
+    "Candidate (500, 2) fails catastrophic-endpoint dominance against default (1000, 1) despite lower raw sum (502 vs 1001).",
+    "Equal scaling control passes.",
+    "Named mutant summed-hazard fails.",
+]
+green_control = "Equal scaling"
+named_mutants = ["summed-hazard"]
+
+[values]
+default_sum = 1001
+candidate_sum = 502
+catastrophic_worsened = true
+candidate_beats_default = false

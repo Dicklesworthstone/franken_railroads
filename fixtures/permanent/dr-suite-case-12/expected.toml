@@ -1,0 +1,16 @@
+# Expected outcome for DR suite case 12 (plan §39.5 line 20260).
+summary = "Staged policy (build A, buy study, build B only on favourable result) values at -1 - 0.2 + 0.5*(12 - 5) = 2.3 (23/10), beating 0 (commit both) and -1.2 (study without B)."
+must_happen = [
+    "Staged policy with stop option achieves exact expected value 23/10 (2.3), beating 0 (commit both) and -12/10 (-1.2, study without B).",
+    "Named mutants no-stop-option and split-forced-bundle on a CommitmentGroup fail.",
+]
+green_control = "The staged policy admitted at 2.3 with its information and option rights"
+named_mutants = ["no-stop-option", "split-forced-bundle"]
+
+[values]
+staged_value_num = 23
+staged_value_den = 10
+commit_both_value_num = 0
+commit_both_value_den = 1
+study_without_b_value_num = -12
+study_without_b_value_den = 10

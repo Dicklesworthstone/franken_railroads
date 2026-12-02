@@ -1,0 +1,17 @@
+# Expected outcome for DR suite case 11 (plan §39.5 line 20259).
+summary = "Certain USD 100 penalty has C3 = 100 with lambda*(CVaR - E[L]) = 0; two USD 1,000 penalties at p = 0.1 give E[L] = 200 and CVaR_0.9 = 1000 / 1100 / 2000 (exclusive / independent / correlated)."
+must_happen = [
+    "Certain USD 100 penalty charges C3 = 100 (tail excess CVaR - E[L] = 0), never double-counted as 200.",
+    "Two USD 1,000 penalties at p = 0.1 yield E[L] = 200 and CVaR_0.9 = 1000 (exclusive), 1100 (independent), and 2000 (correlated).",
+    "Named mutant c3-plus-cvar (charges 200 on certain USD 100 penalty) fails.",
+]
+green_control = "lambda(CVaR - E[L]) = 0 for a certain penalty; two USD 1,000 penalties at p = 0.1 give E[L] = 200 and CVaR_0.9 1,000 / 1,100 / 2,000 (exclusive / independent / correlated)"
+named_mutants = ["c3-plus-cvar"]
+
+[values]
+certain_penalty_c3_usd = 100
+certain_penalty_tail_excess_usd = 0
+two_penalty_expected_loss_usd = 200
+cvar_0_9_exclusive_usd = 1000
+cvar_0_9_independent_usd = 1100
+cvar_0_9_correlated_usd = 2000

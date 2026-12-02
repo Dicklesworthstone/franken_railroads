@@ -1,0 +1,9 @@
+# Expected outcome for Twin A / Twin B (plan §39.5 line 20235).
+summary = "Byte-equal actor observations, timing, masks, refusals, and metadata across Twin A and Twin B until authorized disclosure."
+must_happen = [
+    "Actor observations are byte-equal between Twin A and Twin B before authorized disclosure.",
+    "Actor timing, action masks, refusals, and metadata are byte-equal until authorized disclosure.",
+]
+
+[values]
+byte_equal_channels = ["observations", "timing", "masks", "refusals", "metadata"]

@@ -1,0 +1,11 @@
+# §39.10 capture record for DR suite case 11 (plan line 20259).
+oracle = "exact-discrete-cvar-derivation"
+version = "plan-r7"
+platform = "platform-independent-exact-rational"
+inputs_digest = "a8d2385748906cb78715d2beaaa667fd0c380dfae3d9283716651d97ba3c5849"
+outputs_digest = "a06c2a08ca1a1332947d0f82d248b63401dbbfba507951fcc9424abafb902f16"
+command = "exact-rational: certain CVaR-E[L]=0; two 1000@0.1 -> E[L]=200; CVaR_0.9 = 1000 (excl), (0.01*2000+0.09*1000)/0.1=1100 (indep), 2000 (corr)"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

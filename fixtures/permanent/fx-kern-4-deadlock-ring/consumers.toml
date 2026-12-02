@@ -1,0 +1,8 @@
+# Consumers of Three-location deadlock ring (FX-KERN-4; control FX-KERN-5) (plan §39.5 line 20224).
+plan_line = 20224
+source = "C-B2-02; D5:385"
+proof_obligations = ["PO-KERN-9"]
+gates = ["GATE-KERN-4"]
+kills = []
+tests = ["T-KERN-13"]
+owner_refs = ["D5:385", "BD-0114"]

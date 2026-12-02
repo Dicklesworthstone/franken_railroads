@@ -1,0 +1,21 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20265).
+fixture_id = "dr-suite-case-17"
+display_name = "DR suite case 17"
+suite = "dr_suite"
+dr_case = 17
+plan_line = 20265
+source = "§39.5 DR suite case 17 (D7 §23.4.1; PO-FA-12, PO-FA-13; BD-0340)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0340"
+reason = "Executable financing vs enterprise-operating-value check runs in BD-0340; exact draw/repay cashflows and discount factor are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+draw_t0 = 100
+repay_t1 = 105
+discount_factor_exp_neg_beta_num = 10
+discount_factor_exp_neg_beta_den = 11
+beta_formula = "ln(1.10)"
+matched_kernel_rate_pct = 5

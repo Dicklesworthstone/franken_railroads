@@ -1,0 +1,11 @@
+# §39.10 capture record for DR suite case 15 (plan line 20263).
+oracle = "iers-bulletin-c-leap-second-2016-12-31"
+version = "iers-bulletin-c-52"
+platform = "platform-independent-utc-timescale"
+inputs_digest = "aff6e7bc5830f020950af91c5539bd584487d88a1d9f7ba9152e1b03d56aa5dc"
+outputs_digest = "f56a038453fbde34788a4354bb256de221180abe118640fde8ce688102dc3a57"
+command = "transcription of IERS 2016-12-31T23:59:60Z and smear offset (-0.2 s vs +0.3 s) from plan §39.5 line 20263"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "CC0-1.0-public-domain-iers"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

@@ -1,0 +1,17 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20238).
+fixture_id = "planted-stale-legal-status"
+display_name = "Planted stale legal status"
+suite = "core"
+plan_line = 20238
+source = "ID-41; B5 T-011 (T-ECON-11)"
+data_state = "complete"
+
+[inputs]
+register = "Rule Book"
+rule_citation = "49 CFR Part 1145"
+planted_status = "InForce"
+actual_status = "Vacated"
+vacated_date = "2025-07-08"
+error_code = "ERR-4"
+planted_error = true
+never_correct_in_place = true

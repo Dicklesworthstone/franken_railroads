@@ -1,0 +1,14 @@
+# Expected outcome for Two-book half-commit (FA-RAIL-ACC-14, FA-RAIL-ACC-18) (plan §39.5 line 20232).
+summary = "Apply §23.6 transition oracle at each cut: verified committed + definitively failed -> CompensationRequired; potentially in-flight (incl. timeout + empty lookup) -> Indeterminate; settlement certificate requires Settled."
+must_happen = [
+    "Verified committed side with definitively failed opposite submission transitions to CompensationRequired.",
+    "Potentially in-flight slot stays Indeterminate, including after a timeout and an empty lookup.",
+    "Each published part is preserved exactly once; restart under identical admitted receipts reproduces state and lineage.",
+    "Late verified receipt passes through the same reducer; settlement certificate requires Settled only.",
+    "Disabling pending-pair state, treating timeout as absence, or dropping a published sibling fails the test.",
+]
+
+[values]
+definitive_opposite_failure_state = "CompensationRequired"
+ambiguous_or_timeout_state = "Indeterminate"
+certificate_required_state = "Settled"

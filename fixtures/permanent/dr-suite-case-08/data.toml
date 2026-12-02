@@ -1,0 +1,21 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20256).
+fixture_id = "dr-suite-case-08"
+display_name = "DR suite case 8"
+suite = "dr_suite"
+dr_case = 8
+plan_line = 20256
+source = "§39.5 DR suite case 8 (D5 §17.6 FX-KERN-15, D4 Shortline-1 C4; BD-0351)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0351"
+reason = "Executable spur-orientation and runaround maneuver check runs in BD-0351 on gen:shortline/v1 C4; facing vs trailing geometry spec is encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+fixture_alias = "FX-KERN-15"
+shortline_customer = "C4"
+spur_orientation = "facing_point"
+fixed_consist_order = true
+locomotive_escape_available = false
+control_spur_orientation = "trailing_point"

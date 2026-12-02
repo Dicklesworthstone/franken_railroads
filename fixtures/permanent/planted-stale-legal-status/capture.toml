@@ -1,0 +1,11 @@
+# §39.10 capture record for Planted stale legal status (plan line 20238).
+oracle = "published-court-vacatur-record-err-4"
+version = "2025-07-08"
+platform = "platform-independent-legal-register"
+inputs_digest = "e2fce1ae4acf1b0fede3b9c7f6872d1c8163e49ac5188f4a0e5784aa4b3e3bbe"
+outputs_digest = "01a111b3f5477607ea11e64a749ca3b4222e251162ff0874f298e33ec477007e"
+command = "transcription of planted Part 1145 InForce / vacated 2025-07-08 (ERR-4) from plan §39.5 line 20238"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "CC0-1.0-public-domain-legal-record"
+candidate_independence = "Transcribed directly from published 49 CFR text cited in plan §39.5; no candidate executable was built or run."

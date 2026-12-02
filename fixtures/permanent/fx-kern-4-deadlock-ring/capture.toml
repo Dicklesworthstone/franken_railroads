@@ -1,0 +1,11 @@
+# §39.10 capture record for Three-location deadlock ring (FX-KERN-4; control FX-KERN-5) (plan line 20224).
+oracle = "exact-wait-for-cycle-enumeration"
+version = "plan-r7"
+platform = "platform-independent-graph-logic"
+inputs_digest = "9116dbacfa03e2c511b1d46450d2bb633ad35622d0b7e39779007a2d94c03104"
+outputs_digest = "624f3a977772e85b5b8b75412f8ff9f77337c6daf8db6960dc897ca385f8cac1"
+command = "hand-verified 3-cycle wait-for graph (0 free slots) vs 4-cycle (1 free slot)"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

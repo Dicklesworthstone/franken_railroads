@@ -1,0 +1,24 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20228).
+fixture_id = "f-lin-6-anchorless-triangle"
+display_name = "Anchorless triangle (F-LIN-6)"
+suite = "core"
+plan_line = 20228
+source = "C-B1-02; D3:901"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0041"
+reason = "Carrier Merkle root computation over canonical Roadbed ingest awaits BD-0041; closed 3-edge degree-2 triangle and permutation/reversal variants are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+vertices = ["V0", "V1", "V2"]
+degree_everywhere = 2
+baseline_edges = ["V0->V1", "V1->V2", "V2->V0"]
+reversed_edge_variant = ["V1->V0", "V1->V2", "V2->V0"]
+permuted_ingest_orders = [
+    [0, 1, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+]

@@ -1,0 +1,19 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20237).
+fixture_id = "ptc-exception"
+display_name = "PTC exception"
+suite = "core"
+plan_line = 20237
+source = "C-B4-03; OPEN-REG-12"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0090"
+reason = "Rule Book PTC predicate inputs await BD-0088/BD-0090 (frr-regime); both 49 CFR §236.0 exception cases are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+cfr_section = "49 CFR §236.0"
+case_1_clause = "49 CFR §236.0(d)(2)"
+case_1_kind = "continuation_approval"
+case_2_clause = "49 CFR §236.0(c)(2)"
+case_2_kind = "authorized_ptc_exception"

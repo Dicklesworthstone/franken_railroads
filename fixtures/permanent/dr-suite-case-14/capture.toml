@@ -1,0 +1,11 @@
+# §39.10 capture record for DR suite case 14 (plan line 20262).
+oracle = "dimensional-homogeneity-law"
+version = "plan-r7"
+platform = "platform-independent-type-rule"
+inputs_digest = "0d2a0dcdd7dc93d38186b93a9f7af8228bb79be07d9dff473b98511b1dd26a3a"
+outputs_digest = "245bc56d1d9a938598702f0fc1a3f5e4324d92deee3ff72b685361e1dafad5f4"
+command = "dimensional check: dim(USD) != dim(car_hours) => addition ill-typed"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

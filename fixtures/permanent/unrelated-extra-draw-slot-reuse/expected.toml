@@ -1,0 +1,9 @@
+# Expected outcome for Unrelated extra draw and slot reuse (plan §39.5 line 20236).
+summary = "Common keyed outputs remain bit-identical across an unrelated extra draw and arena slot reuse."
+must_happen = [
+    "Adding an unrelated keyed RNG draw in one arm leaves every common keyed output unchanged.",
+    "Reusing an arena slot for a different entity leaves every common keyed output unchanged.",
+]
+
+[values]
+common_keyed_outputs_unchanged = true

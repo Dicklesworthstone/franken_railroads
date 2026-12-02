@@ -1,0 +1,13 @@
+# Expected outcome for DR suite case 15 (plan §39.5 line 20263).
+summary = "2016-12-31T23:59:60Z and smeared 2017-01-01T00:00:00.300 (UTC 23:59:60.800, 0.2 s before cutoff) are not clamped or misread 0.3 s late as plain UTC; no-leap interval under NoLeapInSupport passes."
+must_happen = [
+    "Leap second 2016-12-31T23:59:60Z is not silently clamped.",
+    "Smeared stamp 2017-01-01T00:00:00.300 (true UTC 23:59:60.800, 0.2 s before cutoff) is not read 0.3 s late as plain UTC.",
+    "No-leap interval under NoLeapInSupport passes; named mutants mut-dr-p12-clamp and mut-dr-p12-smear-as-utc fail.",
+]
+green_control = "A no-leap interval under NoLeapInSupport"
+named_mutants = ["mut-dr-p12-clamp", "mut-dr-p12-smear-as-utc"]
+
+[values]
+true_before_cutoff_ms = 200
+plain_utc_misread_late_ms = 300

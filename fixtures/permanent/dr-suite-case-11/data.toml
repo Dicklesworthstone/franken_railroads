@@ -1,0 +1,21 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20259).
+fixture_id = "dr-suite-case-11"
+display_name = "DR suite case 11"
+suite = "dr_suite"
+dr_case = 11
+plan_line = 20259
+source = "§39.5 DR suite case 11 (D7 §22.4; BD-0339)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0339"
+reason = "Executable C3/CVaR risk-pricing check runs in BD-0339; exact penalty and tail-risk values are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+certain_penalty_usd = 100
+two_penalty_amount_usd = 1000
+two_penalty_prob_num = 1
+two_penalty_prob_den = 10
+cvar_alpha_num = 9
+cvar_alpha_den = 10

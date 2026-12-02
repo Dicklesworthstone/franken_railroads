@@ -1,0 +1,14 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20233).
+fixture_id = "lowest-baseline"
+display_name = "Lowest-baseline fixture"
+suite = "core"
+plan_line = 20233
+source = "C-B4-03"
+data_state = "complete"
+
+[inputs]
+baseline_errors_num = [20, 30, 40]
+baseline_errors_den = 100
+candidate_error_num = 32
+candidate_error_den = 100
+common_cases_only = true

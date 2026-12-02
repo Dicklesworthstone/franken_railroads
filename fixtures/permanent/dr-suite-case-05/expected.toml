@@ -1,0 +1,13 @@
+# Expected outcome for DR suite case 5 (plan §39.5 line 20253).
+summary = "Quote at band reference rate with ell_floor = 0 and agent ell = 0 cannot bypass USD 25,000 cap on USD 100,000 modelled exposure; meter receipt charges it or RC-309/RC-321 refuses standing release."
+must_happen = [
+    "Zero floor ell_floor = 0 is never accepted as an exposure receipt.",
+    "Meter receipt charges USD 100,000 modelled exposure against the USD 25,000 cap or RC-309/RC-321 refuses standing release.",
+    "Named mutant floor-as-receipt fails.",
+]
+green_control = "The meter's receipt charges it or RC-309/RC-321 refuses standing release"
+named_mutants = ["floor-as-receipt"]
+
+[values]
+exposure_exceeds_cap = true
+refusal_codes = ["RC-309", "RC-321"]

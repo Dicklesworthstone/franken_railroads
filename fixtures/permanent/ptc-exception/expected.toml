@@ -1,0 +1,10 @@
+# Expected outcome for PTC exception (plan §39.5 line 20237).
+summary = "The PTC predicate does not flag authorized §236.0(d)(2) continuation-approval or §236.0(c)(2) exceptions."
+must_happen = [
+    "PTC predicate does not flag the authorized 49 CFR §236.0(d)(2) continuation-approval case.",
+    "PTC predicate does not flag the authorized 49 CFR §236.0(c)(2) case.",
+]
+
+[values]
+d2_flagged_as_violation = false
+c2_flagged_as_violation = false

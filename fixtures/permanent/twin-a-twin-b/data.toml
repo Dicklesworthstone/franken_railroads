@@ -1,0 +1,18 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20235).
+fixture_id = "twin-a-twin-b"
+display_name = "Twin A / Twin B"
+suite = "core"
+plan_line = 20235
+source = "CF-02"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0132"
+reason = "Twin-world gym/kernel equal-delivery replay worlds await BD-0113/BD-0132; information-wall equivalence contract is encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+worlds = ["Twin A", "Twin B"]
+actor_deliveries_identical = true
+hidden_simulation_truth_differs = true
+authorized_disclosure_before_cut = false

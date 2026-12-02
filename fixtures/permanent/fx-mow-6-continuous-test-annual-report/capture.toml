@@ -1,0 +1,11 @@
+# §39.10 capture record for Continuous-test annual report (FX-MOW-6) (plan line 20231).
+oracle = "govinfo-2025-annual-cfr-213-240"
+version = "2025-annual-cfr-read-2026-11-28"
+platform = "platform-independent-regulatory-text"
+inputs_digest = "53461c0755615655166b24e0f733cf2c25aa7d9cbfbfb878a96466c00516312e"
+outputs_digest = "af463907251009a58944f5e6f436fc9bea05e14fd02e022f4fa0fc0c77aaf4aa"
+command = "manual transcription of 49 CFR §213.240(c),(e),(g) from plan §39.5 line 20231"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "CC0-1.0-public-domain-cfr"
+candidate_independence = "Transcribed directly from published 49 CFR text cited in plan §39.5; no candidate executable was built or run."

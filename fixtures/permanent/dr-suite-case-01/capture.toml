@@ -1,0 +1,11 @@
+# §39.10 capture record for DR suite case 1 (plan line 20249).
+oracle = "exact-normal-likelihood-ratio-math"
+version = "plan-r7"
+platform = "platform-independent-analytic-math"
+inputs_digest = "d651cd2b322b26e820c77b6f2a3b156cdc1cc6b45a32351facbfbe6777813570"
+outputs_digest = "ae54ecda56187f86d82a202953e3c2807d2d731eeb60a73e87e8f3b9b0255480"
+command = "analytic Normal(theta,1) at Y=1.1: Y +/- sqrt(2*0.5) = [0.1, 2.1]; 2*Phi(1)-1 = 0.6827; Y +/- 1.96 = [-0.860, 3.060]"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

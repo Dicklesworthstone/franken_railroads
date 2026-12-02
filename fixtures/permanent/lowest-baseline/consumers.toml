@@ -1,0 +1,8 @@
+# Consumers of Lowest-baseline fixture (plan §39.5 line 20233).
+plan_line = 20233
+source = "C-B4-03"
+proof_obligations = ["PO-INF-11", "PO-YC-6"]
+gates = []
+kills = []
+tests = []
+owner_refs = ["C-B4-03", "BD-0245"]

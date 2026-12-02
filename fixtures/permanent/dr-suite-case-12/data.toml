@@ -1,0 +1,27 @@
+# Plan §39.5 permanent counterexample fixture (plan line 20260).
+fixture_id = "dr-suite-case-12"
+display_name = "DR suite case 12"
+suite = "dr_suite"
+dr_case = 12
+plan_line = 20260
+source = "§39.5 DR suite case 12 (D7 §25.3; BD-0338, BD-0201)"
+data_state = "pending_data"
+
+[pending_data]
+producing_bead = "BD-0338"
+reason = "Executable staged capital option-value check runs in BD-0338/BD-0201; exact decision-tree payouts are encoded here."
+label = "HYPOTHESIS"
+
+[inputs]
+cost_a_num = 1
+cost_a_den = 1
+cost_study_num = 2
+cost_study_den = 10
+prob_favorable_num = 1
+prob_favorable_den = 2
+payoff_b_favorable_num = 12
+payoff_b_favorable_den = 1
+cost_b_num = 5
+cost_b_den = 1
+commit_both_net_num = 0
+commit_both_net_den = 1

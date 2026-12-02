@@ -1,0 +1,11 @@
+# §39.10 capture record for PTC exception (plan line 20237).
+oracle = "49-cfr-236-0-ptc-exceptions"
+version = "plan-r7"
+platform = "platform-independent-regulatory-text"
+inputs_digest = "8335e7d9b636938b7148e208419a0d05cdd7ac7026f5f1c03ef27dcd172dae64"
+outputs_digest = "1f5fc1110bac0e87fa32000a1b570488d87ac35b1a3ca757985d26c0887b2ed2"
+command = "transcription of 49 CFR §236.0(d)(2) and §236.0(c)(2) exception contract from plan §39.5 line 20237"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "CC0-1.0-public-domain-cfr"
+candidate_independence = "Transcribed directly from published 49 CFR text cited in plan §39.5; no candidate executable was built or run."

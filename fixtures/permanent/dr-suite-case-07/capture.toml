@@ -1,0 +1,11 @@
+# §39.10 capture record for DR suite case 7 (plan line 20255).
+oracle = "exact-grade-force-mechanics"
+version = "plan-r7"
+platform = "platform-independent-exact-rational"
+inputs_digest = "9b30a431006ad848d77f989e64f64c4c0f8ade9b0ba845d4163bb5e5534d830d"
+outputs_digest = "6274747363e4332291289e5fd55f644c2fcf9f2b68d78b5d0475ae0106c47794"
+command = "exact-rational: grade=20/200=1/10; force=10_000_000 kg * (981/100 m/s^2) * (1/10) = 9_810_000 N = 9.81 MN"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

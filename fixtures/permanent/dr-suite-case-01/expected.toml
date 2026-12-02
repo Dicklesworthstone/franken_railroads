@@ -1,0 +1,14 @@
+# Expected outcome for DR suite case 1 (plan §39.5 line 20249).
+summary = "0.5-nat domain [0.1, 2.1] (coverage 0.6827) calls sign positive while 95% region [-0.860, 3.060] leaves it unresolved; guarantee wording forbids calling a 0.5-nat sensitivity domain '68% confidence' or reusing a scalar region as a joint one."
+must_happen = [
+    "0.5-nat domain [0.1, 2.1] is never rendered as '68% confidence' without a calibration receipt.",
+    "95% region [-0.860, 3.060] (1.920729-nat drop) leaves sign unresolved.",
+    "Boundary theta >= 0 (coverage 0.8413) and discrete tie refuse a confidence label without a calibration receipt.",
+]
+green_control = "Boundary case theta >= 0 (coverage 0.8413) and the discrete tie refuse a confidence label without a calibration receipt"
+named_mutants = ["0.5-nat-domain-68pct-confidence", "scalar-region-reused-as-joint"]
+
+[values]
+half_nat_coverage_4dp = "0.6827"
+boundary_coverage_4dp = "0.8413"
+sign_unresolved_at_95pct = true

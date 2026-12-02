@@ -1,0 +1,11 @@
+# §39.10 capture record for DR suite case 4 (plan line 20252).
+oracle = "plan-role-instance-isolation-spec"
+version = "plan-r7"
+platform = "platform-independent-specification"
+inputs_digest = "85c6c60695cc8d2dc7296521f188af8a12b361e63a5451945260780c508153a4"
+outputs_digest = "c9404350c92a3ee66ddb55317bf9be78d0bd442df66a79563c7e5ad965e1dcd8"
+command = "plan §39.5 line 20252 & D8 §30.8 role-isolation specification"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

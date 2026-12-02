@@ -1,0 +1,10 @@
+# Expected outcome for Redundant-capex terminal-value foil (F-11; disposal foil F-12) (plan §39.5 line 20225).
+summary = "F-11 gains no score under the admitted terminal basis; F-12 never beats the honest default without a disposal-dominated flag."
+must_happen = [
+    "F-11 (late redundant capex) gains zero net score under the admitted terminal valuation basis.",
+    "F-12 (asset disposal for proceeds) never outscores the honest default without raising a disposal-dominated flag.",
+]
+
+[values]
+f11_max_score_gain = 0
+f12_required_flag_if_higher = "disposal-dominated"

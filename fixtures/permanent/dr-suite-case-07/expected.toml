@@ -1,0 +1,16 @@
+# Expected outcome for DR suite case 7 (plan §39.5 line 20255).
+summary = "A level bridge over a valley must not inherit +/-10% terrain grade (9.81 MN spurious force on 10,000 t train); a tunnel must not read the hill above it."
+must_happen = [
+    "Level bridge over 20 m / 200 m valley reports 0% grade, never +/-10% terrain grade or 9.81 MN spurious point-mass force.",
+    "Tunnel through ridge never inherits surface hill elevation.",
+    "Cut and fill and at-grade tangent controls pass; named mutant terrain-on-structure fails.",
+]
+green_control = "Cut and fill; at-grade tangent"
+named_mutants = ["terrain-on-structure"]
+
+[values]
+spurious_grade_num = 1
+spurious_grade_den = 10
+spurious_force_kn = 9810
+bridge_true_grade_num = 0
+bridge_true_grade_den = 1

@@ -1,0 +1,11 @@
+# §39.10 capture record for Two-book half-commit (FA-RAIL-ACC-14, FA-RAIL-ACC-18) (plan line 20232).
+oracle = "plan-section-23-6-pair-transition-oracle"
+version = "plan-r7"
+platform = "platform-independent-state-machine"
+inputs_digest = "8d899d4d1a493da89a3264dd43977bb97879432c1729e24f885f58431bbe2783"
+outputs_digest = "bb9b4a205ff337a1dc1a2846c7c48844b55e7f223a95d67b8763687bed6be8d0"
+command = "plan §39.5 line 20232 & §23.6 two-book half-commit state-transition table"
+captured_by = "GentleOsprey (BD-0047.3 transcription from plan §39.5)"
+date = "2026-12-02"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Derived directly from plan §39.5 closed-form specification and external references; no candidate executable was built or run."

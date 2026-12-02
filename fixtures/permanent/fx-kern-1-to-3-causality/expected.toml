@@ -1,0 +1,10 @@
+# Expected outcome for Causality hand-traces (FX-KERN-1…3) (plan §39.5 line 20234).
+summary = "Traces match D5:235-237 exactly; the mutation restoring B2's backward insertion passes digest parity yet fails the frontier monitor."
+must_happen = [
+    "FX-KERN-1, FX-KERN-2, and FX-KERN-3 match the hand-traces at D5:235-237.",
+    "Planted B2 backward-insertion mutant passes digest parity and is caught by the independent frontier monitor.",
+]
+
+[values]
+trace_count = 3
+frontier_monitor_catches_b2_mutant = true

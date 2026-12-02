@@ -1,0 +1,14 @@
+# Expected outcome for DR suite case 18 (plan §39.5 line 20266).
+summary = "1.5 h and 90 min are one flip boundary (5400 s), never two; a witness is never promoted to a checked bound; PO-EPI-11 siding fixture round-trips byte-equal."
+must_happen = [
+    "1.5 h and 90 min canonicalize to one boundary (5400 s), not two distinct flip boundaries.",
+    "A witness is refused if promoted to a checked bound.",
+    "PO-EPI-11 siding fixture round-trips byte-equal; named mutant midpoint-fill fails.",
+]
+green_control = "The PO-EPI-11 siding fixture round-trips byte-equal"
+named_mutants = ["midpoint-fill"]
+
+[values]
+canonical_boundary_count = 1
+canonical_boundary_seconds = 5400
+witness_promotion_allowed = false

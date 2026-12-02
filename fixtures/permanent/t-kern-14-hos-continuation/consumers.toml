@@ -1,0 +1,8 @@
+# Consumers of 12-hour HOS continuation (T-KERN-14) (plan §39.5 line 20229).
+plan_line = 20229
+source = "C-B2-02; 49 U.S.C. §21103; D5:1815"
+proof_obligations = ["PO-KERN-18", "PO-CREW-1"]
+gates = ["GATE-CREW-2"]
+kills = []
+tests = ["T-KERN-14"]
+owner_refs = ["49 U.S.C. §21103", "D5:1815", "BD-0115"]

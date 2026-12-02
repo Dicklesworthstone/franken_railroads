@@ -1,0 +1,12 @@
+# Expected outcome for Three-link capital chain (PO-CAP-1) (plan §39.5 line 20223).
+summary = "Pairwise surrogate predicts -$3M against true +$7M; forced-bundle generator finds {A,B,C} and evaluates it directly, across clusters if needed."
+must_happen = [
+    "Pairwise additive surrogate predicts -$3,000,000 net value for {A,B,C}.",
+    "True net value of full bundle {A,B,C} is +$7,000,000.",
+    "Forced-bundle generator discovers {A,B,C} and evaluates it directly, across clusters if needed.",
+]
+
+[values]
+pairwise_surrogate_net_usd = -3000000
+true_bundle_net_usd = 7000000
+required_bundle = ["A", "B", "C"]

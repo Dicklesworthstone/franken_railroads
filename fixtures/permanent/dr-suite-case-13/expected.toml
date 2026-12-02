@@ -1,0 +1,14 @@
+# Expected outcome for DR suite case 13 (plan §39.5 line 20261).
+summary = "Unpaired Point{100,(90,110)} - Point{95,(85,105)} yields Bounded{-15, 25}, never Point{5}; under a PairingWitness the difference is Point{5}."
+must_happen = [
+    "Unpaired difference returns Bounded { lower: -15, upper: 25 } (90 - 105 = -15, 110 - 85 = 25), never Point { 5 }.",
+    "With a PairingWitness, the difference is Point { 5 }.",
+    "Named mutant mut-dr-13-midpoint fails.",
+]
+green_control = "Under a PairingWitness the difference is Point{5}"
+named_mutants = ["mut-dr-13-midpoint"]
+
+[values]
+unpaired_lower = -15
+unpaired_upper = 25
+paired_point = 5
