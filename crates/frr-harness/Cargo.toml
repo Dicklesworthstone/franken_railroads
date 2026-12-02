@@ -1,0 +1,14 @@
+[package]
+name = "frr-harness"
+version = "0.1.0"
+description = "Acceptance harness: criterion inventory, obligation registry, permanent fixtures and the week-one checker (plan §39.9)"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

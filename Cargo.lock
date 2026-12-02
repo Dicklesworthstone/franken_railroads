@@ -186,6 +186,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-harness"
+version = "0.1.0"
+
+[[package]]
 name = "frr-kernel"
 version = "0.1.0"
 dependencies = [
