@@ -1,0 +1,202 @@
+{
+ "bead": "BD-0047",
+ "kind": "unit_tests",
+ "date": "2026-12-02",
+ "commit": "12958ff11020d1b09ecf1b7931c1432d3ab2732d",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15) with mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "ci_run_id": 46879453717,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "tests_green": true,
+    "week1": {
+     "integrity_lane_green": true,
+     "criterion_lane_red_for_expected_only": true,
+     "defect_count": 0,
+     "denominator": 73,
+     "genuine_pass_count": 1,
+     "expected_red_count": 72,
+     "runner": null
+    }
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "tests_green": true,
+    "week1": {
+     "integrity_lane_green": true,
+     "criterion_lane_red_for_expected_only": true,
+     "defect_count": 0,
+     "denominator": 73,
+     "genuine_pass_count": 1,
+     "expected_red_count": 72,
+     "runner": null
+    }
+   }
+  },
+  "mutation_lane_summary_last_isa": {
+   "registered": 20,
+   "killed": 20,
+   "survived": 0,
+   "invalid_run": 0
+  },
+  "children": "BD-0047.1-.4 closed 2026-12-02 on run 46870390232 at 995ff6a; their receipts are listed in artifacts",
+  "inventory_listing": "crates/frr-harness/data/criteria.toml (criterion key -> case -> subject -> expected outcome; 72 expected-red markers)",
+  "gate_harn_1_citation": "BD-0293 cites commit 12958ff11020d1b09ecf1b7931c1432d3ab2732d and this receipt in docs/delivery/gates/GATE-HARN-1/<date>-week1-harness.md",
+  "names": "The parent's test and mutant names are HYPOTHESIS proposals (bead text); each row maps to the implemented tests and features."
+ },
+ "tests": [
+  {
+   "name": "harness_present_subject_genuine_pass",
+   "verdict": "pass",
+   "implemented_as": [
+    "crates/frr-harness/tests/week1.rs::week1_genuine_pass_accepted"
+   ]
+  },
+  {
+   "name": "harness_absent_subject_named_result",
+   "verdict": "pass",
+   "implemented_as": [
+    "crates/frr-harness/tests/week1.rs::week1_expected_red_accepted"
+   ]
+  },
+  {
+   "name": "harness_rejects_vacuous_pass",
+   "verdict": "pass",
+   "implemented_as": [
+    "crates/frr-harness/tests/week1.rs::week1_vacuous_pass_rejected"
+   ]
+  },
+  {
+   "name": "harness_rejects_skipped_assertion",
+   "verdict": "pass",
+   "implemented_as": [
+    "crates/frr-harness/tests/week1.rs::week1_skipped_assertion_rejected"
+   ]
+  },
+  {
+   "name": "harness_rejects_unrelated_failure_under_marker",
+   "verdict": "pass",
+   "implemented_as": [
+    "crates/frr-harness/tests/week1.rs::week1_wrong_failure_under_marker_rejected"
+   ]
+  },
+  {
+   "name": "harness_rejects_unexpected_failure",
+   "verdict": "pass",
+   "implemented_as": [
+    "crates/frr-harness/tests/week1.rs::week1_unexpected_failure_rejected"
+   ]
+  },
+  {
+   "name": "harness_runs_without_cab",
+   "verdict": "pass",
+   "implemented_as": [
+    "crates/frr-harness/tests/week1.rs::week1_no_cab_in_closure"
+   ]
+  },
+  {
+   "name": "harness_criterion_coverage",
+   "verdict": "pass",
+   "implemented_as": [
+    "crates/frr-harness/tests/criteria.rs::inventory_full_integrity_and_negative_controls",
+    "crates/frr-harness/tests/criteria.rs::inventory_rejects_deleted_case",
+    "crates/frr-harness/tests/criteria.rs::inventory_rejects_duplicate_key"
+   ]
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:46879453717/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:7e0642f39c56bc42f49240168968b2ca0678b25e25ed07968cb63334df235d2b"
+  },
+  {
+   "path": "ci-artifact:46879453717/lane-x86_64-linux-week1-report/week1_report.json",
+   "sha256": "sha256:d336b14921d16b1b949b10f18c0aaaaae7597c6e3fdc4716724026c6e5f66110"
+  },
+  {
+   "path": "ci-artifact:46879453717/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:e5678e1b0f5d0df0f2f588a80a194b18e2ee8440070319e34b803bb2e4f5c8f5"
+  },
+  {
+   "path": "ci-artifact:46879453717/lane-aarch64-macos-week1-report/week1_report.json",
+   "sha256": "sha256:b65779f22805f28c8599eecc7f200f3e589ac41d4637f32a47d0352aef5443d2"
+  },
+  {
+   "path": "ci-artifact:46879453717/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:e830d731519405b3304e9f85b655d98a09c794ed71aa96745dd39daf0e6ec1c8"
+  },
+  {
+   "path": "ci-artifact:46879453717/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:fd59b895a6ec7e277676e5368a98193b9107495639b12b50b94becf3014f9dc6"
+  },
+  {
+   "path": "crates/frr-harness/data/criteria.toml",
+   "sha256": "sha256:a6cc2e837eec44af67bd8218bb2a4977dfc5b2df0ec8df2febf508374b6666c0"
+  },
+  {
+   "path": "docs/delivery/receipts/BD-0047.1/2026-12-02-criteria_inventory.json",
+   "sha256": "sha256:e43958da8bbac83db6a1f3fad562a9ba73462784c945e16de294d3d6023fb64e"
+  },
+  {
+   "path": "docs/delivery/receipts/BD-0047.2/2026-12-02-obligations.json",
+   "sha256": "sha256:66f8385a064d2342ec965d16e913936a2bd1e38d971decf49fc056ec38e2bafb"
+  },
+  {
+   "path": "docs/delivery/receipts/BD-0047.3/2026-12-02-permanent_fixtures.json",
+   "sha256": "sha256:8ec3e8113f3cf1099a20454c880abac3dba02072f69b57e14aacb5fc7978050a"
+  },
+  {
+   "path": "docs/delivery/receipts/BD-0047.4/2026-12-02-week1_checker.json",
+   "sha256": "sha256:4a10afe53bb6f74342e353e7c6411c579e49afea4109238a85d0994d91841513"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-harness-skip-as-executed",
+   "implemented_as": "mut-harness-skip-as-executed",
+   "must_fail": "harness_rejects_skipped_assertion",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "week1_skipped_assertion_rejected"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-harness-marker-any-failure",
+   "implemented_as": "mut-week1-marker-any",
+   "must_fail": "harness_rejects_unrelated_failure_under_marker",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "week1_wrong_failure_under_marker_rejected"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-harness-skip-as-executed",
+   "implemented_as": "mut-harness-skip-as-executed",
+   "must_fail": "harness_rejects_skipped_assertion",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "week1_skipped_assertion_rejected"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-harness-marker-any-failure",
+   "implemented_as": "mut-week1-marker-any",
+   "must_fail": "harness_rejects_unrelated_failure_under_marker",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "week1_wrong_failure_under_marker_rejected"
+   ],
+   "activation": 1
+  }
+ ]
+}
