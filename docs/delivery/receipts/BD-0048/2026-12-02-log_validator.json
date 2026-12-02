@@ -1,0 +1,194 @@
+{
+ "bead": "BD-0048",
+ "kind": "unit_tests",
+ "date": "2026-12-02",
+ "commit": "995ff6a",
+ "lane": "lane-x86_64-linux (GitHub Actions ubuntu-24.04) + lane-aarch64-macos (GitHub Actions macos-15), with mutation-x86_64-linux + mutation-aarch64-macos (\u00a739.6 mutation lane), .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "ci_run_id": 46870390232,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0,
+    "tests_green": true
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0,
+    "tests_green": true
+   }
+  },
+  "named_tests": 15,
+  "mutants_killed_per_isa": 3,
+  "test_file": "crates/frr-harness/tests/e2elog.rs",
+  "validator_help_text": "CLI_HELP in crates/frr-harness/src/e2elog.rs (frr-harness validate-log --help), asserted by cli_validate_log_and_help_contract in tests/e2elog.rs",
+  "test_table_rows": "14 rows; row 9 names two tests (log_skip_without_reason_rejected, log_required_skip_unmet), so 15 test functions"
+ },
+ "tests": [
+  {
+   "name": "log_rejects_missing_field_per_tag",
+   "verdict": "pass"
+  },
+  {
+   "name": "log_rejects_zero_step_success",
+   "verdict": "pass"
+  },
+  {
+   "name": "log_rejects_duplicated_summary",
+   "verdict": "pass"
+  },
+  {
+   "name": "log_rejects_omitted_required_step",
+   "verdict": "pass"
+  },
+  {
+   "name": "log_rejects_bad_digest",
+   "verdict": "pass"
+  },
+  {
+   "name": "log_rejects_repeated_and_unexpected_step",
+   "verdict": "pass"
+  },
+  {
+   "name": "log_rejects_inconsistent_totals",
+   "verdict": "pass"
+  },
+  {
+   "name": "log_rejects_exit_code_one",
+   "verdict": "pass"
+  },
+  {
+   "name": "log_skip_without_reason_rejected",
+   "verdict": "pass"
+  },
+  {
+   "name": "log_required_skip_unmet",
+   "verdict": "pass"
+  },
+  {
+   "name": "log_missing_summary_incomplete",
+   "verdict": "pass"
+  },
+  {
+   "name": "log_sampled_vs_full_digest_rejected",
+   "verdict": "pass"
+  },
+  {
+   "name": "log_variant_controls_pass",
+   "verdict": "pass"
+  },
+  {
+   "name": "log_rejects_unknown_claim_type",
+   "verdict": "pass"
+  },
+  {
+   "name": "log_stub_outside_self_test_rejected",
+   "verdict": "pass"
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:46870390232/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:86dec1e331c1006ff06d7b3e1bfb3cafc9154f3058b1ec2374735ce35d59dde7"
+  },
+  {
+   "path": "ci-artifact:46870390232/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:daaf4101558a7b6e91fdd8d0920ef53485fa4d2f9c2e4f6afbe83ff8a53ac3b6"
+  },
+  {
+   "path": "ci-artifact:46870390232/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:598453de65626cb2f4a845322ad0ad8024a797a3a12105a216efff9fbde201b4"
+  },
+  {
+   "path": "ci-artifact:46870390232/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:f17310035200ae0d8d746f0ea1ae28d12bd286649465e0354c560181f23acfdc"
+  },
+  {
+   "path": "crates/frr-harness/schema/e2e_log.schema.json",
+   "sha256": "sha256:b3e74735a0ec2df2ebda654c99fb7cd5f33557412219167b55f05bb8d09bfc44"
+  },
+  {
+   "path": "crates/frr-harness/schema/e2e_plan.schema.json",
+   "sha256": "sha256:73dc011b5903014af6164e139ef1d86da82aa1c46ce4f415f1a2fef88f72280a"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-val-skip-totals",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "log_rejects_inconsistent_totals"
+   ],
+   "activation": 17,
+   "kills": [
+    "log_rejects_inconsistent_totals"
+   ]
+  },
+  {
+   "id": "mut-val-accept-exit1",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "log_rejects_exit_code_one"
+   ],
+   "activation": 1,
+   "kills": [
+    "log_rejects_exit_code_one"
+   ]
+  },
+  {
+   "id": "mut-val-summary-optional",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "log_missing_summary_incomplete"
+   ],
+   "activation": 1,
+   "kills": [
+    "log_missing_summary_incomplete"
+   ]
+  },
+  {
+   "id": "mut-val-skip-totals",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "log_rejects_inconsistent_totals"
+   ],
+   "activation": 17,
+   "kills": [
+    "log_rejects_inconsistent_totals"
+   ]
+  },
+  {
+   "id": "mut-val-accept-exit1",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "log_rejects_exit_code_one"
+   ],
+   "activation": 1,
+   "kills": [
+    "log_rejects_exit_code_one"
+   ]
+  },
+  {
+   "id": "mut-val-summary-optional",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "log_missing_summary_incomplete"
+   ],
+   "activation": 1,
+   "kills": [
+    "log_missing_summary_incomplete"
+   ]
+  }
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only, so a pass here means the test ran inside a green step."
+}

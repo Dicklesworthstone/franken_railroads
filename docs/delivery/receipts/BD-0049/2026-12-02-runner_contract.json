@@ -1,0 +1,279 @@
+{
+ "bead": "BD-0049",
+ "kind": "unit_tests",
+ "date": "2026-12-02",
+ "commit": "995ff6a",
+ "lane": "lane-x86_64-linux (GitHub Actions ubuntu-24.04) + lane-aarch64-macos (GitHub Actions macos-15), with mutation-x86_64-linux + mutation-aarch64-macos (\u00a739.6 mutation lane), .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "ci_run_id": 46870390232,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0,
+    "tests_green": true
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0,
+    "tests_green": true
+   }
+  },
+  "named_tests": 12,
+  "mutants_killed_per_isa": 3,
+  "test_file": "crates/frr-harness/tests/runner.rs",
+  "e2e_runs": [
+   {
+    "run_id": "995ff6a-green",
+    "script": "runner_contract",
+    "plant": null,
+    "exit": 0,
+    "records": 6,
+    "log_jsonl": "target/e2e/runner_contract/995ff6a-green/log.jsonl",
+    "log_jsonl_sha256": "sha256:8036a7e77d97cdd7288c02a43e032c7a8803b8a7e510a66ed56b9cb94904d983",
+    "summary": {
+     "tag": "summary",
+     "ts_utc": "2026-12-02T11:41:17.611Z",
+     "run_id": "995ff6a-green",
+     "script": "runner_contract",
+     "denominator": 5,
+     "passed": 5,
+     "failed": 0,
+     "skipped": 0,
+     "unexecuted": 0,
+     "first_failing": null,
+     "run_manifest": "run_manifest.json",
+     "bead": "BD-0049",
+     "replay_refs": [],
+     "faults": 0,
+     "runner": "frr-harness-e2e/1",
+     "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 7033,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 2965,
+      "truncated": false
+     }
+    }
+   },
+   {
+    "run_id": "995ff6a-green_is_wrong",
+    "script": "runner_contract",
+    "plant": "green_is_wrong",
+    "exit": 2,
+    "records": 6,
+    "log_jsonl": "target/e2e/runner_contract/995ff6a-green_is_wrong/log.jsonl",
+    "log_jsonl_sha256": "sha256:221214f0ea0aa3207408bc269eb653fdc44fe0de4e5ed8828a023d2d42a95581",
+    "summary": {
+     "tag": "summary",
+     "ts_utc": "2026-12-02T11:41:17.815Z",
+     "run_id": "995ff6a-green_is_wrong",
+     "script": "runner_contract",
+     "denominator": 5,
+     "passed": 1,
+     "failed": 1,
+     "skipped": 0,
+     "unexecuted": 3,
+     "first_failing": "cab_path_green",
+     "run_manifest": "run_manifest.json",
+     "bead": "BD-0049",
+     "replay_refs": [],
+     "faults": 0,
+     "runner": "frr-harness-e2e/1",
+     "plant": "green_is_wrong",
+     "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 4736,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 807,
+      "truncated": false
+     }
+    }
+   },
+   {
+    "run_id": "995ff6a-missing_producer",
+    "script": "runner_contract",
+    "plant": "missing_producer",
+    "exit": 3,
+    "records": 6,
+    "log_jsonl": "target/e2e/runner_contract/995ff6a-missing_producer/log.jsonl",
+    "log_jsonl_sha256": "sha256:a1de49c64168040d01060d1552137bcaab9f8bc7e87afa262f4590413a14e140",
+    "summary": {
+     "tag": "summary",
+     "ts_utc": "2026-12-02T11:41:17.914Z",
+     "run_id": "995ff6a-missing_producer",
+     "script": "runner_contract",
+     "denominator": 5,
+     "passed": 1,
+     "failed": 1,
+     "skipped": 0,
+     "unexecuted": 3,
+     "first_failing": "cab_path_green",
+     "run_manifest": "run_manifest.json",
+     "bead": "BD-0049",
+     "replay_refs": [],
+     "faults": 1,
+     "runner": "frr-harness-e2e/1",
+     "plant": "missing_producer",
+     "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 3156,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 38,
+      "truncated": false
+     }
+    }
+   }
+  ],
+  "e2e_host": "aarch64-apple-darwin, verifier host (frr-harness built through rch local fallback at the receipt commit; bash and python3 from the host). The e2e runs are not CI runs; the CI evidence is the lanes and mutation jobs."
+ },
+ "tests": [
+  {
+   "name": "runner_failing_step_stops",
+   "verdict": "pass"
+  },
+  {
+   "name": "runner_expected_refusal_passes",
+   "verdict": "pass"
+  },
+  {
+   "name": "runner_missing_executable_fails",
+   "verdict": "pass"
+  },
+  {
+   "name": "runner_wrong_refusal_fails",
+   "verdict": "pass"
+  },
+  {
+   "name": "runner_failed_assertion_fails",
+   "verdict": "pass"
+  },
+  {
+   "name": "runner_byte_cap_keeps_summary",
+   "verdict": "pass"
+  },
+  {
+   "name": "runner_interruption_recorded",
+   "verdict": "pass"
+  },
+  {
+   "name": "runner_summary_not_script_writable",
+   "verdict": "pass"
+  },
+  {
+   "name": "runner_artifact_step_digest",
+   "verdict": "pass"
+  },
+  {
+   "name": "runner_exit_one_rejected",
+   "verdict": "pass"
+  },
+  {
+   "name": "runner_producer_child_faults",
+   "verdict": "pass"
+  },
+  {
+   "name": "runner_plant_recorded",
+   "verdict": "pass"
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:46870390232/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:86dec1e331c1006ff06d7b3e1bfb3cafc9154f3058b1ec2374735ce35d59dde7"
+  },
+  {
+   "path": "ci-artifact:46870390232/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:daaf4101558a7b6e91fdd8d0920ef53485fa4d2f9c2e4f6afbe83ff8a53ac3b6"
+  },
+  {
+   "path": "ci-artifact:46870390232/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:598453de65626cb2f4a845322ad0ad8024a797a3a12105a216efff9fbde201b4"
+  },
+  {
+   "path": "ci-artifact:46870390232/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:f17310035200ae0d8d746f0ea1ae28d12bd286649465e0354c560181f23acfdc"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-run-continue-after-fail",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "runner_failing_step_stops"
+   ],
+   "activation": 5,
+   "kills": [
+    "runner_failing_step_stops"
+   ]
+  },
+  {
+   "id": "mut-run-script-summary",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "runner_summary_not_script_writable"
+   ],
+   "activation": 1,
+   "kills": [
+    "runner_summary_not_script_writable"
+   ]
+  },
+  {
+   "id": "mut-run-exit1-ok",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "runner_exit_one_rejected"
+   ],
+   "activation": 1,
+   "kills": [
+    "runner_exit_one_rejected"
+   ]
+  },
+  {
+   "id": "mut-run-continue-after-fail",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "runner_failing_step_stops"
+   ],
+   "activation": 5,
+   "kills": [
+    "runner_failing_step_stops"
+   ]
+  },
+  {
+   "id": "mut-run-script-summary",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "runner_summary_not_script_writable"
+   ],
+   "activation": 1,
+   "kills": [
+    "runner_summary_not_script_writable"
+   ]
+  },
+  {
+   "id": "mut-run-exit1-ok",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "runner_exit_one_rejected"
+   ],
+   "activation": 1,
+   "kills": [
+    "runner_exit_one_rejected"
+   ]
+  }
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only, so a pass here means the test ran inside a green step."
+}

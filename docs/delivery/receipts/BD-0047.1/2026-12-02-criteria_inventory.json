@@ -1,0 +1,132 @@
+{
+ "bead": "BD-0047.1",
+ "kind": "unit_tests",
+ "date": "2026-12-02",
+ "commit": "995ff6a",
+ "lane": "lane-x86_64-linux (GitHub Actions ubuntu-24.04) + lane-aarch64-macos (GitHub Actions macos-15), with mutation-x86_64-linux + mutation-aarch64-macos (\u00a739.6 mutation lane), .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "ci_run_id": 46870390232,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0,
+    "tests_green": true
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0,
+    "tests_green": true
+   }
+  },
+  "named_tests": 7,
+  "mutants_killed_per_isa": 2,
+  "test_file": "crates/frr-harness/tests/criteria.rs"
+ },
+ "tests": [
+  {
+   "name": "inventory_covers_m0_exit_gates",
+   "verdict": "pass"
+  },
+  {
+   "name": "inventory_covers_m1_exit_gates",
+   "verdict": "pass"
+  },
+  {
+   "name": "inventory_covers_demos",
+   "verdict": "pass"
+  },
+  {
+   "name": "inventory_rejects_duplicate_key",
+   "verdict": "pass"
+  },
+  {
+   "name": "inventory_rejects_dangling_marker",
+   "verdict": "pass"
+  },
+  {
+   "name": "inventory_rejects_marker_without_expected_failure",
+   "verdict": "pass"
+  },
+  {
+   "name": "inventory_rejects_deleted_case",
+   "verdict": "pass"
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:46870390232/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:86dec1e331c1006ff06d7b3e1bfb3cafc9154f3058b1ec2374735ce35d59dde7"
+  },
+  {
+   "path": "ci-artifact:46870390232/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:daaf4101558a7b6e91fdd8d0920ef53485fa4d2f9c2e4f6afbe83ff8a53ac3b6"
+  },
+  {
+   "path": "ci-artifact:46870390232/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:598453de65626cb2f4a845322ad0ad8024a797a3a12105a216efff9fbde201b4"
+  },
+  {
+   "path": "ci-artifact:46870390232/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:f17310035200ae0d8d746f0ea1ae28d12bd286649465e0354c560181f23acfdc"
+  },
+  {
+   "path": "crates/frr-harness/data/criteria.toml",
+   "sha256": "sha256:a6cc2e837eec44af67bd8218bb2a4977dfc5b2df0ec8df2febf508374b6666c0"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-inv-dedupe-silent",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "inventory_rejects_duplicate_key"
+   ],
+   "activation": 1,
+   "kills": [
+    "inventory_rejects_duplicate_key"
+   ]
+  },
+  {
+   "id": "mut-inv-marker-optional",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "inventory_rejects_dangling_marker"
+   ],
+   "activation": 1,
+   "kills": [
+    "inventory_rejects_dangling_marker"
+   ]
+  },
+  {
+   "id": "mut-inv-dedupe-silent",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "inventory_rejects_duplicate_key"
+   ],
+   "activation": 1,
+   "kills": [
+    "inventory_rejects_duplicate_key"
+   ]
+  },
+  {
+   "id": "mut-inv-marker-optional",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "inventory_rejects_dangling_marker"
+   ],
+   "activation": 1,
+   "kills": [
+    "inventory_rejects_dangling_marker"
+   ]
+  }
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only, so a pass here means the test ran inside a green step."
+}
