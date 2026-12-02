@@ -1,0 +1,154 @@
+{
+ "bead": "BD-0293",
+ "kind": "e2e",
+ "date": "2026-12-02",
+ "commit": "52e9a042bf43369e8da95c53f576638437c2f12c",
+ "lane": "aarch64-apple-darwin (verifier's local host; frr-harness and xtask built through rch at the commit); not a CI lane",
+ "runner": "week0-minimal",
+ "run_dir_digest": "sha256:b0e6db5c1d120a19404162fac67c63b54fbf6dae9c215fe1f0417a82575c1ee4",
+ "summary": {
+  "script": "e2e/m0_harn1_record.sh",
+  "green": {
+   "tag": "summary",
+   "ts_utc": "2026-12-02T14:32:24.042Z",
+   "run_id": "52e9a04-x86_64-linux",
+   "script": "m0_harn1_record",
+   "denominator": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "unexecuted": 0,
+   "faults": 0,
+   "first_failing": null,
+   "run_manifest": null,
+   "bead": "BD-0293",
+   "replay_refs": [],
+   "runner": "week0-minimal"
+  },
+  "runs": [
+   {
+    "run_id": "52e9a04-x86_64-linux",
+    "case": "x86_64-linux",
+    "expected_exit": 0,
+    "log_jsonl_sha256": "sha256:d87fe1e7048966340505a48f5791856538262b358667bc2b11e84229899d0ee9",
+    "summary": {
+     "tag": "summary",
+     "ts_utc": "2026-12-02T14:32:24.042Z",
+     "run_id": "52e9a04-x86_64-linux",
+     "script": "m0_harn1_record",
+     "denominator": 4,
+     "passed": 4,
+     "failed": 0,
+     "skipped": 0,
+     "unexecuted": 0,
+     "faults": 0,
+     "first_failing": null,
+     "run_manifest": null,
+     "bead": "BD-0293",
+     "replay_refs": [],
+     "runner": "week0-minimal"
+    },
+    "run_dir_digest": "sha256:b0e6db5c1d120a19404162fac67c63b54fbf6dae9c215fe1f0417a82575c1ee4",
+    "week1_report": {
+     "path": "ci-artifact:46879453717/lane-x86_64-linux-week1-report/week1_report.json",
+     "sha256": "sha256:d336b14921d16b1b949b10f18c0aaaaae7597c6e3fdc4716724026c6e5f66110"
+    }
+   },
+   {
+    "run_id": "52e9a04-aarch64-macos",
+    "case": "aarch64-macos",
+    "expected_exit": 0,
+    "log_jsonl_sha256": "sha256:9d78bc445a08f3caf62faa4515a6a716f2fea9bd8ae489a64976623ffb4a942a",
+    "summary": {
+     "tag": "summary",
+     "ts_utc": "2026-12-02T14:32:24.343Z",
+     "run_id": "52e9a04-aarch64-macos",
+     "script": "m0_harn1_record",
+     "denominator": 4,
+     "passed": 4,
+     "failed": 0,
+     "skipped": 0,
+     "unexecuted": 0,
+     "faults": 0,
+     "first_failing": null,
+     "run_manifest": null,
+     "bead": "BD-0293",
+     "replay_refs": [],
+     "runner": "week0-minimal"
+    },
+    "run_dir_digest": "sha256:69884544613b8fa93e00a616b06b7c7da2b99d546b92c158c08af521300bb7e1",
+    "week1_report": {
+     "path": "ci-artifact:46879453717/lane-aarch64-macos-week1-report/week1_report.json",
+     "sha256": "sha256:b65779f22805f28c8599eecc7f200f3e589ac41d4637f32a47d0352aef5443d2"
+    }
+   },
+   {
+    "run_id": "52e9a04-missing",
+    "case": "missing",
+    "expected_exit": 2,
+    "log_jsonl_sha256": "sha256:ef9d5363f9b29067b559ac29528ada687539a390bba4225dd8727fbab251d06c",
+    "summary": {
+     "tag": "summary",
+     "ts_utc": "2026-12-02T14:32:24.481Z",
+     "run_id": "52e9a04-missing",
+     "script": "m0_harn1_record",
+     "denominator": 4,
+     "passed": 0,
+     "failed": 1,
+     "skipped": 0,
+     "unexecuted": 3,
+     "faults": 0,
+     "first_failing": "run_report",
+     "run_manifest": null,
+     "bead": "BD-0293",
+     "replay_refs": [],
+     "runner": "week0-minimal"
+    },
+    "run_dir_digest": "sha256:9405f51e61d20ffd25e9f254c30594005363d05f76474661d2cf816da26a1bf7"
+   },
+   {
+    "run_id": "52e9a04-planted",
+    "case": "planted",
+    "expected_exit": 2,
+    "log_jsonl_sha256": "sha256:906e12d040eb2ed0b4aba6b84041d4be8089c6475030aaac65031db37c945eaa",
+    "summary": {
+     "tag": "summary",
+     "ts_utc": "2026-12-02T14:32:24.849Z",
+     "run_id": "52e9a04-planted",
+     "script": "m0_harn1_record",
+     "denominator": 4,
+     "passed": 2,
+     "failed": 1,
+     "skipped": 0,
+     "unexecuted": 1,
+     "faults": 0,
+     "first_failing": "ledger_check",
+     "run_manifest": null,
+     "bead": "BD-0293",
+     "replay_refs": [],
+     "runner": "week0-minimal",
+     "plant": "undeclared_key"
+    },
+    "run_dir_digest": "sha256:6066ef3127c8f00f1cb8ff544bd41f4c8930b6f78a4d29f62fb3b526e3e1e284",
+    "planted_ledger": {
+     "violations": 1,
+     "undeclared_keys": 1,
+     "records": 2
+    },
+    "week1_report": {
+     "path": "ci-artifact:46879453717/lane-x86_64-linux-week1-report/week1_report.json",
+     "sha256": "sha256:d336b14921d16b1b949b10f18c0aaaaae7597c6e3fdc4716724026c6e5f66110"
+    }
+   }
+  ],
+  "run_dir_digest_method": "sha256 over sorted '<sha256>  <relpath>' lines of every file in the run dir"
+ },
+ "tests": [],
+ "artifacts": [
+  {
+   "path": "e2e/m0_harn1_record.sh",
+   "sha256": "sha256:e6d146050216582f52606c7f430df7ab0175dac3dd67843211e219c9b8670c21"
+  }
+ ],
+ "verification": "Run by FoggySpring (verifier, not the author OrangePeak) at the commit against the bead's E2E script section."
+}

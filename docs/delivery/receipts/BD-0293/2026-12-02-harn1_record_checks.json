@@ -1,0 +1,163 @@
+{
+ "bead": "BD-0293",
+ "kind": "unit_tests",
+ "date": "2026-12-02",
+ "commit": "52e9a042bf43369e8da95c53f576638437c2f12c",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 46904041379,
+  "mutation_run_id": 46904573741,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 21,
+    "killed": 21,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 21,
+    "killed": 21,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "test_files": {
+   "harn1_record_template_valid": "crates/frr-harness/tests/harn1.rs",
+   "harn1_record_dated_by_cutoff": "crates/frr-harness/tests/harn1.rs",
+   "harn1_record_counts_match_report": "crates/frr-harness/tests/harn1.rs",
+   "harn1_record_planted_vacuous_fails": "crates/frr-harness/tests/harn1.rs",
+   "harn1_record_planted_skip_fails": "crates/frr-harness/tests/harn1.rs",
+   "harn1_record_planted_wrong_failure_fails": "crates/frr-harness/tests/harn1.rs",
+   "harn1_record_present_subject_pass_accepted": "crates/frr-harness/tests/harn1.rs",
+   "harn1_record_path_and_key": "xtask/tests/harn1_ledger.rs"
+  },
+  "record_verdict": "Pass, asserted equal to evaluate_harn1 by harn1_record_counts_match_report"
+ },
+ "tests": [
+  {
+   "name": "harn1_record_template_valid",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/harn1.rs"
+  },
+  {
+   "name": "harn1_record_dated_by_cutoff",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/harn1.rs"
+  },
+  {
+   "name": "harn1_record_counts_match_report",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/harn1.rs"
+  },
+  {
+   "name": "harn1_record_planted_vacuous_fails",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/harn1.rs"
+  },
+  {
+   "name": "harn1_record_planted_skip_fails",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/harn1.rs"
+  },
+  {
+   "name": "harn1_record_planted_wrong_failure_fails",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/harn1.rs"
+  },
+  {
+   "name": "harn1_record_present_subject_pass_accepted",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/harn1.rs"
+  },
+  {
+   "name": "harn1_record_path_and_key",
+   "verdict": "pass",
+   "file": "xtask/tests/harn1_ledger.rs"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-harn1-ignore-defects",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "harn1_record_planted_skip_fails",
+    "harn1_record_planted_vacuous_fails",
+    "harn1_record_planted_wrong_failure_fails"
+   ],
+   "activation": 3
+  },
+  {
+   "id": "mut-harn1-ignore-defects",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "harn1_record_planted_skip_fails",
+    "harn1_record_planted_vacuous_fails",
+    "harn1_record_planted_wrong_failure_fails"
+   ],
+   "activation": 3
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:46904041379/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:8704fbd1c90e553791616054866e881dbd43a3172eaedc5c42c4d348813c1d9c"
+  },
+  {
+   "path": "ci-artifact:46904041379/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:d117b2774a560fece86c0849c62ce40904dd7cb2779a8657f8975e5decf09787"
+  },
+  {
+   "path": "ci-artifact:46904573741/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:b381b5a5213d9eca45544ca7c13ee4bcabce24812dddc59bc5b45d282c214583"
+  },
+  {
+   "path": "ci-artifact:46904573741/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:9f222a90ff06a86f38e7cfb2c5cc18fda76c46feb4f481aab21db0a97f328f7f"
+  },
+  {
+   "path": "docs/delivery/gates/GATE-HARN-1/2026-12-02-week1-harness.md",
+   "sha256": "sha256:a9cfd333f4c0d6cef9539fe037b9bd4e68a91c2d6522b05393b4723da5f32faf"
+  },
+  {
+   "path": "registries/gate_keys/GATE-HARN-1.toml",
+   "sha256": "sha256:9a8dd5fa58bf15555fb3941348a3536bad475a8ade42b6931612cad535381ed7"
+  },
+  {
+   "path": "docs/delivery/uses/BD-0012/GATE-HARN-1.md",
+   "sha256": "sha256:241ab2c622dde837274de22bace913160c2b5e32c7076674bd37ac1bf211c6f5"
+  },
+  {
+   "path": "crates/frr-harness/src/harn1.rs",
+   "sha256": "sha256:34f8677aa5fadc0c09e070e179587bfd8756dbe1cafe24b24533186f830873a0"
+  },
+  {
+   "path": "crates/frr-harness/tests/harn1.rs",
+   "sha256": "sha256:c9c8fb84c6af549e0a8ddfc2617699da1a2616e08240cbad1d9dd4ce50a26477"
+  },
+  {
+   "path": "xtask/tests/harn1_ledger.rs",
+   "sha256": "sha256:3f7cb781144290a96aac627089d93fbb036ec08b5939ac1e51a0275b56c25af5"
+  },
+  {
+   "path": "e2e/m0_harn1_record.sh",
+   "sha256": "sha256:e6d146050216582f52606c7f430df7ab0175dac3dd67843211e219c9b8670c21"
+  }
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}
