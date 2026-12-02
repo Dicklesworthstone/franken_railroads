@@ -80,6 +80,7 @@ pub const PER_CHANGE_PURE_STEPS: &[StepDef] = &[
             "--workspace",
             "--all-targets",
             "--locked",
+            "--message-format=json",
             "--",
             "-D",
             "warnings",
@@ -119,11 +120,17 @@ pub const PER_CHANGE_PURE_STEPS: &[StepDef] = &[
     },
     StepDef {
         name: "test-debug",
-        kind: StepKindDef::Cargo(&["test", "--workspace", "--locked"]),
+        kind: StepKindDef::Cargo(&["test", "--workspace", "--locked", "--no-fail-fast"]),
     },
     StepDef {
         name: "test-release",
-        kind: StepKindDef::Cargo(&["test", "--workspace", "--locked", "--release"]),
+        kind: StepKindDef::Cargo(&[
+            "test",
+            "--workspace",
+            "--locked",
+            "--release",
+            "--no-fail-fast",
+        ]),
     },
     StepDef {
         name: WRAPPER_SCRIPT,
@@ -600,21 +607,32 @@ fn match_expected_red(
 
 /// Extract failing rule names from a check's own stdout/stderr output.
 ///
-/// Handles every xtask check output format without hard-coding rule lists:
+/// Handles every check output format without hard-coding rule or lint lists:
 /// - single pretty-printed JSON reports (`check-lifts`, `registry-check registries`, `loc`, `deny`),
 /// - JSONL finding streams (`check-deps`, `check-det`, `check-caps`, `registry-check docs/delivery`, `plan-check`),
 /// - corpus/selftest JSONL streams (`plan-check --corpus`, `plan-check --selftest`, `selftest`),
-///   ignoring `pass` and `ExpectedRed` rows.
+///   ignoring `pass` and `ExpectedRed` rows,
+/// - `cargo clippy --message-format=json` compiler diagnostics (`clippy::<lint>`, `rustc::<lint>`, `rustc/E0xxx`),
+/// - `rustfmt` `Diff in <path>` lines as `fmt/<repo-relative path>` with host prefixes stripped.
 pub fn extract_rule_names(stdout: &str, stderr: &str) -> Vec<String> {
+    extract_rule_names_with_roots(&[], stdout, stderr)
+}
+
+/// Like [`extract_rule_names`], stripping `repo` from `rustfmt` `Diff in <path>` lines.
+pub fn extract_rule_names_in(repo: &Path, stdout: &str, stderr: &str) -> Vec<String> {
+    extract_rule_names_with_roots(&[repo.to_path_buf()], stdout, stderr)
+}
+
+fn extract_rule_names_with_roots(roots: &[PathBuf], stdout: &str, stderr: &str) -> Vec<String> {
     let mut rules = BTreeSet::new();
-    collect_rules_from_text(stdout, &mut rules);
+    collect_rules_from_text(roots, stdout, &mut rules);
     if rules.is_empty() {
-        collect_rules_from_text(stderr, &mut rules);
+        collect_rules_from_text(roots, stderr, &mut rules);
     }
     rules.into_iter().collect()
 }
 
-fn collect_rules_from_text(text: &str, rules: &mut BTreeSet<String>) {
+fn collect_rules_from_text(roots: &[PathBuf], text: &str, rules: &mut BTreeSet<String>) {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return;
@@ -624,7 +642,14 @@ fn collect_rules_from_text(text: &str, rules: &mut BTreeSet<String>) {
         return;
     }
     for line in text.lines() {
-        let t = line.trim();
+        let trimmed_end = line.trim_end();
+        if let Some(rest) = trimmed_end.strip_prefix("Diff in ") {
+            if let Some(rel) = normalize_fmt_path(strip_diff_location(rest), roots) {
+                rules.insert(format!("fmt/{rel}"));
+            }
+            continue;
+        }
+        let t = trimmed_end.trim_start();
         if t.starts_with('{')
             && let Ok(val) = serde_json::from_str::<Json>(t)
         {
@@ -633,10 +658,127 @@ fn collect_rules_from_text(text: &str, rules: &mut BTreeSet<String>) {
     }
 }
 
+fn format_compiler_rule(code: &str) -> String {
+    if code.starts_with("clippy::") || code.starts_with("rustc::") || code.starts_with("rustc/") {
+        code.to_string()
+    } else if is_rustc_error_code(code) {
+        format!("rustc/{code}")
+    } else {
+        format!("rustc::{code}")
+    }
+}
+
+fn is_rustc_error_code(code: &str) -> bool {
+    let bytes = code.as_bytes();
+    bytes.len() >= 2 && bytes[0] == b'E' && bytes[1..].iter().all(u8::is_ascii_digit)
+}
+
+fn strip_diff_location(s: &str) -> &str {
+    let s = s.trim();
+    if let Some(before_colon) = s.strip_suffix(':')
+        && let Some((path, line)) = before_colon.rsplit_once(':')
+        && !line.is_empty()
+        && line.bytes().all(|b| b.is_ascii_digit())
+    {
+        return path.trim();
+    }
+    if let Some(before_colon) = s.strip_suffix(':')
+        && let Some((path, line)) = before_colon.rsplit_once(" at line ")
+        && !line.is_empty()
+        && line.bytes().all(|b| b.is_ascii_digit())
+    {
+        return path.trim();
+    }
+    s.trim_end_matches(':')
+}
+
+fn rel_path_to_posix(p: &Path) -> String {
+    let raw = p.to_string_lossy().replace('\\', "/");
+    raw.trim_start_matches("./")
+        .trim_start_matches('/')
+        .to_string()
+}
+
+fn strip_against_root(p: &Path, canon_p: Option<&Path>, root: &Path) -> Option<String> {
+    let canon_root = fs::canonicalize(root).ok();
+    for candidate in [Some(p), canon_p].into_iter().flatten() {
+        for base in [Some(root), canon_root.as_deref()].into_iter().flatten() {
+            if let Ok(rel) = candidate.strip_prefix(base) {
+                let s = rel_path_to_posix(rel);
+                if !s.is_empty() {
+                    return Some(s);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn normalize_fmt_path(raw_path: &str, roots: &[PathBuf]) -> Option<String> {
+    let raw = raw_path.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let p = Path::new(raw);
+    let canon_p = if p.is_absolute() {
+        fs::canonicalize(p).ok()
+    } else {
+        None
+    };
+
+    for root in roots {
+        if let Some(rel) = strip_against_root(p, canon_p.as_deref(), root) {
+            return Some(rel);
+        }
+    }
+
+    if p.is_absolute()
+        && let Ok(cwd) = std::env::current_dir()
+        && let Some(rel) = strip_against_root(p, canon_p.as_deref(), &cwd)
+    {
+        return Some(rel);
+    }
+
+    if !p.is_absolute() {
+        let s = rel_path_to_posix(p);
+        return (!s.is_empty()).then_some(s);
+    }
+
+    // Never leak absolute host prefixes (e.g. `/Users/...`, `/home/...`, `/Volumes/...`).
+    let posix = raw.replace('\\', "/");
+    for anchor in ["/crates/", "/xtask/", "/tools/", "/src/"] {
+        if let Some(idx) = posix.rfind(anchor) {
+            let tail = posix[idx + 1..].trim_start_matches('/');
+            if !tail.is_empty() {
+                return Some(tail.to_string());
+            }
+        }
+    }
+    p.file_name()
+        .and_then(|n| n.to_str())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
 fn collect_rules_from_json(val: &Json, rules: &mut BTreeSet<String>) {
     let Some(obj) = val.as_object() else {
         return;
     };
+
+    // `cargo clippy --message-format=json` / `rustc` compiler messages.
+    if obj.get("reason").and_then(Json::as_str) == Some("compiler-message") {
+        if let Some(msg) = obj.get("message").and_then(Json::as_object)
+            && msg.get("level").and_then(Json::as_str) == Some("error")
+            && let Some(code) = msg
+                .get("code")
+                .and_then(|c| c.get("code"))
+                .and_then(Json::as_str)
+                .filter(|s| !s.is_empty())
+        {
+            rules.insert(format_compiler_rule(code));
+        }
+        return;
+    }
 
     // Corpus / selftest JSONL rows carry `verdict`: only `fail` rows report failures.
     if let Some(verdict) = obj.get("verdict").and_then(Json::as_str) {
@@ -1023,7 +1165,7 @@ pub fn run_steps_for_lane(
     specs: &[StepSpec],
     opt: &RunOptions,
 ) -> Result<LaneReport, (u8, String)> {
-    run_steps_with_rule_extractor(def, specs, opt, extract_rule_names)
+    run_steps_inner(def, specs, opt, extract_rule_names_with_roots)
 }
 
 pub fn run_steps_with_rule_extractor<F>(
@@ -1034,6 +1176,20 @@ pub fn run_steps_with_rule_extractor<F>(
 ) -> Result<LaneReport, (u8, String)>
 where
     F: Fn(&str, &str) -> Vec<String>,
+{
+    run_steps_inner(def, specs, opt, |_roots, stdout, stderr| {
+        rule_extractor(stdout, stderr)
+    })
+}
+
+fn run_steps_inner<F>(
+    def: &LaneDef,
+    specs: &[StepSpec],
+    opt: &RunOptions,
+    rule_extractor: F,
+) -> Result<LaneReport, (u8, String)>
+where
+    F: Fn(&[PathBuf], &str, &str) -> Vec<String>,
 {
     let repo = fs::canonicalize(&opt.repo)
         .map_err(|e| (EXIT_IO, format!("{}: {e}", opt.repo.display())))?;
@@ -1144,6 +1300,25 @@ fn resolve_xtask_args(step_name: &str, base: &[String], lane_id: &str) -> Vec<St
     args
 }
 
+fn manifest_dirs_from_argv(argv: &[String]) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < argv.len() {
+        let path_str = if argv[i] == "--manifest-path" {
+            argv.get(i + 1).map(String::as_str)
+        } else {
+            argv[i].strip_prefix("--manifest-path=")
+        };
+        if let Some(p) = path_str
+            && let Some(parent) = Path::new(p).parent().filter(|d| !d.as_os_str().is_empty())
+        {
+            out.push(parent.to_path_buf());
+        }
+        i += 1;
+    }
+    out
+}
+
 fn execute_step<F>(
     lane_id: &str,
     spec: &StepSpec,
@@ -1153,7 +1328,7 @@ fn execute_step<F>(
     rule_extractor: &F,
 ) -> (StepRecord, Option<ExecutionRecord>)
 where
-    F: Fn(&str, &str) -> Vec<String>,
+    F: Fn(&[PathBuf], &str, &str) -> Vec<String>,
 {
     let (program, argv, display_cmd, owner) = match &spec.kind {
         StepSpecKind::Cargo(args) => {
@@ -1217,8 +1392,10 @@ where
         StepStatus::Red
     };
     let (rule_names, failed_tests) = if status == StepStatus::Red {
+        let mut strip_roots = manifest_dirs_from_argv(&argv);
+        strip_roots.push(repo.to_path_buf());
         (
-            rule_extractor(&stdout, &stderr),
+            rule_extractor(&strip_roots, &stdout, &stderr),
             extract_failed_tests(&stdout, &stderr),
         )
     } else {
@@ -1487,5 +1664,31 @@ mod tests {
         let (_prog, argv, cmd) = build_cargo_argv(&args, false);
         assert_eq!(argv, ["test", "--workspace"]);
         assert_eq!(cmd, "cargo test --workspace");
+    }
+
+    #[test]
+    fn compiler_rule_formats_clippy_and_rustc() {
+        assert_eq!(
+            format_compiler_rule("clippy::needless_return"),
+            "clippy::needless_return"
+        );
+        assert_eq!(format_compiler_rule("dead_code"), "rustc::dead_code");
+        assert_eq!(format_compiler_rule("E0308"), "rustc/E0308");
+    }
+
+    #[test]
+    fn fmt_diff_strips_host_prefix_and_location() {
+        let repo = Path::new("/Users/example/projects/franken_railroads");
+        let sample = "Diff in /Users/example/projects/franken_railroads/crates/frr-core/src/key.rs:25:\n\
+                      Diff in /Users/example/projects/franken_railroads/crates/frr-core/src/key.rs:60:\n\
+                       Diff in /Users/example/not-a-header.rs:1:\n";
+        assert_eq!(
+            extract_rule_names_in(repo, sample, ""),
+            vec!["fmt/crates/frr-core/src/key.rs"]
+        );
+        // Without a repo root, host prefix `/Users/...` must still be stripped.
+        let rules = extract_rule_names(sample, "");
+        assert_eq!(rules, vec!["fmt/crates/frr-core/src/key.rs"]);
+        assert!(rules.iter().all(|r| !r.contains("/Users/")));
     }
 }

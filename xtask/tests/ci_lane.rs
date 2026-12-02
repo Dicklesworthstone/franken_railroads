@@ -223,6 +223,7 @@ fn ci_lane_definitions_match() {
             "--workspace",
             "--all-targets",
             "--locked",
+            "--message-format=json",
             "--",
             "-D",
             "warnings",
@@ -238,11 +239,17 @@ fn ci_lane_definitions_match() {
     );
     assert_eq!(
         linux.steps[10].kind,
-        StepKindDef::Cargo(&["test", "--workspace", "--locked"])
+        StepKindDef::Cargo(&["test", "--workspace", "--locked", "--no-fail-fast"])
     );
     assert_eq!(
         linux.steps[11].kind,
-        StepKindDef::Cargo(&["test", "--workspace", "--locked", "--release"])
+        StepKindDef::Cargo(&[
+            "test",
+            "--workspace",
+            "--locked",
+            "--release",
+            "--no-fail-fast",
+        ])
     );
     assert_eq!(
         linux.steps[12].kind,
@@ -428,10 +435,108 @@ fn ci_planted_check_failure_names_rule() {
         ),
         vec!["plan-check/rule-12"]
     );
+
+    // Real `cargo clippy --message-format=json -- -D warnings` on a fixture crate
+    // carrying a planted `clippy::needless_return` lint.
+    let clippy_ws = prepare_crate_fixture(
+        "clippy-planted",
+        "xtask/tests/fixtures/ci_lane/clippy_crate",
+    );
+    let clippy_steps = vec![StepSpec {
+        name: "clippy".to_string(),
+        kind: StepSpecKind::Cargo(vec![
+            "clippy".to_string(),
+            "--offline".to_string(),
+            "--manifest-path".to_string(),
+            clippy_ws.join("Cargo.toml").display().to_string(),
+            "--target-dir".to_string(),
+            clippy_ws.join("target").display().to_string(),
+            "--all-targets".to_string(),
+            "--message-format=json".to_string(),
+            "--".to_string(),
+            "-D".to_string(),
+            "warnings".to_string(),
+        ]),
+    }];
+    let clippy_report =
+        ci_lane::run_steps_for_lane(linux_def, &clippy_steps, &test_run_options(root(), commit))
+            .expect("run real clippy on planted lint fixture");
+    eprintln!(
+        "ci_planted_check_failure_names_rule (clippy): verdict={:?} exit={:?} rules={:?}",
+        clippy_report.verdict, clippy_report.steps[0].exit_code, clippy_report.steps[0].rule_names
+    );
+    assert_eq!(clippy_report.verdict, LaneVerdict::Red);
+    assert_eq!(clippy_report.steps[0].status, StepStatus::Red);
+    assert_ne!(clippy_report.steps[0].exit_code, Some(0));
+    assert_eq!(
+        clippy_report.steps[0].rule_names,
+        vec!["clippy::needless_return"],
+        "real clippy failure must name clippy::needless_return"
+    );
+
+    // Compiler diagnostic parser coverage for rustc lints (`rustc::<lint>`),
+    // rustc errors (`rustc/E0xxx`), ignored non-error warnings, and null-code summaries.
+    assert_eq!(
+        ci_lane::extract_rule_names(
+            "{\"reason\":\"compiler-message\",\"message\":{\"level\":\"error\",\"code\":{\"code\":\"dead_code\"}}}\n\
+             {\"reason\":\"compiler-message\",\"message\":{\"level\":\"error\",\"code\":{\"code\":\"E0308\"}}}\n\
+             {\"reason\":\"compiler-message\",\"message\":{\"level\":\"warning\",\"code\":{\"code\":\"unused_variables\"}}}\n\
+             {\"reason\":\"compiler-message\",\"message\":{\"level\":\"error\",\"code\":null}}\n",
+            ""
+        ),
+        vec!["rustc/E0308", "rustc::dead_code"]
+    );
+
+    // Real `cargo fmt --check` on a misformatted fixture crate: must name
+    // `fmt/<repo-relative path>` and strip host prefixes (never `/Users/` or `/Volumes/`).
+    let fmt_ws = prepare_crate_fixture("fmt-planted", "xtask/tests/fixtures/ci_lane/fmt_crate");
+    let fmt_steps = vec![StepSpec {
+        name: "fmt".to_string(),
+        kind: StepSpecKind::Cargo(vec![
+            "fmt".to_string(),
+            "--manifest-path".to_string(),
+            fmt_ws.join("Cargo.toml").display().to_string(),
+            "--".to_string(),
+            "--check".to_string(),
+        ]),
+    }];
+    let fmt_report =
+        ci_lane::run_steps_for_lane(linux_def, &fmt_steps, &test_run_options(root(), commit))
+            .expect("run real cargo fmt --check on misformatted fixture");
+    eprintln!(
+        "ci_planted_check_failure_names_rule (fmt): verdict={:?} exit={:?} rules={:?}",
+        fmt_report.verdict, fmt_report.steps[0].exit_code, fmt_report.steps[0].rule_names
+    );
+    assert_eq!(fmt_report.verdict, LaneVerdict::Red);
+    assert_eq!(fmt_report.steps[0].status, StepStatus::Red);
+    assert_ne!(fmt_report.steps[0].exit_code, Some(0));
+    assert_eq!(
+        fmt_report.steps[0].rule_names,
+        vec!["fmt/src/lib.rs"],
+        "real cargo fmt --check failure must name fmt/src/lib.rs without host prefix"
+    );
+    for rule in &fmt_report.steps[0].rule_names {
+        assert!(
+            !rule.contains("/Users/") && !rule.contains("/Volumes/") && !rule.starts_with("fmt//"),
+            "fmt rule leaked host path prefix: {rule}"
+        );
+    }
+
+    // Also verify repo-relative stripping on a nested repo path with `/Users/` prefix.
+    assert_eq!(
+        ci_lane::extract_rule_names_in(
+            Path::new("/Users/alice/projects/franken_railroads"),
+            "Diff in /Users/alice/projects/franken_railroads/crates/frr-core/src/key.rs:25:\n\
+             Diff in /Users/alice/projects/franken_railroads/crates/frr-core/src/key.rs:60:\n",
+            ""
+        ),
+        vec!["fmt/crates/frr-core/src/key.rs"]
+    );
 }
 
-/// Case 3: really running a failing unit test in a standalone fixture crate
-/// turns both lanes red and records the failing test name in `failed_tests`.
+/// Case 3: really running a failing fixture crate with two failing test binaries
+/// under `--no-fail-fast` turns both lanes red and records BOTH failing test
+/// names in `failed_tests`.
 #[test]
 fn ci_planted_test_failure() {
     let commit = "2222222222222222222222222222222222222222";
@@ -451,6 +556,7 @@ fn ci_planted_test_failure() {
             kind: StepSpecKind::Cargo(vec![
                 "test".to_string(),
                 "--offline".to_string(),
+                "--no-fail-fast".to_string(),
                 "--manifest-path".to_string(),
                 manifest.display().to_string(),
                 "--target-dir".to_string(),
@@ -476,7 +582,15 @@ fn ci_planted_test_failure() {
                 .failed_tests
                 .iter()
                 .any(|t| t == "tests::ci_lane_planted_failing_unit_test"),
-            "failed_tests must name planted failing test: {:?}",
+            "failed_tests must name first binary's failing unit test: {:?}",
+            report.steps[0].failed_tests
+        );
+        assert!(
+            report.steps[0]
+                .failed_tests
+                .iter()
+                .any(|t| t == "ci_lane_planted_failing_integration_test"),
+            "failed_tests must name second binary's failing integration test (--no-fail-fast): {:?}",
             report.steps[0].failed_tests
         );
         assert!(
@@ -497,8 +611,9 @@ fn ci_planted_test_failure() {
         merge
             .blocking_reasons
             .iter()
-            .any(|r| r.contains("tests::ci_lane_planted_failing_unit_test")),
-        "merge must block naming the failing test: {:?}",
+            .any(|r| r.contains("tests::ci_lane_planted_failing_unit_test")
+                && r.contains("ci_lane_planted_failing_integration_test")),
+        "merge must block naming both failing tests: {:?}",
         merge.blocking_reasons
     );
 }
