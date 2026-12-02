@@ -1679,9 +1679,11 @@ mod tests {
     #[test]
     fn fmt_diff_strips_host_prefix_and_location() {
         let repo = Path::new("/Users/example/projects/franken_railroads");
-        let sample = "Diff in /Users/example/projects/franken_railroads/crates/frr-core/src/key.rs:25:\n\
-                      Diff in /Users/example/projects/franken_railroads/crates/frr-core/src/key.rs:60:\n\
-                       Diff in /Users/example/not-a-header.rs:1:\n";
+        let sample = concat!(
+            "Diff in /Users/example/projects/franken_railroads/crates/frr-core/src/key.rs:25:\n",
+            "Diff in /Users/example/projects/franken_railroads/crates/frr-core/src/key.rs:60:\n",
+            " Diff in /Users/example/not-a-header.rs:1:\n",
+        );
         assert_eq!(
             extract_rule_names_in(repo, sample, ""),
             vec!["fmt/crates/frr-core/src/key.rs"]
