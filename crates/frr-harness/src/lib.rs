@@ -7,10 +7,12 @@
 //! - [`obligations`]: BD-0047.2, `registries/obligations.toml` and its loader;
 //! - [`fixtures`]: BD-0047.3, the §39.5 permanent fixtures under `fixtures/permanent/`.
 //! - [`week1`]: BD-0047.4, the minimal week-one checker and integrity lane;
-//! - [`e2elog`]: BD-0048, the §45.2 e2e log schema and validator.
+//! - [`e2elog`]: BD-0048, the §45.2 e2e log schema and validator;
+//! - [`runner`]: BD-0049, the §45.2 e2e runner contract.
 
 pub mod criteria;
 pub mod e2elog;
 pub mod fixtures;
 pub mod obligations;
+pub mod runner;
 pub mod week1;
