@@ -1,0 +1,9 @@
+[package]
+name = "fx-runtime"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+asupersync = { path = "../asupersync" }
+fx-core = { path = "../fx-core" }

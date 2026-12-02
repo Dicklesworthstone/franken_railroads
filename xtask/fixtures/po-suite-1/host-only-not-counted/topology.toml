@@ -1,0 +1,31 @@
+# PO-SUITE-1 case 3: host-only (build-script) use of `fx-helper/rt` -> `asupersync` must not count as target linkage.
+
+edge = [
+  { from = "fx-helper", to = "asupersync", feature = "rt" },
+  { from = "fx-claim", to = "fx-core" },
+  { from = "fx-claim", to = "fx-helper" },
+  { from = "fx-claim", to = "fx-helper", kind = "build" },
+  { from = "fx-net-sa", to = "fx-core" },
+  { from = "fx-rt-user", to = "fx-helper" },
+  { from = "fx-combined", to = "fx-claim" },
+  { from = "fx-combined", to = "fx-rt-user" },
+  { from = "fx-runtime", to = "fx-core" },
+  { from = "fx-runtime", to = "asupersync" },
+  { from = "fx-release", to = "fx-core" },
+  { from = "fx-cli", to = "fx-core" },
+  { from = "fx-cli", to = "fx-runtime" },
+]
+
+[[root]]
+id = "claim"
+package = "fx-claim"
+target = "lib"
+lane = "open"
+asupersync = "none"
+
+[[root]]
+id = "combined"
+package = "fx-combined"
+target = "bin:fx-combined"
+lane = "open"
+asupersync = "none"

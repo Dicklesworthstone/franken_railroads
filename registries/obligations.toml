@@ -4315,8 +4315,28 @@ id = "PO-SUITE-1"
 plan_line = 19733
 owner = "§35"
 crate_path = "xtask"
-tests = ["PO-SUITE-1"]
-mutations = ["mut-po-suite-1"]
+tests = [
+  "po_suite_1_transitive_runtime_in_pure",
+  "po_suite_1_feature_resolved_runtime",
+  "po_suite_1_host_only_not_counted",
+  "po_suite_1_foreign_source_same_version",
+  "po_suite_1_open_to_sharealike",
+  "po_suite_1_inbound_release",
+  "po_suite_1_test_root_receipt",
+  "po_suite_1_incomplete_evidence",
+  "po_suite_1_clean_control",
+  "po_suite_1_mutations_registered",
+]
+mutations = [
+  "mut-po-suite-1-transitive-runtime",
+  "mut-po-suite-1-feature-resolved-runtime",
+  "mut-po-suite-1-foreign-source-same-version",
+  "mut-po-suite-1-open-to-sharealike",
+  "mut-po-suite-1-inbound-release",
+  "mut-po-suite-1-deps-manifest-only",
+  "mut-po-suite-1-deps-asup-version-only",
+  "mut-po-suite-1-deps-accept-any-receipt",
+]
 fixtures = []
 reach = { kind = "internal", reason = "internal obligation defined at plan §35.4 (line 19733); no standalone Cab verb in week 1 (§39.4)" }
 det_class = "D0"

@@ -1,0 +1,9 @@
+[package]
+name = "fx-combined"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+fx-claim = { path = "../fx-claim" }
+fx-rt-user = { path = "../fx-rt-user" }

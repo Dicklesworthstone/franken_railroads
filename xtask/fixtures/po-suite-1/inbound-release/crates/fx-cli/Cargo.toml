@@ -1,0 +1,10 @@
+[package]
+name = "fx-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+fx-core = { path = "../fx-core" }
+fx-release = { path = "../fx-release" }
+fx-runtime = { path = "../fx-runtime" }

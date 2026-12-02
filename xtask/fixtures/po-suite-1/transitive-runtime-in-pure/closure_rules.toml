@@ -1,0 +1,30 @@
+# PO-SUITE-1 fixture closure rules (BD-0006; plan §35.2, §35.4).
+
+[[layer]]
+name = "foundation"
+crates = ["fx-core", "fx-helper", "fx-claim"]
+
+[[layer]]
+name = "source"
+crates = ["fx-net-sa"]
+
+[[layer]]
+name = "world"
+crates = ["fx-rt-user", "fx-combined"]
+
+[[layer]]
+name = "shell"
+crates = ["fx-runtime", "fx-cli", "fx-release"]
+
+[[rule]]
+name = "ban/release-inbound"
+kind = "forbid-inbound"
+to = ["fx-release"]
+note = "§29: fx-release starts from its own root with its own service identity"
+
+[[rule]]
+name = "ban/open-sharealike"
+kind = "forbid-link"
+lane = "open"
+to = ["fx-net-sa"]
+note = "LIC-2: an Open build carries no ShareAlike data"

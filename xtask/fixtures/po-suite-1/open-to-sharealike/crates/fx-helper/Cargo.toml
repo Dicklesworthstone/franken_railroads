@@ -1,0 +1,11 @@
+[package]
+name = "fx-helper"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+asupersync = { path = "../asupersync", optional = true }
+
+[features]
+rt = ["dep:asupersync"]

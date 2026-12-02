@@ -1,0 +1,6 @@
+# PO-SUITE-1 case 8: capture a real production-root receipt for `claim` from `clean`,
+# remove one compilation unit (`fx_helper`), and evaluate the incomplete receipt.
+mode = "incomplete-evidence"
+source_variant = "clean"
+root = "claim"
+drop_unit_crate = "fx_helper"

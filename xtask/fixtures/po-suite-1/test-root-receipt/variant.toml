@@ -1,0 +1,5 @@
+# PO-SUITE-1 case 7: capture a real test-root receipt (`test = true`) from case 1
+# (`transitive-runtime-in-pure`) and present it for case 1's production root `claim`.
+mode = "test-root-receipt"
+source_variant = "transitive-runtime-in-pure"
+root = "claim"

@@ -1,0 +1,10 @@
+[package]
+name = "fx-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+asup-foreign = { package = "asupersync", version = "=0.7.0" }
+fx-core = { path = "../fx-core" }
+fx-runtime = { path = "../fx-runtime" }

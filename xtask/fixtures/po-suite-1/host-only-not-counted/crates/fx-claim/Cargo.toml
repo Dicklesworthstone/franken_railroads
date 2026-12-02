@@ -1,0 +1,13 @@
+[package]
+name = "fx-claim"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+fx-core = { path = "../fx-core" }
+fx-helper = { path = "../fx-helper" }
+
+[build-dependencies]
+fx-helper = { path = "../fx-helper", features = ["rt"] }

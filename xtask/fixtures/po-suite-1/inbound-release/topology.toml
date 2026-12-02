@@ -1,0 +1,24 @@
+# PO-SUITE-1 case 6: forbidden inbound Cargo edge `fx-cli` -> `fx-release` (`ban/release-inbound`).
+
+edge = [
+  { from = "fx-helper", to = "asupersync", feature = "rt" },
+  { from = "fx-claim", to = "fx-core" },
+  { from = "fx-claim", to = "fx-helper" },
+  { from = "fx-net-sa", to = "fx-core" },
+  { from = "fx-rt-user", to = "fx-helper" },
+  { from = "fx-combined", to = "fx-claim" },
+  { from = "fx-combined", to = "fx-rt-user" },
+  { from = "fx-runtime", to = "fx-core" },
+  { from = "fx-runtime", to = "asupersync" },
+  { from = "fx-release", to = "fx-core" },
+  { from = "fx-cli", to = "fx-core" },
+  { from = "fx-cli", to = "fx-release" },
+  { from = "fx-cli", to = "fx-runtime" },
+]
+
+[[root]]
+id = "cli"
+package = "fx-cli"
+target = "bin:fx-cli"
+lane = "open"
+asupersync = "0.7.0"

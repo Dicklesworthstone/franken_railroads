@@ -34,6 +34,7 @@ use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
@@ -43,6 +44,38 @@ pub const EXIT_OK: u8 = 0;
 pub const EXIT_USAGE: u8 = 2;
 pub const EXIT_VIOLATIONS: u8 = 3;
 pub const EXIT_IO: u8 = 5;
+
+/// Planted `check-deps` mutants exercised by BD-0006 (PO-SUITE-1) to verify
+/// that cases 2, 4 and 7 kill weakened checkers with activation evidence
+/// (§39.6). Never exposed as CLI flags; production `run()` always uses `None`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CheckMutant {
+    #[default]
+    None,
+    /// Case 2 mutant: resolve target closures from declared non-optional
+    /// manifest edges instead of captured `BuildClosure.unit_evidence`.
+    ManifestOnly,
+    /// Case 4 mutant: deduplicate `asupersync` by version string only,
+    /// ignoring package identity and source differences.
+    AsupVersionOnly,
+    /// Case 7 mutant: accept any root's receipt for a production root without
+    /// rejecting a test-root receipt.
+    AcceptAnyReceipt,
+}
+
+static MUT_MANIFEST_ONLY_HITS: AtomicU64 = AtomicU64::new(0);
+static MUT_ASUP_VERSION_ONLY_HITS: AtomicU64 = AtomicU64::new(0);
+static MUT_ACCEPT_ANY_RECEIPT_HITS: AtomicU64 = AtomicU64::new(0);
+
+/// Activation count recorded at the planted decision site for `mutant` (§39.6).
+pub fn mutant_activations(mutant: CheckMutant) -> u64 {
+    match mutant {
+        CheckMutant::None => 0,
+        CheckMutant::ManifestOnly => MUT_MANIFEST_ONLY_HITS.load(Ordering::Relaxed),
+        CheckMutant::AsupVersionOnly => MUT_ASUP_VERSION_ONLY_HITS.load(Ordering::Relaxed),
+        CheckMutant::AcceptAnyReceipt => MUT_ACCEPT_ANY_RECEIPT_HITS.load(Ordering::Relaxed),
+    }
+}
 
 // ------------------------------------------------------------ types (§35.2)
 
@@ -567,7 +600,9 @@ impl ClosureRule for ForbidEdge {
 
 /// `asup/count` (§34.4): a pure model closure links no asupersync; any other
 /// links exactly one package identity, at its declared version.
-struct AsupCount;
+struct AsupCount {
+    version_only: bool,
+}
 
 impl ClosureRule for AsupCount {
     fn name(&self) -> &str {
@@ -605,6 +640,22 @@ impl ClosureRule for AsupCount {
                 None => Ok(()),
             };
         }
+        if self.version_only {
+            let distinct_versions: BTreeSet<&str> = found
+                .iter()
+                .filter_map(|p| c.packages.get(p).map(|i| i.version.as_str()))
+                .collect();
+            MUT_ASUP_VERSION_ONLY_HITS.fetch_add(1, Ordering::Relaxed);
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-po-suite-1-deps-asup-version-only (AsupCount deduplicating {} asupersync package IDs into {} version(s) for root {})",
+                found.len(),
+                distinct_versions.len(),
+                c.root_id
+            );
+            if distinct_versions.len() == 1 && distinct_versions.contains(c.asupersync.as_str()) {
+                return Ok(());
+            }
+        }
         let at_version = found
             .iter()
             .filter(|p| c.packages.get(p).is_some_and(|i| i.version == c.asupersync))
@@ -627,7 +678,9 @@ impl ClosureRule for AsupCount {
 
 /// `source/identity`: the same name and version from two sources are two
 /// package identities, and one closure may not link both.
-struct SourceIdentity;
+struct SourceIdentity {
+    asup_version_only: bool,
+}
 
 impl ClosureRule for SourceIdentity {
     fn name(&self) -> &str {
@@ -644,6 +697,16 @@ impl ClosureRule for SourceIdentity {
         }
         for ((name, version), ids) in by {
             if ids.len() > 1 {
+                if self.asup_version_only && name == "asupersync" {
+                    MUT_ASUP_VERSION_ONLY_HITS.fetch_add(1, Ordering::Relaxed);
+                    eprintln!(
+                        "MUTANT_ACTIVATED: mut-po-suite-1-deps-asup-version-only (SourceIdentity ignoring {} sources for asupersync@{} in root {})",
+                        ids.len(),
+                        version,
+                        c.root_id
+                    );
+                    continue;
+                }
                 return Err(ClosureViolation {
                     rule: RuleRef("source/identity".into()),
                     edge: None,
@@ -701,6 +764,10 @@ impl ClosureRule for LayerOrder {
 
 /// The rule set: data rows plus the built-in rules.
 pub fn rules(file: &RuleFile) -> Result<Vec<Registered>, String> {
+    rules_with_mutant(file, CheckMutant::None)
+}
+
+fn rules_with_mutant(file: &RuleFile, mutant: CheckMutant) -> Result<Vec<Registered>, String> {
     let layer_of = layers(file)?;
     let mut out: Vec<Registered> = Vec::new();
     let mut names = BTreeSet::new();
@@ -757,9 +824,12 @@ pub fn rules(file: &RuleFile) -> Result<Vec<Registered>, String> {
         };
         out.push(Registered { scope, rule });
     }
+    let asup_version_only = mutant == CheckMutant::AsupVersionOnly;
     for rule in [
-        Box::new(AsupCount) as Box<dyn ClosureRule>,
-        Box::new(SourceIdentity),
+        Box::new(AsupCount {
+            version_only: asup_version_only,
+        }) as Box<dyn ClosureRule>,
+        Box::new(SourceIdentity { asup_version_only }),
         Box::new(LayerOrder { layer_of }),
     ] {
         out.push(Registered {
@@ -1424,6 +1494,16 @@ pub fn closure(
     evidence: BuildReceiptRef,
     w: &Workspace,
 ) -> (BuildClosure, Vec<ClosureViolation>) {
+    closure_with_mutant(root, receipt, evidence, w, CheckMutant::None)
+}
+
+fn closure_with_mutant(
+    root: &RootSpec,
+    receipt: &BuildReceipt,
+    evidence: BuildReceiptRef,
+    w: &Workspace,
+    mutant: CheckMutant,
+) -> (BuildClosure, Vec<ClosureViolation>) {
     let mut v = Vec::new();
     let units: BTreeMap<&str, &Unit> = receipt.units.iter().map(|u| (u.id.as_str(), u)).collect();
     let root_pkg = w
@@ -1439,15 +1519,25 @@ pub fn closure(
             w,
             "the receipt has no root unit".into(),
         )),
-        Some(u) if u.test && !root.test => v.push(unit_violation(
-            "units/test-root-for-production",
-            root,
-            w,
-            format!(
-                "receipt root unit {} is a test build; it cannot qualify the production root",
-                u.id
-            ),
-        )),
+        Some(u) if u.test && !root.test => {
+            if mutant == CheckMutant::AcceptAnyReceipt {
+                MUT_ACCEPT_ANY_RECEIPT_HITS.fetch_add(1, Ordering::Relaxed);
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-po-suite-1-deps-accept-any-receipt (accepting test root unit {} for production root {})",
+                    u.id, root.id
+                );
+            } else {
+                v.push(unit_violation(
+                    "units/test-root-for-production",
+                    root,
+                    w,
+                    format!(
+                        "receipt root unit {} is a test build; it cannot qualify the production root",
+                        u.id
+                    ),
+                ));
+            }
+        }
         Some(u) if u.package != root_pkg => v.push(unit_violation(
             "units/incomplete-evidence",
             root,
@@ -1462,12 +1552,20 @@ pub fn closure(
             .iter()
             .any(|x| x.rule.0 == "units/test-root-for-production")
     {
-        v.push(unit_violation(
-            "units/test-root-for-production",
-            root,
-            w,
-            "the receipt was captured for a test root".into(),
-        ));
+        if mutant == CheckMutant::AcceptAnyReceipt {
+            MUT_ACCEPT_ANY_RECEIPT_HITS.fetch_add(1, Ordering::Relaxed);
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-po-suite-1-deps-accept-any-receipt (accepting test-root receipt {} for production root {})",
+                receipt.root.id, root.id
+            );
+        } else {
+            v.push(unit_violation(
+                "units/test-root-for-production",
+                root,
+                w,
+                "the receipt was captured for a test root".into(),
+            ));
+        }
     }
     if receipt.binary_sha256.is_empty() {
         v.push(unit_violation(
@@ -1738,9 +1836,14 @@ fn fresh_dir(base: &Path, name: &str) -> PathBuf {
 
 /// Usage or registry errors are `Err((EXIT_USAGE, …))`; I/O `Err((EXIT_IO, …))`.
 pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
+    run_with_mutant(opt, CheckMutant::None)
+}
+
+/// Evaluate `opt` under an optional planted [`CheckMutant`] (BD-0006).
+pub fn run_with_mutant(opt: &Options, mutant: CheckMutant) -> Result<Report, (u8, String)> {
     let topology = load_topology(&opt.topology).map_err(|e| (EXIT_USAGE, e))?;
     let rule_file = load_rules(&opt.rules).map_err(|e| (EXIT_USAGE, e))?;
-    let rules = rules(&rule_file).map_err(|e| (EXIT_USAGE, e))?;
+    let rules = rules_with_mutant(&rule_file, mutant).map_err(|e| (EXIT_USAGE, e))?;
     for id in &opt.roots {
         if !topology.root.iter().any(|r| &r.id == id) {
             return Err((
@@ -1839,7 +1942,19 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
             binary_sha256: receipt.binary_sha256.clone(),
         };
         index.push(json!({"root": root.id, "receipt": evidence.path, "sha256": evidence.sha256, "binary": receipt.binary, "binary_sha256": evidence.binary_sha256}));
-        let (c, unit_v) = closure(root, &receipt, evidence, &w);
+        let (mut c, unit_v) = closure_with_mutant(root, &receipt, evidence, &w, mutant);
+        if mutant == CheckMutant::ManifestOnly {
+            let (pkgs, edges) = manifest_only_closure(&w, &c.root);
+            MUT_MANIFEST_ONLY_HITS.fetch_add(1, Ordering::Relaxed);
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-po-suite-1-deps-manifest-only (replacing {} unit-evidence packages with {} non-optional manifest packages for root {})",
+                c.resolved_packages.len(),
+                pkgs.len(),
+                root.id
+            );
+            c.resolved_packages = pkgs;
+            c.resolved_edges = edges;
+        }
         for v in &unit_v {
             report
                 .findings
@@ -1889,10 +2004,252 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
     Ok(report)
 }
 
+/// Manifest-only walk (used solely by `CheckMutant::ManifestOnly` to prove
+/// that ignoring feature-resolved unit evidence breaks BD-0006 case 2).
+fn manifest_only_closure(w: &Workspace, root: &PackageId) -> (Vec<PackageId>, Vec<DependencyEdge>) {
+    let mut adj: BTreeMap<&PackageId, Vec<&PackageId>> = BTreeMap::new();
+    for e in &w.declared {
+        if e.kind == DependencyKind::Normal && e.feature.is_empty() {
+            adj.entry(&e.from).or_default().push(&e.to);
+        }
+    }
+    let mut seen: BTreeSet<PackageId> = BTreeSet::from([root.clone()]);
+    let mut edges: BTreeSet<DependencyEdge> = BTreeSet::new();
+    let mut q: VecDeque<PackageId> = VecDeque::from([root.clone()]);
+    while let Some(cur) = q.pop_front() {
+        if let Some(nexts) = adj.get(&cur) {
+            for &next in nexts {
+                edges.insert(DependencyEdge {
+                    from: cur.clone(),
+                    to: next.clone(),
+                    kind: DependencyKind::Normal,
+                });
+                if seen.insert(next.clone()) {
+                    q.push_back(next.clone());
+                }
+            }
+        }
+    }
+    (seen.into_iter().collect(), edges.into_iter().collect())
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VariantSpec {
+    mode: String,
+    source_variant: String,
+    root: String,
+    #[serde(default)]
+    drop_unit_crate: Option<String>,
+}
+
+fn is_safe_segment(s: &str) -> bool {
+    !s.is_empty()
+        && s != "."
+        && s != ".."
+        && !s.contains('/')
+        && !s.contains('\\')
+        && !s.contains('\0')
+}
+
+/// Parameters for [`run_fixture_variant`].
+#[derive(Debug, Clone, Copy)]
+pub struct FixtureRun<'a> {
+    pub base_dir: &'a Path,
+    pub fixture: &'a str,
+    pub variant: &'a str,
+    pub out_dir: &'a Path,
+    pub roots: &'a [String],
+    pub cargo: &'a CargoEnv,
+    pub receipts_in: &'a BTreeMap<String, PathBuf>,
+    pub mutant: CheckMutant,
+}
+
+/// Resolve `xtask/fixtures/<fixture>/<variant>` (or `fixtures/<fixture>/<variant>`
+/// when invoked from `xtask/`) and run `check-deps` on that variant.
+pub fn run_fixture_variant(req: &FixtureRun<'_>) -> Result<Report, (u8, String)> {
+    let FixtureRun {
+        base_dir,
+        fixture,
+        variant,
+        out_dir,
+        roots: roots_override,
+        cargo,
+        receipts_in,
+        mutant,
+    } = *req;
+    if !is_safe_segment(fixture) {
+        return Err((EXIT_USAGE, format!("invalid --fixture name {fixture:?}")));
+    }
+    if !is_safe_segment(variant) {
+        return Err((EXIT_USAGE, format!("invalid --variant name {variant:?}")));
+    }
+    let candidate_a = base_dir.join("xtask/fixtures").join(fixture);
+    let candidate_b = base_dir.join("fixtures").join(fixture);
+    let fixtures_root = if candidate_a.is_dir() {
+        candidate_a
+    } else if candidate_b.is_dir() {
+        candidate_b
+    } else {
+        return Err((
+            EXIT_USAGE,
+            format!(
+                "fixture {fixture:?} not found under {} or {}",
+                candidate_a.display(),
+                candidate_b.display()
+            ),
+        ));
+    };
+    let variant_dir = fixtures_root.join(variant);
+    if !variant_dir.is_dir() {
+        return Err((
+            EXIT_USAGE,
+            format!(
+                "variant {variant:?} not found under {}",
+                fixtures_root.display()
+            ),
+        ));
+    }
+
+    let label = format!("{fixture}/{variant}");
+    let spec_path = variant_dir.join("variant.toml");
+    if !spec_path.is_file() {
+        let opt = Options {
+            workspace: variant_dir.clone(),
+            topology: variant_dir.join("topology.toml"),
+            rules: variant_dir.join("closure_rules.toml"),
+            out: out_dir.to_path_buf(),
+            roots: roots_override.to_vec(),
+            fixture: Some(label),
+            cargo: cargo.clone(),
+            receipts_in: receipts_in.clone(),
+        };
+        return run_with_mutant(&opt, mutant);
+    }
+
+    let spec_text = fs::read_to_string(&spec_path)
+        .map_err(|e| (EXIT_IO, format!("{}: {e}", spec_path.display())))?;
+    let spec: VariantSpec = toml::from_str(&spec_text)
+        .map_err(|e| (EXIT_USAGE, format!("{}: {e}", spec_path.display())))?;
+    if !is_safe_segment(&spec.source_variant) {
+        return Err((
+            EXIT_USAGE,
+            format!("invalid source_variant {:?}", spec.source_variant),
+        ));
+    }
+    let src_dir = fixtures_root.join(&spec.source_variant);
+    if !src_dir.is_dir() {
+        return Err((
+            EXIT_USAGE,
+            format!("source_variant directory {} missing", src_dir.display()),
+        ));
+    }
+    let src_topology_path = src_dir.join("topology.toml");
+    let src_topology = load_topology(&src_topology_path).map_err(|e| (EXIT_USAGE, e))?;
+    let prod_root = src_topology
+        .root
+        .iter()
+        .find(|r| r.id == spec.root)
+        .ok_or_else(|| {
+            (
+                EXIT_USAGE,
+                format!(
+                    "variant {label}: root {:?} not declared in {}",
+                    spec.root,
+                    src_topology_path.display()
+                ),
+            )
+        })?
+        .clone();
+    let w = metadata(&src_dir, cargo).map_err(|e| (EXIT_USAGE, e))?;
+    let triple = host_triple().map_err(|e| (EXIT_IO, e))?;
+    fs::create_dir_all(out_dir).map_err(|e| (EXIT_IO, format!("{}: {e}", out_dir.display())))?;
+
+    let presented_path = match spec.mode.as_str() {
+        "test-root-receipt" => {
+            let mut test_root = prod_root.clone();
+            test_root.id = format!("{}-test", prod_root.id);
+            test_root.test = true;
+            let test_receipt = capture(
+                &w,
+                &test_root,
+                &fresh_dir(&out_dir.join("capture-test"), &test_root.id),
+                &triple,
+                cargo,
+            )
+            .map_err(|e| (EXIT_IO, format!("variant {label} test capture: {e}")))?;
+            let path = out_dir.join(format!("presented-{}-test.json", prod_root.id));
+            let text = serde_json::to_string_pretty(&test_receipt)
+                .map_err(|e| (EXIT_IO, e.to_string()))?
+                + "\n";
+            fs::write(&path, text).map_err(|e| (EXIT_IO, format!("{}: {e}", path.display())))?;
+            path
+        }
+        "incomplete-evidence" => {
+            let drop_crate = spec.drop_unit_crate.as_deref().ok_or_else(|| {
+                (
+                    EXIT_USAGE,
+                    format!("variant {label}: incomplete-evidence requires drop_unit_crate"),
+                )
+            })?;
+            let mut prod_receipt = capture(
+                &w,
+                &prod_root,
+                &fresh_dir(&out_dir.join("capture-prod"), &prod_root.id),
+                &triple,
+                cargo,
+            )
+            .map_err(|e| (EXIT_IO, format!("variant {label} prod capture: {e}")))?;
+            let before = prod_receipt.units.len();
+            prod_receipt.units.retain(|u| u.crate_name != drop_crate);
+            if prod_receipt.units.len() == before {
+                return Err((
+                    EXIT_USAGE,
+                    format!(
+                        "variant {label}: unit crate `{drop_crate}` was not found in captured receipt for `{}`",
+                        prod_root.id
+                    ),
+                ));
+            }
+            let path = out_dir.join(format!("presented-{}-incomplete.json", prod_root.id));
+            let text = serde_json::to_string_pretty(&prod_receipt)
+                .map_err(|e| (EXIT_IO, e.to_string()))?
+                + "\n";
+            fs::write(&path, text).map_err(|e| (EXIT_IO, format!("{}: {e}", path.display())))?;
+            path
+        }
+        other => {
+            return Err((
+                EXIT_USAGE,
+                format!("variant {label}: unknown mode {other:?}"),
+            ));
+        }
+    };
+
+    let mut presented = receipts_in.clone();
+    presented.insert(prod_root.id.clone(), presented_path);
+    let roots = if roots_override.is_empty() {
+        vec![prod_root.id]
+    } else {
+        roots_override.to_vec()
+    };
+    let opt = Options {
+        workspace: src_dir.clone(),
+        topology: src_topology_path,
+        rules: src_dir.join("closure_rules.toml"),
+        out: out_dir.to_path_buf(),
+        roots,
+        fixture: Some(label),
+        cargo: cargo.clone(),
+        receipts_in: presented,
+    };
+    run_with_mutant(&opt, mutant)
+}
+
 /// `cargo xtask check-deps [--workspace <dir>] [--topology <toml>]
 /// [--rules <toml>] [--out <dir>] [--root <id>]... [--fixture <name>]
-/// [--receipt <root-id>=<receipt.json>]... [--locked] [--online]
-/// [--cargo-home <dir>]`.
+/// [--variant <name>] [--receipt <root-id>=<receipt.json>]... [--locked]
+/// [--online] [--cargo-home <dir>]`.
 pub fn check(args: &[String]) -> ExitCode {
     let mut opt = Options {
         workspace: PathBuf::from("."),
@@ -1904,6 +2261,8 @@ pub fn check(args: &[String]) -> ExitCode {
         cargo: CargoEnv::default(),
         receipts_in: BTreeMap::new(),
     };
+    let mut variant: Option<String> = None;
+    let mut explicit_out = false;
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         match flag.as_str() {
@@ -1925,9 +2284,13 @@ pub fn check(args: &[String]) -> ExitCode {
             "--workspace" => opt.workspace = PathBuf::from(value),
             "--topology" => opt.topology = PathBuf::from(value),
             "--rules" => opt.rules = PathBuf::from(value),
-            "--out" => opt.out = PathBuf::from(value),
+            "--out" => {
+                opt.out = PathBuf::from(value);
+                explicit_out = true;
+            }
             "--root" => opt.roots.push(value.clone()),
             "--fixture" => opt.fixture = Some(value.clone()),
+            "--variant" => variant = Some(value.clone()),
             "--cargo-home" => opt.cargo.cargo_home = Some(PathBuf::from(value)),
             "--receipt" => match value.split_once('=') {
                 Some((id, path)) => {
@@ -1944,12 +2307,41 @@ pub fn check(args: &[String]) -> ExitCode {
             }
         }
     }
-    let report = match run(&opt) {
-        Ok(r) => r,
-        Err((code, e)) => {
-            eprintln!("check-deps: {e}");
-            return ExitCode::from(code);
+    let report = match variant {
+        Some(variant_name) => {
+            let Some(fixture_name) = opt.fixture.as_deref() else {
+                eprintln!("check-deps: --variant requires --fixture <name>");
+                return ExitCode::from(EXIT_USAGE);
+            };
+            if !explicit_out {
+                opt.out = PathBuf::from("target/check-deps")
+                    .join(fixture_name)
+                    .join(&variant_name);
+            }
+            match run_fixture_variant(&FixtureRun {
+                base_dir: &opt.workspace,
+                fixture: fixture_name,
+                variant: &variant_name,
+                out_dir: &opt.out,
+                roots: &opt.roots,
+                cargo: &opt.cargo,
+                receipts_in: &opt.receipts_in,
+                mutant: CheckMutant::None,
+            }) {
+                Ok(r) => r,
+                Err((code, e)) => {
+                    eprintln!("check-deps: {e}");
+                    return ExitCode::from(code);
+                }
+            }
         }
+        None => match run(&opt) {
+            Ok(r) => r,
+            Err((code, e)) => {
+                eprintln!("check-deps: {e}");
+                return ExitCode::from(code);
+            }
+        },
     };
     let path = opt.out.join("report.json");
     if let Err(e) = fs::write(&path, format!("{:#}\n", report.to_json())) {

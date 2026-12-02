@@ -1,0 +1,10 @@
+# Offline local directory source for PO-SUITE-1 case 4 (`foreign-source-same-version`).
+# Serves the second local copy of stand-in `asupersync` 0.7.0 from `foreign/asupersync/`
+# with zero network access and zero git commands (Cargo forbids two `path` packages with
+# identical name+version in one lockfile, so a local directory source supplies the distinct
+# package identity completely offline).
+[source.crates-io]
+replace-with = "local-foreign"
+
+[source.local-foreign]
+directory = "foreign"
