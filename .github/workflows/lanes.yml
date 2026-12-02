@@ -81,6 +81,13 @@ jobs:
           name: lane-x86_64-linux-report
           path: ${{ runner.temp }}/lane-x86_64-linux.json
           if-no-files-found: error
+      - name: Upload lane-x86_64-linux week-one integrity report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lane-x86_64-linux-week1-report
+          path: ${{ env.CARGO_TARGET_DIR }}/harness/week1_report.json
+          if-no-files-found: warn
 
   lane-aarch64-macos:
     if: github.event_name != 'schedule'
@@ -172,6 +179,13 @@ jobs:
           name: lane-aarch64-macos-report
           path: ${{ runner.temp }}/lane-aarch64-macos.json
           if-no-files-found: error
+      - name: Upload lane-aarch64-macos week-one integrity report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lane-aarch64-macos-week1-report
+          path: ${{ env.CARGO_TARGET_DIR }}/harness/week1_report.json
+          if-no-files-found: warn
 
   merge:
     needs: [lane-x86_64-linux, lane-aarch64-macos]
