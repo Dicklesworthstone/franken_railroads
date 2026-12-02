@@ -1,0 +1,254 @@
+{
+ "bead": "BD-0004",
+ "kind": "unit_tests",
+ "date": "2026-12-02",
+ "commit": "bd19741",
+ "lane": "lane-x86_64-linux (GitHub Actions ubuntu-24.04) + lane-aarch64-macos (GitHub Actions macos-15), .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "ci_run_id": 46857836395,
+  "receipt": "lane-clean",
+  "merge_gate": "success",
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "steps": {
+     "fmt": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "clippy": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "check-deps": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "check-det": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "check-caps": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "check-lifts": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "registry-check": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "loc": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "deny": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "plan-check": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "test-debug": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "test-release": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "e2e/w0_workspace_checks.sh": {
+      "status": "slot-empty",
+      "exit": null,
+      "rules": [],
+      "failed_tests": []
+     }
+    },
+    "allocation": {
+     "scheduled_cores": 4,
+     "source": "available_parallelism",
+     "observed_load_1m": 1.23,
+     "recorded_at": "2026-12-02T10:12:05Z"
+    },
+    "toolchain": {
+     "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+     "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)"
+    }
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "steps": {
+     "fmt": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "clippy": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "check-deps": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "check-det": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "check-caps": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "check-lifts": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "registry-check": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "loc": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "deny": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "plan-check": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "test-debug": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "test-release": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "e2e/w0_workspace_checks.sh": {
+      "status": "slot-empty",
+      "exit": null,
+      "rules": [],
+      "failed_tests": []
+     }
+    },
+    "allocation": {
+     "scheduled_cores": 3,
+     "source": "available_parallelism",
+     "observed_load_1m": 35.36,
+     "recorded_at": "2026-12-02T10:14:33Z"
+    },
+    "toolchain": {
+     "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+     "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)"
+    }
+   }
+  }
+ },
+ "tests": [
+  {
+   "name": "ci_lane_definitions_match",
+   "verdict": "pass",
+   "source": "xtask tests/ci_lane.rs, in both lanes' test-debug and test-release steps (exit 0, no failed tests)"
+  },
+  {
+   "name": "ci_planted_check_failure_names_rule",
+   "verdict": "pass",
+   "source": "xtask tests/ci_lane.rs, in both lanes' test-debug and test-release steps (exit 0, no failed tests)"
+  },
+  {
+   "name": "ci_planted_test_failure",
+   "verdict": "pass",
+   "source": "xtask tests/ci_lane.rs, in both lanes' test-debug and test-release steps (exit 0, no failed tests)"
+  },
+  {
+   "name": "ci_report_records_allocation",
+   "verdict": "pass",
+   "source": "xtask tests/ci_lane.rs, in both lanes' test-debug and test-release steps (exit 0, no failed tests)"
+  },
+  {
+   "name": "ci_report_separates_infrastructure",
+   "verdict": "pass",
+   "source": "xtask tests/ci_lane.rs, in both lanes' test-debug and test-release steps (exit 0, no failed tests)"
+  },
+  {
+   "name": "ci_expected_red_allowed",
+   "verdict": "pass",
+   "source": "xtask tests/ci_lane.rs, in both lanes' test-debug and test-release steps (exit 0, no failed tests)"
+  },
+  {
+   "name": "ci_clean_commit_green",
+   "verdict": "pass",
+   "source": "xtask tests/ci_lane.rs, in both lanes' test-debug and test-release steps (exit 0, no failed tests)"
+  },
+  {
+   "name": "ci_lane_report_rule_names_from_output",
+   "verdict": "pass",
+   "source": "xtask tests/ci_lane.rs, in both lanes' test-debug and test-release steps (exit 0, no failed tests)"
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:46857836395/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:b745502b3a98153fb166a5ce45a266fc6b15899db193634d6a7d997a643e2ca7"
+  },
+  {
+   "path": "ci-artifact:46857836395/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:dc7aa044f6df4f087dbe320d4fd764f7e9826883b38aef8fa171f169b601d1ec"
+  }
+ ]
+}

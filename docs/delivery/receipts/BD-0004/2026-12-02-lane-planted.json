@@ -1,0 +1,226 @@
+{
+ "bead": "BD-0004",
+ "kind": "unit_tests",
+ "date": "2026-12-02",
+ "commit": "18d9f27",
+ "lane": "lane-x86_64-linux (GitHub Actions ubuntu-24.04) + lane-aarch64-macos (GitHub Actions macos-15), .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "ci_run_id": 46858197346,
+  "receipt": "lane-planted",
+  "merge_gate": "failure",
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "red",
+    "steps": {
+     "fmt": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "clippy": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "check-deps": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "check-det": {
+      "status": "red",
+      "exit": 3,
+      "rules": [
+       "det/ambient-time"
+      ],
+      "failed_tests": []
+     },
+     "check-caps": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "check-lifts": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "registry-check": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "loc": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "deny": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "plan-check": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "test-debug": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "test-release": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "e2e/w0_workspace_checks.sh": {
+      "status": "slot-empty",
+      "exit": null,
+      "rules": [],
+      "failed_tests": []
+     }
+    },
+    "allocation": {
+     "scheduled_cores": 4,
+     "source": "available_parallelism",
+     "observed_load_1m": 1.49,
+     "recorded_at": "2026-12-02T10:13:56Z"
+    },
+    "toolchain": {
+     "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+     "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)"
+    }
+   },
+   "lane-aarch64-macos": {
+    "status": "red",
+    "steps": {
+     "fmt": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "clippy": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "check-deps": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "check-det": {
+      "status": "red",
+      "exit": 3,
+      "rules": [
+       "det/ambient-time"
+      ],
+      "failed_tests": []
+     },
+     "check-caps": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "check-lifts": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "registry-check": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "loc": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "deny": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "plan-check": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "test-debug": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "test-release": {
+      "status": "green",
+      "exit": 0,
+      "rules": [],
+      "failed_tests": []
+     },
+     "e2e/w0_workspace_checks.sh": {
+      "status": "slot-empty",
+      "exit": null,
+      "rules": [],
+      "failed_tests": []
+     }
+    },
+    "allocation": {
+     "scheduled_cores": 3,
+     "source": "available_parallelism",
+     "observed_load_1m": 47.68,
+     "recorded_at": "2026-12-02T10:18:42Z"
+    },
+    "toolchain": {
+     "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+     "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)"
+    }
+   }
+  }
+ },
+ "tests": [
+  {
+   "name": "planted_det_ambient_time_x86_64_linux",
+   "verdict": "pass"
+  },
+  {
+   "name": "planted_det_ambient_time_aarch64_macos",
+   "verdict": "pass"
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:46858197346/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:b1680d70cadf632886164776a205fd4b49cc1d3d9eb343be67a99e287d662269"
+  },
+  {
+   "path": "ci-artifact:46858197346/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:bd930e8b5ffaf797965dfb7bdfeabe8fde8c4151f775ba303249bb5bd0650759"
+  }
+ ]
+}
