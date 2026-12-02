@@ -420,7 +420,7 @@ jobs:
             cargo-deny-0.20.2-x86_64-unknown-linux-musl/cargo-deny
           curl --fail --location --retry 2 --output "$RUNNER_TEMP/br.tar.gz" \
             https://github.com/Dicklesworthstone/beads_rust/releases/download/v0.7.6/br-0.7.6-linux_amd64.tar.gz
-          printf '%s  %s\n' 56baae2df5e7cc6f6537e05fdf5f560192a9d5ceb02659c61b10b9610b45eb3ef "$RUNNER_TEMP/br.tar.gz" | sha256sum --check -
+          printf '%s  %s\n' 56baae2df5e7cc6f6537e05fd5f560192a9d5ceb02659c61b10b9610b45eb3ef "$RUNNER_TEMP/br.tar.gz" | sha256sum --check -
           tar -xzf "$RUNNER_TEMP/br.tar.gz" -C "$RUNNER_TEMP/frr-tools" br
           printf '%s\n' "$RUNNER_TEMP/frr-tools" >> "$GITHUB_PATH"
           printf 'BUILD_SSD=%s\nCARGO_TARGET_DIR=%s\nCARGO_DENY=%s\n' \
