@@ -233,3 +233,15 @@ id = "id"
 tombstones = "tombstone"
 required = { id = "string", plan_line = "integer", owner = "string", crate_path = "string", tests = { type = "string-array", min_items = 1 }, mutations = { type = "string-array", min_items = 1 }, fixtures = "string-array", reach = { type = "table", required = { kind = { type = "string", one_of = ["verb", "internal"] } }, optional = { verb = "string", reason = "string" } }, det_class = { type = "string", one_of = ["D0", "D1", "D2", "D3", "D4"] }, counterexamples = "array", status = { type = "string", one_of = ["pending", "evidenced"] } }
 optional = { claim_type = { type = "string", one_of = ["KnownAnswer", "Parity", "ValidatedScoped(Holdout)", "ValidatedScoped(Prospective)", "Reconciliation", "Performance"] }, guarantee = { type = "string", one_of = ["ExactIdentity", "DeterministicEnclosure", "StatisticalCoverage", "EmpiricalValidation", "ModelConditional", "PolicyBound"] }, doctor_check = "string", receipts = "string-array" }
+
+[[registry]]
+name = "problem-classes"
+files = ["registries/problem_classes.toml"]
+validator = "problem-classes"
+note = "BD-0333.4 §34.4 ProblemClassId and §36.1 DeterminismClassId registry (xtask::registry::admissions)"
+
+[[registry]]
+name = "consumer-admissions"
+files = ["registries/consumer_admissions.toml"]
+validator = "consumer-admissions"
+note = "BD-0333.4 §34.4 ConsumerAdmission and FoundationPin registry for GATE-SUITE-1 (xtask::registry::admissions)"

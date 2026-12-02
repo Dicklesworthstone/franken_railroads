@@ -17,10 +17,20 @@
 //!   tombstone table (read from the registry, never a built-in list);
 //! - `registry/coverage`: a generated doc lacks a live id, or a generated
 //!   dispatch file misses a live id or names an id that is not live;
-//! - `registry/parity`: a generated table differs from its registry.
+//! - `registry/parity`: a generated table differs from its registry;
+//! - `registry/problem-class`: `registries/problem_classes.toml` schema,
+//!   unique IDs/names, §36.1 determinism classes, or an unregistered class ID
+//!   cited by `registries/consumer_admissions.toml` (BD-0333.4);
+//! - `registry/admission-schema`: missing/mistyped `ConsumerAdmission` or
+//!   `FoundationPin` field, empty `fixtures`, invalid hash/enum (BD-0333.4);
+//! - `registry/admission-capability`: admitted capability disagrees with its
+//!   pinned package, declared problem class, or admissible arithmetic (BD-0333.4).
 //!
 //! Output: JSON report on stdout (and `--out`); exit 0 clean, 2 usage, 3
 //! violations, 5 I/O.
+
+#[path = "admissions.rs"]
+pub mod admissions;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -39,12 +49,15 @@ pub const EXIT_VIOLATIONS: u8 = 3;
 pub const EXIT_IO: u8 = 5;
 
 pub const LIST: &str = "registries/_schemas.toml";
-pub const RULES: [&str; 5] = [
+pub const RULES: [&str; 8] = [
     "registry/schema",
     "registry/duplicate-id",
     "registry/tombstone-reuse",
     "registry/coverage",
     "registry/parity",
+    admissions::RULE_PROBLEM_CLASS,
+    admissions::RULE_ADMISSION_SCHEMA,
+    admissions::RULE_ADMISSION_CAPABILITY,
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -562,6 +575,15 @@ fn list_problems(list: &List) -> Vec<String> {
                     ));
                 }
             }
+            Some("problem-classes" | "consumer-admissions") => {
+                if !r.section.is_empty() {
+                    p.push(format!(
+                        "`{}`: validator {} takes no declarative sections",
+                        r.name,
+                        r.validator.as_deref().unwrap_or("")
+                    ));
+                }
+            }
             Some(v) => p.push(format!("`{}`: unknown validator `{v}`", r.name)),
             None if r.section.is_empty() => {
                 p.push(format!("`{}`: no sections and no validator", r.name))
@@ -729,6 +751,12 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
                             cx.v("registry/schema", rel, p);
                         }
                         0
+                    }
+                    Some("problem-classes") => {
+                        admissions::check_problem_classes(&repo, rel, &mut cx.out)
+                    }
+                    Some("consumer-admissions") => {
+                        admissions::check_consumer_admissions(&repo, rel, &mut cx.out)
                     }
                     _ => check_declared(&mut cx, &repo, rel, reg),
                 };

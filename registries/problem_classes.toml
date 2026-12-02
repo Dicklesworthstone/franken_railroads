@@ -1,0 +1,123 @@
+# Problem-class and determinism-class registry (BD-0333.4; plan §34.4 & §36.1).
+#
+# Every `ConsumerAdmission` in `registries/consumer_admissions.toml` cites a
+# registered `ProblemClassId(u16)` and a §36.1 `DeterminismClassId(u8)` from
+# this file. `cargo xtask registry-check registries` validates both registries
+# through `xtask::registry::admissions` (rules: `registry/problem-class`,
+# `registry/admission-schema`, `registry/admission-capability`).
+#
+# Every row below comes directly from COMPREHENSIVE_PLAN_FOR_FRANKEN_RAILROADS.md
+# with plan line citations. `implemented_by` is a HYPOTHESIS field added by
+# BD-0333.4 so capability-to-class mismatches (including GATE-SUITE-1's planted
+# cases) fail mechanically.
+
+schema_version = 1
+
+# ------------------------------------------------------------------------------
+# §36.1 Determinism classes (`DeterminismClassId(u8)` in §34.4 line 19335;
+# `enum Determinism { D0, D1, D2, D3, D4 }` in §36.2 line 19762)
+# ------------------------------------------------------------------------------
+
+[[determinism_class]]
+id = 0
+code = "D0"
+name = "D0 exact"
+guarantee = "Integer, rational or symbolic result under the declared contract; bitwise identical across ISAs."
+plan_ref = "§36.1 line 19752; §36.2 line 19762"
+
+[[determinism_class]]
+id = 1
+code = "D1"
+name = "D1 bitwise across backends (BitwisePortable)"
+guarantee = "Identical bits over a named backend set under qualified compiler/math profiles."
+plan_ref = "§36.1 line 19753; §34.2 line 19275; §36.2 line 19762"
+
+[[determinism_class]]
+id = 2
+code = "D2"
+name = "D2 bitwise per backend (DeterministicPerIsa)"
+guarantee = "Identical canonical output under a pinned compiler, backend and profile; Cab action-log replay floor."
+plan_ref = "§36.1 line 19754; §34.2 line 19275; §36.2 line 19762"
+
+[[determinism_class]]
+id = 3
+code = "D3"
+name = "D3 tolerance"
+guarantee = "Agreement within a predeclared, scaled numerical envelope and separately tested decision agreement in scope."
+plan_ref = "§36.1 line 19755; §36.2 line 19762"
+
+[[determinism_class]]
+id = 4
+code = "D4"
+name = "D4 unspecified/external"
+guarantee = "No replay promise for the producer; replay uses logged actions and fresh sealed clusters."
+plan_ref = "§36.1 line 19756; §36.2 line 19762"
+
+# ------------------------------------------------------------------------------
+# §34.2 / §34.3 / §34.4 Problem classes (`ProblemClassId(u16)`)
+# ------------------------------------------------------------------------------
+
+[[problem_class]]
+id = 1
+name = "integer_min_cost_flow"
+statement = "Exact integer minimum-cost flow on directed capacitated graphs with canonical tie keys, entry-bounded i128 internals and explicit overflow status."
+admissible_arithmetic = ["ExactInteger"]
+implemented_by = ["fnx_algorithms::network_simplex_int"]
+plan_ref = "§34.2 line 19258; §34.4 lines 19325-19326"
+
+[[problem_class]]
+id = 2
+name = "dense_lp_small_medium"
+statement = "Small-to-medium linear programming with dense constraint rows, dense LU refactorization, primal simplex and no presolve (not HiGHS)."
+admissible_arithmetic = ["FloatPerIsa", "FloatPortable"]
+implemented_by = ["fsci_opt::linprog"]
+plan_ref = "§34.2 line 19259; §34.3 line 19296"
+
+[[problem_class]]
+id = 3
+name = "small_milp_branch_and_bound"
+statement = "Small-to-medium mixed-integer linear programming by branch-and-bound over LP relaxations with gap reporting."
+admissible_arithmetic = ["FloatPerIsa", "FloatPortable", "CertifiedOutwardRounded"]
+implemented_by = ["fsci_opt::milp"]
+plan_ref = "§34.2 line 19259; §34.3 line 19296; §34.4 line 19349"
+
+[[problem_class]]
+id = 4
+name = "sparse_lp_pdlp_certified_bound"
+statement = "Sparse linear-programming relaxation via restarted PDHG (PDLP) on f64 CSR matrices with dual-repaired outward-rounded certified bounds and Farkas infeasibility certificates (no presolve, no MILP)."
+admissible_arithmetic = ["FloatPerIsa", "CertifiedOutwardRounded"]
+implemented_by = [
+  "fmine_lp",
+  "fmine_lp::pdlp",
+  "fmine_lp::certified_bound",
+  "fmine_lp::certified_infeasibility",
+]
+plan_ref = "§34.2 line 19275; §34.3 line 19296"
+
+[[problem_class]]
+id = 5
+name = "max_weight_precedence_closure"
+statement = "Maximum-weight precedence closure via Hochbaum pseudoflow on an i64 CSR graph with O(n + m) certificate verification and ABS_VALUE_SUM_LIMIT = 1 << 62."
+admissible_arithmetic = ["ExactInteger"]
+implemented_by = ["fmine_optimize", "fmine_optimize::closure"]
+plan_ref = "§34.2 line 19276; §34.3 line 19296"
+
+[[problem_class]]
+id = 6
+name = "exact_decimal_money_arithmetic"
+statement = "Exact scaled-decimal integer money arithmetic with gcd-reduced SignedRate, U256-widened products, RoundingLaw conversion up to scale 38, and largest-remainder allocation behind MoneyRegistryBinding."
+admissible_arithmetic = ["ExactInteger", "ExactRational"]
+implemented_by = [
+  "fa_money_core",
+  "fa_money_core::convert_signed_rate",
+  "fa_money_core::largest_remainder",
+]
+plan_ref = "§34.2 lines 19255, 19286-19290"
+
+[[problem_class]]
+id = 7
+name = "highs_sparse_presolved_lp"
+statement = "Sparse presolved dual-simplex / IPM linear programming backed by HiGHS (explicitly not implemented by fsci_opt::linprog despite LinprogMethod::Highs enum names)."
+admissible_arithmetic = ["FloatPerIsa", "FloatPortable"]
+implemented_by = []
+plan_ref = "§34.2 line 19259; §34.4 line 19349"

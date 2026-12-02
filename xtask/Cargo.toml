@@ -28,6 +28,10 @@ toml.workspace = true
 # BD-0005.1's e2e planted run: the ledger checker with its filer comparison
 # skipped. Never enabled in a real check; its report carries "plant".
 plant-filer-check-off = []
+# BD-0333.4 (§39.6) consumer-admission registry schema mutants.
+mut-adm-prefix-capability = []
+mut-adm-accept-unknown-class = []
+mut-adm-skip-pin-fields = []
 
 [dev-dependencies]
 serde_json.workspace = true

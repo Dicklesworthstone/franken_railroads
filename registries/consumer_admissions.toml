@@ -1,0 +1,38 @@
+# Sibling-library consumer admission registry (BD-0333.4; plan §34.1 & §34.4, GATE-SUITE-1).
+#
+# Reuse is admitted per capability, never per repository (DR §4). Committed empty
+# by BD-0333.4; M0 filers BD-0062 (M0 foundations) and BD-0347 (`fa-money-core`)
+# append `[[admission]]` entries against this schema.
+#
+# Every `[[admission]]` carries all nine fields of `ConsumerAdmission` plus its
+# nested seven-field `FoundationPin` (`[admission.pin]`), validated by
+# `cargo xtask registry-check registries` (`xtask::registry::admissions`):
+#
+#   [[admission]]
+#   closure = "blake3:<64hex>"             # ContentHash (blake3 or sha256)
+#   capability = "crate_name::item"        # admitted function or module path
+#   problem_class = 1                      # ProblemClassId(u16) in problem_classes.toml
+#   arithmetic = "ExactInteger"            # ArithmeticClass variant
+#   determinism = 0                        # DeterminismClassId(u8) in §36.1 (0..=4)
+#   supported_size = "..."                 # admitted size stratum / caps in callee units
+#   fixtures = ["blake3:<64hex>"]          # non-empty consumer fixture ContentHash list
+#   limitations = ["..."]                  # unresolved limits copied from callee docs
+#   # fixture = true                       # optional: marks fixture-only rows
+#
+#   [admission.pin]
+#   project = "franken_networkx"           # FoundationId
+#   posture = "Depend"                     # Depend | Lift | Tool | Subprocess | Defer | Refuse
+#   features = []                          # Vec<FeatureName>
+#   gate = "GATE-SUITE-1"                  # GateId
+#   fallback = "..."                       # FallbackId
+#
+#   [admission.pin.artifact]
+#   kind = "Package"                       # Package | SourceRevision | Executable | None
+#   id = "fnx-algorithms"                  # PackageId (crate must match capability)
+#   version = "0.4.1"
+#
+#   [admission.pin.owner]
+#   crate_name = "frr-flow"                # consuming crate
+#   section = "§16"                        # owning plan section
+
+schema_version = 1
