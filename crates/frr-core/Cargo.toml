@@ -27,6 +27,11 @@ mut-weakest-min = []
 # §39.6 planted potency mutants (BD-0012.3 test 10).
 mut-stale-rate = []
 mut-mixed-currency-add = []
+# §39.6 planted potency mutants (BD-0012.4 test 5).
+mut-crs-geographic-tag-only = []
+mut-crs-axis-swap = []
+mut-crs-unit-substitution = []
+mut-crs-z-datum-inference = []
 
 [dev-dependencies]
 serde_json.workspace = true

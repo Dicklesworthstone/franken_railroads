@@ -200,3 +200,31 @@ package = "frr-core"
 test = "money"
 kills = ["money::checked_currency_and_overflow"]
 bead = "BD-0012.3"
+
+[[mutant]]
+id = "mut-crs-geographic-tag-only"
+package = "frr-core"
+test = "crs"
+kills = ["crs::plant_geographic_tag_only"]
+bead = "BD-0012.4"
+
+[[mutant]]
+id = "mut-crs-axis-swap"
+package = "frr-core"
+test = "crs"
+kills = ["crs::lcc_origin_6372", "crs::plant_axis_swap"]
+bead = "BD-0012.4"
+
+[[mutant]]
+id = "mut-crs-unit-substitution"
+package = "frr-core"
+test = "crs"
+kills = ["crs::lcc_origin_6372", "crs::plant_unit_substitution"]
+bead = "BD-0012.4"
+
+[[mutant]]
+id = "mut-crs-z-datum-inference"
+package = "frr-core"
+test = "crs"
+kills = ["crs::plant_z_datum_inference"]
+bead = "BD-0012.4"

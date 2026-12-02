@@ -7,6 +7,7 @@
 //! The binary methods on foundation types use fixed-width big-endian integers
 //! and raw 32-byte digests. Text digest boundaries require lowercase hex.
 
+pub mod crs;
 pub mod digest;
 pub mod ids;
 pub mod key;
