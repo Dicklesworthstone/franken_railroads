@@ -59,6 +59,50 @@
 //! use frr_core::ids::IdemKey;
 //! let _ = IdemKey::from_digest("retry-7");
 //! ```
+//!
+//! Each `compile_fail` case above has a compiling control below that differs
+//! only in the offending type or missing trait operation, so each negative case
+//! fails for that reason and nothing else (stable rustdoc does not check a
+//! `compile_fail` error code):
+//! ```
+//! use frr_core::ids::PrincipalId;
+//! fn principal(_: PrincipalId) {}
+//! principal(PrincipalId::new(7));
+//! ```
+//! ```
+//! use frr_core::ids::ZoneId;
+//! fn zone(_: ZoneId) {}
+//! zone(ZoneId::new(7));
+//! ```
+//! ```
+//! use frr_core::ids::WorldId;
+//! fn world(_: WorldId) {}
+//! world(WorldId::new(7));
+//! ```
+//! ```
+//! use frr_core::ids::{BeliefRev, WorldGeneration};
+//! assert_eq!(BeliefRev(1), BeliefRev(1));
+//! assert_eq!(WorldGeneration(1), WorldGeneration(1));
+//! ```
+//! ```
+//! use frr_core::{Blake3, ids::EvidenceCutId};
+//! fn cut(_: EvidenceCutId) {}
+//! cut(EvidenceCutId::from_digest(Blake3::from_bytes([1; 32])));
+//! ```
+//! ```
+//! use frr_core::{Blake3, ids::AnchorRef};
+//! fn anchor(_: AnchorRef) {}
+//! anchor(AnchorRef::from_digest(Blake3::from_bytes([1; 32])));
+//! ```
+//! ```
+//! use frr_core::{Blake3, ids::CellId};
+//! fn cell(_: CellId) {}
+//! cell(CellId::from_digest(Blake3::from_bytes([1; 32])));
+//! ```
+//! ```
+//! use frr_core::{Blake3, ids::IdemKey};
+//! let _ = IdemKey::from_digest(Blake3::from_bytes([1; 32]));
+//! ```
 
 use crate::digest::{Digest, DigestError, parse_hex, write_hex};
 use core::{fmt, str::FromStr};
@@ -132,8 +176,97 @@ impl fmt::Display for Hex<'_> {
     }
 }
 
+#[cfg(feature = "mut-core-ids-alias")]
+#[repr(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AliasedU32Id(u32);
+
+#[cfg(feature = "mut-core-ids-alias")]
+impl AliasedU32Id {
+    /// Shared tag used only under the §39.6 `mut-core-ids-alias` mutant.
+    pub const KIND_TAG: u8 = 0;
+
+    pub const fn new(value: u32) -> Self {
+        Self(value)
+    }
+
+    pub const fn new_checked(value: u32) -> Self {
+        Self(value)
+    }
+
+    pub const fn get(self) -> u32 {
+        self.0
+    }
+
+    pub fn to_bytes(self) -> [u8; 5] {
+        eprintln!(
+            "MUTANT_ACTIVATED: mut-core-ids-alias (u32 typed ids aliased to shared AliasedU32Id)"
+        );
+        let mut bytes = [0; 5];
+        bytes[0] = Self::KIND_TAG;
+        bytes[1..].copy_from_slice(&self.0.to_be_bytes());
+        bytes
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, IdError> {
+        eprintln!(
+            "MUTANT_ACTIVATED: mut-core-ids-alias (u32 typed ids aliased to shared AliasedU32Id)"
+        );
+        require_len(bytes, 5)?;
+        if bytes[0] != Self::KIND_TAG {
+            #[cfg(feature = "mut-core-kind-tag-skip")]
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-core-kind-tag-skip (AliasedU32Id::from_bytes ignored mismatched kind tag {}; expected {})",
+                bytes[0],
+                Self::KIND_TAG,
+            );
+            #[cfg(not(feature = "mut-core-kind-tag-skip"))]
+            return Err(IdError::WrongKind {
+                expected: Self::KIND_TAG,
+                actual: bytes[0],
+            });
+        }
+        Ok(Self(u32::from_be_bytes(fixed(&bytes[1..])?)))
+    }
+}
+
+#[cfg(feature = "mut-core-ids-alias")]
+impl Serialize for AliasedU32Id {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let bytes = self.to_bytes();
+        if serializer.is_human_readable() {
+            serializer.collect_str(&Hex(&bytes))
+        } else {
+            bytes.serialize(serializer)
+        }
+    }
+}
+
+#[cfg(feature = "mut-core-ids-alias")]
+impl<'de> Deserialize<'de> for AliasedU32Id {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let bytes = if deserializer.is_human_readable() {
+            let value = String::deserialize(deserializer)?;
+            parse_hex::<5>(&value).map_err(de::Error::custom)?
+        } else {
+            <[u8; 5]>::deserialize(deserializer)?
+        };
+        Self::from_bytes(&bytes).map_err(de::Error::custom)
+    }
+}
+
 macro_rules! tagged_id {
+    ($name:ident, u32, $tag:literal, 5) => {
+        #[cfg(not(feature = "mut-core-ids-alias"))]
+        tagged_id!(@nominal $name, u32, $tag, 5);
+
+        #[cfg(feature = "mut-core-ids-alias")]
+        pub type $name = AliasedU32Id;
+    };
     ($name:ident, $raw:ty, $tag:literal, $width:literal) => {
+        tagged_id!(@nominal $name, $raw, $tag, $width);
+    };
+    (@nominal $name:ident, $raw:ty, $tag:literal, $width:literal) => {
         #[repr(transparent)]
         #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
         pub struct $name($raw);
@@ -161,6 +294,14 @@ macro_rules! tagged_id {
             pub fn from_bytes(bytes: &[u8]) -> Result<Self, IdError> {
                 require_len(bytes, $width)?;
                 if bytes[0] != Self::KIND_TAG {
+                    #[cfg(feature = "mut-core-kind-tag-skip")]
+                    eprintln!(
+                        "MUTANT_ACTIVATED: mut-core-kind-tag-skip ({}::from_bytes ignored mismatched kind tag {}; expected {})",
+                        stringify!($name),
+                        bytes[0],
+                        Self::KIND_TAG,
+                    );
+                    #[cfg(not(feature = "mut-core-kind-tag-skip"))]
                     return Err(IdError::WrongKind {
                         expected: Self::KIND_TAG,
                         actual: bytes[0],
@@ -220,7 +361,7 @@ tagged_id!(LatencyModelId, u32, 20, 5);
 tagged_id!(ProviderLaneId, u32, 21, 5);
 
 /// Declaration order is part of DpKey's ordering contract (§27.8).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DeskId {
     Dispatch(SubdivId),
     Yard(YardId),
@@ -236,14 +377,54 @@ pub enum DeskId {
     Strategy,
 }
 
+impl PartialOrd for DeskId {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for DeskId {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        #[cfg(feature = "mut-core-deskid-reorder")]
+        if matches!(self, Self::Crew(_) | Self::Power(_))
+            || matches!(other, Self::Crew(_) | Self::Power(_))
+        {
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-core-deskid-reorder (ordering DeskId::Power before DeskId::Crew)"
+            );
+        }
+        self.tag()
+            .cmp(&other.tag())
+            .then_with(|| match (*self, *other) {
+                (Self::Dispatch(a), Self::Dispatch(b)) => a.cmp(&b),
+                (Self::Yard(a), Self::Yard(b)) => a.cmp(&b),
+                (Self::Local(a), Self::Local(b)) => a.cmp(&b),
+                (Self::Crew(a), Self::Crew(b)) => a.cmp(&b),
+                (Self::Power(a), Self::Power(b)) => a.cmp(&b),
+                (Self::Car(a), Self::Car(b)) => a.cmp(&b),
+                (Self::Maintenance(a), Self::Maintenance(b)) => a.cmp(&b),
+                (Self::Commercial(a), Self::Commercial(b)) => a.cmp(&b),
+                _ => core::cmp::Ordering::Equal,
+            })
+    }
+}
+
 impl DeskId {
     pub const fn tag(self) -> u8 {
+        #[cfg(not(feature = "mut-core-deskid-reorder"))]
+        const CREW_TAG: u8 = 3;
+        #[cfg(not(feature = "mut-core-deskid-reorder"))]
+        const POWER_TAG: u8 = 4;
+        #[cfg(feature = "mut-core-deskid-reorder")]
+        const CREW_TAG: u8 = 4;
+        #[cfg(feature = "mut-core-deskid-reorder")]
+        const POWER_TAG: u8 = 3;
         match self {
             Self::Dispatch(_) => 0,
             Self::Yard(_) => 1,
             Self::Local(_) => 2,
-            Self::Crew(_) => 3,
-            Self::Power(_) => 4,
+            Self::Crew(_) => CREW_TAG,
+            Self::Power(_) => POWER_TAG,
             Self::Car(_) => 5,
             Self::OpPlan => 6,
             Self::Maintenance(_) => 7,
@@ -255,6 +436,12 @@ impl DeskId {
     }
 
     pub fn to_bytes(self) -> Vec<u8> {
+        #[cfg(feature = "mut-core-deskid-reorder")]
+        if matches!(self, Self::Crew(_) | Self::Power(_)) {
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-core-deskid-reorder (swapped DeskId::Crew tag 3 and DeskId::Power tag 4)"
+            );
+        }
         let mut bytes = vec![self.tag()];
         match self {
             Self::Dispatch(id) => bytes.extend_from_slice(&id.to_bytes()),
@@ -281,8 +468,24 @@ impl DeskId {
             0 => Self::Dispatch(SubdivId::from_bytes(payload)?),
             1 => Self::Yard(YardId::from_bytes(payload)?),
             2 => Self::Local(ZoneId::from_bytes(payload)?),
+            #[cfg(not(feature = "mut-core-deskid-reorder"))]
             3 => Self::Crew(DistrictId::from_bytes(payload)?),
+            #[cfg(not(feature = "mut-core-deskid-reorder"))]
             4 => Self::Power(PoolId::from_bytes(payload)?),
+            #[cfg(feature = "mut-core-deskid-reorder")]
+            3 => {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-core-deskid-reorder (decoding tag 3 as DeskId::Power instead of DeskId::Crew)"
+                );
+                Self::Power(PoolId::from_bytes(payload)?)
+            }
+            #[cfg(feature = "mut-core-deskid-reorder")]
+            4 => {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-core-deskid-reorder (decoding tag 4 as DeskId::Crew instead of DeskId::Power)"
+                );
+                Self::Crew(DistrictId::from_bytes(payload)?)
+            }
             5 => Self::Car(FleetId::from_bytes(payload)?),
             6 => {
                 require_len(payload, 0)?;
@@ -401,6 +604,16 @@ macro_rules! revision {
 
 revision!(WorldGeneration);
 revision!(BeliefRev);
+
+#[cfg(feature = "mut-core-rev-default")]
+impl Default for BeliefRev {
+    fn default() -> Self {
+        eprintln!(
+            "MUTANT_ACTIVATED: mut-core-rev-default (BeliefRev::default() minted BeliefRev(0))"
+        );
+        Self(0)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum AccessClass {

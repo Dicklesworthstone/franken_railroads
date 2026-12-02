@@ -17,6 +17,7 @@ use serde_json::Value;
 
 const RULE: &str = "plan-check/shared-reference-single-home";
 const HOME: &str = "crates/frr-core/src/key.rs";
+const IDS_HOME: &str = "crates/frr-core/src/ids.rs";
 
 static N: AtomicU64 = AtomicU64::new(0);
 
@@ -194,5 +195,124 @@ fn shared_reference_single_home() {
     assert!(found[0].1.contains("declared 0 time(s)"), "{found:?}");
     eprintln!(
         "shared_reference_single_home: committed clean (21/21 at home); control clean; 3 plants fail by {RULE}"
+    );
+}
+
+/// BD-0012.5 test 11 (`ids::single_definitions`): `xtask plan-check`'s
+/// single-definition check (`plan-check/shared-reference-single-home`, CV-14)
+/// finds all 53 BD-0012.5 names declared exactly once in `frr-core/src/ids.rs`.
+/// Planted duplicates (`pub struct DeskId`, `pub struct Signature`,
+/// `pub enum Mode`, `pub enum Target`) and a missing declaration in `ids.rs`
+/// each fail by the rule name; comments and string literals do not count.
+#[test]
+fn ids_single_definitions() {
+    // Clean: the committed workspace.
+    let (code, lines) = plan_check(&[]);
+    let s = summary(&lines);
+    let ids_facts = &s["facts"]["single_home"]["ids"];
+    eprintln!("committed workspace ids single_home: {ids_facts}");
+    assert_eq!(code, Some(0), "{s}");
+    assert_eq!(ids_facts["checked"], true);
+    assert_eq!(ids_facts["home"], IDS_HOME);
+    assert_eq!(ids_facts["names"], 53);
+    assert_eq!(ids_facts["declared_once_at_home"], 53);
+    assert!(!lines.iter().any(|v| v["rule"] == RULE));
+
+    let key = fs::read_to_string(root().join(HOME)).unwrap();
+    let ids = fs::read_to_string(root().join(IDS_HOME)).unwrap();
+    let core = (
+        "frr-core",
+        "pub mod key;\npub mod ids;\n",
+        &[("src/key.rs", key.as_str()), ("src/ids.rs", ids.as_str())][..],
+    );
+
+    // Control: committed key.rs + ids.rs beside a crate that mentions the names
+    // only in comments, strings and longer identifiers.
+    let decoy = "// pub struct DeskId;\n/* pub struct Signature; */\npub const A: &str = \"pub enum Mode { Sim }\";\npub const B: &str = r#\"pub enum Target { Sandbox, Real }\"#;\npub struct DeskIdRow;\n";
+    let ws = workspace("ids-control", &[core, ("frr-authz", decoy, &[])]);
+    let (code, s, found) = single_home(&ws);
+    assert_eq!(found, [], "{s}");
+    assert_eq!(code, Some(0));
+    assert_eq!(
+        s["facts"]["single_home"]["ids"]["declared_once_at_home"],
+        53
+    );
+
+    // Plant 1: a duplicate `pub struct DeskId` in a scratch crate.
+    let ws = workspace(
+        "ids-desk",
+        &[core, ("frr-gym", "pub struct DeskId(u32);\n", &[])],
+    );
+    let (code, _, found) = single_home(&ws);
+    assert_eq!(code, Some(3));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "DeskId");
+    assert!(
+        found[0]
+            .1
+            .contains("declared 2 time(s), 1 in crates/frr-core/src/ids.rs")
+            && found[0].1.contains("crates/frr-gym/src/lib.rs:1"),
+        "{found:?}"
+    );
+
+    // Plant 2: `pub struct Signature` and `pub enum Mode` in a scratch `frr-authz`.
+    let authz =
+        "pub struct Signature {\n    pub bytes: Vec<u8>,\n}\npub enum Mode {\n    Sim,\n}\n";
+    let ws = workspace("ids-authz-sig-mode", &[core, ("frr-authz", authz, &[])]);
+    let (code, _, found) = single_home(&ws);
+    assert_eq!(code, Some(3));
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(
+        found
+            .iter()
+            .any(|(s, d)| s == "Signature" && d.contains("crates/frr-authz/src/lib.rs:1")),
+        "{found:?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|(s, d)| s == "Mode" && d.contains("crates/frr-authz/src/lib.rs:4")),
+        "{found:?}"
+    );
+
+    // Plant 3: `pub enum Target` in a scratch `frr-authz`.
+    let ws = workspace(
+        "ids-authz-target",
+        &[
+            core,
+            ("frr-authz", "pub enum Target { Sandbox, Real }\n", &[]),
+        ],
+    );
+    let (code, _, found) = single_home(&ws);
+    assert_eq!(code, Some(3));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "Target");
+    assert!(
+        found[0].1.contains("crates/frr-authz/src/lib.rs:1"),
+        "{found:?}"
+    );
+
+    // Plant 4: `ids.rs` drops a declared typed id (`tagged_id!(CompanyId, ...)`).
+    let dropped = ids.replacen("tagged_id!(CompanyId, u32, 2, 5);\n", "", 1);
+    assert_ne!(dropped, ids);
+    let ws = workspace(
+        "ids-dropped",
+        &[(
+            "frr-core",
+            "pub mod key;\npub mod ids;\n",
+            &[
+                ("src/key.rs", key.as_str()),
+                ("src/ids.rs", dropped.as_str()),
+            ],
+        )],
+    );
+    let (code, _, found) = single_home(&ws);
+    assert_eq!(code, Some(3));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "CompanyId");
+    assert!(found[0].1.contains("declared 0 time(s)"), "{found:?}");
+
+    eprintln!(
+        "ids_single_definitions: committed clean (53/53 at home); control clean; 4 plants (DeskId, Signature+Mode, Target, dropped CompanyId) fail by {RULE}"
     );
 }

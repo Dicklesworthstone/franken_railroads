@@ -228,3 +228,41 @@ package = "frr-core"
 test = "crs"
 kills = ["crs::plant_z_datum_inference"]
 bead = "BD-0012.4"
+
+[[mutant]]
+id = "mut-core-ids-alias"
+package = "frr-core"
+test = "ids"
+kills = [
+    "access_class_and_principal_ref",
+    "canonical_bytes_isa_stable",
+    "desk_id_roundtrip_and_order",
+    "kind_checked_decode",
+    "typed_ids_not_interchangeable",
+]
+bead = "BD-0012.5"
+
+[[mutant]]
+id = "mut-core-deskid-reorder"
+package = "frr-core"
+test = "ids"
+kills = ["canonical_bytes_isa_stable", "desk_id_roundtrip_and_order"]
+bead = "BD-0012.5"
+
+[[mutant]]
+id = "mut-core-rev-default"
+package = "frr-core"
+test = "ids"
+kills = ["revision_shapes_cannot_mint"]
+bead = "BD-0012.5"
+
+[[mutant]]
+id = "mut-core-kind-tag-skip"
+package = "frr-core"
+test = "ids"
+kills = [
+    "access_class_and_principal_ref",
+    "desk_id_roundtrip_and_order",
+    "kind_checked_decode",
+]
+bead = "BD-0012.5"

@@ -3031,11 +3031,15 @@ def rule37(m, ctx):
     return out
 
 
-# ---------------------------------------------------------------- shared-reference single home (BD-0012.1 test 11)
+# ---------------------------------------------------------------- shared-reference single home (BD-0012.1 test 11, BD-0012.5 test 11)
 
 SINGLE_HOME_RULE = "plan-check/shared-reference-single-home"
-SINGLE_HOME_TITLE = "each polish-round-4 shared reference is declared exactly once, in frr-core::key (CV-14)"
+SINGLE_HOME_TITLE = (
+    "each shared reference/id is declared exactly once, in its frr-core home "
+    "(src/key.rs or src/ids.rs, CV-14)"
+)
 SINGLE_HOME_PACKAGE, SINGLE_HOME_FILE = "frr-core", "src/key.rs"
+IDS_HOME_FILE = "src/ids.rs"
 # OR4-03, OR4-04, digest rows C-09 and C-10: the shared references polish round 4 homed in frr-core::key.
 ROUND4_SHARED_REFS = (
     "InterchangeId", "FirmId", "CompartmentId", "DialectId", "QualificationProgramRef", "FxReceiptRef",
@@ -3043,36 +3047,109 @@ ROUND4_SHARED_REFS = (
     "ExecutionReceiptRef", "EvidenceArtifactRef", "BuildDigest", "SnapshotDigest", "TruthFamilyId",
     "ExposureKindId", "CovariateId", "BinId", "VariantId",
 )
+# BD-0012.5 (§27.8, §29.3, §29.6, §31.12, §35.1 I5, OR4-03, digest row C-08): shared typed ids,
+# desk/principal/revision/access types, wire scalars, content-address references, and authority enums
+# homed in frr-core::ids.
+IDS_SHARED_SCALARS = (
+    # 1. §27.8 typed ids + ProviderLaneId (21)
+    "WorldId", "CompanyId", "PrincipalId", "DeskKindId", "DpKindId", "ActionKindId", "ChannelId",
+    "ClockId", "PredicateId", "WatchId", "ReportId", "SubdivId", "YardId", "ZoneId", "DistrictId",
+    "PoolId", "FleetId", "TerritoryId", "SegmentId", "LatencyModelId", "ProviderLaneId",
+    # 2. Desk and principal values (6)
+    "DeskId", "PrincipalKind", "PrincipalRef", "WorldGeneration", "BeliefRev", "AccessClass",
+    # 3. Registry and request scalars (10; ProviderLaneId listed above)
+    "SchemaId", "FieldPath", "IdemKey", "KeyId", "SigAlg", "Signature", "EstimatorDigest",
+    "TokenBudget", "CardRef", "Pin",
+    # 4. Content-address references (14)
+    "ClaimId", "ClaimRef", "EvidenceCutId", "ScenarioEpochId", "UnitRef", "SnapshotRef",
+    "AnchorRef", "CellId", "CellCommitRef", "ArtifactDigest", "BriefRef", "FinalObsContractRef",
+    "RulePackDigest", "ActorObjectRef",
+    # 6. Authority wire enums (2; C-08)
+    "Mode", "Target",
+)
+# Week-0 public-archive capture inventory (`frr-archive`, standalone download tooling outside the §35.1
+# domain crate graph) declares `struct Target` for an HTTP download row, unrelated to §29.3
+# `frr_core::ids::Target` (`enum Target { Sandbox, Real }`). Only that exact (name, path, kind) is
+# excluded; any `enum Target` anywhere outside `ids.rs`, or any `Target` in any other crate, still fails.
+SINGLE_HOME_EXEMPTIONS = {
+    ("Target", "crates/frr-archive/src/inventory.rs", "struct"),
+}
 # Comments, raw strings, char literals and strings, so text inside them never reads as a declaration.
 _RUST_SKIP = re.compile(r'//[^\n]*|/\*.*?\*/|\bb?r(#*)".*?"\1|\'(?:\\.|[^\'\\\n])\'|"(?:\\.|[^"\\])*"', re.S)
-_RUST_DECL = re.compile(r"\b(?:struct|enum|union|trait|type)\s+([A-Z][A-Za-z0-9_]*)")
+_RUST_DECL = re.compile(r"\b(struct|enum|union|trait|type)\s+([A-Z][A-Za-z0-9_]*)")
 _RUST_MACRO_LIST = re.compile(r"^[a-z_][a-z0-9_]*!\s*\{\n(.*?)^\}", re.M | re.S)
+_RUST_MACRO_DEF = re.compile(r"\bmacro_rules!\s+([a-z_][a-z0-9_]*)\s*\{")
+_RUST_MACRO_DECL_BODY = re.compile(r"\b(?:struct|enum|union|trait|type)\s+\$")
+_RUST_MACRO_REPEAT_IDENT = re.compile(r"\$\(\s*\$\w+\s*:\s*ident\b")
+_RUST_MACRO_PAREN = re.compile(r"^([a-z_][a-z0-9_]*)!\s*\(", re.M)
 _SINGLE_HOME_CACHE = {}
 
 
+def _balanced_block(text, open_idx, open_ch, close_ch):
+    """Return the index of the matching close_ch for text[open_idx] == open_ch, or -1."""
+    depth = 0
+    for i in range(open_idx, len(text)):
+        ch = text[i]
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
+def _macro_list_entries(t, body_text, base_offset, multi=True):
+    """Yield (name, line) for top-level (depth-0) comma-separated CamelCase identifiers in body_text."""
+    body, depth, pos = body_text + ",", 0, 0
+    for i, ch in enumerate(body):
+        if ch in "([{<":
+            depth += 1
+        elif ch in ")]}>" and depth:
+            depth -= 1
+        elif ch == "," and depth == 0:
+            im = re.match(r"\s*([A-Z][A-Za-z0-9_]*)", body[pos:i])
+            if im:
+                yield (im.group(1), t.count("\n", 0, base_offset + pos + im.start(1)) + 1)
+                if not multi:
+                    return
+            pos = i + 1
+
+
 def rust_declarations(text):
-    """(name, line) for each item declaration, and for each entry of a column-0 macro list invocation
-    (`integer_keys! { TrackId(u32), … }`, `text_keys! { GateId => … }`): an item's first identifier."""
+    """(name, line, kind) for each item declaration, each entry of a column-0 curly-brace macro list
+    (`integer_keys! { TrackId(u32), … }`, `text_keys! { GateId => … }`), and each column-0 parenthesized
+    invocation of a local type-declaring `macro_rules!` (`tagged_id!`, `wire_enum!`, `revision!`,
+    `digest_ref!`)."""
     t = _RUST_SKIP.sub(lambda mt: re.sub(r"[^\n]", " ", mt.group(0)), text)
-    out = [(mt.group(1), t.count("\n", 0, mt.start()) + 1) for mt in _RUST_DECL.finditer(t)]
+    out = [(mt.group(2), t.count("\n", 0, mt.start()) + 1, mt.group(1)) for mt in _RUST_DECL.finditer(t)]
     for mt in _RUST_MACRO_LIST.finditer(t):
-        body, base, depth, pos = mt.group(1) + ",", mt.start(1), 0, 0
-        for i, ch in enumerate(body):
-            if ch in "([{<":
-                depth += 1
-            elif ch in ")]}>" and depth:
-                depth -= 1
-            elif ch == "," and depth == 0:
-                im = re.match(r"\s*([A-Z][A-Za-z0-9_]*)", body[pos:i])
-                if im:
-                    out.append((im.group(1), t.count("\n", 0, base + pos + im.start(1)) + 1))
-                pos = i + 1
+        for name, line in _macro_list_entries(t, mt.group(1), mt.start(1), multi=True):
+            out.append((name, line, "macro"))
+    decl_macros = {}
+    for mt in _RUST_MACRO_DEF.finditer(t):
+        close = _balanced_block(t, mt.end() - 1, "{", "}")
+        if close != -1:
+            body = t[mt.end():close]
+            if _RUST_MACRO_DECL_BODY.search(body):
+                decl_macros[mt.group(1)] = bool(_RUST_MACRO_REPEAT_IDENT.search(body))
+    if decl_macros:
+        for mt in _RUST_MACRO_PAREN.finditer(t):
+            mname = mt.group(1)
+            if mname not in decl_macros:
+                continue
+            close = _balanced_block(t, mt.end() - 1, "(", ")")
+            if close == -1:
+                continue
+            for name, line in _macro_list_entries(t, t[mt.end():close], mt.end(), multi=decl_macros[mname]):
+                out.append((name, line, "macro"))
     return out
 
 
 def single_home_check(m, ctx):
-    """BD-0012.1 test 11 (CV-14): every workspace member's `src/` is scanned; each round-4 name must be
-    declared exactly once, in frr-core's src/key.rs. Without a workspace or frr-core, facts say so."""
+    """BD-0012.1 test 11 & BD-0012.5 test 11 (CV-14): every workspace member's `src/` is scanned;
+    each round-4 shared reference must be declared exactly once in frr-core/src/key.rs, and each
+    BD-0012.5 shared id/scalar must be declared exactly once in frr-core/src/ids.rs."""
     ws = m.get("workspace")
     manifest = os.path.join(ws, "Cargo.toml") if ws else None
     if not manifest or not os.path.isfile(manifest):
@@ -3091,29 +3168,57 @@ def single_home_check(m, ctx):
             _SINGLE_HOME_CACHE[base] = ([], {"checked": False, "members": len(members),
                                              "why": f"{SINGLE_HOME_PACKAGE} is not a workspace member"})
         else:
-            home = os.path.join(homes[0], SINGLE_HOME_FILE)
-            found, files = {n: [] for n in ROUND4_SHARED_REFS}, 0
+            key_home = os.path.join(homes[0], SINGLE_HOME_FILE)
+            ids_home = os.path.join(homes[0], IDS_HOME_FILE)
+            key_home_rel = os.path.relpath(key_home, base)
+            ids_home_rel = os.path.relpath(ids_home, base)
+            has_ids_home = os.path.isfile(ids_home)
+            watched = set(ROUND4_SHARED_REFS) | set(IDS_SHARED_SCALARS)
+            found, files = {n: [] for n in watched}, 0
             for _, d in members:
                 for dirpath, dirnames, names in os.walk(os.path.join(d, "src")):
                     dirnames.sort()
                     for f in sorted(x for x in names if x.endswith(".rs")):
                         p, files = os.path.join(dirpath, f), files + 1
+                        rel = os.path.relpath(p, base)
                         with open(p, encoding="utf-8") as fh:
-                            for name, line in rust_declarations(fh.read()):
-                                if name in found:
-                                    found[name].append((os.path.relpath(p, base), line))
-            home_rel, viol = os.path.relpath(home, base), []
+                            for name, line, kind in rust_declarations(fh.read()):
+                                if name in found and (name, rel, kind) not in SINGLE_HOME_EXEMPTIONS:
+                                    found[name].append((rel, line))
+            viol = []
             for name in ROUND4_SHARED_REFS:
                 at = found[name]
-                n_home = sum(p == home_rel for p, _ in at)
+                n_home = sum(p == key_home_rel for p, _ in at)
                 if n_home != 1 or len(at) != 1:
                     where = ", ".join(f"{p}:{line}" for p, line in at) or "nowhere"
-                    viol.append(V(name, f"declared {len(at)} time(s), {n_home} in {home_rel}; "
+                    viol.append(V(name, f"declared {len(at)} time(s), {n_home} in {key_home_rel}; "
                                         f"a shared reference has one home (CV-14): {where}"))
+            if has_ids_home:
+                for name in IDS_SHARED_SCALARS:
+                    at = found[name]
+                    n_home = sum(p == ids_home_rel for p, _ in at)
+                    if n_home != 1 or len(at) != 1:
+                        where = ", ".join(f"{p}:{line}" for p, line in at) or "nowhere"
+                        viol.append(V(name, f"declared {len(at)} time(s), {n_home} in {ids_home_rel}; "
+                                            f"a shared id/scalar has one home (CV-14): {where}"))
+                ids_stats = {
+                    "checked": True, "home": ids_home_rel, "names": len(IDS_SHARED_SCALARS),
+                    "declared_once_at_home": sum(
+                        len(found[n]) == 1 and found[n][0][0] == ids_home_rel for n in IDS_SHARED_SCALARS),
+                }
+            else:
+                for name in IDS_SHARED_SCALARS:
+                    at = found[name]
+                    if at:
+                        where = ", ".join(f"{p}:{line}" for p, line in at)
+                        viol.append(V(name, f"declared {len(at)} time(s), 0 in {ids_home_rel}; "
+                                            f"a shared id/scalar has one home (CV-14): {where}"))
+                ids_stats = {"checked": False, "home": ids_home_rel, "why": f"{ids_home_rel} not present"}
             _SINGLE_HOME_CACHE[base] = (viol, {
-                "checked": True, "home": home_rel, "names": len(ROUND4_SHARED_REFS), "members": len(members),
+                "checked": True, "home": key_home_rel, "names": len(ROUND4_SHARED_REFS), "members": len(members),
                 "files": files, "declared_once_at_home": sum(
-                    len(found[n]) == 1 and found[n][0][0] == home_rel for n in ROUND4_SHARED_REFS)})
+                    len(found[n]) == 1 and found[n][0][0] == key_home_rel for n in ROUND4_SHARED_REFS),
+                "ids": ids_stats})
     viol, stats = _SINGLE_HOME_CACHE[base]
     ctx["single_home"] = dict(stats)
     return list(viol)

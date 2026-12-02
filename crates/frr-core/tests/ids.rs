@@ -1,11 +1,202 @@
+use core::any::TypeId;
+use core::marker::PhantomData;
 use frr_core::{Digest, ids::*};
 use serde::{Serialize, de::DeserializeOwned};
+use std::collections::BTreeSet;
 
 fn roundtrip<T: Serialize + DeserializeOwned + Eq + core::fmt::Debug>(value: T) {
     let json = serde_json::to_vec(&value).unwrap();
     let decoded: T = serde_json::from_slice(&json).unwrap();
     assert_eq!(decoded, value);
     assert_eq!(serde_json::to_vec(&decoded).unwrap(), json);
+}
+
+#[test]
+fn typed_ids_not_interchangeable() {
+    // Exercise constructors and wire encoders so mut-core-ids-alias activates,
+    // then verify every §27.8 typed id is a distinct nominal type (matching the
+    // compile-fail + control doctests in crates/frr-core/src/ids.rs).
+    let _ = WorldId::new(7).to_bytes();
+    let _ = CompanyId::new(7).to_bytes();
+    let _ = PrincipalId::new(7).to_bytes();
+    let _ = YardId::new(7).to_bytes();
+    let _ = ZoneId::new(7).to_bytes();
+
+    assert_ne!(
+        TypeId::of::<CompanyId>(),
+        TypeId::of::<PrincipalId>(),
+        "CompanyId and PrincipalId must be distinct nominal types, not aliases"
+    );
+    assert_ne!(
+        TypeId::of::<YardId>(),
+        TypeId::of::<ZoneId>(),
+        "YardId and ZoneId must be distinct nominal types, not aliases"
+    );
+    assert_ne!(
+        TypeId::of::<WorldId>(),
+        TypeId::of::<u32>(),
+        "WorldId must not alias u32"
+    );
+    assert_ne!(
+        TypeId::of::<WorldId>(),
+        TypeId::of::<u64>(),
+        "WorldId must not alias u64"
+    );
+
+    let all: [TypeId; 23] = [
+        TypeId::of::<u32>(),
+        TypeId::of::<u64>(),
+        TypeId::of::<WorldId>(),
+        TypeId::of::<CompanyId>(),
+        TypeId::of::<PrincipalId>(),
+        TypeId::of::<DeskKindId>(),
+        TypeId::of::<DpKindId>(),
+        TypeId::of::<ActionKindId>(),
+        TypeId::of::<ChannelId>(),
+        TypeId::of::<ClockId>(),
+        TypeId::of::<PredicateId>(),
+        TypeId::of::<WatchId>(),
+        TypeId::of::<ReportId>(),
+        TypeId::of::<SubdivId>(),
+        TypeId::of::<YardId>(),
+        TypeId::of::<ZoneId>(),
+        TypeId::of::<DistrictId>(),
+        TypeId::of::<PoolId>(),
+        TypeId::of::<FleetId>(),
+        TypeId::of::<TerritoryId>(),
+        TypeId::of::<SegmentId>(),
+        TypeId::of::<LatencyModelId>(),
+        TypeId::of::<ProviderLaneId>(),
+    ];
+    let unique: BTreeSet<TypeId> = all.into_iter().collect();
+    assert_eq!(
+        unique.len(),
+        all.len(),
+        "every typed id must be a distinct nominal type separate from raw integers"
+    );
+    eprintln!(
+        "typed_ids_not_interchangeable: verified all 21 typed ids plus u32/u64 have 23 distinct TypeIds"
+    );
+}
+
+#[test]
+fn revision_shapes_cannot_mint() {
+    // Safe autoref probe (zero unsafe, zero cfg): by-value impl wins when T implements
+    // the trait, falling back to by-ref when it does not. The u64 controls prove both
+    // probes fire when the trait is present.
+    struct Probe<T>(PhantomData<T>);
+
+    trait DefaultProbe {
+        fn has_default(self) -> bool;
+    }
+    impl<T: Default> DefaultProbe for Probe<T> {
+        fn has_default(self) -> bool {
+            let _ = T::default();
+            true
+        }
+    }
+    trait NoDefaultProbe {
+        fn has_default(&self) -> bool;
+    }
+    impl<T> NoDefaultProbe for Probe<T> {
+        fn has_default(&self) -> bool {
+            false
+        }
+    }
+
+    trait AddProbe {
+        fn has_add(self) -> bool;
+    }
+    impl<T: core::ops::Add<Output = T>> AddProbe for Probe<T> {
+        fn has_add(self) -> bool {
+            true
+        }
+    }
+    trait NoAddProbe {
+        fn has_add(&self) -> bool;
+    }
+    impl<T> NoAddProbe for Probe<T> {
+        fn has_add(&self) -> bool {
+            false
+        }
+    }
+
+    assert!(
+        Probe::<u64>(PhantomData).has_default(),
+        "u64 control must report Default"
+    );
+    assert!(
+        Probe::<u64>(PhantomData).has_add(),
+        "u64 control must report Add"
+    );
+    assert!(
+        !Probe::<BeliefRev>(PhantomData).has_default(),
+        "BeliefRev must not implement Default (minting belongs to WP-24)"
+    );
+    assert!(
+        !Probe::<WorldGeneration>(PhantomData).has_default(),
+        "WorldGeneration must not implement Default (minting belongs to WP-24)"
+    );
+    assert!(
+        !Probe::<BeliefRev>(PhantomData).has_add(),
+        "BeliefRev must not implement Add"
+    );
+    assert!(
+        !Probe::<WorldGeneration>(PhantomData).has_add(),
+        "WorldGeneration must not implement Add"
+    );
+    eprintln!(
+        "revision_shapes_cannot_mint: u64 controls detected Default and Add; BeliefRev and WorldGeneration implement neither"
+    );
+}
+
+#[test]
+fn content_refs_distinct() {
+    assert_ne!(
+        TypeId::of::<ClaimRef>(),
+        TypeId::of::<EvidenceCutId>(),
+        "ClaimRef and EvidenceCutId must be distinct nominal types"
+    );
+    assert_ne!(
+        TypeId::of::<SnapshotRef>(),
+        TypeId::of::<AnchorRef>(),
+        "SnapshotRef and AnchorRef must be distinct nominal types"
+    );
+    assert_ne!(
+        TypeId::of::<CellCommitRef>(),
+        TypeId::of::<CellId>(),
+        "CellCommitRef and CellId must be distinct nominal types"
+    );
+    let all: [TypeId; 19] = [
+        TypeId::of::<Digest>(),
+        TypeId::of::<IdemKey>(),
+        TypeId::of::<KeyId>(),
+        TypeId::of::<EstimatorDigest>(),
+        TypeId::of::<CardRef>(),
+        TypeId::of::<ClaimId>(),
+        TypeId::of::<ClaimRef>(),
+        TypeId::of::<EvidenceCutId>(),
+        TypeId::of::<ScenarioEpochId>(),
+        TypeId::of::<UnitRef>(),
+        TypeId::of::<SnapshotRef>(),
+        TypeId::of::<AnchorRef>(),
+        TypeId::of::<CellId>(),
+        TypeId::of::<CellCommitRef>(),
+        TypeId::of::<ArtifactDigest>(),
+        TypeId::of::<BriefRef>(),
+        TypeId::of::<FinalObsContractRef>(),
+        TypeId::of::<RulePackDigest>(),
+        TypeId::of::<ActorObjectRef>(),
+    ];
+    let unique: BTreeSet<TypeId> = all.into_iter().collect();
+    assert_eq!(
+        unique.len(),
+        all.len(),
+        "every content-address reference must be a distinct nominal type separate from Digest"
+    );
+    eprintln!(
+        "content_refs_distinct: verified all 18 content-address references plus Digest have 19 distinct TypeIds"
+    );
 }
 
 #[test]
@@ -488,7 +679,62 @@ fn canonical_bytes_isa_stable() {
         schema.to_bytes(),
         b"\0\0\0\0\0\0\0\tcrew.call\x01\x02\x03\x04"
     );
+    // Representative fixtures from tests 3, 5, 6, 7 and 9 pinned to big-endian goldens.
+    assert_eq!(
+        DeskId::Crew(DistrictId::new(7)).to_bytes(),
+        [3, 15, 0, 0, 0, 7]
+    );
+    assert_eq!(
+        AccessClass::Actor(PrincipalId::new(7)).to_bytes(),
+        [0, 3, 0, 0, 0, 7]
+    );
+    let mut principal_golden = vec![3, 0, 0, 0, 7, 4];
+    principal_golden.extend_from_slice(&[0xab; 32]);
+    assert_eq!(
+        PrincipalRef {
+            id: PrincipalId::new(7),
+            kind: PrincipalKind::Heuristic,
+            registry_head: Digest::from_bytes([0xab; 32]),
+        }
+        .to_bytes()
+        .as_slice(),
+        principal_golden
+    );
+    assert_eq!(
+        FieldPath("payload.crew".into()).to_bytes(),
+        b"\0\0\0\0\0\0\0\x0cpayload.crew"
+    );
+    assert_eq!(
+        IdemKey::from_digest(Digest::from_bytes([0xab; 32])).to_bytes(),
+        [0xab; 32]
+    );
+    let mut sig_golden = vec![0x11; 32];
+    sig_golden.extend_from_slice(&[0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0xaa, 0xbb]);
+    assert_eq!(
+        Signature {
+            key: KeyId::from_digest(Digest::from_bytes([0x11; 32])),
+            alg: SigAlg(1),
+            bytes: vec![0xaa, 0xbb],
+        }
+        .to_bytes(),
+        sig_golden
+    );
+    let mut budget_golden = vec![0, 0, 16, 0];
+    budget_golden.extend_from_slice(&[0xab; 32]);
+    assert_eq!(
+        TokenBudget {
+            max_tokens: 4096,
+            estimator: EstimatorDigest::from_digest(Digest::from_bytes([0xab; 32])),
+        }
+        .to_bytes()
+        .as_slice(),
+        budget_golden
+    );
+    assert_eq!(
+        CardRef::from_digest(Digest::from_bytes([0xcd; 32])).to_bytes(),
+        [0xcd; 32]
+    );
     eprintln!(
-        "canonical_bytes_isa_stable: fixed v1 byte contract checked on the executing host; cross-ISA qualification requires both CI lanes"
+        "canonical_bytes_isa_stable: fixed v1 byte contract checked on the executing host across tests 3, 5, 6, 7 and 9 fixtures; cross-ISA qualification requires both CI lanes"
     );
 }
