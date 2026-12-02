@@ -26,6 +26,12 @@
 //! let _ = Kg::new(1).checked_add(Mm::new(1));
 //! ```
 //!
+//! ```compile_fail,E0308
+//! use frr_core::quantity::{CarMm, Mm};
+//! fn car_distance(_: CarMm) {}
+//! car_distance(Mm::new(1));
+//! ```
+//!
 //! `Kg + Mm` fails because no quantity implements `Add`; its checked form is
 //! the last case. Each E0308 case has a control below that differs only in
 //! the operand's or argument's type and compiles, so the case fails on that

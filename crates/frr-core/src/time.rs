@@ -14,6 +14,15 @@
 //! fn schedule(_: Tick) {}
 //! schedule(UtcMillis::new(42));
 //! ```
+//!
+//! Control for both cases (BD-0012 acceptance test 1): the same call with a
+//! `Tick` compiles, so each case fails on its argument's type alone.
+//!
+//! ```
+//! use frr_core::time::Tick;
+//! fn schedule(_: Tick) {}
+//! schedule(Tick::new(42));
+//! ```
 
 use crate::{ContentHash, Digest, quantity::DurationMs};
 use core::fmt;
