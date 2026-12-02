@@ -216,3 +216,20 @@ type = "rows"
 absent_ok = true
 required = { lane = "string", missing_capability = "string", owner = "string" }
 optional = { step = "string", rule = "string", note = "string" }
+
+[[registry]]
+name = "obligations"
+files = ["registries/obligations.toml"]
+note = "BD-0047.2 §6–§38 proof-obligation registry (frr_harness::obligations)"
+[registry.section.schema_version]
+type = "integer"
+[registry.section.tombstone]
+type = "rows"
+id = "id"
+required = { id = "string", successor = "string", reason = "string", plan_line = "integer" }
+[registry.section.obligation]
+type = "rows"
+id = "id"
+tombstones = "tombstone"
+required = { id = "string", plan_line = "integer", owner = "string", crate_path = "string", tests = { type = "string-array", min_items = 1 }, mutations = { type = "string-array", min_items = 1 }, fixtures = "string-array", reach = { type = "table", required = { kind = { type = "string", one_of = ["verb", "internal"] } }, optional = { verb = "string", reason = "string" } }, det_class = { type = "string", one_of = ["D0", "D1", "D2", "D3", "D4"] }, counterexamples = "array", status = { type = "string", one_of = ["pending", "evidenced"] } }
+optional = { claim_type = { type = "string", one_of = ["KnownAnswer", "Parity", "ValidatedScoped(Holdout)", "ValidatedScoped(Prospective)", "Reconciliation", "Performance"] }, guarantee = { type = "string", one_of = ["ExactIdentity", "DeterministicEnclosure", "StatisticalCoverage", "EmpiricalValidation", "ModelConditional", "PolicyBound"] }, doctor_check = "string", receipts = "string-array" }
