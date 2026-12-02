@@ -32,6 +32,10 @@ plant-filer-check-off = []
 mut-adm-prefix-capability = []
 mut-adm-accept-unknown-class = []
 mut-adm-skip-pin-fields = []
+# BD-0006 (§39.6) PO-SUITE-1 dependency-gate potency mutants.
+mut-po-suite-1-deps-manifest-only = []
+mut-po-suite-1-deps-asup-version-only = []
+mut-po-suite-1-deps-accept-any-receipt = []
 
 [dev-dependencies]
 serde_json.workspace = true

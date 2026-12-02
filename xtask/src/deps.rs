@@ -34,7 +34,6 @@ use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
@@ -44,38 +43,6 @@ pub const EXIT_OK: u8 = 0;
 pub const EXIT_USAGE: u8 = 2;
 pub const EXIT_VIOLATIONS: u8 = 3;
 pub const EXIT_IO: u8 = 5;
-
-/// Planted `check-deps` mutants exercised by BD-0006 (PO-SUITE-1) to verify
-/// that cases 2, 4 and 7 kill weakened checkers with activation evidence
-/// (§39.6). Never exposed as CLI flags; production `run()` always uses `None`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum CheckMutant {
-    #[default]
-    None,
-    /// Case 2 mutant: resolve target closures from declared non-optional
-    /// manifest edges instead of captured `BuildClosure.unit_evidence`.
-    ManifestOnly,
-    /// Case 4 mutant: deduplicate `asupersync` by version string only,
-    /// ignoring package identity and source differences.
-    AsupVersionOnly,
-    /// Case 7 mutant: accept any root's receipt for a production root without
-    /// rejecting a test-root receipt.
-    AcceptAnyReceipt,
-}
-
-static MUT_MANIFEST_ONLY_HITS: AtomicU64 = AtomicU64::new(0);
-static MUT_ASUP_VERSION_ONLY_HITS: AtomicU64 = AtomicU64::new(0);
-static MUT_ACCEPT_ANY_RECEIPT_HITS: AtomicU64 = AtomicU64::new(0);
-
-/// Activation count recorded at the planted decision site for `mutant` (§39.6).
-pub fn mutant_activations(mutant: CheckMutant) -> u64 {
-    match mutant {
-        CheckMutant::None => 0,
-        CheckMutant::ManifestOnly => MUT_MANIFEST_ONLY_HITS.load(Ordering::Relaxed),
-        CheckMutant::AsupVersionOnly => MUT_ASUP_VERSION_ONLY_HITS.load(Ordering::Relaxed),
-        CheckMutant::AcceptAnyReceipt => MUT_ACCEPT_ANY_RECEIPT_HITS.load(Ordering::Relaxed),
-    }
-}
 
 // ------------------------------------------------------------ types (§35.2)
 
@@ -600,9 +567,7 @@ impl ClosureRule for ForbidEdge {
 
 /// `asup/count` (§34.4): a pure model closure links no asupersync; any other
 /// links exactly one package identity, at its declared version.
-struct AsupCount {
-    version_only: bool,
-}
+struct AsupCount;
 
 impl ClosureRule for AsupCount {
     fn name(&self) -> &str {
@@ -640,18 +605,20 @@ impl ClosureRule for AsupCount {
                 None => Ok(()),
             };
         }
-        if self.version_only {
+        #[cfg(feature = "mut-po-suite-1-deps-asup-version-only")]
+        {
             let distinct_versions: BTreeSet<&str> = found
                 .iter()
                 .filter_map(|p| c.packages.get(p).map(|i| i.version.as_str()))
                 .collect();
-            MUT_ASUP_VERSION_ONLY_HITS.fetch_add(1, Ordering::Relaxed);
-            eprintln!(
-                "MUTANT_ACTIVATED: mut-po-suite-1-deps-asup-version-only (AsupCount deduplicating {} asupersync package IDs into {} version(s) for root {})",
-                found.len(),
-                distinct_versions.len(),
-                c.root_id
-            );
+            if found.len() > distinct_versions.len() {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-po-suite-1-deps-asup-version-only (AsupCount deduplicating {} asupersync package IDs into {} version(s) for root {})",
+                    found.len(),
+                    distinct_versions.len(),
+                    c.root_id
+                );
+            }
             if distinct_versions.len() == 1 && distinct_versions.contains(c.asupersync.as_str()) {
                 return Ok(());
             }
@@ -678,9 +645,7 @@ impl ClosureRule for AsupCount {
 
 /// `source/identity`: the same name and version from two sources are two
 /// package identities, and one closure may not link both.
-struct SourceIdentity {
-    asup_version_only: bool,
-}
+struct SourceIdentity;
 
 impl ClosureRule for SourceIdentity {
     fn name(&self) -> &str {
@@ -697,8 +662,8 @@ impl ClosureRule for SourceIdentity {
         }
         for ((name, version), ids) in by {
             if ids.len() > 1 {
-                if self.asup_version_only && name == "asupersync" {
-                    MUT_ASUP_VERSION_ONLY_HITS.fetch_add(1, Ordering::Relaxed);
+                #[cfg(feature = "mut-po-suite-1-deps-asup-version-only")]
+                if name == "asupersync" {
                     eprintln!(
                         "MUTANT_ACTIVATED: mut-po-suite-1-deps-asup-version-only (SourceIdentity ignoring {} sources for asupersync@{} in root {})",
                         ids.len(),
@@ -764,10 +729,6 @@ impl ClosureRule for LayerOrder {
 
 /// The rule set: data rows plus the built-in rules.
 pub fn rules(file: &RuleFile) -> Result<Vec<Registered>, String> {
-    rules_with_mutant(file, CheckMutant::None)
-}
-
-fn rules_with_mutant(file: &RuleFile, mutant: CheckMutant) -> Result<Vec<Registered>, String> {
     let layer_of = layers(file)?;
     let mut out: Vec<Registered> = Vec::new();
     let mut names = BTreeSet::new();
@@ -824,12 +785,9 @@ fn rules_with_mutant(file: &RuleFile, mutant: CheckMutant) -> Result<Vec<Registe
         };
         out.push(Registered { scope, rule });
     }
-    let asup_version_only = mutant == CheckMutant::AsupVersionOnly;
     for rule in [
-        Box::new(AsupCount {
-            version_only: asup_version_only,
-        }) as Box<dyn ClosureRule>,
-        Box::new(SourceIdentity { asup_version_only }),
+        Box::new(AsupCount) as Box<dyn ClosureRule>,
+        Box::new(SourceIdentity),
         Box::new(LayerOrder { layer_of }),
     ] {
         out.push(Registered {
@@ -1494,16 +1452,6 @@ pub fn closure(
     evidence: BuildReceiptRef,
     w: &Workspace,
 ) -> (BuildClosure, Vec<ClosureViolation>) {
-    closure_with_mutant(root, receipt, evidence, w, CheckMutant::None)
-}
-
-fn closure_with_mutant(
-    root: &RootSpec,
-    receipt: &BuildReceipt,
-    evidence: BuildReceiptRef,
-    w: &Workspace,
-    mutant: CheckMutant,
-) -> (BuildClosure, Vec<ClosureViolation>) {
     let mut v = Vec::new();
     let units: BTreeMap<&str, &Unit> = receipt.units.iter().map(|u| (u.id.as_str(), u)).collect();
     let root_pkg = w
@@ -1520,23 +1468,23 @@ fn closure_with_mutant(
             "the receipt has no root unit".into(),
         )),
         Some(u) if u.test && !root.test => {
-            if mutant == CheckMutant::AcceptAnyReceipt {
-                MUT_ACCEPT_ANY_RECEIPT_HITS.fetch_add(1, Ordering::Relaxed);
+            #[cfg(feature = "mut-po-suite-1-deps-accept-any-receipt")]
+            {
                 eprintln!(
                     "MUTANT_ACTIVATED: mut-po-suite-1-deps-accept-any-receipt (accepting test root unit {} for production root {})",
                     u.id, root.id
                 );
-            } else {
-                v.push(unit_violation(
-                    "units/test-root-for-production",
-                    root,
-                    w,
-                    format!(
-                        "receipt root unit {} is a test build; it cannot qualify the production root",
-                        u.id
-                    ),
-                ));
             }
+            #[cfg(not(feature = "mut-po-suite-1-deps-accept-any-receipt"))]
+            v.push(unit_violation(
+                "units/test-root-for-production",
+                root,
+                w,
+                format!(
+                    "receipt root unit {} is a test build; it cannot qualify the production root",
+                    u.id
+                ),
+            ));
         }
         Some(u) if u.package != root_pkg => v.push(unit_violation(
             "units/incomplete-evidence",
@@ -1552,20 +1500,20 @@ fn closure_with_mutant(
             .iter()
             .any(|x| x.rule.0 == "units/test-root-for-production")
     {
-        if mutant == CheckMutant::AcceptAnyReceipt {
-            MUT_ACCEPT_ANY_RECEIPT_HITS.fetch_add(1, Ordering::Relaxed);
+        #[cfg(feature = "mut-po-suite-1-deps-accept-any-receipt")]
+        {
             eprintln!(
                 "MUTANT_ACTIVATED: mut-po-suite-1-deps-accept-any-receipt (accepting test-root receipt {} for production root {})",
                 receipt.root.id, root.id
             );
-        } else {
-            v.push(unit_violation(
-                "units/test-root-for-production",
-                root,
-                w,
-                "the receipt was captured for a test root".into(),
-            ));
         }
+        #[cfg(not(feature = "mut-po-suite-1-deps-accept-any-receipt"))]
+        v.push(unit_violation(
+            "units/test-root-for-production",
+            root,
+            w,
+            "the receipt was captured for a test root".into(),
+        ));
     }
     if receipt.binary_sha256.is_empty() {
         v.push(unit_violation(
@@ -1607,6 +1555,13 @@ fn closure_with_mutant(
         ));
     }
     // Target closure: --extern edges from the root unit, not into proc macros.
+    #[cfg(feature = "mut-po-suite-1-deps-manifest-only")]
+    let optional_declared_edges: BTreeSet<(&PackageId, &PackageId)> = w
+        .declared
+        .iter()
+        .filter(|e| e.kind == DependencyKind::Normal && !e.feature.is_empty())
+        .map(|e| (&e.from, &e.to))
+        .collect();
     let mut target_units = BTreeSet::new();
     let mut host_roots: Vec<&Unit> = receipt
         .units
@@ -1629,6 +1584,16 @@ fn closure_with_mutant(
                 };
                 if du.kind == "proc-macro" {
                     host_roots.push(du);
+                    continue;
+                }
+                #[cfg(feature = "mut-po-suite-1-deps-manifest-only")]
+                if optional_declared_edges.contains(&(&u.package, &du.package)) {
+                    eprintln!(
+                        "MUTANT_ACTIVATED: mut-po-suite-1-deps-manifest-only (skipping feature-resolved edge {} -> {} in root {})",
+                        pkg_name(&w.packages, &u.package),
+                        pkg_name(&w.packages, &du.package),
+                        root.id
+                    );
                     continue;
                 }
                 let kind = if std::ptr::eq(u, ru.unwrap_or(u)) {
@@ -1836,14 +1801,9 @@ fn fresh_dir(base: &Path, name: &str) -> PathBuf {
 
 /// Usage or registry errors are `Err((EXIT_USAGE, …))`; I/O `Err((EXIT_IO, …))`.
 pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
-    run_with_mutant(opt, CheckMutant::None)
-}
-
-/// Evaluate `opt` under an optional planted [`CheckMutant`] (BD-0006).
-pub fn run_with_mutant(opt: &Options, mutant: CheckMutant) -> Result<Report, (u8, String)> {
     let topology = load_topology(&opt.topology).map_err(|e| (EXIT_USAGE, e))?;
     let rule_file = load_rules(&opt.rules).map_err(|e| (EXIT_USAGE, e))?;
-    let rules = rules_with_mutant(&rule_file, mutant).map_err(|e| (EXIT_USAGE, e))?;
+    let rules = rules(&rule_file).map_err(|e| (EXIT_USAGE, e))?;
     for id in &opt.roots {
         if !topology.root.iter().any(|r| &r.id == id) {
             return Err((
@@ -1942,19 +1902,7 @@ pub fn run_with_mutant(opt: &Options, mutant: CheckMutant) -> Result<Report, (u8
             binary_sha256: receipt.binary_sha256.clone(),
         };
         index.push(json!({"root": root.id, "receipt": evidence.path, "sha256": evidence.sha256, "binary": receipt.binary, "binary_sha256": evidence.binary_sha256}));
-        let (mut c, unit_v) = closure_with_mutant(root, &receipt, evidence, &w, mutant);
-        if mutant == CheckMutant::ManifestOnly {
-            let (pkgs, edges) = manifest_only_closure(&w, &c.root);
-            MUT_MANIFEST_ONLY_HITS.fetch_add(1, Ordering::Relaxed);
-            eprintln!(
-                "MUTANT_ACTIVATED: mut-po-suite-1-deps-manifest-only (replacing {} unit-evidence packages with {} non-optional manifest packages for root {})",
-                c.resolved_packages.len(),
-                pkgs.len(),
-                root.id
-            );
-            c.resolved_packages = pkgs;
-            c.resolved_edges = edges;
-        }
+        let (c, unit_v) = closure(root, &receipt, evidence, &w);
         for v in &unit_v {
             report
                 .findings
@@ -2004,35 +1952,6 @@ pub fn run_with_mutant(opt: &Options, mutant: CheckMutant) -> Result<Report, (u8
     Ok(report)
 }
 
-/// Manifest-only walk (used solely by `CheckMutant::ManifestOnly` to prove
-/// that ignoring feature-resolved unit evidence breaks BD-0006 case 2).
-fn manifest_only_closure(w: &Workspace, root: &PackageId) -> (Vec<PackageId>, Vec<DependencyEdge>) {
-    let mut adj: BTreeMap<&PackageId, Vec<&PackageId>> = BTreeMap::new();
-    for e in &w.declared {
-        if e.kind == DependencyKind::Normal && e.feature.is_empty() {
-            adj.entry(&e.from).or_default().push(&e.to);
-        }
-    }
-    let mut seen: BTreeSet<PackageId> = BTreeSet::from([root.clone()]);
-    let mut edges: BTreeSet<DependencyEdge> = BTreeSet::new();
-    let mut q: VecDeque<PackageId> = VecDeque::from([root.clone()]);
-    while let Some(cur) = q.pop_front() {
-        if let Some(nexts) = adj.get(&cur) {
-            for &next in nexts {
-                edges.insert(DependencyEdge {
-                    from: cur.clone(),
-                    to: next.clone(),
-                    kind: DependencyKind::Normal,
-                });
-                if seen.insert(next.clone()) {
-                    q.push_back(next.clone());
-                }
-            }
-        }
-    }
-    (seen.into_iter().collect(), edges.into_iter().collect())
-}
-
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct VariantSpec {
@@ -2062,7 +1981,6 @@ pub struct FixtureRun<'a> {
     pub roots: &'a [String],
     pub cargo: &'a CargoEnv,
     pub receipts_in: &'a BTreeMap<String, PathBuf>,
-    pub mutant: CheckMutant,
 }
 
 /// Resolve `xtask/fixtures/<fixture>/<variant>` (or `fixtures/<fixture>/<variant>`
@@ -2076,7 +1994,6 @@ pub fn run_fixture_variant(req: &FixtureRun<'_>) -> Result<Report, (u8, String)>
         roots: roots_override,
         cargo,
         receipts_in,
-        mutant,
     } = *req;
     if !is_safe_segment(fixture) {
         return Err((EXIT_USAGE, format!("invalid --fixture name {fixture:?}")));
@@ -2124,7 +2041,7 @@ pub fn run_fixture_variant(req: &FixtureRun<'_>) -> Result<Report, (u8, String)>
             cargo: cargo.clone(),
             receipts_in: receipts_in.clone(),
         };
-        return run_with_mutant(&opt, mutant);
+        return run(&opt);
     }
 
     let spec_text = fs::read_to_string(&spec_path)
@@ -2243,7 +2160,7 @@ pub fn run_fixture_variant(req: &FixtureRun<'_>) -> Result<Report, (u8, String)>
         cargo: cargo.clone(),
         receipts_in: presented,
     };
-    run_with_mutant(&opt, mutant)
+    run(&opt)
 }
 
 /// `cargo xtask check-deps [--workspace <dir>] [--topology <toml>]
@@ -2326,7 +2243,6 @@ pub fn check(args: &[String]) -> ExitCode {
                 roots: &opt.roots,
                 cargo: &opt.cargo,
                 receipts_in: &opt.receipts_in,
-                mutant: CheckMutant::None,
             }) {
                 Ok(r) => r,
                 Err((code, e)) => {

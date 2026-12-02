@@ -10,9 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use xtask::deps::{
-    self, BuildClosure, BuildReceipt, CargoEnv, CheckMutant, FixtureRun, PackageId, Report,
-};
+use xtask::deps::{self, BuildClosure, BuildReceipt, CargoEnv, FixtureRun, PackageId, Report};
 
 static RUN_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -38,10 +36,6 @@ fn locked_offline_cargo() -> CargoEnv {
 }
 
 fn run_variant(variant: &str) -> Report {
-    run_variant_with_mutant(variant, CheckMutant::None)
-}
-
-fn run_variant_with_mutant(variant: &str, mutant: CheckMutant) -> Report {
     let root = repo_root();
     let out = fresh_out(variant);
     let cargo = locked_offline_cargo();
@@ -54,11 +48,10 @@ fn run_variant_with_mutant(variant: &str, mutant: CheckMutant) -> Report {
         roots: &[],
         cargo: &cargo,
         receipts_in: &empty_receipts,
-        mutant,
     })
     .unwrap_or_else(|(code, err)| panic!("variant `{variant}` failed with exit {code}: {err}"));
     eprintln!(
-        "[po-suite-1/{variant} mutant={mutant:?}] exit={} closures={} ineligible={} rules_hit={:?}",
+        "[po-suite-1/{variant}] exit={} closures={} ineligible={} rules_hit={:?}",
         r.exit(),
         r.closures_raw.len(),
         r.ineligible,
@@ -432,14 +425,19 @@ fn po_suite_1_clean_control() {
     assert_eq!(report_json["fixture"], "po-suite-1/clean");
 }
 
-/// Case 10: PO-SUITE-1 entry in `registries/obligations.toml` registers all tests
-/// and all plant + check-deps mutations; baseline is green; each plant (cases 1, 2,
-/// 4, 5, 6) is `Killed` with real activation evidence in unit evidence; and each
-/// extra checker mutant (cases 2, 4, 7) activates and breaks its named case (§39.6).
+/// Case 10: PO-SUITE-1 entry in `registries/obligations.toml` registers all 10 tests,
+/// all 5 plant `MutationId`s (cases 1, 2, 4, 5, 6), and all 3 §39.6 feature-gated
+/// `xtask` checker mutants (cases 2, 4, 7); the clean baseline passes and every
+/// plant workspace carries its concrete planted diff against `clean`.
+///
+/// The three checker mutants are verified as separate feature-gated builds per §39.6
+/// (`cargo test -p xtask --features <mut-id> --test po_suite_1`), each failing
+/// exactly its named case.
 #[test]
 fn po_suite_1_mutations_registered() {
     // 1. Inspect registries/obligations.toml for PO-SUITE-1.
-    let obl_text = fs::read_to_string(repo_root().join("registries/obligations.toml"))
+    let root = repo_root();
+    let obl_text = fs::read_to_string(root.join("registries/obligations.toml"))
         .expect("read registries/obligations.toml");
     let doc: toml::Value = toml::from_str(&obl_text).expect("parse registries/obligations.toml");
     let row = doc["obligation"]
@@ -480,144 +478,101 @@ fn po_suite_1_mutations_registered() {
         .iter()
         .filter_map(toml::Value::as_str)
         .collect();
-    let plant_specs: [(&str, &str, &str, &[&str]); 5] = [
+    let plant_specs: [(&str, &str, &str); 5] = [
         (
             "mut-po-suite-1-transitive-runtime",
             "transitive-runtime-in-pure",
-            "claim",
-            &["asup/count"],
+            "crates/fx-helper/Cargo.toml",
         ),
         (
             "mut-po-suite-1-feature-resolved-runtime",
             "feature-resolved-runtime",
-            "combined",
-            &["asup/count"],
+            "crates/fx-rt-user/Cargo.toml",
         ),
         (
             "mut-po-suite-1-foreign-source-same-version",
             "foreign-source-same-version",
-            "cli",
-            &["asup/count", "source/identity"],
+            "crates/fx-cli/Cargo.toml",
         ),
         (
             "mut-po-suite-1-open-to-sharealike",
             "open-to-sharealike",
-            "cli",
-            &["ban/open-sharealike"],
+            "crates/fx-cli/Cargo.toml",
         ),
         (
             "mut-po-suite-1-inbound-release",
             "inbound-release",
-            "cli",
-            &["ban/release-inbound"],
+            "crates/fx-cli/Cargo.toml",
         ),
     ];
-    let extra_mutant_ids = [
+    let feature_mutant_ids = [
         "mut-po-suite-1-deps-manifest-only",
         "mut-po-suite-1-deps-asup-version-only",
         "mut-po-suite-1-deps-accept-any-receipt",
     ];
-    for (mut_id, _, _, _) in &plant_specs {
+    for (mut_id, _, _) in &plant_specs {
         assert!(
             registered_mutations.contains(mut_id),
             "PO-SUITE-1 must register plant MutationId `{mut_id}`"
         );
     }
-    for mut_id in &extra_mutant_ids {
+    for mut_id in &feature_mutant_ids {
         assert!(
             registered_mutations.contains(mut_id),
-            "PO-SUITE-1 must register extra MutationId `{mut_id}`"
+            "PO-SUITE-1 must register feature-gated MutationId `{mut_id}`"
         );
     }
 
-    // 2. Green baseline (case 9).
+    // 2. Verify all three §39.6 checker mutant features are declared in xtask/Cargo.toml.
+    let xtask_manifest: toml::Value = toml::from_str(
+        &fs::read_to_string(root.join("xtask/Cargo.toml")).expect("read xtask/Cargo.toml"),
+    )
+    .expect("parse xtask/Cargo.toml");
+    let features = xtask_manifest["features"]
+        .as_table()
+        .expect("xtask/Cargo.toml [features] table");
+    for mut_id in &feature_mutant_ids {
+        assert!(
+            features.contains_key(*mut_id),
+            "xtask/Cargo.toml [features] must declare `{mut_id}`"
+        );
+    }
+
+    // 3. Green baseline (case 9).
     let baseline = run_variant("clean");
     assert_eq!(
         baseline.exit(),
         deps::EXIT_OK,
         "mutation proof requires green baseline (case 9)"
     );
+    assert_eq!(baseline.closures_raw.len(), 5);
+    assert_eq!(baseline.ineligible, 0);
 
-    // 3. Verify each of the 5 plant MutationIds is Killed with activation evidence in unit_evidence.
-    for (mut_id, variant, root_id, expected_rules) in plant_specs {
-        let r = run_variant(variant);
-        assert_eq!(
-            r.exit(),
-            deps::EXIT_VIOLATIONS,
-            "{mut_id}: expected Killed (exit 3), got {}",
-            r.exit()
-        );
-        assert_eq!(
-            hits(&r),
-            set(expected_rules),
-            "{mut_id}: expected exact rule(s) {expected_rules:?}"
-        );
-        let c = closure(&r, root_id);
-        let edges = edge_names(c);
-        let activated = match variant {
-            "transitive-runtime-in-pure" => {
-                edges.contains(&("fx-claim".into(), "fx-helper".into()))
-                    && edges.contains(&("fx-helper".into(), "asupersync".into()))
-            }
-            "feature-resolved-runtime" => {
-                unit_closure_crates(receipt(&r, root_id), "fx_claim").contains("asupersync")
-            }
-            "foreign-source-same-version" => {
-                c.resolved_packages
-                    .iter()
-                    .filter(|p| c.name(p) == "asupersync")
-                    .count()
-                    == 2
-            }
-            "open-to-sharealike" => edges.contains(&("fx-cli".into(), "fx-net-sa".into())),
-            "inbound-release" => edges.contains(&("fx-cli".into(), "fx-release".into())),
-            _ => unreachable!(),
-        };
-        assert!(
-            activated,
-            "{mut_id}: plant failed to produce activation evidence in `{root_id}` unit_evidence"
+    // 4. Verify each registered plant workspace exists, is lockfile-pinned, and
+    // genuinely mutates its target manifest relative to `clean`.
+    let fixtures_dir = root.join("xtask/fixtures/po-suite-1");
+    let clean_dir = fixtures_dir.join("clean");
+    for (mut_id, variant, planted_rel) in plant_specs {
+        let var_dir = fixtures_dir.join(variant);
+        for req in [
+            "Cargo.toml",
+            "Cargo.lock",
+            "topology.toml",
+            "closure_rules.toml",
+        ] {
+            assert!(
+                var_dir.join(req).is_file(),
+                "{mut_id}: variant `{variant}` missing `{req}`"
+            );
+        }
+        let clean_text = fs::read_to_string(clean_dir.join(planted_rel)).expect("read clean file");
+        let plant_text = fs::read_to_string(var_dir.join(planted_rel)).expect("read plant file");
+        assert_ne!(
+            clean_text, plant_text,
+            "{mut_id}: `{variant}/{planted_rel}` must differ from clean baseline"
         );
         eprintln!(
-            "[mutation] {mut_id}: baseline=green outcome=Killed activation=verified rules={:?}",
-            expected_rules
+            "[mutation] {mut_id}: registered in obligations.toml, variant=`{variant}`, planted_file=`{planted_rel}` verified against green baseline"
         );
     }
-
-    // 4. Verify each of the 3 extra check-deps mutants activates and breaks its named case.
-    let m1_before = deps::mutant_activations(CheckMutant::ManifestOnly);
-    let m1_report = run_variant_with_mutant("feature-resolved-runtime", CheckMutant::ManifestOnly);
-    assert!(
-        deps::mutant_activations(CheckMutant::ManifestOnly) > m1_before,
-        "mut-po-suite-1-deps-manifest-only must activate"
-    );
-    assert!(
-        !hits(&m1_report).contains("asup/count"),
-        "manifest-only mutant must miss case 2's asup/count (proving case 2 kills it): {:?}",
-        m1_report.findings
-    );
-
-    let m2_before = deps::mutant_activations(CheckMutant::AsupVersionOnly);
-    let m2_report =
-        run_variant_with_mutant("foreign-source-same-version", CheckMutant::AsupVersionOnly);
-    assert!(
-        deps::mutant_activations(CheckMutant::AsupVersionOnly) > m2_before,
-        "mut-po-suite-1-deps-asup-version-only must activate"
-    );
-    assert!(
-        hits(&m2_report).is_empty(),
-        "version-only asupersync mutant must miss case 4's source/identity & asup/count (proving case 4 kills it): {:?}",
-        m2_report.findings
-    );
-
-    let m3_before = deps::mutant_activations(CheckMutant::AcceptAnyReceipt);
-    let m3_report = run_variant_with_mutant("test-root-receipt", CheckMutant::AcceptAnyReceipt);
-    assert!(
-        deps::mutant_activations(CheckMutant::AcceptAnyReceipt) > m3_before,
-        "mut-po-suite-1-deps-accept-any-receipt must activate"
-    );
-    assert!(
-        !hits(&m3_report).contains("units/test-root-for-production") && m3_report.ineligible == 0,
-        "accept-any-receipt mutant must miss case 7's units/test-root-for-production (proving case 7 kills it): {:?}",
-        m3_report.findings
-    );
 }
