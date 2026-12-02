@@ -252,6 +252,14 @@ gross kg·mm, car·mm and train distance. The JSON contains the committed usage 
 frontier, trace and checkpoint digests. Integer quantities use decimal strings, preserving
 their exact value in JSON consumers.
 
+The `car_arrivals` rows name the cars actually aboard when their train's rear
+clears the terminal boundary. Each row retains the train, terminal anchor,
+committed tick and source event. A head exit or intermediate clearance does not
+produce a terminal arrival. Later switching cannot give a newly picked-up car
+the arrival history of a car that was set out, and checkpoint continuation
+preserves that history. These are movement facts: they do not establish setout,
+yard-work completion, connection readiness or shipment delivery.
+
 The replay also admits an explicit synthetic operating leg for each train. The
 default `--operation owner` uses carrier 1 for both operation and commercial service.
 Two alternatives exercise the same physical meet with different carrier roles:
@@ -287,6 +295,10 @@ mode, seed or saved state refuses
 the resume. The event budget counts new work for this invocation, while report totals are
 cumulative. A zero budget inspects the initial or restored state. Omit `--report` to print
 the JSON, and use `--checkpoint` on any invocation to save its resulting state.
+
+The terminal-arrival observation format advances the physical script binding to
+version 2. Physical checkpoints created before this feature must be regenerated
+from their scenario inputs; they cannot silently resume without the new facts.
 
 ### Recheck the loaded train before it enters each track
 

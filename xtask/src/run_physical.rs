@@ -402,6 +402,18 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
             })
         })
         .collect();
+    let arrivals: Vec<_> = replay
+        .arrivals()
+        .map(|arrival| {
+            json!({
+                "car": arrival.car.serial().to_string(),
+                "train": format!("{:016x}", arrival.train.raw()),
+                "terminal_anchor": format!("{:032x}", arrival.at.get()),
+                "tick_ms": arrival.committed_by.t.get(),
+                "committed_by": arrival.committed_by,
+            })
+        })
+        .collect();
     let mut report = json!({
         "schema": "frr.physical-replay/v1",
         "model": model,
@@ -425,6 +437,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
             "car_distance_mm": result.car_mm.get().to_string(),
         },
         "usage": usage,
+        "car_arrivals": arrivals,
     });
     if let Some(equipment) = equipment_report {
         report["equipment"] = equipment;

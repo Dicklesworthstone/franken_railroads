@@ -26,6 +26,8 @@ use frr_net_schema::{AnchorId, LinkId, LinkVersionRef, Measure, SpanRef, TrackSl
 use frr_plan::power::PowerPlan;
 use std::collections::BTreeMap;
 
+mod arrivals;
+pub use arrivals::CarArrival;
 mod crew;
 use crew::BoundCrews;
 pub use crew::{CrewCoverage, CrewDistrict, CrewMovementPlan, TrainCrewJob};
@@ -608,7 +610,7 @@ impl MovementReplay {
         if let Some(power) = power {
             writes.insert(self.power_key, power.encode());
         }
-        let observation = event.encode();
+        let observation = arrivals::encode(&self.script, event)?;
         let usage = usage.map(|usage| usage.encode());
         let committed = self.scheduler.dispatch(
             |view, txn| {
@@ -852,7 +854,9 @@ impl MovementReplay {
         &self,
     ) -> impl ExactSizeIterator<Item = (EventKey, MovementObservation)> + '_ {
         self.scheduler.observations().iter().map(|row| {
-            let event = MovementEvent::decode(&row.body).expect("validated movement observation");
+            let event = arrivals::decode(&row.body)
+                .expect("validated movement observation")
+                .event;
             let run = &self.script.runs[event.run as usize];
             (
                 row.source,
@@ -1052,7 +1056,8 @@ fn validate_script(script: &MovementScript) -> Result<(), MovementError> {
 }
 
 fn script_digest(script: &MovementScript) -> ContentHash {
-    let mut bytes = b"frr-kernel/physical-movement-script/v1\0".to_vec();
+    // Version 2 commits terminal-car membership in rear-clear observations.
+    let mut bytes = b"frr-kernel/physical-movement-script/v2\0".to_vec();
     bytes.extend_from_slice(script.input.as_bytes());
     bytes.extend_from_slice(&script.epoch.to_bytes());
     wire::write_blob(&mut bytes, &script.roster.encode());

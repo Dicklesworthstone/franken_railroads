@@ -157,6 +157,47 @@ fn full_report_is_deterministic_and_usage_accounts_for_every_passage() {
 }
 
 #[test]
+fn terminal_arrival_report_names_only_cars_whose_tails_committed() {
+    let empty = success(command("42").args(["--max-events", "1"]));
+    assert!(
+        empty["car_arrivals"].as_array().unwrap().is_empty(),
+        "an admitted schedule and a head entry are not arrival evidence"
+    );
+    let full = success(&mut command("42"));
+    let arrivals = full["car_arrivals"].as_array().unwrap();
+    assert_eq!(arrivals.len(), 28, "both actual consists must arrive once");
+    let mut cars = BTreeSet::new();
+    for arrival in arrivals {
+        let car = arrival["car"].as_str().unwrap().parse::<u64>().unwrap();
+        assert!(
+            cars.insert(car),
+            "duplicate committed arrival for car {car}"
+        );
+        let train = arrival["train"].as_str().unwrap();
+        let last_head = full["usage"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|u| u["train"] == train)
+            .map(|u| u["tick_ms"].as_i64().unwrap())
+            .max()
+            .unwrap();
+        assert!(
+            arrival["tick_ms"].as_i64().unwrap() > last_head,
+            "arrival must follow this train's final head exit"
+        );
+        let anchor = arrival["terminal_anchor"].as_str().unwrap();
+        assert_eq!(anchor.len(), 32);
+        assert!(anchor.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert!(
+            !arrival["committed_by"].is_null(),
+            "arrival must retain its source event"
+        );
+    }
+    assert_eq!(cars, (1..=28).collect());
+}
+
+#[test]
 fn checkpoint_resume_preserves_trace_totals_and_full_usage_history() {
     let directory = scratch("resume");
     let checkpoint = directory.join("paused.snapshot");
@@ -192,6 +233,13 @@ fn checkpoint_resume_preserves_trace_totals_and_full_usage_history() {
     assert!(
         complete.starts_with(prefix),
         "pause output must be an exact committed prefix"
+    );
+    assert!(
+        full["car_arrivals"]
+            .as_array()
+            .unwrap()
+            .starts_with(paused["car_arrivals"].as_array().unwrap()),
+        "paused arrival facts must be a committed prefix of the full history"
     );
 
     let resumed = success(
