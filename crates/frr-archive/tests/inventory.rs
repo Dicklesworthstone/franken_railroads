@@ -61,9 +61,9 @@ fn committed_listing(sha: &str) -> PathBuf {
 fn latest_listing_entry() -> serde_json::Value {
     let log = fs::read_to_string(root().join(LOG)).unwrap();
     log.lines()
+        .rev()
         .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
-        .filter(|e| e.get("listing_sha256").is_some())
-        .last()
+        .find(|e| e.get("listing_sha256").is_some())
         .expect("a logged listing")
 }
 
