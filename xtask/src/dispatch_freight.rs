@@ -3,7 +3,8 @@ use crate::plan_trip::{DatedGraph, Release, Timetable, gap_report, occurrence};
 use frr_core::{Digest, ids::EvidenceCutId, time::Tick};
 use frr_plan::schema::PlanVersionRef;
 use frr_plan_solve::booking::{
-    BookingFault, BookingPlan, BookingOutcome, BookingRequest, Section, SectionCapacity, book_freight,
+    BookingFault, BookingOutcome, BookingPlan, BookingRequest, Section, SectionCapacity,
+    book_freight,
 };
 use frr_plan_solve::itinerary::SearchFault;
 use serde::Deserialize;
@@ -119,16 +120,15 @@ pub(crate) fn capacity_table<'a>(
 
 impl Scenario {
     pub(crate) fn requests(&self) -> Result<Vec<BookingRequest>, String> {
-        self
-        .requests
-        .iter()
-        .map(|row| {
-            Ok(BookingRequest {
-                priority: row.priority,
-                release: row.release.car_facts()?,
+        self.requests
+            .iter()
+            .map(|row| {
+                Ok(BookingRequest {
+                    priority: row.priority,
+                    release: row.release.car_facts()?,
+                })
             })
-        })
-        .collect()
+            .collect()
     }
 }
 
@@ -165,7 +165,10 @@ fn dispatch(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
         Err(err) => return Err(format!("freight booking: {err:?}")),
     };
 
-    Ok((booking_report(&scenario, plan, cut, &dated, &capacities, &batch), ExitCode::SUCCESS))
+    Ok((
+        booking_report(&scenario, plan, cut, &dated, &capacities, &batch),
+        ExitCode::SUCCESS,
+    ))
 }
 
 pub(crate) fn booking_report(
@@ -229,21 +232,21 @@ pub(crate) fn booking_report(
         utilization.push(row);
     }
     json!({
-            "schema": "frr.freight-booking/v1",
-            "status": "completed",
-            "reality": "no-claim",
-            "plan": plan.plan.get(),
-            "version": plan.version,
-            "built_at_ms": scenario.built_at_ms,
-            "input_digest": cut,
-            "timetable_digest": plan.digest,
-            "policy": "ascending_priority_then_car",
-            "requested": batch.bookings.len(),
-            "booked": accepted,
-            "unserved": batch.bookings.len() - accepted,
-            "bookings": decisions,
-            "utilization": utilization,
-        })
+        "schema": "frr.freight-booking/v1",
+        "status": "completed",
+        "reality": "no-claim",
+        "plan": plan.plan.get(),
+        "version": plan.version,
+        "built_at_ms": scenario.built_at_ms,
+        "input_digest": cut,
+        "timetable_digest": plan.digest,
+        "policy": "ascending_priority_then_car",
+        "requested": batch.bookings.len(),
+        "booked": accepted,
+        "unserved": batch.bookings.len() - accepted,
+        "bookings": decisions,
+        "utilization": utilization,
+    })
 }
 
 pub fn run(args: &[String]) -> ExitCode {

@@ -7,18 +7,25 @@ use frr_core::{
     quantity::DurationMs,
     service::{ServiceRun, WeekTime},
     time::{
-        CalendarArithmetic, CalendarFault, CivilDate, LocalDateTime, LocalResolution,
-        LocalTime, LocalTimeEvidence, OperatingCalendar, PinnedZoneRules, ScenarioEpoch, Tick,
+        CalendarArithmetic, CalendarFault, CivilDate, LocalDateTime, LocalResolution, LocalTime,
+        LocalTimeEvidence, OperatingCalendar, PinnedZoneRules, ScenarioEpoch, Tick,
     },
 };
 
 mod schedule;
-pub use schedule::{CalendarChange, Contingency, DatedChange, RunCalendar, RunOccurrence, WeeklyService, expand_runs, expand_changed_runs};
+pub use schedule::{
+    CalendarChange, Contingency, DatedChange, RunCalendar, RunOccurrence, WeeklyService,
+    expand_changed_runs, expand_runs,
+};
 
 const DAY_MS: u32 = 86_400_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AmbiguityRule { EarlierInstant, LaterInstant, Refuse }
+pub enum AmbiguityRule {
+    EarlierInstant,
+    LaterInstant,
+    Refuse,
+}
 
 /// Scheduling fields of one stop in the weekly template. The first stop's
 /// departure weekday is the template origin; dated runs may operate on other days.
@@ -58,10 +65,18 @@ pub struct DatedStop {
     cutoffs: BTreeMap<BlockId, Tick>,
 }
 impl DatedStop {
-    pub fn run(&self) -> ServiceRun { self.run }
-    pub fn stop(&self) -> u16 { self.stop }
-    pub fn departure(&self) -> Tick { self.departure }
-    pub fn cutoff(&self, block: BlockId) -> Option<Tick> { self.cutoffs.get(&block).copied() }
+    pub fn run(&self) -> ServiceRun {
+        self.run
+    }
+    pub fn stop(&self) -> u16 {
+        self.stop
+    }
+    pub fn departure(&self) -> Tick {
+        self.departure
+    }
+    pub fn cutoff(&self, block: BlockId) -> Option<Tick> {
+        self.cutoffs.get(&block).copied()
+    }
 }
 
 /// Resolve all stops for an already selected dated run. A decrease in successive
@@ -81,61 +96,99 @@ pub fn expand_pickups(
         return Err(ExpansionFault::EpochCalendarMismatch);
     }
     let weeks = service_weeks(stops, calendar)?;
-    let service_date = service_date_origin.checked_add_days(i64::from(run.date.get()))
+    let service_date = service_date_origin
+        .checked_add_days(i64::from(run.date.get()))
         .map_err(|_| ExpansionFault::TimeOverflow)?;
     let evidence = match ambiguity {
-        AmbiguityRule::EarlierInstant => LocalTimeEvidence::Occurrence(LocalResolution::EarlierOccurrence),
-        AmbiguityRule::LaterInstant => LocalTimeEvidence::Occurrence(LocalResolution::LaterOccurrence),
+        AmbiguityRule::EarlierInstant => {
+            LocalTimeEvidence::Occurrence(LocalResolution::EarlierOccurrence)
+        }
+        AmbiguityRule::LaterInstant => {
+            LocalTimeEvidence::Occurrence(LocalResolution::LaterOccurrence)
+        }
         AmbiguityRule::Refuse => LocalTimeEvidence::None,
     };
     let resolve = |week: CivilDate, label: WeekTime| {
         let ms = label.get() % DAY_MS;
-        let time = LocalTime::new((ms / 3_600_000) as u8, (ms / 60_000 % 60) as u8,
-            (ms / 1000 % 60) as u8, (ms % 1000) as u16).map_err(|_| ExpansionFault::TimeOverflow)?;
-        let date = week.checked_add_days(i64::from(label.get() / DAY_MS)).map_err(|_| ExpansionFault::TimeOverflow)?;
-        let instant = rules.resolve_local(LocalDateTime::new(date, time), calendar, evidence).map_err(ExpansionFault::Calendar)?;
-        epoch.tick_at(instant).map_err(|_| ExpansionFault::TimeOverflow)
+        let time = LocalTime::new(
+            (ms / 3_600_000) as u8,
+            (ms / 60_000 % 60) as u8,
+            (ms / 1000 % 60) as u8,
+            (ms % 1000) as u16,
+        )
+        .map_err(|_| ExpansionFault::TimeOverflow)?;
+        let date = week
+            .checked_add_days(i64::from(label.get() / DAY_MS))
+            .map_err(|_| ExpansionFault::TimeOverflow)?;
+        let instant = rules
+            .resolve_local(LocalDateTime::new(date, time), calendar, evidence)
+            .map_err(ExpansionFault::Calendar)?;
+        epoch
+            .tick_at(instant)
+            .map_err(|_| ExpansionFault::TimeOverflow)
     };
     let mut dated = Vec::with_capacity(stops.len());
     for (index, (week_offset, pattern)) in weeks.enumerate() {
         let stop = index as u16; // service_weeks checked the stop count.
-        let week_start = service_date.checked_add_days(week_offset)
+        let week_start = service_date
+            .checked_add_days(week_offset)
             .map_err(|_| ExpansionFault::TimeOverflow)?;
         let departure = resolve(week_start, pattern.departure)?;
         if index == 0 {
-            let instant = epoch.at(departure).map_err(|_| ExpansionFault::TimeOverflow)?;
-            if rules.operating_day(instant, calendar).map_err(ExpansionFault::Calendar)? != service_date {
+            let instant = epoch
+                .at(departure)
+                .map_err(|_| ExpansionFault::TimeOverflow)?;
+            if rules
+                .operating_day(instant, calendar)
+                .map_err(ExpansionFault::Calendar)?
+                != service_date
+            {
                 return Err(ExpansionFault::ServiceDayMismatch);
             }
         }
         let mut expected = BTreeSet::new();
         for &block in &pattern.pickups {
-            if !expected.insert(block) { return Err(ExpansionFault::DuplicatePickup { stop, block }); }
+            if !expected.insert(block) {
+                return Err(ExpansionFault::DuplicatePickup { stop, block });
+            }
         }
         let mut cutoffs = BTreeMap::new();
         for &(block, label) in &pattern.cutoffs {
-            if !expected.contains(&block) { return Err(ExpansionFault::UnexpectedCutoff { stop, block }); }
+            if !expected.contains(&block) {
+                return Err(ExpansionFault::UnexpectedCutoff { stop, block });
+            }
             let cutoff = resolve(week_start, label)?;
-            if cutoff > departure { return Err(ExpansionFault::AfterDeparture { stop, block }); }
-            if cutoffs.insert(block, cutoff).is_some() { return Err(ExpansionFault::DuplicateCutoff { stop, block }); }
+            if cutoff > departure {
+                return Err(ExpansionFault::AfterDeparture { stop, block });
+            }
+            if cutoffs.insert(block, cutoff).is_some() {
+                return Err(ExpansionFault::DuplicateCutoff { stop, block });
+            }
         }
         if let Some(&block) = expected.iter().find(|block| !cutoffs.contains_key(*block)) {
             return Err(ExpansionFault::MissingCutoff { stop, block });
         }
-        dated.push(DatedStop { run, stop, departure, cutoffs });
+        dated.push(DatedStop {
+            run,
+            stop,
+            departure,
+            cutoffs,
+        });
     }
     Ok(dated)
 }
 
 /// Offset of each template week's Monday from the selected operating date.
 fn service_weeks<'a>(
-    stops: &'a [PickupStop], calendar: &OperatingCalendar,
+    stops: &'a [PickupStop],
+    calendar: &OperatingCalendar,
 ) -> Result<impl Iterator<Item = (i64, &'a PickupStop)>, ExpansionFault> {
     let first = stops.first().ok_or(ExpansionFault::MissingStop)?.departure;
     if stops.len() > usize::from(u16::MAX) + 1 {
         return Err(ExpansionFault::TooManyStops);
     }
-    let next_civil_day = i64::from(first.get() % DAY_MS) < calendar.local_day_boundary().millis_since_midnight();
+    let next_civil_day =
+        i64::from(first.get() % DAY_MS) < calendar.local_day_boundary().millis_since_midnight();
     let mut offset = i64::from(next_civil_day) - i64::from(first.get() / DAY_MS);
     let mut previous = first;
     Ok(stops.iter().map(move |pattern| {
@@ -183,20 +236,44 @@ pub enum ConnectionFault {
 /// later handoff or readiness constraint. At equality both events must be for
 /// this boarding and car, at the cutoff tick and strictly ordered.
 pub fn check_connection(
-    stop: &DatedStop, boarding: Boarding, car: EntityKey, booked_cutoff: Tick,
-    readiness: CarReadiness, additional_ready: Option<Tick>, order: Option<SameTickOrder>,
+    stop: &DatedStop,
+    boarding: Boarding,
+    car: EntityKey,
+    booked_cutoff: Tick,
+    readiness: CarReadiness,
+    additional_ready: Option<Tick>,
+    order: Option<SameTickOrder>,
 ) -> Result<Tick, ConnectionFault> {
-    if boarding.run != stop.run || boarding.stop != stop.stop { return Err(ConnectionFault::WrongOccurrence); }
-    let cutoff = stop.cutoff(boarding.block).ok_or(ConnectionFault::BlockNotPickedUp)?;
-    if booked_cutoff != cutoff { return Err(ConnectionFault::SubstitutedCutoff { expected: cutoff }); }
+    if boarding.run != stop.run || boarding.stop != stop.stop {
+        return Err(ConnectionFault::WrongOccurrence);
+    }
+    let cutoff = stop
+        .cutoff(boarding.block)
+        .ok_or(ConnectionFault::BlockNotPickedUp)?;
+    if booked_cutoff != cutoff {
+        return Err(ConnectionFault::SubstitutedCutoff { expected: cutoff });
+    }
     let mut ready = match readiness {
         CarReadiness::ReadyAt(at) => at,
-        CarReadiness::Transfer { arrival, standard } => arrival.checked_add(standard).map_err(|_| ConnectionFault::TimeOverflow)?,
+        CarReadiness::Transfer { arrival, standard } => arrival
+            .checked_add(standard)
+            .map_err(|_| ConnectionFault::TimeOverflow)?,
     };
-    if let Some(later) = additional_ready { ready = ready.max(later); }
-    if ready > cutoff { return Err(ConnectionFault::Missed { ready, cutoff }); }
-    if ready == cutoff && !order.is_some_and(|w| w.car == car && w.boarding == boarding
-        && w.ready_event.t == cutoff && w.close_event.t == cutoff && w.ready_event < w.close_event) {
+    if let Some(later) = additional_ready {
+        ready = ready.max(later);
+    }
+    if ready > cutoff {
+        return Err(ConnectionFault::Missed { ready, cutoff });
+    }
+    if ready == cutoff
+        && !order.is_some_and(|w| {
+            w.car == car
+                && w.boarding == boarding
+                && w.ready_event.t == cutoff
+                && w.close_event.t == cutoff
+                && w.ready_event < w.close_event
+        })
+    {
         return Err(ConnectionFault::UnprovenOrder);
     }
     Ok(ready)

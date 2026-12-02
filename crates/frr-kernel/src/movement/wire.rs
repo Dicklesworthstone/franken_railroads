@@ -1,6 +1,6 @@
 use super::{
-    MovementError, PhysicalAuthority, UnitSpec, TrainMovement,
-    EntityKey, EntityKindRegistry, GrantId, RailroadId, UnitId, CarMm, KgMm,
+    CarMm, EntityKey, EntityKindRegistry, GrantId, KgMm, MovementError, PhysicalAuthority,
+    RailroadId, TrainMovement, UnitId, UnitSpec,
 };
 
 const STATE_TAG: &[u8] = b"frr-kernel/physical-movement-state/v1\0";
@@ -25,7 +25,10 @@ impl ReplayState {
     pub(super) fn new(authority: PhysicalAuthority) -> Self {
         Self {
             authority,
-            events: 0, kg_mm: KgMm::ZERO, distance_mm: 0, car_mm: CarMm::ZERO,
+            events: 0,
+            kg_mm: KgMm::ZERO,
+            distance_mm: 0,
+            car_mm: CarMm::ZERO,
         }
     }
 
@@ -41,17 +44,31 @@ impl ReplayState {
 
     pub(super) fn decode(bytes: &[u8], specs: &[UnitSpec]) -> Result<Self, MovementError> {
         let mut reader = Reader(bytes);
-        if reader.take(STATE_TAG.len())? != STATE_TAG { return Err(MovementError::Snapshot); }
+        if reader.take(STATE_TAG.len())? != STATE_TAG {
+            return Err(MovementError::Snapshot);
+        }
         let events = u64::from_be_bytes(reader.fixed()?);
         let kg_mm = KgMm::new(i128::from_be_bytes(reader.fixed()?));
         let distance_mm = u128::from_be_bytes(reader.fixed()?);
         let car_mm = CarMm::new(i128::from_be_bytes(reader.fixed()?));
-        if kg_mm.get() < 0 || car_mm.get() < 0 { return Err(MovementError::Snapshot); }
+        if kg_mm.get() < 0 || car_mm.get() < 0 {
+            return Err(MovementError::Snapshot);
+        }
         let authority_bytes = reader.blob()?;
         let authority = PhysicalAuthority::from_bytes(authority_bytes, specs.to_vec(), Vec::new())?;
-        if !reader.0.is_empty() { return Err(MovementError::Snapshot); }
-        let state = Self { authority, events, kg_mm, distance_mm, car_mm };
-        if state.encode() != bytes { return Err(MovementError::Snapshot); }
+        if !reader.0.is_empty() {
+            return Err(MovementError::Snapshot);
+        }
+        let state = Self {
+            authority,
+            events,
+            kg_mm,
+            distance_mm,
+            car_mm,
+        };
+        if state.encode() != bytes {
+            return Err(MovementError::Snapshot);
+        }
         Ok(state)
     }
 }
@@ -61,7 +78,9 @@ pub(super) struct RunProgress {
 }
 impl RunProgress {
     pub(super) fn new(steps: usize) -> Self {
-        Self { states: vec![Progress::Pending; steps] }
+        Self {
+            states: vec![Progress::Pending; steps],
+        }
     }
 
     pub(super) fn encode(&self) -> Vec<u8> {
@@ -100,7 +119,9 @@ impl RunProgress {
                 _ => return Err(MovementError::Snapshot),
             });
         }
-        if !reader.0.is_empty() { return Err(MovementError::Snapshot); }
+        if !reader.0.is_empty() {
+            return Err(MovementError::Snapshot);
+        }
         Ok(Self { states })
     }
 }
@@ -118,17 +139,27 @@ impl TrainMovement {
 
     pub(super) fn decode(bytes: &[u8]) -> Result<Self, MovementError> {
         let mut reader = Reader(bytes);
-        if reader.take(1)? != [0] { return Err(MovementError::Snapshot); }
+        if reader.take(1)? != [0] {
+            return Err(MovementError::Snapshot);
+        }
         let registry = EntityKindRegistry::built_in().map_err(|_| MovementError::Snapshot)?;
-        let train = EntityKey::from_bytes(reader.take(8)?, registry).map_err(|_| MovementError::Snapshot)?;
+        let train = EntityKey::from_bytes(reader.take(8)?, registry)
+            .map_err(|_| MovementError::Snapshot)?;
         let unit = UnitId::from_bytes(reader.take(4)?).map_err(|_| MovementError::Snapshot)?;
-        let railroad = RailroadId::from_bytes(reader.take(4)?).map_err(|_| MovementError::Snapshot)?;
+        let railroad =
+            RailroadId::from_bytes(reader.take(4)?).map_err(|_| MovementError::Snapshot)?;
         let mm = u64::from_be_bytes(reader.fixed()?);
         let gross_kg = u64::from_be_bytes(reader.fixed()?);
         if !reader.0.is_empty() || train.kind().code() != 2 || mm == 0 || gross_kg == 0 {
             return Err(MovementError::Snapshot);
         }
-        Ok(Self { train, unit, railroad, mm, gross_kg })
+        Ok(Self {
+            train,
+            unit,
+            railroad,
+            mm,
+            gross_kg,
+        })
     }
 }
 
@@ -143,12 +174,17 @@ pub(super) fn write_blob(bytes: &mut Vec<u8>, value: &[u8]) {
 struct Reader<'a>(&'a [u8]);
 impl<'a> Reader<'a> {
     fn take(&mut self, count: usize) -> Result<&'a [u8], MovementError> {
-        let (field, rest) = self.0.split_at_checked(count).ok_or(MovementError::Snapshot)?;
+        let (field, rest) = self
+            .0
+            .split_at_checked(count)
+            .ok_or(MovementError::Snapshot)?;
         self.0 = rest;
         Ok(field)
     }
     fn fixed<const N: usize>(&mut self) -> Result<[u8; N], MovementError> {
-        self.take(N)?.try_into().map_err(|_| MovementError::Snapshot)
+        self.take(N)?
+            .try_into()
+            .map_err(|_| MovementError::Snapshot)
     }
     fn len(&mut self) -> Result<usize, MovementError> {
         usize::try_from(u64::from_be_bytes(self.fixed()?)).map_err(|_| MovementError::Snapshot)

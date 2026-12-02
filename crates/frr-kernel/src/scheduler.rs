@@ -205,9 +205,7 @@ impl<P: Payload> Scheduler<P> {
         for (key, bytes) in records {
             check_entity(key)?;
             if state.insert(key, bytes).is_some() {
-                return Err(KernelFault::InvalidInput(
-                    "duplicate initial entity record",
-                ));
+                return Err(KernelFault::InvalidInput("duplicate initial entity record"));
             }
         }
         Ok(Self {
@@ -261,7 +259,9 @@ impl<P: Payload> Scheduler<P> {
         self.queue.peek().map(|(key, slot)| {
             (
                 key,
-                self.arena[slot as usize].as_ref().expect("live queue payload"),
+                self.arena[slot as usize]
+                    .as_ref()
+                    .expect("live queue payload"),
             )
         })
     }
@@ -332,7 +332,9 @@ impl<P: Payload> Scheduler<P> {
         };
         let mut frontier = self.frontier;
         frontier.advance(&executing, self.config.limits)?;
-        let payload = self.arena[slot as usize].as_ref().expect("live queue payload");
+        let payload = self.arena[slot as usize]
+            .as_ref()
+            .expect("live queue payload");
         let view = EventView {
             key: executing,
             payload,
@@ -402,24 +404,29 @@ impl<P: Payload> Scheduler<P> {
                 .push(key, slot)
                 .expect("queue identity and capacity were preflighted");
         }
-        self.observations.extend(
-            transaction
-                .observations
-                .into_iter()
-                .map(|body| CommittedOutput { source: executing, body }),
-        );
-        self.usage.extend(
-            transaction
-                .usage
-                .into_iter()
-                .map(|body| CommittedOutput { source: executing, body }),
-        );
+        self.observations
+            .extend(
+                transaction
+                    .observations
+                    .into_iter()
+                    .map(|body| CommittedOutput {
+                        source: executing,
+                        body,
+                    }),
+            );
+        self.usage
+            .extend(transaction.usage.into_iter().map(|body| CommittedOutput {
+                source: executing,
+                body,
+            }));
         // The previous frontier is about to disappear. Keep its intervention
         // serial allocated even when it emitted no children or output records.
         if let Some(target) = self.frontier.last().map(|key| key.target)
             && target.kind().code() == crate::fork::INTERVENTION_ORIGIN
         {
-            self.origins.entry(target).or_insert(OriginCounter::new(target));
+            self.origins
+                .entry(target)
+                .or_insert(OriginCounter::new(target));
         }
         self.frontier = frontier;
         self.trace = trace;
@@ -467,8 +474,8 @@ impl<P: Payload> Scheduler<P> {
             self.arena[slot as usize] = Some(payload);
             slot
         } else {
-            let slot = u32::try_from(self.arena.len())
-                .expect("payload arena capacity was preflighted");
+            let slot =
+                u32::try_from(self.arena.len()).expect("payload arena capacity was preflighted");
             self.arena.push(Some(payload));
             slot
         }
@@ -490,7 +497,5 @@ fn check_entity(entity: EntityKey) -> Result<(), KernelFault> {
         .map_err(|_| KernelFault::InvalidInput("entity kind registry"))?;
     EntityKey::from_bytes(&entity.to_bytes(), registry)
         .map(|_| ())
-        .map_err(|_| {
-            KernelFault::InvalidInput("entity kind is outside the registered vocabulary")
-        })
+        .map_err(|_| KernelFault::InvalidInput("entity kind is outside the registered vocabulary"))
 }

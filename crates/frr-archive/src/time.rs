@@ -130,7 +130,9 @@ mod tests {
 
     #[test]
     fn custody_dates_obey_the_gregorian_calendar() {
-        eprintln!("checking month lengths and the 4/100/400 leap-year rule without date normalization");
+        eprintln!(
+            "checking month lengths and the 4/100/400 leap-year rule without date normalization"
+        );
         for invalid in [
             "2027-02-29T00:00:00Z",
             "2028-02-30T00:00:00Z",
@@ -161,7 +163,9 @@ mod tests {
 
     #[test]
     fn timestamp_fields_have_one_unsigned_fixed_width_spelling() {
-        eprintln!("checking signs, unpadded fields, fractional precision, separators and Unicode are refused");
+        eprintln!(
+            "checking signs, unpadded fields, fractional precision, separators and Unicode are refused"
+        );
         for invalid in [
             "2026-11-30T-1:00:00Z",
             "2026-11-30T00:-1:00Z",
@@ -186,7 +190,11 @@ mod tests {
             "2026-11-30T00:00:éZ",
             "2026-11-30T00:00:00.é0Z",
         ] {
-            assert_eq!(parse_utc(invalid), None, "noncanonical timestamp {invalid:?}");
+            assert_eq!(
+                parse_utc(invalid),
+                None,
+                "noncanonical timestamp {invalid:?}"
+            );
         }
         assert_eq!(parse_utc("1970-01-01T00:00:00.001Z"), Some(1));
         assert_eq!(parse_utc("1970-01-01T00:00:00.999Z"), Some(999));
@@ -194,7 +202,9 @@ mod tests {
 
     #[test]
     fn time_overflow_and_unregistered_leap_labels_are_refused() {
-        eprintln!("checking oversized years, out-of-range times and leap labels cannot wrap a custody cutoff");
+        eprintln!(
+            "checking oversized years, out-of-range times and leap labels cannot wrap a custody cutoff"
+        );
         for invalid in [
             "2026-11-30T24:00:00Z",
             "2026-11-30T00:60:00Z",
@@ -206,7 +216,11 @@ mod tests {
             "9223372036854775808-01-01T00:00:00Z",
             "-9223372036854775808-01-01T00:00:00Z",
         ] {
-            assert_eq!(parse_utc(invalid), None, "unrepresentable timestamp {invalid}");
+            assert_eq!(
+                parse_utc(invalid),
+                None,
+                "unrepresentable timestamp {invalid}"
+            );
         }
     }
 }

@@ -46,36 +46,72 @@ impl BoundPower {
             "individual power requires admitted departure consists",
         ))?;
         for (run, departure) in script.runs.iter().zip(departures) {
-            let duty = checked.duty(run.train)
+            let duty = checked
+                .duty(run.train)
                 .ok_or_else(|| binding(run.train, "missing power duty"))?;
             let first = &run.steps[0];
             let last = run.steps.last().expect("validated nonempty run");
-            if duty.carrier != run.railroad || duty.from != first.from || duty.to != last.to
-                || duty.occupied.start != first.enter || duty.occupied.end != last.clear {
+            if duty.carrier != run.railroad
+                || duty.from != first.from
+                || duty.to != last.to
+                || duty.occupied.start != first.enter
+                || duty.occupied.end != last.clear
+            {
                 return Err(binding(run.train, "power duty differs from physical run"));
             }
             let totals = checked.totals(run.train).ok_or(MovementError::Snapshot)?;
-            if totals.mass != departure.locomotive_mass || totals.length != departure.locomotive_length {
-                return Err(binding(run.train, "power totals differ from departure consist"));
+            if totals.mass != departure.locomotive_mass
+                || totals.length != departure.locomotive_length
+            {
+                return Err(binding(
+                    run.train,
+                    "power totals differ from departure consist",
+                ));
             }
             if let Some(equipment) = equipment {
-                let facts = &equipment.assignments.iter()
+                let facts = &equipment
+                    .assignments
+                    .iter()
                     .find(|a| a.proposed.consist.train == run.train)
-                    .ok_or_else(|| binding(run.train, "missing equipment assignment"))?.proposed;
-                let head = facts.vehicles.iter()
-                    .take_while(|v| v.kind == EquipmentKind::Locomotive).count();
-                let assignment = checked.assignment(run.train).ok_or(MovementError::Snapshot)?;
+                    .ok_or_else(|| binding(run.train, "missing equipment assignment"))?
+                    .proposed;
+                let head = facts
+                    .vehicles
+                    .iter()
+                    .take_while(|v| v.kind == EquipmentKind::Locomotive)
+                    .count();
+                let assignment = checked
+                    .assignment(run.train)
+                    .ok_or(MovementError::Snapshot)?;
                 if head != assignment.units.len()
-                    || facts.vehicles[head..].iter().any(|v| v.kind == EquipmentKind::Locomotive) {
-                    return Err(binding(run.train, "equipment locomotive complement differs from power assignment"));
+                    || facts.vehicles[head..]
+                        .iter()
+                        .any(|v| v.kind == EquipmentKind::Locomotive)
+                {
+                    return Err(binding(
+                        run.train,
+                        "equipment locomotive complement differs from power assignment",
+                    ));
                 }
                 for (vehicle, usage) in facts.vehicles[..head].iter().zip(&assignment.units) {
-                    let unit = checked.unit(usage.locomotive).ok_or(MovementError::Snapshot)?;
-                    let mass = vehicle.axles.iter().try_fold(0u64, |total, axle|
-                        total.checked_add(u64::from(axle.mass_kg))).ok_or(MovementError::Overflow)?;
-                    if vehicle.entity != usage.locomotive || mass != unit.mass.get()
-                        || u64::from(vehicle.length_mm) != unit.length.get() {
-                        return Err(binding(run.train, "equipment identity or dimensions differ from assigned locomotive"));
+                    let unit = checked
+                        .unit(usage.locomotive)
+                        .ok_or(MovementError::Snapshot)?;
+                    let mass = vehicle
+                        .axles
+                        .iter()
+                        .try_fold(0u64, |total, axle| {
+                            total.checked_add(u64::from(axle.mass_kg))
+                        })
+                        .ok_or(MovementError::Overflow)?;
+                    if vehicle.entity != usage.locomotive
+                        || mass != unit.mass.get()
+                        || u64::from(vehicle.length_mm) != unit.length.get()
+                    {
+                        return Err(binding(
+                            run.train,
+                            "equipment identity or dimensions differ from assigned locomotive",
+                        ));
                     }
                 }
             }
@@ -91,17 +127,26 @@ impl BoundPower {
     }
 
     pub(super) fn initial(&self) -> PowerState {
-        PowerState(self.checked.fleet().map(|unit| LocomotiveState {
-            locomotive: unit.locomotive, at: unit.at, available_at: unit.available_at,
-            train: None, last_train: None,
-        }).collect())
+        PowerState(
+            self.checked
+                .fleet()
+                .map(|unit| LocomotiveState {
+                    locomotive: unit.locomotive,
+                    at: unit.at,
+                    available_at: unit.available_at,
+                    train: None,
+                    last_train: None,
+                })
+                .collect(),
+        )
     }
 
     pub(super) fn decode(&self, bytes: &[u8]) -> Result<PowerState, MovementError> {
         let mut input = bytes;
         let tag = b"frr-kernel/individual-power-state/v1\0";
         if take(&mut input, tag.len())? != tag
-            || u64::from_be_bytes(fixed(&mut input)?) != self.checked.fleet().len() as u64 {
+            || u64::from_be_bytes(fixed(&mut input)?) != self.checked.fleet().len() as u64
+        {
             return Err(MovementError::Snapshot);
         }
         let mut units = Vec::with_capacity(self.checked.fleet().len());
@@ -109,7 +154,9 @@ impl BoundPower {
         for unit in self.checked.fleet() {
             let locomotive = EntityKey::from_bytes(take(&mut input, 8)?, registry)
                 .map_err(|_| MovementError::Snapshot)?;
-            if locomotive != unit.locomotive { return Err(MovementError::Snapshot); }
+            if locomotive != unit.locomotive {
+                return Err(MovementError::Snapshot);
+            }
             let at = AnchorId::new(u128::from_be_bytes(fixed(&mut input)?));
             let available_at = Tick::new(i64::from_be_bytes(fixed(&mut input)?));
             let mut trains = [None, None];
@@ -119,8 +166,11 @@ impl BoundPower {
                     1 => {
                         let key = EntityKey::from_bytes(take(&mut input, 8)?, registry)
                             .map_err(|_| MovementError::Snapshot)?;
-                        if !self.checked.assignment(key).is_some_and(|a|
-                            a.units.iter().any(|u| u.locomotive == locomotive)) {
+                        if !self
+                            .checked
+                            .assignment(key)
+                            .is_some_and(|a| a.units.iter().any(|u| u.locomotive == locomotive))
+                        {
                             return Err(MovementError::Snapshot);
                         }
                         Some(key)
@@ -128,26 +178,56 @@ impl BoundPower {
                     _ => return Err(MovementError::Snapshot),
                 };
             }
-            units.push(LocomotiveState { locomotive, at, available_at,
-                train: trains[0], last_train: trains[1] });
+            units.push(LocomotiveState {
+                locomotive,
+                at,
+                available_at,
+                train: trains[0],
+                last_train: trains[1],
+            });
         }
-        if !input.is_empty() { return Err(MovementError::Snapshot); }
+        if !input.is_empty() {
+            return Err(MovementError::Snapshot);
+        }
         let state = PowerState(units);
-        if state.encode() != bytes { return Err(MovementError::Snapshot); }
+        if state.encode() != bytes {
+            return Err(MovementError::Snapshot);
+        }
         Ok(state)
     }
 
-    pub(super) fn enter(&self, state: &mut PowerState, run: &TrainRun, first: bool, at: Tick) -> Result<(), MovementError> {
-        let assignment = self.checked.assignment(run.train).ok_or(MovementError::Snapshot)?;
-        let duty = self.checked.duty(run.train).ok_or(MovementError::Snapshot)?;
+    pub(super) fn enter(
+        &self,
+        state: &mut PowerState,
+        run: &TrainRun,
+        first: bool,
+        at: Tick,
+    ) -> Result<(), MovementError> {
+        let assignment = self
+            .checked
+            .assignment(run.train)
+            .ok_or(MovementError::Snapshot)?;
+        let duty = self
+            .checked
+            .duty(run.train)
+            .ok_or(MovementError::Snapshot)?;
         for usage in &assignment.units {
             let unit = state.unit_mut(usage.locomotive)?;
-            let fault = |reason| MovementError::PowerEntry { train: run.train,
-                locomotive: usage.locomotive, reason };
+            let fault = |reason| MovementError::PowerEntry {
+                train: run.train,
+                locomotive: usage.locomotive,
+                reason,
+            };
             if first {
-                if unit.train.is_some() { return Err(fault("locomotive still held by a train")); }
-                if unit.at != duty.from { return Err(fault("locomotive at another pool location")); }
-                if unit.available_at > at { return Err(fault("locomotive turnaround not complete")); }
+                if unit.train.is_some() {
+                    return Err(fault("locomotive still held by a train"));
+                }
+                if unit.at != duty.from {
+                    return Err(fault("locomotive at another pool location"));
+                }
+                if unit.available_at > at {
+                    return Err(fault("locomotive turnaround not complete"));
+                }
                 if unit.last_train != self.checked.predecessor(run.train, usage.locomotive) {
                     return Err(fault("predecessor has not physically released locomotive"));
                 }
@@ -159,15 +239,31 @@ impl BoundPower {
         Ok(())
     }
 
-    pub(super) fn release(&self, state: &mut PowerState, run: &TrainRun, at: Tick) -> Result<(), MovementError> {
-        let assignment = self.checked.assignment(run.train).ok_or(MovementError::Snapshot)?;
-        let duty = self.checked.duty(run.train).ok_or(MovementError::Snapshot)?;
-        let available_at = at.checked_add(duty.turnaround).map_err(|_| MovementError::Overflow)?;
+    pub(super) fn release(
+        &self,
+        state: &mut PowerState,
+        run: &TrainRun,
+        at: Tick,
+    ) -> Result<(), MovementError> {
+        let assignment = self
+            .checked
+            .assignment(run.train)
+            .ok_or(MovementError::Snapshot)?;
+        let duty = self
+            .checked
+            .duty(run.train)
+            .ok_or(MovementError::Snapshot)?;
+        let available_at = at
+            .checked_add(duty.turnaround)
+            .map_err(|_| MovementError::Overflow)?;
         for usage in &assignment.units {
             let unit = state.unit_mut(usage.locomotive)?;
             if unit.train != Some(run.train) {
-                return Err(MovementError::PowerEntry { train: run.train,
-                    locomotive: usage.locomotive, reason: "release without locomotive custody" });
+                return Err(MovementError::PowerEntry {
+                    train: run.train,
+                    locomotive: usage.locomotive,
+                    reason: "release without locomotive custody",
+                });
             }
             unit.train = None;
             unit.last_train = Some(run.train);
@@ -181,7 +277,9 @@ impl BoundPower {
 pub(super) struct PowerState(pub(super) Vec<LocomotiveState>);
 impl PowerState {
     fn unit_mut(&mut self, locomotive: EntityKey) -> Result<&mut LocomotiveState, MovementError> {
-        let i = self.0.binary_search_by_key(&locomotive, |unit| unit.locomotive)
+        let i = self
+            .0
+            .binary_search_by_key(&locomotive, |unit| unit.locomotive)
             .map_err(|_| MovementError::Snapshot)?;
         Ok(&mut self.0[i])
     }
@@ -194,7 +292,9 @@ impl PowerState {
             bytes.extend(unit.available_at.to_bytes());
             for train in [unit.train, unit.last_train] {
                 bytes.push(u8::from(train.is_some()));
-                if let Some(train) = train { bytes.extend(train.to_bytes()); }
+                if let Some(train) = train {
+                    bytes.extend(train.to_bytes());
+                }
             }
         }
         bytes
@@ -202,10 +302,14 @@ impl PowerState {
 }
 
 fn take<'a>(bytes: &mut &'a [u8], count: usize) -> Result<&'a [u8], MovementError> {
-    let (field, rest) = bytes.split_at_checked(count).ok_or(MovementError::Snapshot)?;
+    let (field, rest) = bytes
+        .split_at_checked(count)
+        .ok_or(MovementError::Snapshot)?;
     *bytes = rest;
     Ok(field)
 }
 fn fixed<const N: usize>(bytes: &mut &[u8]) -> Result<[u8; N], MovementError> {
-    take(bytes, N)?.try_into().map_err(|_| MovementError::Snapshot)
+    take(bytes, N)?
+        .try_into()
+        .map_err(|_| MovementError::Snapshot)
 }

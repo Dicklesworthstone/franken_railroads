@@ -1,7 +1,11 @@
 mod common;
 
 use common::{at, book, car, movement, request};
-use frr_core::{Digest, key::{InterchangeId, RailroadId, ShipmentId, YardId}, quantity::DurationMs};
+use frr_core::{
+    Digest,
+    key::{InterchangeId, RailroadId, ShipmentId, YardId},
+    quantity::DurationMs,
+};
 use frr_plan::{
     check::itinerary::{Handoff, Transfer},
     schema::ServicePromiseId,
@@ -62,8 +66,12 @@ fn miss(book: &FreightBook) -> MissReport {
 }
 
 fn used(book: &FreightBook, symbol: u32) -> u32 {
-    book.utilization().iter()
-        .find(|(section, _)| section.run.service.get() == symbol).unwrap().1.booked
+    book.utilization()
+        .iter()
+        .find(|(section, _)| section.run.service.get() == symbol)
+        .unwrap()
+        .1
+        .booked
 }
 
 #[test]
@@ -74,14 +82,22 @@ fn delivered_miss_replaces_only_future_space_and_retains_identity_and_original_t
     let before = book.utilization().clone();
     assert_eq!(
         book.recover(report, at(199)).unwrap_err(),
-        RecoveryFault::Undelivered { delivered: at(200), built_at: at(199) },
+        RecoveryFault::Undelivered {
+            delivered: at(200),
+            built_at: at(199)
+        },
     );
     assert_eq!(book.utilization(), &before);
     assert_eq!(book.active(car(1)).unwrap().trip, original);
     assert!(book.reports().next().is_none());
 
     let decision = book.recover(report, at(200)).unwrap();
-    let RecoveryOutcome::Replaced { previous, trip, opening_transfer } = decision.outcome else {
+    let RecoveryOutcome::Replaced {
+        previous,
+        trip,
+        opening_transfer,
+    } = decision.outcome
+    else {
         panic!("the later admitted express has room");
     };
     assert!(!decision.repeated);
@@ -94,12 +110,23 @@ fn delivered_miss_replaces_only_future_space_and_retains_identity_and_original_t
     assert_eq!(trip.trip.legs[0].run.service.get(), 21);
     assert_eq!(trip.trip.planned_delivery, at(300));
     assert_eq!(book.history(car(1)).unwrap()[0].trip, original);
-    assert_eq!((used(&book, 10), used(&book, 20), used(&book, 21)), (1, 0, 1));
+    assert_eq!(
+        (used(&book, 10), used(&book, 20), used(&book, 21)),
+        (1, 0, 1)
+    );
     for (&section, usage) in book.utilization() {
         let expected = match section.run.service.get() {
-            10 => vec![SectionOwner { car: car(1), active_itinerary: false, traversed_prefix: true }],
+            10 => vec![SectionOwner {
+                car: car(1),
+                active_itinerary: false,
+                traversed_prefix: true,
+            }],
             20 => vec![],
-            21 => vec![SectionOwner { car: car(1), active_itinerary: true, traversed_prefix: false }],
+            21 => vec![SectionOwner {
+                car: car(1),
+                active_itinerary: true,
+                traversed_prefix: false,
+            }],
             _ => panic!("unknown service in fixture"),
         };
         let ownership = book.section_ownership(section).unwrap();
@@ -107,8 +134,14 @@ fn delivered_miss_replaces_only_future_space_and_retains_identity_and_original_t
         assert_eq!(ownership.owners, expected);
     }
     let known = *book.utilization().keys().next().unwrap();
-    let unknown = Section { from_stop: known.from_stop + 1, ..known };
-    assert_eq!(book.section_ownership(unknown).unwrap_err(), BookingFault::MissingCapacity(unknown));
+    let unknown = Section {
+        from_stop: known.from_stop + 1,
+        ..known
+    };
+    assert_eq!(
+        book.section_ownership(unknown).unwrap_err(),
+        BookingFault::MissingCapacity(unknown)
+    );
 }
 
 #[test]
@@ -135,10 +168,16 @@ fn redelivery_is_idempotent_but_changed_payload_and_stale_replacement_are_refuse
         book.recover(changed, at(202)).unwrap_err(),
         RecoveryFault::ReportIdConflict(report.id),
     );
-    let stale = MissReport { id: Digest::hash(b"stale issue"), ..report };
+    let stale = MissReport {
+        id: Digest::hash(b"stale issue"),
+        ..report
+    };
     assert_eq!(
         book.recover(stale, at(202)).unwrap_err(),
-        RecoveryFault::StaleItinerary { expected: active, supplied: report.replaces },
+        RecoveryFault::StaleItinerary {
+            expected: active,
+            supplied: report.replaces
+        },
     );
     assert_eq!(book.utilization(), &snapshot);
     assert_eq!(book.last_built_at(), Some(at(201)));
@@ -160,7 +199,10 @@ fn failed_recovery_keeps_prior_reservations_and_caches_the_failed_attempt() {
     assert_eq!(book.active(car(1)).unwrap().trip, original);
     assert!(book.history(car(1)).unwrap().is_empty());
     assert_eq!(book.utilization(), &snapshot);
-    assert_eq!((used(&book, 10), used(&book, 20), used(&book, 21)), (1, 1, 1));
+    assert_eq!(
+        (used(&book, 10), used(&book, 20), used(&book, 21)),
+        (1, 1, 1)
+    );
     assert!(book.recover(report, at(201)).unwrap().repeated);
     assert_eq!(book.reports().count(), 1);
     assert_eq!(book.utilization(), &snapshot);
@@ -196,7 +238,10 @@ fn missing_a_replacement_first_leg_keeps_the_original_inbound_anchor() {
         vec![
             transfer(1, 202),
             transfer(2, 202),
-            Transfer { handoff: None, ..transfer(3, 303) },
+            Transfer {
+                handoff: None,
+                ..transfer(3, 303)
+            },
         ],
         1,
     );
@@ -212,10 +257,16 @@ fn missing_a_replacement_first_leg_keeps_the_original_inbound_anchor() {
         delivered_at: at(250),
         ..first
     };
-    let changed_arrival = MissReport { arrived_at: at(164), ..next };
+    let changed_arrival = MissReport {
+        arrived_at: at(164),
+        ..next
+    };
     assert_eq!(
         book.recover(changed_arrival, at(250)).unwrap_err(),
-        RecoveryFault::ConflictingArrival { previous: at(165), supplied: at(164) },
+        RecoveryFault::ConflictingArrival {
+            previous: at(165),
+            supplied: at(164)
+        },
     );
     let denied = book.recover(next, at(250)).unwrap();
     assert!(matches!(
@@ -228,7 +279,10 @@ fn missing_a_replacement_first_leg_keeps_the_original_inbound_anchor() {
     ));
     assert_eq!(book.active(car(1)).unwrap().trip.digest(), next.replaces);
     assert_eq!(book.history(car(1)).unwrap().len(), 1);
-    assert_eq!((used(&book, 10), used(&book, 21), used(&book, 22)), (1, 1, 0));
+    assert_eq!(
+        (used(&book, 10), used(&book, 21), used(&book, 22)),
+        (1, 1, 0)
+    );
 }
 
 #[test]
@@ -241,13 +295,19 @@ fn recovery_uses_reported_arrival_and_the_pinned_processing_standard() {
         ],
         vec![
             transfer(1, 202),
-            Transfer { standard: DurationMs::new(10 * 60_000), ..transfer(2, 202) },
+            Transfer {
+                standard: DurationMs::new(10 * 60_000),
+                ..transfer(2, 202)
+            },
         ],
         1,
     );
     book.dispatch(&[request(1, 1, 3, 80, 0)], at(80)).unwrap();
     let report = MissReport {
-        arrived_at: at(220), ready_at: at(221), observed_at: at(222), delivered_at: at(225),
+        arrived_at: at(220),
+        ready_at: at(221),
+        observed_at: at(222),
+        delivered_at: at(225),
         ..miss(&book)
     };
     let original = book.active(car(1)).unwrap().trip.digest();
@@ -263,7 +323,10 @@ fn recovery_uses_reported_arrival_and_the_pinned_processing_standard() {
     ));
     assert_eq!(book.active(car(1)).unwrap().trip.digest(), original);
     // One minute earlier passes; equality has no supplied ready-before-close proof.
-    let report = MissReport { arrived_at: at(219), ..report };
+    let report = MissReport {
+        arrived_at: at(219),
+        ..report
+    };
     assert!(matches!(
         earlier.recover(report, at(225)).unwrap().outcome,
         RecoveryOutcome::Replaced { .. }
@@ -276,7 +339,14 @@ fn equal_replacement_routes_with_different_delivered_facts_have_distinct_input_c
     let mut b = a.clone();
     let report = miss(&a);
     a.recover(report, at(200)).unwrap();
-    b.recover(MissReport { ready_at: at(172), ..report }, at(200)).unwrap();
+    b.recover(
+        MissReport {
+            ready_at: at(172),
+            ..report
+        },
+        at(200),
+    )
+    .unwrap();
     let first = a.active(car(1)).unwrap();
     let second = b.active(car(1)).unwrap();
     assert_eq!(first.trip, second.trip);
@@ -290,27 +360,76 @@ fn swapped_identity_or_impossible_report_clock_cannot_modify_a_booking() {
     let before = book.utilization().clone();
     let original = book.active(car(1)).unwrap().trip.clone();
     assert_eq!(
-        book.recover(MissReport { shipment: ShipmentId::new_checked(77), ..report }, at(200)).unwrap_err(),
+        book.recover(
+            MissReport {
+                shipment: ShipmentId::new_checked(77),
+                ..report
+            },
+            at(200)
+        )
+        .unwrap_err(),
         RecoveryFault::WrongShipment,
     );
     assert_eq!(
-        book.recover(MissReport { promise: ServicePromiseId(77), ..report }, at(200)).unwrap_err(),
+        book.recover(
+            MissReport {
+                promise: ServicePromiseId(77),
+                ..report
+            },
+            at(200)
+        )
+        .unwrap_err(),
         RecoveryFault::WrongPromise,
     );
     assert_eq!(
-        book.recover(MissReport { location: YardId::new(99), ..report }, at(200)).unwrap_err(),
-        RecoveryFault::WrongLocation { expected: YardId::new(2), supplied: YardId::new(99) },
+        book.recover(
+            MissReport {
+                location: YardId::new(99),
+                ..report
+            },
+            at(200)
+        )
+        .unwrap_err(),
+        RecoveryFault::WrongLocation {
+            expected: YardId::new(2),
+            supplied: YardId::new(99)
+        },
     );
     assert_eq!(
-        book.recover(MissReport { ready_at: at(201), ..report }, at(200)).unwrap_err(),
+        book.recover(
+            MissReport {
+                ready_at: at(201),
+                ..report
+            },
+            at(200)
+        )
+        .unwrap_err(),
         RecoveryFault::InvalidChronology,
     );
     assert_eq!(
-        book.recover(MissReport { ready_at: at(165), observed_at: at(169), ..report }, at(200)).unwrap_err(),
-        RecoveryFault::MissBeforeCutoff { cutoff: at(170), observed: at(169) },
+        book.recover(
+            MissReport {
+                ready_at: at(165),
+                observed_at: at(169),
+                ..report
+            },
+            at(200)
+        )
+        .unwrap_err(),
+        RecoveryFault::MissBeforeCutoff {
+            cutoff: at(170),
+            observed: at(169)
+        },
     );
     assert_eq!(
-        book.recover(MissReport { arrived_at: at(99), ..report }, at(200)).unwrap_err(),
+        book.recover(
+            MissReport {
+                arrived_at: at(99),
+                ..report
+            },
+            at(200)
+        )
+        .unwrap_err(),
         RecoveryFault::InvalidChronology,
     );
     assert_eq!(book.active(car(1)).unwrap().trip, original);
@@ -327,7 +446,10 @@ fn recovery_clock_cannot_precede_a_later_dispatch_batch() {
     let before = book.utilization().clone();
     assert_eq!(
         book.recover(report, at(200)).unwrap_err(),
-        RecoveryFault::Booking(BookingFault::Backdated { previous: at(201), supplied: at(200) }),
+        RecoveryFault::Booking(BookingFault::Backdated {
+            previous: at(201),
+            supplied: at(200)
+        }),
     );
     assert_eq!(book.utilization(), &before);
     assert!(book.reports().next().is_none());
@@ -346,8 +468,16 @@ fn second_recovery_retains_prefixes_from_both_previous_itineraries() {
         vec![
             transfer(1, 202),
             transfer(2, 202),
-            Transfer { inbound: 2, handoff: None, ..transfer(3, 202) },
-            Transfer { inbound: 2, handoff: None, ..transfer(4, 202) },
+            Transfer {
+                inbound: 2,
+                handoff: None,
+                ..transfer(3, 202)
+            },
+            Transfer {
+                inbound: 2,
+                handoff: None,
+                ..transfer(4, 202)
+            },
         ],
         1,
     );
@@ -368,7 +498,10 @@ fn second_recovery_retains_prefixes_from_both_previous_itineraries() {
     let result = book.recover(second, at(350)).unwrap();
     assert!(matches!(
         result.outcome,
-        RecoveryOutcome::Replaced { opening_transfer: Some(3), .. }
+        RecoveryOutcome::Replaced {
+            opening_transfer: Some(3),
+            ..
+        }
     ));
     let active = &book.active(car(1)).unwrap().trip;
     assert_eq!(active.revision, 2);
@@ -376,7 +509,11 @@ fn second_recovery_retains_prefixes_from_both_previous_itineraries() {
     assert_eq!(active.promise, first.promise);
     assert_eq!(book.history(car(1)).unwrap().len(), 2);
     for symbol in [10, 21, 31] {
-        assert_eq!(used(&book, symbol), 1, "retained or replacement run {symbol}");
+        assert_eq!(
+            used(&book, symbol),
+            1,
+            "retained or replacement run {symbol}"
+        );
     }
     for symbol in [20, 30] {
         assert_eq!(used(&book, symbol), 0, "replaced suffix run {symbol}");
@@ -404,7 +541,14 @@ fn repeated_capacity_denial_retains_its_original_owners_after_another_car_change
     let frozen = denied.blocked_space.unwrap();
     assert_eq!(frozen.section.run.service.get(), 21);
     assert_eq!(frozen.usage.booked, 1);
-    assert_eq!(frozen.owners, [SectionOwner { car: car(2), active_itinerary: true, traversed_prefix: false }]);
+    assert_eq!(
+        frozen.owners,
+        [SectionOwner {
+            car: car(2),
+            active_itinerary: true,
+            traversed_prefix: false
+        }]
+    );
 
     let holder = &book.active(car(2)).unwrap().trip;
     let second_miss = MissReport {
@@ -422,7 +566,12 @@ fn repeated_capacity_denial_retains_its_original_owners_after_another_car_change
     };
     let revised = book.recover(second_miss, at(240)).unwrap();
     assert!(matches!(revised.outcome, RecoveryOutcome::Replaced { .. }));
-    assert!(book.section_ownership(frozen.section).unwrap().owners.is_empty());
+    assert!(
+        book.section_ownership(frozen.section)
+            .unwrap()
+            .owners
+            .is_empty()
+    );
     let repeated = book.recover(first_miss, at(241)).unwrap();
     assert!(repeated.repeated);
     assert_eq!(repeated.blocked_space, Some(frozen));

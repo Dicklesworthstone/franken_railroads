@@ -41,8 +41,11 @@ fn scarce_fleet_fills_the_higher_cost_order_within_slot_capacity() {
     assert_eq!(first["movements"][0]["to"]["name"], "Grain elevator");
     assert_eq!(first["movements"][0]["cars"], 3);
     assert_eq!(first["movements"][1]["cars"], 2);
-    assert_eq!(first["holds"], json!([{"yard":{"id":1, "name":"Interchange"},
-        "intervals":[{"start_bucket":0,"end_bucket":1,"cars":2}]}]));
+    assert_eq!(
+        first["holds"],
+        json!([{"yard":{"id":1, "name":"Interchange"},
+        "intervals":[{"start_bucket":0,"end_bucket":1,"cars":2}]}])
+    );
     assert_eq!(first["deliveries"][0]["bucket"], 1);
     assert_eq!(first["deliveries"][1]["bucket"], 2);
     assert_eq!(first["shortfalls"].as_array().unwrap().len(), 2);

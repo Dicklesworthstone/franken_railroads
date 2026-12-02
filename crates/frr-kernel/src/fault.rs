@@ -47,7 +47,11 @@ impl fmt::Display for KernelFault {
             Self::BackwardInsertion { at } => write!(f, "backward event insertion: {at:?}"),
             Self::StaleBoundary => f.write_str("event does not advance the committed frontier"),
             Self::ZeroTimeCycle { tick } => {
-                write!(f, "same-tick round or event limit exceeded at {}", tick.get())
+                write!(
+                    f,
+                    "same-tick round or event limit exceeded at {}",
+                    tick.get()
+                )
             }
             Self::Overflow { at } => write!(f, "event arithmetic overflow: {at:?}"),
             Self::InvariantBreach { po, at } => {

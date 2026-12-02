@@ -34,7 +34,10 @@ pub enum FreightMeetError {
     InvalidLength(Direction),
     ZeroSpeedLimit(Direction),
     NegativeRulingGrade(Direction),
-    Performance { direction: Direction, cause: PerformanceError },
+    Performance {
+        direction: Direction,
+        cause: PerformanceError,
+    },
     CannotSustainMovement(Direction),
     Meet(MeetError),
     Verification(VerificationError),
@@ -80,7 +83,13 @@ impl FreightTrain {
         let fault = |cause| FreightMeetError::Performance { direction, cause };
         let cap = self.speed_limit_mm_s.min(model.speed_limit_mm_s());
         let balance = model
-            .balance(self.makeup, self.notch, self.rail, self.ruling_grade_ppm, cap)
+            .balance(
+                self.makeup,
+                self.notch,
+                self.rail,
+                self.ruling_grade_ppm,
+                cap,
+            )
             .map_err(fault)?;
         let speed = if balance.net_force_mn >= Rational::ZERO {
             cap
@@ -118,7 +127,11 @@ pub fn schedule_freight_meet(
         .map_err(FreightMeetError::Meet)?;
     verify_timetable(topology, east.train, west.train, &timetable)
         .map_err(FreightMeetError::Verification)?;
-    Ok(FreightMeet { east, west, timetable })
+    Ok(FreightMeet {
+        east,
+        west,
+        timetable,
+    })
 }
 
 /// Schedule independently when the fixed readiness times allow complete
@@ -137,5 +150,9 @@ pub fn schedule_freight_services(
         .map_err(FreightMeetError::Meet)?;
     verify_service_timetable(topology, east.train, west.train, &timetable)
         .map_err(FreightMeetError::Verification)?;
-    Ok(FreightServices { east, west, timetable })
+    Ok(FreightServices {
+        east,
+        west,
+        timetable,
+    })
 }

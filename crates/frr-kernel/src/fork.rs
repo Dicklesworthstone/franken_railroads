@@ -26,9 +26,17 @@ pub struct Intervention<B> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ForkRefusal {
-    InjectionBeforeFrontier { intervention: u64, requested: Tick, frontier: Frontier },
-    DuplicateIntervention { intervention: u64 },
-    IllTypedIntervention { intervention: u64 },
+    InjectionBeforeFrontier {
+        intervention: u64,
+        requested: Tick,
+        frontier: Frontier,
+    },
+    DuplicateIntervention {
+        intervention: u64,
+    },
+    IllTypedIntervention {
+        intervention: u64,
+    },
     Kernel(KernelFault),
 }
 
@@ -57,8 +65,9 @@ impl<P: Payload> Scheduler<P> {
         }
         let registry = EntityKindRegistry::built_in()
             .map_err(|_| ForkRefusal::Kernel(KernelFault::InvalidInput("entity kind registry")))?;
-        let kind = registry.kind(INTERVENTION_ORIGIN)
-            .map_err(|_| ForkRefusal::Kernel(KernelFault::InvalidInput("intervention entity kind")))?;
+        let kind = registry.kind(INTERVENTION_ORIGIN).map_err(|_| {
+            ForkRefusal::Kernel(KernelFault::InvalidInput("intervention entity kind"))
+        })?;
         // Each allocated pseudo-origin stays in this lineage's ordered counter
         // map, including control branches whose origin emitted no events.
         let largest = EntityKey::new_checked(kind, EntityKey::MAX_SERIAL)
@@ -66,12 +75,25 @@ impl<P: Payload> Scheduler<P> {
         // Older checkpoints and ordinary scheduler inputs may reference a
         // pseudo-entity only as an event target. Its missing origin counter
         // means it has emitted no children, not that its serial is available.
-        let targets = self.queue.targets()
+        let targets = self
+            .queue
+            .targets()
             .chain(self.frontier.last().map(|key| key.target))
-            .chain(self.observations.iter().chain(&self.usage).map(|output| output.source.target));
+            .chain(
+                self.observations
+                    .iter()
+                    .chain(&self.usage)
+                    .map(|output| output.source.target),
+            );
         let serial = [
-            self.origins.range(..=largest).next_back().map(|(key, _)| key),
-            self.records.range(..=largest).next_back().map(|(key, _)| key),
+            self.origins
+                .range(..=largest)
+                .next_back()
+                .map(|(key, _)| key),
+            self.records
+                .range(..=largest)
+                .next_back()
+                .map(|(key, _)| key),
         ]
         .into_iter()
         .flatten()
@@ -82,7 +104,9 @@ impl<P: Payload> Scheduler<P> {
         .max()
         .unwrap_or(0);
         let origin = EntityKey::new_checked(kind, serial).map_err(|_| {
-            ForkRefusal::Kernel(KernelFault::InvalidInput("intervention origin space exhausted"))
+            ForkRefusal::Kernel(KernelFault::InvalidInput(
+                "intervention origin space exhausted",
+            ))
         })?;
         let last = self.frontier.last();
         let mut prepared = Vec::with_capacity(manifests.len());
@@ -92,13 +116,17 @@ impl<P: Payload> Scheduler<P> {
             let mut previous = None;
             for row in manifest {
                 if previous == Some(row.id) {
-                    return Err(ForkRefusal::DuplicateIntervention { intervention: row.id });
+                    return Err(ForkRefusal::DuplicateIntervention {
+                        intervention: row.id,
+                    });
                 }
                 previous = Some(row.id);
                 let at = match row.at {
                     InjectAt::AtTick(tick) if last.is_some_and(|key| tick <= key.t) => {
                         return Err(ForkRefusal::InjectionBeforeFrontier {
-                            intervention: row.id, requested: tick, frontier: self.frontier,
+                            intervention: row.id,
+                            requested: tick,
+                            frontier: self.frontier,
                         });
                     }
                     InjectAt::AtTick(tick) => tick,
@@ -107,19 +135,27 @@ impl<P: Payload> Scheduler<P> {
                             "next-round intervention requires a committed frontier",
                         )))?;
                         if key.round >= self.config.limits().r_max {
-                            return Err(ForkRefusal::Kernel(KernelFault::ZeroTimeCycle { tick: key.t }));
+                            return Err(ForkRefusal::Kernel(KernelFault::ZeroTimeCycle {
+                                tick: key.t,
+                            }));
                         }
                         key.t
                     }
                 };
-                let invalid = ForkRefusal::IllTypedIntervention { intervention: row.id };
+                let invalid = ForkRefusal::IllTypedIntervention {
+                    intervention: row.id,
+                };
                 let (target, payload) = admit(row.id, row.body).ok_or_else(|| invalid.clone())?;
                 if payload.kind() != INTERVENTION_EVENT
-                    || target.is_some_and(|entity| !self.records.contains_key(&entity)) {
+                    || target.is_some_and(|entity| !self.records.contains_key(&entity))
+                {
                     return Err(invalid);
                 }
                 requests.push(Request {
-                    at, phase: Phase::Exogenous, target: target.unwrap_or(origin), payload,
+                    at,
+                    phase: Phase::Exogenous,
+                    target: target.unwrap_or(origin),
+                    payload,
                 });
             }
             prepared.push(requests);
@@ -129,7 +165,9 @@ impl<P: Payload> Scheduler<P> {
         for requests in prepared {
             let mut branch = self.clone();
             branch.origins.insert(origin, OriginCounter::new(origin));
-            branch.enqueue(self.frontier, origin, requests).map_err(ForkRefusal::Kernel)?;
+            branch
+                .enqueue(self.frontier, origin, requests)
+                .map_err(ForkRefusal::Kernel)?;
             branches.push(branch);
         }
         Ok(branches)

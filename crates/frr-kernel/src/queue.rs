@@ -56,7 +56,10 @@ impl EventQueue {
     /// capacity failures leave the queue unchanged.
     pub fn push(&mut self, key: EventKey, payload: u32) -> Result<(), KernelFault> {
         if self.pending.contains(&(key.origin, key.oseq)) {
-            return Err(KernelFault::DuplicateEvent { origin: key.origin, oseq: key.oseq });
+            return Err(KernelFault::DuplicateEvent {
+                origin: key.origin,
+                oseq: key.oseq,
+            });
         }
         self.try_reserve(1)?;
         self.pending.insert((key.origin, key.oseq));

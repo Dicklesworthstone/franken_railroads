@@ -33,10 +33,19 @@ impl EntityRoster {
         let train = self.train(work.train)?;
         let offset = match work.after {
             None => 0,
-            Some(key) => train.consist.cars.iter().position(|&car| car == key)
-                .ok_or(EntityError::CutMismatch(work.train))? + 1,
+            Some(key) => {
+                train
+                    .consist
+                    .cars
+                    .iter()
+                    .position(|&car| car == key)
+                    .ok_or(EntityError::CutMismatch(work.train))?
+                    + 1
+            }
         };
-        let end = offset.checked_add(work.set_out.len()).ok_or(EntityError::Overflow)?;
+        let end = offset
+            .checked_add(work.set_out.len())
+            .ok_or(EntityError::Overflow)?;
         if train.consist.cars.get(offset..end) != Some(work.set_out.as_slice()) {
             return Err(EntityError::CutMismatch(work.train));
         }
@@ -56,17 +65,24 @@ impl EntityRoster {
             if !seen.insert(key) {
                 return Err(EntityError::DuplicateLocation(key));
             }
-            totals = totals.combine(Totals { mass: car.gross_mass()?, length: car.length })?;
+            totals = totals.combine(Totals {
+                mass: car.gross_mass()?,
+                length: car.length,
+            })?;
         }
 
         let train = self.trains.get_mut(&work.train).expect("preflighted train");
-        train.consist.cars.splice(offset..end, work.pick_up.iter().copied());
+        train
+            .consist
+            .cars
+            .splice(offset..end, work.pick_up.iter().copied());
         train.totals = totals;
         if train.consist.cars.is_empty() {
             self.trains.remove(&work.train);
         }
         for &key in &work.set_out {
-            self.locations.insert(key, CarLocation::External(work.custodian));
+            self.locations
+                .insert(key, CarLocation::External(work.custodian));
         }
         for &key in &work.pick_up {
             self.locations.insert(key, CarLocation::Train(work.train));
@@ -75,9 +91,9 @@ impl EntityRoster {
     }
 }
 
+use super::{Reader, write_u64};
 use crate::scheduler::{EventView, Payload, Transaction};
 use crate::{KernelFault, Phase};
-use super::{Reader, write_u64};
 use frr_core::key::EntityKindRegistry;
 
 /// Top-level Yard event, §15.5. The subtype tag pins the cut encoding so a
@@ -118,25 +134,36 @@ impl SwitchWork {
     fn read_work(bytes: &[u8]) -> Result<Self, EntityError> {
         let registry = EntityKindRegistry::built_in().map_err(|_| EntityError::InvalidWire)?;
         let mut input = Reader {
-            remaining: bytes.strip_prefix(EVENT_HEADER).ok_or(EntityError::InvalidWire)?,
+            remaining: bytes
+                .strip_prefix(EVENT_HEADER)
+                .ok_or(EntityError::InvalidWire)?,
             registry,
         };
         let train = input.key()?;
-        let custodian = RailroadId::from_bytes(input.take(4)?).map_err(|_| EntityError::InvalidWire)?;
+        let custodian =
+            RailroadId::from_bytes(input.take(4)?).map_err(|_| EntityError::InvalidWire)?;
         let after = match input.take(1)?[0] {
             0 => None,
             1 => Some(input.key()?),
             _ => return Err(EntityError::InvalidWire),
         };
         let mut read_cut = || {
-            (0..input.count(8)?).map(|_| input.key()).collect::<Result<Vec<_>, EntityError>>()
+            (0..input.count(8)?)
+                .map(|_| input.key())
+                .collect::<Result<Vec<_>, EntityError>>()
         };
         let set_out = read_cut()?;
         let pick_up = read_cut()?;
         if !input.remaining.is_empty() {
             return Err(EntityError::InvalidWire);
         }
-        Ok(Self { train, custodian, after, set_out, pick_up })
+        Ok(Self {
+            train,
+            custodian,
+            after,
+            set_out,
+            pick_up,
+        })
     }
 
     /// Prepare an admitted cut on the roster stored in the named scheduler
@@ -150,9 +177,13 @@ impl SwitchWork {
         let work = event.payload();
         let at = event.key();
         if at.phase != Phase::Yard || at.target != work.train {
-            return Err(KernelFault::InvalidInput("switch work requires its train in the Yard phase"));
+            return Err(KernelFault::InvalidInput(
+                "switch work requires its train in the Yard phase",
+            ));
         }
-        let encoded = event.record(roster_key).ok_or(KernelFault::InvalidInput("missing entity roster"))?;
+        let encoded = event
+            .record(roster_key)
+            .ok_or(KernelFault::InvalidInput("missing entity roster"))?;
         let mut roster = EntityRoster::restore(encoded)
             .map_err(|_| KernelFault::InvariantBreach { po: 3, at })?;
         roster.switch(work).map_err(|error| match error {

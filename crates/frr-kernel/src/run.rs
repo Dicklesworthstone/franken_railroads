@@ -1,8 +1,8 @@
 //! Resumable execution of committed events for trusted simulation adapters.
 
-use crate::{EventKey, KernelFault};
 use crate::frontier::Frontier;
 use crate::scheduler::{EventView, Payload, Scheduler, Transaction};
+use crate::{EventKey, KernelFault};
 use frr_core::time::{EventBudget, Tick};
 
 pub(crate) const POLL_INTERVAL: u16 = 4096;

@@ -30,7 +30,9 @@ pub enum HistoryBasis {
     /// Only the recorded interval is known. Earlier time cannot supply rest or zero duty.
     Observed,
     /// The author declares uninterrupted rest and zero duty before the first record.
-    DeclaredRested { scenario: Digest },
+    DeclaredRested {
+        scenario: Digest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -118,8 +120,17 @@ pub enum DutyFault {
     InvalidHistory,
     InvalidProposal,
     MissingSecurement,
-    HistoryMissing { clause: Clause },
-    RestRequired { earliest_report: Option<Tick> },
+    HistoryMissing {
+        clause: Clause,
+    },
+    RestRequired {
+        earliest_report: Option<Tick>,
+    },
     NoActiveTour,
-    LimitExceeded { clause: Clause, at: Tick, used_ms: u64, limit_ms: u64 },
+    LimitExceeded {
+        clause: Clause,
+        at: Tick,
+        used_ms: u64,
+        limit_ms: u64,
+    },
 }

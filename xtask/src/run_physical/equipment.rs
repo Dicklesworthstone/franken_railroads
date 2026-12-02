@@ -157,8 +157,13 @@ impl Card {
                 .locomotive
                 .as_ref()
                 .ok_or("missing locomotive geometry for powered freight")?;
-            let assigned = power.map(|p| p.assignments.iter()
-                .find(|a| a.train == run.train).ok_or("power plan omits equipment train"))
+            let assigned = power
+                .map(|p| {
+                    p.assignments
+                        .iter()
+                        .find(|a| a.train == run.train)
+                        .ok_or("power plan omits equipment train")
+                })
                 .transpose()?;
             if assigned.is_some_and(|a| a.units.len() as u64 != count) {
                 return Err("power and equipment locomotive counts differ".into());

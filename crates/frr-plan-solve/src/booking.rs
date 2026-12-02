@@ -183,18 +183,28 @@ impl FreightBook {
             if !seen.insert(row.section) {
                 return Err(BookingFault::DuplicateCapacity(row.section));
             }
-            let current = self.utilization.get(&row.section)
+            let current = self
+                .utilization
+                .get(&row.section)
                 .ok_or(BookingFault::UnexpectedCapacity(row.section))?;
             if row.capacity < current.capacity {
                 return Err(BookingFault::ReducedCapacity(row.section));
             }
         }
-        if let Some(missing) = self.utilization.keys().find(|section| !seen.contains(*section)) {
+        if let Some(missing) = self
+            .utilization
+            .keys()
+            .find(|section| !seen.contains(*section))
+        {
             return Err(BookingFault::MissingCapacity(*missing));
         }
         let mut preview = self.clone();
         for row in capacities {
-            preview.utilization.get_mut(&row.section).expect("validated section").capacity = row.capacity;
+            preview
+                .utilization
+                .get_mut(&row.section)
+                .expect("validated section")
+                .capacity = row.capacity;
         }
         Ok(preview)
     }
@@ -221,21 +231,35 @@ impl FreightBook {
     }
 
     pub fn section_ownership(&self, section: Section) -> Result<SectionOwnership, BookingFault> {
-        let usage = *self.utilization.get(&section).ok_or(BookingFault::MissingCapacity(section))?;
+        let usage = *self
+            .utilization
+            .get(&section)
+            .ok_or(BookingFault::MissingCapacity(section))?;
         let mut owners = Vec::new();
         for (&car, booking) in &self.cars {
             let traversed_prefix = booking.retained.contains(&section);
-            let active_itinerary = booking.current.witnesses.iter()
+            let active_itinerary = booking
+                .current
+                .witnesses
+                .iter()
                 .flat_map(|w| sections(&self.movements[w.movement]))
                 .any(|used| used == section);
             if active_itinerary || traversed_prefix {
-                owners.push(SectionOwner { car, active_itinerary, traversed_prefix });
+                owners.push(SectionOwner {
+                    car,
+                    active_itinerary,
+                    traversed_prefix,
+                });
             }
         }
         if u32::try_from(owners.len()).ok() != Some(usage.booked) {
             return Err(BookingFault::OwnerCountMismatch(section));
         }
-        Ok(SectionOwnership { section, usage, owners })
+        Ok(SectionOwnership {
+            section,
+            usage,
+            owners,
+        })
     }
 
     pub fn last_built_at(&self) -> Option<Tick> {

@@ -6,27 +6,27 @@
 //! [`EXIT_NOT_IMPLEMENTED`] and prints `not yet implemented: <check>`, so CI
 //! can never mistake an absent check for a pass (BD-0001).
 
+mod audit_crew_duty;
 pub mod caps;
 pub mod ci_lane;
 pub mod deny;
 pub mod deps;
 pub mod det;
-mod gen_topology;
-mod run_physical;
-mod plan_trip;
-mod audit_crew_duty;
 mod dispatch_crews;
 mod dispatch_freight;
-mod recover_freight;
-mod yard_capacity;
-mod equipment_route;
 mod distribute_empties;
+mod equipment_route;
+mod gen_topology;
 pub mod ledger;
 pub mod lifts;
 pub mod loc;
 pub mod plan_check;
+mod plan_trip;
+mod recover_freight;
 pub mod registry;
+mod run_physical;
 pub mod selftest;
+mod yard_capacity;
 
 use std::io::Write;
 use std::process::ExitCode;

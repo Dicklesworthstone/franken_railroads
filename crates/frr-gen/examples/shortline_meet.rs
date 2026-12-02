@@ -45,16 +45,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let Some(table) = report.attempts.selected else {
             return Err(format!("no scheduled meet: {:?}", report.attempts.failures).into());
         };
-        let &[e, w] = report.rows.last().ok_or("missing selected operating rows")?;
+        let &[e, w] = report
+            .rows
+            .last()
+            .ok_or("missing selected operating rows")?;
         println!(
             "Sampled operating rows east={e}, west={w} on attempt {}",
             report.rows.len()
         );
         (table, east[e as usize], west[w as usize])
     } else {
-        (corridor.schedule(east[0].train, west[0].train)?, east[0], west[0])
+        (
+            corridor.schedule(east[0].train, west[0].train)?,
+            east[0],
+            west[0],
+        )
     };
-    verify_timetable(&topology, selected_east.train, selected_west.train, &schedule)?;
+    verify_timetable(
+        &topology,
+        selected_east.train,
+        selected_west.train,
+        &schedule,
+    )?;
     let (east_mass, west_mass) = (selected_east.gross_mass, selected_west.gross_mass);
     let totals = schedule.totals_by_coverage(topology.mileage_supports(0), east_mass, west_mass)?;
     println!("Synthetic meet on {} (seed {})", topology.card, seed);

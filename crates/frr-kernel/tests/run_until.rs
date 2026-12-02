@@ -231,14 +231,24 @@ fn failed_decision_transaction_never_publishes_a_boundary() {
 #[test]
 fn cancellation_on_decision_reports_both_after_commit() {
     let mut w = world();
-    let mut requests: Vec<_> = (0..4095).map(|tick| request(tick, Phase::Movement, 1)).collect();
+    let mut requests: Vec<_> = (0..4095)
+        .map(|tick| request(tick, Phase::Movement, 1))
+        .collect();
     requests.push(request(4095, Phase::Decision, 6));
     requests.push(request(4095, Phase::Observe, 7));
     let keys = w.enqueue(w.frontier(), entity(2), requests).unwrap();
-    let at = w.run_until(
-        StopRule { on_decision: true, until: None }, budget(5000), || true,
-        |_, _| Ok(()), |_, _| Ok(()),
-    ).unwrap();
+    let at = w
+        .run_until(
+            StopRule {
+                on_decision: true,
+                until: None,
+            },
+            budget(5000),
+            || true,
+            |_, _| Ok(()),
+            |_, _| Ok(()),
+        )
+        .unwrap();
     assert_eq!(at.reason, StopReason::Cancelled);
     assert_eq!(at.decision, Some(keys[4095]));
     assert_eq!(at.frontier.last(), at.decision);

@@ -78,10 +78,14 @@ impl Frontier {
     ) -> Result<Self, KernelFault> {
         match last {
             None if rounds_this_tick != 0 || events_this_tick != 0 => {
-                return Err(KernelFault::InvalidSnapshot("nonempty counters on empty frontier"));
+                return Err(KernelFault::InvalidSnapshot(
+                    "nonempty counters on empty frontier",
+                ));
             }
             Some(key) if rounds_this_tick != key.round || events_this_tick == 0 => {
-                return Err(KernelFault::InvalidSnapshot("frontier counters disagree with last event"));
+                return Err(KernelFault::InvalidSnapshot(
+                    "frontier counters disagree with last event",
+                ));
             }
             _ => {}
         }
@@ -154,7 +158,13 @@ impl OriginCounter {
         self.next
     }
 
-    fn mint(&mut self, t: Tick, round: u16, phase: Phase, target: EntityKey) -> Result<EventKey, KernelFault> {
+    fn mint(
+        &mut self,
+        t: Tick,
+        round: u16,
+        phase: Phase,
+        target: EntityKey,
+    ) -> Result<EventKey, KernelFault> {
         let key = EventKey {
             t,
             round,
@@ -163,7 +173,10 @@ impl OriginCounter {
             origin: self.origin,
             oseq: self.next,
         };
-        let next = self.next.checked_add(1).ok_or(KernelFault::Overflow { at: key })?;
+        let next = self
+            .next
+            .checked_add(1)
+            .ok_or(KernelFault::Overflow { at: key })?;
         self.next = next;
         Ok(key)
     }
@@ -177,12 +190,7 @@ pub struct ExternalRequest {
     pub target: EntityKey,
 }
 
-fn backward(
-    t: Tick,
-    phase: Phase,
-    target: EntityKey,
-    origin: &OriginCounter,
-) -> KernelFault {
+fn backward(t: Tick, phase: Phase, target: EntityKey, origin: &OriginCounter) -> KernelFault {
     KernelFault::BackwardInsertion {
         at: EventKey {
             t,
@@ -211,7 +219,10 @@ pub fn assign_child(
     } else if phase_req > executing.phase {
         executing.round
     } else {
-        executing.round.checked_add(1).ok_or(KernelFault::ZeroTimeCycle { tick: t_req })?
+        executing
+            .round
+            .checked_add(1)
+            .ok_or(KernelFault::ZeroTimeCycle { tick: t_req })?
     };
     origin.mint(t_req, round, phase_req, target)
 }
@@ -227,7 +238,9 @@ pub fn assign_external(
         Some(last) if req.t < last.t => {
             return Err(backward(req.t, req.phase, req.target, origin));
         }
-        Some(last) if req.t == last.t => last.round.checked_add(1)
+        Some(last) if req.t == last.t => last
+            .round
+            .checked_add(1)
             .ok_or(KernelFault::ZeroTimeCycle { tick: req.t })?,
         _ => 0,
     };

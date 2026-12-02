@@ -1,10 +1,10 @@
 //! Physical phase, mechanical disposition and placement remain separate facts.
 
-use super::{wire, ServiceError, Wire};
+use super::{ServiceError, Wire, wire};
 use crate::{
     key::{
-        BlockId, EntityKey, EventKey, GrantId, HandoffAttemptId, HandoffLineageId,
-        LawVersionId, LeadId, ShipmentId, ShipperSiteId, TrackEnd, TrackId,
+        BlockId, EntityKey, EventKey, GrantId, HandoffAttemptId, HandoffLineageId, LawVersionId,
+        LeadId, ShipmentId, ShipperSiteId, TrackEnd, TrackId,
     },
     time::Tick,
 };
@@ -25,7 +25,7 @@ macro_rules! versioned_ref {
             pub version: u32,
         }
         fields!($name { id, version });
-    }
+    };
 }
 versioned_ref!(MechanicalCaseRef, MechanicalCaseId);
 versioned_ref!(EvidenceRef, EvidenceId);
@@ -85,7 +85,17 @@ pub struct PlacementNotice {
     pub evidence: EvidenceRef,
     pub rule: DemurrageRuleRef,
 }
-fields!(PlacementNotice { id, car, customer, attempt, physical_at, cause, at, evidence, rule });
+fields!(PlacementNotice {
+    id,
+    car,
+    customer,
+    attempt,
+    physical_at,
+    cause,
+    at,
+    evidence,
+    rule
+});
 
 tagged_enum!(MechanicalDisposition { 0 => InService, 1 => Held, 2 => RepairOnly, 3 => Unresolved });
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,7 +108,15 @@ pub struct MechanicalDispositionRecord {
     pub evidence: EvidenceRef,
     pub supersedes: Option<EventKey>,
 }
-fields!(MechanicalDispositionRecord { car, disposition, case, rule, at, evidence, supersedes });
+fields!(MechanicalDispositionRecord {
+    car,
+    disposition,
+    case,
+    rule,
+    at,
+    evidence,
+    supersedes
+});
 
 tagged_enum!(HandoffRefusal {
     0 => ReceivingCapacity, 1 => Eligibility, 2 => Embargo, 3 => CustomsHeld { hold: CustomsHoldId }
@@ -132,8 +150,14 @@ pub struct BlockTrackAssignment {
 impl BlockTrackAssignment {
     #[allow(clippy::too_many_arguments)] // Field order follows the plan's dated record.
     pub fn new(
-        block: BlockId, track: TrackId, from: Tick, to: Tick, purpose: AssignmentPurpose,
-        access: TrackEnd, lead: LeadId, cutoff: Option<Tick>,
+        block: BlockId,
+        track: TrackId,
+        from: Tick,
+        to: Tick,
+        purpose: AssignmentPurpose,
+        access: TrackEnd,
+        lead: LeadId,
+        cutoff: Option<Tick>,
     ) -> Result<Self, ServiceError> {
         if from >= to {
             return Err(ServiceError::InvalidField("block track interval"));
@@ -141,11 +165,26 @@ impl BlockTrackAssignment {
         if cutoff.is_some_and(|c| c < from || c >= to) {
             return Err(ServiceError::InvalidField("block track cutoff"));
         }
-        Ok(Self { block, track, from, to, purpose, access, lead, cutoff })
+        Ok(Self {
+            block,
+            track,
+            from,
+            to,
+            purpose,
+            access,
+            lead,
+            cutoff,
+        })
     }
-    pub const fn from(&self) -> Tick { self.from }
-    pub const fn to(&self) -> Tick { self.to }
-    pub const fn cutoff(&self) -> Option<Tick> { self.cutoff }
+    pub const fn from(&self) -> Tick {
+        self.from
+    }
+    pub const fn to(&self) -> Tick {
+        self.to
+    }
+    pub const fn cutoff(&self) -> Option<Tick> {
+        self.cutoff
+    }
 }
 impl Wire for BlockTrackAssignment {
     fn write(&self, out: &mut Vec<u8>) {
@@ -160,9 +199,14 @@ impl Wire for BlockTrackAssignment {
     }
     fn read(input: &mut &[u8]) -> Result<Self, ServiceError> {
         Self::new(
-            BlockId::read(input)?, TrackId::read(input)?, Tick::read(input)?,
-            Tick::read(input)?, AssignmentPurpose::read(input)?, TrackEnd::read(input)?,
-            LeadId::read(input)?, Option::read(input)?,
+            BlockId::read(input)?,
+            TrackId::read(input)?,
+            Tick::read(input)?,
+            Tick::read(input)?,
+            AssignmentPurpose::read(input)?,
+            TrackEnd::read(input)?,
+            LeadId::read(input)?,
+            Option::read(input)?,
         )
     }
 }

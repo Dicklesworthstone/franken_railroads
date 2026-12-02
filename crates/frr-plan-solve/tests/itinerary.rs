@@ -1,139 +1,285 @@
 use frr_core::{
-    Digest, ids::EvidenceCutId,
-    key::{BlockId, EntityKey, EntityKind, EntityKindRegistry, InterchangeId, RailroadId, ShipmentId, YardId},
+    Digest,
+    ids::EvidenceCutId,
+    key::{
+        BlockId, EntityKey, EntityKind, EntityKindRegistry, InterchangeId, RailroadId, ShipmentId,
+        YardId,
+    },
     quantity::DurationMs,
     service::{PlanId, ServiceDate, ServiceRun, ServiceSymbol, WeekTime},
     time::*,
 };
-use frr_plan_solve::itinerary::{earliest_itinerary, Gap, SearchFault};
 use frr_plan::{
-    check::{connections::{AmbiguityRule, PickupStop, Boarding, SameTickOrder, expand_pickups}, itinerary::*},
+    check::{
+        connections::{AmbiguityRule, Boarding, PickupStop, SameTickOrder, expand_pickups},
+        itinerary::*,
+    },
     schema::{PlanVersionRef, ServicePromiseId},
 };
+use frr_plan_solve::itinerary::{Gap, SearchFault, earliest_itinerary};
 
 const MIN: i64 = 60_000;
-fn at(minute: i64) -> Tick { Tick::new(minute * MIN) }
-fn plan(version:u32) -> PlanVersionRef {
-    PlanVersionRef { plan: PlanId::new(7), version, digest: Digest::hash(&version.to_be_bytes()) }
+fn at(minute: i64) -> Tick {
+    Tick::new(minute * MIN)
 }
-fn car(n:u64) -> EntityKey {
-    EntityKey::new_checked(EntityKind::new_checked(3, EntityKindRegistry::built_in().unwrap()).unwrap(), n).unwrap()
+fn plan(version: u32) -> PlanVersionRef {
+    PlanVersionRef {
+        plan: PlanId::new(7),
+        version,
+        digest: Digest::hash(&version.to_be_bytes()),
+    }
+}
+fn car(n: u64) -> EntityKey {
+    EntityKey::new_checked(
+        EntityKind::new_checked(3, EntityKindRegistry::built_in().unwrap()).unwrap(),
+        n,
+    )
+    .unwrap()
 }
 
-fn movement(symbol:u32, version:u32, carrier:u32, from:u32, to:u32, depart:i64, arrive:i64) -> CarryingLeg {
+fn movement(
+    symbol: u32,
+    version: u32,
+    carrier: u32,
+    from: u32,
+    to: u32,
+    depart: i64,
+    arrive: i64,
+) -> CarryingLeg {
     let issuer = plan(version);
-    let run = ServiceRun {plan:issuer.plan,version,service:ServiceSymbol::new(symbol),date:ServiceDate::new(0),section:1};
-    let date = CivilDate::new(2026,11,30).unwrap();
+    let run = ServiceRun {
+        plan: issuer.plan,
+        version,
+        service: ServiceSymbol::new(symbol),
+        date: ServiceDate::new(0),
+        section: 1,
+    };
+    let date = CivilDate::new(2026, 11, 30).unwrap();
     let zero = date.start_of_day().unwrap();
     let zone = ZoneRulesId::new("Fixture/Freight").unwrap();
-    let table = ZoneRules::new(zone.clone(), UtcMillis::new(zero.get()-3*86_400_000), UtcMillis::new(zero.get()+3*86_400_000), 0, vec![]).unwrap();
+    let table = ZoneRules::new(
+        zone.clone(),
+        UtcMillis::new(zero.get() - 3 * 86_400_000),
+        UtcMillis::new(zero.get() + 3 * 86_400_000),
+        0,
+        vec![],
+    )
+    .unwrap();
     let rules = PinnedZoneRules::new(Digest::hash(b"synthetic itinerary"), vec![table]).unwrap();
-    let cal = OperatingCalendar::new(zone,rules.revision(),LocalTime::new(0,0,0,0).unwrap(),LocalResolution::RequireOffset);
-    let epoch = ScenarioEpoch::new(zero,cal.digest());
+    let cal = OperatingCalendar::new(
+        zone,
+        rules.revision(),
+        LocalTime::new(0, 0, 0, 0).unwrap(),
+        LocalResolution::RequireOffset,
+    );
+    let epoch = ScenarioEpoch::new(zero, cal.digest());
     let block = BlockId::new_checked(symbol);
     let weekly = |m| WeekTime::new(u32::try_from(at(m).get()).unwrap()).unwrap();
     let patterns = [
-        PickupStop { departure:weekly(depart), pickups:vec![block], cutoffs:vec![(block, weekly(depart-10))] },
-        PickupStop { departure:weekly(arrive+2), pickups:vec![], cutoffs:vec![] },
+        PickupStop {
+            departure: weekly(depart),
+            pickups: vec![block],
+            cutoffs: vec![(block, weekly(depart - 10))],
+        },
+        PickupStop {
+            departure: weekly(arrive + 2),
+            pickups: vec![],
+            cutoffs: vec![],
+        },
     ];
-    let stops = expand_pickups(run,&patterns,date,epoch,&rules,&cal,AmbiguityRule::Refuse).unwrap();
-    CarryingLeg { plan:issuer, board:stops[0].clone(), set_out:stops[1].clone(), carrier:RailroadId::new_checked(carrier),
-        from:YardId::new(from),to:YardId::new(to),block,arrival:at(arrive) }
+    let stops = expand_pickups(
+        run,
+        &patterns,
+        date,
+        epoch,
+        &rules,
+        &cal,
+        AmbiguityRule::Refuse,
+    )
+    .unwrap();
+    CarryingLeg {
+        plan: issuer,
+        board: stops[0].clone(),
+        set_out: stops[1].clone(),
+        carrier: RailroadId::new_checked(carrier),
+        from: YardId::new(from),
+        to: YardId::new(to),
+        block,
+        arrival: at(arrive),
+    }
 }
 
 fn release() -> ReleasedCar {
     ReleasedCar {
-        car: car(20), shipment: ShipmentId::new_checked(7), origin: YardId::new(1),
-        destination: YardId::new(3), ready: at(410), promise: ServicePromiseId(4),
+        car: car(20),
+        shipment: ShipmentId::new_checked(7),
+        origin: YardId::new(1),
+        destination: YardId::new(3),
+        ready: at(410),
+        promise: ServicePromiseId(4),
     }
 }
 fn cut<'a>(moves: &'a [CarryingLeg], transfers: &'a [Transfer]) -> CheckInput<'a> {
     CheckInput {
         cut: EvidenceCutId::from_digest(Digest::hash(b"synthetic released-car movement rows")),
-        release: release(), plan: plan(2), movements: moves, transfers, carried: &[], ready_orders: &[], local: None,
+        release: release(),
+        plan: plan(2),
+        movements: moves,
+        transfers,
+        carried: &[],
+        ready_orders: &[],
+        local: None,
     }
 }
 
 #[test]
 fn later_direct_wins_when_earlier_departure_misses_connection() {
     let moves = [
-        movement(10,2,101,1,2,430,490),
-        movement(11,2,101,2,3,510,580),
-        movement(12,2,101,1,3,480,610),
+        movement(10, 2, 101, 1, 2, 430, 490),
+        movement(11, 2, 101, 2, 3, 510, 580),
+        movement(12, 2, 101, 1, 3, 480, 610),
     ];
-    let mut links = [Transfer {inbound:0,outbound:1,standard:DurationMs::new(15*MIN as u64),handoff:None}];
-    let result = earliest_itinerary(&cut(&moves,&links),at(412),3).unwrap();
-    assert_eq!(result.trip.legs.len(),1);
-    assert_eq!(result.trip.planned_delivery,at(610));
-    assert_eq!(result.trip.legs[0].run,moves[2].board.run());
-    assert_eq!(result.receipt.itinerary,result.trip.digest());
+    let mut links = [Transfer {
+        inbound: 0,
+        outbound: 1,
+        standard: DurationMs::new(15 * MIN as u64),
+        handoff: None,
+    }];
+    let result = earliest_itinerary(&cut(&moves, &links), at(412), 3).unwrap();
+    assert_eq!(result.trip.legs.len(), 1);
+    assert_eq!(result.trip.planned_delivery, at(610));
+    assert_eq!(result.trip.legs[0].run, moves[2].board.run());
+    assert_eq!(result.receipt.itinerary, result.trip.digest());
 
     // An independently feasible eight-minute standard catches the faster transfer.
-    links[0].standard=DurationMs::new(8*MIN as u64);
-    let inputs = cut(&moves,&links);
-    let result = earliest_itinerary(&inputs,at(412),3).unwrap();
-    assert_eq!(result.trip.planned_delivery,at(580));
-    assert_eq!(result.trip.legs.len(),2);
-    assert_eq!(result.receipt,check_itinerary(&result.trip,&inputs,&result.witnesses).unwrap());
+    links[0].standard = DurationMs::new(8 * MIN as u64);
+    let inputs = cut(&moves, &links);
+    let result = earliest_itinerary(&inputs, at(412), 3).unwrap();
+    assert_eq!(result.trip.planned_delivery, at(580));
+    assert_eq!(result.trip.legs.len(), 2);
+    assert_eq!(
+        result.receipt,
+        check_itinerary(&result.trip, &inputs, &result.witnesses).unwrap()
+    );
 }
 
 #[test]
 fn missing_handoff_and_late_documentation_cannot_deliver() {
-    let moves = [movement(10,2,101,1,2,430,490),movement(11,2,202,2,3,510,580)];
-    let mut links = [Transfer {inbound:0,outbound:1,standard:DurationMs::new(5*MIN as u64),handoff:None}];
-    let result = earliest_itinerary(&cut(&moves,&links),at(410),1);
-    assert!(matches!(result,Err(SearchFault::NoItinerary { first_gap:Gap::MissingHandoff { .. },reachable_movements:1 })));
-    links[0].handoff=Some(Handoff {
-        interchange:InterchangeId::new_checked(15),from:moves[0].carrier,to:moves[1].carrier,eligible_at:at(501),
+    let moves = [
+        movement(10, 2, 101, 1, 2, 430, 490),
+        movement(11, 2, 202, 2, 3, 510, 580),
+    ];
+    let mut links = [Transfer {
+        inbound: 0,
+        outbound: 1,
+        standard: DurationMs::new(5 * MIN as u64),
+        handoff: None,
+    }];
+    let result = earliest_itinerary(&cut(&moves, &links), at(410), 1);
+    assert!(matches!(
+        result,
+        Err(SearchFault::NoItinerary {
+            first_gap: Gap::MissingHandoff { .. },
+            reachable_movements: 1
+        })
+    ));
+    links[0].handoff = Some(Handoff {
+        interchange: InterchangeId::new_checked(15),
+        from: moves[0].carrier,
+        to: moves[1].carrier,
+        eligible_at: at(501),
     });
     assert!(matches!(earliest_itinerary(&cut(&moves,&links),at(410),1),
         Err(SearchFault::NoItinerary { first_gap:Gap::MissedBoarding {cutoff,..},reachable_movements:1 }) if cutoff==at(500)));
-    links[0].handoff.as_mut().unwrap().eligible_at=at(499);
-    let result = earliest_itinerary(&cut(&moves,&links),at(410),1).unwrap();
-    assert_eq!(result.trip.legs[0].handoff,Some(InterchangeId::new_checked(15)));
-    assert_eq!(result.trip.legs[1].cutoff,at(500));
+    links[0].handoff.as_mut().unwrap().eligible_at = at(499);
+    let result = earliest_itinerary(&cut(&moves, &links), at(410), 1).unwrap();
+    assert_eq!(
+        result.trip.legs[0].handoff,
+        Some(InterchangeId::new_checked(15))
+    );
+    assert_eq!(result.trip.legs[1].cutoff, at(500));
 }
 
 #[test]
 fn ties_are_stable_across_input_row_order() {
-    let a=movement(21,2,101,1,3,440,580);
-    let b=movement(20,2,101,1,3,450,580);
-    let selected=b.board.run();
-    for moves in [[a.clone(),b.clone()],[b,a]] {
-        let trip=earliest_itinerary(&cut(&moves,&[]),at(410),1).unwrap().trip;
-        assert_eq!(trip.legs[0].run,selected);
+    let a = movement(21, 2, 101, 1, 3, 440, 580);
+    let b = movement(20, 2, 101, 1, 3, 450, 580);
+    let selected = b.board.run();
+    for moves in [[a.clone(), b.clone()], [b, a]] {
+        let trip = earliest_itinerary(&cut(&moves, &[]), at(410), 1)
+            .unwrap()
+            .trip;
+        assert_eq!(trip.legs[0].run, selected);
     }
 }
 
 #[test]
 fn carried_run_and_equal_tick_require_their_respective_evidence() {
-    let moves=[movement(13,1,101,1,3,420,570)];
-    let mut input=cut(&moves,&[]);
-    assert!(matches!(earliest_itinerary(&input,at(410),1),Err(SearchFault::NoItinerary {..})));
-    let carry=[CarryDisposition {run:moves[0].board.run(),issued_by:plan(1)}];
-    input.carried=&carry;
-    assert!(matches!(earliest_itinerary(&input,at(410),1),Err(SearchFault::NoItinerary {first_gap:Gap::MissedBoarding {..},..})));
-    let event=|oseq| frr_core::key::EventKey {t:at(410),round:0,phase:frr_core::key::Phase::Yard,
-        target:car(20),origin:car(20),oseq};
-    let orders=[SameTickOrder {car:car(20),boarding:Boarding {
-        run:moves[0].board.run(),stop:0,block:moves[0].block,
-    },ready_event:event(1),close_event:event(2)}];
-    input.ready_orders=&orders;
-    let trip=earliest_itinerary(&input,at(410),1).unwrap();
-    assert_eq!(trip.witnesses[0].carry,Some(0));
-    assert_eq!(trip.witnesses[0].same_tick,Some(0));
+    let moves = [movement(13, 1, 101, 1, 3, 420, 570)];
+    let mut input = cut(&moves, &[]);
+    assert!(matches!(
+        earliest_itinerary(&input, at(410), 1),
+        Err(SearchFault::NoItinerary { .. })
+    ));
+    let carry = [CarryDisposition {
+        run: moves[0].board.run(),
+        issued_by: plan(1),
+    }];
+    input.carried = &carry;
+    assert!(matches!(
+        earliest_itinerary(&input, at(410), 1),
+        Err(SearchFault::NoItinerary {
+            first_gap: Gap::MissedBoarding { .. },
+            ..
+        })
+    ));
+    let event = |oseq| frr_core::key::EventKey {
+        t: at(410),
+        round: 0,
+        phase: frr_core::key::Phase::Yard,
+        target: car(20),
+        origin: car(20),
+        oseq,
+    };
+    let orders = [SameTickOrder {
+        car: car(20),
+        boarding: Boarding {
+            run: moves[0].board.run(),
+            stop: 0,
+            block: moves[0].block,
+        },
+        ready_event: event(1),
+        close_event: event(2),
+    }];
+    input.ready_orders = &orders;
+    let trip = earliest_itinerary(&input, at(410), 1).unwrap();
+    assert_eq!(trip.witnesses[0].carry, Some(0));
+    assert_eq!(trip.witnesses[0].same_tick, Some(0));
 }
 
 #[test]
 fn eligible_local_competes_with_linehaul_and_must_pass_the_checker() {
-    let moves=[movement(13,2,101,1,3,440,570)];
-    let mut input=cut(&moves,&[]);
-    input.local=Some(LocalCompletion {service:moves[0].board.run(),from:input.release.origin,to:input.release.destination,
-        window:(at(400),at(600)),pickup:at(420),delivered:at(570)});
-    let local=earliest_itinerary(&input,at(410),1).unwrap();
+    let moves = [movement(13, 2, 101, 1, 3, 440, 570)];
+    let mut input = cut(&moves, &[]);
+    input.local = Some(LocalCompletion {
+        service: moves[0].board.run(),
+        from: input.release.origin,
+        to: input.release.destination,
+        window: (at(400), at(600)),
+        pickup: at(420),
+        delivered: at(570),
+    });
+    let local = earliest_itinerary(&input, at(410), 1).unwrap();
     assert!(local.trip.legs.is_empty());
-    input.local.as_mut().unwrap().window.1=at(570);
-    assert_eq!(earliest_itinerary(&input,at(410),1).unwrap().trip.legs.len(),1);
+    input.local.as_mut().unwrap().window.1 = at(570);
+    assert_eq!(
+        earliest_itinerary(&input, at(410), 1)
+            .unwrap()
+            .trip
+            .legs
+            .len(),
+        1
+    );
 }
 
 #[test]
@@ -144,8 +290,18 @@ fn expired_alternative_does_not_hide_an_onward_dead_end() {
         movement(12, 2, 101, 2, 4, 530, 580),
     ];
     let transfers = [
-        Transfer { inbound: 0, outbound: 1, standard: DurationMs::new(0), handoff: None },
-        Transfer { inbound: 0, outbound: 2, standard: DurationMs::new(0), handoff: None },
+        Transfer {
+            inbound: 0,
+            outbound: 1,
+            standard: DurationMs::new(0),
+            handoff: None,
+        },
+        Transfer {
+            inbound: 0,
+            outbound: 2,
+            standard: DurationMs::new(0),
+            handoff: None,
+        },
     ];
     assert!(matches!(
         earliest_itinerary(&cut(&moves, &transfers), at(410), 1),

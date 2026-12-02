@@ -34,7 +34,11 @@ fn transfer_or_later_direct_is_selected_by_the_actual_cutoff() {
     let mut scenario: Value = serde_json::from_slice(INPUT).unwrap();
     let initial = report(run("trip-choice", &scenario), 0);
     assert_eq!(initial["status"], "planned");
-    assert!(initial["checked_path_digest"].as_str().is_some_and(|digest| digest.len() == 64));
+    assert!(
+        initial["checked_path_digest"]
+            .as_str()
+            .is_some_and(|digest| digest.len() == 64)
+    );
     assert_ne!(initial["checked_path_digest"], initial["itinerary_digest"]);
     assert_eq!(initial["planned_delivery_ms"], 34_800_000);
     assert_eq!(initial["legs"][0]["name"], "mill-local");
@@ -162,8 +166,14 @@ fn weekly_mask_typos_and_incomplete_rosters_fail_explicitly() {
 #[test]
 fn weekly_failure_reports_the_handoff_after_the_car_reaches_the_junction() {
     let mut scenario: Value = serde_json::from_slice(WEEKDAY_INPUT).unwrap();
-    scenario["timetable"]["services"].as_array_mut().unwrap().pop();
-    scenario["timetable"]["weekly"]["service_days"].as_object_mut().unwrap().remove("mill-direct");
+    scenario["timetable"]["services"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    scenario["timetable"]["weekly"]["service_days"]
+        .as_object_mut()
+        .unwrap()
+        .remove("mill-direct");
     scenario["timetable"]["connections"][0]["handoff"] = Value::Null;
     let gap = report(run("trip-stranded", &scenario), 3);
     assert_eq!(gap["reachable_movements"], 1);

@@ -8,14 +8,13 @@
 //! intervals are checked independently before this fixed timetable is admitted;
 //! the caller provides off-network staging at each run's terminal endpoints.
 
-use std::collections::BTreeMap;
 use crate::{
+    EntityKey, EventKey, KernelFault, Phase, Tick,
     authority::{PhysicalAuthority, Reservation, UnitClaim, UnitSpec},
     entity::EntityRoster,
     frontier::{Frontier, FrontierLimits},
     scheduler::{Payload, Request, Scheduler, SchedulerConfig},
     snapshot::Checkpoint,
-    EntityKey, EventKey, KernelFault, Phase, Tick,
 };
 use frr_core::{
     ContentHash,
@@ -25,23 +24,24 @@ use frr_core::{
 };
 use frr_net_schema::{AnchorId, LinkId, LinkVersionRef, Measure, SpanRef, TrackSlot};
 use frr_plan::power::PowerPlan;
+use std::collections::BTreeMap;
 
 mod crew;
-pub use crew::{CrewCoverage, CrewDistrict, CrewMovementPlan, TrainCrewJob};
 use crew::BoundCrews;
+pub use crew::{CrewCoverage, CrewDistrict, CrewMovementPlan, TrainCrewJob};
 mod departures;
 pub use departures::DepartureConsist;
 mod equipment;
-pub use equipment::{EquipmentAssignment, EquipmentFacts, EquipmentPlan};
 use equipment::BoundEquipment;
+pub use equipment::{EquipmentAssignment, EquipmentFacts, EquipmentPlan};
 mod operating;
 pub use operating::{OperatingAssignment, OperatingPlan};
 mod power;
 pub use power::LocomotiveState;
 use power::{BoundPower, PowerState};
 mod switches;
-pub use switches::ScheduledSwitch;
 use switches::ReplayEvent;
+pub use switches::ScheduledSwitch;
 mod turnouts;
 mod wire;
 use wire::{Progress, ReplayState, RunProgress};
@@ -98,7 +98,11 @@ pub struct ReplayGuards {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MovementStage { Enter, HeadExit, RearClear }
+pub enum MovementStage {
+    Enter,
+    HeadExit,
+    RearClear,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MovementObservation {
@@ -138,7 +142,10 @@ pub enum MovementError {
     Roster(crate::entity::EntityError),
     Rights(frr_net_schema::rights::RightsFinding),
     CrewRoster(frr_crew::roster::RosterError),
-    CrewHold { train: EntityKey, candidates: Vec<frr_crew::roster::CandidateRejection> },
+    CrewHold {
+        train: EntityKey,
+        candidates: Vec<frr_crew::roster::CandidateRejection>,
+    },
     CrewEntry {
         train: EntityKey,
         member: Option<(frr_crew::roster::Role, EntityKey)>,
@@ -151,9 +158,16 @@ pub enum MovementError {
     /// The declared fleet or assignment fails the independent power checker.
     PowerProposal(frr_plan::power::PowerFault),
     /// Checked power does not describe these exact physical runs and consists.
-    PowerBinding { train: EntityKey, reason: &'static str },
+    PowerBinding {
+        train: EntityKey,
+        reason: &'static str,
+    },
     /// Committed locomotive custody prevents this physical entry or release.
-    PowerEntry { train: EntityKey, locomotive: EntityKey, reason: &'static str },
+    PowerEntry {
+        train: EntityKey,
+        locomotive: EntityKey,
+        reason: &'static str,
+    },
     /// Fixed-timetable admission found two internal route transitions using
     /// the same turnout before rear release. No replay has been constructed.
     /// Step indices name the outgoing entries in the corresponding train runs.
@@ -170,17 +184,33 @@ pub enum MovementError {
 impl std::fmt::Display for MovementError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if let Self::TurnoutConflict {
-            anchor, first_train, first_step, second_train, second_step,
-        } = self {
-            return write!(f,
+            anchor,
+            first_train,
+            first_step,
+            second_train,
+            second_step,
+        } = self
+        {
+            return write!(
+                f,
                 "physical movement replay admission: turnout {anchor:?} overlaps between \
-                 train {first_train:?} step {first_step} and train {second_train:?} step {second_step}");
+                 train {first_train:?} step {first_step} and train {second_train:?} step {second_step}"
+            );
         }
         match self {
-            Self::CrewEntry { train, member: Some((role,id)), reason } =>
-                write!(f, "crew entry refused for {train:?}, {role:?} {id:?}: {reason:?}"),
-            Self::CrewEntry { train, member: None, reason } =>
-                write!(f, "crew entry refused for {train:?}: {reason:?}"),
+            Self::CrewEntry {
+                train,
+                member: Some((role, id)),
+                reason,
+            } => write!(
+                f,
+                "crew entry refused for {train:?}, {role:?} {id:?}: {reason:?}"
+            ),
+            Self::CrewEntry {
+                train,
+                member: None,
+                reason,
+            } => write!(f, "crew entry refused for {train:?}: {reason:?}"),
             Self::EquipmentProposal(fault) => write!(f, "RC-410 equipment proposal: {fault:?}"),
             Self::EquipmentEntry(fault) => write!(f, "RC-731 equipment entry: {fault:?}"),
             _ => write!(f, "physical movement replay: {self:?}"),
@@ -189,13 +219,19 @@ impl std::fmt::Display for MovementError {
 }
 impl std::error::Error for MovementError {}
 impl From<KernelFault> for MovementError {
-    fn from(value: KernelFault) -> Self { Self::Kernel(value) }
+    fn from(value: KernelFault) -> Self {
+        Self::Kernel(value)
+    }
 }
 impl From<crate::authority::AuthorityError> for MovementError {
-    fn from(value: crate::authority::AuthorityError) -> Self { Self::Authority(value) }
+    fn from(value: crate::authority::AuthorityError) -> Self {
+        Self::Authority(value)
+    }
 }
 impl From<crate::entity::EntityError> for MovementError {
-    fn from(value: crate::entity::EntityError) -> Self { Self::Roster(value) }
+    fn from(value: crate::entity::EntityError) -> Self {
+        Self::Roster(value)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -205,7 +241,9 @@ struct MovementEvent {
     stage: MovementStage,
 }
 impl Payload for MovementEvent {
-    fn kind(&self) -> u8 { 1 } // EventKind::Train, §15.5.
+    fn kind(&self) -> u8 {
+        1
+    } // EventKind::Train, §15.5.
     fn encode(&self) -> Vec<u8> {
         let mut bytes = vec![1, self.stage.tag()];
         bytes.extend_from_slice(&self.run.to_be_bytes());
@@ -226,13 +264,25 @@ impl Payload for MovementEvent {
 }
 impl MovementStage {
     fn tag(self) -> u8 {
-        match self { Self::Enter => 0, Self::HeadExit => 1, Self::RearClear => 2 }
+        match self {
+            Self::Enter => 0,
+            Self::HeadExit => 1,
+            Self::RearClear => 2,
+        }
     }
     fn from_tag(tag: u8) -> Option<Self> {
-        match tag { 0 => Some(Self::Enter), 1 => Some(Self::HeadExit), 2 => Some(Self::RearClear), _ => None }
+        match tag {
+            0 => Some(Self::Enter),
+            1 => Some(Self::HeadExit),
+            2 => Some(Self::RearClear),
+            _ => None,
+        }
     }
     fn phase(self) -> Phase {
-        match self { Self::RearClear => Phase::Release, _ => Phase::Movement }
+        match self {
+            Self::RearClear => Phase::Release,
+            _ => Phase::Movement,
+        }
     }
 }
 
@@ -261,7 +311,8 @@ impl MovementReplay {
     /// Run an admitted timetable with physical yard work before departure or
     /// after final tail clearance. Input times remain fixed during this replay.
     pub fn with_switches(
-        script: MovementScript, switch_plan: Vec<ScheduledSwitch>,
+        script: MovementScript,
+        switch_plan: Vec<ScheduledSwitch>,
     ) -> Result<Self, MovementError> {
         Self::assemble(script, switch_plan, None, None, ReplayGuards::default())
     }
@@ -269,45 +320,103 @@ impl MovementReplay {
     /// Admit explicit replacement timings for the ordered, post-switch consists.
     /// All runs use their supplied constant speeds, including terminal runout.
     pub fn with_departures(
-        script: MovementScript, switch_plan: Vec<ScheduledSwitch>, departures: Vec<DepartureConsist>,
+        script: MovementScript,
+        switch_plan: Vec<ScheduledSwitch>,
+        departures: Vec<DepartureConsist>,
     ) -> Result<Self, MovementError> {
-        Self::assemble(script, switch_plan, Some(departures), None, ReplayGuards::default())
+        Self::assemble(
+            script,
+            switch_plan,
+            Some(departures),
+            None,
+            ReplayGuards::default(),
+        )
     }
 
     /// Enforce one complete issued leg per train before granting track, then
     /// recheck the actual operator, direction and event time at every entry.
     pub fn with_operating_plan(
-        script: MovementScript, switch_plan: Vec<ScheduledSwitch>, plan: OperatingPlan,
+        script: MovementScript,
+        switch_plan: Vec<ScheduledSwitch>,
+        plan: OperatingPlan,
     ) -> Result<Self, MovementError> {
-        Self::assemble(script, switch_plan, None, Some(plan), ReplayGuards::default())
+        Self::assemble(
+            script,
+            switch_plan,
+            None,
+            Some(plan),
+            ReplayGuards::default(),
+        )
     }
 
-    pub fn with_options(script: MovementScript, options: ReplayOptions) -> Result<Self, MovementError> {
-        Self::assemble(script, options.switches, options.departures, options.operating_plan, ReplayGuards::default())
+    pub fn with_options(
+        script: MovementScript,
+        options: ReplayOptions,
+    ) -> Result<Self, MovementError> {
+        Self::assemble(
+            script,
+            options.switches,
+            options.departures,
+            options.operating_plan,
+            ReplayGuards::default(),
+        )
     }
 
     /// Bind each run's checked equipment proposal and separately supplied entry
     /// facts to the replay identity alongside switches and operating rights.
-    pub fn with_equipment(script: MovementScript, options: ReplayOptions, equipment: EquipmentPlan) -> Result<Self, MovementError> {
-        Self::with_guards(script, options, ReplayGuards { equipment: Some(equipment), ..ReplayGuards::default() })
+    pub fn with_equipment(
+        script: MovementScript,
+        options: ReplayOptions,
+        equipment: EquipmentPlan,
+    ) -> Result<Self, MovementError> {
+        Self::with_guards(
+            script,
+            options,
+            ReplayGuards {
+                equipment: Some(equipment),
+                ..ReplayGuards::default()
+            },
+        )
     }
 
-    pub fn restore_with_equipment(script: MovementScript, options: ReplayOptions, equipment: EquipmentPlan,
-        bytes: &[u8], digest: ContentHash) -> Result<Self, MovementError> {
+    pub fn restore_with_equipment(
+        script: MovementScript,
+        options: ReplayOptions,
+        equipment: EquipmentPlan,
+        bytes: &[u8],
+        digest: ContentHash,
+    ) -> Result<Self, MovementError> {
         Self::with_equipment(script, options, equipment)?.restore_prefix(bytes, digest)
     }
 
-    pub fn with_guards(script: MovementScript, options: ReplayOptions, guards: ReplayGuards) -> Result<Self, MovementError> {
-        Self::assemble(script, options.switches, options.departures, options.operating_plan, guards)
+    pub fn with_guards(
+        script: MovementScript,
+        options: ReplayOptions,
+        guards: ReplayGuards,
+    ) -> Result<Self, MovementError> {
+        Self::assemble(
+            script,
+            options.switches,
+            options.departures,
+            options.operating_plan,
+            guards,
+        )
     }
 
-    pub fn restore_with_guards(script: MovementScript, options: ReplayOptions, guards: ReplayGuards,
-        bytes: &[u8], digest: ContentHash) -> Result<Self, MovementError> {
+    pub fn restore_with_guards(
+        script: MovementScript,
+        options: ReplayOptions,
+        guards: ReplayGuards,
+        bytes: &[u8],
+        digest: ContentHash,
+    ) -> Result<Self, MovementError> {
         Self::with_guards(script, options, guards)?.restore_prefix(bytes, digest)
     }
 
     pub fn crew_coverage(&self) -> &[CrewCoverage] {
-        self.crews.as_ref().map_or(&[], |bound| bound.coverage.as_slice())
+        self.crews
+            .as_ref()
+            .map_or(&[], |bound| bound.coverage.as_slice())
     }
 
     /// Admit individual locomotive assignments alongside optional equipment
@@ -315,33 +424,56 @@ impl MovementReplay {
     /// final rear-clearance commit, then waits its declared turnaround.
     /// Use `with_guards` when this replay also needs named crew coverage.
     pub fn with_resources(
-        script: MovementScript, options: ReplayOptions,
-        equipment: Option<EquipmentPlan>, power: Option<PowerPlan>,
+        script: MovementScript,
+        options: ReplayOptions,
+        equipment: Option<EquipmentPlan>,
+        power: Option<PowerPlan>,
     ) -> Result<Self, MovementError> {
-        Self::with_guards(script, options, ReplayGuards { equipment, crews: None, power })
+        Self::with_guards(
+            script,
+            options,
+            ReplayGuards {
+                equipment,
+                crews: None,
+                power,
+            },
+        )
     }
 
     pub fn restore_with_resources(
-        script: MovementScript, options: ReplayOptions,
-        equipment: Option<EquipmentPlan>, power: Option<PowerPlan>,
-        bytes: &[u8], digest: ContentHash,
+        script: MovementScript,
+        options: ReplayOptions,
+        equipment: Option<EquipmentPlan>,
+        power: Option<PowerPlan>,
+        bytes: &[u8],
+        digest: ContentHash,
     ) -> Result<Self, MovementError> {
         Self::with_resources(script, options, equipment, power)?.restore_prefix(bytes, digest)
     }
 
     fn assemble(
-        mut script: MovementScript, mut switch_plan: Vec<ScheduledSwitch>,
+        mut script: MovementScript,
+        mut switch_plan: Vec<ScheduledSwitch>,
         mut departures: Option<Vec<DepartureConsist>>,
         mut operating_plan: Option<OperatingPlan>,
         guards: ReplayGuards,
     ) -> Result<Self, MovementError> {
-        script.resources.sort_unstable_by_key(|resource| resource.unit);
+        script
+            .resources
+            .sort_unstable_by_key(|resource| resource.unit);
         script.runs.sort_unstable_by_key(|run| run.train);
         validate_script(&script)?;
-        let specs = script.resources.iter().map(|resource| UnitSpec {
-            id: resource.unit, capacity: 1, clear_length: resource.span.length(),
-            segment: None, conflicts: Vec::new(),
-        }).collect::<Vec<_>>();
+        let specs = script
+            .resources
+            .iter()
+            .map(|resource| UnitSpec {
+                id: resource.unit,
+                capacity: 1,
+                clear_length: resource.span.length(),
+                segment: None,
+                conflicts: Vec::new(),
+            })
+            .collect::<Vec<_>>();
         let authority = PhysicalAuthority::new(specs.clone(), Vec::new())?;
         let movement_digest = switches::bind(&script, &mut switch_plan)?;
         let physical_digest = match &mut departures {
@@ -352,25 +484,55 @@ impl MovementReplay {
             Some(plan) => plan.bind(&script, physical_digest)?,
             None => physical_digest,
         };
-        let power = guards.power.map(|plan| BoundPower::bind(plan, &script, departures.as_deref(), guards.equipment.as_ref())).transpose()?;
-        let equipment = guards.equipment.map(|plan| plan.bind(&script, departures.as_deref(), input_digest)).transpose()?;
+        let power = guards
+            .power
+            .map(|plan| {
+                BoundPower::bind(
+                    plan,
+                    &script,
+                    departures.as_deref(),
+                    guards.equipment.as_ref(),
+                )
+            })
+            .transpose()?;
+        let equipment = guards
+            .equipment
+            .map(|plan| plan.bind(&script, departures.as_deref(), input_digest))
+            .transpose()?;
         let input_digest = equipment.as_ref().map_or(input_digest, |plan| plan.digest);
-        let crews = guards.crews.map(|plan| plan.bind(&script, input_digest)).transpose()?;
+        let crews = guards
+            .crews
+            .map(|plan| plan.bind(&script, input_digest))
+            .transpose()?;
         let input_digest = crews.as_ref().map_or(input_digest, |plan| plan.digest);
-        let input_digest = power.as_ref().map_or(input_digest, |plan| plan.binding(input_digest));
-        let config = SchedulerConfig::new(
-            input_digest, script.epoch, FrontierLimits::DEFAULT, [],
-        )?;
-        let registry = EntityKindRegistry::built_in().map_err(|_| MovementError::Script("entity registry"))?;
-        let kind = EntityKind::new_checked(1, registry).map_err(|_| MovementError::Script("scenario kind"))?;
-        let state_key = EntityKey::new_checked(kind, 0).map_err(|_| MovementError::Script("scenario key"))?;
-        let roster_key = EntityKey::new_checked(kind, 1).map_err(|_| MovementError::Script("roster key"))?;
-        let power_key = EntityKey::new_checked(kind, 2).map_err(|_| MovementError::Script("power key"))?;
+        let input_digest = power
+            .as_ref()
+            .map_or(input_digest, |plan| plan.binding(input_digest));
+        let config = SchedulerConfig::new(input_digest, script.epoch, FrontierLimits::DEFAULT, [])?;
+        let registry =
+            EntityKindRegistry::built_in().map_err(|_| MovementError::Script("entity registry"))?;
+        let kind = EntityKind::new_checked(1, registry)
+            .map_err(|_| MovementError::Script("scenario kind"))?;
+        let state_key =
+            EntityKey::new_checked(kind, 0).map_err(|_| MovementError::Script("scenario key"))?;
+        let roster_key =
+            EntityKey::new_checked(kind, 1).map_err(|_| MovementError::Script("roster key"))?;
+        let power_key =
+            EntityKey::new_checked(kind, 2).map_err(|_| MovementError::Script("power key"))?;
         let state = ReplayState::new(authority);
         let mut records = vec![(state_key, state.encode())];
-        if let Some(plan) = &power { records.push((power_key, plan.initial().encode())); }
-        if !switch_plan.is_empty() { records.push((roster_key, script.roster.encode())); }
-        records.extend(script.runs.iter().map(|run| (run.train, RunProgress::new(run.steps.len()).encode())));
+        if let Some(plan) = &power {
+            records.push((power_key, plan.initial().encode()));
+        }
+        if !switch_plan.is_empty() {
+            records.push((roster_key, script.roster.encode()));
+        }
+        records.extend(
+            script
+                .runs
+                .iter()
+                .map(|run| (run.train, RunProgress::new(run.steps.len()).encode())),
+        );
         let mut scheduler = Scheduler::new(config, records)?;
         for (run_index, run) in script.runs.iter().enumerate() {
             let mut requests = Vec::new();
@@ -381,21 +543,53 @@ impl MovementReplay {
                     (MovementStage::RearClear, step.clear),
                 ] {
                     requests.push(Request {
-                        at, phase: stage.phase(), target: run.train,
-                        payload: ReplayEvent::Movement(MovementEvent { run: run_index as u32, step: step_index as u32, stage }),
+                        at,
+                        phase: stage.phase(),
+                        target: run.train,
+                        payload: ReplayEvent::Movement(MovementEvent {
+                            run: run_index as u32,
+                            step: step_index as u32,
+                            stage,
+                        }),
                     });
                 }
             }
             scheduler.enqueue(Frontier::EMPTY, run.train, requests)?;
         }
         for (index, visit) in switch_plan.iter().enumerate() {
-            scheduler.enqueue(Frontier::EMPTY, visit.work.train, vec![Request {
-                at: visit.at, phase: Phase::Yard, target: visit.work.train,
-                payload: ReplayEvent::Switch(index as u32),
-            }])?;
+            scheduler.enqueue(
+                Frontier::EMPTY,
+                visit.work.train,
+                vec![Request {
+                    at: visit.at,
+                    phase: Phase::Yard,
+                    target: visit.work.train,
+                    payload: ReplayEvent::Switch(index as u32),
+                }],
+            )?;
         }
-        let resources = script.resources.iter().cloned().map(|r| (r.unit, r)).collect();
-        Ok(Self { script, scheduler, resources, specs, state_key, switch_plan, departures, operating_plan, equipment, crews, power, power_key, roster_key, input_digest })
+        let resources = script
+            .resources
+            .iter()
+            .cloned()
+            .map(|r| (r.unit, r))
+            .collect();
+        Ok(Self {
+            script,
+            scheduler,
+            resources,
+            specs,
+            state_key,
+            switch_plan,
+            departures,
+            operating_plan,
+            equipment,
+            crews,
+            power,
+            power_key,
+            roster_key,
+            input_digest,
+        })
     }
 
     pub fn step(&mut self) -> Result<Option<EventKey>, MovementError> {
@@ -408,9 +602,12 @@ impl MovementReplay {
         };
         let (next, progress, usage, power) = self.prepare(event, key.t)?;
         let mut writes = BTreeMap::from([
-            (self.state_key, next.encode()), (key.target, progress.encode()),
+            (self.state_key, next.encode()),
+            (key.target, progress.encode()),
         ]);
-        if let Some(power) = power { writes.insert(self.power_key, power.encode()); }
+        if let Some(power) = power {
+            writes.insert(self.power_key, power.encode());
+        }
         let observation = event.encode();
         let usage = usage.map(|usage| usage.encode());
         let committed = self.scheduler.dispatch(
@@ -418,67 +615,137 @@ impl MovementReplay {
                 if view.key() != key || *view.payload() != ReplayEvent::Movement(event) {
                     return Err(KernelFault::StaleBoundary);
                 }
-                for (&target, record) in &writes { txn.write(target, record.clone()); }
+                for (&target, record) in &writes {
+                    txn.write(target, record.clone());
+                }
                 txn.observe(observation.clone());
-                if let Some(usage) = &usage { txn.record_usage(usage.clone()); }
+                if let Some(usage) = &usage {
+                    txn.record_usage(usage.clone());
+                }
                 Ok(())
             },
             |_, txn| {
-                let valid = txn.writes().eq(writes.iter().map(|(&target, record)| (target, record.as_slice())))
+                let valid = txn.writes().eq(writes
+                    .iter()
+                    .map(|(&target, record)| (target, record.as_slice())))
                     && txn.scheduled().is_empty()
                     && txn.observations() == std::slice::from_ref(&observation)
                     && txn.usage().iter().eq(usage.iter());
-                if valid { Ok(()) } else { Err(KernelFault::InvariantBreach { po: 19, at: key }) }
+                if valid {
+                    Ok(())
+                } else {
+                    Err(KernelFault::InvariantBreach { po: 19, at: key })
+                }
             },
         )?;
         Ok(committed)
     }
 
     fn state(&self) -> Result<ReplayState, MovementError> {
-        let bytes = self.scheduler.record(self.state_key).ok_or(MovementError::Snapshot)?;
+        let bytes = self
+            .scheduler
+            .record(self.state_key)
+            .ok_or(MovementError::Snapshot)?;
         ReplayState::decode(bytes, &self.specs)
     }
 
     fn power_record(&self) -> Result<Option<PowerState>, MovementError> {
-        self.power.as_ref().map(|plan| {
-            let bytes = self.scheduler.record(self.power_key).ok_or(MovementError::Snapshot)?;
-            plan.decode(bytes)
-        }).transpose()
+        self.power
+            .as_ref()
+            .map(|plan| {
+                let bytes = self
+                    .scheduler
+                    .record(self.power_key)
+                    .ok_or(MovementError::Snapshot)?;
+                plan.decode(bytes)
+            })
+            .transpose()
     }
 
-    fn prepare(&self, event: MovementEvent, at: Tick) -> Result<(ReplayState, RunProgress, Option<TrainMovement>, Option<PowerState>), MovementError> {
+    fn prepare(
+        &self,
+        event: MovementEvent,
+        at: Tick,
+    ) -> Result<
+        (
+            ReplayState,
+            RunProgress,
+            Option<TrainMovement>,
+            Option<PowerState>,
+        ),
+        MovementError,
+    > {
         let mut state = self.state()?;
         let mut power = self.power_record()?;
-        let run = self.script.runs.get(event.run as usize).ok_or(MovementError::Snapshot)?;
-        let step = run.steps.get(event.step as usize).ok_or(MovementError::Snapshot)?;
-        let bytes = self.scheduler.record(run.train).ok_or(MovementError::Snapshot)?;
+        let run = self
+            .script
+            .runs
+            .get(event.run as usize)
+            .ok_or(MovementError::Snapshot)?;
+        let step = run
+            .steps
+            .get(event.step as usize)
+            .ok_or(MovementError::Snapshot)?;
+        let bytes = self
+            .scheduler
+            .record(run.train)
+            .ok_or(MovementError::Snapshot)?;
         let mut progress = RunProgress::decode(bytes, run.steps.len())?;
         let before = progress.states[event.step as usize];
-        let departure = self.departures.as_ref().map(|rows| &rows[event.run as usize]);
+        let departure = self
+            .departures
+            .as_ref()
+            .map(|rows| &rows[event.run as usize]);
         let mut usage = None;
         match (event.stage, before) {
             (MovementStage::Enter, Progress::Pending) => {
                 if let Some(crews) = &self.crews {
                     crews.check_entry(event.run as usize, run, step, at)?;
                 }
-                if event.step > 0 && !matches!(
-                    progress.states[event.step as usize - 1],
-                    Progress::Exited(_) | Progress::Cleared,
-                ) {
+                if event.step > 0
+                    && !matches!(
+                        progress.states[event.step as usize - 1],
+                        Progress::Exited(_) | Progress::Cleared,
+                    )
+                {
                     return Err(MovementError::Snapshot);
                 }
                 if let (Some(plan), Some(power)) = (&self.power, &mut power) {
                     plan.enter(power, run, event.step == 0, at)?;
                 }
                 if let Some(plan) = &self.operating_plan {
-                    let resource = self.resources.get(&step.unit).ok_or(MovementError::Snapshot)?;
-                    plan.admit_entry(run, event.step as usize, resource, step, at, self.script.epoch.id())?;
+                    let resource = self
+                        .resources
+                        .get(&step.unit)
+                        .ok_or(MovementError::Snapshot)?;
+                    plan.admit_entry(
+                        run,
+                        event.step as usize,
+                        resource,
+                        step,
+                        at,
+                        self.script.epoch.id(),
+                    )?;
                 }
                 if let Some(plan) = &self.equipment {
-                    let resource = self.resources.get(&step.unit).ok_or(MovementError::Snapshot)?;
-                    plan.check_entry(event.run as usize, event.step as usize, run, resource, step, at, &self.script.roster, departure)?;
+                    let resource = self
+                        .resources
+                        .get(&step.unit)
+                        .ok_or(MovementError::Snapshot)?;
+                    plan.check_entry(
+                        event.run as usize,
+                        event.step as usize,
+                        run,
+                        resource,
+                        step,
+                        at,
+                        &self.script.roster,
+                        departure,
+                    )?;
                 }
-                if event.step == 0 && let Some(row) = departure {
+                if event.step == 0
+                    && let Some(row) = departure
+                {
                     row.verify(&self.script.roster)?;
                 }
                 let length = match departure {
@@ -488,7 +755,10 @@ impl MovementReplay {
                 let grant = state.authority.reserve(Reservation {
                     train: run.train,
                     length,
-                    route: vec![UnitClaim { unit: step.unit, standing: false }],
+                    route: vec![UnitClaim {
+                        unit: step.unit,
+                        standing: false,
+                    }],
                     directions: Vec::new(),
                 })?;
                 state.authority.enter(grant, step.unit, run.train)?;
@@ -500,25 +770,49 @@ impl MovementReplay {
                     Some(row) => row.gross_mass()?,
                     None => self.script.roster.train_mass(run.train)?,
                 };
-                let cars = self.script.roster.consist(run.train).ok_or(MovementError::Snapshot)?.cars.len();
+                let cars = self
+                    .script
+                    .roster
+                    .consist(run.train)
+                    .ok_or(MovementError::Snapshot)?
+                    .cars
+                    .len();
                 let cars = u64::try_from(cars).map_err(|_| MovementError::Overflow)?;
-                let mass_distance = mass.checked_mul_mm(distance).map_err(|_| MovementError::Overflow)?;
-                let car_distance = CarMm::from_movement(cars, distance).map_err(|_| MovementError::Overflow)?;
-                state.kg_mm = state.kg_mm.checked_add(mass_distance).map_err(|_| MovementError::Overflow)?;
-                state.car_mm = state.car_mm.checked_add(car_distance).map_err(|_| MovementError::Overflow)?;
-                state.distance_mm = state.distance_mm.checked_add(u128::from(distance.get())).ok_or(MovementError::Overflow)?;
+                let mass_distance = mass
+                    .checked_mul_mm(distance)
+                    .map_err(|_| MovementError::Overflow)?;
+                let car_distance =
+                    CarMm::from_movement(cars, distance).map_err(|_| MovementError::Overflow)?;
+                state.kg_mm = state
+                    .kg_mm
+                    .checked_add(mass_distance)
+                    .map_err(|_| MovementError::Overflow)?;
+                state.car_mm = state
+                    .car_mm
+                    .checked_add(car_distance)
+                    .map_err(|_| MovementError::Overflow)?;
+                state.distance_mm = state
+                    .distance_mm
+                    .checked_add(u128::from(distance.get()))
+                    .ok_or(MovementError::Overflow)?;
                 progress.states[event.step as usize] = Progress::Exited(grant);
                 usage = Some(TrainMovement {
-                    train: run.train, unit: step.unit, railroad: run.railroad,
-                    mm: distance.get(), gross_kg: mass.get(),
+                    train: run.train,
+                    unit: step.unit,
+                    railroad: run.railroad,
+                    mm: distance.get(),
+                    gross_kg: mass.get(),
                 });
             }
             (MovementStage::RearClear, Progress::Exited(grant)) => {
                 state.authority.tail_clear(grant, step.unit, run.train)?;
                 if event.step as usize + 1 == run.steps.len()
-                    && let (Some(plan), Some(power)) = (&self.power, &mut power) {
-                    if progress.states[..event.step as usize].iter()
-                        .any(|state| !matches!(state, Progress::Cleared)) {
+                    && let (Some(plan), Some(power)) = (&self.power, &mut power)
+                {
+                    if progress.states[..event.step as usize]
+                        .iter()
+                        .any(|state| !matches!(state, Progress::Cleared))
+                    {
                         return Err(MovementError::Snapshot);
                     }
                     plan.release(power, run, at)?;
@@ -533,7 +827,9 @@ impl MovementReplay {
 
     pub fn run(&mut self, max_events: u64) -> Result<MovementReport, MovementError> {
         for _ in 0..max_events {
-            if self.step()?.is_none() { break; }
+            if self.step()?.is_none() {
+                break;
+            }
         }
         Ok(self.report())
     }
@@ -544,68 +840,102 @@ impl MovementReplay {
             events: state.events,
             pending: self.scheduler.pending_len(),
             frontier: self.scheduler.frontier().last(),
-            kg_mm: state.kg_mm, distance_mm: state.distance_mm, car_mm: state.car_mm,
-            cars: self.script.roster.cars().len(), trace: self.scheduler.trace(),
+            kg_mm: state.kg_mm,
+            distance_mm: state.distance_mm,
+            car_mm: state.car_mm,
+            cars: self.script.roster.cars().len(),
+            trace: self.scheduler.trace(),
         }
     }
 
-    pub fn observations(&self) -> impl ExactSizeIterator<Item = (EventKey, MovementObservation)> + '_ {
+    pub fn observations(
+        &self,
+    ) -> impl ExactSizeIterator<Item = (EventKey, MovementObservation)> + '_ {
         self.scheduler.observations().iter().map(|row| {
             let event = MovementEvent::decode(&row.body).expect("validated movement observation");
             let run = &self.script.runs[event.run as usize];
-            (row.source, MovementObservation {
-                train: run.train, unit: run.steps[event.step as usize].unit,
-                step: event.step, stage: event.stage,
-            })
+            (
+                row.source,
+                MovementObservation {
+                    train: run.train,
+                    unit: run.steps[event.step as usize].unit,
+                    step: event.step,
+                    stage: event.stage,
+                },
+            )
         })
     }
 
     pub fn usage(&self) -> impl ExactSizeIterator<Item = (EventKey, TrainMovement)> + '_ {
         self.scheduler.usage().iter().map(|row| {
-            (row.source, TrainMovement::decode(&row.body).expect("validated movement usage"))
+            (
+                row.source,
+                TrainMovement::decode(&row.body).expect("validated movement usage"),
+            )
         })
     }
 
-    pub fn checkpoint(&self) -> Checkpoint { self.scheduler.checkpoint() }
+    pub fn checkpoint(&self) -> Checkpoint {
+        self.scheduler.checkpoint()
+    }
 
     /// Replay the bounded committed prefix and compare the entire canonical
     /// checkpoint. A new digest alone cannot authorize an altered state, output
     /// record, origin counter or pending event.
-    pub fn restore(script: MovementScript, bytes: &[u8], digest: ContentHash) -> Result<Self, MovementError> {
+    pub fn restore(
+        script: MovementScript,
+        bytes: &[u8],
+        digest: ContentHash,
+    ) -> Result<Self, MovementError> {
         Self::restore_with_switches(script, Vec::new(), bytes, digest)
     }
 
     pub fn restore_with_switches(
-        script: MovementScript, switches: Vec<ScheduledSwitch>, bytes: &[u8], digest: ContentHash,
+        script: MovementScript,
+        switches: Vec<ScheduledSwitch>,
+        bytes: &[u8],
+        digest: ContentHash,
     ) -> Result<Self, MovementError> {
         Self::with_switches(script, switches)?.restore_prefix(bytes, digest)
     }
 
     pub fn restore_with_departures(
-        script: MovementScript, switches: Vec<ScheduledSwitch>, departures: Vec<DepartureConsist>,
-        bytes: &[u8], digest: ContentHash,
+        script: MovementScript,
+        switches: Vec<ScheduledSwitch>,
+        departures: Vec<DepartureConsist>,
+        bytes: &[u8],
+        digest: ContentHash,
     ) -> Result<Self, MovementError> {
         Self::with_departures(script, switches, departures)?.restore_prefix(bytes, digest)
     }
 
     pub fn restore_with_operating_plan(
-        script: MovementScript, switches: Vec<ScheduledSwitch>, plan: OperatingPlan,
-        bytes: &[u8], digest: ContentHash,
+        script: MovementScript,
+        switches: Vec<ScheduledSwitch>,
+        plan: OperatingPlan,
+        bytes: &[u8],
+        digest: ContentHash,
     ) -> Result<Self, MovementError> {
         Self::with_operating_plan(script, switches, plan)?.restore_prefix(bytes, digest)
     }
 
     pub fn restore_with_options(
-        script: MovementScript, options: ReplayOptions, bytes: &[u8], digest: ContentHash,
+        script: MovementScript,
+        options: ReplayOptions,
+        bytes: &[u8],
+        digest: ContentHash,
     ) -> Result<Self, MovementError> {
         Self::with_options(script, options)?.restore_prefix(bytes, digest)
     }
 
     fn restore_prefix(mut self, bytes: &[u8], digest: ContentHash) -> Result<Self, MovementError> {
-        let restored = Scheduler::<ReplayEvent>::restore(self.scheduler.config().clone(), bytes, digest)?;
+        let restored =
+            Scheduler::<ReplayEvent>::restore(self.scheduler.config().clone(), bytes, digest)?;
         if let Some(frontier) = restored.frontier().last() {
             while let Some((next, _)) = self.scheduler.next() {
-                if next > frontier { break; }
+                if next > frontier {
+                    break;
+                }
                 self.step()?;
             }
         }
@@ -615,12 +945,18 @@ impl MovementReplay {
         Ok(self)
     }
 
-    pub fn script_digest(&self) -> ContentHash { self.input_digest }
+    pub fn script_digest(&self) -> ContentHash {
+        self.input_digest
+    }
 
-    pub fn operating_plan(&self) -> Option<&OperatingPlan> { self.operating_plan.as_ref() }
+    pub fn operating_plan(&self) -> Option<&OperatingPlan> {
+        self.operating_plan.as_ref()
+    }
 
     /// The conserved physical roster at the committed frontier.
-    pub fn roster(&self) -> &EntityRoster { &self.script.roster }
+    pub fn roster(&self) -> &EntityRoster {
+        &self.script.roster
+    }
 
     /// Individual locomotive custody at the committed frontier, in stable
     /// identity order. Absent only when this replay has no individual power plan.
@@ -638,15 +974,24 @@ fn validate_script(script: &MovementScript) -> Result<(), MovementError> {
         if resources.insert(resource.unit, resource).is_some() {
             return Err(MovementError::Script("duplicate unit"));
         }
-        if resource.from == resource.to { return Err(MovementError::Script("resource endpoints")); }
-        let (Measure::Linear { s: start }, Measure::Linear { s: end }) = (resource.span.start(), resource.span.end()) else {
+        if resource.from == resource.to {
+            return Err(MovementError::Script("resource endpoints"));
+        }
+        let (Measure::Linear { s: start }, Measure::Linear { s: end }) =
+            (resource.span.start(), resource.span.end())
+        else {
             return Err(MovementError::Script("linear movement resource required"));
         };
         let link = resource.span.link();
-        if let Some(known) = versions.insert(link.link, link) && known != link {
+        if let Some(known) = versions.insert(link.link, link)
+            && known != link
+        {
             return Err(MovementError::Script("conflicting geometry versions"));
         }
-        intervals.entry((link, resource.span.track())).or_default().push((start, end));
+        intervals
+            .entry((link, resource.span.track()))
+            .or_default()
+            .push((start, end));
     }
     for intervals in intervals.values_mut() {
         intervals.sort_unstable();
@@ -654,19 +999,32 @@ fn validate_script(script: &MovementScript) -> Result<(), MovementError> {
             return Err(MovementError::Script("overlapping physical resources"));
         }
     }
-    if script.runs.len() > u32::MAX as usize { return Err(MovementError::Overflow); }
+    if script.runs.len() > u32::MAX as usize {
+        return Err(MovementError::Overflow);
+    }
     for pair in script.runs.windows(2) {
-        if pair[0].train == pair[1].train { return Err(MovementError::Script("duplicate train run")); }
+        if pair[0].train == pair[1].train {
+            return Err(MovementError::Script("duplicate train run"));
+        }
     }
     for run in &script.runs {
         script.roster.train_mass(run.train)?;
-        if run.steps.is_empty() { return Err(MovementError::Script("empty train run")); }
-        if run.steps.len() > u32::MAX as usize { return Err(MovementError::Overflow); }
+        if run.steps.is_empty() {
+            return Err(MovementError::Script("empty train run"));
+        }
+        if run.steps.len() > u32::MAX as usize {
+            return Err(MovementError::Overflow);
+        }
         for step in &run.steps {
-            let resource = resources.get(&step.unit).ok_or(MovementError::Script("unknown movement unit"))?;
+            let resource = resources
+                .get(&step.unit)
+                .ok_or(MovementError::Script("unknown movement unit"))?;
             if !((step.from == resource.from && step.to == resource.to)
-                || (step.from == resource.to && step.to == resource.from)) {
-                return Err(MovementError::Script("step endpoints do not match resource"));
+                || (step.from == resource.to && step.to == resource.from))
+            {
+                return Err(MovementError::Script(
+                    "step endpoints do not match resource",
+                ));
             }
             if !(step.enter < step.exit && step.exit < step.clear) {
                 return Err(MovementError::Script("head and tail chronology"));
@@ -676,10 +1034,17 @@ fn validate_script(script: &MovementScript) -> Result<(), MovementError> {
             // A stopped head retains the approach until it moves onward.
             // A positive-length consist cannot clear at that head-entry tick.
             if pair[0].clear <= pair[1].enter {
-                return Err(MovementError::Script("rear clears before onward head movement"));
+                return Err(MovementError::Script(
+                    "rear clears before onward head movement",
+                ));
             }
-            if pair[0].to != pair[1].from || pair[1].enter < pair[0].exit || pair[1].clear < pair[0].clear {
-                return Err(MovementError::Script("disconnected or retrograde train route"));
+            if pair[0].to != pair[1].from
+                || pair[1].enter < pair[0].exit
+                || pair[1].clear < pair[0].clear
+            {
+                return Err(MovementError::Script(
+                    "disconnected or retrograde train route",
+                ));
             }
         }
     }

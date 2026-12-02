@@ -45,10 +45,22 @@ fn isolate_power_retimes_the_opposing_train_and_preserves_gross_tonnage() {
     assert_eq!(before.east.gross_mass, after.east.gross_mass);
     assert_eq!(before.west, after.west);
     assert!(before.timetable.east_uses_siding && after.timetable.east_uses_siding);
-    assert!(after.timetable.west.last().unwrap().clear > before.timetable.west.last().unwrap().clear);
-    assert!(verify_timetable(&world, after.east.train, after.west.train, &before.timetable).is_err());
-    let rerun = Corridor::from_generated(&world).unwrap()
-        .schedule(after.east.train, after.west.train).unwrap();
+    assert!(
+        after.timetable.west.last().unwrap().clear > before.timetable.west.last().unwrap().clear
+    );
+    assert!(
+        verify_timetable(
+            &world,
+            after.east.train,
+            after.west.train,
+            &before.timetable
+        )
+        .is_err()
+    );
+    let rerun = Corridor::from_generated(&world)
+        .unwrap()
+        .schedule(after.east.train, after.west.train)
+        .unwrap();
     assert_eq!(after.timetable, rerun);
 }
 
@@ -67,8 +79,17 @@ fn switching_changes_the_parked_direction_and_can_exhaust_every_siding() {
     assert!(!after.timetable.east_uses_siding);
     assert!(after.east.gross_mass > before.east.gross_mass);
     assert!(after.east.train.speed_mm_per_s < before.east.train.speed_mm_per_s);
-    assert!(after.timetable.west.iter().any(|p| p.span.link().link == after.timetable.siding));
-    let too_long = FreightTrain { length: longer.length, ..west };
+    assert!(
+        after
+            .timetable
+            .west
+            .iter()
+            .any(|p| p.span.link().link == after.timetable.siding)
+    );
+    let too_long = FreightTrain {
+        length: longer.length,
+        ..west
+    };
     assert!(matches!(
         schedule_freight_meet(&world, &model, longer, too_long),
         Err(FreightMeetError::Meet(MeetError::NoFeasibleMeet { .. }))
@@ -107,9 +128,15 @@ fn speed_limits_mass_classes_and_invalid_operating_conditions() {
     let invalid = FreightTrain { notch: 9, ..east };
     assert_eq!(
         schedule_freight_meet(&world, &model, invalid, west),
-        Err(FreightMeetError::Performance { direction: Direction::East, cause: PerformanceError::InvalidNotch })
+        Err(FreightMeetError::Performance {
+            direction: Direction::East,
+            cause: PerformanceError::InvalidNotch
+        })
     );
-    let downhill = FreightTrain { ruling_grade_ppm: -8000, ..west };
+    let downhill = FreightTrain {
+        ruling_grade_ppm: -8000,
+        ..west
+    };
     assert_eq!(
         schedule_freight_meet(&world, &model, east, downhill),
         Err(FreightMeetError::NegativeRulingGrade(Direction::West))

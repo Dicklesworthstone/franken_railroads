@@ -14,12 +14,19 @@ pub(crate) fn duration(record: &ActivityRecord) -> i128 {
 
 pub(crate) fn charged(activity: ActivityKind) -> bool {
     match activity {
-        ActivityKind::Operating | ActivityKind::YardOrLocalWork | ActivityKind::Securement
-        | ActivityKind::AdministrativeHandover | ActivityKind::OtherMandatoryService
-        | ActivityKind::DeadheadToAssignment | ActivityKind::CarrierContact => true,
-        ActivityKind::AwaitingRelief | ActivityKind::AwaitingTransport
-        | ActivityKind::DeadheadTowardRelease | ActivityKind::AwaitingAccommodation
-        | ActivityKind::InterimRelease | ActivityKind::Rest => false,
+        ActivityKind::Operating
+        | ActivityKind::YardOrLocalWork
+        | ActivityKind::Securement
+        | ActivityKind::AdministrativeHandover
+        | ActivityKind::OtherMandatoryService
+        | ActivityKind::DeadheadToAssignment
+        | ActivityKind::CarrierContact => true,
+        ActivityKind::AwaitingRelief
+        | ActivityKind::AwaitingTransport
+        | ActivityKind::DeadheadTowardRelease
+        | ActivityKind::AwaitingAccommodation
+        | ActivityKind::InterimRelease
+        | ActivityKind::Rest => false,
     }
 }
 
@@ -31,12 +38,18 @@ pub(crate) fn end_of(from: Tick, records: &[ActivityRecord]) -> Option<Tick> {
 
 /// Missing history may describe an interval for which no records exist.
 pub(crate) fn undocumented(history: &DutyHistory) -> bool {
-    history.basis == HistoryBasis::Missing && history.records.is_empty() && history.from <= history.through
+    history.basis == HistoryBasis::Missing
+        && history.records.is_empty()
+        && history.from <= history.through
 }
 
 pub(crate) fn check_regime(regime: &HosRegime) -> Result<(), DutyFault> {
-    if regime.minimum_rest_ms == 0 || regime.max_tour_duty_ms == 0
-        || regime.rolling.is_some_and(|cap| cap.max_duty_ms == 0 || cap.max_duty_ms > cap.window_ms) {
+    if regime.minimum_rest_ms == 0
+        || regime.max_tour_duty_ms == 0
+        || regime
+            .rolling
+            .is_some_and(|cap| cap.max_duty_ms == 0 || cap.max_duty_ms > cap.window_ms)
+    {
         return Err(DutyFault::InvalidRegime);
     }
     Ok(())
@@ -51,9 +64,14 @@ pub(crate) struct Tour {
     rest_start_known: bool,
 }
 
-pub(crate) fn history_tour(employee: EmployeeRef, history: &DutyHistory, regime: &HosRegime) -> Result<Tour, DutyFault> {
+pub(crate) fn history_tour(
+    employee: EmployeeRef,
+    history: &DutyHistory,
+    regime: &HosRegime,
+) -> Result<Tour, DutyFault> {
     check_regime(regime)?;
-    let registered_employee = EntityKindRegistry::built_in().ok()
+    let registered_employee = EntityKindRegistry::built_in()
+        .ok()
         .and_then(|registry| registry.record(employee.kind().code()))
         .is_some_and(|row| row.name == "Employee");
     if employee != history.employee || !registered_employee {
@@ -63,14 +81,27 @@ pub(crate) fn history_tour(employee: EmployeeRef, history: &DutyHistory, regime:
         return Err(DutyFault::InvalidHistory);
     }
     let rested = match history.basis {
-        HistoryBasis::Missing => return Err(DutyFault::HistoryMissing { clause: Clause::MinimumRest }),
+        HistoryBasis::Missing => {
+            return Err(DutyFault::HistoryMissing {
+                clause: Clause::MinimumRest,
+            });
+        }
         HistoryBasis::Observed => false,
         HistoryBasis::DeclaredRested { scenario } => {
-            if scenario != regime.scenario { return Err(DutyFault::WrongScenario); }
+            if scenario != regime.scenario {
+                return Err(DutyFault::WrongScenario);
+            }
             true
         }
     };
-    let mut tour = Tour { duty: 0, known: rested, active: false, rested, rest_start: history.from, rest_start_known: rested };
+    let mut tour = Tour {
+        duty: 0,
+        known: rested,
+        active: false,
+        rested,
+        rest_start: history.from,
+        rest_start_known: rested,
+    };
     for record in &history.records {
         if record.activity == ActivityKind::Rest {
             tour.active = false;
@@ -93,16 +124,26 @@ pub(crate) fn history_tour(employee: EmployeeRef, history: &DutyHistory, regime:
 }
 
 impl Tour {
-    pub(crate) fn check_start(&self, start: StartKind, regime: &HosRegime) -> Result<(), DutyFault> {
+    pub(crate) fn check_start(
+        &self,
+        start: StartKind,
+        regime: &HosRegime,
+    ) -> Result<(), DutyFault> {
         match start {
             StartKind::Report if !self.rested && !self.rest_start_known => {
-                Err(DutyFault::HistoryMissing { clause: Clause::MinimumRest })
+                Err(DutyFault::HistoryMissing {
+                    clause: Clause::MinimumRest,
+                })
             }
             StartKind::Report if !self.rested => {
                 let earliest = time(self.rest_start) + i128::from(regime.minimum_rest_ms);
-                Err(DutyFault::RestRequired { earliest_report: i64::try_from(earliest).ok().map(Tick::new) })
+                Err(DutyFault::RestRequired {
+                    earliest_report: i64::try_from(earliest).ok().map(Tick::new),
+                })
             }
-            StartKind::Continue if !self.known => Err(DutyFault::HistoryMissing { clause: Clause::TourDuty }),
+            StartKind::Continue if !self.known => Err(DutyFault::HistoryMissing {
+                clause: Clause::TourDuty,
+            }),
             StartKind::Continue if !self.active => Err(DutyFault::NoActiveTour),
             _ => Ok(()),
         }
@@ -110,16 +151,27 @@ impl Tour {
 }
 
 #[derive(Clone, Copy)]
-struct Span { from: i128, to: i128, prior: i128 }
+struct Span {
+    from: i128,
+    to: i128,
+    prior: i128,
+}
 
 /// Prefix integral of counted duty in nonoverlapping, ordered intervals.
 pub(crate) struct Timeline(Vec<Span>);
 
 impl Timeline {
-    pub(crate) fn new(history: &DutyHistory, suffix: &[ActivityRecord], split: usize, extra: i128) -> Self {
+    pub(crate) fn new(
+        history: &DutyHistory,
+        suffix: &[ActivityRecord],
+        split: usize,
+        extra: i128,
+    ) -> Self {
         let mut timeline = Self(Vec::new());
         for record in &history.records {
-            if charged(record.activity) { timeline.push(time(record.from), time(record.to)); }
+            if charged(record.activity) {
+                timeline.push(time(record.from), time(record.to));
+            }
         }
         for (i, record) in suffix.iter().enumerate() {
             if i == split && extra > 0 {
@@ -138,24 +190,36 @@ impl Timeline {
     }
 
     fn push(&mut self, from: i128, to: i128) {
-        if let Some(last) = self.0.last_mut() && last.to == from {
+        if let Some(last) = self.0.last_mut()
+            && last.to == from
+        {
             last.to = to;
             return;
         }
-        let prior = self.0.last().map_or(0, |last| last.prior + last.to - last.from);
+        let prior = self
+            .0
+            .last()
+            .map_or(0, |last| last.prior + last.to - last.from);
         self.0.push(Span { from, to, prior });
     }
 
     fn integral(&self, at: i128) -> i128 {
         let index = self.0.partition_point(|span| span.from < at);
-        if index == 0 { return 0; }
+        if index == 0 {
+            return 0;
+        }
         let span = self.0[index - 1];
         span.prior + at.min(span.to) - span.from
     }
 
     /// The caller has found an over-budget peak in [from, over]. Instantaneous
     /// exposure can fall again, but maximum exposure in a growing prefix cannot.
-    pub(crate) fn first_rolling_over(&self, from: i128, over: i128, cap: RollingCap) -> (i128, i128) {
+    pub(crate) fn first_rolling_over(
+        &self,
+        from: i128,
+        over: i128,
+        cap: RollingCap,
+    ) -> (i128, i128) {
         let limit = i128::from(cap.max_duty_ms);
         let window = i128::from(cap.window_ms);
         let at_cut = self.integral(from) - self.integral(from - window);
@@ -181,10 +245,17 @@ impl Timeline {
         let window = i128::from(window);
         let exposure = |at| self.integral(at) - self.integral(at - window);
         let mut peak = (exposure(from), from);
-        for at in self.0.iter().flat_map(|span| [span.to, span.from + window]).chain([through]) {
+        for at in self
+            .0
+            .iter()
+            .flat_map(|span| [span.to, span.from + window])
+            .chain([through])
+        {
             if at > from && at <= through {
                 let value = exposure(at);
-                if value > peak.0 || (value == peak.0 && at < peak.1) { peak = (value, at); }
+                if value > peak.0 || (value == peak.0 && at < peak.1) {
+                    peak = (value, at);
+                }
             }
         }
         peak

@@ -147,12 +147,15 @@ pub(super) fn graph(
             .map_err(|e| format!("service {}: {e}", train.name))?;
         for stops in &instances {
             let last = stops.len() - 1;
-            graph.windows.insert(stops[0].run(), RunWindow {
-                origin: train.stops[0].yard,
-                destination: train.stops[last].yard,
-                departure: stops[0].departure(),
-                finish: stops[last].departure(),
-            });
+            graph.windows.insert(
+                stops[0].run(),
+                RunWindow {
+                    origin: train.stops[0].yard,
+                    destination: train.stops[last].yard,
+                    departure: stops[0].departure(),
+                    finish: stops[last].departure(),
+                },
+            );
             if graph
                 .trains
                 .insert(stops[0].run(), train.name.clone())

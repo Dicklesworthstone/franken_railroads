@@ -1,7 +1,8 @@
 use frr_core::{
     key::{
         BlockId, EntityKey, EntityKind, EntityKindRegistry, EventKey, GrantId, HandoffAttemptId,
-        HandoffLineageId, LawVersionId, LeadId, Phase, ShipmentId, ShipperSiteId, TrackEnd, TrackId,
+        HandoffLineageId, LawVersionId, LeadId, Phase, ShipmentId, ShipperSiteId, TrackEnd,
+        TrackId,
     },
     service::*,
     time::Tick,
@@ -58,7 +59,10 @@ fn variant_order_golden() {
 }
 
 fn evidence() -> EvidenceRef {
-    EvidenceRef { id: EvidenceId::new(9), version: 2 }
+    EvidenceRef {
+        id: EvidenceId::new(9),
+        version: 2,
+    }
 }
 
 #[test]
@@ -75,16 +79,31 @@ fn border_events_keep_car_rosters_and_shipment_revisions() {
         BorderInputBody::FiscalDocument { shipment, shipment_rev: 10, evidence: evidence() });
 }
 
-fn assignment(from: i64, to: i64, cutoff: Option<i64>) -> Result<BlockTrackAssignment, ServiceError> {
+fn assignment(
+    from: i64,
+    to: i64,
+    cutoff: Option<i64>,
+) -> Result<BlockTrackAssignment, ServiceError> {
     BlockTrackAssignment::new(
-        BlockId::new_checked(1), TrackId::new_checked(2), Tick::new(from), Tick::new(to),
-        AssignmentPurpose::Classify, TrackEnd::B, LeadId::new_checked(3), cutoff.map(Tick::new),
+        BlockId::new_checked(1),
+        TrackId::new_checked(2),
+        Tick::new(from),
+        Tick::new(to),
+        AssignmentPurpose::Classify,
+        TrackEnd::B,
+        LeadId::new_checked(3),
+        cutoff.map(Tick::new),
     )
 }
 
 #[test]
 fn block_track_rejects_empty_interval_and_checks_cutoff_on_decode() {
-    for (from, to, cutoff) in [(20, 20, None), (20, 15, None), (10, 20, Some(9)), (10, 20, Some(20))] {
+    for (from, to, cutoff) in [
+        (20, 20, None),
+        (20, 15, None),
+        (10, 20, Some(9)),
+        (10, 20, Some(20)),
+    ] {
         assert!(assignment(from, to, cutoff).is_err());
     }
     let value = assignment(10, 20, Some(10)).unwrap();
@@ -102,24 +121,45 @@ fn block_track_rejects_empty_interval_and_checks_cutoff_on_decode() {
 fn repair_only_keeps_case_evidence_and_superseded_event_independent_of_placement() {
     let car = key(3, 9);
     let at = EventKey {
-        t: Tick::new(100), round: 0, phase: Phase::Exogenous,
-        origin: key(1, 1), target: car, oseq: 7,
+        t: Tick::new(100),
+        round: 0,
+        phase: Phase::Exogenous,
+        origin: key(1, 1),
+        target: car,
+        oseq: 7,
     };
     let record = MechanicalDispositionRecord {
         car,
         disposition: MechanicalDisposition::RepairOnly,
-        case: MechanicalCaseRef { id: MechanicalCaseId::new(16), version: 4 },
+        case: MechanicalCaseRef {
+            id: MechanicalCaseId::new(16),
+            version: 4,
+        },
         rule: LawVersionId::new_checked(27),
         at,
         evidence: evidence(),
-        supersedes: Some(EventKey { t: Tick::new(66), ..at }),
+        supersedes: Some(EventKey {
+            t: Tick::new(66),
+            ..at
+        }),
     };
-    assert_eq!(MechanicalDispositionRecord::from_bytes(&record.to_bytes()), Ok(record));
+    assert_eq!(
+        MechanicalDispositionRecord::from_bytes(&record.to_bytes()),
+        Ok(record)
+    );
     let notice = PlacementNotice {
-        id: PlacementNoticeId::new(2), car, customer: ShipperSiteId::new_checked(3),
-        attempt: ServiceWindowId::new(11), physical_at: TrackId::new_checked(99),
-        cause: ConstructiveCause::CustomerCannotReceive, at: at.t, evidence: evidence(),
-        rule: DemurrageRuleRef { id: DemurrageRuleId::new(31), version: 8 },
+        id: PlacementNoticeId::new(2),
+        car,
+        customer: ShipperSiteId::new_checked(3),
+        attempt: ServiceWindowId::new(11),
+        physical_at: TrackId::new_checked(99),
+        cause: ConstructiveCause::CustomerCannotReceive,
+        at: at.t,
+        evidence: evidence(),
+        rule: DemurrageRuleRef {
+            id: DemurrageRuleId::new(31),
+            version: 8,
+        },
     };
     assert_eq!(PlacementNotice::from_bytes(&notice.to_bytes()), Ok(notice));
 }

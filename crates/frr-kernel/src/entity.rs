@@ -34,7 +34,9 @@ pub struct Car {
 
 impl Car {
     pub fn gross_mass(&self) -> Result<Kg, EntityError> {
-        self.tare.checked_add(self.load).map_err(|_| EntityError::Overflow)
+        self.tare
+            .checked_add(self.load)
+            .map_err(|_| EntityError::Overflow)
     }
 
     fn validate(&self) -> Result<(), EntityError> {
@@ -63,12 +65,31 @@ pub enum CarLocation {
 /// The changed roster facts, returned only after a successful transition.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RosterChange {
-    Arrived { car: Car, custodian: RailroadId },
-    Removed { car: Car, custodian: RailroadId },
-    Assembled { consist: Consist, custodian: RailroadId },
-    Released { consist: Consist, custodian: RailroadId },
-    Split { front: EntityKey, rear: EntityKey, at: usize },
-    Coupled { front: EntityKey, rear: EntityKey },
+    Arrived {
+        car: Car,
+        custodian: RailroadId,
+    },
+    Removed {
+        car: Car,
+        custodian: RailroadId,
+    },
+    Assembled {
+        consist: Consist,
+        custodian: RailroadId,
+    },
+    Released {
+        consist: Consist,
+        custodian: RailroadId,
+    },
+    Split {
+        front: EntityKey,
+        rear: EntityKey,
+        at: usize,
+    },
+    Coupled {
+        front: EntityKey,
+        rear: EntityKey,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,8 +127,14 @@ struct Totals {
 impl Totals {
     fn combine(self, other: Self) -> Result<Self, EntityError> {
         Ok(Self {
-            mass: self.mass.checked_add(other.mass).map_err(|_| EntityError::Overflow)?,
-            length: self.length.checked_add(other.length).map_err(|_| EntityError::Overflow)?,
+            mass: self
+                .mass
+                .checked_add(other.mass)
+                .map_err(|_| EntityError::Overflow)?,
+            length: self
+                .length
+                .checked_add(other.length)
+                .map_err(|_| EntityError::Overflow)?,
         })
     }
 }
@@ -151,17 +178,27 @@ impl EntityRoster {
             }
             let totals = roster.sum_consist(&consist)?;
             for &car in &consist.cars {
-                if roster.locations.insert(car, CarLocation::Train(consist.train)).is_some() {
+                if roster
+                    .locations
+                    .insert(car, CarLocation::Train(consist.train))
+                    .is_some()
+                {
                     return Err(EntityError::DuplicateLocation(car));
                 }
             }
-            roster.trains.insert(consist.train, Train { consist, totals });
+            roster
+                .trains
+                .insert(consist.train, Train { consist, totals });
         }
         for (car, custodian) in external {
             if !roster.cars.contains_key(&car) {
                 return Err(EntityError::UnknownCar(car));
             }
-            if roster.locations.insert(car, CarLocation::External(custodian)).is_some() {
+            if roster
+                .locations
+                .insert(car, CarLocation::External(custodian))
+                .is_some()
+            {
                 return Err(EntityError::DuplicateLocation(car));
             }
         }
@@ -201,12 +238,17 @@ impl EntityRoster {
         Ok(self.train(train)?.totals.length)
     }
 
-    pub fn add_car(&mut self, car: Car, custodian: RailroadId) -> Result<RosterChange, EntityError> {
+    pub fn add_car(
+        &mut self,
+        car: Car,
+        custodian: RailroadId,
+    ) -> Result<RosterChange, EntityError> {
         car.validate()?;
         if self.cars.contains_key(&car.key) {
             return Err(EntityError::DuplicateCar(car.key));
         }
-        self.locations.insert(car.key, CarLocation::External(custodian));
+        self.locations
+            .insert(car.key, CarLocation::External(custodian));
         self.cars.insert(car.key, car);
         Ok(RosterChange::Arrived { car, custodian })
     }
@@ -214,17 +256,24 @@ impl EntityRoster {
     /// Removal requires an explicitly named external custodian. A car on a
     /// train must first be released from its physical consist.
     pub fn remove_car(
-        &mut self, car: EntityKey, custodian: RailroadId,
+        &mut self,
+        car: EntityKey,
+        custodian: RailroadId,
     ) -> Result<RosterChange, EntityError> {
         let record = *self.cars.get(&car).ok_or(EntityError::UnknownCar(car))?;
         self.require_external(car, custodian)?;
         self.cars.remove(&car);
         self.locations.remove(&car);
-        Ok(RosterChange::Removed { car: record, custodian })
+        Ok(RosterChange::Removed {
+            car: record,
+            custodian,
+        })
     }
 
     pub fn assemble(
-        &mut self, consist: Consist, custodian: RailroadId,
+        &mut self,
+        consist: Consist,
+        custodian: RailroadId,
     ) -> Result<RosterChange, EntityError> {
         require_kind(consist.train, TRAIN_KIND)?;
         if self.trains.contains_key(&consist.train) {
@@ -235,26 +284,44 @@ impl EntityRoster {
             self.require_external(car, custodian)?;
         }
         for &car in &consist.cars {
-            self.locations.insert(car, CarLocation::Train(consist.train));
+            self.locations
+                .insert(car, CarLocation::Train(consist.train));
         }
-        self.trains.insert(consist.train, Train { consist: consist.clone(), totals });
+        self.trains.insert(
+            consist.train,
+            Train {
+                consist: consist.clone(),
+                totals,
+            },
+        );
         Ok(RosterChange::Assembled { consist, custodian })
     }
 
     pub fn release(
-        &mut self, train: EntityKey, custodian: RailroadId,
+        &mut self,
+        train: EntityKey,
+        custodian: RailroadId,
     ) -> Result<RosterChange, EntityError> {
-        let removed = self.trains.remove(&train).ok_or(EntityError::UnknownTrain(train))?;
+        let removed = self
+            .trains
+            .remove(&train)
+            .ok_or(EntityError::UnknownTrain(train))?;
         for &car in &removed.consist.cars {
             self.locations.insert(car, CarLocation::External(custodian));
         }
-        Ok(RosterChange::Released { consist: removed.consist, custodian })
+        Ok(RosterChange::Released {
+            consist: removed.consist,
+            custodian,
+        })
     }
 
     /// Keep the prefix on the existing train and move the suffix to a fresh
     /// train identity. Both resulting consists must contain at least one car.
     pub fn split(
-        &mut self, train: EntityKey, at: usize, rear: EntityKey,
+        &mut self,
+        train: EntityKey,
+        at: usize,
+        rear: EntityKey,
     ) -> Result<RosterChange, EntityError> {
         require_kind(rear, TRAIN_KIND)?;
         if self.trains.contains_key(&rear) {
@@ -264,26 +331,53 @@ impl EntityRoster {
         if at == 0 || at >= existing.consist.cars.len() {
             return Err(EntityError::InvalidSplit);
         }
-        let front = Consist { train, cars: existing.consist.cars[..at].to_vec() };
-        let back = Consist { train: rear, cars: existing.consist.cars[at..].to_vec() };
+        let front = Consist {
+            train,
+            cars: existing.consist.cars[..at].to_vec(),
+        };
+        let back = Consist {
+            train: rear,
+            cars: existing.consist.cars[at..].to_vec(),
+        };
         let front_totals = self.sum_consist(&front)?;
         let rear_totals = self.sum_consist(&back)?;
         for &car in &back.cars {
             self.locations.insert(car, CarLocation::Train(rear));
         }
-        self.trains.insert(train, Train { consist: front, totals: front_totals });
-        self.trains.insert(rear, Train { consist: back, totals: rear_totals });
-        Ok(RosterChange::Split { front: train, rear, at })
+        self.trains.insert(
+            train,
+            Train {
+                consist: front,
+                totals: front_totals,
+            },
+        );
+        self.trains.insert(
+            rear,
+            Train {
+                consist: back,
+                totals: rear_totals,
+            },
+        );
+        Ok(RosterChange::Split {
+            front: train,
+            rear,
+            at,
+        })
     }
 
     /// Append the rear train's ordered cars and retire its consist identity.
     pub fn couple(
-        &mut self, front: EntityKey, rear: EntityKey,
+        &mut self,
+        front: EntityKey,
+        rear: EntityKey,
     ) -> Result<RosterChange, EntityError> {
         if front == rear {
             return Err(EntityError::DuplicateTrain(front));
         }
-        let totals = self.train(front)?.totals.combine(self.train(rear)?.totals)?;
+        let totals = self
+            .train(front)?
+            .totals
+            .combine(self.train(rear)?.totals)?;
         let rear_train = self.trains.remove(&rear).expect("validated rear train");
         for &car in &rear_train.consist.cars {
             self.locations.insert(car, CarLocation::Train(front));
@@ -329,7 +423,9 @@ impl EntityRoster {
     }
 
     fn train(&self, train: EntityKey) -> Result<&Train, EntityError> {
-        self.trains.get(&train).ok_or(EntityError::UnknownTrain(train))
+        self.trains
+            .get(&train)
+            .ok_or(EntityError::UnknownTrain(train))
     }
 
     fn require_external(&self, car: EntityKey, custodian: RailroadId) -> Result<(), EntityError> {
@@ -345,13 +441,19 @@ impl EntityRoster {
             return Err(EntityError::EmptyConsist(consist.train));
         }
         let mut seen = BTreeSet::new();
-        let mut totals = Totals { mass: Kg::ZERO, length: Mm::ZERO };
+        let mut totals = Totals {
+            mass: Kg::ZERO,
+            length: Mm::ZERO,
+        };
         for &key in &consist.cars {
             if !seen.insert(key) {
                 return Err(EntityError::DuplicateLocation(key));
             }
             let car = self.cars.get(&key).ok_or(EntityError::UnknownCar(key))?;
-            totals = totals.combine(Totals { mass: car.gross_mass()?, length: car.length })?;
+            totals = totals.combine(Totals {
+                mass: car.gross_mass()?,
+                length: car.length,
+            })?;
         }
         Ok(totals)
     }
@@ -394,7 +496,10 @@ impl EntityRoster {
     /// car's declared train must agree with the train's ordered membership.
     pub fn restore(bytes: &[u8]) -> Result<Self, EntityError> {
         let registry = EntityKindRegistry::built_in().map_err(|_| EntityError::InvalidWire)?;
-        let mut input = Reader { remaining: bytes, registry };
+        let mut input = Reader {
+            remaining: bytes,
+            registry,
+        };
         if input.take(WIRE_TAG.len())? != WIRE_TAG {
             return Err(EntityError::InvalidWire);
         }
@@ -467,13 +572,18 @@ struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     fn take(&mut self, len: usize) -> Result<&'a [u8], EntityError> {
-        let (field, rest) = self.remaining.split_at_checked(len).ok_or(EntityError::InvalidWire)?;
+        let (field, rest) = self
+            .remaining
+            .split_at_checked(len)
+            .ok_or(EntityError::InvalidWire)?;
         self.remaining = rest;
         Ok(field)
     }
 
     fn u64(&mut self) -> Result<u64, EntityError> {
-        Ok(u64::from_be_bytes(self.take(8)?.try_into().expect("fixed-width field")))
+        Ok(u64::from_be_bytes(
+            self.take(8)?.try_into().expect("fixed-width field"),
+        ))
     }
 
     fn count(&mut self, minimum_width: usize) -> Result<usize, EntityError> {

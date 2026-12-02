@@ -25,7 +25,12 @@
 //! ```
 
 use crate::digest::{Blake3, Digest, DigestError, parse_hex, write_hex};
-use core::{fmt, hash::{Hash, Hasher}, marker::PhantomData, str::FromStr};
+use core::{
+    fmt,
+    hash::{Hash, Hasher},
+    marker::PhantomData,
+    str::FromStr,
+};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -60,12 +65,23 @@ impl fmt::Display for KeyError {
             Self::DuplicateKindName(name) => write!(f, "duplicate entity kind name {name}"),
             Self::InvalidKindRow(name) => write!(f, "invalid entity kind row {name:?}"),
             Self::UnknownKind(code) => write!(f, "unregistered entity kind {code}"),
-            Self::ReservedBits(value) => write!(f, "entity key reserved byte must be zero, got {value}"),
-            Self::SerialOutOfRange(serial) => write!(f, "entity serial {serial} does not fit 48 bits"),
-            Self::WrongKind { expected, actual } => write!(f, "entity kind {actual}; expected {expected}"),
+            Self::ReservedBits(value) => {
+                write!(f, "entity key reserved byte must be zero, got {value}")
+            }
+            Self::SerialOutOfRange(serial) => {
+                write!(f, "entity serial {serial} does not fit 48 bits")
+            }
+            Self::WrongKind { expected, actual } => {
+                write!(f, "entity kind {actual}; expected {expected}")
+            }
             Self::UnknownPhase(code) => write!(f, "unknown event phase {code}"),
-            Self::Length { expected, actual } => write!(f, "key length {actual}; expected {expected}"),
-            Self::StaleGeneration { handle, live } => write!(f, "stale arena generation {handle}; live generation is {live}"),
+            Self::Length { expected, actual } => {
+                write!(f, "key length {actual}; expected {expected}")
+            }
+            Self::StaleGeneration { handle, live } => write!(
+                f,
+                "stale arena generation {handle}; live generation is {live}"
+            ),
             Self::InvalidTextId { kind, value } => write!(f, "invalid {kind}: {value:?}"),
             Self::Digest(error) => fmt::Display::fmt(error, f),
         }
@@ -102,15 +118,19 @@ impl EntityKindRegistry {
             schema_version: u32,
             kind: Vec<EntityKindRecord>,
         }
-        let file: RegistryFile = toml::from_str(input)
-            .map_err(|error| KeyError::RegistryParse(error.to_string()))?;
+        let file: RegistryFile =
+            toml::from_str(input).map_err(|error| KeyError::RegistryParse(error.to_string()))?;
         if file.schema_version != 1 {
             return Err(KeyError::RegistryVersion(file.schema_version));
         }
         let mut kinds = BTreeMap::new();
         let mut names = BTreeSet::new();
         for row in file.kind {
-            if !row.name.as_bytes().first().is_some_and(u8::is_ascii_uppercase)
+            if !row
+                .name
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_uppercase)
                 || !row.name.bytes().all(|b| b.is_ascii_alphanumeric())
                 || row.owner_section.is_empty()
                 || row.owner_section.trim() != row.owner_section
@@ -135,8 +155,10 @@ impl EntityKindRegistry {
     /// Repeated key/handle decoding never reparses TOML or reads the host.
     pub fn built_in() -> Result<&'static Self, KeyError> {
         static REGISTRY: OnceLock<Result<EntityKindRegistry, KeyError>> = OnceLock::new();
-        REGISTRY.get_or_init(|| Self::from_toml(ENTITY_KINDS_TOML))
-            .as_ref().map_err(Clone::clone)
+        REGISTRY
+            .get_or_init(|| Self::from_toml(ENTITY_KINDS_TOML))
+            .as_ref()
+            .map_err(Clone::clone)
     }
 
     pub fn kind(&self, code: u8) -> Result<EntityKind, KeyError> {
@@ -174,7 +196,9 @@ impl EntityKind {
 impl<'de> Deserialize<'de> for EntityKind {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let code = u8::deserialize(deserializer)?;
-        EntityKindRegistry::built_in().and_then(|registry| registry.kind(code)).map_err(de::Error::custom)
+        EntityKindRegistry::built_in()
+            .and_then(|registry| registry.kind(code))
+            .map_err(de::Error::custom)
     }
 }
 
@@ -265,7 +289,9 @@ pub struct EntityId<K> {
 
 impl<K> Copy for EntityId<K> {}
 impl<K> Clone for EntityId<K> {
-    fn clone(&self) -> Self { *self }
+    fn clone(&self) -> Self {
+        *self
+    }
 }
 impl<K> PartialEq for EntityId<K> {
     fn eq(&self, other: &Self) -> bool {
@@ -281,23 +307,40 @@ impl<K> Hash for EntityId<K> {
 }
 impl<K> fmt::Debug for EntityId<K> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("EntityId").field("slot", &self.slot).field("generation", &self.generation).finish()
+        f.debug_struct("EntityId")
+            .field("slot", &self.slot)
+            .field("generation", &self.generation)
+            .finish()
     }
 }
 
 impl<K: EntityType> EntityId<K> {
-    pub fn new_checked(slot: u32, generation: u32, registry: &EntityKindRegistry) -> Result<Self, KeyError> {
+    pub fn new_checked(
+        slot: u32,
+        generation: u32,
+        registry: &EntityKindRegistry,
+    ) -> Result<Self, KeyError> {
         registry.kind(K::KIND)?;
-        Ok(Self { slot, generation, kind: PhantomData })
+        Ok(Self {
+            slot,
+            generation,
+            kind: PhantomData,
+        })
     }
 
     pub fn from_bytes(bytes: &[u8], registry: &EntityKindRegistry) -> Result<Self, KeyError> {
         if bytes.len() != 9 {
-            return Err(KeyError::Length { expected: 9, actual: bytes.len() });
+            return Err(KeyError::Length {
+                expected: 9,
+                actual: bytes.len(),
+            });
         }
         registry.kind(bytes[0])?;
         if bytes[0] != K::KIND {
-            return Err(KeyError::WrongKind { expected: K::KIND, actual: bytes[0] });
+            return Err(KeyError::WrongKind {
+                expected: K::KIND,
+                actual: bytes[0],
+            });
         }
         let slot = u32::from_be_bytes([bytes[1], bytes[2], bytes[3], bytes[4]]);
         let generation = u32::from_be_bytes([bytes[5], bytes[6], bytes[7], bytes[8]]);
@@ -312,14 +355,21 @@ impl<K: EntityType> EntityId<K> {
         bytes
     }
 
-    pub const fn slot(self) -> u32 { self.slot }
-    pub const fn generation(self) -> u32 { self.generation }
+    pub const fn slot(self) -> u32 {
+        self.slot
+    }
+    pub const fn generation(self) -> u32 {
+        self.generation
+    }
 
     pub fn validate_generation(self, live: u32) -> Result<(), KeyError> {
         if self.generation == live {
             Ok(())
         } else {
-            Err(KeyError::StaleGeneration { handle: self.generation, live })
+            Err(KeyError::StaleGeneration {
+                handle: self.generation,
+                live,
+            })
         }
     }
 
@@ -438,31 +488,48 @@ pub struct DecisionCardRef {
 pub struct Sha256(pub [u8; 32]);
 
 impl Sha256 {
-    pub const fn to_bytes(self) -> [u8; 32] { self.0 }
+    pub const fn to_bytes(self) -> [u8; 32] {
+        self.0
+    }
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, KeyError> {
-        bytes.try_into().map(Self).map_err(|_| KeyError::Length { expected: 32, actual: bytes.len() })
+        bytes.try_into().map(Self).map_err(|_| KeyError::Length {
+            expected: 32,
+            actual: bytes.len(),
+        })
     }
 }
 
 impl fmt::Display for Sha256 {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write_hex(&self.0, f) }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_hex(&self.0, f)
+    }
 }
 impl fmt::Debug for Sha256 {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "Sha256({self})") }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Sha256({self})")
+    }
 }
 impl FromStr for Sha256 {
     type Err = DigestError;
-    fn from_str(text: &str) -> Result<Self, Self::Err> { parse_hex(text).map(Self) }
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        parse_hex(text).map(Self)
+    }
 }
 impl Serialize for Sha256 {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if serializer.is_human_readable() { serializer.collect_str(self) } else { self.0.serialize(serializer) }
+        if serializer.is_human_readable() {
+            serializer.collect_str(self)
+        } else {
+            self.0.serialize(serializer)
+        }
     }
 }
 impl<'de> Deserialize<'de> for Sha256 {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         if deserializer.is_human_readable() {
-            String::deserialize(deserializer)?.parse().map_err(de::Error::custom)
+            String::deserialize(deserializer)?
+                .parse()
+                .map_err(de::Error::custom)
         } else {
             <[u8; 32]>::deserialize(deserializer).map(Self)
         }
@@ -486,18 +553,36 @@ fn valid_gate_id(text: &str) -> bool {
         Some((base, revision)) => (base, Some(revision)),
         None => (text, None),
     };
-    let Some(tail) = base.strip_prefix("GATE-").or_else(|| base.strip_prefix("KILL-")) else {
+    let Some(tail) = base
+        .strip_prefix("GATE-")
+        .or_else(|| base.strip_prefix("KILL-"))
+    else {
         return false;
     };
-    if !tail.split('-').all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())) {
+    if !tail.split('-').all(|part| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+    }) {
         return false;
     }
-    revision.is_none_or(|r| !r.is_empty() && !r.starts_with('0') && r.bytes().all(|b| b.is_ascii_digit()) && r.parse::<u32>().is_ok())
+    revision.is_none_or(|r| {
+        !r.is_empty()
+            && !r.starts_with('0')
+            && r.bytes().all(|b| b.is_ascii_digit())
+            && r.parse::<u32>().is_ok()
+    })
 }
 
 fn valid_fallback_id(text: &str) -> bool {
     text.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
-        && text.split('-').all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()))
+        && text.split('-').all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        })
 }
 
 // The truth-family owner has not frozen a grammar beyond its opaque string.

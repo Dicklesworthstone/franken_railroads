@@ -51,7 +51,6 @@ impl Timetable {
     }
 }
 
-
 impl ServiceTimetable {
     /// Account for the actual paths, including a siding only for a real meet.
     pub fn totals_by_support(
@@ -61,7 +60,9 @@ impl ServiceTimetable {
         west_mass: Kg,
     ) -> Result<BTreeMap<u32, SupportTotals>, AccountingError> {
         self.totals_by_coverage(
-            supports.iter().map(|&cut| (cut, MileageCoverage::RouteAndTrack)),
+            supports
+                .iter()
+                .map(|&cut| (cut, MileageCoverage::RouteAndTrack)),
             east_mass,
             west_mass,
         )

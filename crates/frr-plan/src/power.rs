@@ -81,7 +81,10 @@ pub enum PowerEntityKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PowerFault {
     Registry,
-    WrongKind { entity: EntityKey, expected: PowerEntityKind },
+    WrongKind {
+        entity: EntityKey,
+        expected: PowerEntityKind,
+    },
     DuplicateUnit(EntityKey),
     InvalidUnit(EntityKey),
     DuplicateDuty(EntityKey),
@@ -90,11 +93,28 @@ pub enum PowerFault {
     DuplicateAssignment(EntityKey),
     UnknownDuty(EntityKey),
     MissingAssignment(EntityKey),
-    UnknownUnit { train: EntityKey, locomotive: EntityKey },
-    DuplicateUse { train: EntityKey, locomotive: EntityKey },
-    Count { train: EntityKey, required: u32, assigned: usize },
-    PoweredCount { train: EntityKey, required: u32, assigned: u32 },
-    Unserviceable { train: EntityKey, locomotive: EntityKey },
+    UnknownUnit {
+        train: EntityKey,
+        locomotive: EntityKey,
+    },
+    DuplicateUse {
+        train: EntityKey,
+        locomotive: EntityKey,
+    },
+    Count {
+        train: EntityKey,
+        required: u32,
+        assigned: usize,
+    },
+    PoweredCount {
+        train: EntityKey,
+        required: u32,
+        assigned: u32,
+    },
+    Unserviceable {
+        train: EntityKey,
+        locomotive: EntityKey,
+    },
     WrongCarrier {
         train: EntityKey,
         locomotive: EntityKey,
@@ -160,7 +180,9 @@ impl CheckedPower {
     }
 
     pub fn assignment(&self, train: EntityKey) -> Option<&PowerAssignment> {
-        self.assignments.get(&train).map(|&i| &self.plan.assignments[i])
+        self.assignments
+            .get(&train)
+            .map(|&i| &self.plan.assignments[i])
     }
 
     pub fn totals(&self, train: EntityKey) -> Option<PowerTotals> {
@@ -183,7 +205,10 @@ fn require_kind(
         PowerEntityKind::Train => "Train",
         PowerEntityKind::Locomotive => "Locomotive",
     };
-    if registry.record(entity.kind().code()).is_some_and(|r| r.name == name) {
+    if registry
+        .record(entity.kind().code())
+        .is_some_and(|r| r.name == name)
+    {
         Ok(())
     } else {
         Err(PowerFault::WrongKind { entity, expected })
@@ -196,7 +221,10 @@ pub fn validate_power_inputs(fleet: &[PowerUnit], duties: &[PowerDuty]) -> Resul
     let registry = EntityKindRegistry::built_in().map_err(|_| PowerFault::Registry)?;
     let mut fleet: Vec<_> = fleet.iter().collect();
     fleet.sort_unstable_by_key(|u| u.locomotive);
-    if let Some(pair) = fleet.windows(2).find(|p| p[0].locomotive == p[1].locomotive) {
+    if let Some(pair) = fleet
+        .windows(2)
+        .find(|p| p[0].locomotive == p[1].locomotive)
+    {
         return Err(PowerFault::DuplicateUnit(pair[0].locomotive));
     }
     for unit in fleet {
@@ -219,7 +247,9 @@ pub fn validate_power_inputs(fleet: &[PowerUnit], duties: &[PowerDuty]) -> Resul
         {
             return Err(PowerFault::InvalidDuty(duty.train));
         }
-        duty.occupied.end.checked_add(duty.turnaround)
+        duty.occupied
+            .end
+            .checked_add(duty.turnaround)
             .map_err(|_| PowerFault::TimeOverflow(duty.train))?;
     }
     Ok(())
@@ -234,10 +264,18 @@ pub fn check_power(input: &PowerPlan) -> Result<CheckedPower, PowerFault> {
     plan.fleet.sort_unstable_by_key(|u| u.locomotive);
     plan.duties.sort_unstable_by_key(|d| d.train);
     plan.assignments.sort_unstable_by_key(|a| a.train);
-    let units: BTreeMap<_, _> = plan.fleet.iter().enumerate()
-        .map(|(i, u)| (u.locomotive, i)).collect();
-    let duties: BTreeMap<_, _> = plan.duties.iter().enumerate()
-        .map(|(i, d)| (d.train, i)).collect();
+    let units: BTreeMap<_, _> = plan
+        .fleet
+        .iter()
+        .enumerate()
+        .map(|(i, u)| (u.locomotive, i))
+        .collect();
+    let duties: BTreeMap<_, _> = plan
+        .duties
+        .iter()
+        .enumerate()
+        .map(|(i, d)| (d.train, i))
+        .collect();
     let mut assignments = BTreeMap::new();
     for (index, assignment) in plan.assignments.iter().enumerate() {
         if assignments.insert(assignment.train, index).is_some() {
@@ -255,8 +293,11 @@ pub fn check_power(input: &PowerPlan) -> Result<CheckedPower, PowerFault> {
 
     // State is local to this check. A failure cannot partly reserve a caller's
     // fleet. Chronological order catches both overlap and impossible reuse.
-    let mut locations: BTreeMap<_, _> = plan.fleet.iter()
-        .map(|u| (u.locomotive, (u.at, u.available_at, None))).collect();
+    let mut locations: BTreeMap<_, _> = plan
+        .fleet
+        .iter()
+        .map(|u| (u.locomotive, (u.at, u.available_at, None)))
+        .collect();
     let mut order: Vec<_> = plan.duties.iter().collect();
     order.sort_unstable_by_key(|d| (d.occupied.start, d.train));
     let mut totals = BTreeMap::new();
@@ -265,13 +306,17 @@ pub fn check_power(input: &PowerPlan) -> Result<CheckedPower, PowerFault> {
         let assignment = &plan.assignments[assignments[&duty.train]];
         if assignment.units.len() != duty.locomotives as usize {
             return Err(PowerFault::Count {
-                train: duty.train, required: duty.locomotives, assigned: assignment.units.len(),
+                train: duty.train,
+                required: duty.locomotives,
+                assigned: assignment.units.len(),
             });
         }
         let powered = assignment.units.iter().filter(|u| u.powered).count() as u32;
         if powered != duty.powered {
             return Err(PowerFault::PoweredCount {
-                train: duty.train, required: duty.powered, assigned: powered,
+                train: duty.train,
+                required: duty.powered,
+                assigned: powered,
             });
         }
         let mut assigned = BTreeSet::new();
@@ -280,18 +325,30 @@ pub fn check_power(input: &PowerPlan) -> Result<CheckedPower, PowerFault> {
         for used in &assignment.units {
             let locomotive = used.locomotive;
             let Some(&index) = units.get(&locomotive) else {
-                return Err(PowerFault::UnknownUnit { train: duty.train, locomotive });
+                return Err(PowerFault::UnknownUnit {
+                    train: duty.train,
+                    locomotive,
+                });
             };
             if !assigned.insert(locomotive) {
-                return Err(PowerFault::DuplicateUse { train: duty.train, locomotive });
+                return Err(PowerFault::DuplicateUse {
+                    train: duty.train,
+                    locomotive,
+                });
             }
             let unit = &plan.fleet[index];
             if !unit.serviceable {
-                return Err(PowerFault::Unserviceable { train: duty.train, locomotive });
+                return Err(PowerFault::Unserviceable {
+                    train: duty.train,
+                    locomotive,
+                });
             }
             if unit.carrier != duty.carrier {
                 return Err(PowerFault::WrongCarrier {
-                    train: duty.train, locomotive, expected: duty.carrier, actual: unit.carrier,
+                    train: duty.train,
+                    locomotive,
+                    expected: duty.carrier,
+                    actual: unit.carrier,
                 });
             }
             let (at, available_at, previous) = locations[&locomotive];
@@ -299,32 +356,60 @@ pub fn check_power(input: &PowerPlan) -> Result<CheckedPower, PowerFault> {
             // names its eventual release anchor, not a premature physical move.
             if available_at > duty.occupied.start {
                 return Err(PowerFault::Unavailable {
-                    train: duty.train, locomotive, available_at,
-                    requested_at: duty.occupied.start, previous,
+                    train: duty.train,
+                    locomotive,
+                    available_at,
+                    requested_at: duty.occupied.start,
+                    previous,
                 });
             }
             if at != duty.from {
                 return Err(PowerFault::WrongLocation {
-                    train: duty.train, locomotive, expected: duty.from, actual: at, previous,
+                    train: duty.train,
+                    locomotive,
+                    expected: duty.from,
+                    actual: at,
+                    previous,
                 });
             }
             if let Some(previous) = previous {
                 predecessors.insert((duty.train, locomotive), previous);
             }
-            mass = mass.checked_add(unit.mass).map_err(|_| PowerFault::TotalsOverflow(duty.train))?;
-            length = length.checked_add(unit.length).map_err(|_| PowerFault::TotalsOverflow(duty.train))?;
+            mass = mass
+                .checked_add(unit.mass)
+                .map_err(|_| PowerFault::TotalsOverflow(duty.train))?;
+            length = length
+                .checked_add(unit.length)
+                .map_err(|_| PowerFault::TotalsOverflow(duty.train))?;
         }
-        let next = duty.occupied.end.checked_add(duty.turnaround)
+        let next = duty
+            .occupied
+            .end
+            .checked_add(duty.turnaround)
             .map_err(|_| PowerFault::TimeOverflow(duty.train))?;
         for used in &assignment.units {
             locations.insert(used.locomotive, (duty.to, next, Some(duty.train)));
         }
-        totals.insert(duty.train, PowerTotals {
-            locomotives: duty.locomotives, powered, mass, length,
-        });
+        totals.insert(
+            duty.train,
+            PowerTotals {
+                locomotives: duty.locomotives,
+                powered,
+                mass,
+                length,
+            },
+        );
     }
     let digest = digest(&plan);
-    Ok(CheckedPower { plan, digest, units, duties, assignments, totals, predecessors })
+    Ok(CheckedPower {
+        plan,
+        digest,
+        units,
+        duties,
+        assignments,
+        totals,
+        predecessors,
+    })
 }
 
 fn digest(plan: &PowerPlan) -> ContentHash {
@@ -362,4 +447,3 @@ fn digest(plan: &PowerPlan) -> ContentHash {
     }
     ContentHash::hash(&bytes)
 }
-

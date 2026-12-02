@@ -151,7 +151,9 @@ mod tests {
         let json = serde_json::to_string(&value).unwrap();
         assert_eq!(json, format!("\"{canonical}\""));
         assert_eq!(serde_json::from_str::<Blake3>(&json).unwrap(), value);
-        assert!(serde_json::from_str::<Blake3>(&format!("\"{}\"", canonical.to_uppercase())).is_err());
+        assert!(
+            serde_json::from_str::<Blake3>(&format!("\"{}\"", canonical.to_uppercase())).is_err()
+        );
         eprintln!("hex_canonical: uppercase, malformed and short digests refused");
     }
 

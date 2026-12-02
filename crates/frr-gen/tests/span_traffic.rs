@@ -22,7 +22,12 @@ fn window(start: i64, end: i64) -> TickInterval {
 fn passage(enter: i64, exit: i64, clear: i64) -> Passage {
     let world = generate_topology("shortline-mini/v1", 42).unwrap();
     let span = world.graph.spans()[0];
-    let &(_, from, to) = world.graph.edges().iter().find(|e| e.0 == span.link().link).unwrap();
+    let &(_, from, to) = world
+        .graph
+        .edges()
+        .iter()
+        .find(|e| e.0 == span.link().link)
+        .unwrap();
     Passage {
         span,
         from,
@@ -44,15 +49,25 @@ fn entries_mass_and_rear_occupation_partition_across_windows() {
     let movements = [(first, Kg::new(100)), (second, Kg::new(300))];
     let intervals = [window(-5, 0), window(0, 7), window(7, 15), window(15, 20)];
     let rows = project_span_traffic(first.span, &intervals, movements).unwrap();
-    let counts: Vec<_> = rows.iter().map(|r| (r.entries, r.gross_mass.get(), r.train_time.get())).collect();
+    let counts: Vec<_> = rows
+        .iter()
+        .map(|r| (r.entries, r.gross_mass.get(), r.train_time.get()))
+        .collect();
     assert_eq!(counts, [(1, 100, 5), (0, 0, 7), (1, 300, 8), (0, 0, 0)]);
     let full = project_span_traffic(first.span, &[window(-5, 20)], movements).unwrap();
     assert_eq!(rows.iter().map(|r| r.entries).sum::<u64>(), full[0].entries);
-    assert_eq!(rows.iter().map(|r| r.gross_mass.get()).sum::<u64>(), full[0].gross_mass.get());
-    assert_eq!(rows.iter().map(|r| r.train_time.get()).sum::<u64>(), full[0].train_time.get());
+    assert_eq!(
+        rows.iter().map(|r| r.gross_mass.get()).sum::<u64>(),
+        full[0].gross_mass.get()
+    );
+    assert_eq!(
+        rows.iter().map(|r| r.train_time.get()).sum::<u64>(),
+        full[0].train_time.get()
+    );
 
     // An entry in the gap contributes only occupation to the next sample.
-    let gapped = project_span_traffic(first.span, &[window(-5, 0), window(9, 11)], movements).unwrap();
+    let gapped =
+        project_span_traffic(first.span, &[window(-5, 0), window(9, 11)], movements).unwrap();
     assert_eq!((gapped[1].entries, gapped[1].train_time.get()), (0, 2));
 }
 
@@ -66,15 +81,29 @@ fn projections_from_generated_meets_only_count_the_selected_track() {
             ready: Tick::ZERO,
             speed_mm_per_s: 1000,
         };
-        let west = Train { length: Mm::new(300_000), ..train };
+        let west = Train {
+            length: Mm::new(300_000),
+            ..train
+        };
         let table = corridor.schedule(train, west).unwrap();
-        let siding = table.east.iter().find(|p| p.span.link().link == table.siding).unwrap();
+        let siding = table
+            .east
+            .iter()
+            .find(|p| p.span.link().link == table.siding)
+            .unwrap();
         let windows = [window(0, i64::MAX)];
-        let project = |span| table.span_traffic(span, &windows, Kg::new(1000), Kg::new(2000)).unwrap();
+        let project = |span| {
+            table
+                .span_traffic(span, &windows, Kg::new(1000), Kg::new(2000))
+                .unwrap()
+        };
         let rows = project(siding.span);
         assert_eq!(rows[0].entries, 1);
         assert_eq!(rows[0].gross_mass, Kg::new(1000));
-        assert_eq!(rows[0].train_time.get(), siding.clear.get().abs_diff(siding.enter.get()));
+        assert_eq!(
+            rows[0].train_time.get(),
+            siding.clear.get().abs_diff(siding.enter.get())
+        );
         let yard = project(table.east[0].span);
         assert_eq!((yard[0].entries, yard[0].gross_mass), (2, Kg::new(3000)));
     }
@@ -83,7 +112,11 @@ fn projections_from_generated_meets_only_count_the_selected_track() {
 #[test]
 fn rejects_bad_windows_geometry_chronology_and_overflow() {
     let p = passage(i64::MIN, 0, i64::MAX);
-    for invalid in [vec![window(5, 5)], vec![window(10, 5)], vec![window(1, 5), window(4, 8)]] {
+    for invalid in [
+        vec![window(5, 5)],
+        vec![window(10, 5)],
+        vec![window(1, 5), window(4, 8)],
+    ] {
         let result = project_span_traffic(p.span, &invalid, []);
         assert!(matches!(result, Err(ProjectionError::InvalidWindow { .. })));
     }
@@ -91,10 +124,17 @@ fn rejects_bad_windows_geometry_chronology_and_overflow() {
     let one = (p, Kg::new(u64::MAX));
     let full = project_span_traffic(p.span, &windows, [one]).unwrap();
     assert_eq!(full[0].train_time.get(), u64::MAX);
-    assert_eq!(project_span_traffic(p.span, &windows, [one, (p, Kg::ZERO)]), Err(ProjectionError::Overflow));
+    assert_eq!(
+        project_span_traffic(p.span, &windows, [one, (p, Kg::ZERO)]),
+        Err(ProjectionError::Overflow)
+    );
     let short = passage(0, 1, 2);
     assert_eq!(
-        project_span_traffic(short.span, &windows, [(short, Kg::new(u64::MAX)), (short, Kg::new(1))]),
+        project_span_traffic(
+            short.span,
+            &windows,
+            [(short, Kg::new(u64::MAX)), (short, Kg::new(1))]
+        ),
         Err(ProjectionError::Overflow)
     );
     let invalid = Passage { exit: p.enter, ..p };
@@ -109,6 +149,9 @@ fn rejects_bad_windows_geometry_chronology_and_overflow() {
     let target = SpanRef::linear(other, Mm::ZERO, p.span.length(), p.span.track()).unwrap();
     assert_eq!(
         project_span_traffic(target, &windows, [one]),
-        Err(ProjectionError::GeometryMismatch { expected: other, found: p.span.link() })
+        Err(ProjectionError::GeometryMismatch {
+            expected: other,
+            found: p.span.link()
+        })
     );
 }

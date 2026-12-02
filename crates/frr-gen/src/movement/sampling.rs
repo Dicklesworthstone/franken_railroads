@@ -76,7 +76,8 @@ impl<'a> MeetSampler<'a> {
             bytes.extend_from_slice(&key.to_bytes());
             bytes.extend_from_slice(&count.to_be_bytes());
             for (row, setup) in rows.iter().enumerate() {
-                if setup.train.length.get() == 0 || setup.train.speed_mm_per_s == 0
+                if setup.train.length.get() == 0
+                    || setup.train.speed_mm_per_s == 0
                     || setup.gross_mass == Kg::ZERO
                 {
                     return Err(SamplingError::InvalidSetup { serial, row });
@@ -110,13 +111,14 @@ impl<'a> MeetSampler<'a> {
             None,
         )
         .map_err(SamplingError::Registry)?;
-        let registry = StreamRegistry::new(
-            kinds,
-            [(law, "zero-based meet attempt".into())],
-            [stream],
-        )
-        .map_err(SamplingError::Registry)?;
-        Ok(Self { rosters, card, registry })
+        let registry =
+            StreamRegistry::new(kinds, [(law, "zero-based meet attempt".into())], [stream])
+                .map_err(SamplingError::Registry)?;
+        Ok(Self {
+            rosters,
+            card,
+            registry,
+        })
     }
 
     /// Binds both ordered input rosters and the sampling and meet rules.
@@ -158,7 +160,8 @@ impl<'a> MeetSampler<'a> {
         };
         for ordinal in 0..limit {
             let indices = self.draw(world, ordinal).map_err(SamplingError::Draw)?;
-            let [east, west] = std::array::from_fn(|i| self.rosters[i].1[indices[i] as usize].train);
+            let [east, west] =
+                std::array::from_fn(|i| self.rosters[i].1[indices[i] as usize].train);
             result.rows.push(indices);
             if !result.attempts.record(corridor.schedule(east, west)) {
                 break;

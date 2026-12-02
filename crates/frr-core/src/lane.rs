@@ -23,8 +23,12 @@ pub enum LicenceLane {
 pub struct PartnerId(u32);
 
 impl PartnerId {
-    pub const fn new(value: u32) -> Self { Self(value) }
-    pub const fn get(self) -> u32 { self.0 }
+    pub const fn new(value: u32) -> Self {
+        Self(value)
+    }
+    pub const fn get(self) -> u32 {
+        self.0
+    }
 }
 
 /// Content address of a registered obligation (HYPOTHESIS wire-v1 shape).
@@ -34,8 +38,12 @@ impl PartnerId {
 pub struct AttributionId(Digest);
 
 impl AttributionId {
-    pub const fn new(digest: Digest) -> Self { Self(digest) }
-    pub const fn digest(self) -> Digest { self.0 }
+    pub const fn new(digest: Digest) -> Self {
+        Self(digest)
+    }
+    pub const fn digest(self) -> Digest {
+        self.0
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -51,7 +59,11 @@ pub struct SrcIdError {
 
 impl fmt::Display for SrcIdError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "source id {:?} must match SRC-(US|CA|MX|NA|OSM)-[0-9]{{3}}", self.value)
+        write!(
+            f,
+            "source id {:?} must match SRC-(US|CA|MX|NA|OSM)-[0-9]{{3}}",
+            self.value
+        )
     }
 }
 
@@ -64,24 +76,36 @@ pub struct SrcId(String);
 impl SrcId {
     pub fn new(value: impl Into<String>) -> Result<Self, SrcIdError> {
         let value = value.into();
-        let valid = value.strip_prefix("SRC-").and_then(|s| s.split_once('-'))
+        let valid = value
+            .strip_prefix("SRC-")
+            .and_then(|s| s.split_once('-'))
             .is_some_and(|(region, number)| {
                 matches!(region, "US" | "CA" | "MX" | "NA" | "OSM")
                     && number.len() == 3
                     && number.bytes().all(|b| b.is_ascii_digit())
             });
-        if valid { Ok(Self(value)) } else { Err(SrcIdError { value }) }
+        if valid {
+            Ok(Self(value))
+        } else {
+            Err(SrcIdError { value })
+        }
     }
 
-    pub fn as_str(&self) -> &str { &self.0 }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 impl FromStr for SrcId {
     type Err = SrcIdError;
-    fn from_str(value: &str) -> Result<Self, Self::Err> { Self::new(value) }
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::new(value)
+    }
 }
 impl fmt::Display for SrcId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(&self.0) }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 impl Serialize for SrcId {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -108,17 +132,31 @@ impl Taint {
         share_alike: bool,
         private: BTreeSet<PrivateScope>,
     ) -> Self {
-        Self { attribution, share_alike, private }
+        Self {
+            attribution,
+            share_alike,
+            private,
+        }
     }
 
-    pub fn attribution(&self) -> &BTreeSet<AttributionId> { &self.attribution }
-    pub const fn share_alike(&self) -> bool { self.share_alike }
-    pub fn private(&self) -> &BTreeSet<PrivateScope> { &self.private }
+    pub fn attribution(&self) -> &BTreeSet<AttributionId> {
+        &self.attribution
+    }
+    pub const fn share_alike(&self) -> bool {
+        self.share_alike
+    }
+    pub fn private(&self) -> &BTreeSet<PrivateScope> {
+        &self.private
+    }
 
     /// Union of obligations and scopes, and logical OR of the share-alike bit.
     pub fn join(&self, other: &Taint) -> Taint {
         Taint {
-            attribution: self.attribution.union(&other.attribution).copied().collect(),
+            attribution: self
+                .attribution
+                .union(&other.attribution)
+                .copied()
+                .collect(),
             share_alike: self.share_alike || other.share_alike,
             private: self.private.union(&other.private).cloned().collect(),
         }
@@ -150,24 +188,48 @@ mod tests {
 
     #[test]
     fn src_id_and_private_scope() {
-        for accepted in ["SRC-US-001", "SRC-CA-002", "SRC-MX-003", "SRC-NA-004", "SRC-OSM-123"] {
+        for accepted in [
+            "SRC-US-001",
+            "SRC-CA-002",
+            "SRC-MX-003",
+            "SRC-NA-004",
+            "SRC-OSM-123",
+        ] {
             let value: SrcId = accepted.parse().unwrap();
             assert_eq!(value.as_str(), accepted);
             let encoded = serde_json::to_string(&value).unwrap();
             assert_eq!(serde_json::from_str::<SrcId>(&encoded).unwrap(), value);
         }
-        for rejected in ["SRC-XX-001", "SRC-US-01", "src-us-001", "SRC-US-0001", "SRC-US-001\n", "SRC-US-１２３", "SRC--001"] {
-            assert!(rejected.parse::<SrcId>().is_err(), "must reject {rejected:?}");
-            assert!(serde_json::from_str::<SrcId>(&serde_json::to_string(rejected).unwrap()).is_err());
+        for rejected in [
+            "SRC-XX-001",
+            "SRC-US-01",
+            "src-us-001",
+            "SRC-US-0001",
+            "SRC-US-001\n",
+            "SRC-US-１２３",
+            "SRC--001",
+        ] {
+            assert!(
+                rejected.parse::<SrcId>().is_err(),
+                "must reject {rejected:?}"
+            );
+            assert!(
+                serde_json::from_str::<SrcId>(&serde_json::to_string(rejected).unwrap()).is_err()
+            );
         }
         let partner = PrivateScope::Partner(PartnerId::new(3));
         let internal = PrivateScope::Internal("SRC-CA-002".parse().unwrap());
         assert_ne!(partner, internal);
         for scope in [partner, internal] {
             let bytes = serde_json::to_vec(&scope).unwrap();
-            assert_eq!(serde_json::from_slice::<PrivateScope>(&bytes).unwrap(), scope);
+            assert_eq!(
+                serde_json::from_slice::<PrivateScope>(&bytes).unwrap(),
+                scope
+            );
         }
-        eprintln!("src_id_and_private_scope: region grammar, case, width and distinct private scopes checked");
+        eprintln!(
+            "src_id_and_private_scope: region grammar, case, width and distinct private scopes checked"
+        );
     }
 
     fn generated_taint(seed: &mut u64) -> Taint {
@@ -176,11 +238,17 @@ mod tests {
         *seed ^= *seed >> 7;
         *seed ^= *seed << 17;
         let bits = *seed;
-        let attribution = (0..4).filter(|i| bits & (1 << i) != 0)
-            .map(|i| AttributionId::new(Blake3::from_bytes([i as u8; 32]))).collect();
+        let attribution = (0..4)
+            .filter(|i| bits & (1 << i) != 0)
+            .map(|i| AttributionId::new(Blake3::from_bytes([i as u8; 32])))
+            .collect();
         let mut private = BTreeSet::new();
-        if bits & 16 != 0 { private.insert(PrivateScope::Partner(PartnerId::new(3))); }
-        if bits & 32 != 0 { private.insert(PrivateScope::Internal("SRC-CA-002".parse().unwrap())); }
+        if bits & 16 != 0 {
+            private.insert(PrivateScope::Partner(PartnerId::new(3)));
+        }
+        if bits & 32 != 0 {
+            private.insert(PrivateScope::Internal("SRC-CA-002".parse().unwrap()));
+        }
         Taint::new(attribution, bits & 64 != 0, private)
     }
 
@@ -195,20 +263,37 @@ mod tests {
             let joined = a.join(&b);
             assert_eq!(joined, b.join(&a), "commutativity at case {case}");
             assert_eq!(a.join(&a), a, "idempotence at case {case}");
-            assert_eq!(joined.join(&c), a.join(&b.join(&c)), "associativity at case {case}");
+            assert_eq!(
+                joined.join(&c),
+                a.join(&b.join(&c)),
+                "associativity at case {case}"
+            );
             assert!(a.attribution.is_subset(&joined.attribution));
             assert!(b.attribution.is_subset(&joined.attribution));
             assert!(a.private.is_subset(&joined.private));
             assert!(b.private.is_subset(&joined.private));
             assert!(!a.share_alike || joined.share_alike);
             assert!(!b.share_alike || joined.share_alike);
-            if !joined.private.is_empty() { assert_eq!(joined.lane(), LicenceLane::Private); }
-            assert_eq!(joined.publishable_open(), !joined.share_alike && joined.private.is_empty());
-            assert_eq!(joined.internal_only(), joined.share_alike && !joined.private.is_empty());
+            if !joined.private.is_empty() {
+                assert_eq!(joined.lane(), LicenceLane::Private);
+            }
+            assert_eq!(
+                joined.publishable_open(),
+                !joined.share_alike && joined.private.is_empty()
+            );
+            assert_eq!(
+                joined.internal_only(),
+                joined.share_alike && !joined.private.is_empty()
+            );
             let bytes = serde_json::to_vec(&joined).unwrap();
-            assert_eq!(serde_json::to_vec(&serde_json::from_slice::<Taint>(&bytes).unwrap()).unwrap(), bytes);
+            assert_eq!(
+                serde_json::to_vec(&serde_json::from_slice::<Taint>(&bytes).unwrap()).unwrap(),
+                bytes
+            );
         }
-        eprintln!("taint_join_props: seed={SEED:#x}; 128 three-set cases; commutative, associative, idempotent, monotone");
+        eprintln!(
+            "taint_join_props: seed={SEED:#x}; 128 three-set cases; commutative, associative, idempotent, monotone"
+        );
     }
 
     #[test]
@@ -218,12 +303,19 @@ mod tests {
         assert_eq!(open.lane(), LicenceLane::Open);
         assert!(open.publishable_open());
         let share_alike = Taint::new(BTreeSet::new(), true, BTreeSet::new());
-        let private = Taint::new(BTreeSet::new(), false, BTreeSet::from([PrivateScope::Partner(PartnerId::new(4))]));
+        let private = Taint::new(
+            BTreeSet::new(),
+            false,
+            BTreeSet::from([PrivateScope::Partner(PartnerId::new(4))]),
+        );
         let joined = open.join(&share_alike).join(&private);
         assert_eq!(joined.lane(), LicenceLane::Private);
         assert!(joined.internal_only());
         assert!(!joined.publishable_open());
         assert!(joined.attribution().contains(&obligation));
-        assert!(serde_json::from_str::<Taint>(r#"{"attribution":[],"private":[]}"#).is_err(), "omitted share-alike information must not default to Open");
+        assert!(
+            serde_json::from_str::<Taint>(r#"{"attribution":[],"private":[]}"#).is_err(),
+            "omitted share-alike information must not default to Open"
+        );
     }
 }

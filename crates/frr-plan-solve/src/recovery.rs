@@ -19,7 +19,10 @@ use frr_plan::{
 };
 
 use crate::{
-    booking::{BookingFault, BookingOutcome, FreightBook, Section, SectionOwnership, book_one, sections, trip_sections},
+    booking::{
+        BookingFault, BookingOutcome, FreightBook, Section, SectionOwnership, book_one, sections,
+        trip_sections,
+    },
     itinerary::{CheckedTrip, Gap, SearchFault},
 };
 
@@ -119,7 +122,10 @@ impl FreightBook {
             self.last_built_at = Some(built_at);
             return Ok(repeated);
         }
-        let booking = self.cars.get(&report.car).ok_or(RecoveryFault::UnknownCar(report.car))?;
+        let booking = self
+            .cars
+            .get(&report.car)
+            .ok_or(RecoveryFault::UnknownCar(report.car))?;
         if report.shipment != booking.original.release.shipment {
             return Err(RecoveryFault::WrongShipment);
         }
@@ -134,7 +140,10 @@ impl FreightBook {
                 supplied: report.replaces,
             });
         }
-        let missed = current.trip.legs.get(report.missed_leg)
+        let missed = current
+            .trip
+            .legs
+            .get(report.missed_leg)
             .ok_or(RecoveryFault::MissingLeg(report.missed_leg))?;
         if report.location != missed.yard {
             return Err(RecoveryFault::WrongLocation {
@@ -160,7 +169,10 @@ impl FreightBook {
                 built_at,
             });
         }
-        let revision = current.trip.revision.checked_add(1)
+        let revision = current
+            .trip
+            .revision
+            .checked_add(1)
             .ok_or(RecoveryFault::RevisionOverflow)?;
         let anchor = if report.missed_leg > 0 {
             let inbound = report.missed_leg - 1;
@@ -193,9 +205,12 @@ impl FreightBook {
         old_sections.extend(booking.retained.iter().copied());
         let mut utilization = self.utilization.clone();
         for section in old_sections.difference(&retained) {
-            let usage = utilization.get_mut(section)
+            let usage = utilization
+                .get_mut(section)
                 .ok_or(RecoveryFault::ReservationInvariant(*section))?;
-            usage.booked = usage.booked.checked_sub(1)
+            usage.booked = usage
+                .booked
+                .checked_sub(1)
                 .ok_or(RecoveryFault::ReservationInvariant(*section))?;
         }
 
@@ -215,17 +230,18 @@ impl FreightBook {
             ready_orders: &[],
             local: None,
         };
-        let outcome = book_one(
-            &input,
-            built_at,
-            revision,
-            &mut utilization,
-            |index| anchor.is_none() || starts.contains_key(&index),
-        ).map_err(RecoveryFault::Search)?;
+        let outcome = book_one(&input, built_at, revision, &mut utilization, |index| {
+            anchor.is_none() || starts.contains_key(&index)
+        })
+        .map_err(RecoveryFault::Search)?;
 
         let outcome = match outcome {
             BookingOutcome::Booked(trip) => {
-                let first = trip.witnesses.first().ok_or(RecoveryFault::OpeningWitness)?.movement;
+                let first = trip
+                    .witnesses
+                    .first()
+                    .ok_or(RecoveryFault::OpeningWitness)?
+                    .movement;
                 let opening_transfer = match anchor {
                     Some(anchor) => {
                         let transfer = *starts.get(&first).ok_or(RecoveryFault::OpeningWitness)?;
@@ -242,15 +258,25 @@ impl FreightBook {
                 if let Some(section) = replacement_sections.intersection(&retained).next() {
                     return Err(RecoveryFault::ReservationInvariant(*section));
                 }
-                let booking = self.cars.get_mut(&report.car).expect("validated active car");
+                let booking = self
+                    .cars
+                    .get_mut(&report.car)
+                    .expect("validated active car");
                 booking.history.push(booking.current.clone());
                 booking.current = trip.clone();
                 booking.retained = retained;
                 booking.anchor = anchor;
                 self.utilization = utilization;
-                RecoveryOutcome::Replaced { previous, trip, opening_transfer }
+                RecoveryOutcome::Replaced {
+                    previous,
+                    trip,
+                    opening_transfer,
+                }
             }
-            BookingOutcome::NoItinerary { first_gap, reachable_movements } => {
+            BookingOutcome::NoItinerary {
+                first_gap,
+                reachable_movements,
+            } => {
                 let first_gap = if reachable_movements == 0 {
                     opening_gap.unwrap_or(first_gap)
                 } else {
@@ -258,18 +284,33 @@ impl FreightBook {
                 };
                 RecoveryOutcome::Unchanged {
                     active: previous,
-                    reason: BookingOutcome::NoItinerary { first_gap, reachable_movements },
+                    reason: BookingOutcome::NoItinerary {
+                        first_gap,
+                        reachable_movements,
+                    },
                 }
             }
-            reason => RecoveryOutcome::Unchanged { active: previous, reason },
+            reason => RecoveryOutcome::Unchanged {
+                active: previous,
+                reason,
+            },
         };
         let blocked_space = match &outcome {
-            RecoveryOutcome::Unchanged { reason: BookingOutcome::Capacity { section }, .. } => {
-                Some(self.section_ownership(*section).map_err(RecoveryFault::Booking)?)
-            }
+            RecoveryOutcome::Unchanged {
+                reason: BookingOutcome::Capacity { section },
+                ..
+            } => Some(
+                self.section_ownership(*section)
+                    .map_err(RecoveryFault::Booking)?,
+            ),
             _ => None,
         };
-        let decision = RecoveryDecision { report, repeated: false, blocked_space, outcome };
+        let decision = RecoveryDecision {
+            report,
+            repeated: false,
+            blocked_space,
+            outcome,
+        };
         self.reports.insert(report.id, decision.clone());
         self.last_built_at = Some(built_at);
         Ok(decision)
@@ -285,18 +326,29 @@ impl FreightBook {
             return (BTreeMap::new(), None);
         };
         let inbound = &self.movements[anchor.movement];
-        let mut candidates: Vec<_> = self.transfers.iter().enumerate()
+        let mut candidates: Vec<_> = self
+            .transfers
+            .iter()
+            .enumerate()
             .filter(|(_, t)| t.inbound == anchor.movement)
-            .filter(|(_, t)| self.movements.get(t.outbound)
-                .is_some_and(|out| out.from == report.location))
+            .filter(|(_, t)| {
+                self.movements
+                    .get(t.outbound)
+                    .is_some_and(|out| out.from == report.location)
+            })
             .map(|(i, _)| i)
             .collect();
         candidates.sort_by_key(|&i| {
             let transfer = self.transfers[i];
             let out = &self.movements[transfer.outbound];
             (
-                out.board.run(), out.board.stop(), out.block, out.set_out.stop(),
-                transfer.handoff.map(|h| (h.interchange, h.from, h.to, h.eligible_at)),
+                out.board.run(),
+                out.board.stop(),
+                out.block,
+                out.set_out.stop(),
+                transfer
+                    .handoff
+                    .map(|h| (h.interchange, h.from, h.to, h.eligible_at)),
                 transfer.standard,
             )
         });
@@ -305,22 +357,40 @@ impl FreightBook {
         for i in candidates {
             let transfer = self.transfers[i];
             let out = &self.movements[transfer.outbound];
-            let Some(cutoff) = out.board.cutoff(out.block) else { continue };
+            let Some(cutoff) = out.board.cutoff(out.block) else {
+                continue;
+            };
             let handoff = match transfer.handoff {
                 None if inbound.carrier == out.carrier => Ok(None),
-                Some(h) if inbound.carrier != out.carrier
-                    && h.from == inbound.carrier && h.to == out.carrier => Ok(Some(h.eligible_at)),
+                Some(h)
+                    if inbound.carrier != out.carrier
+                        && h.from == inbound.carrier
+                        && h.to == out.carrier =>
+                {
+                    Ok(Some(h.eligible_at))
+                }
                 _ => Err(()),
             };
             let ready = report.ready_at.max(built_at);
-            let later = handoff.as_ref().ok().copied().flatten()
+            let later = handoff
+                .as_ref()
+                .ok()
+                .copied()
+                .flatten()
                 .map_or(ready, |at| at.max(ready));
             let check = check_connection(
                 &out.board,
-                Boarding { run: out.board.run(), stop: out.board.stop(), block: out.block },
+                Boarding {
+                    run: out.board.run(),
+                    stop: out.board.stop(),
+                    block: out.block,
+                },
                 report.car,
                 cutoff,
-                CarReadiness::Transfer { arrival: anchor.arrived_at, standard: transfer.standard },
+                CarReadiness::Transfer {
+                    arrival: anchor.arrived_at,
+                    standard: transfer.standard,
+                },
                 Some(later),
                 None,
             );
@@ -329,7 +399,10 @@ impl FreightBook {
                     || matches!(gap, Some(Gap::MissedBoarding { cutoff: previous, .. }) if previous < cutoff)
                 {
                     gap = Some(Gap::MissedBoarding {
-                        run: out.board.run(), stop: out.board.stop(), block: out.block, cutoff,
+                        run: out.board.run(),
+                        stop: out.board.stop(),
+                        block: out.block,
+                        cutoff,
                     });
                 }
             } else if check.is_ok() {
@@ -337,7 +410,8 @@ impl FreightBook {
                     starts.entry(transfer.outbound).or_insert(i);
                 } else if !matches!(gap, Some(Gap::MissingHandoff { .. })) {
                     gap = Some(Gap::MissingHandoff {
-                        inbound: inbound.board.run(), outbound: out.board.run(),
+                        inbound: inbound.board.run(),
+                        outbound: out.board.run(),
                     });
                 }
             }
@@ -358,34 +432,53 @@ impl FreightBook {
         report: &MissReport,
         built_at: Tick,
     ) -> bool {
-        let Some(transfer) = self.transfers.get(index) else { return false };
+        let Some(transfer) = self.transfers.get(index) else {
+            return false;
+        };
         if transfer.inbound != anchor.movement {
             return false;
         }
-        let Some(inbound) = self.movements.get(transfer.inbound) else { return false };
-        let Some(out) = self.movements.get(transfer.outbound) else { return false };
+        let Some(inbound) = self.movements.get(transfer.inbound) else {
+            return false;
+        };
+        let Some(out) = self.movements.get(transfer.outbound) else {
+            return false;
+        };
         if inbound.to != report.location || out.from != report.location {
             return false;
         }
-        let Some(cutoff) = out.board.cutoff(out.block) else { return false };
+        let Some(cutoff) = out.board.cutoff(out.block) else {
+            return false;
+        };
         let mut ready = report.ready_at.max(built_at);
         match transfer.handoff {
             None if inbound.carrier == out.carrier => {}
-            Some(h) if inbound.carrier != out.carrier
-                && h.from == inbound.carrier && h.to == out.carrier => {
+            Some(h)
+                if inbound.carrier != out.carrier
+                    && h.from == inbound.carrier
+                    && h.to == out.carrier =>
+            {
                 ready = ready.max(h.eligible_at);
             }
             _ => return false,
         }
         check_connection(
             &out.board,
-            Boarding { run: out.board.run(), stop: out.board.stop(), block: out.block },
+            Boarding {
+                run: out.board.run(),
+                stop: out.board.stop(),
+                block: out.block,
+            },
             report.car,
             cutoff,
-            CarReadiness::Transfer { arrival: anchor.arrived_at, standard: transfer.standard },
+            CarReadiness::Transfer {
+                arrival: anchor.arrived_at,
+                standard: transfer.standard,
+            },
             Some(ready),
             None,
-        ).is_ok()
+        )
+        .is_ok()
     }
 }
 
@@ -400,7 +493,11 @@ fn recovery_cut(base: EvidenceCutId, report: &MissReport, built_at: Tick) -> Evi
     bytes.extend((report.missed_leg as u64).to_be_bytes());
     bytes.extend(report.location.to_bytes());
     for at in [
-        report.arrived_at, report.ready_at, report.observed_at, report.delivered_at, built_at,
+        report.arrived_at,
+        report.ready_at,
+        report.observed_at,
+        report.delivered_at,
+        built_at,
     ] {
         bytes.extend(at.to_bytes());
     }

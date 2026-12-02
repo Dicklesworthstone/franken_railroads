@@ -33,7 +33,6 @@ pub struct Timetable {
     pub east_uses_siding: bool,
 }
 
-    
 /// Two terminal-to-terminal runs whose full occupations do not overlap.
 /// Both use the mainline; no passing place is named or implied.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -291,7 +290,9 @@ impl Corridor {
     /// the other enters it. Otherwise retain the existing passing-meet policy.
     /// Departure readiness is never delayed to manufacture this separation.
     pub fn schedule_services(
-        &self, east: Train, west: Train,
+        &self,
+        east: Train,
+        west: Train,
     ) -> Result<ServiceTimetable, MeetError> {
         for train in [east, west] {
             if train.length == Mm::ZERO || train.speed_mm_per_s == 0 {
@@ -306,7 +307,8 @@ impl Corridor {
             || west_path.last().unwrap().clear <= east_path[0].enter
         {
             return Ok(ServiceTimetable::Sequential(SequentialTimetable {
-                east: east_path, west: west_path,
+                east: east_path,
+                west: west_path,
             }));
         }
         self.schedule(east, west).map(ServiceTimetable::Meet)

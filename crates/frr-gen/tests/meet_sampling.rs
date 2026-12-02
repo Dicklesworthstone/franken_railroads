@@ -1,4 +1,7 @@
-use frr_core::{quantity::{Kg, Mm}, time::Tick};
+use frr_core::{
+    quantity::{Kg, Mm},
+    time::Tick,
+};
 use frr_gen::{
     generate_topology,
     movement::{
@@ -37,7 +40,10 @@ fn addressed_rows_resample_only_the_failed_attempt_and_feed_real_meet() {
     assert_eq!(result.rows, [[0, 0], [1, 0]]);
     assert_eq!(result.attempts.failures, rejected.attempts.failures);
     let table = result.attempts.selected.unwrap();
-    assert_eq!(table, corridor.schedule(east[1].train, west[0].train).unwrap());
+    assert_eq!(
+        table,
+        corridor.schedule(east[1].train, west[0].train).unwrap()
+    );
     assert_eq!(table.east[0].enter, east[1].train.ready);
     assert!(sampler.schedule(2, &corridor, 0).unwrap().rows.is_empty());
 }
@@ -55,8 +61,16 @@ fn unaffected_trains_keep_their_draws_when_other_traffic_changes() {
         b.draw(99, 17).unwrap();
         assert_eq!(b.draw(42, ordinal as u32).unwrap()[0], expected);
     }
-    let heavier = [OperatingSetup { gross_mass: Kg::new(2500), ..west[0] }];
-    assert_ne!(a.card(), MeetSampler::new((31, &east), (78, &heavier)).unwrap().card());
+    let heavier = [OperatingSetup {
+        gross_mass: Kg::new(2500),
+        ..west[0]
+    }];
+    assert_ne!(
+        a.card(),
+        MeetSampler::new((31, &east), (78, &heavier))
+            .unwrap()
+            .card()
+    );
 }
 
 #[test]
@@ -78,8 +92,10 @@ fn malformed_rosters_and_terminal_faults_are_never_retried() {
     let late = [setup(150_000, 100, i64::MAX)];
     let world = generate_topology("shortline-mini/v1", 42).unwrap();
     let corridor = Corridor::from_generated(&world).unwrap();
-    let sampled = MeetSampler::new((1, &late), (2, &good)).unwrap()
-        .schedule(42, &corridor, 25).unwrap();
+    let sampled = MeetSampler::new((1, &late), (2, &good))
+        .unwrap()
+        .schedule(42, &corridor, 25)
+        .unwrap();
     assert_eq!(sampled.attempts.failures, [MeetError::Overflow]);
     assert_eq!(sampled.rows.len(), 1);
     assert!(sampled.attempts.selected.is_none());
