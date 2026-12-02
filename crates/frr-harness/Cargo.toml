@@ -14,10 +14,16 @@ mut-inv-marker-optional = []
 mut-obl-status-any = []
 mut-fix-skip-digest = []
 mut-fix-oracle-frr = []
+mut-week1-zero-assert-pass = []
+mut-week1-marker-any = []
+mut-val-skip-totals = []
+mut-val-accept-exit1 = []
+mut-val-summary-optional = []
 
 [dependencies]
 blake3.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 sha2.workspace = true
 toml.workspace = true
 
