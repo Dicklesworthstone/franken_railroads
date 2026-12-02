@@ -27,7 +27,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 #[cfg(any(
     feature = "mut-week1-zero-assert-pass",
-    feature = "mut-week1-marker-any"
+    feature = "mut-week1-marker-any",
+    feature = "mut-harness-skip-as-executed"
 ))]
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -79,11 +80,18 @@ pub const MUT_WEEK1_ZERO_ASSERT_PASS_ENABLED: bool = cfg!(feature = "mut-week1-z
 /// Whether the §39.6 `mut-week1-marker-any` mutant is compiled in.
 pub const MUT_WEEK1_MARKER_ANY_ENABLED: bool = cfg!(feature = "mut-week1-marker-any");
 
+/// Whether the §39.6 `mut-harness-skip-as-executed` mutant is compiled in.
+pub const MUT_HARNESS_SKIP_AS_EXECUTED_ENABLED: bool =
+    cfg!(feature = "mut-harness-skip-as-executed");
+
 #[cfg(feature = "mut-week1-zero-assert-pass")]
 static MUT_WEEK1_ZERO_ASSERT_PASS_ACTIVATIONS: AtomicU64 = AtomicU64::new(0);
 
 #[cfg(feature = "mut-week1-marker-any")]
 static MUT_WEEK1_MARKER_ANY_ACTIVATIONS: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(feature = "mut-harness-skip-as-executed")]
+static MUT_HARNESS_SKIP_AS_EXECUTED_ACTIVATIONS: AtomicU64 = AtomicU64::new(0);
 
 /// Number of times `mut-week1-zero-assert-pass` activated at its planted site (§39.6).
 pub fn mut_week1_zero_assert_pass_activations() -> u64 {
@@ -104,6 +112,18 @@ pub fn mut_week1_marker_any_activations() -> u64 {
         MUT_WEEK1_MARKER_ANY_ACTIVATIONS.load(Ordering::Relaxed)
     }
     #[cfg(not(feature = "mut-week1-marker-any"))]
+    {
+        0
+    }
+}
+
+/// Number of times `mut-harness-skip-as-executed` activated at its planted site (§39.6).
+pub fn mut_harness_skip_as_executed_activations() -> u64 {
+    #[cfg(feature = "mut-harness-skip-as-executed")]
+    {
+        MUT_HARNESS_SKIP_AS_EXECUTED_ACTIVATIONS.load(Ordering::Relaxed)
+    }
+    #[cfg(not(feature = "mut-harness-skip-as-executed"))]
     {
         0
     }
@@ -209,8 +229,23 @@ impl AssertionRecorder {
     }
 
     pub fn record_skip(&mut self, reason: impl Into<String>) {
-        self.skipped += 1;
-        self.notes.push(format!("SKIPPED: {}", reason.into()));
+        let reason = reason.into();
+        #[cfg(feature = "mut-harness-skip-as-executed")]
+        {
+            // §39.6 planted potency mutant `mut-harness-skip-as-executed`:
+            // count a skipped assertion as executed so `skipped` stays 0.
+            // Killed by `week1_skipped_assertion_rejected`.
+            MUT_HARNESS_SKIP_AS_EXECUTED_ACTIVATIONS.fetch_add(1, Ordering::Relaxed);
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-harness-skip-as-executed (counting skipped assertion as executed: {reason})"
+            );
+            self.executed += 1;
+        }
+        #[cfg(not(feature = "mut-harness-skip-as-executed"))]
+        {
+            self.skipped += 1;
+        }
+        self.notes.push(format!("SKIPPED: {reason}"));
     }
 
     pub fn executed(&self) -> usize {

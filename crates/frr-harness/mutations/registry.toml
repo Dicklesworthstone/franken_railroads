@@ -55,6 +55,13 @@ kills = ["week1_wrong_failure_under_marker_rejected"]
 bead = "BD-0047.4"
 
 [[mutant]]
+id = "mut-harness-skip-as-executed"
+package = "frr-harness"
+test = "week1"
+kills = ["week1_skipped_assertion_rejected"]
+bead = "BD-0047"
+
+[[mutant]]
 id = "mut-val-skip-totals"
 package = "frr-harness"
 test = "e2elog"
