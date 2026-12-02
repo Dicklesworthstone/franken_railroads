@@ -551,7 +551,7 @@ fn queue_parity_property_over_one_thousand_seeds() {
         let mut queue = EventQueue::new();
         let mut reference = BTreeMap::new();
         for sequence in 0..256_u64 {
-            if draw(&mut state) % 3 == 0 && !reference.is_empty() {
+            if draw(&mut state).is_multiple_of(3) && !reference.is_empty() {
                 assert_eq!(
                     queue.pop(),
                     reference.pop_first(),

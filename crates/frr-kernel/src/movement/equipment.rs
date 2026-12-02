@@ -51,7 +51,7 @@ pub(super) struct BoundEquipment {
 
 fn stale(span: Option<SpanRef>, position: Option<usize>) -> EquipmentFault {
     EquipmentFault {
-        span,
+        span: span.map(Box::new),
         position,
         issue: EquipmentIssue::StaleBasis,
     }
@@ -156,6 +156,10 @@ impl EquipmentPlan {
     }
 }
 impl BoundEquipment {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the entry check reads the run, its resource and step, the tick, the roster and the departure consist together"
+    )]
     pub(super) fn check_entry(
         &self,
         run_index: usize,

@@ -355,7 +355,7 @@ impl Rational {
             Rounding::Ceiling => value.num > 0 && remainder != 0,
             Rounding::HalfEven => match remainder.cmp(&(den - remainder)) {
                 Ordering::Greater => true,
-                Ordering::Equal => quotient % 2 != 0,
+                Ordering::Equal => !quotient.is_multiple_of(2),
                 Ordering::Less => false,
             },
         };

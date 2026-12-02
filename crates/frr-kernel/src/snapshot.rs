@@ -220,24 +220,22 @@ impl<P: Payload> Scheduler<P> {
                 }
                 if let Some(other) =
                     committed.insert((output.source.origin, output.source.oseq), output.source)
+                    && other != output.source
                 {
-                    if other != output.source {
-                        return Err(KernelFault::InvalidSnapshot(
-                            "contradictory committed event identity",
-                        ));
-                    }
+                    return Err(KernelFault::InvalidSnapshot(
+                        "contradictory committed event identity",
+                    ));
                 }
             }
         }
-        if let Some(last) = last {
-            if scheduler
+        if let Some(last) = last
+            && scheduler
                 .queue
                 .contains_origin_sequence(last.origin, last.oseq)
-            {
-                return Err(KernelFault::InvalidSnapshot(
-                    "last committed event is pending again",
-                ));
-            }
+        {
+            return Err(KernelFault::InvalidSnapshot(
+                "last committed event is pending again",
+            ));
         }
         let mut known_per_tick = BTreeMap::new();
         for key in committed.values() {
@@ -249,12 +247,12 @@ impl<P: Payload> Scheduler<P> {
                 ));
             }
         }
-        if let Some(last) = last {
-            if known_per_tick[&last.t] > u64::from(frontier.events_this_tick()) {
-                return Err(KernelFault::InvalidSnapshot(
-                    "frontier count is below known committed history",
-                ));
-            }
+        if let Some(last) = last
+            && known_per_tick[&last.t] > u64::from(frontier.events_this_tick())
+        {
+            return Err(KernelFault::InvalidSnapshot(
+                "frontier count is below known committed history",
+            ));
         }
         // Every minted origin sequence names one pending or committed event.
         // Derive the polling cadence so a pause or checkpoint never resets it.

@@ -94,9 +94,9 @@ pub enum SearchFailure {
     InvalidInput(SearchInputError),
     /// Every supplied candidate was checked without an admitted result. The
     /// findings can still be unresolved; this is not proof of infeasibility.
-    NoAdmittedCandidate(SearchReport),
+    NoAdmittedCandidate(Box<SearchReport>),
     /// The budget ended before all supplied candidates could be checked.
-    BudgetExhausted(SearchReport),
+    BudgetExhausted(Box<SearchReport>),
 }
 
 impl fmt::Display for SearchFailure {
@@ -220,8 +220,8 @@ pub fn select_service(
     }
 
     if report.examined < report.scope.candidates.len() {
-        Err(SearchFailure::BudgetExhausted(report))
+        Err(SearchFailure::BudgetExhausted(Box::new(report)))
     } else {
-        Err(SearchFailure::NoAdmittedCandidate(report))
+        Err(SearchFailure::NoAdmittedCandidate(Box::new(report)))
     }
 }

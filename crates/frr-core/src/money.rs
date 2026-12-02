@@ -217,6 +217,10 @@ impl FxRate {
     /// caller before arithmetic. Use FxRateRecord for a retained, checked
     /// selection witness. Zero quotes require purpose-specific semantics and
     /// are not admitted by this reference implementation.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a quote is built from nine independently checked inputs; a builder would hide which are required"
+    )]
     pub fn new(
         from: Currency,
         to: Currency,

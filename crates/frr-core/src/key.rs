@@ -271,7 +271,7 @@ impl<'de> Deserialize<'de> for EntityKey {
             <[u8; 8]>::deserialize(deserializer)?
         };
         let registry = EntityKindRegistry::built_in().map_err(de::Error::custom)?;
-        Self::from_bytes(&bytes, &registry).map_err(de::Error::custom)
+        Self::from_bytes(&bytes, registry).map_err(de::Error::custom)
     }
 }
 
@@ -390,7 +390,7 @@ impl<'de, K: EntityType> Deserialize<'de> for EntityId<K> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let bytes = <[u8; 9]>::deserialize(deserializer)?;
         let registry = EntityKindRegistry::built_in().map_err(de::Error::custom)?;
-        Self::from_bytes(&bytes, &registry).map_err(de::Error::custom)
+        Self::from_bytes(&bytes, registry).map_err(de::Error::custom)
     }
 }
 

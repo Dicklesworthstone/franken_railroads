@@ -127,7 +127,7 @@ fn equal_gross_different_lengths_and_a_less_restrictive_bypass() {
     assert_eq!(
         err,
         EquipmentFault {
-            span: Some(direct[1].span),
+            span: Some(Box::new(direct[1].span)),
             position: Some(0),
             issue: EquipmentIssue::GrossMass {
                 actual_kg: 129727,

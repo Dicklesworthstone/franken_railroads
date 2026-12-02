@@ -59,7 +59,7 @@ pub struct BookingRequest {
 
 #[derive(Clone, Debug)]
 pub enum BookingOutcome {
-    Booked(CheckedTrip),
+    Booked(Box<CheckedTrip>),
     NoItinerary {
         first_gap: Gap,
         reachable_movements: usize,
@@ -326,7 +326,7 @@ impl FreightBook {
                     decision.request.release.car,
                     CarBooking {
                         original: decision.request,
-                        current: trip.clone(),
+                        current: (**trip).clone(),
                         history: Vec::new(),
                         retained: BTreeSet::new(),
                         anchor: None,
@@ -417,5 +417,5 @@ pub(crate) fn book_one(
             .expect("validated section supply")
             .booked += 1;
     }
-    Ok(BookingOutcome::Booked(trip))
+    Ok(BookingOutcome::Booked(Box::new(trip)))
 }

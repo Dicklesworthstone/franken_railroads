@@ -48,13 +48,13 @@ impl Default for SupportTotals {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AccountingError {
     EmptyInterval(SupportInterval),
     NoTracks(SupportInterval),
     OverlappingIntervals {
-        left: SupportInterval,
-        right: SupportInterval,
+        left: Box<SupportInterval>,
+        right: Box<SupportInterval>,
     },
     GeometryMismatch {
         expected: LinkVersionRef,
@@ -142,8 +142,8 @@ pub fn account_movements_with_coverage(
         for pair in cuts.windows(2) {
             if pair[1].start < pair[0].end {
                 return Err(AccountingError::OverlappingIntervals {
-                    left: pair[0],
-                    right: pair[1],
+                    left: Box::new(pair[0]),
+                    right: Box::new(pair[1]),
                 });
             }
         }

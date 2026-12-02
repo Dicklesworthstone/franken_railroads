@@ -476,10 +476,9 @@ impl<Q: Ord> Bounds<Q> {
     pub fn new(lower: Bound<Q>, upper: Bound<Q>) -> Result<Self, TimeFault> {
         if let (Bound::Closed(lo) | Bound::Open(lo), Bound::Closed(hi) | Bound::Open(hi)) =
             (&lower, &upper)
+            && lo > hi
         {
-            if lo > hi {
-                return Err(TimeFault::InvertedInterval);
-            }
+            return Err(TimeFault::InvertedInterval);
         }
         Ok(Self { lower, upper })
     }

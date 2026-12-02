@@ -590,12 +590,10 @@ impl IntQuantileTable {
             return Err(QuantileFault::InvalidEncoding);
         }
         let values = bytes[QUANTILE_HEADER..]
-            .chunks_exact(8)
-            .map(|chunk| {
-                let mut value = [0; 8];
-                value.copy_from_slice(chunk);
-                i64::from_be_bytes(value)
-            })
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|chunk| i64::from_be_bytes(*chunk))
             .collect::<Vec<_>>()
             .into_boxed_slice();
         Self::new(values, interpolation, expected)

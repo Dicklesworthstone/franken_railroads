@@ -16,7 +16,7 @@ fn entity_key_pack_roundtrip() {
     assert_eq!(key.raw(), 0x0300_ffff_ffff_ffff);
     assert_eq!(key.to_bytes(), [3, 0, 255, 255, 255, 255, 255, 255]);
     assert_eq!(
-        EntityKey::from_bytes(&key.to_bytes(), &registry).unwrap(),
+        EntityKey::from_bytes(&key.to_bytes(), registry).unwrap(),
         key
     );
     assert_eq!(key.kind(), kind);
@@ -28,16 +28,16 @@ fn entity_key_pack_roundtrip() {
         Err(KeyError::SerialOutOfRange(_))
     ));
     assert!(matches!(
-        EntityKey::from_raw(0x0301_0000_0000_0000, &registry),
+        EntityKey::from_raw(0x0301_0000_0000_0000, registry),
         Err(KeyError::ReservedBits(1))
     ));
     assert!(matches!(
-        EntityKey::from_raw(0xff00_0000_0000_0000, &registry),
+        EntityKey::from_raw(0xff00_0000_0000_0000, registry),
         Err(KeyError::UnknownKind(255))
     ));
     assert!(serde_json::from_str::<EntityKey>("\"0300FFFFFFFFFFFF\"").is_err());
     assert!(serde_json::from_str::<EntityKey>("\"0301000000000000\"").is_err());
-    assert!(EntityKey::from_bytes(&[0; 7], &registry).is_err());
+    assert!(EntityKey::from_bytes(&[0; 7], registry).is_err());
     eprintln!(
         "entity_key_pack_roundtrip: 48-bit serial, zero reserved byte, registered kind and fixed golden checked"
     );
@@ -55,14 +55,14 @@ impl EntityType for Train {
 #[test]
 fn entity_id_generation() {
     let registry = EntityKindRegistry::built_in().unwrap();
-    let car = EntityId::<Car>::new_checked(17, 9, &registry).unwrap();
+    let car = EntityId::<Car>::new_checked(17, 9, registry).unwrap();
     assert_eq!(car.to_bytes(), [3, 0, 0, 0, 17, 0, 0, 0, 9]);
     assert_eq!(
-        EntityId::<Car>::from_bytes(&car.to_bytes(), &registry).unwrap(),
+        EntityId::<Car>::from_bytes(&car.to_bytes(), registry).unwrap(),
         car
     );
     assert!(matches!(
-        EntityId::<Train>::from_bytes(&car.to_bytes(), &registry),
+        EntityId::<Train>::from_bytes(&car.to_bytes(), registry),
         Err(KeyError::WrongKind {
             expected: 2,
             actual: 3
@@ -77,7 +77,7 @@ fn entity_id_generation() {
         })
     ));
     assert_eq!(car.next_generation(), Some(10));
-    let retiring = EntityId::<Car>::new_checked(17, u32::MAX, &registry).unwrap();
+    let retiring = EntityId::<Car>::new_checked(17, u32::MAX, registry).unwrap();
     assert_eq!(
         retiring.next_generation(),
         None,
@@ -127,18 +127,18 @@ fn stable_identity_retains_all_serial_bits_across_slot_reuse() {
         "a stable serial must never truncate into a 32-bit arena index"
     );
     assert!(first < later);
-    let old_slot = EntityId::<Car>::new_checked(7, 0, &registry).unwrap();
-    let moved = EntityId::<Car>::new_checked(99, 5, &registry).unwrap();
-    let reused = EntityId::<Car>::new_checked(7, 1, &registry).unwrap();
+    let old_slot = EntityId::<Car>::new_checked(7, 0, registry).unwrap();
+    let moved = EntityId::<Car>::new_checked(99, 5, registry).unwrap();
+    let reused = EntityId::<Car>::new_checked(7, 1, registry).unwrap();
     assert_ne!(old_slot, moved);
     assert_ne!(old_slot, reused);
     // The stable key is serialized on its own, not reconstructed from any slot.
     assert_eq!(
-        EntityKey::from_bytes(&first.to_bytes(), &registry).unwrap(),
+        EntityKey::from_bytes(&first.to_bytes(), registry).unwrap(),
         first
     );
     assert_eq!(
-        EntityKey::from_bytes(&later.to_bytes(), &registry).unwrap(),
+        EntityKey::from_bytes(&later.to_bytes(), registry).unwrap(),
         later
     );
 }

@@ -253,10 +253,13 @@ pub fn run(args: &[String]) -> ExitCode {
     run_scenario_command("dispatch-freight", args, dispatch)
 }
 
+/// Runs one scenario JSON document and returns the report and exit code.
+pub(crate) type ScenarioDispatch = fn(&[u8]) -> Result<(Value, ExitCode), String>;
+
 pub(crate) fn run_scenario_command(
     command: &str,
     args: &[String],
-    dispatch: fn(&[u8]) -> Result<(Value, ExitCode), String>,
+    dispatch: ScenarioDispatch,
 ) -> ExitCode {
     let usage = format!("cargo xtask {command} --scenario <scenario.json>");
     if matches!(args, [flag] if flag == "--help" || flag == "-h") {

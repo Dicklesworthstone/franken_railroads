@@ -155,7 +155,7 @@ pub enum EquipmentIssue {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EquipmentFault {
-    pub span: Option<SpanRef>,
+    pub span: Option<Box<SpanRef>>,
     pub position: Option<usize>,
     pub issue: EquipmentIssue,
 }
@@ -243,7 +243,7 @@ fn check_span(
     scenario: Digest,
 ) -> Result<SpanAdmission, EquipmentFault> {
     let fault = |position, issue| EquipmentFault {
-        span: Some(span.span),
+        span: Some(Box::new(span.span)),
         position,
         issue,
     };
@@ -398,7 +398,7 @@ pub fn check_equipment_route<'a>(
             || visits[1].occupied.end < visits[0].occupied.end
         {
             return Err(EquipmentFault {
-                span: Some(visits[1].span),
+                span: Some(Box::new(visits[1].span)),
                 position: None,
                 issue: EquipmentIssue::InvalidRouteOrder,
             });
@@ -475,7 +475,7 @@ impl EquipmentRouteCompatibility<'_> {
                 _ => continue,
             };
             return Err(EquipmentFault {
-                span: Some(admission.span),
+                span: Some(Box::new(admission.span)),
                 position: None,
                 issue,
             });
@@ -485,6 +485,10 @@ impl EquipmentRouteCompatibility<'_> {
 
     /// Recheck the exact evidence of one entry, including any new restriction
     /// or re-rating. A changed view needs a separately evaluated replacement.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the recheck compares each piece of entry evidence (time, consist, vehicles, span, scenario, speed, grants) with the stored admission"
+    )]
     pub fn recheck_at_entry(
         &self,
         position: usize,
@@ -503,7 +507,7 @@ impl EquipmentRouteCompatibility<'_> {
             || span.occupied.start != at
         {
             return Err(EquipmentFault {
-                span: Some(span.span),
+                span: Some(Box::new(span.span)),
                 position: None,
                 issue: EquipmentIssue::StaleBasis,
             });

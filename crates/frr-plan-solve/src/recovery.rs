@@ -61,7 +61,7 @@ pub struct RecoveryDecision {
 pub enum RecoveryOutcome {
     Replaced {
         previous: Digest,
-        trip: CheckedTrip,
+        trip: Box<CheckedTrip>,
         /// Frozen transfer row admitting the first new boarding after an
         /// earlier inbound leg. The itinerary itself contains the suffix.
         opening_transfer: Option<usize>,
@@ -263,7 +263,7 @@ impl FreightBook {
                     .get_mut(&report.car)
                     .expect("validated active car");
                 booking.history.push(booking.current.clone());
-                booking.current = trip.clone();
+                booking.current = (*trip).clone();
                 booking.retained = retained;
                 booking.anchor = anchor;
                 self.utilization = utilization;

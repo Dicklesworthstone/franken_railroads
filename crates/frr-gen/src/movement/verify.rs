@@ -314,6 +314,10 @@ fn bind_network(
     Ok(network)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the path check verifies the path against the network, train, direction, both endpoints and the siding choice"
+)]
 fn verify_path(
     network: &BTreeMap<LinkId, BoundLink>,
     path: &[Passage],

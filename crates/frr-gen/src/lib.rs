@@ -305,7 +305,7 @@ pub fn generate_topology(card: &str, seed: u64) -> Result<GeneratedTopology, Gen
             Some(approach),
         )?;
 
-        if stop % card.siding_every == 0 {
+        if stop.is_multiple_of(card.siding_every) {
             let half = 350_000 + placement.offset(stop, 4, 200_000)?;
             let entry = layout.anchor(5, stop);
             let exit = layout.anchor(6, stop);
