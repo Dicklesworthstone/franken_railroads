@@ -201,6 +201,46 @@ fn mutants_registry_rejects_missing_kill_test() {
     );
 }
 
+/// Module-qualified kills (`fx::late_leg_refused`, BD-0012.3) validate only when every module
+/// segment and the function exist in the test target: a wrong module or a wrong function name each
+/// fail registry validation, naming the missing piece.
+#[test]
+fn mutants_registry_checks_module_qualified_kills() {
+    let repo = repo_root();
+    let raw = fs::read_to_string(repo.join(DEFAULT_REGISTRY)).expect("read committed registry");
+    assert!(
+        raw.contains("\"fx::late_leg_refused\""),
+        "the committed registry carries a module-qualified kill"
+    );
+    validate_registry(&repo, Path::new(DEFAULT_REGISTRY))
+        .expect("committed module-qualified kills validate");
+    for (tag, bad, want) in [
+        (
+            "kill-mod",
+            "\"nomod_bd0012_3::late_leg_refused\"",
+            "mod nomod_bd0012_3",
+        ),
+        (
+            "kill-fn",
+            "\"fx::no_such_fn_bd0012_3\"",
+            "fn no_such_fn_bd0012_3(",
+        ),
+    ] {
+        let mutated = raw.replacen("\"fx::late_leg_refused\"", bad, 1);
+        assert_ne!(raw, mutated, "{tag}: replacement must modify registry");
+        let scratch = scratch_dir(tag);
+        let bad_reg = scratch.join("registry.toml");
+        fs::write(&bad_reg, mutated).expect("write bad-kill registry");
+        let errs = validate_registry(&repo, &bad_reg)
+            .expect_err("a missing module or function must fail registry validation");
+        assert!(
+            errs.iter()
+                .any(|e| e.contains(want) && e.contains("tests/money.rs")),
+            "{tag}: expected an error naming `{want}`, got: {errs:#?}"
+        );
+    }
+}
+
 /// Unit-level parser test: real captured outputs (both stderr-interleaved split `... FAILED` line
 /// and separated stdout/stderr pipes) classify as `Killed`.
 #[test]
