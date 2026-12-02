@@ -50,6 +50,11 @@ role = "decode"
 note = "authority snapshot bytes"
 
 [[site]]
+site = "frr_kernel::boarding::new"
+role = "mint"
+note = "boarding row targets use canonical dated run/stop/block order (BD-0111.2)"
+
+[[site]]
 site = "frr_kernel::fork::fork_interventions"
 role = "mint"
 note = "intervention origin keys at a fork"

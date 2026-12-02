@@ -10,6 +10,7 @@
 //! scheduling and commit semantics.
 
 pub mod authority;
+pub mod boarding;
 pub mod entity;
 pub mod fault;
 pub mod fork;
