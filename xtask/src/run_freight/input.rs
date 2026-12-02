@@ -1,0 +1,265 @@
+//! Bind booked connections to authored synthetic arrival and work-completion facts.
+use super::*;
+use frr_core::{
+    key::EntityKindRegistry,
+    quantity::DurationMs,
+    time::{CivilDate, ScenarioEpoch},
+};
+use frr_kernel::boarding::{BoardingInput, BoardingRow, ReadinessOrder, ScheduledReadiness};
+use frr_plan::check::connections::Boarding;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Scenario {
+    pub timetable: Timetable,
+    pub capacities: Vec<Capacity>,
+    pub batches: Vec<Batch>,
+    pub boardings: Vec<Execution>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Batch {
+    pub at_ms: i64,
+    pub requests: Vec<Request>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Request {
+    priority: u32,
+    release: Release,
+    promised_delivery_ms: i64,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Execution {
+    car: u64,
+    leg: usize,
+    arrived_ms: i64,
+    available_ms: i64,
+    same_tick: EqualOrder,
+    report_lag_ms: u64,
+}
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum EqualOrder {
+    BeforeClose,
+    AfterClose,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Promise {
+    pub shipment: u64,
+    pub id: u64,
+    pub due: i64,
+}
+pub(super) struct Attempt {
+    pub car: EntityKey,
+    pub boarding: Boarding,
+    pub trip: CheckedTrip,
+    pub leg: usize,
+    pub arrived: Tick,
+    pub ready: Tick,
+    pub report_lag: DurationMs,
+}
+pub(super) struct Prepared {
+    pub input: FreightInput,
+    pub releases: Vec<ReleaseBatch>,
+    pub promises: BTreeMap<EntityKey, Promise>,
+    pub boarding: BoardingInput,
+    pub attempts: Vec<Attempt>,
+}
+
+impl Scenario {
+    pub(super) fn prepare(
+        &self,
+        digest: Digest,
+        plan: frr_plan::schema::PlanVersionRef,
+        dated: &DatedGraph,
+        capacities: &CapacityTable<'_>,
+    ) -> Result<Prepared, String> {
+        let mut batches = BTreeMap::<Tick, Vec<BookingRequest>>::new();
+        let mut promises = BTreeMap::new();
+        let mut promise_bindings = BTreeMap::new();
+        for batch in &self.batches {
+            for request in &batch.requests {
+                let release = request.release.car_facts()?;
+                let promise = Promise {
+                    shipment: release.shipment.get(),
+                    id: release.promise.0,
+                    due: request.promised_delivery_ms,
+                };
+                if promises.insert(release.car, promise).is_some() {
+                    return Err(format!(
+                        "car {} has multiple releases",
+                        release.car.serial()
+                    ));
+                }
+                if let Some(old) =
+                    promise_bindings.insert(promise.id, (promise.shipment, promise.due))
+                    && old != (promise.shipment, promise.due)
+                {
+                    return Err(format!("promise {} has conflicting terms", promise.id));
+                }
+                batches
+                    .entry(Tick::new(batch.at_ms))
+                    .or_default()
+                    .push(BookingRequest {
+                        priority: request.priority,
+                        release,
+                    });
+            }
+        }
+        let releases: Vec<_> = batches
+            .into_iter()
+            .map(|(at, requests)| ReleaseBatch { at, requests })
+            .collect();
+        let initial = releases
+            .first()
+            .ok_or("at least one release batch is required")?;
+        let input = FreightInput {
+            plan,
+            cut: EvidenceCutId::from_digest(digest),
+            movements: dated.movements.clone(),
+            transfers: dated.transfers.clone(),
+            capacities: capacities.issued.clone(),
+        };
+        let mut preview = FreightBook::new(
+            plan,
+            input.cut,
+            input.movements.clone(),
+            input.transfers.clone(),
+            input.capacities.clone(),
+        )
+        .map_err(|e| format!("booking inputs: {e:?}"))?;
+        preview
+            .dispatch(&initial.requests, initial.at)
+            .map_err(|e| format!("initial dispatch: {e:?}"))?;
+        let kind = EntityKindRegistry::built_in()
+            .and_then(|r| r.kind(3))
+            .map_err(|e| e.to_string())?;
+        let mut seen = BTreeSet::new();
+        let mut rows: Vec<BoardingRow> = Vec::new();
+        let mut readiness = Vec::new();
+        let mut attempts = Vec::new();
+        for event in &self.boardings {
+            let car = EntityKey::new_checked(kind, event.car).map_err(|e| e.to_string())?;
+            if !seen.insert(car) {
+                return Err(format!(
+                    "car {} has more than one observed connection",
+                    event.car
+                ));
+            }
+            let trip = preview
+                .active(car)
+                .ok_or_else(|| {
+                    format!(
+                        "car {} must have a booked itinerary in the first release batch",
+                        event.car
+                    )
+                })?
+                .clone();
+            let leg = trip
+                .trip
+                .legs
+                .get(event.leg)
+                .ok_or_else(|| format!("car {} has no booked leg {}", event.car, event.leg))?;
+            let witness = trip.witnesses[event.leg];
+            let movement = &dated.movements[witness.movement];
+            let arrived = Tick::new(event.arrived_ms);
+            let available = Tick::new(event.available_ms);
+            if available < arrived {
+                return Err(format!("car {} is available before it arrives", event.car));
+            }
+            if event.leg > 0 && arrived < trip.trip.legs[event.leg - 1].planned_depart {
+                return Err(format!(
+                    "car {} arrives before its inbound departure",
+                    event.car
+                ));
+            }
+            // Use the same admitted transfer standard and carrier handoff as
+            // the itinerary checker; a caller cannot omit inspection time.
+            let mut ready = available;
+            if event.leg == 0 {
+                let release = initial
+                    .requests
+                    .iter()
+                    .find(|r| r.release.car == car)
+                    .expect("preview contains only initial releases");
+                ready = ready.max(release.release.ready).max(initial.at);
+            }
+            if let Some(index) = witness.transfer {
+                let transfer = &dated.transfers[index];
+                ready = ready.max(
+                    arrived
+                        .checked_add(transfer.standard)
+                        .map_err(|e| e.to_string())?,
+                );
+                if let Some(handoff) = transfer.handoff {
+                    ready = ready.max(handoff.eligible_at);
+                }
+            }
+            let boarding = Boarding {
+                run: leg.run,
+                stop: leg.board_at_stop,
+                block: leg.block,
+            };
+            if let Some(row) = rows.iter_mut().find(|r| {
+                r.stop.run() == boarding.run
+                    && r.stop.stop() == boarding.stop
+                    && r.block == boarding.block
+            }) {
+                if row.stop != movement.board {
+                    return Err("inconsistent dated boarding rows".into());
+                }
+                row.cars.push(car);
+            } else {
+                rows.push(BoardingRow {
+                    stop: movement.board.clone(),
+                    block: leg.block,
+                    cars: vec![car],
+                    superseded_at: None,
+                });
+            }
+            readiness.push(ScheduledReadiness {
+                boarding,
+                car,
+                at: ready,
+                order: match event.same_tick {
+                    EqualOrder::BeforeClose => ReadinessOrder::BeforeClose,
+                    EqualOrder::AfterClose => ReadinessOrder::AfterClose,
+                },
+            });
+            attempts.push(Attempt {
+                car,
+                boarding,
+                trip,
+                leg: event.leg,
+                arrived,
+                ready,
+                report_lag: DurationMs::new(event.report_lag_ms),
+            });
+        }
+        if attempts.is_empty() {
+            return Err("at least one observed connection is required".into());
+        }
+        attempts.sort_by_key(|a| a.car);
+        Ok(Prepared {
+            input,
+            releases,
+            promises,
+            attempts,
+            boarding: BoardingInput {
+                input: digest,
+                epoch: ScenarioEpoch::new(
+                    CivilDate::new(2026, 11, 30)
+                        .expect("fixed Monday")
+                        .start_of_day()
+                        .expect("fixed epoch"),
+                    Digest::hash(b"frr.run-freight/synthetic-utc/v1"),
+                ),
+                rows,
+                readiness,
+            },
+        })
+    }
+}

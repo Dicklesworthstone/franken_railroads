@@ -1,0 +1,145 @@
+{
+  "timetable": {
+    "plan": 7,
+    "version": 2,
+    "services": [
+      {
+        "name": "mill-local",
+        "symbol": 10,
+        "section": 1,
+        "carrier": 101,
+        "block": 31,
+        "from": 1,
+        "to": 2,
+        "cutoff_ms": 25200000,
+        "depart_ms": 25800000,
+        "arrive_ms": 29400000
+      },
+      {
+        "name": "junction-express",
+        "symbol": 11,
+        "section": 1,
+        "carrier": 202,
+        "block": 52,
+        "from": 2,
+        "to": 3,
+        "cutoff_ms": 30000000,
+        "depart_ms": 30600000,
+        "arrive_ms": 34800000
+      },
+      {
+        "name": "junction-recovery",
+        "symbol": 12,
+        "section": 1,
+        "carrier": 202,
+        "block": 53,
+        "from": 2,
+        "to": 3,
+        "cutoff_ms": 33600000,
+        "depart_ms": 34200000,
+        "arrive_ms": 38400000
+      }
+    ],
+    "connections": [
+      {
+        "inbound": "mill-local",
+        "outbound": "junction-express",
+        "standard_ms": 480000,
+        "handoff": {
+          "interchange": 15,
+          "from_carrier": 101,
+          "to_carrier": 202,
+          "eligible_ms": 29940000
+        }
+      },
+      {
+        "inbound": "mill-local",
+        "outbound": "junction-recovery",
+        "standard_ms": 480000,
+        "handoff": {
+          "interchange": 15,
+          "from_carrier": 101,
+          "to_carrier": 202,
+          "eligible_ms": 30300000
+        }
+      }
+    ]
+  },
+  "capacities": [
+    {
+      "service": "mill-local",
+      "cars": 1
+    },
+    {
+      "service": "junction-express",
+      "cars": 1
+    },
+    {
+      "service": "junction-recovery",
+      "cars": 2
+    }
+  ],
+  "batches": [
+    {
+      "at_ms": 24720000,
+      "requests": [
+        {
+          "priority": 0,
+          "release": {
+            "car": 20,
+            "shipment": 7,
+            "promise": 4,
+            "origin": 1,
+            "destination": 3,
+            "ready_ms": 24600000
+          },
+          "promised_delivery_ms": 34800000
+        }
+      ]
+    },
+    {
+      "at_ms": 30900000,
+      "requests": [
+        {
+          "priority": 0,
+          "release": {
+            "car": 21,
+            "shipment": 8,
+            "promise": 5,
+            "origin": 2,
+            "destination": 3,
+            "ready_ms": 30900000
+          },
+          "promised_delivery_ms": 38400000
+        }
+      ]
+    },
+    {
+      "at_ms": 31500000,
+      "requests": [
+        {
+          "priority": 0,
+          "release": {
+            "car": 22,
+            "shipment": 9,
+            "promise": 6,
+            "origin": 2,
+            "destination": 3,
+            "ready_ms": 31500000
+          },
+          "promised_delivery_ms": 38400000
+        }
+      ]
+    }
+  ],
+  "boardings": [
+    {
+      "car": 20,
+      "leg": 1,
+      "arrived_ms": 29880000,
+      "available_ms": 30300000,
+      "same_tick": "before_close",
+      "report_lag_ms": 840000
+    }
+  ]
+}

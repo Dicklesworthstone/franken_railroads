@@ -25,6 +25,7 @@ pub mod plan_check;
 mod plan_trip;
 mod recover_freight;
 pub mod registry;
+mod run_freight;
 mod run_physical;
 pub mod selftest;
 mod yard_capacity;
@@ -57,6 +58,12 @@ pub struct Check {
 /// The registered subcommand table. The seven M0 checks are registered from
 /// day one (BD-0001); `registry-check` already routes its ledger mode.
 pub const CHECKS: &[Check] = &[
+    Check {
+        name: "run-freight",
+        owner: "BD-0169.3",
+        about: "execute booked cutoffs and deliver committed misses to resumable freight recovery",
+        run: Some(run_freight::run),
+    },
     Check {
         name: "recover-freight",
         owner: "BD-0169.3",
@@ -344,6 +351,7 @@ mod tests {
                     | "dispatch-crews"
                     | "dispatch-freight"
                     | "recover-freight"
+                    | "run-freight"
                     | "yard-capacity"
                     | "check-equipment-route"
             );

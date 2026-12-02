@@ -1,0 +1,260 @@
+//! Execute dated boarding closes and deliver their misses to the car planner.
+//! Arrival/work facts are authored synthetic inputs, not a physical movement
+//! trace. The full yard and gym adapters remain separate integrations.
+mod input;
+mod output;
+
+use crate::{
+    dispatch_freight::{Capacity, CapacityTable, capacity_table},
+    gen_topology::write_report,
+    plan_trip::{DatedGraph, Release, Timetable, gap_report, occurrence},
+};
+use frr_core::{Digest, ids::EvidenceCutId, key::EntityKey, time::Tick};
+use frr_kernel::boarding::{BoardingDisposition, BoardingReplay};
+use frr_plan_solve::{
+    booking::{BookingOutcome, BookingRequest, FreightBook, Section},
+    itinerary::CheckedTrip,
+    recovery::{MissReport, RecoveryOutcome},
+    session::{FreightInput, FreightSession, ReleaseBatch, SessionDecision},
+};
+use input::{Attempt, Promise, Scenario};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::{self, Write},
+    path::Path,
+    process::ExitCode,
+};
+
+const USAGE: &str = "cargo xtask run-freight --scenario <scenario.json> --until-ms <tick> [--checkpoint <file>] [--resume <file>]";
+const SCHEMA: &str = "frr.boarding-recovery-snapshot/v1";
+
+struct Options<'a> {
+    scenario: &'a str,
+    until: Tick,
+    checkpoint: Option<&'a str>,
+    resume: Option<&'a str>,
+}
+fn parse(args: &[String]) -> Result<Options<'_>, String> {
+    let (mut scenario, mut until, mut checkpoint, mut resume) = (None, None, None, None);
+    let mut args = args.iter().map(String::as_str);
+    while let Some(flag) = args.next() {
+        let value = args
+            .next()
+            .filter(|s| !s.is_empty() && !s.starts_with("--"))
+            .ok_or_else(|| format!("missing value for {flag}"))?;
+        match flag {
+            "--scenario" if scenario.is_none() => scenario = Some(value),
+            "--until-ms" if until.is_none() => {
+                until = Some(Tick::new(
+                    value
+                        .parse()
+                        .map_err(|_| "until-ms must be a signed 64-bit tick")?,
+                ))
+            }
+            "--checkpoint" if checkpoint.is_none() => checkpoint = Some(value),
+            "--resume" if resume.is_none() => resume = Some(value),
+            _ => return Err(format!("unknown or repeated option {flag}")),
+        }
+    }
+    let scenario = scenario.ok_or("missing --scenario")?;
+    if let Some(output) = checkpoint {
+        let input_path =
+            std::fs::canonicalize(scenario).map_err(|e| format!("scenario path: {e}"))?;
+        if Path::new(output) == Path::new(scenario)
+            || std::fs::canonicalize(output).is_ok_and(|path| path == input_path)
+        {
+            return Err("checkpoint must not overwrite the scenario".into());
+        }
+    }
+    Ok(Options {
+        scenario,
+        until: until.ok_or("missing --until-ms")?,
+        checkpoint,
+        resume,
+    })
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Saved {
+    schema: String,
+    input: Digest,
+    until_ms: i64,
+    boarding: Vec<u8>,
+    boarding_digest: Digest,
+    planning: Vec<u8>,
+}
+
+/// Reports require both a committed close and actual committed readiness.
+/// Preparing a future delivery never makes it available to the planner.
+fn generated_reports(
+    replay: &BoardingReplay,
+    attempts: &[Attempt],
+) -> Result<Vec<MissReport>, String> {
+    let mut reports = Vec::new();
+    for outcome in replay.outcomes() {
+        if outcome.disposition != BoardingDisposition::Missed {
+            continue;
+        }
+        let attempt = attempts
+            .iter()
+            .find(|a| a.car == outcome.car && a.boarding == outcome.boarding)
+            .ok_or("committed outcome has no booked attempt")?;
+        let ready = replay
+            .ready_event(outcome.boarding, outcome.car)
+            .ok_or("miss has no committed readiness fact")?;
+        let observed = outcome.close_event.t.max(ready.t);
+        let delivered = observed
+            .checked_add(attempt.report_lag)
+            .map_err(|e| e.to_string())?;
+        let mut identity = b"frr.run-freight/boarding-miss/v1\0".to_vec();
+        identity.extend_from_slice(replay.input_digest().as_bytes());
+        identity.extend_from_slice(attempt.trip.receipt.itinerary.as_bytes());
+        identity.extend_from_slice(&outcome.close_event.to_bytes());
+        identity.extend_from_slice(&ready.to_bytes());
+        identity.extend_from_slice(&attempt.car.to_bytes());
+        reports.push(MissReport {
+            id: Digest::hash(&identity),
+            car: attempt.car,
+            shipment: attempt.trip.trip.shipment,
+            promise: attempt.trip.trip.promise,
+            replaces: attempt.trip.receipt.itinerary,
+            missed_leg: attempt.leg,
+            location: attempt.trip.trip.legs[attempt.leg].yard,
+            arrived_at: attempt.arrived,
+            ready_at: attempt.ready,
+            observed_at: observed,
+            delivered_at: delivered,
+        });
+    }
+    reports.sort_by_key(|r| (r.delivered_at, r.id));
+    Ok(reports)
+}
+
+fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
+    let scenario: Scenario = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    let digest = Digest::hash(bytes);
+    let table = &scenario.timetable;
+    let (plan, dated) = table.expand()?;
+    let capacities = capacity_table(table, &dated, &scenario.capacities)?;
+    let prepared = scenario.prepare(digest, plan, &dated, &capacities)?;
+
+    // Resolve the finite script to prepare its private delivery schedule.
+    // The observable planning view only consumes the delivered prefix.
+    let mut source = BoardingReplay::new(prepared.boarding.clone())
+        .map_err(|e| format!("boarding inputs: {e:?}"))?;
+    source
+        .run(u64::MAX)
+        .map_err(|e| format!("boarding execution: {e:?}"))?;
+    let reports = generated_reports(&source, &prepared.attempts)?;
+    let (mut boarding, mut session);
+    if let Some(path) = options.resume {
+        let saved: Saved = serde_json::from_slice(
+            &std::fs::read(path).map_err(|e| format!("read checkpoint {path}: {e}"))?,
+        )
+        .map_err(|e| format!("invalid checkpoint: {e}"))?;
+        if saved.schema != SCHEMA || saved.input != digest {
+            return Err("checkpoint belongs to a different scenario or schema".into());
+        }
+        if options.until < Tick::new(saved.until_ms) {
+            return Err("cannot resume to an earlier observation horizon".into());
+        }
+        boarding = BoardingReplay::restore(
+            prepared.boarding.clone(),
+            &saved.boarding,
+            saved.boarding_digest,
+        )
+        .map_err(|e| format!("boarding checkpoint: {e:?}"))?;
+        session = FreightSession::restore(
+            prepared.input.clone(),
+            prepared.releases.clone(),
+            reports.clone(),
+            &saved.planning,
+        )
+        .map_err(|e| format!("planning checkpoint: {e:?}"))?;
+        if session.horizon() != Some(Tick::new(saved.until_ms)) {
+            return Err("checkpoint horizons disagree".into());
+        }
+        let mut expected = BoardingReplay::new(prepared.boarding.clone())
+            .map_err(|e| format!("boarding inputs: {e:?}"))?;
+        expected
+            .run_until(Tick::new(saved.until_ms), u64::MAX)
+            .map_err(|e| format!("boarding checkpoint horizon: {e:?}"))?;
+        if expected.checkpoint() != boarding.checkpoint() {
+            return Err("boarding checkpoint is not the committed prefix at its horizon".into());
+        }
+    } else {
+        boarding = BoardingReplay::new(prepared.boarding)
+            .map_err(|e| format!("boarding inputs: {e:?}"))?;
+        session = FreightSession::new(prepared.input, prepared.releases, reports.clone())
+            .map_err(|e| format!("planning inputs: {e:?}"))?;
+    }
+    boarding
+        .run_until(options.until, u64::MAX)
+        .map_err(|e| format!("boarding execution: {e:?}"))?;
+    session
+        .advance_until(options.until)
+        .map_err(|e| format!("delivered recovery: {e:?}"))?;
+    let checkpoint = boarding.checkpoint();
+    let saved = Saved {
+        schema: SCHEMA.into(),
+        input: digest,
+        until_ms: options.until.get(),
+        boarding: checkpoint.bytes().to_vec(),
+        boarding_digest: checkpoint.digest(),
+        planning: session.checkpoint(),
+    };
+    let saved_bytes = serde_json::to_vec(&saved).map_err(|e| e.to_string())?;
+    if let Some(path) = options.checkpoint {
+        write_report(Path::new(path), &saved_bytes)
+            .map_err(|e| format!("write checkpoint {path}: {e}"))?;
+    }
+    Ok(output::report(output::Report {
+        table,
+        dated: &dated,
+        capacities: &capacities,
+        promises: &prepared.promises,
+        boarding: &boarding,
+        session: &session,
+        reports: &reports,
+        digest,
+        timetable: plan.digest,
+        until: options.until,
+        checkpoint: Digest::hash(&saved_bytes),
+    }))
+}
+
+pub fn run(args: &[String]) -> ExitCode {
+    if matches!(args, [flag] if flag == "--help" || flag == "-h") {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    let options = match parse(args) {
+        Ok(options) => options,
+        Err(e) => {
+            eprintln!("run-freight: {e}\n{USAGE}");
+            return ExitCode::from(crate::EXIT_USAGE);
+        }
+    };
+    let result = std::fs::read(options.scenario)
+        .map_err(|e| e.to_string())
+        .and_then(|bytes| execute(&bytes, &options));
+    let report = match result {
+        Ok(report) => report,
+        Err(e) => {
+            eprintln!("run-freight: {e}");
+            return ExitCode::from(crate::EXIT_USAGE);
+        }
+    };
+    let mut out = io::stdout().lock();
+    if let Err(e) = serde_json::to_writer_pretty(&mut out, &report)
+        .map_err(io::Error::other)
+        .and_then(|()| writeln!(out))
+    {
+        eprintln!("run-freight: write report: {e}");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}

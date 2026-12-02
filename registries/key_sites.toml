@@ -125,6 +125,11 @@ role = "decode"
 note = "freight recovery shipment rows"
 
 [[site]]
+site = "xtask::run_freight::input::prepare"
+role = "decode"
+note = "booked-connection scenario car serials (BD-0169.3)"
+
+[[site]]
 site = "xtask::run_physical::key"
 role = "decode"
 note = "physical run entity rows"

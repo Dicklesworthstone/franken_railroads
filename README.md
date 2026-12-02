@@ -147,9 +147,58 @@ immutable prior itineraries, recovery decisions, input and checked-path digests,
 and cumulative use of every dated train section. Predicted lateness uses decimal
 strings to preserve exact arithmetic.
 
-This is a finite timetable planning replay over supplied synthetic facts.
-The book is held in memory within the scenario; physical movement, report
-generation, kernel activation and durable recovery remain separate integrations.
+This command is a finite timetable planning replay over supplied reports. The
+`run-freight` command below produces misses from committed boarding events and
+supports durable continuation. Physical movement and full yard/gym actuation
+remain separate integrations.
+
+## Execute a booked connection and recover its miss
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/executed-connection.json --until-ms 32700000
+```
+
+Car 20 is booked on the junction express, whose boarding cutoff is 08:20 UTC.
+The scenario supplies its actual synthetic arrival at 08:18 and completion of
+additional work at 08:25. The connection's eight-minute standard makes the car
+ready at 08:26. The kernel commits a missed boarding at the dated cutoff even
+though readiness precedes the train's 08:30 departure. These input facts produce
+the miss; the scenario contains no prewritten miss report.
+
+The report arrives fourteen minutes after readiness, at 08:40. Until then the
+planner retains revision zero and its reservations. Car 21 books one recovery
+slot at 08:35. On report delivery, car 20 takes the remaining slot, preserves its
+original 09:40 promise and records its new planned delivery of 10:40. Its
+previous itinerary and traversed-prefix reservation remain in the history.
+If no replacement fits, the old itinerary and its reservations stay intact and
+the report names the cars occupying the required space.
+
+Pause before the report arrives, save the combined execution/planning state,
+and continue using the identical scenario:
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/executed-connection.json --until-ms 31199999 --checkpoint freight.snapshot
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/executed-connection.json --until-ms 32700000 --resume freight.snapshot
+```
+
+The resumed report, trace, itinerary history, reservations and checkpoint digest
+match uninterrupted execution. Restore binds the full dated graph, capacities,
+pending releases and report schedule, then reconstructs the committed prefix.
+It refuses changed scenario inputs, corrupted state and backward horizons.
+
+Each `boardings` row selects one leg of an itinerary booked in the first release
+batch. It supplies the car's synthetic arrival, additional work completion and
+report lag. Effective readiness also includes the checked connection standard
+and carrier handoff. When readiness equals the cutoff, `same_tick` must select
+`before_close` or `after_close`; the scheduler commits that order and preserves
+it across restore. A later ready event or successful replacement never changes
+the original boarding outcome. Cars sharing a run, stop and block share one
+boarding-close event.
+
+This is a bounded synthetic execution and planning integration. It observes one
+booked connection per selected car; the supplied arrival facts do not establish
+physical train movement, yard work, final shipment delivery or a complete gym
+episode. The JSON is an observer report with `reality: no-claim`.
 
 ## Distribute empty freight cars
 
