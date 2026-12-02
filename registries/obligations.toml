@@ -1,0 +1,4480 @@
+# Proof-obligation registry (BD-0047.2; plan §39.1, §39.3, §39.9, §0.2, §0.3).
+#
+# Every live proof obligation defined in §6–§38 of COMPREHENSIVE_PLAN_FOR_FRANKEN_RAILROADS.md
+# appears exactly once under [[obligation]] at initial week-one status = "pending".
+# Retired and App. B.5 old PO IDs live under [[tombstone]] and may never be reused.
+#
+# HYPOTHESIS (BD-0047.2): status uses "pending" | "evidenced" (with non-empty receipts);
+# claim_type and guarantee are validated string spellings of §39.2 / §8.3 until BD-0019 lands;
+# pending week-one mutation IDs of the form "mut-po-*" name future feature-gated mutants
+# for POs whose plan row describes planted defects without yet assigning a mutant code.
+schema_version = 1
+
+[[tombstone]]
+id = "PO-ADIT-1"
+successor = "PO-CAB-1"
+reason = "App. B.5 B3 crosswalk: retired old ID re-keyed to PO-CAB-1"
+plan_line = 22990
+
+[[tombstone]]
+id = "PO-ADIT-2"
+successor = "PO-CAB-2"
+reason = "App. B.5 B3 crosswalk: retired old ID re-keyed to PO-CAB-2"
+plan_line = 22990
+
+[[tombstone]]
+id = "PO-ARENA-RR-01"
+successor = "PO-ARENA-1"
+reason = "App. B.5 B3 crosswalk: retired old ID re-keyed to PO-ARENA-1"
+plan_line = 22990
+
+[[tombstone]]
+id = "PO-B4-04"
+successor = "PO-YC-1"
+reason = "App. B.5 B4 crosswalk: retired old ID re-keyed to PO-YC-1"
+plan_line = 22998
+
+[[tombstone]]
+id = "PO-B4-05"
+successor = "PO-YC-2"
+reason = "App. B.5 B4 crosswalk: retired old ID re-keyed to PO-YC-2"
+plan_line = 22998
+
+[[tombstone]]
+id = "PO-B4-06"
+successor = "PO-GEN-1"
+reason = "App. B.5 B4 crosswalk: retired old ID re-keyed to PO-GEN-1"
+plan_line = 22998
+
+[[tombstone]]
+id = "PO-B4-07"
+successor = "PO-YC-3"
+reason = "App. B.5 B4 crosswalk: retired old ID re-keyed to PO-YC-3"
+plan_line = 22998
+
+[[tombstone]]
+id = "PO-B4-08"
+successor = "PO-YC-4"
+reason = "App. B.5 B4 crosswalk: retired old ID re-keyed to PO-YC-4"
+plan_line = 22998
+
+[[tombstone]]
+id = "PO-B4-09"
+successor = "PO-YC-5"
+reason = "App. B.5 B4 crosswalk: retired old ID re-keyed to PO-YC-5"
+plan_line = 22998
+
+[[tombstone]]
+id = "PO-CREW-01"
+successor = "PO-CREW-1"
+reason = "App. B.5 B2 crosswalk: retired old ID re-keyed to PO-CREW-1"
+plan_line = 22984
+
+[[tombstone]]
+id = "PO-DEG-1"
+successor = "PO-ASSET-1"
+reason = "App. B.5 B6 crosswalk: retired old ID re-keyed to PO-ASSET-1"
+plan_line = 23011
+
+[[tombstone]]
+id = "PO-DEG-2"
+successor = "PO-ASSET-2"
+reason = "App. B.5 B6 crosswalk: retired old ID re-keyed to PO-ASSET-2"
+plan_line = 23011
+
+[[tombstone]]
+id = "PO-DEG-3"
+successor = "PO-ASSET-3"
+reason = "App. B.5 B6 crosswalk: retired old ID re-keyed to PO-ASSET-3"
+plan_line = 23011
+
+[[tombstone]]
+id = "PO-DEG-4"
+successor = "PO-MOW-1"
+reason = "App. B.5 B6 crosswalk: retired old ID re-keyed to PO-MOW-1"
+plan_line = 23011
+
+[[tombstone]]
+id = "PO-DEG-5"
+successor = "PO-ASSET-4"
+reason = "App. B.5 B6 crosswalk: retired old ID re-keyed to PO-ASSET-4"
+plan_line = 23011
+
+[[tombstone]]
+id = "PO-DEG-6"
+successor = "PO-ASSET-5"
+reason = "App. B.5 B6 crosswalk: retired old ID re-keyed to PO-ASSET-5"
+plan_line = 23011
+
+[[tombstone]]
+id = "PO-DEG-7"
+successor = "PO-ASSET-6"
+reason = "App. B.5 B6 crosswalk: retired old ID re-keyed to PO-ASSET-6"
+plan_line = 23011
+
+[[tombstone]]
+id = "PO-DEG-8"
+successor = "PO-ASSET-7"
+reason = "App. B.5 B6 crosswalk: retired old ID re-keyed to PO-ASSET-7"
+plan_line = 23011
+
+[[tombstone]]
+id = "PO-ECON-10"
+successor = "PO-GYM-15"
+reason = "ID-25: §22 leakage obligation tombstoned into §27 PO-GYM-15 (was B5 PO-GYM-1)"
+plan_line = 12449
+
+[[tombstone]]
+id = "PO-GYM-01"
+successor = "PO-GYM-1"
+reason = "App. B.5 B3 crosswalk: retired old ID re-keyed to PO-GYM-1"
+plan_line = 22990
+
+[[tombstone]]
+id = "PO-GYM-02"
+successor = "PO-GYM-2"
+reason = "App. B.5 B3 crosswalk: retired old ID re-keyed to PO-GYM-2"
+plan_line = 22990
+
+[[tombstone]]
+id = "PO-GYM-03"
+successor = "PO-GYM-3"
+reason = "App. B.5 B3 crosswalk: retired old ID re-keyed to PO-GYM-3"
+plan_line = 22990
+
+[[tombstone]]
+id = "PO-GYM-04"
+successor = "PO-GYM-4"
+reason = "App. B.5 B3 crosswalk: retired old ID re-keyed to PO-GYM-4"
+plan_line = 22990
+
+[[tombstone]]
+id = "PO-GYM-05"
+successor = "PO-GYM-5"
+reason = "App. B.5 B3 crosswalk: retired old ID re-keyed to PO-GYM-5"
+plan_line = 22990
+
+[[tombstone]]
+id = "PO-GYM-06"
+successor = "PO-GYM-6"
+reason = "App. B.5 B2 crosswalk: retired old ID re-keyed to PO-GYM-6"
+plan_line = 22984
+
+[[tombstone]]
+id = "PO-GYM-07"
+successor = "PO-GYM-7"
+reason = "App. B.5 B3 crosswalk: retired old ID re-keyed to PO-GYM-7"
+plan_line = 22990
+
+[[tombstone]]
+id = "PO-HELM-1"
+successor = "PO-DEC-1"
+reason = "App. B.5 Mining crosswalk: retired old ID re-keyed to PO-DEC-1"
+plan_line = 23015
+
+[[tombstone]]
+id = "PO-HELM-2"
+successor = "PO-DEC-2"
+reason = "App. B.5 Mining crosswalk: retired old ID re-keyed to PO-DEC-2"
+plan_line = 23015
+
+[[tombstone]]
+id = "PO-HELM-3"
+successor = "PO-DEC-3"
+reason = "App. B.5 Mining crosswalk: retired old ID re-keyed to PO-DEC-3"
+plan_line = 23015
+
+[[tombstone]]
+id = "PO-INT-01"
+successor = "PO-AUTH-1"
+reason = "App. B.5 B3 crosswalk: retired old ID re-keyed to PO-AUTH-1"
+plan_line = 22990
+
+[[tombstone]]
+id = "PO-INT-02"
+successor = "PO-AUTH-2"
+reason = "App. B.5 B3 crosswalk: retired old ID re-keyed to PO-AUTH-2"
+plan_line = 22990
+
+[[tombstone]]
+id = "PO-INT-03"
+successor = "PO-AUTH-3"
+reason = "App. B.5 B3 crosswalk: retired old ID re-keyed to PO-AUTH-3"
+plan_line = 22990
+
+[[tombstone]]
+id = "PO-INT-04"
+successor = "PO-AUTH-4"
+reason = "App. B.5 B3 crosswalk: retired old ID re-keyed to PO-AUTH-4"
+plan_line = 22990
+
+[[tombstone]]
+id = "PO-KERN-01"
+successor = "PO-KERN-1"
+reason = "App. B.5 B2 crosswalk: retired old ID re-keyed to PO-KERN-1"
+plan_line = 22984
+
+[[tombstone]]
+id = "PO-KERN-02"
+successor = "PO-KERN-2"
+reason = "App. B.5 B2 crosswalk: retired old ID re-keyed to PO-KERN-2"
+plan_line = 22984
+
+[[tombstone]]
+id = "PO-KERN-03"
+successor = "PO-KERN-3"
+reason = "App. B.5 B2 crosswalk: retired old ID re-keyed to PO-KERN-3"
+plan_line = 22984
+
+[[tombstone]]
+id = "PO-MONEY-1"
+successor = "PO-ECON-1"
+reason = "App. B.5 B5 crosswalk: retired old ID re-keyed to PO-ECON-1"
+plan_line = 23004
+
+[[tombstone]]
+id = "PO-MONEY-2"
+successor = "PO-ECON-2"
+reason = "App. B.5 B5 crosswalk: retired old ID re-keyed to PO-ECON-2"
+plan_line = 23004
+
+[[tombstone]]
+id = "PO-MONEY-3"
+successor = "PO-ECON-3"
+reason = "App. B.5 B5 crosswalk: retired old ID re-keyed to PO-ECON-3"
+plan_line = 23004
+
+[[tombstone]]
+id = "PO-MONEY-4"
+successor = "PO-ECON-4"
+reason = "App. B.5 B5 crosswalk: retired old ID re-keyed to PO-ECON-4"
+plan_line = 23004
+
+[[tombstone]]
+id = "PO-MONEY-5"
+successor = "PO-REG-4"
+reason = "App. B.5 B5 crosswalk: retired old ID re-keyed to PO-REG-4"
+plan_line = 23004
+
+[[tombstone]]
+id = "PO-MONEY-6"
+successor = "PO-REG-5"
+reason = "App. B.5 B5 crosswalk: retired old ID re-keyed to PO-REG-5"
+plan_line = 23004
+
+[[tombstone]]
+id = "PO-MONEY-7"
+successor = "PO-ECON-5"
+reason = "App. B.5 B5 crosswalk: retired old ID re-keyed to PO-ECON-5"
+plan_line = 23004
+
+[[tombstone]]
+id = "PO-PUSH-11"
+successor = "PO-DEC-4"
+reason = "App. B.5 B5 crosswalk: retired old ID re-keyed to PO-DEC-4"
+plan_line = 23004
+
+[[tombstone]]
+id = "PO-RNG-01"
+successor = "PO-KERN-11"
+reason = "App. B.5 B2 crosswalk: retired old ID re-keyed to PO-KERN-11"
+plan_line = 22984
+
+[[tombstone]]
+id = "PO-SAFE-01"
+successor = "PO-KERN-7"
+reason = "App. B.5 B2 crosswalk: retired old ID re-keyed to PO-KERN-7"
+plan_line = 22984
+
+[[tombstone]]
+id = "PO-SAFE-02"
+successor = "PO-KERN-8"
+reason = "App. B.5 B2 crosswalk: retired old ID re-keyed to PO-KERN-8"
+plan_line = 22984
+
+[[tombstone]]
+id = "PO-SNAP-01"
+successor = "PO-KERN-13"
+reason = "App. B.5 B2 crosswalk: retired old ID re-keyed to PO-KERN-13"
+plan_line = 22984
+
+[[tombstone]]
+id = "PO-SNAP-02"
+successor = "PO-KERN-14"
+reason = "App. B.5 B2 crosswalk: retired old ID re-keyed to PO-KERN-14"
+plan_line = 22984
+
+[[tombstone]]
+id = "PO-TIER-03"
+successor = "PO-KERN-17"
+reason = "App. B.5 B2 crosswalk: retired old ID re-keyed to PO-KERN-17"
+plan_line = 22984
+
+[[tombstone]]
+id = "PO-TWR-01"
+successor = "PO-CAB-1"
+reason = "App. B.5 B3 crosswalk: retired old ID re-keyed to PO-CAB-1"
+plan_line = 22990
+
+[[tombstone]]
+id = "PO-TWR-02"
+successor = "PO-CAB-2"
+reason = "App. B.5 B3 crosswalk: retired old ID re-keyed to PO-CAB-2"
+plan_line = 22990
+
+[[tombstone]]
+id = "PO-VAL-1"
+successor = "PO-ECON-6"
+reason = "App. B.5 B5 crosswalk: retired old ID re-keyed to PO-ECON-6"
+plan_line = 23004
+
+[[tombstone]]
+id = "PO-VAL-2"
+successor = "PO-DEC-5"
+reason = "App. B.5 B5 crosswalk: retired old ID re-keyed to PO-DEC-5"
+plan_line = 23004
+
+[[tombstone]]
+id = "PO-VAL-3"
+successor = "PO-FA-7"
+reason = "App. B.5 B5 crosswalk: retired old ID re-keyed to PO-FA-7"
+plan_line = 23004
+
+[[obligation]]
+id = "PO-EPI-1"
+plan_line = 1559
+owner = "§6"
+crate_path = "crates/frr-claim"
+tests = ["PO-EPI-1"]
+mutations = ["mut-po-epi-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §6.6 (line 1559); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-EPI-2"
+plan_line = 1560
+owner = "§6"
+crate_path = "crates/frr-claim"
+tests = ["PO-EPI-2"]
+mutations = ["mut-po-epi-2"]
+fixtures = ["twin-a-twin-b"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §6.6 (line 1560); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-EPI-3"
+plan_line = 1561
+owner = "§6"
+crate_path = "crates/frr-claim"
+tests = ["PO-EPI-3"]
+mutations = ["mut-po-epi-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §6.6 (line 1561); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-EPI-4"
+plan_line = 1562
+owner = "§6"
+crate_path = "crates/frr-claim"
+tests = ["PO-EPI-4"]
+mutations = ["mut-po-epi-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §6.6 (line 1562); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-EPI-5"
+plan_line = 1692
+owner = "§7"
+crate_path = "crates/frr-claim"
+tests = ["PO-EPI-5"]
+mutations = ["mut-po-epi-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §7.5 (line 1692); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-EPI-6"
+plan_line = 1693
+owner = "§7"
+crate_path = "crates/frr-recon"
+tests = ["PO-EPI-6"]
+mutations = ["mut-dr-1-confidence-label", "mut-dr-1-scalar-as-joint"]
+fixtures = ["f-id-1", "f-id-2", "dr-suite-case-01"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §7.5 (line 1693); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+claim_type = "KnownAnswer"
+guarantee = "DeterministicEnclosure"
+counterexamples = [
+    { case = "dr-suite-case-01", control = "dr-suite-case-01-control", mutant = "mut-dr-1-confidence-label" },
+    { case = "dr-suite-case-01", control = "dr-suite-case-01-control", mutant = "mut-dr-1-scalar-as-joint" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-EPI-7"
+plan_line = 1694
+owner = "§7"
+crate_path = "crates/frr-src"
+tests = ["PO-EPI-7"]
+mutations = ["mut-po-epi-7"]
+fixtures = ["copied-stale-batch"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §7.5 (line 1694); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+claim_type = "ValidatedScoped(Holdout)"
+guarantee = "EmpiricalValidation"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-EPI-8"
+plan_line = 2034
+owner = "§8"
+crate_path = "crates/frr-claim"
+tests = ["PO-EPI-8"]
+mutations = ["mut-po-epi-8"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §8.5 (line 2034); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+guarantee = "DeterministicEnclosure"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-EPI-9"
+plan_line = 2035
+owner = "§8"
+crate_path = "crates/frr-core"
+tests = ["PO-EPI-9"]
+mutations = ["mut-po-epi-9"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §8.5 (line 2035); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-EPI-10"
+plan_line = 2036
+owner = "§8"
+crate_path = "crates/frr-claim"
+tests = ["PO-EPI-10"]
+mutations = ["mut-po-epi-10"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §8.5 (line 2036); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-EPI-11"
+plan_line = 2233
+owner = "§9"
+crate_path = "crates/frr-claim"
+tests = ["PO-EPI-11"]
+mutations = ["midpoint-fill"]
+fixtures = ["dr-suite-case-18"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §9.4 (line 2233); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+guarantee = "DeterministicEnclosure"
+counterexamples = [
+    { case = "dr-suite-case-18", control = "dr-suite-case-18-control", mutant = "midpoint-fill" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-EPI-12"
+plan_line = 2234
+owner = "§9"
+crate_path = "crates/frr-claim"
+tests = ["PO-EPI-12"]
+mutations = ["mut-po-epi-12"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §9.4 (line 2234); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-EPI-13"
+plan_line = 2429
+owner = "§10"
+crate_path = "crates/frr-claim"
+tests = ["T-YC-8"]
+mutations = ["mut-po-epi-13"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §10.5 (line 2429); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+claim_type = "ValidatedScoped(Prospective)"
+guarantee = "EmpiricalValidation"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-EPI-14"
+plan_line = 2430
+owner = "§10"
+crate_path = "crates/frr-claim"
+tests = ["PO-EPI-14"]
+mutations = ["mut-po-epi-14"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §10.5 (line 2430); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+claim_type = "ValidatedScoped(Prospective)"
+guarantee = "EmpiricalValidation"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-EPI-15"
+plan_line = 2431
+owner = "§10"
+crate_path = "crates/frr-claim"
+tests = ["PO-EPI-15"]
+mutations = ["mut-po-epi-15"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §10.5 (line 2431); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SRC-1"
+plan_line = 3203
+owner = "§11"
+crate_path = "crates/frr-src"
+tests = ["PO-SRC-1"]
+mutations = ["mut-po-src-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §11.12 (line 3203); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SRC-2"
+plan_line = 3204
+owner = "§11"
+crate_path = "crates/frr-src"
+tests = ["T-NET-3"]
+mutations = ["mut-po-src-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §11.12 (line 3204); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SRC-3"
+plan_line = 3205
+owner = "§11"
+crate_path = "crates/frr-src"
+tests = ["PO-SRC-3"]
+mutations = ["mut-po-src-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §11.12 (line 3205); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SRC-4"
+plan_line = 3206
+owner = "§11"
+crate_path = "crates/frr-src"
+tests = ["PO-SRC-4"]
+mutations = ["mut-po-src-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §11.12 (line 3206); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+doctor_check = "doctor-waybill-archive-integrity"
+status = "pending"
+
+[[obligation]]
+id = "PO-SRC-5"
+plan_line = 3207
+owner = "§11"
+crate_path = "crates/frr-ingest"
+tests = ["PO-SRC-5"]
+mutations = ["mut-po-src-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §11.12 (line 3207); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SRC-6"
+plan_line = 3208
+owner = "§11"
+crate_path = "crates/frr-src"
+tests = ["PO-SRC-6"]
+mutations = ["mut-po-src-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §11.12 (line 3208); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SRC-7"
+plan_line = 3209
+owner = "§11"
+crate_path = "crates/frr-src"
+tests = ["PO-SRC-7"]
+mutations = ["mut-po-src-7"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §11.12 (line 3209); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SRC-8"
+plan_line = 3210
+owner = "§11"
+crate_path = "crates/frr-src"
+tests = ["PO-SRC-8"]
+mutations = ["mut-po-src-8"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §11.12 (line 3210); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SRC-9"
+plan_line = 3211
+owner = "§11"
+crate_path = "crates/frr-src"
+tests = ["PO-SRC-9"]
+mutations = ["mut-po-src-9"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §11.12 (line 3211); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SRC-13"
+plan_line = 3212
+owner = "§11"
+crate_path = "crates/frr-ingest"
+tests = ["PO-SRC-13"]
+mutations = ["mut-po-src-13"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §11.12 (line 3212); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SRC-10"
+plan_line = 3213
+owner = "§11"
+crate_path = "crates/frr-src"
+tests = ["PO-SRC-10"]
+mutations = ["mut-po-src-10"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §11.12 (line 3213); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SRC-11"
+plan_line = 3214
+owner = "§11"
+crate_path = "crates/frr-src"
+tests = ["PO-SRC-11"]
+mutations = ["mut-po-src-11"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §11.12 (line 3214); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SRC-12"
+plan_line = 3215
+owner = "§11"
+crate_path = "crates/frr-src"
+tests = ["PO-SRC-12"]
+mutations = ["mut-po-src-12"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §11.12 (line 3215); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-1"
+plan_line = 4012
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["T-NET-3"]
+mutations = ["mut-po-net-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4012); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-2"
+plan_line = 4013
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-2"]
+mutations = ["mut-po-net-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4013); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-3"
+plan_line = 4014
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-3"]
+mutations = ["mut-po-net-3"]
+fixtures = ["F-LIN-3"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4014); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-4"
+plan_line = 4015
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-4"]
+mutations = ["mut-po-net-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4015); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-5"
+plan_line = 4016
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-5"]
+mutations = ["mut-po-net-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4016); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-6"
+plan_line = 4017
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-6"]
+mutations = ["mut-po-net-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4017); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-7"
+plan_line = 4018
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-7"]
+mutations = ["mut-po-net-7"]
+fixtures = ["F-LIN-5"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4018); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-8"
+plan_line = 4019
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-8"]
+mutations = ["mut-po-net-8"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4019); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-9"
+plan_line = 4020
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["T-NET-10"]
+mutations = ["mut-po-net-9"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4020); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-10"
+plan_line = 4021
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-10"]
+mutations = ["mut-po-net-10"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4021); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-11"
+plan_line = 4022
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-11"]
+mutations = ["mut-po-net-11"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4022); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-12"
+plan_line = 4023
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-12"]
+mutations = ["mut-po-net-12"]
+fixtures = ["f-lin-6-anchorless-triangle", "F-LIN-7"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4023); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-13"
+plan_line = 4024
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-13"]
+mutations = ["mut-po-net-13"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4024); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-14"
+plan_line = 4025
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-14"]
+mutations = ["mut-po-net-14"]
+fixtures = ["f-lin-2-fresh-id-mutation", "F-LIN-3", "F-LIN-4"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4025); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-15"
+plan_line = 4026
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-15"]
+mutations = ["mut-po-net-15"]
+fixtures = ["F-LIN-4"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4026); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-16"
+plan_line = 4027
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-16"]
+mutations = ["mut-po-net-16"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4027); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+claim_type = "Parity"
+guarantee = "ExactIdentity"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-17"
+plan_line = 4028
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-17"]
+mutations = ["mut-po-net-17"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4028); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-18"
+plan_line = 4030
+owner = "§12"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-18"]
+mutations = ["mut-po-net-18"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §12.14 (line 4030); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-INF-1"
+plan_line = 4624
+owner = "§13"
+crate_path = "crates/frr-infer"
+tests = ["PO-INF-1"]
+mutations = ["mut-po-inf-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §13.14 (line 4624); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+claim_type = "KnownAnswer"
+guarantee = "ModelConditional"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-INF-2"
+plan_line = 4625
+owner = "§13"
+crate_path = "crates/frr-infer"
+tests = ["PO-INF-2"]
+mutations = ["mut-po-inf-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §13.14 (line 4625); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-INF-3"
+plan_line = 4627
+owner = "§13"
+crate_path = "crates/frr-infer"
+tests = ["PO-INF-3"]
+mutations = ["mut-po-inf-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §13.14 (line 4627); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-INF-4"
+plan_line = 4628
+owner = "§13"
+crate_path = "crates/frr-infer"
+tests = ["PO-INF-4"]
+mutations = ["mut-po-inf-4"]
+fixtures = ["f-id-1", "f-id-2", "F-ID-3"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §13.14 (line 4628); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+claim_type = "KnownAnswer"
+guarantee = "DeterministicEnclosure"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-INF-5"
+plan_line = 4629
+owner = "§13"
+crate_path = "crates/frr-infer"
+tests = ["PO-INF-5"]
+mutations = ["mut-po-inf-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §13.14 (line 4629); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-INF-6"
+plan_line = 4630
+owner = "§13"
+crate_path = "crates/frr-infer"
+tests = ["PO-INF-6"]
+mutations = ["mut-po-inf-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §13.14 (line 4630); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-INF-7"
+plan_line = 4631
+owner = "§13"
+crate_path = "crates/frr-infer"
+tests = ["PO-INF-7"]
+mutations = ["mut-po-inf-7"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §13.14 (line 4631); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-INF-8"
+plan_line = 4632
+owner = "§13"
+crate_path = "crates/frr-infer"
+tests = ["PO-INF-8"]
+mutations = ["mut-po-inf-8"]
+fixtures = ["copied-stale-batch"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §13.14 (line 4632); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+claim_type = "ValidatedScoped(Holdout)"
+guarantee = "EmpiricalValidation"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-INF-9"
+plan_line = 4633
+owner = "§13"
+crate_path = "crates/frr-infer"
+tests = ["T-YC-14", "T-YC-9"]
+mutations = ["mut-po-inf-9"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §13.14 (line 4633); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-INF-10"
+plan_line = 4634
+owner = "§13"
+crate_path = "crates/frr-infer"
+tests = ["PO-INF-10"]
+mutations = ["mut-po-inf-10"]
+fixtures = ["f-id-1"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §13.14 (line 4634); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+claim_type = "KnownAnswer"
+guarantee = "ModelConditional"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-INF-11"
+plan_line = 4635
+owner = "§13"
+crate_path = "crates/frr-infer"
+tests = ["PO-INF-11"]
+mutations = ["mut-po-inf-11"]
+fixtures = ["f-id-1", "lowest-baseline"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §13.14 (line 4635); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+claim_type = "ValidatedScoped(Holdout)"
+guarantee = "EmpiricalValidation"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-INF-12"
+plan_line = 4636
+owner = "§13"
+crate_path = "crates/frr-infer"
+tests = ["PO-INF-12"]
+mutations = ["mut-po-inf-12"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §13.14 (line 4636); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-INF-13"
+plan_line = 4637
+owner = "§13"
+crate_path = "crates/frr-infer"
+tests = ["PO-INF-13"]
+mutations = ["terrain-on-structure"]
+fixtures = ["dr-suite-case-07"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §13.14 (line 4637); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = [
+    { case = "dr-suite-case-07", control = "dr-suite-case-07-control", mutant = "terrain-on-structure" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-INF-14"
+plan_line = 4638
+owner = "§13"
+crate_path = "crates/frr-infer"
+tests = ["PO-INF-14"]
+mutations = ["mut-po-inf-14"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §13.14 (line 4638); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-INF-15"
+plan_line = 4639
+owner = "§13"
+crate_path = "crates/frr-infer"
+tests = ["PO-INF-15"]
+mutations = ["mut-po-inf-15"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §13.14 (line 4639); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GEN-1"
+plan_line = 5717
+owner = "§14"
+crate_path = "crates/frr-gen"
+tests = ["PO-GEN-1"]
+mutations = ["mut-po-gen-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §14.9 (line 5717); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+claim_type = "KnownAnswer"
+guarantee = "ModelConditional"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GEN-2"
+plan_line = 5718
+owner = "§14"
+crate_path = "crates/frr-gen"
+tests = ["PO-GEN-2"]
+mutations = ["mut-po-gen-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §14.9 (line 5718); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GEN-3"
+plan_line = 5719
+owner = "§14"
+crate_path = "crates/frr-gen"
+tests = ["PO-GEN-3"]
+mutations = ["mut-po-gen-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §14.9 (line 5719); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GEN-4"
+plan_line = 5720
+owner = "§14"
+crate_path = "crates/frr-gen"
+tests = ["PO-GEN-4"]
+mutations = ["mut-po-gen-4"]
+fixtures = ["unrelated-extra-draw-slot-reuse"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §14.9 (line 5720); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GEN-5"
+plan_line = 5721
+owner = "§14"
+crate_path = "crates/frr-gen"
+tests = ["PO-GEN-5"]
+mutations = ["mut-po-gen-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §14.9 (line 5721); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GEN-6"
+plan_line = 5722
+owner = "§14"
+crate_path = "crates/frr-gen"
+tests = ["PO-GEN-6"]
+mutations = ["mut-po-gen-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §14.9 (line 5722); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GEN-7"
+plan_line = 5723
+owner = "§14"
+crate_path = "crates/frr-gen"
+tests = ["PO-GEN-7"]
+mutations = ["mut-po-gen-7"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §14.9 (line 5723); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-1"
+plan_line = 7349
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["PO-KERN-1"]
+mutations = ["mut-po-kern-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7349); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-2"
+plan_line = 7350
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["T-KERN-4"]
+mutations = ["mut-po-kern-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7350); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-3"
+plan_line = 7351
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["TA-6"]
+mutations = ["mut-po-kern-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7351); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-4"
+plan_line = 7352
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["PO-KERN-4"]
+mutations = ["mut-po-kern-4"]
+fixtures = ["fx-kern-1-to-3-causality"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7352); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-5"
+plan_line = 7353
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["PO-KERN-5"]
+mutations = ["mut-po-kern-5"]
+fixtures = ["fx-kern-1-to-3-causality", "FX-KERN-6"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7353); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-6"
+plan_line = 7354
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["PO-KERN-6"]
+mutations = ["mut-po-kern-6"]
+fixtures = ["fx-kern-1-to-3-causality"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7354); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-7"
+plan_line = 7355
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["PO-KERN-7"]
+mutations = ["mut-po-kern-7"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7355); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-8"
+plan_line = 7356
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["T-KERN-7"]
+mutations = ["mut-po-kern-8"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7356); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-9"
+plan_line = 7357
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["PO-KERN-9"]
+mutations = ["mut-po-kern-9"]
+fixtures = ["fx-kern-4-deadlock-ring"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7357); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-10"
+plan_line = 7358
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["T-KERN-13"]
+mutations = ["mut-po-kern-10"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7358); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-11"
+plan_line = 7359
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["T-KERN-15"]
+mutations = ["mut-po-kern-11"]
+fixtures = ["unrelated-extra-draw-slot-reuse"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7359); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-12"
+plan_line = 7360
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["T-KERN-15"]
+mutations = ["mut-po-kern-12"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7360); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-13"
+plan_line = 7361
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["PO-KERN-13"]
+mutations = ["mut-po-kern-13"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7361); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-14"
+plan_line = 7362
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["T-KERN-15"]
+mutations = ["mut-po-kern-14"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7362); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-15"
+plan_line = 7363
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["T-GYM-3"]
+mutations = ["mut-po-kern-15"]
+fixtures = ["FX-KERN-9"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7363); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-16"
+plan_line = 7364
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["PO-KERN-16"]
+mutations = ["mut-po-kern-16"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7364); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-17"
+plan_line = 7365
+owner = "§15"
+crate_path = "crates/frr-maxplus"
+tests = ["T-KERN-6"]
+mutations = ["mut-po-kern-17"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7365); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-18"
+plan_line = 7366
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["T-KERN-14"]
+mutations = ["mut-po-kern-18"]
+fixtures = ["t-kern-14-hos-continuation"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7366); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-19"
+plan_line = 7367
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["PO-KERN-19"]
+mutations = ["mut-po-kern-19"]
+fixtures = ["FX-KERN-7"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7367); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-20"
+plan_line = 7368
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["PO-KERN-20"]
+mutations = ["mut-po-kern-20"]
+fixtures = ["FX-KERN-10", "FX-KERN-8"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7368); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-21"
+plan_line = 7369
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["T-KERN-13"]
+mutations = ["mut-po-kern-21"]
+fixtures = ["FX-KERN-11"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7369); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-22"
+plan_line = 7370
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["PO-KERN-22"]
+mutations = ["mut-po-kern-22"]
+fixtures = ["FX-KERN-12"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7370); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-KERN-23"
+plan_line = 7371
+owner = "§15"
+crate_path = "crates/frr-kernel"
+tests = ["T-KERN-11"]
+mutations = ["mut-po-kern-23"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7371); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MICRO-1"
+plan_line = 7372
+owner = "§15"
+crate_path = "crates/frr-micro"
+tests = ["TA-7"]
+mutations = ["mut-po-micro-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7372); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MICRO-2"
+plan_line = 7373
+owner = "§15"
+crate_path = "crates/frr-micro"
+tests = ["PO-MICRO-2"]
+mutations = ["mut-po-micro-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7373); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MICRO-3"
+plan_line = 7374
+owner = "§15"
+crate_path = "crates/frr-micro"
+tests = ["PO-MICRO-3"]
+mutations = ["mut-po-micro-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7374); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MICRO-4"
+plan_line = 7375
+owner = "§15"
+crate_path = "crates/frr-micro"
+tests = ["PO-MICRO-4"]
+mutations = ["no-storage-term", "storage-as-dissipation"]
+fixtures = ["dr-suite-case-06", "FX-KERN-13"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7375); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = [
+    { case = "dr-suite-case-06", control = "dr-suite-case-06-control", mutant = "no-storage-term" },
+    { case = "dr-suite-case-06", control = "dr-suite-case-06-control", mutant = "storage-as-dissipation" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-MICRO-5"
+plan_line = 7376
+owner = "§15"
+crate_path = "crates/frr-micro"
+tests = ["T-KERN-2", "TA-7"]
+mutations = ["mut-po-micro-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7376); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MICRO-6"
+plan_line = 7377
+owner = "§15"
+crate_path = "crates/frr-micro"
+tests = ["PO-MICRO-6"]
+mutations = ["mut-po-micro-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7377); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MICRO-7"
+plan_line = 7378
+owner = "§15"
+crate_path = "crates/frr-micro"
+tests = ["PO-MICRO-7"]
+mutations = ["terrain-on-structure"]
+fixtures = ["dr-suite-case-07", "FX-KERN-14"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §15.22 (line 7378); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = [
+    { case = "dr-suite-case-07", control = "dr-suite-case-07-control", mutant = "terrain-on-structure" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-PLAN-1"
+plan_line = 8068
+owner = "§16"
+crate_path = "crates/frr-plan"
+tests = ["PO-PLAN-1"]
+mutations = ["mut-po-plan-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §16.14 (line 8068); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-PLAN-2"
+plan_line = 8069
+owner = "§16"
+crate_path = "crates/frr-plan"
+tests = ["PO-PLAN-2"]
+mutations = ["mut-po-plan-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §16.14 (line 8069); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-PLAN-3"
+plan_line = 8070
+owner = "§16"
+crate_path = "crates/frr-plan-solve"
+tests = ["PO-PLAN-3"]
+mutations = ["mut-po-plan-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §16.14 (line 8070); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-PLAN-4"
+plan_line = 8071
+owner = "§16"
+crate_path = "crates/frr-plan"
+tests = ["PO-PLAN-4"]
+mutations = ["mut-po-plan-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §16.14 (line 8071); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-PLAN-5"
+plan_line = 8072
+owner = "§16"
+crate_path = "crates/frr-plan-solve"
+tests = ["PO-PLAN-5"]
+mutations = ["mut-po-plan-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §16.14 (line 8072); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-PLAN-6"
+plan_line = 8073
+owner = "§16"
+crate_path = "crates/frr-plan"
+tests = ["PO-PLAN-6"]
+mutations = ["mut-po-plan-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §16.14 (line 8073); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-PLAN-7"
+plan_line = 8074
+owner = "§16"
+crate_path = "crates/frr-plan"
+tests = ["PO-PLAN-7"]
+mutations = ["mut-po-plan-7"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §16.14 (line 8074); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-PLAN-8"
+plan_line = 8075
+owner = "§16"
+crate_path = "crates/frr-plan"
+tests = ["PO-PLAN-8"]
+mutations = ["mut-po-plan-8"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §16.14 (line 8075); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-PLAN-9"
+plan_line = 8076
+owner = "§16"
+crate_path = "crates/frr-plan-solve"
+tests = ["PO-PLAN-9"]
+mutations = ["mut-po-plan-9"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §16.14 (line 8076); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-PLAN-10"
+plan_line = 8077
+owner = "§16"
+crate_path = "crates/frr-plan"
+tests = ["PO-PLAN-10"]
+mutations = ["mut-po-plan-10"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §16.14 (line 8077); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-PLAN-11"
+plan_line = 8078
+owner = "§16"
+crate_path = "crates/frr-plan"
+tests = ["PO-PLAN-11"]
+mutations = ["static-count"]
+fixtures = ["dr-suite-case-09"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §16.14 (line 8078); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = [
+    { case = "dr-suite-case-09", control = "dr-suite-case-09-control", mutant = "static-count" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-PLAN-12"
+plan_line = 8079
+owner = "§16"
+crate_path = "crates/frr-plan"
+tests = ["PO-PLAN-12"]
+mutations = ["mut-po-plan-12"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §16.14 (line 8079); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-YARD-1"
+plan_line = 8555
+owner = "§17"
+crate_path = "crates/frr-yard"
+tests = ["PO-YARD-1"]
+mutations = ["mut-po-yard-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §17.13 (line 8555); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-YARD-2"
+plan_line = 8556
+owner = "§17"
+crate_path = "crates/frr-yard"
+tests = ["PO-YARD-2"]
+mutations = ["mut-po-yard-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §17.13 (line 8556); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-YARD-3"
+plan_line = 8557
+owner = "§17"
+crate_path = "crates/frr-yard"
+tests = ["TA-6"]
+mutations = ["mut-po-yard-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §17.13 (line 8557); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-YARD-4"
+plan_line = 8558
+owner = "§17"
+crate_path = "crates/frr-yard"
+tests = ["PO-YARD-4"]
+mutations = ["mut-po-yard-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §17.13 (line 8558); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-YARD-5"
+plan_line = 8559
+owner = "§17"
+crate_path = "crates/frr-yard"
+tests = ["TA-4"]
+mutations = ["mut-po-yard-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §17.13 (line 8559); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-YARD-6"
+plan_line = 8560
+owner = "§17"
+crate_path = "crates/frr-yard"
+tests = ["PO-YARD-6"]
+mutations = ["mut-po-yard-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §17.13 (line 8560); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-YARD-7"
+plan_line = 8561
+owner = "§17"
+crate_path = "crates/frr-yard"
+tests = ["PO-YARD-7"]
+mutations = ["capacity-and-length-only"]
+fixtures = ["dr-suite-case-08"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §17.13 (line 8561); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = [
+    { case = "dr-suite-case-08", control = "dr-suite-case-08-control", mutant = "capacity-and-length-only" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-ASSET-1"
+plan_line = 9284
+owner = "§18"
+crate_path = "crates/frr-assets"
+tests = ["PO-ASSET-1"]
+mutations = ["mut-po-asset-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §18.11 (line 9284); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ASSET-2"
+plan_line = 9285
+owner = "§18"
+crate_path = "crates/frr-degrade"
+tests = ["PO-ASSET-2"]
+mutations = ["mut-po-asset-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §18.11 (line 9285); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ASSET-3"
+plan_line = 9286
+owner = "§18"
+crate_path = "crates/frr-assets"
+tests = ["PO-ASSET-3"]
+mutations = ["mut-po-asset-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §18.11 (line 9286); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ASSET-4"
+plan_line = 9287
+owner = "§18"
+crate_path = "crates/frr-degrade"
+tests = ["PO-ASSET-4"]
+mutations = ["mut-po-asset-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §18.11 (line 9287); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ASSET-5"
+plan_line = 9288
+owner = "§18"
+crate_path = "crates/frr-degrade"
+tests = ["PO-ASSET-5"]
+mutations = ["mut-po-asset-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §18.11 (line 9288); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D1"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ASSET-6"
+plan_line = 9289
+owner = "§18"
+crate_path = "crates/frr-assets"
+tests = ["PO-ASSET-6"]
+mutations = ["mut-po-asset-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §18.11 (line 9289); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ASSET-7"
+plan_line = 9290
+owner = "§18"
+crate_path = "crates/frr-assets"
+tests = ["PO-ASSET-7"]
+mutations = ["mut-po-asset-7"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §18.11 (line 9290); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ASSET-8"
+plan_line = 9291
+owner = "§18"
+crate_path = "crates/frr-assets"
+tests = ["PO-ASSET-8"]
+mutations = ["mut-po-asset-8"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §18.11 (line 9291); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ASSET-9"
+plan_line = 9292
+owner = "§18"
+crate_path = "crates/frr-degrade"
+tests = ["PO-ASSET-9"]
+mutations = ["mut-po-asset-9"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §18.11 (line 9292); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ASSET-10"
+plan_line = 9293
+owner = "§18"
+crate_path = "crates/frr-assets"
+tests = ["PO-ASSET-10"]
+mutations = ["mut-po-asset-10"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §18.11 (line 9293); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MOW-1"
+plan_line = 9294
+owner = "§18"
+crate_path = "crates/frr-mow"
+tests = ["PO-MOW-1"]
+mutations = ["mut-po-mow-1"]
+fixtures = ["fx-mow-1-to-5", "fx-mow-6-continuous-test-annual-report"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §18.11 (line 9294); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MOW-2"
+plan_line = 9295
+owner = "§18"
+crate_path = "crates/frr-mow"
+tests = ["PO-MOW-2"]
+mutations = ["mut-po-mow-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §18.11 (line 9295); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MOW-3"
+plan_line = 9296
+owner = "§18"
+crate_path = "crates/frr-mow"
+tests = ["PO-MOW-3"]
+mutations = ["mut-po-mow-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §18.11 (line 9296); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MOW-4"
+plan_line = 9297
+owner = "§18"
+crate_path = "crates/frr-mow"
+tests = ["PO-MOW-4"]
+mutations = ["mut-po-mow-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §18.11 (line 9297); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MAT-1"
+plan_line = 9790
+owner = "§19"
+crate_path = "crates/frr-wheelrail"
+tests = ["PO-MAT-1"]
+mutations = ["mut-po-mat-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §19.11 (line 9790); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MAT-2"
+plan_line = 9791
+owner = "§19"
+crate_path = "crates/frr-wheelrail"
+tests = ["PO-MAT-2"]
+mutations = ["mut-po-mat-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §19.11 (line 9791); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MAT-3"
+plan_line = 9792
+owner = "§19"
+crate_path = "crates/frr-wheelrail"
+tests = ["PO-MAT-3"]
+mutations = ["mut-po-mat-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §19.11 (line 9792); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MAT-4"
+plan_line = 9793
+owner = "§19"
+crate_path = "crates/frr-fatigue"
+tests = ["PO-MAT-4"]
+mutations = ["mut-po-mat-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §19.11 (line 9793); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MAT-5"
+plan_line = 9794
+owner = "§19"
+crate_path = "crates/frr-fatigue"
+tests = ["PO-MAT-5"]
+mutations = ["mut-po-mat-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §19.11 (line 9794); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MAT-6"
+plan_line = 9795
+owner = "§19"
+crate_path = "crates/frr-fatigue"
+tests = ["PO-MAT-6"]
+mutations = ["mut-po-mat-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §19.11 (line 9795); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MAT-7"
+plan_line = 9796
+owner = "§19"
+crate_path = "crates/frr-fatigue"
+tests = ["PO-MAT-7"]
+mutations = ["mut-po-mat-7"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §19.11 (line 9796); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MAT-8"
+plan_line = 9797
+owner = "§19"
+crate_path = "crates/frr-wheelrail"
+tests = ["PO-MAT-8"]
+mutations = ["mut-po-mat-8"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §19.11 (line 9797); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-MAT-9"
+plan_line = 9798
+owner = "§19"
+crate_path = "crates/frr-wheelrail"
+tests = ["PO-MAT-9"]
+mutations = ["mut-po-mat-9"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §19.11 (line 9798); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CREW-1"
+plan_line = 10438
+owner = "§20"
+crate_path = "crates/frr-crew"
+tests = ["T-KERN-14"]
+mutations = ["mut-po-crew-1"]
+fixtures = ["t-kern-14-hos-continuation"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §20.12 (line 10438); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CREW-2"
+plan_line = 10439
+owner = "§20"
+crate_path = "crates/frr-crew"
+tests = ["PO-CREW-2"]
+mutations = ["mut-po-crew-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §20.12 (line 10439); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CREW-3"
+plan_line = 10440
+owner = "§20"
+crate_path = "crates/frr-crew"
+tests = ["PO-CREW-3"]
+mutations = ["mut-po-crew-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §20.12 (line 10440); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CREW-4"
+plan_line = 10441
+owner = "§20"
+crate_path = "crates/frr-crew"
+tests = ["PO-CREW-4"]
+mutations = ["mut-po-crew-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §20.12 (line 10441); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CREW-5"
+plan_line = 10442
+owner = "§20"
+crate_path = "crates/frr-crew"
+tests = ["T-KERN-14"]
+mutations = ["mut-po-crew-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §20.12 (line 10442); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CREW-6"
+plan_line = 10443
+owner = "§20"
+crate_path = "crates/frr-crew"
+tests = ["PO-CREW-6"]
+mutations = ["mut-po-crew-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §20.12 (line 10443); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CREW-7"
+plan_line = 10444
+owner = "§20"
+crate_path = "crates/frr-crew"
+tests = ["PO-CREW-7"]
+mutations = ["mut-po-crew-7"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §20.12 (line 10444); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CREW-8"
+plan_line = 10445
+owner = "§20"
+crate_path = "crates/frr-crew"
+tests = ["PO-CREW-8"]
+mutations = ["mut-po-crew-8"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §20.12 (line 10445); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CREW-9"
+plan_line = 10446
+owner = "§20"
+crate_path = "crates/frr-crew"
+tests = ["PO-CREW-9"]
+mutations = ["mut-po-crew-9"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §20.12 (line 10446); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CREW-10"
+plan_line = 10447
+owner = "§20"
+crate_path = "crates/frr-crew"
+tests = ["PO-CREW-10"]
+mutations = ["none-as-fresh", "crew-hours-not-employee-hours"]
+fixtures = ["dr-suite-case-10", "FX-KERN-17"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §20.12 (line 10447); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = [
+    { case = "dr-suite-case-10", control = "dr-suite-case-10-control", mutant = "none-as-fresh" },
+    { case = "dr-suite-case-10", control = "dr-suite-case-10-control", mutant = "crew-hours-not-employee-hours" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-CREW-11"
+plan_line = 10448
+owner = "§20"
+crate_path = "crates/frr-crew"
+tests = ["PO-CREW-11"]
+mutations = ["none-as-fresh", "crew-hours-not-employee-hours"]
+fixtures = ["dr-suite-case-10", "FX-KERN-17"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §20.12 (line 10448); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = [
+    { case = "dr-suite-case-10", control = "dr-suite-case-10-control", mutant = "none-as-fresh" },
+    { case = "dr-suite-case-10", control = "dr-suite-case-10-control", mutant = "crew-hours-not-employee-hours" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-YC-1"
+plan_line = 11436
+owner = "§21"
+crate_path = "crates/frr-recon"
+tests = ["PO-YC-1"]
+mutations = ["mut-po-yc-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §21.9 (line 11436); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-YC-2"
+plan_line = 11437
+owner = "§21"
+crate_path = "crates/frr-recon"
+tests = ["PO-YC-2"]
+mutations = ["mut-po-yc-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §21.9 (line 11437); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+claim_type = "ValidatedScoped(Prospective)"
+guarantee = "EmpiricalValidation"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-YC-3"
+plan_line = 11438
+owner = "§21"
+crate_path = "crates/frr-recon"
+tests = ["PO-YC-3"]
+mutations = ["mut-po-yc-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §21.9 (line 11438); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+claim_type = "KnownAnswer"
+guarantee = "DeterministicEnclosure"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-YC-4"
+plan_line = 11439
+owner = "§21"
+crate_path = "crates/frr-recon"
+tests = ["PO-YC-4"]
+mutations = ["mut-po-yc-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §21.9 (line 11439); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+claim_type = "Parity"
+guarantee = "ExactIdentity"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-YC-5"
+plan_line = 11440
+owner = "§21"
+crate_path = "crates/frr-recon"
+tests = ["PO-YC-5"]
+mutations = ["mut-po-yc-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §21.9 (line 11440); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+claim_type = "ValidatedScoped(Holdout)"
+guarantee = "EmpiricalValidation"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-YC-6"
+plan_line = 11441
+owner = "§21"
+crate_path = "crates/frr-recon"
+tests = ["PO-YC-6"]
+mutations = ["mut-po-yc-6"]
+fixtures = ["copied-stale-batch", "lowest-baseline"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §21.9 (line 11441); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+claim_type = "ValidatedScoped(Holdout)"
+guarantee = "EmpiricalValidation"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-YC-7"
+plan_line = 11442
+owner = "§21"
+crate_path = "crates/frr-recon"
+tests = ["PO-YC-7"]
+mutations = ["mut-po-yc-7"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §21.9 (line 11442); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-YC-8"
+plan_line = 11443
+owner = "§21"
+crate_path = "crates/frr-recon"
+tests = ["PO-YC-8"]
+mutations = ["mut-po-yc-8"]
+fixtures = ["ptc-exception"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §21.9 (line 11443); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-YC-9"
+plan_line = 11444
+owner = "§21"
+crate_path = "crates/frr-recon"
+tests = ["PO-YC-9"]
+mutations = ["mut-dr-1-confidence-label", "mut-dr-1-scalar-as-joint"]
+fixtures = ["dr-suite-case-01"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §21.9 (line 11444); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+claim_type = "KnownAnswer"
+guarantee = "DeterministicEnclosure"
+counterexamples = [
+    { case = "dr-suite-case-01", control = "dr-suite-case-01-control", mutant = "mut-dr-1-confidence-label" },
+    { case = "dr-suite-case-01", control = "dr-suite-case-01-control", mutant = "mut-dr-1-scalar-as-joint" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-YC-10"
+plan_line = 11445
+owner = "§21"
+crate_path = "crates/frr-recon"
+tests = ["PO-YC-10"]
+mutations = ["mut-po-yc-10"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §21.9 (line 11445); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+claim_type = "KnownAnswer"
+guarantee = "StatisticalCoverage"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ECON-1"
+plan_line = 12440
+owner = "§22"
+crate_path = "crates/frr-interchange"
+tests = ["PO-ECON-1"]
+mutations = ["mut-po-econ-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §22.15 (line 12440); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ECON-2"
+plan_line = 12441
+owner = "§22"
+crate_path = "crates/frr-econ"
+tests = ["T-ECON-8"]
+mutations = ["mut-po-econ-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §22.15 (line 12441); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ECON-3"
+plan_line = 12442
+owner = "§22"
+crate_path = "crates/frr-econ"
+tests = ["PO-ECON-3"]
+mutations = ["mut-po-econ-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §22.15 (line 12442); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ECON-4"
+plan_line = 12443
+owner = "§22"
+crate_path = "crates/frr-econ"
+tests = ["T-ECON-13"]
+mutations = ["mut-po-econ-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §22.15 (line 12443); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+claim_type = "Parity"
+guarantee = "ExactIdentity"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ECON-5"
+plan_line = 12444
+owner = "§22"
+crate_path = "crates/frr-econ"
+tests = ["PO-ECON-5"]
+mutations = ["mut-po-econ-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §22.15 (line 12444); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ECON-6"
+plan_line = 12445
+owner = "§22"
+crate_path = "crates/frr-econ"
+tests = ["PO-ECON-6"]
+mutations = ["mut-po-econ-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §22.15 (line 12445); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+claim_type = "KnownAnswer"
+guarantee = "StatisticalCoverage"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ECON-7"
+plan_line = 12446
+owner = "§22"
+crate_path = "crates/frr-econ"
+tests = ["PO-ECON-7"]
+mutations = ["mut-po-econ-7"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §22.15 (line 12446); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ECON-8"
+plan_line = 12447
+owner = "§22"
+crate_path = "crates/frr-econ"
+tests = ["PO-ECON-8"]
+mutations = ["mut-po-econ-8"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §22.15 (line 12447); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ECON-9"
+plan_line = 12448
+owner = "§22"
+crate_path = "crates/frr-econ"
+tests = ["PO-ECON-9"]
+mutations = ["mut-po-econ-9"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §22.15 (line 12448); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ECON-11"
+plan_line = 12450
+owner = "§22"
+crate_path = "crates/frr-econ"
+tests = ["PO-ECON-11"]
+mutations = ["civil-label-subtraction"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §22.15 (line 12450); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ECON-12"
+plan_line = 12451
+owner = "§22"
+crate_path = "crates/frr-interchange"
+tests = ["PO-ECON-12"]
+mutations = ["mut-po-econ-12"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §22.15 (line 12451); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ECON-13"
+plan_line = 12452
+owner = "§22"
+crate_path = "crates/frr-econ"
+tests = ["PO-ECON-13"]
+mutations = ["mut-po-econ-13"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §22.15 (line 12452); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ECON-14"
+plan_line = 12453
+owner = "§22"
+crate_path = "crates/frr-econ"
+tests = ["PO-ECON-14"]
+mutations = ["c3-plus-cvar"]
+fixtures = ["dr-suite-case-11"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §22.15 (line 12453); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = [
+    { case = "dr-suite-case-11", control = "dr-suite-case-11-control", mutant = "c3-plus-cvar" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-ECON-15"
+plan_line = 12454
+owner = "§22"
+crate_path = "crates/frr-econ"
+tests = ["PO-ECON-15"]
+mutations = ["floor-as-receipt"]
+fixtures = ["dr-suite-case-05"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §22.15 (line 12454); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+guarantee = "PolicyBound"
+counterexamples = [
+    { case = "dr-suite-case-05", control = "dr-suite-case-05-control", mutant = "floor-as-receipt" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-FA-1"
+plan_line = 13410
+owner = "§23"
+crate_path = "crates/frr-fa-bridge"
+tests = ["T-ECON-10"]
+mutations = ["mut-po-fa-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §23.16 (line 13410); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+claim_type = "Parity"
+guarantee = "ExactIdentity"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-FA-2"
+plan_line = 13411
+owner = "§23"
+crate_path = "crates/frr-fa-bridge"
+tests = ["PO-FA-2"]
+mutations = ["mut-po-fa-2"]
+fixtures = ["FA-RAIL-ACC-02"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §23.16 (line 13411); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-FA-3"
+plan_line = 13412
+owner = "§23"
+crate_path = "crates/frr-fa-bridge"
+tests = ["PO-FA-3"]
+mutations = ["mut-po-fa-3"]
+fixtures = ["FA-RAIL-ACC-12", "fa-rail-acc-14-18-two-book-half-commit"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §23.16 (line 13412); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-FA-4"
+plan_line = 13413
+owner = "§23"
+crate_path = "crates/frr-ledger"
+tests = ["PO-FA-4"]
+mutations = ["mut-po-fa-4"]
+fixtures = ["FA-RAIL-ACC-15"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §23.16 (line 13413); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-FA-5"
+plan_line = 13414
+owner = "§23"
+crate_path = "crates/frr-fa-bridge"
+tests = ["PO-FA-5"]
+mutations = ["mut-po-fa-5"]
+fixtures = ["fa-rail-acc-14-18-two-book-half-commit"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §23.16 (line 13414); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-FA-6"
+plan_line = 13415
+owner = "§23"
+crate_path = "crates/frr-fa-bridge"
+tests = ["PO-FA-6"]
+mutations = ["mut-po-fa-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §23.16 (line 13415); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-FA-7"
+plan_line = 13416
+owner = "§23"
+crate_path = "crates/frr-ledger"
+tests = ["PO-FA-7"]
+mutations = ["mut-po-fa-7"]
+fixtures = ["f-11-redundant-capex-foil"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §23.16 (line 13416); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-FA-8"
+plan_line = 13417
+owner = "§23"
+crate_path = "crates/frr-ledger"
+tests = ["PO-FA-8"]
+mutations = ["mut-po-fa-8"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §23.16 (line 13417); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-FA-9"
+plan_line = 13418
+owner = "§23"
+crate_path = "crates/frr-ledger"
+tests = ["PO-FA-9"]
+mutations = ["mut-po-fa-9"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §23.16 (line 13418); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-FA-10"
+plan_line = 13419
+owner = "§23"
+crate_path = "crates/frr-ledger"
+tests = ["PO-FA-10"]
+mutations = ["mut-po-fa-10"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §23.16 (line 13419); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-FA-11"
+plan_line = 13420
+owner = "§23"
+crate_path = "crates/frr-ledger"
+tests = ["PO-FA-11"]
+mutations = ["mut-po-fa-11"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §23.16 (line 13420); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-FA-12"
+plan_line = 13421
+owner = "§23"
+crate_path = "crates/frr-ledger"
+tests = ["PO-FA-12"]
+mutations = ["all-cash-as-enterprise", "open-legs-only"]
+fixtures = ["dr-suite-case-17"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §23.16 (line 13421); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = [
+    { case = "dr-suite-case-17", control = "dr-suite-case-17-control", mutant = "all-cash-as-enterprise" },
+    { case = "dr-suite-case-17", control = "dr-suite-case-17-control", mutant = "open-legs-only" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-FA-13"
+plan_line = 13422
+owner = "§23"
+crate_path = "crates/frr-ledger"
+tests = ["PO-FA-13"]
+mutations = ["all-cash-as-enterprise", "open-legs-only"]
+fixtures = ["dr-suite-case-17"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §23.16 (line 13422); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = [
+    { case = "dr-suite-case-17", control = "dr-suite-case-17-control", mutant = "all-cash-as-enterprise" },
+    { case = "dr-suite-case-17", control = "dr-suite-case-17-control", mutant = "open-legs-only" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-FA-14"
+plan_line = 13423
+owner = "§23"
+crate_path = "crates/frr-ledger"
+tests = ["PO-FA-14"]
+mutations = ["mut-po-fa-14"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §23.16 (line 13423); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-FA-15"
+plan_line = 13424
+owner = "§23"
+crate_path = "crates/frr-ledger"
+tests = ["PO-FA-15"]
+mutations = ["mut-po-fa-15"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §23.16 (line 13424); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-DEC-1"
+plan_line = 13970
+owner = "§24"
+crate_path = "crates/frr-decide"
+tests = ["PO-DEC-1"]
+mutations = ["mut-po-dec-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §24.13 (line 13970); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-DEC-2"
+plan_line = 13971
+owner = "§24"
+crate_path = "crates/frr-decide"
+tests = ["PO-DEC-2"]
+mutations = ["mut-po-dec-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §24.13 (line 13971); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-DEC-3"
+plan_line = 13972
+owner = "§24"
+crate_path = "crates/frr-decide"
+tests = ["PO-DEC-3"]
+mutations = ["mut-po-dec-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §24.13 (line 13972); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-DEC-4"
+plan_line = 13973
+owner = "§24"
+crate_path = "crates/frr-decide"
+tests = ["PO-DEC-4"]
+mutations = ["mut-po-dec-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §24.13 (line 13973); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-DEC-5"
+plan_line = 13974
+owner = "§24"
+crate_path = "crates/frr-decide"
+tests = ["PO-DEC-5"]
+mutations = ["mut-po-dec-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §24.13 (line 13974); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-DEC-6"
+plan_line = 13975
+owner = "§24"
+crate_path = "crates/frr-decide"
+tests = ["PO-DEC-6"]
+mutations = ["mut-po-dec-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §24.13 (line 13975); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-DEC-7"
+plan_line = 13976
+owner = "§24"
+crate_path = "crates/frr-decide"
+tests = ["PO-DEC-7"]
+mutations = ["mut-po-dec-7"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §24.13 (line 13976); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-DEC-8"
+plan_line = 13977
+owner = "§24"
+crate_path = "crates/frr-decide"
+tests = ["PO-DEC-8"]
+mutations = ["mut-po-dec-8"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §24.13 (line 13977); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-DEC-9"
+plan_line = 13978
+owner = "§24"
+crate_path = "crates/frr-decide"
+tests = ["PO-DEC-9"]
+mutations = ["midpoint-fill"]
+fixtures = ["dr-suite-case-18"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §24.13 (line 13978); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = [
+    { case = "dr-suite-case-18", control = "dr-suite-case-18-control", mutant = "midpoint-fill" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-DEC-10"
+plan_line = 13979
+owner = "§24"
+crate_path = "crates/frr-decide"
+tests = ["PO-DEC-10"]
+mutations = ["midpoint-fill", "mut-dr-13-midpoint"]
+fixtures = ["dr-suite-case-18"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §24.13 (line 13979); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = [
+    { case = "dr-suite-case-18", control = "dr-suite-case-18-control", mutant = "midpoint-fill" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-DEC-11"
+plan_line = 13980
+owner = "§24"
+crate_path = "crates/frr-decide"
+tests = ["PO-DEC-11"]
+mutations = ["mut-po-dec-11"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §24.13 (line 13980); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-DEC-12"
+plan_line = 13981
+owner = "§24"
+crate_path = "crates/frr-decide"
+tests = ["PO-DEC-12"]
+mutations = ["mut-po-dec-12"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §24.13 (line 13981); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAP-1"
+plan_line = 14513
+owner = "§25"
+crate_path = "crates/frr-capital"
+tests = ["PO-CAP-1"]
+mutations = ["mut-po-cap-1"]
+fixtures = ["three-link-capital-chain"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §25.15 (line 14513); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAP-2"
+plan_line = 14514
+owner = "§25"
+crate_path = "crates/frr-capital"
+tests = ["PO-CAP-2"]
+mutations = ["mut-po-cap-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §25.15 (line 14514); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAP-3"
+plan_line = 14515
+owner = "§25"
+crate_path = "crates/frr-capital"
+tests = ["PO-CAP-3"]
+mutations = ["mut-po-cap-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §25.15 (line 14515); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+claim_type = "Parity"
+guarantee = "ExactIdentity"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAP-4"
+plan_line = 14516
+owner = "§25"
+crate_path = "crates/frr-capital"
+tests = ["PO-CAP-4"]
+mutations = ["mut-po-cap-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §25.15 (line 14516); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAP-5"
+plan_line = 14517
+owner = "§25"
+crate_path = "crates/frr-capital"
+tests = ["PO-CAP-5"]
+mutations = ["mut-po-cap-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §25.15 (line 14517); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+claim_type = "KnownAnswer"
+guarantee = "ModelConditional"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAP-6"
+plan_line = 14518
+owner = "§25"
+crate_path = "crates/frr-capital"
+tests = ["PO-CAP-6"]
+mutations = ["mut-po-cap-6"]
+fixtures = ["f-11-redundant-capex-foil"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §25.15 (line 14518); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAP-7"
+plan_line = 14519
+owner = "§25"
+crate_path = "crates/frr-capital"
+tests = ["PO-CAP-7"]
+mutations = ["mut-po-cap-7"]
+fixtures = ["f-11-redundant-capex-foil"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §25.15 (line 14519); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAP-8"
+plan_line = 14520
+owner = "§25"
+crate_path = "crates/frr-capital"
+tests = ["PO-CAP-8"]
+mutations = ["mut-po-cap-8"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §25.15 (line 14520); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAP-9"
+plan_line = 14521
+owner = "§25"
+crate_path = "crates/frr-capital"
+tests = ["PO-CAP-9"]
+mutations = ["mut-po-cap-9"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §25.15 (line 14521); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAP-10"
+plan_line = 14522
+owner = "§25"
+crate_path = "crates/frr-capital"
+tests = ["PO-CAP-10"]
+mutations = ["no-stop-option", "split-forced-bundle"]
+fixtures = ["dr-suite-case-12"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §25.15 (line 14522); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = [
+    { case = "dr-suite-case-12", control = "dr-suite-case-12-control", mutant = "no-stop-option" },
+    { case = "dr-suite-case-12", control = "dr-suite-case-12-control", mutant = "split-forced-bundle" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-REG-1"
+plan_line = 15205
+owner = "§26"
+crate_path = "crates/frr-regime"
+tests = ["T-ECON-11"]
+mutations = ["mut-po-reg-1"]
+fixtures = ["planted-stale-legal-status"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §26.14 (line 15205); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-REG-2"
+plan_line = 15206
+owner = "§26"
+crate_path = "crates/frr-regime"
+tests = ["PO-REG-2"]
+mutations = ["mut-po-reg-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §26.14 (line 15206); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-REG-3"
+plan_line = 15207
+owner = "§26"
+crate_path = "crates/frr-regime"
+tests = ["PO-REG-3"]
+mutations = ["mut-po-reg-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §26.14 (line 15207); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-REG-4"
+plan_line = 15208
+owner = "§26"
+crate_path = "crates/frr-regime"
+tests = ["T-ECON-13"]
+mutations = ["mut-po-reg-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §26.14 (line 15208); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+claim_type = "Parity"
+guarantee = "ExactIdentity"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-REG-5"
+plan_line = 15209
+owner = "§26"
+crate_path = "crates/frr-regime"
+tests = ["T-ECON-13"]
+mutations = ["mut-po-reg-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §26.14 (line 15209); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+claim_type = "Parity"
+guarantee = "ExactIdentity"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-REG-6"
+plan_line = 15210
+owner = "§26"
+crate_path = "crates/frr-regime"
+tests = ["PO-REG-6"]
+mutations = ["mut-po-reg-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §26.14 (line 15210); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-REG-7"
+plan_line = 15211
+owner = "§26"
+crate_path = "crates/frr-regime"
+tests = ["PO-REG-7"]
+mutations = ["mut-po-reg-7"]
+fixtures = ["ptc-exception"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §26.14 (line 15211); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-REG-8"
+plan_line = 15212
+owner = "§26"
+crate_path = "crates/frr-regime"
+tests = ["PO-REG-8"]
+mutations = ["mut-po-reg-8"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §26.14 (line 15212); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-REG-9"
+plan_line = 15213
+owner = "§26"
+crate_path = "crates/frr-regime"
+tests = ["PO-REG-9"]
+mutations = ["mut-po-reg-9"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §26.14 (line 15213); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-REG-10"
+plan_line = 15214
+owner = "§26"
+crate_path = "crates/frr-regime"
+tests = ["PO-REG-10"]
+mutations = ["mut-po-reg-10"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §26.14 (line 15214); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-1"
+plan_line = 16096
+owner = "§27"
+crate_path = "crates/frr-gym"
+tests = ["PO-GYM-1"]
+mutations = ["mut-po-gym-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16096); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-2"
+plan_line = 16097
+owner = "§27"
+crate_path = "crates/frr-gym"
+tests = ["PO-GYM-2"]
+mutations = ["mut-po-gym-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16097); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-3"
+plan_line = 16098
+owner = "§27"
+crate_path = "crates/frr-gym"
+tests = ["PO-GYM-3"]
+mutations = ["mut-po-gym-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16098); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-4"
+plan_line = 16099
+owner = "§27"
+crate_path = "crates/frr-gym"
+tests = ["PO-GYM-4"]
+mutations = ["mut-po-gym-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16099); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-5"
+plan_line = 16100
+owner = "§27"
+crate_path = "crates/frr-gym"
+tests = ["PO-GYM-5"]
+mutations = ["mut-po-gym-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16100); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-6"
+plan_line = 16101
+owner = "§27"
+crate_path = "crates/frr-gym"
+tests = ["PO-GYM-6"]
+mutations = ["mut-po-gym-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16101); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-7"
+plan_line = 16102
+owner = "§27"
+crate_path = "crates/frr-gym"
+tests = ["PO-GYM-7"]
+mutations = ["mut-po-gym-7"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16102); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-8"
+plan_line = 16103
+owner = "§27"
+crate_path = "crates/frr-gym"
+tests = ["PO-GYM-8"]
+mutations = ["mut-po-gym-8"]
+fixtures = ["twin-a-twin-b"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16103); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-9"
+plan_line = 16104
+owner = "§27"
+crate_path = "crates/frr-gym"
+tests = ["PO-GYM-9"]
+mutations = ["mut-po-gym-9"]
+fixtures = ["twin-a-twin-b"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16104); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-10"
+plan_line = 16105
+owner = "§27"
+crate_path = "crates/frr-gym"
+tests = ["PO-GYM-10"]
+mutations = ["mut-po-gym-10"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16105); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-11"
+plan_line = 16106
+owner = "§27"
+crate_path = "crates/frr-gym"
+tests = ["PO-GYM-11"]
+mutations = ["mut-po-gym-11"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16106); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-12"
+plan_line = 16107
+owner = "§27"
+crate_path = "crates/frr-gym"
+tests = ["PO-GYM-12"]
+mutations = ["mut-po-gym-12"]
+fixtures = ["FX-KERN-9"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16107); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-13"
+plan_line = 16108
+owner = "§27"
+crate_path = "crates/frr-gym"
+tests = ["PO-GYM-13"]
+mutations = ["mut-po-gym-13"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16108); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-14"
+plan_line = 16109
+owner = "§27"
+crate_path = "crates/frr-belief"
+tests = ["PO-GYM-14"]
+mutations = ["mut-po-gym-14"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16109); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-15"
+plan_line = 16110
+owner = "§27"
+crate_path = "crates/frr-gym"
+tests = ["PO-GYM-15"]
+mutations = ["mut-po-gym-15"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16110); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-16"
+plan_line = 16111
+owner = "§27"
+crate_path = "crates/frr-py"
+tests = ["PO-GYM-16"]
+mutations = ["mut-po-gym-16"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16111); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-17"
+plan_line = 16112
+owner = "§27"
+crate_path = "crates/frr-gym"
+tests = ["T-GYM-12"]
+mutations = ["mut-po-gym-17"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16112); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-GYM-18"
+plan_line = 16113
+owner = "§27"
+crate_path = "crates/frr-gym"
+tests = ["T-GYM-12"]
+mutations = ["mut-po-gym-18"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §27.17 (line 16113); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ARENA-1"
+plan_line = 16945
+owner = "§28"
+crate_path = "crates/frr-arena"
+tests = ["PO-ARENA-1"]
+mutations = ["mut-po-arena-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §28.15 (line 16945); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ARENA-2"
+plan_line = 16946
+owner = "§28"
+crate_path = "crates/frr-arena"
+tests = ["PO-ARENA-2"]
+mutations = ["mut-po-arena-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §28.15 (line 16946); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ARENA-3"
+plan_line = 16947
+owner = "§28"
+crate_path = "crates/frr-arena"
+tests = ["PO-ARENA-3"]
+mutations = ["mut-po-arena-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §28.15 (line 16947); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ARENA-4"
+plan_line = 16948
+owner = "§28"
+crate_path = "crates/frr-arena"
+tests = ["PO-ARENA-4"]
+mutations = ["mut-po-arena-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §28.15 (line 16948); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ARENA-5"
+plan_line = 16949
+owner = "§28"
+crate_path = "crates/frr-arena"
+tests = ["PO-ARENA-5"]
+mutations = ["mut-po-arena-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §28.15 (line 16949); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ARENA-6"
+plan_line = 16950
+owner = "§28"
+crate_path = "crates/frr-arena"
+tests = ["PO-ARENA-6"]
+mutations = ["mut-po-arena-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §28.15 (line 16950); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ARENA-7"
+plan_line = 16951
+owner = "§28"
+crate_path = "crates/frr-arena"
+tests = ["PO-ARENA-7"]
+mutations = ["mut-po-arena-7"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §28.15 (line 16951); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ARENA-8"
+plan_line = 16952
+owner = "§28"
+crate_path = "crates/frr-arena"
+tests = ["PO-ARENA-8"]
+mutations = ["mut-po-arena-8"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §28.15 (line 16952); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ARENA-9"
+plan_line = 16953
+owner = "§28"
+crate_path = "crates/frr-arena"
+tests = ["PO-ARENA-9"]
+mutations = ["mut-po-arena-9"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §28.15 (line 16953); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ARENA-10"
+plan_line = 16954
+owner = "§28"
+crate_path = "crates/frr-arena"
+tests = ["PO-ARENA-10"]
+mutations = ["summed-hazard"]
+fixtures = ["dr-suite-case-03"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §28.15 (line 16954); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = [
+    { case = "dr-suite-case-03", control = "dr-suite-case-03-control", mutant = "summed-hazard" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-ARENA-11"
+plan_line = 16955
+owner = "§28"
+crate_path = "crates/frr-arena"
+tests = ["T-GYM-9"]
+mutations = ["rao-blackwell-everywhere"]
+fixtures = ["dr-suite-case-02"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §28.15 (line 16955); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = [
+    { case = "dr-suite-case-02", control = "dr-suite-case-02-control", mutant = "rao-blackwell-everywhere" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-ARENA-12"
+plan_line = 16956
+owner = "§28"
+crate_path = "crates/frr-arena"
+tests = ["PO-ARENA-12"]
+mutations = ["mut-po-arena-12"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §28.15 (line 16956); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D3"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-ARENA-13"
+plan_line = 16957
+owner = "§28"
+crate_path = "crates/frr-arena"
+tests = ["PO-ARENA-13"]
+mutations = ["mut-po-arena-13"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §28.15 (line 16957); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D4"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AUTH-1"
+plan_line = 17693
+owner = "§29"
+crate_path = "crates/frr-authz"
+tests = ["PO-AUTH-1"]
+mutations = ["mut-po-auth-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §29.16 (line 17693); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AUTH-2"
+plan_line = 17694
+owner = "§29"
+crate_path = "crates/frr-release"
+tests = ["PO-AUTH-2"]
+mutations = ["mut-po-auth-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §29.16 (line 17694); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AUTH-3"
+plan_line = 17695
+owner = "§29"
+crate_path = "crates/frr-authz"
+tests = ["PO-AUTH-3"]
+mutations = ["mut-po-auth-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §29.16 (line 17695); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AUTH-4"
+plan_line = 17696
+owner = "§29"
+crate_path = "crates/frr-authz"
+tests = ["PO-AUTH-4"]
+mutations = ["mut-po-auth-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §29.16 (line 17696); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AUTH-5"
+plan_line = 17697
+owner = "§29"
+crate_path = "crates/frr-authz"
+tests = ["PO-AUTH-5"]
+mutations = ["mut-po-auth-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §29.16 (line 17697); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AUTH-6"
+plan_line = 17698
+owner = "§29"
+crate_path = "crates/frr-authz"
+tests = ["PO-AUTH-6"]
+mutations = ["mut-po-auth-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §29.16 (line 17698); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AUTH-7"
+plan_line = 17699
+owner = "§29"
+crate_path = "crates/frr-authz"
+tests = ["PO-AUTH-7"]
+mutations = ["mut-po-auth-7"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §29.16 (line 17699); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AUTH-8"
+plan_line = 17700
+owner = "§29"
+crate_path = "crates/frr-authz"
+tests = ["PO-AUTH-8"]
+mutations = ["mut-po-auth-8"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §29.16 (line 17700); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AUTH-9"
+plan_line = 17701
+owner = "§29"
+crate_path = "crates/frr-release"
+tests = ["PO-AUTH-9"]
+mutations = ["mut-po-auth-9"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §29.16 (line 17701); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AUTH-10"
+plan_line = 17702
+owner = "§29"
+crate_path = "crates/frr-release"
+tests = ["PO-AUTH-10"]
+mutations = ["mut-po-auth-10"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §29.16 (line 17702); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AUTH-11"
+plan_line = 17703
+owner = "§29"
+crate_path = "crates/frr-authz"
+tests = ["PO-AUTH-11"]
+mutations = ["mut-po-auth-11"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §29.16 (line 17703); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AUTH-12"
+plan_line = 17704
+owner = "§29"
+crate_path = "crates/frr-authz"
+tests = ["PO-AUTH-12"]
+mutations = ["mut-po-auth-12"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §29.16 (line 17704); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AUTH-13"
+plan_line = 17705
+owner = "§29"
+crate_path = "crates/frr-authz"
+tests = ["PO-AUTH-13"]
+mutations = ["floor-as-receipt"]
+fixtures = ["dr-suite-case-05"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §29.16 (line 17705); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+guarantee = "PolicyBound"
+counterexamples = [
+    { case = "dr-suite-case-05", control = "dr-suite-case-05-control", mutant = "floor-as-receipt" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-AUTH-14"
+plan_line = 17706
+owner = "§29"
+crate_path = "crates/frr-authz"
+tests = ["PO-AUTH-14"]
+mutations = ["mut-po-auth-14"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §29.16 (line 17706); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AGENT-1"
+plan_line = 18110
+owner = "§30"
+crate_path = "crates/frr-agent-ref"
+tests = ["PO-AGENT-1"]
+mutations = ["mut-po-agent-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §30.17 (line 18110); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AGENT-2"
+plan_line = 18111
+owner = "§30"
+crate_path = "crates/frr-agent-ref"
+tests = ["PO-AGENT-2"]
+mutations = ["mut-po-agent-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §30.17 (line 18111); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AGENT-3"
+plan_line = 18112
+owner = "§30"
+crate_path = "crates/frr-agent-ref"
+tests = ["PO-AGENT-3"]
+mutations = ["mut-po-agent-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §30.17 (line 18112); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AGENT-4"
+plan_line = 18113
+owner = "§30"
+crate_path = "crates/frr-agent-ref"
+tests = ["PO-AGENT-4"]
+mutations = ["shared-self", "mixed-batch"]
+fixtures = ["dr-suite-case-04"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §30.17 (line 18113); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = [
+    { case = "dr-suite-case-04", control = "dr-suite-case-04-control", mutant = "shared-self" },
+    { case = "dr-suite-case-04", control = "dr-suite-case-04-control", mutant = "mixed-batch" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-AGENT-5"
+plan_line = 18114
+owner = "§30"
+crate_path = "crates/frr-agent-ref"
+tests = ["PO-AGENT-5"]
+mutations = ["mut-po-agent-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §30.17 (line 18114); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-AGENT-6"
+plan_line = 18115
+owner = "§30"
+crate_path = "crates/frr-agent-ref"
+tests = ["PO-AGENT-6"]
+mutations = ["mut-po-agent-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §30.17 (line 18115); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAB-1"
+plan_line = 18550
+owner = "§31"
+crate_path = "crates/frr-verbs"
+tests = ["PO-CAB-1"]
+mutations = ["mut-po-cab-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §31.17 (line 18550); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAB-2"
+plan_line = 18551
+owner = "§31"
+crate_path = "crates/frr-cli"
+tests = ["PO-CAB-2"]
+mutations = ["mut-po-cab-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §31.17 (line 18551); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAB-3"
+plan_line = 18552
+owner = "§31"
+crate_path = "crates/frr-daemon"
+tests = ["PO-CAB-3"]
+mutations = ["mut-po-cab-3"]
+fixtures = []
+reach = { kind = "verb", verb = "doctor apply" }
+det_class = "D2"
+counterexamples = []
+doctor_check = "doctor-apply-digest-plan"
+status = "pending"
+
+[[obligation]]
+id = "PO-CAB-4"
+plan_line = 18553
+owner = "§31"
+crate_path = "crates/frr-verbs"
+tests = ["PO-CAB-4"]
+mutations = ["mut-po-cab-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §31.17 (line 18553); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAB-5"
+plan_line = 18554
+owner = "§31"
+crate_path = "crates/frr-daemon"
+tests = ["PO-CAB-5"]
+mutations = ["mut-po-cab-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §31.17 (line 18554); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAB-6"
+plan_line = 18555
+owner = "§31"
+crate_path = "crates/frr-daemon"
+tests = ["PO-CAB-6"]
+mutations = ["mut-po-cab-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §31.17 (line 18555); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAB-7"
+plan_line = 18556
+owner = "§31"
+crate_path = "crates/frr-daemon"
+tests = ["PO-CAB-7"]
+mutations = ["mut-po-cab-7"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §31.17 (line 18556); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAB-8"
+plan_line = 18557
+owner = "§31"
+crate_path = "crates/frr-mcp"
+tests = ["PO-CAB-8"]
+mutations = ["mut-po-cab-8"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §31.17 (line 18557); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAB-9"
+plan_line = 18558
+owner = "§31"
+crate_path = "crates/frr-mcp"
+tests = ["PO-CAB-9"]
+mutations = ["mut-po-cab-9"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §31.17 (line 18558); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAB-10"
+plan_line = 18559
+owner = "§31"
+crate_path = "crates/frr-verbs"
+tests = ["PO-CAB-10"]
+mutations = ["mut-po-cab-10"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §31.17 (line 18559); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAB-11"
+plan_line = 18560
+owner = "§31"
+crate_path = "crates/frr-mcp"
+tests = ["PO-CAB-11"]
+mutations = ["mut-po-cab-11"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §31.17 (line 18560); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+doctor_check = "doctor-single-asupersync-identity"
+status = "pending"
+
+[[obligation]]
+id = "PO-DET-1"
+plan_line = 19021
+owner = "§32"
+crate_path = "crates/frr-core"
+tests = ["PO-DET-1"]
+mutations = ["mut-po-det-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §32.7 (line 19021); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+claim_type = "KnownAnswer"
+guarantee = "ExactIdentity"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-DET-2"
+plan_line = 19022
+owner = "§32"
+crate_path = "crates/frr-core"
+tests = ["PO-DET-2"]
+mutations = ["mut-po-det-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §32.7 (line 19022); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-NET-20"
+plan_line = 19023
+owner = "§32"
+crate_path = "crates/frr-net"
+tests = ["PO-NET-20"]
+mutations = ["mut-po-net-20"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §32.7 (line 19023); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-CAB-20"
+plan_line = 19024
+owner = "§32"
+crate_path = "crates/frr-core"
+tests = ["PO-CAB-20"]
+mutations = ["mut-po-cab-20"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §32.7 (line 19024); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-DET-7"
+plan_line = 19025
+owner = "§32"
+crate_path = "crates/frr-core"
+tests = ["PO-DET-7"]
+mutations = ["mut-dr-p12-clamp", "mut-dr-p12-smear-as-utc"]
+fixtures = ["dr-suite-case-15"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §32.7 (line 19025); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = [
+    { case = "dr-suite-case-15", control = "dr-suite-case-15-control", mutant = "mut-dr-p12-clamp" },
+    { case = "dr-suite-case-15", control = "dr-suite-case-15-control", mutant = "mut-dr-p12-smear-as-utc" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-DET-8"
+plan_line = 19026
+owner = "§32"
+crate_path = "crates/frr-core"
+tests = ["PO-DET-8"]
+mutations = ["mut-dr-13-midpoint", "mut-dr-14-units"]
+fixtures = ["dr-suite-case-13", "dr-suite-case-14"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §32.7 (line 19026); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+claim_type = "KnownAnswer"
+guarantee = "DeterministicEnclosure"
+counterexamples = [
+    { case = "dr-suite-case-13", control = "dr-suite-case-13-control", mutant = "mut-dr-13-midpoint" },
+    { case = "dr-suite-case-14", control = "dr-suite-case-14-control", mutant = "mut-dr-14-units" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-DET-9"
+plan_line = 19027
+owner = "§32"
+crate_path = "crates/frr-core"
+tests = ["PO-DET-9"]
+mutations = ["mut-dr-ex03-bare-unit"]
+fixtures = ["dr-suite-case-16"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §32.7 (line 19027); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+claim_type = "Parity"
+guarantee = "ExactIdentity"
+counterexamples = [
+    { case = "dr-suite-case-16", control = "dr-suite-case-16-control", mutant = "mut-dr-ex03-bare-unit" },
+]
+status = "pending"
+
+[[obligation]]
+id = "PO-RT-1"
+plan_line = 19215
+owner = "§33"
+crate_path = "crates/frr-runtime"
+tests = ["PO-RT-1"]
+mutations = ["mut-po-rt-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §33.5 (line 19215); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-RT-2"
+plan_line = 19216
+owner = "§33"
+crate_path = "crates/frr-store"
+tests = ["PO-RT-2"]
+mutations = ["mut-po-rt-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §33.5 (line 19216); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-RT-3"
+plan_line = 19217
+owner = "§33"
+crate_path = "crates/frr-runtime"
+tests = ["PO-RT-3"]
+mutations = ["mut-po-rt-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §33.5 (line 19217); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-RT-4"
+plan_line = 19218
+owner = "§33"
+crate_path = "crates/frr-runtime"
+tests = ["PO-RT-4"]
+mutations = ["mut-po-rt-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §33.5 (line 19218); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SUITE-2"
+plan_line = 19430
+owner = "§34"
+crate_path = "crates/frr-interchange"
+tests = ["PO-SUITE-2"]
+mutations = ["mut-po-suite-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §34.5 (line 19430); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SUITE-1"
+plan_line = 19733
+owner = "§35"
+crate_path = "xtask"
+tests = ["PO-SUITE-1"]
+mutations = ["mut-po-suite-1"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §35.4 (line 19733); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-DET-3"
+plan_line = 19836
+owner = "§36"
+crate_path = "crates/frr-kernel"
+tests = ["PO-DET-3"]
+mutations = ["mut-po-det-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §36.4 (line 19836); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-DET-4"
+plan_line = 19837
+owner = "§36"
+crate_path = "crates/frr-core"
+tests = ["PO-DET-4"]
+mutations = ["mut-po-det-4"]
+fixtures = ["unrelated-extra-draw-slot-reuse"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §36.4 (line 19837); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-DET-5"
+plan_line = 19838
+owner = "§36"
+crate_path = "crates/frr-core"
+tests = ["PO-DET-5"]
+mutations = ["mut-po-det-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §36.4 (line 19838); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-DET-6"
+plan_line = 19839
+owner = "§36"
+crate_path = "crates/frr-kernel"
+tests = ["PO-DET-6"]
+mutations = ["mut-po-det-6"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §36.4 (line 19839); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D2"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SEC-1"
+plan_line = 19979
+owner = "§37"
+crate_path = "crates/frr-src"
+tests = ["PO-SEC-1"]
+mutations = ["mut-po-sec-1"]
+fixtures = ["twin-a-twin-b"]
+reach = { kind = "internal", reason = "internal obligation defined at plan §37.5 (line 19979); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SEC-2"
+plan_line = 19980
+owner = "§37"
+crate_path = "crates/frr-src"
+tests = ["PO-SEC-2"]
+mutations = ["mut-po-sec-2"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §37.5 (line 19980); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SEC-3"
+plan_line = 19981
+owner = "§37"
+crate_path = "crates/frr-authz"
+tests = ["PO-SEC-3"]
+mutations = ["mut-po-sec-3"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §37.5 (line 19981); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SEC-4"
+plan_line = 19982
+owner = "§37"
+crate_path = "crates/frr-src"
+tests = ["PO-SEC-4"]
+mutations = ["mut-po-sec-4"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §37.5 (line 19982); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SEC-5"
+plan_line = 19983
+owner = "§37"
+crate_path = "crates/frr-ingest"
+tests = ["PO-SEC-5"]
+mutations = ["mut-po-sec-5"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §37.5 (line 19983); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SRC-20"
+plan_line = 20079
+owner = "§38"
+crate_path = "crates/frr-ingest"
+tests = ["PO-SRC-20"]
+mutations = ["mut-po-src-20"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §38.4 (line 20079); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SRC-21"
+plan_line = 20080
+owner = "§38"
+crate_path = "crates/frr-ingest"
+tests = ["PO-SRC-21"]
+mutations = ["mut-po-src-21"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §38.4 (line 20080); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
+
+[[obligation]]
+id = "PO-SRC-22"
+plan_line = 20081
+owner = "§38"
+crate_path = "crates/frr-ingest"
+tests = ["PO-SRC-22"]
+mutations = ["mut-po-src-22"]
+fixtures = []
+reach = { kind = "internal", reason = "internal obligation defined at plan §38.4 (line 20081); no standalone Cab verb in week 1 (§39.4)" }
+det_class = "D0"
+counterexamples = []
+status = "pending"
