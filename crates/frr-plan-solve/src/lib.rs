@@ -5,3 +5,4 @@ pub mod empty;
 pub mod itinerary;
 pub mod power;
 pub mod recovery;
+pub mod session;

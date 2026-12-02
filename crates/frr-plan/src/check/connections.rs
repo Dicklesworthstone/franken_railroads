@@ -77,6 +77,11 @@ impl DatedStop {
     pub fn cutoff(&self, block: BlockId) -> Option<Tick> {
         self.cutoffs.get(&block).copied()
     }
+
+    /// All dated pickup cutoffs in block order, for complete input bindings.
+    pub fn cutoffs(&self) -> impl ExactSizeIterator<Item = (BlockId, Tick)> + '_ {
+        self.cutoffs.iter().map(|(&block, &tick)| (block, tick))
+    }
 }
 
 /// Resolve all stops for an already selected dated run. A decrease in successive
