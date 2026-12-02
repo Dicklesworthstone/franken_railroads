@@ -270,7 +270,6 @@ corpus = "B"
 rule = "plan-check/rule-34"
 source = "r7"
 patch = ["selftest:rule34_bd0328_on_bd0036"]
-marker = "implemented by BD-0333"
 
 [[plant]]
 id = "r7-rule35-bd0343-dropped"
@@ -278,7 +277,6 @@ corpus = "B"
 rule = "plan-check/rule-35"
 source = "r7"
 patch = ["selftest:rule35_bd0343_dropped"]
-marker = "implemented by BD-0333"
 
 [[plant]]
 id = "r7-rule35-empty-mutant-cell"
@@ -286,7 +284,6 @@ corpus = "B"
 rule = "plan-check/rule-35"
 source = "r7"
 patch = ["selftest:rule35_empty_mutant_cell"]
-marker = "implemented by BD-0333"
 
 [[plant]]
 id = "r7-rule36-second-guaranteekind"
@@ -302,7 +299,6 @@ corpus = "B"
 rule = "plan-check/rule-37"
 source = "r7"
 patch = ["selftest:rule37_older_release_restored"]
-marker = "implemented by BD-0333"
 
 [[plant]]
 id = "r7-rule38-wp66-widened-to-bd0373"

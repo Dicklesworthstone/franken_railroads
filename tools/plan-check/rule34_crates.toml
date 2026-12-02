@@ -1,0 +1,115 @@
+# Rule 34 crate-level half (BD-0333.3; OR2-01, OR3-05, §44.4 rule 34, DR EX-02).
+# File name is HYPOTHESIS.
+# Lists, per rule-34 root bead, the workspace packages and feature selections it builds.
+# For every listed package present in the workspace, cargo metadata's resolved closure over
+# normal and build dependencies only (dev-dependencies excluded per OR3-05) must contain
+# `schema_home` when `needs_schema = true` and must contain no package in `forbidden`.
+# A listed package not yet present in the workspace is printed under `reported`, never counted as passing.
+
+schema_home = "frr-net-schema"
+forbidden = ["frr-net", "frr-ingest"]
+
+[[entry]]
+root = "BD-0328"
+package = "frr-gen"
+features = []
+no_default_features = false
+needs_schema = true
+
+[[entry]]
+root = "BD-0329"
+package = "frr-gen"
+features = []
+no_default_features = false
+needs_schema = true
+
+[[entry]]
+root = "BD-0330"
+package = "frr-gen"
+features = []
+no_default_features = false
+needs_schema = true
+
+[[entry]]
+root = "BD-0082"
+package = "frr-gen"
+features = []
+no_default_features = false
+needs_schema = true
+
+[[entry]]
+root = "BD-0331"
+package = "frr-gen"
+features = []
+no_default_features = false
+needs_schema = true
+
+[[entry]]
+root = "BD-0331"
+package = "frr-kernel"
+features = []
+no_default_features = false
+needs_schema = true
+
+[[entry]]
+root = "BD-0331"
+package = "frr-plan"
+features = []
+no_default_features = false
+needs_schema = true
+
+[[entry]]
+root = "BD-0331"
+package = "frr-crew"
+features = []
+no_default_features = false
+needs_schema = false
+
+[[entry]]
+root = "BD-0331"
+package = "frr-harness"
+features = []
+no_default_features = false
+needs_schema = false
+
+[[entry]]
+root = "BD-0331"
+package = "frr-gym"
+features = []
+no_default_features = false
+needs_schema = false
+
+[[entry]]
+root = "BD-0331"
+package = "frr-arena"
+features = []
+no_default_features = false
+needs_schema = false
+
+[[entry]]
+root = "BD-0331"
+package = "frr-econ"
+features = []
+no_default_features = false
+needs_schema = false
+
+[[entry]]
+root = "BD-0331"
+package = "frr-ledger"
+features = []
+no_default_features = false
+needs_schema = false
+
+[[entry]]
+root = "BD-0331"
+package = "frr-belief"
+features = []
+no_default_features = false
+needs_schema = false
+
+[[entry]]
+root = "BD-0332"
+package = "frr-harness"
+features = []
+no_default_features = false
+needs_schema = false

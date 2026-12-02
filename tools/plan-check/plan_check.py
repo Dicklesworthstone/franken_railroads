@@ -51,7 +51,8 @@ failure until BD-0333 retires it. Output: a manifest line, a clean-run line, one
 with both files' digests; exit 0 when nothing fails, 3 otherwise.
 
 Rules in this file: 1–7, 17–19, 29–32, 38 (BD-0003.6); 8–12, 24, 25, 33 (BD-0003.7); 13, 14, 20, 22, 23, 26–28
-(BD-0003.8); 15, 16 (BD-0003.9); 21 and the close rules (BD-0003.10); the corpus runner (BD-0003.11).
+(BD-0003.8); 15, 16 (BD-0003.9); 21 and the close rules (BD-0003.10); the corpus runner (BD-0003.11); 34, 35, 37
+(BD-0333.3).
 """
 import hashlib
 import json
@@ -60,7 +61,7 @@ import re
 import subprocess
 import sys
 import tomllib
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from datetime import date
 
 EXIT_OK, EXIT_USAGE, EXIT_VIOLATIONS = 0, 2, 3
@@ -166,12 +167,12 @@ def calendar(lines):
     return cal
 
 
-def parse(text, exemptions=None):
+def parse(text, exemptions=None, workspace=None, workspace_explicit=False, rule34_crates=None, retired_phrases=None):
     lines = text.splitlines()
     m = {"wp": {}, "bead": {}, "map": [], "listing": {}, "level": {}, "branch_marks": {}, "sink_mark": None,
          "chain_stated": None, "facts_stated": {}, "next_free_stated": [], "advisory_disposed": set(),
          "exit_wps": [], "terminals": [], "allowed_sinks": [], "allowed_leaves": [], "owners": defaultdict(list),
-         "crate_rows": [], "lines": {}}
+         "crate_rows": [], "lines": {}, "workspace": workspace, "workspace_explicit": workspace_explicit}
     # §44.1: exit-review WPs and branch terminals
     a, b = find(lines, "### 44.1"), find(lines, "### 44.2")
     s441 = "\n".join(lines[a:b])
@@ -324,6 +325,8 @@ def parse(text, exemptions=None):
     index_text(m, lines)
     m["cal"] = calendar(lines)
     m["ex"] = load_exemptions(exemptions or EXEMPTIONS_FILE)
+    m["rule34_crates"] = load_rule34_crates(rule34_crates or RULE34_CRATES_FILE)
+    m["retired"] = load_retired_phrases(retired_phrases or RETIRED_PHRASES_FILE)
     return m
 
 
@@ -1092,7 +1095,7 @@ def ev(m, ctx):
         for x in set(EVID.findall(b["title"] + " " + b["acc"])):
             runners[x].add(n)
     e["filers"], e["runners"] = filers, runners
-    owner, reg, po_def = {}, {}, {}
+    owner, reg, po_def, po_row_text = {}, {}, {}, {}
     for i, (l, k) in enumerate(zip(m["text_lines"], m["keys"])):
         if not l.startswith("|"):
             continue
@@ -1106,7 +1109,8 @@ def ev(m, ctx):
         mm = PO_ROW.match(l)
         if mm:
             po_def.setdefault(mm.group(1), i + 1)
-    e["owner_gate"], e["reg_gate"], e["po_def"] = owner, reg, po_def
+            po_row_text.setdefault(mm.group(1), l)
+    e["owner_gate"], e["reg_gate"], e["po_def"], e["po_row_text"] = owner, reg, po_def, po_row_text
     lines = m["text_lines"]
     vmap = defaultdict(dict)  # po -> {part keyword or "": producers}
     rows8 = section_rows(lines, "**Verification-input map")
@@ -2353,6 +2357,680 @@ def close_rules(export, repo):
     return out, {"issues": len(export), "closed": len(closed)}
 
 
+# ---------------------------------------------------------------- r7 rules (34, 35, 37; BD-0333.3)
+
+RULE34_CRATES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rule34_crates.toml")
+RETIRED_PHRASES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "retired_phrases.toml")
+RULE34_ROOTS = (331, 332, 328, 329, 330, 82)
+RULE34_FORBIDDEN_BEADS = frozenset({36, 305})
+RULE34_FORBIDDEN_WPS = frozenset({7})
+_RULE34_CRATE_CACHE = {}
+
+# Was-quotation detector (HYPOTHESIS): only double-quoted spans directly introduced by `was`/`Was`
+# (optionally chained by `,`, `/`, or `and` within the same revision note) are exempt. Arbitrary
+# quotations without a direct `was` lead-in are never exempt.
+WAS_QUOTED = re.compile(
+    r'\b[Ww]as\b\s*:?\s*(?:"[^"]*"|“[^”]*”)(?:\s*(?:,|/|and)\s*(?:"[^"]*"|“[^”]*”))*'
+)
+DIAGNOSTIC_QUALIFIER = re.compile(
+    r"\bdiagnostic\b|\bnever\b[^.;|]*\btrigger\b|\bnot\b[^.;|]*\btrigger\b", re.I
+)
+MUTANT_STOPWORDS = frozenset({"as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"})
+
+
+def load_rule34_crates(path=RULE34_CRATES_FILE):
+    """Load and validate rule 34's crate-level specification (OR2-01, OR3-05)."""
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+        data = tomllib.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as e:
+        raise ParseError(f"rule34 crates {path}: {e}") from None
+    if not isinstance(data, dict):
+        raise ParseError(f"rule34 crates {path}: expected TOML table")
+    schema_home = data.get("schema_home")
+    forbidden = data.get("forbidden")
+    entries = data.get("entry")
+    if not isinstance(schema_home, str) or not schema_home.strip():
+        raise ParseError(f"rule34 crates {path}: missing non-empty schema_home")
+    if not isinstance(forbidden, list) or not forbidden or not all(
+        isinstance(x, str) and x.strip() for x in forbidden
+    ):
+        raise ParseError(f"rule34 crates {path}: missing non-empty forbidden list")
+    if not isinstance(entries, list) or not entries:
+        raise ParseError(f"rule34 crates {path}: missing [[entry]] rows")
+    valid_roots = {f"BD-{r:04d}" for r in RULE34_ROOTS}
+    norm = []
+    for i, e in enumerate(entries):
+        if not isinstance(e, dict):
+            raise ParseError(f"rule34 crates {path}: entry[{i}] is not a table")
+        root = e.get("root")
+        pkg = e.get("package")
+        feats = e.get("features", [])
+        no_def = e.get("no_default_features", False)
+        all_f = e.get("all_features", False)
+        needs_schema = e.get("needs_schema", False)
+        if not isinstance(root, str) or root not in valid_roots:
+            raise ParseError(f"rule34 crates {path}: entry[{i}].root {root!r} is not a rule-34 root")
+        if not isinstance(pkg, str) or not pkg.strip():
+            raise ParseError(f"rule34 crates {path}: entry[{i}].package must be non-empty")
+        if not isinstance(feats, list) or not all(isinstance(x, str) and x.strip() for x in feats):
+            raise ParseError(f"rule34 crates {path}: entry[{i}].features must be a list of strings")
+        if not isinstance(no_def, bool) or not isinstance(all_f, bool) or not isinstance(needs_schema, bool):
+            raise ParseError(f"rule34 crates {path}: entry[{i}] boolean flags must be booleans")
+        norm.append({"root": root, "package": pkg, "features": list(feats),
+                     "no_default_features": no_def, "all_features": all_f, "needs_schema": needs_schema})
+    return {"schema_home": schema_home, "forbidden": list(forbidden), "entries": norm,
+            "_digest": hashlib.sha256(raw).hexdigest()}
+
+
+def load_retired_phrases(path=RETIRED_PHRASES_FILE):
+    """Load and validate rule 37's retired-phrase list and P-13 fixtures."""
+    try:
+        with open(path, "rb") as f:
+            data = tomllib.loads(f.read().decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as e:
+        raise ParseError(f"retired phrases {path}: {e}") from None
+    if not isinstance(data, dict):
+        raise ParseError(f"retired phrases {path}: expected TOML table")
+    phrases, fixtures = [], []
+    for i, p in enumerate(data.get("phrase", [])):
+        if not isinstance(p, dict):
+            raise ParseError(f"retired phrases {path}: phrase[{i}] is not a table")
+        pid, kind, owner = p.get("id"), p.get("kind"), p.get("owner")
+        if not all(isinstance(x, str) and x.strip() for x in (pid, kind, owner)):
+            raise ParseError(f"retired phrases {path}: phrase[{i}] needs non-empty id, kind and owner")
+        if kind == "literal":
+            text = p.get("text")
+            if not isinstance(text, str) or not text.strip():
+                raise ParseError(f"retired phrases {path}: phrase[{i}] literal needs non-empty text")
+            phrases.append({"id": pid, "kind": kind, "text": text, "owner": owner})
+        elif kind == "flip_rate_trigger":
+            pat = p.get("pattern")
+            if not isinstance(pat, str) or not pat.strip():
+                raise ParseError(f"retired phrases {path}: phrase[{i}] flip_rate_trigger needs pattern")
+            try:
+                cre = re.compile(pat, re.I)
+            except re.error as ex:
+                raise ParseError(f"retired phrases {path}: phrase[{i}] bad regex: {ex}") from None
+            phrases.append({"id": pid, "kind": kind, "pattern": pat, "re": cre, "owner": owner})
+        else:
+            raise ParseError(f"retired phrases {path}: phrase[{i}] unknown kind {kind!r}")
+    if not phrases:
+        raise ParseError(f"retired phrases {path}: no [[phrase]] rows")
+    for i, fx in enumerate(data.get("p13_fixture", [])):
+        if not isinstance(fx, dict):
+            raise ParseError(f"retired phrases {path}: p13_fixture[{i}] is not a table")
+        bead, marker, owner = fx.get("bead"), fx.get("marker"), fx.get("owner")
+        if not isinstance(bead, int) or isinstance(bead, bool) or bead <= 0:
+            raise ParseError(f"retired phrases {path}: p13_fixture[{i}].bead must be a positive integer")
+        if not isinstance(marker, str) or not marker.strip() or not isinstance(owner, str) or not owner.strip():
+            raise ParseError(f"retired phrases {path}: p13_fixture[{i}] needs non-empty marker and owner")
+        fixtures.append({"bead": bead, "marker": marker, "owner": owner})
+    return {"phrases": phrases, "p13_fixtures": fixtures}
+
+
+def _cargo_candidates():
+    """Primary cargo binary (`$CARGO` or `cargo` on PATH); if `$HOME` is nonexistent (isolated test env)
+    and the first PATH entry is a shim that cannot locate `$HOME/.cargo/bin/cargo`, try later `cargo`
+    entries already on `$PATH`."""
+    explicit = os.environ.get("CARGO")
+    if explicit:
+        return [explicit]
+    seen, out = set(), ["cargo"]
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        if not d:
+            continue
+        cand = os.path.join(d, "cargo")
+        real = os.path.realpath(cand)
+        if os.path.isfile(cand) and os.access(cand, os.X_OK) and real not in seen:
+            seen.add(real)
+            out.append(cand)
+    return out
+
+
+def _run_cargo_metadata(cargo_args, cwd):
+    env = {**os.environ, "CARGO_TERM_COLOR": "never"}
+    cands = _cargo_candidates()
+    last_err = ""
+    for idx, cargo in enumerate(cands):
+        try:
+            p = subprocess.run([cargo, "metadata", "--format-version", "1", *cargo_args],
+                               cwd=cwd, capture_output=True, text=True, env=env)
+        except OSError as e:
+            last_err = f"cannot run {cargo}: {e}"
+            continue
+        if p.returncode == 0:
+            try:
+                return True, json.loads(p.stdout), ""
+            except ValueError as e:
+                return False, None, f"invalid cargo metadata JSON: {e}"
+        last_err = p.stderr.strip() or p.stdout.strip()
+        # Only try later PATH entries when a shim failed because it could not locate a real cargo under $HOME.
+        if "no working real cargo found" not in last_err:
+            return False, None, last_err
+    return False, None, last_err
+
+
+def _format_pkg_path(steps):
+    out = steps[0][0]
+    for name, kind in steps[1:]:
+        out += f" -[build]-> {name}" if kind == "build" else f" -> {name}"
+    return out
+
+
+def _selection_desc(entry):
+    parts = []
+    if entry["no_default_features"]:
+        parts.append("no-default-features")
+    if entry["all_features"]:
+        parts.append("all-features")
+    if entry["features"]:
+        parts.append("features=" + ",".join(sorted(entry["features"])))
+    return ", ".join(parts) if parts else "default"
+
+
+def _bfs_pkg_closure(root_id, adj, id_to_name):
+    """Shortest path from root_id to every package reachable via normal and build dependencies only."""
+    paths = {root_id: [(id_to_name[root_id], None)]}
+    q = deque([root_id])
+    while q:
+        cur = q.popleft()
+        cur_path = paths[cur]
+        for nxt, kind in adj.get(cur, ()):
+            if nxt not in paths:
+                paths[nxt] = cur_path + [(id_to_name[nxt], kind)]
+                q.append(nxt)
+    return paths
+
+
+def _workspace_nodeps_closure(ws_members, pkg_name, entry):
+    """Fallback normal+build closure over workspace members from `cargo metadata --no-deps` when an isolated
+    environment (no crates.io cache under $HOME) prevents full offline resolution of third-party crates."""
+    id_to_name = {p["id"]: p["name"] for p in ws_members.values()}
+    name_to_pkg = ws_members
+    activated = defaultdict(set)
+    root_pkg = name_to_pkg[pkg_name]
+    init_feats = set(entry["features"])
+    if entry["all_features"]:
+        init_feats |= set(root_pkg.get("features", {}).keys())
+        for d in root_pkg.get("dependencies", []):
+            if d.get("optional"):
+                init_feats.add("dep:" + (d.get("rename") or d["name"]))
+    elif not entry["no_default_features"] and "default" in root_pkg.get("features", {}):
+        init_feats.add("default")
+    activated[pkg_name] |= init_feats
+
+    # Fixed-point feature expansion over workspace members (normal and build deps only; dev excluded).
+    changed = True
+    while changed:
+        changed = False
+        for pname in sorted(list(activated) + [pkg_name]):
+            if pname not in name_to_pkg:
+                continue
+            p = name_to_pkg[pname]
+            fmap = p.get("features", {})
+            # Expand intra-package features
+            stack = list(activated[pname])
+            while stack:
+                feat = stack.pop()
+                for target in fmap.get(feat, ()):
+                    if target.startswith("dep:"):
+                        if target not in activated[pname]:
+                            activated[pname].add(target)
+                            changed = True
+                    elif "/" in target:
+                        dep_key, sub = target.split("/", 1)
+                        weak = dep_key.endswith("?")
+                        dep_key = dep_key[:-1] if weak else dep_key
+                        if not weak and ("dep:" + dep_key) not in activated[pname]:
+                            activated[pname].add("dep:" + dep_key)
+                            changed = True
+                        for d in p.get("dependencies", []):
+                            if d.get("kind") not in (None, "build"):
+                                continue
+                            alias = d.get("rename") or d["name"]
+                            if alias == dep_key and d["name"] in name_to_pkg:
+                                if (not d.get("optional")) or (not weak) or (("dep:" + alias) in activated[pname]):
+                                    if sub not in activated[d["name"]]:
+                                        activated[d["name"]].add(sub)
+                                        changed = True
+                    else:
+                        if target in fmap and target not in activated[pname]:
+                            activated[pname].add(target)
+                            stack.append(target)
+                            changed = True
+                        elif ("dep:" + target) not in activated[pname]:
+                            activated[pname].add("dep:" + target)
+                            changed = True
+            # Propagate dependency default/declared features for active normal+build deps
+            for d in p.get("dependencies", []):
+                if d.get("kind") not in (None, "build") or d["name"] not in name_to_pkg:
+                    continue
+                alias = d.get("rename") or d["name"]
+                if d.get("optional") and ("dep:" + alias) not in activated[pname] and alias not in activated[pname]:
+                    continue
+                dp = name_to_pkg[d["name"]]
+                want = set(d.get("features", ()))
+                if d.get("uses_default_features", True) and "default" in dp.get("features", {}):
+                    want.add("default")
+                if want - activated[d["name"]]:
+                    activated[d["name"]] |= want
+                    changed = True
+
+    adj = defaultdict(list)
+    for pname, p in name_to_pkg.items():
+        edges = []
+        by_target = {}
+        for d in p.get("dependencies", []):
+            kind = d.get("kind")
+            if kind not in (None, "build") or d["name"] not in name_to_pkg:
+                continue
+            alias = d.get("rename") or d["name"]
+            if d.get("optional") and ("dep:" + alias) not in activated[pname] and alias not in activated[pname]:
+                continue
+            edge_kind = "normal" if kind is None else "build"
+            prev = by_target.get(d["name"])
+            if prev is None or (prev == "build" and edge_kind == "normal"):
+                by_target[d["name"]] = edge_kind
+        for dname, ekind in by_target.items():
+            edges.append((dname, name_to_pkg[dname]["id"], ekind))
+        edges.sort(key=lambda t: (t[0], 0 if t[2] == "normal" else 1, t[1]))
+        adj[p["id"]] = [(pid, ekind) for _, pid, ekind in edges]
+    return _bfs_pkg_closure(root_pkg["id"], adj, id_to_name), id_to_name
+
+
+def rule34_crates_check(m, ctx):
+    """Crate-level half of rule 34 (OR2-01, OR3-05): normal and build dependencies only; dev excluded."""
+    ws = m.get("workspace")
+    cfg = m["rule34_crates"]
+    if not ws:
+        if m.get("workspace_explicit"):
+            raise ParseError("--workspace requires a directory path")
+        reported(ctx, 34, "workspace", "no Cargo.toml beside plan; crate-level rule 34 skipped")
+        return [], {"workspace_checked": False, "present_checked": [], "absent_reported": []}
+    root_manifest = os.path.join(ws, "Cargo.toml")
+    if not os.path.isfile(root_manifest):
+        if m.get("workspace_explicit"):
+            raise ParseError(f"--workspace: no Cargo.toml at {root_manifest}")
+        reported(ctx, 34, "workspace", "no Cargo.toml beside plan; crate-level rule 34 skipped")
+        return [], {"workspace_checked": False, "present_checked": [], "absent_reported": []}
+
+    cache_key = (os.path.realpath(ws), cfg["_digest"])
+    if cache_key in _RULE34_CRATE_CACHE:
+        cached_viol, cached_rep, cached_stats = _RULE34_CRATE_CACHE[cache_key]
+        for subj, det in cached_rep:
+            reported(ctx, 34, subj, det)
+        return list(cached_viol), dict(cached_stats)
+
+    ok, nodeps_meta, err = _run_cargo_metadata(["--no-deps", "--manifest-path", root_manifest], ws)
+    if not ok:
+        raise ParseError(f"rule 34 cargo metadata --no-deps failed: {short(err, 300)}")
+    ws_ids = set(nodeps_meta.get("workspace_members", []))
+    ws_members = {p["name"]: p for p in nodeps_meta.get("packages", []) if p["id"] in ws_ids}
+
+    schema_home = cfg["schema_home"]
+    forbidden = set(cfg["forbidden"])
+    out, rep_items = [], []
+    present_checked, absent_reported = [], []
+    resolve_cache = {}
+
+    for entry in cfg["entries"]:
+        root, pkg_name = entry["root"], entry["package"]
+        sel = _selection_desc(entry)
+        if pkg_name not in ws_members:
+            subj = f"{root} ({pkg_name})"
+            det = f"listed package {pkg_name} is not present in workspace (reported, never counted as pass)"
+            reported(ctx, 34, subj, det)
+            rep_items.append((subj, det))
+            absent_reported.append({"root": root, "package": pkg_name})
+            continue
+
+        sel_key = (pkg_name, tuple(sorted(entry["features"])), entry["no_default_features"], entry["all_features"])
+        if sel_key not in resolve_cache:
+            pkg_manifest = ws_members[pkg_name]["manifest_path"]
+            feat_args = []
+            if entry["no_default_features"]:
+                feat_args.append("--no-default-features")
+            if entry["all_features"]:
+                feat_args.append("--all-features")
+            if entry["features"]:
+                feat_args += ["--features", ",".join(entry["features"])]
+            ok_full, full_meta, full_err = _run_cargo_metadata(
+                ["--offline", "--manifest-path", pkg_manifest, *feat_args], ws
+            )
+            if ok_full and full_meta.get("resolve"):
+                id_to_name = {p["id"]: p["name"] for p in full_meta.get("packages", [])}
+                root_id = full_meta["resolve"].get("root") or ws_members[pkg_name]["id"]
+                adj = defaultdict(list)
+                for node in full_meta["resolve"].get("nodes", []):
+                    nid = node["id"]
+                    edges = []
+                    for dep in node.get("deps", []):
+                        kinds = [dk.get("kind") for dk in dep.get("dep_kinds", [])]
+                        # OR3-05: normal (None) and build ("build") only; dev-dependencies excluded.
+                        has_normal = any(k is None for k in kinds)
+                        has_build = any(k == "build" for k in kinds)
+                        if has_normal:
+                            edges.append((id_to_name.get(dep["pkg"], dep["pkg"]), dep["pkg"], "normal"))
+                        elif has_build:
+                            edges.append((id_to_name.get(dep["pkg"], dep["pkg"]), dep["pkg"], "build"))
+                    edges.sort(key=lambda t: (t[0], 0 if t[2] == "normal" else 1, t[1]))
+                    adj[nid] = [(pid, kind) for _, pid, kind in edges]
+                paths = _bfs_pkg_closure(root_id, adj, id_to_name)
+                resolve_cache[sel_key] = (paths, id_to_name)
+            elif not ok_full and any(
+                tok in full_err.lower() for tok in ("no matching package", "offline", "failed to get", "crates.io")
+            ):
+                resolve_cache[sel_key] = _workspace_nodeps_closure(ws_members, pkg_name, entry)
+            else:
+                raise ParseError(f"rule 34 cargo metadata for {pkg_name} ({sel}): {short(full_err, 300)}")
+
+        paths, id_to_name = resolve_cache[sel_key]
+        reached_by_name = {}
+        for pid, steps in paths.items():
+            nm = id_to_name[pid]
+            if nm not in reached_by_name or len(steps) < len(reached_by_name[nm]):
+                reached_by_name[nm] = steps
+
+        entry_ok = True
+        for bad in sorted(forbidden):
+            if bad in reached_by_name:
+                steps = reached_by_name[bad]
+                has_build = any(k == "build" for _, k in steps[1:])
+                via = " (via build dependency)" if has_build else ""
+                out.append(V(f"{root} ({pkg_name})",
+                             f"forbidden crate {bad} in normal+build closure ({sel}){via}; "
+                             f"shortest path: {_format_pkg_path(steps)}"))
+                entry_ok = False
+        if entry["needs_schema"] and schema_home not in reached_by_name:
+            out.append(V(f"{root} ({pkg_name})",
+                         f"required parser-free schema crate {schema_home} not in normal+build closure ({sel})"))
+            entry_ok = False
+
+        ws_in_closure = sorted(nm for nm in reached_by_name if nm in ws_members)
+        build_edges = sorted(
+            _format_pkg_path(steps) for nm, steps in reached_by_name.items()
+            if nm in ws_members and any(k == "build" for _, k in steps[1:])
+        )
+        present_checked.append({
+            "root": root, "package": pkg_name, "selection": sel, "passed": entry_ok,
+            "workspace_closure": ws_in_closure, "build_paths": build_edges,
+        })
+
+    stats = {
+        "workspace_checked": True,
+        "schema_home": schema_home,
+        "present_checked": present_checked,
+        "absent_reported": absent_reported,
+    }
+    _RULE34_CRATE_CACHE[cache_key] = (list(out), list(rep_items), dict(stats))
+    return out, stats
+
+
+def rule34(m, ctx):
+    """Rule 34 (R36, DR EX-02, OR1-09, OR2-01, OR3-05): parser-free synthetic loop (bead DAG + cargo metadata)."""
+    bg, memo = bead_graph(m), {}
+    roots = sorted(r for r in RULE34_ROOTS if r in bg)
+    predecessors = set()
+    for r in roots:
+        predecessors |= ancestors(bg, r, memo)
+
+    # Multi-source BFS from all six roots over predecessor edges to obtain one shortest path per reached bead.
+    paths = {r: [r] for r in roots}
+    q = deque(roots)
+    while q:
+        cur = q.popleft()
+        for p in sorted(bg.get(cur, ())):
+            if p in bg and p not in paths:
+                paths[p] = paths[cur] + [p]
+                q.append(p)
+
+    forbidden = {n for n, b in m["bead"].items() if b["wp"] in RULE34_FORBIDDEN_WPS} | (
+        RULE34_FORBIDDEN_BEADS & set(m["bead"])
+    )
+    out = []
+    for bad in sorted(forbidden & set(paths)):
+        reasons = []
+        if m["bead"][bad]["wp"] in RULE34_FORBIDDEN_WPS:
+            reasons.append(f"WP-{m['bead'][bad]['wp']:02d} parser")
+        if bad == 36:
+            reasons.append("claim ledger")
+        if bad == 305:
+            reasons.append("rail-alignment producer")
+        chain = " -> ".join(f"BD-{x:04d}" for x in paths[bad])
+        out.append(V(f"BD-{bad:04d}",
+                     f"forbidden {' / '.join(reasons)} in parser-free synthetic-loop closure; "
+                     f"shortest path: {chain}"))
+
+    crate_viol, crate_stats = rule34_crates_check(m, ctx)
+    out.extend(crate_viol)
+    ctx["rule34"] = {
+        "roots": len(roots),
+        "root_beads": [f"BD-{r:04d}" for r in roots],
+        "closure": len(predecessors),
+        "forbidden_found": len(forbidden & set(paths)),
+        "crates": crate_stats,
+    }
+    return out
+
+
+def _strip_parens(s):
+    out, depth = [], 0
+    for ch in s:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            out.append(ch)
+    return "".join(out)
+
+
+def _parse_dr_mutants(cell):
+    """Extract required mutant specifications from a §39.5 Named mutant cell."""
+    reqs = []
+    for raw_clause in _strip_parens(cell).split(";"):
+        clause = raw_clause.strip()
+        if not clause:
+            continue
+        # Backticked hyphenated mutant slugs (including `` `None`-as-fresh ``); skip CamelCase Rust types.
+        slugs = []
+        for mm in re.finditer(r"`([^`]+)`((?:-[a-z0-9]+)+)|`([a-z][a-z0-9]*(?:-[a-z0-9]+)+)`", clause):
+            if mm.group(1):
+                slugs.append(mm.group(1) + mm.group(2))
+            else:
+                slugs.append(mm.group(3))
+        if slugs:
+            for sl in slugs:
+                reqs.append({"kind": "slug", "slug": sl, "label": sl})
+            continue
+        # Bare lowercase hyphenated slug clause such as `crew-hours`.
+        if re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)+", clause):
+            reqs.append({"kind": "slug", "slug": clause, "label": clause})
+            continue
+        # Prose mutant clause (e.g. case 1): require quoted phrases plus distinctive tokens.
+        quotes = re.findall(r'"([^"]+)"', clause)
+        tokens = [w for w in re.findall(r"[0-9]+(?:\.[0-9]+)?-[a-z]+|[a-zA-Z]{5,}", clause)
+                  if w.lower() not in ("labelled", "domain", "reused", "region")]
+        reqs.append({"kind": "prose", "quotes": quotes, "tokens": tokens[:4], "label": clause})
+    return reqs
+
+
+def _mutant_in_text(req, text):
+    norm = text.replace("`", "")
+    low = norm.lower()
+    if req["kind"] == "slug":
+        return req["slug"].lower() in low
+    return (all(q.lower() in low for q in req["quotes"])
+            and all(tok.lower() in low for tok in req["tokens"]))
+
+
+def _mutant_via_owner_po(req, cited_row_pos, row_pos, po_row_text):
+    """True when a bead's acceptance cites a PO from the row's Owner-and-PO cell whose owner row names the mutant."""
+    for po in cited_row_pos:
+        text = po_row_text.get(po, "")
+        if not text:
+            continue
+        if _mutant_in_text(req, text):
+            return True
+        if req["kind"] == "slug" and re.search(r"\bmutants?\b", text, re.I):
+            parts = [w for w in req["slug"].lower().split("-") if len(w) >= 4 and w not in MUTANT_STOPWORDS]
+            if parts and all(w in text.lower() for w in parts):
+                return True
+            if any(
+                other != po and _mutant_in_text(req, po_row_text.get(other, ""))
+                and po in po_row_text.get(other, "")
+                for other in row_pos
+            ):
+                return True
+    return False
+
+
+def rule35(m, ctx):
+    """Rule 35 (R37, §39.5 DR counterexample suite): counterexample, control, mutant, M0/M1 bead in BD-0348 closure."""
+    e, lines, out = ev(m, ctx), m["text_lines"], []
+    a = find(lines, "### 39.5")
+    b = find(lines, "### 39.6", a)
+    rows = []
+    in_table = False
+    for i in range(a, b):
+        l = lines[i]
+        if l.startswith("| Case |"):
+            in_table = True
+            continue
+        if in_table and l.startswith("|---"):
+            continue
+        if in_table and re.match(r"^\|\s*\d+\s*\|", l):
+            c = cells(l)
+            if len(c) < 6:
+                raise ParseError(f"line {i + 1}: §39.5 DR suite row has {len(c)} cells, expected 6")
+            rows.append((i + 1, int(c[0]), c[1], c[2], c[3], c[4], c[5]))
+        elif in_table and l.strip() and not l.startswith("|"):
+            break
+    if not rows:
+        return [V("§39.5 DR suite", "no suite rows found in §39.5")]
+
+    filers = sorted(e["filers"].get("GATE-HARN-7") or {348})
+    po_row_text = e["po_row_text"]
+    owner_citations = 0
+
+    for line_no, case_no, ce, gc, mut_cell, owner_po, bead_cell in rows:
+        if not ce or ce == "—":
+            out.append(V(f"DR case {case_no}", f"line {line_no}: empty counterexample cell"))
+        if not gc or gc == "—":
+            out.append(V(f"DR case {case_no}", f"line {line_no}: empty green-control cell"))
+        if not mut_cell or mut_cell == "—":
+            out.append(V(f"DR case {case_no}", f"line {line_no}: empty named-mutant cell"))
+
+        m01 = [(int(num), int(ms)) for num, ms in re.findall(r"BD-(\d{4})\s*\(M([01])\)", bead_cell)]
+        m01_ids = {n for n, _ in m01}
+        all_bds = [int(x) for x in re.findall(r"BD-(\d{4})", bead_cell)]
+        for n in all_bds:
+            if n in m01_ids:
+                continue
+            tag = f"BD-{n:04d}"
+            # M2 / rerun beads are reported but not required in the M0/M1 GATE-HARN-7 closure (HYPOTHESIS).
+            if re.search(rf"{tag}\s*(?:reruns|\(M[2-9]\))", bead_cell):
+                reported(ctx, 35, f"DR case {case_no} ({tag})",
+                         "later-milestone rerun bead (reported, not required in M0/M1 GATE-HARN-7 closure)")
+            else:
+                m01.append((n, None))
+                m01_ids.add(n)
+        if not m01:
+            out.append(V(f"DR case {case_no}", f"line {line_no}: bead cell names no M0 or M1 bead ({bead_cell!r})"))
+            continue
+
+        mutants = _parse_dr_mutants(mut_cell) if mut_cell and mut_cell != "—" else []
+        row_pos = sorted(set(expand_ids(owner_po, "PO")))
+
+        for n, declared_ms in m01:
+            subj = f"DR case {case_no} (BD-{n:04d})"
+            b_row = m["bead"].get(n)
+            if b_row is None:
+                out.append(V(subj, f"line {line_no}: named bead BD-{n:04d} does not exist in §45"))
+                continue
+            if b_row["table"] not in (0, 1):
+                out.append(V(subj, f"line {line_no}: BD-{n:04d} sits in §45 table {b_row['table']}, not M0 or M1"))
+            elif declared_ms is not None and b_row["table"] != declared_ms:
+                out.append(V(subj, f"line {line_no}: declared (M{declared_ms}) but sits in §45 table {b_row['table']}"))
+            for f in filers:
+                if n not in e["clos"](f):
+                    out.append(V(subj, f"line {line_no}: BD-{n:04d} is not in GATE-HARN-7 filer BD-{f:04d}'s closure"))
+            if not mutants:
+                continue
+            bead_pos = set(expand_ids(strip_was(b_row["acc"]), "PO"))
+            cited_row_pos = sorted(bead_pos & set(row_pos))
+            for req in mutants:
+                if _mutant_in_text(req, b_row["acc"]):
+                    continue
+                if _mutant_via_owner_po(req, cited_row_pos, row_pos, po_row_text):
+                    owner_citations += 1
+                    continue
+                out.append(V(subj,
+                             f"line {line_no}: mutant {req['label']!r} not named in BD-{n:04d}'s acceptance "
+                             f"or a cited owner PO row ({', '.join(row_pos) or 'none'})"))
+
+    ctx["rule35"] = {
+        "rows": len(rows),
+        "filers": [f"BD-{f:04d}" for f in filers],
+        "owner_citations": owner_citations,
+    }
+    return out
+
+
+def rule37(m, ctx):
+    """Rule 37 (R39, DR P-13, §9 items 3–4): retired phrases absent from §43/App. D outside was-quotations,
+    and P-13 acceptance fixtures present in BD-0202, BD-0198 and BD-0235."""
+    cfg = m["retired"]
+    out, hits = [], 0
+    for i, (line, key) in enumerate(zip(m["text_lines"], m["keys"])):
+        top = key.split(".")[0] if key else ""
+        if top not in ("43", "D"):
+            continue
+        masked = WAS_QUOTED.sub(" ", line)
+        masked_low = masked.lower()
+        for ph in cfg["phrases"]:
+            if ph["kind"] == "literal":
+                if ph["text"].lower() in masked_low:
+                    hits += 1
+                    out.append(V(f"§{key} line {i + 1}",
+                                 f"retired phrase {ph['text']!r} outside a was-quotation (owner: {ph['owner']})"))
+            elif ph["kind"] == "flip_rate_trigger":
+                segs = cells(masked) if masked.lstrip().startswith("|") else re.split(r"(?<=[.!?])\s+", masked)
+                for seg in segs:
+                    if "KILL-ECON-1" not in seg or not ph["re"].search(seg):
+                        continue
+                    flagged = False
+                    for cl in seg.split(";"):
+                        if ph["re"].search(cl) and not DIAGNOSTIC_QUALIFIER.search(cl):
+                            flagged = True
+                            break
+                    if flagged:
+                        hits += 1
+                        out.append(V(f"§{key} line {i + 1}",
+                                     f"retired flip-rate trigger for KILL-ECON-1 outside a was-quotation "
+                                     f"(owner: {ph['owner']})"))
+
+    present_fx = 0
+    for fx in cfg["p13_fixtures"]:
+        n = fx["bead"]
+        b_row = m["bead"].get(n)
+        if b_row is None or fx["marker"] not in b_row["acc"]:
+            out.append(V(f"BD-{n:04d}",
+                         f"missing required P-13 acceptance fixture {fx['marker']!r} ({fx['owner']})"))
+        else:
+            present_fx += 1
+
+    ctx["rule37"] = {
+        "retired_phrases": len(cfg["phrases"]),
+        "retired_hits": hits,
+        "p13_fixtures": present_fx,
+        "p13_expected": len(cfg["p13_fixtures"]),
+    }
+    return out
+
+
 RULES = {
     1: ("R1", "every predecessor exists and the graph has no cycle", rule1),
     2: ("R1", "WP-01 and BD-0001 are the only roots and reach everything", rule2),
@@ -2391,6 +3069,12 @@ RULES = {
     28: ("R30", "every gate bead's acceptance states a decision", rule28),
     21: ("R24", "the seed's identity map is one-to-one and a tracker export reproduces its fields and blocking edges", rule21),
     33: ("R35", "source coverage: §11.4's coverage rows, parser list, owner rows and App. J sources", rule33),
+    34: ("R36", "parser-free synthetic loop: bead closure and crate normal+build closure exclude parsers and ledger",
+         rule34),
+    35: ("R37", "DR counterexample suite (§39.5): counterexample, control, mutant, M0/M1 bead in BD-0348 closure",
+         rule35),
+    37: ("R39", "derivative text matches its owner: retired phrases absent from §43/App. D and P-13 fixtures present",
+         rule37),
     38: ("R40", "no edge touching a milestone exception runs from a later milestone into an earlier one", rule38),
 }
 
@@ -2439,6 +3123,7 @@ def facts(m, ctx):
                    "exit_sets": ctx.get("rule26"), "timed_rows": ctx.get("rule27"),
                    "gate_beads": ctx.get("rule28")},
         "seed": ctx.get("rule21"),
+        "r7": {"rule34": ctx.get("rule34"), "rule35": ctx.get("rule35"), "rule37": ctx.get("rule37")},
     }
 
 
@@ -2926,11 +3611,12 @@ def rule_key(r):
     return int(r.rsplit("-", 1)[1])
 
 
-def selftest(text, names):
+def selftest(text, names, workspace=None, workspace_explicit=False, rule34_crates=None, retired_phrases=None):
     out = []
     for name in names:
         expect, tedit, medit, regen = PLANTS[name]
-        m = parse(tedit(text) if tedit else text)
+        m = parse(tedit(text) if tedit else text, workspace=workspace, workspace_explicit=workspace_explicit,
+                  rule34_crates=rule34_crates, retired_phrases=retired_phrases)
         if medit:
             medit(m)
         if regen:
@@ -2952,12 +3638,12 @@ def selftest(text, names):
 
 # ---------------------------------------------------------------- corpus (--corpus, BD-0003.11)
 
-CORPUS_RULES = tuple(range(1, 34)) + (38,)  # §44.4 rules with a planted violation that must fail by name
+CORPUS_RULES = tuple(range(1, 36)) + (37, 38)  # §44.4 rules with a planted violation that must fail by name
 CORPUS_A = {"check-det": "det/", "check-caps": "caps/", "check-lifts": "lifts/", "registry-check": "registry/",
             "loc": "loc/", "cargo-deny": "deny/"}  # Corpus A id -> its rule names' prefix
 CORPUS_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 CORPUS_MARKER = "implemented by BD-0333"
-MARKER_RULES = (34, 35, 36, 37)
+MARKER_RULES = (36,)
 RULE33_PARTS = ("a", "b", "c", "d")
 PROTOTYPE_PLANTS = 35  # §44.4: r3's 8, r4's 7, r5's 6, r6's 4, r6b's 4 and r7's 6
 KNOWN_ANSWERS = "tools/plan-check/fixtures/known_answers_r7.toml"
@@ -3004,7 +3690,7 @@ def manifest_problems(entries):
             out += [f"{i}: plant {p} is registered for rule {PLANTS[p][0]}, not {n}" for p in names if PLANTS[p][0] != n]
             plants.update(names)
         if marker is not None and (marker != CORPUS_MARKER or n not in MARKER_RULES):
-            out.append(f"{i}: the marker {CORPUS_MARKER!r} belongs only on a rule 34–37 plant")
+            out.append(f"{i}: the marker {CORPUS_MARKER!r} belongs only on an unimplemented BD-0333 plant (rule 36)")
         if (n == 33) != (e.get("part") in RULE33_PARTS):
             out.append(f"{i}: a rule-33 plant, and only one, names its part (a)–(d)")
     out += [f"plant {p} is registered {k} times (one construction, one id)" for p, k in sorted(plants.items()) if k > 1]
@@ -3026,13 +3712,13 @@ def fact_at(f, path):
     return f
 
 
-def corpus_plant(text, e):
+def corpus_plant(text, e, workspace=None, workspace_explicit=False):
     n, names, marker = corpus_rule(e.get("rule")), corpus_patches(e), e.get("marker")
     row = {k: e.get(k) for k in ("corpus", "id", "rule", "source", "patch", "part", "marker") if e.get(k) is not None}
     if n is None or names is None:
         return {**row, "observed": [], "verdict": "fail", "why": "no plan-check rule or no registered plant"}
     try:
-        res = selftest(text, names)
+        res = selftest(text, names, workspace=workspace, workspace_explicit=workspace_explicit)
     except ParseError as x:
         return {**row, "observed": [], "verdict": "fail", "why": f"the plant does not apply: {x}"}
     per = [r["failed"] for r in res]
@@ -3053,11 +3739,11 @@ def corpus_plant(text, e):
     return {**row, "observed": observed, "verdict": verdict, **({"why": why} if why else {})}
 
 
-def corpus(text, entries, known, only=()):
+def corpus(text, entries, known, only=(), workspace=None, workspace_explicit=False):
     """BD-0003.11's report lines: the manifest, the clean plan against the known answers, then each B and C plant."""
     probs = manifest_problems(entries)
     lines = [{"corpus": "manifest", "id": "corpus.toml", "problems": probs, "verdict": "fail" if probs else "pass"}]
-    m = parse(text)
+    m = parse(text, workspace=workspace, workspace_explicit=workspace_explicit)
     viol, _, ctx = run(m)
     f = facts(m, ctx)
     mism = [{"fact": k, "known": v, "computed": fact_at(f, k)} for k, v in sorted(known.items()) if fact_at(f, k) != v]
@@ -3066,11 +3752,11 @@ def corpus(text, entries, known, only=()):
                   "mismatches": mism, "verdict": "pass" if known and not observed and not mism else "fail"})
     for e in entries:
         if e.get("corpus") in ("B", "C") and (not only or e.get("id") in only):
-            lines.append(corpus_plant(text, e))
+            lines.append(corpus_plant(text, e, workspace=workspace, workspace_explicit=workspace_explicit))
     return lines
 
 
-def corpus_main(plan, manifest, known_file, only, out):
+def corpus_main(plan, manifest, known_file, only, out, workspace=None, workspace_explicit=False):
     known_file = known_file or os.path.join(os.path.dirname(os.path.abspath(plan)), KNOWN_ANSWERS)
     with open(manifest, "rb") as fh:
         mb = fh.read()
@@ -3084,7 +3770,7 @@ def corpus_main(plan, manifest, known_file, only, out):
     if missing:
         raise ValueError(f"corpus: --only names no manifest id: {', '.join(missing)}")
     with open(plan, encoding="utf-8") as fh:
-        lines = corpus(fh.read(), entries, known, set(only))
+        lines = corpus(fh.read(), entries, known, set(only), workspace=workspace, workspace_explicit=workspace_explicit)
     plants = [x for x in lines if x["corpus"] in ("B", "C")]
     code = EXIT_VIOLATIONS if any(x["verdict"] == "fail" for x in lines) else EXIT_OK
     summary = {"check": "plan-check --corpus", "plants": sum(e.get("corpus") in ("B", "C") for e in entries),
@@ -3125,15 +3811,22 @@ def emit(viol, summary, out):
 
 
 def main(argv):
-    global EXEMPTIONS_FILE
+    global EXEMPTIONS_FILE, RULE34_CRATES_FILE, RETIRED_PHRASES_FILE
     plan, out, st, names, i = DEFAULT_PLAN, None, False, [], 0
     mode, target, seed_file, interrupt, known_file, only = None, None, None, None, None, []
+    workspace_arg = None
     while i < len(argv):
         a = argv[i]
         if a == "--plan" and i + 1 < len(argv):
             plan, i = argv[i + 1], i + 2
         elif a == "--exemptions" and i + 1 < len(argv):
             EXEMPTIONS_FILE, i = argv[i + 1], i + 2
+        elif a == "--workspace" and i + 1 < len(argv):
+            workspace_arg, i = argv[i + 1], i + 2
+        elif a == "--rule34-crates" and i + 1 < len(argv):
+            RULE34_CRATES_FILE, i = argv[i + 1], i + 2
+        elif a == "--retired-phrases" and i + 1 < len(argv):
+            RETIRED_PHRASES_FILE, i = argv[i + 1], i + 2
         elif a == "--out" and i + 1 < len(argv):
             out, i = argv[i + 1], i + 2
         elif a == "--selftest":
@@ -3166,13 +3859,16 @@ def main(argv):
               "modes; --seed-file goes with --br-import or --round-trip, --interrupt-at with --br-import, "
               "--known-answers and --only with --corpus", file=sys.stderr)
         return EXIT_USAGE
+    workspace_explicit = workspace_arg is not None
+    workspace = os.path.abspath(workspace_arg) if workspace_arg is not None else os.path.dirname(os.path.abspath(plan))
     try:
         if mode == "--close-rules":
             viol, stats = close_rules(read_export(target), os.path.dirname(os.path.abspath(plan)))
             return emit([rule_line("close-rule", "§45.1 close rules", v) for v in viol],
                         {"check": "plan-check --close-rules", "rule": "plan-check/close-rule", **stats}, out)
         if mode == "--corpus":
-            return corpus_main(plan, target, known_file, only, out)
+            return corpus_main(plan, target, known_file, only, out,
+                               workspace=workspace, workspace_explicit=workspace_explicit)
         text = None if seed_file and mode else open(plan, encoding="utf-8").read()
         seed = json.load(open(seed_file, encoding="utf-8")) if seed_file else seed_graph(parse(text)) if mode else None
         if mode == "--seed-out":
@@ -3189,7 +3885,7 @@ def main(argv):
             return emit([rule_line(21, RULES[21][1], v, RULES[21][0]) for v in viol],
                         {"check": "plan-check --round-trip", "rule": "plan-check/rule-21", **stats}, out)
         if st:
-            res = selftest(text, names or list(PLANTS))
+            res = selftest(text, names or list(PLANTS), workspace=workspace, workspace_explicit=workspace_explicit)
             lines = [json.dumps(r, sort_keys=True, ensure_ascii=False) for r in res]
             ok = all(r["verdict"] != "fail" for r in res)
             lines.append(json.dumps({"check": "plan-check --selftest", "plants": len(res),
@@ -3198,7 +3894,7 @@ def main(argv):
                                      "exit": EXIT_OK if ok else EXIT_VIOLATIONS}, sort_keys=True))
             code = EXIT_OK if ok else EXIT_VIOLATIONS
         else:
-            m = parse(text)
+            m = parse(text, workspace=workspace, workspace_explicit=workspace_explicit)
             viol, reported, ctx = run(m)
             lines = [json.dumps(v, sort_keys=True, ensure_ascii=False) for v in viol]
             code = EXIT_OK if not viol else EXIT_VIOLATIONS

@@ -304,10 +304,11 @@ fn corpus_prototype_r7_rule38() {
     assert_eq!(rule_no(p), 38);
 }
 
-/// Case 8: the five rule-34–37 plants are present under the marker and
-/// reported `ExpectedRed`, never counted passed; without the marker an
-/// unimplemented rule's plant fails, and the marker on an implemented rule's
-/// plant fails.
+/// Case 8: after BD-0333.3 implements rules 34, 35 and 37, only the rule-36
+/// plant remains under the marker and is reported `ExpectedRed`, never counted
+/// passed; the four retired rule-34, -35 and -37 plants now fail with their
+/// rule names; without the marker an unimplemented rule's plant fails, and the
+/// marker on an implemented rule's plant fails.
 #[test]
 fn corpus_prototype_r7_expected_red() {
     let f = full();
@@ -315,21 +316,32 @@ fn corpus_prototype_r7_expected_red() {
         .into_iter()
         .filter(|l| l["marker"] == "implemented by BD-0333")
         .collect();
-    assert_eq!(red.len(), 5);
+    assert_eq!(red.len(), 1);
     let mut ns: Vec<u32> = red.iter().map(|l| rule_no(l)).collect();
     ns.sort();
-    assert_eq!(ns, [34, 35, 35, 36, 37]);
+    assert_eq!(ns, [36]);
     for l in &red {
         assert_eq!(l["verdict"], "ExpectedRed", "{l}");
         assert_eq!(l["observed"], serde_json::json!([]), "{l}");
         assert_eq!(l["source"], "r7");
     }
+    for (id, want_rule) in [
+        ("r7-rule34-bd0328-on-bd0036", 34),
+        ("r7-rule35-bd0343-dropped", 35),
+        ("r7-rule35-empty-mutant-cell", 35),
+        ("r7-rule37-older-release-restored", 37),
+    ] {
+        let p = line(f, id);
+        all_pass(&[p]);
+        assert_eq!(rule_no(p), want_rule, "{p}");
+        assert!(p.get("marker").is_none(), "marker must be retired: {p}");
+    }
     let sm = summary(f);
     let passed = plants(f).iter().filter(|l| l["verdict"] == "pass").count();
-    assert_eq!(sm["expected_red"], 5);
+    assert_eq!(sm["expected_red"], 1);
     assert_eq!(sm["passed"], passed);
     assert_eq!(
-        sm["passed"].as_u64().unwrap() + 5,
+        sm["passed"].as_u64().unwrap() + 1,
         sm["run"].as_u64().unwrap()
     );
 
@@ -470,7 +482,7 @@ fn corpus_manifest_complete() {
                 .unwrap()
         })
         .collect();
-    for n in (1..=33).chain([38]) {
+    for n in (1..=35).chain([37, 38]) {
         assert!(covered.contains(&n), "rule {n} has no plant");
     }
 

@@ -1,0 +1,48 @@
+# Rule 37 retired-phrase list and DR P-13 acceptance fixtures (BD-0333.3; §44.4 rule 37, DR P-13, §9 items 3–4).
+# File name, flip-rate pattern and was-quotation detector are HYPOTHESIS.
+# Every phrase row states its authoritative owner reference; an entry without an owner is refused at load.
+
+[[phrase]]
+id = "drop-c3-from-pricing"
+kind = "literal"
+text = "drop C3 from pricing"
+owner = "D7 §22.15 (KILL-ECON-1, KILL-ECON-2; DR P-13)"
+
+[[phrase]]
+id = "llm-coordinator-becomes-reference"
+kind = "literal"
+text = "with an LLM coordinator becomes the reference"
+owner = "D8 §30.17 (KILL-AGENT-PLANEX; DR P-13)"
+
+[[phrase]]
+id = "invalidates-every-older-release"
+kind = "literal"
+text = "invalidates every older release"
+owner = "D8 §29.7 step 8 (PO-AUTH-9; DR P-13)"
+
+[[phrase]]
+id = "terminal-reference-is-free"
+kind = "literal"
+text = "The terminal reference is free"
+owner = "D8 §28 (GB-ARENA-3; DR §9 item 4)"
+
+[[phrase]]
+id = "kill-econ-1-flip-rate-trigger"
+kind = "flip_rate_trigger"
+pattern = 'flip rate\s+(?:is\s+)?(?:below|under|<|<=|≤)\s*\d+(?:\.\d+)?%'
+owner = "D7 §22.15, D1 BET-4 (KILL-ECON-1; DR §9 item 3)"
+
+[[p13_fixture]]
+bead = 202
+marker = "DR P-13 acceptance 1"
+owner = "D7 §22.15 (economics fallback)"
+
+[[p13_fixture]]
+bead = 198
+marker = "DR P-13 acceptance 2"
+owner = "D8 §30.17 (reference selection)"
+
+[[p13_fixture]]
+bead = 235
+marker = "DR P-13 acceptance 3"
+owner = "D8 §29.7 step 8 (revocation with late acknowledgement)"

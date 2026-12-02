@@ -280,8 +280,8 @@ fn graph_rules_clean_r7() {
     assert_eq!(s["violations"], 0);
     assert_eq!(s["exit"], 0);
     // No rule of this child reports anything on the committed plan; the
-    // reported items there are BD-0003.7's (rules 10, 11 and 33) and
-    // BD-0003.8's (rules 22 and 23).
+    // reported items there are BD-0003.7's (rules 10, 11 and 33),
+    // BD-0003.8's (rules 22 and 23) and BD-0333.3's (rules 34 and 35).
     let rep = s["reported"].as_array().unwrap();
     assert!(
         rep.iter().all(|r| [
@@ -289,7 +289,9 @@ fn graph_rules_clean_r7() {
             "plan-check/rule-11",
             "plan-check/rule-22",
             "plan-check/rule-23",
-            "plan-check/rule-33"
+            "plan-check/rule-33",
+            "plan-check/rule-34",
+            "plan-check/rule-35"
         ]
         .contains(&r["rule"].as_str().unwrap())),
         "{rep:?}"
