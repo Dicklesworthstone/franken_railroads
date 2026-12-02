@@ -20,6 +20,7 @@ mod gen_topology;
 pub mod ledger;
 pub mod lifts;
 pub mod loc;
+pub mod mutants;
 pub mod plan_check;
 mod plan_trip;
 mod recover_freight;
@@ -182,6 +183,12 @@ pub const CHECKS: &[Check] = &[
         about: "evaluate per-change CI lane reports against registries/ci_expected_red.toml",
         run: Some(ci_lane::check_merge),
     },
+    Check {
+        name: "mutants",
+        owner: "BD-0047",
+        about: "run registered §39.6 feature-gated potency mutants and write frr-mutation-report/1",
+        run: Some(mutants::check),
+    },
 ];
 
 /// Look up a registered check by name.
@@ -328,6 +335,7 @@ mod tests {
                     | "selftest"
                     | "ci-lane"
                     | "ci-merge"
+                    | "mutants"
                     | "gen-topology"
                     | "run-physical"
                     | "plan-trip"

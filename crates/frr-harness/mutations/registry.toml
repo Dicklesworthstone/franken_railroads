@@ -1,0 +1,139 @@
+# Registered §39.6 feature-gated potency mutants (BD-0047, plan §39.6).
+#
+# Every `mut-*` Cargo feature declared by any workspace member MUST appear here
+# with its package, integration test target, exact discriminating kill test(s),
+# and owning bead. `cargo xtask mutants` validates completeness against the
+# workspace manifests and test files before running any baseline or mutant.
+
+[[mutant]]
+id = "mut-inv-dedupe-silent"
+package = "frr-harness"
+test = "criteria"
+kills = ["inventory_rejects_duplicate_key"]
+bead = "BD-0047.1"
+
+[[mutant]]
+id = "mut-inv-marker-optional"
+package = "frr-harness"
+test = "criteria"
+kills = ["inventory_rejects_dangling_marker"]
+bead = "BD-0047.1"
+
+[[mutant]]
+id = "mut-obl-status-any"
+package = "frr-harness"
+test = "obligations"
+kills = ["obligations_reject_unevidenced_status"]
+bead = "BD-0047.2"
+
+[[mutant]]
+id = "mut-fix-skip-digest"
+package = "frr-harness"
+test = "fixtures"
+kills = ["fixtures_digest_verified"]
+bead = "BD-0047.3"
+
+[[mutant]]
+id = "mut-fix-oracle-frr"
+package = "frr-harness"
+test = "fixtures"
+kills = ["fixtures_regenerated_from_candidate_rejected"]
+bead = "BD-0047.3"
+
+[[mutant]]
+id = "mut-week1-zero-assert-pass"
+package = "frr-harness"
+test = "week1"
+kills = ["week1_vacuous_pass_rejected"]
+bead = "BD-0047.4"
+
+[[mutant]]
+id = "mut-week1-marker-any"
+package = "frr-harness"
+test = "week1"
+kills = ["week1_wrong_failure_under_marker_rejected"]
+bead = "BD-0047.4"
+
+[[mutant]]
+id = "mut-val-skip-totals"
+package = "frr-harness"
+test = "e2elog"
+kills = ["log_rejects_inconsistent_totals"]
+bead = "BD-0048"
+
+[[mutant]]
+id = "mut-val-accept-exit1"
+package = "frr-harness"
+test = "e2elog"
+kills = ["log_rejects_exit_code_one"]
+bead = "BD-0048"
+
+[[mutant]]
+id = "mut-val-summary-optional"
+package = "frr-harness"
+test = "e2elog"
+kills = ["log_missing_summary_incomplete"]
+bead = "BD-0048"
+
+[[mutant]]
+id = "mut-run-continue-after-fail"
+package = "frr-harness"
+test = "runner"
+kills = ["runner_failing_step_stops"]
+bead = "BD-0049"
+
+[[mutant]]
+id = "mut-run-script-summary"
+package = "frr-harness"
+test = "runner"
+kills = ["runner_summary_not_script_writable"]
+bead = "BD-0049"
+
+[[mutant]]
+id = "mut-run-exit1-ok"
+package = "frr-harness"
+test = "runner"
+kills = ["runner_exit_one_rejected"]
+bead = "BD-0049"
+
+[[mutant]]
+id = "mut-adm-prefix-capability"
+package = "xtask"
+test = "consumer_admissions"
+kills = ["admission_linprog_as_highs_fails"]
+bead = "BD-0333.4"
+
+[[mutant]]
+id = "mut-adm-accept-unknown-class"
+package = "xtask"
+test = "consumer_admissions"
+kills = ["admission_unregistered_class_fails"]
+bead = "BD-0333.4"
+
+[[mutant]]
+id = "mut-adm-skip-pin-fields"
+package = "xtask"
+test = "consumer_admissions"
+kills = ["admission_missing_field_fails"]
+bead = "BD-0333.4"
+
+[[mutant]]
+id = "mut-po-suite-1-deps-manifest-only"
+package = "xtask"
+test = "po_suite_1"
+kills = ["po_suite_1_feature_resolved_runtime"]
+bead = "BD-0006"
+
+[[mutant]]
+id = "mut-po-suite-1-deps-asup-version-only"
+package = "xtask"
+test = "po_suite_1"
+kills = ["po_suite_1_foreign_source_same_version"]
+bead = "BD-0006"
+
+[[mutant]]
+id = "mut-po-suite-1-deps-accept-any-receipt"
+package = "xtask"
+test = "po_suite_1"
+kills = ["po_suite_1_test_root_receipt"]
+bead = "BD-0006"
