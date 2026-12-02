@@ -7,6 +7,7 @@
 //! can never mistake an absent check for a pass (BD-0001).
 
 pub mod caps;
+pub mod ci_lane;
 pub mod deny;
 pub mod deps;
 pub mod det;
@@ -169,6 +170,18 @@ pub const CHECKS: &[Check] = &[
         about: "the planted-violation corpus's xtask checks (Corpus A); `plan-check --corpus` runs the plan rules' plants",
         run: Some(selftest::check),
     },
+    Check {
+        name: "ci-lane",
+        owner: "BD-0004",
+        about: "run a §35.4 CI lane and write its frr-ci-lane-report/1 JSON report",
+        run: Some(ci_lane::check_lane),
+    },
+    Check {
+        name: "ci-merge",
+        owner: "BD-0004",
+        about: "evaluate per-change CI lane reports against registries/ci_expected_red.toml",
+        run: Some(ci_lane::check_merge),
+    },
 ];
 
 /// Look up a registered check by name.
@@ -313,6 +326,8 @@ mod tests {
                     | "check-caps"
                     | "plan-check"
                     | "selftest"
+                    | "ci-lane"
+                    | "ci-merge"
                     | "gen-topology"
                     | "run-physical"
                     | "plan-trip"

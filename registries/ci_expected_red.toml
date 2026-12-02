@@ -1,0 +1,17 @@
+# Frozen M0 expected-red CI criteria registry (BD-0004; plan §35.4).
+#
+# `cargo xtask ci-merge` reads this file. Shipped empty by BD-0004; BD-0047
+# fills it with the frozen M0 acceptance criteria that may remain red with
+# their named missing capabilities.
+#
+# Row schema (registered in `registries/_schemas.toml` as `ci-expected-red`):
+#   [[expected_red]]
+#   lane               = "lane-x86_64-linux" | "lane-aarch64-macos" | "*"
+#   step               = "<step name>"   # required unless `rule` is set
+#   rule               = "<rule name>"   # optional; when set, every failing rule
+#                                        # of a red step must be registered
+#   missing_capability = "<named missing capability>"
+#   owner              = "<owning bead, e.g. BD-0047>"
+#   note               = "<optional explanation>"
+#
+# Shipped empty; BD-0047 fills it.

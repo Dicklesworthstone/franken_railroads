@@ -206,3 +206,13 @@ type = "rows"
 id = "id"
 required = { id = "integer", meaning = "string", draws = "string", consumer = "string", keyed_by = "integer", exogenous = "boolean", unit = { type = "string", one_of = ["operating_hours", "car_miles", "mgt", "days"] }, card = "string", colour = { type = "string", one_of = ["verified", "validated", "estimated", "unrated"] }, beyond_card = "boolean", ordinal_law = "integer" }
 optional = { quantiles = "string" }
+
+[[registry]]
+name = "ci-expected-red"
+files = ["registries/ci_expected_red.toml"]
+note = "BD-0004 ci-merge expected-red M0 criteria (xtask::ci_lane::ExpectedRedRegistry); BD-0047 fills it"
+[registry.section.expected_red]
+type = "rows"
+absent_ok = true
+required = { lane = "string", missing_capability = "string", owner = "string" }
+optional = { step = "string", rule = "string", note = "string" }

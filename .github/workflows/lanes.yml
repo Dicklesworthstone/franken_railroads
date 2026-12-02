@@ -1,0 +1,371 @@
+name: CI lanes
+
+on:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * *"
+
+concurrency:
+  group: lanes-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  lane-x86_64-linux:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust verification tools (x86_64 Linux)
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
+          mkdir -p "$RUNNER_TEMP/frr-tools" "$RUNNER_TEMP/frr-build"
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/frr-rch.tar.gz" \
+            https://github.com/Dicklesworthstone/remote_compilation_helper/releases/download/v2.1.37/rch-v2.1.37-x86_64-unknown-linux-gnu.tar.gz
+          printf '%s  %s\n' b5456fc28e6a738961c9631fb8dc3435270044914e7376fe828a9b398107c745 "$RUNNER_TEMP/frr-rch.tar.gz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/frr-rch.tar.gz" -C "$RUNNER_TEMP/frr-tools" rch
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/cargo-deny.tar.gz" \
+            https://github.com/EmbarkStudios/cargo-deny/releases/download/0.20.2/cargo-deny-0.20.2-x86_64-unknown-linux-musl.tar.gz
+          printf '%s  %s\n' 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f "$RUNNER_TEMP/cargo-deny.tar.gz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/cargo-deny.tar.gz" -C "$RUNNER_TEMP/frr-tools" --strip-components=1 \
+            cargo-deny-0.20.2-x86_64-unknown-linux-musl/cargo-deny
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/br.tar.gz" \
+            https://github.com/Dicklesworthstone/beads_rust/releases/download/v0.7.6/br-0.7.6-linux_amd64.tar.gz
+          printf '%s  %s\n' 56baae2df5e7cc6f6537e05fd5f560192a9d5ceb02659c61b10b9610b45eb3ef "$RUNNER_TEMP/br.tar.gz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/br.tar.gz" -C "$RUNNER_TEMP/frr-tools" br
+          printf '%s\n' "$RUNNER_TEMP/frr-tools" >> "$GITHUB_PATH"
+          printf 'BUILD_SSD=%s\nCARGO_TARGET_DIR=%s\nCARGO_DENY=%s\n' \
+            "$RUNNER_TEMP/frr-build" \
+            "$RUNNER_TEMP/frr-build/target" \
+            "$RUNNER_TEMP/frr-tools/cargo-deny" >> "$GITHUB_ENV"
+      - name: Provision pinned RustSec advisory snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          pin_line="$(grep -m1 '^# frr-advisory-snapshot:' deny.toml)"
+          url="$(printf '%s\n' "$pin_line" | sed -n 's/.*url=\([^ ]*\).*/\1/p')"
+          rev="$(printf '%s\n' "$pin_line" | sed -n 's/.*rev=\([^ ]*\).*/\1/p')"
+          dir="$(printf '%s\n' "$pin_line" | sed -n 's/.*dir=\([^ ]*\).*/\1/p')"
+          db_dir="${CARGO_HOME:-$HOME/.cargo}/advisory-dbs/$dir"
+          mkdir -p "$(dirname "$db_dir")"
+          if [ ! -d "$db_dir/.git" ]; then
+            git init -q "$db_dir"
+            git -C "$db_dir" remote add origin "$url"
+          fi
+          git -C "$db_dir" fetch --depth 1 origin "$rev"
+          git -C "$db_dir" checkout --detach --force "$rev"
+      - name: Fetch all locked platform dependencies
+        shell: bash
+        run: rch exec -- cargo fetch --locked
+      - name: Run lane-x86_64-linux
+        shell: bash
+        run: |
+          set -uo pipefail
+          set +e
+          rch exec -- cargo run -p xtask --locked -- ci-lane lane-x86_64-linux --report "$RUNNER_TEMP/lane-x86_64-linux.json"
+          rc=$?
+          set -e
+          exit "$rc"
+      - name: Upload lane-x86_64-linux report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lane-x86_64-linux-report
+          path: ${{ runner.temp }}/lane-x86_64-linux.json
+          if-no-files-found: error
+
+  lane-aarch64-macos:
+    if: github.event_name != 'schedule'
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust verification tools (AArch64 macOS)
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
+          mkdir -p "$RUNNER_TEMP/frr-tools" "$RUNNER_TEMP/frr-build" \
+            "$RUNNER_TEMP/unpack-rch" "$RUNNER_TEMP/unpack-deny" "$RUNNER_TEMP/unpack-br"
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/frr-rch.tar.gz" \
+            https://github.com/Dicklesworthstone/remote_compilation_helper/releases/download/v2.1.37/rch-v2.1.37-aarch64-apple-darwin.tar.gz
+          printf '%s  %s\n' 753f22d9093470697dde0ea17649990794d8a497b5abf615e632c3e5d631169d "$RUNNER_TEMP/frr-rch.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/frr-rch.tar.gz" -C "$RUNNER_TEMP/unpack-rch"
+          find "$RUNNER_TEMP/unpack-rch" -type f -name rch -exec cp {} "$RUNNER_TEMP/frr-tools/rch" \;
+          chmod +x "$RUNNER_TEMP/frr-tools/rch"
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/cargo-deny.tar.gz" \
+            https://github.com/EmbarkStudios/cargo-deny/releases/download/0.20.2/cargo-deny-0.20.2-aarch64-apple-darwin.tar.gz
+          printf '%s  %s\n' fe67d82a10d8597a3549364cb733a3f9cc1bfff9031b7ae46384a9f2a72090c3 "$RUNNER_TEMP/cargo-deny.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/cargo-deny.tar.gz" -C "$RUNNER_TEMP/unpack-deny"
+          find "$RUNNER_TEMP/unpack-deny" -type f -name cargo-deny -exec cp {} "$RUNNER_TEMP/frr-tools/cargo-deny" \;
+          chmod +x "$RUNNER_TEMP/frr-tools/cargo-deny"
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/br.tar.gz" \
+            https://github.com/Dicklesworthstone/beads_rust/releases/download/v0.7.6/br-0.7.6-darwin_arm64.tar.gz
+          printf '%s  %s\n' d01a4ef66aa5cd40152fc6481b78def7b6dfefd56da1b26dd1c84b38603de6f6 "$RUNNER_TEMP/br.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/br.tar.gz" -C "$RUNNER_TEMP/unpack-br"
+          find "$RUNNER_TEMP/unpack-br" -type f -name br -exec cp {} "$RUNNER_TEMP/frr-tools/br" \;
+          chmod +x "$RUNNER_TEMP/frr-tools/br"
+          printf '%s\n' "$RUNNER_TEMP/frr-tools" >> "$GITHUB_PATH"
+          printf 'BUILD_SSD=%s\nCARGO_TARGET_DIR=%s\nCARGO_DENY=%s\n' \
+            "$RUNNER_TEMP/frr-build" \
+            "$RUNNER_TEMP/frr-build/target" \
+            "$RUNNER_TEMP/frr-tools/cargo-deny" >> "$GITHUB_ENV"
+          for py in python3 /opt/homebrew/bin/python3 python3.13 python3.12 python3.11; do
+            if command -v "$py" >/dev/null 2>&1 && "$py" -I -c 'import tomllib' >/dev/null 2>&1; then
+              printf 'PYTHON=%s\n' "$(command -v "$py")" >> "$GITHUB_ENV"
+              break
+            fi
+          done
+      - name: Provision pinned RustSec advisory snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          pin_line="$(grep -m1 '^# frr-advisory-snapshot:' deny.toml)"
+          url="$(printf '%s\n' "$pin_line" | sed -n 's/.*url=\([^ ]*\).*/\1/p')"
+          rev="$(printf '%s\n' "$pin_line" | sed -n 's/.*rev=\([^ ]*\).*/\1/p')"
+          dir="$(printf '%s\n' "$pin_line" | sed -n 's/.*dir=\([^ ]*\).*/\1/p')"
+          db_dir="${CARGO_HOME:-$HOME/.cargo}/advisory-dbs/$dir"
+          mkdir -p "$(dirname "$db_dir")"
+          if [ ! -d "$db_dir/.git" ]; then
+            git init -q "$db_dir"
+            git -C "$db_dir" remote add origin "$url"
+          fi
+          git -C "$db_dir" fetch --depth 1 origin "$rev"
+          git -C "$db_dir" checkout --detach --force "$rev"
+      - name: Fetch all locked platform dependencies
+        shell: bash
+        run: rch exec -- cargo fetch --locked
+      - name: Run lane-aarch64-macos
+        shell: bash
+        run: |
+          set -uo pipefail
+          set +e
+          rch exec -- cargo run -p xtask --locked -- ci-lane lane-aarch64-macos --report "$RUNNER_TEMP/lane-aarch64-macos.json"
+          rc=$?
+          set -e
+          exit "$rc"
+      - name: Upload lane-aarch64-macos report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lane-aarch64-macos-report
+          path: ${{ runner.temp }}/lane-aarch64-macos.json
+          if-no-files-found: error
+
+  merge:
+    needs: [lane-x86_64-linux, lane-aarch64-macos]
+    if: always() && github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust and rch
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal
+          mkdir -p "$RUNNER_TEMP/frr-tools" "$RUNNER_TEMP/frr-build" "$RUNNER_TEMP/reports"
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/frr-rch.tar.gz" \
+            https://github.com/Dicklesworthstone/remote_compilation_helper/releases/download/v2.1.37/rch-v2.1.37-x86_64-unknown-linux-gnu.tar.gz
+          printf '%s  %s\n' b5456fc28e6a738961c9631fb8dc3435270044914e7376fe828a9b398107c745 "$RUNNER_TEMP/frr-rch.tar.gz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/frr-rch.tar.gz" -C "$RUNNER_TEMP/frr-tools" rch
+          printf '%s\n' "$RUNNER_TEMP/frr-tools" >> "$GITHUB_PATH"
+          printf 'BUILD_SSD=%s\nCARGO_TARGET_DIR=%s\n' \
+            "$RUNNER_TEMP/frr-build" \
+            "$RUNNER_TEMP/frr-build/target" >> "$GITHUB_ENV"
+      - name: Download lane-x86_64-linux report
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lane-x86_64-linux-report
+          path: ${{ runner.temp }}/reports
+      - name: Download lane-aarch64-macos report
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lane-aarch64-macos-report
+          path: ${{ runner.temp }}/reports
+      - name: Fetch all locked platform dependencies
+        shell: bash
+        run: rch exec -- cargo fetch --locked
+      - name: Evaluate both-ISA merge gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          reports=()
+          for f in "$RUNNER_TEMP/reports/lane-x86_64-linux.json" "$RUNNER_TEMP/reports/lane-aarch64-macos.json"; do
+            if [ -f "$f" ]; then
+              reports+=("$f")
+            fi
+          done
+          if [ "${#reports[@]}" -eq 0 ]; then
+            echo "ci-merge: neither lane-x86_64-linux nor lane-aarch64-macos produced a report" >&2
+            exit 3
+          fi
+          rch exec -- cargo run -p xtask --locked -- ci-merge \
+            "${reports[@]}" \
+            --expected-red registries/ci_expected_red.toml \
+            --out "$RUNNER_TEMP/merge-report.json"
+      - name: Upload merge decision report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ci-merge-report
+          path: ${{ runner.temp }}/merge-report.json
+          if-no-files-found: ignore
+
+  lane-supported-closures:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust and rch
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal
+          mkdir -p "$RUNNER_TEMP/frr-tools" "$RUNNER_TEMP/frr-build"
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/frr-rch.tar.gz" \
+            https://github.com/Dicklesworthstone/remote_compilation_helper/releases/download/v2.1.37/rch-v2.1.37-x86_64-unknown-linux-gnu.tar.gz
+          printf '%s  %s\n' b5456fc28e6a738961c9631fb8dc3435270044914e7376fe828a9b398107c745 "$RUNNER_TEMP/frr-rch.tar.gz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/frr-rch.tar.gz" -C "$RUNNER_TEMP/frr-tools" rch
+          printf '%s\n' "$RUNNER_TEMP/frr-tools" >> "$GITHUB_PATH"
+          printf 'BUILD_SSD=%s\nCARGO_TARGET_DIR=%s\n' \
+            "$RUNNER_TEMP/frr-build" \
+            "$RUNNER_TEMP/frr-build/target" >> "$GITHUB_ENV"
+      - name: Fetch locked dependencies and run lane-supported-closures
+        shell: bash
+        run: |
+          set -euo pipefail
+          rch exec -- cargo fetch --locked
+          rch exec -- cargo run -p xtask --locked -- ci-lane lane-supported-closures --report "$RUNNER_TEMP/lane-supported-closures.json"
+      - name: Upload lane-supported-closures report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lane-supported-closures-report
+          path: ${{ runner.temp }}/lane-supported-closures.json
+          if-no-files-found: error
+
+  lane-native-cross-isa:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust and rch
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal
+          mkdir -p "$RUNNER_TEMP/frr-tools" "$RUNNER_TEMP/frr-build"
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/frr-rch.tar.gz" \
+            https://github.com/Dicklesworthstone/remote_compilation_helper/releases/download/v2.1.37/rch-v2.1.37-x86_64-unknown-linux-gnu.tar.gz
+          printf '%s  %s\n' b5456fc28e6a738961c9631fb8dc3435270044914e7376fe828a9b398107c745 "$RUNNER_TEMP/frr-rch.tar.gz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/frr-rch.tar.gz" -C "$RUNNER_TEMP/frr-tools" rch
+          printf '%s\n' "$RUNNER_TEMP/frr-tools" >> "$GITHUB_PATH"
+          printf 'BUILD_SSD=%s\nCARGO_TARGET_DIR=%s\n' \
+            "$RUNNER_TEMP/frr-build" \
+            "$RUNNER_TEMP/frr-build/target" >> "$GITHUB_ENV"
+      - name: Fetch locked dependencies and run lane-native-cross-isa
+        shell: bash
+        run: |
+          set -euo pipefail
+          rch exec -- cargo fetch --locked
+          rch exec -- cargo run -p xtask --locked -- ci-lane lane-native-cross-isa --report "$RUNNER_TEMP/lane-native-cross-isa.json"
+      - name: Upload lane-native-cross-isa report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lane-native-cross-isa-report
+          path: ${{ runner.temp }}/lane-native-cross-isa.json
+          if-no-files-found: error
+
+  lane-scheduled-protocol-data:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust and rch
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal
+          mkdir -p "$RUNNER_TEMP/frr-tools" "$RUNNER_TEMP/frr-build"
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/frr-rch.tar.gz" \
+            https://github.com/Dicklesworthstone/remote_compilation_helper/releases/download/v2.1.37/rch-v2.1.37-x86_64-unknown-linux-gnu.tar.gz
+          printf '%s  %s\n' b5456fc28e6a738961c9631fb8dc3435270044914e7376fe828a9b398107c745 "$RUNNER_TEMP/frr-rch.tar.gz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/frr-rch.tar.gz" -C "$RUNNER_TEMP/frr-tools" rch
+          printf '%s\n' "$RUNNER_TEMP/frr-tools" >> "$GITHUB_PATH"
+          printf 'BUILD_SSD=%s\nCARGO_TARGET_DIR=%s\n' \
+            "$RUNNER_TEMP/frr-build" \
+            "$RUNNER_TEMP/frr-build/target" >> "$GITHUB_ENV"
+      - name: Fetch locked dependencies and run lane-scheduled-protocol-data
+        shell: bash
+        run: |
+          set -euo pipefail
+          rch exec -- cargo fetch --locked
+          rch exec -- cargo run -p xtask --locked -- ci-lane lane-scheduled-protocol-data --report "$RUNNER_TEMP/lane-scheduled-protocol-data.json"
+      - name: Upload lane-scheduled-protocol-data report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lane-scheduled-protocol-data-report
+          path: ${{ runner.temp }}/lane-scheduled-protocol-data.json
+          if-no-files-found: error
+
+  lane-milestone-release:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust and rch
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal
+          mkdir -p "$RUNNER_TEMP/frr-tools" "$RUNNER_TEMP/frr-build"
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/frr-rch.tar.gz" \
+            https://github.com/Dicklesworthstone/remote_compilation_helper/releases/download/v2.1.37/rch-v2.1.37-x86_64-unknown-linux-gnu.tar.gz
+          printf '%s  %s\n' b5456fc28e6a738961c9631fb8dc3435270044914e7376fe828a9b398107c745 "$RUNNER_TEMP/frr-rch.tar.gz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/frr-rch.tar.gz" -C "$RUNNER_TEMP/frr-tools" rch
+          printf '%s\n' "$RUNNER_TEMP/frr-tools" >> "$GITHUB_PATH"
+          printf 'BUILD_SSD=%s\nCARGO_TARGET_DIR=%s\n' \
+            "$RUNNER_TEMP/frr-build" \
+            "$RUNNER_TEMP/frr-build/target" >> "$GITHUB_ENV"
+      - name: Fetch locked dependencies and run lane-milestone-release
+        shell: bash
+        run: |
+          set -euo pipefail
+          rch exec -- cargo fetch --locked
+          rch exec -- cargo run -p xtask --locked -- ci-lane lane-milestone-release --report "$RUNNER_TEMP/lane-milestone-release.json"
+      - name: Upload lane-milestone-release report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lane-milestone-release-report
+          path: ${{ runner.temp }}/lane-milestone-release.json
+          if-no-files-found: error
