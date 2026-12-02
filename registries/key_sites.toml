@@ -1,0 +1,155 @@
+# Key construction sites (BD-0012.1 test 4; plan §15.4, ID-47; ruling
+# CX-x2-06). `cargo xtask check-caps` rule `caps/key-construction` fails a
+# checked constructor of a `frr-core::key` value (`[guard] types` ×
+# `constructors`, called or passed as a function) in non-test code outside
+# `home` and outside the `[[site]]` rows below (exact `crate::module::fn`).
+# Roles: `mint` (allocates a new stable identity), `decode` (reads one from
+# bytes, rows or fixture input), `fixture` (a non-test fixture builder).
+# Test code (`#[cfg(test)]`, `tests/`) is not scanned. A new key row
+# (BDX-0011) adds its type to `types` and its minting sites as rows; the
+# `key_sites_cover_key_rs` test in xtask/tests/caps.rs fails if a type with
+# a checked constructor in frr-core/src/key.rs is missing from `types`.
+schema_version = 1
+
+[guard]
+home = "frr_core::key"
+constructors = ["new_checked", "from_raw"]
+types = [
+    "EntityKind", "EntityKey", "EntityId", "TrackId", "BlockId", "LeadId",
+    "UnitId", "SegId", "GrantId", "RailroadId", "InterchangeId", "HandoffLineageId",
+    "HandoffAttemptId", "ShipmentId", "ShipperSiteId", "ChargeId", "SettlementId", "PartyId",
+    "QuoteId", "RfqId", "AfeId", "DecisionId", "AltId", "WorkAttemptId",
+    "CompletedWorkId", "AssetId", "InstallationId", "RenewalNeedId", "FirmId", "CompartmentId",
+    "DialectId", "LawVersionId", "ScenarioId", "ExposureKindId", "CovariateId", "BinId",
+    "VariantId", "ClearingRef", "QuoteRef", "ContractRef", "TariffItemRef", "ScheduleRef",
+    "LeaseRef", "FacilityRef", "CapitalProjectRef", "ChargeComponentRef", "MaintainerRef", "MaintenanceProgramRef",
+    "MowScheduleRef", "WorkScopeRef", "LegalCiteRef", "PairedRunRef", "FlowPerimeterRef", "TerminalValueReceiptRef",
+    "TerminalReferenceReceiptRef", "ObligationRef", "HandoverPolicyRef", "DisposalMarketRef", "QualificationProgramRef", "FxReceiptRef",
+    "DelayVolumeFitRef", "ScenarioSetDigest", "ExecutionReceiptRef", "EvidenceArtifactRef", "BuildDigest", "SnapshotDigest",
+    "GateId", "FallbackId", "TruthFamilyId",
+]
+
+[[site]]
+site = "frr_gen::draw::word"
+role = "mint"
+note = "Shortline placement draws: the key is the grammar's placement ordinal, never an arena slot"
+
+[[site]]
+site = "frr_gen::movement::sampling::new"
+role = "mint"
+note = "exogenous corridor traffic keyed by stable train serial (BD-0328.1)"
+
+[[site]]
+site = "frr_kernel::authority::reserve"
+role = "mint"
+note = "the authority ledger allocates the next GrantId"
+
+[[site]]
+site = "frr_kernel::authority::wire::decode"
+role = "decode"
+note = "authority snapshot bytes"
+
+[[site]]
+site = "frr_kernel::fork::fork_interventions"
+role = "mint"
+note = "intervention origin keys at a fork"
+
+[[site]]
+site = "frr_kernel::movement::assemble"
+role = "mint"
+note = "scripted movement run: scenario, roster and power keys 0-2"
+
+[[site]]
+site = "frr_kernel::movement::wire::decode"
+role = "decode"
+note = "movement progress bytes"
+
+[[site]]
+site = "frr_net_schema::rights::wire::read_railroad"
+role = "decode"
+note = "rights wire bytes"
+
+[[site]]
+site = "xtask::audit_crew_duty::audit"
+role = "decode"
+note = "crew duty fixture rows"
+
+[[site]]
+site = "xtask::dispatch_crews::input::facts"
+role = "decode"
+note = "crew dispatch input rows"
+
+[[site]]
+site = "xtask::equipment_route::input::consist"
+role = "decode"
+note = "equipment route input consists"
+
+[[site]]
+site = "xtask::plan_trip::car_facts"
+role = "decode"
+note = "trip plan car facts"
+
+[[site]]
+site = "xtask::plan_trip::train::pattern"
+role = "decode"
+note = "trip plan train pattern blocks"
+
+[[site]]
+site = "xtask::plan_trip::train::occurrences"
+role = "decode"
+note = "trip plan block cutoffs"
+
+[[site]]
+site = "xtask::plan_trip::train::carrying_leg"
+role = "decode"
+note = "trip plan carrying legs"
+
+[[site]]
+site = "xtask::plan_trip::weekly::at"
+role = "decode"
+note = "weekly interchange handoffs"
+
+[[site]]
+site = "xtask::recover_freight::car_key"
+role = "decode"
+note = "freight recovery car rows"
+
+[[site]]
+site = "xtask::recover_freight::replay"
+role = "decode"
+note = "freight recovery shipment rows"
+
+[[site]]
+site = "xtask::run_physical::key"
+role = "decode"
+note = "physical run entity rows"
+
+[[site]]
+site = "xtask::run_physical::train_run"
+role = "fixture"
+note = "single-railroad physical run: railroad 1"
+
+[[site]]
+site = "xtask::run_physical::execute"
+role = "decode"
+note = "physical run unit numbers"
+
+[[site]]
+site = "xtask::run_physical::freight::load"
+role = "fixture"
+note = "freight owner railroad 1"
+
+[[site]]
+site = "xtask::run_physical::operating::carriers"
+role = "fixture"
+note = "owner 1 and tenant 2 of the operating fixture"
+
+[[site]]
+site = "xtask::run_physical::power::load"
+role = "decode"
+note = "power unit carrier rows"
+
+[[site]]
+site = "xtask::yard_capacity::assess"
+role = "decode"
+note = "yard capacity track rows"

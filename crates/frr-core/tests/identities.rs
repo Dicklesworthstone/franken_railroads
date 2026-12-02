@@ -224,7 +224,14 @@ fn shared_reference_shapes() {
     }
     roundtrip(FallbackId::new_checked("analytical-mxn").unwrap());
     for bad in ["Analytical MXN", "analytical--mxn", "-mxn", "mxn-", ""] {
-        assert!(FallbackId::new_checked(bad).is_err());
+        assert!(
+            FallbackId::new_checked(bad).is_err(),
+            "invalid fallback: {bad:?}"
+        );
+        assert!(
+            serde_json::from_str::<FallbackId>(&serde_json::to_string(bad).unwrap()).is_err(),
+            "decoded invalid fallback: {bad:?}"
+        );
     }
     roundtrip(TruthFamilyId::new_checked("gen:shortline/v1").unwrap());
     assert!(TruthFamilyId::new_checked("gen:shortline/v1\n").is_err());

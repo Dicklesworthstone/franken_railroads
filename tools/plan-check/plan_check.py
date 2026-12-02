@@ -3031,6 +3031,94 @@ def rule37(m, ctx):
     return out
 
 
+# ---------------------------------------------------------------- shared-reference single home (BD-0012.1 test 11)
+
+SINGLE_HOME_RULE = "plan-check/shared-reference-single-home"
+SINGLE_HOME_TITLE = "each polish-round-4 shared reference is declared exactly once, in frr-core::key (CV-14)"
+SINGLE_HOME_PACKAGE, SINGLE_HOME_FILE = "frr-core", "src/key.rs"
+# OR4-03, OR4-04, digest rows C-09 and C-10: the shared references polish round 4 homed in frr-core::key.
+ROUND4_SHARED_REFS = (
+    "InterchangeId", "FirmId", "CompartmentId", "DialectId", "QualificationProgramRef", "FxReceiptRef",
+    "DelayVolumeFitRef", "LawVersionId", "ScenarioId", "ScenarioSetDigest", "GateId", "FallbackId",
+    "ExecutionReceiptRef", "EvidenceArtifactRef", "BuildDigest", "SnapshotDigest", "TruthFamilyId",
+    "ExposureKindId", "CovariateId", "BinId", "VariantId",
+)
+# Comments, raw strings, char literals and strings, so text inside them never reads as a declaration.
+_RUST_SKIP = re.compile(r'//[^\n]*|/\*.*?\*/|\bb?r(#*)".*?"\1|\'(?:\\.|[^\'\\\n])\'|"(?:\\.|[^"\\])*"', re.S)
+_RUST_DECL = re.compile(r"\b(?:struct|enum|union|trait|type)\s+([A-Z][A-Za-z0-9_]*)")
+_RUST_MACRO_LIST = re.compile(r"^[a-z_][a-z0-9_]*!\s*\{\n(.*?)^\}", re.M | re.S)
+_SINGLE_HOME_CACHE = {}
+
+
+def rust_declarations(text):
+    """(name, line) for each item declaration, and for each entry of a column-0 macro list invocation
+    (`integer_keys! { TrackId(u32), … }`, `text_keys! { GateId => … }`): an item's first identifier."""
+    t = _RUST_SKIP.sub(lambda mt: re.sub(r"[^\n]", " ", mt.group(0)), text)
+    out = [(mt.group(1), t.count("\n", 0, mt.start()) + 1) for mt in _RUST_DECL.finditer(t)]
+    for mt in _RUST_MACRO_LIST.finditer(t):
+        body, base, depth, pos = mt.group(1) + ",", mt.start(1), 0, 0
+        for i, ch in enumerate(body):
+            if ch in "([{<":
+                depth += 1
+            elif ch in ")]}>" and depth:
+                depth -= 1
+            elif ch == "," and depth == 0:
+                im = re.match(r"\s*([A-Z][A-Za-z0-9_]*)", body[pos:i])
+                if im:
+                    out.append((im.group(1), t.count("\n", 0, base + pos + im.start(1)) + 1))
+                pos = i + 1
+    return out
+
+
+def single_home_check(m, ctx):
+    """BD-0012.1 test 11 (CV-14): every workspace member's `src/` is scanned; each round-4 name must be
+    declared exactly once, in frr-core's src/key.rs. Without a workspace or frr-core, facts say so."""
+    ws = m.get("workspace")
+    manifest = os.path.join(ws, "Cargo.toml") if ws else None
+    if not manifest or not os.path.isfile(manifest):
+        ctx["single_home"] = {"checked": False, "why": "no workspace Cargo.toml"}
+        return []
+    base = os.path.realpath(ws)
+    if base not in _SINGLE_HOME_CACHE:
+        ok, meta, err = _run_cargo_metadata(["--no-deps", "--manifest-path", manifest], ws)
+        if not ok:
+            raise ParseError(f"shared-reference single home: cargo metadata --no-deps failed: {short(err, 300)}")
+        ids = set(meta.get("workspace_members", []))
+        members = sorted((p["name"], os.path.dirname(os.path.realpath(p["manifest_path"])))
+                         for p in meta.get("packages", []) if p["id"] in ids)
+        homes = [d for n, d in members if n == SINGLE_HOME_PACKAGE]
+        if not homes:
+            _SINGLE_HOME_CACHE[base] = ([], {"checked": False, "members": len(members),
+                                             "why": f"{SINGLE_HOME_PACKAGE} is not a workspace member"})
+        else:
+            home = os.path.join(homes[0], SINGLE_HOME_FILE)
+            found, files = {n: [] for n in ROUND4_SHARED_REFS}, 0
+            for _, d in members:
+                for dirpath, dirnames, names in os.walk(os.path.join(d, "src")):
+                    dirnames.sort()
+                    for f in sorted(x for x in names if x.endswith(".rs")):
+                        p, files = os.path.join(dirpath, f), files + 1
+                        with open(p, encoding="utf-8") as fh:
+                            for name, line in rust_declarations(fh.read()):
+                                if name in found:
+                                    found[name].append((os.path.relpath(p, base), line))
+            home_rel, viol = os.path.relpath(home, base), []
+            for name in ROUND4_SHARED_REFS:
+                at = found[name]
+                n_home = sum(p == home_rel for p, _ in at)
+                if n_home != 1 or len(at) != 1:
+                    where = ", ".join(f"{p}:{line}" for p, line in at) or "nowhere"
+                    viol.append(V(name, f"declared {len(at)} time(s), {n_home} in {home_rel}; "
+                                        f"a shared reference has one home (CV-14): {where}"))
+            _SINGLE_HOME_CACHE[base] = (viol, {
+                "checked": True, "home": home_rel, "names": len(ROUND4_SHARED_REFS), "members": len(members),
+                "files": files, "declared_once_at_home": sum(
+                    len(found[n]) == 1 and found[n][0][0] == home_rel for n in ROUND4_SHARED_REFS)})
+    viol, stats = _SINGLE_HOME_CACHE[base]
+    ctx["single_home"] = dict(stats)
+    return list(viol)
+
+
 RULES = {
     1: ("R1", "every predecessor exists and the graph has no cycle", rule1),
     2: ("R1", "WP-01 and BD-0001 are the only roots and reach everything", rule2),
@@ -3087,6 +3175,8 @@ def run(m):
         alias, title, fn = RULES[n]
         for v in fn(m, ctx):
             viol.append({"rule": f"plan-check/rule-{n}", "alias": alias, "title": title, **v})
+    for v in single_home_check(m, ctx):
+        viol.append({"rule": SINGLE_HOME_RULE, "alias": "CV-14", "title": SINGLE_HOME_TITLE, **v})
     return viol, ctx["reported"], ctx
 
 
@@ -3123,6 +3213,7 @@ def facts(m, ctx):
                    "exit_sets": ctx.get("rule26"), "timed_rows": ctx.get("rule27"),
                    "gate_beads": ctx.get("rule28")},
         "seed": ctx.get("rule21"),
+        "single_home": ctx.get("single_home"),
         "r7": {"rule34": ctx.get("rule34"), "rule35": ctx.get("rule35"), "rule37": ctx.get("rule37")},
     }
 
@@ -3898,7 +3989,7 @@ def main(argv):
             viol, reported, ctx = run(m)
             lines = [json.dumps(v, sort_keys=True, ensure_ascii=False) for v in viol]
             code = EXIT_OK if not viol else EXIT_VIOLATIONS
-            lines.append(json.dumps({"check": "plan-check", "rules": [f"plan-check/rule-{n}" for n in sorted(RULES)],
+            lines.append(json.dumps({"check": "plan-check", "rules": [f"plan-check/rule-{n}" for n in sorted(RULES)] + [SINGLE_HOME_RULE],
                                      "facts": facts(m, ctx), "violations": len(viol), "reported": reported,
                                      "exit": code}, sort_keys=True, ensure_ascii=False))
     except (OSError, ParseError, ValueError) as e:

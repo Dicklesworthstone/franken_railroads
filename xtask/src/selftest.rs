@@ -280,6 +280,7 @@ fn observe(id: &str, ws: &Path, opt: &Options) -> Result<BTreeSet<String>, Strin
         "check-caps" => caps::run(&caps::Options {
             repo,
             registry: PathBuf::from("registries/regions.toml"),
+            key_sites: PathBuf::from(caps::KEY_SITES),
         })
         .map(|r| own(r.rules()))
         .map_err(err),

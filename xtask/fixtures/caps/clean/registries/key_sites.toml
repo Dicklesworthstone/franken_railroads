@@ -1,0 +1,8 @@
+# Fixture key construction registry for xtask/tests/caps.rs (BD-0012.1 test
+# 4). The clean fixture constructs no guarded key; each case plants a call.
+schema_version = 1
+
+[guard]
+home = "fixture_runtime::keys"
+constructors = ["new_checked", "from_raw"]
+types = ["EntityKey", "TrackId"]

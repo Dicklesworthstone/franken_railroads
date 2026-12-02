@@ -16,6 +16,10 @@ blake3.workspace = true
 serde.workspace = true
 toml.workspace = true
 
+[features]
+# §39.6 planted potency mutant (BD-0012.1 test 7); never enabled outside `xtask mutants`.
+mut-arena-in-key = []
+
 [dev-dependencies]
 serde_json.workspace = true
 

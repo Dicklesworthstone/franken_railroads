@@ -36,6 +36,23 @@ unique = ["name"]
 required = { code = "integer", name = "string", owner_section = "string" }
 
 [[registry]]
+name = "key-sites"
+files = ["registries/key_sites.toml"]
+note = "BD-0012.1 check-caps caps/key-construction (xtask::caps::KeySites)"
+[registry.section.schema_version]
+type = "integer"
+[registry.section.guard]
+type = "table"
+required = { home = "string", constructors = "string-array", types = "string-array" }
+optional = { note = "string" }
+[registry.section.site]
+type = "rows"
+absent_ok = true
+id = "site"
+required = { site = "string", role = { type = "string", one_of = ["mint", "decode", "fixture"] } }
+optional = { note = "string" }
+
+[[registry]]
 name = "topology"
 files = ["registries/topology.toml"]
 note = "BD-0002 check-deps (xtask::deps::Topology)"

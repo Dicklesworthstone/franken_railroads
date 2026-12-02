@@ -151,3 +151,10 @@ package = "xtask"
 test = "po_suite_1"
 kills = ["po_suite_1_test_root_receipt"]
 bead = "BD-0006"
+
+[[mutant]]
+id = "mut-arena-in-key"
+package = "frr-core"
+test = "identities"
+kills = ["entity_key_pack_roundtrip", "stable_identity_retains_all_serial_bits_across_slot_reuse"]
+bead = "BD-0012.1"

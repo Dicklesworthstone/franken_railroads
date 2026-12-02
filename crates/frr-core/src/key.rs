@@ -4,7 +4,7 @@
 //! arena slot or generation. The kernel owns serial allocation and world
 //! membership; a successful decode here does not establish either of those.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! use frr_core::key::{EntityId, EntityKey, EntityType};
 //! struct Car;
 //! impl EntityType for Car { const KIND: u8 = 3; }
@@ -12,16 +12,40 @@
 //! fn misuse(handle: EntityId<Car>) { event_target(handle); }
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! use frr_core::key::{InterchangeId, RailroadId};
 //! fn railroad(_: RailroadId) {}
 //! railroad(InterchangeId::new_checked(7));
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! use frr_core::{Blake3, key::{FxReceiptRef, DelayVolumeFitRef}};
 //! fn delay_fit(_: DelayVolumeFitRef) {}
 //! delay_fit(FxReceiptRef::new_checked(Blake3::from_bytes([1; 32])));
+//! ```
+//!
+//! Each case above has a control below that differs only in the argument's
+//! type and compiles, so the case fails on that type and nothing else (stable
+//! rustdoc does not check a `compile_fail` error code).
+//!
+//! ```
+//! use frr_core::key::{EntityId, EntityKey, EntityType};
+//! struct Car;
+//! impl EntityType for Car { const KIND: u8 = 3; }
+//! fn event_target(_: EntityKey) {}
+//! fn fine(_: EntityId<Car>, key: EntityKey) { event_target(key); }
+//! ```
+//!
+//! ```
+//! use frr_core::key::RailroadId;
+//! fn railroad(_: RailroadId) {}
+//! railroad(RailroadId::new_checked(7));
+//! ```
+//!
+//! ```
+//! use frr_core::{Blake3, key::DelayVolumeFitRef};
+//! fn delay_fit(_: DelayVolumeFitRef) {}
+//! delay_fit(DelayVolumeFitRef::new_checked(Blake3::from_bytes([1; 32])));
 //! ```
 
 use crate::digest::{Blake3, Digest, DigestError, parse_hex, write_hex};
@@ -214,6 +238,16 @@ impl EntityKey {
         if serial > Self::MAX_SERIAL {
             return Err(KeyError::SerialOutOfRange(serial));
         }
+        #[cfg(feature = "mut-arena-in-key")]
+        let serial = {
+            // §39.6 planted potency mutant `mut-arena-in-key` (BD-0012.1 test
+            // 7): pack an arena slot's width (u32) into the stable serial.
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-arena-in-key (serial {serial:#x} packed as slot {:#x})",
+                serial & u64::from(u32::MAX)
+            );
+            serial & u64::from(u32::MAX)
+        };
         Ok(Self((u64::from(kind.0) << 56) | serial))
     }
 
@@ -478,10 +512,19 @@ pub struct DecisionCardRef {
 
 /// A custody digest is not an object address, even though both have 32 bytes.
 ///
-/// ```compile_fail
+/// ```compile_fail,E0308
 /// use frr_core::{Blake3, key::Sha256};
 /// fn object_address(_: Blake3) {}
 /// object_address(Sha256([0xab; 32]));
+/// ```
+///
+/// Control, differing only in the argument's type (it compiles):
+///
+/// ```
+/// use frr_core::{Blake3, key::Sha256};
+/// fn object_address(_: Blake3) {}
+/// let _custody = Sha256([0xab; 32]);
+/// object_address(Blake3::from_bytes([0xab; 32]));
 /// ```
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

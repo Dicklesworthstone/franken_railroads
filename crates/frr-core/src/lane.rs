@@ -274,9 +274,14 @@ mod tests {
             assert!(b.private.is_subset(&joined.private));
             assert!(!a.share_alike || joined.share_alike);
             assert!(!b.share_alike || joined.share_alike);
-            if !joined.private.is_empty() {
-                assert_eq!(joined.lane(), LicenceLane::Private);
-            }
+            let expected = if !joined.private.is_empty() {
+                LicenceLane::Private
+            } else if joined.share_alike {
+                LicenceLane::ShareAlike
+            } else {
+                LicenceLane::Open
+            };
+            assert_eq!(joined.lane(), expected, "lane at case {case}");
             assert_eq!(
                 joined.publishable_open(),
                 !joined.share_alike && joined.private.is_empty()
@@ -303,6 +308,9 @@ mod tests {
         assert_eq!(open.lane(), LicenceLane::Open);
         assert!(open.publishable_open());
         let share_alike = Taint::new(BTreeSet::new(), true, BTreeSet::new());
+        assert_eq!(share_alike.lane(), LicenceLane::ShareAlike);
+        assert!(!share_alike.publishable_open() && !share_alike.internal_only());
+        assert_eq!(open.join(&share_alike).lane(), LicenceLane::ShareAlike);
         let private = Taint::new(
             BTreeSet::new(),
             false,

@@ -19,7 +19,15 @@
 //! - `caps/prohibited-io`: `std::fs`, `std::net`, `std::process`, `std::env`
 //!   (except `std::env::consts`), Unix sockets, `libc::socket`, `socket2`
 //!   or tokio fs/net/process reached from a pure crate's non-test code;
-//! - `caps/remote-on`: a region row, or a mask, with `REMOTE` = 1.
+//! - `caps/remote-on`: a region row, or a mask, with `REMOTE` = 1;
+//! - `caps/key-construction` (BD-0012.1 test 4; §15.4, ID-47): a checked
+//!   constructor of a `frr-core::key` value (`[guard] types` ×
+//!   `constructors` in `registries/key_sites.toml`, called or passed as a
+//!   function) in non-test code outside the declaring module (`home`) and
+//!   outside a registered `[[site]]` (exact `crate::module::fn`, role
+//!   `mint`, `decode` or `fixture`). Rust visibility cannot confine a
+//!   constructor to one sibling crate, so the registry does; a new key row
+//!   (BDX-0011) adds its type to `types` and its minting sites as rows.
 //!
 //! Output: one JSON line per finding, then a summary line, on stdout (and
 //! `--out`); exit 0 clean, 2 usage, 3 findings, 5 I/O.
@@ -41,13 +49,17 @@ pub const EXIT_VIOLATIONS: u8 = 3;
 pub const EXIT_IO: u8 = 5;
 
 pub const BITS: [&str; 5] = ["SPAWN", "TIME", "RANDOM", "IO", "REMOTE"];
-pub const RULES: [&str; 5] = [
+pub const RULES: [&str; 6] = [
     "caps/ceiling-exceeded",
     "caps/unregistered-constructor",
     "caps/cx-in-model",
     "caps/prohibited-io",
     "caps/remote-on",
+    "caps/key-construction",
 ];
+pub const KEY_SITES: &str = "registries/key_sites.toml";
+/// Roles a registered key construction site may hold.
+pub const KEY_ROLES: [&str; 3] = ["mint", "decode", "fixture"];
 const PROHIBITED: [&[&str]; 13] = [
     &["std", "fs"],
     &["std", "net"],
@@ -101,6 +113,93 @@ pub struct Regions {
     pub constructor: Vec<Constructor>,
     #[serde(default)]
     pub pure: Pure,
+}
+
+/// `registries/key_sites.toml` `[guard]`: the guarded key types, their
+/// checked constructors, and the declaring module (exempt).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeyGuard {
+    pub home: String,
+    pub types: Vec<String>,
+    pub constructors: Vec<String>,
+    #[serde(default)]
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeySite {
+    pub site: String,
+    pub role: String,
+    #[serde(default)]
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeySites {
+    pub schema_version: u32,
+    pub guard: KeyGuard,
+    #[serde(default)]
+    pub site: Vec<KeySite>,
+}
+
+pub fn load_key_sites(p: &Path) -> Result<KeySites, String> {
+    let text = fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    let k: KeySites = toml::from_str(&text).map_err(|e| format!("{}: {e}", p.display()))?;
+    let bad = |what: String| Err(format!("{}: {what}", p.display()));
+    if k.guard.types.is_empty() || k.guard.constructors.is_empty() || k.guard.home.is_empty() {
+        return bad("[guard] needs home, types and constructors".into());
+    }
+    let mut seen = BTreeSet::new();
+    if let Some(t) = k.guard.types.iter().find(|t| !seen.insert(t.as_str())) {
+        return bad(format!("guarded type {t} is listed twice"));
+    }
+    let mut sites = BTreeSet::new();
+    for s in &k.site {
+        if !KEY_ROLES.contains(&s.role.as_str()) {
+            return bad(format!(
+                "site {} has role {:?}, not one of {KEY_ROLES:?}",
+                s.site, s.role
+            ));
+        }
+        if s.site.split("::").count() < 2 || !sites.insert(s.site.as_str()) {
+            return bad(format!(
+                "key site {:?} is not crate::…::fn or is repeated",
+                s.site
+            ));
+        }
+    }
+    Ok(k)
+}
+
+/// The constructor named at `i` when token `i` is a guarded type followed by
+/// `::<…>`? `::` and a guarded constructor (a call or a function value).
+fn key_ctor_at<'t>(t: &'t [Token], i: usize, ctors: &BTreeSet<&str>) -> Option<&'t str> {
+    let mut j = i + 1;
+    if t.get(j)?.tok == Tok::PathSep && t.get(j + 1)?.is('<') {
+        let mut depth = 0usize;
+        j += 1;
+        loop {
+            let x = t.get(j)?;
+            if x.is('<') {
+                depth += 1;
+            } else if x.is('>') {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            j += 1;
+        }
+        j += 1;
+    }
+    if t.get(j)?.tok != Tok::PathSep {
+        return None;
+    }
+    let name = t.get(j + 1)?.ident()?;
+    ctors.contains(name).then_some(name)
 }
 
 /// `"1,1,0,1,0"` → bits.
@@ -182,6 +281,9 @@ pub struct Finding {
 pub struct Options {
     pub repo: PathBuf,
     pub registry: PathBuf,
+    /// `registries/key_sites.toml` (required; a missing file is a usage
+    /// error, so the key lint never silently stops).
+    pub key_sites: PathBuf,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -280,6 +382,10 @@ fn alias_of(t: &[Token], i: usize) -> Option<&str> {
 struct Cx<'a> {
     ceil: &'a BTreeMap<String, [bool; 5]>,
     sites: BTreeMap<&'a str, &'a str>,
+    key_home: &'a str,
+    key_types: BTreeSet<&'a str>,
+    key_ctors: BTreeSet<&'a str>,
+    key_sites: BTreeSet<&'a str>,
     out: Vec<Finding>,
 }
 
@@ -443,6 +549,28 @@ impl Cx<'_> {
                     );
                 }
             }
+            if let Some(ty) = tok.ident().filter(|x| self.key_types.contains(x))
+                && let Some(ctor) = key_ctor_at(t, i, &self.key_ctors)
+            {
+                let mut modpath = vec![root.clone()];
+                modpath.extend(module.iter().cloned());
+                modpath.extend(stack.iter().filter(|x| x.1 == "mod").map(|x| x.2.clone()));
+                let modpath = modpath.join("::");
+                let home = modpath == self.key_home
+                    || modpath.starts_with(&format!("{}::", self.key_home));
+                let at = site();
+                let registered = at.as_deref().is_some_and(|s| self.key_sites.contains(s));
+                if !home && !registered {
+                    let at = at.unwrap_or_else(|| format!("{modpath} (module scope)"));
+                    self.push(
+                        "caps/key-construction",
+                        krate,
+                        path,
+                        line,
+                        format!("{ty}::{ctor} in {at}, not a registered key site"),
+                    );
+                }
+            }
             if pure && tok.ident() == Some("Cx") && seen_lines.insert(line) {
                 self.push(
                     "caps/cx-in-model",
@@ -484,6 +612,12 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
     };
     let (regions, ceil) = load(&reg_path).map_err(|e| (EXIT_USAGE, e))?;
     let reg_rel = loc::rel(&repo, &reg_path);
+    let keys_path = if opt.key_sites.is_absolute() {
+        opt.key_sites.clone()
+    } else {
+        repo.join(&opt.key_sites)
+    };
+    let keys = load_key_sites(&keys_path).map_err(|e| (EXIT_USAGE, e))?;
     let mut cx = Cx {
         ceil: &ceil,
         sites: regions
@@ -491,6 +625,10 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
             .iter()
             .map(|c| (c.site.as_str(), c.region.as_str()))
             .collect(),
+        key_home: &keys.guard.home,
+        key_types: keys.guard.types.iter().map(String::as_str).collect(),
+        key_ctors: keys.guard.constructors.iter().map(String::as_str).collect(),
+        key_sites: keys.site.iter().map(|s| s.site.as_str()).collect(),
         out: Vec::new(),
     };
     for row in &regions.region {
@@ -545,11 +683,13 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
     Ok(report)
 }
 
-/// `cargo xtask check-caps [--repo <dir>] [--registry <toml>] [--out <jsonl>]`.
+/// `cargo xtask check-caps [--repo <dir>] [--registry <toml>] [--key-sites
+/// <toml>] [--out <jsonl>]`.
 pub fn check(args: &[String]) -> ExitCode {
     let mut opt = Options {
         repo: PathBuf::from("."),
         registry: PathBuf::from("registries/regions.toml"),
+        key_sites: PathBuf::from(KEY_SITES),
     };
     let mut out = None;
     let mut it = args.iter();
@@ -561,6 +701,7 @@ pub fn check(args: &[String]) -> ExitCode {
         match flag.as_str() {
             "--repo" => opt.repo = PathBuf::from(v),
             "--registry" => opt.registry = PathBuf::from(v),
+            "--key-sites" => opt.key_sites = PathBuf::from(v),
             "--out" => out = Some(PathBuf::from(v)),
             _ => {
                 eprintln!("check-caps: unknown flag {flag}");
