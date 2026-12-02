@@ -20,6 +20,34 @@
 //! fn payload(_: MassDistance<Payload>) {}
 //! payload(MassDistance::<Gross>::from_exact(KgMm::new(1)));
 //! ```
+//!
+//! ```compile_fail,E0308
+//! use frr_core::quantity::{Kg, Mm};
+//! let _ = Kg::new(1).checked_add(Mm::new(1));
+//! ```
+//!
+//! `Kg + Mm` fails because no quantity implements `Add`; its checked form is
+//! the last case. Each E0308 case has a control below that differs only in
+//! the operand's or argument's type and compiles, so the case fails on that
+//! type and nothing else (stable rustdoc does not check a `compile_fail`
+//! error code; BD-0012.2 test 1).
+//!
+//! ```
+//! use frr_core::quantity::Kg;
+//! let _ = Kg::new(1).checked_add(Kg::new(1));
+//! ```
+//!
+//! ```
+//! use frr_core::quantity::CarMm;
+//! fn car_distance(_: CarMm) {}
+//! car_distance(CarMm::new(1));
+//! ```
+//!
+//! ```
+//! use frr_core::quantity::{KgMm, MassDistance, Payload};
+//! fn payload(_: MassDistance<Payload>) {}
+//! payload(MassDistance::<Payload>::from_exact(KgMm::new(1)));
+//! ```
 
 use crate::digest::Digest;
 use core::cmp::Ordering;
@@ -629,7 +657,20 @@ impl KgMm {
 
     /// kg·mm / (907.18474 kg/short ton × 1,609,344 mm/mile).
     pub fn short_ton_miles(self) -> Result<Rational, QuantityFault> {
-        Rational::from_integer(self.0).checked_mul(Rational::new(3_125, 4_562_413_494_408)?)
+        let exact =
+            Rational::from_integer(self.0).checked_mul(Rational::new(3_125, 4_562_413_494_408)?)?;
+        #[cfg(feature = "mut-leg-rounding")]
+        let exact = {
+            // §39.6 planted potency mutant `mut-leg-rounding` (BD-0012.2 test
+            // 3): round each converted leg to whole short-ton-miles.
+            let (whole, _) = exact.rounded(Rounding::TowardZero)?;
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-leg-rounding ({} kg·mm -> {whole})",
+                self.0
+            );
+            Rational::from_integer(whole)
+        };
+        Ok(exact)
     }
 
     pub fn tonne_kilometers(self) -> Result<Rational, QuantityFault> {
@@ -1077,18 +1118,39 @@ impl ExactSpeed {
 
     /// Exact native-unit comparison. No float or converted `ExactSpeed` exists.
     pub fn checked_cmp(self, other: Self) -> Result<Ordering, QuantityFault> {
-        let (left_factor, right_factor): (u128, u128) = match (self.unit, other.unit) {
+        #[cfg(not(feature = "mut-input-rounding"))]
+        let this = self;
+        #[cfg(feature = "mut-input-rounding")]
+        let (this, other) = {
+            // §39.6 planted potency mutant `mut-input-rounding` (BD-0012.2
+            // test 9): round each input to hundredths of its stated unit
+            // before comparing.
+            let hundredths = |s: Self| -> Result<Self, QuantityFault> {
+                let (n, _) = s
+                    .native_value()
+                    .checked_mul(Rational::from_integer(100))?
+                    .rounded(Rounding::HalfEven)?;
+                Self::new(
+                    u128::try_from(n).map_err(|_| QuantityFault::OutOfWireRange)?,
+                    100,
+                    s.unit,
+                )
+            };
+            eprintln!("MUTANT_ACTIVATED: mut-input-rounding ({self:?} vs {other:?})");
+            (hundredths(self)?, hundredths(other)?)
+        };
+        let (left_factor, right_factor): (u128, u128) = match (this.unit, other.unit) {
             (SpeedUnit::Mph, SpeedUnit::Kmh) => (25_146, 15_625),
             (SpeedUnit::Kmh, SpeedUnit::Mph) => (15_625, 25_146),
             _ => (1, 1),
         };
-        let left = u128::from(self.numerator)
+        let left = u128::from(this.numerator)
             .checked_mul(left_factor)
             .and_then(|n| n.checked_mul(u128::from(other.denominator.get())))
             .ok_or(QuantityFault::Overflow)?;
         let right = u128::from(other.numerator)
             .checked_mul(right_factor)
-            .and_then(|n| n.checked_mul(u128::from(self.denominator.get())))
+            .and_then(|n| n.checked_mul(u128::from(this.denominator.get())))
             .ok_or(QuantityFault::Overflow)?;
         Ok(left.cmp(&right))
     }
@@ -1120,7 +1182,16 @@ impl ExactSpeed {
 
     /// An executable upper limit never rounds above the exact native threshold.
     pub fn executable_cap(self, law: ConversionLawId) -> Result<SpeedQuantization, QuantityFault> {
-        self.quantize_mm_per_second(law, Rounding::Floor)
+        #[cfg(not(feature = "mut-cap-round-up"))]
+        let rounding = Rounding::Floor;
+        #[cfg(feature = "mut-cap-round-up")]
+        let rounding = {
+            // §39.6 planted potency mutant `mut-cap-round-up` (BD-0012.2 test
+            // 9): quantize an executable ceiling upward.
+            eprintln!("MUTANT_ACTIVATED: mut-cap-round-up ({self:?} quantized with Ceiling)");
+            Rounding::Ceiling
+        };
+        self.quantize_mm_per_second(law, rounding)
     }
 }
 
@@ -1215,7 +1286,16 @@ pub enum Determinism {
 impl Determinism {
     /// D0 is the fold identity. An empty list alone is not qualification evidence.
     pub fn weakest(classes: impl IntoIterator<Item = Self>) -> Self {
-        classes.into_iter().max().unwrap_or(Self::D0)
+        #[cfg(not(feature = "mut-weakest-min"))]
+        let folded = classes.into_iter().max();
+        #[cfg(feature = "mut-weakest-min")]
+        let folded = {
+            // §39.6 planted potency mutant `mut-weakest-min` (BD-0012.2 test
+            // 10): fold to the strongest class instead of the weakest.
+            eprintln!("MUTANT_ACTIVATED: mut-weakest-min");
+            classes.into_iter().min()
+        };
+        folded.unwrap_or(Self::D0)
     }
 }
 

@@ -19,6 +19,11 @@ toml.workspace = true
 [features]
 # §39.6 planted potency mutant (BD-0012.1 test 7); never enabled outside `xtask mutants`.
 mut-arena-in-key = []
+# §39.6 planted potency mutants (BD-0012.2 tests 3, 9 and 10).
+mut-input-rounding = []
+mut-cap-round-up = []
+mut-leg-rounding = []
+mut-weakest-min = []
 
 [dev-dependencies]
 serde_json.workspace = true

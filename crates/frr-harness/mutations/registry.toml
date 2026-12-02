@@ -158,3 +158,31 @@ package = "frr-core"
 test = "identities"
 kills = ["entity_key_pack_roundtrip", "stable_identity_retains_all_serial_bits_across_slot_reuse"]
 bead = "BD-0012.1"
+
+[[mutant]]
+id = "mut-input-rounding"
+package = "frr-core"
+test = "quantity"
+kills = ["exact_speed_eq_15kmh", "exact_speed_neighbours_1e5", "exact_speed_mph_60_12345_controls"]
+bead = "BD-0012.2"
+
+[[mutant]]
+id = "mut-cap-round-up"
+package = "frr-core"
+test = "quantity"
+kills = ["executable_cap_floors_15kmh"]
+bead = "BD-0012.2"
+
+[[mutant]]
+id = "mut-leg-rounding"
+package = "frr-core"
+test = "quantity"
+kills = ["conservation_legs_exact_total"]
+bead = "BD-0012.2"
+
+[[mutant]]
+id = "mut-weakest-min"
+package = "frr-core"
+test = "quantity"
+kills = ["determinism_weakest_is_maximum"]
+bead = "BD-0012.2"
