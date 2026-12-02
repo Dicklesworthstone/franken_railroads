@@ -9,7 +9,11 @@ repository.workspace = true
 publish = false
 
 [features]
+mut-inv-dedupe-silent = []
+mut-inv-marker-optional = []
 mut-obl-status-any = []
+mut-fix-skip-digest = []
+mut-fix-oracle-frr = []
 
 [dependencies]
 blake3.workspace = true

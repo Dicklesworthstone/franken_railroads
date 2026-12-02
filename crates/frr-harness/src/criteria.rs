@@ -29,9 +29,47 @@ use core::fmt;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
+#[cfg(any(feature = "mut-inv-dedupe-silent", feature = "mut-inv-marker-optional"))]
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
+
+/// Whether the §39.6 `mut-inv-dedupe-silent` feature-gated mutant is compiled in.
+pub const MUT_INV_DEDUPE_SILENT_ENABLED: bool = cfg!(feature = "mut-inv-dedupe-silent");
+
+/// Whether the §39.6 `mut-inv-marker-optional` feature-gated mutant is compiled in.
+pub const MUT_INV_MARKER_OPTIONAL_ENABLED: bool = cfg!(feature = "mut-inv-marker-optional");
+
+#[cfg(feature = "mut-inv-dedupe-silent")]
+static MUT_INV_DEDUPE_SILENT_ACTIVATIONS: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(feature = "mut-inv-marker-optional")]
+static MUT_INV_MARKER_OPTIONAL_ACTIVATIONS: AtomicU64 = AtomicU64::new(0);
+
+/// Number of times `mut-inv-dedupe-silent` activated at its planted validation site (§39.6).
+pub fn mut_inv_dedupe_silent_activations() -> u64 {
+    #[cfg(feature = "mut-inv-dedupe-silent")]
+    {
+        MUT_INV_DEDUPE_SILENT_ACTIVATIONS.load(Ordering::Relaxed)
+    }
+    #[cfg(not(feature = "mut-inv-dedupe-silent"))]
+    {
+        0
+    }
+}
+
+/// Number of times `mut-inv-marker-optional` activated at its planted validation site (§39.6).
+pub fn mut_inv_marker_optional_activations() -> u64 {
+    #[cfg(feature = "mut-inv-marker-optional")]
+    {
+        MUT_INV_MARKER_OPTIONAL_ACTIVATIONS.load(Ordering::Relaxed)
+    }
+    #[cfg(not(feature = "mut-inv-marker-optional"))]
+    {
+        0
+    }
+}
 
 /// Repository-relative path of the committed criteria inventory (HYPOTHESIS).
 pub const CRITERIA_REL_PATH: &str = "crates/frr-harness/data/criteria.toml";
@@ -647,6 +685,19 @@ impl CriterionInventory {
         for rc in raw.criterion {
             let row = validate_criterion(rc, &markers)?;
             if by_key.contains_key(&row.criterion) {
+                #[cfg(feature = "mut-inv-dedupe-silent")]
+                {
+                    // §39.6 planted potency mutant `mut-inv-dedupe-silent`: silently keep the
+                    // first of two duplicate criterion keys instead of failing load.
+                    // Killed by `inventory_rejects_duplicate_key`.
+                    MUT_INV_DEDUPE_SILENT_ACTIVATIONS.fetch_add(1, Ordering::Relaxed);
+                    eprintln!(
+                        "MUTANT_ACTIVATED: mut-inv-dedupe-silent site=frr_harness::criteria::CriterionInventory::load_from_str key={}",
+                        row.criterion
+                    );
+                    continue;
+                }
+                #[cfg(not(feature = "mut-inv-dedupe-silent"))]
                 return Err(InventoryError::DuplicateCriterionKey {
                     key: row.criterion.0,
                 });
@@ -1062,14 +1113,40 @@ fn validate_criterion(
             }
         }
         RawSubject::Absent { marker } => {
-            let raw_marker = marker.ok_or_else(|| InventoryError::MissingMarker {
-                criterion: raw.criterion.clone(),
-            })?;
-            if raw_marker.trim().is_empty() {
-                return Err(InventoryError::MissingMarker {
-                    criterion: raw.criterion.clone(),
-                });
-            }
+            let raw_marker = match marker {
+                Some(m) if !m.trim().is_empty() => m,
+                _ => {
+                    #[cfg(feature = "mut-inv-marker-optional")]
+                    {
+                        // §39.6 planted potency mutant `mut-inv-marker-optional`: allow an
+                        // `Absent` subject to load without a registered marker.
+                        // Killed by `inventory_rejects_dangling_marker`.
+                        MUT_INV_MARKER_OPTIONAL_ACTIVATIONS.fetch_add(1, Ordering::Relaxed);
+                        eprintln!(
+                            "MUTANT_ACTIVATED: mut-inv-marker-optional site=frr_harness::criteria::validate_criterion criterion={}",
+                            raw.criterion
+                        );
+                        return Ok(CriterionRow {
+                            criterion: CriterionKey(raw.criterion),
+                            milestone: raw.milestone,
+                            kind: raw.kind,
+                            gate_id: raw.gate_id,
+                            plan_line: raw.plan_line,
+                            source: raw.source,
+                            subject: Subject::Absent {
+                                marker: MarkerId(String::new()),
+                            },
+                            expected,
+                            claim_type: raw.claim_type,
+                            stated_expected_failure: raw.stated_expected_failure,
+                        });
+                    }
+                    #[cfg(not(feature = "mut-inv-marker-optional"))]
+                    return Err(InventoryError::MissingMarker {
+                        criterion: raw.criterion,
+                    });
+                }
+            };
             let marker_id = MarkerId(raw_marker);
             let marker_row =
                 markers
