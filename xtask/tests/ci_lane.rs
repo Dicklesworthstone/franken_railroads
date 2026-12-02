@@ -945,6 +945,113 @@ owner = "BD-0012.2"
         String::from_utf8_lossy(&cli_block.stderr).contains("clippy"),
         "ci-merge stderr must explain why it blocked"
     );
+
+    // 7. Whole-step expected-red registration (`step` set, `rule` omitted or empty)
+    //    for one lane covers that lane's red step so merge passes, while the same
+    //    step failing on the unregistered lane or a different step failing on the
+    //    registered lane both block and name the failing step.
+    let whole_step_toml = r#"
+[[expected_red]]
+lane = "lane-x86_64-linux"
+step = "test-debug"
+missing_capability = "x86_64 M0 acceptance fixture pending"
+owner = "BD-0047"
+"#;
+    let whole_step_reg =
+        ci_lane::parse_expected_red(whole_step_toml, "whole-step").expect("parse whole-step reg");
+    let whole_step_empty_rule_toml = r#"
+[[expected_red]]
+lane = "lane-x86_64-linux"
+step = "test-debug"
+rule = ""
+missing_capability = "x86_64 M0 acceptance fixture pending"
+owner = "BD-0047"
+"#;
+    let whole_step_empty_rule_reg =
+        ci_lane::parse_expected_red(whole_step_empty_rule_toml, "whole-step-empty-rule")
+            .expect("parse whole-step empty-rule reg");
+    let other_step_toml = r#"
+[[expected_red]]
+lane = "lane-x86_64-linux"
+step = "test-release"
+missing_capability = "release M0 acceptance fixture pending"
+owner = "BD-0047"
+"#;
+    let other_step_reg =
+        ci_lane::parse_expected_red(other_step_toml, "other-step").expect("parse other-step reg");
+
+    let linux_step_red = synthetic_report(
+        LANE_X86_64_LINUX,
+        commit,
+        vec![step_green("fmt"), step_red("test-debug", &[])],
+    );
+    let linux_all_green = synthetic_report(
+        LANE_X86_64_LINUX,
+        commit,
+        vec![step_green("fmt"), step_green("test-debug")],
+    );
+    let macos_all_green = synthetic_report(
+        LANE_AARCH64_MACOS,
+        commit,
+        vec![step_green("fmt"), step_green("test-debug")],
+    );
+    let macos_step_red = synthetic_report(
+        LANE_AARCH64_MACOS,
+        commit,
+        vec![step_green("fmt"), step_red("test-debug", &[])],
+    );
+
+    for (label, reg_case) in [
+        ("omitted rule", &whole_step_reg),
+        ("empty rule", &whole_step_empty_rule_reg),
+    ] {
+        let allow_whole =
+            ci_lane::merge_reports(&[linux_step_red.clone(), macos_all_green.clone()], reg_case);
+        eprintln!("ci_expected_red_allowed (whole-step {label}): {allow_whole:?}");
+        assert_eq!(
+            allow_whole.verdict, "allow",
+            "whole-step ({label}) must allow registered lane's red step: {:?}",
+            allow_whole.blocking_reasons
+        );
+        assert_eq!(allow_whole.exit, ci_lane::EXIT_OK);
+        assert!(allow_whole.blocking_reasons.is_empty());
+        assert_eq!(allow_whole.allowed_expected_red.len(), 1);
+        assert_eq!(allow_whole.allowed_expected_red[0].lane, LANE_X86_64_LINUX);
+        assert_eq!(allow_whole.allowed_expected_red[0].step, "test-debug");
+        assert_eq!(allow_whole.allowed_expected_red[0].owner, "BD-0047");
+    }
+
+    // Negative A: same step registered ONLY for lane-x86_64-linux must NOT cover
+    // lane-aarch64-macos failing that step.
+    let block_other_lane =
+        ci_lane::merge_reports(&[linux_all_green, macos_step_red], &whole_step_reg);
+    eprintln!("ci_expected_red_allowed (whole-step other lane): {block_other_lane:?}");
+    assert_eq!(block_other_lane.verdict, "block");
+    assert_eq!(block_other_lane.exit, ci_lane::EXIT_VIOLATIONS);
+    assert!(
+        block_other_lane
+            .blocking_reasons
+            .iter()
+            .any(|r| r.contains(LANE_AARCH64_MACOS) && r.contains("test-debug")),
+        "other-lane failure must block naming lane and step: {:?}",
+        block_other_lane.blocking_reasons
+    );
+
+    // Negative B: whole-step row for a different step (`test-release`) must NOT
+    // cover `test-debug` failing on the same lane.
+    let block_other_step =
+        ci_lane::merge_reports(&[linux_step_red, macos_all_green], &other_step_reg);
+    eprintln!("ci_expected_red_allowed (whole-step different step): {block_other_step:?}");
+    assert_eq!(block_other_step.verdict, "block");
+    assert_eq!(block_other_step.exit, ci_lane::EXIT_VIOLATIONS);
+    assert!(
+        block_other_step
+            .blocking_reasons
+            .iter()
+            .any(|r| r.contains(LANE_X86_64_LINUX) && r.contains("test-debug")),
+        "different-step row must block naming lane and failing step: {:?}",
+        block_other_step.blocking_reasons
+    );
 }
 
 /// Case 7: a clean commit passing real checks and tests is green on both lanes
@@ -1095,12 +1202,34 @@ fn ci_lane_report_rule_names_from_output() {
         "unexpected kill error: {err}"
     );
 
-    // Prove rule extraction reads the check's own output (not a hard-coded list).
+    // Prove rule extraction reads the check's own output (not a hard-coded list),
+    // including the stderr-only fallback when stdout carries no rule JSON.
     assert_eq!(
         ci_lane::extract_rule_names(
             "{\"check\":\"custom\",\"rule\":\"custom/unseen-rule-999\",\"detail\":\"synthetic\"}\n",
             ""
         ),
         vec!["custom/unseen-rule-999"]
+    );
+    assert_eq!(
+        ci_lane::extract_rule_names(
+            "",
+            "{\"check\":\"check-det\",\"rule\":\"det/stderr-only-rule\",\"detail\":\"emitted on stderr\"}\n"
+        ),
+        vec!["det/stderr-only-rule"]
+    );
+    assert_eq!(
+        ci_lane::extract_rule_names(
+            "non-json diagnostic line on stdout\n",
+            "{\"rule\":\"stderr/fallback-rule\"}\n"
+        ),
+        vec!["stderr/fallback-rule"]
+    );
+    assert_eq!(
+        ci_lane::extract_rule_names(
+            "{\"rule\":\"stdout/primary-rule\"}\n",
+            "{\"rule\":\"stderr/ignored-rule\"}\n"
+        ),
+        vec!["stdout/primary-rule"]
     );
 }
