@@ -1,7 +1,8 @@
 //! BD-0293 (`frr-rlt.6`): GATE-HARN-1 record checks and decision-rule tests (plan §39.12).
 //!
-//! Test names match the BD-0293 bead specification verbatim (tests 1–7, with test 5 split
-//! into two functions, totaling 8 tests).
+//! Tests 1–6 (7 test functions) run here; test 7 (`harn1_record_path_and_key`) lives in
+//! `xtask/tests/harn1_ledger.rs` so it exercises the real BD-0005.1 `xtask::ledger` checker
+//! rather than a duplicated re-implementation.
 //!
 //! Mutant coverage (§39.6):
 //! - `mut-harn1-ignore-defects`: killed by `harn1_record_planted_vacuous_fails`,
@@ -13,10 +14,9 @@ use std::sync::OnceLock;
 
 use frr_harness::criteria::{CriterionInventory, Subject};
 use frr_harness::harn1::{
-    BD0012_USE_REL_PATH, CHECK_KEY, CUTOFF_DATE, FILER_BEAD, GATE_ID, GATE_KEY_REL_PATH,
-    Harn1Verdict, OWNER_ROW, RECORD_REL_PATH, REFERENCE_LANES, RecordCounts, evaluate_harn1,
-    is_dated_by_cutoff, parse_gate_record, parse_gate_use, validate_bd0012_use,
-    validate_gate_record, validate_record_path_and_key,
+    BD0012_USE_REL_PATH, CHECK_KEY, CUTOFF_DATE, FILER_BEAD, GATE_ID, Harn1Verdict, OWNER_ROW,
+    RECORD_REL_PATH, REFERENCE_LANES, RecordCounts, evaluate_harn1, is_dated_by_cutoff,
+    parse_gate_record, parse_gate_use, validate_bd0012_use, validate_gate_record,
 };
 use frr_harness::week1::{
     CaseOutcome, DefectKind, ObservedFailure, Week1Config, Week1Report, run_week1_checker,
@@ -70,18 +70,18 @@ fn harn1_record_template_valid() {
     assert_eq!(receipt.filer, FILER_BEAD);
     assert_eq!(receipt.reviewer, "FoggySpring");
     assert_eq!(receipt.owner_row, OWNER_ROW);
-    assert_eq!(receipt.execution_run_id.as_deref(), Some("46879453717"));
+    assert_eq!(receipt.execution.run_id.as_deref(), Some("46879453717"));
     for lane in REFERENCE_LANES {
         assert!(
-            receipt.execution_lanes.iter().any(|l| l == lane),
+            receipt.execution.lanes.iter().any(|l| l == lane),
             "filed record must cite reference lane `{lane}`"
         );
     }
     assert!(
-        receipt.lane_report_digests.contains_key("x86_64-linux")
-            && receipt.lane_report_digests.contains_key("aarch64-macos"),
+        receipt.lane_report_digest("x86_64-linux").is_some()
+            && receipt.lane_report_digest("aarch64-macos").is_some(),
         "two-lane record must cite both ISA week1 report digests: {:?}",
-        receipt.lane_report_digests
+        receipt.evidence
     );
     assert!(
         receipt.verdict == "Pass" || receipt.verdict == "Fail",
@@ -119,8 +119,8 @@ fn harn1_record_template_valid() {
     eprintln!(
         "harn1_record_template_valid: validated {} links, run_id={:?}, lanes={:?}, verdict={}",
         receipt.evidence_links.len(),
-        receipt.execution_run_id,
-        receipt.execution_lanes,
+        receipt.execution.run_id,
+        receipt.execution.lanes,
         receipt.verdict
     );
 }
@@ -172,10 +172,10 @@ fn harn1_record_counts_match_report() {
         defect: report.defect_count,
     };
     assert_eq!(
-        receipt.counts,
+        receipt.counts(),
         Some(expected_counts),
         "filed record counts {:?} must equal in-process week1 checker report counts {:?}",
-        receipt.counts,
+        receipt.counts(),
         expected_counts
     );
     assert_eq!(
@@ -382,50 +382,5 @@ fn harn1_record_present_subject_pass_accepted() {
     eprintln!(
         "harn1_record_present_subject_pass_accepted: accepted {} genuine present-subject pass(es), {} expected-red, 0 defects -> Pass",
         decision.genuine_pass, decision.expected_red
-    );
-}
-
-/// Test 7: the record's path matches CV-1 and its `check` is `week1-harness`, declared in
-/// `registries/gate_keys/GATE-HARN-1.toml`; a copy under lower-case `docs/delivery/gates/gate-harn-1/`
-/// fails `ledger/path-shape`, and a copy with an undeclared key fails `ledger/undeclared-key`.
-#[test]
-fn harn1_record_path_and_key() {
-    let repo = repo_root();
-    assert!(
-        repo.join(GATE_KEY_REL_PATH).is_file(),
-        "key declaration file `{GATE_KEY_REL_PATH}` must exist"
-    );
-    let text = load_filed_record();
-    let receipt = parse_gate_record(&text).expect("parse filed record");
-    assert_eq!(receipt.check, CHECK_KEY);
-
-    let ok_violations = validate_record_path_and_key(&repo, RECORD_REL_PATH, &receipt);
-    assert!(
-        ok_violations.is_empty(),
-        "filed record path & key must validate cleanly: {ok_violations:#?}"
-    );
-
-    // Lower-case gate folder must fail `ledger/path-shape`.
-    let lowercase_path = "docs/delivery/gates/gate-harn-1/2026-12-02-week1-harness.md";
-    let lc_violations = validate_record_path_and_key(&repo, lowercase_path, &receipt);
-    assert!(
-        lc_violations.iter().any(|v| v.rule == "ledger/path-shape"),
-        "lower-case folder `{lowercase_path}` must trigger ledger/path-shape, got: {lc_violations:#?}"
-    );
-
-    // Undeclared key (`week1-acceptance`) must fail `ledger/undeclared-key`.
-    let mut undeclared_receipt = receipt.clone();
-    undeclared_receipt.check = "week1-acceptance".to_string();
-    let undeclared_path = "docs/delivery/gates/GATE-HARN-1/2026-12-02-week1-acceptance.md";
-    let uk_violations = validate_record_path_and_key(&repo, undeclared_path, &undeclared_receipt);
-    assert!(
-        uk_violations
-            .iter()
-            .any(|v| v.rule == "ledger/undeclared-key"),
-        "undeclared key `{undeclared_path}` must trigger ledger/undeclared-key, got: {uk_violations:#?}"
-    );
-
-    eprintln!(
-        "harn1_record_path_and_key: valid={RECORD_REL_PATH}, lowercase->ledger/path-shape, undeclared->ledger/undeclared-key"
     );
 }

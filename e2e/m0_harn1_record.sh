@@ -114,7 +114,7 @@ with open(dst, "w", encoding="utf-8") as f:
 esac
 
 P1='report_provided == true && report_parsed == true && digest_matches == true && counts_match == true && verdict_matches == true && lanes_cited_ok == true'
-P2='gate == "GATE-HARN-1" && check == "week1-harness" && date_ok == true && verdict_ok == true && counts_sum_ok == true && template_ok == true && path_and_key_ok == true'
+P2='gate == "GATE-HARN-1" && check == "week1-harness" && date_ok == true && verdict_ok == true && counts_sum_ok == true && template_ok == true'
 P3='violations == 0'
 P4='consumer == "BD-0012" && gate == "GATE-HARN-1" && required_outcome_pass == true && cites_exact_record == true && use_ok == true'
 
