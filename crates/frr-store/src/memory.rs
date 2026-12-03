@@ -602,20 +602,17 @@ impl BlobStore for MemoryStore {
     fn read(&self, blob: &BlobRef) -> Option<Vec<u8>> {
         let guard = self.inner.lock().expect("memory store lock");
         #[cfg(feature = "mut-store-root-before-bytes")]
+        if !guard.is_blob_published(blob)
+            && let Some(bytes) = guard
+                .volatile
+                .volatile_blobs
+                .get(blob)
+                .or_else(|| guard.durable.durable_blobs.get(blob))
         {
-            if !guard.is_blob_published(blob) {
-                if let Some(bytes) = guard
-                    .volatile
-                    .volatile_blobs
-                    .get(blob)
-                    .or_else(|| guard.durable.durable_blobs.get(blob))
-                {
-                    eprintln!(
-                        "MUTANT_ACTIVATED: mut-store-root-before-bytes (BlobStore::read exposed unpublished blob {blob})"
-                    );
-                    return Some(bytes.clone());
-                }
-            }
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-store-root-before-bytes (BlobStore::read exposed unpublished blob {blob})"
+            );
+            return Some(bytes.clone());
         }
 
         if !guard.is_blob_published(blob) {
@@ -705,7 +702,7 @@ impl ObjectStaging for MemoryStore {
                 "MUTANT_ACTIVATED: mut-memstore-skip-persist (skipped persisting staged blob {} to durable storage)",
                 staged.blob()
             );
-            return Ok(());
+            Ok(())
         }
 
         #[cfg(not(feature = "mut-memstore-skip-persist"))]
