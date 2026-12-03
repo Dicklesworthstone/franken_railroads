@@ -554,3 +554,24 @@ package = "frr-core"
 test = "core_fixtures"
 kills = ["core_fixtures::case_01", "core_fixtures::case_02"]
 bead = "BD-0016"
+
+[[mutant]]
+id = "mut-exit-notrun-as-met"
+package = "frr-harness"
+test = "exit"
+kills = ["exit_missing_mandatory_notrun"]
+bead = "BD-0320"
+
+[[mutant]]
+id = "mut-exit-join-ignore-run-root"
+package = "frr-harness"
+test = "exit"
+kills = ["exit_join_same_run"]
+bead = "BD-0320"
+
+[[mutant]]
+id = "mut-exit-decision-overwrite"
+package = "frr-harness"
+test = "exit"
+kills = ["exit_decision_immutable"]
+bead = "BD-0320"

@@ -1,0 +1,7 @@
+{
+  "bead": "BD-0320",
+  "check": "check-c",
+  "fallback": "fb-c",
+  "gate": "GATE-FIX-C",
+  "verdict": "FallbackExercised"
+}

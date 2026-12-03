@@ -37,7 +37,7 @@ use std::process::{Command, Stdio};
     feature = "mut-run-script-summary",
     feature = "mut-run-exit1-ok"
 ))]
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -73,55 +73,24 @@ pub const TRUNCATION_MARKER: &str = "\n[frr-harness] DIAGNOSTICS TRUNCATED: byte
 /// Hard upper bound on a single Cab stdout envelope capture (4 MiB).
 const MAX_ENVELOPE_BYTES: usize = 4 << 20;
 
-/// Whether the §39.6 `mut-run-continue-after-fail` mutant is compiled in.
-pub const MUT_RUN_CONTINUE_AFTER_FAIL_ENABLED: bool = cfg!(feature = "mut-run-continue-after-fail");
-/// Whether the §39.6 `mut-run-script-summary` mutant is compiled in.
-pub const MUT_RUN_SCRIPT_SUMMARY_ENABLED: bool = cfg!(feature = "mut-run-script-summary");
-/// Whether the §39.6 `mut-run-exit1-ok` mutant is compiled in.
-pub const MUT_RUN_EXIT1_OK_ENABLED: bool = cfg!(feature = "mut-run-exit1-ok");
-
-#[cfg(feature = "mut-run-continue-after-fail")]
-static MUT_RUN_CONTINUE_AFTER_FAIL_ACTIVATIONS: AtomicU64 = AtomicU64::new(0);
-#[cfg(feature = "mut-run-script-summary")]
-static MUT_RUN_SCRIPT_SUMMARY_ACTIVATIONS: AtomicU64 = AtomicU64::new(0);
-#[cfg(feature = "mut-run-exit1-ok")]
-static MUT_RUN_EXIT1_OK_ACTIVATIONS: AtomicU64 = AtomicU64::new(0);
-
-/// Activation count for `mut-run-continue-after-fail` (§39.6).
-pub fn mut_run_continue_after_fail_activations() -> u64 {
-    #[cfg(feature = "mut-run-continue-after-fail")]
-    {
-        MUT_RUN_CONTINUE_AFTER_FAIL_ACTIVATIONS.load(Ordering::Relaxed)
-    }
-    #[cfg(not(feature = "mut-run-continue-after-fail"))]
-    {
-        0
-    }
-}
-
-/// Activation count for `mut-run-script-summary` (§39.6).
-pub fn mut_run_script_summary_activations() -> u64 {
-    #[cfg(feature = "mut-run-script-summary")]
-    {
-        MUT_RUN_SCRIPT_SUMMARY_ACTIVATIONS.load(Ordering::Relaxed)
-    }
-    #[cfg(not(feature = "mut-run-script-summary"))]
-    {
-        0
-    }
-}
-
-/// Activation count for `mut-run-exit1-ok` (§39.6).
-pub fn mut_run_exit1_ok_activations() -> u64 {
-    #[cfg(feature = "mut-run-exit1-ok")]
-    {
-        MUT_RUN_EXIT1_OK_ACTIVATIONS.load(Ordering::Relaxed)
-    }
-    #[cfg(not(feature = "mut-run-exit1-ok"))]
-    {
-        0
-    }
-}
+crate::define_mutant!(
+    "mut-run-continue-after-fail",
+    MUT_RUN_CONTINUE_AFTER_FAIL_ENABLED,
+    MUT_RUN_CONTINUE_AFTER_FAIL_ACTIVATIONS,
+    mut_run_continue_after_fail_activations
+);
+crate::define_mutant!(
+    "mut-run-script-summary",
+    MUT_RUN_SCRIPT_SUMMARY_ENABLED,
+    MUT_RUN_SCRIPT_SUMMARY_ACTIVATIONS,
+    mut_run_script_summary_activations
+);
+crate::define_mutant!(
+    "mut-run-exit1-ok",
+    MUT_RUN_EXIT1_OK_ENABLED,
+    MUT_RUN_EXIT1_OK_ACTIVATIONS,
+    mut_run_exit1_ok_activations
+);
 
 /// Help text for `frr-harness e2e`.
 pub const E2E_CLI_HELP: &str = "\
@@ -211,23 +180,20 @@ pub struct StepResult {
 }
 
 impl StepResult {
-    fn ok(stderr: impl Into<String>) -> Self {
+    fn new(exit_code: i32, stderr: impl Into<String>) -> Self {
         Self {
-            exit_code: EXIT_OK,
+            exit_code,
             stderr: stderr.into(),
         }
+    }
+    fn ok(stderr: impl Into<String>) -> Self {
+        Self::new(EXIT_OK, stderr)
     }
     fn unmet(stderr: impl Into<String>) -> Self {
-        Self {
-            exit_code: EXIT_UNMET,
-            stderr: stderr.into(),
-        }
+        Self::new(EXIT_UNMET, stderr)
     }
     fn fault(stderr: impl Into<String>) -> Self {
-        Self {
-            exit_code: EXIT_FAULT,
-            stderr: stderr.into(),
-        }
+        Self::new(EXIT_FAULT, stderr)
     }
 }
 
@@ -275,14 +241,18 @@ pub fn current_alloc() -> AllocInfo {
     }
 }
 
+fn parse_load1(text: &str) -> Option<f64> {
+    text.split_whitespace().find_map(|tok| {
+        let v = tok.parse::<f64>().ok()?;
+        (v.is_finite() && v >= 0.0).then(|| (v * 100.0).round() / 100.0)
+    })
+}
+
 fn read_load1() -> Option<f64> {
     if let Ok(proc_load) = fs::read_to_string("/proc/loadavg")
-        && let Some(first) = proc_load.split_whitespace().next()
-        && let Ok(val) = first.parse::<f64>()
-        && val.is_finite()
-        && val >= 0.0
+        && let Some(v) = parse_load1(&proc_load)
     {
-        return Some((val * 100.0).round() / 100.0);
+        return Some(v);
     }
     if cfg!(target_os = "macos")
         && let Ok(out) = Command::new("/usr/sbin/sysctl")
@@ -290,15 +260,7 @@ fn read_load1() -> Option<f64> {
             .output()
         && out.status.success()
     {
-        let text = String::from_utf8_lossy(&out.stdout);
-        for tok in text.split_whitespace() {
-            if let Ok(val) = tok.parse::<f64>()
-                && val.is_finite()
-                && val >= 0.0
-            {
-                return Some((val * 100.0).round() / 100.0);
-            }
-        }
+        return parse_load1(&String::from_utf8_lossy(&out.stdout));
     }
     None
 }
@@ -330,10 +292,7 @@ fn load_state(run_dir: &Path) -> RunnerState {
 }
 
 fn save_state(run_dir: &Path, state: &RunnerState) -> Result<(), String> {
-    let path = state_path(run_dir);
-    let body =
-        serde_json::to_string_pretty(state).map_err(|e| format!("serialize runner state: {e}"))?;
-    fs::write(&path, format!("{body}\n")).map_err(|e| format!("write `{}`: {e}", path.display()))
+    crate::write_pretty_json(&state_path(run_dir), state)
 }
 
 fn build_budget(spec: &PlanSpec) -> Result<LogBudget, String> {
@@ -350,24 +309,22 @@ fn build_budget(spec: &PlanSpec) -> Result<LogBudget, String> {
         .byte_budget
         .or(env_budget)
         .unwrap_or(DEFAULT_BYTE_BUDGET);
-    let summary_reserve = spec
-        .summary_reserve_bytes
-        .unwrap_or_else(|| DEFAULT_SUMMARY_RESERVE_BYTES.min(byte_budget / 3).max(512));
-    let interruption_reserve = spec.interruption_reserve_bytes.unwrap_or_else(|| {
-        DEFAULT_INTERRUPTION_RESERVE_BYTES
-            .min(byte_budget / 3)
-            .max(512)
-    });
-    if summary_reserve.saturating_add(interruption_reserve) > byte_budget {
+    let def_res = |v: Option<u64>, d: u64| v.unwrap_or_else(|| d.min(byte_budget / 3).max(512));
+    let sr = def_res(spec.summary_reserve_bytes, DEFAULT_SUMMARY_RESERVE_BYTES);
+    let ir = def_res(
+        spec.interruption_reserve_bytes,
+        DEFAULT_INTERRUPTION_RESERVE_BYTES,
+    );
+    if sr.saturating_add(ir) > byte_budget {
         return Err(format!(
-            "byte_budget ({byte_budget}) is smaller than summary_reserve ({summary_reserve}) + interruption_reserve ({interruption_reserve})"
+            "byte_budget ({byte_budget}) is smaller than summary_reserve ({sr}) + interruption_reserve ({ir})"
         ));
     }
     Ok(LogBudget {
         byte_budget,
         bytes_used: Some(0),
-        summary_reserve_bytes: summary_reserve,
-        interruption_reserve_bytes: interruption_reserve,
+        summary_reserve_bytes: sr,
+        interruption_reserve_bytes: ir,
         sampled_bytes_admitted: Some(0),
         truncated: Some(false),
     })
@@ -423,20 +380,20 @@ pub fn init_plan(
     script_override: Option<&str>,
     run_id_override: Option<&str>,
 ) -> StepResult {
+    let fault = |msg: String| StepResult::fault(format!("[e2e] setup fault: {msg}\n"));
     if let Err(err) = fs::create_dir_all(run_dir) {
-        return StepResult::fault(format!(
-            "[e2e] setup fault: cannot create run dir `{}`: {err}\n",
+        return fault(format!(
+            "cannot create run dir `{}`: {err}",
             run_dir.display()
         ));
     }
     let path = plan_path(run_dir);
     if path.exists() {
-        return StepResult::fault(format!(
-            "[e2e] setup fault: `{}` already exists (a run may only be planned once)\n",
-            path.display()
+        let p = path.display();
+        return fault(format!(
+            "`{p}` already exists (a run may only be planned once)"
         ));
     }
-
     let run_id = run_id_override
         .map(str::to_owned)
         .or(spec.run_id.clone())
@@ -451,62 +408,46 @@ pub fn init_plan(
         .or(spec.script.clone())
         .unwrap_or_default();
     if run_id.trim().is_empty() || script.trim().is_empty() || spec.bead.trim().is_empty() {
-        return StepResult::fault(
-            "[e2e] setup fault: plan requires non-empty `run_id`, `script`, and `bead`\n",
-        );
+        return fault("plan requires non-empty `run_id`, `script`, and `bead`".into());
     }
     if spec.steps.is_empty() {
-        return StepResult::fault("[e2e] setup fault: plan must declare at least one step (V5)\n");
+        return fault("plan must declare at least one step (V5)".into());
     }
-
     let budget = match build_budget(&spec) {
         Ok(b) => b,
-        Err(err) => return StepResult::fault(format!("[e2e] setup fault: {err}\n")),
+        Err(err) => return fault(err),
     };
-
     let mut seen_steps = BTreeSet::new();
     for step in &spec.steps {
-        if step.step.trim().is_empty() {
-            return StepResult::fault("[e2e] setup fault: planned step ID must be non-empty\n");
+        let sid = step.step.as_str();
+        if sid.trim().is_empty() {
+            return fault("planned step ID must be non-empty".into());
         }
-        if !seen_steps.insert(step.step.as_str()) {
-            return StepResult::fault(format!(
-                "[e2e] setup fault: duplicate planned step ID `{}`\n",
-                step.step
-            ));
+        if !seen_steps.insert(sid) {
+            return fault(format!("duplicate planned step ID `{sid}`"));
         }
         if let Some(pred) = &step.predicate
-            && let Err(err) = parse_predicate(pred)
+            && let Err(e) = parse_predicate(pred)
         {
-            return StepResult::fault(format!(
-                "[e2e] setup fault: step `{}` has invalid predicate `{pred}`: {err}\n",
-                step.step
-            ));
+            return fault(format!("step `{sid}` has invalid predicate `{pred}`: {e}"));
         }
-        if let Some(expected_digest) = &step.expected_digest
-            && let Err(err) = Digest::parse(expected_digest)
+        if let Some(d) = &step.expected_digest
+            && let Err(e) = Digest::parse(d)
         {
-            return StepResult::fault(format!(
-                "[e2e] setup fault: step `{}` has invalid expected_digest `{expected_digest}`: {err}\n",
-                step.step
+            return fault(format!(
+                "step `{sid}` has invalid expected_digest `{d}`: {e}"
             ));
         }
         if let Some(rc) = &step.expected_refusal
             && !is_valid_refusal_code(rc)
         {
-            return StepResult::fault(format!(
-                "[e2e] setup fault: step `{}` has invalid expected_refusal `{rc}`\n",
-                step.step
-            ));
+            return fault(format!("step `{sid}` has invalid expected_refusal `{rc}`"));
         }
     }
-
     let env_plant = env::var("E2E_PLANT")
         .ok()
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty());
-    let plant = spec.plant.or(env_plant);
-
     let plan = Plan {
         run_id,
         script,
@@ -516,34 +457,37 @@ pub fn init_plan(
         frr_binary: spec.frr_binary,
         secret_values: spec.secret_values,
         budget: Some(budget),
-        plant,
+        plant: spec.plant.or(env_plant),
         reruns: spec.reruns,
         breakdown: spec.breakdown,
         steps: spec.steps,
     };
-
-    let json_text = match serde_json::to_string_pretty(&plan) {
-        Ok(s) => format!("{s}\n"),
-        Err(err) => {
-            return StepResult::fault(format!("[e2e] setup fault: serialize plan.json: {err}\n"));
-        }
-    };
-    if let Err(err) = fs::write(&path, json_text) {
-        return StepResult::fault(format!(
-            "[e2e] setup fault: write `{}`: {err}\n",
-            path.display()
-        ));
+    if let Err(err) = crate::write_pretty_json(&path, &plan) {
+        return fault(err);
     }
     if let Err(err) = save_state(run_dir, &RunnerState::default()) {
-        return StepResult::fault(format!("[e2e] setup fault: {err}\n"));
+        return fault(err);
     }
-    StepResult::ok(format!(
-        "[e2e] planned `{}` run `{}` ({} steps) in {}\n",
-        plan.script,
-        plan.run_id,
+    let (sc, rid, n, rd) = (
+        &plan.script,
+        &plan.run_id,
         plan.steps.len(),
-        run_dir.display()
+        run_dir.display(),
+    );
+    StepResult::ok(format!(
+        "[e2e] planned `{sc}` run `{rid}` ({n} steps) in {rd}\n"
     ))
+}
+
+fn budget_snapshot(plan: &Plan, run_dir: &Path, state: &RunnerState) -> Option<LogBudget> {
+    plan.budget.as_ref().map(|b| LogBudget {
+        byte_budget: b.byte_budget,
+        bytes_used: Some(log_file_bytes(run_dir).saturating_add(state.sampled_bytes_admitted)),
+        summary_reserve_bytes: b.summary_reserve_bytes,
+        interruption_reserve_bytes: b.interruption_reserve_bytes,
+        sampled_bytes_admitted: Some(state.sampled_bytes_admitted),
+        truncated: Some(state.truncated),
+    })
 }
 
 fn record_fault(
@@ -588,14 +532,7 @@ fn record_interruption_internal(
     cause: &str,
 ) -> StepResult {
     let clean_cause = redact_secrets(cause.to_owned(), &plan.secret_values);
-    let budget = plan.budget.as_ref().map(|b| LogBudget {
-        byte_budget: b.byte_budget,
-        bytes_used: Some(log_file_bytes(run_dir).saturating_add(state.sampled_bytes_admitted)),
-        summary_reserve_bytes: b.summary_reserve_bytes,
-        interruption_reserve_bytes: b.interruption_reserve_bytes,
-        sampled_bytes_admitted: Some(state.sampled_bytes_admitted),
-        truncated: Some(state.truncated),
-    });
+    let budget = budget_snapshot(plan, run_dir, state);
     let rec = LogRecord::Interruption(InterruptionRecord {
         ts_utc: utc_now_iso(),
         run_id: plan.run_id.clone(),
@@ -676,155 +613,94 @@ fn run_child_bounded(
     diag_budget: u64,
     capture_stdout_for_envelope: bool,
 ) -> Result<ChildCapture, io::Error> {
-    let mut cmd = Command::new(program);
-    cmd.args(args)
+    let mut child = Command::new(program)
+        .args(args)
         .current_dir(cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = cmd.spawn()?;
-
-    let mut stdout_pipe = child.stdout.take();
-    let mut stderr_pipe = child.stderr.take();
-
-    let diag_dir = diag_path.parent();
-    if let Some(parent) = diag_dir {
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let (mut stdout_pipe, mut stderr_pipe) = (child.stdout.take(), child.stderr.take());
+    if let Some(parent) = diag_path.parent() {
         let _ = fs::create_dir_all(parent);
     }
 
-    // Drain stdout and stderr concurrently on scoped threads so neither pipe
-    // can deadlock a noisy child.
-    let mut captured_stdout = Vec::new();
-    let mut diag_admitted = 0u64;
-    let mut diag_truncated = false;
+    let (mut captured_stdout, mut diag_admitted, mut diag_truncated) = (Vec::new(), 0u64, false);
+    let cap = diag_budget.min(usize::MAX as u64) as usize;
+    let out_cap = if capture_stdout_for_envelope {
+        MAX_ENVELOPE_BYTES
+    } else {
+        cap
+    };
 
     std::thread::scope(|scope| {
-        let stdout_handle = scope.spawn(|| -> (Vec<u8>, u64, bool) {
-            let Some(mut reader) = stdout_pipe.take() else {
-                return (Vec::new(), 0, false);
-            };
-            if capture_stdout_for_envelope {
-                let mut buf = Vec::new();
-                let mut chunk = [0u8; 8192];
-                let mut overflowed = false;
-                while let Ok(n) = reader.read(&mut chunk) {
-                    if n == 0 {
-                        break;
-                    }
-                    let room = MAX_ENVELOPE_BYTES.saturating_sub(buf.len());
-                    if room > 0 {
-                        let take = room.min(n);
-                        buf.extend_from_slice(&chunk[..take]);
-                    }
-                    if n > room {
-                        overflowed = true;
-                    }
-                }
-                (buf, 0, overflowed)
-            } else {
-                let mut admitted = 0u64;
-                let mut truncated = false;
-                let mut buf = Vec::new();
-                let mut chunk = [0u8; 8192];
-                let cap = diag_budget.min(usize::MAX as u64) as usize;
-                while let Ok(n) = reader.read(&mut chunk) {
-                    if n == 0 {
-                        break;
-                    }
-                    let room = cap.saturating_sub(buf.len());
-                    if room > 0 {
-                        let take = room.min(n);
-                        buf.extend_from_slice(&chunk[..take]);
-                        admitted = admitted.saturating_add(take as u64);
-                    }
-                    if n > room {
-                        truncated = true;
-                    }
-                }
-                (buf, admitted, truncated)
-            }
-        });
+        let oh = scope.spawn(|| drain_bounded(stdout_pipe.take(), out_cap));
+        let eh = scope.spawn(|| drain_bounded(stderr_pipe.take(), cap));
+        let (out_buf, out_trunc) = oh.join().unwrap_or_default();
+        let (err_buf, err_trunc) = eh.join().unwrap_or_default();
 
-        let stderr_handle = scope.spawn(|| -> (Vec<u8>, u64, bool) {
-            let Some(mut reader) = stderr_pipe.take() else {
-                return (Vec::new(), 0, false);
-            };
-            let mut admitted = 0u64;
-            let mut truncated = false;
-            let mut buf = Vec::new();
-            let mut chunk = [0u8; 8192];
-            let cap = diag_budget.min(usize::MAX as u64) as usize;
-            while let Ok(n) = reader.read(&mut chunk) {
-                if n == 0 {
-                    break;
-                }
-                let room = cap.saturating_sub(buf.len());
-                if room > 0 {
-                    let take = room.min(n);
-                    buf.extend_from_slice(&chunk[..take]);
-                    admitted = admitted.saturating_add(take as u64);
-                }
-                if n > room {
-                    truncated = true;
-                }
-            }
-            (buf, admitted, truncated)
-        });
-
-        let (out_buf, out_diag, out_trunc) = stdout_handle.join().unwrap_or_default();
-        let (err_buf, err_diag, err_trunc) = stderr_handle.join().unwrap_or_default();
-
-        let marker = TRUNCATION_MARKER.as_bytes();
-        let cap = diag_budget.min(usize::MAX as u64) as usize;
-        if capture_stdout_for_envelope {
+        let (mut diag, mut trunc) = if capture_stdout_for_envelope {
             captured_stdout = out_buf;
             diag_truncated = err_trunc || out_trunc;
-            let body = if err_trunc && cap >= marker.len() {
-                &err_buf[..err_buf.len().min(cap - marker.len())]
-            } else {
-                &err_buf[..err_buf.len().min(cap)]
-            };
-            diag_admitted = (body.len() + if err_trunc { marker.len() } else { 0 }) as u64;
-            let _ = err_diag;
-            if let Ok(mut f) = File::create(diag_path) {
-                let _ = f.write_all(body);
-                if err_trunc {
-                    let _ = f.write_all(marker);
-                }
-            }
+            (err_buf, err_trunc)
         } else {
-            // Combine bounded stdout+stderr diagnostics within diag_budget.
-            let mut combined = Vec::new();
             let take_out = cap.min(out_buf.len());
-            combined.extend_from_slice(&out_buf[..take_out]);
-            let rem = cap.saturating_sub(combined.len());
-            let take_err = rem.min(err_buf.len());
+            let mut combined = out_buf[..take_out].to_vec();
+            let take_err = cap.saturating_sub(combined.len()).min(err_buf.len());
             combined.extend_from_slice(&err_buf[..take_err]);
-            let trunc =
-                out_trunc || err_trunc || take_out < out_buf.len() || take_err < err_buf.len();
-            if trunc && cap >= marker.len() {
-                combined.truncate(cap - marker.len());
-            }
-            diag_admitted = (combined.len() + if trunc { marker.len() } else { 0 }) as u64;
-            diag_truncated = trunc;
-            let _ = out_diag;
-            let _ = err_diag;
-            if let Ok(mut f) = File::create(diag_path) {
-                let _ = f.write_all(&combined);
-                if trunc {
-                    let _ = f.write_all(marker);
-                }
-            }
+            let t = out_trunc || err_trunc || take_out < out_buf.len() || take_err < err_buf.len();
+            diag_truncated = t;
+            (combined, t)
+        };
+        let marker = TRUNCATION_MARKER.as_bytes();
+        let max_body = if trunc && cap >= marker.len() {
+            cap - marker.len()
+        } else {
+            cap
+        };
+        if diag.len() > max_body {
+            diag.truncate(max_body);
+            trunc = true;
         }
+        diag_admitted = (diag.len() + if trunc { marker.len() } else { 0 }) as u64;
+        write_diag(diag_path, &diag, trunc.then_some(marker));
     });
 
-    let status = child.wait()?;
     Ok(ChildCapture {
-        status,
+        status: child.wait()?,
         stdout: captured_stdout,
         diag_admitted,
         diag_truncated,
     })
+}
+
+fn drain_bounded(pipe: Option<impl Read>, cap: usize) -> (Vec<u8>, bool) {
+    let Some(mut reader) = pipe else {
+        return (Vec::new(), false);
+    };
+    let (mut buf, mut chunk, mut truncated) = (Vec::new(), [0u8; 8192], false);
+    while let Ok(n) = reader.read(&mut chunk) {
+        if n == 0 {
+            break;
+        }
+        let room = cap.saturating_sub(buf.len());
+        if room > 0 {
+            buf.extend_from_slice(&chunk[..room.min(n)]);
+        }
+        if n > room {
+            truncated = true;
+        }
+    }
+    (buf, truncated)
+}
+
+fn write_diag(path: &Path, body: &[u8], marker: Option<&[u8]>) {
+    if let Ok(mut f) = File::create(path) {
+        let _ = f.write_all(body);
+        if let Some(m) = marker {
+            let _ = f.write_all(m);
+        }
+    }
 }
 
 fn termination_signal(status: std::process::ExitStatus) -> Option<i32> {
@@ -840,20 +716,101 @@ fn termination_signal(status: std::process::ExitStatus) -> Option<i32> {
     }
 }
 
-struct PreparedStep {
+struct PreparedStep<'a> {
+    run_dir: &'a Path,
+    step_id: &'a str,
     plan: Plan,
     state: RunnerState,
     planned: PlannedStep,
 }
 
-fn prepare_step(
-    run_dir: &Path,
-    step_id: &str,
+impl PreparedStep<'_> {
+    fn fault(&mut self, phase: FaultPhase, cause: &str) -> StepResult {
+        record_fault(
+            self.run_dir,
+            &self.plan,
+            &mut self.state,
+            self.step_id,
+            phase,
+            cause,
+        )
+    }
+    fn interrupt(&mut self, sig: Option<String>, cause: &str) -> StepResult {
+        record_interruption_internal(
+            self.run_dir,
+            &self.plan,
+            &mut self.state,
+            Some(self.step_id),
+            sig,
+            cause,
+        )
+    }
+    fn finalize(
+        &mut self,
+        kind_label: &str,
+        rec: &LogRecord,
+        verdict: StepVerdict,
+        fail_reasons: &[String],
+        fail_exit: i32,
+    ) -> StepResult {
+        let ctx = FinalizeCtx {
+            run_dir: self.run_dir,
+            plan: &self.plan,
+            step_id: self.step_id,
+            kind_label,
+        };
+        finalize_step_record(ctx, &mut self.state, rec, verdict, fail_reasons, fail_exit)
+    }
+    fn run_child(
+        &mut self,
+        prog: &str,
+        args: &[String],
+        diag: &Path,
+        cap_stdout: bool,
+        role: &str,
+    ) -> Result<(i32, Vec<u8>), StepResult> {
+        let budget = remaining_diag_budget(&self.plan, self.run_dir, &self.state);
+        let cap =
+            run_child_bounded(prog, args, self.run_dir, diag, budget, cap_stdout).map_err(|e| {
+                self.fault(
+                    FaultPhase::Launch,
+                    &format!("failed to launch {role}`{prog}`: {e}"),
+                )
+            })?;
+        self.state.sampled_bytes_admitted = self
+            .state
+            .sampled_bytes_admitted
+            .saturating_add(cap.diag_admitted);
+        if cap.diag_truncated {
+            self.state.truncated = true;
+        }
+        let Some(code) = cap.status.code() else {
+            let sig = termination_signal(cap.status)
+                .map(|s| format!("SIG{s}"))
+                .unwrap_or_else(|| "SIGNAL".into());
+            let who = if role.is_empty() {
+                "child"
+            } else {
+                role.trim()
+            };
+            let msg = format!(
+                "{who} `{prog}` terminated by {sig} during step `{}`",
+                self.step_id
+            );
+            return Err(self.interrupt(Some(sig), &msg));
+        };
+        Ok((code, cap.stdout))
+    }
+}
+
+fn prepare_step<'a>(
+    run_dir: &'a Path,
+    step_id: &'a str,
     stopped_verb: &str,
     forbidden_kind: Option<(PlannedStepKind, &str)>,
-) -> Result<PreparedStep, StepResult> {
-    let plan = load_plan(run_dir)
-        .map_err(|err| StepResult::fault(format!("[e2e] setup fault: {err}\n")))?;
+) -> Result<PreparedStep<'a>, StepResult> {
+    let plan =
+        load_plan(run_dir).map_err(|e| StepResult::fault(format!("[e2e] setup fault: {e}\n")))?;
     let mut state = load_state(run_dir);
     if state.stopped || state.interrupted || state.finished {
         return Err(StepResult::unmet(format!(
@@ -861,13 +818,14 @@ fn prepare_step(
         )));
     }
     let Some(planned) = find_planned_step(&plan, step_id).cloned() else {
+        let msg = format!("step `{step_id}` is not declared in plan.json");
         return Err(record_fault(
             run_dir,
             &plan,
             &mut state,
             step_id,
             FaultPhase::Setup,
-            &format!("step `{step_id}` is not declared in plan.json"),
+            &msg,
         ));
     };
     if let Some((bad_kind, detail)) = forbidden_kind
@@ -883,6 +841,8 @@ fn prepare_step(
         ));
     }
     Ok(PreparedStep {
+        run_dir,
+        step_id,
         plan,
         state,
         planned,
@@ -905,42 +865,37 @@ struct ParsedCabEnvelope {
 
 fn parse_cab_envelope(stdout: &[u8], stateful: bool) -> Result<ParsedCabEnvelope, String> {
     let env_value: Value = serde_json::from_slice(stdout)
-        .map_err(|err| format!("Cab stdout is not valid JSON envelope: {err}"))?;
-    let env_obj = env_value
+        .map_err(|e| format!("Cab stdout is not valid JSON envelope: {e}"))?;
+    let obj = env_value
         .as_object()
-        .ok_or_else(|| "Cab envelope must be a JSON object".to_owned())?;
-    let flags_val = env_obj
+        .ok_or("Cab envelope must be a JSON object")?;
+    let fv = obj
         .get("flags")
-        .ok_or_else(|| "Cab envelope is missing required PO-CAB-1 `flags` object".to_owned())?;
-    let flags: EnvelopeFlags = serde_json::from_value(flags_val.clone())
-        .map_err(|err| format!("malformed PO-CAB-1 `flags` object: {err}"))?;
-    let observed_refusal = extract_envelope_refusal(env_obj)?;
-    let world_digest = extract_optional_digest(env_obj, "world_digest")?;
-    let artifact_digest = extract_optional_digest(env_obj, "artifact_digest")?;
-    let claim_type = match env_obj.get("claim_type") {
+        .ok_or("Cab envelope is missing required PO-CAB-1 `flags` object")?;
+    let flags: EnvelopeFlags = serde_json::from_value(fv.clone())
+        .map_err(|e| format!("malformed PO-CAB-1 `flags` object: {e}"))?;
+    let observed_refusal = extract_envelope_refusal(obj)?;
+    let (world_digest, artifact_digest) = (
+        extract_optional_digest(obj, "world_digest")?,
+        extract_optional_digest(obj, "artifact_digest")?,
+    );
+    let claim_type = match obj.get("claim_type") {
         None | Some(Value::Null) => None,
         Some(Value::String(s)) if is_valid_claim_type(s) => Some(s.clone()),
         Some(other) => return Err(format!("invalid envelope `claim_type`: {other}")),
     };
-    let reality = match env_obj.get("reality") {
-        None | Some(Value::Null) => "no-claim".to_owned(),
+    let reality = match obj.get("reality") {
+        None | Some(Value::Null) => "no-claim".into(),
         Some(Value::String(s)) if !s.trim().is_empty() => s.clone(),
         Some(other) => return Err(format!("invalid envelope `reality`: {other}")),
     };
-    let anchor_before = env_obj
-        .get("anchor_before")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
-    let anchor_after = env_obj
-        .get("anchor_after")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
-    let receipt_refs = env_obj.get("receipt_refs").and_then(|v| {
-        v.as_array().map(|arr| {
-            arr.iter()
-                .filter_map(|item| item.as_str().map(str::to_owned))
-                .collect::<Vec<_>>()
-        })
+    let opt_str = |k: &str| obj.get(k).and_then(Value::as_str).map(str::to_owned);
+    let (anchor_before, anchor_after) = (opt_str("anchor_before"), opt_str("anchor_after"));
+    let receipt_refs = obj.get("receipt_refs").and_then(Value::as_array).map(|a| {
+        a.iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect()
     });
     if stateful
         && (anchor_before.as_deref().is_none_or(|s| s.trim().is_empty())
@@ -949,12 +904,12 @@ fn parse_cab_envelope(stdout: &[u8], stateful: bool) -> Result<ParsedCabEnvelope
     {
         return Err(
             "stateful Cab step envelope missing anchor_before, anchor_after, or receipt_refs"
-                .to_owned(),
+                .into(),
         );
     }
-    let replay_refs = env_obj
+    let replay_refs = obj
         .get("replay_refs")
-        .and_then(|v| serde_json::from_value::<Vec<ReplayRef>>(v.clone()).ok())
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
         .unwrap_or_default();
     Ok(ParsedCabEnvelope {
         env_value,
@@ -971,32 +926,25 @@ fn parse_cab_envelope(stdout: &[u8], stateful: bool) -> Result<ParsedCabEnvelope
     })
 }
 
-#[allow(clippy::too_many_arguments)]
-fn build_artifact_step_record(
+fn base_artifact_step(
     plan: &Plan,
     step: String,
     object: String,
-    digest: Option<String>,
     verdict: StepVerdict,
-    duration_ms: u64,
-    predicate: Option<String>,
-    child_exit: Option<i32>,
-    reason: Option<String>,
-    extra_fields: BTreeMap<String, Value>,
-) -> LogRecord {
-    LogRecord::ArtifactStep(ArtifactStep {
+) -> ArtifactStep {
+    ArtifactStep {
         ts_utc: utc_now_iso(),
         run_id: plan.run_id.clone(),
         script: plan.script.clone(),
         step,
         object,
-        digest,
+        digest: None,
         verdict,
-        duration_ms,
+        duration_ms: 0,
         alloc: Some(current_alloc()),
-        predicate,
-        child_exit,
-        reason,
+        predicate: None,
+        child_exit: None,
+        reason: None,
         verb: None,
         argv_digest: None,
         world_digest: None,
@@ -1008,19 +956,18 @@ fn build_artifact_step_record(
         flags: None,
         claim_type: None,
         reality: None,
-        extra_fields,
-    })
+        extra_fields: BTreeMap::new(),
+    }
 }
 
-fn build_cab_stub_record(
+fn base_cab_step(
     plan: &Plan,
     step: String,
     verb: String,
     argv_digest: String,
     verdict: StepVerdict,
-    reason: Option<String>,
-) -> LogRecord {
-    LogRecord::CabStep(CabStep {
+) -> CabStep {
+    CabStep {
         ts_utc: utc_now_iso(),
         run_id: plan.run_id.clone(),
         script: plan.script.clone(),
@@ -1039,88 +986,86 @@ fn build_cab_stub_record(
         claim_type: None,
         reality: "no-claim".to_owned(),
         verdict,
-        reason,
+        reason: None,
         anchor_before: None,
         anchor_after: None,
         receipt_refs: None,
-    })
+    }
 }
 
-#[allow(clippy::too_many_arguments)]
+struct FinalizeCtx<'a> {
+    run_dir: &'a Path,
+    plan: &'a Plan,
+    step_id: &'a str,
+    kind_label: &'a str,
+}
+
 fn finalize_step_record(
-    run_dir: &Path,
-    plan: &Plan,
+    ctx: FinalizeCtx<'_>,
     state: &mut RunnerState,
-    step_id: &str,
-    kind_label: &str,
     rec: &LogRecord,
     verdict: StepVerdict,
     fail_reasons: &[String],
     fail_exit: i32,
 ) -> StepResult {
-    if let Err(err) = append_record(run_dir, rec) {
-        return StepResult::fault(format!("[e2e] failed to append {kind_label}: {err}\n"));
+    if let Err(err) = append_record(ctx.run_dir, rec) {
+        return StepResult::fault(format!(
+            "[e2e] failed to append {}: {err}\n",
+            ctx.kind_label
+        ));
     }
-    state.last_completed_step = Some(step_id.to_owned());
+    state.last_completed_step = Some(ctx.step_id.to_owned());
 
     if verdict == StepVerdict::Fail {
-        if state.first_failing.is_none() {
-            state.first_failing = Some(step_id.to_owned());
-        }
-        let _ = write_crash_pack(run_dir, plan, step_id, rec);
-        let msg = redact_secrets(fail_reasons.join("; "), &plan.secret_values);
+        state
+            .first_failing
+            .get_or_insert_with(|| ctx.step_id.to_owned());
+        let _ = write_crash_pack(ctx.run_dir, ctx.plan, ctx.step_id, rec);
+        let msg = redact_secrets(fail_reasons.join("; "), &ctx.plan.secret_values);
 
         #[cfg(feature = "mut-run-continue-after-fail")]
         {
             MUT_RUN_CONTINUE_AFTER_FAIL_ACTIVATIONS.fetch_add(1, Ordering::Relaxed);
             eprintln!(
-                "MUTANT_ACTIVATED: mut-run-continue-after-fail (continuing past failed {kind_label} `{step_id}`: {msg})"
+                "MUTANT_ACTIVATED: mut-run-continue-after-fail (continuing past failed {} `{}`: {msg})",
+                ctx.kind_label, ctx.step_id
             );
-            let _ = save_state(run_dir, state);
+            let _ = save_state(ctx.run_dir, state);
             return StepResult::ok(format!(
-                "[e2e] step `{step_id}` FAILED ({msg}) [mut-run-continue-after-fail]\n"
+                "[e2e] step `{}` FAILED ({msg}) [mut-run-continue-after-fail]\n",
+                ctx.step_id
             ));
         }
 
         #[cfg(not(feature = "mut-run-continue-after-fail"))]
         {
             state.stopped = true;
-            let _ = save_state(run_dir, state);
+            let _ = save_state(ctx.run_dir, state);
             return StepResult {
                 exit_code: fail_exit,
-                stderr: format!("[e2e] step `{step_id}` FAILED: {msg}\n"),
+                stderr: format!("[e2e] step `{}` FAILED: {msg}\n", ctx.step_id),
             };
         }
     }
 
-    let _ = save_state(run_dir, state);
-    StepResult::ok(format!("[e2e] step `{step_id}` PASS\n"))
+    let _ = save_state(ctx.run_dir, state);
+    StepResult::ok(format!("[e2e] step `{}` PASS\n", ctx.step_id))
 }
 
 /// Execute one Cab step (`e2e_cab_step <step> -- <cmd> [args...]`).
 pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResult {
-    let PreparedStep {
-        plan,
-        mut state,
-        planned,
-    } = match prepare_step(
+    let bad = format!("step `{step_id}` is planned as artifact_step, not cab_step");
+    let mut ctx = match prepare_step(
         run_dir,
         step_id,
         "skipped",
-        Some((
-            PlannedStepKind::ArtifactStep,
-            &format!("step `{step_id}` is planned as artifact_step, not cab_step"),
-        )),
+        Some((PlannedStepKind::ArtifactStep, &bad)),
     ) {
         Ok(ctx) => ctx,
         Err(res) => return res,
     };
     if argv.is_empty() {
-        return record_fault(
-            run_dir,
-            &plan,
-            &mut state,
-            step_id,
+        return ctx.fault(
             FaultPhase::Setup,
             "e2e_cab_step requires a command after `--`",
         );
@@ -1128,9 +1073,6 @@ pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResul
 
     let step_dir = run_dir.join("steps").join(step_id);
     let _ = fs::create_dir_all(&step_dir);
-    let diag_path = step_dir.join("stderr.diag");
-    let diag_budget = remaining_diag_budget(&plan, run_dir, &state);
-
     let verb = extract_cab_verb(argv);
     let arg_dig = argv_digest(argv);
     let req_payload = json!({ "step": step_id, "verb": verb, "argv_digest": arg_dig });
@@ -1139,65 +1081,27 @@ pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResul
         .to_owned();
 
     let started = Instant::now();
-    let capture =
-        match run_child_bounded(&argv[0], &argv[1..], run_dir, &diag_path, diag_budget, true) {
-            Ok(c) => c,
-            Err(err) => {
-                return record_fault(
-                    run_dir,
-                    &plan,
-                    &mut state,
-                    step_id,
-                    FaultPhase::Launch,
-                    &format!("failed to launch `{}`: {err}", argv[0]),
-                );
-            }
-        };
+    let (raw_exit_code, stdout) = match ctx.run_child(
+        &argv[0],
+        &argv[1..],
+        &step_dir.join("stderr.diag"),
+        true,
+        "",
+    ) {
+        Ok(ok) => ok,
+        Err(res) => return res,
+    };
     let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
 
-    state.sampled_bytes_admitted = state
-        .sampled_bytes_admitted
-        .saturating_add(capture.diag_admitted);
-    if capture.diag_truncated {
-        state.truncated = true;
-    }
-
-    let Some(raw_exit_code) = capture.status.code() else {
-        let sig = termination_signal(capture.status)
-            .map(|s| format!("SIG{s}"))
-            .unwrap_or_else(|| "SIGNAL".to_owned());
-        return record_interruption_internal(
-            run_dir,
-            &plan,
-            &mut state,
-            Some(step_id),
-            Some(sig.clone()),
-            &format!(
-                "child `{}` terminated by {sig} during step `{step_id}`",
-                argv[0]
-            ),
-        );
-    };
-
-    let _ = fs::write(step_dir.join("envelope.json"), &capture.stdout);
-    let output_dig = Digest::blake3_bytes(&capture.stdout).as_str().to_owned();
-
-    let env = match parse_cab_envelope(&capture.stdout, planned.stateful) {
+    let _ = fs::write(step_dir.join("envelope.json"), &stdout);
+    let output_dig = Digest::blake3_bytes(&stdout).as_str().to_owned();
+    let env = match parse_cab_envelope(&stdout, ctx.planned.stateful) {
         Ok(parsed) => parsed,
-        Err(err) => {
-            return record_fault(
-                run_dir,
-                &plan,
-                &mut state,
-                step_id,
-                FaultPhase::Output,
-                &err,
-            );
-        }
+        Err(err) => return ctx.fault(FaultPhase::Output, &err),
     };
-    state.replay_refs.extend(env.replay_refs);
+    ctx.state.replay_refs.extend(env.replay_refs);
 
-    let expected_exit = planned.expected_exit.unwrap_or(0);
+    let expected_exit = ctx.planned.expected_exit.unwrap_or(0);
     let mut fail_reasons = Vec::new();
     let logged_exit_code = if raw_exit_code == 1 {
         #[cfg(feature = "mut-run-exit1-ok")]
@@ -1210,7 +1114,7 @@ pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResul
         }
         #[cfg(not(feature = "mut-run-exit1-ok"))]
         {
-            fail_reasons.push("Cab exited with code 1 (forbidden by PO-CAB-4)".to_owned());
+            fail_reasons.push("Cab exited with code 1 (forbidden by PO-CAB-4)".into());
             raw_exit_code
         }
     } else {
@@ -1222,13 +1126,13 @@ pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResul
             "exit_code {logged_exit_code} != expected {expected_exit}"
         ));
     }
-    if env.observed_refusal.as_deref() != planned.expected_refusal.as_deref() {
+    if env.observed_refusal.as_deref() != ctx.planned.expected_refusal.as_deref() {
         fail_reasons.push(format!(
             "refusal_code {:?} != expected {:?}",
-            env.observed_refusal, planned.expected_refusal
+            env.observed_refusal, ctx.planned.expected_refusal
         ));
     }
-    if let Some(pred) = &planned.predicate {
+    if let Some(pred) = &ctx.planned.predicate {
         match evaluate_predicate(&env.env_value, pred) {
             Ok(true) => {}
             Ok(false) => fail_reasons.push(format!("assertion `{pred}` evaluated to false")),
@@ -1241,44 +1145,28 @@ pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResul
     } else {
         StepVerdict::Fail
     };
-
-    let rec = LogRecord::CabStep(CabStep {
-        ts_utc: utc_now_iso(),
-        run_id: plan.run_id.clone(),
-        script: plan.script.clone(),
-        step: step_id.to_owned(),
-        verb,
-        argv_digest: arg_dig,
-        world_digest: env.world_digest,
-        artifact_digest: env.artifact_digest,
-        input_digest: Some(input_dig),
-        output_digest: Some(output_dig),
-        exit_code: Some(logged_exit_code),
-        refusal_code: env.observed_refusal,
-        flags: Some(env.flags),
-        duration_ms,
-        alloc: current_alloc(),
-        claim_type: env.claim_type,
-        reality: env.reality,
-        verdict,
-        reason: None,
-        anchor_before: env.anchor_before,
-        anchor_after: env.anchor_after,
-        receipt_refs: env.receipt_refs,
-    });
-
+    let mut cs = base_cab_step(&ctx.plan, step_id.into(), verb, arg_dig, verdict);
+    cs.world_digest = env.world_digest;
+    cs.artifact_digest = env.artifact_digest;
+    cs.input_digest = Some(input_dig);
+    cs.output_digest = Some(output_dig);
+    cs.exit_code = Some(logged_exit_code);
+    cs.refusal_code = env.observed_refusal;
+    cs.flags = Some(env.flags);
+    cs.duration_ms = duration_ms;
+    cs.claim_type = env.claim_type;
+    cs.reality = env.reality;
+    cs.anchor_before = env.anchor_before;
+    cs.anchor_after = env.anchor_after;
+    cs.receipt_refs = env.receipt_refs;
     let fail_exit = if logged_exit_code == 1 {
         EXIT_FAULT
     } else {
         EXIT_UNMET
     };
-    finalize_step_record(
-        run_dir,
-        &plan,
-        &mut state,
-        step_id,
+    ctx.finalize(
         "cab_step",
-        &rec,
+        &LogRecord::CabStep(cs),
         verdict,
         &fail_reasons,
         fail_exit,
@@ -1323,47 +1211,27 @@ fn extract_optional_digest(
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct FileFingerprint {
-    size: u64,
-    #[cfg(unix)]
-    ino: u64,
-    #[cfg(unix)]
-    mtime: i64,
-    #[cfg(unix)]
-    mtime_nsec: i64,
-    #[cfg(unix)]
-    ctime: i64,
-    #[cfg(unix)]
-    ctime_nsec: i64,
-    #[cfg(not(unix))]
-    modified: Option<SystemTime>,
-}
+#[cfg(unix)]
+type FileFingerprint = (u64, u64, i64, i64, i64, i64);
+#[cfg(not(unix))]
+type FileFingerprint = (u64, Option<SystemTime>);
 
 fn file_fingerprint(path: &Path) -> Option<FileFingerprint> {
-    let meta = fs::metadata(path).ok()?;
-    if !meta.is_file() {
-        return None;
-    }
+    let meta = fs::metadata(path).ok().filter(fs::Metadata::is_file)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        Some(FileFingerprint {
-            size: meta.size(),
-            ino: meta.ino(),
-            mtime: meta.mtime(),
-            mtime_nsec: meta.mtime_nsec(),
-            ctime: meta.ctime(),
-            ctime_nsec: meta.ctime_nsec(),
-        })
+        Some((
+            meta.size(),
+            meta.ino(),
+            meta.mtime(),
+            meta.mtime_nsec(),
+            meta.ctime(),
+            meta.ctime_nsec(),
+        ))
     }
     #[cfg(not(unix))]
-    {
-        Some(FileFingerprint {
-            size: meta.len(),
-            modified: meta.modified().ok(),
-        })
-    }
+    Some((meta.len(), meta.modified().ok()))
 }
 
 /// Execute one artifact step (`e2e_artifact_step <step> <object> <expected-digest|predicate> [-- <producer>...]`).
@@ -1374,18 +1242,12 @@ pub fn run_artifact_step(
     expectation_arg: &str,
     producer: &[String],
 ) -> StepResult {
-    let PreparedStep {
-        plan,
-        mut state,
-        planned,
-    } = match prepare_step(
+    let bad = format!("step `{step_id}` is planned as cab_step, not artifact_step");
+    let mut ctx = match prepare_step(
         run_dir,
         step_id,
         "skipped",
-        Some((
-            PlannedStepKind::CabStep,
-            &format!("step `{step_id}` is planned as cab_step, not artifact_step"),
-        )),
+        Some((PlannedStepKind::CabStep, &bad)),
     ) {
         Ok(ctx) => ctx,
         Err(res) => return res,
@@ -1393,129 +1255,66 @@ pub fn run_artifact_step(
 
     let step_dir = run_dir.join("steps").join(step_id);
     let _ = fs::create_dir_all(&step_dir);
-    let diag_path = step_dir.join("producer.diag");
-    let diag_budget = remaining_diag_budget(&plan, run_dir, &state);
-
     let obj_path = if Path::new(object_arg).is_absolute() {
         PathBuf::from(object_arg)
     } else {
         run_dir.join(object_arg)
     };
+    let pre_fp = (!producer.is_empty())
+        .then(|| file_fingerprint(&obj_path))
+        .flatten();
 
-    let pre_fp = if !producer.is_empty() {
-        file_fingerprint(&obj_path)
+    let started = Instant::now();
+    let child_exit = if !producer.is_empty() {
+        match ctx.run_child(
+            &producer[0],
+            &producer[1..],
+            &step_dir.join("producer.diag"),
+            false,
+            "producer ",
+        ) {
+            Ok((code, _)) => Some(code),
+            Err(res) => return res,
+        }
     } else {
         None
     };
 
-    let started = Instant::now();
-    let mut child_exit: Option<i32> = None;
-
-    if !producer.is_empty() {
-        let capture = match run_child_bounded(
-            &producer[0],
-            &producer[1..],
-            run_dir,
-            &diag_path,
-            diag_budget,
-            false,
-        ) {
-            Ok(c) => c,
-            Err(err) => {
-                return record_fault(
-                    run_dir,
-                    &plan,
-                    &mut state,
-                    step_id,
-                    FaultPhase::Launch,
-                    &format!("failed to launch producer `{}`: {err}", producer[0]),
-                );
-            }
-        };
-        state.sampled_bytes_admitted = state
-            .sampled_bytes_admitted
-            .saturating_add(capture.diag_admitted);
-        if capture.diag_truncated {
-            state.truncated = true;
-        }
-        let Some(code) = capture.status.code() else {
-            let sig = termination_signal(capture.status)
-                .map(|s| format!("SIG{s}"))
-                .unwrap_or_else(|| "SIGNAL".to_owned());
-            return record_interruption_internal(
-                run_dir,
-                &plan,
-                &mut state,
-                Some(step_id),
-                Some(sig.clone()),
-                &format!(
-                    "producer `{}` terminated by {sig} during step `{step_id}`",
-                    producer[0]
-                ),
-            );
-        };
-        child_exit = Some(code);
-    }
-
     let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-
     let post_fp = file_fingerprint(&obj_path);
+    let od = obj_path.display();
     if post_fp.is_none() {
-        return record_fault(
-            run_dir,
-            &plan,
-            &mut state,
-            step_id,
+        return ctx.fault(
             FaultPhase::Output,
-            &format!(
-                "declared object `{}` was not produced (child_exit={child_exit:?})",
-                obj_path.display()
-            ),
+            &format!("declared object `{od}` was not produced (child_exit={child_exit:?})"),
         );
     }
     if !producer.is_empty() && pre_fp.is_some() && post_fp == pre_fp {
-        return record_fault(
-            run_dir,
-            &plan,
-            &mut state,
-            step_id,
-            FaultPhase::Output,
-            &format!(
-                "producer exited without writing declared object `{}` (stale pre-existing file unchanged, child_exit={child_exit:?})",
-                obj_path.display()
-            ),
+        let msg = format!(
+            "producer exited without writing declared object `{od}` (stale pre-existing file unchanged, child_exit={child_exit:?})"
         );
+        return ctx.fault(FaultPhase::Output, &msg);
     }
     let raw_bytes = match fs::read(&obj_path) {
         Ok(b) => b,
         Err(err) => {
-            return record_fault(
-                run_dir,
-                &plan,
-                &mut state,
-                step_id,
+            return ctx.fault(
                 FaultPhase::Output,
-                &format!(
-                    "cannot read declared object `{}`: {err}",
-                    obj_path.display()
-                ),
+                &format!("cannot read declared object `{od}`: {err}"),
             );
         }
     };
 
-    let expected_digest = planned.expected_digest.clone().or_else(|| {
+    let expected_digest = ctx.planned.expected_digest.clone().or_else(|| {
         Digest::parse(expectation_arg)
             .ok()
             .map(|d| d.as_str().to_owned())
     });
-    let predicate = planned.predicate.clone().or_else(|| {
-        if expected_digest.is_some() {
-            None
-        } else {
-            Some(expectation_arg.to_owned())
-        }
+    let predicate = ctx.planned.predicate.clone().or_else(|| {
+        expected_digest
+            .is_none()
+            .then(|| expectation_arg.to_owned())
     });
-
     let algo = expected_digest
         .as_deref()
         .and_then(|raw| Digest::parse(raw).ok())
@@ -1526,9 +1325,7 @@ pub fn run_artifact_step(
         DigestAlgorithm::Sha256 => Digest::sha256_bytes(&raw_bytes),
     };
 
-    let mut extra_fields = BTreeMap::new();
-    let mut fail_reasons = Vec::new();
-
+    let (mut extra_fields, mut fail_reasons) = (BTreeMap::new(), Vec::new());
     if let Some(exp) = &expected_digest
         && actual_digest.as_str() != exp.as_str()
     {
@@ -1537,31 +1334,21 @@ pub fn run_artifact_step(
             actual_digest.as_str()
         ));
     }
-
     if let Some(pred) = &predicate {
-        let ctx =
+        let actx =
             match build_artifact_context(&obj_path, &raw_bytes, child_exit, actual_digest.as_str())
             {
                 Ok(c) => c,
-                Err(err) => {
-                    return record_fault(
-                        run_dir,
-                        &plan,
-                        &mut state,
-                        step_id,
-                        FaultPhase::Output,
-                        &err,
-                    );
-                }
+                Err(err) => return ctx.fault(FaultPhase::Output, &err),
             };
-        if let Some(map) = ctx.as_object() {
-            for field in &planned.record {
+        if let Some(map) = actx.as_object() {
+            for field in &ctx.planned.record {
                 if let Some(val) = map.get(field) {
                     extra_fields.insert(field.clone(), val.clone());
                 }
             }
         }
-        match evaluate_predicate(&ctx, pred) {
+        match evaluate_predicate(&actx, pred) {
             Ok(true) => {}
             Ok(false) => fail_reasons.push(format!("predicate `{pred}` evaluated to false")),
             Err(err) => fail_reasons.push(format!("predicate `{pred}` failed: {err}")),
@@ -1573,27 +1360,15 @@ pub fn run_artifact_step(
     } else {
         StepVerdict::Fail
     };
-
-    let rec = build_artifact_step_record(
-        &plan,
-        step_id.to_owned(),
-        object_arg.to_owned(),
-        Some(actual_digest.as_str().to_owned()),
-        verdict,
-        duration_ms,
-        predicate,
-        child_exit,
-        None,
-        extra_fields,
-    );
-
-    finalize_step_record(
-        run_dir,
-        &plan,
-        &mut state,
-        step_id,
+    let mut rec = base_artifact_step(&ctx.plan, step_id.into(), object_arg.into(), verdict);
+    rec.digest = Some(actual_digest.as_str().to_owned());
+    rec.duration_ms = duration_ms;
+    rec.predicate = predicate;
+    rec.child_exit = child_exit;
+    rec.extra_fields = extra_fields;
+    ctx.finalize(
         "artifact_step",
-        &rec,
+        &LogRecord::ArtifactStep(rec),
         verdict,
         &fail_reasons,
         EXIT_UNMET,
@@ -1617,15 +1392,15 @@ fn build_artifact_context(
         }
         Err(_) => {
             let mut recs = Vec::new();
-            for (idx, line) in text.lines().enumerate() {
-                let trimmed = line.trim();
-                if trimmed.is_empty() {
-                    continue;
-                }
-                let parsed: Value = serde_json::from_str(trimmed).map_err(|e| {
+            for (idx, line) in text
+                .lines()
+                .enumerate()
+                .filter(|(_, l)| !l.trim().is_empty())
+            {
+                let parsed: Value = serde_json::from_str(line.trim()).map_err(|e| {
+                    let od = obj_path.display();
                     format!(
-                        "artifact `{}` line {} is neither JSON nor JSON Lines: {e}",
-                        obj_path.display(),
+                        "artifact `{od}` line {} is neither JSON nor JSON Lines: {e}",
                         idx + 1
                     )
                 })?;
@@ -1642,20 +1417,15 @@ fn build_artifact_context(
                     .ok()
                     .and_then(|s| serde_json::from_str(&s).ok())
                     .unwrap_or(Value::Null);
-                let mut summary = Value::Null;
-                let mut steps_map = Map::new();
-                let mut faults = 0u64;
+                let (mut summary, mut steps_map, mut faults) = (Value::Null, Map::new(), 0u64);
                 for rec in &recs {
                     if let Some(obj) = rec.as_object() {
                         match obj.get("tag").and_then(Value::as_str) {
                             Some("summary") => summary = rec.clone(),
-                            Some("runner_fault") => {
-                                faults += 1;
-                                if let Some(s) = obj.get("step").and_then(Value::as_str) {
-                                    steps_map.insert(s.to_owned(), rec.clone());
+                            Some(t @ ("runner_fault" | "cab_step" | "artifact_step")) => {
+                                if t == "runner_fault" {
+                                    faults += 1;
                                 }
-                            }
-                            Some("cab_step" | "artifact_step") => {
                                 if let Some(s) = obj.get("step").and_then(Value::as_str) {
                                     steps_map.insert(s.to_owned(), rec.clone());
                                 }
@@ -1664,19 +1434,17 @@ fn build_artifact_context(
                         }
                     }
                 }
-                let validator_val = serde_json::to_value(&report.verdict).unwrap_or(Value::Null);
-                let mut m = Map::new();
-                m.insert("records".to_owned(), json!(recs.len()));
-                m.insert("summary".to_owned(), summary);
-                m.insert("plan".to_owned(), sub_plan);
-                m.insert("faults".to_owned(), json!(faults));
-                m.insert("steps".to_owned(), Value::Object(steps_map));
-                m.insert("validator".to_owned(), validator_val);
-                m
+                let val = serde_json::to_value(&report.verdict).unwrap_or(Value::Null);
+                Map::from_iter([
+                    ("records".into(), json!(recs.len())),
+                    ("summary".into(), summary),
+                    ("plan".into(), sub_plan),
+                    ("faults".into(), json!(faults)),
+                    ("steps".into(), Value::Object(steps_map)),
+                    ("validator".into(), val),
+                ])
             } else {
-                let mut m = Map::new();
-                m.insert("lines".to_owned(), Value::Array(recs));
-                m
+                Map::from_iter([("lines".into(), Value::Array(recs))])
             }
         }
     };
@@ -1687,53 +1455,36 @@ fn build_artifact_context(
 
 /// Record an explicit skip (`e2e_skip <step> <reason>`). Never counted as a pass.
 pub fn run_skip_step(run_dir: &Path, step_id: &str, reason: &str) -> StepResult {
-    let PreparedStep {
-        plan,
-        mut state,
-        planned,
-    } = match prepare_step(run_dir, step_id, "not skipped", None) {
+    let mut ctx = match prepare_step(run_dir, step_id, "not skipped", None) {
         Ok(ctx) => ctx,
         Err(res) => return res,
     };
     if reason.trim().is_empty() {
-        return record_fault(
-            run_dir,
-            &plan,
-            &mut state,
-            step_id,
-            FaultPhase::Setup,
-            "skip requires a non-empty reason (V7)",
-        );
+        return ctx.fault(FaultPhase::Setup, "skip requires a non-empty reason (V7)");
     }
-
-    let rec = if planned.kind == Some(PlannedStepKind::CabStep) {
-        build_cab_stub_record(
-            &plan,
-            step_id.to_owned(),
-            "skipped".to_owned(),
-            Digest::blake3_bytes(step_id.as_bytes()).as_str().to_owned(),
+    let rec = if ctx.planned.kind == Some(PlannedStepKind::CabStep) {
+        let dig = Digest::blake3_bytes(step_id.as_bytes()).as_str().to_owned();
+        let mut c = base_cab_step(
+            &ctx.plan,
+            step_id.into(),
+            "skipped".into(),
+            dig,
             StepVerdict::Skip,
-            Some(reason.to_owned()),
-        )
+        );
+        c.reason = Some(reason.into());
+        LogRecord::CabStep(c)
     } else {
-        build_artifact_step_record(
-            &plan,
-            step_id.to_owned(),
-            planned.object.unwrap_or_else(|| step_id.to_owned()),
-            None,
-            StepVerdict::Skip,
-            0,
-            planned.predicate,
-            None,
-            Some(reason.to_owned()),
-            BTreeMap::new(),
-        )
+        let obj = ctx.planned.object.unwrap_or_else(|| step_id.into());
+        let mut a = base_artifact_step(&ctx.plan, step_id.into(), obj, StepVerdict::Skip);
+        a.predicate = ctx.planned.predicate;
+        a.reason = Some(reason.into());
+        LogRecord::ArtifactStep(a)
     };
     if let Err(err) = append_record(run_dir, &rec) {
         return StepResult::fault(format!("[e2e] failed to append skip record: {err}\n"));
     }
-    state.last_completed_step = Some(step_id.to_owned());
-    let _ = save_state(run_dir, &state);
+    ctx.state.last_completed_step = Some(step_id.into());
+    let _ = save_state(run_dir, &ctx.state);
     StepResult::ok(format!("[e2e] step `{step_id}` SKIP ({reason})\n"))
 }
 
@@ -1805,72 +1556,39 @@ pub fn finish_run(run_dir: &Path) -> StepResult {
             }
         }
 
-        // Write run_manifest.json referencing the bound plan and inputs.
         let manifest_name = "run_manifest.json";
         let manifest_body = json!({
-            "run_id": plan.run_id,
-            "script": plan.script,
-            "bead": plan.bead,
-            "runner": plan.runner,
-            "plan": "plan.json",
-            "plant": plan.plant,
-            "self_test": plan.self_test,
+            "run_id": plan.run_id, "script": plan.script, "bead": plan.bead,
+            "runner": plan.runner, "plan": "plan.json", "plant": plan.plant, "self_test": plan.self_test,
         });
-        let _ = fs::write(
-            run_dir.join(manifest_name),
-            format!(
-                "{}\n",
-                serde_json::to_string_pretty(&manifest_body).unwrap_or_default()
-            ),
-        );
+        let _ = crate::write_pretty_json(&run_dir.join(manifest_name), &manifest_body);
 
         let skip_runner_summary = should_skip_runner_summary(pre_existing_summary_count);
 
         if !skip_runner_summary {
-            let mut passed = 0u64;
-            let mut failed = 0u64;
-            let mut skipped = 0u64;
-            let mut unexecuted = 0u64;
-            let mut faults = 0u64;
+            let (mut passed, mut failed, mut skipped, mut unexecuted, mut faults) = (0, 0, 0, 0, 0);
             let mut first_failing: Option<String> = None;
-
             for planned in &plan.steps {
-                if let Some(val) = recorded_steps.get(&planned.step) {
-                    let tag = val.get("tag").and_then(Value::as_str);
-                    if tag == Some("runner_fault") {
-                        faults += 1;
-                        failed += 1;
-                        if first_failing.is_none() {
-                            first_failing = Some(planned.step.clone());
-                        }
-                    } else {
-                        match val.get("verdict").and_then(Value::as_str) {
-                            Some("pass") => passed += 1,
-                            Some("fail") => {
-                                failed += 1;
-                                if first_failing.is_none() {
-                                    first_failing = Some(planned.step.clone());
-                                }
-                            }
-                            Some("skip") => skipped += 1,
-                            _ => unexecuted += 1,
-                        }
-                    }
-                } else {
+                let Some(val) = recorded_steps.get(&planned.step) else {
                     unexecuted += 1;
+                    continue;
+                };
+                if val.get("tag").and_then(Value::as_str) == Some("runner_fault") {
+                    faults += 1;
+                    failed += 1;
+                    first_failing.get_or_insert_with(|| planned.step.clone());
+                } else {
+                    match val.get("verdict").and_then(Value::as_str) {
+                        Some("pass") => passed += 1,
+                        Some("fail") => {
+                            failed += 1;
+                            first_failing.get_or_insert_with(|| planned.step.clone());
+                        }
+                        Some("skip") => skipped += 1,
+                        _ => unexecuted += 1,
+                    }
                 }
             }
-
-            let budget = plan.budget.as_ref().map(|b| LogBudget {
-                byte_budget: b.byte_budget,
-                bytes_used: Some(
-                    log_file_bytes(run_dir).saturating_add(state.sampled_bytes_admitted),
-                ),
-                summary_reserve_bytes: b.summary_reserve_bytes,
-                interruption_reserve_bytes: b.interruption_reserve_bytes,
-                sampled_bytes_admitted: Some(state.sampled_bytes_admitted),
-                truncated: Some(state.truncated),
-            });
 
             let summary = LogRecord::Summary(SummaryRecord {
                 ts_utc: utc_now_iso(),
@@ -1889,7 +1607,7 @@ pub fn finish_run(run_dir: &Path) -> StepResult {
                 runner: plan.runner.clone(),
                 plant: plan.plant.clone(),
                 reruns: plan.reruns.clone(),
-                budget,
+                budget: budget_snapshot(&plan, run_dir, &state),
                 inventory_denominator: None,
             });
             if let Err(err) = append_record(run_dir, &summary) {
@@ -1902,36 +1620,28 @@ pub fn finish_run(run_dir: &Path) -> StepResult {
     }
 
     let report = validate_run_dir(run_dir);
-    let any_runner_fault = state.has_runner_fault
+    let faults = state.has_runner_fault
         || report
             .records
             .iter()
             .any(|r| matches!(r, LogRecord::RunnerFault(_)));
-
-    let exit_code = match &report.verdict {
+    let code = match &report.verdict {
         ValidationVerdict::Invalid { .. } | ValidationVerdict::Incomplete { .. } => EXIT_FAULT,
-        ValidationVerdict::Valid { .. } if any_runner_fault => EXIT_FAULT,
+        ValidationVerdict::Valid { .. } if faults => EXIT_FAULT,
         ValidationVerdict::Valid { met: true, .. } => EXIT_OK,
         ValidationVerdict::Valid { met: false, .. } => EXIT_UNMET,
     };
-
+    let sc = &plan.script;
     let msg = match &report.verdict {
-        ValidationVerdict::Valid { met, .. } => format!(
-            "[e2e] finish `{}`: Valid (met={met}, faults={}, exit={exit_code})\n",
-            plan.script, any_runner_fault
-        ),
-        ValidationVerdict::Invalid { first } => {
-            format!("[e2e] finish `{}`: Invalid {first}\n", plan.script)
+        ValidationVerdict::Valid { met, .. } => {
+            format!("[e2e] finish `{sc}`: Valid (met={met}, faults={faults}, exit={code})\n")
         }
-        ValidationVerdict::Incomplete { last_step } => format!(
-            "[e2e] finish `{}`: Incomplete (last_step={last_step:?})\n",
-            plan.script
-        ),
+        ValidationVerdict::Invalid { first } => format!("[e2e] finish `{sc}`: Invalid {first}\n"),
+        ValidationVerdict::Incomplete { last_step } => {
+            format!("[e2e] finish `{sc}`: Incomplete (last_step={last_step:?})\n")
+        }
     };
-    StepResult {
-        exit_code,
-        stderr: msg,
-    }
+    StepResult::new(code, msg)
 }
 
 fn should_skip_runner_summary(pre_existing_summary_count: usize) -> bool {
@@ -1954,45 +1664,24 @@ fn should_skip_runner_summary(pre_existing_summary_count: usize) -> bool {
 }
 
 fn build_unexecuted_record(plan: &Plan, planned: &PlannedStep) -> LogRecord {
+    let s = planned.step.clone();
     if planned.kind == Some(PlannedStepKind::CabStep) {
         let verb = planned
             .command
             .as_deref()
             .map(extract_cab_verb)
-            .unwrap_or_else(|| planned.step.clone());
+            .unwrap_or_else(|| s.clone());
         let dig = planned
             .command
             .as_deref()
             .map(argv_digest)
-            .unwrap_or_else(|| {
-                Digest::blake3_bytes(planned.step.as_bytes())
-                    .as_str()
-                    .to_owned()
-            });
-        build_cab_stub_record(
-            plan,
-            planned.step.clone(),
-            verb,
-            dig,
-            StepVerdict::Unexecuted,
-            None,
-        )
+            .unwrap_or_else(|| Digest::blake3_bytes(s.as_bytes()).as_str().to_owned());
+        LogRecord::CabStep(base_cab_step(plan, s, verb, dig, StepVerdict::Unexecuted))
     } else {
-        build_artifact_step_record(
-            plan,
-            planned.step.clone(),
-            planned
-                .object
-                .clone()
-                .unwrap_or_else(|| planned.step.clone()),
-            None,
-            StepVerdict::Unexecuted,
-            0,
-            planned.predicate.clone(),
-            None,
-            None,
-            BTreeMap::new(),
-        )
+        let obj = planned.object.clone().unwrap_or_else(|| s.clone());
+        let mut a = base_artifact_step(plan, s, obj, StepVerdict::Unexecuted);
+        a.predicate = planned.predicate.clone();
+        LogRecord::ArtifactStep(a)
     }
 }
 
@@ -2006,14 +1695,7 @@ fn write_crash_pack(
     let pack_dir = run_dir.join("crash_pack");
     fs::create_dir_all(&pack_dir).map_err(|e| format!("create crash_pack: {e}"))?;
     let _ = fs::copy(plan_path(run_dir), pack_dir.join("plan.json"));
-    let rec_json = serde_json::to_string_pretty(failing_record)
-        .map_err(|e| format!("serialize failing record: {e}"))?;
-    fs::write(
-        pack_dir.join("failing_record.json"),
-        format!("{rec_json}\n"),
-    )
-    .map_err(|e| format!("write failing_record.json: {e}"))?;
-
+    crate::write_pretty_json(&pack_dir.join("failing_record.json"), failing_record)?;
     let plan_bytes = fs::read(plan_path(run_dir)).unwrap_or_default();
     let plan_digest = Digest::blake3_bytes(&plan_bytes).as_str().to_owned();
     let bundle = json!({
@@ -2026,14 +1708,7 @@ fn write_crash_pack(
         "plant": plan.plant,
         "step_artifacts_dir": format!("steps/{failing_step}"),
     });
-    fs::write(
-        pack_dir.join("bundle.json"),
-        format!(
-            "{}\n",
-            serde_json::to_string_pretty(&bundle).unwrap_or_default()
-        ),
-    )
-    .map_err(|e| format!("write bundle.json: {e}"))
+    crate::write_pretty_json(&pack_dir.join("bundle.json"), &bundle)
 }
 
 /// Verify every file listed in a [`FixtureDigestManifest`] against its committed
@@ -2041,70 +1716,50 @@ fn write_crash_pack(
 pub fn check_fixture_manifest(manifest_path: &Path, out_path: &Path) -> StepResult {
     let raw = match fs::read_to_string(manifest_path) {
         Ok(s) => s,
-        Err(err) => {
+        Err(e) => {
             return StepResult::fault(format!(
-                "[e2e] check-manifest: cannot read `{}`: {err}\n",
+                "[e2e] check-manifest: cannot read `{}`: {e}\n",
                 manifest_path.display()
             ));
         }
     };
     let manifest: FixtureDigestManifest = match serde_json::from_str(&raw) {
         Ok(m) => m,
-        Err(err) => {
+        Err(e) => {
             return StepResult::fault(format!(
-                "[e2e] check-manifest: malformed `{}`: {err}\n",
+                "[e2e] check-manifest: malformed `{}`: {e}\n",
                 manifest_path.display()
             ));
         }
     };
     let base_dir = manifest_path.parent().unwrap_or_else(|| Path::new("."));
-    let mut checked = Vec::new();
-    let mut mismatches = 0usize;
+    let (mut checked, mut mismatches) = (Vec::new(), 0usize);
 
     for entry in &manifest.entries {
-        let target = base_dir.join(&entry.path);
-        let expected = match Digest::parse(&entry.digest) {
-            Ok(d) => d,
+        let row = match Digest::parse(&entry.digest) {
             Err(err) => {
                 mismatches += 1;
-                checked.push(json!({
-                    "path": entry.path,
-                    "expected": entry.digest,
-                    "actual": Value::Null,
-                    "matched": false,
-                    "error": err,
-                }));
-                continue;
+                json!({"path": entry.path, "expected": entry.digest, "actual": null, "matched": false, "error": err})
             }
-        };
-        match fs::read(&target) {
-            Ok(bytes) => {
-                let actual = match expected.algorithm() {
-                    DigestAlgorithm::Blake3 => Digest::blake3_bytes(&bytes),
-                    DigestAlgorithm::Sha256 => Digest::sha256_bytes(&bytes),
-                };
-                let matched = actual == expected;
-                if !matched {
-                    mismatches += 1;
+            Ok(exp) => match fs::read(base_dir.join(&entry.path)) {
+                Ok(bytes) => {
+                    let act = match exp.algorithm() {
+                        DigestAlgorithm::Blake3 => Digest::blake3_bytes(&bytes),
+                        DigestAlgorithm::Sha256 => Digest::sha256_bytes(&bytes),
+                    };
+                    let matched = act == exp;
+                    if !matched {
+                        mismatches += 1;
+                    }
+                    json!({"path": entry.path, "expected": exp.as_str(), "actual": act.as_str(), "matched": matched})
                 }
-                checked.push(json!({
-                    "path": entry.path,
-                    "expected": expected.as_str(),
-                    "actual": actual.as_str(),
-                    "matched": matched,
-                }));
-            }
-            Err(err) => {
-                mismatches += 1;
-                checked.push(json!({
-                    "path": entry.path,
-                    "expected": expected.as_str(),
-                    "actual": Value::Null,
-                    "matched": false,
-                    "error": err.to_string(),
-                }));
-            }
-        }
+                Err(err) => {
+                    mismatches += 1;
+                    json!({"path": entry.path, "expected": exp.as_str(), "actual": null, "matched": false, "error": err.to_string()})
+                }
+            },
+        };
+        checked.push(row);
     }
 
     let report = json!({
@@ -2115,20 +1770,8 @@ pub fn check_fixture_manifest(manifest_path: &Path, out_path: &Path) -> StepResu
         "all_matched": mismatches == 0 && !checked.is_empty(),
         "entries": checked,
     });
-    if let Some(parent) = out_path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    if let Err(err) = fs::write(
-        out_path,
-        format!(
-            "{}\n",
-            serde_json::to_string_pretty(&report).unwrap_or_default()
-        ),
-    ) {
-        return StepResult::fault(format!(
-            "[e2e] check-manifest: cannot write `{}`: {err}\n",
-            out_path.display()
-        ));
+    if let Err(err) = crate::write_pretty_json(out_path, &report) {
+        return StepResult::fault(format!("[e2e] check-manifest: {err}\n"));
     }
     if mismatches == 0 && !manifest.entries.is_empty() {
         StepResult::ok(format!(
@@ -2148,176 +1791,125 @@ pub fn check_fixture_manifest(manifest_path: &Path, out_path: &Path) -> StepResu
 enum PredToken {
     And,
     Op(String),
-    Str(String),
-    Int(i64),
-    Float(f64),
+    Lit(Value),
     Len(String),
     Path(String),
 }
 
-#[derive(Debug, Clone, PartialEq)]
-struct PredClause {
-    lhs: PredToken,
-    op: String,
-    rhs: PredToken,
-}
-
 fn tokenize_predicate(input: &str) -> Result<Vec<PredToken>, String> {
-    let bytes = input.as_bytes();
-    let mut pos = 0usize;
-    let mut out = Vec::new();
-    while pos < bytes.len() {
-        while pos < bytes.len() && bytes[pos].is_ascii_whitespace() {
+    let b = input.as_bytes();
+    let (mut pos, mut out) = (0usize, Vec::new());
+    while pos < b.len() {
+        while pos < b.len() && b[pos].is_ascii_whitespace() {
             pos += 1;
         }
-        if pos >= bytes.len() {
+        if pos >= b.len() {
             break;
         }
-        if input[pos..].starts_with("&&") {
+        let rest = &input[pos..];
+        if rest.starts_with("&&") {
             out.push(PredToken::And);
             pos += 2;
-            continue;
-        }
-        if let Some(op) = ["==", "!=", ">=", "<="]
+        } else if let Some(op) = ["==", "!=", ">=", "<=", ">", "<"]
             .into_iter()
-            .find(|o| input[pos..].starts_with(o))
+            .find(|o| rest.starts_with(o))
         {
-            out.push(PredToken::Op(op.to_owned()));
+            out.push(PredToken::Op(op.into()));
             pos += op.len();
-            continue;
-        }
-        if matches!(bytes[pos], b'>' | b'<') {
-            out.push(PredToken::Op((bytes[pos] as char).to_string()));
+        } else if b[pos] == b'"' {
+            let (start, mut esc) = (pos, false);
             pos += 1;
-            continue;
-        }
-        if bytes[pos] == b'"' {
-            let start = pos;
-            pos += 1;
-            let mut escaped = false;
-            while pos < bytes.len() {
-                let b = bytes[pos];
+            while pos < b.len() {
+                let c = b[pos];
                 pos += 1;
-                if escaped {
-                    escaped = false;
-                } else if b == b'\\' {
-                    escaped = true;
-                } else if b == b'"' {
+                if esc {
+                    esc = false;
+                } else if c == b'\\' {
+                    esc = true;
+                } else if c == b'"' {
                     break;
                 }
             }
             let raw = &input[start..pos];
             let s: String =
                 serde_json::from_str(raw).map_err(|e| format!("bad string literal {raw}: {e}"))?;
-            out.push(PredToken::Str(s));
-            continue;
-        }
-        if bytes[pos].is_ascii_digit()
-            || (bytes[pos] == b'-' && pos + 1 < bytes.len() && bytes[pos + 1].is_ascii_digit())
+            out.push(PredToken::Lit(Value::String(s)));
+        } else if b[pos].is_ascii_digit()
+            || (b[pos] == b'-' && b.get(pos + 1).is_some_and(u8::is_ascii_digit))
         {
             let start = pos;
             pos += 1;
-            let mut is_float = false;
-            while pos < bytes.len() && (bytes[pos].is_ascii_digit() || bytes[pos] == b'.') {
-                if bytes[pos] == b'.' {
-                    is_float = true;
-                }
+            while pos < b.len() && (b[pos].is_ascii_digit() || b[pos] == b'.') {
                 pos += 1;
             }
-            let num_str = &input[start..pos];
-            if is_float {
-                let v = num_str
-                    .parse::<f64>()
-                    .map_err(|e| format!("bad float `{num_str}`: {e}"))?;
-                out.push(PredToken::Float(v));
+            let ns = &input[start..pos];
+            let val = if ns.contains('.') {
+                json!(
+                    ns.parse::<f64>()
+                        .map_err(|e| format!("bad float `{ns}`: {e}"))?
+                )
             } else {
-                let v = num_str
-                    .parse::<i64>()
-                    .map_err(|e| format!("bad integer `{num_str}`: {e}"))?;
-                out.push(PredToken::Int(v));
-            }
-            continue;
-        }
-        if input[pos..].starts_with("len(") {
-            let start = pos + 4;
-            let Some(close_rel) = input[start..].find(')') else {
-                return Err("unclosed `len(` expression".to_owned());
+                json!(
+                    ns.parse::<i64>()
+                        .map_err(|e| format!("bad integer `{ns}`: {e}"))?
+                )
             };
-            let inner = input[start..start + close_rel].trim().to_owned();
+            out.push(PredToken::Lit(val));
+        } else if let Some(after) = rest.strip_prefix("len(") {
+            let close = after.find(')').ok_or("unclosed `len(` expression")?;
+            let inner = after[..close].trim();
             if inner.is_empty() {
-                return Err("empty `len()` argument".to_owned());
+                return Err("empty `len()` argument".into());
             }
-            out.push(PredToken::Len(inner));
-            pos = start + close_rel + 1;
-            continue;
-        }
-        if bytes[pos].is_ascii_alphabetic() || bytes[pos] == b'_' {
+            out.push(PredToken::Len(inner.into()));
+            pos += 4 + close + 1;
+        } else if b[pos].is_ascii_alphabetic() || b[pos] == b'_' {
             let start = pos;
-            while pos < bytes.len()
-                && (bytes[pos].is_ascii_alphanumeric()
-                    || matches!(bytes[pos], b'_' | b'.' | b'[' | b']' | b'-'))
+            while pos < b.len()
+                && (b[pos].is_ascii_alphanumeric()
+                    || matches!(b[pos], b'_' | b'.' | b'[' | b']' | b'-'))
             {
                 pos += 1;
             }
-            out.push(PredToken::Path(input[start..pos].to_owned()));
-            continue;
+            out.push(PredToken::Path(input[start..pos].into()));
+        } else {
+            return Err(format!("unexpected token at `{rest}`"));
         }
-        return Err(format!("unexpected token at `{}`", &input[pos..]));
     }
     Ok(out)
 }
 
-fn parse_predicate(input: &str) -> Result<Vec<PredClause>, String> {
+fn parse_predicate(input: &str) -> Result<Vec<(PredToken, String, PredToken)>, String> {
     let tokens = tokenize_predicate(input)?;
     if tokens.is_empty() {
-        return Err("empty predicate".to_owned());
+        return Err("empty predicate".into());
     }
-    let mut clauses = Vec::new();
-    let mut cur = Vec::new();
-    for tok in tokens {
-        if tok == PredToken::And {
-            clauses.push(build_clause(cur)?);
-            cur = Vec::new();
-        } else {
-            cur.push(tok);
-        }
-    }
-    clauses.push(build_clause(cur)?);
-    Ok(clauses)
+    tokens
+        .split(|t| *t == PredToken::And)
+        .map(|parts| match parts {
+            [lhs, PredToken::Op(op), rhs] => Ok((lhs.clone(), op.clone(), rhs.clone())),
+            [_, bad, _] => Err(format!("expected comparison operator, got {bad:?}")),
+            _ => Err(format!(
+                "clause must have 3 tokens (<lhs> <op> <rhs>), got {}",
+                parts.len()
+            )),
+        })
+        .collect()
 }
 
-fn build_clause(parts: Vec<PredToken>) -> Result<PredClause, String> {
-    if parts.len() != 3 {
-        return Err(format!(
-            "clause must have 3 tokens (<lhs> <op> <rhs>), got {}",
-            parts.len()
-        ));
-    }
-    let mut it = parts.into_iter();
-    let lhs = it.next().expect("len 3");
-    let op_tok = it.next().expect("len 3");
-    let rhs = it.next().expect("len 3");
-    let PredToken::Op(op) = op_tok else {
-        return Err(format!("expected comparison operator, got {op_tok:?}"));
-    };
-    Ok(PredClause { lhs, op, rhs })
-}
-
-fn resolve_path<'a>(ctx: &'a Value, path: &str) -> Option<&'a Value> {
-    let mut cur = ctx;
-    for segment in path.split('.') {
-        if segment.is_empty() {
+fn resolve_path<'a>(mut cur: &'a Value, path: &str) -> Option<&'a Value> {
+    for seg in path.split('.') {
+        if seg.is_empty() {
             return None;
         }
-        if let Some((key, rest)) = segment.split_once('[') {
+        if let Some((key, rest)) = seg.split_once('[') {
             if !key.is_empty() {
                 cur = cur.as_object()?.get(key)?;
             }
-            let idx_str = rest.strip_suffix(']')?;
-            let idx: usize = idx_str.parse().ok()?;
+            let idx: usize = rest.strip_suffix(']')?.parse().ok()?;
             cur = cur.as_array()?.get(idx)?;
         } else {
-            cur = cur.as_object()?.get(segment)?;
+            cur = cur.as_object()?.get(seg)?;
         }
     }
     Some(cur)
@@ -2325,19 +1917,17 @@ fn resolve_path<'a>(ctx: &'a Value, path: &str) -> Option<&'a Value> {
 
 fn eval_operand(ctx: &Value, tok: &PredToken) -> Result<Value, String> {
     match tok {
-        PredToken::Str(s) => Ok(Value::String(s.clone())),
-        PredToken::Int(n) => Ok(json!(n)),
-        PredToken::Float(f) => Ok(json!(f)),
+        PredToken::Lit(v) => Ok(v.clone()),
         PredToken::Len(path) => {
             let val = resolve_path(ctx, path)
                 .ok_or_else(|| format!("missing path `{path}` for len()"))?;
-            let len = match val {
+            let n = match val {
                 Value::Array(a) => a.len(),
                 Value::Object(o) => o.len(),
                 Value::String(s) => s.len(),
                 _ => return Err(format!("path `{path}` has no length")),
             };
-            Ok(json!(len))
+            Ok(json!(n))
         }
         PredToken::Path(p) => match p.as_str() {
             "true" => Ok(Value::Bool(true)),
@@ -2352,43 +1942,27 @@ fn eval_operand(ctx: &Value, tok: &PredToken) -> Result<Value, String> {
 }
 
 fn json_values_equal(a: &Value, b: &Value) -> bool {
-    if a == b {
-        return true;
-    }
-    if let (Some(an), Some(bn)) = (a.as_f64(), b.as_f64())
-        && a.is_number()
-        && b.is_number()
-    {
-        return an == bn;
-    }
-    false
+    a == b || (a.is_number() && b.is_number() && a.as_f64() == b.as_f64())
 }
 
 /// Evaluate a `<lhs> <op> <rhs>` conjunction predicate against a JSON context.
 pub fn evaluate_predicate(ctx: &Value, predicate: &str) -> Result<bool, String> {
-    let clauses = parse_predicate(predicate)?;
-    for clause in clauses {
-        let a = match eval_operand(ctx, &clause.lhs) {
-            Ok(v) => v,
-            Err(_) => return Ok(false),
+    for (lhs, op, rhs) in parse_predicate(predicate)? {
+        let (Ok(a), Ok(b)) = (eval_operand(ctx, &lhs), eval_operand(ctx, &rhs)) else {
+            return Ok(false);
         };
-        let b = match eval_operand(ctx, &clause.rhs) {
-            Ok(v) => v,
-            Err(_) => return Ok(false),
-        };
-        let ok = match clause.op.as_str() {
+        let ok = match op.as_str() {
             "==" => json_values_equal(&a, &b),
             "!=" => !json_values_equal(&a, &b),
             ">=" | "<=" | ">" | "<" => {
                 let (Some(an), Some(bn)) = (a.as_f64(), b.as_f64()) else {
                     return Ok(false);
                 };
-                match clause.op.as_str() {
+                match op.as_str() {
                     ">=" => an >= bn,
                     "<=" => an <= bn,
                     ">" => an > bn,
-                    "<" => an < bn,
-                    _ => false,
+                    _ => an < bn,
                 }
             }
             other => return Err(format!("unknown operator `{other}`")),
@@ -2428,228 +2002,178 @@ pub fn run_cli_args(args: &[String]) -> (i32, String, String) {
     }
 }
 
+fn cli_err(code: i32, msg: impl Into<String>) -> (i32, String, String) {
+    (code, String::new(), msg.into())
+}
+
+fn cli_res(res: StepResult) -> (i32, String, String) {
+    (res.exit_code, String::new(), res.stderr)
+}
+
+fn parse_kv_flags<'a>(
+    args: &'a [String],
+    cmd: &str,
+    allowed: &[&str],
+) -> Result<BTreeMap<&'a str, &'a str>, (i32, String, String)> {
+    let (mut out, mut i) = (BTreeMap::new(), 0);
+    while i < args.len() {
+        let f = args[i].as_str();
+        if !allowed.contains(&f) {
+            return Err(cli_err(
+                EXIT_CLI_USAGE,
+                format!("[e2e] unexpected argument to `{cmd}`: `{f}`\n"),
+            ));
+        }
+        let Some(v) = args.get(i + 1) else {
+            let need = if f == "--spec" {
+                "a file path or `-`"
+            } else {
+                "a value"
+            };
+            return Err(cli_err(
+                EXIT_CLI_USAGE,
+                format!("[e2e] {f} requires {need}\n"),
+            ));
+        };
+        out.insert(f, v.as_str());
+        i += 2;
+    }
+    Ok(out)
+}
+
 fn cli_plan(args: &[String]) -> (i32, String, String) {
     let Some(run_dir) = args.first() else {
-        return (
+        return cli_err(
             EXIT_CLI_USAGE,
-            String::new(),
-            "[e2e] usage: frr-harness e2e plan <run_dir> --spec <file|-> [--script <name>] [--run-id <id>]\n"
-                .to_owned(),
+            "[e2e] usage: frr-harness e2e plan <run_dir> --spec <file|-> [--script <name>] [--run-id <id>]\n",
         );
     };
-    let mut spec_source: Option<&str> = None;
-    let mut script_override: Option<&str> = None;
-    let mut run_id_override: Option<&str> = None;
-
-    let mut i = 1usize;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--spec" => {
-                let Some(val) = args.get(i + 1) else {
-                    return (
-                        EXIT_CLI_USAGE,
-                        String::new(),
-                        "[e2e] --spec requires a file path or `-`\n".to_owned(),
-                    );
-                };
-                spec_source = Some(val.as_str());
-                i += 2;
-            }
-            "--script" => {
-                let Some(val) = args.get(i + 1) else {
-                    return (
-                        EXIT_CLI_USAGE,
-                        String::new(),
-                        "[e2e] --script requires a value\n".to_owned(),
-                    );
-                };
-                script_override = Some(val.as_str());
-                i += 2;
-            }
-            "--run-id" => {
-                let Some(val) = args.get(i + 1) else {
-                    return (
-                        EXIT_CLI_USAGE,
-                        String::new(),
-                        "[e2e] --run-id requires a value\n".to_owned(),
-                    );
-                };
-                run_id_override = Some(val.as_str());
-                i += 2;
-            }
-            other => {
-                return (
-                    EXIT_CLI_USAGE,
-                    String::new(),
-                    format!("[e2e] unexpected argument to `plan`: `{other}`\n"),
-                );
-            }
-        }
-    }
-
-    let raw_spec = match spec_source {
+    let flags = match parse_kv_flags(&args[1..], "plan", &["--spec", "--script", "--run-id"]) {
+        Ok(f) => f,
+        Err(e) => return e,
+    };
+    let raw_spec = match flags.get("--spec").copied() {
         Some("-") | None => {
             let mut buf = String::new();
-            if let Err(err) = io::stdin().read_to_string(&mut buf) {
-                return (
+            if let Err(e) = io::stdin().read_to_string(&mut buf) {
+                return cli_err(
                     EXIT_FAULT,
-                    String::new(),
-                    format!("[e2e] setup fault: failed reading plan spec from stdin: {err}\n"),
+                    format!("[e2e] setup fault: failed reading plan spec from stdin: {e}\n"),
                 );
             }
             buf
         }
         Some(path) => match fs::read_to_string(path) {
             Ok(s) => s,
-            Err(err) => {
-                return (
+            Err(e) => {
+                return cli_err(
                     EXIT_FAULT,
-                    String::new(),
-                    format!("[e2e] setup fault: cannot read plan spec `{path}`: {err}\n"),
+                    format!("[e2e] setup fault: cannot read plan spec `{path}`: {e}\n"),
                 );
             }
         },
     };
-
     let spec: PlanSpec = match serde_json::from_str(&raw_spec) {
         Ok(s) => s,
-        Err(err) => {
-            return (
+        Err(e) => {
+            return cli_err(
                 EXIT_FAULT,
-                String::new(),
-                format!("[e2e] setup fault: invalid plan spec JSON: {err}\n"),
+                format!("[e2e] setup fault: invalid plan spec JSON: {e}\n"),
             );
         }
     };
-    let res = init_plan(Path::new(run_dir), spec, script_override, run_id_override);
-    (res.exit_code, String::new(), res.stderr)
+    cli_res(init_plan(
+        Path::new(run_dir),
+        spec,
+        flags.get("--script").copied(),
+        flags.get("--run-id").copied(),
+    ))
 }
 
 fn cli_cab_step(args: &[String]) -> (i32, String, String) {
     if args.len() < 4 || args[2] != "--" {
-        return (
+        return cli_err(
             EXIT_CLI_USAGE,
-            String::new(),
-            "[e2e] usage: frr-harness e2e cab-step <run_dir> <step> -- <cmd> [args...]\n"
-                .to_owned(),
+            "[e2e] usage: frr-harness e2e cab-step <run_dir> <step> -- <cmd> [args...]\n",
         );
     }
-    let res = run_cab_step(Path::new(&args[0]), &args[1], &args[3..]);
-    (res.exit_code, String::new(), res.stderr)
+    cli_res(run_cab_step(Path::new(&args[0]), &args[1], &args[3..]))
 }
 
 fn cli_artifact_step(args: &[String]) -> (i32, String, String) {
     if args.len() < 4 {
-        return (
+        return cli_err(
             EXIT_CLI_USAGE,
-            String::new(),
-            "[e2e] usage: frr-harness e2e artifact-step <run_dir> <step> <object> <expected-digest|predicate> [-- <producer> [args...]]\n"
-                .to_owned(),
+            "[e2e] usage: frr-harness e2e artifact-step <run_dir> <step> <object> <expected-digest|predicate> [-- <producer> [args...]]\n",
         );
     }
-    let run_dir = Path::new(&args[0]);
-    let step_id = &args[1];
-    let object_arg = &args[2];
-    let expectation_arg = &args[3];
-    let producer: &[String] = if args.len() == 4 {
-        &[]
+    let producer = if args.len() == 4 {
+        &[][..]
     } else if args[4] == "--" {
         &args[5..]
     } else {
-        return (
+        return cli_err(
             EXIT_CLI_USAGE,
-            String::new(),
-            "[e2e] artifact-step expects `--` before optional producer command\n".to_owned(),
+            "[e2e] artifact-step expects `--` before optional producer command\n",
         );
     };
-    let res = run_artifact_step(run_dir, step_id, object_arg, expectation_arg, producer);
-    (res.exit_code, String::new(), res.stderr)
+    cli_res(run_artifact_step(
+        Path::new(&args[0]),
+        &args[1],
+        &args[2],
+        &args[3],
+        producer,
+    ))
 }
 
 fn cli_skip(args: &[String]) -> (i32, String, String) {
     if args.len() != 3 {
-        return (
+        return cli_err(
             EXIT_CLI_USAGE,
-            String::new(),
-            "[e2e] usage: frr-harness e2e skip <run_dir> <step> <reason>\n".to_owned(),
+            "[e2e] usage: frr-harness e2e skip <run_dir> <step> <reason>\n",
         );
     }
-    let res = run_skip_step(Path::new(&args[0]), &args[1], &args[2]);
-    (res.exit_code, String::new(), res.stderr)
+    cli_res(run_skip_step(Path::new(&args[0]), &args[1], &args[2]))
 }
 
 fn cli_interrupt(args: &[String]) -> (i32, String, String) {
     if args.len() < 2 {
-        return (
+        return cli_err(
             EXIT_CLI_USAGE,
-            String::new(),
-            "[e2e] usage: frr-harness e2e interrupt <run_dir> <cause> [--step <step>] [--signal <sig>]\n"
-                .to_owned(),
+            "[e2e] usage: frr-harness e2e interrupt <run_dir> <cause> [--step <step>] [--signal <sig>]\n",
         );
     }
-    let run_dir = Path::new(&args[0]);
-    let cause = &args[1];
-    let mut step: Option<&str> = None;
-    let mut signal: Option<&str> = None;
-    let mut i = 2usize;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--step" => {
-                let Some(val) = args.get(i + 1) else {
-                    return (
-                        EXIT_CLI_USAGE,
-                        String::new(),
-                        "[e2e] --step requires a value\n".to_owned(),
-                    );
-                };
-                step = Some(val.as_str());
-                i += 2;
-            }
-            "--signal" => {
-                let Some(val) = args.get(i + 1) else {
-                    return (
-                        EXIT_CLI_USAGE,
-                        String::new(),
-                        "[e2e] --signal requires a value\n".to_owned(),
-                    );
-                };
-                signal = Some(val.as_str());
-                i += 2;
-            }
-            other => {
-                return (
-                    EXIT_CLI_USAGE,
-                    String::new(),
-                    format!("[e2e] unexpected argument to `interrupt`: `{other}`\n"),
-                );
-            }
-        }
-    }
-    let res = record_interruption(run_dir, cause, step, signal);
-    (res.exit_code, String::new(), res.stderr)
+    let flags = match parse_kv_flags(&args[2..], "interrupt", &["--step", "--signal"]) {
+        Ok(f) => f,
+        Err(e) => return e,
+    };
+    cli_res(record_interruption(
+        Path::new(&args[0]),
+        &args[1],
+        flags.get("--step").copied(),
+        flags.get("--signal").copied(),
+    ))
 }
 
 fn cli_finish(args: &[String]) -> (i32, String, String) {
     if args.len() != 1 {
-        return (
+        return cli_err(
             EXIT_CLI_USAGE,
-            String::new(),
-            "[e2e] usage: frr-harness e2e finish <run_dir>\n".to_owned(),
+            "[e2e] usage: frr-harness e2e finish <run_dir>\n",
         );
     }
-    let res = finish_run(Path::new(&args[0]));
-    (res.exit_code, String::new(), res.stderr)
+    cli_res(finish_run(Path::new(&args[0])))
 }
 
 fn cli_check_manifest(args: &[String]) -> (i32, String, String) {
     if args.len() != 2 {
-        return (
+        return cli_err(
             EXIT_CLI_USAGE,
-            String::new(),
-            "[e2e] usage: frr-harness e2e check-manifest <manifest.json> <out_report.json>\n"
-                .to_owned(),
+            "[e2e] usage: frr-harness e2e check-manifest <manifest.json> <out_report.json>\n",
         );
     }
-    let res = check_fixture_manifest(Path::new(&args[0]), Path::new(&args[1]));
-    (res.exit_code, String::new(), res.stderr)
+    cli_res(check_fixture_manifest(
+        Path::new(&args[0]),
+        Path::new(&args[1]),
+    ))
 }

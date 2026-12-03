@@ -30,46 +30,23 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 #[cfg(any(feature = "mut-inv-dedupe-silent", feature = "mut-inv-marker-optional"))]
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
-/// Whether the §39.6 `mut-inv-dedupe-silent` feature-gated mutant is compiled in.
-pub const MUT_INV_DEDUPE_SILENT_ENABLED: bool = cfg!(feature = "mut-inv-dedupe-silent");
-
-/// Whether the §39.6 `mut-inv-marker-optional` feature-gated mutant is compiled in.
-pub const MUT_INV_MARKER_OPTIONAL_ENABLED: bool = cfg!(feature = "mut-inv-marker-optional");
-
-#[cfg(feature = "mut-inv-dedupe-silent")]
-static MUT_INV_DEDUPE_SILENT_ACTIVATIONS: AtomicU64 = AtomicU64::new(0);
-
-#[cfg(feature = "mut-inv-marker-optional")]
-static MUT_INV_MARKER_OPTIONAL_ACTIVATIONS: AtomicU64 = AtomicU64::new(0);
-
-/// Number of times `mut-inv-dedupe-silent` activated at its planted validation site (§39.6).
-pub fn mut_inv_dedupe_silent_activations() -> u64 {
-    #[cfg(feature = "mut-inv-dedupe-silent")]
-    {
-        MUT_INV_DEDUPE_SILENT_ACTIVATIONS.load(Ordering::Relaxed)
-    }
-    #[cfg(not(feature = "mut-inv-dedupe-silent"))]
-    {
-        0
-    }
-}
-
-/// Number of times `mut-inv-marker-optional` activated at its planted validation site (§39.6).
-pub fn mut_inv_marker_optional_activations() -> u64 {
-    #[cfg(feature = "mut-inv-marker-optional")]
-    {
-        MUT_INV_MARKER_OPTIONAL_ACTIVATIONS.load(Ordering::Relaxed)
-    }
-    #[cfg(not(feature = "mut-inv-marker-optional"))]
-    {
-        0
-    }
-}
+crate::define_mutant!(
+    "mut-inv-dedupe-silent",
+    MUT_INV_DEDUPE_SILENT_ENABLED,
+    MUT_INV_DEDUPE_SILENT_ACTIVATIONS,
+    mut_inv_dedupe_silent_activations
+);
+crate::define_mutant!(
+    "mut-inv-marker-optional",
+    MUT_INV_MARKER_OPTIONAL_ENABLED,
+    MUT_INV_MARKER_OPTIONAL_ACTIVATIONS,
+    mut_inv_marker_optional_activations
+);
 
 /// Repository-relative path of the committed criteria inventory (HYPOTHESIS).
 pub const CRITERIA_REL_PATH: &str = "crates/frr-harness/data/criteria.toml";
@@ -186,51 +163,17 @@ pub const REQUIRED_M1_DEMOS: [&str; 3] = [
 #[serde(transparent)]
 pub struct CriterionKey(String);
 
-impl CriterionKey {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for CriterionKey {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
 /// Registered check function identifier for a present subject (HYPOTHESIS).
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct CaseFnId(String);
-
-impl CaseFnId {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for CaseFnId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
 
 /// Stable identifier for an expected-red capability marker (HYPOTHESIS).
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct MarkerId(String);
 
-impl MarkerId {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for MarkerId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
+crate::impl_str_newtype!(CriterionKey, CaseFnId, MarkerId);
 
 /// Milestone covered by this week-one inventory (§43.5 M0, §43.6 M1).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize)]
@@ -413,69 +356,80 @@ pub enum InventoryError {
 impl fmt::Display for InventoryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Io { path, message } => write!(f, "failed to read {path}: {message}"),
-            Self::TomlParse(msg) => write!(f, "failed to parse criteria TOML: {msg}"),
+            Self::Io {
+                path: p,
+                message: m,
+            } => write!(f, "failed to read {p}: {m}"),
+            Self::TomlParse(m) => write!(f, "failed to parse criteria TOML: {m}"),
             Self::UnsupportedSchemaVersion(v) => {
                 write!(
                     f,
                     "unsupported criteria schema_version {v} (expected {SCHEMA_VERSION})"
                 )
             }
-            Self::EmptyField { context, field } => {
-                write!(f, "{context}: required field `{field}` is empty")
+            Self::EmptyField {
+                context: c,
+                field: fl,
+            } => {
+                write!(f, "{c}: required field `{fl}` is empty")
             }
-            Self::InvalidPlanLine { context } => {
-                write!(
-                    f,
-                    "{context}: `plan_line` must be a positive plan line number"
-                )
+            Self::InvalidPlanLine { context: c } => {
+                write!(f, "{c}: `plan_line` must be a positive plan line number")
             }
             Self::InvalidRetireBead {
-                marker,
-                retire_with,
+                marker: m,
+                retire_with: rw,
             } => write!(
                 f,
-                "marker `{marker}`: `retire_with` ({retire_with:?}) must name BD-NNNN / BDX-NNNN bead(s)"
+                "marker `{m}`: `retire_with` ({rw:?}) must name BD-NNNN / BDX-NNNN bead(s)"
             ),
-            Self::DuplicateMarkerId { marker } => {
-                write!(f, "duplicate marker id `{marker}`")
-            }
-            Self::DuplicateCriterionKey { key } => {
-                write!(f, "duplicate criterion key `{key}`")
-            }
-            Self::MissingMarker { criterion } => write!(
-                f,
-                "absent criterion `{criterion}` must carry a registered expected-red marker"
-            ),
-            Self::DanglingMarker { criterion, marker } => write!(
-                f,
-                "absent criterion `{criterion}` references unregistered marker `{marker}`"
-            ),
-            Self::EmptyExpectedFailure { marker, field } => write!(
-                f,
-                "marker `{marker}`: expected_failure.{field} must not be empty"
-            ),
-            Self::PresentSubjectExpectsMissingCapability { criterion } => write!(
-                f,
-                "present criterion `{criterion}` cannot expect MissingCapability"
-            ),
-            Self::AbsentSubjectExpectedMismatch { criterion, marker } => write!(
-                f,
-                "absent criterion `{criterion}` expected outcome does not match marker `{marker}`"
-            ),
-            Self::MissingGateId { criterion } => {
+            Self::DuplicateMarkerId { marker: m } => write!(f, "duplicate marker id `{m}`"),
+            Self::DuplicateCriterionKey { key } => write!(f, "duplicate criterion key `{key}`"),
+            Self::MissingMarker { criterion: c } => {
                 write!(
                     f,
-                    "exit gate criterion `{criterion}` must specify `gate_id`"
+                    "absent criterion `{c}` must carry a registered expected-red marker"
                 )
             }
-            Self::UnexpectedGateIdOnDemo { criterion, gate_id } => write!(
+            Self::DanglingMarker {
+                criterion: c,
+                marker: m,
+            } => {
+                write!(
+                    f,
+                    "absent criterion `{c}` references unregistered marker `{m}`"
+                )
+            }
+            Self::EmptyExpectedFailure {
+                marker: m,
+                field: fl,
+            } => {
+                write!(f, "marker `{m}`: expected_failure.{fl} must not be empty")
+            }
+            Self::PresentSubjectExpectsMissingCapability { criterion: c } => {
+                write!(f, "present criterion `{c}` cannot expect MissingCapability")
+            }
+            Self::AbsentSubjectExpectedMismatch {
+                criterion: c,
+                marker: m,
+            } => {
+                write!(
+                    f,
+                    "absent criterion `{c}` expected outcome does not match marker `{m}`"
+                )
+            }
+            Self::MissingGateId { criterion: c } => {
+                write!(f, "exit gate criterion `{c}` must specify `gate_id`")
+            }
+            Self::UnexpectedGateIdOnDemo {
+                criterion: c,
+                gate_id: g,
+            } => {
+                write!(f, "demo criterion `{c}` must not carry exit gate_id `{g}`")
+            }
+            Self::PublicReconciliationClaim { criterion: c } => write!(
                 f,
-                "demo criterion `{criterion}` must not carry exit gate_id `{gate_id}`"
-            ),
-            Self::PublicReconciliationClaim { criterion } => write!(
-                f,
-                "M0/M1 criterion `{criterion}` must not carry ClaimType::Reconciliation (ID-40)"
+                "M0/M1 criterion `{c}` must not carry ClaimType::Reconciliation (ID-40)"
             ),
         }
     }
@@ -512,47 +466,45 @@ pub enum CoverageError {
 impl fmt::Display for CoverageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::MissingCriteria { section, missing } => {
-                write!(
-                    f,
-                    "{section}: missing required criteria: {}",
-                    missing.join(", ")
-                )
+            Self::MissingCriteria {
+                section: s,
+                missing: m,
+            } => {
+                write!(f, "{s}: missing required criteria: {}", m.join(", "))
             }
             Self::UnexpectedCriteria {
-                section,
-                unexpected,
-            } => write!(
-                f,
-                "{section}: unexpected unlisted criteria: {}",
-                unexpected.join(", ")
-            ),
+                section: s,
+                unexpected: u,
+            } => {
+                write!(f, "{s}: unexpected unlisted criteria: {}", u.join(", "))
+            }
             Self::DuplicateGateCoverage {
-                milestone,
-                gate_id,
-                keys,
-            } => write!(
-                f,
-                "{milestone} exit gate `{gate_id}` covered by multiple criteria: {}",
-                keys.join(", ")
-            ),
+                milestone: ms,
+                gate_id: g,
+                keys: k,
+            } => {
+                write!(
+                    f,
+                    "{ms} exit gate `{g}` covered by multiple criteria: {}",
+                    k.join(", ")
+                )
+            }
             Self::MissingClaimLintCase => write!(
                 f,
                 "standing claim-lint case `{CLAIM_LINT_CRITERION_KEY}` is missing (§39.9 line 20332)"
             ),
-            Self::ClaimLintWrongRetireBead { retire_with } => write!(
-                f,
-                "claim-lint marker must retire with BD-0021 (found {retire_with:?})"
-            ),
+            Self::ClaimLintWrongRetireBead { retire_with: rw } => {
+                write!(
+                    f,
+                    "claim-lint marker must retire with BD-0021 (found {rw:?})"
+                )
+            }
             Self::MissingGateNetPartyExpectedFailure => write!(
                 f,
                 "`{GATE_NET_PARTY_CRITERION_KEY}` must record its ID-38 stated expected failure and Conflicted fallback (§43.6 line 21483)"
             ),
-            Self::InvalidGateNetPartyExpectedFailure { detail } => {
-                write!(
-                    f,
-                    "`{GATE_NET_PARTY_CRITERION_KEY}` fallback invalid: {detail}"
-                )
+            Self::InvalidGateNetPartyExpectedFailure { detail: d } => {
+                write!(f, "`{GATE_NET_PARTY_CRITERION_KEY}` fallback invalid: {d}")
             }
         }
     }
@@ -798,7 +750,7 @@ impl CriterionInventory {
     /// appears exactly once.
     pub fn verify_demos(&self) -> Result<BTreeSet<String>, CoverageError> {
         let mut covered = BTreeSet::new();
-        for (milestone, section, required) in [
+        for (ms, section, req) in [
             (
                 Milestone::M0,
                 "§43.5 M0 demos",
@@ -810,22 +762,11 @@ impl CriterionInventory {
                 REQUIRED_M1_DEMOS.as_slice(),
             ),
         ] {
-            let expected: BTreeSet<String> = required.iter().map(|s| (*s).to_string()).collect();
             let actual: BTreeSet<String> = self
-                .demos(milestone)
-                .map(|row| row.criterion.as_str().to_string())
+                .demos(ms)
+                .map(|r| r.criterion.as_str().into())
                 .collect();
-            let missing: Vec<String> = expected.difference(&actual).cloned().collect();
-            if !missing.is_empty() {
-                return Err(CoverageError::MissingCriteria { section, missing });
-            }
-            let unexpected: Vec<String> = actual.difference(&expected).cloned().collect();
-            if !unexpected.is_empty() {
-                return Err(CoverageError::UnexpectedCriteria {
-                    section,
-                    unexpected,
-                });
-            }
+            check_exact_set(section, req, &actual)?;
             covered.extend(actual);
         }
         Ok(covered)
@@ -854,7 +795,7 @@ impl CriterionInventory {
         let row = self
             .get(GATE_NET_PARTY_CRITERION_KEY)
             .ok_or(CoverageError::MissingGateNetPartyExpectedFailure)?;
-        let fallback = row
+        let fb = row
             .stated_expected_failure
             .as_ref()
             .or(match &row.expected {
@@ -862,20 +803,15 @@ impl CriterionInventory {
                 _ => None,
             })
             .ok_or(CoverageError::MissingGateNetPartyExpectedFailure)?;
-        if !fallback.target.contains("95%") {
-            return Err(CoverageError::InvalidGateNetPartyExpectedFailure {
-                detail: "target must state 95%".to_string(),
-            });
+        let bad = |d: &str| CoverageError::InvalidGateNetPartyExpectedFailure { detail: d.into() };
+        if !fb.target.contains("95%") {
+            return Err(bad("target must state 95%"));
         }
-        if !fallback.baseline.contains("89.5%") || !fallback.baseline.contains("ID-38") {
-            return Err(CoverageError::InvalidGateNetPartyExpectedFailure {
-                detail: "baseline must cite 89.5% and ID-38".to_string(),
-            });
+        if !fb.baseline.contains("89.5%") || !fb.baseline.contains("ID-38") {
+            return Err(bad("baseline must cite 89.5% and ID-38"));
         }
-        if !fallback.fallback.contains("Conflicted") {
-            return Err(CoverageError::InvalidGateNetPartyExpectedFailure {
-                detail: "fallback must state Conflicted".to_string(),
-            });
+        if !fb.fallback.contains("Conflicted") {
+            return Err(bad("fallback must state Conflicted"));
         }
         Ok(row)
     }
@@ -885,27 +821,26 @@ impl CriterionInventory {
     pub fn verify_coverage(&self) -> Result<CoverageReport, CoverageError> {
         let m0_gates = self.verify_m0_exit_gates()?;
         let m1_gates = self.verify_m1_exit_gates()?;
-        let _demos = self.verify_demos()?;
-        let _claim_lint = self.verify_claim_lint_registered()?;
-        let _party = self.verify_gate_net_party_fallback()?;
-
+        let _ = (
+            self.verify_demos()?,
+            self.verify_claim_lint_registered()?,
+            self.verify_gate_net_party_fallback()?,
+        );
         let present_count = self
             .criteria
             .iter()
             .filter(|r| matches!(r.subject, Subject::Present { .. }))
             .count();
-        let absent_count = self.criteria.len() - present_count;
         let standing_checks = self
             .criteria
             .iter()
             .filter(|r| r.kind == CriterionKind::StandingCheck)
             .count();
-
         Ok(CoverageReport {
             total_criteria: self.criteria.len(),
             total_markers: self.markers.len(),
             present_count,
-            absent_count,
+            absent_count: self.criteria.len() - present_count,
             m0_exit_gates: m0_gates.len(),
             m1_exit_gates: m1_gates.len(),
             m0_demos: self.demos(Milestone::M0).count(),
@@ -927,7 +862,7 @@ impl CriterionInventory {
                 by_gate
                     .entry(gate_id.clone())
                     .or_default()
-                    .push(row.criterion.as_str().to_string());
+                    .push(row.criterion.as_str().into());
             }
         }
         for (gate_id, keys) in &by_gate {
@@ -939,22 +874,30 @@ impl CriterionInventory {
                 });
             }
         }
-
-        let expected: BTreeSet<String> = required.iter().map(|s| (*s).to_string()).collect();
         let actual: BTreeSet<String> = by_gate.keys().cloned().collect();
-        let missing: Vec<String> = expected.difference(&actual).cloned().collect();
-        if !missing.is_empty() {
-            return Err(CoverageError::MissingCriteria { section, missing });
-        }
-        let unexpected: Vec<String> = actual.difference(&expected).cloned().collect();
-        if !unexpected.is_empty() {
-            return Err(CoverageError::UnexpectedCriteria {
-                section,
-                unexpected,
-            });
-        }
+        check_exact_set(section, required, &actual)?;
         Ok(actual)
     }
+}
+
+fn check_exact_set(
+    section: &'static str,
+    required: &[&str],
+    actual: &BTreeSet<String>,
+) -> Result<(), CoverageError> {
+    let expected: BTreeSet<String> = required.iter().map(|s| (*s).to_string()).collect();
+    let missing: Vec<String> = expected.difference(actual).cloned().collect();
+    if !missing.is_empty() {
+        return Err(CoverageError::MissingCriteria { section, missing });
+    }
+    let unexpected: Vec<String> = actual.difference(&expected).cloned().collect();
+    if !unexpected.is_empty() {
+        return Err(CoverageError::UnexpectedCriteria {
+            section,
+            unexpected,
+        });
+    }
+    Ok(())
 }
 
 /// Compute lowercase hexadecimal SHA-256 digest of `bytes`.
@@ -991,39 +934,40 @@ fn valid_retire_with(retire_with: &str) -> bool {
 }
 
 fn validate_marker(raw: RawMarkerRow) -> Result<MarkerRow, InventoryError> {
+    use InventoryError as E;
     let ctx = format!("marker `{}`", raw.marker);
     require_non_empty(&raw.marker, "marker row", "marker")?;
     require_non_empty(&raw.capability, &ctx, "capability")?;
     require_non_empty(&raw.retire_with, &ctx, "retire_with")?;
     if raw.plan_line == 0 {
-        return Err(InventoryError::InvalidPlanLine { context: ctx });
+        return Err(E::InvalidPlanLine { context: ctx });
     }
     if !valid_retire_with(&raw.retire_with) {
-        return Err(InventoryError::InvalidRetireBead {
+        return Err(E::InvalidRetireBead {
             marker: raw.marker,
             retire_with: raw.retire_with,
         });
     }
     if raw.expected_failure.code.trim().is_empty() {
-        return Err(InventoryError::EmptyExpectedFailure {
+        return Err(E::EmptyExpectedFailure {
             marker: raw.marker,
             field: "code",
         });
     }
     if raw.expected_failure.message.trim().is_empty() {
-        return Err(InventoryError::EmptyExpectedFailure {
+        return Err(E::EmptyExpectedFailure {
             marker: raw.marker,
             field: "message",
         });
     }
-
+    let expected_failure = ExpectedFailure {
+        code: raw.expected_failure.code,
+        message: raw.expected_failure.message,
+    };
     Ok(MarkerRow {
         marker: MarkerId(raw.marker),
         capability: raw.capability,
-        expected_failure: ExpectedFailure {
-            code: raw.expected_failure.code,
-            message: raw.expected_failure.message,
-        },
+        expected_failure,
         retire_with: raw.retire_with,
         plan_line: raw.plan_line,
     })
@@ -1048,33 +992,31 @@ fn validate_criterion(
     raw: RawCriterionRow,
     markers: &BTreeMap<MarkerId, MarkerRow>,
 ) -> Result<CriterionRow, InventoryError> {
+    use InventoryError as E;
     require_non_empty(&raw.criterion, "criterion row", "criterion")?;
     let ctx = format!("criterion `{}`", raw.criterion);
     require_non_empty(&raw.source, &ctx, "source")?;
     if raw.plan_line == 0 {
-        return Err(InventoryError::InvalidPlanLine { context: ctx });
+        return Err(E::InvalidPlanLine { context: ctx });
     }
-
     if raw.claim_type == Some(ClaimType::Reconciliation) {
-        return Err(InventoryError::PublicReconciliationClaim {
+        return Err(E::PublicReconciliationClaim {
             criterion: raw.criterion,
         });
     }
-
     match raw.kind {
-        CriterionKind::ExitGate => match &raw.gate_id {
-            Some(g) if !g.trim().is_empty() => {}
-            _ => {
-                return Err(InventoryError::MissingGateId {
+        CriterionKind::ExitGate => {
+            if raw.gate_id.as_deref().is_none_or(|g| g.trim().is_empty()) {
+                return Err(E::MissingGateId {
                     criterion: raw.criterion,
                 });
             }
-        },
+        }
         CriterionKind::Demo => {
-            if let Some(gate_id) = &raw.gate_id {
-                return Err(InventoryError::UnexpectedGateIdOnDemo {
+            if let Some(gate_id) = raw.gate_id {
+                return Err(E::UnexpectedGateIdOnDemo {
                     criterion: raw.criterion,
-                    gate_id: gate_id.clone(),
+                    gate_id,
                 });
             }
         }
@@ -1084,11 +1026,9 @@ fn validate_criterion(
             }
         }
     }
-
     if let Some(sef) = &raw.stated_expected_failure {
         validate_stated_expected_failure(sef, &ctx)?;
     }
-
     let expected = match raw.expected {
         RawExpectedOutcome::Pass => ExpectedOutcome::Pass,
         RawExpectedOutcome::MissingCapability { code, message } => {
@@ -1099,12 +1039,11 @@ fn validate_criterion(
             ExpectedOutcome::ExpectedFailureWithFallback(sef)
         }
     };
-
     let subject = match raw.subject {
         RawSubject::Present { check } => {
             require_non_empty(&check, &ctx, "subject.check")?;
             if matches!(expected, ExpectedOutcome::MissingCapability(_)) {
-                return Err(InventoryError::PresentSubjectExpectsMissingCapability {
+                return Err(E::PresentSubjectExpectsMissingCapability {
                     criterion: raw.criterion,
                 });
             }
@@ -1114,60 +1053,46 @@ fn validate_criterion(
         }
         RawSubject::Absent { marker } => {
             let raw_marker = match marker {
-                Some(m) if !m.trim().is_empty() => m,
+                Some(m) if !m.trim().is_empty() => Some(m),
                 _ => {
                     #[cfg(feature = "mut-inv-marker-optional")]
                     {
-                        // §39.6 planted potency mutant `mut-inv-marker-optional`: allow an
-                        // `Absent` subject to load without a registered marker.
-                        // Killed by `inventory_rejects_dangling_marker`.
                         MUT_INV_MARKER_OPTIONAL_ACTIVATIONS.fetch_add(1, Ordering::Relaxed);
                         eprintln!(
                             "MUTANT_ACTIVATED: mut-inv-marker-optional site=frr_harness::criteria::validate_criterion criterion={}",
                             raw.criterion
                         );
-                        return Ok(CriterionRow {
-                            criterion: CriterionKey(raw.criterion),
-                            milestone: raw.milestone,
-                            kind: raw.kind,
-                            gate_id: raw.gate_id,
-                            plan_line: raw.plan_line,
-                            source: raw.source,
-                            subject: Subject::Absent {
-                                marker: MarkerId(String::new()),
-                            },
-                            expected,
-                            claim_type: raw.claim_type,
-                            stated_expected_failure: raw.stated_expected_failure,
-                        });
+                        None
                     }
                     #[cfg(not(feature = "mut-inv-marker-optional"))]
-                    return Err(InventoryError::MissingMarker {
+                    return Err(E::MissingMarker {
                         criterion: raw.criterion,
                     });
                 }
             };
-            let marker_id = MarkerId(raw_marker);
-            let marker_row =
-                markers
-                    .get(&marker_id)
-                    .ok_or_else(|| InventoryError::DanglingMarker {
-                        criterion: raw.criterion.clone(),
-                        marker: marker_id.0.clone(),
-                    })?;
-            match &expected {
-                ExpectedOutcome::MissingCapability(ef) if ef == &marker_row.expected_failure => {}
-                _ => {
-                    return Err(InventoryError::AbsentSubjectExpectedMismatch {
+            if let Some(raw_marker) = raw_marker {
+                let marker_id = MarkerId(raw_marker);
+                let Some(marker_row) = markers.get(&marker_id) else {
+                    return Err(E::DanglingMarker {
+                        criterion: raw.criterion,
+                        marker: marker_id.0,
+                    });
+                };
+                if !matches!(&expected, ExpectedOutcome::MissingCapability(ef) if ef == &marker_row.expected_failure)
+                {
+                    return Err(E::AbsentSubjectExpectedMismatch {
                         criterion: raw.criterion,
                         marker: marker_id.0,
                     });
                 }
+                Subject::Absent { marker: marker_id }
+            } else {
+                Subject::Absent {
+                    marker: MarkerId(String::new()),
+                }
             }
-            Subject::Absent { marker: marker_id }
         }
     };
-
     Ok(CriterionRow {
         criterion: CriterionKey(raw.criterion),
         milestone: raw.milestone,

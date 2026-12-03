@@ -59,20 +59,19 @@ pub fn evaluate_harn1(report: &Week1Report, inventory: &CriterionInventory) -> H
     if !inventory.unused_markers().is_empty() {
         reasons.push(format!("unused markers: {:?}", inventory.unused_markers()));
     }
-    let claim_lint_ok = inventory
+    let cl_ok = inventory
         .get(CLAIM_LINT_CRITERION_KEY)
         .is_some_and(|c| match &c.subject {
-            Subject::Absent { marker } => {
-                marker.as_str() == CLAIM_LINT_MARKER_ID && inventory.marker(marker).is_some()
+            Subject::Absent { marker: m } => {
+                m.as_str() == CLAIM_LINT_MARKER_ID && inventory.marker(m).is_some()
             }
             Subject::Present { .. } => true,
         });
-    if !claim_lint_ok {
+    if !cl_ok {
         reasons.push(format!(
             "`{CLAIM_LINT_CRITERION_KEY}` not under `{CLAIM_LINT_MARKER_ID}`"
         ));
     }
-
     let ic = &report.integrity;
     for (ok, name) in [
         (ic.criteria_coverage_ok, "criteria_coverage_ok"),
@@ -86,36 +85,33 @@ pub fn evaluate_harn1(report: &Week1Report, inventory: &CriterionInventory) -> H
             reasons.push(format!("integrity.{name} failed"));
         }
     }
-
     let inv_len = inventory.criteria().len();
     if report.denominator != inv_len || report.cases.len() != report.denominator {
+        let (d, n) = (report.denominator, report.cases.len());
         reasons.push(format!(
-            "denominator {} / cases {} != inventory {inv_len}",
-            report.denominator,
-            report.cases.len()
+            "denominator {d} / cases {n} != inventory {inv_len}"
         ));
     }
 
-    let mut seen = BTreeSet::new();
+    let (mut seen, mut defect_details) = (BTreeSet::new(), Vec::new());
     let (mut genuine, mut expected_red, mut defects) = (0usize, 0usize, 0usize);
-    let mut defect_details = Vec::new();
     for case in &report.cases {
-        if !seen.insert(case.criterion.as_str()) {
-            reasons.push(format!("duplicate criterion `{}`", case.criterion));
+        let cid = case.criterion.as_str();
+        if !seen.insert(cid) {
+            reasons.push(format!("duplicate criterion `{cid}`"));
         }
-        let inv_row = inventory.get(&case.criterion);
+        let inv_row = inventory.get(cid);
         if inv_row.is_none() {
-            reasons.push(format!("unknown criterion `{}`", case.criterion));
+            reasons.push(format!("unknown criterion `{cid}`"));
         }
         match &case.outcome {
             CaseOutcome::GenuinePass {
-                assertions_executed,
+                assertions_executed: n,
             } => {
                 genuine += 1;
-                if *assertions_executed == 0
-                    || inv_row.is_some_and(|r| !matches!(r.subject, Subject::Present { .. }))
+                if *n == 0 || inv_row.is_some_and(|r| !matches!(r.subject, Subject::Present { .. }))
                 {
-                    reasons.push(format!("invalid GenuinePass for `{}`", case.criterion));
+                    reasons.push(format!("invalid GenuinePass for `{cid}`"));
                 }
             }
             CaseOutcome::ExpectedRed {
@@ -124,20 +120,17 @@ pub fn evaluate_harn1(report: &Week1Report, inventory: &CriterionInventory) -> H
                 ..
             } => {
                 expected_red += 1;
-                let sub_ok = matches!(
-                    inv_row.map(|r| &r.subject),
-                    Some(Subject::Absent { marker: exp }) if exp == marker
-                );
+                let sub_ok = matches!(inv_row.map(|r| &r.subject), Some(Subject::Absent { marker: e }) if e == marker);
                 let mkr_ok = inventory
                     .marker(marker)
                     .is_some_and(|m| &m.expected_failure == expected_failure);
                 if !sub_ok || !mkr_ok {
-                    reasons.push(format!("invalid ExpectedRed `{}`", case.criterion));
+                    reasons.push(format!("invalid ExpectedRed `{cid}`"));
                 }
             }
             CaseOutcome::Defect(kind) => {
                 defects += 1;
-                defect_details.push(format!("defect {}: {kind:?}", case.criterion));
+                defect_details.push(format!("defect {cid}: {kind:?}"));
             }
         }
     }
@@ -146,8 +139,8 @@ pub fn evaluate_harn1(report: &Week1Report, inventory: &CriterionInventory) -> H
             reasons.push(format!("missing criterion `{}`", row.criterion));
         }
     }
-    if report.genuine_pass_count + report.expected_red_count + report.defect_count
-        != report.denominator
+    let sum = report.genuine_pass_count + report.expected_red_count + report.defect_count;
+    if sum != report.denominator
         || (genuine, expected_red, defects)
             != (
                 report.genuine_pass_count,
@@ -164,35 +157,31 @@ pub fn evaluate_harn1(report: &Week1Report, inventory: &CriterionInventory) -> H
         || (!report.criterion_lane_red_for_expected_only && expected_red > 0);
     if defect_present {
         #[cfg(feature = "mut-harn1-ignore-defects")]
-        {
-            // §39.6 planted mutant `mut-harn1-ignore-defects`: ignore Defect count / lane failure.
-            eprintln!(
-                "MUTANT_ACTIVATED: mut-harn1-ignore-defects (defect_count={} observed={} details={} integrity_green={})",
-                report.defect_count,
-                defects,
-                defect_details.len(),
-                report.integrity_lane_green
-            );
-        }
+        eprintln!(
+            "MUTANT_ACTIVATED: mut-harn1-ignore-defects (defect_count={} observed={} details={} integrity_green={})",
+            report.defect_count,
+            defects,
+            defect_details.len(),
+            report.integrity_lane_green
+        );
         #[cfg(not(feature = "mut-harn1-ignore-defects"))]
-        {
-            if defect_details.is_empty() {
-                reasons.push(format!(
-                    "defect gate failed (defect_count={}, integrity_green={})",
-                    report.defect_count, report.integrity_lane_green
-                ));
-            } else {
-                reasons.extend(defect_details);
-            }
+        if defect_details.is_empty() {
+            let (dc, ig) = (report.defect_count, report.integrity_lane_green);
+            reasons.push(format!(
+                "defect gate failed (defect_count={dc}, integrity_green={ig})"
+            ));
+        } else {
+            reasons.extend(defect_details);
         }
     }
 
+    let verdict = if reasons.is_empty() {
+        Harn1Verdict::Pass
+    } else {
+        Harn1Verdict::Fail
+    };
     Harn1Decision {
-        verdict: if reasons.is_empty() {
-            Harn1Verdict::Pass
-        } else {
-            Harn1Verdict::Fail
-        },
+        verdict,
         denominator: report.denominator,
         genuine_pass: genuine,
         expected_red,
@@ -320,22 +309,6 @@ impl Harn1GateReceipt {
     }
 }
 
-fn front_matter_body(text: &str) -> Result<String, String> {
-    let mut lines = text.lines();
-    if lines.next().map(str::trim_end) != Some("+++") {
-        return Err("missing opening +++ front matter".into());
-    }
-    let mut body = String::new();
-    for line in lines {
-        if line.trim_end() == "+++" {
-            return Ok(body);
-        }
-        body.push_str(line);
-        body.push('\n');
-    }
-    Err("unterminated +++ front matter".into())
-}
-
 pub fn is_valid_date(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 10
@@ -360,7 +333,7 @@ pub fn is_sha256_digest(s: &str) -> bool {
 }
 
 pub fn parse_gate_record(text: &str) -> Result<Harn1GateReceipt, String> {
-    toml::from_str(&front_matter_body(text)?)
+    toml::from_str(&crate::front_matter_body(text)?)
         .map_err(|e| format!("invalid GATE-HARN-1 front matter: {e}"))
 }
 
@@ -444,7 +417,8 @@ pub struct UseDecision {
 }
 
 pub fn parse_gate_use(text: &str) -> Result<Harn1GateUse, String> {
-    toml::from_str(&front_matter_body(text)?).map_err(|e| format!("invalid use front matter: {e}"))
+    toml::from_str(&crate::front_matter_body(text)?)
+        .map_err(|e| format!("invalid use front matter: {e}"))
 }
 
 pub fn validate_bd0012_use(u: &Harn1GateUse, expected_record_rel: &str) -> Vec<String> {
@@ -495,30 +469,17 @@ fn repo_file(repo: &Path, raw: &str) -> PathBuf {
 }
 
 fn emit_json(out: &str, ok: bool, obj: &Json) -> (i32, String, String) {
-    let path = Path::new(out);
-    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty())
-        && let Err(e) = fs::create_dir_all(dir)
-    {
-        return (3, String::new(), format!("create_dir_all: {e}\n"));
-    }
-    let body = match serde_json::to_string_pretty(obj) {
-        Ok(s) => s + "\n",
-        Err(e) => return (3, String::new(), format!("json: {e}\n")),
-    };
-    match fs::write(path, body) {
+    match crate::write_pretty_json(Path::new(out), obj) {
         Ok(()) => (if ok { 0 } else { 2 }, String::new(), String::new()),
-        Err(e) => (3, String::new(), format!("write {out}: {e}\n")),
+        Err(e) => (3, String::new(), format!("{e}\n")),
     }
 }
 
 pub fn run_cli_args(args: &[String]) -> (i32, String, String) {
     let Some(sub) = args.first().map(String::as_str) else {
-        return (
-            2,
-            String::new(),
-            "usage: frr-harness harn1 <verify-report|verify-record|verify-use> --out <json>\n"
-                .into(),
-        );
+        let msg =
+            "usage: frr-harness harn1 <verify-report|verify-record|verify-use> --out <json>\n";
+        return (2, String::new(), msg.into());
     };
     let rest = &args[1..];
     let Some(out) = flag(rest, "--out") else {
@@ -533,12 +494,10 @@ pub fn run_cli_args(args: &[String]) -> (i32, String, String) {
     match sub {
         "verify-report" => cli_verify_report(&repo, &rec, flag(rest, "--report"), &out),
         "verify-record" => cli_verify_record(&repo, &rec, &out),
-        "verify-use" => cli_verify_use(
-            &repo,
-            &flag(rest, "--use").unwrap_or_else(|| BD0012_USE_REL_PATH.into()),
-            &rec,
-            &out,
-        ),
+        "verify-use" => {
+            let use_p = flag(rest, "--use").unwrap_or_else(|| BD0012_USE_REL_PATH.into());
+            cli_verify_use(&repo, &use_p, &rec, &out)
+        }
         other => (2, String::new(), format!("unknown subcommand `{other}`\n")),
     }
 }
@@ -552,15 +511,14 @@ fn cli_verify_report(
     let Ok(text) = fs::read_to_string(repo_file(repo, rec)) else {
         return (3, String::new(), format!("cannot read record `{rec}`\n"));
     };
-    let mut probs = Vec::new();
+    let (mut probs, mut verdict) = (Vec::new(), String::new());
     let (mut provided, mut parsed, mut d_ok, mut c_ok, mut v_ok, mut l_ok) =
         (false, false, false, false, false, false);
-    let (mut sha, mut lane, mut verdict) = (None, None, String::new());
+    let (mut sha, mut lane) = (None, None);
     match parse_gate_record(&text) {
         Err(e) => probs.push(e),
         Ok(r) => {
-            l_ok = r.lanes_cited_ok();
-            verdict = r.verdict.clone();
+            (l_ok, verdict) = (r.lanes_cited_ok(), r.verdict.clone());
             if !l_ok {
                 probs.push("CI run_id or reference lanes incomplete".into());
             }
@@ -585,13 +543,13 @@ fn cli_verify_report(
                             let lid = rep.host_lane.lane_id.clone();
                             d_ok = r.lane_report_digest(&lid) == Some(digest.as_str());
                             let dec = evaluate_harn1(&rep, &inv);
-                            c_ok = r.counts()
-                                == Some(RecordCounts {
-                                    denominator: rep.denominator,
-                                    genuine_pass: rep.genuine_pass_count,
-                                    expected_red: rep.expected_red_count,
-                                    defect: rep.defect_count,
-                                });
+                            let rc = RecordCounts {
+                                denominator: rep.denominator,
+                                genuine_pass: rep.genuine_pass_count,
+                                expected_red: rep.expected_red_count,
+                                defect: rep.defect_count,
+                            };
+                            c_ok = r.counts() == Some(rc);
                             v_ok = dec.verdict.as_str() == r.verdict;
                             if !d_ok {
                                 probs.push(format!("digest mismatch for `{lid}`"));
@@ -610,14 +568,12 @@ fn cli_verify_report(
         }
     }
     let ok = provided && parsed && d_ok && c_ok && v_ok && l_ok && probs.is_empty();
-    emit_json(
-        out,
-        ok,
-        &json!({"report_provided": provided, "report_parsed": parsed, "report_lane": lane,
-            "report_sha256": sha, "digest_matches": d_ok, "counts_match": c_ok,
-            "record_verdict": verdict, "verdict_matches": v_ok, "lanes_cited_ok": l_ok,
-            "problems": probs}),
-    )
+    let payload = json!({
+        "report_provided": provided, "report_parsed": parsed, "report_lane": lane,
+        "report_sha256": sha, "digest_matches": d_ok, "counts_match": c_ok,
+        "record_verdict": verdict, "verdict_matches": v_ok, "lanes_cited_ok": l_ok, "problems": probs
+    });
+    emit_json(out, ok, &payload)
 }
 
 fn cli_verify_record(repo: &Path, rec: &str, out: &str) -> (i32, String, String) {

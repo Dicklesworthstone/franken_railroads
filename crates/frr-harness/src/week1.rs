@@ -30,7 +30,7 @@ use std::process::Command;
     feature = "mut-week1-marker-any",
     feature = "mut-harness-skip-as-executed"
 ))]
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
@@ -74,60 +74,24 @@ pub const FORBIDDEN_CLOSURE_CRATES: [&str; 6] = [
     "asupersync",
 ];
 
-/// Whether the §39.6 `mut-week1-zero-assert-pass` mutant is compiled in.
-pub const MUT_WEEK1_ZERO_ASSERT_PASS_ENABLED: bool = cfg!(feature = "mut-week1-zero-assert-pass");
-
-/// Whether the §39.6 `mut-week1-marker-any` mutant is compiled in.
-pub const MUT_WEEK1_MARKER_ANY_ENABLED: bool = cfg!(feature = "mut-week1-marker-any");
-
-/// Whether the §39.6 `mut-harness-skip-as-executed` mutant is compiled in.
-pub const MUT_HARNESS_SKIP_AS_EXECUTED_ENABLED: bool =
-    cfg!(feature = "mut-harness-skip-as-executed");
-
-#[cfg(feature = "mut-week1-zero-assert-pass")]
-static MUT_WEEK1_ZERO_ASSERT_PASS_ACTIVATIONS: AtomicU64 = AtomicU64::new(0);
-
-#[cfg(feature = "mut-week1-marker-any")]
-static MUT_WEEK1_MARKER_ANY_ACTIVATIONS: AtomicU64 = AtomicU64::new(0);
-
-#[cfg(feature = "mut-harness-skip-as-executed")]
-static MUT_HARNESS_SKIP_AS_EXECUTED_ACTIVATIONS: AtomicU64 = AtomicU64::new(0);
-
-/// Number of times `mut-week1-zero-assert-pass` activated at its planted site (§39.6).
-pub fn mut_week1_zero_assert_pass_activations() -> u64 {
-    #[cfg(feature = "mut-week1-zero-assert-pass")]
-    {
-        MUT_WEEK1_ZERO_ASSERT_PASS_ACTIVATIONS.load(Ordering::Relaxed)
-    }
-    #[cfg(not(feature = "mut-week1-zero-assert-pass"))]
-    {
-        0
-    }
-}
-
-/// Number of times `mut-week1-marker-any` activated at its planted site (§39.6).
-pub fn mut_week1_marker_any_activations() -> u64 {
-    #[cfg(feature = "mut-week1-marker-any")]
-    {
-        MUT_WEEK1_MARKER_ANY_ACTIVATIONS.load(Ordering::Relaxed)
-    }
-    #[cfg(not(feature = "mut-week1-marker-any"))]
-    {
-        0
-    }
-}
-
-/// Number of times `mut-harness-skip-as-executed` activated at its planted site (§39.6).
-pub fn mut_harness_skip_as_executed_activations() -> u64 {
-    #[cfg(feature = "mut-harness-skip-as-executed")]
-    {
-        MUT_HARNESS_SKIP_AS_EXECUTED_ACTIVATIONS.load(Ordering::Relaxed)
-    }
-    #[cfg(not(feature = "mut-harness-skip-as-executed"))]
-    {
-        0
-    }
-}
+crate::define_mutant!(
+    "mut-week1-zero-assert-pass",
+    MUT_WEEK1_ZERO_ASSERT_PASS_ENABLED,
+    MUT_WEEK1_ZERO_ASSERT_PASS_ACTIVATIONS,
+    mut_week1_zero_assert_pass_activations
+);
+crate::define_mutant!(
+    "mut-week1-marker-any",
+    MUT_WEEK1_MARKER_ANY_ENABLED,
+    MUT_WEEK1_MARKER_ANY_ACTIVATIONS,
+    mut_week1_marker_any_activations
+);
+crate::define_mutant!(
+    "mut-harness-skip-as-executed",
+    MUT_HARNESS_SKIP_AS_EXECUTED_ENABLED,
+    MUT_HARNESS_SKIP_AS_EXECUTED_ACTIVATIONS,
+    mut_harness_skip_as_executed_activations
+);
 
 /// Failure observed when running a criterion case check.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -320,118 +284,97 @@ pub enum EvalSubject<'a> {
 
 /// Judge one case execution against the §39.9 decision table.
 pub fn evaluate_case(subject: EvalSubject<'_>, exec: &CheckExecution) -> CaseOutcome {
+    use CaseOutcome as CO;
+    use DefectKind as DK;
+    let vacuous = |r: String| CO::Defect(DK::VacuousPass { reason: r });
+    let unexp = |d: String| CO::Defect(DK::UnexpectedFailure { detail: d });
     match subject {
         EvalSubject::NoSubject => {
             if exec.assertions_skipped > 0 {
-                CaseOutcome::Defect(DefectKind::SkippedAssertion {
+                CO::Defect(DK::SkippedAssertion {
                     skipped: exec.assertions_skipped,
-                    detail: "case without subject skipped assertion(s)".to_string(),
+                    detail: "case without subject skipped assertion(s)".into(),
                 })
-            } else if let Some(fail) = &exec.failure {
-                CaseOutcome::Defect(DefectKind::UnexpectedFailure {
-                    detail: format!(
-                        "case without subject failed unexpectedly: {}: {}",
-                        fail.code, fail.message
-                    ),
-                })
+            } else if let Some(f) = &exec.failure {
+                unexp(format!(
+                    "case without subject failed unexpectedly: {}: {}",
+                    f.code, f.message
+                ))
             } else {
-                CaseOutcome::Defect(DefectKind::VacuousPass {
-                    reason: "case has no registered subject".to_string(),
-                })
+                vacuous("case has no registered subject".into())
             }
         }
-        EvalSubject::AbsentUnregistered { marker_id } => match &exec.failure {
-            None => CaseOutcome::Defect(DefectKind::VacuousPass {
-                reason: format!(
-                    "absent subject with unregistered marker `{marker_id}` reported success"
-                ),
-            }),
-            Some(fail) => CaseOutcome::Defect(DefectKind::UnexpectedFailure {
-                detail: format!(
-                    "absent subject with unregistered marker `{marker_id}` failed: {}: {}",
-                    fail.code, fail.message
-                ),
-            }),
+        EvalSubject::AbsentUnregistered { marker_id: m } => match &exec.failure {
+            None => vacuous(format!(
+                "absent subject with unregistered marker `{m}` reported success"
+            )),
+            Some(f) => unexp(format!(
+                "absent subject with unregistered marker `{m}` failed: {}: {}",
+                f.code, f.message
+            )),
         },
         EvalSubject::Present { check } => {
             if exec.assertions_skipped > 0 {
-                return CaseOutcome::Defect(DefectKind::SkippedAssertion {
-                    skipped: exec.assertions_skipped,
-                    detail: format!(
-                        "present subject `{check}` skipped {} assertion(s)",
-                        exec.assertions_skipped
-                    ),
+                let sk = exec.assertions_skipped;
+                return CO::Defect(DK::SkippedAssertion {
+                    skipped: sk,
+                    detail: format!("present subject `{check}` skipped {sk} assertion(s)"),
                 });
             }
-            if let Some(fail) = &exec.failure {
-                return CaseOutcome::Defect(DefectKind::UnexpectedFailure {
-                    detail: format!("{check}: {}: {}", fail.code, fail.message),
-                });
+            if let Some(f) = &exec.failure {
+                return unexp(format!("{check}: {}: {}", f.code, f.message));
             }
             if exec.assertions_executed == 0 {
                 #[cfg(feature = "mut-week1-zero-assert-pass")]
                 {
-                    // §39.6 planted potency mutant `mut-week1-zero-assert-pass`:
-                    // classify a zero-assertion present-subject pass as GenuinePass.
-                    // Killed by `week1_vacuous_pass_rejected`.
                     MUT_WEEK1_ZERO_ASSERT_PASS_ACTIVATIONS.fetch_add(1, Ordering::Relaxed);
                     eprintln!(
                         "MUTANT_ACTIVATED: mut-week1-zero-assert-pass site=frr_harness::week1::evaluate_case check={check} assertions_executed=0"
                     );
-                    return CaseOutcome::GenuinePass {
+                    return CO::GenuinePass {
                         assertions_executed: 0,
                     };
                 }
                 #[cfg(not(feature = "mut-week1-zero-assert-pass"))]
-                return CaseOutcome::Defect(DefectKind::VacuousPass {
-                    reason: format!(
-                        "present subject `{check}` returned success with 0 assertions executed"
-                    ),
-                });
+                return vacuous(format!(
+                    "present subject `{check}` returned success with 0 assertions executed"
+                ));
             }
-            CaseOutcome::GenuinePass {
+            CO::GenuinePass {
                 assertions_executed: exec.assertions_executed,
             }
         }
         EvalSubject::Absent { marker } => {
-            let Some(observed) = &exec.failure else {
-                return CaseOutcome::Defect(DefectKind::VacuousPass {
-                    reason: format!(
-                        "absent subject under marker `{}` reported success",
-                        marker.marker
-                    ),
-                });
+            let Some(obs) = &exec.failure else {
+                return vacuous(format!(
+                    "absent subject under marker `{}` reported success",
+                    marker.marker
+                ));
             };
-            if observed.code == marker.expected_failure.code
-                && observed.message == marker.expected_failure.message
+            let exp_red = || CO::ExpectedRed {
+                marker: marker.marker.clone(),
+                capability: marker.capability.clone(),
+                expected_failure: marker.expected_failure.clone(),
+            };
+            if obs.code == marker.expected_failure.code
+                && obs.message == marker.expected_failure.message
             {
-                CaseOutcome::ExpectedRed {
-                    marker: marker.marker.clone(),
-                    capability: marker.capability.clone(),
-                    expected_failure: marker.expected_failure.clone(),
-                }
+                exp_red()
             } else {
                 #[cfg(feature = "mut-week1-marker-any")]
                 {
-                    // §39.6 planted potency mutant `mut-week1-marker-any`: accept
-                    // any failure under an absent-subject marker as ExpectedRed.
-                    // Killed by `week1_wrong_failure_under_marker_rejected`.
                     MUT_WEEK1_MARKER_ANY_ACTIVATIONS.fetch_add(1, Ordering::Relaxed);
                     eprintln!(
                         "MUTANT_ACTIVATED: mut-week1-marker-any site=frr_harness::week1::evaluate_case marker={} expected_code={} observed_code={}",
-                        marker.marker, marker.expected_failure.code, observed.code
+                        marker.marker, marker.expected_failure.code, obs.code
                     );
-                    CaseOutcome::ExpectedRed {
-                        marker: marker.marker.clone(),
-                        capability: marker.capability.clone(),
-                        expected_failure: marker.expected_failure.clone(),
-                    }
+                    exp_red()
                 }
                 #[cfg(not(feature = "mut-week1-marker-any"))]
-                CaseOutcome::Defect(DefectKind::WrongFailureUnderMarker {
-                    marker: marker.marker.as_str().to_string(),
+                CO::Defect(DK::WrongFailureUnderMarker {
+                    marker: marker.marker.as_str().into(),
                     expected: marker.expected_failure.clone(),
-                    observed: observed.clone(),
+                    observed: obs.clone(),
                 })
             }
         }
@@ -518,29 +461,35 @@ pub struct PlanCheckResult {
 /// or missing `{"check":"plan-check","exit":0,"violations":0}` summary line each
 /// produce a named failure — never a pass.
 pub fn run_plan_check(cfg: &PlanCheckConfig) -> PlanCheckResult {
-    if !cfg.tool_path.is_file() {
-        let msg = format!("implemented checker missing at {}", cfg.tool_path.display());
-        return PlanCheckResult {
+    let fail = |code: &str, exit_code: Option<i32>, violations: Option<u64>, msg: String| {
+        PlanCheckResult {
             passed: false,
-            exit_code: None,
-            failure: Some(ObservedFailure::new("PLAN-CHECK-MISSING", msg.clone())),
-            violations: None,
+            exit_code,
+            failure: Some(ObservedFailure::new(code, msg.clone())),
+            violations,
             detail: msg,
-        };
+        }
+    };
+    if !cfg.tool_path.is_file() {
+        let p = cfg.tool_path.display();
+        return fail(
+            "PLAN-CHECK-MISSING",
+            None,
+            None,
+            format!("implemented checker missing at {p}"),
+        );
     }
     if !cfg.plan_path.is_file() {
-        let msg = format!("plan document missing at {}", cfg.plan_path.display());
-        return PlanCheckResult {
-            passed: false,
-            exit_code: None,
-            failure: Some(ObservedFailure::new("PLAN-DOC-MISSING", msg.clone())),
-            violations: None,
-            detail: msg,
-        };
+        let p = cfg.plan_path.display();
+        return fail(
+            "PLAN-DOC-MISSING",
+            None,
+            None,
+            format!("plan document missing at {p}"),
+        );
     }
-
     let output = match Command::new(&cfg.python)
-        .arg("-I")
+        .args(["-I"])
         .arg(&cfg.tool_path)
         .arg("--plan")
         .arg(&cfg.plan_path)
@@ -549,91 +498,53 @@ pub fn run_plan_check(cfg: &PlanCheckConfig) -> PlanCheckResult {
     {
         Ok(out) => out,
         Err(err) => {
-            let msg = format!(
-                "cannot invoke Python interpreter `{}`: {err}",
-                cfg.python.to_string_lossy()
-            );
-            return PlanCheckResult {
-                passed: false,
-                exit_code: None,
-                failure: Some(ObservedFailure::new(
-                    "PLAN-CHECK-INTERPRETER-MISSING",
-                    msg.clone(),
-                )),
-                violations: None,
-                detail: msg,
-            };
+            let py = cfg.python.to_string_lossy();
+            let msg = format!("cannot invoke Python interpreter `{py}`: {err}");
+            return fail("PLAN-CHECK-INTERPRETER-MISSING", None, None, msg);
         }
     };
-
     let code = output.status.code();
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-
+    let (stdout, stderr) = (
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
     if !output.status.success() {
-        let excerpt = first_non_empty_line(&stderr)
+        let ex = first_non_empty_line(&stderr)
             .or_else(|| first_non_empty_line(&stdout))
             .unwrap_or("no diagnostic output");
-        let msg = format!("tools/plan-check exited with {code:?}: {excerpt}");
-        return PlanCheckResult {
-            passed: false,
-            exit_code: code,
-            failure: Some(ObservedFailure::new("PLAN-CHECK-NONZERO", msg.clone())),
-            violations: None,
-            detail: msg,
-        };
+        return fail(
+            "PLAN-CHECK-NONZERO",
+            code,
+            None,
+            format!("tools/plan-check exited with {code:?}: {ex}"),
+        );
     }
-
-    // Verify the final JSON summary line from tools/plan-check reports zero violations.
-    let summary_line = stdout.lines().rev().find(|l| !l.trim().is_empty());
-    let Some(line) = summary_line else {
-        let msg = "tools/plan-check exited 0 without emitting its summary JSON line".to_string();
-        return PlanCheckResult {
-            passed: false,
-            exit_code: code,
-            failure: Some(ObservedFailure::new("PLAN-CHECK-NO-SUMMARY", msg.clone())),
-            violations: None,
-            detail: msg,
-        };
+    let Some(line) = stdout.lines().rev().find(|l| !l.trim().is_empty()) else {
+        let msg = "tools/plan-check exited 0 without emitting its summary JSON line".into();
+        return fail("PLAN-CHECK-NO-SUMMARY", code, None, msg);
     };
-
     let parsed: Json = match serde_json::from_str(line) {
         Ok(v) => v,
         Err(err) => {
             let msg = format!("tools/plan-check summary line is not valid JSON: {err}");
-            return PlanCheckResult {
-                passed: false,
-                exit_code: code,
-                failure: Some(ObservedFailure::new("PLAN-CHECK-BAD-SUMMARY", msg.clone())),
-                violations: None,
-                detail: msg,
-            };
+            return fail("PLAN-CHECK-BAD-SUMMARY", code, None, msg);
         }
     };
-
     let check_name = parsed.get("check").and_then(Json::as_str);
     let reported_exit = parsed.get("exit").and_then(Json::as_u64);
     let violations = parsed.get("violations").and_then(Json::as_u64);
-
     if check_name != Some("plan-check") || reported_exit != Some(0) || violations != Some(0) {
         let msg = format!(
             "tools/plan-check summary invalid: check={check_name:?} exit={reported_exit:?} violations={violations:?}"
         );
-        return PlanCheckResult {
-            passed: false,
-            exit_code: code,
-            failure: Some(ObservedFailure::new("PLAN-CHECK-VIOLATIONS", msg.clone())),
-            violations,
-            detail: msg,
-        };
+        return fail("PLAN-CHECK-VIOLATIONS", code, violations, msg);
     }
-
     PlanCheckResult {
         passed: true,
         exit_code: code,
         failure: None,
         violations: Some(0),
-        detail: "tools/plan-check passed with 0 violations".to_string(),
+        detail: "tools/plan-check passed with 0 violations".into(),
     }
 }
 
@@ -737,7 +648,6 @@ pub fn run_integrity_checks(
 ) -> (IntegrityChecksSummary, CheckExecution) {
     let mut rec = AssertionRecorder::new();
 
-    // 1. Criterion coverage (BD-0047.1) + zero unused markers.
     let (criteria_coverage_ok, claim_lint_registered_under_bd_0021) = match inventory
         .verify_coverage()
     {
@@ -747,20 +657,18 @@ pub fn run_integrity_checks(
                 cov.m0_exit_gates, cov.m1_exit_gates, cov.m0_demos, cov.m1_demos
             ));
             let unused = inventory.unused_markers();
+            let u_ok = unused.is_empty();
             rec.record_assert(
-                unused.is_empty(),
+                u_ok,
                 "CRITERIA-UNUSED-MARKERS",
                 format!("criteria inventory contains unused markers: {unused:?}"),
             );
-            let claim_lint_ok = check_claim_lint_bd_0021_registration(inventory);
-            rec.record_assert(
-                    claim_lint_ok,
-                    "CLAIM-LINT-MARKER-MISSING",
-                    format!(
-                        "`{CLAIM_LINT_CRITERION_KEY}` must be registered under BD-0021 marker `{CLAIM_LINT_MARKER_ID}` (or present)"
-                    ),
-                );
-            (unused.is_empty(), claim_lint_ok)
+            let cl_ok = check_claim_lint_bd_0021_registration(inventory);
+            let msg = format!(
+                "`{CLAIM_LINT_CRITERION_KEY}` must be registered under BD-0021 marker `{CLAIM_LINT_MARKER_ID}` (or present)"
+            );
+            rec.record_assert(cl_ok, "CLAIM-LINT-MARKER-MISSING", msg);
+            (u_ok, cl_ok)
         }
         Err(err) => {
             rec.record_failure("CRITERIA-COVERAGE-FAILED", err.to_string());
@@ -768,13 +676,10 @@ pub fn run_integrity_checks(
         }
     };
 
-    // 2. Obligation registry load + plan validation + all pending (BD-0047.2).
-    let obligations_path = cfg.repo_root.join(OBLIGATIONS_REL_PATH);
     let (obligations_ok, obligations_count, obligations_all_pending) =
-        match ObligationRegistry::load_from_path(&obligations_path) {
+        match ObligationRegistry::load_from_path(&cfg.repo_root.join(OBLIGATIONS_REL_PATH)) {
             Ok(reg) => {
-                let count = reg.entries().len();
-                let all_pending = reg.all_pending();
+                let (count, all_pending) = (reg.entries().len(), reg.all_pending());
                 rec.record_assert(
                     count > 0,
                     "OBLIGATIONS-EMPTY",
@@ -786,21 +691,18 @@ pub fn run_integrity_checks(
                     "week-one registries/obligations.toml must keep all POs at pending",
                 );
                 let plan_ok = match fs::read_to_string(&cfg.plan_check.plan_path) {
-                    Ok(plan_md) => {
-                        let plan_idx = extract_plan_obligations(&plan_md);
-                        match reg.validate_against_plan(&plan_idx) {
-                            Ok(()) => {
-                                rec.record_pass(format!(
-                                    "obligation registry validated against plan ({count} live POs)"
-                                ));
-                                true
-                            }
-                            Err(err) => {
-                                rec.record_failure("OBLIGATIONS-PLAN-DRIFT", err.to_string());
-                                false
-                            }
+                    Ok(md) => match reg.validate_against_plan(&extract_plan_obligations(&md)) {
+                        Ok(()) => {
+                            rec.record_pass(format!(
+                                "obligation registry validated against plan ({count} live POs)"
+                            ));
+                            true
                         }
-                    }
+                        Err(err) => {
+                            rec.record_failure("OBLIGATIONS-PLAN-DRIFT", err.to_string());
+                            false
+                        }
+                    },
                     Err(err) => {
                         rec.record_failure(
                             "OBLIGATIONS-PLAN-READ",
@@ -817,25 +719,20 @@ pub fn run_integrity_checks(
             }
         };
 
-    // 3. Permanent fixtures data & digest integrity (BD-0047.3).
-    let fixtures_root = cfg.repo_root.join(PERMANENT_FIXTURES_REL_PATH);
     let (fixtures_ok, fixtures_count, fixtures_manifest_digest) =
-        match verify_permanent_fixtures(&fixtures_root) {
-            Ok(report) => {
+        match verify_permanent_fixtures(&cfg.repo_root.join(PERMANENT_FIXTURES_REL_PATH)) {
+            Ok(rep) => {
+                let ok = rep.assertions_executed > 0 && rep.fixture_count > 0;
                 rec.record_assert(
-                    report.assertions_executed > 0 && report.fixture_count > 0,
+                    ok,
                     "FIXTURES-EMPTY",
                     "permanent fixtures verifier executed 0 assertions or found 0 fixtures",
                 );
                 rec.record_pass(format!(
                     "permanent fixtures verified: {} fixtures, {} assertions",
-                    report.fixture_count, report.assertions_executed
+                    rep.fixture_count, rep.assertions_executed
                 ));
-                (
-                    report.assertions_executed > 0 && report.fixture_count > 0,
-                    report.fixture_count,
-                    report.manifest_digest,
-                )
+                (ok, rep.fixture_count, rep.manifest_digest)
             }
             Err(err) => {
                 rec.record_failure("FIXTURES-VERIFY-FAILED", err.to_string());
@@ -843,7 +740,6 @@ pub fn run_integrity_checks(
             }
         };
 
-    // 4. Implemented checker (`tools/plan-check`, BD-0003).
     let plan_res = run_plan_check(&cfg.plan_check);
     if plan_res.passed {
         rec.record_pass(plan_res.detail.clone());
@@ -901,34 +797,29 @@ pub fn run_week1_checker_with_overrides(
     cfg: &Week1Config,
     overrides: &BTreeMap<String, CheckExecution>,
 ) -> Result<Week1Report, Week1Error> {
-    let criteria_path = cfg.repo_root.join(CRITERIA_REL_PATH);
-    let inventory = CriterionInventory::load_from_path(&criteria_path)
-        .map_err(|err| Week1Error::CriteriaLoad(err.to_string()))?;
-
+    let inventory = CriterionInventory::load_from_path(&cfg.repo_root.join(CRITERIA_REL_PATH))
+        .map_err(|e| Week1Error::CriteriaLoad(e.to_string()))?;
     let (integrity, integrity_exec) = run_integrity_checks(cfg, &inventory);
-
     let mut cases = Vec::with_capacity(inventory.criteria().len());
-    let mut genuine_pass_count = 0usize;
-    let mut expected_red_count = 0usize;
-    let mut defect_count = 0usize;
+    let (mut genuine_pass_count, mut expected_red_count, mut defect_count) = (0, 0, 0);
 
     for row in inventory.criteria() {
         let key = row.criterion.as_str();
         let (subject_kind, outcome) = match &row.subject {
             Subject::Present { check } => {
-                let exec = if let Some(ov) = overrides.get(key) {
-                    ov.clone()
-                } else if check.as_str() == WEEK1_INTEGRITY_CHECK_ID {
-                    integrity_exec.clone()
-                } else {
-                    CheckExecution::fail(
-                        1,
-                        "CHECK-UNREGISTERED",
-                        format!("present subject check `{check}` has no week-1 dispatcher"),
-                    )
-                };
+                let exec = overrides.get(key).cloned().unwrap_or_else(|| {
+                    if check.as_str() == WEEK1_INTEGRITY_CHECK_ID {
+                        integrity_exec.clone()
+                    } else {
+                        CheckExecution::fail(
+                            1,
+                            "CHECK-UNREGISTERED",
+                            format!("present subject check `{check}` has no week-1 dispatcher"),
+                        )
+                    }
+                });
                 (
-                    "present".to_string(),
+                    "present".into(),
                     evaluate_case(
                         EvalSubject::Present {
                             check: check.as_str(),
@@ -938,11 +829,11 @@ pub fn run_week1_checker_with_overrides(
                 )
             }
             Subject::Absent { marker } => {
-                let outcome = if let Some(marker_row) = inventory.marker(marker) {
+                let outcome = if let Some(mr) = inventory.marker(marker) {
                     let exec = overrides.get(key).cloned().unwrap_or_else(|| {
-                        CheckExecution::missing_capability(&marker_row.expected_failure)
+                        CheckExecution::missing_capability(&mr.expected_failure)
                     });
-                    evaluate_case(EvalSubject::Absent { marker: marker_row }, &exec)
+                    evaluate_case(EvalSubject::Absent { marker: mr }, &exec)
                 } else {
                     let exec = overrides.get(key).cloned().unwrap_or_else(|| {
                         CheckExecution::fail(
@@ -958,18 +849,16 @@ pub fn run_week1_checker_with_overrides(
                         &exec,
                     )
                 };
-                ("absent".to_string(), outcome)
+                ("absent".into(), outcome)
             }
         };
-
         match &outcome {
             CaseOutcome::GenuinePass { .. } => genuine_pass_count += 1,
             CaseOutcome::ExpectedRed { .. } => expected_red_count += 1,
             CaseOutcome::Defect(_) => defect_count += 1,
         }
-
         cases.push(CaseResult {
-            criterion: key.to_string(),
+            criterion: key.into(),
             milestone: row.milestone,
             kind: row.kind,
             subject_kind,
@@ -977,22 +866,18 @@ pub fn run_week1_checker_with_overrides(
         });
     }
 
-    let integrity_checks_all_ok = integrity.criteria_coverage_ok
+    let ok = integrity.criteria_coverage_ok
         && integrity.obligations_ok
         && integrity.fixtures_ok
         && integrity.plan_check_ok
         && integrity.claim_lint_registered_under_bd_0021;
-
-    let integrity_lane_green = defect_count == 0 && integrity_checks_all_ok;
-    let criterion_lane_red_for_expected_only = defect_count == 0 && expected_red_count > 0;
-
     Ok(Week1Report {
         schema_version: REPORT_SCHEMA_VERSION,
-        bead: "BD-0047.4".to_string(),
+        bead: "BD-0047.4".into(),
         runner: None,
         host_lane: HostLaneInfo::detect(),
-        integrity_lane_green,
-        criterion_lane_red_for_expected_only,
+        integrity_lane_green: defect_count == 0 && ok,
+        criterion_lane_red_for_expected_only: defect_count == 0 && expected_red_count > 0,
         denominator: cases.len(),
         genuine_pass_count,
         expected_red_count,
@@ -1004,7 +889,7 @@ pub fn run_week1_checker_with_overrides(
 
 /// Resolve the default JSON run-report path (`<CARGO_TARGET_DIR or target>/harness/week1_report.json`).
 pub fn default_report_path(repo_root: &Path) -> PathBuf {
-    let target_dir = std::env::var_os("CARGO_TARGET_DIR")
+    std::env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
         .map(|p| {
             if p.is_absolute() {
@@ -1013,26 +898,24 @@ pub fn default_report_path(repo_root: &Path) -> PathBuf {
                 repo_root.join(p)
             }
         })
-        .unwrap_or_else(|| repo_root.join("target"));
-    target_dir.join(DEFAULT_REPORT_SUBPATH)
+        .unwrap_or_else(|| repo_root.join("target"))
+        .join(DEFAULT_REPORT_SUBPATH)
 }
 
 /// Serialize `report` to canonical pretty JSON, write it to `path`, and return
 /// the lowercase hex SHA-256 digest of the written bytes.
 pub fn write_report_json(report: &Week1Report, path: &Path) -> Result<String, Week1Error> {
+    let io = |p: &Path, e: std::io::Error| Week1Error::Io {
+        path: p.display().to_string(),
+        detail: e.to_string(),
+    };
     let mut json = serde_json::to_string_pretty(report)
-        .map_err(|err| Week1Error::JsonSerialize(err.to_string()))?;
+        .map_err(|e| Week1Error::JsonSerialize(e.to_string()))?;
     json.push('\n');
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|err| Week1Error::Io {
-            path: parent.display().to_string(),
-            detail: err.to_string(),
-        })?;
+        fs::create_dir_all(parent).map_err(|e| io(parent, e))?;
     }
-    fs::write(path, json.as_bytes()).map_err(|err| Week1Error::Io {
-        path: path.display().to_string(),
-        detail: err.to_string(),
-    })?;
+    fs::write(path, json.as_bytes()).map_err(|e| io(path, e))?;
     Ok(sha256_hex(json.as_bytes()))
 }
 
@@ -1070,26 +953,26 @@ struct CaptureManifestRow {
 /// byte length. Executes real assertions (never a vacuous stub).
 pub fn check_week0_archive_capture(capture_dir: &Path) -> CheckExecution {
     let mut rec = AssertionRecorder::new();
+    let fail = |mut rec: AssertionRecorder, code: &str, msg: String| {
+        rec.record_failure(code, msg);
+        rec.finish()
+    };
 
     let inv_path = capture_dir.join("inventory.toml");
     let inv_text = match fs::read_to_string(&inv_path) {
-        Ok(text) => text,
-        Err(err) => {
-            rec.record_failure(
+        Ok(t) => t,
+        Err(e) => {
+            return fail(
+                rec,
                 "ARCHIVE-INVENTORY-READ",
-                format!("{}: {err}", inv_path.display()),
+                format!("{}: {e}", inv_path.display()),
             );
-            return rec.finish();
         }
     };
     let inv: CaptureInventoryFile = match toml::from_str(&inv_text) {
-        Ok(parsed) => parsed,
-        Err(err) => {
-            rec.record_failure("ARCHIVE-INVENTORY-PARSE", err.to_string());
-            return rec.finish();
-        }
+        Ok(p) => p,
+        Err(e) => return fail(rec, "ARCHIVE-INVENTORY-PARSE", e.to_string()),
     };
-
     rec.record_assert(
         !inv.inventory.schema.trim().is_empty(),
         "ARCHIVE-EMPTY-SCHEMA",
@@ -1106,74 +989,65 @@ pub fn check_week0_archive_capture(capture_dir: &Path) -> CheckExecution {
         "inventory must list at least one target",
     );
 
-    let manifest_path = capture_dir.join("manifest.jsonl");
-    let manifest_text = match fs::read_to_string(&manifest_path) {
-        Ok(text) => text,
-        Err(err) => {
-            rec.record_failure(
+    let mp = capture_dir.join("manifest.jsonl");
+    let manifest_text = match fs::read_to_string(&mp) {
+        Ok(t) => t,
+        Err(e) => {
+            return fail(
+                rec,
                 "ARCHIVE-MANIFEST-READ",
-                format!("{}: {err}", manifest_path.display()),
+                format!("{}: {e}", mp.display()),
             );
-            return rec.finish();
         }
     };
-
     let mut manifest_rows = BTreeMap::new();
-    for (idx, line) in manifest_text.lines().enumerate() {
-        if line.trim().is_empty() {
-            continue;
-        }
+    for (idx, line) in manifest_text
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| !l.trim().is_empty())
+    {
         let row: CaptureManifestRow = match serde_json::from_str(line) {
             Ok(r) => r,
-            Err(err) => {
-                rec.record_failure("ARCHIVE-MANIFEST-PARSE", format!("line {}: {err}", idx + 1));
-                return rec.finish();
-            }
-        };
-        let blob_path = capture_dir.join(&row.rel_path);
-        let blob = match fs::read(&blob_path) {
-            Ok(b) => b,
-            Err(err) => {
-                rec.record_failure(
-                    "ARCHIVE-BLOB-READ",
-                    format!("{}: {err}", blob_path.display()),
+            Err(e) => {
+                return fail(
+                    rec,
+                    "ARCHIVE-MANIFEST-PARSE",
+                    format!("line {}: {e}", idx + 1),
                 );
-                return rec.finish();
             }
         };
+        let bp = capture_dir.join(&row.rel_path);
+        let blob = match fs::read(&bp) {
+            Ok(b) => b,
+            Err(e) => {
+                return fail(rec, "ARCHIVE-BLOB-READ", format!("{}: {e}", bp.display()));
+            }
+        };
+        let (tid, want, got) = (&row.target_id, row.bytes, blob.len());
         rec.record_assert(
-            blob.len() as u64 == row.bytes,
+            got as u64 == want,
             "ARCHIVE-BLOB-LEN",
-            format!(
-                "target `{}` byte length mismatch: expected {}, got {}",
-                row.target_id,
-                row.bytes,
-                blob.len()
-            ),
+            format!("target `{tid}` byte length mismatch: expected {want}, got {got}"),
         );
-        let actual_sha = sha256_hex(&blob);
+        let sha = sha256_hex(&blob);
         rec.record_assert(
-            actual_sha == row.sha256,
+            sha == row.sha256,
             "ARCHIVE-BLOB-SHA256",
             format!(
-                "target `{}` sha256 mismatch: expected {}, got {actual_sha}",
-                row.target_id, row.sha256
+                "target `{tid}` sha256 mismatch: expected {}, got {sha}",
+                row.sha256
             ),
         );
         manifest_rows.insert(row.target_id.clone(), row);
     }
-
-    for target in &inv.target {
+    for t in &inv.target {
+        let tid = &t.target_id;
         rec.record_assert(
-            manifest_rows.contains_key(&target.target_id),
+            manifest_rows.contains_key(tid),
             "ARCHIVE-MISSING-MANIFEST-ROW",
-            format!(
-                "inventory target `{}` absent from manifest.jsonl",
-                target.target_id
-            ),
+            format!("inventory target `{tid}` absent from manifest.jsonl"),
         );
     }
-
     rec.finish()
 }
 
@@ -1202,86 +1076,79 @@ pub fn audit_week1_closure(repo_root: &Path) -> Result<ClosureAudit, Week1Error>
         .current_dir(repo_root)
         .args(["metadata", "--format-version", "1", "--offline"])
         .output()
-        .map_err(|err| Week1Error::CargoMetadata(format!("cannot run cargo metadata: {err}")))?;
+        .map_err(|e| Week1Error::CargoMetadata(format!("cannot run cargo metadata: {e}")))?;
     if !output.status.success() {
-        return Err(Week1Error::CargoMetadata(
-            String::from_utf8_lossy(&output.stderr).trim().to_string(),
-        ));
+        let s = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(Week1Error::CargoMetadata(s));
     }
-
     let meta: Json = serde_json::from_slice(&output.stdout)
-        .map_err(|err| Week1Error::CargoMetadata(format!("invalid metadata JSON: {err}")))?;
+        .map_err(|e| Week1Error::CargoMetadata(format!("invalid metadata JSON: {e}")))?;
 
-    let mut id_to_name: BTreeMap<String, String> = BTreeMap::new();
-    let mut harness_id: Option<String> = None;
+    let mut id_to_name = BTreeMap::new();
+    let mut harness_id = None;
     for pkg in meta["packages"].as_array().into_iter().flatten() {
-        let Some(id) = pkg["id"].as_str() else {
-            continue;
-        };
-        let Some(name) = pkg["name"].as_str() else {
-            continue;
-        };
-        id_to_name.insert(id.to_string(), name.to_string());
-        if name == "frr-harness" {
-            harness_id = Some(id.to_string());
-        }
-    }
-    let root_id = harness_id.ok_or_else(|| {
-        Week1Error::CargoMetadata("`frr-harness` not found in cargo metadata".to_string())
-    })?;
-
-    let mut adj: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for node in meta["resolve"]["nodes"].as_array().into_iter().flatten() {
-        let Some(id) = node["id"].as_str() else {
-            continue;
-        };
-        let deps: Vec<String> = node["deps"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|d| d["pkg"].as_str().map(str::to_string))
-            .collect();
-        adj.insert(id.to_string(), deps);
-    }
-
-    let mut visited = BTreeSet::new();
-    let mut queue = VecDeque::new();
-    visited.insert(root_id.clone());
-    queue.push_back(root_id);
-
-    let mut closure_packages = BTreeSet::new();
-    while let Some(curr) = queue.pop_front() {
-        if let Some(name) = id_to_name.get(&curr) {
-            closure_packages.insert(name.clone());
-        }
-        for dep in adj.get(&curr).into_iter().flatten() {
-            if visited.insert(dep.clone()) {
-                queue.push_back(dep.clone());
+        if let (Some(id), Some(name)) = (pkg["id"].as_str(), pkg["name"].as_str()) {
+            id_to_name.insert(id, name);
+            if name == "frr-harness" {
+                harness_id = Some(id);
             }
         }
     }
-
-    let forbidden_packages_found: Vec<String> = FORBIDDEN_CLOSURE_CRATES
-        .iter()
-        .filter(|name| closure_packages.contains(**name))
-        .map(|s| (*s).to_string())
+    let root_id = harness_id.ok_or_else(|| {
+        Week1Error::CargoMetadata("`frr-harness` not found in cargo metadata".into())
+    })?;
+    let adj: BTreeMap<&str, Vec<&str>> = meta["resolve"]["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|n| {
+            let id = n["id"].as_str()?;
+            let deps = n["deps"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|d| d["pkg"].as_str())
+                .collect();
+            Some((id, deps))
+        })
         .collect();
 
+    let (mut visited, mut queue, mut closure_packages) = (
+        BTreeSet::from([root_id]),
+        VecDeque::from([root_id]),
+        BTreeSet::new(),
+    );
+    while let Some(curr) = queue.pop_front() {
+        if let Some(&name) = id_to_name.get(curr) {
+            closure_packages.insert(name.to_string());
+        }
+        for &dep in adj.get(curr).into_iter().flatten() {
+            if visited.insert(dep) {
+                queue.push_back(dep);
+            }
+        }
+    }
+    let forbidden_packages_found = FORBIDDEN_CLOSURE_CRATES
+        .iter()
+        .filter(|n| closure_packages.contains(**n))
+        .map(|s| (*s).into())
+        .collect();
     let mut forbidden_module_refs_found = Vec::new();
     for rel in [
         "crates/frr-harness/src/week1.rs",
         "crates/frr-harness/tests/week1.rs",
     ] {
-        let path = repo_root.join(rel);
-        let source = fs::read_to_string(&path).map_err(|err| Week1Error::Io {
-            path: path.display().to_string(),
-            detail: err.to_string(),
+        let p = repo_root.join(rel);
+        let src = fs::read_to_string(&p).map_err(|e| Week1Error::Io {
+            path: p.display().to_string(),
+            detail: e.to_string(),
         })?;
-        for hit in scan_forbidden_runner_imports(&source) {
-            forbidden_module_refs_found.push(format!("{rel}:{hit}"));
-        }
+        forbidden_module_refs_found.extend(
+            scan_forbidden_runner_imports(&src)
+                .into_iter()
+                .map(|h| format!("{rel}:{h}")),
+        );
     }
-
     Ok(ClosureAudit {
         closure_packages,
         forbidden_packages_found,
@@ -1313,30 +1180,25 @@ pub fn scan_forbidden_runner_imports(source: &str) -> Vec<String> {
 }
 
 fn strip_line_comment_and_strings(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let chars: Vec<char> = line.chars().collect();
-    let mut i = 0;
-    let mut in_string = false;
-    while i < chars.len() {
-        if !in_string && chars[i] == '/' && chars.get(i + 1) == Some(&'/') {
+    let (mut out, mut chars, mut in_str) = (
+        String::with_capacity(line.len()),
+        line.chars().peekable(),
+        false,
+    );
+    while let Some(c) = chars.next() {
+        if !in_str && c == '/' && chars.peek() == Some(&'/') {
             break;
         }
-        if chars[i] == '"' {
-            in_string = !in_string;
+        if c == '"' {
+            in_str = !in_str;
             out.push(' ');
-            i += 1;
-            continue;
-        }
-        if in_string {
-            if chars[i] == '\\' && i + 1 < chars.len() {
-                i += 2;
-                continue;
+        } else if in_str {
+            if c == '\\' {
+                chars.next();
             }
-            i += 1;
-            continue;
+        } else {
+            out.push(c);
         }
-        out.push(chars[i]);
-        i += 1;
     }
     out
 }

@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 #[cfg(feature = "mut-obl-status-any")]
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 /// Checked-in obligation registry text (`registries/obligations.toml`).
 pub const OBLIGATIONS_TOML: &str = include_str!("../../../registries/obligations.toml");
@@ -51,22 +51,33 @@ pub const VALID_GUARANTEE_KINDS: &[&str] = &[
     "PolicyBound",
 ];
 
-/// Whether the §39.6 `mut-obl-status-any` feature-gated mutant is compiled in.
-pub const MUT_OBL_STATUS_ANY_ENABLED: bool = cfg!(feature = "mut-obl-status-any");
+crate::define_mutant!(
+    "mut-obl-status-any",
+    MUT_OBL_STATUS_ANY_ENABLED,
+    MUT_OBL_STATUS_ANY_ACTIVATIONS,
+    mut_obl_status_any_activations
+);
 
-#[cfg(feature = "mut-obl-status-any")]
-static MUT_OBL_STATUS_ANY_ACTIVATIONS: AtomicU64 = AtomicU64::new(0);
-
-/// Number of times `mut-obl-status-any` activated at its planted validation site (§39.6).
-pub fn mut_obl_status_any_activations() -> u64 {
-    #[cfg(feature = "mut-obl-status-any")]
-    {
-        MUT_OBL_STATUS_ANY_ACTIVATIONS.load(Ordering::Relaxed)
-    }
-    #[cfg(not(feature = "mut-obl-status-any"))]
-    {
-        0
-    }
+macro_rules! validated_newtype {
+    ($name:ident, $doc:literal, |$v:ident| $pred:expr, |$id:ident, $val:ident| $err:expr) => {
+        #[doc = $doc]
+        #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        #[serde(transparent)]
+        pub struct $name(String);
+        impl $name {
+            pub fn new($id: &str, value: impl Into<String>) -> Result<Self, ObligationError> {
+                let owned = value.into();
+                let $v: &str = &owned;
+                if $pred {
+                    Ok(Self(owned))
+                } else {
+                    let $val = owned;
+                    Err($err)
+                }
+            }
+        }
+        crate::impl_str_newtype!($name);
+    };
 }
 
 /// Proof-obligation identifier, e.g. `"PO-KERN-4"` (§0.3, §39.3).
@@ -77,185 +88,77 @@ pub struct PoId(String);
 
 impl PoId {
     pub fn new(value: impl Into<String>) -> Result<Self, ObligationError> {
-        let value = value.into();
-        if is_valid_live_po_id(&value) {
-            Ok(Self(value))
+        let v = value.into();
+        if is_valid_live_po_id(&v) {
+            Ok(Self(v))
         } else {
-            Err(ObligationError::MalformedRow {
-                id: value.clone(),
-                detail: format!("invalid PO id `{value}` (expected `PO-<AREA>-<positive-int>`)"),
-            })
+            Err(malformed(
+                &v,
+                format!("invalid PO id `{v}` (expected `PO-<AREA>-<positive-int>`)"),
+            ))
         }
     }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
 }
+crate::impl_str_newtype!(PoId);
 
-impl fmt::Display for PoId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-/// Owning section reference in §6–§38, e.g. `"§15"` (§39.3).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct SectionRef(String);
-
-impl SectionRef {
-    pub fn new(id: &str, value: impl Into<String>) -> Result<Self, ObligationError> {
-        let value = value.into();
-        if is_valid_section_ref(&value) {
-            Ok(Self(value))
-        } else {
-            Err(ObligationError::MalformedRow {
-                id: id.to_string(),
-                detail: format!("invalid owner section `{value}` (expected `§6`..`§38`)"),
-            })
-        }
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for SectionRef {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-/// Workspace-relative path of the named crate (§35.1, §39.3).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct CratePath(String);
-
-impl CratePath {
-    pub fn new(id: &str, value: impl Into<String>) -> Result<Self, ObligationError> {
-        let value = value.into();
-        let valid = !value.is_empty()
-            && !value.starts_with('/')
-            && !value.ends_with('/')
-            && value.trim() == value
-            && !value
-                .bytes()
-                .any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
-            && value
-                .split('/')
-                .all(|seg| !seg.is_empty() && seg != "." && seg != "..");
-        if valid {
-            Ok(Self(value))
-        } else {
-            Err(ObligationError::MalformedRow {
-                id: id.to_string(),
-                detail: format!("invalid workspace-relative crate_path `{value}`"),
-            })
-        }
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for CratePath {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-macro_rules! token_newtype {
-    ($name:ident, $doc:literal, $label:literal) => {
-        #[doc = $doc]
-        #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-        #[serde(transparent)]
-        pub struct $name(String);
-
-        impl $name {
-            pub fn new(id: &str, value: impl Into<String>) -> Result<Self, ObligationError> {
-                let value = value.into();
-                if is_clean_token(&value) {
-                    Ok(Self(value))
-                } else {
-                    Err(ObligationError::MalformedRow {
-                        id: id.to_string(),
-                        detail: format!("invalid {} `{value}`", $label),
-                    })
-                }
-            }
-
-            pub fn as_str(&self) -> &str {
-                &self.0
-            }
-        }
-
-        impl fmt::Display for $name {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str(&self.0)
-            }
-        }
-    };
-}
-
-token_newtype!(
+validated_newtype!(
+    SectionRef,
+    "Owning section reference in §6–§38, e.g. `\"§15\"` (§39.3).",
+    |v| is_valid_section_ref(v),
+    |id, v| malformed(
+        id,
+        format!("invalid owner section `{v}` (expected `§6`..`§38`)")
+    )
+);
+validated_newtype!(
+    CratePath,
+    "Workspace-relative path of the named crate (§35.1, §39.3).",
+    |v| !v.is_empty()
+        && !v.starts_with('/')
+        && !v.ends_with('/')
+        && v.trim() == v
+        && !v
+            .bytes()
+            .any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
+        && v.split('/').all(|s| !s.is_empty() && s != "." && s != ".."),
+    |id, v| malformed(id, format!("invalid workspace-relative crate_path `{v}`"))
+);
+validated_newtype!(
     TestId,
     "Plan test identifier (`T-<AREA>-n`, `TA-n`, or the PO id itself; §39.3).",
-    "test id"
+    |v| is_clean_token(v),
+    |id, v| malformed(id, format!("invalid test id `{v}`"))
 );
-token_newtype!(
+validated_newtype!(
     MutationId,
     "Named potency mutation identifier (§39.3, §39.6).",
-    "mutation id"
+    |v| is_clean_token(v),
+    |id, v| malformed(id, format!("invalid mutation id `{v}`"))
 );
-token_newtype!(
+validated_newtype!(
     FixtureId,
     "Permanent counterexample fixture identifier (§39.3, §39.5; OPEN CV-14 week-one home).",
-    "fixture id"
+    |v| is_clean_token(v),
+    |id, v| malformed(id, format!("invalid fixture id `{v}`"))
 );
-token_newtype!(
+validated_newtype!(
     DoctorCheckId,
     "Registered `frr doctor` check identifier (§0.2 condition 7, §39.3).",
-    "doctor_check id"
+    |v| is_clean_token(v),
+    |id, v| malformed(id, format!("invalid doctor_check id `{v}`"))
 );
-token_newtype!(
+validated_newtype!(
     ReceiptRef,
     "Evidence receipt path or content address advancing an obligation (HYPOTHESIS, BD-0047.2).",
-    "receipt reference"
+    |v| is_clean_token(v),
+    |id, v| malformed(id, format!("invalid receipt reference `{v}`"))
 );
-
-/// Cab verb identifier (`frr-verbs`, §0.2 condition 4, §39.3).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct VerbId(String);
-
-impl VerbId {
-    pub fn new(id: &str, value: impl Into<String>) -> Result<Self, ObligationError> {
-        let value = value.into();
-        let valid =
-            !value.is_empty() && value.trim() == value && !value.chars().any(char::is_control);
-        if valid {
-            Ok(Self(value))
-        } else {
-            Err(ObligationError::MalformedRow {
-                id: id.to_string(),
-                detail: format!("invalid verb id `{value}`"),
-            })
-        }
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for VerbId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
+validated_newtype!(
+    VerbId,
+    "Cab verb identifier (`frr-verbs`, §0.2 condition 4, §39.3).",
+    |v| !v.is_empty() && v.trim() == v && !v.chars().any(char::is_control),
+    |id, v| malformed(id, format!("invalid verb id `{v}`"))
+);
 
 /// Reachability declaration for §0.2 condition 4 (§39.3, plan line 20176).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -283,73 +186,41 @@ impl Determinism {
             "D2" => Ok(Self::D2),
             "D3" => Ok(Self::D3),
             "D4" => Ok(Self::D4),
-            _ => Err(ObligationError::MalformedRow {
-                id: id.to_string(),
-                detail: format!("invalid det_class `{value}` (expected D0..=D4)"),
-            }),
+            _ => Err(malformed(
+                id,
+                format!("invalid det_class `{value}` (expected D0..=D4)"),
+            )),
         }
     }
 }
 
-/// Validated §39.2 / §8.3 claim-type string wrapper (HYPOTHESIS week-one bridge
-/// until BD-0019.1 lands and this field is re-typed to `frr_core::ClaimType`).
+/// Validated §39.2 / §8.3 claim-type string wrapper.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ClaimType(String);
-
 impl ClaimType {
     pub fn new(id: &str, value: impl Into<String>) -> Result<Self, ObligationError> {
-        let value = value.into();
-        if VALID_CLAIM_TYPES.contains(&value.as_str()) {
-            Ok(Self(value))
+        let v = value.into();
+        if VALID_CLAIM_TYPES.contains(&v.as_str()) {
+            Ok(Self(v))
         } else {
             Err(ObligationError::InvalidClaimType {
-                id: id.to_string(),
-                value,
+                id: id.into(),
+                value: v,
             })
         }
     }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
 }
-
-impl fmt::Display for ClaimType {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+crate::impl_str_newtype!(ClaimType);
+validated_newtype!(
+    GuaranteeKind,
+    "Validated D2 §8.3 `GuaranteeKind` string wrapper (`frr-claim` owns the enum).",
+    |v| VALID_GUARANTEE_KINDS.contains(&v),
+    |id, v| ObligationError::InvalidGuaranteeKind {
+        id: id.to_string(),
+        value: v
     }
-}
-
-/// Validated D2 §8.3 `GuaranteeKind` string wrapper (HYPOTHESIS week-one bridge;
-/// `frr-claim` owns the enum, cited here and never redefined).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct GuaranteeKind(String);
-
-impl GuaranteeKind {
-    pub fn new(id: &str, value: impl Into<String>) -> Result<Self, ObligationError> {
-        let value = value.into();
-        if VALID_GUARANTEE_KINDS.contains(&value.as_str()) {
-            Ok(Self(value))
-        } else {
-            Err(ObligationError::InvalidGuaranteeKind {
-                id: id.to_string(),
-                value,
-            })
-        }
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for GuaranteeKind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
+);
 
 /// Executable counterexample triple (§39.3, plan line 20174; DR EX-04; D1 §0.7).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -393,7 +264,8 @@ pub struct ObligationEntry {
 }
 
 /// One retired or App. B.5 old PO ID recorded as a tombstone (§0.3).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TombstoneRow {
     pub id: String,
     pub successor: String,
@@ -452,18 +324,15 @@ pub enum ObligationError {
 impl fmt::Display for ObligationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Io(msg) => write!(f, "obligation registry I/O error: {msg}"),
-            Self::Parse(msg) => write!(f, "obligation registry TOML parse error: {msg}"),
+            Self::Io(m) => write!(f, "obligation registry I/O error: {m}"),
+            Self::Parse(m) => write!(f, "obligation registry TOML parse error: {m}"),
             Self::UnsupportedSchemaVersion(v) => {
                 write!(f, "unsupported obligation registry schema_version {v}")
             }
             Self::DuplicatePo { id } => write!(f, "duplicate proof obligation `{id}`"),
             Self::DuplicateTombstone { id } => write!(f, "duplicate tombstone `{id}`"),
-            Self::TombstonedOrDeniedId { id, source } => {
-                write!(
-                    f,
-                    "live obligation reuses retired/denied id `{id}` ({source})"
-                )
+            Self::TombstonedOrDeniedId { id, source: s } => {
+                write!(f, "live obligation reuses retired/denied id `{id}` ({s})")
             }
             Self::EmptyInternalReason { id } => {
                 write!(f, "`{id}` has Reach::Internal with an empty reason (§39.4)")
@@ -471,59 +340,64 @@ impl fmt::Display for ObligationError {
             Self::EmptyMutations { id } => {
                 write!(f, "`{id}` has zero mutations (§0.2 condition 3)")
             }
-            Self::UnevidencedStatus { id, status } => {
+            Self::UnevidencedStatus { id, status: s } => {
                 write!(
                     f,
-                    "`{id}` has non-pending status `{status}` with no evidence receipts"
+                    "`{id}` has non-pending status `{s}` with no evidence receipts"
                 )
             }
-            Self::InvalidStatus { id, status } => {
+            Self::InvalidStatus { id, status: s } => {
                 write!(
                     f,
-                    "`{id}` has unknown status `{status}` (expected `pending` or `evidenced`)"
+                    "`{id}` has unknown status `{s}` (expected `pending` or `evidenced`)"
                 )
             }
             Self::PendingWithReceipts { id } => {
                 write!(f, "`{id}` is `pending` but lists non-empty receipts")
             }
-            Self::InvalidClaimType { id, value } => {
-                write!(f, "`{id}` has invalid §39.2 claim_type `{value}`")
+            Self::InvalidClaimType { id, value: v } => {
+                write!(f, "`{id}` has invalid §39.2 claim_type `{v}`")
             }
-            Self::InvalidGuaranteeKind { id, value } => {
-                write!(f, "`{id}` has invalid §8.3 guarantee `{value}`")
+            Self::InvalidGuaranteeKind { id, value: v } => {
+                write!(f, "`{id}` has invalid §8.3 guarantee `{v}`")
             }
-            Self::MalformedRow { id, detail } => {
-                write!(f, "malformed obligation row `{id}`: {detail}")
+            Self::MalformedRow { id, detail: d } => {
+                write!(f, "malformed obligation row `{id}`: {d}")
             }
-            Self::MissingPo { missing } => {
+            Self::MissingPo { missing: m } => {
                 write!(
                     f,
                     "missing {} plan PO(s) from obligations registry: {}",
-                    missing.len(),
-                    missing.join(", ")
+                    m.len(),
+                    m.join(", ")
                 )
             }
-            Self::UnexpectedPo { unexpected } => {
+            Self::UnexpectedPo { unexpected: u } => {
                 write!(
                     f,
                     "unexpected {} PO(s) not defined in plan §6–§38: {}",
-                    unexpected.len(),
-                    unexpected.join(", ")
+                    u.len(),
+                    u.join(", ")
                 )
             }
-            Self::MissingTombstone { missing } => {
-                write!(
-                    f,
-                    "missing {} plan tombstone/App. B.5 PO ID(s) in [[tombstone]]: {}",
-                    missing.len(),
-                    missing.join(", ")
-                )
-            }
+            Self::MissingTombstone { missing: m } => write!(
+                f,
+                "missing {} plan tombstone/App. B.5 PO ID(s) in [[tombstone]]: {}",
+                m.len(),
+                m.join(", ")
+            ),
         }
     }
 }
 
 impl std::error::Error for ObligationError {}
+
+fn malformed(id: &str, detail: impl Into<String>) -> ObligationError {
+    ObligationError::MalformedRow {
+        id: id.to_string(),
+        detail: detail.into(),
+    }
+}
 
 // ------------------------------------------------------------------ TOML wire
 
@@ -532,18 +406,9 @@ impl std::error::Error for ObligationError {}
 struct RawRegistry {
     schema_version: u32,
     #[serde(default)]
-    tombstone: Vec<RawTombstone>,
+    tombstone: Vec<TombstoneRow>,
     #[serde(default)]
     obligation: Vec<RawObligation>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawTombstone {
-    id: String,
-    successor: String,
-    reason: String,
-    plan_line: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -623,38 +488,27 @@ impl ObligationRegistry {
         let mut tombstone_ids = BTreeSet::new();
         for t in raw.tombstone {
             if !is_clean_token(&t.id) {
-                return Err(ObligationError::MalformedRow {
-                    id: t.id.clone(),
-                    detail: "tombstone id must be a non-empty ASCII token".into(),
-                });
+                return Err(malformed(
+                    &t.id,
+                    "tombstone id must be a non-empty ASCII token",
+                ));
             }
             if !tombstone_ids.insert(t.id.clone()) {
                 return Err(ObligationError::DuplicateTombstone { id: t.id });
             }
             if !is_clean_token(&t.successor) {
-                return Err(ObligationError::MalformedRow {
-                    id: t.id,
-                    detail: format!("invalid tombstone successor `{}`", t.successor),
-                });
+                return Err(malformed(
+                    &t.id,
+                    format!("invalid tombstone successor `{}`", t.successor),
+                ));
             }
             if t.reason.trim().is_empty() {
-                return Err(ObligationError::MalformedRow {
-                    id: t.id,
-                    detail: "tombstone reason must be non-empty".into(),
-                });
+                return Err(malformed(&t.id, "tombstone reason must be non-empty"));
             }
             if t.plan_line == 0 {
-                return Err(ObligationError::MalformedRow {
-                    id: t.id,
-                    detail: "tombstone plan_line must be >= 1".into(),
-                });
+                return Err(malformed(&t.id, "tombstone plan_line must be >= 1"));
             }
-            tombstones.push(TombstoneRow {
-                id: t.id,
-                successor: t.successor,
-                reason: t.reason,
-                plan_line: t.plan_line,
-            });
+            tombstones.push(t);
         }
 
         let mut entries = Vec::with_capacity(raw.obligation.len());
@@ -678,49 +532,46 @@ impl ObligationRegistry {
 
     /// Validate full coverage and tombstone hygiene against the plan extractor's index.
     pub fn validate_against_plan(&self, plan: &PlanObligationIndex) -> Result<(), ObligationError> {
+        use ObligationError as E;
         for entry in &self.entries {
             let id = entry.row.id.as_str();
             if plan.denied_po_ids.contains(id) {
-                return Err(ObligationError::TombstonedOrDeniedId {
-                    id: id.to_string(),
+                return Err(E::TombstonedOrDeniedId {
+                    id: id.into(),
                     source: "plan App. B.5/B.6 deny-list".into(),
                 });
             }
         }
-
-        let live: BTreeSet<&str> = self.live_ids();
-        let missing: Vec<String> = plan
+        let live = self.live_ids();
+        let missing: Vec<_> = plan
             .live_po_ids
             .iter()
-            .filter(|id| !live.contains(id.as_str()))
+            .filter(|i| !live.contains(i.as_str()))
             .cloned()
             .collect();
         if !missing.is_empty() {
-            return Err(ObligationError::MissingPo { missing });
+            return Err(E::MissingPo { missing });
         }
-
-        let unexpected: Vec<String> = live
+        let unexpected: Vec<_> = live
             .iter()
-            .filter(|id| !plan.live_po_ids.contains(**id))
-            .map(|id| (*id).to_string())
+            .filter(|i| !plan.live_po_ids.contains(**i))
+            .map(|i| (*i).into())
             .collect();
         if !unexpected.is_empty() {
-            return Err(ObligationError::UnexpectedPo { unexpected });
+            return Err(E::UnexpectedPo { unexpected });
         }
-
-        let tomb_ids: BTreeSet<&str> = self.tombstone_ids();
-        let missing_tombs: Vec<String> = plan
+        let tombs = self.tombstone_ids();
+        let missing_tombs: Vec<_> = plan
             .denied_po_ids
             .iter()
-            .filter(|id| !tomb_ids.contains(id.as_str()))
+            .filter(|i| !tombs.contains(i.as_str()))
             .cloned()
             .collect();
         if !missing_tombs.is_empty() {
-            return Err(ObligationError::MissingTombstone {
+            return Err(E::MissingTombstone {
                 missing: missing_tombs,
             });
         }
-
         Ok(())
     }
 
@@ -767,79 +618,64 @@ fn validate_obligation(
     tombstone_ids: &BTreeSet<String>,
     extra_denied_ids: &BTreeSet<String>,
 ) -> Result<ObligationEntry, ObligationError> {
-    // Check tombstones and App. B.5/B.6 deny-list BEFORE syntax validation so
-    // retired leading-zero IDs (e.g. PO-KERN-01) report TombstonedOrDeniedId.
+    use ObligationError as E;
     if tombstone_ids.contains(&raw.id) {
-        return Err(ObligationError::TombstonedOrDeniedId {
+        return Err(E::TombstonedOrDeniedId {
             id: raw.id,
             source: "[[tombstone]] table".into(),
         });
     }
     if extra_denied_ids.contains(&raw.id) {
-        return Err(ObligationError::TombstonedOrDeniedId {
-            id: raw.id,
-            source: "plan App. B.5/B.6 deny-list".into(),
-        });
+        let source = "plan App. B.5/B.6 deny-list".into();
+        return Err(E::TombstonedOrDeniedId { id: raw.id, source });
     }
-
     let id = PoId::new(raw.id)?;
-    let id_str = id.as_str();
-
+    let s = id.as_str();
     if raw.plan_line == 0 {
-        return Err(ObligationError::MalformedRow {
-            id: id_str.to_string(),
-            detail: "plan_line must be >= 1".into(),
-        });
+        return Err(malformed(s, "plan_line must be >= 1"));
     }
-
-    let owner = SectionRef::new(id_str, raw.owner)?;
-    let crate_path = CratePath::new(id_str, raw.crate_path)?;
-
+    let (owner, crate_path) = (
+        SectionRef::new(s, raw.owner)?,
+        CratePath::new(s, raw.crate_path)?,
+    );
     if raw.tests.is_empty() {
-        return Err(ObligationError::MalformedRow {
-            id: id_str.to_string(),
-            detail: "tests must contain at least one test id (§0.2 condition 2)".into(),
-        });
+        return Err(malformed(
+            s,
+            "tests must contain at least one test id (§0.2 condition 2)",
+        ));
     }
-    let tests = collect_unique(id_str, raw.tests, "test", TestId::new)?;
-
+    let tests = collect_unique(s, raw.tests, "test", TestId::new)?;
     if raw.mutations.is_empty() {
-        return Err(ObligationError::EmptyMutations {
-            id: id_str.to_string(),
-        });
+        return Err(E::EmptyMutations { id: s.into() });
     }
-    let mutations = collect_unique(id_str, raw.mutations, "mutation", MutationId::new)?;
-    let fixtures = collect_unique(id_str, raw.fixtures, "fixture", FixtureId::new)?;
-
-    let reach = validate_reach(id_str, raw.reach)?;
-    let det_class = Determinism::parse(id_str, &raw.det_class)?;
-    let claim_type = raw
-        .claim_type
-        .map(|v| ClaimType::new(id_str, v))
-        .transpose()?;
+    let mutations = collect_unique(s, raw.mutations, "mutation", MutationId::new)?;
+    let fixtures = collect_unique(s, raw.fixtures, "fixture", FixtureId::new)?;
+    let reach = validate_reach(s, raw.reach)?;
+    let det_class = Determinism::parse(s, &raw.det_class)?;
+    let claim_type = raw.claim_type.map(|v| ClaimType::new(s, v)).transpose()?;
     let guarantee = raw
         .guarantee
-        .map(|v| GuaranteeKind::new(id_str, v))
+        .map(|v| GuaranteeKind::new(s, v))
         .transpose()?;
 
     let fixture_set: BTreeSet<&str> = fixtures.iter().map(FixtureId::as_str).collect();
     let mutation_set: BTreeSet<&str> = mutations.iter().map(MutationId::as_str).collect();
     let mut counterexamples = Vec::with_capacity(raw.counterexamples.len());
     for ce in raw.counterexamples {
-        let case = FixtureId::new(id_str, ce.case)?;
-        let control = TestId::new(id_str, ce.control)?;
-        let mutant = MutationId::new(id_str, ce.mutant)?;
+        let case = FixtureId::new(s, ce.case)?;
+        let control = TestId::new(s, ce.control)?;
+        let mutant = MutationId::new(s, ce.mutant)?;
         if !fixture_set.contains(case.as_str()) {
-            return Err(ObligationError::MalformedRow {
-                id: id_str.to_string(),
-                detail: format!("counterexample case `{case}` is not listed in `fixtures`"),
-            });
+            return Err(malformed(
+                s,
+                format!("counterexample case `{case}` is not listed in `fixtures`"),
+            ));
         }
         if !mutation_set.contains(mutant.as_str()) {
-            return Err(ObligationError::MalformedRow {
-                id: id_str.to_string(),
-                detail: format!("counterexample mutant `{mutant}` is not listed in `mutations`"),
-            });
+            return Err(malformed(
+                s,
+                format!("counterexample mutant `{mutant}` is not listed in `mutations`"),
+            ));
         }
         counterexamples.push(CounterexampleRef {
             case,
@@ -847,29 +683,27 @@ fn validate_obligation(
             mutant,
         });
     }
-
     let doctor_check = raw
         .doctor_check
-        .map(|v| DoctorCheckId::new(id_str, v))
+        .map(|v| DoctorCheckId::new(s, v))
         .transpose()?;
-
-    let status = validate_status(id_str, &raw.status, raw.receipts)?;
-
+    let status = validate_status(s, &raw.status, raw.receipts)?;
+    let row = ObligationRow {
+        id,
+        owner,
+        crate_path,
+        tests,
+        mutations,
+        fixtures,
+        reach,
+        det_class,
+        claim_type,
+        guarantee,
+        counterexamples,
+        doctor_check,
+    };
     Ok(ObligationEntry {
-        row: ObligationRow {
-            id,
-            owner,
-            crate_path,
-            tests,
-            mutations,
-            fixtures,
-            reach,
-            det_class,
-            claim_type,
-            guarantee,
-            counterexamples,
-            doctor_check,
-        },
+        row,
         status,
         plan_line: raw.plan_line,
     })
@@ -879,40 +713,36 @@ fn validate_reach(id: &str, raw: RawReach) -> Result<Reach, ObligationError> {
     match raw.kind.as_str() {
         "verb" => {
             if raw.reason.is_some() {
-                return Err(ObligationError::MalformedRow {
-                    id: id.to_string(),
-                    detail: "reach kind `verb` must not specify `reason`".into(),
-                });
+                return Err(malformed(id, "reach kind `verb` must not specify `reason`"));
             }
-            let verb = raw.verb.ok_or_else(|| ObligationError::MalformedRow {
-                id: id.to_string(),
-                detail: "reach kind `verb` requires `verb`".into(),
-            })?;
+            let verb = raw
+                .verb
+                .ok_or_else(|| malformed(id, "reach kind `verb` requires `verb`"))?;
             Ok(Reach::Verb(VerbId::new(id, verb)?))
         }
         "internal" => {
             if raw.verb.is_some() {
-                return Err(ObligationError::MalformedRow {
-                    id: id.to_string(),
-                    detail: "reach kind `internal` must not specify `verb`".into(),
-                });
+                return Err(malformed(
+                    id,
+                    "reach kind `internal` must not specify `verb`",
+                ));
             }
             let reason = raw.reason.unwrap_or_default();
             if reason.trim().is_empty() {
-                return Err(ObligationError::EmptyInternalReason { id: id.to_string() });
+                return Err(ObligationError::EmptyInternalReason { id: id.into() });
             }
             if reason.chars().any(char::is_control) {
-                return Err(ObligationError::MalformedRow {
-                    id: id.to_string(),
-                    detail: "reach internal reason must not contain control characters".into(),
-                });
+                return Err(malformed(
+                    id,
+                    "reach internal reason must not contain control characters",
+                ));
             }
             Ok(Reach::Internal { reason })
         }
-        other => Err(ObligationError::MalformedRow {
-            id: id.to_string(),
-            detail: format!("unknown reach kind `{other}` (expected `verb` or `internal`)"),
-        }),
+        other => Err(malformed(
+            id,
+            format!("unknown reach kind `{other}` (expected `verb` or `internal`)"),
+        )),
     }
 }
 
@@ -1092,33 +922,23 @@ fn parse_heading_key(line: &str) -> Option<String> {
     }
     let rest = line[hashes..].strip_prefix(' ')?;
     let rest = rest.strip_prefix("Appendix ").unwrap_or(rest);
-    let bytes = rest.as_bytes();
-    let &first = bytes.first()?;
+    let b = rest.as_bytes();
+    let &first = b.first()?;
     let mut pos = if first.is_ascii_digit() {
-        let mut p = 0;
-        while p < bytes.len() && bytes[p].is_ascii_digit() {
-            p += 1;
-        }
-        p
+        b.iter().take_while(|c| c.is_ascii_digit()).count()
     } else if first.is_ascii_uppercase() {
         1
     } else {
         return None;
     };
-    while pos + 1 < bytes.len() && bytes[pos] == b'.' && bytes[pos + 1].is_ascii_digit() {
-        pos += 1;
-        while pos < bytes.len() && bytes[pos].is_ascii_digit() {
-            pos += 1;
-        }
+    while b.get(pos) == Some(&b'.') && b.get(pos + 1).is_some_and(u8::is_ascii_digit) {
+        pos += 1 + b[pos + 1..]
+            .iter()
+            .take_while(|c| c.is_ascii_digit())
+            .count();
     }
-    let key = &rest[..pos];
-    let after = &rest[pos..];
-    let after = after.strip_prefix('.').unwrap_or(after);
-    if after.is_empty() || after.starts_with(char::is_whitespace) {
-        Some(key.to_string())
-    } else {
-        None
-    }
+    let after = rest[pos..].strip_prefix('.').unwrap_or(&rest[pos..]);
+    (after.is_empty() || after.starts_with(char::is_whitespace)).then(|| rest[..pos].into())
 }
 
 fn part_of(key: &str) -> &'static str {
@@ -1252,37 +1072,18 @@ fn match_leading_po_id(line: &str) -> Option<String> {
 /// Find all non-overlapping `PO-[A-Z0-9]+(?:-[A-Z0-9]+)*` tokens in `text`,
 /// returning `(slice, end_byte_offset)`.
 fn find_po_id_tokens(text: &str) -> Vec<(&str, usize)> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i + 3 < bytes.len() {
-        if &bytes[i..i + 3] == b"PO-" {
-            let before_ok =
-                i == 0 || !(bytes[i - 1].is_ascii_uppercase() || bytes[i - 1].is_ascii_digit());
-            if before_ok {
-                let mut j = i + 3;
-                let seg_start = j;
-                while j < bytes.len()
-                    && (bytes[j].is_ascii_uppercase() || bytes[j].is_ascii_digit())
-                {
-                    j += 1;
+    let (b, mut out, mut i) = (text.as_bytes(), Vec::new(), 0);
+    let is_upnum = |c: &u8| c.is_ascii_uppercase() || c.is_ascii_digit();
+    while i + 3 < b.len() {
+        if &b[i..i + 3] == b"PO-" && (i == 0 || !is_upnum(&b[i - 1])) {
+            let mut j = i + 3 + b[i + 3..].iter().take_while(|c| is_upnum(c)).count();
+            if j > i + 3 {
+                while b.get(j) == Some(&b'-') && b.get(j + 1).is_some_and(is_upnum) {
+                    j += 1 + b[j + 1..].iter().take_while(|c| is_upnum(c)).count();
                 }
-                if j > seg_start {
-                    while j + 1 < bytes.len()
-                        && bytes[j] == b'-'
-                        && (bytes[j + 1].is_ascii_uppercase() || bytes[j + 1].is_ascii_digit())
-                    {
-                        j += 1;
-                        while j < bytes.len()
-                            && (bytes[j].is_ascii_uppercase() || bytes[j].is_ascii_digit())
-                        {
-                            j += 1;
-                        }
-                    }
-                    out.push((&text[i..j], j));
-                    i = j;
-                    continue;
-                }
+                out.push((&text[i..j], j));
+                i = j;
+                continue;
             }
         }
         i += 1;

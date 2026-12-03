@@ -24,9 +24,13 @@ mut-val-summary-optional = []
 mut-run-continue-after-fail = []
 mut-run-script-summary = []
 mut-run-exit1-ok = []
+mut-exit-notrun-as-met = []
+mut-exit-join-ignore-run-root = []
+mut-exit-decision-overwrite = []
 
 [dependencies]
 blake3.workspace = true
+frr-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

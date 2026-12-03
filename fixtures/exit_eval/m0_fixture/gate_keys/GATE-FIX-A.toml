@@ -1,0 +1,9 @@
+# Fixture gate key file for M0-fixture use A (BD-0320).
+gate = "GATE-FIX-A"
+owner_row = "§40.1 fixture GATE-FIX-A"
+
+[keys.check-a]
+filer = "BD-0320"
+kind = "Integrity"
+criterion = "fixture criterion A passes"
+since = "2026-12-03"

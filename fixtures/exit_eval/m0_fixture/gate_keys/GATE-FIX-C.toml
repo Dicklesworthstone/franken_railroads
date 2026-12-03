@@ -1,0 +1,10 @@
+# Fixture gate key file for M0-fixture use C (BD-0320).
+gate = "GATE-FIX-C"
+owner_row = "§40.1 fixture GATE-FIX-C"
+registered_fallbacks = ["fb-c"]
+
+[keys.check-c]
+filer = "BD-0320"
+kind = "Integrity"
+criterion = "fixture criterion C passes or exercises fallback fb-c"
+since = "2026-12-03"
