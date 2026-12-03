@@ -441,7 +441,7 @@ fn mutants_live_one() {
         report.mutants[0].failed,
         vec!["runner_exit_one_rejected".to_owned()]
     );
-    assert_eq!(report.summary.registered, 66);
+    assert_eq!(report.summary.registered, 67);
     assert_eq!(report.summary.killed, 1);
     assert_eq!(report.summary.survived, 0);
     assert_eq!(report.summary.invalid_run, 0);
