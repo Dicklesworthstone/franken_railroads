@@ -1,4 +1,4 @@
-//! Terminal arrival facts captured with the committing rear-clearance event.
+//! Car membership captured at committed origin and terminal boundaries.
 
 use super::{MovementError, MovementEvent, MovementReplay, MovementScript, MovementStage};
 use crate::{EventKey, KernelFault, scheduler::Payload};
@@ -7,6 +7,7 @@ use frr_net_schema::AnchorId;
 
 const MOVEMENT_BYTES: usize = 10;
 const ARRIVAL_TAG: &[u8] = b"frr-kernel/terminal-arrival/v1\0";
+const DEPARTURE_TAG: &[u8] = b"frr-kernel/origin-departure/v1\0";
 
 /// A car that was aboard when its train fully cleared its terminal boundary.
 ///
@@ -22,9 +23,21 @@ pub struct CarArrival {
     pub committed_by: EventKey,
 }
 
-/// Keep one observation per movement event. Only the final rear-clearance
-/// observation carries a terminal anchor and its actual ordered consist.
-/// The caller stages these bytes in the same transaction as tail clearance.
+/// A car that actually left its origin on the train's first committed entry.
+///
+/// Membership is captured after committed predeparture switching and after
+/// movement admission succeeds. This is neither a forecast nor a boarding
+/// eligibility decision. Later setouts and pickups cannot rewrite the fact.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CarDeparture {
+    pub car: EntityKey,
+    pub train: EntityKey,
+    pub at: AnchorId,
+    pub committed_by: EventKey,
+}
+
+/// Keep one observation per movement event. Capture the actual ordered consist
+/// only at first entry or final rear clearance, in that event's transaction.
 pub(super) fn encode(
     script: &MovementScript,
     event: MovementEvent,
@@ -34,16 +47,23 @@ pub(super) fn encode(
         .runs
         .get(event.run as usize)
         .ok_or(MovementError::Snapshot)?;
-    if event.stage != MovementStage::RearClear || event.step as usize + 1 != run.steps.len() {
-        return Ok(bytes);
-    }
-    let terminal = run.steps.last().ok_or(MovementError::Snapshot)?.to;
+    let (tag, at) = match event.stage {
+        MovementStage::Enter if event.step == 0 => (
+            DEPARTURE_TAG,
+            run.steps.first().ok_or(MovementError::Snapshot)?.from,
+        ),
+        MovementStage::RearClear if event.step as usize + 1 == run.steps.len() => (
+            ARRIVAL_TAG,
+            run.steps.last().ok_or(MovementError::Snapshot)?.to,
+        ),
+        _ => return Ok(bytes),
+    };
     let consist = script
         .roster
         .consist(run.train)
         .ok_or(MovementError::Snapshot)?;
-    bytes.extend_from_slice(ARRIVAL_TAG);
-    bytes.extend_from_slice(&terminal.to_bytes());
+    bytes.extend_from_slice(tag);
+    bytes.extend_from_slice(&at.to_bytes());
     super::wire::write_len(&mut bytes, consist.cars.len());
     for car in &consist.cars {
         bytes.extend_from_slice(&car.to_bytes());
@@ -51,31 +71,33 @@ pub(super) fn encode(
     Ok(bytes)
 }
 
-struct TerminalPayload<'a> {
+struct BoundaryPayload<'a> {
     at: AnchorId,
     cars: &'a [u8],
 }
 
-/// A borrowed view of the movement and its optional terminal-car payload.
+/// A borrowed view of the movement and its optional boundary-car payload.
 pub(super) struct DecodedObservation<'a> {
     pub(super) event: MovementEvent,
-    terminal: Option<TerminalPayload<'a>>,
+    boundary: Option<BoundaryPayload<'a>>,
 }
 
 pub(super) fn decode(bytes: &[u8]) -> Result<DecodedObservation<'_>, KernelFault> {
-    let invalid = || KernelFault::InvalidSnapshot("terminal arrival observation");
+    let invalid = || KernelFault::InvalidSnapshot("car boundary observation");
     let (movement, suffix) = bytes.split_at_checked(MOVEMENT_BYTES).ok_or_else(invalid)?;
     let event = MovementEvent::decode(movement)?;
     if suffix.is_empty() {
         return Ok(DecodedObservation {
             event,
-            terminal: None,
+            boundary: None,
         });
     }
-    if event.stage != MovementStage::RearClear {
-        return Err(invalid());
-    }
-    let payload = suffix.strip_prefix(ARRIVAL_TAG).ok_or_else(invalid)?;
+    let tag = match event.stage {
+        MovementStage::Enter if event.step == 0 => DEPARTURE_TAG,
+        MovementStage::RearClear => ARRIVAL_TAG,
+        _ => return Err(invalid()),
+    };
+    let payload = suffix.strip_prefix(tag).ok_or_else(invalid)?;
     let (header, cars) = payload.split_at_checked(24).ok_or_else(invalid)?;
     let anchor = AnchorId::new(u128::from_be_bytes(
         header[..16].try_into().expect("fixed anchor field"),
@@ -87,31 +109,66 @@ pub(super) fn decode(bytes: &[u8]) -> Result<DecodedObservation<'_>, KernelFault
     }
     Ok(DecodedObservation {
         event,
-        terminal: Some(TerminalPayload { at: anchor, cars }),
+        boundary: Some(BoundaryPayload { at: anchor, cars }),
     })
 }
 
+struct CarBoundary {
+    car: EntityKey,
+    train: EntityKey,
+    at: AnchorId,
+    committed_by: EventKey,
+}
+
 impl MovementReplay {
-    /// Committed terminal arrivals in event order, then front-to-rear consist
-    /// order. No arrival is exposed at head exit or at an intermediate clearance.
-    /// Read the captured membership, never the possibly changed current roster.
-    pub fn arrivals(&self) -> impl Iterator<Item = CarArrival> + '_ {
+    fn boundary_cars(&self, stage: MovementStage) -> impl Iterator<Item = CarBoundary> + '_ {
         let registry = EntityKindRegistry::built_in().expect("validated entity registry");
         self.scheduler.observations().iter().flat_map(move |row| {
             let observation = decode(&row.body).expect("validated movement observation");
-            observation.terminal.into_iter().flat_map(move |terminal| {
-                terminal
+            let boundary = if observation.event.stage == stage {
+                observation.boundary
+            } else {
+                None
+            };
+            boundary.into_iter().flat_map(move |boundary| {
+                boundary
                     .cars
                     .as_chunks::<8>()
                     .0
                     .iter()
-                    .map(move |car| CarArrival {
-                        car: EntityKey::from_bytes(car, registry).expect("validated arrival car"),
+                    .map(move |car| CarBoundary {
+                        car: EntityKey::from_bytes(car, registry).expect("validated boundary car"),
                         train: row.source.target,
-                        at: terminal.at,
+                        at: boundary.at,
                         committed_by: row.source,
                     })
             })
         })
+    }
+
+    /// Committed terminal arrivals in event order, then front-to-rear consist
+    /// order. No arrival is exposed at head exit or at an intermediate clearance.
+    /// Read the captured membership, never the possibly changed current roster.
+    pub fn arrivals(&self) -> impl Iterator<Item = CarArrival> + '_ {
+        self.boundary_cars(MovementStage::RearClear)
+            .map(|fact| CarArrival {
+                car: fact.car,
+                train: fact.train,
+                at: fact.at,
+                committed_by: fact.committed_by,
+            })
+    }
+
+    /// Actual departing cars in event order, then front-to-rear consist order.
+    /// Exactly the first committed entry records membership; later route
+    /// entries and postarrival changes do not create additional departures.
+    pub fn departures(&self) -> impl Iterator<Item = CarDeparture> + '_ {
+        self.boundary_cars(MovementStage::Enter)
+            .map(|fact| CarDeparture {
+                car: fact.car,
+                train: fact.train,
+                at: fact.at,
+                committed_by: fact.committed_by,
+            })
     }
 }

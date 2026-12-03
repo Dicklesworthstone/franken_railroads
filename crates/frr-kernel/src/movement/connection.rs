@@ -231,7 +231,7 @@ fn selected<'a>(input: &ConnectionInput<'a>) -> Result<Selected<'a>, ConnectionE
     })
 }
 
-fn check_leg(
+pub(super) fn check_leg(
     index: usize,
     leg: &TripLeg,
     movement: &CarryingLeg,
@@ -439,7 +439,7 @@ fn binding_digest(
     ContentHash::hash(&bytes)
 }
 
-fn movement_bytes(bytes: &mut Vec<u8>, movement: &CarryingLeg) {
+pub(super) fn movement_bytes(bytes: &mut Vec<u8>, movement: &CarryingLeg) {
     bytes.extend_from_slice(&movement.plan.plan.to_bytes());
     bytes.extend_from_slice(&movement.plan.version.to_be_bytes());
     bytes.extend_from_slice(movement.plan.digest.as_bytes());

@@ -648,6 +648,19 @@ impl BoardingReplay {
     pub fn input_digest(&self) -> ContentHash {
         self.binding
     }
+
+    /// The scenario clock shared with physical movement and terminal work.
+    pub fn epoch(&self) -> ScenarioEpoch {
+        self.input.epoch
+    }
+
+    /// The exact admitted dated row, including every cutoff at this stop.
+    pub fn row(&self, boarding: Boarding) -> Option<&BoardingRow> {
+        self.input
+            .rows
+            .iter()
+            .find(|row| row.boarding() == boarding)
+    }
     pub fn outcomes(&self) -> &[BoardingOutcome] {
         &self.outcomes
     }

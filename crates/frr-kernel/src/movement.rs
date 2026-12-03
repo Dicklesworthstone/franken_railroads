@@ -27,9 +27,10 @@ use frr_plan::power::PowerPlan;
 use std::collections::BTreeMap;
 
 mod arrivals;
-pub use arrivals::CarArrival;
+pub use arrivals::{CarArrival, CarDeparture};
 pub mod connection;
 mod crew;
+pub mod execution;
 use crew::BoundCrews;
 pub use crew::{CrewCoverage, CrewDistrict, CrewMovementPlan, TrainCrewJob};
 mod departures;
@@ -1087,8 +1088,8 @@ fn validate_script(script: &MovementScript) -> Result<(), MovementError> {
 }
 
 fn script_digest(script: &MovementScript) -> ContentHash {
-    // Version 2 commits terminal-car membership in rear-clear observations.
-    let mut bytes = b"frr-kernel/physical-movement-script/v2\0".to_vec();
+    // Version 3 also commits origin-car membership in first-entry observations.
+    let mut bytes = b"frr-kernel/physical-movement-script/v3\0".to_vec();
     bytes.extend_from_slice(script.input.as_bytes());
     bytes.extend_from_slice(&script.epoch.to_bytes());
     wire::write_blob(&mut bytes, &script.roster.encode());
