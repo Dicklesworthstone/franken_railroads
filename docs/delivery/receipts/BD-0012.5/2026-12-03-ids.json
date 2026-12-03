@@ -1,0 +1,252 @@
+{
+ "bead": "BD-0012.5",
+ "kind": "unit_tests",
+ "date": "2026-12-03",
+ "commit": "71873ab45cc632744443cf0007271d2943f7b7b1",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47006565726,
+  "mutation_run_id": 47006565726,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 36,
+    "killed": 36,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 36,
+    "killed": 36,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {
+   "crates/frr-core/src/ids.rs": 10
+  },
+  "supporting_tests": {
+   "content_references_roundtrip": "crates/frr-core/tests/ids.rs",
+   "principal_kinds_revisions_and_pins": "crates/frr-core/tests/ids.rs",
+   "shared_reference_single_home": "xtask/tests/plan_check_single_home.rs"
+  }
+ },
+ "tests": [
+  {
+   "name": "ids::typed_ids_not_interchangeable",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/ids.rs",
+   "fn": "typed_ids_not_interchangeable"
+  },
+  {
+   "name": "ids::kind_checked_decode",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/ids.rs",
+   "fn": "kind_checked_decode"
+  },
+  {
+   "name": "ids::desk_id_roundtrip_and_order",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/ids.rs",
+   "fn": "desk_id_roundtrip_and_order"
+  },
+  {
+   "name": "ids::revision_shapes_cannot_mint",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/ids.rs",
+   "fn": "revision_shapes_cannot_mint"
+  },
+  {
+   "name": "ids::access_class_and_principal_ref",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/ids.rs",
+   "fn": "access_class_and_principal_ref"
+  },
+  {
+   "name": "ids::schema_id_grammar",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/ids.rs",
+   "fn": "schema_id_grammar"
+  },
+  {
+   "name": "ids::idem_key_and_signature",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/ids.rs",
+   "fn": "idem_key_and_signature"
+  },
+  {
+   "name": "ids::content_refs_distinct",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/ids.rs",
+   "fn": "content_refs_distinct"
+  },
+  {
+   "name": "ids::token_budget_and_card_ref",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/ids.rs",
+   "fn": "token_budget_and_card_ref"
+  },
+  {
+   "name": "ids::canonical_bytes_isa_stable",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/ids.rs",
+   "fn": "canonical_bytes_isa_stable"
+  },
+  {
+   "name": "ids::mode_target_roundtrip_and_order",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/ids.rs",
+   "fn": "mode_target_roundtrip_and_order"
+  },
+  {
+   "name": "ids::single_definitions",
+   "verdict": "pass",
+   "file": "xtask/tests/plan_check_single_home.rs",
+   "fn": "ids_single_definitions"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-core-ids-alias",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "access_class_and_principal_ref",
+    "canonical_bytes_isa_stable",
+    "desk_id_roundtrip_and_order",
+    "kind_checked_decode",
+    "typed_ids_not_interchangeable"
+   ],
+   "activation": 8
+  },
+  {
+   "id": "mut-core-deskid-reorder",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "canonical_bytes_isa_stable",
+    "desk_id_roundtrip_and_order"
+   ],
+   "activation": 2
+  },
+  {
+   "id": "mut-core-rev-default",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "revision_shapes_cannot_mint"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-core-kind-tag-skip",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "access_class_and_principal_ref",
+    "desk_id_roundtrip_and_order",
+    "kind_checked_decode"
+   ],
+   "activation": 3
+  },
+  {
+   "id": "mut-core-ids-alias",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "access_class_and_principal_ref",
+    "canonical_bytes_isa_stable",
+    "desk_id_roundtrip_and_order",
+    "kind_checked_decode",
+    "typed_ids_not_interchangeable"
+   ],
+   "activation": 8
+  },
+  {
+   "id": "mut-core-deskid-reorder",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "canonical_bytes_isa_stable",
+    "desk_id_roundtrip_and_order"
+   ],
+   "activation": 2
+  },
+  {
+   "id": "mut-core-rev-default",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "revision_shapes_cannot_mint"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-core-kind-tag-skip",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "access_class_and_principal_ref",
+    "desk_id_roundtrip_and_order",
+    "kind_checked_decode"
+   ],
+   "activation": 3
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47006565726/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:eab90ec7f87ace82b7fe35b053981f4d41733a46c165df0e9594f7fb5d72135e"
+  },
+  {
+   "path": "ci-artifact:47006565726/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:cf8ba63f299f3cda01ec0d82e44eb4a33c5aa873b1ce96c659c070546284630c"
+  },
+  {
+   "path": "ci-artifact:47006565726/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:7061b1baff6210566071eba4867766c8220c8b272efd8900e74b3dd8840d36b8"
+  },
+  {
+   "path": "ci-artifact:47006565726/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:04a1881591b04bb94eaa4bc4a7ae765c377aa5e4ddfcd0b32ab26e1f959c025f"
+  },
+  {
+   "path": "crates/frr-core/src/ids.rs",
+   "sha256": "sha256:2ef943090d704e2aa3f71bab14ce331e67417e435dd614e25f98dadc682d9068"
+  },
+  {
+   "path": "crates/frr-core/tests/ids.rs",
+   "sha256": "sha256:e6ae223e783ba7b8099bf8ea8c3ab96e48b472799712f0e9f8c4e378e9214484"
+  },
+  {
+   "path": "tools/plan-check/plan_check.py",
+   "sha256": "sha256:a887623a77d3017df039d3b632abc4c8aee5659c00072e4e83804338bc675d8a"
+  },
+  {
+   "path": "xtask/tests/plan_check_single_home.rs",
+   "sha256": "sha256:fdbb48a63731bd1fa6705639ba8559716972c03b1280da84303db45b2c44644b"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:26141c7b56358668f5965a994071d92108efbf3ce36087cce2a4611ff5cd82c6"
+  }
+ ],
+ "deviations": [
+  "Each compile_fail doctest whose failure is a type mismatch is paired with a compiling control doctest; stable rustdoc does not enforce the error code.",
+  "The single-definition check (plan-check/shared-reference-single-home) carries one named exemption: (Target, crates/frr-archive/src/inventory.rs, struct), frr-archive's Week-0 download row, unrelated to the section 29.3 authority enum Target; any other Target declaration still fails."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

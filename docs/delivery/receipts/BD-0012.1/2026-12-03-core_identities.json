@@ -1,0 +1,206 @@
+{
+ "bead": "BD-0012.1",
+ "kind": "unit_tests",
+ "date": "2026-12-03",
+ "commit": "71873ab45cc632744443cf0007271d2943f7b7b1",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47006565726,
+  "mutation_run_id": 47006565726,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 36,
+    "killed": 36,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 36,
+    "killed": 36,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {
+   "crates/frr-core/src/key.rs": 4
+  },
+  "supporting_tests": {
+   "stable_identity_retains_all_serial_bits_across_slot_reuse": "crates/frr-core/tests/identities.rs",
+   "attribution_survives_open_and_private_share_alike_joins": "crates/frr-core/src/lane.rs",
+   "key_sites_registry_refusals": "xtask/tests/caps.rs",
+   "key_sites_cover_key_rs": "xtask/tests/caps.rs"
+  }
+ },
+ "tests": [
+  {
+   "name": "key::entity_key_pack_roundtrip",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/identities.rs",
+   "fn": "entity_key_pack_roundtrip"
+  },
+  {
+   "name": "key::entity_id_generation",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/identities.rs",
+   "fn": "entity_id_generation"
+  },
+  {
+   "name": "key::kind_registry_load",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/identities.rs",
+   "fn": "kind_registry_load"
+  },
+  {
+   "name": "lint::key_construction_sites",
+   "verdict": "pass",
+   "file": "xtask/tests/caps.rs",
+   "fn": "key_construction_sites"
+  },
+  {
+   "name": "lane::taint_join_props",
+   "verdict": "pass",
+   "file": "crates/frr-core/src/lane.rs",
+   "fn": "taint_join_props"
+  },
+  {
+   "name": "digest::hex_canonical",
+   "verdict": "pass",
+   "file": "crates/frr-core/src/digest.rs",
+   "fn": "hex_canonical"
+  },
+  {
+   "name": "lane::src_id_and_private_scope",
+   "verdict": "pass",
+   "file": "crates/frr-core/src/lane.rs",
+   "fn": "src_id_and_private_scope"
+  },
+  {
+   "name": "key::refusal_basis_field_shapes",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/identities.rs",
+   "fn": "refusal_basis_field_shapes"
+  },
+  {
+   "name": "key::shared_reference_shapes",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/identities.rs",
+   "fn": "shared_reference_shapes"
+  },
+  {
+   "name": "key::shared_reference_single_home",
+   "verdict": "pass",
+   "file": "xtask/tests/plan_check_single_home.rs",
+   "fn": "shared_reference_single_home"
+  },
+  {
+   "name": "key::mutant_arena_in_key",
+   "verdict": "pass",
+   "file": "crates/frr-harness/mutations/registry.toml",
+   "fn": "mutant mut-arena-in-key Killed on both ISAs (see mutants)"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-arena-in-key",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "entity_key_pack_roundtrip",
+    "stable_identity_retains_all_serial_bits_across_slot_reuse"
+   ],
+   "activation": 3
+  },
+  {
+   "id": "mut-arena-in-key",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "entity_key_pack_roundtrip",
+    "stable_identity_retains_all_serial_bits_across_slot_reuse"
+   ],
+   "activation": 3
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47006565726/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:eab90ec7f87ace82b7fe35b053981f4d41733a46c165df0e9594f7fb5d72135e"
+  },
+  {
+   "path": "ci-artifact:47006565726/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:cf8ba63f299f3cda01ec0d82e44eb4a33c5aa873b1ce96c659c070546284630c"
+  },
+  {
+   "path": "ci-artifact:47006565726/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:7061b1baff6210566071eba4867766c8220c8b272efd8900e74b3dd8840d36b8"
+  },
+  {
+   "path": "ci-artifact:47006565726/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:04a1881591b04bb94eaa4bc4a7ae765c377aa5e4ddfcd0b32ab26e1f959c025f"
+  },
+  {
+   "path": "crates/frr-core/src/key.rs",
+   "sha256": "sha256:03b3a6f7dd3f182420b4d262bc36de8c7a59710da97b6bbccb646998a9a1efa3"
+  },
+  {
+   "path": "crates/frr-core/src/lane.rs",
+   "sha256": "sha256:4cd6b247eb6a4069a58f2a4b4556bb1fd969df6f9a3b1f5fc5407bf98d5585e6"
+  },
+  {
+   "path": "crates/frr-core/src/digest.rs",
+   "sha256": "sha256:336c82c36fb508194e9577bb9e3be3ba36db2cc158cf772f56542a5abde2233b"
+  },
+  {
+   "path": "crates/frr-core/tests/identities.rs",
+   "sha256": "sha256:3e311455b21263c4e579a234de2a8256403950f9b3dc2858493cad01e80e03fc"
+  },
+  {
+   "path": "registries/entity_kinds.toml",
+   "sha256": "sha256:a484d34c6b5a1a3210dbbe58da389fff3f0b194b8b4f63ac397bd62b54f24431"
+  },
+  {
+   "path": "registries/key_sites.toml",
+   "sha256": "sha256:f32f47b351882015094bcb2f3f104a0775dde69de1bd3cde7d96cf66f3d46557"
+  },
+  {
+   "path": "xtask/src/caps.rs",
+   "sha256": "sha256:3351da3453552b1528a06ebae4ac481cd59d517e46f1b935de63e7f8dae71074"
+  },
+  {
+   "path": "xtask/tests/caps.rs",
+   "sha256": "sha256:838785704a6828d3938336e5207000e7f458fdcd37c9b048223c1cad23decc30"
+  },
+  {
+   "path": "tools/plan-check/plan_check.py",
+   "sha256": "sha256:a887623a77d3017df039d3b632abc4c8aee5659c00072e4e83804338bc675d8a"
+  },
+  {
+   "path": "xtask/tests/plan_check_single_home.rs",
+   "sha256": "sha256:fdbb48a63731bd1fa6705639ba8559716972c03b1280da84303db45b2c44644b"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:26141c7b56358668f5965a994071d92108efbf3ce36087cce2a4611ff5cd82c6"
+  }
+ ],
+ "deviations": [
+  "Tests 9 and 10's trybuild cases are rustdoc compile_fail doctests in crates/frr-core/src/key.rs, each paired with a compiling control doctest: no third-party compile-fail harness is admitted, and stable rustdoc does not enforce the E0308 code, so the control proves the failure is the type mismatch.",
+  "Bead test paths key::/lane::/lint:: name the subject; the functions live in the files listed per test.",
+  "Test 7's kill comes from test 1 and stable_identity_retains_all_serial_bits_across_slot_reuse; BD-0017's slot-reuse case does not exist yet (BD-0017 is downstream) and is not claimed."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

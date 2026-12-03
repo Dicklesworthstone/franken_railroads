@@ -1,0 +1,200 @@
+{
+ "bead": "BD-0012.3",
+ "kind": "unit_tests",
+ "date": "2026-12-03",
+ "commit": "71873ab45cc632744443cf0007271d2943f7b7b1",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47006565726,
+  "mutation_run_id": 47006565726,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 36,
+    "killed": 36,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 36,
+    "killed": 36,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {
+   "crates/frr-core/src/money.rs": 2
+  },
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "money::checked_currency_and_overflow",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/money.rs",
+   "fn": "money::checked_currency_and_overflow"
+  },
+  {
+   "name": "money::decimal_roundtrip",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/money.rs",
+   "fn": "money::decimal_roundtrip"
+  },
+  {
+   "name": "money::registry_identity_is_not_a_bare_unit_index",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/money.rs",
+   "fn": "money::registry_identity_is_not_a_bare_unit_index"
+  },
+  {
+   "name": "fx::cross_rate_18",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/money.rs",
+   "fn": "fx::cross_rate_18"
+  },
+  {
+   "name": "fx::fix_roles",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/money.rs",
+   "fn": "fx::fix_roles"
+  },
+  {
+   "name": "fx::late_leg_refused",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/money.rs",
+   "fn": "fx::late_leg_refused"
+  },
+  {
+   "name": "fx::missing_rate",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/money.rs",
+   "fn": "fx::missing_rate"
+  },
+  {
+   "name": "fx::signed_ties_and_residuals",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/money.rs",
+   "fn": "fx::signed_ties_and_residuals"
+  },
+  {
+   "name": "fx::direction_law_and_minor_unit_scale_are_checked",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/money.rs",
+   "fn": "fx::direction_law_and_minor_unit_scale_are_checked"
+  },
+  {
+   "name": "fx::cross_rate_rounds_only_after_composition",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/money.rs",
+   "fn": "fx::cross_rate_rounds_only_after_composition"
+  },
+  {
+   "name": "time::civil_date_valid",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/time.rs",
+   "fn": "civil_date_valid"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-stale-rate",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "fx::fix_roles",
+    "fx::late_leg_refused",
+    "fx::missing_rate"
+   ],
+   "activation": 3
+  },
+  {
+   "id": "mut-mixed-currency-add",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "money::checked_currency_and_overflow"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-stale-rate",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "fx::fix_roles",
+    "fx::late_leg_refused",
+    "fx::missing_rate"
+   ],
+   "activation": 3
+  },
+  {
+   "id": "mut-mixed-currency-add",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "money::checked_currency_and_overflow"
+   ],
+   "activation": 1
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47006565726/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:eab90ec7f87ace82b7fe35b053981f4d41733a46c165df0e9594f7fb5d72135e"
+  },
+  {
+   "path": "ci-artifact:47006565726/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:cf8ba63f299f3cda01ec0d82e44eb4a33c5aa873b1ce96c659c070546284630c"
+  },
+  {
+   "path": "ci-artifact:47006565726/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:7061b1baff6210566071eba4867766c8220c8b272efd8900e74b3dd8840d36b8"
+  },
+  {
+   "path": "ci-artifact:47006565726/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:04a1881591b04bb94eaa4bc4a7ae765c377aa5e4ddfcd0b32ab26e1f959c025f"
+  },
+  {
+   "path": "crates/frr-core/src/money.rs",
+   "sha256": "sha256:a71c4c7345eaabf19a246dad33c390349126af0311aae1c0dac6729640a86fb9"
+  },
+  {
+   "path": "crates/frr-core/tests/money.rs",
+   "sha256": "sha256:155cd5a2fa01389c17bd75722370b58113e4acd8c7d79c3d6b72eff672068f2b"
+  },
+  {
+   "path": "crates/frr-core/src/time.rs",
+   "sha256": "sha256:a568942072c7725fd60884e4b00a5b66d481e1a947671c70a6343fe59db9567c"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:26141c7b56358668f5965a994071d92108efbf3ce36087cce2a4611ff5cd82c6"
+  },
+  {
+   "path": "xtask/src/mutants.rs",
+   "sha256": "sha256:cb34180c1ec761d0875fa92e6573f1fb6d39af930e21942cb8965188bfd76676"
+  },
+  {
+   "path": "xtask/tests/mutants.rs",
+   "sha256": "sha256:9d781581cefd0d2566b6baeb9776a2dc4f16bc2d2447d1ba758c73dc68cddbf3"
+  }
+ ],
+ "deviations": [
+  "Each compile_fail doctest whose failure is a type mismatch is paired with a compiling control doctest; stable rustdoc does not enforce the error code.",
+  "Module-qualified kills (fx::\u2026, money::\u2026) required a registry-validation extension in xtask/src/mutants.rs (97a8dd5), covered by mutants_registry_checks_module_qualified_kills (9e447e7)."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

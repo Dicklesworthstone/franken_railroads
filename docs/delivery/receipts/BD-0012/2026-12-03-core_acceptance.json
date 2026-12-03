@@ -1,0 +1,214 @@
+{
+ "bead": "BD-0012",
+ "kind": "unit_tests",
+ "date": "2026-12-03",
+ "commit": "71873ab45cc632744443cf0007271d2943f7b7b1",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47006565726,
+  "mutation_run_id": 47006565726,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 36,
+    "killed": 36,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 36,
+    "killed": 36,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "compile_fail::kg_plus_mm",
+   "verdict": "pass",
+   "file": "crates/frr-core/src/quantity.rs",
+   "fn": "rustdoc compile_fail block containing `Kg::new(1) + Mm::new(1)` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "compile_fail::money_plus_kg",
+   "verdict": "pass",
+   "file": "crates/frr-core/src/money.rs",
+   "fn": "rustdoc compile_fail block containing `Money::new(100, Currency::Usd) + Kg::new(100)` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "compile_fail::mm_as_car_mm",
+   "verdict": "pass",
+   "file": "crates/frr-core/src/quantity.rs",
+   "fn": "rustdoc compile_fail block containing `car_distance(Mm::new(1))` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "compile_fail::i64_as_tick",
+   "verdict": "pass",
+   "file": "crates/frr-core/src/time.rs",
+   "fn": "rustdoc compile_fail block containing `schedule(42_i64)` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "exact_speed::eq_15kmh",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/quantity.rs",
+   "fn": "exact_speed_eq_15kmh"
+  },
+  {
+   "name": "exact_speed::neighbours_1e5",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/quantity.rs",
+   "fn": "exact_speed_neighbours_1e5"
+  },
+  {
+   "name": "exact_speed::mph_60_12345_controls",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/quantity.rs",
+   "fn": "exact_speed_mph_60_12345_controls"
+  },
+  {
+   "name": "crs::unregistered_refuses",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/crs.rs",
+   "fn": "crs::unregistered_refuses"
+  },
+  {
+   "name": "crs::datum_mix_fault",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/crs.rs",
+   "fn": "crs::datum_mix_fault"
+  },
+  {
+   "name": "ids::single_definitions",
+   "verdict": "pass",
+   "file": "xtask/tests/plan_check_single_home.rs",
+   "fn": "ids_single_definitions"
+  },
+  {
+   "name": "acceptance-5::input-rounding",
+   "verdict": "pass",
+   "file": "crates/frr-harness/mutations/registry.toml",
+   "fn": "mutant mut-input-rounding Killed on both ISAs (see mutants)"
+  },
+  {
+   "name": "acceptance-5::cap-round-up",
+   "verdict": "pass",
+   "file": "crates/frr-harness/mutations/registry.toml",
+   "fn": "mutant mut-cap-round-up Killed on both ISAs (see mutants)"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-input-rounding",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "exact_speed_eq_15kmh",
+    "exact_speed_mph_60_12345_controls",
+    "exact_speed_neighbours_1e5"
+   ],
+   "activation": 6
+  },
+  {
+   "id": "mut-cap-round-up",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "executable_cap_floors_15kmh"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-input-rounding",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "exact_speed_eq_15kmh",
+    "exact_speed_mph_60_12345_controls",
+    "exact_speed_neighbours_1e5"
+   ],
+   "activation": 6
+  },
+  {
+   "id": "mut-cap-round-up",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "executable_cap_floors_15kmh"
+   ],
+   "activation": 1
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47006565726/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:eab90ec7f87ace82b7fe35b053981f4d41733a46c165df0e9594f7fb5d72135e"
+  },
+  {
+   "path": "ci-artifact:47006565726/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:cf8ba63f299f3cda01ec0d82e44eb4a33c5aa873b1ce96c659c070546284630c"
+  },
+  {
+   "path": "ci-artifact:47006565726/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:7061b1baff6210566071eba4867766c8220c8b272efd8900e74b3dd8840d36b8"
+  },
+  {
+   "path": "ci-artifact:47006565726/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:04a1881591b04bb94eaa4bc4a7ae765c377aa5e4ddfcd0b32ab26e1f959c025f"
+  },
+  {
+   "path": "crates/frr-core/src/quantity.rs",
+   "sha256": "sha256:8eead7786f5a735e83266939f6ebae9c1f80b3b17bb3943cc72412f44714d65a"
+  },
+  {
+   "path": "crates/frr-core/tests/quantity.rs",
+   "sha256": "sha256:99a37117843bbe3d52d33adb11195634e770422bb3e39822c6f5b59f16813aa5"
+  },
+  {
+   "path": "crates/frr-core/src/money.rs",
+   "sha256": "sha256:a71c4c7345eaabf19a246dad33c390349126af0311aae1c0dac6729640a86fb9"
+  },
+  {
+   "path": "crates/frr-core/src/time.rs",
+   "sha256": "sha256:a568942072c7725fd60884e4b00a5b66d481e1a947671c70a6343fe59db9567c"
+  },
+  {
+   "path": "crates/frr-core/src/crs.rs",
+   "sha256": "sha256:ec9e445980c93c3c0b6db5c7effff27fe37ea84b9b8e5d8d32e48f663623a844"
+  },
+  {
+   "path": "crates/frr-core/tests/crs.rs",
+   "sha256": "sha256:b7609ca2374b66c404ce368564d3b21e8635a4c4fe098422c7041a06a6334d66"
+  },
+  {
+   "path": "docs/delivery/gates/GATE-HARN-1/2026-12-02-week1-harness.md",
+   "sha256": "sha256:a9cfd333f4c0d6cef9539fe037b9bd4e68a91c2d6522b05393b4723da5f32faf"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:26141c7b56358668f5965a994071d92108efbf3ce36087cce2a4611ff5cd82c6"
+  }
+ ],
+ "deviations": [
+  "Each compile_fail fixture is a rustdoc doctest paired with a compiling control doctest; stable rustdoc does not check the error code, so the control proves the failure comes from the operand's type.",
+  "Acceptance test 6 (hand-pinned rationals) is a property of tests/quantity.rs: every expected value there is a literal (e.g. 1964531250, 196453255968750, 15118642737/156250000), none computed through frr-core conversions.",
+  "Acceptance test 7 asserts CrsFault variants only; RC-106 belongs to BD-0014's adapter_mapping_exhaustive and is not claimed here.",
+  "GATE-HARN-1 record: docs/delivery/gates/GATE-HARN-1/2026-12-02-week1-harness.md, verdict Pass (listed under artifacts)."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

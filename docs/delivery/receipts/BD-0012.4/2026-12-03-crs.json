@@ -1,0 +1,218 @@
+{
+ "bead": "BD-0012.4",
+ "kind": "unit_tests",
+ "date": "2026-12-03",
+ "commit": "71873ab45cc632744443cf0007271d2943f7b7b1",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47006565726,
+  "mutation_run_id": 47006565726,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 36,
+    "killed": 36,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 36,
+    "killed": 36,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {
+   "crates/frr-core/src/crs.rs": 5
+  },
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "crs::geopoint_range",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/crs.rs",
+   "fn": "crs::geopoint_range"
+  },
+  {
+   "name": "crs::unregistered_refuses",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/crs.rs",
+   "fn": "crs::unregistered_refuses"
+  },
+  {
+   "name": "crs::datum_mix_fault",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/crs.rs",
+   "fn": "crs::datum_mix_fault"
+  },
+  {
+   "name": "crs::lcc_origin_6372",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/crs.rs",
+   "fn": "crs::lcc_origin_6372"
+  },
+  {
+   "name": "crs::plant_geographic_tag_only",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/crs.rs",
+   "fn": "crs::plant_geographic_tag_only"
+  },
+  {
+   "name": "crs::plant_axis_swap",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/crs.rs",
+   "fn": "crs::plant_axis_swap"
+  },
+  {
+   "name": "crs::plant_unit_substitution",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/crs.rs",
+   "fn": "crs::plant_unit_substitution"
+  },
+  {
+   "name": "crs::plant_z_datum_inference",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/crs.rs",
+   "fn": "crs::plant_z_datum_inference"
+  },
+  {
+   "name": "crs::height_no_vertical",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/crs.rs",
+   "fn": "crs::height_no_vertical"
+  },
+  {
+   "name": "crs::milepost_query_roundtrip",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/crs.rs",
+   "fn": "crs::milepost_query_roundtrip"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-crs-geographic-tag-only",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "crs::plant_geographic_tag_only"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-crs-axis-swap",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "crs::lcc_origin_6372",
+    "crs::plant_axis_swap"
+   ],
+   "activation": 3
+  },
+  {
+   "id": "mut-crs-unit-substitution",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "crs::lcc_origin_6372",
+    "crs::plant_unit_substitution"
+   ],
+   "activation": 3
+  },
+  {
+   "id": "mut-crs-z-datum-inference",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "crs::plant_z_datum_inference"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-crs-geographic-tag-only",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "crs::plant_geographic_tag_only"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-crs-axis-swap",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "crs::lcc_origin_6372",
+    "crs::plant_axis_swap"
+   ],
+   "activation": 3
+  },
+  {
+   "id": "mut-crs-unit-substitution",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "crs::lcc_origin_6372",
+    "crs::plant_unit_substitution"
+   ],
+   "activation": 3
+  },
+  {
+   "id": "mut-crs-z-datum-inference",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "crs::plant_z_datum_inference"
+   ],
+   "activation": 1
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47006565726/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:eab90ec7f87ace82b7fe35b053981f4d41733a46c165df0e9594f7fb5d72135e"
+  },
+  {
+   "path": "ci-artifact:47006565726/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:cf8ba63f299f3cda01ec0d82e44eb4a33c5aa873b1ce96c659c070546284630c"
+  },
+  {
+   "path": "ci-artifact:47006565726/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:7061b1baff6210566071eba4867766c8220c8b272efd8900e74b3dd8840d36b8"
+  },
+  {
+   "path": "ci-artifact:47006565726/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:04a1881591b04bb94eaa4bc4a7ae765c377aa5e4ddfcd0b32ab26e1f959c025f"
+  },
+  {
+   "path": "crates/frr-core/src/crs.rs",
+   "sha256": "sha256:ec9e445980c93c3c0b6db5c7effff27fe37ea84b9b8e5d8d32e48f663623a844"
+  },
+  {
+   "path": "crates/frr-core/tests/crs.rs",
+   "sha256": "sha256:b7609ca2374b66c404ce368564d3b21e8635a4c4fe098422c7041a06a6334d66"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:26141c7b56358668f5965a994071d92108efbf3ce36087cce2a4611ff5cd82c6"
+  }
+ ],
+ "deviations": [
+  "Each compile_fail doctest whose failure is a type mismatch is paired with a compiling control doctest; stable rustdoc does not enforce the error code.",
+  "The EPSG:6372 transform is a test-only fixture registry with pinned control points (bead test 4); frr-core ships the TransformRegistry port, not a projection engine. RC-106 is asserted by BD-0014's adapter, not here."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}
