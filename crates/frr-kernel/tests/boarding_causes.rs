@@ -216,6 +216,12 @@ fn terminal_completion_at_cutoff_cannot_backdate_readiness_before_the_close() {
         "causality must not move the booked cutoff"
     );
     replay.step().unwrap();
+    assert!(
+        replay.readiness().is_empty(),
+        "local activation must not fabricate readiness before its causal round"
+    );
+    assert_eq!(replay.next_event().unwrap().round, 1);
+    replay.step().unwrap();
     let ready = replay
         .ready_event(causes[0].boarding, causes[0].car)
         .unwrap();
@@ -224,8 +230,8 @@ fn terminal_completion_at_cutoff_cannot_backdate_readiness_before_the_close() {
     assert!(ready > causes[0].committed_by && ready > close);
     assert_eq!(
         replay.report().events,
-        2,
-        "a cause imports no fake kernel event"
+        3,
+        "the close, real local activation, and committed readiness each count once"
     );
     assert_eq!(
         replay.outcomes()[0].disposition,
@@ -266,7 +272,7 @@ fn optional_causes_affect_only_the_readiness_they_identify() {
     let report = replay.run(10).unwrap();
     assert_eq!(
         (report.boarded, report.missed, report.closed, report.events),
-        (1, 1, 1, 3)
+        (1, 1, 1, 4)
     );
     let caused = replay
         .outcomes()
@@ -285,32 +291,51 @@ fn optional_causes_affect_only_the_readiness_they_identify() {
 
 #[test]
 fn every_causal_checkpoint_restores_the_close_and_later_ready_commit() {
-    let (input, causes) = fixture(2, 15);
-    let mut complete = BoardingReplay::with_causes(input.clone(), causes.clone()).unwrap();
-    complete.run(10).unwrap();
-    let mut prefix = BoardingReplay::with_causes(input.clone(), causes.clone()).unwrap();
-    for completed in 0..=3 {
-        let checkpoint = prefix.checkpoint();
-        let mut restored = BoardingReplay::restore_with_causes(
-            input.clone(),
-            causes.clone(),
-            checkpoint.bytes(),
-            checkpoint.digest(),
-        )
-        .unwrap();
-        assert_eq!(restored.report().events, completed);
-        assert_eq!(restored.checkpoint(), checkpoint);
-        assert_eq!(restored.outcomes(), prefix.outcomes());
-        assert_eq!(restored.readiness(), prefix.readiness());
-        restored.run(10).unwrap();
-        assert_eq!(restored.outcomes(), complete.outcomes());
-        assert_eq!(restored.readiness(), complete.readiness());
+    for (source_round, source_phase) in [(0, Phase::Yard), (2, Phase::Yard), (2, Phase::Release)] {
+        let (input, mut causes) = fixture(2, 15);
+        // An authenticated external component can also commit a completion
+        // after its own same-tick children. Exercise those legal source keys.
+        for cause in &mut causes {
+            cause.committed_by.round = source_round;
+            cause.committed_by.phase = source_phase;
+        }
+        let ready_round = source_round + u16::from(source_phase >= Phase::Yard);
+        let expected_events = 1 + 2 * (u64::from(ready_round) + 1);
+        let mut complete = BoardingReplay::with_causes(input.clone(), causes.clone()).unwrap();
+        let report = complete.run(100).unwrap();
         assert_eq!(
-            restored.checkpoint(),
-            complete.checkpoint(),
-            "restore at prefix {completed} changed causal event ordering"
+            (report.events, report.pending, report.missed),
+            (expected_events, 0, 2)
         );
-        prefix.step().unwrap();
+        for cause in &causes {
+            let ready = complete.ready_event(cause.boarding, cause.car).unwrap();
+            assert_eq!(ready.round, ready_round);
+            assert!(ready > cause.committed_by && ready > complete.closures()[0].event);
+        }
+        let mut prefix = BoardingReplay::with_causes(input.clone(), causes.clone()).unwrap();
+        for completed in 0..=expected_events {
+            let checkpoint = prefix.checkpoint();
+            let mut restored = BoardingReplay::restore_with_causes(
+                input.clone(),
+                causes.clone(),
+                checkpoint.bytes(),
+                checkpoint.digest(),
+            )
+            .unwrap();
+            assert_eq!(restored.report().events, completed);
+            assert_eq!(restored.checkpoint(), checkpoint);
+            assert_eq!(restored.outcomes(), prefix.outcomes());
+            assert_eq!(restored.readiness(), prefix.readiness());
+            restored.run(100).unwrap();
+            assert_eq!(restored.outcomes(), complete.outcomes());
+            assert_eq!(restored.readiness(), complete.readiness());
+            assert_eq!(
+                restored.checkpoint(),
+                complete.checkpoint(),
+                "restore at prefix {completed}, source round {source_round} phase {source_phase:?} changed causal event ordering"
+            );
+            prefix.step().unwrap();
+        }
     }
 }
 
@@ -348,6 +373,37 @@ fn causes_are_canonical_and_bound_even_when_ready_times_do_not_change() {
         plain.checkpoint(),
         empty.checkpoint(),
         "authored constructors retain their original byte contract"
+    );
+}
+
+#[test]
+fn rehashed_pending_activation_cannot_substitute_the_upstream_cause() {
+    let (input, causes) = fixture(1, 15);
+    let replay = BoardingReplay::with_causes(input.clone(), causes.clone()).unwrap();
+    let checkpoint = replay.checkpoint();
+    let mut payload = vec![4, 3];
+    payload.extend_from_slice(&0_u32.to_be_bytes());
+    payload.extend_from_slice(&causes[0].car.to_bytes());
+    payload.extend_from_slice(&causes[0].committed_by.to_bytes());
+    let offset = checkpoint
+        .bytes()
+        .windows(payload.len())
+        .position(|bytes| bytes == payload)
+        .expect("the pending activation must retain its complete upstream cause");
+    let mut changed = checkpoint.bytes().to_vec();
+    // The cause follows the 14-byte activation row/car prefix.
+    changed[offset + 14 + 8..offset + 14 + 10].copy_from_slice(&2_u16.to_be_bytes());
+    assert!(
+        matches!(
+            BoardingReplay::restore_with_causes(
+                input,
+                causes,
+                &changed,
+                ContentHash::hash(&changed)
+            ),
+            Err(BoardingError::Snapshot)
+        ),
+        "rehashing a future activation cannot substitute a later source round"
     );
 }
 

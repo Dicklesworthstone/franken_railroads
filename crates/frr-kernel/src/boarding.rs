@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use crate::{
     EntityKey, EventKey, KernelFault, Phase, Tick,
-    frontier::{Frontier, FrontierLimits},
+    frontier::{Frontier, FrontierLimits, OriginCounter, assign_child},
     scheduler::{Request, Scheduler, SchedulerConfig},
     snapshot::Checkpoint,
 };
@@ -29,6 +29,15 @@ type BoardingKey = (ServiceRun, u16, BlockId);
 
 fn boarding_key(boarding: Boarding) -> BoardingKey {
     (boarding.run, boarding.stop, boarding.block)
+}
+
+fn readiness_round(cause: EventKey, ready: Tick) -> Result<u16, KernelFault> {
+    let mut counter = OriginCounter::new(cause.origin);
+    let assigned = assign_child(&cause, ready, Phase::Yard, cause.target, &mut counter)?;
+    if assigned.round > FrontierLimits::DEFAULT.r_max {
+        return Err(KernelFault::ZeroTimeCycle { tick: ready });
+    }
+    Ok(assigned.round)
 }
 
 /// One actual close for all booked cars on a dated pickup.
@@ -203,6 +212,7 @@ pub struct BoardingReplay {
     binding: ContentHash,
     scheduler: Scheduler<wire::Event>,
     by_boarding: BTreeMap<BoardingKey, usize>,
+    causes: BTreeMap<(BoardingKey, EntityKey), (EventKey, u16)>,
     targets: Vec<EntityKey>,
     state: Vec<RowState>,
     events: u64,
@@ -221,6 +231,8 @@ impl BoardingReplay {
     /// match a scheduled readiness and commit no later than its ready tick.
     /// Cutoff closes keep their original tick and initial round; readiness
     /// causally forced into a later round at that tick therefore misses.
+    /// Nonzero-round readiness is activated locally at its tick and advances
+    /// through real import events before becoming a committed readiness fact.
     pub fn with_causes(
         mut input: BoardingInput,
         mut causes: Vec<ReadinessCause>,
@@ -298,6 +310,8 @@ impl BoardingReplay {
             .map(|ready| ((boarding_key(ready.boarding), ready.car), ready.at))
             .collect();
         let mut by_cause = BTreeMap::new();
+        let registry = EntityKindRegistry::built_in()
+            .map_err(|_| KernelFault::InvalidInput("entity registry"))?;
         for cause in &causes {
             let identity = (boarding_key(cause.boarding), cause.car);
             let ready = ready_times
@@ -306,7 +320,7 @@ impl BoardingReplay {
                     boarding: cause.boarding,
                     car: cause.car,
                 })?;
-            if by_cause.insert(identity, cause.committed_by).is_some() {
+            if by_cause.contains_key(&identity) {
                 return Err(BoardingError::DuplicateCause {
                     boarding: cause.boarding,
                     car: cause.car,
@@ -319,11 +333,18 @@ impl BoardingReplay {
                     ready: *ready,
                 });
             }
+            EventKey::from_bytes(&cause.committed_by.to_bytes(), registry)
+                .map_err(|_| KernelFault::InvalidInput("readiness cause entity kind"))?;
+            let round = readiness_round(cause.committed_by, *ready)?;
+            by_cause.insert(identity, (cause.committed_by, round));
         }
         let binding = wire::bind_causes(wire::input_digest(&input), &causes);
-        let config = SchedulerConfig::new(binding, input.epoch, FrontierLimits::DEFAULT, [])?;
-        let registry = EntityKindRegistry::built_in()
-            .map_err(|_| KernelFault::InvalidInput("entity registry"))?;
+        let same_tick = by_cause
+            .values()
+            .any(|(_, round)| *round != 0)
+            .then_some((4, 4));
+        let config =
+            SchedulerConfig::new(binding, input.epoch, FrontierLimits::DEFAULT, same_tick)?;
         let scenario_kind = registry
             .kind(1)
             .map_err(|_| KernelFault::InvalidInput("scenario kind"))?;
@@ -346,16 +367,23 @@ impl BoardingReplay {
                 wire::Event::Close(index as u32),
             )];
             for ready in &ready_by_row[index] {
-                let rank = match ready.order {
-                    ReadinessOrder::BeforeClose => 0,
-                    ReadinessOrder::AfterClose => 2,
+                let (rank, payload) = match by_cause
+                    .get(&(boarding_key(ready.boarding), ready.car))
+                    .filter(|(_, round)| *round != 0)
+                {
+                    Some(&(cause, _)) => (
+                        3,
+                        wire::Event::ImportReadiness(index as u32, ready.car, cause),
+                    ),
+                    None => (
+                        match ready.order {
+                            ReadinessOrder::BeforeClose => 0,
+                            ReadinessOrder::AfterClose => 2,
+                        },
+                        wire::Event::Ready(index as u32, ready.car),
+                    ),
                 };
-                events.push((
-                    ready.at,
-                    Phase::Yard,
-                    rank,
-                    wire::Event::Ready(index as u32, ready.car),
-                ));
+                events.push((ready.at, Phase::Yard, rank, payload));
             }
             if let Some(at) = row.superseded_at {
                 events.push((
@@ -380,7 +408,7 @@ impl BoardingReplay {
                     _ => None,
                 };
                 match cause {
-                    Some(&cause) => {
+                    Some(&(cause, _)) => {
                         scheduler.enqueue_after(Frontier::EMPTY, target, cause, requests)?
                     }
                     None => scheduler.enqueue(Frontier::EMPTY, target, requests)?,
@@ -392,6 +420,7 @@ impl BoardingReplay {
             binding,
             scheduler,
             by_boarding,
+            causes: by_cause,
             targets,
             state,
             events: 0,
@@ -419,10 +448,16 @@ impl BoardingReplay {
         let mut ready = None;
         let mut close = None;
         let mut outcomes = Vec::new();
+        let mut children = Vec::new();
         let boarding = row.boarding();
         match event {
             wire::Event::Ready(_, car) => {
                 if key.phase != Phase::Yard || state.ready.contains_key(&car) {
+                    return Err(BoardingError::Snapshot);
+                }
+                if let Some(&(cause, round)) = self.causes.get(&(boarding_key(boarding), car))
+                    && (key <= cause || key.round != round)
+                {
                     return Err(BoardingError::Snapshot);
                 }
                 ready = Some(ReadinessFact {
@@ -487,6 +522,34 @@ impl BoardingReplay {
                 }
                 superseded = Some(key);
             }
+            wire::Event::ImportReadiness(_, car, cause) => {
+                let Some(&(expected, round)) = self.causes.get(&(boarding_key(boarding), car))
+                else {
+                    return Err(BoardingError::Snapshot);
+                };
+                if expected != cause
+                    || key.phase != Phase::Yard
+                    || key.t != cause.t
+                    || key.round >= round
+                    || state.ready.contains_key(&car)
+                {
+                    return Err(BoardingError::Snapshot);
+                }
+                // Future ticks enter at round zero. Each local activation
+                // advances one round, preserving snapshot frontier counters;
+                // only the final child records physical readiness.
+                let payload = if key.round + 1 == round {
+                    wire::Event::Ready(index as u32, car)
+                } else {
+                    event
+                };
+                children.push(Request {
+                    at: key.t,
+                    phase: Phase::Yard,
+                    target,
+                    payload,
+                });
+            }
         }
         let events = self.events.checked_add(1).ok_or(BoardingError::Overflow)?;
         let encoded_state = wire::state(closed, superseded);
@@ -498,13 +561,16 @@ impl BoardingReplay {
                 }
                 txn.write(target, encoded_state.clone());
                 txn.observe(observation.clone());
+                for child in &children {
+                    txn.schedule(child.clone());
+                }
                 Ok(())
             },
             |_, txn| {
                 if txn.writes().eq([(target, encoded_state.as_slice())])
                     && txn.observations().len() == 1
                     && txn.observations()[0] == observation
-                    && txn.scheduled().is_empty()
+                    && txn.scheduled() == children.as_slice()
                     && txn.usage().is_empty()
                 {
                     Ok(())

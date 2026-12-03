@@ -8,12 +8,16 @@ pub(super) enum Event {
     Ready(u32, EntityKey),
     Close(u32),
     Supersede(u32),
+    ImportReadiness(u32, EntityKey, EventKey),
 }
 
 impl Event {
     pub(super) fn row(self) -> u32 {
         match self {
-            Self::Ready(row, _) | Self::Close(row) | Self::Supersede(row) => row,
+            Self::Ready(row, _)
+            | Self::Close(row)
+            | Self::Supersede(row)
+            | Self::ImportReadiness(row, ..) => row,
         }
     }
 }
@@ -27,11 +31,15 @@ impl Payload for Event {
             Self::Ready(..) => 0,
             Self::Close(_) => 1,
             Self::Supersede(_) => 2,
+            Self::ImportReadiness(..) => 3,
         };
         let mut bytes = vec![4, tag];
         bytes.extend_from_slice(&self.row().to_be_bytes());
-        if let Self::Ready(_, car) = self {
+        if let Self::Ready(_, car) | Self::ImportReadiness(_, car, _) = self {
             bytes.extend_from_slice(&car.to_bytes());
+        }
+        if let Self::ImportReadiness(_, _, cause) = self {
+            bytes.extend_from_slice(&cause.to_bytes());
         }
         bytes
     }
@@ -41,15 +49,21 @@ impl Payload for Event {
         }
         let row = u32::from_be_bytes(bytes[2..6].try_into().expect("checked length"));
         match (bytes[1], bytes.len()) {
-            (0, 14) => {
+            (0, 14) | (3, 49) => {
                 let registry = EntityKindRegistry::built_in()
                     .map_err(|_| KernelFault::InvalidSnapshot("entity registry"))?;
-                let car = EntityKey::from_bytes(&bytes[6..], registry)
+                let car = EntityKey::from_bytes(&bytes[6..14], registry)
                     .map_err(|_| KernelFault::InvalidSnapshot("boarding car"))?;
                 if car.kind().code() != 3 {
                     return Err(KernelFault::InvalidSnapshot("boarding car kind"));
                 }
-                Ok(Self::Ready(row, car))
+                if bytes[1] == 0 {
+                    Ok(Self::Ready(row, car))
+                } else {
+                    let cause = EventKey::from_bytes(&bytes[14..], registry)
+                        .map_err(|_| KernelFault::InvalidSnapshot("boarding readiness cause"))?;
+                    Ok(Self::ImportReadiness(row, car, cause))
+                }
             }
             (1, 6) => Ok(Self::Close(row)),
             (2, 6) => Ok(Self::Supersede(row)),
@@ -111,7 +125,7 @@ pub(super) fn bind_causes(input: ContentHash, causes: &[ReadinessCause]) -> Cont
     if causes.is_empty() {
         return input;
     }
-    let mut bytes = b"frr-kernel/boarding-with-causes/v1\0".to_vec();
+    let mut bytes = b"frr-kernel/boarding-with-causes/v2\0".to_vec();
     bytes.extend_from_slice(input.as_bytes());
     count(&mut bytes, causes.len());
     for cause in causes {

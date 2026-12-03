@@ -284,6 +284,8 @@ impl<P: Payload> Scheduler<P> {
     /// only enforces causal key assignment and the current local frontier.
     /// Same-tick effects obey the ordinary child phase/round rule. The batch
     /// is preflighted completely before any queue or origin counter changes.
+    /// Nonzero rounds require local activation at that tick first; an external
+    /// cause cannot skip the local rounds needed by the checkpoint frontier.
     pub(crate) fn enqueue_after(
         &mut self,
         expected: Frontier,
@@ -337,6 +339,16 @@ impl<P: Payload> Scheduler<P> {
                 )?,
             };
             check_dispatch(&self.frontier, &key)?;
+            let highest_round = self
+                .frontier
+                .last()
+                .filter(|last| last.t == key.t)
+                .map_or(0, |last| last.round.saturating_add(1));
+            if key.round > highest_round {
+                return Err(KernelFault::InvalidInput(
+                    "causal round requires local activation at its tick",
+                ));
+            }
             self.check_new_identity(key)?;
             keys.push(key);
         }
