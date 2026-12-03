@@ -53,6 +53,8 @@ mut-rng-pack-truncate-serial = []
 mut-rng-pack-drop-ordinal-high = []
 mut-rng-value-keyed-cache = []
 mut-rng-quantile-off-by-one = []
+# §39.6 planted potency mutant (BD-0014 test 14).
+mut-refusal-wildcard-adapter = []
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -430,3 +430,10 @@ kills = [
     "quantile_known_answers",
 ]
 bead = "BD-0015"
+
+[[mutant]]
+id = "mut-refusal-wildcard-adapter"
+package = "frr-core"
+test = "refusal"
+kills = ["adapter_mapping_exhaustive"]
+bead = "BD-0014"

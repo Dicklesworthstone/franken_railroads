@@ -1,0 +1,1517 @@
+# Single outward refusal registry for FrankenRailroads (BD-0014; plan §31.6, §31.7, §32.6, App. B.6).
+#
+# Binding decisions:
+# - ID-7: every outward refusal code is RC-nnn from this single registry.
+# - ID-42 (supersedes ID-16): D8 family names govern (1xx..8xx).
+# - ID-30: D5 kernel codes renumbered through App. B.6 and recorded below.
+# - PO-CAB-4: exit 1 is never emitted on any path; exit 2 is usage-only with no code.
+# - PO-KERN-16: 7xx codes have no exit and are never returned to an actor or rendered
+#   into an actor-facing list.
+#
+# TOML key names and disclosure vocabulary are HYPOTHESIS per BD-0014 Risks;
+# code numbers, families, exit semantics and retry classes are DESIGN.
+
+schema_version = 1
+
+# ---------------------------------------------------------------------------
+# Repair schema definitions (every refusal.repair_schema must resolve here)
+# ---------------------------------------------------------------------------
+
+[[repair_schema]]
+id = "none"
+kind = "none"
+description = "No automated repair schema or next-action intent attached."
+
+[[repair_schema]]
+id = "patch:proposal_generic"
+kind = "proposal_patch"
+description = "ProposalPatch schema generated from the owning action row."
+
+[[repair_schema]]
+id = "patch:datum_transform"
+kind = "proposal_patch"
+description = "ProposalPatch adding an admitted datum or epoch transform."
+
+[[repair_schema]]
+id = "patch:initial_state"
+kind = "proposal_patch"
+description = "ProposalPatch repairing an infeasible scenario initial state or profile."
+
+[[repair_schema]]
+id = "patch:evidence_or_sensitivity"
+kind = "proposal_patch"
+description = "ProposalPatch attaching a valid calibration receipt or relabelling as a sensitivity domain."
+
+[[repair_schema]]
+id = "patch:version_bridge"
+kind = "proposal_patch"
+description = "ProposalPatch referencing an admitted VersionBridge across vintages."
+
+[[repair_schema]]
+id = "patch:crew_assignment"
+kind = "proposal_patch"
+description = "ProposalPatch adjusting crew assignment, profile or duty-history inputs."
+
+[[repair_schema]]
+id = "patch:equipment_route"
+kind = "proposal_patch"
+description = "ProposalPatch adjusting consist, siding, route compatibility or movement parameters."
+
+[[repair_schema]]
+id = "patch:movement_plan"
+kind = "proposal_patch"
+description = "ProposalPatch supplying a separation witness, securement proof or maneuver witness."
+
+[[repair_schema]]
+id = "patch:fork_point"
+kind = "proposal_patch"
+description = "ProposalPatch targeting the earliest legal fork point at or after the committed frontier."
+
+[[repair_schema]]
+id = "patch:preview_bounds"
+kind = "proposal_patch"
+description = "ProposalPatch requesting belief-supported bounds or per-law preview values."
+
+[[repair_schema]]
+id = "intent:renew_session"
+kind = "next_action"
+description = "Typed next_actions intent to renew or bootstrap a session token (changes no proposal)."
+
+[[repair_schema]]
+id = "intent:reconcile_by_key"
+kind = "next_action"
+description = "Typed next_actions intent to reconcile release state by idempotency key against target records."
+
+[[repair_schema]]
+id = "intent:refresh_belief"
+kind = "next_action"
+description = "Typed next_actions intent to re-read the current actor belief revision and prepare fresh."
+
+[[repair_schema]]
+id = "intent:backoff_retry"
+kind = "next_action"
+description = "Typed next_actions intent to back off for the declared interval and retry."
+
+[[repair_schema]]
+id = "intent:acquire_lease"
+kind = "next_action"
+description = "Typed next_actions intent to re-acquire an active writer lease and fence epoch."
+
+[[repair_schema]]
+id = "intent:resume_page"
+kind = "next_action"
+description = "Typed next_actions intent to resume pagination from the last authorized high-water mark."
+
+[[repair_schema]]
+id = "intent:request_grant"
+kind = "next_action"
+description = "Typed next_actions intent naming the missing access permission grant required."
+
+[[repair_schema]]
+id = "intent:negotiate_protocol"
+kind = "next_action"
+description = "Typed next_actions intent to reconnect using a mutually supported protocol version."
+
+[[repair_schema]]
+id = "intent:commit_first"
+kind = "next_action"
+description = "Typed next_actions intent to commit the qualification request before evaluation."
+
+[[repair_schema]]
+id = "intent:file_bug_report"
+kind = "next_action"
+description = "Typed next_actions intent recording an internal kernel or verifier invariant defect."
+
+# ---------------------------------------------------------------------------
+# D8 refusal families (§31.7, ID-42)
+# ---------------------------------------------------------------------------
+
+[[family]]
+name = "Domain"
+hundreds = 1
+default_exit = 3
+description = "Domain law known to the actor"
+
+[[family]]
+name = "Evidence"
+hundreds = 2
+default_exit = 3
+description = "Evidence"
+
+[[family]]
+name = "Authority"
+hundreds = 3
+default_exit = 7
+description = "Authority and walls"
+
+[[family]]
+name = "SafetySemantic"
+hundreds = 4
+default_exit = 7
+description = "Safety-semantic checks on actor-visible state"
+
+[[family]]
+name = "Integrity"
+hundreds = 5
+default_exit = 8
+description = "Integrity"
+
+[[family]]
+name = "GymProtocol"
+hundreds = 6
+default_exit = 3
+description = "Gym protocol"
+
+[[family]]
+name = "PrivateActuation"
+hundreds = 7
+description = "Private actuation outcomes, never returned to an actor"
+
+[[family]]
+name = "Qualification"
+hundreds = 8
+default_exit = 3
+description = "Qualification"
+
+# ---------------------------------------------------------------------------
+# §31.6 exit-code table definitions (exit 1 is permanently forbidden, PO-CAB-4)
+# ---------------------------------------------------------------------------
+
+[[exit_code]]
+code = 0
+meaning = "OK"
+codes_summary = "—"
+
+[[exit_code]]
+code = 2
+meaning = "Usage error: a request that fails to parse against its schema, or an unknown verb; no refusal code"
+codes_summary = "none"
+
+[[exit_code]]
+code = 3
+meaning = "Domain-law, evidence, gym-protocol or qualification refusal"
+codes_summary = "1xx, 2xx; 6xx except those below; 8xx except 840 and 843"
+
+[[exit_code]]
+code = 4
+meaning = "Environment or degraded mode"
+codes_summary = "RC-612 read-only or degraded store or daemon; RC-617 admission refused"
+
+[[exit_code]]
+code = 5
+meaning = "Foundation I/O error"
+codes_summary = "RC-613"
+
+[[exit_code]]
+code = 6
+meaning = "Conflict"
+codes_summary = "RC-608 stale belief revision; RC-609 idempotency mismatch; RC-614 lease; RC-615 fencing; RC-616 expired page anchor"
+
+[[exit_code]]
+code = 7
+meaning = "Safety or authorization"
+codes_summary = "3xx except RC-314; 4xx; RC-840 and RC-843"
+
+[[exit_code]]
+code = 8
+meaning = "Verification failure or integrity fault"
+codes_summary = "5xx (RC-525 certificate, digest or signature; RC-522…524 kernel faults)"
+
+[[exit_code]]
+code = 9
+meaning = "Indeterminate: an effect may have been released; reconcile by key (receipt-based recovery against the target's records, ID-40 case (b)); never retry blindly"
+codes_summary = "RC-314"
+
+# ---------------------------------------------------------------------------
+# Tombstones (permanently retired code numbers; never reused)
+# ---------------------------------------------------------------------------
+
+[[tombstone]]
+code = 706
+successor = 720
+reason = "D5 private crew deadline renumbered to RC-720 (App. B.6, ID-30)."
+owner = "App. B.6"
+
+[[tombstone]]
+code = 521
+successor = 730
+reason = "D5 kernel deadlock renumbered to RC-730 (App. B.6, ID-30)."
+owner = "App. B.6"
+
+[[tombstone]]
+code = 140
+successor = 415
+reason = "Withdrawn D7 draft for Mexican crew-rule legal-premise case moved to RC-415 (ID-58 (b))."
+owner = "ID-58"
+
+# ---------------------------------------------------------------------------
+# Renumbering and legacy kernel-native crosswalk records (App. B.6, CF-07)
+# ---------------------------------------------------------------------------
+
+[[renumbering]]
+from_label = "D5:RC-608"
+to_codes = [610]
+note = "D5 meaning of RC-608 (fork injection before the committed frontier) moved to RC-610; RC-608 keeps D8 stale belief revision."
+
+[[renumbering]]
+from_label = "B2:FRR-REF-101..105"
+to_codes = [701, 702, 703, 704, 705]
+note = "B2 private actuation kernel codes mapped into 7xx PrivateActuation."
+
+[[renumbering]]
+from_label = "B2:FRR-REF-110"
+to_codes = [601]
+note = "B2 step on an ended world mapped to RC-601."
+
+[[renumbering]]
+from_label = "B2:FRR-REF-120"
+to_codes = [402, 720, 721]
+note = "B2 HOS refusal split by information set: RC-402 prediction on delivered timekeeping (actor-visible), RC-720 actual duty must-stop guard (private), RC-721 undeliverable crew call on truth (private)."
+
+[[renumbering]]
+from_label = "B2:FRR-REF-130"
+to_codes = [730]
+note = "B2 deadlock detection mapped to RC-730."
+
+# ---------------------------------------------------------------------------
+# Reserved / unassigned code blocks (active rows forbidden)
+# ---------------------------------------------------------------------------
+
+[[reserved_block]]
+start = 222
+end = 229
+family = "Evidence"
+status = "unassigned"
+owner = "§31.7"
+note = "RC-222…229 unused reserved Evidence block."
+
+[[reserved_block]]
+start = 416
+end = 419
+family = "SafetySemantic"
+status = "unassigned"
+owner = "§31.7"
+note = "RC-416…419 unassigned reserved SafetySemantic block."
+
+[[reserved_block]]
+start = 735
+end = 739
+family = "PrivateActuation"
+status = "unassigned"
+owner = "§31.7"
+note = "RC-735…739 unassigned reserved PrivateActuation block."
+
+# ---------------------------------------------------------------------------
+# Active refusal catalogue: 1xx Domain (exit 3)
+# ---------------------------------------------------------------------------
+
+[[refusal]]
+code = 106
+family = "Domain"
+meaning = "Unregistered datum or coordinate-epoch mix without a registered transform."
+exit = 3
+retry = { kind = "never" }
+contexts = ["load", "registration", "proposal", "query"]
+disclosure = ["actor", "caller", "scenario_author"]
+repair_schema = "patch:datum_transform"
+owner = "§12"
+sources = ["CrsFault::DatumMixWithoutTransform"]
+status = "active"
+
+[[refusal]]
+code = 131
+family = "Domain"
+meaning = "Infeasible initial state at scenario load, including a Mexican-regime crew already on duty when no crew-duty profile is loaded."
+exit = 3
+retry = { kind = "never" }
+contexts = ["load"]
+disclosure = ["actor", "caller", "scenario_author"]
+repair_schema = "patch:initial_state"
+owner = "§15, §20.4"
+sources = ["D5:RC-131"]
+status = "active"
+
+[[refusal]]
+code = 132
+family = "Domain"
+meaning = "Scenario exception cites a non-qualifying event at scenario load."
+exit = 3
+retry = { kind = "never" }
+contexts = ["load"]
+disclosure = ["actor", "caller", "scenario_author"]
+repair_schema = "patch:initial_state"
+owner = "§20"
+sources = ["D5:RC-132"]
+status = "active"
+
+# ---------------------------------------------------------------------------
+# Active refusal catalogue: 2xx Evidence (exit 3)
+# ---------------------------------------------------------------------------
+
+[[refusal]]
+code = 201
+family = "Evidence"
+meaning = "Unidentified functional or unsupported domain, including a confidence label without a calibration receipt valid for its function."
+exit = 3
+retry = { kind = "never" }
+contexts = ["query", "proposal", "registration"]
+disclosure = ["actor", "caller", "evaluator"]
+repair_schema = "patch:evidence_or_sensitivity"
+owner = "§8.3"
+sources = ["D2:§8.3"]
+status = "active"
+
+[[refusal]]
+code = 202
+family = "Evidence"
+meaning = "Unsupported shared-track attribution."
+exit = 3
+retry = { kind = "never" }
+contexts = ["query", "proposal"]
+disclosure = ["actor", "caller", "evaluator"]
+repair_schema = "patch:evidence_or_sensitivity"
+owner = "§8.3"
+sources = ["D2:§8.3"]
+status = "active"
+
+[[refusal]]
+code = 210
+family = "Evidence"
+meaning = "Excluded source at registration, carrying a typed legal, contractual, proprietary or project-policy basis."
+exit = 3
+retry = { kind = "never" }
+contexts = ["registration"]
+disclosure = ["actor", "caller", "scenario_author"]
+repair_schema = "none"
+owner = "§11"
+sources = ["FRR-REF-210"]
+status = "active"
+
+[[refusal]]
+code = 220
+family = "Evidence"
+meaning = "Cross-vintage comparison requested without an admitted VersionBridge covering both vintages."
+exit = 3
+retry = { kind = "never" }
+contexts = ["query"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:version_bridge"
+owner = "§11"
+sources = ["Waybill"]
+status = "active"
+
+[[refusal]]
+code = 221
+family = "Evidence"
+meaning = "Grade requested on an unsupported RailProfile interval such as a bridge, tunnel, unknown structure, failed alignment or unknown datum."
+exit = 3
+retry = { kind = "never" }
+contexts = ["query", "proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§12"
+sources = ["Roadbed"]
+status = "active"
+
+[[refusal]]
+code = 241
+family = "Evidence"
+meaning = "T0 query falls outside its declared validity box."
+exit = 3
+retry = { kind = "never" }
+contexts = ["query"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§15"
+sources = ["D5:RC-241"]
+status = "active"
+
+# ---------------------------------------------------------------------------
+# Active refusal catalogue: 3xx Authority (exit 7 except RC-314 -> exit 9)
+# ---------------------------------------------------------------------------
+
+[[refusal]]
+code = 301
+family = "Authority"
+meaning = "Requested desk is not owned by the acting principal."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal", "session"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§30"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 302
+family = "Authority"
+meaning = "Access-class boundary breached by the requested operation."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal", "query", "session"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§30"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 303
+family = "Authority"
+meaning = "Cross-company authority or information wall prevents the requested operation."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal", "query", "session"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§30"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 304
+family = "Authority"
+meaning = "Missing or invalid human authorization token."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal", "session"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§30"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 305
+family = "Authority"
+meaning = "Delegation caveat exceeded by the proposed action or release."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:proposal_generic"
+owner = "§30"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 306
+family = "Authority"
+meaning = "Provider licence lane is blocked, or the requested use is missing, unresolved or out of scope (OD-01)."
+exit = 7
+retry = { kind = "never" }
+contexts = ["registration", "query", "proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§30"
+sources = ["OD-01"]
+status = "active"
+
+[[refusal]]
+code = 307
+family = "Authority"
+meaning = "Movement or safety payload was offered as an effect and is rendered as advice naming the act, the project exclusion and the limit kind."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§30"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 308
+family = "Authority"
+meaning = "Authorization matrix cell refuses this release type."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§30"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 309
+family = "Authority"
+meaning = "Committed-plus-pending exposure cap would be exceeded."
+exit = 7
+retry = { kind = "after_refresh" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:proposal_generic"
+owner = "§30"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 310
+family = "Authority"
+meaning = "Delegation is revoked, suspended, expired or at a stale epoch."
+exit = 7
+retry = { kind = "after_refresh" }
+contexts = ["proposal", "session"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§30"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 311
+family = "Authority"
+meaning = "Requested authority rung lies above the real-world envelope (OD-02)."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§30"
+sources = ["OD-02"]
+status = "active"
+
+[[refusal]]
+code = 312
+family = "Authority"
+meaning = "Agent principal requested a human-only release."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§30"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 313
+family = "Authority"
+meaning = "Session token is missing or expired; renew or bootstrap the session."
+exit = 7
+retry = { kind = "after_refresh" }
+contexts = ["session", "transport"]
+disclosure = ["actor", "caller"]
+repair_schema = "intent:renew_session"
+owner = "§30"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 314
+family = "Authority"
+meaning = "Release outcome is indeterminate; reconcile by key against the target records and never retry blindly."
+exit = 9
+retry = { kind = "never" }
+contexts = ["proposal", "transport"]
+disclosure = ["actor", "caller"]
+repair_schema = "intent:reconcile_by_key"
+owner = "§30"
+sources = ["ID-40"]
+status = "active"
+
+[[refusal]]
+code = 320
+family = "Authority"
+meaning = "Cross-role invocation is refused."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal", "session"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§30"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 321
+family = "Authority"
+meaning = "Standing release requested without an eligible ExposureBoundReceipt."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§30"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 322
+family = "Authority"
+meaning = "Standing authorization basis does not cover the proposed intervention."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:proposal_generic"
+owner = "§30"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 323
+family = "Authority"
+meaning = "Measurement action requires an access permission the principal lacks."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal", "query"]
+disclosure = ["actor", "caller"]
+repair_schema = "intent:request_grant"
+owner = "§30"
+sources = ["§31.7"]
+status = "active"
+
+# ---------------------------------------------------------------------------
+# Active refusal catalogue: 4xx SafetySemantic (exit 7)
+# ---------------------------------------------------------------------------
+
+[[refusal]]
+code = 401
+family = "SafetySemantic"
+meaning = "Proposed train or consist exceeds available siding length on actor-visible state."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:equipment_route"
+owner = "§15"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 402
+family = "SafetySemantic"
+meaning = "Hours of service limit violation predicted from delivered timekeeping."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:crew_assignment"
+owner = "§20"
+sources = ["FRR-REF-120", "frr_crew::check"]
+status = "active"
+
+[[refusal]]
+code = 403
+family = "SafetySemantic"
+meaning = "Proposed movement crosses a known track restriction."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:equipment_route"
+owner = "§15"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 404
+family = "SafetySemantic"
+meaning = "Required inspection interval has lapsed in delivered records."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:equipment_route"
+owner = "§15"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 405
+family = "SafetySemantic"
+meaning = "Synthetic hazardous-materials placement rule violated."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:equipment_route"
+owner = "§15"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 406
+family = "SafetySemantic"
+meaning = "Crew assignment proposed under a regime with no crew-duty profile loaded (ID-10; no-profile case only)."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:crew_assignment"
+owner = "§20"
+sources = ["ID-10"]
+status = "active"
+
+[[refusal]]
+code = 407
+family = "SafetySemantic"
+meaning = "Delivered mechanical disposition excludes the proposed revenue placement."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:equipment_route"
+owner = "§15"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 410
+family = "SafetySemantic"
+meaning = "No admitting EquipmentRouteCompatibility receipt covers the proposed consist and route."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:equipment_route"
+owner = "§15"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 411
+family = "SafetySemantic"
+meaning = "Shared-occupancy entry proposed with no valid SeparationWitness."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:movement_plan"
+owner = "§15"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 412
+family = "SafetySemantic"
+meaning = "Equipment left unattended or securement released without a valid SecurementProof."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:movement_plan"
+owner = "§15"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 413
+family = "SafetySemantic"
+meaning = "Local work order proposed with no executable ManeuverWitness."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:movement_plan"
+owner = "§15"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 414
+family = "SafetySemantic"
+meaning = "Crew assignment whose delivered DutyHistory is Missing."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:crew_assignment"
+owner = "§20"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 415
+family = "SafetySemantic"
+meaning = "Mexican crew-rule profile lacks a legal-premise witness for its claimed legal scope."
+exit = 7
+retry = { kind = "never" }
+contexts = ["proposal", "load"]
+disclosure = ["actor", "caller", "scenario_author"]
+repair_schema = "patch:crew_assignment"
+owner = "§20"
+sources = ["D7:RC-140", "ID-58"]
+status = "active"
+
+# ---------------------------------------------------------------------------
+# Active refusal catalogue: 5xx Integrity (exit 8)
+# ---------------------------------------------------------------------------
+
+[[refusal]]
+code = 522
+family = "Integrity"
+meaning = "Backward timeline insertion in the kernel, including KernelFault::StaleBoundary (bug report, never a gym outcome)."
+exit = 8
+retry = { kind = "never" }
+contexts = ["kernel"]
+disclosure = ["bug_report"]
+repair_schema = "intent:file_bug_report"
+owner = "§15"
+sources = ["D5:RC-522", "KernelFault::StaleBoundary"]
+status = "active"
+
+[[refusal]]
+code = 523
+family = "Integrity"
+meaning = "Zero-time causal cycle in kernel event execution (bug report, never a gym outcome)."
+exit = 8
+retry = { kind = "never" }
+contexts = ["kernel"]
+disclosure = ["bug_report"]
+repair_schema = "intent:file_bug_report"
+owner = "§15"
+sources = ["D5:RC-523"]
+status = "active"
+
+[[refusal]]
+code = 524
+family = "Integrity"
+meaning = "Inconsistent guard and verifier results on the same factual prefix and rule basis (bug report, never a gym outcome)."
+exit = 8
+retry = { kind = "never" }
+contexts = ["kernel"]
+disclosure = ["bug_report"]
+repair_schema = "intent:file_bug_report"
+owner = "§15"
+sources = ["D5:RC-524"]
+status = "active"
+
+[[refusal]]
+code = 525
+family = "Integrity"
+meaning = "Certificate, content digest or cryptographic signature verification failed."
+exit = 8
+retry = { kind = "never" }
+contexts = ["registration", "load", "transport", "verification"]
+disclosure = ["actor", "caller", "bug_report"]
+repair_schema = "none"
+owner = "§31"
+sources = ["§31.6"]
+status = "active"
+
+[[refusal]]
+code = 530
+family = "Integrity"
+meaning = "Exact instant supplied on an undeclared time scale."
+exit = 8
+retry = { kind = "never" }
+contexts = ["load", "registration", "proposal", "query"]
+disclosure = ["actor", "caller", "scenario_author"]
+repair_schema = "none"
+owner = "§32"
+sources = ["CalendarFault::UndeclaredScale"]
+status = "active"
+
+[[refusal]]
+code = 531
+family = "Integrity"
+meaning = "Leap-second label supplied without a pinned conversion table."
+exit = 8
+retry = { kind = "never" }
+contexts = ["load", "registration", "proposal", "query"]
+disclosure = ["actor", "caller", "scenario_author"]
+repair_schema = "none"
+owner = "§32"
+sources = ["CalendarFault::LeapSecondLabel"]
+status = "active"
+
+[[refusal]]
+code = 532
+family = "Integrity"
+meaning = "Money mantissa whose registry unit binding differs from its counterpart's."
+exit = 8
+retry = { kind = "never" }
+contexts = ["load", "registration", "proposal", "query"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§32"
+sources = ["MoneyFault::RegistryAlias"]
+status = "active"
+
+[[refusal]]
+code = 533
+family = "Integrity"
+meaning = "Sibling-library call lies outside its ConsumerAdmission record's problem class, size or arithmetic class."
+exit = 8
+retry = { kind = "never" }
+contexts = ["verification", "proposal", "query"]
+disclosure = ["caller", "bug_report"]
+repair_schema = "none"
+owner = "§34"
+sources = ["GATE-SUITE-1"]
+status = "active"
+
+# ---------------------------------------------------------------------------
+# Active refusal catalogue: 6xx GymProtocol (exit 3 except as marked)
+# ---------------------------------------------------------------------------
+
+[[refusal]]
+code = 601
+family = "GymProtocol"
+meaning = "Step attempted on an ended world."
+exit = 3
+retry = { kind = "never" }
+contexts = ["proposal", "session"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§28"
+sources = ["FRR-REF-110"]
+status = "active"
+
+[[refusal]]
+code = 602
+family = "GymProtocol"
+meaning = "Decision point is unknown or expired."
+exit = 3
+retry = { kind = "after_refresh" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "intent:refresh_belief"
+owner = "§28"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 603
+family = "GymProtocol"
+meaning = "Truth fork requested without fork capability."
+exit = 3
+retry = { kind = "never" }
+contexts = ["proposal", "session"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§28"
+sources = ["ForkRefusal::TruthForkWithoutCapability"]
+status = "active"
+
+[[refusal]]
+code = 604
+family = "GymProtocol"
+meaning = "Ill-typed or non-finite action, including an AtTick at or before the actor clock at proposal or a duplicate or ill-typed fork intervention."
+exit = 3
+retry = { kind = "never" }
+contexts = ["proposal"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:proposal_generic"
+owner = "§28"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 605
+family = "GymProtocol"
+meaning = "Future-time requirement used in an online execution context."
+exit = 3
+retry = { kind = "never" }
+contexts = ["proposal", "query"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§28"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 606
+family = "GymProtocol"
+meaning = "Determinism-class D4 result cited where a deterministic class is required."
+exit = 3
+retry = { kind = "never" }
+contexts = ["proposal", "query", "verification"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§36"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 607
+family = "GymProtocol"
+meaning = "Paired comparison requested under an uncontrolled determinism class."
+exit = 3
+retry = { kind = "never" }
+contexts = ["proposal", "session"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§36"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 608
+family = "GymProtocol"
+meaning = "Commit attempted against a stale actor belief revision; refresh belief state and prepare a fresh proposal."
+exit = 6
+retry = { kind = "after_refresh" }
+contexts = ["proposal", "session"]
+disclosure = ["actor", "caller"]
+repair_schema = "intent:refresh_belief"
+owner = "§31"
+sources = ["D8:RC-608"]
+status = "active"
+
+[[refusal]]
+code = 609
+family = "GymProtocol"
+meaning = "Idempotency key reused with a different request payload."
+exit = 6
+retry = { kind = "never" }
+contexts = ["proposal", "session", "transport"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§31"
+sources = ["§31.6"]
+status = "active"
+
+[[refusal]]
+code = 610
+family = "GymProtocol"
+meaning = "Fork injection targets a tick before the committed world frontier; choose a legal fork point at or after the frontier."
+exit = 3
+retry = { kind = "never" }
+contexts = ["proposal", "session"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:fork_point"
+owner = "§15, §31"
+sources = ["D5:RC-608"]
+status = "active"
+
+[[refusal]]
+code = 611
+family = "GymProtocol"
+meaning = "No common protocol version negotiated during session hello."
+exit = 3
+retry = { kind = "never" }
+contexts = ["session", "transport"]
+disclosure = ["actor", "caller"]
+repair_schema = "intent:negotiate_protocol"
+owner = "§31"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 612
+family = "GymProtocol"
+meaning = "Mutating verb attempted while the store or daemon is read-only or degraded."
+exit = 4
+retry = { kind = "after", ms = 1000 }
+contexts = ["proposal", "registration", "session", "transport"]
+disclosure = ["actor", "caller"]
+repair_schema = "intent:backoff_retry"
+owner = "§31"
+sources = ["§31.6"]
+status = "active"
+
+[[refusal]]
+code = 613
+family = "GymProtocol"
+meaning = "Foundation I/O failure in store or transport."
+exit = 5
+retry = { kind = "after", ms = 1000 }
+contexts = ["proposal", "query", "registration", "transport"]
+disclosure = ["actor", "caller"]
+repair_schema = "intent:backoff_retry"
+owner = "§31"
+sources = ["§31.6"]
+status = "active"
+
+[[refusal]]
+code = 614
+family = "GymProtocol"
+meaning = "Authority cell lease is currently held by another holder."
+exit = 6
+retry = { kind = "after", ms = 500 }
+contexts = ["proposal", "registration", "session"]
+disclosure = ["actor", "caller"]
+repair_schema = "intent:backoff_retry"
+owner = "§33"
+sources = ["§31.6"]
+status = "active"
+
+[[refusal]]
+code = 615
+family = "GymProtocol"
+meaning = "Writer fence epoch is stale; re-acquire the authority lease before committing."
+exit = 6
+retry = { kind = "never" }
+contexts = ["proposal", "registration", "session"]
+disclosure = ["actor", "caller"]
+repair_schema = "intent:acquire_lease"
+owner = "§33"
+sources = ["§31.6"]
+status = "active"
+
+[[refusal]]
+code = 616
+family = "GymProtocol"
+meaning = "Page anchor expired, carrying the last authorized high-water mark where resumable."
+exit = 6
+retry = { kind = "after_refresh" }
+contexts = ["query", "session"]
+disclosure = ["actor", "caller"]
+repair_schema = "intent:resume_page"
+owner = "§31"
+sources = ["§31.6"]
+status = "active"
+
+[[refusal]]
+code = 617
+family = "GymProtocol"
+meaning = "Admission refused because a rate, inflight or queue permit is unavailable."
+exit = 4
+retry = { kind = "after", ms = 250 }
+contexts = ["proposal", "query", "session", "transport"]
+disclosure = ["actor", "caller"]
+repair_schema = "intent:backoff_retry"
+owner = "§33"
+sources = ["§31.6"]
+status = "active"
+
+[[refusal]]
+code = 620
+family = "GymProtocol"
+meaning = "Claim projection refused for the requested scope or surface."
+exit = 3
+retry = { kind = "never" }
+contexts = ["query"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§8.3, §31"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 621
+family = "GymProtocol"
+meaning = "Requested preview summary is not supported by the belief object."
+exit = 3
+retry = { kind = "never" }
+contexts = ["query"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:preview_bounds"
+owner = "§31"
+sources = ["§31.7"]
+status = "active"
+
+# ---------------------------------------------------------------------------
+# Active refusal catalogue: 7xx PrivateActuation (NO exit; NEVER actor-visible)
+# ---------------------------------------------------------------------------
+
+[[refusal]]
+code = 701
+family = "PrivateActuation"
+meaning = "Private actuation failed on truth due to track or unit capacity."
+retry = { kind = "never" }
+contexts = ["actuation"]
+disclosure = ["evaluator", "trainer"]
+repair_schema = "none"
+owner = "§15"
+sources = ["D5:RC-701", "FRR-REF-101"]
+status = "active"
+
+[[refusal]]
+code = 702
+family = "PrivateActuation"
+meaning = "Private actuation failed on truth due to a direction lock conflict."
+retry = { kind = "never" }
+contexts = ["actuation"]
+disclosure = ["evaluator", "trainer"]
+repair_schema = "none"
+owner = "§15"
+sources = ["D5:RC-702", "FRR-REF-102"]
+status = "active"
+
+[[refusal]]
+code = 703
+family = "PrivateActuation"
+meaning = "Private actuation failed on truth because no clearance reservation was held."
+retry = { kind = "never" }
+contexts = ["actuation"]
+disclosure = ["evaluator", "trainer"]
+repair_schema = "none"
+owner = "§15"
+sources = ["D5:RC-703", "FRR-REF-103"]
+status = "active"
+
+[[refusal]]
+code = 704
+family = "PrivateActuation"
+meaning = "Private actuation failed on truth because the train is longer than the standing unit."
+retry = { kind = "never" }
+contexts = ["actuation"]
+disclosure = ["evaluator", "trainer"]
+repair_schema = "none"
+owner = "§15"
+sources = ["D5:RC-704", "FRR-REF-104"]
+status = "active"
+
+[[refusal]]
+code = 705
+family = "PrivateActuation"
+meaning = "Private actuation failed on truth due to a route conflict."
+retry = { kind = "never" }
+contexts = ["actuation"]
+disclosure = ["evaluator", "trainer"]
+repair_schema = "none"
+owner = "§15"
+sources = ["D5:RC-705", "FRR-REF-105"]
+status = "active"
+
+[[refusal]]
+code = 720
+family = "PrivateActuation"
+meaning = "Private actuation triggered the hours-of-service must-stop guard on actual duty for a granted movement."
+retry = { kind = "never" }
+contexts = ["actuation"]
+disclosure = ["evaluator", "trainer"]
+repair_schema = "none"
+owner = "§20"
+sources = ["D5:RC-706", "FRR-REF-120"]
+status = "active"
+
+[[refusal]]
+code = 721
+family = "PrivateActuation"
+meaning = "Crew call undeliverable on truth because the employee is still within required rest or quiet period."
+retry = { kind = "never" }
+contexts = ["actuation"]
+disclosure = ["evaluator", "trainer"]
+repair_schema = "none"
+owner = "§20"
+sources = ["FRR-REF-120"]
+status = "active"
+
+[[refusal]]
+code = 722
+family = "PrivateActuation"
+meaning = "Crew call was not reserved on truth."
+retry = { kind = "never" }
+contexts = ["actuation"]
+disclosure = ["evaluator", "trainer"]
+repair_schema = "none"
+owner = "§20"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 730
+family = "PrivateActuation"
+meaning = "Deadlock detected in kernel actuation; a kernel bug marking the world invalid."
+retry = { kind = "never" }
+contexts = ["actuation", "kernel"]
+disclosure = ["evaluator", "trainer", "bug_report"]
+repair_schema = "intent:file_bug_report"
+owner = "§15"
+sources = ["D5:RC-521", "FRR-REF-130"]
+status = "active"
+
+[[refusal]]
+code = 731
+family = "PrivateActuation"
+meaning = "Equipment-route compatibility check failed on truth at entry."
+retry = { kind = "never" }
+contexts = ["actuation"]
+disclosure = ["evaluator", "trainer"]
+repair_schema = "none"
+owner = "§15"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 732
+family = "PrivateActuation"
+meaning = "Separation witness failed on truth at entry."
+retry = { kind = "never" }
+contexts = ["actuation"]
+disclosure = ["evaluator", "trainer"]
+repair_schema = "none"
+owner = "§15"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 733
+family = "PrivateActuation"
+meaning = "Securement proof failed on truth."
+retry = { kind = "never" }
+contexts = ["actuation"]
+disclosure = ["evaluator", "trainer"]
+repair_schema = "none"
+owner = "§15"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 734
+family = "PrivateActuation"
+meaning = "Local maneuver step failed on truth."
+retry = { kind = "never" }
+contexts = ["actuation"]
+disclosure = ["evaluator", "trainer"]
+repair_schema = "none"
+owner = "§15"
+sources = ["§31.7"]
+status = "active"
+
+# ---------------------------------------------------------------------------
+# Active refusal catalogue: 8xx Qualification (exit 7 for 840 & 843, else 3)
+# ---------------------------------------------------------------------------
+
+[[refusal]]
+code = 840
+family = "Qualification"
+meaning = "Sealed qualification data read attempted."
+exit = 7
+retry = { kind = "never" }
+contexts = ["query", "qualification"]
+disclosure = ["actor", "caller", "evaluator"]
+repair_schema = "none"
+owner = "§29"
+sources = ["§31.6"]
+status = "active"
+
+[[refusal]]
+code = 841
+family = "Qualification"
+meaning = "Qualification evaluation request was not committed first."
+exit = 3
+retry = { kind = "never" }
+contexts = ["qualification", "proposal"]
+disclosure = ["actor", "caller", "evaluator"]
+repair_schema = "intent:commit_first"
+owner = "§29"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 842
+family = "Qualification"
+meaning = "Qualification budget is insufficient at the requested evaluation level."
+exit = 3
+retry = { kind = "never" }
+contexts = ["qualification"]
+disclosure = ["actor", "caller", "evaluator"]
+repair_schema = "none"
+owner = "§29"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 843
+family = "Qualification"
+meaning = "Candidate lineage contains a sealed family."
+exit = 7
+retry = { kind = "never" }
+contexts = ["qualification", "proposal"]
+disclosure = ["actor", "caller", "evaluator"]
+repair_schema = "none"
+owner = "§29"
+sources = ["§31.6"]
+status = "active"
+
+[[refusal]]
+code = 844
+family = "Qualification"
+meaning = "Confirmation cluster reuse attempted."
+exit = 3
+retry = { kind = "never" }
+contexts = ["qualification"]
+disclosure = ["actor", "caller", "evaluator"]
+repair_schema = "none"
+owner = "§29"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 845
+family = "Qualification"
+meaning = "Cited as qualified without an admitting qualification receipt."
+exit = 3
+retry = { kind = "never" }
+contexts = ["qualification", "proposal", "query"]
+disclosure = ["actor", "caller", "evaluator"]
+repair_schema = "none"
+owner = "§29"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 846
+family = "Qualification"
+meaning = "Weak pin supplied for authority rung R4 or above."
+exit = 3
+retry = { kind = "never" }
+contexts = ["qualification", "proposal"]
+disclosure = ["actor", "caller", "evaluator"]
+repair_schema = "none"
+owner = "§29"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 847
+family = "Qualification"
+meaning = "Foil offered as a qualification candidate."
+exit = 3
+retry = { kind = "never" }
+contexts = ["qualification"]
+disclosure = ["actor", "caller", "evaluator"]
+repair_schema = "none"
+owner = "§29"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 848
+family = "Qualification"
+meaning = "Score read attempted on an open campaign's confirmation clusters."
+exit = 3
+retry = { kind = "never" }
+contexts = ["qualification", "query"]
+disclosure = ["actor", "caller", "evaluator"]
+repair_schema = "none"
+owner = "§29"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 850
+family = "Qualification"
+meaning = "Task admission refused due to a composite safety score for a mandatory endpoint or a missing mandatory endpoint."
+exit = 3
+retry = { kind = "never" }
+contexts = ["qualification"]
+disclosure = ["actor", "caller", "evaluator"]
+repair_schema = "none"
+owner = "§29"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 851
+family = "Qualification"
+meaning = "Hazard estimand or process-class mismatch."
+exit = 3
+retry = { kind = "never" }
+contexts = ["qualification"]
+disclosure = ["actor", "caller", "evaluator"]
+repair_schema = "none"
+owner = "§29"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 852
+family = "Qualification"
+meaning = "Confirmation roster draws a mechanism from the candidate's discovery set."
+exit = 3
+retry = { kind = "never" }
+contexts = ["qualification"]
+disclosure = ["actor", "caller", "evaluator"]
+repair_schema = "none"
+owner = "§29"
+sources = ["§31.7"]
+status = "active"

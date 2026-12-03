@@ -274,3 +274,9 @@ type = "rows"
 id = "id"
 required = { id = "string", revision = "string", source = { type = "table", required = { kind = { type = "string", one_of = ["HostRealtime", "ExternalTimestamp", "SimulatedEpoch"] } }, optional = { sync_policy = "string", authority = "string", epoch_origin_ms = "integer", calendar_rules = "string" } }, scale = { type = "table", required = { kind = { type = "string", one_of = ["PosixMs", "Utc", "Smeared", "Tai"] } }, optional = { function_id = "integer" } }, conversion = { type = "table", required = { kind = { type = "string", one_of = ["LeapTable", "RefuseLeapLabels", "SmearInverse", "NoLeapInSupport"] } }, optional = { table = "string", function_id = "integer", from_ms = "integer", to_ms = "integer" } }, precision_ms = "integer", uncertainty_bound_ms = "integer" }
 optional = { note = "string" }
+
+[[registry]]
+name = "refusals"
+files = ["registries/refusals.toml"]
+validator = "refusals"
+note = "BD-0014 single outward refusal registry, D8 families, exit table and generated docs (xtask::refusals)"

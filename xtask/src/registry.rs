@@ -41,7 +41,7 @@ use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use toml::Value;
 
-use crate::{ledger, loc};
+use crate::{ledger, loc, refusals};
 
 pub const EXIT_OK: u8 = 0;
 pub const EXIT_USAGE: u8 = 2;
@@ -49,7 +49,7 @@ pub const EXIT_VIOLATIONS: u8 = 3;
 pub const EXIT_IO: u8 = 5;
 
 pub const LIST: &str = "registries/_schemas.toml";
-pub const RULES: [&str; 8] = [
+pub const RULES: [&str; 16] = [
     "registry/schema",
     "registry/duplicate-id",
     "registry/tombstone-reuse",
@@ -58,6 +58,14 @@ pub const RULES: [&str; 8] = [
     admissions::RULE_PROBLEM_CLASS,
     admissions::RULE_ADMISSION_SCHEMA,
     admissions::RULE_ADMISSION_CAPABILITY,
+    refusals::RULES[0],
+    refusals::RULES[1],
+    refusals::RULES[2],
+    refusals::RULES[3],
+    refusals::RULES[4],
+    refusals::RULES[5],
+    refusals::RULES[6],
+    refusals::RULES[7],
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -575,7 +583,7 @@ fn list_problems(list: &List) -> Vec<String> {
                     ));
                 }
             }
-            Some("problem-classes" | "consumer-admissions") => {
+            Some("problem-classes" | "consumer-admissions" | "refusals") => {
                 if !r.section.is_empty() {
                     p.push(format!(
                         "`{}`: validator {} takes no declarative sections",
@@ -758,6 +766,7 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
                     Some("consumer-admissions") => {
                         admissions::check_consumer_admissions(&repo, rel, &mut cx.out)
                     }
+                    Some("refusals") => refusals::check_refusals(&repo, rel, &mut cx.out),
                     _ => check_declared(&mut cx, &repo, rel, reg),
                 };
                 report.files.insert(rel.clone(), (reg.name.clone(), rows));

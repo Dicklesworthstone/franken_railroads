@@ -24,6 +24,7 @@ pub mod mutants;
 pub mod plan_check;
 mod plan_trip;
 mod recover_freight;
+pub mod refusals;
 pub mod registry;
 mod run_freight;
 mod run_physical;
@@ -195,6 +196,12 @@ pub const CHECKS: &[Check] = &[
         owner: "BD-0047",
         about: "run registered §39.6 feature-gated potency mutants and write frr-mutation-report/1",
         run: Some(mutants::check),
+    },
+    Check {
+        name: "gen-refusals",
+        owner: "BD-0014",
+        about: "regenerate or verify the BD-0014 refusal catalogue, exit/family tables, docs and surface lists",
+        run: Some(refusals::run),
     },
 ];
 
