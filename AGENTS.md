@@ -11,6 +11,7 @@ These rules bind every agent working here, human-directed or in a swarm. Read al
 - **Every cargo command goes through `rch`:** `rch exec -- cargo …`. Never call cargo by an absolute toolchain path. If rch falls back to local, that is rch's decision; never route around rch.
 - **Large scratch goes under `$BUILD_SSD`.** Sources stay under `~/projects`.
 - **Other agents edit this tree concurrently.** Never stash, revert or "clean up" changes you did not make. Treat them as yours, and leave them alone.
+- **Never use git worktrees or feature branches (owner rule).** Do **not** run `git worktree add` or create/use linked git worktrees for any reason in this repository, and never develop on side branches. All work happens directly on the single canonical `main` checkout at `/Users/jemanuel/projects/franken_railroads` (with `main` mirrored to `master` on push).
 
 ## 1. What this project is
 
@@ -38,10 +39,10 @@ The orchestrator, Agent Mail name **FoggySpring**, assigns beads, verifies them 
    - Implement the bead's test table, including the planted negatives. Each listed mutant must be caught by a named test.
    - Tests log what they checked, so a failure explains itself.
 6. **The syntax gate is the most you run:** `rch exec -- cargo check -p <crate> --all-targets --locked`, plus `cargo fmt`. Do **not** run `cargo test` or `cargo build` loops; FoggySpring batch-runs the tests, so we avoid build contention. The one exception is a single targeted `rch exec -- cargo test -p <crate> <one_test>` when you cannot otherwise tell whether a design works.
-7. **Commit only your own paths:**
+7. **Commit only your own paths directly on `main` (never on a side branch or git worktree):**
    - stage them explicitly with `git add <path> <path>`, never `git add -A` or `git add .`;
    - message: `BD-xxxx (<frr-id>): <what it does>`;
-   - do not push; FoggySpring pushes.
+   - do not push unless the owner explicitly directs it; FoggySpring pushes (and pushes keep `main` mirrored to `master`).
 8. **Hand off** by adding the label: `br update <id> --add-label batch-pending --actor <You>`. Then post a `br comments add <id>` note with:
    - the commit SHA(s) and the files touched;
    - the mapping from each acceptance criterion to its test name;
