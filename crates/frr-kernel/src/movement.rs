@@ -28,6 +28,7 @@ use std::collections::BTreeMap;
 
 mod arrivals;
 pub use arrivals::CarArrival;
+pub mod connection;
 mod crew;
 use crew::BoundCrews;
 pub use crew::{CrewCoverage, CrewDistrict, CrewMovementPlan, TrainCrewJob};
@@ -828,7 +829,32 @@ impl MovementReplay {
     }
 
     pub fn run(&mut self, max_events: u64) -> Result<MovementReport, MovementError> {
+        self.run_to(None, max_events)
+    }
+
+    /// Commit at most `max_events` events through the inclusive tick horizon.
+    /// A pause never advances the frontier past the last actual commit.
+    pub fn run_until(
+        &mut self,
+        until: Tick,
+        max_events: u64,
+    ) -> Result<MovementReport, MovementError> {
+        self.run_to(Some(until), max_events)
+    }
+
+    fn run_to(
+        &mut self,
+        until: Option<Tick>,
+        max_events: u64,
+    ) -> Result<MovementReport, MovementError> {
         for _ in 0..max_events {
+            if until.is_some_and(|until| {
+                self.scheduler
+                    .next()
+                    .is_some_and(|(next, _)| next.t > until)
+            }) {
+                break;
+            }
             if self.step()?.is_none() {
                 break;
             }
@@ -951,6 +977,11 @@ impl MovementReplay {
 
     pub fn script_digest(&self) -> ContentHash {
         self.input_digest
+    }
+
+    /// The pinned clock shared by physical event ticks and connected adapters.
+    pub fn epoch(&self) -> ScenarioEpoch {
+        self.script.epoch
     }
 
     pub fn operating_plan(&self) -> Option<&OperatingPlan> {
