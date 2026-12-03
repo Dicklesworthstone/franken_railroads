@@ -338,18 +338,49 @@ fn run_check(repo: &Path, out_path: Option<&Path>) -> ExitCode {
     }
 }
 
-fn parse_doc_code_row(doc: &str, code_label: &str) -> Option<(u8, String, String)> {
-    let prefix = format!("| {code_label} |");
-    let line = doc.lines().find(|l| l.starts_with(&prefix))?;
-    let cols: Vec<&str> = line.split('|').map(str::trim).collect();
-    // cols: ["", "RC-608", "GymProtocol", "6", "after_refresh", contexts, disclosure, repair, owner, sources, meaning..., ""]
-    if cols.len() < 12 {
-        return None;
+fn parse_md_table_row(line: &str) -> Option<Vec<String>> {
+    let inner = line.strip_prefix("| ")?.strip_suffix(" |")?;
+    let mut cells = Vec::new();
+    let mut cur = String::new();
+    let mut chars = inner.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' && chars.peek() == Some(&'|') {
+            chars.next();
+            cur.push('|');
+        } else if ch == '|' {
+            cells.push(cur.trim().to_owned());
+            cur.clear();
+        } else {
+            cur.push(ch);
+        }
     }
-    let exit = cols[3].parse::<u8>().ok()?;
-    let retry = cols[4].to_owned();
-    let meaning = cols[10..cols.len() - 1].join("|");
-    Some((exit, retry, meaning))
+    cells.push(cur.trim().to_owned());
+    Some(cells)
+}
+
+fn parse_doc_code_row(doc: &str, code_label: &str) -> Option<(u8, String, String)> {
+    let mut in_active = false;
+    for line in doc.lines() {
+        if line == "## Active Refusal Codes" {
+            in_active = true;
+            continue;
+        }
+        if in_active && line.starts_with("## ") {
+            break;
+        }
+        if !in_active {
+            continue;
+        }
+        let Some(cells) = parse_md_table_row(line) else {
+            continue;
+        };
+        // Exact 10 columns: Code | Family | Exit | Retry | Contexts | Disclosure | Repair Schema | Owner | Sources | Meaning
+        if cells.len() == 10 && cells[0] == code_label {
+            let exit = cells[2].parse::<u8>().ok()?;
+            return Some((exit, cells[3].clone(), cells[9].clone()));
+        }
+    }
+    None
 }
 
 fn run_check_doc(repo: &Path, out_path: Option<&Path>) -> ExitCode {
@@ -399,5 +430,33 @@ fn run_check_doc(repo: &Path, out_path: Option<&Path>) -> ExitCode {
         ExitCode::from(EXIT_OK)
     } else {
         ExitCode::from(EXIT_VIOLATIONS)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_doc_code_row;
+
+    #[test]
+    fn parse_doc_code_row_scopes_active_section_and_handles_escaped_pipes() {
+        let doc = "\
+## Tombstones (Never Reused)
+
+| RC-608 | RC-610 | §31 | Decoy row outside Active Refusal Codes |
+
+## Active Refusal Codes
+
+| Code | Family | Exit | Retry | Contexts | Disclosure | Repair Schema | Owner | Sources | Meaning |
+|---|---|---|---|---|---|---|---|---|---|
+| RC-608 | GymProtocol | 6 | after_refresh | proposal \\| commit | actor, caller | intent:refresh_belief | §31.6 \\| §31.7 | D8 \\| App. B.6 | Stale belief \\| refresh required |
+
+## Reserved / Unassigned Blocks
+
+| RC-608 | GymProtocol | 3 | never | x | y | z | o | s | Wrong section |
+";
+        let parsed = parse_doc_code_row(doc, "RC-608").expect("parse RC-608 from active section");
+        assert_eq!(parsed.0, 6);
+        assert_eq!(parsed.1, "after_refresh");
+        assert_eq!(parsed.2, "Stale belief | refresh required");
     }
 }
