@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use frr_core::ids::CellId;
 use frr_core::{ContentHash, Digest};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de};
 
 /// Content-addressed object reference (§11.3, BD-0024.1).
 ///
@@ -229,12 +229,37 @@ impl StagedObject {
 /// transaction (§33.4, BD-0024.1).
 ///
 /// Always carries its verified payload bytes, so a caller cannot fabricate an `InlineObject`
-/// from a bare digest.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// from a bare digest — including across serde deserialization.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct InlineObject {
     blob: BlobRef,
     bytes: Vec<u8>,
     interop_sha256: Option<[u8; 32]>,
+}
+
+impl<'de> Deserialize<'de> for InlineObject {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct InlineObjectWire {
+            blob: BlobRef,
+            bytes: Vec<u8>,
+            interop_sha256: Option<[u8; 32]>,
+        }
+        let raw = InlineObjectWire::deserialize(deserializer)?;
+        let expected = BlobRef::for_bytes(&raw.bytes);
+        if raw.blob != expected {
+            return Err(de::Error::custom(format!(
+                "inline object digest mismatch: declared {}, actual {expected}",
+                raw.blob
+            )));
+        }
+        Ok(Self {
+            blob: raw.blob,
+            bytes: raw.bytes,
+            interop_sha256: raw.interop_sha256,
+        })
+    }
 }
 
 impl InlineObject {

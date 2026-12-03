@@ -57,7 +57,7 @@ use core::fmt;
 
 use frr_core::Digest;
 use frr_core::ids::{AnchorRef, CellCommitRef, CellId};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de};
 
 use crate::idem::IdempotencyKey;
 use crate::object::{BlobRef, InlineObject, PublishableObject, StagedObject};
@@ -119,9 +119,10 @@ impl CellCommit {
 
 /// Canonical-order records proposed for one cell commit (§33.4, BD-0024.1).
 ///
-/// The `root` field binds the exact order of `records`. Object roots can be attached only
-/// through [`PublishableObject`] (verified [`StagedObject`] or concrete [`InlineObject`]).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The `root` field binds the exact order of `records` (re-verified on deserialization).
+/// Object roots can be attached only through [`PublishableObject`] (verified [`StagedObject`]
+/// or concrete [`InlineObject`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CanonicalBatch {
     records: Vec<Digest>,
     root: Digest,
@@ -130,6 +131,39 @@ pub struct CanonicalBatch {
     read_anchor: Option<AnchorRef>,
     disposition: Vec<u8>,
     receipt: Vec<u8>,
+}
+
+impl<'de> Deserialize<'de> for CanonicalBatch {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct CanonicalBatchWire {
+            records: Vec<Digest>,
+            root: Digest,
+            objects: Vec<PublishableObject>,
+            cross_cell_refs: Vec<CrossCellRef>,
+            read_anchor: Option<AnchorRef>,
+            disposition: Vec<u8>,
+            receipt: Vec<u8>,
+        }
+        let raw = CanonicalBatchWire::deserialize(deserializer)?;
+        let expected = Self::compute_records_root(&raw.records);
+        if raw.root != expected {
+            return Err(de::Error::custom(format!(
+                "canonical batch root mismatch: declared {}, actual {expected}",
+                raw.root
+            )));
+        }
+        Ok(Self {
+            records: raw.records,
+            root: raw.root,
+            objects: raw.objects,
+            cross_cell_refs: raw.cross_cell_refs,
+            read_anchor: raw.read_anchor,
+            disposition: raw.disposition,
+            receipt: raw.receipt,
+        })
+    }
 }
 
 impl CanonicalBatch {

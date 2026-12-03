@@ -341,3 +341,47 @@ mod idem {
         );
     }
 }
+
+/// Regression: serde deserialization must verify content-addressing integrity on `InlineObject`
+/// and canonical records-root integrity on `CanonicalBatch`.
+#[test]
+fn serde_integrity_rejects_mismatched_inline_blob_and_batch_root() {
+    let valid_inline = InlineObject::new(b"honest-inline-payload".to_vec());
+    let inline_json = serde_json::to_string(&valid_inline).expect("serialize InlineObject");
+    let decoded_inline: InlineObject =
+        serde_json::from_str(&inline_json).expect("valid InlineObject must deserialize");
+    assert_eq!(decoded_inline, valid_inline);
+
+    let forged_digest = Digest::hash(b"different-payload");
+    let tampered_inline = inline_json.replacen(
+        &valid_inline.blob().digest().to_string(),
+        &forged_digest.to_string(),
+        1,
+    );
+    assert_ne!(tampered_inline, inline_json);
+    assert!(
+        serde_json::from_str::<InlineObject>(&tampered_inline).is_err(),
+        "InlineObject with mismatched blob digest must fail deserialization"
+    );
+
+    let valid_batch = CanonicalBatch::new(vec![Digest::hash(b"rec-1"), Digest::hash(b"rec-2")])
+        .with_inline(valid_inline);
+    let batch_json = serde_json::to_string(&valid_batch).expect("serialize CanonicalBatch");
+    let decoded_batch: CanonicalBatch =
+        serde_json::from_str(&batch_json).expect("valid CanonicalBatch must deserialize");
+    assert_eq!(decoded_batch, valid_batch);
+
+    let tampered_batch = batch_json.replacen(
+        &valid_batch.root().to_string(),
+        &forged_digest.to_string(),
+        1,
+    );
+    assert_ne!(tampered_batch, batch_json);
+    assert!(
+        serde_json::from_str::<CanonicalBatch>(&tampered_batch).is_err(),
+        "CanonicalBatch with mismatched records root must fail deserialization"
+    );
+    eprintln!(
+        "serde_integrity_rejects_mismatched_inline_blob_and_batch_root: verified InlineObject and CanonicalBatch serde integrity checks"
+    );
+}
