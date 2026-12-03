@@ -361,6 +361,7 @@ mod tests {
                     | "run-freight"
                     | "yard-capacity"
                     | "check-equipment-route"
+                    | "gen-refusals"
             );
             assert_eq!(c.run.is_some(), landed, "{}", c.name);
         }
