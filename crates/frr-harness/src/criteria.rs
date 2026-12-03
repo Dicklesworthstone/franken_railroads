@@ -356,80 +356,59 @@ pub enum InventoryError {
 impl fmt::Display for InventoryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Io {
-                path: p,
-                message: m,
-            } => write!(f, "failed to read {p}: {m}"),
+            Self::Io { path, message } => write!(f, "failed to read {path}: {message}"),
             Self::TomlParse(m) => write!(f, "failed to parse criteria TOML: {m}"),
-            Self::UnsupportedSchemaVersion(v) => {
-                write!(
-                    f,
-                    "unsupported criteria schema_version {v} (expected {SCHEMA_VERSION})"
-                )
+            Self::UnsupportedSchemaVersion(v) => write!(
+                f,
+                "unsupported criteria schema_version {v} (expected {SCHEMA_VERSION})"
+            ),
+            Self::EmptyField { context, field } => {
+                write!(f, "{context}: required field `{field}` is empty")
             }
-            Self::EmptyField {
-                context: c,
-                field: fl,
-            } => {
-                write!(f, "{c}: required field `{fl}` is empty")
-            }
-            Self::InvalidPlanLine { context: c } => {
-                write!(f, "{c}: `plan_line` must be a positive plan line number")
-            }
+            Self::InvalidPlanLine { context } => write!(
+                f,
+                "{context}: `plan_line` must be a positive plan line number"
+            ),
             Self::InvalidRetireBead {
-                marker: m,
-                retire_with: rw,
+                marker,
+                retire_with,
             } => write!(
                 f,
-                "marker `{m}`: `retire_with` ({rw:?}) must name BD-NNNN / BDX-NNNN bead(s)"
+                "marker `{marker}`: `retire_with` ({retire_with:?}) must name BD-NNNN / BDX-NNNN bead(s)"
             ),
-            Self::DuplicateMarkerId { marker: m } => write!(f, "duplicate marker id `{m}`"),
+            Self::DuplicateMarkerId { marker } => write!(f, "duplicate marker id `{marker}`"),
             Self::DuplicateCriterionKey { key } => write!(f, "duplicate criterion key `{key}`"),
-            Self::MissingMarker { criterion: c } => {
-                write!(
-                    f,
-                    "absent criterion `{c}` must carry a registered expected-red marker"
-                )
-            }
-            Self::DanglingMarker {
-                criterion: c,
-                marker: m,
-            } => {
-                write!(
-                    f,
-                    "absent criterion `{c}` references unregistered marker `{m}`"
-                )
-            }
-            Self::EmptyExpectedFailure {
-                marker: m,
-                field: fl,
-            } => {
-                write!(f, "marker `{m}`: expected_failure.{fl} must not be empty")
-            }
-            Self::PresentSubjectExpectsMissingCapability { criterion: c } => {
-                write!(f, "present criterion `{c}` cannot expect MissingCapability")
-            }
-            Self::AbsentSubjectExpectedMismatch {
-                criterion: c,
-                marker: m,
-            } => {
-                write!(
-                    f,
-                    "absent criterion `{c}` expected outcome does not match marker `{m}`"
-                )
-            }
-            Self::MissingGateId { criterion: c } => {
-                write!(f, "exit gate criterion `{c}` must specify `gate_id`")
-            }
-            Self::UnexpectedGateIdOnDemo {
-                criterion: c,
-                gate_id: g,
-            } => {
-                write!(f, "demo criterion `{c}` must not carry exit gate_id `{g}`")
-            }
-            Self::PublicReconciliationClaim { criterion: c } => write!(
+            Self::MissingMarker { criterion } => write!(
                 f,
-                "M0/M1 criterion `{c}` must not carry ClaimType::Reconciliation (ID-40)"
+                "absent criterion `{criterion}` must carry a registered expected-red marker"
+            ),
+            Self::DanglingMarker { criterion, marker } => write!(
+                f,
+                "absent criterion `{criterion}` references unregistered marker `{marker}`"
+            ),
+            Self::EmptyExpectedFailure { marker, field } => write!(
+                f,
+                "marker `{marker}`: expected_failure.{field} must not be empty"
+            ),
+            Self::PresentSubjectExpectsMissingCapability { criterion } => write!(
+                f,
+                "present criterion `{criterion}` cannot expect MissingCapability"
+            ),
+            Self::AbsentSubjectExpectedMismatch { criterion, marker } => write!(
+                f,
+                "absent criterion `{criterion}` expected outcome does not match marker `{marker}`"
+            ),
+            Self::MissingGateId { criterion } => write!(
+                f,
+                "exit gate criterion `{criterion}` must specify `gate_id`"
+            ),
+            Self::UnexpectedGateIdOnDemo { criterion, gate_id } => write!(
+                f,
+                "demo criterion `{criterion}` must not carry exit gate_id `{gate_id}`"
+            ),
+            Self::PublicReconciliationClaim { criterion } => write!(
+                f,
+                "M0/M1 criterion `{criterion}` must not carry ClaimType::Reconciliation (ID-40)"
             ),
         }
     }
@@ -466,46 +445,44 @@ pub enum CoverageError {
 impl fmt::Display for CoverageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::MissingCriteria {
-                section: s,
-                missing: m,
-            } => {
-                write!(f, "{s}: missing required criteria: {}", m.join(", "))
-            }
+            Self::MissingCriteria { section, missing } => write!(
+                f,
+                "{section}: missing required criteria: {}",
+                missing.join(", ")
+            ),
             Self::UnexpectedCriteria {
-                section: s,
-                unexpected: u,
-            } => {
-                write!(f, "{s}: unexpected unlisted criteria: {}", u.join(", "))
-            }
+                section,
+                unexpected,
+            } => write!(
+                f,
+                "{section}: unexpected unlisted criteria: {}",
+                unexpected.join(", ")
+            ),
             Self::DuplicateGateCoverage {
-                milestone: ms,
-                gate_id: g,
-                keys: k,
-            } => {
-                write!(
-                    f,
-                    "{ms} exit gate `{g}` covered by multiple criteria: {}",
-                    k.join(", ")
-                )
-            }
+                milestone,
+                gate_id,
+                keys,
+            } => write!(
+                f,
+                "{milestone} exit gate `{gate_id}` covered by multiple criteria: {}",
+                keys.join(", ")
+            ),
             Self::MissingClaimLintCase => write!(
                 f,
                 "standing claim-lint case `{CLAIM_LINT_CRITERION_KEY}` is missing (§39.9 line 20332)"
             ),
-            Self::ClaimLintWrongRetireBead { retire_with: rw } => {
-                write!(
-                    f,
-                    "claim-lint marker must retire with BD-0021 (found {rw:?})"
-                )
-            }
+            Self::ClaimLintWrongRetireBead { retire_with } => write!(
+                f,
+                "claim-lint marker must retire with BD-0021 (found {retire_with:?})"
+            ),
             Self::MissingGateNetPartyExpectedFailure => write!(
                 f,
                 "`{GATE_NET_PARTY_CRITERION_KEY}` must record its ID-38 stated expected failure and Conflicted fallback (§43.6 line 21483)"
             ),
-            Self::InvalidGateNetPartyExpectedFailure { detail: d } => {
-                write!(f, "`{GATE_NET_PARTY_CRITERION_KEY}` fallback invalid: {d}")
-            }
+            Self::InvalidGateNetPartyExpectedFailure { detail } => write!(
+                f,
+                "`{GATE_NET_PARTY_CRITERION_KEY}` fallback invalid: {detail}"
+            ),
         }
     }
 }

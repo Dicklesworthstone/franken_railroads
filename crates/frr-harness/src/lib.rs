@@ -67,6 +67,10 @@ pub(crate) fn front_matter_body(text: &str) -> Result<String, String> {
     split_front_matter(text).map(|(body, _)| body.to_owned())
 }
 
+pub(crate) fn is_hex_64(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 pub(crate) fn write_pretty_json(
     path: &std::path::Path,
     val: &impl serde::Serialize,

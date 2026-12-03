@@ -13,7 +13,7 @@ use frr_core::key::FallbackId;
 use frr_core::lane::PartnerId;
 use frr_harness::exit::{
     CheckKind, EXIT_REPORT_WRITTEN, ExitEvalReport, ExitVerdict, GateCheckKey, MissingItem,
-    ReceiptDefectKind, ScopeAxis, Verdict, evaluate_milestone, run_cli_args,
+    ReceiptDefectKind, ScopeAxis, Verdict, evaluate_milestone, evaluate_milestone_at, run_cli_args,
 };
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -1216,4 +1216,219 @@ fn check_kind_claim_type_table() {
         "check_kind_claim_type_table: verified all 8 CheckKind rows against {}",
         path.display()
     );
+}
+
+/// Regression: a superseded `Pass` receipt cannot satisfy a use once a newer
+/// `Fail` receipt supersedes it via `supersedes` / `_index.jsonl` (§40.1 rule 6).
+#[test]
+fn exit_superseded_pass_excluded() {
+    let dir = fresh_ledger("superseded");
+    add_key_file(&dir, "GATE-SUP-1", &[("k1", "BD-1001")], &[]);
+    let old_rel = add_receipt(
+        &dir,
+        &ReceiptOpts {
+            gate: "GATE-SUP-1",
+            date: "2026-12-01",
+            check: "k1",
+            filer: "BD-1001",
+            create_evidence: true,
+            ..Default::default()
+        },
+    );
+    add_receipt(
+        &dir,
+        &ReceiptOpts {
+            gate: "GATE-SUP-1",
+            date: "2026-12-03",
+            check: "k1",
+            filer: "BD-1001",
+            verdict_toml: "verdict = \"Fail\"",
+            extra_top: &format!("supersedes = \"{old_rel}\""),
+            create_evidence: true,
+            ..Default::default()
+        },
+    );
+    // Avoid duplicate `supersedes` key by keeping the fixture valid: write the
+    // superseding receipt cleanly with one `supersedes` line.
+    let new_path = dir.join("gates/GATE-SUP-1/2026-12-03-k1.md");
+    let fixed = fs::read_to_string(&new_path)
+        .unwrap()
+        .replacen("supersedes = \"\"\n", "", 1);
+    fs::write(&new_path, fixed).unwrap();
+
+    add_use(
+        &dir,
+        "M0-exit",
+        "GATE-SUP-1",
+        "consumer = \"M0-exit\"\ngate = \"GATE-SUP-1\"\nspec_revision = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\"\ntrigger = \"M0\"\nrequired_keys = [\"k1\"]\nrule = \"all-of\"\npermitted_dispositions = [\"Pass\"]\nfallback_witness = \"\"\nfiler = \"BD-1001\"\n[scope_selector]\nProfile = \"core/reference\"",
+    );
+
+    let rep = evaluate_milestone("M0", &dir, None).unwrap();
+    eprintln!("exit_superseded_pass_excluded: {rep:?}");
+    assert_eq!(rep.verdict, ExitVerdict::Unmet);
+    assert!(!rep.uses[0].met);
+    assert_eq!(rep.uses[0].decision.verdict, Verdict::Fail);
+}
+
+/// Regression: `PartnerOperatingScope`, `required_kind`, and `require_n_rule_met`
+/// are strictly enforced on receipt eligibility (ID-40 / §40.2 / MF-18).
+#[test]
+fn exit_partner_operating_and_kind_and_power() {
+    let dir = fresh_ledger("partner-kind-power");
+    add_key_file(&dir, "GATE-REC-1", &[("rec", "BD-1001")], &[]);
+    let adm_good = "blake3:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let adm_bad = "blake3:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+    // Wrong partner (partner=8 instead of 7) and wrong admission digest.
+    add_receipt(
+        &dir,
+        &ReceiptOpts {
+            gate: "GATE-REC-1",
+            date: "2026-12-01",
+            check: "rec",
+            filer: "BD-1001",
+            scope_lines: &format!(
+                "Profile = \"core/reference\"\n[scope.partner_operating]\npartner = 8\ncompartment = 1\nadmission = \"{adm_good}\""
+            ),
+            create_evidence: true,
+            ..Default::default()
+        },
+    );
+    // Patch kind -> Reconciliation on the wrong-partner receipt.
+    let p1 = dir.join("gates/GATE-REC-1/2026-12-01-rec.md");
+    fs::write(
+        &p1,
+        fs::read_to_string(&p1)
+            .unwrap()
+            .replace("kind = \"Integrity\"", "kind = \"Reconciliation\""),
+    )
+    .unwrap();
+
+    // Right partner, wrong admission (agreement revision), underpowered n_rule.
+    add_receipt(
+        &dir,
+        &ReceiptOpts {
+            gate: "GATE-REC-1",
+            date: "2026-12-02",
+            check: "rec",
+            filer: "BD-1001",
+            scope_lines: &format!(
+                "Profile = \"core/reference\"\n[scope.partner_operating]\npartner = 7\ncompartment = 1\nadmission = \"{adm_bad}\""
+            ),
+            create_evidence: true,
+            ..Default::default()
+        },
+    );
+    let p2 = dir.join("gates/GATE-REC-1/2026-12-02-rec.md");
+    fs::write(
+        &p2,
+        fs::read_to_string(&p2)
+            .unwrap()
+            .replace("kind = \"Integrity\"", "kind = \"Reconciliation\""),
+    )
+    .unwrap();
+
+    // Right partner + right admission, but synthetic non-Reconciliation kind.
+    add_receipt(
+        &dir,
+        &ReceiptOpts {
+            gate: "GATE-REC-1",
+            date: "2026-12-03",
+            check: "rec",
+            filer: "BD-1001",
+            scope_lines: &format!(
+                "Profile = \"core/reference\"\n[scope.partner_operating]\npartner = 7\ncompartment = 1\nadmission = \"{adm_good}\""
+            ),
+            create_evidence: true,
+            ..Default::default()
+        },
+    );
+
+    let use_fm = format!(
+        "consumer = \"M0-exit\"\ngate = \"GATE-REC-1\"\nspec_revision = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\"\ntrigger = \"partner recon\"\nrequired_keys = [\"rec\"]\nrule = \"all-of\"\nrequired_kind = \"Reconciliation\"\nrequire_n_rule_met = true\npermitted_dispositions = [\"Pass\"]\nfallback_witness = \"\"\nfiler = \"BD-1001\"\n[scope_selector]\nProfile = \"core/reference\"\n[scope_selector.partner_operating]\npartner = 7\ncompartment = 1\nadmission = \"{adm_good}\""
+    );
+    add_use(&dir, "M0-exit", "GATE-REC-1", &use_fm);
+
+    let r_bad = evaluate_milestone("M0", &dir, None).unwrap();
+    eprintln!("exit_partner_operating_and_kind_and_power (unmet): {r_bad:?}");
+    assert_eq!(r_bad.verdict, ExitVerdict::Unmet);
+    assert!(!r_bad.uses[0].met);
+
+    // Properly bound control with Reconciliation kind + n_rule.met = true -> Met.
+    let dir_ok = fresh_ledger("partner-kind-power-ok");
+    add_key_file(&dir_ok, "GATE-REC-1", &[("rec", "BD-1001")], &[]);
+    add_receipt(
+        &dir_ok,
+        &ReceiptOpts {
+            gate: "GATE-REC-1",
+            date: "2026-12-03",
+            check: "rec",
+            filer: "BD-1001",
+            scope_lines: &format!(
+                "Profile = \"core/reference\"\n[scope.partner_operating]\npartner = 7\ncompartment = 1\nadmission = \"{adm_good}\""
+            ),
+            create_evidence: true,
+            ..Default::default()
+        },
+    );
+    let pok = dir_ok.join("gates/GATE-REC-1/2026-12-03-rec.md");
+    let txt = fs::read_to_string(&pok)
+        .unwrap()
+        .replace("kind = \"Integrity\"", "kind = \"Reconciliation\"")
+        .replace(
+            "+++\n\n#",
+            "\n[n_rule]\npairs = 200\ns_delta = \"1/10\"\nhalf_width = \"1/20\"\nmet = true\nachieved = \"1/25\"\n+++\n\n#",
+        );
+    fs::write(&pok, txt).unwrap();
+    add_use(&dir_ok, "M0-exit", "GATE-REC-1", &use_fm);
+
+    let r_ok = evaluate_milestone("M0", &dir_ok, None).unwrap();
+    eprintln!("exit_partner_operating_and_kind_and_power (met): {r_ok:?}");
+    assert_eq!(r_ok.verdict, ExitVerdict::Met);
+    assert!(r_ok.uses[0].met);
+}
+
+/// Regression: `evaluate_milestone_at` evaluates at a historical ledger position
+/// without seeing receipts committed at later positions.
+#[test]
+fn exit_historical_position_cut() {
+    let dir = fresh_ledger("hist-pos");
+    add_key_file(&dir, "GATE-HP-1", &[("k1", "BD-1001")], &[]);
+    add_use(
+        &dir,
+        "M0-exit",
+        "GATE-HP-1",
+        "consumer = \"M0-exit\"\ngate = \"GATE-HP-1\"\nspec_revision = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\"\ntrigger = \"M0\"\nrequired_keys = [\"k1\"]\nrule = \"all-of\"\npermitted_dispositions = [\"Pass\"]\nfallback_witness = \"\"\nfiler = \"BD-1001\"\n[scope_selector]\nProfile = \"core/reference\"",
+    );
+    // Position 1 is the use file; positions 2 & 3 are the evidence + receipt.
+    add_receipt(
+        &dir,
+        &ReceiptOpts {
+            gate: "GATE-HP-1",
+            date: "2026-12-03",
+            check: "k1",
+            filer: "BD-1001",
+            create_evidence: true,
+            ..Default::default()
+        },
+    );
+
+    let r_early = evaluate_milestone_at("M0", &dir, None, Some(1)).unwrap();
+    eprintln!("exit_historical_position_cut (pos=1): {r_early:?}");
+    assert_eq!(r_early.position, 1);
+    assert_eq!(r_early.verdict, ExitVerdict::Unmet);
+    assert!(!r_early.uses[0].met);
+
+    // Fresh copy evaluated at head (pos=3) sees the receipt and passes.
+    let dir2 = fresh_ledger("hist-pos-head");
+    copy_dir_recursive(&dir, &dir2);
+    add_use(
+        &dir2,
+        "M0-exit",
+        "GATE-HP-1",
+        "consumer = \"M0-exit\"\ngate = \"GATE-HP-1\"\nspec_revision = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\"\ntrigger = \"M0\"\nrequired_keys = [\"k1\"]\nrule = \"all-of\"\npermitted_dispositions = [\"Pass\"]\nfallback_witness = \"\"\nfiler = \"BD-1001\"\n[scope_selector]\nProfile = \"core/reference\"",
+    );
+    let r_head = evaluate_milestone_at("M0", &dir2, None, Some(3)).unwrap();
+    assert_eq!(r_head.position, 3);
+    assert_eq!(r_head.verdict, ExitVerdict::Met);
 }

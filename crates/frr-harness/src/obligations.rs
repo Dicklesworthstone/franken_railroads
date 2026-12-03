@@ -542,13 +542,14 @@ impl ObligationRegistry {
                 });
             }
         }
+        let diff = |want: &BTreeSet<String>, have: &BTreeSet<&str>| -> Vec<String> {
+            want.iter()
+                .filter(|i| !have.contains(i.as_str()))
+                .cloned()
+                .collect()
+        };
         let live = self.live_ids();
-        let missing: Vec<_> = plan
-            .live_po_ids
-            .iter()
-            .filter(|i| !live.contains(i.as_str()))
-            .cloned()
-            .collect();
+        let missing = diff(&plan.live_po_ids, &live);
         if !missing.is_empty() {
             return Err(E::MissingPo { missing });
         }
@@ -560,13 +561,7 @@ impl ObligationRegistry {
         if !unexpected.is_empty() {
             return Err(E::UnexpectedPo { unexpected });
         }
-        let tombs = self.tombstone_ids();
-        let missing_tombs: Vec<_> = plan
-            .denied_po_ids
-            .iter()
-            .filter(|i| !tombs.contains(i.as_str()))
-            .cloned()
-            .collect();
+        let missing_tombs = diff(&plan.denied_po_ids, &self.tombstone_ids());
         if !missing_tombs.is_empty() {
             return Err(E::MissingTombstone {
                 missing: missing_tombs,

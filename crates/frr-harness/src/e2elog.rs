@@ -279,11 +279,7 @@ impl Digest {
                 ));
             }
         }
-        if hex.len() != 64
-            || !hex
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        {
+        if !crate::is_hex_64(hex) {
             return Err(format!(
                 "digest `{raw}` must carry exactly 64 lowercase hexadecimal characters"
             ));
@@ -670,36 +666,6 @@ pub struct Violation {
     pub detail: String,
 }
 
-impl Violation {
-    fn boxed(rule: &str, kind: ViolationKind, detail: impl Into<String>) -> Box<Self> {
-        Box::new(Self {
-            rule: rule.to_owned(),
-            kind,
-            line: None,
-            tag: None,
-            field: None,
-            step: None,
-            detail: detail.into(),
-        })
-    }
-    fn line(mut self: Box<Self>, line: usize) -> Box<Self> {
-        self.line = Some(line);
-        self
-    }
-    fn tag(mut self: Box<Self>, tag: &str) -> Box<Self> {
-        self.tag = Some(tag.to_owned());
-        self
-    }
-    fn field(mut self: Box<Self>, field: impl Into<String>) -> Box<Self> {
-        self.field = Some(field.into());
-        self
-    }
-    fn step(mut self: Box<Self>, step: impl Into<String>) -> Box<Self> {
-        self.step = Some(step.into());
-        self
-    }
-}
-
 impl fmt::Display for Violation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "[{}:{:?}]", self.rule, self.kind)?;
@@ -804,9 +770,19 @@ pub fn validate_run_dir(run_dir: &Path) -> ValidationReport {
     let plan_json = match fs::read_to_string(&plan_path) {
         Ok(text) => text,
         Err(err) => {
-            let msg = format!("cannot read `{}`: {err}", plan_path.display());
-            let v = *Violation::boxed("V1", ViolationKind::InvalidPlan, msg);
-            return invalid_report(v, None, false, None);
+            let v = *RecordCtx::empty().raw(
+                "V1",
+                ViolationKind::InvalidPlan,
+                None,
+                format!("cannot read `{}`: {err}", plan_path.display()),
+            );
+            return make_report(
+                ValidationVerdict::Invalid { first: v },
+                Vec::new(),
+                None,
+                false,
+                None,
+            );
         }
     };
     let log_path = run_dir.join("log.jsonl");
@@ -814,10 +790,15 @@ pub fn validate_run_dir(run_dir: &Path) -> ValidationReport {
         Ok(text) => text,
         Err(err) => {
             let pm = serde_json::from_str::<Plan>(&plan_json).ok();
-            let msg = format!("cannot read `{}`: {err}", log_path.display());
-            let v = *Violation::boxed("V1", ViolationKind::Schema, msg);
-            return invalid_report(
-                v,
+            let v = *RecordCtx::empty().raw(
+                "V1",
+                ViolationKind::Schema,
+                None,
+                format!("cannot read `{}`: {err}", log_path.display()),
+            );
+            return make_report(
+                ValidationVerdict::Invalid { first: v },
+                Vec::new(),
                 pm.as_ref().map(|p| p.bead.clone()),
                 pm.as_ref().is_some_and(|p| p.self_test),
                 pm.and_then(|p| p.plant),
@@ -833,11 +814,24 @@ pub fn validate_log_str(plan_json: &str, log_jsonl: &str) -> ValidationReport {
     let plan: Plan = match serde_json::from_str(plan_json) {
         Ok(plan) => plan,
         Err(err) => {
-            let v = *Violation::boxed("V1", VK::InvalidPlan, format!("malformed plan.json: {err}"));
-            return invalid_report(v, None, false, None);
+            let v = *RecordCtx::empty().raw(
+                "V1",
+                VK::InvalidPlan,
+                None,
+                format!("malformed plan.json: {err}"),
+            );
+            return make_report(
+                ValidationVerdict::Invalid { first: v },
+                Vec::new(),
+                None,
+                false,
+                None,
+            );
         }
     };
-    let fail = |v: Box<Violation>| invalid_for_plan(&plan, *v);
+    let fail = |v: Box<Violation>| {
+        build_report(ValidationVerdict::Invalid { first: *v }, Vec::new(), &plan)
+    };
     if let Err(v) = validate_plan(&plan) {
         return fail(v);
     }
@@ -876,9 +870,11 @@ pub fn validate_log_str(plan_json: &str, log_jsonl: &str) -> ValidationReport {
     }
 
     if summary_indices.len() > 1 {
-        let n = summary_indices.len();
-        let m = format!("expected exactly 1 summary record, found {n}");
-        return fail(Violation::boxed("V3", VK::SummaryCount, m).tag("summary"));
+        let m = format!(
+            "expected exactly 1 summary record, found {}",
+            summary_indices.len()
+        );
+        return fail(RecordCtx::summary().raw("V3", VK::SummaryCount, None, m));
     }
     if summary_indices.is_empty() {
         let last_step = last_step_id
@@ -907,29 +903,27 @@ pub fn validate_log_str(plan_json: &str, log_jsonl: &str) -> ValidationReport {
 
     let summary_idx = summary_indices[0];
     if summary_idx != records.len() - 1 {
-        let tot = records.len();
-        let m =
-            format!("summary record at index {summary_idx} is not the final record (total {tot})");
-        return fail(Violation::boxed("V3", VK::SummaryNotLast, m).tag("summary"));
+        let m = format!(
+            "summary record at index {summary_idx} is not the final record (total {})",
+            records.len()
+        );
+        return fail(RecordCtx::summary().raw("V3", VK::SummaryNotLast, None, m));
     }
     for planned in &plan.steps {
         if !seen_steps.contains_key(&planned.step) {
             let s = &planned.step;
-            let m = format!("planned step `{s}` is absent from log.jsonl");
-            return fail(
-                Violation::boxed("V2", VK::MissingStep, m)
-                    .field("step")
-                    .step(s),
-            );
+            let ctx = RecordCtx::empty().with_step(Some(s));
+            return fail(ctx.raw(
+                "V2",
+                VK::MissingStep,
+                Some("step".into()),
+                format!("planned step `{s}` is absent from log.jsonl"),
+            ));
         }
     }
     if plan.steps.is_empty() {
         let m = "zero-step plan is ineligible; a script must declare at least one step";
-        return fail(
-            Violation::boxed("V5", VK::ZeroSteps, m)
-                .tag("summary")
-                .field("denominator"),
-        );
+        return fail(RecordCtx::summary().raw("V5", VK::ZeroSteps, Some("denominator".into()), m));
     }
 
     let LogRecord::Summary(summary) = &records[summary_idx] else {
@@ -976,45 +970,46 @@ fn parse_and_validate_line(
     record_idx: usize,
 ) -> CheckResult<LogRecord> {
     use ViolationKind as VK;
+    let lctx = RecordCtx::new(Some(line_no), None);
     let value: Value = serde_json::from_str(trimmed).map_err(|err| {
-        Violation::boxed("V1", VK::Schema, format!("line is not valid JSON: {err}")).line(line_no)
+        lctx.raw(
+            "V1",
+            VK::Schema,
+            None,
+            format!("line is not valid JSON: {err}"),
+        )
     })?;
     let Some(obj) = value.as_object() else {
-        return Err(
-            Violation::boxed("V1", VK::Schema, "record must be a JSON object").line(line_no),
-        );
+        return Err(lctx.raw("V1", VK::Schema, None, "record must be a JSON object"));
     };
     check_secrets_v11(&value, &plan.secret_values, line_no)?;
     let tag = match obj.get("tag") {
         None => {
-            return Err(Violation::boxed(
+            return Err(lctx.raw(
                 "V1",
                 VK::MissingField,
+                Some("tag".into()),
                 "record is missing required field `tag`",
-            )
-            .line(line_no)
-            .field("tag"));
+            ));
         }
         Some(Value::String(t)) => t.clone(),
         Some(_) => {
-            return Err(Violation::boxed(
+            return Err(lctx.raw(
                 "V1",
                 VK::InvalidFieldValue,
+                Some("tag".into()),
                 "field `tag` must be a string",
-            )
-            .line(line_no)
-            .field("tag"));
+            ));
         }
     };
     validate_raw_record(obj, &tag, line_no, plan, planned_by_id)?;
     let record: LogRecord = serde_json::from_value(value).map_err(|err| {
-        Violation::boxed(
+        RecordCtx::line(line_no, &tag).raw(
             "V1",
             VK::Schema,
+            None,
             format!("record failed typed deserialization: {err}"),
         )
-        .line(line_no)
-        .tag(&tag)
     })?;
     validate_typed_record(&record, line_no, planned_by_id, seen_steps, record_idx)?;
     Ok(record)
@@ -1025,37 +1020,26 @@ fn build_report(
     records: Vec<LogRecord>,
     plan: &Plan,
 ) -> ValidationReport {
-    let exit_code = verdict.exit_code();
-    ValidationReport {
+    make_report(
         verdict,
         records,
-        plan_bead: Some(plan.bead.clone()),
-        plan_self_test: plan.self_test,
-        plan_plant: plan.plant.clone(),
-        exit_code,
-    }
-}
-
-fn invalid_for_plan(plan: &Plan, first: Violation) -> ValidationReport {
-    invalid_report(
-        first,
         Some(plan.bead.clone()),
         plan.self_test,
         plan.plant.clone(),
     )
 }
 
-fn invalid_report(
-    first: Violation,
+fn make_report(
+    verdict: ValidationVerdict,
+    records: Vec<LogRecord>,
     plan_bead: Option<String>,
     plan_self_test: bool,
     plan_plant: Option<String>,
 ) -> ValidationReport {
-    let verdict = ValidationVerdict::Invalid { first };
     let exit_code = verdict.exit_code();
     ValidationReport {
         verdict,
-        records: Vec::new(),
+        records,
         plan_bead,
         plan_self_test,
         plan_plant,
@@ -1065,10 +1049,15 @@ fn invalid_report(
 
 fn validate_plan(plan: &Plan) -> CheckResult {
     use ViolationKind as VK;
-    let perr = |rule, kind, field: &str, step: Option<&str>, detail: String| -> CheckResult {
-        let mut v = Violation::boxed(rule, kind, detail).field(field);
-        v.step = step.map(str::to_owned);
-        Err(v)
+    let perr = |rule: &'static str,
+                kind,
+                field: &str,
+                step: Option<&str>,
+                detail: String|
+     -> CheckResult {
+        RecordCtx::empty()
+            .with_step(step)
+            .err(rule, kind, field, detail)
     };
     for (f, val) in [
         ("run_id", &plan.run_id),
@@ -1167,10 +1156,7 @@ fn validate_budget(budget: &LogBudget, line: Option<usize>, tag: Option<&str>) -
         let msg = format!(
             "summary_reserve_bytes ({sr}) + interruption_reserve_bytes ({ir}) exceeds byte_budget ({bb})"
         );
-        let mut v = Violation::boxed("V1", ViolationKind::InvalidFieldValue, msg).field("budget");
-        v.line = line;
-        v.tag = tag.map(str::to_owned);
-        return Err(v);
+        return RecordCtx::new(line, tag).v1("budget", msg);
     }
     Ok(())
 }
@@ -1183,61 +1169,59 @@ fn check_secrets_v11(value: &Value, secrets: &[String], line_no: usize) -> Check
         .as_object()
         .and_then(|o| o.get("tag"))
         .and_then(Value::as_str);
-    check_secrets_recursive(value, secrets, line_no, tag, "")
+    check_secrets_recursive(value, secrets, RecordCtx::new(Some(line_no), tag), "")
 }
 
 fn check_secrets_recursive(
     value: &Value,
     secrets: &[String],
-    line_no: usize,
-    tag: Option<&str>,
+    ctx: RecordCtx<'_>,
     path: &str,
 ) -> CheckResult {
     let leak = |idx: usize, where_: &str, field: Option<String>| -> CheckResult {
         let msg =
             format!("raw secret argument value (plan.secret_values[{idx}]) leaked into {where_}");
-        let mut v = Violation::boxed("V11", ViolationKind::SecretLeak, msg).line(line_no);
-        v.tag = tag.map(str::to_owned);
-        v.field = field;
-        Err(v)
+        Err(ctx.raw("V11", ViolationKind::SecretLeak, field, msg))
     };
     match value {
         Value::String(s) => {
-            for (idx, sec) in secrets.iter().enumerate() {
-                if s.contains(sec.as_str()) {
-                    return leak(
-                        idx,
-                        "log record",
-                        (!path.is_empty()).then(|| path.to_owned()),
-                    );
-                }
+            if let Some((idx, _)) = secrets
+                .iter()
+                .enumerate()
+                .find(|(_, sec)| s.contains(sec.as_str()))
+            {
+                return leak(
+                    idx,
+                    "log record",
+                    (!path.is_empty()).then(|| path.to_owned()),
+                );
             }
-            Ok(())
         }
         Value::Array(items) => {
             for (idx, item) in items.iter().enumerate() {
-                check_secrets_recursive(item, secrets, line_no, tag, &format!("{path}[{idx}]"))?;
+                check_secrets_recursive(item, secrets, ctx, &format!("{path}[{idx}]"))?;
             }
-            Ok(())
         }
         Value::Object(map) => {
             for (k, v) in map {
-                for (idx, sec) in secrets.iter().enumerate() {
-                    if k.contains(sec.as_str()) {
-                        return leak(idx, "record key", Some(k.clone()));
-                    }
+                if let Some((idx, _)) = secrets
+                    .iter()
+                    .enumerate()
+                    .find(|(_, sec)| k.contains(sec.as_str()))
+                {
+                    return leak(idx, "record key", Some(k.clone()));
                 }
                 let child = if path.is_empty() {
                     k.clone()
                 } else {
                     format!("{path}.{k}")
                 };
-                check_secrets_recursive(v, secrets, line_no, tag, &child)?;
+                check_secrets_recursive(v, secrets, ctx, &child)?;
             }
-            Ok(())
         }
-        Value::Null | Value::Bool(_) | Value::Number(_) => Ok(()),
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
+    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -1248,22 +1232,41 @@ struct RecordCtx<'a> {
 }
 
 impl<'a> RecordCtx<'a> {
-    const fn line(line: usize, tag: &'a str) -> Self {
+    const fn empty() -> Self {
+        Self::new(None, None)
+    }
+    const fn new(line: Option<usize>, tag: Option<&'a str>) -> Self {
         Self {
-            line: Some(line),
-            tag: Some(tag),
+            line,
+            tag,
             step: None,
         }
+    }
+    const fn line(line: usize, tag: &'a str) -> Self {
+        Self::new(Some(line), Some(tag))
     }
     const fn with_step(self, step: Option<&'a str>) -> Self {
         Self { step, ..self }
     }
     const fn summary() -> Self {
-        Self {
-            line: None,
-            tag: Some("summary"),
-            step: None,
-        }
+        Self::new(None, Some("summary"))
+    }
+    fn raw(
+        self,
+        rule: &'static str,
+        kind: ViolationKind,
+        field: Option<String>,
+        detail: impl Into<String>,
+    ) -> Box<Violation> {
+        Box::new(Violation {
+            rule: rule.to_owned(),
+            kind,
+            line: self.line,
+            tag: self.tag.map(str::to_owned),
+            field,
+            step: self.step.map(str::to_owned),
+            detail: detail.into(),
+        })
     }
     fn err(
         self,
@@ -1272,15 +1275,7 @@ impl<'a> RecordCtx<'a> {
         field: impl Into<String>,
         detail: impl Into<String>,
     ) -> CheckResult {
-        Err(Box::new(Violation {
-            rule: rule.to_owned(),
-            kind,
-            line: self.line,
-            tag: self.tag.map(str::to_owned),
-            field: Some(field.into()),
-            step: self.step.map(str::to_owned),
-            detail: detail.into(),
-        }))
+        Err(self.raw(rule, kind, Some(field.into()), detail))
     }
     fn v1(self, field: impl Into<String>, detail: impl Into<String>) -> CheckResult {
         self.err("V1", ViolationKind::InvalidFieldValue, field, detail)
@@ -1637,29 +1632,40 @@ fn validate_typed_record(
             }
             check_skip(c.verdict, c.reason.as_deref(), s, ctx)?;
             if matches!(c.verdict, StepVerdict::Pass | StepVerdict::Fail) {
-                if c.input_digest.is_none() {
-                    return ctx.v6(
+                for (f, miss, is_dig, label) in [
+                    (
                         "input_digest",
-                        "executed cab_step requires a non-null `input_digest`",
-                    );
-                }
-                if c.output_digest.is_none() {
-                    return ctx.v6(
+                        c.input_digest.is_none(),
+                        true,
+                        "a non-null `input_digest`",
+                    ),
+                    (
                         "output_digest",
-                        "executed cab_step requires a non-null `output_digest`",
-                    );
-                }
-                if c.exit_code.is_none() {
-                    return ctx.v1(
+                        c.output_digest.is_none(),
+                        true,
+                        "a non-null `output_digest`",
+                    ),
+                    (
                         "exit_code",
-                        "executed cab_step requires a non-null `exit_code`",
-                    );
-                }
-                if c.flags.is_none() {
-                    return ctx.v1(
+                        c.exit_code.is_none(),
+                        false,
+                        "a non-null `exit_code`",
+                    ),
+                    (
                         "flags",
-                        "executed cab_step requires non-null PO-CAB-1 `flags`",
-                    );
+                        c.flags.is_none(),
+                        false,
+                        "non-null PO-CAB-1 `flags`",
+                    ),
+                ] {
+                    if miss {
+                        let msg = format!("executed cab_step requires {label}");
+                        return if is_dig {
+                            ctx.v6(f, msg)
+                        } else {
+                            ctx.v1(f, msg)
+                        };
+                    }
                 }
                 if planned.stateful {
                     let blank =
@@ -1890,24 +1896,30 @@ fn validate_summary_v4(
 ) -> CheckResult {
     let want = recompute_counts(plan, records, seen_steps);
     if summary.bead != plan.bead {
-        let (sb, pb) = (&summary.bead, &plan.bead);
         return err_v4(
             "bead",
-            format!("summary bead `{sb}` differs from plan.json `{pb}`"),
+            format!(
+                "summary bead `{}` differs from plan.json `{}`",
+                summary.bead, plan.bead
+            ),
         );
     }
     if summary.plant != plan.plant {
-        let (sp, pp) = (&summary.plant, &plan.plant);
         return err_v4(
             "plant",
-            format!("summary plant `{sp:?}` differs from plan.json `{pp:?}`"),
+            format!(
+                "summary plant `{:?}` differs from plan.json `{:?}`",
+                summary.plant, plan.plant
+            ),
         );
     }
     if summary.reruns != plan.reruns {
-        let (sr, pr) = (&summary.reruns, &plan.reruns);
         return err_v4(
             "reruns",
-            format!("summary reruns `{sr:?}` differs from plan.json `{pr:?}`"),
+            format!(
+                "summary reruns `{:?}` differs from plan.json `{:?}`",
+                summary.reruns, plan.reruns
+            ),
         );
     }
     if summary.first_failing != want.first_failing {
@@ -1950,10 +1962,12 @@ fn validate_summary_v4(
         );
         let sum = p.saturating_add(f).saturating_add(sk).saturating_add(u);
         if sum != d {
-            let m = format!(
-                "passed ({p}) + failed ({f}) + skipped ({sk}) + unexecuted ({u}) = {sum} != denominator ({d})"
+            return err_v4(
+                "denominator",
+                format!(
+                    "passed ({p}) + failed ({f}) + skipped ({sk}) + unexecuted ({u}) = {sum} != denominator ({d})"
+                ),
             );
-            return err_v4("denominator", m);
         }
         for (field, got, expected) in [
             ("denominator", d, want.denominator),
@@ -1963,17 +1977,21 @@ fn validate_summary_v4(
             ("unexecuted", u, want.unexecuted),
         ] {
             if got != expected {
-                let m = format!("summary `{field}`={got}, recomputed from records={expected}");
-                return err_v4(field, m);
+                return err_v4(
+                    field,
+                    format!("summary `{field}`={got}, recomputed from records={expected}"),
+                );
             }
         }
         if let Some(gf) = summary.faults
             && gf != want.faults
         {
-            let wf = want.faults;
             return err_v4(
                 "faults",
-                format!("summary `faults`={gf}, recomputed from records={wf}"),
+                format!(
+                    "summary `faults`={gf}, recomputed from records={}",
+                    want.faults
+                ),
             );
         }
         Ok(())

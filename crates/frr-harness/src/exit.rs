@@ -350,6 +350,7 @@ struct LoadedReceipt {
     promo: BTreeMap<String, String>,
     fb: Option<FallbackId>,
     fb_ok: bool,
+    supersedes: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -378,7 +379,7 @@ struct RegUse {
     gate: GateId,
     base_gate: String,
     spec_rev: String,
-    scope: BTreeMap<ScopeAxis, String>,
+    scope: EvaluationScope,
     keys: Vec<GateCheckKey>,
     rule: UseRule,
     disps: BTreeSet<String>,
@@ -388,6 +389,8 @@ struct RegUse {
     rel_spec: RelSpec,
     req_build: Option<String>,
     req_deploy: Option<String>,
+    req_kind: Option<CheckKind>,
+    req_n_rule_met: bool,
     promo: BTreeMap<String, String>,
     spec_digest: Digest,
     existing: Vec<StoredDec>,
@@ -397,6 +400,7 @@ struct LedgerIndex {
     pos: u64,
     paths: BTreeMap<String, u64>,
     digests: BTreeSet<String>,
+    superseded: BTreeSet<String>,
 }
 
 struct EvalRes {
@@ -428,13 +432,26 @@ pub fn evaluate_milestone(
     ledger_dir: &Path,
     report_path: Option<&Path>,
 ) -> Result<ExitEvalReport, String> {
+    evaluate_milestone_at(milestone, ledger_dir, report_path, None)
+}
+
+/// Evaluate `milestone` over `ledger_dir` at committed position `max_position`
+/// (default: current `_index.jsonl` head). Receipts and supersessions committed
+/// after that position are invisible to the evaluation.
+pub fn evaluate_milestone_at(
+    milestone: &str,
+    ledger_dir: &Path,
+    report_path: Option<&Path>,
+    max_position: Option<u64>,
+) -> Result<ExitEvalReport, String> {
     if milestone.trim().is_empty() {
         return Err("milestone name must be non-empty".into());
     }
     if !ledger_dir.is_dir() {
         return Err(format!("ledger `{}` does not exist", ledger_dir.display()));
     }
-    let idx = read_ledger_index(ledger_dir)?;
+    let idx = read_ledger_index(ledger_dir, max_position)?;
+    let eval_pos = max_position.unwrap_or(idx.pos);
     let uses = load_milestone_uses(ledger_dir, milestone)?;
     if uses.is_empty() {
         return Err(format!("no registered uses for milestone `{milestone}`"));
@@ -452,10 +469,13 @@ pub fn evaluate_milestone(
             .or_insert_with(|| load_key_table(ledger_dir, bg))
             .as_ref();
         if !gates.contains_key(bg) {
-            gates.insert(bg.clone(), load_gate_receipts(ledger_dir, bg, kt, &idx)?);
+            gates.insert(
+                bg.clone(),
+                load_gate_receipts(ledger_dir, bg, kt, &idx, eval_pos)?,
+            );
         }
         let (recs, defs) = &gates[bg];
-        let out = eval_use(u, recs, defs, kt, idx.pos)?;
+        let out = eval_use(u, recs, defs, kt, eval_pos)?;
         all_met &= u.optional || out.met;
         outcomes.push(out);
     }
@@ -468,7 +488,7 @@ pub fn evaluate_milestone(
     let rep = ExitEvalReport {
         milestone: milestone.into(),
         ledger_digest,
-        position: idx.pos,
+        position: eval_pos,
         uses: outcomes,
         verdict,
     };
@@ -537,7 +557,7 @@ fn eval_fresh(
     let g = &u.gate;
     let (mut missing, mut meet) = (Vec::new(), Vec::new());
     let (mut s_bad, mut p_bad) = (BTreeSet::new(), BTreeSet::new());
-    let (mut b_bad, mut d_bad) = (false, false);
+    let mut rej: BTreeMap<String, String> = BTreeMap::new();
     let mut elig: BTreeMap<&str, Vec<&LoadedReceipt>> = BTreeMap::new();
 
     for r in recs {
@@ -545,7 +565,7 @@ fn eval_fresh(
             continue;
         }
         let mut ok = true;
-        for (ax, w) in &u.scope {
+        for (ax, w) in &u.scope.selectors {
             if r.receipt.scope.selectors.get(ax) != Some(w) {
                 s_bad.insert(*ax);
                 ok = false;
@@ -554,15 +574,55 @@ fn eval_fresh(
         if !ok {
             continue;
         }
-        if u.req_build.as_ref().is_some_and(|w| r.commit_raw != *w) {
-            b_bad = true;
+        if let Some(po) = u.scope.partner_operating
+            && r.receipt.scope.partner_operating != Some(po)
+        {
+            let (pt, cp, adm) = (
+                po.partner.get(),
+                po.compartment.get(),
+                po.admission.digest(),
+            );
+            rej.insert(
+                format!("partner_operating mismatch (required partner={pt}, compartment={cp})"),
+                format!(
+                    "file a `{g}` receipt bound to partner={pt}, compartment={cp}, admission={adm}"
+                ),
+            );
             continue;
         }
-        if u.req_deploy
-            .as_ref()
-            .is_some_and(|w| r.exec.get("deployment") != Some(w))
+        if let Some(wk) = u.req_kind
+            && r.receipt.kind != wk
         {
-            d_bad = true;
+            let ks = wk.as_str();
+            rej.insert(
+                format!("check kind mismatch (required `{ks}`)"),
+                format!("file a `{g}` receipt with CheckKind `{ks}`"),
+            );
+            continue;
+        }
+        if u.req_n_rule_met && !r.receipt.n_rule.as_ref().is_some_and(|n| n.met) {
+            rej.insert(
+                "n_rule.met is false".into(),
+                format!("file a `{g}` receipt meeting its n_rule power rule"),
+            );
+            continue;
+        }
+        if let Some(w) = &u.req_build
+            && r.commit_raw != *w
+        {
+            rej.insert(
+                format!("producer build mismatch (required `{w}`)"),
+                format!("file a receipt for `{g}` from commit `{w}`"),
+            );
+            continue;
+        }
+        if let Some(w) = &u.req_deploy
+            && r.exec.get("deployment") != Some(w)
+        {
+            rej.insert(
+                format!("deployment mismatch (required `{w}`)"),
+                format!("file a receipt for `{g}` from deployment `{w}`"),
+            );
             continue;
         }
         for (f, w) in &u.promo {
@@ -601,6 +661,13 @@ fn eval_fresh(
 
     let pfx = if ow { "overwrite:" } else { "" };
     let request_subject = Digest::hash(format!("{pfx}{}:{g}:{pos}", u.consumer).as_bytes());
+    let mk_dec = |selected, linkage, verdict| GateUseDecision {
+        use_spec: u.spec_digest,
+        request_subject,
+        selected,
+        linkage,
+        verdict,
+    };
     let picked = match u.rule {
         UseRule::AnyOf => u.keys.iter().find_map(|k| sat.get(k.as_str())).map(|list| {
             let (r, v) = &list[0];
@@ -642,15 +709,8 @@ fn eval_fresh(
             .iter()
             .map(|r| CheckReceiptRef::new(r.hash))
             .collect();
-        let dec = GateUseDecision {
-            use_spec: u.spec_digest,
-            request_subject,
-            selected,
-            linkage,
-            verdict,
-        };
         return EvalRes {
-            dec,
+            dec: mk_dec(selected, linkage, verdict),
             paths,
             note,
             met: true,
@@ -659,20 +719,13 @@ fn eval_fresh(
     }
     for ax in &s_bad {
         missing.push(MissingItem::Scope(*ax));
-        if let Some(w) = u.scope.get(ax) {
+        if let Some(w) = u.scope.selectors.get(ax) {
             meet.push(format!("file a receipt for `{g}` with {ax:?} = `{w}`"));
         }
     }
-    for (bad, req, lbl, src) in [
-        (b_bad, &u.req_build, "producer build", "commit"),
-        (d_bad, &u.req_deploy, "deployment", "deployment"),
-    ] {
-        if bad && let Some(w) = req {
-            missing.push(MissingItem::Disposition(format!(
-                "{lbl} mismatch (required `{w}`)"
-            )));
-            meet.push(format!("file a receipt for `{g}` from {src} `{w}`"));
-        }
+    for (d, m) in rej {
+        missing.push(MissingItem::Disposition(d));
+        meet.push(m);
     }
     for &f in &p_bad {
         if f == "desk_or_role" || f == "company_role" {
@@ -698,8 +751,11 @@ fn eval_fresh(
         }
     }
     let verdict = non_sat.unwrap_or_else(|| {
-        let k = u.keys.iter().find(|k| !sat.contains_key(k.as_str()));
-        let name = k.map(GateCheckKey::as_str).unwrap_or("unknown");
+        let name = u
+            .keys
+            .iter()
+            .find(|k| !sat.contains_key(k.as_str()))
+            .map_or("unknown", GateCheckKey::as_str);
         Verdict::NotRun {
             cause: format!("no eligible receipt for required check `{name}`"),
         }
@@ -709,9 +765,9 @@ fn eval_fresh(
     #[cfg(feature = "mut-exit-notrun-as-met")]
     let met = if !u.optional && matches!(verdict, Verdict::NotRun { .. }) {
         MUT_EXIT_NOTRUN_AS_MET_ACTIVATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let p = &u.rel;
         eprintln!(
-            "MUTANT_ACTIVATED: mut-exit-notrun-as-met (treating mandatory NotRun on `{p}` as met)"
+            "MUTANT_ACTIVATED: mut-exit-notrun-as-met (treating mandatory NotRun on `{}` as met)",
+            u.rel
         );
         true
     } else {
@@ -721,15 +777,8 @@ fn eval_fresh(
         missing,
         would_meet: meet,
     });
-    let dec = GateUseDecision {
-        use_spec: u.spec_digest,
-        request_subject,
-        selected: Vec::new(),
-        linkage: None,
-        verdict,
-    };
     EvalRes {
-        dec,
+        dec: mk_dec(Vec::new(), None, verdict),
         paths: Vec::new(),
         note: "unmet: required receipts or relationship unsatisfied".into(),
         met,
@@ -918,9 +967,10 @@ fn unsat_from_verdict(u: &RegUse, v: &Verdict) -> UnsatisfiedPredicate {
 
 // ------------------------------------------------------------ Ledger I/O
 
-fn read_ledger_index(ledger_dir: &Path) -> Result<LedgerIndex, String> {
+fn read_ledger_index(ledger_dir: &Path, max_position: Option<u64>) -> Result<LedgerIndex, String> {
     let p = ledger_dir.join("_index.jsonl");
-    let (mut paths, mut digests, mut pos) = (BTreeMap::new(), BTreeSet::new(), 0u64);
+    let (mut paths, mut digests, mut superseded, mut pos) =
+        (BTreeMap::new(), BTreeSet::new(), BTreeSet::new(), 0u64);
     if p.is_file() {
         let txt = fs::read_to_string(&p).map_err(|e| io_err("read", &p, e))?;
         for (i, line) in txt
@@ -931,11 +981,20 @@ fn read_ledger_index(ledger_dir: &Path) -> Result<LedgerIndex, String> {
             let row: serde_json::Value = serde_json::from_str(line.trim())
                 .map_err(|e| format!("_index.jsonl line {}: {e}", i + 1))?;
             pos += 1;
+            let norm = |s: &str| s.strip_prefix("docs/delivery/").unwrap_or(s).to_owned();
             if let Some(s) = row.get("path").and_then(serde_json::Value::as_str) {
-                paths.insert(s.strip_prefix("docs/delivery/").unwrap_or(s).into(), pos);
+                paths.insert(norm(s), pos);
             }
             if let Some(s) = row.get("sha256").and_then(serde_json::Value::as_str) {
                 digests.insert(s.into());
+            }
+            if max_position.is_none_or(|cap| pos <= cap)
+                && let Some(s) = row
+                    .get("supersedes")
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|s| !s.trim().is_empty())
+            {
+                superseded.insert(norm(s));
             }
         }
     }
@@ -943,6 +1002,7 @@ fn read_ledger_index(ledger_dir: &Path) -> Result<LedgerIndex, String> {
         pos,
         paths,
         digests,
+        superseded,
     })
 }
 
@@ -996,6 +1056,7 @@ fn load_gate_receipts(
     bg: &str,
     kt: Option<&GateKeyTable>,
     idx: &LedgerIndex,
+    eval_pos: u64,
 ) -> Result<(Vec<LoadedReceipt>, Vec<ReceiptDefect>), String> {
     let dir = ledger_dir.join("gates").join(bg);
     let (mut recs, mut defs) = (Vec::new(), Vec::new());
@@ -1004,6 +1065,9 @@ fn load_gate_receipts(
     }
     for p in md_files(&dir)? {
         let rel = rel_slash(ledger_dir, &p);
+        if idx.superseded.contains(&rel) {
+            continue;
+        }
         match load_one_receipt(ledger_dir, &p, &rel, kt, idx) {
             Ok(r) => recs.push(r),
             Err((filer, defect)) => defs.push(ReceiptDefect {
@@ -1013,6 +1077,12 @@ fn load_gate_receipts(
             }),
         }
     }
+    let sup: BTreeSet<String> = recs
+        .iter()
+        .filter(|r| r.pos <= eval_pos)
+        .filter_map(|r| r.supersedes.clone())
+        .collect();
+    recs.retain(|r| !sup.contains(&r.rel));
     defs.sort();
     Ok((recs, defs))
 }
@@ -1140,6 +1210,8 @@ fn parse_receipt(
             .unwrap_or_default(),
         fb,
         fb_ok,
+        supersedes: opt_str(t, "supersedes")
+            .map(|s| s.strip_prefix("docs/delivery/").unwrap_or(s).into()),
     })
 }
 
@@ -1178,9 +1250,17 @@ fn parse_use(ledger_dir: &Path, path: &Path) -> Result<RegUse, String> {
         other => return Err(format!("use `{rel}`: invalid rule `{other}`")),
     };
     let scope = match opt_tbl(&t, "scope_selector") {
-        Some(st) => parse_scope_selectors(st, "scope_selector")?,
-        None => BTreeMap::new(),
+        Some(st) => parse_scope(st)?,
+        None => EvaluationScope::default(),
     };
+    let req_kind = opt_str(&t, "required_kind")
+        .map(CheckKind::parse_str)
+        .transpose()
+        .map_err(|e| format!("use `{rel}` required_kind: {e}"))?;
+    let req_n_rule_met = t
+        .get("require_n_rule_met")
+        .and_then(Toml::as_bool)
+        .unwrap_or(false);
     let fb_witness = opt_str(&t, "fallback_witness")
         .map(FallbackId::new_checked)
         .transpose()
@@ -1214,6 +1294,8 @@ fn parse_use(ledger_dir: &Path, path: &Path) -> Result<RegUse, String> {
         rel_spec: parse_rel(t.get("relationship"))?,
         req_build: opt_str(&t, "required_build").map(str::to_owned),
         req_deploy: opt_str(&t, "required_deployment").map(str::to_owned),
+        req_kind,
+        req_n_rule_met,
         promo: opt_tbl(&t, "promotion_scope")
             .map(tbl_map)
             .unwrap_or_default(),
@@ -1419,17 +1501,12 @@ fn digest_of(raw: &str) -> Digest {
         .unwrap_or_else(|_| Digest::hash(raw.as_bytes()))
 }
 
-fn parse_scope_selectors(t: &Table, pfx: &str) -> Result<BTreeMap<ScopeAxis, String>, String> {
-    let mut out = BTreeMap::new();
-    for (k, v) in t.iter().filter(|(k, _)| k.as_str() != "partner_operating") {
-        let sv = v.as_str().ok_or_else(|| format!("{pfx}.{k} must be str"))?;
-        out.insert(ScopeAxis::parse_str(k)?, sv.into());
-    }
-    Ok(out)
-}
-
 fn parse_scope(t: &Table) -> Result<EvaluationScope, String> {
-    let selectors = parse_scope_selectors(t, "scope")?;
+    let mut selectors = BTreeMap::new();
+    for (k, v) in t.iter().filter(|(k, _)| k.as_str() != "partner_operating") {
+        let sv = v.as_str().ok_or_else(|| format!("scope.{k} must be str"))?;
+        selectors.insert(ScopeAxis::parse_str(k)?, sv.into());
+    }
     let partner_operating = t
         .get("partner_operating")
         .map(|v| {
@@ -1601,6 +1678,7 @@ EXIT CODES (CV-8): 0 report written | 3 fault | 4 usage
 ";
 
 pub fn run_cli_args(args: &[String]) -> (i32, String, String) {
+    let err = |code, msg: String| (code, String::new(), msg);
     if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
         let c = if args.is_empty() {
             EXIT_USAGE
@@ -1614,18 +1692,13 @@ pub fn run_cli_args(args: &[String]) -> (i32, String, String) {
     while i < args.len() {
         let flag = args[i].as_str();
         if !matches!(flag, "--ledger" | "--report") {
-            return (
+            return err(
                 EXIT_USAGE,
-                String::new(),
                 format!("exit-eval: unknown argument `{flag}`\n"),
             );
         }
         let Some(v) = args.get(i + 1) else {
-            return (
-                EXIT_USAGE,
-                String::new(),
-                format!("exit-eval: {flag} needs a value\n"),
-            );
+            return err(EXIT_USAGE, format!("exit-eval: {flag} needs a value\n"));
         };
         if flag == "--ledger" {
             ledger = PathBuf::from(v);
@@ -1637,18 +1710,14 @@ pub fn run_cli_args(args: &[String]) -> (i32, String, String) {
     match evaluate_milestone(ms, &ledger, report.as_deref()) {
         Ok(rep) => {
             let json = serde_json::to_string_pretty(&rep).unwrap_or_default();
-            let err = format!(
+            let note = format!(
                 "[frr-harness] exit-eval `{ms}`: {:?} (uses={}, position={})\n",
                 rep.verdict,
                 rep.uses.len(),
                 rep.position
             );
-            (EXIT_REPORT_WRITTEN, format!("{json}\n"), err)
+            (EXIT_REPORT_WRITTEN, format!("{json}\n"), note)
         }
-        Err(e) => (
-            EXIT_FAULT,
-            String::new(),
-            format!("[frr-harness] exit-eval fault: {e}\n"),
-        ),
+        Err(e) => err(EXIT_FAULT, format!("[frr-harness] exit-eval fault: {e}\n")),
     }
 }

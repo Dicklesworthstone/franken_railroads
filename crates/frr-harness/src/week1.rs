@@ -461,90 +461,108 @@ pub struct PlanCheckResult {
 /// or missing `{"check":"plan-check","exit":0,"violations":0}` summary line each
 /// produce a named failure — never a pass.
 pub fn run_plan_check(cfg: &PlanCheckConfig) -> PlanCheckResult {
-    let fail = |code: &str, exit_code: Option<i32>, violations: Option<u64>, msg: String| {
-        PlanCheckResult {
+    let err = |code: &str, exit_code: Option<i32>, violations: Option<u64>, msg: String| {
+        Box::new(PlanCheckResult {
             passed: false,
             exit_code,
             failure: Some(ObservedFailure::new(code, msg.clone())),
             violations,
             detail: msg,
+        })
+    };
+    let run = || -> Result<Option<i32>, Box<PlanCheckResult>> {
+        if !cfg.tool_path.is_file() {
+            let p = cfg.tool_path.display();
+            return Err(err(
+                "PLAN-CHECK-MISSING",
+                None,
+                None,
+                format!("implemented checker missing at {p}"),
+            ));
         }
-    };
-    if !cfg.tool_path.is_file() {
-        let p = cfg.tool_path.display();
-        return fail(
-            "PLAN-CHECK-MISSING",
-            None,
-            None,
-            format!("implemented checker missing at {p}"),
-        );
-    }
-    if !cfg.plan_path.is_file() {
-        let p = cfg.plan_path.display();
-        return fail(
-            "PLAN-DOC-MISSING",
-            None,
-            None,
-            format!("plan document missing at {p}"),
-        );
-    }
-    let output = match Command::new(&cfg.python)
-        .args(["-I"])
-        .arg(&cfg.tool_path)
-        .arg("--plan")
-        .arg(&cfg.plan_path)
-        .current_dir(&cfg.working_dir)
-        .output()
-    {
-        Ok(out) => out,
-        Err(err) => {
-            let py = cfg.python.to_string_lossy();
-            let msg = format!("cannot invoke Python interpreter `{py}`: {err}");
-            return fail("PLAN-CHECK-INTERPRETER-MISSING", None, None, msg);
+        if !cfg.plan_path.is_file() {
+            let p = cfg.plan_path.display();
+            return Err(err(
+                "PLAN-DOC-MISSING",
+                None,
+                None,
+                format!("plan document missing at {p}"),
+            ));
         }
-    };
-    let code = output.status.code();
-    let (stdout, stderr) = (
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr),
-    );
-    if !output.status.success() {
-        let ex = first_non_empty_line(&stderr)
-            .or_else(|| first_non_empty_line(&stdout))
-            .unwrap_or("no diagnostic output");
-        return fail(
-            "PLAN-CHECK-NONZERO",
-            code,
-            None,
-            format!("tools/plan-check exited with {code:?}: {ex}"),
+        let output = Command::new(&cfg.python)
+            .args(["-I"])
+            .arg(&cfg.tool_path)
+            .arg("--plan")
+            .arg(&cfg.plan_path)
+            .current_dir(&cfg.working_dir)
+            .output()
+            .map_err(|e| {
+                let py = cfg.python.to_string_lossy();
+                err(
+                    "PLAN-CHECK-INTERPRETER-MISSING",
+                    None,
+                    None,
+                    format!("cannot invoke Python interpreter `{py}`: {e}"),
+                )
+            })?;
+        let code = output.status.code();
+        let (stdout, stderr) = (
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
         );
-    }
-    let Some(line) = stdout.lines().rev().find(|l| !l.trim().is_empty()) else {
-        let msg = "tools/plan-check exited 0 without emitting its summary JSON line".into();
-        return fail("PLAN-CHECK-NO-SUMMARY", code, None, msg);
-    };
-    let parsed: Json = match serde_json::from_str(line) {
-        Ok(v) => v,
-        Err(err) => {
-            let msg = format!("tools/plan-check summary line is not valid JSON: {err}");
-            return fail("PLAN-CHECK-BAD-SUMMARY", code, None, msg);
+        if !output.status.success() {
+            let ex = first_non_empty_line(&stderr)
+                .or_else(|| first_non_empty_line(&stdout))
+                .unwrap_or("no diagnostic output");
+            return Err(err(
+                "PLAN-CHECK-NONZERO",
+                code,
+                None,
+                format!("tools/plan-check exited with {code:?}: {ex}"),
+            ));
         }
-    };
-    let check_name = parsed.get("check").and_then(Json::as_str);
-    let reported_exit = parsed.get("exit").and_then(Json::as_u64);
-    let violations = parsed.get("violations").and_then(Json::as_u64);
-    if check_name != Some("plan-check") || reported_exit != Some(0) || violations != Some(0) {
-        let msg = format!(
-            "tools/plan-check summary invalid: check={check_name:?} exit={reported_exit:?} violations={violations:?}"
+        let line = stdout
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .ok_or_else(|| {
+                err(
+                    "PLAN-CHECK-NO-SUMMARY",
+                    code,
+                    None,
+                    "tools/plan-check exited 0 without emitting its summary JSON line".into(),
+                )
+            })?;
+        let parsed: Json = serde_json::from_str(line).map_err(|e| {
+            err(
+                "PLAN-CHECK-BAD-SUMMARY",
+                code,
+                None,
+                format!("tools/plan-check summary line is not valid JSON: {e}"),
+            )
+        })?;
+        let (check_name, reported_exit, violations) = (
+            parsed.get("check").and_then(Json::as_str),
+            parsed.get("exit").and_then(Json::as_u64),
+            parsed.get("violations").and_then(Json::as_u64),
         );
-        return fail("PLAN-CHECK-VIOLATIONS", code, violations, msg);
-    }
-    PlanCheckResult {
-        passed: true,
-        exit_code: code,
-        failure: None,
-        violations: Some(0),
-        detail: "tools/plan-check passed with 0 violations".into(),
+        if check_name != Some("plan-check") || reported_exit != Some(0) || violations != Some(0) {
+            let msg = format!(
+                "tools/plan-check summary invalid: check={check_name:?} exit={reported_exit:?} violations={violations:?}"
+            );
+            return Err(err("PLAN-CHECK-VIOLATIONS", code, violations, msg));
+        }
+        Ok(code)
+    };
+    match run() {
+        Ok(exit_code) => PlanCheckResult {
+            passed: true,
+            exit_code,
+            failure: None,
+            violations: Some(0),
+            detail: "tools/plan-check passed with 0 violations".into(),
+        },
+        Err(res) => *res,
     }
 }
 
@@ -805,9 +823,10 @@ pub fn run_week1_checker_with_overrides(
 
     for row in inventory.criteria() {
         let key = row.criterion.as_str();
+        let ov = overrides.get(key).cloned();
         let (subject_kind, outcome) = match &row.subject {
             Subject::Present { check } => {
-                let exec = overrides.get(key).cloned().unwrap_or_else(|| {
+                let exec = ov.unwrap_or_else(|| {
                     if check.as_str() == WEEK1_INTEGRITY_CHECK_ID {
                         integrity_exec.clone()
                     } else {
@@ -829,25 +848,28 @@ pub fn run_week1_checker_with_overrides(
                 )
             }
             Subject::Absent { marker } => {
-                let outcome = if let Some(mr) = inventory.marker(marker) {
-                    let exec = overrides.get(key).cloned().unwrap_or_else(|| {
-                        CheckExecution::missing_capability(&mr.expected_failure)
-                    });
-                    evaluate_case(EvalSubject::Absent { marker: mr }, &exec)
-                } else {
-                    let exec = overrides.get(key).cloned().unwrap_or_else(|| {
-                        CheckExecution::fail(
-                            0,
-                            "UNREGISTERED-MARKER",
-                            format!("marker `{marker}` not found"),
+                let outcome = match inventory.marker(marker) {
+                    Some(mr) => {
+                        let exec = ov.unwrap_or_else(|| {
+                            CheckExecution::missing_capability(&mr.expected_failure)
+                        });
+                        evaluate_case(EvalSubject::Absent { marker: mr }, &exec)
+                    }
+                    None => {
+                        let exec = ov.unwrap_or_else(|| {
+                            CheckExecution::fail(
+                                0,
+                                "UNREGISTERED-MARKER",
+                                format!("marker `{marker}` not found"),
+                            )
+                        });
+                        evaluate_case(
+                            EvalSubject::AbsentUnregistered {
+                                marker_id: marker.as_str(),
+                            },
+                            &exec,
                         )
-                    });
-                    evaluate_case(
-                        EvalSubject::AbsentUnregistered {
-                            marker_id: marker.as_str(),
-                        },
-                        &exec,
-                    )
+                    }
                 };
                 ("absent".into(), outcome)
             }
@@ -953,100 +975,76 @@ struct CaptureManifestRow {
 /// byte length. Executes real assertions (never a vacuous stub).
 pub fn check_week0_archive_capture(capture_dir: &Path) -> CheckExecution {
     let mut rec = AssertionRecorder::new();
-    let fail = |mut rec: AssertionRecorder, code: &str, msg: String| {
-        rec.record_failure(code, msg);
-        rec.finish()
-    };
-
-    let inv_path = capture_dir.join("inventory.toml");
-    let inv_text = match fs::read_to_string(&inv_path) {
-        Ok(t) => t,
-        Err(e) => {
-            return fail(
-                rec,
-                "ARCHIVE-INVENTORY-READ",
-                format!("{}: {e}", inv_path.display()),
-            );
-        }
-    };
-    let inv: CaptureInventoryFile = match toml::from_str(&inv_text) {
-        Ok(p) => p,
-        Err(e) => return fail(rec, "ARCHIVE-INVENTORY-PARSE", e.to_string()),
-    };
-    rec.record_assert(
-        !inv.inventory.schema.trim().is_empty(),
-        "ARCHIVE-EMPTY-SCHEMA",
-        "inventory.schema must be non-empty",
-    );
-    rec.record_assert(
-        !inv.inventory.digest.trim().is_empty(),
-        "ARCHIVE-EMPTY-DIGEST",
-        "inventory.digest must be non-empty",
-    );
-    rec.record_assert(
-        !inv.target.is_empty(),
-        "ARCHIVE-EMPTY-TARGETS",
-        "inventory must list at least one target",
-    );
-
-    let mp = capture_dir.join("manifest.jsonl");
-    let manifest_text = match fs::read_to_string(&mp) {
-        Ok(t) => t,
-        Err(e) => {
-            return fail(
-                rec,
-                "ARCHIVE-MANIFEST-READ",
-                format!("{}: {e}", mp.display()),
-            );
-        }
-    };
-    let mut manifest_rows = BTreeMap::new();
-    for (idx, line) in manifest_text
-        .lines()
-        .enumerate()
-        .filter(|(_, l)| !l.trim().is_empty())
-    {
-        let row: CaptureManifestRow = match serde_json::from_str(line) {
-            Ok(r) => r,
-            Err(e) => {
-                return fail(
-                    rec,
-                    "ARCHIVE-MANIFEST-PARSE",
-                    format!("line {}: {e}", idx + 1),
-                );
-            }
+    let run = |rec: &mut AssertionRecorder| -> Result<(), (&'static str, String)> {
+        let read_str = |p: &Path, code: &'static str| {
+            fs::read_to_string(p).map_err(|e| (code, format!("{}: {e}", p.display())))
         };
-        let bp = capture_dir.join(&row.rel_path);
-        let blob = match fs::read(&bp) {
-            Ok(b) => b,
-            Err(e) => {
-                return fail(rec, "ARCHIVE-BLOB-READ", format!("{}: {e}", bp.display()));
-            }
-        };
-        let (tid, want, got) = (&row.target_id, row.bytes, blob.len());
-        rec.record_assert(
-            got as u64 == want,
-            "ARCHIVE-BLOB-LEN",
-            format!("target `{tid}` byte length mismatch: expected {want}, got {got}"),
-        );
-        let sha = sha256_hex(&blob);
-        rec.record_assert(
-            sha == row.sha256,
-            "ARCHIVE-BLOB-SHA256",
-            format!(
-                "target `{tid}` sha256 mismatch: expected {}, got {sha}",
-                row.sha256
+        let inv_text = read_str(
+            &capture_dir.join("inventory.toml"),
+            "ARCHIVE-INVENTORY-READ",
+        )?;
+        let inv: CaptureInventoryFile =
+            toml::from_str(&inv_text).map_err(|e| ("ARCHIVE-INVENTORY-PARSE", e.to_string()))?;
+        for (ok, code, msg) in [
+            (
+                !inv.inventory.schema.trim().is_empty(),
+                "ARCHIVE-EMPTY-SCHEMA",
+                "inventory.schema must be non-empty",
             ),
-        );
-        manifest_rows.insert(row.target_id.clone(), row);
-    }
-    for t in &inv.target {
-        let tid = &t.target_id;
-        rec.record_assert(
-            manifest_rows.contains_key(tid),
-            "ARCHIVE-MISSING-MANIFEST-ROW",
-            format!("inventory target `{tid}` absent from manifest.jsonl"),
-        );
+            (
+                !inv.inventory.digest.trim().is_empty(),
+                "ARCHIVE-EMPTY-DIGEST",
+                "inventory.digest must be non-empty",
+            ),
+            (
+                !inv.target.is_empty(),
+                "ARCHIVE-EMPTY-TARGETS",
+                "inventory must list at least one target",
+            ),
+        ] {
+            rec.record_assert(ok, code, msg);
+        }
+        let manifest_text = read_str(&capture_dir.join("manifest.jsonl"), "ARCHIVE-MANIFEST-READ")?;
+        let mut manifest_rows = BTreeMap::new();
+        for (idx, line) in manifest_text
+            .lines()
+            .enumerate()
+            .filter(|(_, l)| !l.trim().is_empty())
+        {
+            let row: CaptureManifestRow = serde_json::from_str(line)
+                .map_err(|e| ("ARCHIVE-MANIFEST-PARSE", format!("line {}: {e}", idx + 1)))?;
+            let bp = capture_dir.join(&row.rel_path);
+            let blob = fs::read(&bp)
+                .map_err(|e| ("ARCHIVE-BLOB-READ", format!("{}: {e}", bp.display())))?;
+            let (tid, want, got) = (&row.target_id, row.bytes, blob.len());
+            rec.record_assert(
+                got as u64 == want,
+                "ARCHIVE-BLOB-LEN",
+                format!("target `{tid}` byte length mismatch: expected {want}, got {got}"),
+            );
+            let sha = sha256_hex(&blob);
+            rec.record_assert(
+                sha == row.sha256,
+                "ARCHIVE-BLOB-SHA256",
+                format!(
+                    "target `{tid}` sha256 mismatch: expected {}, got {sha}",
+                    row.sha256
+                ),
+            );
+            manifest_rows.insert(row.target_id.clone(), row);
+        }
+        for t in &inv.target {
+            let tid = &t.target_id;
+            rec.record_assert(
+                manifest_rows.contains_key(tid),
+                "ARCHIVE-MISSING-MANIFEST-ROW",
+                format!("inventory target `{tid}` absent from manifest.jsonl"),
+            );
+        }
+        Ok(())
+    };
+    if let Err((code, msg)) = run(&mut rec) {
+        rec.record_failure(code, msg);
     }
     rec.finish()
 }

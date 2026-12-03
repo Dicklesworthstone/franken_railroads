@@ -340,9 +340,11 @@ pub enum FixtureError {
 impl fmt::Display for FixtureError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Io { path: p, detail: d } => write!(f, "fixture I/O error at {p}: {d}"),
-            Self::Parse { path: p, detail: d } => write!(f, "fixture TOML parse error at {p}: {d}"),
-            Self::ManifestSchema { detail: d } => write!(f, "invalid fixture manifest: {d}"),
+            Self::Io { path, detail } => write!(f, "fixture I/O error at {path}: {detail}"),
+            Self::Parse { path, detail } => {
+                write!(f, "fixture TOML parse error at {path}: {detail}")
+            }
+            Self::ManifestSchema { detail } => write!(f, "invalid fixture manifest: {detail}"),
             Self::DuplicateFixtureId { id } => write!(f, "duplicate fixture id in manifest: {id}"),
             Self::MissingRequiredFixture { id } => {
                 write!(f, "missing required §39.5 fixture in manifest: {id}")
@@ -353,84 +355,67 @@ impl fmt::Display for FixtureError {
             Self::UnexpectedDirectory { name } => {
                 write!(f, "unlisted directory under fixtures/permanent/: {name}")
             }
-            Self::MissingFile {
-                fixture_id: id,
-                file,
-            } => {
-                write!(f, "fixture {id} is missing required file {file}")
+            Self::MissingFile { fixture_id, file } => {
+                write!(f, "fixture {fixture_id} is missing required file {file}")
             }
-            Self::MetadataMismatch {
-                fixture_id: id,
-                detail: d,
-            } => {
-                write!(f, "fixture {id} metadata mismatch: {d}")
+            Self::MetadataMismatch { fixture_id, detail } => {
+                write!(f, "fixture {fixture_id} metadata mismatch: {detail}")
             }
             Self::DigestMismatch {
-                fixture_id: id,
-                expected: e,
-                actual: a,
+                fixture_id,
+                expected,
+                actual,
             } => {
                 write!(
                     f,
-                    "fixture {id} digest mismatch: manifest {e} != actual {a}"
+                    "fixture {fixture_id} digest mismatch: manifest {expected} != actual {actual}"
                 )
             }
             Self::CaptureDigestMismatch {
-                fixture_id: id,
-                field: fl,
-                expected: e,
-                actual: a,
+                fixture_id,
+                field,
+                expected,
+                actual,
             } => {
                 write!(
                     f,
-                    "fixture {id} capture.{fl} mismatch: recorded {e} != actual {a}"
+                    "fixture {fixture_id} capture.{field} mismatch: recorded {expected} != actual {actual}"
                 )
             }
-            Self::EmptyExpectedOutcome {
-                fixture_id: id,
-                detail: d,
-            } => {
-                write!(f, "fixture {id} has empty expected outcome: {d}")
-            }
-            Self::MissingConsumers {
-                fixture_id: id,
-                detail: d,
-            } => {
-                write!(f, "fixture {id} has invalid consumers: {d}")
+            Self::EmptyExpectedOutcome { fixture_id, detail } => write!(
+                f,
+                "fixture {fixture_id} has empty expected outcome: {detail}"
+            ),
+            Self::MissingConsumers { fixture_id, detail } => {
+                write!(f, "fixture {fixture_id} has invalid consumers: {detail}")
             }
             Self::InvalidCaptureRecord {
-                fixture_id: id,
-                field: fl,
-                detail: d,
-            } => {
-                write!(f, "fixture {id} invalid capture.{fl}: {d}")
-            }
+                fixture_id,
+                field,
+                detail,
+            } => write!(f, "fixture {fixture_id} invalid capture.{field}: {detail}"),
             Self::CandidateOracleForbidden {
-                fixture_id: id,
-                field: fl,
-                token: t,
-            } => write!(
+                fixture_id,
+                field,
+                token,
+            } => {
+                write!(
+                    f,
+                    "fixture {fixture_id} capture.{field} names candidate frr binary/crate `{token}` (GATE-HARN-5)"
+                )
+            }
+            Self::InvalidPendingMarker { fixture_id, detail } => write!(
                 f,
-                "fixture {id} capture.{fl} names candidate frr binary/crate `{t}` (GATE-HARN-5)"
+                "fixture {fixture_id} invalid pending_data marker: {detail}"
             ),
-            Self::InvalidPendingMarker {
-                fixture_id: id,
-                detail: d,
-            } => {
-                write!(f, "fixture {id} invalid pending_data marker: {d}")
-            }
-            Self::InvalidDrNaming {
-                fixture_id: id,
-                detail: d,
-            } => {
-                write!(f, "fixture {id} violates DR suite naming (§39.5): {d}")
-            }
-            Self::PlantedErrorModified {
-                fixture_id: id,
-                detail: d,
-            } => {
-                write!(f, "fixture {id} planted-error invariant broken: {d}")
-            }
+            Self::InvalidDrNaming { fixture_id, detail } => write!(
+                f,
+                "fixture {fixture_id} violates DR suite naming (§39.5): {detail}"
+            ),
+            Self::PlantedErrorModified { fixture_id, detail } => write!(
+                f,
+                "fixture {fixture_id} planted-error invariant broken: {detail}"
+            ),
         }
     }
 }
@@ -532,21 +517,21 @@ pub fn verify_permanent_fixtures(root: &Path) -> Result<VerificationReport, Fixt
     let mut assertions_executed: usize = 0;
 
     if manifest.schema_version != MANIFEST_SCHEMA_VERSION {
-        let v = manifest.schema_version;
         return Err(schema_err(format!(
-            "expected schema_version {MANIFEST_SCHEMA_VERSION}, found {v}"
+            "expected schema_version {MANIFEST_SCHEMA_VERSION}, found {}",
+            manifest.schema_version
         )));
     }
     if manifest.hash_algorithm != MANIFEST_HASH_ALGORITHM {
-        let a = &manifest.hash_algorithm;
         return Err(schema_err(format!(
-            "expected hash_algorithm `{MANIFEST_HASH_ALGORITHM}`, found `{a}`"
+            "expected hash_algorithm `{MANIFEST_HASH_ALGORITHM}`, found `{}`",
+            manifest.hash_algorithm
         )));
     }
     if manifest.domain != DIR_DIGEST_DOMAIN {
-        let d = &manifest.domain;
         return Err(schema_err(format!(
-            "expected domain `{DIR_DIGEST_DOMAIN}`, found `{d}`"
+            "expected domain `{DIR_DIGEST_DOMAIN}`, found `{}`",
+            manifest.domain
         )));
     }
     if manifest.manifest_plan_anchor.trim().is_empty() {
@@ -693,9 +678,8 @@ fn parse_expected_file(fixture_id: &str, path: &Path) -> Result<ExpectedOutcome,
 }
 
 fn parse_capture_file(fixture_id: &str, path: &Path) -> Result<CaptureRecord, FixtureError> {
-    let raw = fs::read_to_string(path).map_err(|e| io_err(path, e))?;
-    let table: toml::Table = toml::from_str(&raw).map_err(|e| parse_err(path, e))?;
-    const REQ: [&str; 10] = [
+    let table: toml::Table = parse_toml_file(path)?;
+    for field in [
         "oracle",
         "version",
         "platform",
@@ -706,8 +690,7 @@ fn parse_capture_file(fixture_id: &str, path: &Path) -> Result<CaptureRecord, Fi
         "date",
         "licence",
         "candidate_independence",
-    ];
-    for &field in &REQ {
+    ] {
         if !table.contains_key(field) {
             return Err(FixtureError::InvalidCaptureRecord {
                 fixture_id: fixture_id.into(),
@@ -716,7 +699,9 @@ fn parse_capture_file(fixture_id: &str, path: &Path) -> Result<CaptureRecord, Fi
             });
         }
     }
-    toml::from_str(&raw).map_err(|e| parse_err(path, e))
+    toml::Value::Table(table)
+        .try_into()
+        .map_err(|e| parse_err(path, e))
 }
 
 fn validate_safe_id(id: &str) -> Result<(), FixtureError> {
@@ -782,12 +767,16 @@ fn validate_fixture_data(entry: &ManifestEntry, data: &FixtureData) -> Result<()
         detail: d,
     };
     if data.fixture_id != entry.id {
-        let (a, b) = (&data.fixture_id, &entry.id);
-        return Err(meta(format!("data.fixture_id `{a}` != manifest `{b}`")));
+        return Err(meta(format!(
+            "data.fixture_id `{}` != manifest `{}`",
+            data.fixture_id, entry.id
+        )));
     }
     if data.display_name != entry.display_name {
-        let (a, b) = (&data.display_name, &entry.display_name);
-        return Err(meta(format!("data.display_name `{a}` != manifest `{b}`")));
+        return Err(meta(format!(
+            "data.display_name `{}` != manifest `{}`",
+            data.display_name, entry.display_name
+        )));
     }
     if data.suite != entry.suite
         || data.dr_case != entry.dr_case
@@ -809,24 +798,22 @@ fn validate_fixture_data(entry: &ManifestEntry, data: &FixtureData) -> Result<()
         return Err(meta("data.inputs table must not be empty".into()));
     }
     match data.data_state {
-        DataState::Complete => {
-            if data.pending_data.is_some() || entry.pending_producing_bead.is_some() {
-                return Err(pend(
-                    "complete fixture must not carry a pending_data marker".into(),
-                ));
-            }
+        DataState::Complete
+            if data.pending_data.is_some() || entry.pending_producing_bead.is_some() =>
+        {
+            return Err(pend(
+                "complete fixture must not carry a pending_data marker".into(),
+            ));
         }
+        DataState::Complete => {}
         DataState::PendingData => {
-            let Some(m) = &data.pending_data else {
-                return Err(pend(
-                    "pending_data fixture requires [pending_data] table".into(),
-                ));
-            };
-            let Some(mb) = &entry.pending_producing_bead else {
-                return Err(pend(
-                    "pending_data fixture requires manifest pending_producing_bead".into(),
-                ));
-            };
+            let m = data
+                .pending_data
+                .as_ref()
+                .ok_or_else(|| pend("pending_data fixture requires [pending_data] table".into()))?;
+            let mb = entry.pending_producing_bead.as_ref().ok_or_else(|| {
+                pend("pending_data fixture requires manifest pending_producing_bead".into())
+            })?;
             let pb = &m.producing_bead;
             if !pb.starts_with("BD-") || pb.len() < 7 {
                 return Err(pend(format!(
@@ -1071,10 +1058,7 @@ fn verify_digests(
 }
 
 fn is_hex_blake3(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    crate::is_hex_64(value)
 }
 
 #[cfg(not(feature = "mut-fix-oracle-frr"))]

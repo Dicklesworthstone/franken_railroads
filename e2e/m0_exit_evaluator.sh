@@ -225,15 +225,15 @@ elif mode == "decisions_written":
     scratch_dir = sys.argv[3]
     uses_dir = os.path.join(scratch_dir, "uses", "M0-fixture")
     expected = {
-        "GATE-FIX-A.md": ("Pass", 1),
-        "GATE-FIX-B.md": ("NotRun", 0),
-        "GATE-FIX-C.md": ("FallbackExercised", 1),
+        "GATE-FIX-A.md": ("Pass", ["gates/GATE-FIX-A/2026-12-03-check-a.md"], None),
+        "GATE-FIX-B.md": ("NotRun", [], None),
+        "GATE-FIX-C.md": ("FallbackExercised", ["gates/GATE-FIX-C/2026-12-03-check-c.md"], "fb-c"),
     }
     decisions_per_file_ok = True
     verdicts_match_golden = True
     selected_refs_ok = True
     snap = {}
-    for fname, (want_v, want_sel) in sorted(expected.items()):
+    for fname, (want_v, want_sel, want_fb) in sorted(expected.items()):
         p = os.path.join(uses_dir, fname)
         raw = open(p, "rb").read()
         snap[fname] = hashlib.sha256(raw).hexdigest()
@@ -245,7 +245,9 @@ elif mode == "decisions_written":
         d = decs[0]
         if verdict_name(d["verdict"]) != want_v:
             verdicts_match_golden = False
-        if len(d.get("selected", [])) != want_sel or len(d.get("selected_digests", [])) != want_sel:
+        if want_fb is not None and d["verdict"].get("FallbackExercised", {}).get("fallback") != want_fb:
+            verdicts_match_golden = False
+        if d.get("selected", []) != want_sel or len(d.get("selected_digests", [])) != len(want_sel):
             selected_refs_ok = False
     write_json(out_path, {
         "files_checked": len(expected),

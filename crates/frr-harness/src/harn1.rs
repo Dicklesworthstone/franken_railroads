@@ -328,8 +328,7 @@ pub fn is_dated_by_cutoff(date: &str) -> bool {
 }
 
 pub fn is_sha256_digest(s: &str) -> bool {
-    s.strip_prefix("sha256:")
-        .is_some_and(|h| h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+    s.strip_prefix("sha256:").is_some_and(crate::is_hex_64)
 }
 
 pub fn parse_gate_record(text: &str) -> Result<Harn1GateReceipt, String> {

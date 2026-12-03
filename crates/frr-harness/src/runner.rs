@@ -389,9 +389,9 @@ pub fn init_plan(
     }
     let path = plan_path(run_dir);
     if path.exists() {
-        let p = path.display();
         return fault(format!(
-            "`{p}` already exists (a run may only be planned once)"
+            "`{}` already exists (a run may only be planned once)",
+            path.display()
         ));
     }
     let run_id = run_id_override
@@ -462,20 +462,17 @@ pub fn init_plan(
         breakdown: spec.breakdown,
         steps: spec.steps,
     };
-    if let Err(err) = crate::write_pretty_json(&path, &plan) {
+    if let Err(err) = crate::write_pretty_json(&path, &plan)
+        .and_then(|()| save_state(run_dir, &RunnerState::default()))
+    {
         return fault(err);
     }
-    if let Err(err) = save_state(run_dir, &RunnerState::default()) {
-        return fault(err);
-    }
-    let (sc, rid, n, rd) = (
-        &plan.script,
-        &plan.run_id,
-        plan.steps.len(),
-        run_dir.display(),
-    );
     StepResult::ok(format!(
-        "[e2e] planned `{sc}` run `{rid}` ({n} steps) in {rd}\n"
+        "[e2e] planned `{}` run `{}` ({} steps) in {}\n",
+        plan.script,
+        plan.run_id,
+        plan.steps.len(),
+        run_dir.display()
     ))
 }
 
@@ -817,28 +814,23 @@ fn prepare_step<'a>(
             "[e2e] step `{step_id}` {stopped_verb} because run already stopped\n"
         )));
     }
-    let Some(planned) = find_planned_step(&plan, step_id).cloned() else {
-        let msg = format!("step `{step_id}` is not declared in plan.json");
-        return Err(record_fault(
+    let mut fault = |msg: &str| {
+        Err(record_fault(
             run_dir,
             &plan,
             &mut state,
             step_id,
             FaultPhase::Setup,
-            &msg,
-        ));
+            msg,
+        ))
+    };
+    let Some(planned) = find_planned_step(&plan, step_id).cloned() else {
+        return fault(&format!("step `{step_id}` is not declared in plan.json"));
     };
     if let Some((bad_kind, detail)) = forbidden_kind
         && planned.kind == Some(bad_kind)
     {
-        return Err(record_fault(
-            run_dir,
-            &plan,
-            &mut state,
-            step_id,
-            FaultPhase::Setup,
-            detail,
-        ));
+        return fault(detail);
     }
     Ok(PreparedStep {
         run_dir,
@@ -1505,30 +1497,41 @@ pub fn finish_run(run_dir: &Path) -> StepResult {
         };
     }
 
-    // Parse existing lines in log.jsonl to discover recorded steps & detect forged summaries.
-    let existing_raw = fs::read_to_string(log_path(run_dir)).unwrap_or_default();
-    let mut recorded_steps: BTreeMap<String, Value> = BTreeMap::new();
-    let mut pre_existing_summary_count = 0usize;
-    let mut has_interruption = false;
-
-    for line in existing_raw.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
+    let mut seen = BTreeSet::new();
+    let (mut pre_summaries, mut has_interruption) = (0usize, false);
+    let mut statuses: BTreeMap<String, &str> = BTreeMap::new();
+    for line in fs::read_to_string(log_path(run_dir))
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+    {
+        let Ok(val) = serde_json::from_str::<Value>(line.trim()) else {
             continue;
-        }
-        if let Ok(val) = serde_json::from_str::<Value>(trimmed)
-            && let Some(obj) = val.as_object()
-        {
-            match obj.get("tag").and_then(Value::as_str) {
-                Some("summary") => pre_existing_summary_count += 1,
-                Some("interruption") => has_interruption = true,
-                Some("cab_step" | "artifact_step" | "runner_fault") => {
-                    if let Some(step) = obj.get("step").and_then(Value::as_str) {
-                        recorded_steps.entry(step.to_owned()).or_insert(val);
-                    }
+        };
+        let Some(obj) = val.as_object() else {
+            continue;
+        };
+        match obj.get("tag").and_then(Value::as_str) {
+            Some("summary") => pre_summaries += 1,
+            Some("interruption") => has_interruption = true,
+            Some(t @ ("cab_step" | "artifact_step" | "runner_fault")) => {
+                if let Some(step) = obj.get("step").and_then(Value::as_str)
+                    && seen.insert(step.to_owned())
+                {
+                    let kind = if t == "runner_fault" {
+                        "fault"
+                    } else {
+                        match obj.get("verdict").and_then(Value::as_str) {
+                            Some("pass") => "pass",
+                            Some("fail") => "fail",
+                            Some("skip") => "skip",
+                            _ => "unexecuted",
+                        }
+                    };
+                    statuses.insert(step.to_owned(), kind);
                 }
-                _ => {}
             }
+            _ => {}
         }
     }
 
@@ -1539,9 +1542,8 @@ pub fn finish_run(run_dir: &Path) -> StepResult {
     }
 
     if !state.finished {
-        // Append unexecuted records for every planned step not yet logged.
         for planned in &plan.steps {
-            if recorded_steps.contains_key(&planned.step) {
+            if seen.contains(&planned.step) {
                 continue;
             }
             let rec = build_unexecuted_record(&plan, planned);
@@ -1551,9 +1553,7 @@ pub fn finish_run(run_dir: &Path) -> StepResult {
                     planned.step
                 ));
             }
-            if let Ok(val) = serde_json::to_value(&rec) {
-                recorded_steps.insert(planned.step.clone(), val);
-            }
+            statuses.insert(planned.step.clone(), "unexecuted");
         }
 
         let manifest_name = "run_manifest.json";
@@ -1563,30 +1563,23 @@ pub fn finish_run(run_dir: &Path) -> StepResult {
         });
         let _ = crate::write_pretty_json(&run_dir.join(manifest_name), &manifest_body);
 
-        let skip_runner_summary = should_skip_runner_summary(pre_existing_summary_count);
-
-        if !skip_runner_summary {
+        if !should_skip_runner_summary(pre_summaries) {
             let (mut passed, mut failed, mut skipped, mut unexecuted, mut faults) = (0, 0, 0, 0, 0);
             let mut first_failing: Option<String> = None;
             for planned in &plan.steps {
-                let Some(val) = recorded_steps.get(&planned.step) else {
-                    unexecuted += 1;
-                    continue;
-                };
-                if val.get("tag").and_then(Value::as_str) == Some("runner_fault") {
-                    faults += 1;
-                    failed += 1;
-                    first_failing.get_or_insert_with(|| planned.step.clone());
-                } else {
-                    match val.get("verdict").and_then(Value::as_str) {
-                        Some("pass") => passed += 1,
-                        Some("fail") => {
-                            failed += 1;
-                            first_failing.get_or_insert_with(|| planned.step.clone());
-                        }
-                        Some("skip") => skipped += 1,
-                        _ => unexecuted += 1,
+                match statuses.get(&planned.step).copied().unwrap_or("unexecuted") {
+                    "pass" => passed += 1,
+                    "skip" => skipped += 1,
+                    "fail" => {
+                        failed += 1;
+                        first_failing.get_or_insert_with(|| planned.step.clone());
                     }
+                    "fault" => {
+                        faults += 1;
+                        failed += 1;
+                        first_failing.get_or_insert_with(|| planned.step.clone());
+                    }
+                    _ => unexecuted += 1,
                 }
             }
 
@@ -1714,22 +1707,14 @@ fn write_crash_pack(
 /// Verify every file listed in a [`FixtureDigestManifest`] against its committed
 /// BLAKE3/SHA256 digest and write a JSON report (used by `e2e/runner_contract.sh` step 1).
 pub fn check_fixture_manifest(manifest_path: &Path, out_path: &Path) -> StepResult {
-    let raw = match fs::read_to_string(manifest_path) {
-        Ok(s) => s,
-        Err(e) => {
-            return StepResult::fault(format!(
-                "[e2e] check-manifest: cannot read `{}`: {e}\n",
-                manifest_path.display()
-            ));
-        }
+    let mp = manifest_path.display();
+    let Ok(raw) = fs::read_to_string(manifest_path) else {
+        return StepResult::fault(format!("[e2e] check-manifest: cannot read `{mp}`\n"));
     };
     let manifest: FixtureDigestManifest = match serde_json::from_str(&raw) {
         Ok(m) => m,
         Err(e) => {
-            return StepResult::fault(format!(
-                "[e2e] check-manifest: malformed `{}`: {e}\n",
-                manifest_path.display()
-            ));
+            return StepResult::fault(format!("[e2e] check-manifest: malformed `{mp}`: {e}\n"));
         }
     };
     let base_dir = manifest_path.parent().unwrap_or_else(|| Path::new("."));
@@ -1748,9 +1733,7 @@ pub fn check_fixture_manifest(manifest_path: &Path, out_path: &Path) -> StepResu
                         DigestAlgorithm::Sha256 => Digest::sha256_bytes(&bytes),
                     };
                     let matched = act == exp;
-                    if !matched {
-                        mismatches += 1;
-                    }
+                    mismatches += usize::from(!matched);
                     json!({"path": entry.path, "expected": exp.as_str(), "actual": act.as_str(), "matched": matched})
                 }
                 Err(err) => {
@@ -1761,14 +1744,10 @@ pub fn check_fixture_manifest(manifest_path: &Path, out_path: &Path) -> StepResu
         };
         checked.push(row);
     }
-
     let report = json!({
-        "schema_version": manifest.schema_version,
-        "manifest": manifest_path.display().to_string(),
-        "checked_count": checked.len(),
-        "mismatches": mismatches,
-        "all_matched": mismatches == 0 && !checked.is_empty(),
-        "entries": checked,
+        "schema_version": manifest.schema_version, "manifest": mp.to_string(),
+        "checked_count": checked.len(), "mismatches": mismatches,
+        "all_matched": mismatches == 0 && !checked.is_empty(), "entries": checked,
     });
     if let Err(err) = crate::write_pretty_json(out_path, &report) {
         return StepResult::fault(format!("[e2e] check-manifest: {err}\n"));
@@ -1979,21 +1958,64 @@ pub fn evaluate_predicate(ctx: &Value, predicate: &str) -> Result<bool, String> 
 /// Dispatch `frr-harness e2e <subcommand> ...` arguments. Returns `(exit_code, stdout, stderr)`.
 /// Never emits exit code `1`.
 pub fn run_cli_args(args: &[String]) -> (i32, String, String) {
-    let Some(subcmd) = args.first().map(String::as_str) else {
-        return (EXIT_CLI_USAGE, String::new(), E2E_CLI_HELP.to_owned());
+    let Some(sub) = args.first().map(String::as_str) else {
+        return (EXIT_CLI_USAGE, String::new(), E2E_CLI_HELP.into());
     };
-    if matches!(subcmd, "-h" | "--help" | "help") {
-        return (EXIT_OK, E2E_CLI_HELP.to_owned(), String::new());
+    if matches!(sub, "-h" | "--help" | "help") {
+        return (EXIT_OK, E2E_CLI_HELP.into(), String::new());
     }
-
-    match subcmd {
-        "plan" => cli_plan(&args[1..]),
-        "cab-step" => cli_cab_step(&args[1..]),
-        "artifact-step" => cli_artifact_step(&args[1..]),
-        "skip" => cli_skip(&args[1..]),
-        "interrupt" => cli_interrupt(&args[1..]),
-        "finish" => cli_finish(&args[1..]),
-        "check-manifest" => cli_check_manifest(&args[1..]),
+    let rest = &args[1..];
+    let use_err = |u: &str| (EXIT_CLI_USAGE, String::new(), format!("[e2e] usage: {u}\n"));
+    let res = |r: StepResult| (r.exit_code, String::new(), r.stderr);
+    match sub {
+        "plan" => cli_plan(rest),
+        "cab-step" if rest.len() >= 4 && rest[2] == "--" => {
+            res(run_cab_step(Path::new(&rest[0]), &rest[1], &rest[3..]))
+        }
+        "cab-step" => use_err("frr-harness e2e cab-step <run_dir> <step> -- <cmd> [args...]"),
+        "artifact-step" if rest.len() == 4 || (rest.len() > 4 && rest[4] == "--") => {
+            let prod = if rest.len() == 4 { &[][..] } else { &rest[5..] };
+            res(run_artifact_step(
+                Path::new(&rest[0]),
+                &rest[1],
+                &rest[2],
+                &rest[3],
+                prod,
+            ))
+        }
+        "artifact-step" if rest.len() >= 4 => (
+            EXIT_CLI_USAGE,
+            String::new(),
+            "[e2e] artifact-step expects `--` before optional producer command\n".into(),
+        ),
+        "artifact-step" => use_err(
+            "frr-harness e2e artifact-step <run_dir> <step> <object> <expected-digest|predicate> [-- <producer> [args...]]",
+        ),
+        "skip" if rest.len() == 3 => res(run_skip_step(Path::new(&rest[0]), &rest[1], &rest[2])),
+        "skip" => use_err("frr-harness e2e skip <run_dir> <step> <reason>"),
+        "interrupt" if rest.len() >= 2 => {
+            match parse_kv_flags(&rest[2..], "interrupt", &["--step", "--signal"]) {
+                Ok(fl) => res(record_interruption(
+                    Path::new(&rest[0]),
+                    &rest[1],
+                    fl.get("--step").copied(),
+                    fl.get("--signal").copied(),
+                )),
+                Err(e) => e,
+            }
+        }
+        "interrupt" => {
+            use_err("frr-harness e2e interrupt <run_dir> <cause> [--step <step>] [--signal <sig>]")
+        }
+        "finish" if rest.len() == 1 => res(finish_run(Path::new(&rest[0]))),
+        "finish" => use_err("frr-harness e2e finish <run_dir>"),
+        "check-manifest" if rest.len() == 2 => res(check_fixture_manifest(
+            Path::new(&rest[0]),
+            Path::new(&rest[1]),
+        )),
+        "check-manifest" => {
+            use_err("frr-harness e2e check-manifest <manifest.json> <out_report.json>")
+        }
         other => (
             EXIT_CLI_USAGE,
             String::new(),
@@ -2004,10 +2026,6 @@ pub fn run_cli_args(args: &[String]) -> (i32, String, String) {
 
 fn cli_err(code: i32, msg: impl Into<String>) -> (i32, String, String) {
     (code, String::new(), msg.into())
-}
-
-fn cli_res(res: StepResult) -> (i32, String, String) {
-    (res.exit_code, String::new(), res.stderr)
 }
 
 fn parse_kv_flags<'a>(
@@ -2052,128 +2070,30 @@ fn cli_plan(args: &[String]) -> (i32, String, String) {
         Ok(f) => f,
         Err(e) => return e,
     };
-    let raw_spec = match flags.get("--spec").copied() {
-        Some("-") | None => {
-            let mut buf = String::new();
-            if let Err(e) = io::stdin().read_to_string(&mut buf) {
-                return cli_err(
-                    EXIT_FAULT,
-                    format!("[e2e] setup fault: failed reading plan spec from stdin: {e}\n"),
-                );
+    let load = || -> Result<PlanSpec, String> {
+        let raw = match flags.get("--spec").copied() {
+            Some("-") | None => {
+                let mut buf = String::new();
+                io::stdin()
+                    .read_to_string(&mut buf)
+                    .map_err(|e| format!("failed reading plan spec from stdin: {e}"))?;
+                buf
             }
-            buf
-        }
-        Some(path) => match fs::read_to_string(path) {
-            Ok(s) => s,
-            Err(e) => {
-                return cli_err(
-                    EXIT_FAULT,
-                    format!("[e2e] setup fault: cannot read plan spec `{path}`: {e}\n"),
-                );
+            Some(p) => {
+                fs::read_to_string(p).map_err(|e| format!("cannot read plan spec `{p}`: {e}"))?
             }
-        },
+        };
+        serde_json::from_str(&raw).map_err(|e| format!("invalid plan spec JSON: {e}"))
     };
-    let spec: PlanSpec = match serde_json::from_str(&raw_spec) {
+    let spec = match load() {
         Ok(s) => s,
-        Err(e) => {
-            return cli_err(
-                EXIT_FAULT,
-                format!("[e2e] setup fault: invalid plan spec JSON: {e}\n"),
-            );
-        }
+        Err(e) => return cli_err(EXIT_FAULT, format!("[e2e] setup fault: {e}\n")),
     };
-    cli_res(init_plan(
+    let r = init_plan(
         Path::new(run_dir),
         spec,
         flags.get("--script").copied(),
         flags.get("--run-id").copied(),
-    ))
-}
-
-fn cli_cab_step(args: &[String]) -> (i32, String, String) {
-    if args.len() < 4 || args[2] != "--" {
-        return cli_err(
-            EXIT_CLI_USAGE,
-            "[e2e] usage: frr-harness e2e cab-step <run_dir> <step> -- <cmd> [args...]\n",
-        );
-    }
-    cli_res(run_cab_step(Path::new(&args[0]), &args[1], &args[3..]))
-}
-
-fn cli_artifact_step(args: &[String]) -> (i32, String, String) {
-    if args.len() < 4 {
-        return cli_err(
-            EXIT_CLI_USAGE,
-            "[e2e] usage: frr-harness e2e artifact-step <run_dir> <step> <object> <expected-digest|predicate> [-- <producer> [args...]]\n",
-        );
-    }
-    let producer = if args.len() == 4 {
-        &[][..]
-    } else if args[4] == "--" {
-        &args[5..]
-    } else {
-        return cli_err(
-            EXIT_CLI_USAGE,
-            "[e2e] artifact-step expects `--` before optional producer command\n",
-        );
-    };
-    cli_res(run_artifact_step(
-        Path::new(&args[0]),
-        &args[1],
-        &args[2],
-        &args[3],
-        producer,
-    ))
-}
-
-fn cli_skip(args: &[String]) -> (i32, String, String) {
-    if args.len() != 3 {
-        return cli_err(
-            EXIT_CLI_USAGE,
-            "[e2e] usage: frr-harness e2e skip <run_dir> <step> <reason>\n",
-        );
-    }
-    cli_res(run_skip_step(Path::new(&args[0]), &args[1], &args[2]))
-}
-
-fn cli_interrupt(args: &[String]) -> (i32, String, String) {
-    if args.len() < 2 {
-        return cli_err(
-            EXIT_CLI_USAGE,
-            "[e2e] usage: frr-harness e2e interrupt <run_dir> <cause> [--step <step>] [--signal <sig>]\n",
-        );
-    }
-    let flags = match parse_kv_flags(&args[2..], "interrupt", &["--step", "--signal"]) {
-        Ok(f) => f,
-        Err(e) => return e,
-    };
-    cli_res(record_interruption(
-        Path::new(&args[0]),
-        &args[1],
-        flags.get("--step").copied(),
-        flags.get("--signal").copied(),
-    ))
-}
-
-fn cli_finish(args: &[String]) -> (i32, String, String) {
-    if args.len() != 1 {
-        return cli_err(
-            EXIT_CLI_USAGE,
-            "[e2e] usage: frr-harness e2e finish <run_dir>\n",
-        );
-    }
-    cli_res(finish_run(Path::new(&args[0])))
-}
-
-fn cli_check_manifest(args: &[String]) -> (i32, String, String) {
-    if args.len() != 2 {
-        return cli_err(
-            EXIT_CLI_USAGE,
-            "[e2e] usage: frr-harness e2e check-manifest <manifest.json> <out_report.json>\n",
-        );
-    }
-    cli_res(check_fixture_manifest(
-        Path::new(&args[0]),
-        Path::new(&args[1]),
-    ))
+    );
+    (r.exit_code, String::new(), r.stderr)
 }
