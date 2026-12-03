@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::frontier::{
     ExternalRequest, Frontier, FrontierLimits, OriginCounter, assign_child, assign_external,
+    check_dispatch,
 };
 use crate::queue::EventQueue;
 use crate::{EntityKey, EventKey, KernelFault, Phase, Tick};
@@ -275,10 +276,39 @@ impl<P: Payload> Scheduler<P> {
         origin: EntityKey,
         requests: Vec<Request<P>>,
     ) -> Result<Vec<EventKey>, KernelFault> {
+        self.enqueue_external(expected, origin, None, requests)
+    }
+
+    /// Import effects of a committed event in another replay component. The
+    /// adapter authenticates and binds that external cause; this primitive
+    /// only enforces causal key assignment and the current local frontier.
+    /// Same-tick effects obey the ordinary child phase/round rule. The batch
+    /// is preflighted completely before any queue or origin counter changes.
+    pub(crate) fn enqueue_after(
+        &mut self,
+        expected: Frontier,
+        origin: EntityKey,
+        cause: EventKey,
+        requests: Vec<Request<P>>,
+    ) -> Result<Vec<EventKey>, KernelFault> {
+        self.enqueue_external(expected, origin, Some(cause), requests)
+    }
+
+    fn enqueue_external(
+        &mut self,
+        expected: Frontier,
+        origin: EntityKey,
+        cause: Option<EventKey>,
+        requests: Vec<Request<P>>,
+    ) -> Result<Vec<EventKey>, KernelFault> {
         if expected != self.frontier {
             return Err(KernelFault::StaleBoundary);
         }
         check_entity(origin)?;
+        if let Some(cause) = cause {
+            check_entity(cause.target)?;
+            check_entity(cause.origin)?;
+        }
         let mut counter = self
             .origins
             .get(&origin)
@@ -288,15 +318,25 @@ impl<P: Payload> Scheduler<P> {
         for request in &requests {
             check_entity(request.target)?;
             check_payload(&request.payload)?;
-            let key = assign_external(
-                &self.frontier,
-                ExternalRequest {
-                    t: request.at,
-                    phase: request.phase,
-                    target: request.target,
-                },
-                &mut counter,
-            )?;
+            let key = match cause {
+                Some(cause) => assign_child(
+                    &cause,
+                    request.at,
+                    request.phase,
+                    request.target,
+                    &mut counter,
+                )?,
+                None => assign_external(
+                    &self.frontier,
+                    ExternalRequest {
+                        t: request.at,
+                        phase: request.phase,
+                        target: request.target,
+                    },
+                    &mut counter,
+                )?,
+            };
+            check_dispatch(&self.frontier, &key)?;
             self.check_new_identity(key)?;
             keys.push(key);
         }

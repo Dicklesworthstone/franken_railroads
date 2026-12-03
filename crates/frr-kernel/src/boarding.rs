@@ -69,6 +69,17 @@ pub struct ScheduledReadiness {
     pub order: ReadinessOrder,
 }
 
+/// A committed upstream event whose effect cannot precede its cause. The
+/// integrating adapter must authenticate this key against its source replay.
+/// A completion at Yard phase needs a later round when readiness has the same
+/// tick, regardless of an authored `BeforeClose` ordering preference.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadinessCause {
+    pub boarding: Boarding,
+    pub car: EntityKey,
+    pub committed_by: EventKey,
+}
+
 #[derive(Clone, Debug)]
 pub struct BoardingInput {
     /// Binding to the caller's scenario and admitted planning inputs.
@@ -125,13 +136,38 @@ pub struct BoardingReport {
 #[derive(Debug, PartialEq, Eq)]
 pub enum BoardingError {
     DuplicateBoarding(Boarding),
-    ConflictingStop { run: ServiceRun, stop: u16 },
+    ConflictingStop {
+        run: ServiceRun,
+        stop: u16,
+    },
     ConflictingSupersession(ServiceRun),
     MissingCutoff(Boarding),
-    DuplicateCar { boarding: Boarding, car: EntityKey },
+    DuplicateCar {
+        boarding: Boarding,
+        car: EntityKey,
+    },
     WrongCarKind(EntityKey),
-    UnknownReadiness { boarding: Boarding, car: EntityKey },
-    DuplicateReadiness { boarding: Boarding, car: EntityKey },
+    UnknownReadiness {
+        boarding: Boarding,
+        car: EntityKey,
+    },
+    DuplicateReadiness {
+        boarding: Boarding,
+        car: EntityKey,
+    },
+    UnknownCause {
+        boarding: Boarding,
+        car: EntityKey,
+    },
+    DuplicateCause {
+        boarding: Boarding,
+        car: EntityKey,
+    },
+    CauseAfterReadiness {
+        car: EntityKey,
+        cause: Tick,
+        ready: Tick,
+    },
     Connection(ConnectionFault),
     Kernel(KernelFault),
     Overflow,
@@ -176,7 +212,19 @@ pub struct BoardingReplay {
 }
 
 impl BoardingReplay {
-    pub fn new(mut input: BoardingInput) -> Result<Self, BoardingError> {
+    pub fn new(input: BoardingInput) -> Result<Self, BoardingError> {
+        Self::with_causes(input, Vec::new())
+    }
+
+    /// Use real upstream completion keys for physical readiness. Causes are
+    /// optional for authored inputs, but each supplied cause must uniquely
+    /// match a scheduled readiness and commit no later than its ready tick.
+    /// Cutoff closes keep their original tick and initial round; readiness
+    /// causally forced into a later round at that tick therefore misses.
+    pub fn with_causes(
+        mut input: BoardingInput,
+        mut causes: Vec<ReadinessCause>,
+    ) -> Result<Self, BoardingError> {
         input.rows.sort_by_key(|row| boarding_key(row.boarding()));
         input
             .readiness
@@ -243,7 +291,36 @@ impl BoardingReplay {
         if input.rows.len() > u32::MAX as usize {
             return Err(BoardingError::Overflow);
         }
-        let binding = wire::input_digest(&input);
+        causes.sort_unstable_by_key(|cause| (boarding_key(cause.boarding), cause.car));
+        let ready_times: BTreeMap<_, _> = input
+            .readiness
+            .iter()
+            .map(|ready| ((boarding_key(ready.boarding), ready.car), ready.at))
+            .collect();
+        let mut by_cause = BTreeMap::new();
+        for cause in &causes {
+            let identity = (boarding_key(cause.boarding), cause.car);
+            let ready = ready_times
+                .get(&identity)
+                .ok_or(BoardingError::UnknownCause {
+                    boarding: cause.boarding,
+                    car: cause.car,
+                })?;
+            if by_cause.insert(identity, cause.committed_by).is_some() {
+                return Err(BoardingError::DuplicateCause {
+                    boarding: cause.boarding,
+                    car: cause.car,
+                });
+            }
+            if cause.committed_by.t > *ready {
+                return Err(BoardingError::CauseAfterReadiness {
+                    car: cause.car,
+                    cause: cause.committed_by.t,
+                    ready: *ready,
+                });
+            }
+        }
+        let binding = wire::bind_causes(wire::input_digest(&input), &causes);
         let config = SchedulerConfig::new(binding, input.epoch, FrontierLimits::DEFAULT, [])?;
         let registry = EntityKindRegistry::built_in()
             .map_err(|_| KernelFault::InvalidInput("entity registry"))?;
@@ -289,19 +366,26 @@ impl BoardingReplay {
                 ));
             }
             events.sort_unstable();
-            scheduler.enqueue(
-                Frontier::EMPTY,
-                target,
-                events
-                    .into_iter()
-                    .map(|(at, phase, _, payload)| Request {
-                        at,
-                        phase,
-                        target,
-                        payload,
-                    })
-                    .collect(),
-            )?;
+            for (at, phase, _, payload) in events {
+                let requests = vec![Request {
+                    at,
+                    phase,
+                    target,
+                    payload,
+                }];
+                let cause = match payload {
+                    wire::Event::Ready(_, car) => {
+                        by_cause.get(&(boarding_key(row.boarding()), car))
+                    }
+                    _ => None,
+                };
+                match cause {
+                    Some(&cause) => {
+                        scheduler.enqueue_after(Frontier::EMPTY, target, cause, requests)?
+                    }
+                    None => scheduler.enqueue(Frontier::EMPTY, target, requests)?,
+                };
+            }
         }
         Ok(Self {
             input,
@@ -525,7 +609,18 @@ impl BoardingReplay {
         bytes: &[u8],
         digest: ContentHash,
     ) -> Result<Self, BoardingError> {
-        let mut replay = Self::new(input)?;
+        Self::restore_with_causes(input, Vec::new(), bytes, digest)
+    }
+
+    /// Restore only under the same authenticated upstream causes. Source keys
+    /// are part of input identity, even if they yield the same readiness tick.
+    pub fn restore_with_causes(
+        input: BoardingInput,
+        causes: Vec<ReadinessCause>,
+        bytes: &[u8],
+        digest: ContentHash,
+    ) -> Result<Self, BoardingError> {
+        let mut replay = Self::with_causes(input, causes)?;
         let restored =
             Scheduler::<wire::Event>::restore(replay.scheduler.config().clone(), bytes, digest)?;
         if let Some(frontier) = restored.frontier().last() {

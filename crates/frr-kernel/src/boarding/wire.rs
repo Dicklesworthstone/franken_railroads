@@ -1,5 +1,5 @@
 //! Canonical boarding inputs, state and committed-output encodings.
-use super::{BoardingDisposition, BoardingInput, BoardingOutcome, ReadinessOrder};
+use super::{BoardingDisposition, BoardingInput, BoardingOutcome, ReadinessCause, ReadinessOrder};
 use crate::{EntityKey, EventKey, KernelFault, scheduler::Payload};
 use frr_core::{ContentHash, key::EntityKindRegistry};
 
@@ -103,6 +103,23 @@ pub(super) fn input_digest(input: &BoardingInput) -> ContentHash {
             ReadinessOrder::BeforeClose => 0,
             ReadinessOrder::AfterClose => 1,
         });
+    }
+    ContentHash::hash(&bytes)
+}
+
+pub(super) fn bind_causes(input: ContentHash, causes: &[ReadinessCause]) -> ContentHash {
+    if causes.is_empty() {
+        return input;
+    }
+    let mut bytes = b"frr-kernel/boarding-with-causes/v1\0".to_vec();
+    bytes.extend_from_slice(input.as_bytes());
+    count(&mut bytes, causes.len());
+    for cause in causes {
+        bytes.extend_from_slice(&cause.boarding.run.to_bytes());
+        bytes.extend_from_slice(&cause.boarding.stop.to_be_bytes());
+        bytes.extend_from_slice(&cause.boarding.block.to_bytes());
+        bytes.extend_from_slice(&cause.car.to_bytes());
+        bytes.extend_from_slice(&cause.committed_by.to_bytes());
     }
     ContentHash::hash(&bytes)
 }
