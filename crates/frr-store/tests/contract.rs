@@ -8,7 +8,9 @@ use frr_store::idem::{IDEM_DISPOSITION_SCHEMA, IdemRowStore, IdemState};
 use frr_store::lease::Lease;
 use frr_store::maint::{Maintenance, RetentionPolicy};
 use frr_store::memory::MemoryStore;
-use frr_store::object::{BlobStore, InlineObject};
+use frr_store::object::{
+    BlobRef, BlobStore, InlineObject, ObjectFault, ObjectStaging, StagedObject,
+};
 use frr_store::read::CellRead;
 use frr_store::{AddressAlgorithm, CURRENT_FORMAT_VERSION};
 
@@ -383,5 +385,79 @@ fn serde_integrity_rejects_mismatched_inline_blob_and_batch_root() {
     );
     eprintln!(
         "serde_integrity_rejects_mismatched_inline_blob_and_batch_root: verified InlineObject and CanonicalBatch serde integrity checks"
+    );
+}
+
+/// Regression: a deserialized `StagedObject` claiming a forged `byte_len` (e.g. 0 to bypass
+/// `RegionLimits::max_bytes_per_batch`) must be rejected by both `persist` and `commit`.
+#[test]
+fn forged_staged_object_byte_len_rejected() {
+    let mut store = MemoryStore::new();
+    let cell = cell_id(b"contract/reg/forged-byte-len");
+    let payload = vec![0xABu8; 128];
+    let blob = BlobRef::for_bytes(&payload);
+    let res = store.reserve(cell, vec![blob]).expect("reserve blob");
+    let honest = store.install(&res, &payload).expect("install 128B payload");
+    store
+        .persist(&honest)
+        .expect("persist honest staged object");
+
+    // Tighten region limit below 128 bytes and forge a StagedObject claiming byte_len = 0.
+    store.set_limits(RegionLimits {
+        max_records_per_batch: 16,
+        max_bytes_per_batch: 64,
+        max_inline_object_bytes: 64,
+    });
+    let honest_json = serde_json::to_string(&honest).expect("serialize honest StagedObject");
+    let forged_json = honest_json.replacen("\"byte_len\":128", "\"byte_len\":0", 1);
+    assert_ne!(forged_json, honest_json);
+    let forged: StagedObject =
+        serde_json::from_str(&forged_json).expect("forged token deserializes");
+    assert_eq!(forged.byte_len(), 0);
+
+    // Both `persist` and `commit` must reject the forged token despite durable bytes existing.
+    assert_eq!(
+        store.persist(&forged),
+        Err(ObjectFault::Durability),
+        "persist must reject StagedObject whose byte_len disagrees with durable blob length"
+    );
+
+    let (mut writer, _) = store.acquire(cell).expect("acquire writer");
+    let err = writer
+        .commit(CellWrite {
+            expected: GENESIS_COMMIT_REF,
+            proposal: CanonicalBatch::new(vec![Digest::hash(b"r")]).with_staged(forged),
+            key: idem_key(b"contract/reg/forged-k1"),
+        })
+        .expect_err("commit must reject StagedObject with forged byte_len");
+    assert_eq!(err, CellFault::UnstagedObject { blob });
+    eprintln!(
+        "forged_staged_object_byte_len_rejected: verified persist and commit both reject deserialized StagedObject with forged byte_len"
+    );
+}
+
+/// Regression: `complete_in_progress_idem` on a nonexistent cell must return `PreconditionFailed`
+/// without mutating durable state or altering `committed_state_digest`.
+#[test]
+fn complete_in_progress_idem_missing_cell_preserves_state_digest() {
+    let mut store = MemoryStore::new();
+    let before = store.committed_state_digest();
+    let err = store
+        .complete_in_progress_idem(
+            cell_id(b"contract/reg/missing-cell"),
+            idem_key(b"contract/reg/missing-key"),
+            b"disp".to_vec(),
+            b"rcpt".to_vec(),
+            GENESIS_COMMIT_REF,
+        )
+        .expect_err("missing cell/key must fail");
+    assert!(matches!(err, CellFault::PreconditionFailed { .. }));
+    assert_eq!(
+        store.committed_state_digest(),
+        before,
+        "failed complete_in_progress_idem must not insert a phantom durable cell"
+    );
+    eprintln!(
+        "complete_in_progress_idem_missing_cell_preserves_state_digest: durable digest unchanged ({before})"
     );
 }

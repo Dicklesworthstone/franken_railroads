@@ -82,6 +82,7 @@ pub enum ReservationState {
 
 /// Durable reservation of planned object roots before external bytes are installed (§33.4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Reservation {
     id: ReservationId,
     cell: CellId,
@@ -170,6 +171,7 @@ impl std::error::Error for ObjectFault {}
 /// Fields are private so callers cannot forge a `StagedObject` from a bare `Digest` or `BlobRef`
 /// without going through [`ObjectStaging::install`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct StagedObject {
     blob: BlobRef,
     cell: CellId,

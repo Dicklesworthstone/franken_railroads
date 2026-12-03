@@ -498,7 +498,11 @@ impl MemoryStore {
         if guard.is_crashed() {
             return Err(CellFault::Durability);
         }
-        let state = guard.durable.cells.entry(cell).or_default();
+        let Some(state) = guard.durable.cells.get_mut(&cell) else {
+            return Err(CellFault::PreconditionFailed {
+                reason: "idempotency key not found".to_owned(),
+            });
+        };
         let Some(existing) = state.idem_rows.get_mut(&key) else {
             return Err(CellFault::PreconditionFailed {
                 reason: "idempotency key not found".to_owned(),
@@ -684,7 +688,12 @@ impl ObjectStaging for MemoryStore {
             return Err(ObjectFault::ReservationClosed(staged.reservation_id()));
         }
         let Some(bytes) = guard.volatile.volatile_blobs.get(&staged.blob()).cloned() else {
-            if guard.durable.durable_blobs.contains_key(&staged.blob()) {
+            if guard
+                .durable
+                .durable_blobs
+                .get(&staged.blob())
+                .is_some_and(|b| b.len() == staged.byte_len())
+            {
                 return Ok(());
             }
             return Err(ObjectFault::Durability);
@@ -694,6 +703,9 @@ impl ObjectStaging for MemoryStore {
                 expected: staged.blob(),
                 actual: BlobRef::for_bytes(&bytes),
             });
+        }
+        if bytes.len() != staged.byte_len() {
+            return Err(ObjectFault::Durability);
         }
 
         #[cfg(feature = "mut-memstore-skip-persist")]
@@ -1067,7 +1079,8 @@ impl CommitBackend for MemoryCommitBackend<'_> {
             .inner
             .durable
             .durable_blobs
-            .contains_key(&staged.blob())
+            .get(&staged.blob())
+            .is_some_and(|bytes| bytes.len() == staged.byte_len())
         {
             return Ok(());
         }
@@ -1078,7 +1091,8 @@ impl CommitBackend for MemoryCommitBackend<'_> {
                 .inner
                 .volatile
                 .volatile_blobs
-                .contains_key(&staged.blob())
+                .get(&staged.blob())
+                .is_some_and(|bytes| bytes.len() == staged.byte_len())
             {
                 eprintln!(
                     "MUTANT_ACTIVATED: mut-memstore-skip-persist (publishing root {} over volatile bytes)",
@@ -1094,7 +1108,8 @@ impl CommitBackend for MemoryCommitBackend<'_> {
                 .inner
                 .volatile
                 .volatile_blobs
-                .contains_key(&staged.blob())
+                .get(&staged.blob())
+                .is_some_and(|bytes| bytes.len() == staged.byte_len())
             {
                 eprintln!(
                     "MUTANT_ACTIVATED: mut-store-root-before-bytes (publishing root {} before bytes are durable)",
