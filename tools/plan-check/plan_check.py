@@ -167,7 +167,8 @@ def calendar(lines):
     return cal
 
 
-def parse(text, exemptions=None, workspace=None, workspace_explicit=False, rule34_crates=None, retired_phrases=None):
+def parse(text, exemptions=None, workspace=None, workspace_explicit=False, rule34_crates=None,
+          retired_phrases=None, shared_vocab=None):
     lines = text.splitlines()
     m = {"wp": {}, "bead": {}, "map": [], "listing": {}, "level": {}, "branch_marks": {}, "sink_mark": None,
          "chain_stated": None, "facts_stated": {}, "next_free_stated": [], "advisory_disposed": set(),
@@ -327,6 +328,7 @@ def parse(text, exemptions=None, workspace=None, workspace_explicit=False, rule3
     m["ex"] = load_exemptions(exemptions or EXEMPTIONS_FILE)
     m["rule34_crates"] = load_rule34_crates(rule34_crates or RULE34_CRATES_FILE)
     m["retired"] = load_retired_phrases(retired_phrases or RETIRED_PHRASES_FILE)
+    m["shared_vocab"] = load_shared_vocabulary(shared_vocab or SHARED_VOCAB_FILE)
     return m
 
 
@@ -2357,10 +2359,12 @@ def close_rules(export, repo):
     return out, {"issues": len(export), "closed": len(closed)}
 
 
-# ---------------------------------------------------------------- r7 rules (34, 35, 37; BD-0333.3)
+# ---------------------------------------------------------------- r7 rules (34, 35, 36, 37; BD-0333.1, BD-0333.3)
 
 RULE34_CRATES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rule34_crates.toml")
 RETIRED_PHRASES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "retired_phrases.toml")
+SHARED_VOCAB_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shared_vocabulary.toml")
+DEFAULT_CONTRACTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "contracts")
 RULE34_ROOTS = (331, 332, 328, 329, 330, 82)
 RULE34_FORBIDDEN_BEADS = frozenset({36, 305})
 RULE34_FORBIDDEN_WPS = frozenset({7})
@@ -3031,6 +3035,567 @@ def rule37(m, ctx):
     return out
 
 
+# ---------------------------------------------------------------- rule 36 & contracts crate generator (BD-0333.1)
+
+_RUST_ITEM_DEF_RE = re.compile(
+    r"^(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(enum|struct|type)\s+([A-Z][A-Za-z0-9_]*)\b"
+)
+_RUST_COMMENTED_DEF_RE = re.compile(
+    r"^//\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(enum|struct)\s+([A-Z][A-Za-z0-9_]*)\b"
+)
+_RUST_BUILTIN_TYPES = frozenset({
+    "u8", "u16", "u32", "u64", "u128", "i8", "i16", "i32", "i64", "i128", "usize", "isize",
+    "bool", "f32", "f64", "char", "str", "String", "Vec", "Option", "Result", "Box",
+    "BTreeMap", "BTreeSet", "HashMap", "HashSet", "PhantomData", "NonZeroU32", "NonZeroU64",
+    "NonZeroU128", "Q", "T", "K", "V", "E", "Some", "None", "Ok", "Err", "Self",
+    "Clone", "Copy", "Debug", "Default", "Eq", "Hash", "Ord", "PartialEq", "PartialOrd",
+    "Send", "Sync", "Sized", "Unpin",
+})
+
+
+def load_shared_vocabulary(path=SHARED_VOCAB_FILE):
+    """Load and validate rule 36's shared-vocabulary type list (BD-0333.1)."""
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+        data = tomllib.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as e:
+        raise ParseError(f"shared vocabulary {path}: {e}") from None
+    if not isinstance(data, dict):
+        raise ParseError(f"shared vocabulary {path}: expected TOML table")
+    rows = data.get("type")
+    if not isinstance(rows, list) or not rows:
+        raise ParseError(f"shared vocabulary {path}: missing [[type]] rows")
+    seen = set()
+    norm = []
+    for i, r in enumerate(rows):
+        if not isinstance(r, dict):
+            raise ParseError(f"shared vocabulary {path}: type[{i}] is not a table")
+        name, owner, home, kind = r.get("name"), r.get("owner"), r.get("home"), r.get("kind")
+        if not all(isinstance(x, str) and x.strip() for x in (name, owner, home, kind)):
+            raise ParseError(f"shared vocabulary {path}: type[{i}] needs non-empty name, owner, home, kind")
+        if kind not in ("enum", "struct", "type"):
+            raise ParseError(f"shared vocabulary {path}: type[{i}] invalid kind {kind!r}")
+        if name in seen:
+            raise ParseError(f"shared vocabulary {path}: duplicate type {name!r}")
+        seen.add(name)
+        explicit = r.get("explicit_in_35_1", True)
+        if not isinstance(explicit, bool):
+            raise ParseError(f"shared vocabulary {path}: type[{i}].explicit_in_35_1 must be bool")
+        norm.append({"name": name, "owner": owner, "home": home, "kind": kind, "explicit_in_35_1": explicit})
+
+    commented = []
+    for i, r in enumerate(data.get("wire_commented", [])):
+        if not isinstance(r, dict):
+            raise ParseError(f"shared vocabulary {path}: wire_commented[{i}] is not a table")
+        name, owner, home, kind = r.get("name"), r.get("owner"), r.get("home"), r.get("kind")
+        if not all(isinstance(x, str) and x.strip() for x in (name, owner, home, kind)):
+            raise ParseError(f"shared vocabulary {path}: wire_commented[{i}] needs non-empty fields")
+        if name in seen:
+            raise ParseError(f"shared vocabulary {path}: wire_commented[{i}] duplicates {name!r}")
+        seen.add(name)
+        commented.append({"name": name, "owner": owner, "home": home, "kind": kind})
+    return {"types": norm, "wire_commented": commented, "_digest": hashlib.sha256(raw).hexdigest()}
+
+
+def _extract_item_span(blines, idx, commented=False):
+    """Extract a complete struct/enum/type declaration starting at blines[idx]."""
+    start = idx
+    if not commented:
+        while start > 0 and re.fullmatch(r"#\[[^\]]*\]", re.sub(r"//.*", "", blines[start - 1]).strip()):
+            start -= 1
+    end = idx
+    first = blines[idx].lstrip()
+    if commented:
+        first = re.sub(r"^//\s*", "", first, count=1)
+    code_line = re.sub(r"//.*", "", first)
+    if "{" in code_line:
+        depth = code_line.count("{") - code_line.count("}")
+        while depth > 0 and end + 1 < len(blines):
+            end += 1
+            nxt = blines[end].lstrip()
+            if commented:
+                nxt = re.sub(r"^//\s*", "", nxt, count=1)
+            cl = re.sub(r"//.*", "", nxt)
+            depth += cl.count("{") - cl.count("}")
+    else:
+        while ";" not in code_line and end + 1 < len(blines):
+            end += 1
+            nxt = blines[end].lstrip()
+            if commented:
+                nxt = re.sub(r"^//\s*", "", nxt, count=1)
+            code_line = re.sub(r"//.*", "", nxt)
+    chunk = blines[start:end + 1]
+    if commented:
+        chunk = [re.sub(r"^\s*//\s?", "", ln, count=1) for ln in chunk]
+    return start, end, "\n".join(chunk)
+
+
+def extract_plan_rust_defs(blocks, include_commented=False):
+    """Exact case-sensitive map {type_name: [(line, part, kind, snippet), ...]} across all fenced Rust blocks."""
+    found = defaultdict(list)
+    for b in blocks:
+        blines = b["body"].splitlines()
+        base_line = b["line"]
+        part = b["part"]
+        for idx, raw in enumerate(blines):
+            stripped = raw.lstrip()
+            if stripped.startswith("//"):
+                if include_commented:
+                    mc = _RUST_COMMENTED_DEF_RE.match(stripped)
+                    if mc:
+                        _, _, snip = _extract_item_span(blines, idx, commented=True)
+                        found[mc.group(2)].append((base_line + idx, part, mc.group(1), snip))
+                continue
+            m = _RUST_ITEM_DEF_RE.match(stripped)
+            if not m:
+                continue
+            # Ignore associated `type Foo = ...;` indented inside traits or impl blocks.
+            if m.group(1) == "type" and (len(raw) - len(stripped)) > 0:
+                continue
+            start, _, snip = _extract_item_span(blines, idx, commented=False)
+            found[m.group(2)].append((base_line + start, part, m.group(1), snip))
+    return found
+
+
+def rule36(m, ctx):
+    """Rule 36 (R38, §44.4; BD-0333.1): each shared-vocabulary type has exactly one Rust definition across all
+    parts (exact case-sensitive match) and a D9 §35.1 home."""
+    cfg = m["shared_vocab"]
+    defs = extract_plan_rust_defs(m["rust"], include_commented=False)
+    sec35_1 = "\n".join(l for l, k in zip(m["text_lines"], m["keys"]) if k == "35.1")
+    known_crates = set(m["crate_rows"])
+    out = []
+    enum_n, struct_n, explicit_n = 0, 0, 0
+
+    for entry in cfg["types"]:
+        name = entry["name"]
+        home = entry["home"]
+        home_crate = home.split("::", 1)[0]
+        if entry["kind"] == "enum":
+            enum_n += 1
+        elif entry["kind"] == "struct":
+            struct_n += 1
+        if entry["explicit_in_35_1"]:
+            explicit_n += 1
+
+        hits = defs.get(name, [])
+        if len(hits) == 0:
+            out.append(V(name, f"listed shared-vocabulary type ({entry['owner']}, home {home}) has no Rust definition in the plan"))
+        elif len(hits) > 1:
+            locs = ", ".join(f"{pt} line {ln} ({k})" for ln, pt, k, _ in hits)
+            out.append(V(name, f"defined {len(hits)} times across parts ({locs}); rule 36 requires exactly one definition"))
+
+        if home_crate == "xtask":
+            crate_in_35_1 = bool(re.search(r"\bxtask\b", sec35_1))
+        else:
+            crate_in_35_1 = home_crate in known_crates
+        if not crate_in_35_1:
+            out.append(V(name, f"declared home crate `{home_crate}` (home `{home}`) is missing from §35.1"))
+        elif entry["explicit_in_35_1"]:
+            if not re.search(rf"(?<![A-Za-z0-9_]){re.escape(name)}(?![A-Za-z0-9_])", sec35_1):
+                out.append(V(name, f"missing from D9 §35.1 type-home section (declared home `{home}`)"))
+
+    ctx["rule36"] = {
+        "types": len(cfg["types"]),
+        "enums": enum_n,
+        "structs": struct_n,
+        "explicit_in_35_1": explicit_n,
+        "wire_commented": len(cfg["wire_commented"]),
+    }
+    return out
+
+
+def _strip_rust_comments_and_strings(src):
+    """Replace Rust comments and string/char literals with spaces while preserving newlines."""
+    out = []
+    i, n = 0, len(src)
+    while i < n:
+        ch = src[i]
+        nxt = src[i + 1] if i + 1 < n else ""
+        if ch == "/" and nxt == "/":
+            while i < n and src[i] != "\n":
+                out.append(" ")
+                i += 1
+        elif ch == "/" and nxt == "*":
+            depth = 1
+            out.extend("  ")
+            i += 2
+            while i < n and depth > 0:
+                if src[i] == "/" and i + 1 < n and src[i + 1] == "*":
+                    depth += 1
+                    out.extend("  ")
+                    i += 2
+                elif src[i] == "*" and i + 1 < n and src[i + 1] == "/":
+                    depth -= 1
+                    out.extend("  ")
+                    i += 2
+                else:
+                    out.append("\n" if src[i] == "\n" else " ")
+                    i += 1
+        elif ch == '"':
+            out.append(" ")
+            i += 1
+            while i < n:
+                if src[i] == "\\" and i + 1 < n:
+                    out.extend("  ")
+                    i += 2
+                elif src[i] == '"':
+                    out.append(" ")
+                    i += 1
+                    break
+                else:
+                    out.append("\n" if src[i] == "\n" else " ")
+                    i += 1
+        elif ch == "'" and i + 2 < n and (src[i + 1] == "\\" or src[i + 2] == "'"):
+            out.append(" ")
+            i += 1
+            if i < n and src[i] == "\\":
+                out.extend("  ")
+                i += 2
+            while i < n and src[i] != "'" and src[i] != "\n":
+                out.append(" ")
+                i += 1
+            if i < n and src[i] == "'":
+                out.append(" ")
+                i += 1
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def _strip_balanced_groups(pat):
+    """Replace contents of (...), {...}, [...] with spaces so only top-level pattern tokens remain."""
+    out = []
+    depth = 0
+    for ch in pat:
+        if ch in "({[":
+            depth += 1
+            out.append(" ")
+        elif ch in ")}]":
+            depth = max(0, depth - 1)
+            out.append(" ")
+        elif depth == 0:
+            out.append(ch)
+        else:
+            out.append(" ")
+    return "".join(out)
+
+
+def check_projections_no_wildcard(path):
+    """Refuse any wildcard `_` arm inside any `match` in projections.rs (BD-0333.1 test 4)."""
+    src = open(path, encoding="utf-8").read()
+    clean = _strip_rust_comments_and_strings(src)
+    violations = []
+    # Locate every `match <scrutinee> { ... }` block and inspect each arm's top-level pattern before `=>`.
+    for mm in re.finditer(r"\bmatch\b", clean):
+        pos = mm.end()
+        brace = clean.find("{", pos)
+        if brace == -1:
+            continue
+        depth = 1
+        k = brace + 1
+        arm_start = k
+        while k < len(clean) and depth > 0:
+            ch = clean[k]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+            elif depth == 1 and ch == "=" and k + 1 < len(clean) and clean[k + 1] == ">":
+                pat = clean[arm_start:k]
+                top_pat = _strip_balanced_groups(pat)
+                top_pat = re.split(r"\bif\b", top_pat, maxsplit=1)[0]
+                if re.search(r"(?<![A-Za-z0-9_])_(?![A-Za-z0-9_])", top_pat):
+                    line_no = clean[:k].count("\n") + 1
+                    violations.append(f"{path}:{line_no}: wildcard `_` arm is forbidden in projection match")
+                # Advance past arm body to the next arm (handles both `{ ... }` blocks and comma-terminated exprs).
+                k += 2
+                while k < len(clean) and clean[k].isspace():
+                    k += 1
+                if k < len(clean) and clean[k] == "{":
+                    bdepth = 1
+                    k += 1
+                    while k < len(clean) and bdepth > 0:
+                        if clean[k] == "{":
+                            bdepth += 1
+                        elif clean[k] == "}":
+                            bdepth -= 1
+                        k += 1
+                    while k < len(clean) and clean[k].isspace():
+                        k += 1
+                    if k < len(clean) and clean[k] == ",":
+                        k += 1
+                    arm_start = k
+                    continue
+                inner_p, inner_b, inner_k = 0, 0, 0
+                while k < len(clean):
+                    c2 = clean[k]
+                    if c2 == "{":
+                        inner_b += 1
+                    elif c2 == "}":
+                        if inner_b == 0 and inner_p == 0 and inner_k == 0:
+                            depth -= 1
+                            break
+                        inner_b -= 1
+                    elif c2 == "(":
+                        inner_p += 1
+                    elif c2 == ")":
+                        inner_p = max(0, inner_p - 1)
+                    elif c2 == "[":
+                        inner_k += 1
+                    elif c2 == "]":
+                        inner_k = max(0, inner_k - 1)
+                    elif c2 == "," and inner_b == 0 and inner_p == 0 and inner_k == 0:
+                        arm_start = k + 1
+                        break
+                    k += 1
+            k += 1
+    return violations
+
+
+def _extract_enum_variants(snip):
+    """Return top-level variant names of an enum snippet."""
+    clean = _strip_rust_comments_and_strings(snip)
+    m = re.search(r"\benum\s+[A-Za-z0-9_]+(?:<[^>]*>)?\s*\{(.*)\}", clean, re.S)
+    if not m:
+        return []
+    inner = m.group(1)
+    top, depth = [], 0
+    for ch in inner:
+        if ch in "{(<[":
+            depth += 1
+        elif ch in "})>]":
+            depth -= 1
+        elif depth == 0:
+            top.append(ch)
+    flat = "".join(top)
+    variants = []
+    for part in flat.split(","):
+        part = re.sub(r"#\[[^\]]*\]", "", part).strip()
+        if not part:
+            continue
+        vm = re.match(r"([A-Z][A-Za-z0-9_]*)", part)
+        if vm:
+            variants.append(vm.group(1))
+    return variants
+
+
+def _make_item_public(snip, is_repr_u8_enum):
+    """Ensure extracted plan sketch has pub visibility and standard derives for contract compilation."""
+    lines_in = snip.splitlines()
+    # Normalize `enum Name` / `struct Name` to `pub enum Name` / `pub struct Name`.
+    norm = []
+    pub_done = False
+    for ln in lines_in:
+        if not pub_done and not ln.lstrip().startswith("//"):
+            new_ln = re.sub(
+                r"^(\s*(?:#\[[^\]]*\]\s*)*)(?!pub\b)(enum|struct)\b",
+                r"\1pub \2",
+                ln,
+                count=1,
+            )
+            if new_ln != ln or re.match(r"^\s*(?:#\[[^\]]*\]\s*)*pub\b", ln):
+                pub_done = True
+            ln = new_ln
+        norm.append(ln)
+    joined = "\n".join(norm)
+    # For struct bodies, ensure every field is `pub` (handles single-line & multi-line structs cleanly).
+    if re.search(r"\bpub\s+struct\s+[A-Za-z0-9_]+(?:<[^>]*>)?\s*\{", joined):
+        m = re.search(r"(\bpub\s+struct\s+[A-Za-z0-9_]+(?:<[^>]*>)?\s*\{)(.*)(\})([^}]*)$", joined, re.S)
+        if m:
+            head, body, tail, post = m.group(1), m.group(2), m.group(3), m.group(4)
+            # Add `pub ` before field names (`ident: `) that aren't already preceded by `pub `.
+            # Protect line comments while transforming field declarations, and split on "\n" to
+            # preserve any trailing newline before the closing `}`.
+            def pubify_code(code):
+                return re.sub(
+                    r"(^\s*|[{,;]\s*)(?!pub\b)([a-z_][a-z0-9_]*\s*:(?!:))",
+                    r"\1pub \2",
+                    code,
+                    flags=re.M,
+                )
+            out_lines = []
+            for bln in body.split("\n"):
+                if "//" in bln:
+                    cpart, cmt = bln.split("//", 1)
+                    out_lines.append(pubify_code(cpart) + "//" + cmt)
+                else:
+                    out_lines.append(pubify_code(bln))
+            joined = head + "\n".join(out_lines) + tail + post
+    elif re.search(r"\bpub\s+struct\s+[A-Za-z0-9_]+\s*\((?!pub\b)", joined):
+        joined = re.sub(
+            r"(\bpub\s+struct\s+[A-Za-z0-9_]+\s*\()(?!pub\b)",
+            r"\1pub ",
+            joined,
+            count=1,
+        )
+    derive = "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]" if is_repr_u8_enum else "#[derive(Debug, Clone, PartialEq, Eq)]"
+    if "#[derive(" not in joined:
+        joined = derive + "\n" + joined
+    return joined
+
+
+def _to_upper_snake(name):
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).upper()
+
+
+def contracts_gen(plan_path, out_dir=DEFAULT_CONTRACTS_DIR, shared_vocab_path=None, check_projections_path=None):
+    """Generate the standalone contracts crate from the plan's shared-vocabulary blocks (BD-0333.1)."""
+    text = open(plan_path, encoding="utf-8").read()
+    m = parse(text, shared_vocab=shared_vocab_path)
+    cfg = m["shared_vocab"]
+    defs_uncommented = extract_plan_rust_defs(m["rust"], include_commented=False)
+    defs_commented = extract_plan_rust_defs(m["rust"], include_commented=True)
+
+    items = []
+    defined_names = set()
+    all_variants = set()
+    enum_counts = []
+
+    for entry in cfg["types"]:
+        name = entry["name"]
+        hits = defs_uncommented.get(name, [])
+        if len(hits) != 1:
+            return EXIT_VIOLATIONS, {"check": "plan-check contracts gen", "error": f"{name}: expected 1 definition, found {len(hits)}"}
+        ln, pt, kind, snip = hits[0]
+        is_repr_u8 = bool(re.search(r"#\[repr\(u8\)\]", snip))
+        pub_snip = _make_item_public(snip, is_repr_u8)
+        items.append((name, entry["owner"], entry["home"], ln, pt, kind, pub_snip))
+        defined_names.add(name)
+        if kind == "enum":
+            vs = _extract_enum_variants(snip)
+            all_variants.update(vs)
+            enum_counts.append((name, vs))
+
+    for entry in cfg["wire_commented"]:
+        name = entry["name"]
+        hits = [h for h in defs_commented.get(name, []) if h not in defs_uncommented.get(name, [])]
+        if len(hits) != 1:
+            return EXIT_VIOLATIONS, {"check": "plan-check contracts gen", "error": f"wire_commented {name}: expected 1 commented definition, found {len(hits)}"}
+        ln, pt, kind, snip = hits[0]
+        pub_snip = _make_item_public(snip, False)
+        items.append((name, entry["owner"], entry["home"], ln, pt, kind, pub_snip))
+        defined_names.add(name)
+        if kind == "enum":
+            vs = _extract_enum_variants(snip)
+            all_variants.update(vs)
+            enum_counts.append((name, vs))
+
+    # Discover all referenced external CamelCase types across generated snippets (excluding attributes).
+    refs = set()
+    for _, _, _, _, _, _, snip in items:
+        clean = _strip_rust_comments_and_strings(snip)
+        clean = re.sub(r"#\[[^\]]*\]", " ", clean)
+        for tok in re.findall(r"\b([A-Z][A-Za-z0-9_]*)\b", clean):
+            if tok not in defined_names and tok not in all_variants and tok not in _RUST_BUILTIN_TYPES:
+                refs.add(tok)
+
+    # Emit stubs for referenced opaque / external types.
+    special_stubs = {
+        "Bounds": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Bounds<Q> {\n    pub lo: Q,\n    pub hi: Q,\n}",
+        "RefusalCode": "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\npub struct RefusalCode(pub u16);",
+        "Refusal": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Refusal {\n    pub code: RefusalCode,\n}",
+        "PartnerId": "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\npub struct PartnerId(pub u32);",
+        "ContentHash": "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]\npub struct ContentHash(pub [u8; 32]);",
+        "Digest": "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]\npub struct Digest(pub [u8; 32]);",
+        "Blake3": "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]\npub struct Blake3(pub [u8; 32]);",
+        "UtcMillis": "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]\npub struct UtcMillis(pub i64);",
+        "Tick": "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]\npub struct Tick(pub u64);",
+        "Money": "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]\npub struct Money(pub i128);",
+        "Rational": "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]\npub struct Rational {\n    pub num: i128,\n    pub den: u128,\n}",
+        "CoverageLevel": "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]\npub struct CoverageLevel(pub u32);",
+        "Currency": "#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\npub enum Currency { Usd, Cad, Mxn }",
+    }
+    stub_blocks = []
+    for ref in sorted(refs):
+        if ref in special_stubs:
+            stub_blocks.append(special_stubs[ref])
+        else:
+            stub_blocks.append(f"#[derive(Debug, Clone, PartialEq, Eq, Default)]\npub struct {ref}(pub u64);")
+
+    gen_lines = [
+        "//! Generated by `plan-check contracts gen` (BD-0333.1) from",
+        "//! `COMPREHENSIVE_PLAN_FOR_FRANKEN_RAILROADS.md` and `tools/plan-check/shared_vocabulary.toml`.",
+        "//! Do not hand-edit; regenerate with `cargo xtask plan-check contracts gen`.",
+        "",
+        "// --- Referenced opaque / cross-module stubs ---",
+        "",
+        "\n\n".join(stub_blocks),
+        "",
+        "// --- Shared-vocabulary definitions extracted verbatim from the plan ---",
+        "",
+    ]
+    for name, owner, home, ln, pt, kind, pub_snip in items:
+        gen_lines.append(f"// {name} ({kind}, owner {owner}, §35.1 home `{home}`, {pt} line {ln})")
+        gen_lines.append(pub_snip)
+        gen_lines.append("")
+
+    gen_lines.append("// --- Generated per-enum variant counts (fallback exhaustiveness guard) ---")
+    for ename, vs in enum_counts:
+        gen_lines.append(f"pub const VARIANT_COUNT_{_to_upper_snake(ename)}: usize = {len(vs)};")
+    gen_lines.append("")
+
+    os.makedirs(os.path.join(out_dir, "src"), exist_ok=True)
+    cargo_toml = (
+        "# Generated by `plan-check contracts gen` (BD-0333.1).\n"
+        "# Standalone contract-verification crate (not a member of the root workspace).\n\n"
+        "[package]\n"
+        "name = \"frr-plan-contracts\"\n"
+        "version = \"0.1.0\"\n"
+        "edition = \"2024\"\n"
+        "rust-version = \"1.100\"\n"
+        "publish = false\n\n"
+        "[workspace]\n"
+    )
+    lib_rs = (
+        "//! Standalone shared-vocabulary contract crate (BD-0333.1, §8.2–§8.3, §32.2, §32.4, §44.4 rule 36).\n"
+        "//!\n"
+        "//! Generated definitions live in [`generated`]; exhaustive, wildcard-free\n"
+        "//! projections live in [`projections`].\n\n"
+        "#![forbid(unsafe_code)]\n"
+        "#![deny(unreachable_patterns)]\n\n"
+        "pub mod generated;\n"
+        "pub mod projections;\n\n"
+        "pub use generated::*;\n"
+    )
+
+    with open(os.path.join(out_dir, "Cargo.toml"), "w", encoding="utf-8") as fh:
+        fh.write(cargo_toml)
+    with open(os.path.join(out_dir, "src", "lib.rs"), "w", encoding="utf-8") as fh:
+        fh.write(lib_rs)
+    with open(os.path.join(out_dir, "src", "generated.rs"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(gen_lines))
+
+    proj_path = check_projections_path or os.path.join(out_dir, "src", "projections.rs")
+    wildcard_violations = []
+    if os.path.isfile(proj_path):
+        wildcard_violations = check_projections_no_wildcard(proj_path)
+    if wildcard_violations:
+        return EXIT_VIOLATIONS, {
+            "check": "plan-check contracts gen",
+            "out_dir": out_dir,
+            "types": len(cfg["types"]),
+            "wire_commented": len(cfg["wire_commented"]),
+            "enums": len(enum_counts),
+            "stubs": len(refs),
+            "wildcard_violations": wildcard_violations,
+            "exit": EXIT_VIOLATIONS,
+        }
+    return EXIT_OK, {
+        "check": "plan-check contracts gen",
+        "out_dir": out_dir,
+        "types": len(cfg["types"]),
+        "wire_commented": len(cfg["wire_commented"]),
+        "enums": len(enum_counts),
+        "stubs": len(refs),
+        "projections_checked": os.path.isfile(proj_path),
+        "wildcard_violations": [],
+        "exit": EXIT_OK,
+    }
+
+
 # ---------------------------------------------------------------- shared-reference single home (BD-0012.1 test 11, BD-0012.5 test 11)
 
 SINGLE_HOME_RULE = "plan-check/shared-reference-single-home"
@@ -3314,6 +3879,7 @@ RULES = {
          rule34),
     35: ("R37", "DR counterexample suite (§39.5): counterexample, control, mutant, M0/M1 bead in BD-0348 closure",
          rule35),
+    36: ("R38", "one Rust definition per shared-vocabulary type across all parts, with a §35.1 home", rule36),
     37: ("R39", "derivative text matches its owner: retired phrases absent from §43/App. D and P-13 fixtures present",
          rule37),
     38: ("R40", "no edge touching a milestone exception runs from a later milestone into an earlier one", rule38),
@@ -3367,7 +3933,8 @@ def facts(m, ctx):
                    "gate_beads": ctx.get("rule28")},
         "seed": ctx.get("rule21"),
         "single_home": ctx.get("single_home"),
-        "r7": {"rule34": ctx.get("rule34"), "rule35": ctx.get("rule35"), "rule37": ctx.get("rule37")},
+        "r7": {"rule34": ctx.get("rule34"), "rule35": ctx.get("rule35"), "rule36": ctx.get("rule36"),
+               "rule37": ctx.get("rule37")},
     }
 
 
@@ -3839,12 +4406,14 @@ PLANTS = {
     "rule21_duplicate_external_ref": (21, None, tracker_plant(t_duplicate_ref), False),
     "rule21_advisory_exported_as_blocker": (21, None, tracker_plant(t_advisory), False),
     "rule21_interrupted_import": (21, None, tracker_plant(t_interrupted), False),
-    # r7's plants for rules 34–37, which BD-0333 implements: ExpectedRed until then (BD-0003.11's corpus marker)
+    # r7's plants for rules 34–37 (BD-0333.1 and BD-0333.3): all four rules are now implemented
     "rule34_bd0328_on_bd0036": (34, text_plant("| BD-0328 |", "| 0065, 0327 |", "| 0065, 0327, 0036 |"), None, True),
     "rule35_bd0343_dropped": (35, text_plant("| BD-0348 |", "0342, 0343, 0344", "0342, 0344"), None, True),
     "rule35_empty_mutant_cell": (35, text_plant("| 9 | Four blocks", "| `static-count` |", "|  |"), None, False),
     "rule36_second_guaranteekind": (36, insert_after("## 27. ", "\n```rust\npub enum GuaranteeKind { X }\n```\n"),
                                     None, False),
+    "rule36_missing_home": (36, text_plant("    interpreter fills (BD-0361).", "`CounterexampleRef`",
+                                           "`UnplacedCounterexample`"), None, False),
     "rule37_older_release_restored": (37, at_line("- **Demo.** A delegated EC-2 program",
                                                   lambda l: l + " Revocation invalidates every older release."),
                                       None, False),
@@ -3882,12 +4451,12 @@ def selftest(text, names, workspace=None, workspace_explicit=False, rule34_crate
 
 # ---------------------------------------------------------------- corpus (--corpus, BD-0003.11)
 
-CORPUS_RULES = tuple(range(1, 36)) + (37, 38)  # §44.4 rules with a planted violation that must fail by name
+CORPUS_RULES = tuple(range(1, 39))  # §44.4 rules 1–38, each with a planted violation that must fail by name
 CORPUS_A = {"check-det": "det/", "check-caps": "caps/", "check-lifts": "lifts/", "registry-check": "registry/",
             "loc": "loc/", "cargo-deny": "deny/"}  # Corpus A id -> its rule names' prefix
 CORPUS_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 CORPUS_MARKER = "implemented by BD-0333"
-MARKER_RULES = (36,)
+MARKER_RULES = ()
 RULE33_PARTS = ("a", "b", "c", "d")
 PROTOTYPE_PLANTS = 35  # §44.4: r3's 8, r4's 7, r5's 6, r6's 4, r6b's 4 and r7's 6
 KNOWN_ANSWERS = "tools/plan-check/fixtures/known_answers_r7.toml"
@@ -4055,13 +4624,16 @@ def emit(viol, summary, out):
 
 
 def main(argv):
-    global EXEMPTIONS_FILE, RULE34_CRATES_FILE, RETIRED_PHRASES_FILE
+    global EXEMPTIONS_FILE, RULE34_CRATES_FILE, RETIRED_PHRASES_FILE, SHARED_VOCAB_FILE
     plan, out, st, names, i = DEFAULT_PLAN, None, False, [], 0
     mode, target, seed_file, interrupt, known_file, only = None, None, None, None, None, []
     workspace_arg = None
+    contracts_mode, contracts_out, check_proj = False, DEFAULT_CONTRACTS_DIR, None
     while i < len(argv):
         a = argv[i]
-        if a == "--plan" and i + 1 < len(argv):
+        if a == "contracts" and i + 1 < len(argv) and argv[i + 1] == "gen" and not mode:
+            contracts_mode, i = True, i + 2
+        elif a == "--plan" and i + 1 < len(argv):
             plan, i = argv[i + 1], i + 2
         elif a == "--exemptions" and i + 1 < len(argv):
             EXEMPTIONS_FILE, i = argv[i + 1], i + 2
@@ -4071,6 +4643,10 @@ def main(argv):
             RULE34_CRATES_FILE, i = argv[i + 1], i + 2
         elif a == "--retired-phrases" and i + 1 < len(argv):
             RETIRED_PHRASES_FILE, i = argv[i + 1], i + 2
+        elif a == "--shared-vocabulary" and i + 1 < len(argv):
+            SHARED_VOCAB_FILE, i = argv[i + 1], i + 2
+        elif a == "--check-projections" and i + 1 < len(argv):
+            check_proj, i = argv[i + 1], i + 2
         elif a == "--out" and i + 1 < len(argv):
             out, i = argv[i + 1], i + 2
         elif a == "--selftest":
@@ -4097,15 +4673,25 @@ def main(argv):
         else:
             print(f"plan-check: unknown or incomplete argument {a!r}", file=sys.stderr)
             return EXIT_USAGE
-    if mode and st or interrupt and mode != "--br-import" or seed_file and mode not in ("--br-import", "--round-trip") \
-            or (known_file or only) and mode != "--corpus":
-        print("plan-check: --selftest, --seed-out, --br-import, --round-trip, --close-rules and --corpus are separate "
-              "modes; --seed-file goes with --br-import or --round-trip, --interrupt-at with --br-import, "
-              "--known-answers and --only with --corpus", file=sys.stderr)
+    if (contracts_mode and (mode or st)) or (mode and st) or (interrupt and mode != "--br-import") \
+            or (seed_file and mode not in ("--br-import", "--round-trip")) \
+            or ((known_file or only) and mode != "--corpus"):
+        print("plan-check: contracts gen, --selftest, --seed-out, --br-import, --round-trip, --close-rules and "
+              "--corpus are separate modes; --seed-file goes with --br-import or --round-trip, --interrupt-at with "
+              "--br-import, --known-answers and --only with --corpus", file=sys.stderr)
         return EXIT_USAGE
     workspace_explicit = workspace_arg is not None
     workspace = os.path.abspath(workspace_arg) if workspace_arg is not None else os.path.dirname(os.path.abspath(plan))
     try:
+        if contracts_mode:
+            code, report = contracts_gen(
+                plan,
+                out_dir=out or contracts_out,
+                shared_vocab_path=SHARED_VOCAB_FILE,
+                check_projections_path=check_proj,
+            )
+            sys.stdout.write(json.dumps(report, sort_keys=True, ensure_ascii=False) + "\n")
+            return code
         if mode == "--close-rules":
             viol, stats = close_rules(read_export(target), os.path.dirname(os.path.abspath(plan)))
             return emit([rule_line("close-rule", "§45.1 close rules", v) for v in viol],

@@ -581,8 +581,9 @@ fn rule37_clean_r7() {
 // ------------------------------------------------------------------ corpus retirement
 
 /// Case 15: BD-0003.11's corpus retires the expected-red markers for rules 34,
-/// 35 and 37 so all four plants pass by failing with their exact rule names;
-/// leaving a marker in place fails the corpus check (kills leave-markers mutant).
+/// 35, 36 (BD-0333.1) and 37 so all five plants pass by failing with their
+/// exact rule names; leaving a marker in place fails the corpus check (kills
+/// leave-markers mutant).
 #[test]
 fn expected_red_retired() {
     let manifest_path = root().join(MANIFEST);
@@ -592,14 +593,15 @@ fn expected_red_retired() {
     assert_eq!(code, Some(0));
     assert_eq!(sm["failed"], 0);
     assert_eq!(
-        sm["expected_red"], 1,
-        "only rule 36 stays ExpectedRed: {sm}"
+        sm["expected_red"], 0,
+        "all BD-0333 rules (34–37) are implemented, so expected_red must be 0: {sm}"
     );
 
     for (id, want) in [
         ("r7-rule34-bd0328-on-bd0036", "plan-check/rule-34"),
         ("r7-rule35-bd0343-dropped", "plan-check/rule-35"),
         ("r7-rule35-empty-mutant-cell", "plan-check/rule-35"),
+        ("r7-rule36-second-guaranteekind", "plan-check/rule-36"),
         ("r7-rule37-older-release-restored", "plan-check/rule-37"),
     ] {
         let row = lines
@@ -610,11 +612,6 @@ fn expected_red_retired() {
         assert_eq!(row["observed"], serde_json::json!([want]), "{row}");
         assert!(row.get("marker").is_none(), "marker still present: {row}");
     }
-    let r36 = lines
-        .iter()
-        .find(|l| l.get("id").and_then(Value::as_str) == Some("r7-rule36-second-guaranteekind"))
-        .expect("rule 36 plant present");
-    assert_eq!(r36["verdict"], "ExpectedRed", "{r36}");
 
     // Mutant check: leaving a marker on rule 34 must fail corpus validation.
     let manifest_text = fs::read_to_string(&manifest_path).unwrap();

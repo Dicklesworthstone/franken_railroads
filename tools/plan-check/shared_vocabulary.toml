@@ -1,0 +1,377 @@
+# BD-0333.1 (`frr-6sf.7.1`): shared-vocabulary type list for plan-check rule 36
+# (§44.4 rule 36, §35.1 r7 homes, D2 §8.2–§8.3, D9 §32.2/§32.4, §34.4–§34.5, §39.3).
+#
+# Each [[type]] row names one shared-vocabulary type whose single Rust definition
+# across all parts is checked by `plan-check/rule-36` and compiled into the
+# standalone contracts crate (`tools/plan-check/contracts/`).
+#
+# `explicit_in_35_1` defaults to `true` (requiring the exact type name in D9 §35.1).
+# The 9 base §8.2–§8.3 Gauge/core types carry `explicit_in_35_1 = false` because
+# their owning crates (`frr-claim` / `frr-core`) sit in §35.1's crate map while
+# §35.1's r7 bullet names the added r7 types beside them.
+#
+# `[[wire_commented]]` lists the two wire enums sketched inside `//` comments in
+# §8.3 (`ClaimType`, `PublicLeg`, owned by `frr-core::gauge_wire`, BD-0019.1) so
+# `plan-check contracts gen` compiles exhaustive projections for them as well.
+
+schema_version = 1
+bead = "BD-0333.1"
+
+# --- D2 §8.2 Gauge vocabulary and fixed-shape tags (15) ---
+
+[[type]]
+name = "ClaimValue"
+owner = "§8.2"
+home = "frr-claim"
+kind = "enum"
+explicit_in_35_1 = false
+
+[[type]]
+name = "IntervalKind"
+owner = "§8.2"
+home = "frr-claim"
+kind = "enum"
+
+[[type]]
+name = "RegionSemantics"
+owner = "§8.2"
+home = "frr-claim"
+kind = "enum"
+
+[[type]]
+name = "SensitivityDomain"
+owner = "§8.2"
+home = "frr-claim"
+kind = "struct"
+
+[[type]]
+name = "DomainRule"
+owner = "§8.2"
+home = "frr-claim"
+kind = "enum"
+
+[[type]]
+name = "ConfidenceRegion"
+owner = "§8.2"
+home = "frr-claim"
+kind = "struct"
+
+[[type]]
+name = "RegionTarget"
+owner = "§8.2"
+home = "frr-claim"
+kind = "enum"
+
+[[type]]
+name = "RegionConstruction"
+owner = "§8.2"
+home = "frr-claim"
+kind = "enum"
+
+[[type]]
+name = "KnowledgeState"
+owner = "§8.2"
+home = "frr-claim"
+kind = "enum"
+explicit_in_35_1 = false
+
+[[type]]
+name = "Additivity"
+owner = "§8.2"
+home = "frr-claim"
+kind = "enum"
+explicit_in_35_1 = false
+
+[[type]]
+name = "SpatialSupport"
+owner = "§8.2"
+home = "frr-claim"
+kind = "enum"
+explicit_in_35_1 = false
+
+[[type]]
+name = "ValueTag"
+owner = "§8.2"
+home = "frr-claim"
+kind = "enum"
+explicit_in_35_1 = false
+
+[[type]]
+name = "KnowledgeTag"
+owner = "§8.2"
+home = "frr-claim"
+kind = "enum"
+explicit_in_35_1 = false
+
+[[type]]
+name = "IntervalTag"
+owner = "§8.2"
+home = "frr-claim"
+kind = "enum"
+explicit_in_35_1 = false
+
+[[type]]
+name = "RegionTag"
+owner = "§8.2"
+home = "frr-claim"
+kind = "enum"
+explicit_in_35_1 = false
+
+# --- D2 §8.3 Guarantee kinds and check receipt reference (2) ---
+
+[[type]]
+name = "GuaranteeKind"
+owner = "§8.3"
+home = "frr-claim"
+kind = "enum"
+
+[[type]]
+name = "CheckReceiptRef"
+owner = "§8.3"
+home = "frr-core"
+kind = "struct"
+explicit_in_35_1 = false
+
+# --- D9 §32.2–§32.4 r7 core substrate records (8) ---
+
+[[type]]
+name = "AmountResult"
+owner = "§32.2"
+home = "frr-core::quantity"
+kind = "enum"
+
+[[type]]
+name = "UnresolvedReason"
+owner = "§32.2"
+home = "frr-core::quantity"
+kind = "enum"
+
+[[type]]
+name = "PairingWitness"
+owner = "§32.2"
+home = "frr-core::quantity"
+kind = "struct"
+
+[[type]]
+name = "MoneyRegistryBinding"
+owner = "§32.3"
+home = "frr-core::quantity"
+kind = "struct"
+
+[[type]]
+name = "TimeScale"
+owner = "§32.4"
+home = "frr-core::time"
+kind = "enum"
+
+[[type]]
+name = "ConversionPolicy"
+owner = "§32.4"
+home = "frr-core::time"
+kind = "enum"
+
+[[type]]
+name = "TimeLabelEvidence"
+owner = "§32.4"
+home = "frr-core::time"
+kind = "enum"
+
+[[type]]
+name = "SmearFunctionId"
+owner = "§32.4"
+home = "frr-core::time"
+kind = "struct"
+
+# --- D3 §11.3 r7 source version bridge records (3) ---
+
+[[type]]
+name = "PublisherVersion"
+owner = "§11.3"
+home = "frr-src"
+kind = "struct"
+
+[[type]]
+name = "SourceVersionCandidate"
+owner = "§11.3"
+home = "frr-src"
+kind = "struct"
+
+[[type]]
+name = "VersionBridge"
+owner = "§11.3"
+home = "frr-src"
+kind = "struct"
+
+# --- D10a §39.3 r7 obligation counterexample reference (1) ---
+
+[[type]]
+name = "CounterexampleRef"
+owner = "§39.3"
+home = "frr-harness"
+kind = "struct"
+
+# --- D9 §34.4–§34.5 r7 admission and industrial contract records (5) ---
+
+[[type]]
+name = "ConsumerAdmission"
+owner = "§34.4"
+home = "xtask"
+kind = "struct"
+
+[[type]]
+name = "ArithmeticClass"
+owner = "§34.4"
+home = "xtask"
+kind = "enum"
+
+[[type]]
+name = "ProblemClassId"
+owner = "§34.4"
+home = "xtask"
+kind = "struct"
+
+[[type]]
+name = "DeterminismClassId"
+owner = "§34.4"
+home = "xtask"
+kind = "struct"
+
+[[type]]
+name = "IndustrialScenarioContract"
+owner = "§34.5"
+home = "frr-interchange::industry"
+kind = "struct"
+
+# --- r7 cross-owner records placed in frr-core::service (I3) (3) ---
+
+[[type]]
+name = "BlockTrackAssignment"
+owner = "§17.3"
+home = "frr-core::service"
+kind = "struct"
+
+[[type]]
+name = "AssignmentPurpose"
+owner = "§17.3"
+home = "frr-core::service"
+kind = "enum"
+
+[[type]]
+name = "TrackFormulation"
+owner = "§17.3"
+home = "frr-core::service"
+kind = "enum"
+
+# --- r7 cross-owner records placed in frr-core (I5) (9) ---
+
+[[type]]
+name = "InterventionMode"
+owner = "§28.7"
+home = "frr-core"
+kind = "enum"
+
+[[type]]
+name = "ReviewerPolicy"
+owner = "§28.7"
+home = "frr-core"
+kind = "struct"
+
+[[type]]
+name = "VolumeBand"
+owner = "§28.7"
+home = "frr-core"
+kind = "struct"
+
+[[type]]
+name = "ExposureRegime"
+owner = "§28.7"
+home = "frr-core"
+kind = "struct"
+
+[[type]]
+name = "ExposureClaimKind"
+owner = "§29.6"
+home = "frr-core"
+kind = "enum"
+
+[[type]]
+name = "ExposureBoundReceipt"
+owner = "§29.6"
+home = "frr-core"
+kind = "struct"
+
+[[type]]
+name = "StandingBasis"
+owner = "§29.6"
+home = "frr-core"
+kind = "enum"
+
+[[type]]
+name = "PairedAmounts"
+owner = "§28.7"
+home = "frr-core"
+kind = "struct"
+
+[[type]]
+name = "DiagnosticStatus"
+owner = "§28.7"
+home = "frr-core"
+kind = "enum"
+
+# --- r7 cross-owner records placed in frr-core (edge adjustments) (7) ---
+
+[[type]]
+name = "AttributionBasis"
+owner = "§24.3"
+home = "frr-core"
+kind = "struct"
+
+[[type]]
+name = "AttributionConvention"
+owner = "§24.3"
+home = "frr-core"
+kind = "enum"
+
+[[type]]
+name = "InteractionTreatment"
+owner = "§24.3"
+home = "frr-core"
+kind = "enum"
+
+[[type]]
+name = "InterventionGraphRef"
+owner = "§24.3"
+home = "frr-core"
+kind = "struct"
+
+[[type]]
+name = "MechanismId"
+owner = "§24.3"
+home = "frr-core"
+kind = "struct"
+
+[[type]]
+name = "RegretAttribution"
+owner = "§28.7"
+home = "frr-core"
+kind = "struct"
+
+[[type]]
+name = "RegretChannel"
+owner = "§28.7"
+home = "frr-core"
+kind = "enum"
+
+# --- Commented §8.3 wire enums (compiled into contracts crate alongside the 53) ---
+
+[[wire_commented]]
+name = "ClaimType"
+owner = "§8.3"
+home = "frr-core"
+kind = "enum"
+
+[[wire_commented]]
+name = "PublicLeg"
+owner = "§8.3"
+home = "frr-core"
+kind = "enum"

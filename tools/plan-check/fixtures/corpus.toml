@@ -291,7 +291,6 @@ corpus = "B"
 rule = "plan-check/rule-36"
 source = "r7"
 patch = ["selftest:rule36_second_guaranteekind"]
-marker = "implemented by BD-0333"
 
 [[plant]]
 id = "r7-rule37-older-release-restored"
