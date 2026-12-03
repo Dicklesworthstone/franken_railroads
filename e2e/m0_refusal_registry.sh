@@ -18,19 +18,44 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/lib/runner.sh"
 
 # Resolve xtask binary cleanly without invoking cargo inside the script.
+# If the binary is missing (or XTASK_BIN points at a nonexistent path), do NOT
+# exit before e2e_plan: Step 1 invokes it through e2e_artifact_step so
+# frr-harness records a genuine runner_fault (phase "launch") and exits 3.
 TARGET_BASE="${CARGO_TARGET_DIR:-$E2E_REPO/target}"
 case "$TARGET_BASE" in
   /*) ;;
   *) TARGET_BASE="$E2E_REPO/$TARGET_BASE" ;;
 esac
-XTASK="${XTASK_BIN:-$TARGET_BASE/debug/xtask}"
-case "$XTASK" in
-  /*) ;;
-  *) XTASK="$CALLER_PWD/$XTASK" ;;
-esac
-if [ ! -x "$XTASK" ]; then
-  echo "[m0_refusal_registry] xtask binary not found or not executable at $XTASK" >&2
-  exit 3
+if [ -n "${XTASK_BIN:-}" ]; then
+  case "$XTASK_BIN" in
+    /*) XTASK="$XTASK_BIN" ;;
+    *)  XTASK="$CALLER_PWD/$XTASK_BIN" ;;
+  esac
+else
+  _host_triple=""
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64)  _host_triple="aarch64-apple-darwin" ;;
+    Darwin-x86_64) _host_triple="x86_64-apple-darwin" ;;
+    Linux-x86_64)  _host_triple="x86_64-unknown-linux-gnu" ;;
+    Linux-aarch64) _host_triple="aarch64-unknown-linux-gnu" ;;
+  esac
+  XTASK=""
+  for _cand in \
+    "$TARGET_BASE/debug/xtask" \
+    ${_host_triple:+"$TARGET_BASE/$_host_triple/debug/xtask"} \
+    "$TARGET_BASE/release/xtask" \
+    ${_host_triple:+"$TARGET_BASE/$_host_triple/release/xtask"} \
+    "$E2E_REPO/target/alt/debug/xtask"
+  do
+    if [ -x "$_cand" ]; then
+      if [ -z "$XTASK" ] || [ "$_cand" -nt "$XTASK" ]; then
+        XTASK="$_cand"
+      fi
+    fi
+  done
+  if [ -z "$XTASK" ]; then
+    XTASK="$TARGET_BASE/debug/xtask"
+  fi
 fi
 
 case "${E2E_PLANT:-}" in

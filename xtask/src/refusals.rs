@@ -124,15 +124,23 @@ pub fn check_refusals(repo: &Path, rel: &str, out: &mut Vec<Violation>) -> usize
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Mode {
+enum RefusalGenMode {
     Write,
     Check,
     CheckDoc,
 }
 
+fn set_gen_mode(slot: &mut Option<RefusalGenMode>, next: RefusalGenMode) -> Result<(), ExitCode> {
+    if slot.replace(next).is_some() {
+        eprintln!("gen-refusals: specify exactly one of --write, --check, or --check-doc");
+        return Err(ExitCode::from(EXIT_USAGE));
+    }
+    Ok(())
+}
+
 /// `cargo xtask gen-refusals <--write | --check | --check-doc> [--repo <dir>] [--out <json>]`.
 pub fn run(args: &[String]) -> ExitCode {
-    let mut mode: Option<Mode> = None;
+    let mut mode: Option<RefusalGenMode> = None;
     let mut repo = PathBuf::from(".");
     let mut out_path: Option<PathBuf> = None;
 
@@ -140,15 +148,21 @@ pub fn run(args: &[String]) -> ExitCode {
     while i < args.len() {
         match args[i].as_str() {
             "--write" => {
-                mode = Some(Mode::Write);
+                if let Err(code) = set_gen_mode(&mut mode, RefusalGenMode::Write) {
+                    return code;
+                }
                 i += 1;
             }
             "--check" => {
-                mode = Some(Mode::Check);
+                if let Err(code) = set_gen_mode(&mut mode, RefusalGenMode::Check) {
+                    return code;
+                }
                 i += 1;
             }
             "--check-doc" => {
-                mode = Some(Mode::CheckDoc);
+                if let Err(code) = set_gen_mode(&mut mode, RefusalGenMode::CheckDoc) {
+                    return code;
+                }
                 i += 1;
             }
             "--repo" => {
@@ -182,9 +196,9 @@ pub fn run(args: &[String]) -> ExitCode {
     };
 
     match mode {
-        Mode::Write => run_write(&repo, out_path.as_deref()),
-        Mode::Check => run_check(&repo, out_path.as_deref()),
-        Mode::CheckDoc => run_check_doc(&repo, out_path.as_deref()),
+        RefusalGenMode::Write => run_write(&repo, out_path.as_deref()),
+        RefusalGenMode::Check => run_check(&repo, out_path.as_deref()),
+        RefusalGenMode::CheckDoc => run_check_doc(&repo, out_path.as_deref()),
     }
 }
 
@@ -328,13 +342,13 @@ fn parse_doc_code_row(doc: &str, code_label: &str) -> Option<(u8, String, String
     let prefix = format!("| {code_label} |");
     let line = doc.lines().find(|l| l.starts_with(&prefix))?;
     let cols: Vec<&str> = line.split('|').map(str::trim).collect();
-    // cols: ["", "RC-608", "GymProtocol", "6", "after_refresh", contexts, disclosure, repair, owner, sources, meaning, ""]
-    if cols.len() < 11 {
+    // cols: ["", "RC-608", "GymProtocol", "6", "after_refresh", contexts, disclosure, repair, owner, sources, meaning..., ""]
+    if cols.len() < 12 {
         return None;
     }
     let exit = cols[3].parse::<u8>().ok()?;
     let retry = cols[4].to_owned();
-    let meaning = cols[10].to_owned();
+    let meaning = cols[10..cols.len() - 1].join("|");
     Some((exit, retry, meaning))
 }
 

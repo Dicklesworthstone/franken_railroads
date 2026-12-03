@@ -665,3 +665,182 @@ fn mutant_wildcard_adapter() {
         "mutant_wildcard_adapter: verified all 3 production IntoNativeRefusal impls have zero wildcard arms"
     );
 }
+
+/// Regression: serde deserialization must enforce PO-CAB-4 (`ExitCode`), non-empty `RuleRef`,
+/// `RetryClass` strict fields, and PO-KERN-16 / actor-only `PublicRefusal` invariants.
+#[test]
+fn serde_enforces_exit_rule_and_public_refusal_invariants() {
+    for ok_exit in [0u8, 2, 3, 4, 5, 6, 7, 8, 9] {
+        let decoded: ExitCode =
+            serde_json::from_str(&ok_exit.to_string()).expect("valid exit code must deserialize");
+        assert_eq!(decoded, ExitCode(ok_exit));
+    }
+    for bad_exit in ["1", "10", "42", "255"] {
+        assert!(
+            serde_json::from_str::<ExitCode>(bad_exit).is_err(),
+            "forbidden ExitCode `{bad_exit}` must fail serde deserialization"
+        );
+    }
+
+    assert!(serde_json::from_str::<RuleRef>("\"§31.6\"").is_ok());
+    assert!(serde_json::from_str::<RuleRef>("\"\"").is_err());
+    assert!(serde_json::from_str::<RuleRef>("\"   \"").is_err());
+
+    assert!(serde_json::from_str::<RetryClass>(r#"{"kind":"never","bogus":1}"#).is_err());
+    assert!(serde_json::from_str::<RetryClass>(r#"{"kind":"never","ms":10}"#).is_err());
+    assert!(serde_json::from_str::<RetryClass>(r#"{"kind":"after","ms":0}"#).is_err());
+    assert_eq!(
+        serde_json::from_str::<RetryClass>(r#"{"kind":"after","ms":250}"#).unwrap(),
+        RetryClass::After { ms: 250 }
+    );
+
+    let anchor = ActorAnchor::new(
+        AnchorRef::from_digest(Digest::hash(b"serde-anc")),
+        UtcMillis::new(42),
+    );
+    let rc533 = RefusalCode::from_registered(533).expect("RC-533");
+    let rc522 = RefusalCode::from_registered(522).expect("RC-522");
+    assert_eq!(
+        PublicRefusal::new(rc533, RuleRef::new("§35").unwrap(), anchor, vec![]),
+        Err(RefusalError::NonActorCodeDisclosedToActor(rc533))
+    );
+    assert_eq!(
+        PublicRefusal::new(rc522, RuleRef::new("§20").unwrap(), anchor, vec![]),
+        Err(RefusalError::NonActorCodeDisclosedToActor(rc522))
+    );
+
+    let valid = PublicRefusal::new(
+        RefusalCode::RC_608,
+        RuleRef::new("§31.6/RC-608").unwrap(),
+        anchor,
+        vec![],
+    )
+    .expect("RC-608 is actor-visible");
+    let json_ok = serde_json::to_string(&valid).expect("serialize PublicRefusal");
+    let roundtrip: PublicRefusal =
+        serde_json::from_str(&json_ok).expect("deserialize valid PublicRefusal");
+    assert_eq!(roundtrip, valid);
+
+    for bad_code in ["RC-720", "RC-533", "RC-522", "RC-100"] {
+        let tampered = json_ok.replacen("RC-608", bad_code, 1);
+        assert_ne!(tampered, json_ok);
+        assert!(
+            serde_json::from_str::<PublicRefusal>(&tampered).is_err(),
+            "PublicRefusal deserialization must reject non-actor/private/unregistered code {bad_code}"
+        );
+    }
+    eprintln!(
+        "serde_enforces_exit_rule_and_public_refusal_invariants: verified ExitCode, RuleRef, RetryClass and PublicRefusal serde gates"
+    );
+}
+
+/// Regression: validator rejects integer truncation (>=256), unknown row/retry keys,
+/// duplicate family/exit_code/tombstone rows, overlapping reserved blocks, dangling
+/// renumbering targets, missing §31.6 exit rows, and mismatched 7xx disclosure.
+#[test]
+fn validator_rejects_truncation_unknown_keys_duplicates_and_dangling_refs() {
+    // 1. Exit code 259 would truncate to 3 under `as u8`; must fail RULE_FORBIDDEN_EXIT.
+    let trunc_exit =
+        refusal::REFUSALS_TOML.replacen("[[exit_code]]\ncode = 3", "[[exit_code]]\ncode = 259", 1);
+    let errs = RefusalRegistry::parse_and_validate(&trunc_exit)
+        .expect_err("exit_code = 259 must not truncate to 3");
+    assert!(
+        errs.iter().any(|v| v.rule == RULE_FORBIDDEN_EXIT),
+        "expected {RULE_FORBIDDEN_EXIT} for code = 259, got {errs:#?}"
+    );
+
+    // 2. Family hundreds = 257 would truncate to 1 under `as u8`; must fail RULE_FAMILY_DIGIT.
+    let trunc_fam = refusal::REFUSALS_TOML.replacen(
+        "name = \"Domain\"\nhundreds = 1",
+        "name = \"Domain\"\nhundreds = 257",
+        1,
+    );
+    let errs = RefusalRegistry::parse_and_validate(&trunc_fam)
+        .expect_err("hundreds = 257 must not truncate to 1");
+    assert!(
+        errs.iter().any(|v| v.rule == RULE_FAMILY_DIGIT),
+        "expected {RULE_FAMILY_DIGIT} for hundreds = 257, got {errs:#?}"
+    );
+
+    // 3. Unknown key inside [[refusal]] and inside retry table must fail registry/schema.
+    let bad_row_key = refusal::REFUSALS_TOML.replacen(
+        "code = 106\nfamily = \"Domain\"",
+        "code = 106\nfamily = \"Domain\"\nunknown_typo = true",
+        1,
+    );
+    let errs = RefusalRegistry::parse_and_validate(&bad_row_key)
+        .expect_err("unknown row key must fail validation");
+    assert!(errs.iter().any(|v| v.rule == refusal::RULE_SCHEMA));
+
+    let bad_retry_key = refusal::REFUSALS_TOML.replacen(
+        "retry = { kind = \"never\" }",
+        "retry = { kind = \"never\", ms = 100 }",
+        1,
+    );
+    let errs = RefusalRegistry::parse_and_validate(&bad_retry_key)
+        .expect_err("extra ms on retry kind=never must fail validation");
+    assert!(errs.iter().any(|v| v.rule == refusal::RULE_SCHEMA));
+
+    // 4. Duplicate [[family]], [[exit_code]], [[tombstone]] rows must not silently overwrite.
+    let dup_exit = format!(
+        "{}\n[[exit_code]]\ncode = 3\nmeaning = \"Dup\"\ncodes_summary = \"dup\"\n",
+        refusal::REFUSALS_TOML
+    );
+    let errs = RefusalRegistry::parse_and_validate(&dup_exit)
+        .expect_err("duplicate exit_code row must fail");
+    assert!(errs.iter().any(|v| v.rule == refusal::RULE_SCHEMA));
+
+    let dup_tomb = format!(
+        "{}\n[[tombstone]]\ncode = 706\nsuccessor = 720\nreason = \"Dup\"\nowner = \"§31\"\n",
+        refusal::REFUSALS_TOML
+    );
+    let errs = RefusalRegistry::parse_and_validate(&dup_tomb)
+        .expect_err("duplicate tombstone row must fail");
+    assert!(errs.iter().any(|v| v.rule == refusal::RULE_SCHEMA));
+
+    // 5. Overlapping reserved_block must fail.
+    let overlap_blk = format!(
+        "{}\n[[reserved_block]]\nstart = 225\nend = 231\nfamily = \"Evidence\"\nstatus = \"unassigned\"\nowner = \"§31\"\nnote = \"overlap\"\n",
+        refusal::REFUSALS_TOML
+    );
+    let errs = RefusalRegistry::parse_and_validate(&overlap_blk)
+        .expect_err("overlapping reserved block must fail");
+    assert!(errs.iter().any(|v| v.rule == refusal::RULE_SCHEMA));
+
+    // 6. Unresolved renumbering target must fail.
+    let dangling_rn = format!(
+        "{}\n[[renumbering]]\nfrom_label = \"LEGACY-999\"\nto_codes = [199]\nnote = \"dangling\"\n",
+        refusal::REFUSALS_TOML
+    );
+    let errs = RefusalRegistry::parse_and_validate(&dangling_rn)
+        .expect_err("dangling renumbering target must fail");
+    assert!(errs.iter().any(|v| v.rule == refusal::RULE_SCHEMA));
+
+    // 7. Defense-in-depth: 7xx code with wrong non-private family AND actor disclosure
+    //    must still emit RULE_PRIVATE_FAMILY alongside RULE_FAMILY_DIGIT.
+    let bad_7xx = format!(
+        "{}\n[[refusal]]\ncode = 799\nfamily = \"Domain\"\nmeaning = \"Disguised private.\"\nexit = 3\nretry = {{ kind = \"never\" }}\ncontexts = [\"actuation\"]\ndisclosure = [\"actor\"]\nrepair_schema = \"none\"\nowner = \"§31\"\nsources = []\nstatus = \"active\"\n",
+        refusal::REFUSALS_TOML
+    );
+    let errs = RefusalRegistry::parse_and_validate(&bad_7xx)
+        .expect_err("799 declared Domain with actor disclosure must fail");
+    assert!(errs.iter().any(|v| v.rule == RULE_FAMILY_DIGIT));
+    assert!(errs.iter().any(|v| v.rule == RULE_PRIVATE_FAMILY));
+    assert!(errs.iter().any(|v| v.rule == RULE_ONE_EXIT));
+
+    // 8. Generated docs/refusals.md must have exactly one H1 heading and H2 sub-tables.
+    let h1_count = COMMITTED_DOC_MD
+        .lines()
+        .filter(|l| l.starts_with("# "))
+        .count();
+    assert_eq!(
+        h1_count, 1,
+        "docs/refusals.md should contain exactly one H1 heading"
+    );
+    assert!(COMMITTED_DOC_MD.contains("## §31.6 Exit-Code Table"));
+    assert!(COMMITTED_DOC_MD.contains("## §31.7 D8 Refusal Family Table (ID-42)"));
+
+    eprintln!(
+        "validator_rejects_truncation_unknown_keys_duplicates_and_dangling_refs: all 8 hardening checks passed"
+    );
+}

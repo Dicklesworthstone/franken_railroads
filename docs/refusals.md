@@ -4,7 +4,7 @@
 
 Generated from `registries/refusals.toml`. Every outward code has one meaning, one exit (none for `7xx`) and one default retry class (PO-CAB-5, ID-7, ID-42).
 
-# §31.6 Exit-Code Table
+## §31.6 Exit-Code Table
 
 Exit `1` is never emitted on any path (PO-CAB-4). Every non-zero exit other than `2` is emitted only with a registered code. `7xx` private-actuation codes have no exit.
 
@@ -20,7 +20,7 @@ Exit `1` is never emitted on any path (PO-CAB-4). Every non-zero exit other than
 | 8 | Verification failure or integrity fault | 5xx (RC-525 certificate, digest or signature; RC-522…524 kernel faults) (RC-522, RC-523, RC-524, RC-525, RC-530, RC-531, RC-532, RC-533) |
 | 9 | Indeterminate: an effect may have been released; reconcile by key (receipt-based recovery against the target's records, ID-40 case (b)); never retry blindly | RC-314 (RC-314) |
 
-# §31.7 D8 Refusal Family Table (ID-42)
+## §31.7 D8 Refusal Family Table (ID-42)
 
 | Range | Family | Default Exit | Actor-Visible | Description |
 |---|---|---|---|---|
