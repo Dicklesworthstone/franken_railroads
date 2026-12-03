@@ -29,6 +29,7 @@ use std::collections::BTreeMap;
 mod arrivals;
 pub use arrivals::{CarArrival, CarDeparture};
 pub mod connection;
+pub mod dispatch;
 mod crew;
 pub mod execution;
 use crew::BoundCrews;
