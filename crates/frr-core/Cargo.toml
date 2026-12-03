@@ -48,6 +48,11 @@ mut-calendar-elapsed-local-time = []
 # §39.6 planted potency mutants (BD-0013.3 test 8).
 mut-witness-before-only = []
 mut-witness-host-clock-read = []
+# §39.6 planted potency mutants (BD-0015 test 10).
+mut-rng-pack-truncate-serial = []
+mut-rng-pack-drop-ordinal-high = []
+mut-rng-value-keyed-cache = []
+mut-rng-quantile-off-by-one = []
 
 [dev-dependencies]
 serde_json.workspace = true

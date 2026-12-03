@@ -430,11 +430,38 @@ impl StreamRegistry {
         if serial > EntityKey::MAX_SERIAL || at.ordinal > EntityKey::MAX_SERIAL {
             return Err(DrawFault::OrdinalOutOfRange);
         }
+        #[cfg(feature = "mut-rng-pack-truncate-serial")]
+        let serial_hi = {
+            let hi = (serial >> 32) as u32;
+            if hi != 0 {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-rng-pack-truncate-serial (dropping high 16 bits {hi:#06x} of serial {serial:#014x})"
+                );
+            }
+            0u32
+        };
+        #[cfg(not(feature = "mut-rng-pack-truncate-serial"))]
+        let serial_hi = (serial >> 32) as u32;
+
+        #[cfg(feature = "mut-rng-pack-drop-ordinal-high")]
+        let ordinal_hi = {
+            let hi = (at.ordinal >> 32) as u32;
+            if hi != 0 {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-rng-pack-drop-ordinal-high (dropping high 16 bits {hi:#06x} of ordinal {:#014x})",
+                    at.ordinal
+                );
+            }
+            0u32
+        };
+        #[cfg(not(feature = "mut-rng-pack-drop-ordinal-high"))]
+        let ordinal_hi = (at.ordinal >> 32) as u32;
+
         Ok((
             [
                 at.stream.get(),
                 serial as u32,
-                ((serial >> 32) as u32) | (((at.ordinal >> 32) as u32) << 16),
+                serial_hi | (ordinal_hi << 16),
                 at.ordinal as u32,
             ],
             [at.world as u32, (at.world >> 32) as u32],
@@ -478,10 +505,29 @@ pub fn draw_distinct<S: DrawSource + ?Sized>(
             return Err(DrawFault::KeyMismatch);
         }
     }
-    requests
-        .iter()
-        .map(|request| source.u32_at(request))
-        .collect()
+    #[cfg(feature = "mut-rng-value-keyed-cache")]
+    {
+        let mut seen_values = BTreeSet::new();
+        let mut out = Vec::with_capacity(requests.len());
+        for request in requests {
+            let value = source.u32_at(request)?;
+            if !seen_values.insert(value) {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-rng-value-keyed-cache (merged duplicate drawn value {value:#010x} across distinct addresses)"
+                );
+                continue;
+            }
+            out.push(value);
+        }
+        Ok(out)
+    }
+    #[cfg(not(feature = "mut-rng-value-keyed-cache"))]
+    {
+        requests
+            .iter()
+            .map(|request| source.u32_at(request))
+            .collect()
+    }
 }
 
 pub const QUANTILE_KNOTS: usize = 4097;
@@ -610,6 +656,18 @@ impl IntQuantileTable {
     }
 
     pub fn sample(&self, u: u32) -> Result<i64, DrawFault> {
+        #[cfg(feature = "mut-rng-quantile-off-by-one")]
+        let index = {
+            let shifted = (u >> 21) as usize;
+            let expected = (u >> 20) as usize;
+            if shifted != expected {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-rng-quantile-off-by-one (u={u:#010x} indexed {shifted} instead of {expected})"
+                );
+            }
+            shifted
+        };
+        #[cfg(not(feature = "mut-rng-quantile-off-by-one"))]
         let index = (u >> 20) as usize;
         let fraction = i128::from(u & 0x000f_ffff);
         let lo = i128::from(self.values[index]);

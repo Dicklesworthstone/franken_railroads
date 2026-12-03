@@ -390,3 +390,43 @@ kills = [
     "memory::root_last_visibility",
 ]
 bead = "BD-0024.3"
+
+[[mutant]]
+id = "mut-rng-pack-truncate-serial"
+package = "frr-core"
+test = "rng"
+kills = [
+    "cross_isa_bytes",
+    "packing_high_half_toggles",
+    "packing_known_answer",
+]
+bead = "BD-0015"
+
+[[mutant]]
+id = "mut-rng-pack-drop-ordinal-high"
+package = "frr-core"
+test = "rng"
+kills = [
+    "cross_isa_bytes",
+    "packing_high_half_toggles",
+    "packing_known_answer",
+]
+bead = "BD-0015"
+
+[[mutant]]
+id = "mut-rng-value-keyed-cache"
+package = "frr-core"
+test = "rng"
+kills = ["equal_values_distinct_addresses"]
+bead = "BD-0015"
+
+[[mutant]]
+id = "mut-rng-quantile-off-by-one"
+package = "frr-core"
+test = "rng"
+kills = [
+    "cross_isa_bytes",
+    "quantile_extreme_signed_endpoints_and_plateaus",
+    "quantile_known_answers",
+]
+bead = "BD-0015"

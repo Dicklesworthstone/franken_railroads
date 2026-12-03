@@ -626,3 +626,198 @@ fn lift_header_matches_registry() {
         "lift_header_matches_registry: exact pinned upstream provenance; local bytes checked by xtask check-lifts"
     );
 }
+
+/// BD-0015 test 1: the three Random123 `philox4x32-10` known-answer vectors
+/// exercised through the public `frr_core::rng::philox::philox4x32_10` entry point.
+#[test]
+fn philox_random123_kat() {
+    let cases: [([u32; 4], [u32; 2], [u32; 4]); 3] = [
+        (
+            [0, 0, 0, 0],
+            [0, 0],
+            [0x6627_e8d5, 0xe169_c58d, 0xbc57_ac4c, 0x9b00_dbd8],
+        ),
+        (
+            [0xffff_ffff; 4],
+            [0xffff_ffff; 2],
+            [0x408f_276d, 0x41c8_3b0e, 0xa20b_c7c6, 0x6d54_51fd],
+        ),
+        (
+            [0x243f_6a88, 0x85a3_08d3, 0x1319_8a2e, 0x0370_7344],
+            [0xa409_3822, 0x299f_31d0],
+            [0xd16c_fe09, 0x94fd_cceb, 0x5001_e420, 0x2412_6ea1],
+        ),
+    ];
+    for (idx, (ctr, key, want)) in cases.iter().enumerate() {
+        let got = rng::philox::philox4x32_10(*ctr, *key);
+        assert_eq!(got, *want, "Random123 KAT {idx} mismatch");
+    }
+    eprintln!("philox_random123_kat: all 3 Random123 vectors matched");
+}
+
+/// BD-0015 test 8: canonical big-endian byte stream covering tests 1, 3, 4 and 7
+/// compared byte-for-byte against hand-pinned expected outputs across ISAs.
+#[test]
+fn cross_isa_bytes() {
+    let registry = registry();
+    let mut actual = Vec::new();
+    let mut expected = Vec::new();
+
+    // Test 1: three Random123 KAT outputs (48 bytes).
+    let kats: [([u32; 4], [u32; 2], [u32; 4]); 3] = [
+        (
+            [0, 0, 0, 0],
+            [0, 0],
+            [0x6627_e8d5, 0xe169_c58d, 0xbc57_ac4c, 0x9b00_dbd8],
+        ),
+        (
+            [0xffff_ffff; 4],
+            [0xffff_ffff; 2],
+            [0x408f_276d, 0x41c8_3b0e, 0xa20b_c7c6, 0x6d54_51fd],
+        ),
+        (
+            [0x243f_6a88, 0x85a3_08d3, 0x1319_8a2e, 0x0370_7344],
+            [0xa409_3822, 0x299f_31d0],
+            [0xd16c_fe09, 0x94fd_cceb, 0x5001_e420, 0x2412_6ea1],
+        ),
+    ];
+    for (ctr, k, want) in kats {
+        for w in rng::philox::philox4x32_10(ctr, k) {
+            actual.extend_from_slice(&w.to_be_bytes());
+        }
+        for w in want {
+            expected.extend_from_slice(&w.to_be_bytes());
+        }
+    }
+
+    // Test 3: hand-built DrawKey packing + draw_u32 + 48-bit boundary counter.
+    let at = key(0x0000_abcd_1234_5678, 0x0000_00ef_0000_0009);
+    let (ctr, kwords) = rng::pack(&at, &registry).unwrap();
+    for w in ctr {
+        actual.extend_from_slice(&w.to_be_bytes());
+    }
+    for w in kwords {
+        actual.extend_from_slice(&w.to_be_bytes());
+    }
+    actual.extend_from_slice(&rng::draw_u32(&at, &registry).unwrap().to_be_bytes());
+    for w in [
+        7u32,
+        0x1234_5678,
+        0x00ef_abcd,
+        9,
+        0x89ab_cdef,
+        0x0123_4567,
+        0x7844_8b79,
+    ] {
+        expected.extend_from_slice(&w.to_be_bytes());
+    }
+
+    // Test 4: baseline + 16 serial high-half toggles + 16 ordinal high-half toggles.
+    let serial_draws: [u32; 16] = [
+        0xa8340807, 0x4922feb1, 0xbb19407c, 0x778317b5, 0x603589e3, 0x28e1fa70, 0x20d60317,
+        0xd4acf238, 0xd371e999, 0xab0673a6, 0x1b38d819, 0x1fbf32c5, 0x4f202498, 0xfe69fdec,
+        0xaaa1cf54, 0x3f8a548e,
+    ];
+    let ordinal_draws: [u32; 16] = [
+        0x08118f56, 0x403a55eb, 0xe4ff7df4, 0x7237e25e, 0xbad5351b, 0x48b8a676, 0xd12a28be,
+        0x8b9a91a7, 0xaf7605cf, 0x6c77f45b, 0xb8070aeb, 0x5e486d32, 0xd0b3886d, 0xe77fe136,
+        0x3b76f5f7, 0x8adf7364,
+    ];
+    actual.extend_from_slice(
+        &registry
+            .draw_u32(&key(0x1234_5678, 9))
+            .unwrap()
+            .to_be_bytes(),
+    );
+    expected.extend_from_slice(&0xfd0c_865bu32.to_be_bytes());
+    for bit in 0..16 {
+        let s = key(0x1234_5678 | (1u64 << (32 + bit)), 9);
+        let o = key(0x1234_5678, 9 | (1u64 << (32 + bit)));
+        actual.extend_from_slice(&registry.draw_u32(&s).unwrap().to_be_bytes());
+        actual.extend_from_slice(&registry.draw_u32(&o).unwrap().to_be_bytes());
+        expected.extend_from_slice(&serial_draws[bit].to_be_bytes());
+        expected.extend_from_slice(&ordinal_draws[bit].to_be_bytes());
+    }
+
+    // Test 7: linear 4097-knot quantile table canonical digest and pinned samples.
+    let table = admitted(linear_values());
+    actual.extend_from_slice(table.content().as_bytes());
+    for (u, want) in [
+        (0u32, 0i64),
+        (u32::MAX, 4_095_999i64),
+        ((5 << 20) | (1 << 19), 5_500i64),
+    ] {
+        actual.extend_from_slice(&table.sample(u).unwrap().to_be_bytes());
+        expected.extend_from_slice(&want.to_be_bytes());
+    }
+    // Insert expected canonical table digest right before the 3 quantile samples.
+    let mut canonical = b"frr-int-quantiles\0\x01\0\x01\0\0\x10\x01".to_vec();
+    for value in 0i64..4097 {
+        canonical.extend_from_slice(&(value * 1000).to_be_bytes());
+    }
+    let table_digest = Digest::hash(&canonical);
+    let insert_at = expected.len() - 24;
+    expected.splice(
+        insert_at..insert_at,
+        table_digest.as_bytes().iter().copied(),
+    );
+
+    assert_eq!(actual, expected, "cross-ISA canonical byte vector mismatch");
+    let digest = Digest::hash(&actual);
+    assert_eq!(digest, Digest::hash(&expected));
+    eprintln!(
+        "cross_isa_bytes: verified {} canonical bytes across tests 1, 3, 4 and 7 (blake3={digest})",
+        actual.len()
+    );
+}
+
+/// BD-0015 test 9: neither `rng.rs` nor `rng/philox.rs` uses ambient time,
+/// OS entropy, floating-point types, or unordered hash collections, and
+/// `frr-core` is registered at determinism class `D0`.
+#[test]
+fn no_ambient_inputs() {
+    let strip_comments = |src: &str| -> String {
+        src.lines()
+            .map(|line| line.split("//").next().unwrap_or(""))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let banned = [
+        "std::time",
+        "SystemTime",
+        "Instant",
+        "HashMap",
+        "HashSet",
+        "getrandom",
+        "OsRng",
+        "ThreadRng",
+        "std::fs",
+        "std::net",
+        "std::env",
+        "f32",
+        "f64",
+    ];
+    for (name, raw) in [
+        ("crates/frr-core/src/rng.rs", include_str!("../src/rng.rs")),
+        (
+            "crates/frr-core/src/rng/philox.rs",
+            include_str!("../src/rng/philox.rs"),
+        ),
+    ] {
+        let code = strip_comments(raw);
+        for token in banned {
+            assert!(
+                !code.contains(token),
+                "{name} must not contain banned nondeterminism/float token `{token}`"
+            );
+        }
+    }
+    let det_toml = include_str!("../../../registries/determinism.toml");
+    assert!(
+        det_toml.contains("frr-core"),
+        "registries/determinism.toml must register frr-core"
+    );
+    eprintln!(
+        "no_ambient_inputs: verified rng.rs and rng/philox.rs free of std::time, entropy, floats, I/O and hash collections"
+    );
+}
