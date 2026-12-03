@@ -1443,27 +1443,68 @@ fn check_secrets_recursive(
     }
 }
 
-fn step_of(obj: &Map<String, Value>) -> Option<String> {
-    obj.get("step").and_then(Value::as_str).map(str::to_owned)
+#[derive(Clone, Copy)]
+struct RecordCtx<'a> {
+    line: Option<usize>,
+    tag: Option<&'a str>,
+    step: Option<&'a str>,
+}
+
+impl<'a> RecordCtx<'a> {
+    const fn line(line: usize, tag: &'a str) -> Self {
+        Self {
+            line: Some(line),
+            tag: Some(tag),
+            step: None,
+        }
+    }
+
+    const fn with_step(self, step: Option<&'a str>) -> Self {
+        Self { step, ..self }
+    }
+
+    const fn summary() -> Self {
+        Self {
+            line: None,
+            tag: Some("summary"),
+            step: None,
+        }
+    }
+
+    fn err(
+        self,
+        rule: &'static str,
+        kind: ViolationKind,
+        field: impl Into<String>,
+        detail: impl Into<String>,
+    ) -> CheckResult {
+        Err(Violation::boxed(rule, kind, detail)
+            .opt_line(self.line)
+            .opt_tag(self.tag)
+            .field(field)
+            .opt_step(self.step.map(str::to_owned)))
+    }
+}
+
+fn step_str(obj: &Map<String, Value>) -> Option<&str> {
+    obj.get("step").and_then(Value::as_str)
 }
 
 fn check_required_keys(
     obj: &Map<String, Value>,
     required: &[&str],
-    tag: &str,
-    line_no: usize,
+    ctx: RecordCtx<'_>,
 ) -> CheckResult {
+    let sctx = ctx.with_step(step_str(obj));
+    let tag = ctx.tag.unwrap_or("");
     for &field in required {
         if !obj.contains_key(field) {
-            return Err(Violation::boxed(
+            return sctx.err(
                 "V1",
                 ViolationKind::MissingField,
+                field,
                 format!("{tag} record is missing required field `{field}`"),
-            )
-            .line(line_no)
-            .tag(tag)
-            .field(field)
-            .opt_step(step_of(obj)));
+            );
         }
     }
     Ok(())
@@ -1473,59 +1514,53 @@ fn check_allowed_keys(
     obj: &Map<String, Value>,
     required: &[&str],
     optional: &[&str],
-    tag: &str,
-    line_no: usize,
+    ctx: RecordCtx<'_>,
 ) -> CheckResult {
+    let tag = ctx.tag.unwrap_or("");
     for key in obj.keys() {
         let k = key.as_str();
         if !required.contains(&k) && !optional.contains(&k) {
-            return Err(Violation::boxed(
+            return ctx.err(
                 "V1",
                 ViolationKind::Schema,
+                key.clone(),
                 format!("undeclared field `{key}` on {tag}"),
-            )
-            .line(line_no)
-            .tag(tag)
-            .field(key.clone()));
+            );
         }
     }
     Ok(())
 }
 
-fn check_alloc_raw(val: &Value, tag: &str, line_no: usize, allow_null: bool) -> CheckResult {
+fn check_alloc_raw(val: &Value, ctx: RecordCtx<'_>, allow_null: bool) -> CheckResult {
+    let tag = ctx.tag.unwrap_or("");
     if val.is_null() {
-        if allow_null {
-            return Ok(());
-        }
-        return Err(Violation::boxed(
-            "V1",
-            ViolationKind::InvalidFieldValue,
-            format!("{tag} field `alloc` must be an object, not null"),
-        )
-        .line(line_no)
-        .tag(tag)
-        .field("alloc"));
+        return if allow_null {
+            Ok(())
+        } else {
+            ctx.err(
+                "V1",
+                ViolationKind::InvalidFieldValue,
+                "alloc",
+                format!("{tag} field `alloc` must be an object, not null"),
+            )
+        };
     }
     let Some(map) = val.as_object() else {
-        return Err(Violation::boxed(
+        return ctx.err(
             "V1",
             ViolationKind::InvalidFieldValue,
+            "alloc",
             format!("{tag} field `alloc` must be an object"),
-        )
-        .line(line_no)
-        .tag(tag)
-        .field("alloc"));
+        );
     };
     for required in ["cores", "load1"] {
         if !map.contains_key(required) {
-            return Err(Violation::boxed(
+            return ctx.err(
                 "V1",
                 ViolationKind::MissingField,
+                format!("alloc.{required}"),
                 format!("`alloc` object is missing required field `{required}`"),
-            )
-            .line(line_no)
-            .tag(tag)
-            .field(format!("alloc.{required}")));
+            );
         }
     }
     Ok(())
@@ -1538,41 +1573,38 @@ fn validate_raw_record(
     plan: &Plan,
     planned_by_id: &BTreeMap<&str, &PlannedStep>,
 ) -> CheckResult {
+    let ctx = RecordCtx::line(line_no, tag);
+    let sctx = ctx.with_step(step_str(obj));
     match tag {
         "cab_step" => {
-            check_required_keys(obj, &CAB_STEP_REQUIRED_FIELDS, tag, line_no)?;
+            check_required_keys(obj, &CAB_STEP_REQUIRED_FIELDS, ctx)?;
             check_allowed_keys(
                 obj,
                 &CAB_STEP_REQUIRED_FIELDS,
                 &CAB_STEP_OPTIONAL_FIELDS,
-                tag,
-                line_no,
+                ctx,
             )?;
-            check_common_envelope_fields(obj, tag, line_no, plan)?;
-            check_alloc_raw(&obj["alloc"], tag, line_no, false)?;
+            check_common_envelope_fields(obj, ctx, plan)?;
+            check_alloc_raw(&obj["alloc"], ctx, false)?;
             if !obj["flags"].is_null() {
                 let Some(flags_obj) = obj["flags"].as_object() else {
-                    return Err(Violation::boxed(
+                    return ctx.err(
                         "V1",
                         ViolationKind::InvalidFieldValue,
+                        "flags",
                         "cab_step `flags` must be an object or null",
-                    )
-                    .line(line_no)
-                    .tag(tag)
-                    .field("flags"));
+                    );
                 };
                 for &flag_field in &ENVELOPE_FLAG_FIELDS {
                     if !flags_obj.contains_key(flag_field) {
-                        return Err(Violation::boxed(
+                        return ctx.err(
                             "V1",
                             ViolationKind::MissingField,
+                            format!("flags.{flag_field}"),
                             format!(
                                 "cab_step `flags` is missing required PO-CAB-1 field `{flag_field}`"
                             ),
-                        )
-                        .line(line_no)
-                        .tag(tag)
-                        .field(format!("flags.{flag_field}")));
+                        );
                     }
                 }
             }
@@ -1580,27 +1612,22 @@ fn validate_raw_record(
                 Value::Null => {}
                 Value::String(s) if is_valid_claim_type(s) => {}
                 other => {
-                    return Err(Violation::boxed(
+                    return sctx.err(
                         "V1",
                         ViolationKind::InvalidFieldValue,
+                        "claim_type",
                         format!(
                             "unknown or invalid `claim_type` {other}; expected KnownAnswer, Parity, ValidatedScoped:Holdout, ValidatedScoped:Prospective, Reconciliation:<PartnerId>, Performance, or null"
                         ),
-                    )
-                    .line(line_no)
-                    .tag(tag)
-                    .field("claim_type")
-                    .opt_step(step_of(obj)));
+                    );
                 }
             }
-            check_verdict_raw(&obj["verdict"], tag, line_no)
+            check_verdict_raw(&obj["verdict"], ctx)
         }
         "artifact_step" => {
-            check_required_keys(obj, &ARTIFACT_STEP_REQUIRED_FIELDS, tag, line_no)?;
-            check_common_envelope_fields(obj, tag, line_no, plan)?;
-            let declared_extras: BTreeSet<&str> = obj
-                .get("step")
-                .and_then(Value::as_str)
+            check_required_keys(obj, &ARTIFACT_STEP_REQUIRED_FIELDS, ctx)?;
+            check_common_envelope_fields(obj, ctx, plan)?;
+            let declared_extras: BTreeSet<&str> = step_str(obj)
                 .and_then(|id| planned_by_id.get(id))
                 .map(|p| p.record.iter().map(String::as_str).collect())
                 .unwrap_or_default();
@@ -1608,237 +1635,185 @@ fn validate_raw_record(
                 let k = key.as_str();
                 if CAB_ONLY_FIELDS.contains(&k) {
                     if !val.is_null() {
-                        return Err(Violation::boxed(
+                        return sctx.err(
                             "V1",
                             ViolationKind::InvalidFieldValue,
+                            key.clone(),
                             format!("Cab-only field `{key}` must be null on artifact_step"),
-                        )
-                        .line(line_no)
-                        .tag(tag)
-                        .field(key.clone())
-                        .opt_step(step_of(obj)));
+                        );
                     }
                 } else if !ARTIFACT_STEP_REQUIRED_FIELDS.contains(&k)
                     && !ARTIFACT_STEP_OPTIONAL_FIELDS.contains(&k)
                     && !declared_extras.contains(k)
                 {
-                    return Err(Violation::boxed(
+                    return sctx.err(
                         "V1",
                         ViolationKind::Schema,
+                        key.clone(),
                         format!("undeclared field `{key}` on artifact_step"),
-                    )
-                    .line(line_no)
-                    .tag(tag)
-                    .field(key.clone())
-                    .opt_step(step_of(obj)));
+                    );
                 }
             }
             if let Some(alloc_val) = obj.get("alloc") {
-                check_alloc_raw(alloc_val, tag, line_no, true)?;
+                check_alloc_raw(alloc_val, ctx, true)?;
             }
-            check_verdict_raw(&obj["verdict"], tag, line_no)
+            check_verdict_raw(&obj["verdict"], ctx)
         }
         "runner_fault" => {
-            check_required_keys(obj, &RUNNER_FAULT_REQUIRED_FIELDS, tag, line_no)?;
-            check_allowed_keys(obj, &RUNNER_FAULT_REQUIRED_FIELDS, &[], tag, line_no)?;
-            check_common_envelope_fields(obj, tag, line_no, plan)?;
+            check_required_keys(obj, &RUNNER_FAULT_REQUIRED_FIELDS, ctx)?;
+            check_allowed_keys(obj, &RUNNER_FAULT_REQUIRED_FIELDS, &[], ctx)?;
+            check_common_envelope_fields(obj, ctx, plan)?;
             match obj.get("phase").and_then(Value::as_str) {
                 Some("setup" | "launch" | "output") => Ok(()),
-                _ => Err(Violation::boxed(
+                _ => sctx.err(
                     "V1",
                     ViolationKind::InvalidFieldValue,
+                    "phase",
                     format!(
                         "runner_fault `phase` {} must be one of `setup`, `launch`, or `output`",
                         obj["phase"]
                     ),
-                )
-                .line(line_no)
-                .tag(tag)
-                .field("phase")
-                .opt_step(step_of(obj))),
+                ),
             }
         }
         "summary" => {
-            check_required_keys(obj, &SUMMARY_REQUIRED_FIELDS, tag, line_no)?;
-            check_allowed_keys(
-                obj,
-                &SUMMARY_REQUIRED_FIELDS,
-                &SUMMARY_OPTIONAL_FIELDS,
-                tag,
-                line_no,
-            )?;
-            check_common_envelope_fields(obj, tag, line_no, plan)?;
+            check_required_keys(obj, &SUMMARY_REQUIRED_FIELDS, ctx)?;
+            check_allowed_keys(obj, &SUMMARY_REQUIRED_FIELDS, &SUMMARY_OPTIONAL_FIELDS, ctx)?;
+            check_common_envelope_fields(obj, ctx, plan)?;
             let Some(refs) = obj["replay_refs"].as_array() else {
-                return Err(Violation::boxed(
+                return ctx.err(
                     "V1",
                     ViolationKind::InvalidFieldValue,
+                    "replay_refs",
                     "summary `replay_refs` must be an array",
-                )
-                .line(line_no)
-                .tag(tag)
-                .field("replay_refs"));
+                );
             };
             for (idx, item) in refs.iter().enumerate() {
                 let Some(ref_obj) = item.as_object() else {
-                    return Err(Violation::boxed(
+                    return ctx.err(
                         "V1",
                         ViolationKind::InvalidFieldValue,
+                        format!("replay_refs[{idx}]"),
                         "replay_refs entry must be an object",
-                    )
-                    .line(line_no)
-                    .tag(tag)
-                    .field(format!("replay_refs[{idx}]")));
+                    );
                 };
                 for req in ["receipt_id", "projection_kind", "digest"] {
                     if !ref_obj.contains_key(req) {
-                        return Err(Violation::boxed(
+                        return ctx.err(
                             "V1",
                             ViolationKind::MissingField,
+                            format!("replay_refs[{idx}].{req}"),
                             format!("replay_refs[{idx}] is missing required field `{req}`"),
-                        )
-                        .line(line_no)
-                        .tag(tag)
-                        .field(format!("replay_refs[{idx}].{req}")));
+                        );
                     }
                 }
-                match ref_obj["projection_kind"].as_str() {
-                    Some("full_trace" | "sampled_projection") => {}
-                    _ => {
-                        return Err(Violation::boxed(
-                            "V10",
-                            ViolationKind::InvalidFieldValue,
-                            format!(
-                                "invalid projection_kind {}; expected `full_trace` or `sampled_projection`",
-                                ref_obj["projection_kind"]
-                            ),
-                        )
-                        .line(line_no)
-                        .tag(tag)
-                        .field(format!("replay_refs[{idx}].projection_kind")));
-                    }
+                if !matches!(
+                    ref_obj["projection_kind"].as_str(),
+                    Some("full_trace" | "sampled_projection")
+                ) {
+                    return ctx.err(
+                        "V10",
+                        ViolationKind::InvalidFieldValue,
+                        format!("replay_refs[{idx}].projection_kind"),
+                        format!(
+                            "invalid projection_kind {}; expected `full_trace` or `sampled_projection`",
+                            ref_obj["projection_kind"]
+                        ),
+                    );
                 }
             }
             Ok(())
         }
         "interruption" => {
-            check_required_keys(obj, &INTERRUPTION_REQUIRED_FIELDS, tag, line_no)?;
+            check_required_keys(obj, &INTERRUPTION_REQUIRED_FIELDS, ctx)?;
             check_allowed_keys(
                 obj,
                 &INTERRUPTION_REQUIRED_FIELDS,
                 &INTERRUPTION_OPTIONAL_FIELDS,
-                tag,
-                line_no,
+                ctx,
             )?;
-            check_common_envelope_fields(obj, tag, line_no, plan)
+            check_common_envelope_fields(obj, ctx, plan)
         }
-        other => Err(Violation::boxed(
+        other => ctx.err(
             "V1",
             ViolationKind::InvalidFieldValue,
+            "tag",
             format!("unexpected record tag `{other}`"),
-        )
-        .line(line_no)
-        .tag(other)
-        .field("tag")),
+        ),
     }
 }
 
 fn check_common_envelope_fields(
     obj: &Map<String, Value>,
-    tag: &str,
-    line_no: usize,
+    ctx: RecordCtx<'_>,
     plan: &Plan,
 ) -> CheckResult {
-    let ts_ok = obj
+    let tag = ctx.tag.unwrap_or("");
+    if !obj
         .get("ts_utc")
         .and_then(Value::as_str)
-        .is_some_and(|s| !s.trim().is_empty());
-    if !ts_ok {
-        return Err(Violation::boxed(
+        .is_some_and(|s| !s.trim().is_empty())
+    {
+        return ctx.err(
             "V1",
             ViolationKind::InvalidFieldValue,
+            "ts_utc",
             format!("{tag} field `ts_utc` must be a non-empty string"),
-        )
-        .line(line_no)
-        .tag(tag)
-        .field("ts_utc"));
+        );
     }
-    let run_id = obj.get("run_id").and_then(Value::as_str);
-    if run_id != Some(plan.run_id.as_str()) {
-        return Err(Violation::boxed(
-            "V1",
-            ViolationKind::InvalidFieldValue,
-            format!(
-                "{tag} `run_id` ({run_id:?}) differs from plan.json `{}`",
-                plan.run_id
-            ),
-        )
-        .line(line_no)
-        .tag(tag)
-        .field("run_id"));
-    }
-    let script = obj.get("script").and_then(Value::as_str);
-    if script != Some(plan.script.as_str()) {
-        return Err(Violation::boxed(
-            "V1",
-            ViolationKind::InvalidFieldValue,
-            format!(
-                "{tag} `script` ({script:?}) differs from plan.json `{}`",
-                plan.script
-            ),
-        )
-        .line(line_no)
-        .tag(tag)
-        .field("script"));
+    for (field, expected) in [
+        ("run_id", plan.run_id.as_str()),
+        ("script", plan.script.as_str()),
+    ] {
+        let actual = obj.get(field).and_then(Value::as_str);
+        if actual != Some(expected) {
+            return ctx.err(
+                "V1",
+                ViolationKind::InvalidFieldValue,
+                field,
+                format!("{tag} `{field}` ({actual:?}) differs from plan.json `{expected}`"),
+            );
+        }
     }
     Ok(())
 }
 
-fn check_verdict_raw(val: &Value, tag: &str, line_no: usize) -> CheckResult {
+fn check_verdict_raw(val: &Value, ctx: RecordCtx<'_>) -> CheckResult {
+    let tag = ctx.tag.unwrap_or("");
     match val.as_str() {
         Some("pass" | "fail" | "skip" | "unexecuted") => Ok(()),
-        _ => Err(Violation::boxed(
+        _ => ctx.err(
             "V1",
             ViolationKind::InvalidFieldValue,
+            "verdict",
             format!("{tag} `verdict` {val} must be one of `pass`, `fail`, `skip`, or `unexecuted`"),
-        )
-        .line(line_no)
-        .tag(tag)
-        .field("verdict")),
+        ),
     }
 }
 
-fn check_alloc_values(alloc: &AllocInfo, tag: &str, line_no: usize) -> CheckResult {
-    if alloc.cores == Some(0) {
-        return Err(Violation::boxed(
-            "V1",
-            ViolationKind::InvalidFieldValue,
-            "`alloc.cores` must be >= 1 when present",
-        )
-        .line(line_no)
-        .tag(tag)
-        .field("alloc.cores"));
-    }
-    if alloc.scheduled_cores == Some(0) {
-        return Err(Violation::boxed(
-            "V1",
-            ViolationKind::InvalidFieldValue,
-            "`alloc.scheduled_cores` must be >= 1 when present",
-        )
-        .line(line_no)
-        .tag(tag)
-        .field("alloc.scheduled_cores"));
+fn check_alloc_values(alloc: &AllocInfo, ctx: RecordCtx<'_>) -> CheckResult {
+    for (field, is_zero) in [
+        ("alloc.cores", alloc.cores == Some(0)),
+        ("alloc.scheduled_cores", alloc.scheduled_cores == Some(0)),
+    ] {
+        if is_zero {
+            return ctx.err(
+                "V1",
+                ViolationKind::InvalidFieldValue,
+                field,
+                format!("`{field}` must be >= 1 when present"),
+            );
+        }
     }
     if let Some(load1) = alloc.load1
         && (!load1.is_finite() || load1 < 0.0)
     {
-        return Err(Violation::boxed(
+        return ctx.err(
             "V1",
             ViolationKind::InvalidFieldValue,
+            "alloc.load1",
             format!("`alloc.load1` must be finite and >= 0 (got {load1})"),
-        )
-        .line(line_no)
-        .tag(tag)
-        .field("alloc.load1"));
+        );
     }
     Ok(())
 }
@@ -1885,29 +1860,19 @@ fn validate_typed_record(
 ) -> CheckResult {
     match record {
         LogRecord::CabStep(c) => {
-            if c.verb.trim().is_empty() {
-                return Err(Violation::boxed(
-                    "V1",
-                    ViolationKind::InvalidFieldValue,
-                    "cab_step `verb` must be non-empty",
-                )
-                .line(line_no)
-                .tag("cab_step")
-                .field("verb")
-                .step(&c.step));
+            let line_ctx = RecordCtx::line(line_no, "cab_step");
+            let ctx = line_ctx.with_step(Some(&c.step));
+            for (field, val) in [("verb", c.verb.as_str()), ("reality", c.reality.as_str())] {
+                if val.trim().is_empty() {
+                    return ctx.err(
+                        "V1",
+                        ViolationKind::InvalidFieldValue,
+                        field,
+                        format!("cab_step `{field}` must be non-empty"),
+                    );
+                }
             }
-            if c.reality.trim().is_empty() {
-                return Err(Violation::boxed(
-                    "V1",
-                    ViolationKind::InvalidFieldValue,
-                    "cab_step `reality` must be non-empty",
-                )
-                .line(line_no)
-                .tag("cab_step")
-                .field("reality")
-                .step(&c.step));
-            }
-            check_alloc_values(&c.alloc, "cab_step", line_no)?;
+            check_alloc_values(&c.alloc, line_ctx)?;
 
             let planned = register_step_v2(
                 &c.step,
@@ -1918,18 +1883,15 @@ fn validate_typed_record(
                 record_idx,
             )?;
             if planned.kind == Some(PlannedStepKind::ArtifactStep) {
-                return Err(Violation::boxed(
+                return ctx.err(
                     "V1",
                     ViolationKind::Schema,
+                    "tag",
                     format!(
                         "step `{}` is planned as artifact_step, got cab_step",
                         c.step
                     ),
-                )
-                .line(line_no)
-                .tag("cab_step")
-                .field("tag")
-                .step(&c.step));
+                );
             }
 
             // V6: digest checks on cab_step.
@@ -1948,80 +1910,64 @@ fn validate_typed_record(
             if let Some(rc) = &c.refusal_code
                 && !is_valid_refusal_code(rc)
             {
-                return Err(Violation::boxed(
+                return ctx.err(
                     "V1",
                     ViolationKind::InvalidFieldValue,
+                    "refusal_code",
                     format!("invalid `refusal_code` `{rc}` (expected `RC-NNN`)"),
-                )
-                .line(line_no)
-                .tag("cab_step")
-                .field("refusal_code")
-                .step(&c.step));
+                );
             }
 
             // V7: skip requires a non-empty reason.
             if c.verdict == StepVerdict::Skip
                 && c.reason.as_deref().is_none_or(|r| r.trim().is_empty())
             {
-                return Err(Violation::boxed(
+                return ctx.err(
                     "V7",
                     ViolationKind::SkipWithoutReason,
+                    "reason",
                     format!(
                         "skipped cab_step `{}` must carry a non-empty `reason`",
                         c.step
                     ),
-                )
-                .line(line_no)
-                .tag("cab_step")
-                .field("reason")
-                .step(&c.step));
+                );
             }
 
             // Executed cab steps (pass/fail) require non-null input/output digests, exit_code, flags.
             if matches!(c.verdict, StepVerdict::Pass | StepVerdict::Fail) {
-                if c.input_digest.is_none() {
-                    return Err(Violation::boxed(
+                for (rule, kind, field, missing, detail) in [
+                    (
                         "V6",
                         ViolationKind::Digest,
+                        "input_digest",
+                        c.input_digest.is_none(),
                         "executed cab_step requires a non-null `input_digest`",
-                    )
-                    .line(line_no)
-                    .tag("cab_step")
-                    .field("input_digest")
-                    .step(&c.step));
-                }
-                if c.output_digest.is_none() {
-                    return Err(Violation::boxed(
+                    ),
+                    (
                         "V6",
                         ViolationKind::Digest,
+                        "output_digest",
+                        c.output_digest.is_none(),
                         "executed cab_step requires a non-null `output_digest`",
-                    )
-                    .line(line_no)
-                    .tag("cab_step")
-                    .field("output_digest")
-                    .step(&c.step));
-                }
-                if c.exit_code.is_none() {
-                    return Err(Violation::boxed(
+                    ),
+                    (
                         "V1",
                         ViolationKind::InvalidFieldValue,
+                        "exit_code",
+                        c.exit_code.is_none(),
                         "executed cab_step requires a non-null `exit_code`",
-                    )
-                    .line(line_no)
-                    .tag("cab_step")
-                    .field("exit_code")
-                    .step(&c.step));
-                }
-                if c.flags.is_none() {
-                    return Err(Violation::boxed(
+                    ),
+                    (
                         "V1",
                         ViolationKind::InvalidFieldValue,
+                        "flags",
+                        c.flags.is_none(),
                         "executed cab_step requires non-null PO-CAB-1 `flags`",
-                    )
-                    .line(line_no)
-                    .tag("cab_step")
-                    .field("flags")
-                    .step(&c.step));
+                    ),
+                ] {
+                    if missing {
+                        return ctx.err(rule, kind, field, detail);
+                    }
                 }
                 if planned.stateful {
                     for (field, missing) in [
@@ -2040,15 +1986,12 @@ fn validate_typed_record(
                         ("receipt_refs", c.receipt_refs.is_none()),
                     ] {
                         if missing {
-                            return Err(Violation::boxed(
+                            return ctx.err(
                                 "V1",
                                 ViolationKind::MissingField,
+                                field,
                                 format!("stateful cab_step `{}` requires `{field}`", c.step),
-                            )
-                            .line(line_no)
-                            .tag("cab_step")
-                            .field(field)
-                            .step(&c.step));
+                            );
                         }
                     }
                 }
@@ -2066,38 +2009,33 @@ fn validate_typed_record(
                 }
                 #[cfg(not(feature = "mut-val-accept-exit1"))]
                 {
-                    return Err(Violation::boxed(
+                    return ctx.err(
                         "V8",
                         ViolationKind::CabExitCodeOne,
+                        "exit_code",
                         format!(
                             "cab_step `{}` recorded exit_code=1, forbidden by PO-CAB-4",
                             c.step
                         ),
-                    )
-                    .line(line_no)
-                    .tag("cab_step")
-                    .field("exit_code")
-                    .step(&c.step));
+                    );
                 }
             }
             Ok(())
         }
         LogRecord::ArtifactStep(a) => {
+            let line_ctx = RecordCtx::line(line_no, "artifact_step");
+            let ctx = line_ctx.with_step(Some(&a.step));
             if a.object.trim().is_empty() {
-                return Err(Violation::boxed(
+                return ctx.err(
                     "V1",
                     ViolationKind::InvalidFieldValue,
+                    "object",
                     "artifact_step `object` must be non-empty",
-                )
-                .line(line_no)
-                .tag("artifact_step")
-                .field("object")
-                .step(&a.step));
+                );
             }
             if let Some(alloc) = &a.alloc {
-                check_alloc_values(alloc, "artifact_step", line_no)?;
+                check_alloc_values(alloc, line_ctx)?;
             }
-
             let planned = register_step_v2(
                 &a.step,
                 "artifact_step",
@@ -2107,52 +2045,43 @@ fn validate_typed_record(
                 record_idx,
             )?;
             if planned.kind == Some(PlannedStepKind::CabStep) {
-                return Err(Violation::boxed(
+                return ctx.err(
                     "V1",
                     ViolationKind::Schema,
+                    "tag",
                     format!(
                         "step `{}` is planned as cab_step, got artifact_step",
                         a.step
                     ),
-                )
-                .line(line_no)
-                .tag("artifact_step")
-                .field("tag")
-                .step(&a.step));
+                );
             }
 
             // V7: skip requires a non-empty reason.
             if a.verdict == StepVerdict::Skip
                 && a.reason.as_deref().is_none_or(|r| r.trim().is_empty())
             {
-                return Err(Violation::boxed(
+                return ctx.err(
                     "V7",
                     ViolationKind::SkipWithoutReason,
+                    "reason",
                     format!(
                         "skipped artifact_step `{}` must carry a non-empty `reason`",
                         a.step
                     ),
-                )
-                .line(line_no)
-                .tag("artifact_step")
-                .field("reason")
-                .step(&a.step));
+                );
             }
 
             // V6: digest format, expected_digest equality, and same-algorithm lock.
             if matches!(a.verdict, StepVerdict::Pass | StepVerdict::Fail) && a.digest.is_none() {
-                return Err(Violation::boxed(
+                return ctx.err(
                     "V6",
                     ViolationKind::Digest,
+                    "digest",
                     format!(
                         "judged artifact_step `{}` requires a non-null `digest`",
                         a.step
                     ),
-                )
-                .line(line_no)
-                .tag("artifact_step")
-                .field("digest")
-                .step(&a.step));
+                );
             }
             if let Some(raw_digest) = &a.digest {
                 let actual =
@@ -2161,34 +2090,28 @@ fn validate_typed_record(
                     let expected = Digest::parse(planned_raw)
                         .expect("planned expected_digest already validated");
                     if actual.algorithm() != expected.algorithm() {
-                        return Err(Violation::boxed(
+                        return ctx.err(
                             "V6",
                             ViolationKind::Digest,
+                            "digest",
                             format!(
                                 "digest algorithm mismatch on step `{}`: record used `{}`, plan declared `{}` (never mix algorithms)",
                                 a.step,
                                 actual.algorithm(),
                                 expected.algorithm()
                             ),
-                        )
-                        .line(line_no)
-                        .tag("artifact_step")
-                        .field("digest")
-                        .step(&a.step));
+                        );
                     }
                     if actual != expected {
-                        return Err(Violation::boxed(
+                        return ctx.err(
                             "V6",
                             ViolationKind::Digest,
+                            "digest",
                             format!(
                                 "artifact digest `{actual}` on step `{}` differs from planned expected_digest `{expected}`",
                                 a.step
                             ),
-                        )
-                        .line(line_no)
-                        .tag("artifact_step")
-                        .field("digest")
-                        .step(&a.step));
+                        );
                     }
                 }
             }
@@ -2196,15 +2119,14 @@ fn validate_typed_record(
         }
         LogRecord::RunnerFault(f) => {
             if f.cause.trim().is_empty() {
-                return Err(Violation::boxed(
-                    "V1",
-                    ViolationKind::InvalidFieldValue,
-                    "runner_fault `cause` must be non-empty",
-                )
-                .line(line_no)
-                .tag("runner_fault")
-                .field("cause")
-                .step(&f.step));
+                return RecordCtx::line(line_no, "runner_fault")
+                    .with_step(Some(&f.step))
+                    .err(
+                        "V1",
+                        ViolationKind::InvalidFieldValue,
+                        "cause",
+                        "runner_fault `cause` must be non-empty",
+                    );
             }
             let _ = register_step_v2(
                 &f.step,
@@ -2218,14 +2140,12 @@ fn validate_typed_record(
         }
         LogRecord::Summary(s) => {
             if s.bead.trim().is_empty() {
-                return Err(Violation::boxed(
+                return RecordCtx::line(line_no, "summary").err(
                     "V1",
                     ViolationKind::InvalidFieldValue,
+                    "bead",
                     "summary `bead` must be non-empty",
-                )
-                .line(line_no)
-                .tag("summary")
-                .field("bead"));
+                );
             }
             if let Some(budget) = &s.budget {
                 validate_budget(budget, Some(line_no), Some("summary"))?;
@@ -2234,15 +2154,14 @@ fn validate_typed_record(
         }
         LogRecord::Interruption(intr) => {
             if intr.cause.trim().is_empty() {
-                return Err(Violation::boxed(
-                    "V1",
-                    ViolationKind::InvalidFieldValue,
-                    "interruption `cause` must be non-empty",
-                )
-                .line(line_no)
-                .tag("interruption")
-                .field("cause")
-                .opt_step(intr.step.clone()));
+                return RecordCtx::line(line_no, "interruption")
+                    .with_step(intr.step.as_deref())
+                    .err(
+                        "V1",
+                        ViolationKind::InvalidFieldValue,
+                        "cause",
+                        "interruption `cause` must be non-empty",
+                    );
             }
             if let Some(budget) = &intr.budget {
                 validate_budget(budget, Some(line_no), Some("interruption"))?;
@@ -2272,6 +2191,15 @@ fn check_digest_field(
     })
 }
 
+fn err_summary(
+    rule: &'static str,
+    kind: ViolationKind,
+    field: impl Into<String>,
+    detail: impl Into<String>,
+) -> CheckResult {
+    RecordCtx::summary().err(rule, kind, field, detail)
+}
+
 fn validate_replay_refs_v10(replay_refs: &[ReplayRef]) -> CheckResult {
     let mut by_receipt: BTreeMap<&str, ProjectionKind> = BTreeMap::new();
     let mut by_digest: BTreeMap<&str, ProjectionKind> = BTreeMap::new();
@@ -2279,13 +2207,12 @@ fn validate_replay_refs_v10(replay_refs: &[ReplayRef]) -> CheckResult {
     for (idx, r) in replay_refs.iter().enumerate() {
         let field = format!("replay_refs[{idx}]");
         if r.receipt_id.trim().is_empty() {
-            return Err(Violation::boxed(
+            return err_summary(
                 "V1",
                 ViolationKind::InvalidFieldValue,
+                format!("{field}.receipt_id"),
                 "replay reference `receipt_id` must be non-empty",
-            )
-            .tag("summary")
-            .field(format!("{field}.receipt_id")));
+            );
         }
 
         let actual = Digest::parse(&r.digest).map_err(|err| {
@@ -2301,16 +2228,15 @@ fn validate_replay_refs_v10(replay_refs: &[ReplayRef]) -> CheckResult {
         if let Some(cmp_kind) = r.compared_against_kind
             && cmp_kind != r.projection_kind
         {
-            return Err(Violation::boxed(
+            return err_summary(
                 "V10",
                 ViolationKind::ProjectionMismatch,
+                format!("{field}.projection_kind"),
                 format!(
                     "replay reference `{}` compares {:?} against {:?}; sampled-projection and full-trace digests are distinct artifacts",
                     r.receipt_id, r.projection_kind, cmp_kind
                 ),
-            )
-            .tag("summary")
-            .field(format!("{field}.projection_kind")));
+            );
         }
 
         if let Some(cmp_digest_raw) = &r.compared_against_digest {
@@ -2324,64 +2250,60 @@ fn validate_replay_refs_v10(replay_refs: &[ReplayRef]) -> CheckResult {
                 .field(format!("{field}.compared_against_digest"))
             })?;
             if cmp_digest.algorithm() != actual.algorithm() {
-                return Err(Violation::boxed(
+                return err_summary(
                     "V6",
                     ViolationKind::Digest,
+                    format!("{field}.compared_against_digest"),
                     format!(
                         "replay reference `{}` mixes digest algorithms `{}` and `{}`",
                         r.receipt_id,
                         actual.algorithm(),
                         cmp_digest.algorithm()
                     ),
-                )
-                .tag("summary")
-                .field(format!("{field}.compared_against_digest")));
+                );
             }
             if let Some(&prev_kind) = by_digest.get(cmp_digest.as_str())
                 && prev_kind != r.projection_kind
             {
-                return Err(Violation::boxed(
+                return err_summary(
                     "V10",
                     ViolationKind::ProjectionMismatch,
+                    format!("{field}.compared_against_digest"),
                     format!(
                         "replay reference `{}` compares {:?} digest against a digest recorded as {:?}",
                         r.receipt_id, r.projection_kind, prev_kind
                     ),
-                )
-                .tag("summary")
-                .field(format!("{field}.compared_against_digest")));
+                );
             }
         }
 
         if let Some(&prev_kind) = by_receipt.get(r.receipt_id.as_str())
             && prev_kind != r.projection_kind
         {
-            return Err(Violation::boxed(
+            return err_summary(
                 "V10",
                 ViolationKind::ProjectionMismatch,
+                format!("{field}.projection_kind"),
                 format!(
                     "replay receipt `{}` mixes {:?} and {:?}",
                     r.receipt_id, prev_kind, r.projection_kind
                 ),
-            )
-            .tag("summary")
-            .field(format!("{field}.projection_kind")));
+            );
         }
         by_receipt.insert(r.receipt_id.as_str(), r.projection_kind);
 
         if let Some(&prev_kind) = by_digest.get(actual.as_str())
             && prev_kind != r.projection_kind
         {
-            return Err(Violation::boxed(
+            return err_summary(
                 "V10",
                 ViolationKind::ProjectionMismatch,
+                format!("{field}.digest"),
                 format!(
                     "digest `{actual}` appears under both {:?} and {:?}",
                     prev_kind, r.projection_kind
                 ),
-            )
-            .tag("summary")
-            .field(format!("{field}.digest")));
+            );
         }
         by_digest.insert(r.digest.as_str(), r.projection_kind);
     }
@@ -2446,52 +2368,48 @@ fn validate_summary_v4(
     let want = recompute_counts(plan, records, seen_steps);
 
     if summary.bead != plan.bead {
-        return Err(Violation::boxed(
+        return err_summary(
             "V4",
             ViolationKind::Totals,
+            "bead",
             format!(
                 "summary bead `{}` differs from plan.json `{}`",
                 summary.bead, plan.bead
             ),
-        )
-        .tag("summary")
-        .field("bead"));
+        );
     }
     if summary.plant != plan.plant {
-        return Err(Violation::boxed(
+        return err_summary(
             "V4",
             ViolationKind::Totals,
+            "plant",
             format!(
                 "summary plant `{:?}` differs from plan.json `{:?}`",
                 summary.plant, plan.plant
             ),
-        )
-        .tag("summary")
-        .field("plant"));
+        );
     }
     if summary.reruns != plan.reruns {
-        return Err(Violation::boxed(
+        return err_summary(
             "V4",
             ViolationKind::Totals,
+            "reruns",
             format!(
                 "summary reruns `{:?}` differs from plan.json `{:?}`",
                 summary.reruns, plan.reruns
             ),
-        )
-        .tag("summary")
-        .field("reruns"));
+        );
     }
     if summary.first_failing != want.first_failing {
-        return Err(Violation::boxed(
+        return err_summary(
             "V4",
             ViolationKind::Totals,
+            "first_failing",
             format!(
                 "summary first_failing={:?}, records say {:?}",
                 summary.first_failing, want.first_failing
             ),
-        )
-        .tag("summary")
-        .field("first_failing"));
+        );
     }
 
     #[cfg(feature = "mut-val-skip-totals")]
@@ -2523,9 +2441,10 @@ fn validate_summary_v4(
             .saturating_add(summary.skipped)
             .saturating_add(summary.unexecuted);
         if sum != summary.denominator {
-            return Err(Violation::boxed(
+            return err_summary(
                 "V4",
                 ViolationKind::Totals,
+                "denominator",
                 format!(
                     "passed ({}) + failed ({}) + skipped ({}) + unexecuted ({}) = {sum} != denominator ({})",
                     summary.passed,
@@ -2534,9 +2453,7 @@ fn validate_summary_v4(
                     summary.unexecuted,
                     summary.denominator
                 ),
-            )
-            .tag("summary")
-            .field("denominator"));
+            );
         }
         for (field, got, expected) in [
             ("denominator", summary.denominator, want.denominator),
@@ -2546,28 +2463,26 @@ fn validate_summary_v4(
             ("unexecuted", summary.unexecuted, want.unexecuted),
         ] {
             if got != expected {
-                return Err(Violation::boxed(
+                return err_summary(
                     "V4",
                     ViolationKind::Totals,
+                    field,
                     format!("summary `{field}`={got}, recomputed from records={expected}"),
-                )
-                .tag("summary")
-                .field(field));
+                );
             }
         }
         if let Some(got_faults) = summary.faults
             && got_faults != want.faults
         {
-            return Err(Violation::boxed(
+            return err_summary(
                 "V4",
                 ViolationKind::Totals,
+                "faults",
                 format!(
                     "summary `faults`={got_faults}, recomputed from records={}",
                     want.faults
                 ),
-            )
-            .tag("summary")
-            .field("faults"));
+            );
         }
         Ok(())
     }
