@@ -676,7 +676,7 @@ text_keys! {
 /// Event phases within one superdense round (BD-0013.1). Release here returns
 /// track/resources; it is unrelated to publication or an authority release.
 #[repr(u8)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(into = "u8", try_from = "u8")]
 pub enum Phase {
     Exogenous = 0,
@@ -688,6 +688,34 @@ pub enum Phase {
     Crew,
     Decision,
     Observe,
+}
+impl PartialOrd for Phase {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for Phase {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        #[cfg(not(feature = "mut-key-phase-order"))]
+        let rank = |phase: Self| phase as u8;
+        #[cfg(feature = "mut-key-phase-order")]
+        let rank = |phase: Self| {
+            // §39.6 planted potency mutant `mut-key-phase-order` (BD-0013.1
+            // test 11): swap `Phase::Grant` (4) and `Phase::Yard` (5) order.
+            match phase {
+                Self::Grant => {
+                    eprintln!("MUTANT_ACTIVATED: mut-key-phase-order (Grant ordered as Yard=5)");
+                    5
+                }
+                Self::Yard => {
+                    eprintln!("MUTANT_ACTIVATED: mut-key-phase-order (Yard ordered as Grant=4)");
+                    4
+                }
+                other => other as u8,
+            }
+        };
+        rank(*self).cmp(&rank(*other))
+    }
 }
 impl From<Phase> for u8 {
     fn from(phase: Phase) -> Self {

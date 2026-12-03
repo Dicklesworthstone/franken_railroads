@@ -3,13 +3,13 @@
 //! A `Tick` belongs to a scenario; `UtcMillis` is a POSIX instant. Civil labels
 //! acquire an instant only through an explicit scale or pinned calendar.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! use frr_core::time::Tick;
 //! fn schedule(_: Tick) {}
 //! schedule(42_i64);
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! use frr_core::time::{Tick, UtcMillis};
 //! fn schedule(_: Tick) {}
 //! schedule(UtcMillis::new(42));
@@ -79,9 +79,24 @@ impl Tick {
     }
     pub fn checked_add(self, duration: DurationMs) -> Result<Self, TimeFault> {
         // Widen first: i64::MIN + u64::MAX is representable.
-        i64::try_from(i128::from(self.0) + i128::from(duration.get()))
-            .map(Self)
-            .map_err(|_| TimeFault::Overflow)
+        let sum = i128::from(self.0) + i128::from(duration.get());
+        #[cfg(not(feature = "mut-time-tick-wrap"))]
+        let tick = i64::try_from(sum).map_err(|_| TimeFault::Overflow)?;
+        #[cfg(feature = "mut-time-tick-wrap")]
+        let tick = {
+            // §39.6 planted potency mutant `mut-time-tick-wrap` (BD-0013.1 test 11):
+            // wrap on overflow instead of returning `TimeFault::Overflow`.
+            if i64::try_from(sum).is_err() {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-time-tick-wrap (Tick({}) + {} wrapped to {})",
+                    self.0,
+                    duration.get(),
+                    sum as i64
+                );
+            }
+            sum as i64
+        };
+        Ok(Self(tick))
     }
     pub fn checked_sub(self, other: Self) -> Result<i64, TimeFault> {
         self.0.checked_sub(other.0).ok_or(TimeFault::Overflow)
@@ -395,7 +410,21 @@ impl TickInterval {
         self.start >= self.end
     }
     pub fn contains(self, at: Tick) -> bool {
-        self.start <= at && at < self.end
+        #[cfg(not(feature = "mut-time-interval-closed"))]
+        let upper_ok = at < self.end;
+        #[cfg(feature = "mut-time-interval-closed")]
+        let upper_ok = {
+            // §39.6 planted potency mutant `mut-time-interval-closed` (BD-0013.1
+            // test 11): treat the upper bound `end` as inclusive.
+            if self.start <= at && at == self.end {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-time-interval-closed (accepting end {:?} in [{:?}, {:?}])",
+                    at, self.start, self.end
+                );
+            }
+            at <= self.end
+        };
+        self.start <= at && upper_ok
     }
 }
 
@@ -568,7 +597,20 @@ pub struct DeliveryCursor {
 impl DeliveryCursor {
     pub fn to_bytes(self) -> Vec<u8> {
         let mut bytes = self.principal.to_bytes().to_vec();
-        match self.generation {
+        #[cfg(not(feature = "mut-wire-generation-zero"))]
+        let generation = self.generation;
+        #[cfg(feature = "mut-wire-generation-zero")]
+        let generation = {
+            // §39.6 planted potency mutant `mut-wire-generation-zero` (BD-0013.1
+            // test 11): encode `generation: None` as `Some(WorldGeneration(0))`.
+            if self.generation.is_none() {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-wire-generation-zero (encoding None as WorldGeneration(0))"
+                );
+            }
+            self.generation.or(Some(crate::ids::WorldGeneration(0)))
+        };
+        match generation {
             None => bytes.push(0),
             Some(generation) => {
                 bytes.push(1);
@@ -621,10 +663,18 @@ artifact_ref!(AvailabilityWitnessRef);
 /// Three independent publication facts. A retrieval never invents a release
 /// bound, and neither of them is proof that the vintage was public by a cut.
 ///
-/// ```compile_fail
+/// ```compile_fail,E0308
 /// use frr_core::time::{Bounds, ReleaseStamp, UtcMillis};
 /// fn valid_time(_: Bounds<UtcMillis>) {}
 /// valid_time(ReleaseStamp { released: None, retrieval: None, witness: None });
+/// ```
+///
+/// Control (differs only in the argument's type; BD-0013.1 test 4):
+///
+/// ```
+/// use frr_core::time::{Bound, Bounds, UtcMillis};
+/// fn valid_time(_: Bounds<UtcMillis>) {}
+/// valid_time(Bounds::new(Bound::Unbounded, Bound::Unbounded).unwrap());
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

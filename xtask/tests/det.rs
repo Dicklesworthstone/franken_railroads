@@ -341,3 +341,127 @@ fn det_output_stable() {
         "no scratch paths in the output"
     );
 }
+
+fn std_time_workspace(name: &str) -> PathBuf {
+    let n = N.fetch_add(1, Ordering::SeqCst);
+    let ws = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("det-std-time-{name}-{}-{n}", std::process::id()));
+    put(
+        &ws,
+        "Cargo.toml",
+        "[workspace]\nresolver = \"2\"\nmembers = [\"crates/*\"]\n\n[workspace.package]\nversion = \"0.1.0\"\nedition = \"2021\"\npublish = false\n",
+    );
+    put(
+        &ws,
+        "registries/determinism.toml",
+        "[strict]\ncrates = [\"frr-core\"]\n\n[t2]\ncrates = []\n",
+    );
+    put(
+        &ws,
+        "crates/pure-dep/Cargo.toml",
+        "[package]\nname = \"pure-dep\"\nversion.workspace = true\nedition.workspace = true\npublish.workspace = true\n",
+    );
+    put(
+        &ws,
+        "crates/pure-dep/src/lib.rs",
+        "pub const fn add_ticks(a: i64, b: i64) -> Option<i64> {\n    a.checked_add(b)\n}\n",
+    );
+    put(
+        &ws,
+        "crates/frr-core/Cargo.toml",
+        "[package]\nname = \"frr-core\"\nversion.workspace = true\nedition.workspace = true\npublish.workspace = true\n\n[package.metadata.frr]\ndeterminism = \"D0\"\n\n[dependencies]\npure-dep = { path = \"../pure-dep\" }\n",
+    );
+    put(
+        &ws,
+        "crates/frr-core/src/lib.rs",
+        "pub fn advance(tick: i64) -> Option<i64> {\n    pure_dep::add_ticks(tick, 1)\n}\n",
+    );
+    put(
+        &ws,
+        "crates/frr-bench/Cargo.toml",
+        "[package]\nname = \"frr-bench\"\nversion.workspace = true\nedition.workspace = true\npublish.workspace = true\n\n[dependencies]\nfrr-core = { path = \"../frr-core\" }\n",
+    );
+    put(
+        &ws,
+        "crates/frr-bench/src/lib.rs",
+        "pub fn wall_read() -> (u64, u128) {\n    let wall = std::time::SystemTime::now()\n        .duration_since(std::time::UNIX_EPOCH)\n        .map(|d| d.as_secs())\n        .unwrap_or(0);\n    let mono = std::time::Instant::now().elapsed().as_nanos();\n    let _ = frr_core::advance(0);\n    (wall, mono)\n}\n",
+    );
+    ws
+}
+
+/// BD-0013.1 test 6: `check-det` enforces no ambient `std::time` in `frr-core`
+/// and its normal dependency closure, allows shell crates (`frr-bench`) to read
+/// wall clocks, and names the pure-crate set in its CI receipt.
+#[test]
+fn check_det_std_time_plant() {
+    eprintln!(
+        "checking frr-core pure-set receipt, frr-bench shell control, and direct/transitive std::time plants"
+    );
+    let clean_ws = std_time_workspace("clean");
+    let clean = run(&clean_ws);
+    assert_eq!(clean.exit(), det::EXIT_OK, "{}", clean.lines());
+    assert!(clean.findings.is_empty(), "{}", clean.lines());
+    assert_eq!(clean.scanned, ["frr-core"]);
+    assert_eq!(
+        clean.dependencies, 1,
+        "pure-dep only; frr-bench is a shell dependent and must not be charged"
+    );
+    assert_eq!(
+        clean.to_json()["scanned"],
+        serde_json::json!(["frr-core"]),
+        "CI receipt must name the pure-crate set"
+    );
+    let cli = Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .args(["check-det", "--repo"])
+        .arg(&clean_ws)
+        .arg("--registry")
+        .arg(clean_ws.join("registries/determinism.toml"))
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&cli.stderr);
+    assert_eq!(cli.status.code(), Some(0), "{stderr}");
+    assert!(
+        stderr.contains("[frr-core]"),
+        "CI summary must name the scanned pure-crate set: {stderr}"
+    );
+
+    let direct_ws = std_time_workspace("direct");
+    append(&direct_ws, "crates/frr-core/src/lib.rs", CLOCK);
+    let direct = run(&direct_ws);
+    assert_eq!(direct.exit(), det::EXIT_VIOLATIONS);
+    let f = only(&direct);
+    assert_eq!(
+        (f.rule.as_str(), f.krate.as_str(), f.path.as_str()),
+        ("det/ambient-time", "frr-core", "crates/frr-core/src/lib.rs")
+    );
+    assert_eq!(
+        f.span,
+        Some((
+            line_of(
+                &direct_ws,
+                "crates/frr-core/src/lib.rs",
+                "SystemTime::now().duration_since"
+            ),
+            5
+        ))
+    );
+
+    let dep_ws = std_time_workspace("dep");
+    append(
+        &dep_ws,
+        "crates/pure-dep/src/lib.rs",
+        "\npub fn monotonic() -> u128 {\n    std::time::Instant::now().elapsed().as_nanos()\n}\n",
+    );
+    let dep = run(&dep_ws);
+    assert_eq!(dep.exit(), det::EXIT_VIOLATIONS);
+    let f = only(&dep);
+    assert_eq!(
+        (f.rule.as_str(), f.krate.as_str(), f.path.as_str()),
+        ("det/ambient-time", "frr-core", "crates/pure-dep/src/lib.rs")
+    );
+    assert!(
+        f.detail.contains("frr-core -> pure-dep"),
+        "expected dependency chain in detail, got: {}",
+        f.detail
+    );
+}

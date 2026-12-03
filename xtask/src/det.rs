@@ -1150,8 +1150,9 @@ pub fn check(args: &[String]) -> ExitCode {
     }
     print!("{}", report.lines());
     eprintln!(
-        "check-det: {} strict crate(s) scanned, {} absent, {} dependency package(s), {} violation(s)",
+        "check-det: {} strict crate(s) scanned [{}], {} absent, {} dependency package(s), {} violation(s)",
         report.scanned.len(),
+        report.scanned.join(", "),
         report.absent.len(),
         report.dependencies,
         report.findings.len()

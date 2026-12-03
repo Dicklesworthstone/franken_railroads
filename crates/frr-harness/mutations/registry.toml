@@ -266,3 +266,31 @@ kills = [
     "kind_checked_decode",
 ]
 bead = "BD-0012.5"
+
+[[mutant]]
+id = "mut-time-tick-wrap"
+package = "frr-core"
+test = "time"
+kills = ["tick_checked"]
+bead = "BD-0013.1"
+
+[[mutant]]
+id = "mut-time-interval-closed"
+package = "frr-core"
+test = "time"
+kills = ["tick_interval_half_open"]
+bead = "BD-0013.1"
+
+[[mutant]]
+id = "mut-key-phase-order"
+package = "frr-core"
+test = "time"
+kills = ["key::event_key_order"]
+bead = "BD-0013.1"
+
+[[mutant]]
+id = "mut-wire-generation-zero"
+package = "frr-core"
+test = "time"
+kills = ["wire::delivery_cursor_generation_none_vs_some"]
+bead = "BD-0013.1"

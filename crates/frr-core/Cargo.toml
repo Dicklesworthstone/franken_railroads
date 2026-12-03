@@ -37,6 +37,11 @@ mut-core-ids-alias = []
 mut-core-deskid-reorder = []
 mut-core-rev-default = []
 mut-core-kind-tag-skip = []
+# §39.6 planted potency mutants (BD-0013.1 test 11).
+mut-time-tick-wrap = []
+mut-time-interval-closed = []
+mut-key-phase-order = []
+mut-wire-generation-zero = []
 
 [dev-dependencies]
 serde_json.workspace = true

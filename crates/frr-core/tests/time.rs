@@ -79,6 +79,21 @@ fn tick_checked() {
         i64::MIN,
         "wrapping-add plant activates a far-future-to-past error"
     );
+    for budget in [
+        EventBudget {
+            max_events: 1_000,
+            max_tick: Some(Tick::new(500)),
+        },
+        EventBudget {
+            max_events: 0,
+            max_tick: None,
+        },
+    ] {
+        assert_eq!(
+            serde_json::from_str::<EventBudget>(&serde_json::to_string(&budget).unwrap()).unwrap(),
+            budget
+        );
+    }
 }
 
 #[test]
@@ -215,8 +230,23 @@ fn posix_no_leap_support() {
     );
     assert_eq!(
         TimeScale::PosixMs.elapsed(from, to, policy),
-        Ok(31 * 86_400_000)
+        Ok(2_678_400_000)
     );
+    assert_eq!(TimeScale::default(), TimeScale::PosixMs);
+    assert_eq!(SmearFunctionId::from_registered(1).get(), 1);
+    let leap_label = LocalDateTime::new(date(2016, 12, 31), LocalTime::new(23, 59, 59, 0).unwrap());
+    assert_eq!(leap_label.date(), date(2016, 12, 31));
+    assert_eq!(leap_label.time().second(), 59);
+    for evidence in [
+        TimeLabelEvidence::Ordinary,
+        TimeLabelEvidence::LeapSecond { label: leap_label },
+    ] {
+        assert_eq!(
+            serde_json::from_str::<TimeLabelEvidence>(&serde_json::to_string(&evidence).unwrap())
+                .unwrap(),
+            evidence
+        );
+    }
     assert_eq!(
         TimeScale::PosixMs.elapsed(UtcMillis::new(from.get() - 1), inside, policy),
         Err(TimeFault::ConversionNotImplemented)
@@ -503,6 +533,17 @@ mod key {
             .is_err()
         );
         assert!(mint(EventKey { oseq: 2, ..base }).is_ok());
+        let consist = ConsistRevision {
+            train: a,
+            rev: 3,
+            digest: digest(9),
+        };
+        assert_eq!(
+            serde_json::from_str::<ConsistRevision>(&serde_json::to_string(&consist).unwrap())
+                .unwrap(),
+            consist
+        );
+        assert_ne!(consist, ConsistRevision { rev: 4, ..consist });
     }
     #[test]
     fn dp_key_roundtrip_and_order() {
