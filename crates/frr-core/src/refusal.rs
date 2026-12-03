@@ -1785,6 +1785,30 @@ impl RefusalRegistry {
             let owner = req_str(tbl, "owner", &code_label, &mut out);
             let sources = req_str_array(tbl, "sources", &code_label, false, &mut out);
 
+            if let Some(ref src_list) = sources {
+                for rn in &renumberings {
+                    if let Some(old_code) = legacy_rc_code(&rn.from_label)
+                        && old_code == code_num
+                        && !rn.to_codes.contains(&code_num)
+                        && src_list.iter().any(|s| s == &rn.from_label)
+                    {
+                        let targets = rn
+                            .to_codes
+                            .iter()
+                            .map(|c| format!("RC-{c:03}"))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        out.push(RegistryViolation::new(
+                            RULE_TOMBSTONE_REUSE,
+                            format!(
+                                "{code_label}: reuses retired legacy meaning `{}` (successor {targets}: {})",
+                                rn.from_label, rn.note
+                            ),
+                        ));
+                    }
+                }
+            }
+
             let mut disclosure = Vec::new();
             if let Some(raw_list) = disclosure_raw {
                 for item in raw_list {
@@ -2230,6 +2254,11 @@ impl RefusalRegistry {
         }
         Ok(s)
     }
+}
+
+fn legacy_rc_code(label: &str) -> Option<u16> {
+    let (_, suffix) = label.rsplit_once(':')?;
+    suffix.parse::<RefusalCode>().ok().map(RefusalCode::raw)
 }
 
 fn escape_md_cell(text: &str) -> String {

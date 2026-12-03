@@ -1,0 +1,165 @@
+# BD-0018 test 12 (App. B.6 plant): standalone minimal refusal registry that
+# assigns D5's retired fork-injection meaning (`D5:RC-608`) back onto code 608
+# instead of its App. B.6 successor RC-610. Must fail validation with
+# `refusal/tombstone-reuse` naming RC-610.
+schema_version = 1
+
+[[repair_schema]]
+id = "none"
+kind = "none"
+description = "No automated repair schema."
+
+[[repair_schema]]
+id = "patch:fork_point"
+kind = "proposal_patch"
+description = "ProposalPatch targeting the earliest legal fork point."
+
+[[family]]
+name = "Domain"
+hundreds = 1
+default_exit = 3
+description = "Domain"
+
+[[family]]
+name = "Evidence"
+hundreds = 2
+default_exit = 3
+description = "Evidence"
+
+[[family]]
+name = "Authority"
+hundreds = 3
+default_exit = 7
+description = "Authority"
+
+[[family]]
+name = "SafetySemantic"
+hundreds = 4
+default_exit = 7
+description = "SafetySemantic"
+
+[[family]]
+name = "Integrity"
+hundreds = 5
+default_exit = 8
+description = "Integrity"
+
+[[family]]
+name = "GymProtocol"
+hundreds = 6
+default_exit = 3
+description = "GymProtocol"
+
+[[family]]
+name = "PrivateActuation"
+hundreds = 7
+description = "PrivateActuation"
+
+[[family]]
+name = "Qualification"
+hundreds = 8
+default_exit = 3
+description = "Qualification"
+
+[[exit_code]]
+code = 0
+meaning = "OK"
+codes_summary = "—"
+
+[[exit_code]]
+code = 2
+meaning = "Usage"
+codes_summary = "none"
+
+[[exit_code]]
+code = 3
+meaning = "Refusal"
+codes_summary = "1xx, 2xx, 6xx, 8xx"
+
+[[exit_code]]
+code = 4
+meaning = "Degraded"
+codes_summary = "RC-612, RC-617"
+
+[[exit_code]]
+code = 5
+meaning = "IO"
+codes_summary = "RC-613"
+
+[[exit_code]]
+code = 6
+meaning = "Conflict"
+codes_summary = "RC-608"
+
+[[exit_code]]
+code = 7
+meaning = "SafetyAuth"
+codes_summary = "3xx, 4xx"
+
+[[exit_code]]
+code = 8
+meaning = "Integrity"
+codes_summary = "5xx"
+
+[[exit_code]]
+code = 9
+meaning = "Indeterminate"
+codes_summary = "RC-314"
+
+[[tombstone]]
+code = 706
+successor = 720
+reason = "D5 private crew deadline renumbered to RC-720."
+owner = "App. B.6"
+
+[[renumbering]]
+from_label = "D5:RC-608"
+to_codes = [610]
+note = "D5 meaning of RC-608 (fork injection before committed frontier) moved to RC-610."
+
+[[reserved_block]]
+start = 222
+end = 229
+family = "Evidence"
+status = "unassigned"
+owner = "§31.7"
+note = "Reserved block."
+
+# Planted violation: D5:RC-608 fork-injection meaning placed onto code 608.
+[[refusal]]
+code = 608
+family = "GymProtocol"
+meaning = "Fork injection targets a tick before the committed world frontier (planted D5:RC-608 reuse)."
+exit = 3
+retry = { kind = "never" }
+contexts = ["proposal", "session"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:fork_point"
+owner = "§15, §31"
+sources = ["D5:RC-608"]
+status = "active"
+
+[[refusal]]
+code = 610
+family = "GymProtocol"
+meaning = "Placeholder successor target so only the D5:RC-608 tombstone violation fires."
+exit = 3
+retry = { kind = "never" }
+contexts = ["proposal", "session"]
+disclosure = ["actor", "caller"]
+repair_schema = "patch:fork_point"
+owner = "§15, §31"
+sources = ["§31.7"]
+status = "active"
+
+[[refusal]]
+code = 720
+family = "PrivateActuation"
+meaning = "Private actuation HOS guard."
+retry = { kind = "never" }
+contexts = ["actuation"]
+disclosure = ["evaluator", "trainer"]
+repair_schema = "none"
+owner = "§20"
+sources = ["D5:RC-706"]
+status = "active"

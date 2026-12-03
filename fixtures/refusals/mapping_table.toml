@@ -1,0 +1,255 @@
+# BD-0018 (PO-EPI-9): Exhaustive native-outcome -> outward refusal mapping table.
+# Mirrors the 24 registered rows of BD-0018 Design detail (§8.5, §15.8, §31.6-31.7, App. B.6).
+schema_version = 1
+
+[[mapping]]
+id = "b2_101_capacity"
+native_kind = "B2ActuationFault::Capacity"
+information_set = "truth_actuation"
+expected_code = "RC-701"
+expected_family = "PrivateActuation"
+expected_audience = ["evaluator", "trainer"]
+expected_retry = "never"
+cf07_class = "hidden_actuation"
+
+[[mapping]]
+id = "b2_102_direction_lock"
+native_kind = "B2ActuationFault::DirectionLock"
+information_set = "truth_actuation"
+expected_code = "RC-702"
+expected_family = "PrivateActuation"
+expected_audience = ["evaluator", "trainer"]
+expected_retry = "never"
+cf07_class = "hidden_actuation"
+
+[[mapping]]
+id = "b2_103_clearance_reservation"
+native_kind = "B2ActuationFault::ClearanceReservation"
+information_set = "truth_actuation"
+expected_code = "RC-703"
+expected_family = "PrivateActuation"
+expected_audience = ["evaluator", "trainer"]
+expected_retry = "never"
+cf07_class = "hidden_actuation"
+
+[[mapping]]
+id = "b2_104_train_length"
+native_kind = "B2ActuationFault::TrainLength"
+information_set = "truth_actuation"
+expected_code = "RC-704"
+expected_family = "PrivateActuation"
+expected_audience = ["evaluator", "trainer"]
+expected_retry = "never"
+cf07_class = "hidden_actuation"
+
+[[mapping]]
+id = "b2_105_route_conflict"
+native_kind = "B2ActuationFault::RouteConflict"
+information_set = "truth_actuation"
+expected_code = "RC-705"
+expected_family = "PrivateActuation"
+expected_audience = ["evaluator", "trainer"]
+expected_retry = "never"
+cf07_class = "hidden_actuation"
+
+[[mapping]]
+id = "b2_110_ended_world"
+native_kind = "B2ActuationFault::EndedWorld"
+information_set = "caller_protocol"
+expected_code = "RC-601"
+expected_family = "GymProtocol"
+expected_audience = ["actor", "caller"]
+expected_exit = 3
+expected_retry = "never"
+cf07_class = "protocol"
+
+[[mapping]]
+id = "b2_120_delivered_timekeeping"
+native_kind = "B2ActuationFault::HosDeliveredPrediction"
+information_set = "actor_delivered"
+expected_code = "RC-402"
+expected_family = "SafetySemantic"
+expected_audience = ["actor", "caller"]
+expected_exit = 7
+expected_retry = "never"
+cf07_class = "visible_duty"
+
+[[mapping]]
+id = "b2_120_actual_duty"
+native_kind = "B2ActuationFault::HosActualDutyDuringMovement"
+information_set = "truth_actuation"
+expected_code = "RC-720"
+expected_family = "PrivateActuation"
+expected_audience = ["evaluator", "trainer"]
+expected_retry = "never"
+cf07_class = "hidden_actuation"
+
+[[mapping]]
+id = "crew_call_rest_truth"
+native_kind = "CrewActuationFault::RestOrQuietPeriodOnTruth"
+information_set = "truth_actuation"
+expected_code = "RC-721"
+expected_family = "PrivateActuation"
+expected_audience = ["evaluator", "trainer"]
+expected_retry = "never"
+cf07_class = "hidden_actuation"
+
+[[mapping]]
+id = "crew_call_not_reserved_truth"
+native_kind = "CrewActuationFault::NotReservedOnTruth"
+information_set = "truth_actuation"
+expected_code = "RC-722"
+expected_family = "PrivateActuation"
+expected_audience = ["evaluator", "trainer"]
+expected_retry = "never"
+cf07_class = "hidden_actuation"
+
+[[mapping]]
+id = "b2_130_deadlock"
+native_kind = "B2ActuationFault::DeadlockDetected"
+information_set = "truth_actuation"
+expected_code = "RC-730"
+expected_family = "PrivateActuation"
+expected_audience = ["evaluator", "trainer", "bug_report"]
+expected_retry = "never"
+cf07_class = "hidden_actuation"
+
+[[mapping]]
+id = "kernel_backward_insertion"
+native_kind = "KernelFault::BackwardInsertion"
+information_set = "kernel_internal"
+expected_code = "RC-522"
+expected_family = "Integrity"
+expected_audience = ["bug_report"]
+expected_exit = 8
+expected_retry = "never"
+cf07_class = "kernel_integrity"
+
+[[mapping]]
+id = "kernel_stale_boundary"
+native_kind = "KernelFault::StaleBoundary"
+information_set = "kernel_internal"
+expected_code = "RC-522"
+expected_family = "Integrity"
+expected_audience = ["bug_report"]
+expected_exit = 8
+expected_retry = "never"
+cf07_class = "kernel_integrity"
+
+[[mapping]]
+id = "kernel_zero_time_cycle"
+native_kind = "KernelFault::ZeroTimeCycle"
+information_set = "kernel_internal"
+expected_code = "RC-523"
+expected_family = "Integrity"
+expected_audience = ["bug_report"]
+expected_exit = 8
+expected_retry = "never"
+cf07_class = "kernel_integrity"
+
+[[mapping]]
+id = "fork_before_frontier"
+native_kind = "GymProtocolFault::ForkInjectionBeforeFrontier"
+information_set = "caller_protocol"
+expected_code = "RC-610"
+expected_family = "GymProtocol"
+expected_audience = ["actor", "caller"]
+expected_exit = 3
+expected_retry = "never"
+cf07_class = "protocol"
+
+[[mapping]]
+id = "truth_fork_without_capability"
+native_kind = "ForkRefusal::TruthForkWithoutCapability"
+information_set = "caller_protocol"
+expected_code = "RC-603"
+expected_family = "GymProtocol"
+expected_audience = ["actor", "caller"]
+expected_exit = 3
+expected_retry = "never"
+cf07_class = "protocol"
+
+[[mapping]]
+id = "at_tick_past_clock"
+native_kind = "GymProtocolFault::AtTickAtOrBeforeActorClock"
+information_set = "actor_delivered"
+expected_code = "RC-604"
+expected_family = "GymProtocol"
+expected_audience = ["actor", "caller"]
+expected_exit = 3
+expected_retry = "never"
+cf07_class = "protocol"
+
+[[mapping]]
+id = "stale_belief_revision"
+native_kind = "GymProtocolFault::StaleBeliefRevision"
+information_set = "caller_protocol"
+expected_code = "RC-608"
+expected_family = "GymProtocol"
+expected_audience = ["actor", "caller"]
+expected_exit = 6
+expected_retry = "after_refresh"
+cf07_class = "protocol"
+
+[[mapping]]
+id = "release_indeterminate"
+native_kind = "GymProtocolFault::ReleaseOutcomeIndeterminate"
+information_set = "caller_protocol"
+expected_code = "RC-314"
+expected_family = "Authority"
+expected_audience = ["actor", "caller"]
+expected_exit = 9
+expected_retry = "never"
+cf07_class = "indeterminate_release"
+
+[[mapping]]
+id = "calendar_undeclared_scale"
+native_kind = "CalendarFault::UndeclaredScale"
+information_set = "core_fault"
+expected_code = "RC-530"
+expected_family = "Integrity"
+expected_audience = ["actor", "caller", "scenario_author"]
+expected_exit = 8
+expected_retry = "never"
+cf07_class = "core_domain_integrity"
+
+[[mapping]]
+id = "calendar_leap_second_label"
+native_kind = "CalendarFault::LeapSecondLabel"
+information_set = "core_fault"
+expected_code = "RC-531"
+expected_family = "Integrity"
+expected_audience = ["actor", "caller", "scenario_author"]
+expected_exit = 8
+expected_retry = "never"
+cf07_class = "core_domain_integrity"
+
+[[mapping]]
+id = "money_registry_alias"
+native_kind = "MoneyFault::RegistryAlias"
+information_set = "core_fault"
+expected_code = "RC-532"
+expected_family = "Integrity"
+expected_audience = ["actor", "caller"]
+expected_exit = 8
+expected_retry = "never"
+cf07_class = "core_domain_integrity"
+
+[[mapping]]
+id = "crs_datum_mix_without_transform"
+native_kind = "CrsFault::DatumMixWithoutTransform"
+information_set = "core_fault"
+expected_code = "RC-106"
+expected_family = "Domain"
+expected_audience = ["actor", "caller", "scenario_author"]
+expected_exit = 3
+expected_retry = "never"
+cf07_class = "core_domain_integrity"
+
+[[mapping]]
+id = "actuation_timed_out"
+native_kind = "ActuationOutcome::TimedOut"
+information_set = "truth_actuation"
+expected_code = "none"
+expected_audience = []
+cf07_class = "non_refusal_outcome"

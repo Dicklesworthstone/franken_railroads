@@ -505,3 +505,31 @@ kills = [
     "cross_isa",
 ]
 bead = "BD-0017"
+
+[[mutant]]
+id = "mut-reg-wildcard-arm"
+package = "frr-core"
+test = "refusal_mapping"
+kills = ["mapping_table_exhaustive"]
+bead = "BD-0018"
+
+[[mutant]]
+id = "mut-reg-truth-repair"
+package = "frr-core"
+test = "refusal_round_trip"
+kills = [
+    "cross_isa",
+    "truth_dependent_repair_caught",
+    "twin_reasons_timing_repairs_equal",
+]
+bead = "BD-0018"
+
+[[mutant]]
+id = "mut-reg-rc610-as-608"
+package = "frr-core"
+test = "refusal_mapping"
+kills = [
+    "mapping_table_exhaustive",
+    "rc608_rc610_paired",
+]
+bead = "BD-0018"

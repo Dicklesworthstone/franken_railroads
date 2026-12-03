@@ -1,0 +1,12 @@
+# BD-0018 test 3 (PO-CAB-20 plant): planted unregistered code strictly outside
+# every active row, every tombstone (140, 521, 706) and every reserved block
+# (222..229, 416..419, 735..739) in registries/refusals.toml.
+schema_version = 1
+
+[planted_emission]
+code = 199
+code_str = "RC-199"
+context = "proposal"
+channel = "actor"
+expected_rule = "refusal/unregistered-code"
+note = "Planted unregistered code outside all active rows, tombstones and reserved blocks."

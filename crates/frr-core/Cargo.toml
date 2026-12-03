@@ -61,6 +61,10 @@ mut-draw-slot-gen-key = []
 mut-draw-slot-only-key = []
 mut-draw-branch-reuse = []
 mut-draw-seq-mint = []
+# §39.6 planted potency mutants (BD-0018 PO-CAB-20 & PO-EPI-9 refusal round trip).
+mut-reg-wildcard-arm = []
+mut-reg-truth-repair = []
+mut-reg-rc610-as-608 = []
 
 [dev-dependencies]
 serde_json.workspace = true
