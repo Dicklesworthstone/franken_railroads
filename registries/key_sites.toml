@@ -155,6 +155,11 @@ role = "decode"
 note = "physical freight source train and car serials"
 
 [[site]]
+site = "xtask::run_freight::onward::park"
+role = "fixture"
+note = "same-owner synthetic onward services use declared railroad 1"
+
+[[site]]
 site = "frr_kernel::terminal::new"
 role = "mint"
 note = "fixed terminal handling server pool targets"

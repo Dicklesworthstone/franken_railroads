@@ -257,11 +257,71 @@ rch exec -- cargo xtask run-freight --scenario fixtures/shortline/physical-conne
 The combined snapshot contains physical, terminal, boarding and planning
 prefixes. Restore binds the full source, including server counts and job
 durations, and checks every component at the recorded observation horizon.
-The combined freight snapshot schema is now **v2**, using the timetable's
-pinned epoch in every component; regenerate older v1 freight snapshots from
-their scenario inputs. This command still follows one selected connection per
-initially booked car and plans replacement journeys; it does not execute those
-journeys to final shipment delivery or provide a complete gym episode.
+The combined freight snapshot schema is now **v3**, using the timetable's
+pinned epoch in every component; regenerate older v1/v2 freight snapshots from
+their scenario inputs. Without an `onward` declaration this command follows one
+selected connection per initially booked car and plans replacement journeys.
+The observer schema is **v2**: `eligible_at_cutoff` counts eligible closes;
+`boarded` and `connections_made` require actual qualifying onward departures.
+A cutoff result alone credits neither physical carriage nor shipment delivery.
+
+## Execute recovered cars on onward trains
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/physical-journey.json --until-ms 50000000
+```
+
+This scenario continues the two selected cars beyond their initial terminal.
+The express and recovery trains start with genuine parked freight consists.
+After actual handling, the kernel sets the selected cars out of their inbound
+consist and picks each eligible car up onto its currently booked outbound train.
+These are conserved roster operations, with exact car identities and ordered
+cuts. A delayed miss report must actually produce a checked replacement before
+that replacement can authorize a pickup. The earlier missed attempt remains
+in the history after the later train departs.
+
+The `physical.onward` rows bind named dated movements to physical train IDs,
+initial parked cars, locomotive makeup, speed limits and ruling grades. Each
+route uses the generated physical network and the same pinned force model as
+the incoming services. New running times and rear clearances are calculated
+from the post-pickup consists. All incoming and outgoing runs then execute in
+one physical replay, with the existing track, turnout, departure-consist and
+declared operating-rights checks. Conflicting fixed occupations are refused.
+An optional `departure_delay_ms` holds an onward train beyond its earliest
+admissible departure without changing its booked occurrence.
+
+At the 08:20 simulated cutoff, car 1 is eligible but has not yet made its
+connection. Its first committed entry on the 08:30 express supplies that proof.
+Car 2's original attempt stays missed; after the delayed report is delivered,
+its new readiness and cutoff are executed separately for the 09:30 recovery.
+Changing handling capacity can therefore change both the selected train and
+the subsequent physical arrival, not just a planner's prediction.
+
+The `onward` report includes each issued original/replacement attempt,
+`eligible_awaiting_departure`, `departed`, `arrived`, `missed` and `not_carried`
+statuses, actual departure/arrival event keys, committed transfers, conserved
+car locations, and `destination_arrivals`. An actual terminal arrival retains
+the original service promise alongside planned and realized arrival times.
+Neither parked train membership nor cutoff eligibility proves departure.
+Arrival means terminal tail clearance; it does not claim a customer spot,
+unloading, final shipment delivery or a complete gym episode.
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/physical-journey.json --until-ms 30926134 --checkpoint onward.snapshot
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/physical-journey.json --until-ms 50000000 --resume onward.snapshot
+```
+
+The snapshot also contains the combined physical replay and the separate
+replacement-boarding replay. Restore checks their exact prefixes against the
+recorded horizon. Future itinerary revisions, pickups and departures remain
+absent from the observer output until they are issued or committed.
+
+This is a finite same-owner synthetic operation using declared off-network
+terminal staging. It supports nonempty parked outbound consists and one
+selected onward carrying leg per original or replacement itinerary. Cross-carrier
+custody requires a separate authenticated handoff and is refused by this bridge.
+Receiving-track capacity, classification maneuvers, brake/crew work, and
+execution of further connections remain separate capabilities.
 
 ## Distribute empty freight cars
 
@@ -359,9 +419,10 @@ the resume. The event budget counts new work for this invocation, while report t
 cumulative. A zero budget inspects the initial or restored state. Omit `--report` to print
 the JSON, and use `--checkpoint` on any invocation to save its resulting state.
 
-The terminal-arrival observation format advances the physical script binding to
-version 2. Physical checkpoints created before this feature must be regenerated
-from their scenario inputs; they cannot silently resume without the new facts.
+The physical arrival and departure observations advance the physical script
+binding to version 3. Physical checkpoints created before these features must
+be regenerated from their scenario inputs; they cannot silently resume without
+the new facts.
 
 ### Recheck the loaded train before it enters each track
 

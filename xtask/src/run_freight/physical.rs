@@ -26,6 +26,8 @@ pub(super) struct Scenario {
     yards: Vec<Yard>,
     bindings: Vec<Binding>,
     jobs: Vec<Job>,
+    #[serde(default)]
+    onward: Vec<super::onward::Service>,
 }
 
 #[derive(Deserialize)]
@@ -37,9 +39,15 @@ struct Yard {
 }
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum Terminal {
+enum NamedTerminal {
     Yard,
     Interchange,
+}
+#[derive(Clone, Copy, Deserialize)]
+#[serde(untagged)]
+enum Terminal {
+    Named(NamedTerminal),
+    Customer { customer: usize },
 }
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -73,20 +81,21 @@ struct Job {
     yard: u32,
     duration_ms: u64,
 }
-fn key(kind: u8, serial: u64) -> Result<EntityKey, String> {
+pub(super) fn key(kind: u8, serial: u64) -> Result<EntityKey, String> {
     let registry = EntityKindRegistry::built_in().map_err(|e| e.to_string())?;
     EntityKey::new_checked(registry.kind(kind).map_err(|e| e.to_string())?, serial)
         .map_err(|e| e.to_string())
 }
 
 pub(super) struct Prepared {
-    source: source::Source,
-    full: MovementReplay,
-    work: TerminalReplay,
+    pub(super) source: source::Source,
+    pub(super) full: MovementReplay,
+    pub(super) work: TerminalReplay,
     terminals: Vec<TerminalSpec>,
     jobs: Vec<TerminalJob>,
-    yards: Vec<YardAnchorBinding>,
-    bindings: BTreeMap<(ServiceRun, u16, u16), TrainServiceBinding>,
+    pub(super) yards: Vec<YardAnchorBinding>,
+    pub(super) bindings: BTreeMap<(ServiceRun, u16, u16), TrainServiceBinding>,
+    pub(super) onward: Vec<super::onward::Service>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,7 +119,8 @@ impl Scenario {
         dated: &DatedGraph,
     ) -> Result<Prepared, String> {
         let bytes = serde_json::to_vec(&self.freight).map_err(|e| e.to_string())?;
-        let source = source::freight(&self.card, self.seed, &bytes, epoch)?;
+        let mut source = source::freight(&self.card, self.seed, &bytes, epoch)?;
+        super::onward::park(&mut source, &self.onward, dated)?;
         let mut yards = Vec::new();
         let mut terminals = Vec::new();
         let mut seen_yards = BTreeSet::new();
@@ -118,8 +128,12 @@ impl Scenario {
         for row in &self.yards {
             let yard = YardId::new(row.yard);
             let anchor = match row.terminal {
-                Terminal::Yard => source.topology.yard,
-                Terminal::Interchange => source.topology.interchange,
+                Terminal::Named(NamedTerminal::Yard) => source.topology.yard,
+                Terminal::Named(NamedTerminal::Interchange) => source.topology.interchange,
+                Terminal::Customer { customer } => *customer
+                    .checked_sub(1)
+                    .and_then(|index| source.topology.customers.get(index))
+                    .ok_or("unknown physical customer terminal (customer numbers start at 1)")?,
             };
             if !seen_yards.insert(yard) || !seen_anchors.insert(anchor) {
                 return Err("physical yard mappings must be one-to-one".into());
@@ -192,6 +206,7 @@ impl Scenario {
             jobs,
             yards,
             bindings,
+            onward: self.onward.clone(),
         })
     }
 }

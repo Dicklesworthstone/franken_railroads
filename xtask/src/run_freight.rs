@@ -2,6 +2,7 @@
 //! Synthetic arrival/work inputs can be authored or executed by the shared
 //! physical replay and a finite terminal handling queue.
 mod input;
+mod onward;
 mod output;
 mod physical;
 
@@ -29,7 +30,7 @@ use std::{
 };
 
 const USAGE: &str = "cargo xtask run-freight --scenario <scenario.json> --until-ms <tick> [--checkpoint <file>] [--resume <file>]";
-const SCHEMA: &str = "frr.boarding-recovery-snapshot/v2";
+const SCHEMA: &str = "frr.boarding-recovery-snapshot/v3";
 
 struct Options<'a> {
     scenario: &'a str,
@@ -87,6 +88,7 @@ struct Saved {
     boarding_digest: Digest,
     planning: Vec<u8>,
     physical: Option<physical::Saved>,
+    onward: Option<onward::Saved>,
 }
 
 /// Reports require both a committed close and actual committed readiness.
@@ -157,6 +159,26 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
         .run(u64::MAX)
         .map_err(|e| format!("boarding execution: {e:?}"))?;
     let reports = generated_reports(&source, &prepared.attempts)?;
+    let onward = if let Some(physical) = &physical {
+        if physical.onward.is_empty() {
+            None
+        } else {
+            // Compile the finite future from delivered planning decisions.
+            // Neither this private book nor its future revisions is reported.
+            let mut resolved = FreightSession::new(
+                prepared.input.clone(),
+                prepared.releases.clone(),
+                reports.clone(),
+            )
+            .map_err(|e| format!("onward planning inputs: {e}"))?;
+            resolved
+                .advance_until(Tick::new(i64::MAX))
+                .map_err(|e| format!("onward planning execution: {e}"))?;
+            onward::prepare(physical, &prepared, &source, &resolved, &dated, digest)?
+        }
+    } else {
+        None
+    };
     let pending_releases = prepared
         .releases
         .iter()
@@ -164,6 +186,7 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
         .count();
     let (mut boarding, mut session);
     let mut physical_saved = None;
+    let mut onward_saved = None;
     if let Some(path) = options.resume {
         let saved: Saved = serde_json::from_slice(
             &std::fs::read(path).map_err(|e| format!("read checkpoint {path}: {e}"))?,
@@ -209,6 +232,14 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
             _ => return Err("checkpoint physical source disagrees with the scenario".into()),
         }
         physical_saved = saved.physical;
+        match (&onward, &saved.onward) {
+            (Some(source), Some(snapshot)) => {
+                source.verify_saved(snapshot, Tick::new(saved.until_ms))?
+            }
+            (None, None) => (),
+            _ => return Err("checkpoint onward execution disagrees with the scenario".into()),
+        }
+        onward_saved = saved.onward;
     } else {
         boarding = BoardingReplay::with_causes(prepared.boarding, prepared.causes)
             .map_err(|e| format!("boarding inputs: {e:?}"))?;
@@ -225,6 +256,18 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
         .as_ref()
         .map(|source| source.advance(options.until, physical_saved.as_ref()))
         .transpose()?;
+    let onward_view = onward
+        .as_ref()
+        .map(|source| {
+            source.advance(
+                options.until,
+                onward_saved.as_ref(),
+                &boarding,
+                &dated,
+                &prepared.promises,
+            )
+        })
+        .transpose()?;
     let checkpoint = boarding.checkpoint();
     let saved = Saved {
         schema: SCHEMA.into(),
@@ -234,6 +277,7 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
         boarding_digest: checkpoint.digest(),
         planning: session.checkpoint(),
         physical: physical_view.as_ref().map(|view| view.saved.clone()),
+        onward: onward_view.as_ref().map(|view| view.saved.clone()),
     };
     let saved_bytes = serde_json::to_vec(&saved).map_err(|e| e.to_string())?;
     if let Some(path) = options.checkpoint {
@@ -261,6 +305,15 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
             report["status"] = json!("paused");
         }
         report["physical"] = view.report;
+    }
+    if let Some(view) = onward_view {
+        report["scope"] = json!("synthetic_physical_onward_carriage_and_delivered_recovery");
+        report["boarded"] = json!(view.made);
+        report["connections_made"] = json!(view.made);
+        if view.pending != 0 {
+            report["status"] = json!("paused");
+        }
+        report["onward"] = view.report;
     }
     Ok(report)
 }

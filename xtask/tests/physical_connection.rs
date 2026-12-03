@@ -78,7 +78,11 @@ fn physical_arrival_and_single_server_queue_cause_delayed_recovery() {
             .is_empty()
     );
     let pending = parsed(run(&p, DELIVERY - 1, &[]));
-    assert_eq!(pending["boarded"], 1);
+    assert_eq!(pending["eligible_at_cutoff"], 1);
+    assert_eq!(
+        pending["boarded"], 0,
+        "no onward departure has been executed"
+    );
     assert_eq!(
         pending["missed"], 1,
         "the second car's actual work crosses the cutoff"
@@ -123,7 +127,11 @@ fn another_terminal_server_prevents_the_congestion_miss() {
     let mut v: Value = serde_json::from_slice(FIXTURE).unwrap();
     v["physical"]["yards"][1]["servers"] = json!(2);
     let r = parsed(run(&input("two-servers", &v), FINISH, &[]));
-    assert_eq!(r["boarded"], 2);
+    assert_eq!(r["eligible_at_cutoff"], 2);
+    assert_eq!(
+        r["boarded"], 0,
+        "eligible cars have no executed onward train"
+    );
     assert_eq!(r["missed"], 0);
     assert_eq!(r["replacements"], 0);
     assert!(
@@ -364,6 +372,11 @@ fn two_carrying_blocks_on_one_train_share_the_physical_service_binding() {
             .len(),
         2
     );
-    assert_eq!(r["boarded"], 1);
+    assert_eq!(r["eligible_at_cutoff"], 1);
+    assert_eq!(
+        r["boarded"], 0,
+        "cutoff eligibility alone is not physical carriage"
+    );
+    assert_eq!(r["connections_made"], 0);
     assert_eq!(r["missed"], 1);
 }

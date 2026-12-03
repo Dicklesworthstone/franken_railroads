@@ -10,6 +10,24 @@ pub(crate) struct Source {
     pub options: ReplayOptions,
 }
 
+/// Reuse the declared synthetic owner's independent operating-leg admission
+/// for additional routes in a composed physical scenario.
+pub(crate) fn owner_plan(
+    topology: &GeneratedTopology,
+    epoch: ScenarioEpoch,
+    resources: &[TrackResource],
+    runs: &mut [TrainRun],
+) -> Result<OperatingPlan, String> {
+    operating::build(
+        topology.digest(),
+        epoch.id(),
+        resources,
+        runs,
+        operating::Operation::Owner,
+    )
+    .map(|(plan, _)| plan)
+}
+
 pub(crate) fn freight(
     card: &str,
     seed: u64,

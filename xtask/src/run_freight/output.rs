@@ -139,7 +139,7 @@ pub(super) fn report(view: Report<'_>) -> Value {
     let outcomes: Vec<_> = boarding.outcomes().iter().map(|o| json!({
         "car": o.car.serial().to_string(), "run": occurrence(o.boarding.run), "stop": o.boarding.stop,
         "block": o.boarding.block.get(), "close_event": o.close_event, "ready_event": o.ready_event,
-        "status": match o.disposition { BoardingDisposition::Boarded => "boarded", BoardingDisposition::Missed => "missed", BoardingDisposition::Superseded => "superseded" },
+        "status": match o.disposition { BoardingDisposition::Boarded => "eligible", BoardingDisposition::Missed => "missed", BoardingDisposition::Superseded => "superseded" },
     })).collect();
     let facts: Vec<_> = boarding
         .readiness()
@@ -160,13 +160,14 @@ pub(super) fn report(view: Report<'_>) -> Value {
             .filter(|report| report.observed_at <= until && report.delivered_at > until)
             .count();
     json!({
-        "schema": "frr.boarding-recovery/v1", "reality": "no-claim",
+        "schema": "frr.boarding-recovery/v2", "reality": "no-claim",
         "scope": "synthetic_boarding_execution_and_delivered_planning_recovery",
         "status": if r.pending == 0 && pending_planning == 0 { "completed" } else { "paused" },
         "input_digest": digest, "timetable_digest": timetable, "until_ms": until.get(),
         "boarding_trace": r.trace, "checkpoint_digest": checkpoint,
         "boarding_events": r.events, "pending_boarding_events": r.pending,
-        "pending_planning_events": pending_planning, "boarded": r.boarded, "missed": r.missed,
+        "pending_planning_events": pending_planning, "eligible_at_cutoff": r.boarded,
+        "boarded": 0, "connections_made": 0, "missed": r.missed,
         "replacements": replacements, "boarding_outcomes": outcomes, "committed_readiness": facts,
         "delivered_reports": reports.iter().filter(|r| r.delivered_at <= until).map(|r| json!({
             "id": r.id, "car": r.car.serial().to_string(), "missed_leg": r.missed_leg,

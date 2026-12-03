@@ -153,7 +153,12 @@ fn same_tick_readiness_uses_committed_order_and_one_close_per_boarding() {
     v["boardings"].as_array_mut().unwrap().push(late);
     let p = input("same-tick", &v);
     let r = parsed(run(&p, 30_000_000, &[]));
-    assert_eq!(r["boarded"], 1);
+    assert_eq!(r["eligible_at_cutoff"], 1);
+    assert_eq!(
+        r["boarded"], 0,
+        "cutoff eligibility alone is not physical carriage"
+    );
+    assert_eq!(r["connections_made"], 0);
     assert_eq!(r["missed"], 1);
     assert_eq!(
         r["boarding_events"], 3,
@@ -170,7 +175,7 @@ fn same_tick_readiness_uses_committed_order_and_one_close_per_boarding() {
     assert_eq!(
         active(&final_r, "20")["revision"],
         0,
-        "the boarded car must not be replanned"
+        "the cutoff-eligible car must not be replanned without a miss"
     );
     assert_eq!(active(&final_r, "23")["revision"], 1);
 }
