@@ -417,7 +417,9 @@ fn key_sites_cover_key_rs() {
     let guarded: BTreeSet<&str> = keys.guard.types.iter().map(String::as_str).collect();
     let mut sources = vec![fs::read_to_string(root().join("crates/frr-core/src/key.rs")).unwrap()];
     for extra in &keys.guard.extra_homes {
-        let mut parts = extra.split("::");
+        // `<crate>::<module…>::<GuardedType>`: read the declaring module.
+        let (module, _ty) = extra.rsplit_once("::").expect("extra home names its type");
+        let mut parts = module.split("::");
         let krate = parts.next().expect("crate segment").replace('_', "-");
         let mut path = root().join("crates").join(krate).join("src");
         let rest: Vec<&str> = parts.collect();
@@ -538,16 +540,59 @@ fn record_stamp_construction_lint() {
     );
     assert_eq!(run(&ws).exit(), caps::EXIT_OK);
 
-    // Declaring module listed in `extra_homes` passes without a [[site]] row.
+    // Declaring module listed in `extra_homes` for RecordStamp passes without a [[site]] row.
     let ws = fixture("record-stamp-extra-home");
     edit(&ws, KEY_SITES_REL, |s| {
         s.replace(
             "home = \"fixture_runtime::keys\"",
-            "home = \"fixture_runtime::keys\"\nextra_homes = [\"fixture_runtime::witness\"]",
+            "home = \"fixture_runtime::keys\"\nextra_homes = [\"fixture_runtime::witness::RecordStamp\"]",
         )
         .replace("\"TrackId\"]", "\"TrackId\", \"RecordStamp\"]")
     });
     append(&ws, RUNTIME_LIB, "pub mod witness;\n");
     fs::write(ws.join("crates/fixture-runtime/src/witness.rs"), plant).unwrap();
     assert_eq!(run(&ws).exit(), caps::EXIT_OK);
+
+    // The extra home exempts only its own type: another guarded type minted in
+    // the same module is still an unregistered construction.
+    let other = "\npub fn spoof_track(n: u32) -> TrackId {\n    TrackId::new_checked(n)\n}\n";
+    let witness = ws.join("crates/fixture-runtime/src/witness.rs");
+    let mut src = fs::read_to_string(&witness).unwrap();
+    src.push_str(other);
+    fs::write(&witness, src).unwrap();
+    let f = only(&run(&ws), "caps/key-construction");
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert!(
+        f[0].1
+            .contains("TrackId::new_checked in fixture_runtime::witness::spoof_track"),
+        "{f:?}"
+    );
+}
+
+/// An extra home must name a guarded type: a bare module path, or one whose
+/// last segment is not in `types`, is refused at load.
+#[test]
+fn key_sites_extra_home_must_name_guarded_type() {
+    let base = fs::read_to_string(root().join(caps::KEY_SITES)).unwrap();
+    for (tag, bad) in [
+        ("bare-module", "extra_homes = [\"frr_core::time::witness\"]"),
+        (
+            "unguarded-type",
+            "extra_homes = [\"frr_core::time::witness::NotAKey\"]",
+        ),
+    ] {
+        let text = base.replacen(
+            "extra_homes = [\"frr_core::time::witness::RecordStamp\"]",
+            bad,
+            1,
+        );
+        assert_ne!(text, base, "{tag}: replacement must modify the registry");
+        let dir =
+            std::env::temp_dir().join(format!("frr-caps-extra-home-{tag}-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let p = dir.join("key_sites.toml");
+        fs::write(&p, text).unwrap();
+        let err = caps::load_key_sites(&p).expect_err(tag);
+        assert!(err.contains("extra home"), "{tag}: {err}");
+    }
 }

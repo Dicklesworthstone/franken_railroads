@@ -13,7 +13,7 @@ schema_version = 1
 
 [guard]
 home = "frr_core::key"
-extra_homes = ["frr_core::time::witness"]
+extra_homes = ["frr_core::time::witness::RecordStamp"]
 constructors = ["new_checked", "from_raw"]
 types = [
     "EntityKind", "EntityKey", "EntityId", "TrackId", "BlockId", "LeadId",

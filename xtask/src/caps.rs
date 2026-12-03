@@ -158,6 +158,19 @@ pub fn load_key_sites(p: &Path) -> Result<KeySites, String> {
     if let Some(t) = k.guard.types.iter().find(|t| !seen.insert(t.as_str())) {
         return bad(format!("guarded type {t} is listed twice"));
     }
+    // An extra home is `<module path>::<GuardedType>`: it exempts that one
+    // type's construction inside the module that declares it, never the
+    // other guarded types (BD-0013.3 `RecordStamp` in `frr_core::time::witness`).
+    for e in &k.guard.extra_homes {
+        match e.rsplit_once("::") {
+            Some((home, ty)) if home.contains("::") && seen.contains(ty) => {}
+            _ => {
+                return bad(format!(
+                    "extra home {e:?} is not <crate>::<module>::<GuardedType> naming a guarded type"
+                ));
+            }
+        }
+    }
     let mut sites = BTreeSet::new();
     for s in &k.site {
         if !KEY_ROLES.contains(&s.role.as_str()) {
@@ -460,6 +473,7 @@ impl Cx<'_> {
         let mut stack: Vec<(usize, &str, String)> = Vec::new();
         let mut depth = 0usize;
         let mut pending: Option<(&str, String)> = None;
+        let mut pending_nest = 0usize;
         let mut seen_lines = BTreeSet::new();
         let mut i = 0;
         while i < t.len() {
@@ -468,10 +482,18 @@ impl Cx<'_> {
             match tok.ident() {
                 Some(kw @ ("fn" | "mod")) if t.get(i + 1).and_then(Token::ident).is_some() => {
                     pending = Some((kw, t[i + 1].ident().unwrap().to_string()));
+                    pending_nest = 0;
                 }
                 _ => {}
             }
-            if tok.is(';') && pending.is_some() {
+            // A `;` inside the signature's parentheses or brackets (`[u8; 32]`)
+            // does not end the item; only a top-level `;` marks a bodiless one.
+            if pending.is_some() && (tok.is('(') || tok.is('[')) {
+                pending_nest += 1;
+            } else if pending.is_some() && (tok.is(')') || tok.is(']')) {
+                pending_nest = pending_nest.saturating_sub(1);
+            }
+            if tok.is(';') && pending.is_some() && pending_nest == 0 {
                 pending = None;
             } else if tok.is('{') {
                 depth += 1;
@@ -561,10 +583,11 @@ impl Cx<'_> {
                 let modpath = modpath.join("::");
                 let home = modpath == self.key_home
                     || modpath.starts_with(&format!("{}::", self.key_home))
-                    || self
-                        .key_extra_homes
-                        .iter()
-                        .any(|h| modpath == h.as_str() || modpath.starts_with(&format!("{h}::")));
+                    || self.key_extra_homes.iter().any(|e| {
+                        e.rsplit_once("::").is_some_and(|(h, t)| {
+                            t == ty && (modpath == h || modpath.starts_with(&format!("{h}::")))
+                        })
+                    });
                 let at = site();
                 let registered = at.as_deref().is_some_and(|s| self.key_sites.contains(s));
                 if !home && !registered {
