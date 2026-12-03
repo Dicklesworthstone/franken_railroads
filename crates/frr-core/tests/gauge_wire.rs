@@ -27,7 +27,7 @@ use frr_core::time::{
 };
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -709,10 +709,19 @@ fn frr_core_closure_has_no_upward_edge() {
     let repo = repo_root();
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let out = Command::new(cargo)
-        .args(["tree", "-p", "frr-core", "-e", "normal,build", "--locked"])
+        .args([
+            "tree",
+            "-p",
+            "frr-core",
+            "-e",
+            "normal,build",
+            "--prefix",
+            "none",
+            "--locked",
+        ])
         .current_dir(&repo)
         .output()
-        .expect("invoke cargo tree -p frr-core -e normal,build --locked");
+        .expect("invoke cargo tree -p frr-core -e normal,build --prefix none --locked");
 
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
@@ -721,8 +730,12 @@ fn frr_core_closure_has_no_upward_edge() {
         out.status.code()
     );
     let stdout = String::from_utf8(out.stdout).expect("cargo tree stdout is UTF-8");
+    let packages: BTreeSet<&str> = stdout
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .collect();
     assert!(
-        stdout.contains("frr-core v"),
+        packages.contains("frr-core"),
         "cargo tree output must list frr-core root:\n{stdout}"
     );
 
@@ -734,15 +747,14 @@ fn frr_core_closure_has_no_upward_edge() {
         "frr-authz",
     ] {
         assert!(
-            !stdout.contains(forbidden),
+            !packages.contains(forbidden),
             "§35.2 layer violation: frr-core normal/build closure contains `{forbidden}`:\n{stdout}"
         );
     }
 
     // Stronger invariant: no other `frr-*` workspace crate may appear in frr-core's closure.
-    for line in stdout.lines() {
-        if let Some(pos) = line.find("frr-") {
-            let pkg = line[pos..].split_whitespace().next().unwrap_or_default();
+    for &pkg in &packages {
+        if pkg.starts_with("frr-") {
             assert_eq!(
                 pkg, "frr-core",
                 "frr-core normal/build closure must contain no upward frr-* crate, found `{pkg}` in:\n{stdout}"
@@ -864,7 +876,13 @@ fn canonical_bytes_isa_stable() {
 
     let mut total_bytes = 0usize;
     let mut aggregate_bytes = Vec::new();
+    let mut seen_names: BTreeSet<&str> = BTreeSet::new();
     for vec in &golden.vector {
+        assert!(
+            seen_names.insert(vec.name.as_str()),
+            "duplicate golden vector name {:?} in canonical_bytes_v1.toml",
+            vec.name
+        );
         let actual = computed
             .get(vec.name.as_str())
             .unwrap_or_else(|| panic!("unexpected golden vector {:?}", vec.name));
@@ -883,6 +901,11 @@ fn canonical_bytes_isa_stable() {
         total_bytes += actual.len();
         aggregate_bytes.extend_from_slice(actual);
     }
+    assert_eq!(
+        seen_names.len(),
+        computed.len(),
+        "golden vector set must be a strict bijection with computed fixtures"
+    );
 
     let digest = ContentHash::hash(&aggregate_bytes);
     eprintln!(
