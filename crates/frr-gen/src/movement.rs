@@ -3,6 +3,7 @@
 //! The corridor model schedules a pair of opposing trains. Exact support
 //! accounting is also available for externally supplied linear traversals.
 pub mod accounting;
+pub mod admission;
 pub mod corridor;
 pub mod freight;
 pub mod projection;

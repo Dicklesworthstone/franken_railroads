@@ -116,6 +116,12 @@ fn no_future_facts(report: &Value, until: i64) {
     for row in report["onward"]["car_departures"].as_array().unwrap() {
         assert!(tick(&row["committed_by"]) <= until);
     }
+    for row in report["onward"]["dispatch"].as_array().unwrap() {
+        assert!(row["requested_departure_ms"].as_i64().unwrap() <= until);
+        if !row["departure_event"].is_null() {
+            assert!(tick(&row["departure_event"]) <= until);
+        }
+    }
     for row in report["delivered_reports"].as_array().unwrap() {
         assert!(row["delivered_ms"].as_i64().unwrap() <= until);
     }
@@ -458,6 +464,112 @@ fn force_checked_onward_speed_changes_actual_arrival_while_preserving_custody() 
             > 0,
         "late physical arrival must preserve the original promise"
     );
+}
+
+#[test]
+fn congested_onward_dispatch_waits_causally_and_resumes_exactly() {
+    let mut scenario: Value = serde_json::from_slice(include_bytes!(
+        "../../fixtures/shortline/congested-journey.json"
+    ))
+    .unwrap();
+    // The express now occupies the route long enough to obstruct the faster
+    // recovery service. The caller supplies no artificial recovery delay.
+    let p = input("congested-automatic-hold", &scenario);
+    let whole = parsed(run(&p, FINISH, &[]));
+    assert_eq!(whole["status"], "completed");
+    assert_eq!(whole["connections_made"], 2);
+    assert_eq!(execution(&whole, "2", 0)["status"], "missed");
+    assert_eq!(execution(&whole, "2", 1)["status"], "arrived");
+    let requested = scenario["timetable"]["services"][2]["depart_ms"]
+        .as_i64()
+        .unwrap();
+    let departure = tick(&execution(&whole, "2", 1)["departure_event"]);
+    assert!(
+        departure > requested,
+        "recovery must wait for conflicting track or turnout clearance"
+    );
+    let dispatch = |report: &Value| {
+        report["onward"]["dispatch"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["train"] == "4")
+            .cloned()
+    };
+    assert_eq!(
+        dispatch(&whole).unwrap()["traffic_wait_ms"],
+        (departure - requested).to_string()
+    );
+    assert!(
+        dispatch(&parsed(run(&p, requested - 1, &[]))).is_none(),
+        "future queue admission must stay private"
+    );
+    for until in [requested, departure - 1] {
+        let held = parsed(run(&p, until, &[]));
+        let row = dispatch(&held).unwrap();
+        assert_eq!(row["status"], "held_for_traffic");
+        assert_eq!(row["traffic_wait_ms"], (until - requested).to_string());
+        assert!(row["departure_event"].is_null());
+        assert_eq!(
+            execution(&held, "2", 1)["status"],
+            "eligible_awaiting_departure"
+        );
+        assert_eq!(location(&held, "2")["train"], "4");
+        no_future_facts(&held, until);
+    }
+    let started = parsed(run(&p, departure, &[]));
+    assert_eq!(dispatch(&started).unwrap()["status"], "departed");
+    assert_eq!(execution(&started, "2", 1)["status"], "departed");
+    no_future_facts(&started, departure);
+    assert_eq!(destination(&whole, "2")["promised_delivery_ms"], 34_800_000);
+    assert!(
+        destination(&whole, "2")["arrival_lateness_ms"]
+            .as_str()
+            .unwrap()
+            .parse::<u64>()
+            .unwrap()
+            > 0,
+        "traffic delay must reach actual arrival against the original promise"
+    );
+
+    let cp = path("congested-wait-checkpoint");
+    let paused = parsed(run(
+        &p,
+        departure - 1,
+        &["--checkpoint", cp.to_str().unwrap()],
+    ));
+    no_future_facts(&paused, departure - 1);
+    assert_eq!(
+        parsed(run(&p, FINISH, &["--resume", cp.to_str().unwrap()])),
+        whole,
+        "restoring during a traffic hold must preserve exact execution and history"
+    );
+
+    // Equal requested departures have a stable dated-service tie-break. JSON
+    // ordering must not decide which train reserves the route first.
+    scenario["physical"]["onward"][0]["departure_delay_ms"] = json!(3_600_000);
+    let first = parsed(run(&input("congested-tie-first", &scenario), FINISH, &[]));
+    scenario["physical"]["onward"]
+        .as_array_mut()
+        .unwrap()
+        .reverse();
+    let permuted = parsed(run(
+        &input("congested-tie-permuted", &scenario),
+        FINISH,
+        &[],
+    ));
+    for field in [
+        "dispatch",
+        "car_departures",
+        "destination_arrivals",
+        "committed_transfers",
+        "movement_trace",
+    ] {
+        assert_eq!(
+            first["onward"][field], permuted["onward"][field],
+            "service input order changed {field}"
+        );
+    }
 }
 
 #[test]

@@ -286,7 +286,9 @@ route uses the generated physical network and the same pinned force model as
 the incoming services. New running times and rear clearances are calculated
 from the post-pickup consists. All incoming and outgoing runs then execute in
 one physical replay, with the existing track, turnout, departure-consist and
-declared operating-rights checks. Conflicting fixed occupations are refused.
+declared operating-rights checks. Incoming occupations remain fixed; onward
+trains wait at their declared terminal staging point until their complete
+physical path fits between the already admitted occupations.
 An optional `departure_delay_ms` holds an onward train beyond its earliest
 admissible departure without changing its booked occurrence.
 
@@ -322,6 +324,33 @@ selected onward carrying leg per original or replacement itinerary. Cross-carrie
 custody requires a separate authenticated handoff and is refused by this bridge.
 Receiving-track capacity, classification maneuvers, brake/crew work, and
 execution of further connections remain separate capabilities.
+
+### Let congestion delay the actual onward departure
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/congested-journey.json --until-ms 50000000
+```
+
+The express runs at a lower speed in this variant. The faster recovery train
+automatically waits for the shared track and turnout clearances. Its loaded
+consist, force-checked running times, original booking cutoff and service
+promise stay intact; the wait changes its actual departure and terminal arrival.
+The scenario needs no hand-authored recovery delay.
+
+Onward services are considered by their earliest permitted departure, with
+ties broken by dated service, stop pair and physical train identity. For each
+service, an integer interval sweep finds the earliest start on its selected
+path. Track use lasts through rear clearance, and internal turnout use lasts
+until the incoming train's rear clears the boundary. Releases at a tick permit
+new entries at that same tick. This finite dispatcher keeps the selected path
+and constant-speed timing; it does not insert a stop on the main or search
+alternate paths.
+
+The `onward.dispatch` rows appear when the requested departure time is reached.
+They show `held_for_traffic` with elapsed `traffic_wait_ms` while the train
+waits, then `departed` with the committed departure event. Future release times
+are not published. A checkpoint taken during the wait resumes to the same
+carriage, arrival, reservation history and trace as uninterrupted execution.
 
 ## Distribute empty freight cars
 

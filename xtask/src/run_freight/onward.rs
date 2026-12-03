@@ -8,14 +8,19 @@ use frr_core::{
     quantity::{DurationMs, Kg, Mm},
 };
 use frr_gen::{
-    movement::freight::{FreightTrain, schedule_freight_route},
+    movement::{
+        admission::RouteCalendar,
+        corridor::Passage,
+        freight::{FreightTrain, schedule_freight_route},
+    },
     performance::{Makeup, RailCondition, ShortlinePerformance, VehicleClass},
 };
 use frr_kernel::{
     boarding::{BoardingInput, BoardingRow, ReadinessCause, ReadinessOrder, ScheduledReadiness},
     entity::{CarLocation, Consist},
     movement::{
-        DepartureConsist, MovementReplay, MovementScript, ReplayOptions, RunStep, TrainRun,
+        DepartureConsist, MovementReplay, MovementScript, MovementStage, ReplayOptions, RunStep,
+        TrainRun,
         connection::{TrainServiceBinding, YardAnchorBinding},
         dispatch::{DispatchRequest, ParkedTrain, compile_dispatch},
         execution::{ExecutionInput, ExecutionStatus, observe_execution},
@@ -141,6 +146,13 @@ struct Selection {
     recovery: bool,
 }
 
+struct DepartureTiming {
+    train: EntityKey,
+    run: frr_core::service::ServiceRun,
+    requested: Tick,
+    admitted: Tick,
+}
+
 pub(super) struct Prepared {
     script: MovementScript,
     options: ReplayOptions,
@@ -151,6 +163,7 @@ pub(super) struct Prepared {
     onward_trains: BTreeSet<EntityKey>,
     moves: Vec<frr_kernel::movement::ScheduledSwitch>,
     dispatch_binding: Digest,
+    departure_timings: Vec<DepartureTiming>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -378,6 +391,7 @@ pub(super) fn prepare(
     let mut runs = Vec::new();
     let mut departures = Vec::new();
     let mut route_inputs = Vec::new();
+    let mut departure_timings = Vec::new();
     let units: BTreeMap<_, _> = script
         .resources
         .iter()
@@ -388,7 +402,63 @@ pub(super) fn prepare(
         .iter()
         .map(|row| (row.yard, row.anchor))
         .collect();
-    for service in &physical.onward {
+    let spans: BTreeMap<_, _> = script
+        .resources
+        .iter()
+        .map(|resource| (resource.unit, resource.span))
+        .collect();
+    let mut calendar = RouteCalendar::default();
+    for run in &script.runs {
+        let passages = run
+            .steps
+            .iter()
+            .map(|step| {
+                Ok(Passage {
+                    span: *spans
+                        .get(&step.unit)
+                        .ok_or("incoming occupation has no physical resource")?,
+                    from: step.from,
+                    to: step.to,
+                    enter: step.enter,
+                    exit: step.exit,
+                    clear: step.clear,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        calendar
+            .reserve(&passages)
+            .map_err(|e| format!("incoming route occupation: {e}"))?;
+    }
+    // Retain every incoming movement that caused terminal work. Onward
+    // services wait at their declared staging terminal for a complete path;
+    // they never displace an earlier admitted service or stop on the main.
+    let mut queued = physical
+        .onward
+        .iter()
+        .map(|service| {
+            let movement = service.movement(dated)?;
+            let binding = service.binding(dated)?;
+            let earliest = dispatch
+                .departures()
+                .iter()
+                .find(|row| row.service.train == binding.train)
+                .map_or(movement.board.departure(), |row| row.earliest_departure);
+            let ready = earliest
+                .checked_add(DurationMs::new(service.departure_delay_ms))
+                .map_err(|e| e.to_string())?;
+            Ok((ready, binding, service))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    queued.sort_unstable_by_key(|(ready, binding, _)| {
+        (
+            *ready,
+            binding.run,
+            binding.board_at_stop,
+            binding.set_out_at_stop,
+            binding.train,
+        )
+    });
+    for (ready, binding, service) in queued {
         let movement = service.movement(dated)?;
         let train = service.train()?;
         let consist = dispatch
@@ -435,21 +505,13 @@ pub(super) fn prepare(
         if service.locomotives == 0 || locomotive_length == 0 {
             return Err("onward movement requires actual locomotive length and power".into());
         }
-        let earliest = dispatch
-            .departures()
-            .iter()
-            .find(|row| row.service.train == train)
-            .map_or(movement.board.departure(), |row| row.earliest_departure);
-        let ready = earliest
-            .checked_add(DurationMs::new(service.departure_delay_ms))
-            .map_err(|e| e.to_string())?;
         let from = *anchors
             .get(&movement.from)
             .ok_or("onward origin has no physical yard mapping")?;
         let to = *anchors
             .get(&movement.to)
             .ok_or("onward destination has no physical yard mapping")?;
-        let route = schedule_freight_route(
+        let mut route = schedule_freight_route(
             &physical.source.topology,
             &model,
             from,
@@ -475,6 +537,17 @@ pub(super) fn prepare(
             return Err("onward force-model mass differs from conserved physical cars".into());
         }
         route_inputs.push(route.input);
+        let admitted = calendar
+            .admit(&route.passages, ready)
+            .map_err(|e| format!("onward route admission: {e}"))?;
+        route_inputs.push(admitted.input);
+        departure_timings.push(DepartureTiming {
+            train,
+            run: binding.run,
+            requested: ready,
+            admitted: admitted.departure,
+        });
+        route.passages = admitted.passages;
         runs.push(TrainRun {
             train,
             railroad: movement.carrier,
@@ -524,7 +597,7 @@ pub(super) fn prepare(
         .extend(departures);
     options.switches.extend_from_slice(dispatch.switches());
     script.runs.extend(runs);
-    let mut binding = b"frr.run-freight/onward-physical/v1\0".to_vec();
+    let mut binding = b"frr.run-freight/onward-physical/v2\0earliest-ready;dated-run-stop-train-ties;fixed-path-terminal-wait\0".to_vec();
     binding.extend_from_slice(physical.full.script_digest().as_bytes());
     binding.extend_from_slice(dispatch.binding_digest().as_bytes());
     for input in route_inputs {
@@ -571,6 +644,7 @@ pub(super) fn prepare(
         onward_trains: parked.iter().map(|p| p.train).collect(),
         moves: dispatch.switches().to_vec(),
         dispatch_binding: dispatch.binding_digest(),
+        departure_timings,
     }))
 }
 
@@ -695,6 +769,30 @@ impl Prepared {
         })).collect();
         let departures: Vec<_> = movement.departures().filter(|d| self.onward_trains.contains(&d.train))
             .map(|d| json!({ "car": d.car.serial().to_string(), "train": d.train.serial().to_string(), "committed_by": d.committed_by })).collect();
+        let departed_trains: BTreeMap<_, _> = movement
+            .observations()
+            .filter_map(|(event, row)| {
+                (row.step == 0 && row.stage == MovementStage::Enter).then_some((row.train, event))
+            })
+            .collect();
+        let dispatch: Vec<_> = self
+            .departure_timings
+            .iter()
+            .filter(|row| row.requested <= until)
+            .map(|row| {
+                let departure = departed_trains.get(&row.train).copied();
+                let observed = until.min(row.admitted);
+                let waited = i128::from(observed.get()) - i128::from(row.requested.get());
+                json!({
+                    "train": row.train.serial().to_string(),
+                    "run": occurrence(row.run),
+                    "requested_departure_ms": row.requested.get(),
+                    "status": if departure.is_some() { "departed" } else { "held_for_traffic" },
+                    "traffic_wait_ms": waited.to_string(),
+                    "departure_event": departure,
+                })
+            })
+            .collect();
         let locations: Vec<_> = promises
             .keys()
             .filter_map(|&car| {
@@ -715,7 +813,7 @@ impl Prepared {
             made,
             report: json!({ "scope": "finite_physical_onward_carriage_and_terminal_arrival",
             "movement_trace": report.trace, "dispatch_binding": self.dispatch_binding, "recovery_boarding_trace": recovery.report().trace,
-            "connections_made": made, "executions": executions, "destination_arrivals": arrivals,
+            "connections_made": made, "executions": executions, "destination_arrivals": arrivals, "dispatch": dispatch,
             "car_departures": departures, "committed_transfers": moves, "car_locations": locations }),
         })
     }
