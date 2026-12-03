@@ -89,7 +89,7 @@ impl CrashPlan {
         let mixed = splitmix64(seed);
         let idx = (mixed % 5) as usize;
         let point = CrashPoint::ALL[idx];
-        let occ = ((splitmix64(mixed) % 2) + 1) as u64;
+        let occ = (splitmix64(mixed) % 2) + 1;
         Self {
             seed,
             target: Some(point),

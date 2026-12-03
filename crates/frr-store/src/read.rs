@@ -105,11 +105,14 @@ impl PinRegistry {
 ///
 /// While held, the pinned prefix remains readable even across exclusive maintenance passes and
 /// subsequent commits that advance the cell's head.
+/// Reads verified durable blob bytes by reference (`None` when absent).
+pub type BlobReader = Box<dyn Fn(&BlobRef) -> Option<Vec<u8>> + Send + Sync>;
+
 pub struct ReaderPin {
     pin_id: u64,
     prefix: CommittedPrefix,
     registry: Arc<Mutex<PinRegistry>>,
-    blob_reader: Box<dyn Fn(&BlobRef) -> Option<Vec<u8>> + Send + Sync>,
+    blob_reader: BlobReader,
 }
 
 impl core::fmt::Debug for ReaderPin {
@@ -129,7 +132,7 @@ impl ReaderPin {
         pin_id: u64,
         prefix: CommittedPrefix,
         registry: Arc<Mutex<PinRegistry>>,
-        blob_reader: Box<dyn Fn(&BlobRef) -> Option<Vec<u8>> + Send + Sync>,
+        blob_reader: BlobReader,
     ) -> Self {
         Self {
             pin_id,
