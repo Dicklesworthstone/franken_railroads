@@ -341,7 +341,11 @@ bead = "BD-0024.1"
 id = "mut-memstore-skip-persist"
 package = "frr-store"
 test = "memory"
-kills = ["memory::crash_at_ack", "memory::persist_before_publish"]
+kills = [
+    "memory::crash_at_ack",
+    "memory::deterministic_crash_seed",
+    "memory::persist_before_publish",
+]
 bead = "BD-0024.2"
 
 [[mutant]]
