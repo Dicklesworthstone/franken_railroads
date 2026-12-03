@@ -840,38 +840,281 @@ fn termination_signal(status: std::process::ExitStatus) -> Option<i32> {
     }
 }
 
-/// Execute one Cab step (`e2e_cab_step <step> -- <cmd> [args...]`).
-pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResult {
-    let plan = match load_plan(run_dir) {
-        Ok(p) => p,
-        Err(err) => return StepResult::fault(format!("[e2e] setup fault: {err}\n")),
-    };
+struct PreparedStep {
+    plan: Plan,
+    state: RunnerState,
+    planned: PlannedStep,
+}
+
+fn prepare_step(
+    run_dir: &Path,
+    step_id: &str,
+    stopped_verb: &str,
+    forbidden_kind: Option<(PlannedStepKind, &str)>,
+) -> Result<PreparedStep, StepResult> {
+    let plan = load_plan(run_dir)
+        .map_err(|err| StepResult::fault(format!("[e2e] setup fault: {err}\n")))?;
     let mut state = load_state(run_dir);
     if state.stopped || state.interrupted || state.finished {
-        return StepResult::unmet(format!(
-            "[e2e] step `{step_id}` skipped because run already stopped\n"
-        ));
+        return Err(StepResult::unmet(format!(
+            "[e2e] step `{step_id}` {stopped_verb} because run already stopped\n"
+        )));
     }
     let Some(planned) = find_planned_step(&plan, step_id).cloned() else {
-        return record_fault(
+        return Err(record_fault(
             run_dir,
             &plan,
             &mut state,
             step_id,
             FaultPhase::Setup,
             &format!("step `{step_id}` is not declared in plan.json"),
-        );
+        ));
     };
-    if planned.kind == Some(PlannedStepKind::ArtifactStep) {
-        return record_fault(
+    if let Some((bad_kind, detail)) = forbidden_kind
+        && planned.kind == Some(bad_kind)
+    {
+        return Err(record_fault(
             run_dir,
             &plan,
             &mut state,
             step_id,
             FaultPhase::Setup,
-            &format!("step `{step_id}` is planned as artifact_step, not cab_step"),
+            detail,
+        ));
+    }
+    Ok(PreparedStep {
+        plan,
+        state,
+        planned,
+    })
+}
+
+struct ParsedCabEnvelope {
+    env_value: Value,
+    flags: EnvelopeFlags,
+    observed_refusal: Option<String>,
+    world_digest: Option<String>,
+    artifact_digest: Option<String>,
+    claim_type: Option<String>,
+    reality: String,
+    anchor_before: Option<String>,
+    anchor_after: Option<String>,
+    receipt_refs: Option<Vec<String>>,
+    replay_refs: Vec<ReplayRef>,
+}
+
+fn parse_cab_envelope(stdout: &[u8], stateful: bool) -> Result<ParsedCabEnvelope, String> {
+    let env_value: Value = serde_json::from_slice(stdout)
+        .map_err(|err| format!("Cab stdout is not valid JSON envelope: {err}"))?;
+    let env_obj = env_value
+        .as_object()
+        .ok_or_else(|| "Cab envelope must be a JSON object".to_owned())?;
+    let flags_val = env_obj
+        .get("flags")
+        .ok_or_else(|| "Cab envelope is missing required PO-CAB-1 `flags` object".to_owned())?;
+    let flags: EnvelopeFlags = serde_json::from_value(flags_val.clone())
+        .map_err(|err| format!("malformed PO-CAB-1 `flags` object: {err}"))?;
+    let observed_refusal = extract_envelope_refusal(env_obj)?;
+    let world_digest = extract_optional_digest(env_obj, "world_digest")?;
+    let artifact_digest = extract_optional_digest(env_obj, "artifact_digest")?;
+    let claim_type = match env_obj.get("claim_type") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) if is_valid_claim_type(s) => Some(s.clone()),
+        Some(other) => return Err(format!("invalid envelope `claim_type`: {other}")),
+    };
+    let reality = match env_obj.get("reality") {
+        None | Some(Value::Null) => "no-claim".to_owned(),
+        Some(Value::String(s)) if !s.trim().is_empty() => s.clone(),
+        Some(other) => return Err(format!("invalid envelope `reality`: {other}")),
+    };
+    let anchor_before = env_obj
+        .get("anchor_before")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let anchor_after = env_obj
+        .get("anchor_after")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let receipt_refs = env_obj.get("receipt_refs").and_then(|v| {
+        v.as_array().map(|arr| {
+            arr.iter()
+                .filter_map(|item| item.as_str().map(str::to_owned))
+                .collect::<Vec<_>>()
+        })
+    });
+    if stateful
+        && (anchor_before.as_deref().is_none_or(|s| s.trim().is_empty())
+            || anchor_after.as_deref().is_none_or(|s| s.trim().is_empty())
+            || receipt_refs.is_none())
+    {
+        return Err(
+            "stateful Cab step envelope missing anchor_before, anchor_after, or receipt_refs"
+                .to_owned(),
         );
     }
+    let replay_refs = env_obj
+        .get("replay_refs")
+        .and_then(|v| serde_json::from_value::<Vec<ReplayRef>>(v.clone()).ok())
+        .unwrap_or_default();
+    Ok(ParsedCabEnvelope {
+        env_value,
+        flags,
+        observed_refusal,
+        world_digest,
+        artifact_digest,
+        claim_type,
+        reality,
+        anchor_before,
+        anchor_after,
+        receipt_refs,
+        replay_refs,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_artifact_step_record(
+    plan: &Plan,
+    step: String,
+    object: String,
+    digest: Option<String>,
+    verdict: StepVerdict,
+    duration_ms: u64,
+    predicate: Option<String>,
+    child_exit: Option<i32>,
+    reason: Option<String>,
+    extra_fields: BTreeMap<String, Value>,
+) -> LogRecord {
+    LogRecord::ArtifactStep(ArtifactStep {
+        ts_utc: utc_now_iso(),
+        run_id: plan.run_id.clone(),
+        script: plan.script.clone(),
+        step,
+        object,
+        digest,
+        verdict,
+        duration_ms,
+        alloc: Some(current_alloc()),
+        predicate,
+        child_exit,
+        reason,
+        verb: None,
+        argv_digest: None,
+        world_digest: None,
+        artifact_digest: None,
+        input_digest: None,
+        output_digest: None,
+        exit_code: None,
+        refusal_code: None,
+        flags: None,
+        claim_type: None,
+        reality: None,
+        extra_fields,
+    })
+}
+
+fn build_cab_stub_record(
+    plan: &Plan,
+    step: String,
+    verb: String,
+    argv_digest: String,
+    verdict: StepVerdict,
+    reason: Option<String>,
+) -> LogRecord {
+    LogRecord::CabStep(CabStep {
+        ts_utc: utc_now_iso(),
+        run_id: plan.run_id.clone(),
+        script: plan.script.clone(),
+        step,
+        verb,
+        argv_digest,
+        world_digest: None,
+        artifact_digest: None,
+        input_digest: None,
+        output_digest: None,
+        exit_code: None,
+        refusal_code: None,
+        flags: None,
+        duration_ms: 0,
+        alloc: current_alloc(),
+        claim_type: None,
+        reality: "no-claim".to_owned(),
+        verdict,
+        reason,
+        anchor_before: None,
+        anchor_after: None,
+        receipt_refs: None,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn finalize_step_record(
+    run_dir: &Path,
+    plan: &Plan,
+    state: &mut RunnerState,
+    step_id: &str,
+    kind_label: &str,
+    rec: &LogRecord,
+    verdict: StepVerdict,
+    fail_reasons: &[String],
+    fail_exit: i32,
+) -> StepResult {
+    if let Err(err) = append_record(run_dir, rec) {
+        return StepResult::fault(format!("[e2e] failed to append {kind_label}: {err}\n"));
+    }
+    state.last_completed_step = Some(step_id.to_owned());
+
+    if verdict == StepVerdict::Fail {
+        if state.first_failing.is_none() {
+            state.first_failing = Some(step_id.to_owned());
+        }
+        let _ = write_crash_pack(run_dir, plan, step_id, rec);
+        let msg = redact_secrets(fail_reasons.join("; "), &plan.secret_values);
+
+        #[cfg(feature = "mut-run-continue-after-fail")]
+        {
+            MUT_RUN_CONTINUE_AFTER_FAIL_ACTIVATIONS.fetch_add(1, Ordering::Relaxed);
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-run-continue-after-fail (continuing past failed {kind_label} `{step_id}`: {msg})"
+            );
+            let _ = save_state(run_dir, state);
+            return StepResult::ok(format!(
+                "[e2e] step `{step_id}` FAILED ({msg}) [mut-run-continue-after-fail]\n"
+            ));
+        }
+
+        #[cfg(not(feature = "mut-run-continue-after-fail"))]
+        {
+            state.stopped = true;
+            let _ = save_state(run_dir, state);
+            return StepResult {
+                exit_code: fail_exit,
+                stderr: format!("[e2e] step `{step_id}` FAILED: {msg}\n"),
+            };
+        }
+    }
+
+    let _ = save_state(run_dir, state);
+    StepResult::ok(format!("[e2e] step `{step_id}` PASS\n"))
+}
+
+/// Execute one Cab step (`e2e_cab_step <step> -- <cmd> [args...]`).
+pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResult {
+    let PreparedStep {
+        plan,
+        mut state,
+        planned,
+    } = match prepare_step(
+        run_dir,
+        step_id,
+        "skipped",
+        Some((
+            PlannedStepKind::ArtifactStep,
+            &format!("step `{step_id}` is planned as artifact_step, not cab_step"),
+        )),
+    ) {
+        Ok(ctx) => ctx,
+        Err(res) => return res,
+    };
     if argv.is_empty() {
         return record_fault(
             run_dir,
@@ -939,56 +1182,8 @@ pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResul
     let _ = fs::write(step_dir.join("envelope.json"), &capture.stdout);
     let output_dig = Digest::blake3_bytes(&capture.stdout).as_str().to_owned();
 
-    let env_value: Value = match serde_json::from_slice(&capture.stdout) {
-        Ok(v) => v,
-        Err(err) => {
-            return record_fault(
-                run_dir,
-                &plan,
-                &mut state,
-                step_id,
-                FaultPhase::Output,
-                &format!("Cab stdout is not valid JSON envelope: {err}"),
-            );
-        }
-    };
-    let Some(env_obj) = env_value.as_object() else {
-        return record_fault(
-            run_dir,
-            &plan,
-            &mut state,
-            step_id,
-            FaultPhase::Output,
-            "Cab envelope must be a JSON object",
-        );
-    };
-
-    let Some(flags_val) = env_obj.get("flags") else {
-        return record_fault(
-            run_dir,
-            &plan,
-            &mut state,
-            step_id,
-            FaultPhase::Output,
-            "Cab envelope is missing required PO-CAB-1 `flags` object",
-        );
-    };
-    let flags: EnvelopeFlags = match serde_json::from_value(flags_val.clone()) {
-        Ok(f) => f,
-        Err(err) => {
-            return record_fault(
-                run_dir,
-                &plan,
-                &mut state,
-                step_id,
-                FaultPhase::Output,
-                &format!("malformed PO-CAB-1 `flags` object: {err}"),
-            );
-        }
-    };
-
-    let observed_refusal = match extract_envelope_refusal(env_obj) {
-        Ok(r) => r,
+    let env = match parse_cab_envelope(&capture.stdout, planned.stateful) {
+        Ok(parsed) => parsed,
         Err(err) => {
             return record_fault(
                 run_dir,
@@ -1000,96 +1195,7 @@ pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResul
             );
         }
     };
-    let world_digest = match extract_optional_digest(env_obj, "world_digest") {
-        Ok(d) => d,
-        Err(err) => {
-            return record_fault(
-                run_dir,
-                &plan,
-                &mut state,
-                step_id,
-                FaultPhase::Output,
-                &err,
-            );
-        }
-    };
-    let artifact_digest = match extract_optional_digest(env_obj, "artifact_digest") {
-        Ok(d) => d,
-        Err(err) => {
-            return record_fault(
-                run_dir,
-                &plan,
-                &mut state,
-                step_id,
-                FaultPhase::Output,
-                &err,
-            );
-        }
-    };
-    let claim_type = match env_obj.get("claim_type") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(s)) if is_valid_claim_type(s) => Some(s.clone()),
-        Some(other) => {
-            return record_fault(
-                run_dir,
-                &plan,
-                &mut state,
-                step_id,
-                FaultPhase::Output,
-                &format!("invalid envelope `claim_type`: {other}"),
-            );
-        }
-    };
-    let reality = match env_obj.get("reality") {
-        None | Some(Value::Null) => "no-claim".to_owned(),
-        Some(Value::String(s)) if !s.trim().is_empty() => s.clone(),
-        Some(other) => {
-            return record_fault(
-                run_dir,
-                &plan,
-                &mut state,
-                step_id,
-                FaultPhase::Output,
-                &format!("invalid envelope `reality`: {other}"),
-            );
-        }
-    };
-
-    let anchor_before = env_obj
-        .get("anchor_before")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
-    let anchor_after = env_obj
-        .get("anchor_after")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
-    let receipt_refs = env_obj.get("receipt_refs").and_then(|v| {
-        v.as_array().map(|arr| {
-            arr.iter()
-                .filter_map(|item| item.as_str().map(str::to_owned))
-                .collect::<Vec<_>>()
-        })
-    });
-    if planned.stateful
-        && (anchor_before.as_deref().is_none_or(|s| s.trim().is_empty())
-            || anchor_after.as_deref().is_none_or(|s| s.trim().is_empty())
-            || receipt_refs.is_none())
-    {
-        return record_fault(
-            run_dir,
-            &plan,
-            &mut state,
-            step_id,
-            FaultPhase::Output,
-            "stateful Cab step envelope missing anchor_before, anchor_after, or receipt_refs",
-        );
-    }
-
-    if let Some(refs_val) = env_obj.get("replay_refs")
-        && let Ok(parsed_refs) = serde_json::from_value::<Vec<ReplayRef>>(refs_val.clone())
-    {
-        state.replay_refs.extend(parsed_refs);
-    }
+    state.replay_refs.extend(env.replay_refs);
 
     let expected_exit = planned.expected_exit.unwrap_or(0);
     let mut fail_reasons = Vec::new();
@@ -1116,14 +1222,14 @@ pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResul
             "exit_code {logged_exit_code} != expected {expected_exit}"
         ));
     }
-    if observed_refusal.as_deref() != planned.expected_refusal.as_deref() {
+    if env.observed_refusal.as_deref() != planned.expected_refusal.as_deref() {
         fail_reasons.push(format!(
             "refusal_code {:?} != expected {:?}",
-            observed_refusal, planned.expected_refusal
+            env.observed_refusal, planned.expected_refusal
         ));
     }
     if let Some(pred) = &planned.predicate {
-        match evaluate_predicate(&env_value, pred) {
+        match evaluate_predicate(&env.env_value, pred) {
             Ok(true) => {}
             Ok(false) => fail_reasons.push(format!("assertion `{pred}` evaluated to false")),
             Err(err) => fail_reasons.push(format!("assertion `{pred}` failed: {err}")),
@@ -1143,66 +1249,40 @@ pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResul
         step: step_id.to_owned(),
         verb,
         argv_digest: arg_dig,
-        world_digest,
-        artifact_digest,
+        world_digest: env.world_digest,
+        artifact_digest: env.artifact_digest,
         input_digest: Some(input_dig),
         output_digest: Some(output_dig),
         exit_code: Some(logged_exit_code),
-        refusal_code: observed_refusal,
-        flags: Some(flags),
+        refusal_code: env.observed_refusal,
+        flags: Some(env.flags),
         duration_ms,
         alloc: current_alloc(),
-        claim_type,
-        reality,
+        claim_type: env.claim_type,
+        reality: env.reality,
         verdict,
         reason: None,
-        anchor_before,
-        anchor_after,
-        receipt_refs,
+        anchor_before: env.anchor_before,
+        anchor_after: env.anchor_after,
+        receipt_refs: env.receipt_refs,
     });
 
-    if let Err(err) = append_record(run_dir, &rec) {
-        return StepResult::fault(format!("[e2e] failed to append cab_step: {err}\n"));
-    }
-    state.last_completed_step = Some(step_id.to_owned());
-
-    if verdict == StepVerdict::Fail {
-        if state.first_failing.is_none() {
-            state.first_failing = Some(step_id.to_owned());
-        }
-        let _ = write_crash_pack(run_dir, &plan, step_id, &rec);
-        let msg = redact_secrets(fail_reasons.join("; "), &plan.secret_values);
-
-        #[cfg(feature = "mut-run-continue-after-fail")]
-        {
-            MUT_RUN_CONTINUE_AFTER_FAIL_ACTIVATIONS.fetch_add(1, Ordering::Relaxed);
-            eprintln!(
-                "MUTANT_ACTIVATED: mut-run-continue-after-fail (continuing past failed cab_step `{step_id}`: {msg})"
-            );
-            let _ = save_state(run_dir, &state);
-            return StepResult::ok(format!(
-                "[e2e] step `{step_id}` FAILED ({msg}) [mut-run-continue-after-fail]\n"
-            ));
-        }
-
-        #[cfg(not(feature = "mut-run-continue-after-fail"))]
-        {
-            state.stopped = true;
-            let _ = save_state(run_dir, &state);
-            let exit = if logged_exit_code == 1 {
-                EXIT_FAULT
-            } else {
-                EXIT_UNMET
-            };
-            return StepResult {
-                exit_code: exit,
-                stderr: format!("[e2e] step `{step_id}` FAILED: {msg}\n"),
-            };
-        }
-    }
-
-    let _ = save_state(run_dir, &state);
-    StepResult::ok(format!("[e2e] step `{step_id}` PASS\n"))
+    let fail_exit = if logged_exit_code == 1 {
+        EXIT_FAULT
+    } else {
+        EXIT_UNMET
+    };
+    finalize_step_record(
+        run_dir,
+        &plan,
+        &mut state,
+        step_id,
+        "cab_step",
+        &rec,
+        verdict,
+        &fail_reasons,
+        fail_exit,
+    )
 }
 
 fn extract_envelope_refusal(obj: &Map<String, Value>) -> Result<Option<String>, String> {
@@ -1294,36 +1374,22 @@ pub fn run_artifact_step(
     expectation_arg: &str,
     producer: &[String],
 ) -> StepResult {
-    let plan = match load_plan(run_dir) {
-        Ok(p) => p,
-        Err(err) => return StepResult::fault(format!("[e2e] setup fault: {err}\n")),
-    };
-    let mut state = load_state(run_dir);
-    if state.stopped || state.interrupted || state.finished {
-        return StepResult::unmet(format!(
-            "[e2e] step `{step_id}` skipped because run already stopped\n"
-        ));
-    }
-    let Some(planned) = find_planned_step(&plan, step_id).cloned() else {
-        return record_fault(
-            run_dir,
-            &plan,
-            &mut state,
-            step_id,
-            FaultPhase::Setup,
-            &format!("step `{step_id}` is not declared in plan.json"),
-        );
-    };
-    if planned.kind == Some(PlannedStepKind::CabStep) {
-        return record_fault(
-            run_dir,
-            &plan,
-            &mut state,
-            step_id,
-            FaultPhase::Setup,
+    let PreparedStep {
+        plan,
+        mut state,
+        planned,
+    } = match prepare_step(
+        run_dir,
+        step_id,
+        "skipped",
+        Some((
+            PlannedStepKind::CabStep,
             &format!("step `{step_id}` is planned as cab_step, not artifact_step"),
-        );
-    }
+        )),
+    ) {
+        Ok(ctx) => ctx,
+        Err(res) => return res,
+    };
 
     let step_dir = run_dir.join("steps").join(step_id);
     let _ = fs::create_dir_all(&step_dir);
@@ -1508,67 +1574,30 @@ pub fn run_artifact_step(
         StepVerdict::Fail
     };
 
-    let rec = LogRecord::ArtifactStep(ArtifactStep {
-        ts_utc: utc_now_iso(),
-        run_id: plan.run_id.clone(),
-        script: plan.script.clone(),
-        step: step_id.to_owned(),
-        object: object_arg.to_owned(),
-        digest: Some(actual_digest.as_str().to_owned()),
+    let rec = build_artifact_step_record(
+        &plan,
+        step_id.to_owned(),
+        object_arg.to_owned(),
+        Some(actual_digest.as_str().to_owned()),
         verdict,
         duration_ms,
-        alloc: Some(current_alloc()),
         predicate,
         child_exit,
-        reason: None,
-        verb: None,
-        argv_digest: None,
-        world_digest: None,
-        artifact_digest: None,
-        input_digest: None,
-        output_digest: None,
-        exit_code: None,
-        refusal_code: None,
-        flags: None,
-        claim_type: None,
-        reality: None,
+        None,
         extra_fields,
-    });
+    );
 
-    if let Err(err) = append_record(run_dir, &rec) {
-        return StepResult::fault(format!("[e2e] failed to append artifact_step: {err}\n"));
-    }
-    state.last_completed_step = Some(step_id.to_owned());
-
-    if verdict == StepVerdict::Fail {
-        if state.first_failing.is_none() {
-            state.first_failing = Some(step_id.to_owned());
-        }
-        let _ = write_crash_pack(run_dir, &plan, step_id, &rec);
-        let msg = redact_secrets(fail_reasons.join("; "), &plan.secret_values);
-
-        #[cfg(feature = "mut-run-continue-after-fail")]
-        {
-            MUT_RUN_CONTINUE_AFTER_FAIL_ACTIVATIONS.fetch_add(1, Ordering::Relaxed);
-            eprintln!(
-                "MUTANT_ACTIVATED: mut-run-continue-after-fail (continuing past failed artifact_step `{step_id}`: {msg})"
-            );
-            let _ = save_state(run_dir, &state);
-            return StepResult::ok(format!(
-                "[e2e] step `{step_id}` FAILED ({msg}) [mut-run-continue-after-fail]\n"
-            ));
-        }
-
-        #[cfg(not(feature = "mut-run-continue-after-fail"))]
-        {
-            state.stopped = true;
-            let _ = save_state(run_dir, &state);
-            return StepResult::unmet(format!("[e2e] step `{step_id}` FAILED: {msg}\n"));
-        }
-    }
-
-    let _ = save_state(run_dir, &state);
-    StepResult::ok(format!("[e2e] step `{step_id}` PASS\n"))
+    finalize_step_record(
+        run_dir,
+        &plan,
+        &mut state,
+        step_id,
+        "artifact_step",
+        &rec,
+        verdict,
+        &fail_reasons,
+        EXIT_UNMET,
+    )
 }
 
 fn build_artifact_context(
@@ -1658,25 +1687,13 @@ fn build_artifact_context(
 
 /// Record an explicit skip (`e2e_skip <step> <reason>`). Never counted as a pass.
 pub fn run_skip_step(run_dir: &Path, step_id: &str, reason: &str) -> StepResult {
-    let plan = match load_plan(run_dir) {
-        Ok(p) => p,
-        Err(err) => return StepResult::fault(format!("[e2e] setup fault: {err}\n")),
-    };
-    let mut state = load_state(run_dir);
-    if state.stopped || state.interrupted || state.finished {
-        return StepResult::unmet(format!(
-            "[e2e] step `{step_id}` not skipped because run already stopped\n"
-        ));
-    }
-    let Some(planned) = find_planned_step(&plan, step_id).cloned() else {
-        return record_fault(
-            run_dir,
-            &plan,
-            &mut state,
-            step_id,
-            FaultPhase::Setup,
-            &format!("step `{step_id}` is not declared in plan.json"),
-        );
+    let PreparedStep {
+        plan,
+        mut state,
+        planned,
+    } = match prepare_step(run_dir, step_id, "not skipped", None) {
+        Ok(ctx) => ctx,
+        Err(res) => return res,
     };
     if reason.trim().is_empty() {
         return record_fault(
@@ -1690,57 +1707,27 @@ pub fn run_skip_step(run_dir: &Path, step_id: &str, reason: &str) -> StepResult 
     }
 
     let rec = if planned.kind == Some(PlannedStepKind::CabStep) {
-        LogRecord::CabStep(CabStep {
-            ts_utc: utc_now_iso(),
-            run_id: plan.run_id.clone(),
-            script: plan.script.clone(),
-            step: step_id.to_owned(),
-            verb: "skipped".to_owned(),
-            argv_digest: Digest::blake3_bytes(step_id.as_bytes()).as_str().to_owned(),
-            world_digest: None,
-            artifact_digest: None,
-            input_digest: None,
-            output_digest: None,
-            exit_code: None,
-            refusal_code: None,
-            flags: None,
-            duration_ms: 0,
-            alloc: current_alloc(),
-            claim_type: None,
-            reality: "no-claim".to_owned(),
-            verdict: StepVerdict::Skip,
-            reason: Some(reason.to_owned()),
-            anchor_before: None,
-            anchor_after: None,
-            receipt_refs: None,
-        })
+        build_cab_stub_record(
+            &plan,
+            step_id.to_owned(),
+            "skipped".to_owned(),
+            Digest::blake3_bytes(step_id.as_bytes()).as_str().to_owned(),
+            StepVerdict::Skip,
+            Some(reason.to_owned()),
+        )
     } else {
-        LogRecord::ArtifactStep(ArtifactStep {
-            ts_utc: utc_now_iso(),
-            run_id: plan.run_id.clone(),
-            script: plan.script.clone(),
-            step: step_id.to_owned(),
-            object: planned.object.unwrap_or_else(|| step_id.to_owned()),
-            digest: None,
-            verdict: StepVerdict::Skip,
-            duration_ms: 0,
-            alloc: Some(current_alloc()),
-            predicate: planned.predicate,
-            child_exit: None,
-            reason: Some(reason.to_owned()),
-            verb: None,
-            argv_digest: None,
-            world_digest: None,
-            artifact_digest: None,
-            input_digest: None,
-            output_digest: None,
-            exit_code: None,
-            refusal_code: None,
-            flags: None,
-            claim_type: None,
-            reality: None,
-            extra_fields: BTreeMap::new(),
-        })
+        build_artifact_step_record(
+            &plan,
+            step_id.to_owned(),
+            planned.object.unwrap_or_else(|| step_id.to_owned()),
+            None,
+            StepVerdict::Skip,
+            0,
+            planned.predicate,
+            None,
+            Some(reason.to_owned()),
+            BTreeMap::new(),
+        )
     };
     if let Err(err) = append_record(run_dir, &rec) {
         return StepResult::fault(format!("[e2e] failed to append skip record: {err}\n"));
@@ -1982,60 +1969,30 @@ fn build_unexecuted_record(plan: &Plan, planned: &PlannedStep) -> LogRecord {
                     .as_str()
                     .to_owned()
             });
-        LogRecord::CabStep(CabStep {
-            ts_utc: utc_now_iso(),
-            run_id: plan.run_id.clone(),
-            script: plan.script.clone(),
-            step: planned.step.clone(),
+        build_cab_stub_record(
+            plan,
+            planned.step.clone(),
             verb,
-            argv_digest: dig,
-            world_digest: None,
-            artifact_digest: None,
-            input_digest: None,
-            output_digest: None,
-            exit_code: None,
-            refusal_code: None,
-            flags: None,
-            duration_ms: 0,
-            alloc: current_alloc(),
-            claim_type: None,
-            reality: "no-claim".to_owned(),
-            verdict: StepVerdict::Unexecuted,
-            reason: None,
-            anchor_before: None,
-            anchor_after: None,
-            receipt_refs: None,
-        })
+            dig,
+            StepVerdict::Unexecuted,
+            None,
+        )
     } else {
-        LogRecord::ArtifactStep(ArtifactStep {
-            ts_utc: utc_now_iso(),
-            run_id: plan.run_id.clone(),
-            script: plan.script.clone(),
-            step: planned.step.clone(),
-            object: planned
+        build_artifact_step_record(
+            plan,
+            planned.step.clone(),
+            planned
                 .object
                 .clone()
                 .unwrap_or_else(|| planned.step.clone()),
-            digest: None,
-            verdict: StepVerdict::Unexecuted,
-            duration_ms: 0,
-            alloc: Some(current_alloc()),
-            predicate: planned.predicate.clone(),
-            child_exit: None,
-            reason: None,
-            verb: None,
-            argv_digest: None,
-            world_digest: None,
-            artifact_digest: None,
-            input_digest: None,
-            output_digest: None,
-            exit_code: None,
-            refusal_code: None,
-            flags: None,
-            claim_type: None,
-            reality: None,
-            extra_fields: BTreeMap::new(),
-        })
+            None,
+            StepVerdict::Unexecuted,
+            0,
+            planned.predicate.clone(),
+            None,
+            None,
+            BTreeMap::new(),
+        )
     }
 }
 
