@@ -163,3 +163,8 @@ note = "power unit carrier rows"
 site = "xtask::yard_capacity::assess"
 role = "decode"
 note = "yard capacity track rows"
+
+[[site]]
+site = "frr_kernel::terminal::new"
+role = "mint"
+note = "fixed terminal handling server pool targets"
