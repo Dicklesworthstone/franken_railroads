@@ -153,6 +153,11 @@ pub(crate) fn gap_report(gap: Gap) -> Value {
 }
 
 impl Timetable {
+    /// The same approved clock used when materializing every dated movement.
+    pub(crate) fn epoch(&self) -> ScenarioEpoch {
+        Calendar::synthetic_utc().epoch
+    }
+
     pub(crate) fn expand(&self) -> Result<(PlanVersionRef, DatedGraph), String> {
         let digest = Digest::hash(&serde_json::to_vec(self).map_err(|e| e.to_string())?);
         let plan = PlanVersionRef {

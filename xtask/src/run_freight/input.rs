@@ -1,11 +1,9 @@
 //! Bind booked connections to authored synthetic arrival and work-completion facts.
 use super::*;
-use frr_core::{
-    key::EntityKindRegistry,
-    quantity::DurationMs,
-    time::{CivilDate, ScenarioEpoch},
+use frr_core::{key::EntityKindRegistry, quantity::DurationMs};
+use frr_kernel::boarding::{
+    BoardingInput, BoardingRow, ReadinessCause, ReadinessOrder, ScheduledReadiness,
 };
-use frr_kernel::boarding::{BoardingInput, BoardingRow, ReadinessOrder, ScheduledReadiness};
 use frr_plan::check::connections::Boarding;
 
 #[derive(Deserialize)]
@@ -15,6 +13,8 @@ pub(super) struct Scenario {
     pub capacities: Vec<Capacity>,
     pub batches: Vec<Batch>,
     pub boardings: Vec<Execution>,
+    #[serde(default)]
+    pub physical: Option<super::physical::Scenario>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,8 +34,10 @@ pub(super) struct Request {
 pub(super) struct Execution {
     car: u64,
     leg: usize,
-    arrived_ms: i64,
-    available_ms: i64,
+    #[serde(default)]
+    arrived_ms: Option<i64>,
+    #[serde(default)]
+    available_ms: Option<i64>,
     same_tick: EqualOrder,
     report_lag_ms: u64,
 }
@@ -67,6 +69,7 @@ pub(super) struct Prepared {
     pub promises: BTreeMap<EntityKey, Promise>,
     pub boarding: BoardingInput,
     pub attempts: Vec<Attempt>,
+    pub causes: Vec<ReadinessCause>,
 }
 
 impl Scenario {
@@ -76,6 +79,7 @@ impl Scenario {
         plan: frr_plan::schema::PlanVersionRef,
         dated: &DatedGraph,
         capacities: &CapacityTable<'_>,
+        physical: Option<&super::physical::Prepared>,
     ) -> Result<Prepared, String> {
         let mut batches = BTreeMap::<Tick, Vec<BookingRequest>>::new();
         let mut promises = BTreeMap::new();
@@ -141,6 +145,7 @@ impl Scenario {
         let mut rows: Vec<BoardingRow> = Vec::new();
         let mut readiness = Vec::new();
         let mut attempts = Vec::new();
+        let mut causes = Vec::new();
         for event in &self.boardings {
             let car = EntityKey::new_checked(kind, event.car).map_err(|e| e.to_string())?;
             if !seen.insert(car) {
@@ -165,8 +170,31 @@ impl Scenario {
                 .ok_or_else(|| format!("car {} has no booked leg {}", event.car, event.leg))?;
             let witness = trip.witnesses[event.leg];
             let movement = &dated.movements[witness.movement];
-            let arrived = Tick::new(event.arrived_ms);
-            let available = Tick::new(event.available_ms);
+            let (arrived, available, cause) = match physical {
+                Some(source) => {
+                    if event.arrived_ms.is_some() || event.available_ms.is_some() {
+                        return Err(
+                            "physical boardings cannot override arrival or work completion times"
+                                .into(),
+                        );
+                    }
+                    let (arrived, available, cause) = source.readiness(&trip, event.leg, dated)?;
+                    (arrived, available, Some(cause))
+                }
+                None => (
+                    Tick::new(
+                        event
+                            .arrived_ms
+                            .ok_or("authored boarding requires arrived_ms")?,
+                    ),
+                    Tick::new(
+                        event
+                            .available_ms
+                            .ok_or("authored boarding requires available_ms")?,
+                    ),
+                    None,
+                ),
+            };
             if available < arrived {
                 return Err(format!("car {} is available before it arrives", event.car));
             }
@@ -203,6 +231,13 @@ impl Scenario {
                 stop: leg.board_at_stop,
                 block: leg.block,
             };
+            if let Some(committed_by) = cause {
+                causes.push(ReadinessCause {
+                    boarding,
+                    car,
+                    committed_by,
+                });
+            }
             if let Some(row) = rows.iter_mut().find(|r| {
                 r.stop.run() == boarding.run
                     && r.stop.stop() == boarding.stop
@@ -248,15 +283,10 @@ impl Scenario {
             releases,
             promises,
             attempts,
+            causes,
             boarding: BoardingInput {
                 input: digest,
-                epoch: ScenarioEpoch::new(
-                    CivilDate::new(2026, 11, 30)
-                        .expect("fixed Monday")
-                        .start_of_day()
-                        .expect("fixed epoch"),
-                    Digest::hash(b"frr.run-freight/synthetic-utc/v1"),
-                ),
+                epoch: self.timetable.epoch(),
                 rows,
                 readiness,
             },

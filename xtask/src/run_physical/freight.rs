@@ -162,8 +162,17 @@ pub(super) fn load(
     west: EntityKey,
 ) -> Result<RunInputs, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("read freight scenario {path}: {e}"))?;
+    from_bytes(&bytes, topology, east, west)
+}
+
+pub(super) fn from_bytes(
+    bytes: &[u8],
+    topology: &GeneratedTopology,
+    east: EntityKey,
+    west: EntityKey,
+) -> Result<RunInputs, String> {
     let scenario: Scenario =
-        serde_json::from_slice(&bytes).map_err(|e| format!("freight scenario {path}: {e}"))?;
+        serde_json::from_slice(bytes).map_err(|e| format!("freight scenario: {e}"))?;
     let model = ShortlinePerformance::load().map_err(|e| e.to_string())?;
     let owner = RailroadId::new_checked(1);
     let consists = [
@@ -250,7 +259,7 @@ pub(super) fn load(
     west_binding.speed_mm_per_s = meet.west.train.speed_mm_per_s;
     let mut input = b"frr.xtask.freight-input.v1\0".to_vec();
     input.extend_from_slice(topology.digest().as_bytes());
-    input.extend_from_slice(ContentHash::hash(&bytes).as_bytes());
+    input.extend_from_slice(ContentHash::hash(bytes).as_bytes());
     for card in model.card_digests() {
         input.extend_from_slice(card.as_bytes());
     }

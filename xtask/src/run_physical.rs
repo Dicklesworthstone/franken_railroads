@@ -4,6 +4,7 @@ mod equipment;
 mod freight;
 mod operating;
 mod power;
+pub(crate) mod source;
 
 use crate::gen_topology::write_report;
 use frr_core::{
@@ -245,43 +246,10 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         None => fixed_meet(&topology, east, west)?,
     };
 
-    let edges: BTreeMap<_, _> = topology
-        .graph
-        .edges()
-        .iter()
-        .map(|&(link, from, to)| (link, (from, to)))
-        .collect();
-    let mut units = BTreeMap::new();
-    let mut resources = Vec::new();
-    for (i, &span) in topology.graph.spans().iter().enumerate() {
-        let number = u32::try_from(i + 1).map_err(|_| "too many track resources")?;
-        let unit = UnitId::new_checked(number);
-        let (from, to) = *edges
-            .get(&span.link().link)
-            .ok_or("span has no physical edge")?;
-        units.insert(span.link().link, unit);
-        resources.push(TrackResource {
-            unit,
-            span,
-            from,
-            to,
-        });
-    }
-    let mut runs = vec![
-        train_run(east, timetable.east(), &units)?,
-        train_run(west, timetable.west(), &units)?,
-    ];
     let epoch = ScenarioEpoch::new(
         UtcMillis::new(0),
         ContentHash::hash(b"frr.synthetic.elapsed-time/v1"),
     );
-    let (operating_plan, rights_report) = operating::build(
-        topology.digest(),
-        epoch.id(),
-        &resources,
-        &mut runs,
-        options.operation,
-    )?;
     let mut trains = Vec::new();
     for (index, train) in [east, west].into_iter().enumerate() {
         let spec = specs[index];
@@ -318,15 +286,16 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         }
         trains.push(row);
     }
-    let script = MovementScript {
-        input: admission
+    let (script, operating_plan, rights_report) = source::script(
+        &topology,
+        roster,
+        &timetable,
+        admission
             .as_ref()
             .map_or_else(|| topology.digest(), |a| a.input),
         epoch,
-        resources,
-        roster,
-        runs,
-    };
+        options.operation,
+    )?;
     let powered = options
         .power
         .map(|path| power::load(path, &script, admission.as_ref()))

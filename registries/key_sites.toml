@@ -140,14 +140,24 @@ role = "fixture"
 note = "single-railroad physical run: railroad 1"
 
 [[site]]
-site = "xtask::run_physical::execute"
+site = "xtask::run_physical::source::script"
 role = "decode"
 note = "physical run unit numbers"
 
 [[site]]
-site = "xtask::run_physical::freight::load"
+site = "xtask::run_physical::freight::from_bytes"
 role = "fixture"
 note = "freight owner railroad 1"
+
+[[site]]
+site = "xtask::run_freight::physical::key"
+role = "decode"
+note = "physical freight source train and car serials"
+
+[[site]]
+site = "frr_kernel::terminal::new"
+role = "mint"
+note = "fixed terminal handling server pool targets"
 
 [[site]]
 site = "xtask::run_physical::operating::carriers"
@@ -163,8 +173,3 @@ note = "power unit carrier rows"
 site = "xtask::yard_capacity::assess"
 role = "decode"
 note = "yard capacity track rows"
-
-[[site]]
-site = "frr_kernel::terminal::new"
-role = "mint"
-note = "fixed terminal handling server pool targets"

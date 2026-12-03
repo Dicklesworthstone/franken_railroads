@@ -50,6 +50,7 @@ pub(super) struct Report<'a> {
     pub timetable: Digest,
     pub until: Tick,
     pub checkpoint: Digest,
+    pub pending_releases: usize,
 }
 
 pub(super) fn report(view: Report<'_>) -> Value {
@@ -65,6 +66,7 @@ pub(super) fn report(view: Report<'_>) -> Value {
         timetable,
         until,
         checkpoint,
+        pending_releases,
     } = view;
     let mut events = Vec::new();
     let mut replacements = 0;
@@ -150,14 +152,21 @@ pub(super) fn report(view: Report<'_>) -> Value {
         })
         .collect();
     let r = boarding.report();
+    // A private precomputed miss schedule must not reveal future outcomes via
+    // a count before their physical readiness and cutoff have been observed.
+    let pending_planning = pending_releases
+        + reports
+            .iter()
+            .filter(|report| report.observed_at <= until && report.delivered_at > until)
+            .count();
     json!({
         "schema": "frr.boarding-recovery/v1", "reality": "no-claim",
         "scope": "synthetic_boarding_execution_and_delivered_planning_recovery",
-        "status": if r.pending == 0 && session.pending() == 0 { "completed" } else { "paused" },
+        "status": if r.pending == 0 && pending_planning == 0 { "completed" } else { "paused" },
         "input_digest": digest, "timetable_digest": timetable, "until_ms": until.get(),
         "boarding_trace": r.trace, "checkpoint_digest": checkpoint,
         "boarding_events": r.events, "pending_boarding_events": r.pending,
-        "pending_planning_events": session.pending(), "boarded": r.boarded, "missed": r.missed,
+        "pending_planning_events": pending_planning, "boarded": r.boarded, "missed": r.missed,
         "replacements": replacements, "boarding_outcomes": outcomes, "committed_readiness": facts,
         "delivered_reports": reports.iter().filter(|r| r.delivered_at <= until).map(|r| json!({
             "id": r.id, "car": r.car.serial().to_string(), "missed_leg": r.missed_leg,

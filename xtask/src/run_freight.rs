@@ -1,8 +1,9 @@
 //! Execute dated boarding closes and deliver their misses to the car planner.
-//! Arrival/work facts are authored synthetic inputs, not a physical movement
-//! trace. The full yard and gym adapters remain separate integrations.
+//! Synthetic arrival/work inputs can be authored or executed by the shared
+//! physical replay and a finite terminal handling queue.
 mod input;
 mod output;
+mod physical;
 
 use crate::{
     dispatch_freight::{Capacity, CapacityTable, capacity_table},
@@ -28,7 +29,7 @@ use std::{
 };
 
 const USAGE: &str = "cargo xtask run-freight --scenario <scenario.json> --until-ms <tick> [--checkpoint <file>] [--resume <file>]";
-const SCHEMA: &str = "frr.boarding-recovery-snapshot/v1";
+const SCHEMA: &str = "frr.boarding-recovery-snapshot/v2";
 
 struct Options<'a> {
     scenario: &'a str,
@@ -85,6 +86,7 @@ struct Saved {
     boarding: Vec<u8>,
     boarding_digest: Digest,
     planning: Vec<u8>,
+    physical: Option<physical::Saved>,
 }
 
 /// Reports require both a committed close and actual committed readiness.
@@ -139,17 +141,29 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
     let table = &scenario.timetable;
     let (plan, dated) = table.expand()?;
     let capacities = capacity_table(table, &dated, &scenario.capacities)?;
-    let prepared = scenario.prepare(digest, plan, &dated, &capacities)?;
+    let physical = scenario
+        .physical
+        .as_ref()
+        .map(|source| source.prepare(table.epoch(), &dated))
+        .transpose()?;
+    let prepared = scenario.prepare(digest, plan, &dated, &capacities, physical.as_ref())?;
 
     // Resolve the finite script to prepare its private delivery schedule.
     // The observable planning view only consumes the delivered prefix.
-    let mut source = BoardingReplay::new(prepared.boarding.clone())
-        .map_err(|e| format!("boarding inputs: {e:?}"))?;
+    let mut source =
+        BoardingReplay::with_causes(prepared.boarding.clone(), prepared.causes.clone())
+            .map_err(|e| format!("boarding inputs: {e:?}"))?;
     source
         .run(u64::MAX)
         .map_err(|e| format!("boarding execution: {e:?}"))?;
     let reports = generated_reports(&source, &prepared.attempts)?;
+    let pending_releases = prepared
+        .releases
+        .iter()
+        .filter(|batch| batch.at > options.until)
+        .count();
     let (mut boarding, mut session);
+    let mut physical_saved = None;
     if let Some(path) = options.resume {
         let saved: Saved = serde_json::from_slice(
             &std::fs::read(path).map_err(|e| format!("read checkpoint {path}: {e}"))?,
@@ -161,8 +175,9 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
         if options.until < Tick::new(saved.until_ms) {
             return Err("cannot resume to an earlier observation horizon".into());
         }
-        boarding = BoardingReplay::restore(
+        boarding = BoardingReplay::restore_with_causes(
             prepared.boarding.clone(),
+            prepared.causes.clone(),
             &saved.boarding,
             saved.boarding_digest,
         )
@@ -177,16 +192,25 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
         if session.horizon() != Some(Tick::new(saved.until_ms)) {
             return Err("checkpoint horizons disagree".into());
         }
-        let mut expected = BoardingReplay::new(prepared.boarding.clone())
-            .map_err(|e| format!("boarding inputs: {e:?}"))?;
+        let mut expected =
+            BoardingReplay::with_causes(prepared.boarding.clone(), prepared.causes.clone())
+                .map_err(|e| format!("boarding inputs: {e:?}"))?;
         expected
             .run_until(Tick::new(saved.until_ms), u64::MAX)
             .map_err(|e| format!("boarding checkpoint horizon: {e:?}"))?;
         if expected.checkpoint() != boarding.checkpoint() {
             return Err("boarding checkpoint is not the committed prefix at its horizon".into());
         }
+        match (&physical, &saved.physical) {
+            (Some(source), Some(snapshot)) => {
+                source.verify_saved(snapshot, Tick::new(saved.until_ms))?
+            }
+            (None, None) => (),
+            _ => return Err("checkpoint physical source disagrees with the scenario".into()),
+        }
+        physical_saved = saved.physical;
     } else {
-        boarding = BoardingReplay::new(prepared.boarding)
+        boarding = BoardingReplay::with_causes(prepared.boarding, prepared.causes)
             .map_err(|e| format!("boarding inputs: {e:?}"))?;
         session = FreightSession::new(prepared.input, prepared.releases, reports.clone())
             .map_err(|e| format!("planning inputs: {e:?}"))?;
@@ -197,6 +221,10 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
     session
         .advance_until(options.until)
         .map_err(|e| format!("delivered recovery: {e:?}"))?;
+    let physical_view = physical
+        .as_ref()
+        .map(|source| source.advance(options.until, physical_saved.as_ref()))
+        .transpose()?;
     let checkpoint = boarding.checkpoint();
     let saved = Saved {
         schema: SCHEMA.into(),
@@ -205,13 +233,14 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
         boarding: checkpoint.bytes().to_vec(),
         boarding_digest: checkpoint.digest(),
         planning: session.checkpoint(),
+        physical: physical_view.as_ref().map(|view| view.saved.clone()),
     };
     let saved_bytes = serde_json::to_vec(&saved).map_err(|e| e.to_string())?;
     if let Some(path) = options.checkpoint {
         write_report(Path::new(path), &saved_bytes)
             .map_err(|e| format!("write checkpoint {path}: {e}"))?;
     }
-    Ok(output::report(output::Report {
+    let mut report = output::report(output::Report {
         table,
         dated: &dated,
         capacities: &capacities,
@@ -223,7 +252,17 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
         timetable: plan.digest,
         until: options.until,
         checkpoint: Digest::hash(&saved_bytes),
-    }))
+        pending_releases,
+    });
+    if let Some(view) = physical_view {
+        report["scope"] =
+            json!("synthetic_physical_arrival_terminal_handling_and_delivered_recovery");
+        if view.pending != 0 {
+            report["status"] = json!("paused");
+        }
+        report["physical"] = view.report;
+    }
+    Ok(report)
 }
 
 pub fn run(args: &[String]) -> ExitCode {

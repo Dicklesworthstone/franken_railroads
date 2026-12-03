@@ -149,8 +149,8 @@ strings to preserve exact arithmetic.
 
 This command is a finite timetable planning replay over supplied reports. The
 `run-freight` command below produces misses from committed boarding events and
-supports durable continuation. Physical movement and full yard/gym actuation
-remain separate integrations.
+supports durable continuation, including a physical-arrival and terminal-work
+source. Full yard/gym actuation remains a separate integration.
 
 ## Execute a booked connection and recover its miss
 
@@ -187,8 +187,8 @@ pending releases and report schedule, then reconstructs the committed prefix.
 It refuses changed scenario inputs, corrupted state and backward horizons.
 
 Each `boardings` row selects one leg of an itinerary booked in the first release
-batch. It supplies the car's synthetic arrival, additional work completion and
-report lag. Effective readiness also includes the checked connection standard
+batch. In this authored example it supplies the car's synthetic arrival,
+additional work completion and report lag. Effective readiness also includes the checked connection standard
 and carrier handoff. When readiness equals the cutoff, `same_tick` must select
 `before_close` or `after_close`; the scheduler commits that order and preserves
 it across restore. A later ready event or successful replacement never changes
@@ -196,9 +196,72 @@ the original boarding outcome. Cars sharing a run, stop and block share one
 boarding-close event.
 
 This is a bounded synthetic execution and planning integration. It observes one
-booked connection per selected car; the supplied arrival facts do not establish
+booked connection per selected car; this example's supplied arrival facts do not establish
 physical train movement, yard work, final shipment delivery or a complete gym
 episode. The JSON is an observer report with `reality: no-claim`.
+
+## Recover a connection from physical movement and terminal congestion
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/physical-connection.json --until-ms 32700000
+```
+
+This scenario executes the generated railroad through the same force-checked
+movement model, admitted departure consists, operating rights and track
+reservations as `run-physical`. Its `physical` section embeds the freight source,
+explicitly maps physical trains to dated carrying movements, and maps the
+generated yard/interchange anchors to planning yards. The adapter verifies the
+clock, service occurrence, carrier, both endpoints, checked itinerary witnesses
+and actual onboard car identity. Only committed terminal tail clearance counts
+as an arrival. Physical boardings cannot supply replacement `arrived_ms` or
+`available_ms` values.
+
+Two booked cars arrive together at 07:50:26.135 in simulated UTC. Their terminal
+has one handling server, and each requires fifteen minutes of work. Car 1's
+work finishes at 08:05:26.135; its carrier handoff makes it eligible at 08:19,
+before the 08:20 cutoff. Car 2 waits for the same server, then finishes at
+08:20:26.135 and misses. Changing the interchange's `servers` from 1 to 2 lets
+both cars complete work in parallel and become ready before the cutoff.
+
+The miss report takes fifteen minutes to arrive, reaching the planner at
+08:35:26.135. Car 21 has already booked a recovery slot at 08:35. Car 2 takes the
+remaining slot, retaining its 09:40 promise and a planned replacement delivery
+at 10:40. Physical arrival, terminal work, boarding and planning each retain
+their own committed history; a replacement does not erase the original miss.
+
+The observer JSON includes horizon-bounded `physical.car_arrivals` and
+`physical.terminal_completions`, the exact source/start/finish event keys,
+queue and work durations, and movement/terminal trace digests. Work is
+nonpreemptive FIFO by arrival event and car identity, with the lowest available
+server as the deterministic tie-break. Starts occupy servers and completions
+release them through kernel transactions. This finite synthetic handling model
+does not claim receiving-track admission, car custody transfer, classification
+maneuvers, crew eligibility or brake-compliance work.
+
+Physical readiness also carries its actual terminal completion event as a
+causal prerequisite. If work finishes at the cutoff tick, the resulting Yard
+readiness commits in a later round than its cause and the existing boarding
+close. An authored `before_close` preference cannot backdate that physical
+completion. The components have separate traces joined by these source keys;
+there is no claim of one combined global event queue. Counts of pending report
+deliveries include only already observed misses, never privately resolved
+future outcomes.
+
+Pause after the miss but just before the report is delivered:
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/physical-connection.json --until-ms 30926134 --checkpoint physical-freight.snapshot
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/physical-connection.json --until-ms 32700000 --resume physical-freight.snapshot
+```
+
+The combined snapshot contains physical, terminal, boarding and planning
+prefixes. Restore binds the full source, including server counts and job
+durations, and checks every component at the recorded observation horizon.
+The combined freight snapshot schema is now **v2**, using the timetable's
+pinned epoch in every component; regenerate older v1 freight snapshots from
+their scenario inputs. This command still follows one selected connection per
+initially booked car and plans replacement journeys; it does not execute those
+journeys to final shipment delivery or provide a complete gym episode.
 
 ## Distribute empty freight cars
 
