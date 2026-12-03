@@ -1,0 +1,973 @@
+# BD-0017 (PO-DET-4) railroad-specific known-answer draws.
+# Computed independently via Python scalar Random123 Philox4x32-10 equations
+# (self-verified against the 3 official Random123 KATs), never via production frr-core.
+schema_version = 1
+world_seed = "0x0123456789abcdef"
+oracle = "python3-scalar-random123-philox4x32-10"
+
+[[common_draw]]
+label = "C1/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x000100000001"
+ordinal = "0x000000000000"
+expected = "0x1dace52f"
+
+[[common_draw]]
+label = "C1/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x000100000001"
+ordinal = "0x000000000000"
+expected = "0x472a1376"
+
+[[common_draw]]
+label = "C1/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x000100000001"
+ordinal = "0x000000000001"
+expected = "0x9a1c9c10"
+
+[[common_draw]]
+label = "C1/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x000100000001"
+ordinal = "0x000000000002"
+expected = "0x170f3d96"
+
+[[common_draw]]
+label = "C2/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x000100000002"
+ordinal = "0x000000000000"
+expected = "0xdd562133"
+
+[[common_draw]]
+label = "C2/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x000100000002"
+ordinal = "0x000000000000"
+expected = "0xb4d2026f"
+
+[[common_draw]]
+label = "C2/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x000100000002"
+ordinal = "0x000000000001"
+expected = "0x2dab2419"
+
+[[common_draw]]
+label = "C2/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x000100000002"
+ordinal = "0x000000000002"
+expected = "0x02a92ea6"
+
+[[common_draw]]
+label = "C3/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x000100000003"
+ordinal = "0x000000000000"
+expected = "0xa992250d"
+
+[[common_draw]]
+label = "C3/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x000100000003"
+ordinal = "0x000000000000"
+expected = "0x66336c82"
+
+[[common_draw]]
+label = "C3/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x000100000003"
+ordinal = "0x000000000001"
+expected = "0xbe19c305"
+
+[[common_draw]]
+label = "C3/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x000100000003"
+ordinal = "0x000000000002"
+expected = "0xc4066cb7"
+
+[[common_draw]]
+label = "C4/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x000100000004"
+ordinal = "0x000000000000"
+expected = "0xd7b48499"
+
+[[common_draw]]
+label = "C4/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x000100000004"
+ordinal = "0x000000000000"
+expected = "0x6f4ebb1a"
+
+[[common_draw]]
+label = "C4/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x000100000004"
+ordinal = "0x000000000001"
+expected = "0xf9c916de"
+
+[[common_draw]]
+label = "C4/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x000100000004"
+ordinal = "0x000000000002"
+expected = "0xb3df3e10"
+
+[[common_draw]]
+label = "C5/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x000100000005"
+ordinal = "0x000000000000"
+expected = "0x5a525d74"
+
+[[common_draw]]
+label = "C5/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x000100000005"
+ordinal = "0x000000000000"
+expected = "0xd4f23fb8"
+
+[[common_draw]]
+label = "C5/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x000100000005"
+ordinal = "0x000000000001"
+expected = "0xc367f376"
+
+[[common_draw]]
+label = "C5/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x000100000005"
+ordinal = "0x000000000002"
+expected = "0x1135b666"
+
+[[common_draw]]
+label = "C6/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x000100000006"
+ordinal = "0x000000000000"
+expected = "0x5efce9f6"
+
+[[common_draw]]
+label = "C6/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x000100000006"
+ordinal = "0x000000000000"
+expected = "0x8a7f4dde"
+
+[[common_draw]]
+label = "C6/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x000100000006"
+ordinal = "0x000000000001"
+expected = "0x98a1935c"
+
+[[common_draw]]
+label = "C6/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x000100000006"
+ordinal = "0x000000000002"
+expected = "0x067fc0e7"
+
+[[common_draw]]
+label = "C7/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x000100000007"
+ordinal = "0x000000000000"
+expected = "0xf2aa29be"
+
+[[common_draw]]
+label = "C7/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x000100000007"
+ordinal = "0x000000000000"
+expected = "0x40502538"
+
+[[common_draw]]
+label = "C7/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x000100000007"
+ordinal = "0x000000000001"
+expected = "0x2049f728"
+
+[[common_draw]]
+label = "C7/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x000100000007"
+ordinal = "0x000000000002"
+expected = "0xa663de20"
+
+[[common_draw]]
+label = "C8/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x000100000008"
+ordinal = "0x000000000000"
+expected = "0x267479c9"
+
+[[common_draw]]
+label = "C8/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x000100000008"
+ordinal = "0x000000000000"
+expected = "0x8dd558fc"
+
+[[common_draw]]
+label = "C8/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x000100000008"
+ordinal = "0x000000000001"
+expected = "0x7240b5ee"
+
+[[common_draw]]
+label = "C8/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x000100000008"
+ordinal = "0x000000000002"
+expected = "0xe586436e"
+
+[[common_draw]]
+label = "C9/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x000100000009"
+ordinal = "0x000000000000"
+expected = "0x3023dce9"
+
+[[common_draw]]
+label = "C9/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x000100000009"
+ordinal = "0x000000000000"
+expected = "0xca655665"
+
+[[common_draw]]
+label = "C9/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x000100000009"
+ordinal = "0x000000000001"
+expected = "0xe13a3815"
+
+[[common_draw]]
+label = "C9/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x000100000009"
+ordinal = "0x000000000002"
+expected = "0xbefc35ad"
+
+[[common_draw]]
+label = "C10/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x00010000000a"
+ordinal = "0x000000000000"
+expected = "0xe978fc4d"
+
+[[common_draw]]
+label = "C10/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000a"
+ordinal = "0x000000000000"
+expected = "0x0c68f6c3"
+
+[[common_draw]]
+label = "C10/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000a"
+ordinal = "0x000000000001"
+expected = "0xe4327e04"
+
+[[common_draw]]
+label = "C10/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000a"
+ordinal = "0x000000000002"
+expected = "0x3165d1c5"
+
+[[common_draw]]
+label = "C11/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x00010000000b"
+ordinal = "0x000000000000"
+expected = "0xa9ec1138"
+
+[[common_draw]]
+label = "C11/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000b"
+ordinal = "0x000000000000"
+expected = "0x8c0db332"
+
+[[common_draw]]
+label = "C11/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000b"
+ordinal = "0x000000000001"
+expected = "0xf902e7a4"
+
+[[common_draw]]
+label = "C11/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000b"
+ordinal = "0x000000000002"
+expected = "0xa1a9145d"
+
+[[common_draw]]
+label = "C12/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x00010000000c"
+ordinal = "0x000000000000"
+expected = "0xe4884b08"
+
+[[common_draw]]
+label = "C12/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000c"
+ordinal = "0x000000000000"
+expected = "0x5c1a332f"
+
+[[common_draw]]
+label = "C12/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000c"
+ordinal = "0x000000000001"
+expected = "0xc0ded7f5"
+
+[[common_draw]]
+label = "C12/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000c"
+ordinal = "0x000000000002"
+expected = "0x565c8f52"
+
+[[common_draw]]
+label = "C13/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x00010000000d"
+ordinal = "0x000000000000"
+expected = "0x23050441"
+
+[[common_draw]]
+label = "C13/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000d"
+ordinal = "0x000000000000"
+expected = "0xaf63bd74"
+
+[[common_draw]]
+label = "C13/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000d"
+ordinal = "0x000000000001"
+expected = "0x09c076fa"
+
+[[common_draw]]
+label = "C13/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000d"
+ordinal = "0x000000000002"
+expected = "0xbe7b4314"
+
+[[common_draw]]
+label = "C14/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x00010000000e"
+ordinal = "0x000000000000"
+expected = "0xce71c872"
+
+[[common_draw]]
+label = "C14/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000e"
+ordinal = "0x000000000000"
+expected = "0x94e60ce5"
+
+[[common_draw]]
+label = "C14/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000e"
+ordinal = "0x000000000001"
+expected = "0x31d01fd8"
+
+[[common_draw]]
+label = "C14/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000e"
+ordinal = "0x000000000002"
+expected = "0x2430cacd"
+
+[[common_draw]]
+label = "C15/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x00010000000f"
+ordinal = "0x000000000000"
+expected = "0xb8d32618"
+
+[[common_draw]]
+label = "C15/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000f"
+ordinal = "0x000000000000"
+expected = "0x7c1e577d"
+
+[[common_draw]]
+label = "C15/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000f"
+ordinal = "0x000000000001"
+expected = "0x8b793650"
+
+[[common_draw]]
+label = "C15/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x00010000000f"
+ordinal = "0x000000000002"
+expected = "0xdbe919aa"
+
+[[common_draw]]
+label = "C16/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x000100000010"
+ordinal = "0x000000000000"
+expected = "0x614109e9"
+
+[[common_draw]]
+label = "C16/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x000100000010"
+ordinal = "0x000000000000"
+expected = "0x33445581"
+
+[[common_draw]]
+label = "C16/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x000100000010"
+ordinal = "0x000000000001"
+expected = "0xafe2bf6d"
+
+[[common_draw]]
+label = "C16/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x000100000010"
+ordinal = "0x000000000002"
+expected = "0x2b1d23f9"
+
+[[common_draw]]
+label = "C17/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x000100000011"
+ordinal = "0x000000000000"
+expected = "0x9048fef4"
+
+[[common_draw]]
+label = "C17/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x000100000011"
+ordinal = "0x000000000000"
+expected = "0xe63786d8"
+
+[[common_draw]]
+label = "C17/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x000100000011"
+ordinal = "0x000000000001"
+expected = "0x18f8a6fc"
+
+[[common_draw]]
+label = "C17/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x000100000011"
+ordinal = "0x000000000002"
+expected = "0xea072fdf"
+
+[[common_draw]]
+label = "C18/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x000100000012"
+ordinal = "0x000000000000"
+expected = "0xba7b38cf"
+
+[[common_draw]]
+label = "C18/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x000100000012"
+ordinal = "0x000000000000"
+expected = "0xec9bb0bb"
+
+[[common_draw]]
+label = "C18/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x000100000012"
+ordinal = "0x000000000001"
+expected = "0x36978472"
+
+[[common_draw]]
+label = "C18/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x000100000012"
+ordinal = "0x000000000002"
+expected = "0xadeb7d4b"
+
+[[common_draw]]
+label = "C19/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x000100000013"
+ordinal = "0x000000000000"
+expected = "0x9c4b6458"
+
+[[common_draw]]
+label = "C19/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x000100000013"
+ordinal = "0x000000000000"
+expected = "0x75c6bd72"
+
+[[common_draw]]
+label = "C19/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x000100000013"
+ordinal = "0x000000000001"
+expected = "0x32995a4d"
+
+[[common_draw]]
+label = "C19/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x000100000013"
+ordinal = "0x000000000002"
+expected = "0x6a7d8fec"
+
+[[common_draw]]
+label = "C20/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x000100000014"
+ordinal = "0x000000000000"
+expected = "0x54519839"
+
+[[common_draw]]
+label = "C20/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x000100000014"
+ordinal = "0x000000000000"
+expected = "0x054270e9"
+
+[[common_draw]]
+label = "C20/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x000100000014"
+ordinal = "0x000000000001"
+expected = "0xb91431e8"
+
+[[common_draw]]
+label = "C20/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x000100000014"
+ordinal = "0x000000000002"
+expected = "0xa84fd8a7"
+
+[[common_draw]]
+label = "C21/S1/0"
+stream = 101
+entity_kind = 3
+serial = "0x000100000015"
+ordinal = "0x000000000000"
+expected = "0x716ab0aa"
+
+[[common_draw]]
+label = "C21/S3/0"
+stream = 103
+entity_kind = 3
+serial = "0x000100000015"
+ordinal = "0x000000000000"
+expected = "0x71dcd7a5"
+
+[[common_draw]]
+label = "C21/S3/1"
+stream = 103
+entity_kind = 3
+serial = "0x000100000015"
+ordinal = "0x000000000001"
+expected = "0x4a79b1e1"
+
+[[common_draw]]
+label = "C21/S3/2"
+stream = 103
+entity_kind = 3
+serial = "0x000100000015"
+ordinal = "0x000000000002"
+expected = "0xe99f2511"
+
+[[common_draw]]
+label = "W1/S2/0"
+stream = 102
+entity_kind = 9
+serial = "0x000200000001"
+ordinal = "0x000000000000"
+expected = "0x3cdaa0ee"
+
+[[common_draw]]
+label = "W1/S2/1"
+stream = 102
+entity_kind = 9
+serial = "0x000200000001"
+ordinal = "0x000000000001"
+expected = "0x45230515"
+
+[[common_draw]]
+label = "W2/S2/0"
+stream = 102
+entity_kind = 9
+serial = "0x000200000002"
+ordinal = "0x000000000000"
+expected = "0xe1b9b45f"
+
+[[common_draw]]
+label = "W2/S2/1"
+stream = 102
+entity_kind = 9
+serial = "0x000200000002"
+ordinal = "0x000000000001"
+expected = "0x7f9c9b73"
+
+[[common_draw]]
+label = "W3/S2/0"
+stream = 102
+entity_kind = 9
+serial = "0x000200000003"
+ordinal = "0x000000000000"
+expected = "0xbd5be347"
+
+[[common_draw]]
+label = "W3/S2/1"
+stream = 102
+entity_kind = 9
+serial = "0x000200000003"
+ordinal = "0x000000000001"
+expected = "0x0251d73b"
+
+[[common_draw]]
+label = "W4/S2/0"
+stream = 102
+entity_kind = 9
+serial = "0x000200000004"
+ordinal = "0x000000000000"
+expected = "0x958b679d"
+
+[[common_draw]]
+label = "W4/S2/1"
+stream = 102
+entity_kind = 9
+serial = "0x000200000004"
+ordinal = "0x000000000001"
+expected = "0xa5e7df0d"
+
+[[common_draw]]
+label = "W5/S2/0"
+stream = 102
+entity_kind = 9
+serial = "0x000200000005"
+ordinal = "0x000000000000"
+expected = "0x5084e4f4"
+
+[[common_draw]]
+label = "W5/S2/1"
+stream = 102
+entity_kind = 9
+serial = "0x000200000005"
+ordinal = "0x000000000001"
+expected = "0x2398df22"
+
+[[common_draw]]
+label = "W99/S2/0"
+stream = 102
+entity_kind = 9
+serial = "0x000200000063"
+ordinal = "0x000000000000"
+expected = "0x1a9c18f5"
+
+[[common_draw]]
+label = "W99/S2/1"
+stream = 102
+entity_kind = 9
+serial = "0x000200000063"
+ordinal = "0x000000000001"
+expected = "0xaf45a3e5"
+
+[high_half_base]
+stream = 103
+entity_kind = 3
+serial = "0x000000000007"
+ordinal = "0x000000000003"
+expected = "0xc1aedf1c"
+
+[[serial_high_toggle]]
+bit = 0
+serial = "0x000100000007"
+ordinal = "0x000000000003"
+expected = "0xc652f5e9"
+
+[[serial_high_toggle]]
+bit = 1
+serial = "0x000200000007"
+ordinal = "0x000000000003"
+expected = "0x13e91374"
+
+[[serial_high_toggle]]
+bit = 2
+serial = "0x000400000007"
+ordinal = "0x000000000003"
+expected = "0xdd560a94"
+
+[[serial_high_toggle]]
+bit = 3
+serial = "0x000800000007"
+ordinal = "0x000000000003"
+expected = "0x70cbf67b"
+
+[[serial_high_toggle]]
+bit = 4
+serial = "0x001000000007"
+ordinal = "0x000000000003"
+expected = "0x21c31485"
+
+[[serial_high_toggle]]
+bit = 5
+serial = "0x002000000007"
+ordinal = "0x000000000003"
+expected = "0xf25216c9"
+
+[[serial_high_toggle]]
+bit = 6
+serial = "0x004000000007"
+ordinal = "0x000000000003"
+expected = "0x5f3c2073"
+
+[[serial_high_toggle]]
+bit = 7
+serial = "0x008000000007"
+ordinal = "0x000000000003"
+expected = "0xb12356e0"
+
+[[serial_high_toggle]]
+bit = 8
+serial = "0x010000000007"
+ordinal = "0x000000000003"
+expected = "0x3f30de84"
+
+[[serial_high_toggle]]
+bit = 9
+serial = "0x020000000007"
+ordinal = "0x000000000003"
+expected = "0xc6e2e05d"
+
+[[serial_high_toggle]]
+bit = 10
+serial = "0x040000000007"
+ordinal = "0x000000000003"
+expected = "0xf3fde060"
+
+[[serial_high_toggle]]
+bit = 11
+serial = "0x080000000007"
+ordinal = "0x000000000003"
+expected = "0x989dea34"
+
+[[serial_high_toggle]]
+bit = 12
+serial = "0x100000000007"
+ordinal = "0x000000000003"
+expected = "0x94e99c30"
+
+[[serial_high_toggle]]
+bit = 13
+serial = "0x200000000007"
+ordinal = "0x000000000003"
+expected = "0x8ff215ca"
+
+[[serial_high_toggle]]
+bit = 14
+serial = "0x400000000007"
+ordinal = "0x000000000003"
+expected = "0x90fb9578"
+
+[[serial_high_toggle]]
+bit = 15
+serial = "0x800000000007"
+ordinal = "0x000000000003"
+expected = "0x71b9fde8"
+
+[[ordinal_high_toggle]]
+bit = 0
+serial = "0x000000000007"
+ordinal = "0x000100000003"
+expected = "0xd1fc525e"
+
+[[ordinal_high_toggle]]
+bit = 1
+serial = "0x000000000007"
+ordinal = "0x000200000003"
+expected = "0xbcc5e171"
+
+[[ordinal_high_toggle]]
+bit = 2
+serial = "0x000000000007"
+ordinal = "0x000400000003"
+expected = "0xbdf5f2bb"
+
+[[ordinal_high_toggle]]
+bit = 3
+serial = "0x000000000007"
+ordinal = "0x000800000003"
+expected = "0x0d866863"
+
+[[ordinal_high_toggle]]
+bit = 4
+serial = "0x000000000007"
+ordinal = "0x001000000003"
+expected = "0x005cfda4"
+
+[[ordinal_high_toggle]]
+bit = 5
+serial = "0x000000000007"
+ordinal = "0x002000000003"
+expected = "0x813ff442"
+
+[[ordinal_high_toggle]]
+bit = 6
+serial = "0x000000000007"
+ordinal = "0x004000000003"
+expected = "0x6566a94a"
+
+[[ordinal_high_toggle]]
+bit = 7
+serial = "0x000000000007"
+ordinal = "0x008000000003"
+expected = "0x933a080c"
+
+[[ordinal_high_toggle]]
+bit = 8
+serial = "0x000000000007"
+ordinal = "0x010000000003"
+expected = "0xd6cb85fe"
+
+[[ordinal_high_toggle]]
+bit = 9
+serial = "0x000000000007"
+ordinal = "0x020000000003"
+expected = "0x31e8d0be"
+
+[[ordinal_high_toggle]]
+bit = 10
+serial = "0x000000000007"
+ordinal = "0x040000000003"
+expected = "0xd343d488"
+
+[[ordinal_high_toggle]]
+bit = 11
+serial = "0x000000000007"
+ordinal = "0x080000000003"
+expected = "0x1b8b88f8"
+
+[[ordinal_high_toggle]]
+bit = 12
+serial = "0x000000000007"
+ordinal = "0x100000000003"
+expected = "0x83ee4c6a"
+
+[[ordinal_high_toggle]]
+bit = 13
+serial = "0x000000000007"
+ordinal = "0x200000000003"
+expected = "0x75e94891"
+
+[[ordinal_high_toggle]]
+bit = 14
+serial = "0x000000000007"
+ordinal = "0x400000000003"
+expected = "0xeb94f814"
+
+[[ordinal_high_toggle]]
+bit = 15
+serial = "0x000000000007"
+ordinal = "0x800000000003"
+expected = "0xbd014492"

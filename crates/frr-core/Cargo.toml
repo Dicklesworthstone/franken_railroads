@@ -55,6 +55,12 @@ mut-rng-value-keyed-cache = []
 mut-rng-quantile-off-by-one = []
 # §39.6 planted potency mutant (BD-0014 test 14).
 mut-refusal-wildcard-adapter = []
+# §39.6 planted potency mutants (BD-0017 PO-DET-4 draw identity).
+mut-draw-sequential-rng = []
+mut-draw-slot-gen-key = []
+mut-draw-slot-only-key = []
+mut-draw-branch-reuse = []
+mut-draw-seq-mint = []
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -437,3 +437,71 @@ package = "frr-core"
 test = "refusal"
 kills = ["adapter_mapping_exhaustive"]
 bead = "BD-0014"
+
+[[mutant]]
+id = "mut-draw-sequential-rng"
+package = "frr-core"
+test = "draw_identity"
+kills = [
+    "arena_slot_reuse",
+    "common_outputs_known_answer",
+    "cross_isa",
+    "fork_new_entities_distinct",
+    "generation_wrap_retires_slot",
+    "restore_preserves_identity",
+    "unrelated_extra_draw",
+    "worker_partition_invariance",
+]
+bead = "BD-0017"
+
+[[mutant]]
+id = "mut-draw-slot-gen-key"
+package = "frr-core"
+test = "draw_identity"
+kills = [
+    "arena_slot_reuse",
+    "common_outputs_known_answer",
+    "creation_order_stability",
+    "cross_isa",
+    "fork_new_entities_distinct",
+    "generation_wrap_retires_slot",
+    "move_slot_preserves_identity",
+    "unrelated_extra_draw",
+]
+bead = "BD-0017"
+
+[[mutant]]
+id = "mut-draw-slot-only-key"
+package = "frr-core"
+test = "draw_identity"
+kills = [
+    "arena_slot_reuse",
+    "common_outputs_known_answer",
+    "creation_order_stability",
+    "cross_isa",
+    "fork_new_entities_distinct",
+    "generation_wrap_retires_slot",
+    "move_slot_preserves_identity",
+    "unrelated_extra_draw",
+]
+bead = "BD-0017"
+
+[[mutant]]
+id = "mut-draw-branch-reuse"
+package = "frr-core"
+test = "draw_identity"
+kills = [
+    "cross_isa",
+    "fork_new_entities_distinct",
+]
+bead = "BD-0017"
+
+[[mutant]]
+id = "mut-draw-seq-mint"
+package = "frr-core"
+test = "draw_identity"
+kills = [
+    "creation_order_stability",
+    "cross_isa",
+]
+bead = "BD-0017"
