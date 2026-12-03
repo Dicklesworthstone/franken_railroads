@@ -296,6 +296,20 @@ kills = ["wire::delivery_cursor_generation_none_vs_some"]
 bead = "BD-0013.1"
 
 [[mutant]]
+id = "mut-calendar-country-level-assignment"
+package = "frr-core"
+test = "calendar"
+kills = ["mx_nuevo_laredo_monterrey"]
+bead = "BD-0013.2"
+
+[[mutant]]
+id = "mut-calendar-elapsed-local-time"
+package = "frr-core"
+test = "calendar"
+kills = ["demurrage_71_5h"]
+bead = "BD-0013.2"
+
+[[mutant]]
 id = "mut-witness-before-only"
 package = "frr-core"
 test = "clock_witness"

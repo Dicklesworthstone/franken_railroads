@@ -104,7 +104,7 @@ fn spring_gap() {
             &cal,
             occurrence(LocalResolution::FirstValidInstantAfterGap)
         ),
-        Ok(utc(2026, 3, 8, 7, 0))
+        Ok(UtcMillis::new(1_772_953_200_000)) // 2026-03-08T07:00:00Z
     );
     assert_eq!(
         rules.resolve_local(local(2026, 3, 8, 2, 0), &cal, LocalTimeEvidence::None),
@@ -112,7 +112,7 @@ fn spring_gap() {
     );
     assert_eq!(
         rules.resolve_local(local(2026, 3, 8, 3, 0), &cal, LocalTimeEvidence::None),
-        Ok(utc(2026, 3, 8, 7, 0))
+        Ok(UtcMillis::new(1_772_953_200_000)) // 2026-03-08T07:00:00Z
     );
     let before = UtcMillis::new(utc(2026, 3, 8, 7, 0).get() - 1);
     assert_eq!(
@@ -151,19 +151,19 @@ fn fall_back_both() {
     for (evidence, expected) in [
         (
             occurrence(LocalResolution::EarlierOccurrence),
-            utc(2026, 11, 1, 5, 30),
+            UtcMillis::new(1_793_511_000_000), // 2026-11-01T05:30:00Z
         ),
         (
             occurrence(LocalResolution::LaterOccurrence),
-            utc(2026, 11, 1, 6, 30),
+            UtcMillis::new(1_793_514_600_000), // 2026-11-01T06:30:00Z
         ),
         (
             LocalTimeEvidence::StatedOffset { minutes_east: -240 },
-            utc(2026, 11, 1, 5, 30),
+            UtcMillis::new(1_793_511_000_000), // 2026-11-01T05:30:00Z
         ),
         (
             LocalTimeEvidence::StatedOffset { minutes_east: -300 },
-            utc(2026, 11, 1, 6, 30),
+            UtcMillis::new(1_793_514_600_000), // 2026-11-01T06:30:00Z
         ),
     ] {
         assert_eq!(rules.resolve_local(label, &cal, evidence), Ok(expected));
@@ -221,7 +221,8 @@ fn mx_nuevo_laredo_monterrey() {
         record("MX/Monterrey", inland.clone()),
     ])
     .unwrap();
-    let at = utc(2026, 11, 1, 7, 30);
+    let at_earlier = UtcMillis::new(1_793_514_600_000); // 2026-11-01T06:30:00Z
+    let at = UtcMillis::new(1_793_518_200_000); // 2026-11-01T07:30:00Z
     let label = local(2026, 11, 1, 1, 30);
     let border_row = assignments
         .assignment_at("MX/Nuevo-Laredo", "operating-day", at)
@@ -239,7 +240,7 @@ fn mx_nuevo_laredo_monterrey() {
             border_row.calendar(),
             occurrence(LocalResolution::EarlierOccurrence)
         ),
-        Ok(utc(2026, 11, 1, 6, 30))
+        Ok(at_earlier)
     );
     assert_eq!(
         rules.resolve_local(
@@ -297,16 +298,19 @@ fn operating_day_cut() {
         LocalResolution::RequireOffset,
     );
     assert_eq!(
-        rules.operating_day(utc(2026, 6, 15, 10, 59), &cal),
+        rules.operating_day(UtcMillis::new(1_781_521_140_000), &cal), // 2026-06-15T10:59:00Z
         Ok(date(2026, 6, 14))
     );
     assert_eq!(
-        rules.operating_day(utc(2026, 6, 15, 11, 0), &cal),
+        rules.operating_day(UtcMillis::new(1_781_521_200_000), &cal), // 2026-06-15T11:00:00Z
         Ok(date(2026, 6, 15))
     );
-    for (day, hours) in [(date(2026, 10, 31), 25), (date(2026, 3, 7), 23)] {
+    for (day, expected_ms) in [
+        (date(2026, 10, 31), 90_000_000_i64), // 25 h fall-back operating day
+        (date(2026, 3, 7), 82_800_000_i64),   // 23 h spring-forward operating day
+    ] {
         let (from, to) = rules.operating_interval(day, &cal).unwrap();
-        assert_eq!(to.checked_sub(from).unwrap(), hours * 3_600_000);
+        assert_eq!(to.checked_sub(from).unwrap(), expected_ms);
         assert_eq!(rules.operating_day(from, &cal), Ok(day));
         assert_eq!(
             rules.operating_day(UtcMillis::new(to.get() - 1), &cal),
@@ -377,27 +381,59 @@ fn demurrage_71_5h() {
         time(0, 0),
         LocalResolution::RequireOffset,
     );
+    let placed_local = local(2026, 3, 7, 8, 0);
+    let released_local = local(2026, 3, 10, 8, 30);
     let placed = rules
-        .resolve_local(local(2026, 3, 7, 8, 0), &cal, LocalTimeEvidence::None)
+        .resolve_local(placed_local, &cal, LocalTimeEvidence::None)
         .unwrap();
     let released = rules
-        .resolve_local(local(2026, 3, 10, 8, 30), &cal, LocalTimeEvidence::None)
+        .resolve_local(released_local, &cal, LocalTimeEvidence::None)
         .unwrap();
-    assert_eq!(placed, utc(2026, 3, 7, 13, 0));
-    assert_eq!(released, utc(2026, 3, 10, 12, 30));
+    assert_eq!(placed, UtcMillis::new(1_772_888_400_000)); // 2026-03-07T13:00:00Z
+    assert_eq!(released, UtcMillis::new(1_773_145_800_000)); // 2026-03-10T12:30:00Z
+    let support = ConversionPolicy::NoLeapInSupport {
+        from: placed,
+        to: released,
+    };
     let elapsed = TimeScale::PosixMs
-        .elapsed(
-            placed,
-            released,
-            ConversionPolicy::NoLeapInSupport {
-                from: placed,
-                to: released,
-            },
-        )
+        .elapsed(placed, released, support)
         .unwrap();
     assert_eq!(
         elapsed, 257_400_000,
         "71.5 hours under explicitly admitted no-leap support"
+    );
+    let placed_civil = CivilInstant::new(
+        placed_local,
+        cal.zone_rules().clone(),
+        rules.revision(),
+        LocalTimeEvidence::None,
+    );
+    let released_civil = CivilInstant::new(
+        released_local,
+        cal.zone_rules().clone(),
+        rules.revision(),
+        LocalTimeEvidence::None,
+    );
+    assert_eq!(
+        rules.elapsed_between(
+            &placed_civil,
+            &released_civil,
+            &cal,
+            TimeScale::PosixMs,
+            support,
+        ),
+        Ok(257_400_000),
+        "elapsed_between resolves instants first (71.5 h); mut-calendar-elapsed-local-time yields 72.5 h and fails"
+    );
+    assert_eq!(
+        rules.elapsed_between(
+            &placed_civil,
+            &released_civil,
+            &cal,
+            TimeScale::Utc,
+            ConversionPolicy::RefuseLeapLabels,
+        ),
+        Err(CalendarFault::UndeclaredScale)
     );
     let planted_civil_difference = utc(2026, 3, 10, 8, 30)
         .checked_sub(utc(2026, 3, 7, 8, 0))

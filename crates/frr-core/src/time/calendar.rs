@@ -11,7 +11,7 @@
 //! a scenario's rule table. This prevents a table clipped inside a fall-back
 //! from silently turning two occurrences into one.
 
-use super::{CivilDate, LocalDateTime, LocalTime, UtcMillis};
+use super::{CivilDate, ConversionPolicy, LocalDateTime, LocalTime, TimeScale, UtcMillis};
 use crate::{ContentHash, Digest};
 use core::fmt;
 use serde::{Deserialize, Serialize};
@@ -205,9 +205,20 @@ pub trait CalendarArithmetic {
 
 /// Stated civil provenance. Deliberately has no ordering by local fields.
 ///
-/// ```compile_fail
+/// ```compile_fail,E0369
 /// use frr_core::time::CivilInstant;
 /// fn before(a: CivilInstant, b: CivilInstant) -> bool { a < b }
+/// ```
+///
+/// Control differing only in the compared type (resolved `UtcMillis` is
+/// ordered, so the `compile_fail` above fails solely because `CivilInstant`
+/// has no local-field ordering; stable rustdoc does not check error codes):
+///
+/// ```
+/// use frr_core::time::{CivilInstant, UtcMillis};
+/// fn before(a: UtcMillis, b: UtcMillis) -> bool { a < b }
+/// let _ = core::any::type_name::<CivilInstant>();
+/// assert!(before(UtcMillis::new(1), UtcMillis::new(2)));
 /// ```
 #[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -518,6 +529,38 @@ impl PinnedZoneRules {
         }
         Ok((from, to))
     }
+    /// Elapsed milliseconds between two civil instants resolved under `calendar`
+    /// on an admitted `scale` and `policy` (§32.4).
+    ///
+    /// Both endpoints resolve to `UtcMillis` before subtraction so DST transitions
+    /// (such as a spring-forward 71.5 h demurrage window whose civil labels span
+    /// 72.5 h) never distort elapsed time.
+    pub fn elapsed_between(
+        &self,
+        start: &CivilInstant,
+        end: &CivilInstant,
+        calendar: &OperatingCalendar,
+        scale: TimeScale,
+        policy: ConversionPolicy,
+    ) -> Result<i64, CalendarFault> {
+        let from = start.resolve(self, calendar)?;
+        let to = end.resolve(self, calendar)?;
+        let resolved = scale
+            .elapsed(from, to, policy)
+            .map_err(|_| CalendarFault::UndeclaredScale)?;
+        #[cfg(feature = "mut-calendar-elapsed-local-time")]
+        let resolved = {
+            // §39.6 planted potency mutant `mut-calendar-elapsed-local-time`
+            // (BD-0013.2 test 5): subtract civil wall-clock labels instead of
+            // the resolved UTC instants.
+            let raw = nominal_millis(end.local()) - nominal_millis(start.local());
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-calendar-elapsed-local-time (civil label diff {raw} ms instead of resolved {resolved} ms)"
+            );
+            i64::try_from(raw).map_err(|_| CalendarFault::OutsideRuleRevision)?
+        };
+        Ok(resolved)
+    }
 }
 impl CalendarArithmetic for PinnedZoneRules {
     fn resolve_local(
@@ -690,25 +733,40 @@ impl CalendarAssignments {
         }
         Ok(Self(assignments))
     }
+    fn exact_assignment_at(
+        &self,
+        location: &str,
+        purpose: &str,
+        at: UtcMillis,
+    ) -> Option<&CalendarAssignment> {
+        let key = (location, purpose, at);
+        let index = self
+            .0
+            .partition_point(|row| (row.location.as_str(), row.purpose.as_str(), row.from) <= key);
+        let row = index.checked_sub(1).and_then(|index| self.0.get(index))?;
+        (row.location == location && row.purpose == purpose && row.from <= at && at < row.to)
+            .then_some(row)
+    }
     pub fn assignment_at(
         &self,
         location: &str,
         purpose: &str,
         at: UtcMillis,
     ) -> Result<&CalendarAssignment, MissingCalendarAssignment> {
-        let key = (location, purpose, at);
-        let index = self
-            .0
-            .partition_point(|row| (row.location.as_str(), row.purpose.as_str(), row.from) <= key);
-        let row = index
-            .checked_sub(1)
-            .and_then(|index| self.0.get(index))
-            .ok_or(MissingCalendarAssignment)?;
-        if row.location == location && row.purpose == purpose && row.from <= at && at < row.to {
-            Ok(row)
-        } else {
-            Err(MissingCalendarAssignment)
-        }
+        let found = self.exact_assignment_at(location, purpose, at);
+        #[cfg(feature = "mut-calendar-country-level-assignment")]
+        let found = found.or_else(|| {
+            // §39.6 planted potency mutant `mut-calendar-country-level-assignment`
+            // (BD-0013.2 test 3): fall back from a locality key (`CC/Locality`)
+            // to a country-level row (`CC`).
+            let (country, _) = location.split_once('/')?;
+            let row = self.exact_assignment_at(country, purpose, at)?;
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-calendar-country-level-assignment (fell back from {location:?} to country {country:?})"
+            );
+            Some(row)
+        });
+        found.ok_or(MissingCalendarAssignment)
     }
     pub fn digest(&self) -> Digest {
         let mut bytes = b"frr-core/calendar-assignments/v1\0".to_vec();
