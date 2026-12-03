@@ -1,0 +1,186 @@
+{
+ "bead": "BD-0013.3",
+ "kind": "unit_tests",
+ "date": "2026-12-03",
+ "commit": "a4c052999a9699b1e4c215fb839854713df5632e",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47038926868,
+  "mutation_run_id": 47038926868,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 55,
+    "killed": 55,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 55,
+    "killed": 55,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {
+   "crates/frr-core/src/time/witness.rs": 3
+  },
+  "supporting_tests": {
+   "record_stamp_construction_lint": "xtask/tests/caps.rs",
+   "key_sites_extra_home_must_name_guarded_type": "xtask/tests/caps.rs"
+  }
+ },
+ "tests": [
+  {
+   "name": "witness::host_realtime_widen",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/clock_witness.rs",
+   "fn": "host_realtime_widen"
+  },
+  {
+   "name": "witness::before_only_rejected",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/clock_witness.rs",
+   "fn": "before_only_rejected"
+  },
+  {
+   "name": "witness::external_upper_only",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/clock_witness.rs",
+   "fn": "external_upper_only"
+  },
+  {
+   "name": "witness::simulated_pure",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/clock_witness.rs",
+   "fn": "simulated_pure"
+  },
+  {
+   "name": "witness::bound_exceeded",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/clock_witness.rs",
+   "fn": "bound_exceeded"
+  },
+  {
+   "name": "witness::registry_schema",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/clock_witness.rs",
+   "fn": "registry_schema"
+  },
+  {
+   "name": "witness::replay_no_host_clock",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/clock_witness.rs",
+   "fn": "replay_no_host_clock"
+  },
+  {
+   "name": "witness::record_stamp_shape",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/clock_witness.rs",
+   "fn": "record_stamp_shape"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-witness-before-only",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "witness::before_only_rejected"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-witness-host-clock-read",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "witness::replay_no_host_clock"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-witness-before-only",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "witness::before_only_rejected"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-witness-host-clock-read",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "witness::replay_no_host_clock"
+   ],
+   "activation": 1
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47038926868/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:13081c84f64f9664350da4779f5b6404c56697281acdaa280b623b7c713115ea"
+  },
+  {
+   "path": "ci-artifact:47038926868/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:16f6b8575490ba7c951bceb282fae5fc57e04d7e0f9e0cd5d99121f0f57b4e47"
+  },
+  {
+   "path": "ci-artifact:47038926868/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:1d41322a804f6977b4ce2a1e4db5019e2616cf5f8f7cfdd161b76879d2d5c2d7"
+  },
+  {
+   "path": "ci-artifact:47038926868/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:e78d13b510184c34007afb0559b0922f82aa5b4001eaaac21a500a87854587ce"
+  },
+  {
+   "path": "crates/frr-core/src/time/witness.rs",
+   "sha256": "sha256:5271c4909795b662c1eb83b56ead1102ef50826099afe4c182971b07fd778f02"
+  },
+  {
+   "path": "crates/frr-core/tests/clock_witness.rs",
+   "sha256": "sha256:00025ab761dbc183df70a704784e85798c8eb10a30d82916b6df9bfdc501a115"
+  },
+  {
+   "path": "registries/clock_witnesses.toml",
+   "sha256": "sha256:6c2b2614afb212a058c776e07c2580173546ad4138502509d6c9a167446a1859"
+  },
+  {
+   "path": "registries/key_sites.toml",
+   "sha256": "sha256:16151ccadc180fa4a0b105cac55ba16a0c0ded2d3d4684c891b8651f583e6bc3"
+  },
+  {
+   "path": "xtask/src/caps.rs",
+   "sha256": "sha256:5a15db03de7d3f74c9153f07da933178873d2bea716755ecc98ef75566e26c71"
+  },
+  {
+   "path": "xtask/tests/caps.rs",
+   "sha256": "sha256:10015b279b550d6372ad10f2195fa756e72480d61c7039cf46186cc5d72dbb7f"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:e0fdf43efcf9b2b479327f88ed88f76ba0e0488e6edf4dba2b29b398e449df3d"
+  }
+ ],
+ "deviations": [
+  "Each compile_fail doctest is paired with a compiling control doctest; stable rustdoc does not check the error code, so the control proves the failure is the offending type.",
+  "Bead test paths name the subject (time::, key::, wire::, calendar::, witness::); the functions live in the files listed.",
+  "witness::record_stamp_shape's construction-lint leg is record_stamp_construction_lint (xtask/tests/caps.rs); the RecordStamp extra key home is type-scoped (frr_core::time::witness::RecordStamp, FoggySpring b10dd9c)."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

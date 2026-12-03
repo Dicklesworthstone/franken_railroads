@@ -1,0 +1,222 @@
+{
+ "bead": "BD-0015",
+ "kind": "unit_tests",
+ "date": "2026-12-03",
+ "commit": "a4c052999a9699b1e4c215fb839854713df5632e",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47038926868,
+  "mutation_run_id": 47038926868,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 55,
+    "killed": 55,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 55,
+    "killed": 55,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "philox_random123_kat",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/rng.rs",
+   "fn": "philox_random123_kat"
+  },
+  {
+   "name": "lift_header_matches_registry",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/rng.rs",
+   "fn": "lift_header_matches_registry"
+  },
+  {
+   "name": "packing_known_answer",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/rng.rs",
+   "fn": "packing_known_answer"
+  },
+  {
+   "name": "packing_high_half_toggles",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/rng.rs",
+   "fn": "packing_high_half_toggles"
+  },
+  {
+   "name": "range_refusals",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/rng.rs",
+   "fn": "range_refusals"
+  },
+  {
+   "name": "equal_values_distinct_addresses",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/rng.rs",
+   "fn": "equal_values_distinct_addresses"
+  },
+  {
+   "name": "quantile_known_answers",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/rng.rs",
+   "fn": "quantile_known_answers"
+  },
+  {
+   "name": "cross_isa_bytes",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/rng.rs",
+   "fn": "cross_isa_bytes"
+  },
+  {
+   "name": "no_ambient_inputs",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/rng.rs",
+   "fn": "no_ambient_inputs"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-rng-pack-truncate-serial",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "cross_isa_bytes",
+    "packing_high_half_toggles",
+    "packing_known_answer"
+   ],
+   "activation": 2067
+  },
+  {
+   "id": "mut-rng-pack-drop-ordinal-high",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "cross_isa_bytes",
+    "packing_high_half_toggles",
+    "packing_known_answer"
+   ],
+   "activation": 2035
+  },
+  {
+   "id": "mut-rng-value-keyed-cache",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "equal_values_distinct_addresses"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-rng-quantile-off-by-one",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "cross_isa_bytes",
+    "quantile_extreme_signed_endpoints_and_plateaus",
+    "quantile_known_answers"
+   ],
+   "activation": 4
+  },
+  {
+   "id": "mut-rng-pack-truncate-serial",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "cross_isa_bytes",
+    "packing_high_half_toggles",
+    "packing_known_answer"
+   ],
+   "activation": 2067
+  },
+  {
+   "id": "mut-rng-pack-drop-ordinal-high",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "cross_isa_bytes",
+    "packing_high_half_toggles",
+    "packing_known_answer"
+   ],
+   "activation": 2035
+  },
+  {
+   "id": "mut-rng-value-keyed-cache",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "equal_values_distinct_addresses"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-rng-quantile-off-by-one",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "cross_isa_bytes",
+    "quantile_extreme_signed_endpoints_and_plateaus",
+    "quantile_known_answers"
+   ],
+   "activation": 4
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47038926868/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:13081c84f64f9664350da4779f5b6404c56697281acdaa280b623b7c713115ea"
+  },
+  {
+   "path": "ci-artifact:47038926868/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:16f6b8575490ba7c951bceb282fae5fc57e04d7e0f9e0cd5d99121f0f57b4e47"
+  },
+  {
+   "path": "ci-artifact:47038926868/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:1d41322a804f6977b4ce2a1e4db5019e2616cf5f8f7cfdd161b76879d2d5c2d7"
+  },
+  {
+   "path": "ci-artifact:47038926868/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:e78d13b510184c34007afb0559b0922f82aa5b4001eaaac21a500a87854587ce"
+  },
+  {
+   "path": "crates/frr-core/src/rng.rs",
+   "sha256": "sha256:47bc20901e3a07033e0e6c2b32fc5c47f07140dc2a56da29fa8a3770bee77e80"
+  },
+  {
+   "path": "crates/frr-core/tests/rng.rs",
+   "sha256": "sha256:033046f6063369264edc0cd148ff7dca25e8c55c2cbbb144c5451c7fe1c5cd05"
+  },
+  {
+   "path": "registries/lifts.toml",
+   "sha256": "sha256:895229465cb844f58898d2e083ea655951fa95a68689b48dca494253cf83bbc4"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:e0fdf43efcf9b2b479327f88ed88f76ba0e0488e6edf4dba2b29b398e449df3d"
+  }
+ ],
+ "deviations": [
+  "The registries/lifts.toml row and its upstream hash are checked by the check-lifts step of both lane reports (listed under artifacts).",
+  "Test 10 (the mutation lane) is the mutants section: all four RNG mutants Killed on both ISAs with exactly their registered kills."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

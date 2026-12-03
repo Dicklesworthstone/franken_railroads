@@ -1,0 +1,126 @@
+{
+ "bead": "BD-0013",
+ "kind": "unit_tests",
+ "date": "2026-12-03",
+ "commit": "a4c052999a9699b1e4c215fb839854713df5632e",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47038926868,
+  "mutation_run_id": 47038926868,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 55,
+    "killed": 55,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 55,
+    "killed": 55,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "time::compile_fail_bare_i64_tick",
+   "verdict": "pass",
+   "file": "crates/frr-core/src/time.rs",
+   "fn": "rustdoc compile_fail block containing `schedule(42_i64)` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "time::compile_fail_release_as_valid",
+   "verdict": "pass",
+   "file": "crates/frr-core/src/time.rs",
+   "fn": "rustdoc compile_fail block containing `valid_time(ReleaseStamp` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "xtask::check_det_std_time_plant",
+   "verdict": "pass",
+   "file": "xtask/tests/det.rs",
+   "fn": "check_det_std_time_plant"
+  },
+  {
+   "name": "calendar::demurrage_71_5h",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/calendar.rs",
+   "fn": "demurrage_71_5h"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-calendar-elapsed-local-time",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "demurrage_71_5h"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-calendar-elapsed-local-time",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "demurrage_71_5h"
+   ],
+   "activation": 1
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47038926868/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:13081c84f64f9664350da4779f5b6404c56697281acdaa280b623b7c713115ea"
+  },
+  {
+   "path": "ci-artifact:47038926868/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:16f6b8575490ba7c951bceb282fae5fc57e04d7e0f9e0cd5d99121f0f57b4e47"
+  },
+  {
+   "path": "ci-artifact:47038926868/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:1d41322a804f6977b4ce2a1e4db5019e2616cf5f8f7cfdd161b76879d2d5c2d7"
+  },
+  {
+   "path": "ci-artifact:47038926868/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:e78d13b510184c34007afb0559b0922f82aa5b4001eaaac21a500a87854587ce"
+  },
+  {
+   "path": "crates/frr-core/src/time.rs",
+   "sha256": "sha256:4d3a2911b6d48a4e0eca8b6f6810cd62bec3d6d9f53ea6c8b1f9df411a7b294e"
+  },
+  {
+   "path": "crates/frr-core/tests/calendar.rs",
+   "sha256": "sha256:6cb733317c59ae268757ca65f1ee640b4e8e4d6efa1425d69399a4594172c996"
+  },
+  {
+   "path": "xtask/src/det.rs",
+   "sha256": "sha256:0a89db2270a437aa389045221ca0e88e54543580eb4e840e652979652777e3e7"
+  },
+  {
+   "path": "xtask/tests/det.rs",
+   "sha256": "sha256:f6737fc064a1c986f3507fc3ec68b13d46b2de1e08a9ce02e19af7513ed83eb8"
+  }
+ ],
+ "deviations": [
+  "Each compile_fail doctest is paired with a compiling control doctest; stable rustdoc does not check the error code, so the control proves the failure is the offending type.",
+  "The check-det CI receipt is the check-det step of both lane reports (listed under artifacts); its summary line names the scanned pure-crate set (xtask/src/det.rs, BD-0013.1)."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}
