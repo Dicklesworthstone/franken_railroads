@@ -590,32 +590,40 @@ impl DrawHarness {
             return self.mode;
         }
         #[cfg(feature = "mut-draw-sequential-rng")]
-        {
+        let chosen = {
             eprintln!(
                 "MUTANT_ACTIVATED: mut-draw-sequential-rng (replaced keyed addressing with sequential cursor RNG)"
             );
-            return AddressingMode::SequentialCursor;
-        }
-        #[cfg(feature = "mut-draw-slot-gen-key")]
-        {
+            AddressingMode::SequentialCursor
+        };
+        #[cfg(all(
+            not(feature = "mut-draw-sequential-rng"),
+            feature = "mut-draw-slot-gen-key"
+        ))]
+        let chosen = {
             eprintln!(
                 "MUTANT_ACTIVATED: mut-draw-slot-gen-key (keyed draws by arena (slot, generation) handle)"
             );
-            return AddressingMode::ArenaSlotPlusGen;
-        }
-        #[cfg(feature = "mut-draw-slot-only-key")]
-        {
+            AddressingMode::ArenaSlotPlusGen
+        };
+        #[cfg(all(
+            not(feature = "mut-draw-sequential-rng"),
+            not(feature = "mut-draw-slot-gen-key"),
+            feature = "mut-draw-slot-only-key"
+        ))]
+        let chosen = {
             eprintln!(
                 "MUTANT_ACTIVATED: mut-draw-slot-only-key (keyed draws by arena slot without generation)"
             );
-            return AddressingMode::ArenaSlotOnly;
-        }
+            AddressingMode::ArenaSlotOnly
+        };
         #[cfg(not(any(
             feature = "mut-draw-sequential-rng",
             feature = "mut-draw-slot-gen-key",
             feature = "mut-draw-slot-only-key"
         )))]
-        AddressingMode::ProductionKeyed
+        let chosen = AddressingMode::ProductionKeyed;
+        chosen
     }
 
     fn draw_car(
