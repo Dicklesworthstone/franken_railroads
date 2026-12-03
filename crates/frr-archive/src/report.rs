@@ -126,15 +126,24 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 mod tests {
     use super::*;
 
+    /// A fresh, empty scratch directory. The pid is not unique across runs on a
+    /// long-lived build host and earlier runs' directories are left in place, so
+    /// a taken name is skipped rather than reused (a reused one would not be
+    /// empty).
     fn directory(label: &str) -> PathBuf {
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "frr-report-{label}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir(&path).unwrap();
-        path
+        loop {
+            let path = std::env::temp_dir().join(format!(
+                "frr-report-{label}-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            match fs::create_dir(&path) {
+                Ok(()) => return path,
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("create scratch directory {}: {e}", path.display()),
+            }
+        }
     }
 
     #[test]
