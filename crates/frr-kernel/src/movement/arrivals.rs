@@ -100,12 +100,17 @@ impl MovementReplay {
         self.scheduler.observations().iter().flat_map(move |row| {
             let observation = decode(&row.body).expect("validated movement observation");
             observation.terminal.into_iter().flat_map(move |terminal| {
-                terminal.cars.chunks_exact(8).map(move |car| CarArrival {
-                    car: EntityKey::from_bytes(car, registry).expect("validated arrival car"),
-                    train: row.source.target,
-                    at: terminal.at,
-                    committed_by: row.source,
-                })
+                terminal
+                    .cars
+                    .as_chunks::<8>()
+                    .0
+                    .iter()
+                    .map(move |car| CarArrival {
+                        car: EntityKey::from_bytes(car, registry).expect("validated arrival car"),
+                        train: row.source.target,
+                        at: terminal.at,
+                        committed_by: row.source,
+                    })
             })
         })
     }
