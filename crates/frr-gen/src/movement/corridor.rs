@@ -269,6 +269,16 @@ impl Corridor {
         Self::new(&world.graph, world.yard, &route, &sidings)
     }
 
+    /// Run one train along the ordered path supplied to `new`, with the same
+    /// per-link time rounding and rear-clear geometry as opposing services.
+    /// The endpoint has off-path staging space for the full train.
+    pub fn schedule_one(&self, train: Train) -> Result<Vec<Passage>, MeetError> {
+        if train.length == Mm::ZERO || train.speed_mm_per_s == 0 {
+            return Err(MeetError::InvalidTrain);
+        }
+        Motion::new(train, &self.main)?.passages(&self.main)
+    }
+
     /// Evaluate an explicitly bounded roster in order. Retrying advances to a
     /// new setup supplied by the caller's draw policy. Malformed inputs and
     /// arithmetic faults stop the search and retain all earlier failures.

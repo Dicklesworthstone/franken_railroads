@@ -1,7 +1,11 @@
-//! Two freight consists on a generated corridor, each running at a constant
+//! Freight consists on generated routes, each running at a constant
 //! speed supported by the pinned Shortline force model. The caller supplies
 //! the assembled length and an uphill ruling grade for each direction. The
 //! approximation does not integrate accelerations or a downhill braking curve.
+mod route;
+
+pub use route::{FreightRoute, FreightRouteError, schedule_freight_route};
+
 use super::{
     corridor::{Corridor, MeetError, ServiceTimetable, Timetable, Train},
     sampling::OperatingSetup,
@@ -28,6 +32,23 @@ pub struct FreightTrain {
     /// Level or uphill governing grade, in parts per million.
     pub ruling_grade_ppm: i32,
 }
+
+/// A rejected constant-speed operating setup, independent of route direction.
+#[derive(Debug, PartialEq, Eq)]
+pub enum FreightSetupError {
+    InvalidLength,
+    ZeroSpeedLimit,
+    NegativeRulingGrade,
+    Performance(PerformanceError),
+    CannotSustainMovement,
+}
+
+impl std::fmt::Display for FreightSetupError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "freight setup: {self:?}")
+    }
+}
+impl std::error::Error for FreightSetupError {}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum FreightMeetError {
@@ -71,16 +92,34 @@ impl FreightTrain {
         model: &ShortlinePerformance,
         direction: Direction,
     ) -> Result<OperatingSetup, FreightMeetError> {
+        self.checked_setup(model).map_err(|cause| match cause {
+            FreightSetupError::InvalidLength => FreightMeetError::InvalidLength(direction),
+            FreightSetupError::ZeroSpeedLimit => FreightMeetError::ZeroSpeedLimit(direction),
+            FreightSetupError::NegativeRulingGrade => {
+                FreightMeetError::NegativeRulingGrade(direction)
+            }
+            FreightSetupError::Performance(cause) => {
+                FreightMeetError::Performance { direction, cause }
+            }
+            FreightSetupError::CannotSustainMovement => {
+                FreightMeetError::CannotSustainMovement(direction)
+            }
+        })
+    }
+
+    fn checked_setup(
+        self,
+        model: &ShortlinePerformance,
+    ) -> Result<OperatingSetup, FreightSetupError> {
         if self.length == Mm::ZERO {
-            return Err(FreightMeetError::InvalidLength(direction));
+            return Err(FreightSetupError::InvalidLength);
         }
         if self.speed_limit_mm_s == 0 {
-            return Err(FreightMeetError::ZeroSpeedLimit(direction));
+            return Err(FreightSetupError::ZeroSpeedLimit);
         }
         if self.ruling_grade_ppm < 0 {
-            return Err(FreightMeetError::NegativeRulingGrade(direction));
+            return Err(FreightSetupError::NegativeRulingGrade);
         }
-        let fault = |cause| FreightMeetError::Performance { direction, cause };
         let cap = self.speed_limit_mm_s.min(model.speed_limit_mm_s());
         let balance = model
             .balance(
@@ -90,15 +129,15 @@ impl FreightTrain {
                 self.ruling_grade_ppm,
                 cap,
             )
-            .map_err(fault)?;
+            .map_err(FreightSetupError::Performance)?;
         let speed = if balance.net_force_mn >= Rational::ZERO {
             cap
         } else {
             model
                 .sustaining_speed_mm_s(self.makeup, self.notch, self.rail, self.ruling_grade_ppm)
-                .map_err(fault)?
+                .map_err(FreightSetupError::Performance)?
                 .filter(|&speed| speed > 0)
-                .ok_or(FreightMeetError::CannotSustainMovement(direction))?
+                .ok_or(FreightSetupError::CannotSustainMovement)?
         };
         Ok(OperatingSetup {
             train: Train {
