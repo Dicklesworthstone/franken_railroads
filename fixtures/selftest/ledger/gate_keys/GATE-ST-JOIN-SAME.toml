@@ -1,0 +1,7 @@
+gate = "GATE-ST-JOIN-SAME"
+
+[keys."arm-a"]
+filer = "BD-0050"
+
+[keys."arm-b"]
+filer = "BD-0050"

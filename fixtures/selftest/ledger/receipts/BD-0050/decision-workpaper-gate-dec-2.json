@@ -1,0 +1,10 @@
+{
+  "cards": [
+    "rail-card-1",
+    "rail-card-2",
+    "placebo-card"
+  ],
+  "gate": "GATE-DEC-2",
+  "panel_status": "unavailable",
+  "workpaper_delivered": true
+}

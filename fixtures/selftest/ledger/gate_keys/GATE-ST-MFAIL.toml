@@ -1,0 +1,4 @@
+gate = "GATE-ST-MFAIL"
+
+[keys."mfail-check"]
+filer = "BD-0050"

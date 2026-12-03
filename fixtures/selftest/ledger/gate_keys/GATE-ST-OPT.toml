@@ -1,0 +1,4 @@
+gate = "GATE-ST-OPT"
+
+[keys."opt-check"]
+filer = "BD-0050"

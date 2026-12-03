@@ -1,0 +1,6 @@
+gate = "GATE-ST-MFB"
+
+registered_fallbacks = ["fb-st-07"]
+
+[keys."mfb-check"]
+filer = "BD-0050"

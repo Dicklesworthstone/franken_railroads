@@ -1,0 +1,12 @@
+{
+  "bead": "BD-0050",
+  "examples": {
+    "example_exit_eval": "sha256:686a7a6ec4026df798c466397f540325c3fea4e92f8565760d19672902893bd8",
+    "example_runner": "sha256:8ddb7373bf00931191b458e5f23cd025b82020f043b258d258af40e11d6435bc",
+    "example_template": "sha256:b5cd2398dd0daa91fc0e77a32fb36f25b7028573764119d546f9e5471290eace",
+    "example_validator": "sha256:9d87ec44391c6f5820ea70df6bf9cf1a8789d21af2a496442043757408e83e75"
+  },
+  "fixture_ledger_sha256": "sha256:47874ad3949e910ae5453cb3ae9a42c01652436ab6969b1d0f8c1afe5e81111f",
+  "schema_version": 1,
+  "selftest_decision_set_sha256": "sha256:315258d5f48a6e0fd393885e7b06cf972a6005153245620b5aaafe1acfab12f6"
+}

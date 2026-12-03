@@ -1,0 +1,4 @@
+gate = "GATE-EPI-6"
+
+[keys."cohort-score"]
+filer = "BD-0050"

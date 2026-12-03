@@ -1,0 +1,4 @@
+gate = "GATE-ST-NOREC"
+
+[keys."claim-check"]
+filer = "BD-0050"

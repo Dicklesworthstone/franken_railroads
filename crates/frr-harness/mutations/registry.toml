@@ -559,7 +559,19 @@ bead = "BD-0016"
 id = "mut-exit-notrun-as-met"
 package = "frr-harness"
 test = "exit"
-kills = ["exit_missing_mandatory_notrun"]
+kills = [
+    "exit_all_of_any_of",
+    "exit_historical_position_cut",
+    "exit_join_same_run",
+    "exit_milestone_requires_all",
+    "exit_missing_mandatory_notrun",
+    "exit_partner_operating_and_kind_and_power",
+    "exit_promotion_scope_mismatch",
+    "exit_report_verdict",
+    "exit_version_rescope",
+    "exit_wrong_producer_build",
+    "exit_wrong_scope_receipt_ineligible",
+]
 bead = "BD-0320"
 
 [[mutant]]
@@ -573,5 +585,12 @@ bead = "BD-0320"
 id = "mut-exit-decision-overwrite"
 package = "frr-harness"
 test = "exit"
-kills = ["exit_decision_immutable"]
+kills = ["exit_decision_immutable", "exit_report_verdict"]
 bead = "BD-0320"
+
+[[mutant]]
+id = "mut-exit-scope-ignore"
+package = "frr-harness"
+test = "selftest"
+kills = ["admission_wrong_scope_receipt"]
+bead = "BD-0050"

@@ -1,0 +1,4 @@
+gate = "GATE-ST-SCOPE"
+
+[keys."check-scope"]
+filer = "BD-0050"

@@ -27,6 +27,7 @@ mut-run-exit1-ok = []
 mut-exit-notrun-as-met = []
 mut-exit-join-ignore-run-root = []
 mut-exit-decision-overwrite = []
+mut-exit-scope-ignore = []
 
 [dependencies]
 blake3.workspace = true

@@ -1,0 +1,4 @@
+gate = "GATE-ST-MNR"
+
+[keys."mnr-check"]
+filer = "BD-0050"

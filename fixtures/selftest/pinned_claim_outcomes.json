@@ -1,0 +1,38 @@
+{
+  "bead": "BD-0050",
+  "cases": [
+    {
+      "case": "r3_unavailable_panel",
+      "claim_eligible": false,
+      "claim_explanation": "NotRun panel review cannot promote a decision-changing claim even when workpaper is delivered",
+      "claim_outcome": "ClaimUnopened",
+      "exit_delivery_explanation": "delivery consumer accepts documented NotRun with delivered decision workpaper",
+      "exit_delivery_outcome": "MetWithNotRunDisposition",
+      "gate": "GATE-DEC-2",
+      "receipt": "gates/GATE-DEC-2/2026-12-03-panel-review.md"
+    },
+    {
+      "case": "r3_underpowered_cohort",
+      "claim_eligible": false,
+      "claim_explanation": "prospective cohort fails GATE-EPI-6 n_rule power precondition (met = false); confirmatory ValidatedScoped:Prospective claim stays unopened",
+      "claim_outcome": "ClaimUnopenedUnderpowered",
+      "exit_delivery_explanation": "enrolled forecasts and descriptive scores satisfy descriptive delivery use",
+      "exit_delivery_outcome": "MetDescriptiveOnly",
+      "gate": "GATE-EPI-6",
+      "receipt": "gates/GATE-EPI-6/2026-12-03-cohort-score.md"
+    },
+    {
+      "case": "r3_wrong_producer_build",
+      "claim_eligible": false,
+      "claim_explanation": "build-bound claim evaluator rejects receipt whose BuildDigest (bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb) differs from candidate build (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)",
+      "claim_outcome": "ClaimIneligibleBuildMismatch",
+      "exit_delivery_explanation": "build-bound exit use rejects receipt from commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb (required aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)",
+      "exit_delivery_outcome": "UnmetWrongBuild",
+      "gate": "GATE-ST-BUILD",
+      "receipt": "gates/GATE-ST-BUILD/2026-12-03-build-check.md"
+    }
+  ],
+  "downstream_consumer": "BD-0070",
+  "schema_version": 1,
+  "status": "HYPOTHESIS"
+}

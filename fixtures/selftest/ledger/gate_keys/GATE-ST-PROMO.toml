@@ -1,0 +1,4 @@
+gate = "GATE-ST-PROMO"
+
+[keys."promo-check"]
+filer = "BD-0050"

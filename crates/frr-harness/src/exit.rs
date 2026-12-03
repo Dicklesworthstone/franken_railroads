@@ -44,6 +44,12 @@ crate::define_mutant!(
     MUT_EXIT_DECISION_OVERWRITE_ACTIVATIONS,
     mut_exit_decision_overwrite_activations
 );
+crate::define_mutant!(
+    "mut-exit-scope-ignore",
+    MUT_EXIT_SCOPE_IGNORE_ENABLED,
+    MUT_EXIT_SCOPE_IGNORE_ACTIVATIONS,
+    mut_exit_scope_ignore_activations
+);
 
 pub const DEFAULT_LEDGER_DIR: &str = "docs/delivery";
 pub const EXIT_REPORT_WRITTEN: i32 = 0;
@@ -556,7 +562,9 @@ fn eval_fresh(
 ) -> EvalRes {
     let g = &u.gate;
     let (mut missing, mut meet) = (Vec::new(), Vec::new());
-    let (mut s_bad, mut p_bad) = (BTreeSet::new(), BTreeSet::new());
+    #[cfg(not(feature = "mut-exit-scope-ignore"))]
+    let mut s_bad = BTreeSet::new();
+    let mut p_bad = BTreeSet::new();
     let mut rej: BTreeMap<String, String> = BTreeMap::new();
     let mut elig: BTreeMap<&str, Vec<&LoadedReceipt>> = BTreeMap::new();
 
@@ -565,11 +573,24 @@ fn eval_fresh(
             continue;
         }
         let mut ok = true;
+        #[cfg(not(feature = "mut-exit-scope-ignore"))]
         for (ax, w) in &u.scope.selectors {
             if r.receipt.scope.selectors.get(ax) != Some(w) {
                 s_bad.insert(*ax);
                 ok = false;
             }
+        }
+        #[cfg(feature = "mut-exit-scope-ignore")]
+        if u.scope
+            .selectors
+            .iter()
+            .any(|(ax, w)| r.receipt.scope.selectors.get(ax) != Some(w))
+        {
+            MUT_EXIT_SCOPE_IGNORE_ACTIVATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-exit-scope-ignore (ignoring scope selector mismatch on `{}`)",
+                u.rel
+            );
         }
         if !ok {
             continue;
@@ -717,6 +738,7 @@ fn eval_fresh(
             unsat: None,
         };
     }
+    #[cfg(not(feature = "mut-exit-scope-ignore"))]
     for ax in &s_bad {
         missing.push(MissingItem::Scope(*ax));
         if let Some(w) = u.scope.selectors.get(ax) {
@@ -751,14 +773,17 @@ fn eval_fresh(
         }
     }
     let verdict = non_sat.unwrap_or_else(|| {
-        let name = u
-            .keys
-            .iter()
-            .find(|k| !sat.contains_key(k.as_str()))
-            .map_or("unknown", GateCheckKey::as_str);
-        Verdict::NotRun {
-            cause: format!("no eligible receipt for required check `{name}`"),
-        }
+        let cause = match u.keys.iter().find(|k| !sat.contains_key(k.as_str())) {
+            Some(k) => format!("no eligible receipt for required check `{k}`"),
+            None => missing
+                .iter()
+                .find_map(|m| match m {
+                    MissingItem::Relationship(r) => Some(format!("relationship unsatisfied: {r}")),
+                    _ => None,
+                })
+                .unwrap_or_else(|| "no eligible receipt for required checks".into()),
+        };
+        Verdict::NotRun { cause }
     });
     #[cfg(not(feature = "mut-exit-notrun-as-met"))]
     let met = false;

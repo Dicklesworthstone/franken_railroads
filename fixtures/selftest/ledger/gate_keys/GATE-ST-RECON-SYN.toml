@@ -1,0 +1,4 @@
+gate = "GATE-ST-RECON-SYN"
+
+[keys."recon-check"]
+filer = "BD-0050"

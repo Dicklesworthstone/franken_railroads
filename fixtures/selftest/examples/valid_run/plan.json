@@ -1,0 +1,16 @@
+{
+  "bead": "BD-0050",
+  "run_id": "selftest-example-valid-01",
+  "runner": "frr-harness-e2e/1",
+  "script": "selftest_validator_example",
+  "self_test": false,
+  "steps": [
+    {
+      "kind": "artifact_step",
+      "object": "sample.json",
+      "predicate": "ok == true",
+      "required": true,
+      "step": "check_artifact"
+    }
+  ]
+}
