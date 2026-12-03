@@ -1,0 +1,596 @@
+# BD-0016 (frr-877.5) Core Substrate ISA Fixtures and §39.10 Capture Records.
+#
+# Every expected value and digest in this file was derived independently via
+# Python stdlib (fractions, math, datetime) and `/opt/homebrew/bin/b3sum`,
+# never from `frr` or `frr-core` output (plan §39.10).
+
+[meta]
+schema_version = 1
+bead = "BD-0016"
+case_count = 17
+fixture_set_digest = "471b53a208dc7b9ea0058acd4cadfb422c2d6a18b5e2eb81a1abcfb7a0dda2a6"
+zone_rules_revision_digest = "49fa415d914abc0e9846284dc9d96e5c5fd7edcb32bb411cace0c81d9b04597c"
+
+[[case]]
+id = "case_01"
+family = "quantities"
+po = "PO-DET-1"
+oracle = "python-stdlib-fractions-exact-rational"
+version = "plan-r7/BD-0016"
+platform = "platform-independent-exact-rational"
+command = "python3 fractions: 3-leg split (1,2,3 km @ 1000 kg) and 6-movement yard/carrier/day regrouping"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "5f6a0ae0c600c07a29818d998d76ba3161da4a771cdc5a9b456ffab0592489d3"
+outputs_digest = "bf1cfca224f41c6bb2c949b3d9bbd20efcd0e66e8dd5727b322e5aa413d49a48"
+fixture_digest = "f0d8f034478efd93cfd5f6c69c134ce6a2d72ecd4858c39824d8b6dc10bb3dea"
+mutants = ["mut-leg-rounding", "mut-qty-unit-substitution"]
+expected_refusal_codes = []
+conversion_law_ids = [7]
+zone_rule_digest = ""
+frame_ids = []
+transform_ids = []
+inputs_canonical = """
+legs_mass_kg=1000
+legs_mm=1000000,2000000,3000000
+whole_mm=6000000
+stm_divisor=4562413494408/3125
+movements=Y-A/C-1/1:90000*1500000;Y-A/C-2/1:80000*2250000;Y-A/C-1/2:70000*1750000;Y-B/C-1/1:60000*3000000;Y-B/C-2/2:50000*2500000;Y-B/C-2/1:40000*4000000"""
+expected_canonical = """
+three_leg_kg_mm=6000000000
+three_leg_stm=781250000000/190100562267
+three_leg_tkm=6/1
+regroup_kg_mm=902500000000
+regroup_stm=352539062500000/570301686801
+regroup_tkm=1805/2
+regroup_yard_eq=true
+regroup_carrier_eq=true
+regroup_day_eq=true"""
+
+[[case]]
+id = "case_02"
+family = "quantities"
+po = "PO-DET-1"
+oracle = "python-stdlib-fractions-exact-rational"
+version = "plan-r7/BD-0016"
+platform = "platform-independent-exact-rational"
+command = "python3 fractions: sub-1-stm leg conservation + exact km vs statute-mile discrimination"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "78ea719cf5b97ae1e65ff08962e8621ff42600bd4b9e08785e098f2ac52e5870"
+outputs_digest = "bc1bd608f6cdcf435e99800773f0be5a88df0afcfd0e9f482a78fb4977711c8f"
+fixture_digest = "1edd00ae865123e087cf4135c9b7682fb6a58c32ff6643410ae52f77d9a90956"
+mutants = ["mut-leg-rounding", "mut-qty-unit-substitution"]
+expected_refusal_codes = []
+conversion_law_ids = [7]
+zone_rule_digest = ""
+frame_ids = []
+transform_ids = []
+inputs_canonical = """
+mass_kg=1000
+legs_mm=1000000,2000000,3000000
+km_mm=1000000
+statute_mile_mm=1609344"""
+expected_canonical = """
+leg1_stm=390625000000/570301686801
+leg2_stm=781250000000/570301686801
+leg3_stm=390625000000/190100562267
+sum_legs_stm=781250000000/190100562267
+leg1_tkm=1/1
+whole_tkm=6/1"""
+
+[[case]]
+id = "case_03"
+family = "quantities"
+po = "PO-DET-1"
+oracle = "python-stdlib-exact-integer-bounds"
+version = "plan-r7/BD-0016"
+platform = "platform-independent-exact-rational"
+command = "python3 exact int: (2^64-1)^2 > 2^127-1 -> Overflow refusal, no receipt"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "de834c6fdfeea868232599c02efdc100a55f4f2a10144d49d8b7eaaf3db1c3c8"
+outputs_digest = "7660340813a0e18cee982ea617553210e2294e17e56b6b94a24b7e885d82fb59"
+fixture_digest = "0d1f71a43dece9b977e9459492d809a3535cf2183cbf00e14eedfa7bdfe4322c"
+mutants = []
+expected_refusal_codes = []
+conversion_law_ids = [7]
+zone_rule_digest = ""
+frame_ids = []
+transform_ids = []
+inputs_canonical = """
+mass_kg=18446744073709551615
+distance_mm=18446744073709551615
+i128_max=170141183460469231731687303715884105727"""
+expected_canonical = """
+mul_outcome=Err(Overflow)
+add_max_plus_one=Err(Overflow)
+receipt_emitted=false"""
+
+[[case]]
+id = "case_04"
+family = "quantities"
+po = "PO-DET-1,PO-DET-5"
+oracle = "python-stdlib-fractions-exact-rational"
+version = "plan-r7/BD-0016"
+platform = "platform-independent-exact-rational"
+command = "python3 fractions: +5/2, -5/2, +7/2, -7/2 at 0 dp across all 5 Rounding modes"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "d0417c31a1b6d2d22d9275e2a1966684253b0dc62579a5e234794c483fd49d98"
+outputs_digest = "7a4e80bd4e36d8f24b07023c14d5ee3929c2b114983949bd02439d50ed022fa3"
+fixture_digest = "f2537856abccfebf7f9ded397b416cf062439f82771ba0be502566c9672eb0f4"
+mutants = []
+expected_refusal_codes = []
+conversion_law_ids = [7]
+zone_rule_digest = ""
+frame_ids = []
+transform_ids = []
+inputs_canonical = "ties=+5/2,-5/2,+7/2,-7/2;dp=0;modes=ExactRequired,HalfEven,TowardZero,Floor,Ceiling"
+expected_canonical = """
++5/2:ExactRequired=Err(Inexact)
+-5/2:ExactRequired=Err(Inexact)
++5/2:HalfEven=2;res=1/2
+-5/2:HalfEven=-2;res=-1/2
++5/2:TowardZero=2;res=1/2
+-5/2:TowardZero=-2;res=-1/2
++5/2:Floor=2;res=1/2
+-5/2:Floor=-3;res=1/2
++5/2:Ceiling=3;res=-1/2
+-5/2:Ceiling=-2;res=-1/2
++7/2:HalfEven=4;res=-1/2
+-7/2:HalfEven=-4;res=1/2"""
+
+[[case]]
+id = "case_05"
+family = "quantities"
+po = "PO-DET-5"
+oracle = "python-stdlib-fractions-exact-rational"
+version = "plan-r7/BD-0016"
+platform = "platform-independent-exact-rational"
+command = "python3 fractions: ExactSpeed 78125/8382 mph vs 15, 15.00001, 14.99999 km/h cross products"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "e312818857f44732f925ae8f23bca69fc65ba568b3da8f0816e80e9c15e84157"
+outputs_digest = "b1cc425fa9faa234e032ff2b8eaae2c920916cb8365a1ba9ef1eb00c538ea17f"
+fixture_digest = "e81eefb555784dfd38645619b77b7d595d49280088debb3d8f7192914ab17ba0"
+mutants = ["mut-input-rounding"]
+expected_refusal_codes = []
+conversion_law_ids = [7]
+zone_rule_digest = ""
+frame_ids = []
+transform_ids = []
+inputs_canonical = """
+threshold_mph=234375/25146
+limit_kmh=15/1
+above_kmh=1500001/100000
+below_kmh=1499999/100000"""
+expected_canonical = """
+reduced_threshold_mph=78125/8382
+eq_cross_product=1964531250
+cmp_limit=Equal
+above_lhs=196453255968750
+thresh_rhs=196453125000000
+cmp_above=Greater
+below_lhs=196452994031250
+cmp_below=Less"""
+
+[[case]]
+id = "case_06"
+family = "quantities"
+po = "PO-DET-5"
+oracle = "python-stdlib-fractions-exact-rational"
+version = "plan-r7/BD-0016"
+platform = "platform-independent-exact-rational"
+command = "python3 fractions: 60.12345 mph controls + 15 km/h executable floor cap 4166 mm/s"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "23c1c960645cd51841fe8760f7a79fb6b7b861a468577dec5ab13a18fdc77d87"
+outputs_digest = "74f5fdbb4e3e99fb3fc6e8710118235fcf1e74c997623e566af15812ea8e9fce"
+fixture_digest = "6c9d28e303dc2f20c2aba3706b11df88afc59f615a72dc0d483c0ae41137324b"
+mutants = ["mut-input-rounding", "mut-cap-round-up"]
+expected_refusal_codes = []
+conversion_law_ids = [7]
+zone_rule_digest = ""
+frame_ids = []
+transform_ids = []
+inputs_canonical = """
+speed_mph=6012345/100000
+same_unit_hi=6012346/100000
+same_unit_lo=6012344/100000
+mixed_unit_hi_kmh=9676/100
+mixed_unit_lo_kmh=9675/100
+cap_speed_kmh=15/1"""
+expected_canonical = """
+reduced_mph=1202469/20000
+intermediate_num=30237285474
+exact_kmh=15118642737/156250000
+narrow_kmh_outcome=Err(OutOfWireRange)
+cmp_same_hi=Less
+cmp_same_lo=Greater
+cmp_mixed_hi=Less
+cmp_mixed_lo=Greater
+exact_mms=1679849193/62500
+cap_15kmh_mms=4166
+cap_15kmh_residual=2/3
+cap_60mph_mms=26877
+cap_60mph_residual=36693/62500"""
+
+[[case]]
+id = "case_07"
+family = "quantities"
+po = "PO-DET-5"
+oracle = "plan-r7-determinism-lattice"
+version = "plan-r7/BD-0016"
+platform = "platform-independent-exact-rational"
+command = "lattice join D0 < D1 < D2 < D3 < D4: weakest(D0, D4) = D4"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "236b4e28feeb8fd7ce2e8eab4dac89af9667d3c9a98a8bb1870f64d4802ddcb8"
+outputs_digest = "49c606327806b30d2086ac61350370dab10f3ee84ce44935fe4a4a441dd76f6a"
+fixture_digest = "e2f7c78ac2c8d937df6c5444048a9a61caca88cda75383a9db21854815ccfaf3"
+mutants = ["mut-weakest-min"]
+expected_refusal_codes = []
+conversion_law_ids = []
+zone_rule_digest = ""
+frame_ids = []
+transform_ids = []
+inputs_canonical = "folds=[D0,D4];[D0,D2,D4,D1];[D0];[D3,D1,D2]"
+expected_canonical = """
+fold_d0_d4=D4
+fold_mixed=D4
+fold_d0=D0
+fold_d3_d1_d2=D3"""
+
+[[case]]
+id = "case_08"
+family = "money_fx"
+po = "PO-DET-1"
+oracle = "python-stdlib-exact-integer-bounds"
+version = "plan-r7/BD-0016"
+platform = "platform-independent-exact-rational"
+command = "exact money guards: mixed-currency refusal, stale rate refusal, i128 overflow refusal, RC-532 alias"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "6cff445bddd5e64a4c1430d66485ce44ad1ec5055996809f19680b37fa4bcd19"
+outputs_digest = "e9742a0774a4d160a728b538cb157c0d502be61c15a49a6d6e7a77cce63f8de4"
+fixture_digest = "e9554ae9551ffff42827ec9f1f3ce65b3b4651ccbad0b947ea4f0f46997b5736"
+mutants = ["mut-mixed-currency-add", "mut-stale-rate"]
+expected_refusal_codes = ["RC-532"]
+conversion_law_ids = [7]
+zone_rule_digest = ""
+frame_ids = []
+transform_ids = []
+inputs_canonical = """
+add=Usd(100)+Cad(100)
+stale_published_offset_ms=+1
+overflow_add=170141183460469231731687303715884105727+1
+overflow_neg=-170141183460469231731687303715884105728"""
+expected_canonical = """
+mixed_add=Err(CurrencyMismatch)
+stale_rate=Err(MissingRate)
+i128_max_add=Err(Overflow)
+i128_min_neg=Err(Overflow)
+registry_alias_code=RC-532"""
+
+[[case]]
+id = "case_09"
+family = "money_fx"
+po = "PO-DET-1"
+oracle = "python-stdlib-fractions-exact-rational"
+version = "plan-r7/BD-0016"
+platform = "platform-independent-exact-rational"
+command = "python3 fractions: (135/100)/(75/1000) = 18/1 MXN/USD; USD 10 -> MXN 180; late MXN leg refused"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "aac9e441c26e629260b96f40011ebe34b7a885211e417a49657f090b70966c44"
+outputs_digest = "09c2e3c2d4dbe0da59c105a6466392c21b9858e9fb25399da56486aba4535177"
+fixture_digest = "2396b4a437a194411425d5bccd07ce8dc6db8846a439efa7f2a9fed1fc2e19df"
+mutants = ["mut-stale-rate"]
+expected_refusal_codes = []
+conversion_law_ids = [7]
+zone_rule_digest = ""
+frame_ids = []
+transform_ids = []
+inputs_canonical = """
+leg1=USD->CAD:135/100:Forward
+leg2=MXN->CAD:75/1000:Inverse
+amount_usd_minor=1000
+late_mxn_leg_offset_ms=+1"""
+expected_canonical = """
+cross_rate=18/1
+translated_mxn_minor=18000
+residual=0/1
+late_leg_outcome=Err(MissingRate)"""
+
+[[case]]
+id = "case_10"
+family = "money_fx"
+po = "PO-DET-1"
+oracle = "plan-r7-banxico-fix-selection"
+version = "plan-r7/BD-0016"
+platform = "platform-independent-exact-rational"
+command = "Banxico role separation: FIX(d25)=18, DOF(d26)=19, para_pagos(d27)=20; payment selects DOF(d26)=19; late publication refused"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "7e55be9e8bd1f7273426d5a59b70fee5be80b1962cee26d3db7f03d08d7d19f2"
+outputs_digest = "929b80068bb50aaf2d2152c2b0268fc40b05e2b4280d2367e96b29508ab8bd71"
+fixture_digest = "6f88def1783ee9d58c65dd5415da18fba6a8ae6ddd7e9f4f177ef2ebb4b4843d"
+mutants = ["mut-stale-rate"]
+expected_refusal_codes = []
+conversion_law_ids = [7]
+zone_rule_digest = ""
+frame_ids = []
+transform_ids = []
+inputs_canonical = """
+col_FIX=2026-11-25:18/1
+col_DOF=2026-11-26:19/1
+col_para_pagos=2026-11-27:20/1
+payment_date=2026-11-27
+late_pub_offset_ms=+1"""
+expected_canonical = """
+selected_payment_rate=19/1
+reversed_order_rate=19/1
+wrong_day_outcome=Err(MissingRate)
+late_publication_outcome=Err(MissingRate)"""
+
+[[case]]
+id = "case_11"
+family = "coordinates"
+po = "PO-NET-20"
+oracle = "python-stdlib-epsg-gn7-2-lcc-2sp-grs80"
+version = "EPSG:6372/GRS80/plan-r7"
+platform = "platform-independent-ieee754-f64-e7"
+command = "python3 math: EPSG:6372 LCC 2SP (a=6378137, 1/f=298.257222101, phi0=12N, lam0=102W, phi1=17.5N, phi2=29.5N, FE=2500000, FN=0)"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "59c9c43b8ced6adbdf1168037ca895ff28f7c84143c8d435ba7ab09adb169420"
+outputs_digest = "a96c4bec2b951d9a1ce8d1481481dfeeb102f5fdbf7d1f25b685af7276ba978f"
+fixture_digest = "218f6ee0a1c3684c4ffa9dc04a93fc38341dbed80ea1906ba22018696d28d6ef"
+mutants = ["mut-crs-axis-swap", "mut-crs-unit-substitution"]
+expected_refusal_codes = ["RC-106"]
+conversion_law_ids = []
+zone_rule_digest = ""
+frame_ids = ["ITRF2008:6372", "NAD83(CSRS)"]
+transform_ids = [6372]
+inputs_canonical = """
+crs=EPSG:6372;axes=NorthEast;unit=Metre;epoch=2010.0
+origin_ne_mm=0,2500000000
+non_origin_ne_mm=836780072,2813952218
+datum_mix=Itrf2008_vs_Nad83Csrs"""
+expected_canonical = """
+origin_lon_e7=-1020000000
+origin_lat_e7=120000000
+non_origin_lon_e7=-990000000
+non_origin_lat_e7=195000000
+origin_only_admission=Err(MissingNonOriginControl)
+full_admission_checked_count=2
+datum_mix_fault=DatumMixWithoutTransform
+datum_mix_refusal_code=RC-106
+datum_mix_exit_code=3"""
+
+[[case]]
+id = "case_12"
+family = "coordinates"
+po = "PO-NET-20"
+oracle = "plan-r7-epsg-6372-and-src-us-014-exact-factors"
+version = "EPSG:6372/EPSG:2264/plan-r7"
+platform = "platform-independent-exact-rational"
+command = "exact checks: projected refuses direct geographic decode, NE/EN axis order, ftUS=1200/3937 m, bare Z stays staged"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "28ca14e7554b82b922e026e86c1d58ecfaccfa149725792693cdc70e34112057"
+outputs_digest = "c8945953e6438877e2d31dc4492363bba665a9eb16cdb481a27b8f4b64dd5dda"
+fixture_digest = "dfa4b4a219b4b7f76918741b95cf81c0ce0f15641dc3b952d3a5b67d9c4d061c"
+mutants = ["mut-crs-geographic-tag-only", "mut-crs-axis-swap", "mut-crs-unit-substitution", "mut-crs-z-datum-inference"]
+expected_refusal_codes = []
+conversion_law_ids = []
+zone_rule_digest = ""
+frame_ids = ["ITRF2008:6372", "NAD83(2011)"]
+transform_ids = [6372, 5703]
+inputs_canonical = """
+projected_geo_probe=12,-102
+ne_raw=0,2500000
+us_ft_raw=3937000
+bare_z_mm=2240000"""
+expected_canonical = """
+projected_direct_geo=Err(UnknownProjection)
+ne_decoded_en=2500000,0
+metre_factor=1/1
+us_survey_foot_factor=1200/3937
+us_ft_3937000_m=1200000/1
+bare_z_without_evidence=None
+evidenced_z_mm=2240000"""
+
+[[case]]
+id = "case_13"
+family = "coordinates"
+po = "PO-NET-20"
+oracle = "plan-r7-vertical-evidence-rule"
+version = "plan-r7/BD-0016"
+platform = "platform-independent-exact-rational"
+command = "horizontal-only control leaves grade Unresolved; evidenced vertical resolves 1200/100000=3/250; datum mix -> RC-106"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "95a94aab82cc1e578da67fe2eee6e49ecf2f7f3f659fa1c84301b18ce6d84ae0"
+outputs_digest = "27bd2dcc85e9a82f9cd4e78e8a233244296b5284a3615893df8f2c9ceb16982f"
+fixture_digest = "c5351c194d89a644fe900174b291ee72992e2fb71600400468704cbf76c9b629"
+mutants = []
+expected_refusal_codes = ["RC-106"]
+conversion_law_ids = []
+zone_rule_digest = ""
+frame_ids = ["ITRF2008:6372"]
+transform_ids = [6372, 9001]
+inputs_canonical = """
+run_mm=100000
+h_start_mm=100000
+h_end_unevidenced_mm=102000
+h_end_evidenced_mm=101200"""
+expected_canonical = """
+unevidenced_grade=Unresolved(MissingVerticalEvidence)
+horiz_only_admission_grade=Unresolved(MissingVerticalEvidence)
+missing_height_grade=Unresolved(MissingHeight)
+evidenced_grade=Resolved(3/250)
+datum_mix_refusal_code=RC-106"""
+
+[[case]]
+id = "case_14"
+family = "calendars_clock"
+po = "PO-DET-2"
+oracle = "python-stdlib-datetime-utc-epoch"
+version = "synthetic/BD-0013.2/2026-known-answers/v1"
+platform = "platform-independent-exact-integer"
+command = "python3 datetime(UTC): spring gap, fall-back both occurrences, Chicago 06:00 operating-day cut, calendar refusal adapter"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "2aa774982fda8179dbf357c720ef333951b5751106490cf6fa3dfd1c5ddae013"
+outputs_digest = "22c2be1ca95b567c3749e73ed25f2b9f74b0e9735d9644e1b456b90ab9c9a3dd"
+fixture_digest = "c5aaaa9ae6c32c5fa6a9d776b800e5c0a3eea84f42511b6bcbdb3b18948e3dd1"
+mutants = []
+expected_refusal_codes = ["RC-530"]
+conversion_law_ids = []
+zone_rule_digest = "49fa415d914abc0e9846284dc9d96e5c5fd7edcb32bb411cace0c81d9b04597c"
+frame_ids = []
+transform_ids = []
+inputs_canonical = """
+spring_gap=America/New_York:2026-03-08T02:30
+fall_back=America/New_York:2026-11-01T01:30
+op_day_zone=America/Chicago;boundary=06:00
+op_day_probes=2026-06-15T10:59Z,2026-06-15T11:00Z,2026-03-07,2026-10-31"""
+expected_canonical = """
+spring_gap_none=Err(NonexistentLocalTime)
+spring_gap_first_valid_ms=1772953200000
+fall_back_none=Err(AmbiguousLocalTime)
+fall_back_earlier_ms=1793511000000
+fall_back_later_ms=1793514600000
+op_day_1059z=2026-06-14
+op_day_1100z=2026-06-15
+spring_op_day_ms=82800000
+fall_op_day_ms=90000000
+undeclared_scale_code=RC-530"""
+
+[[case]]
+id = "case_15"
+family = "calendars_clock"
+po = "PO-DET-2"
+oracle = "python-stdlib-datetime-utc-epoch"
+version = "synthetic/BD-0013.2/2026-known-answers/v1"
+platform = "platform-independent-exact-integer"
+command = "python3 datetime(UTC): 2026-11-01 01:30 Nuevo Laredo (Matamoros) 06:30Z/07:30Z vs Monterrey 07:30Z"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "148ff9394588fb63554ac1632c5b26d54e336103389f2afd6be3b490a437155a"
+outputs_digest = "cb8a4218a436a3fdaa1a13f7e77f7f6823fb4cf8209ff7689ade9447beab2611"
+fixture_digest = "76ac9d4bd93fcbf8ab33dc6f82d8851d3874da572fd12837eeb8b1c68cab2e16"
+mutants = ["mut-calendar-country-level-assignment"]
+expected_refusal_codes = []
+conversion_law_ids = []
+zone_rule_digest = "49fa415d914abc0e9846284dc9d96e5c5fd7edcb32bb411cace0c81d9b04597c"
+frame_ids = []
+transform_ids = []
+inputs_canonical = """
+local_label=2026-11-01T01:30
+border_locality=MX/Nuevo-Laredo:America/Matamoros
+inland_locality=MX/Monterrey:America/Monterrey"""
+expected_canonical = """
+nuevo_laredo_none=Err(AmbiguousLocalTime)
+nuevo_laredo_earlier_ms=1793514600000
+nuevo_laredo_later_ms=1793518200000
+monterrey_unambiguous_ms=1793518200000
+country_only_refused=true"""
+
+[[case]]
+id = "case_16"
+family = "calendars_clock"
+po = "PO-DET-2"
+oracle = "python-stdlib-datetime-utc-epoch"
+version = "synthetic/BD-0013.2/2026-known-answers/v1"
+platform = "platform-independent-exact-integer"
+command = "python3 datetime(UTC): 2026-03-07 08:00 -> 2026-03-10 08:30 America/New_York = 257400000 ms (71.5 h)"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "dc08f96972e2c49ba9753f644b99a631695d4da35ad115d88e6e0321f01d7a20"
+outputs_digest = "931cc026e754018ca2f14fbc835a6a4888f0826e67402a339df7cc9f8fa79f4d"
+fixture_digest = "cf925f3e846c3cb9e8ca3a8aa3dc8b00381c559c3c2a50cb2362bd0520b38c23"
+mutants = ["mut-calendar-elapsed-local-time"]
+expected_refusal_codes = ["RC-530"]
+conversion_law_ids = []
+zone_rule_digest = "49fa415d914abc0e9846284dc9d96e5c5fd7edcb32bb411cace0c81d9b04597c"
+frame_ids = []
+transform_ids = []
+inputs_canonical = """
+zone=America/New_York
+placed_local=2026-03-07T08:00
+released_local=2026-03-10T08:30
+scale=PosixMs;policy=NoLeapInSupport"""
+expected_canonical = """
+placed_utc_ms=1772888400000
+released_utc_ms=1773145800000
+elapsed_ms=257400000
+naive_local_diff_ms=261000000
+utc_without_table_code=RC-530"""
+
+[[case]]
+id = "case_17"
+family = "metamorphic"
+po = "PO-DET-1,PO-NET-20"
+oracle = "python-stdlib-fractions-and-epsg-gn7-2-lcc-2sp"
+version = "plan-r7/BD-0016"
+platform = "platform-independent-exact-rational-and-e7"
+command = "python3 fractions + EPSG:6372 LCC 2SP: short tons <-> kg exact identity and 5-point CRS forward/inverse round trip <= 1 E7"
+captured_by = "MaroonHollow (BD-0016 independent Python/b3sum oracle)"
+date = "2026-12-03"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "Computed independently with Python 3 stdlib (fractions/math/datetime) and /opt/homebrew/bin/b3sum; no Rust or frr-core binary was built or invoked."
+inputs_digest = "cf683c83cf1691cfb62809716ab51592d0112283cf2bba7ae9452cdc69b200ae"
+outputs_digest = "868fa99d947d28a9734234df8aae99386c4cc23fcc0285c22b8e98e9628f85a7"
+fixture_digest = "ed78c9dbecafe9b7b88735b4b42f0c882909848c60d555349e38acef4d5d3a9d"
+mutants = ["mut-crs-axis-swap", "mut-crs-unit-substitution"]
+expected_refusal_codes = []
+conversion_law_ids = [7]
+zone_rule_digest = ""
+frame_ids = ["ITRF2008:6372"]
+transform_ids = [6372]
+inputs_canonical = """
+short_ton_kg=45359237/50000
+kg_samples=0,1,907,908,1000,907185,10000000
+crs_points=origin:-1020000000,120000000->2500000000,0;non_origin_99W_19.5N:-990000000,195000000->2813952218,836780072;mexico_city:-991332000,194326000->2800163326,829057519;monterrey:-1003161000,256866000->2668225458,1516270507;nuevo_laredo:-995075000,274763000->2745567456,1714915665"""
+expected_canonical = """
+short_ton_kg_exact_roundtrips=7
+short_ton_kg_quantized_max_err_num=0
+crs_roundtrip_points=5
+crs_roundtrip_max_lon_e7_err=0
+crs_roundtrip_max_lat_e7_err=0
+crs_quantization_bound_e7=1"""

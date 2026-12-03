@@ -680,6 +680,17 @@ impl KgMm {
     }
 
     pub fn tonne_kilometers(self) -> Result<Rational, QuantityFault> {
+        #[cfg(feature = "mut-qty-unit-substitution")]
+        {
+            // §39.6 planted potency mutant `mut-qty-unit-substitution` (BD-0016 case 2):
+            // substitute statute mile (1,609,344 mm) for kilometer (1,000,000 mm).
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-qty-unit-substitution ({} kg·mm divided by 1,609,344,000 instead of 1,000,000,000)",
+                self.0
+            );
+            Rational::new(self.0, 1_609_344_000)
+        }
+        #[cfg(not(feature = "mut-qty-unit-substitution"))]
         Rational::new(self.0, 1_000_000_000)
     }
 }

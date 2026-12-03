@@ -547,3 +547,10 @@ package = "frr-core"
 test = "gauge_wire"
 kills = ["check_receipt_ref_has_no_kind"]
 bead = "BD-0019.1"
+
+[[mutant]]
+id = "mut-qty-unit-substitution"
+package = "frr-core"
+test = "core_fixtures"
+kills = ["core_fixtures::case_01", "core_fixtures::case_02"]
+bead = "BD-0016"

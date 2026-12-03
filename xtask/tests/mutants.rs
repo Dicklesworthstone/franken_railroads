@@ -96,7 +96,7 @@ MUTANT_ACTIVATED: mut-adm-prefix-capability (matched `fsci_opt::linprog::Highs` 
 ";
 
 /// Committed `crates/frr-harness/mutations/registry.toml` validates cleanly against the real
-/// workspace with all 66 rows, zero unregistered `mut-*` features, and every kill function present.
+/// workspace with all 67 rows, zero unregistered `mut-*` features, and every kill function present.
 #[test]
 fn mutants_registry_complete() {
     let repo = repo_root();
@@ -104,8 +104,8 @@ fn mutants_registry_complete() {
         .unwrap_or_else(|errs| panic!("committed mutation registry failed validation: {errs:#?}"));
     assert_eq!(
         reg.mutant.len(),
-        66,
-        "committed registry must register all 66 workspace mutants"
+        67,
+        "committed registry must register all 67 workspace mutants"
     );
     eprintln!(
         "mutants_registry_complete: validated {} registered mutants across workspace",

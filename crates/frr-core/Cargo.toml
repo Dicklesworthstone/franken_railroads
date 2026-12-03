@@ -68,6 +68,8 @@ mut-reg-rc610-as-608 = []
 # §39.6 planted potency mutants (BD-0019.1 Gauge wire values).
 mut-gw-map-seven-rows = []
 mut-gw-ref-with-kind = []
+# §39.6 planted potency mutant (BD-0016 core fixtures case 2: km read as statute mile).
+mut-qty-unit-substitution = []
 
 [dev-dependencies]
 serde_json.workspace = true
