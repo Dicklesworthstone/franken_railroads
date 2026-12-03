@@ -1,0 +1,32 @@
+# DESIGN (§32.4, BD-0013.3): registered clock witnesses for durable commit bounds.
+#
+# Each row binds a witness id, source kind, time scale, conversion policy,
+# precision, and declared uncertainty bound (including scale-conversion
+# uncertainty per DR P-12) to its content-addressed BLAKE3 `revision` digest.
+# Changing a source, scale, conversion policy, precision, or bound without
+# updating `revision` fails validation.
+#
+# No live synchronization method or external timestamp authority is admitted
+# here; live source admission belongs to BD-0156. Only the sealed simulated
+# profile and local development profile are listed initially.
+schema_version = 1
+
+[[witness]]
+id = "sim-sealed-v1"
+revision = "5dc4708fe1e86bca131d2b0591179182d86d83e54517390233fededb05f14d16"
+source = { kind = "SimulatedEpoch", epoch_origin_ms = 1767225600000, calendar_rules = "0000000000000000000000000000000000000000000000000000000000000001" }
+scale = { kind = "PosixMs" }
+conversion = { kind = "NoLeapInSupport", from_ms = 1767225600000, to_ms = 1798761600000 }
+precision_ms = 0
+uncertainty_bound_ms = 0
+note = "Sealed simulation and gym profile (D0): pure function of ScenarioEpoch and Tick, no host clock."
+
+[[witness]]
+id = "local-host-profile-v1"
+revision = "0dc1dc0e080810e856ff7395b302a4f2248aa680ddec2b26e90a152da0022110"
+source = { kind = "HostRealtime", sync_policy = "0000000000000000000000000000000000000000000000000000000000000002" }
+scale = { kind = "PosixMs" }
+conversion = { kind = "RefuseLeapLabels" }
+precision_ms = 10
+uncertainty_bound_ms = 50
+note = "Local development host profile only; no live synchronization method is admitted before BD-0156."

@@ -13,6 +13,7 @@ schema_version = 1
 
 [guard]
 home = "frr_core::key"
+extra_homes = ["frr_core::time::witness"]
 constructors = ["new_checked", "from_raw"]
 types = [
     "EntityKind", "EntityKey", "EntityId", "TrackId", "BlockId", "LeadId",
@@ -26,7 +27,7 @@ types = [
     "MowScheduleRef", "WorkScopeRef", "LegalCiteRef", "PairedRunRef", "FlowPerimeterRef", "TerminalValueReceiptRef",
     "TerminalReferenceReceiptRef", "ObligationRef", "HandoverPolicyRef", "DisposalMarketRef", "QualificationProgramRef", "FxReceiptRef",
     "DelayVolumeFitRef", "ScenarioSetDigest", "ExecutionReceiptRef", "EvidenceArtifactRef", "BuildDigest", "SnapshotDigest",
-    "GateId", "FallbackId", "TruthFamilyId",
+    "GateId", "FallbackId", "TruthFamilyId", "RecordStamp",
 ]
 
 [[site]]

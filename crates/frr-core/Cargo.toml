@@ -42,6 +42,9 @@ mut-time-tick-wrap = []
 mut-time-interval-closed = []
 mut-key-phase-order = []
 mut-wire-generation-zero = []
+# §39.6 planted potency mutants (BD-0013.3 test 8).
+mut-witness-before-only = []
+mut-witness-host-clock-read = []
 
 [dev-dependencies]
 serde_json.workspace = true

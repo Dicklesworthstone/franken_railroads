@@ -121,6 +121,8 @@ pub struct Regions {
 #[serde(deny_unknown_fields)]
 pub struct KeyGuard {
     pub home: String,
+    #[serde(default)]
+    pub extra_homes: Vec<String>,
     pub types: Vec<String>,
     pub constructors: Vec<String>,
     #[serde(default)]
@@ -383,6 +385,7 @@ struct Cx<'a> {
     ceil: &'a BTreeMap<String, [bool; 5]>,
     sites: BTreeMap<&'a str, &'a str>,
     key_home: &'a str,
+    key_extra_homes: &'a [String],
     key_types: BTreeSet<&'a str>,
     key_ctors: BTreeSet<&'a str>,
     key_sites: BTreeSet<&'a str>,
@@ -557,7 +560,11 @@ impl Cx<'_> {
                 modpath.extend(stack.iter().filter(|x| x.1 == "mod").map(|x| x.2.clone()));
                 let modpath = modpath.join("::");
                 let home = modpath == self.key_home
-                    || modpath.starts_with(&format!("{}::", self.key_home));
+                    || modpath.starts_with(&format!("{}::", self.key_home))
+                    || self
+                        .key_extra_homes
+                        .iter()
+                        .any(|h| modpath == h.as_str() || modpath.starts_with(&format!("{h}::")));
                 let at = site();
                 let registered = at.as_deref().is_some_and(|s| self.key_sites.contains(s));
                 if !home && !registered {
@@ -626,6 +633,7 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
             .map(|c| (c.site.as_str(), c.region.as_str()))
             .collect(),
         key_home: &keys.guard.home,
+        key_extra_homes: &keys.guard.extra_homes,
         key_types: keys.guard.types.iter().map(String::as_str).collect(),
         key_ctors: keys.guard.constructors.iter().map(String::as_str).collect(),
         key_sites: keys.site.iter().map(|s| s.site.as_str()).collect(),

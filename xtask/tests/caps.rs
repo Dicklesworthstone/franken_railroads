@@ -407,57 +407,73 @@ fn key_sites_registry_refusals() {
     }
 }
 
-/// The committed guard covers every `frr-core::key` type with a checked
-/// constructor and names no type that is not declared there, so a key row
-/// added to `key.rs` without its guard entry fails here.
+/// The committed guard covers every guarded home module (`frr-core::key` plus
+/// any `extra_homes` such as `frr-core::time::witness` for `RecordStamp`) and
+/// names no type that is not declared there, so a guarded type added without
+/// its guard entry fails here.
 #[test]
 fn key_sites_cover_key_rs() {
     let keys = caps::load_key_sites(&root().join(caps::KEY_SITES)).unwrap();
     let guarded: BTreeSet<&str> = keys.guard.types.iter().map(String::as_str).collect();
-    let src = fs::read_to_string(root().join("crates/frr-core/src/key.rs")).unwrap();
+    let mut sources = vec![fs::read_to_string(root().join("crates/frr-core/src/key.rs")).unwrap()];
+    for extra in &keys.guard.extra_homes {
+        let mut parts = extra.split("::");
+        let krate = parts.next().expect("crate segment").replace('_', "-");
+        let mut path = root().join("crates").join(krate).join("src");
+        let rest: Vec<&str> = parts.collect();
+        for seg in &rest[..rest.len().saturating_sub(1)] {
+            path = path.join(seg);
+        }
+        let leaf = rest.last().expect("module leaf");
+        sources.push(fs::read_to_string(path.join(format!("{leaf}.rs"))).unwrap());
+    }
     let mut declared = BTreeSet::new();
     // Types whose own top-level `impl` defines a guarded constructor.
-    let mut current: Option<String> = None;
-    for line in src.lines() {
-        let l = line.trim_start();
-        if let Some(mut rest) = line.strip_prefix("impl") {
-            // Skip `impl<…>` generics, then take the self type (after `for`).
-            if rest.starts_with('<') {
-                let mut depth = 0usize;
-                let end = rest
-                    .char_indices()
-                    .find(|&(_, c)| {
-                        depth = match c {
-                            '<' => depth + 1,
-                            '>' => depth - 1,
-                            _ => depth,
-                        };
-                        c == '>' && depth == 0
-                    })
-                    .map_or(rest.len(), |(i, _)| i + 1);
-                rest = &rest[end..];
+    for src in &sources {
+        let mut current: Option<String> = None;
+        for line in src.lines() {
+            let l = line.trim_start();
+            if let Some(mut rest) = line.strip_prefix("impl") {
+                // Skip `impl<…>` generics, then take the self type (after `for`).
+                if rest.starts_with('<') {
+                    let mut depth = 0usize;
+                    let end = rest
+                        .char_indices()
+                        .find(|&(_, c)| {
+                            depth = match c {
+                                '<' => depth + 1,
+                                '>' => depth - 1,
+                                _ => depth,
+                            };
+                            c == '>' && depth == 0
+                        })
+                        .map_or(rest.len(), |(i, _)| i + 1);
+                    rest = &rest[end..];
+                }
+                let rest = rest.rsplit(" for ").next().unwrap_or(rest);
+                current = rest
+                    .split(['<', ' ', '{'])
+                    .find(|w| !w.is_empty())
+                    .map(str::to_string);
+            } else if line.starts_with('}') {
+                current = None;
             }
-            let rest = rest.rsplit(" for ").next().unwrap_or(rest);
-            current = rest
-                .split(['<', ' ', '{'])
-                .find(|w| !w.is_empty())
-                .map(str::to_string);
-        } else if line.starts_with('}') {
-            current = None;
-        }
-        let defines = keys.guard.constructors.iter().any(|c| {
-            l.starts_with(&format!("pub fn {c}(")) || l.starts_with(&format!("pub const fn {c}("))
-        });
-        if defines && let Some(t) = &current {
-            declared.insert(t.clone());
+            let defines = keys.guard.constructors.iter().any(|c| {
+                l.starts_with(&format!("pub fn {c}("))
+                    || l.starts_with(&format!("pub const fn {c}("))
+            });
+            if defines && let Some(t) = &current {
+                declared.insert(t.clone());
+            }
         }
     }
     // Types the key macros declare (each macro defines `new_checked`).
+    let key_src = &sources[0];
     for mac in ["integer_keys! {", "digest_references! {", "text_keys! {"] {
-        let at = src
+        let at = key_src
             .find(&format!("\n{mac}"))
             .unwrap_or_else(|| panic!("{mac}"));
-        let body = &src[at + mac.len() + 1..];
+        let body = &key_src[at + mac.len() + 1..];
         let body = &body[..body.find("\n}").unwrap()];
         for item in body.split(',') {
             let name: String = item
@@ -472,22 +488,66 @@ fn key_sites_cover_key_rs() {
     }
     let declared: BTreeSet<&str> = declared.iter().map(String::as_str).collect();
     eprintln!(
-        "key.rs declares {} constructor-bearing types",
+        "guarded homes declare {} constructor-bearing types",
         declared.len()
     );
     assert!(
         declared.contains("EntityKey")
             && declared.contains("GateId")
             && declared.contains("TrackId")
+            && declared.contains("RecordStamp")
     );
     assert_eq!(
         declared.difference(&guarded).collect::<Vec<_>>(),
         Vec::<&&str>::new(),
-        "key types with a checked constructor missing from [guard] types"
+        "key/stamp types with a checked constructor missing from [guard] types"
     );
     assert_eq!(
         guarded.difference(&declared).collect::<Vec<_>>(),
         Vec::<&&str>::new(),
-        "[guard] types not declared in frr-core::key"
+        "[guard] types not declared in guarded homes"
     );
+}
+
+/// BD-0013.3 test 9 (`witness::record_stamp_shape` construction-lint leg):
+/// `RecordStamp::new_checked` outside its declaring module and outside any
+/// registered ledger minting site fails `caps/key-construction`; registering
+/// the site or declaring it inside `extra_homes` passes.
+#[test]
+fn record_stamp_construction_lint() {
+    let plant = "\npub fn spoof_stamp(ts: i64, anchor: [u8; 32]) -> RecordStamp {\n    RecordStamp::new_checked(ts, anchor)\n}\n";
+    let ws = fixture("record-stamp-unregistered");
+    edit(&ws, KEY_SITES_REL, |s| {
+        s.replace("\"TrackId\"]", "\"TrackId\", \"RecordStamp\"]")
+    });
+    append(&ws, RUNTIME_LIB, plant);
+    let f = only(&run(&ws), "caps/key-construction");
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert_eq!(f[0].0, RUNTIME_LIB);
+    assert!(
+        f[0].1
+            .contains("RecordStamp::new_checked in fixture_runtime::spoof_stamp"),
+        "{f:?}"
+    );
+
+    // Registering the ledger minting site passes.
+    append(
+        &ws,
+        KEY_SITES_REL,
+        "\n[[site]]\nsite = \"fixture_runtime::spoof_stamp\"\nrole = \"mint\"\n",
+    );
+    assert_eq!(run(&ws).exit(), caps::EXIT_OK);
+
+    // Declaring module listed in `extra_homes` passes without a [[site]] row.
+    let ws = fixture("record-stamp-extra-home");
+    edit(&ws, KEY_SITES_REL, |s| {
+        s.replace(
+            "home = \"fixture_runtime::keys\"",
+            "home = \"fixture_runtime::keys\"\nextra_homes = [\"fixture_runtime::witness\"]",
+        )
+        .replace("\"TrackId\"]", "\"TrackId\", \"RecordStamp\"]")
+    });
+    append(&ws, RUNTIME_LIB, "pub mod witness;\n");
+    fs::write(ws.join("crates/fixture-runtime/src/witness.rs"), plant).unwrap();
+    assert_eq!(run(&ws).exit(), caps::EXIT_OK);
 }

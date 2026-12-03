@@ -29,6 +29,7 @@ use core::fmt;
 use serde::{Deserialize, Deserializer, Serialize, de};
 
 pub mod calendar;
+pub mod witness;
 pub use calendar::{
     CalendarArithmetic, CalendarAssignment, CalendarAssignments, CalendarFault, CalendarRuleError,
     CivilInstant, LocalResolution, LocalTimeEvidence, MissingCalendarAssignment, OperatingCalendar,

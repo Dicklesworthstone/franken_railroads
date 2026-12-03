@@ -294,3 +294,17 @@ package = "frr-core"
 test = "time"
 kills = ["wire::delivery_cursor_generation_none_vs_some"]
 bead = "BD-0013.1"
+
+[[mutant]]
+id = "mut-witness-before-only"
+package = "frr-core"
+test = "clock_witness"
+kills = ["witness::before_only_rejected"]
+bead = "BD-0013.3"
+
+[[mutant]]
+id = "mut-witness-host-clock-read"
+package = "frr-core"
+test = "clock_witness"
+kills = ["witness::replay_no_host_clock"]
+bead = "BD-0013.3"
