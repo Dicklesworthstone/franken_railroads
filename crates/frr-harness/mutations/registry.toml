@@ -322,3 +322,67 @@ package = "frr-core"
 test = "clock_witness"
 kills = ["witness::replay_no_host_clock"]
 bead = "BD-0013.3"
+
+[[mutant]]
+id = "mut-store-head-before-idem"
+package = "frr-store"
+test = "suite"
+kills = ["memory::crash_cut_ack", "memory::exact_retry_after_head_advance"]
+bead = "BD-0024.3"
+
+[[mutant]]
+id = "mut-store-pin-ignored"
+package = "frr-store"
+test = "contract"
+kills = ["maint::reader_pin_survives_reclaim"]
+bead = "BD-0024.1"
+
+[[mutant]]
+id = "mut-memstore-skip-persist"
+package = "frr-store"
+test = "memory"
+kills = ["memory::crash_at_ack", "memory::persist_before_publish"]
+bead = "BD-0024.2"
+
+[[mutant]]
+id = "mut-store-root-before-bytes"
+package = "frr-store"
+test = "suite"
+kills = [
+    "memory::crash_cut_ack",
+    "memory::crash_cut_fence_check",
+    "memory::crash_cut_metadata_commit",
+    "memory::isolation",
+    "memory::root_last_visibility",
+]
+bead = "BD-0024.3"
+
+[[mutant]]
+id = "mut-store-gc-heads-only"
+package = "frr-store"
+test = "suite"
+kills = [
+    "memory::reader_pin_survives_reclaim",
+    "memory::reclaim_vs_install_race",
+    "memory::reclaim_vs_publish_race",
+    "memory::retained_reader_resume",
+]
+bead = "BD-0024.3"
+
+[[mutant]]
+id = "mut-store-equal-epoch-accept"
+package = "frr-store"
+test = "suite"
+kills = ["memory::fence_equal_epoch_conflict"]
+bead = "BD-0024.3"
+
+[[mutant]]
+id = "mut-store-ack-before-commit"
+package = "frr-store"
+test = "suite"
+kills = [
+    "memory::crash_cut_ack",
+    "memory::inline_small_object",
+    "memory::root_last_visibility",
+]
+bead = "BD-0024.3"

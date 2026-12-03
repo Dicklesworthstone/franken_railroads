@@ -1,0 +1,36 @@
+[package]
+name = "frr-store"
+version = "0.1.0"
+description = "Versioned store contract, reference memory driver, and driver-generic semantic suite for FrankenRailroads"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[package.metadata.frr]
+determinism = "D0"
+
+[dependencies]
+frr-core.workspace = true
+serde.workspace = true
+
+[features]
+default = ["semantic-suite"]
+# Exports `frr_store::suite` so downstream crates (e.g. `frr-runtime` in BD-0044/0046/0081)
+# can run the exact same driver-generic semantic suite against alternative backends.
+semantic-suite = []
+# §39.6 planted potency mutants (BD-0024.1, BD-0024.2, BD-0024.3); never enabled outside `xtask mutants`.
+mut-store-head-before-idem = []
+mut-store-pin-ignored = []
+mut-memstore-skip-persist = []
+mut-store-root-before-bytes = []
+mut-store-gc-heads-only = []
+mut-store-equal-epoch-accept = []
+mut-store-ack-before-commit = []
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

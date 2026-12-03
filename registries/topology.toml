@@ -44,6 +44,7 @@ edge = [
     { from = "xtask", to = "frr-net-schema", kind = "normal", feature = "" },
     { from = "frr-net-schema", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-store", to = "frr-core", kind = "normal", feature = "" },
 ]
 
 [[root]]
@@ -91,6 +92,13 @@ asupersync = "none"
 [[root]]
 id = "frr-core"
 package = "frr-core"
+target = "lib"
+lane = "open"
+asupersync = "none"
+
+[[root]]
+id = "frr-store"
+package = "frr-store"
 target = "lib"
 lane = "open"
 asupersync = "none"
