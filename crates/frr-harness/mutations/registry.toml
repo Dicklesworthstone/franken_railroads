@@ -533,3 +533,17 @@ kills = [
     "rc608_rc610_paired",
 ]
 bead = "BD-0018"
+
+[[mutant]]
+id = "mut-gw-map-seven-rows"
+package = "frr-core"
+test = "gauge_wire"
+kills = ["claim_type_mapping_table"]
+bead = "BD-0019.1"
+
+[[mutant]]
+id = "mut-gw-ref-with-kind"
+package = "frr-core"
+test = "gauge_wire"
+kills = ["check_receipt_ref_has_no_kind"]
+bead = "BD-0019.1"

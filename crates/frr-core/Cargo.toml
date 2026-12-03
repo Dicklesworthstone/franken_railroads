@@ -65,6 +65,9 @@ mut-draw-seq-mint = []
 mut-reg-wildcard-arm = []
 mut-reg-truth-repair = []
 mut-reg-rc610-as-608 = []
+# §39.6 planted potency mutants (BD-0019.1 Gauge wire values).
+mut-gw-map-seven-rows = []
+mut-gw-ref-with-kind = []
 
 [dev-dependencies]
 serde_json.workspace = true

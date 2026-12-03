@@ -1,0 +1,69 @@
+# BD-0019.1 test 12 (canonical_bytes_isa_stable) independent §39.10 golden bytes.
+# Computed directly from the v1 big-endian wire specification (OPEN-EPI-3).
+schema_version = 1
+
+[[vector]]
+name = "evidence_cut_id"
+len = 35
+hex = "00010110171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4dbe2e9"
+
+[[vector]]
+name = "civil_instant_with_offset"
+len = 66
+hex = "000102000007e90b02011e0000fa000f416d65726963612f4368696361676f2124272a2d303336393c3f4245484b4e5154575a5d606366696c6f7275787b7e01fed4"
+
+[[vector]]
+name = "civil_instant_without_evidence"
+len = 64
+hex = "000102000007e90b02011e0000fa000f416d65726963612f4368696361676f2124272a2d303336393c3f4245484b4e5154575a5d606366696c6f7275787b7e00"
+
+[[vector]]
+name = "civil_instant_occurrence_earlier"
+len = 65
+hex = "000102000007e90b02011e0000fa000f416d65726963612f4368696361676f2124272a2d303336393c3f4245484b4e5154575a5d606366696c6f7275787b7e0201"
+
+[[vector]]
+name = "civil_instant_zone_rules_b"
+len = 66
+hex = "000102000007e90b02011e0000fa000f416d65726963612f4368696361676fa5aaafb4b9bec3c8cdd2d7dce1e6ebf0f5faff04090e13181d22272c31363b4001fed4"
+
+[[vector]]
+name = "check_receipt_ref"
+len = 35
+hex = "0001034049525b646d767f88919aa3acb5bec7d0d9e2ebf4fd060f18212a333c454e57"
+
+[[vector]]
+name = "claim_type_known_answer"
+len = 4
+hex = "00010401"
+
+[[vector]]
+name = "claim_type_parity"
+len = 4
+hex = "00010402"
+
+[[vector]]
+name = "claim_type_holdout"
+len = 5
+hex = "0001040301"
+
+[[vector]]
+name = "claim_type_prospective"
+len = 5
+hex = "0001040302"
+
+[[vector]]
+name = "claim_type_reconciliation_p42"
+len = 8
+hex = "000104040000002a"
+
+[[vector]]
+name = "claim_type_performance"
+len = 4
+hex = "00010405"
+
+[[vector]]
+name = "claim_type_mapping_table"
+len = 122
+hex = "0001050008000b4b6e6f776e416e737765720100000650617269747902000007486f6c646f75740300000b50726f73706563746976650400000e5265636f6e63696c696174696f6e0501000b506572666f726d616e636506000009496e74656772697479000000104465636973696f6e45766964656e63650000"
+

@@ -1,0 +1,43 @@
+# BD-0019.1 (plan §8.3, §39.2, §40.2, MF-1 / ID-40):
+# The single declared CheckKind -> Option<ClaimType> mapping table.
+#
+# File path is HYPOTHESIS (placed under fixtures/gauge/ rather than
+# fixtures/permanent/ because fixtures/permanent/ is reserved strictly for
+# §39.5 counterexample directories indexed by fixtures/permanent/MANIFEST.toml).
+# The eight CheckKind variant names and their ClaimType mappings are the plan's
+# normative §40.2 / §8.3 specification.
+
+schema_version = 1
+
+[[row]]
+check_kind = "KnownAnswer"
+claim_type = "KnownAnswer"
+
+[[row]]
+check_kind = "Parity"
+claim_type = "Parity"
+
+[[row]]
+check_kind = "Holdout"
+claim_type = "ValidatedScoped(Holdout)"
+
+[[row]]
+check_kind = "Prospective"
+claim_type = "ValidatedScoped(Prospective)"
+
+[[row]]
+check_kind = "Reconciliation"
+claim_type = "Reconciliation"
+requires_partner = true
+
+[[row]]
+check_kind = "Performance"
+claim_type = "Performance"
+
+[[row]]
+check_kind = "Integrity"
+claim_type = "none"
+
+[[row]]
+check_kind = "DecisionEvidence"
+claim_type = "none"

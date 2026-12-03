@@ -3067,12 +3067,25 @@ IDS_SHARED_SCALARS = (
     # 6. Authority wire enums (2; C-08)
     "Mode", "Target",
 )
+# BD-0019.1 (§6.3, §8.3, §8.6, §11.3, §35.1): Gauge-meaning wire values homed
+# across frr-core modules (`EvidenceCutId` is already guarded in IDS_SHARED_SCALARS).
+GAUGE_WIRE_HOMES = (
+    ("src/gauge_wire.rs", ("CheckReceiptRef", "ClaimType", "PublicLeg")),
+    ("src/time.rs", ("Bound", "Bounds", "DeliveryCursor", "ReleaseStamp", "SimCursor")),
+    ("src/time/calendar.rs", ("CivilInstant",)),
+    ("src/lane.rs", ("LicenceLane", "PartnerId", "Taint")),
+)
 # Week-0 public-archive capture inventory (`frr-archive`, standalone download tooling outside the §35.1
 # domain crate graph) declares `struct Target` for an HTTP download row, unrelated to §29.3
 # `frr_core::ids::Target` (`enum Target { Sandbox, Real }`). Only that exact (name, path, kind) is
 # excluded; any `enum Target` anywhere outside `ids.rs`, or any `Target` in any other crate, still fails.
+# Similarly, week-1 `frr-harness` has two local pre-BD-0320 `ClaimType` copies (criteria.rs enum and
+# obligations.rs newtype) because `frr-harness` has no Cargo edge to `frr-core` until BD-0320 homes §40.2
+# gate types; both rows are deleted when BD-0320 re-types `frr-harness` onto `frr_core::gauge_wire::ClaimType`.
 SINGLE_HOME_EXEMPTIONS = {
     ("Target", "crates/frr-archive/src/inventory.rs", "struct"),
+    ("ClaimType", "crates/frr-harness/src/criteria.rs", "enum"),
+    ("ClaimType", "crates/frr-harness/src/obligations.rs", "struct"),
 }
 # Comments, raw strings, char literals and strings, so text inside them never reads as a declaration.
 _RUST_SKIP = re.compile(r'//[^\n]*|/\*.*?\*/|\bb?r(#*)".*?"\1|\'(?:\\.|[^\'\\\n])\'|"(?:\\.|[^"\\])*"', re.S)
@@ -3173,7 +3186,8 @@ def single_home_check(m, ctx):
             key_home_rel = os.path.relpath(key_home, base)
             ids_home_rel = os.path.relpath(ids_home, base)
             has_ids_home = os.path.isfile(ids_home)
-            watched = set(ROUND4_SHARED_REFS) | set(IDS_SHARED_SCALARS)
+            gauge_names = tuple(n for _, ns in GAUGE_WIRE_HOMES for n in ns)
+            watched = set(ROUND4_SHARED_REFS) | set(IDS_SHARED_SCALARS) | set(gauge_names)
             found, files = {n: [] for n in watched}, 0
             for _, d in members:
                 for dirpath, dirnames, names in os.walk(os.path.join(d, "src")):
@@ -3214,11 +3228,45 @@ def single_home_check(m, ctx):
                         viol.append(V(name, f"declared {len(at)} time(s), 0 in {ids_home_rel}; "
                                             f"a shared id/scalar has one home (CV-14): {where}"))
                 ids_stats = {"checked": False, "home": ids_home_rel, "why": f"{ids_home_rel} not present"}
+            gw_all_present, gw_checked_names, gw_at_home, gw_homes = True, 0, 0, {}
+            for rel_in_core, gw_names in GAUGE_WIRE_HOMES:
+                gw_abs = os.path.join(homes[0], rel_in_core)
+                gw_rel = os.path.relpath(gw_abs, base)
+                if os.path.isfile(gw_abs):
+                    gw_checked_names += len(gw_names)
+                    local_ok = 0
+                    for name in gw_names:
+                        at = found[name]
+                        n_home = sum(p == gw_rel for p, _ in at)
+                        if n_home != 1 or len(at) != 1:
+                            where = ", ".join(f"{p}:{line}" for p, line in at) or "nowhere"
+                            viol.append(V(name, f"declared {len(at)} time(s), {n_home} in {gw_rel}; "
+                                                f"a shared gauge wire value has one home (CV-14): {where}"))
+                        else:
+                            local_ok += 1
+                    gw_at_home += local_ok
+                    gw_homes[gw_rel] = {"checked": True, "names": len(gw_names), "declared_once_at_home": local_ok}
+                else:
+                    gw_all_present = False
+                    for name in gw_names:
+                        at = found[name]
+                        if at:
+                            where = ", ".join(f"{p}:{line}" for p, line in at)
+                            viol.append(V(name, f"declared {len(at)} time(s), 0 in {gw_rel}; "
+                                                f"a shared gauge wire value has one home (CV-14): {where}"))
+                    gw_homes[gw_rel] = {"checked": False, "why": f"{gw_rel} not present"}
             _SINGLE_HOME_CACHE[base] = (viol, {
                 "checked": True, "home": key_home_rel, "names": len(ROUND4_SHARED_REFS), "members": len(members),
                 "files": files, "declared_once_at_home": sum(
                     len(found[n]) == 1 and found[n][0][0] == key_home_rel for n in ROUND4_SHARED_REFS),
-                "ids": ids_stats})
+                "ids": ids_stats,
+                "gauge_wire": {
+                    "checked": gw_all_present,
+                    "names": len(gauge_names),
+                    "checked_names": gw_checked_names,
+                    "declared_once_at_home": gw_at_home,
+                    "homes": gw_homes,
+                }})
     viol, stats = _SINGLE_HOME_CACHE[base]
     ctx["single_home"] = dict(stats)
     return list(viol)

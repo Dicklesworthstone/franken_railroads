@@ -9,6 +9,7 @@
 
 pub mod crs;
 pub mod digest;
+pub mod gauge_wire;
 pub mod ids;
 pub mod key;
 pub mod lane;
