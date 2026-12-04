@@ -555,7 +555,17 @@ fn require_same_registry(
 
 /// Checked addition of two bound amounts on the `frr` side (FA has no addition).
 pub fn checked_add(a: BoundAmount, b: BoundAmount) -> Result<BoundAmount, FaAdapterError> {
-    require_equal_bindings(a.binding, b.binding)?;
+    let bindings = require_equal_bindings(a.binding, b.binding);
+    #[cfg(feature = "mut-dr-ex03-bare-unit")]
+    {
+        // BD-0346 potency mutant (DR EX-03): forwards a bare unit, so only the mantissas combine.
+        eprintln!(
+            "MUTANT_ACTIVATED: mut-dr-ex03-bare-unit (bindings not compared; bare unit forwarded)"
+        );
+        let _ = bindings;
+    }
+    #[cfg(not(feature = "mut-dr-ex03-bare-unit"))]
+    bindings?;
     let minor = a
         .minor
         .checked_add(b.minor)

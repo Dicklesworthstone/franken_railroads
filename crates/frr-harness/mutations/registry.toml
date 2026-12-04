@@ -1019,3 +1019,11 @@ package = "frr-claim"
 test = "actor_cut"
 kills = ["actor_bilateral_report", "actor_cursor_same_principal_generation", "actor_dated_correction_desks_a_b", "actor_same_tick_order"]
 bead = "BD-0020"
+
+[[mutant]]
+id = "mut-dr-ex03-bare-unit"
+package = "frr-core"
+test = "fa_money_battery"
+features = ["fa-money-core", "fa-money-alloc", "fa-money-probe"]
+kills = ["battery_mixed_currency_refused", "battery_registry_alias_refused", "cross_isa", "receipt_complete"]
+bead = "BD-0346"
