@@ -1,7 +1,7 @@
 [package]
 name = "frr-net-schema"
 version = "0.1.0"
-description = "Parser-free railroad network identities and versioned topology"
+description = "Parser-free railroad network schema: link-carrier types, internal identity, rights, lineage, rail profiles, and control state (BD-0327)"
 edition.workspace = true
 rust-version.workspace = true
 license-file.workspace = true
@@ -12,7 +12,16 @@ publish = false
 determinism = "D0"
 
 [dependencies]
+frr-claim.workspace = true
 frr-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[features]
+default = []
+# §39.6 potency mutants (BD-0327), registered in crates/frr-harness/mutations/registry.toml.
+mut-net-mint-v1-min-key = []
+mut-net-lineage-omit-params = []
 
 [lints]
 workspace = true

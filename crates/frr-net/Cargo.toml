@@ -1,0 +1,23 @@
+[package]
+name = "frr-net"
+version = "0.1.0"
+description = "Roadbed Open-lane crate re-exporting frr-net-schema as frr_net::schema (OR2-01, BD-0327/BD-0036)"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[package.metadata.frr]
+determinism = "D0"
+
+[dependencies]
+frr-net-schema.workspace = true
+
+[features]
+default = []
+# §39.6 potency mutant (BD-0327 case 14): wrap schema types instead of unchanged re-export.
+mut-net-wrap-schema = []
+
+[lints]
+workspace = true

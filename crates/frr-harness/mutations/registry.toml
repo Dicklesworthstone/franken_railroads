@@ -757,6 +757,35 @@ test = "decision_exposure"
 kills = ["no_derived_ord"]
 bead = "BDX-0012"
 
+# ==============================================================================
+# frr-net-schema & frr-net — BD-0327 (3 mutants)
+# ==============================================================================
+
+[[mutant]]
+id = "mut-net-mint-v1-min-key"
+package = "frr-net-schema"
+test = "schema_contract"
+kills = ["canonical_bytes_cross_isa", "linkid_birth_key_distinct"]
+bead = "BD-0327"
+
+[[mutant]]
+id = "mut-net-lineage-omit-params"
+package = "frr-net-schema"
+test = "schema_contract"
+kills = [
+    "canonical_bytes_cross_isa",
+    "schema_round_trip_all_records",
+    "topology_lineage_variants_disjoint",
+]
+bead = "BD-0327"
+
+[[mutant]]
+id = "mut-net-wrap-schema"
+package = "frr-net"
+test = "reexport"
+kills = ["reexport_path_identity"]
+bead = "BD-0327"
+
 [[mutant]]
 id = "mut-dr-13-midpoint"
 package = "frr-core"

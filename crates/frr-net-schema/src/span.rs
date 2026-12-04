@@ -1,16 +1,44 @@
+use frr_claim::{NetSpanVersionRef, SpanSetVersionRef};
+use frr_core::{ContentHash, quantity::Mm};
+
 use crate::{
     AnchorId, LinkId, SchemaError,
     wire::{self, Reader},
 };
-use frr_core::{ContentHash, quantity::Mm};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Orientation {
     Canonical,
     Reversed,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Side {
+    Left,
+    Right,
+    On,
+}
+
+impl Side {
+    pub(crate) fn write(self, out: &mut Vec<u8>) {
+        out.push(match self {
+            Self::Left => 0,
+            Self::Right => 1,
+            Self::On => 2,
+        });
+    }
+
+    pub(crate) fn read(r: &mut Reader<'_>) -> Result<Self, SchemaError> {
+        match r.byte()? {
+            0 => Ok(Self::Left),
+            1 => Ok(Self::Right),
+            2 => Ok(Self::On),
+            _ => Err(SchemaError::InvalidEncoding),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LinkShape {
     Open {
         from: AnchorId,
@@ -20,6 +48,45 @@ pub enum LinkShape {
         at: AnchorId,
         orientation: Orientation,
     },
+}
+
+impl LinkShape {
+    pub(crate) fn write(self, out: &mut Vec<u8>) {
+        match self {
+            Self::Open { from, to } => {
+                out.push(0);
+                out.extend_from_slice(&from.to_bytes());
+                out.extend_from_slice(&to.to_bytes());
+            }
+            Self::Closed { at, orientation } => {
+                out.push(1);
+                out.extend_from_slice(&at.to_bytes());
+                out.push(match orientation {
+                    Orientation::Canonical => 0,
+                    Orientation::Reversed => 1,
+                });
+            }
+        }
+    }
+
+    pub(crate) fn read(r: &mut Reader<'_>) -> Result<Self, SchemaError> {
+        match r.byte()? {
+            0 => Ok(Self::Open {
+                from: AnchorId::from_bytes(r.array::<16>()?),
+                to: AnchorId::from_bytes(r.array::<16>()?),
+            }),
+            1 => {
+                let at = AnchorId::from_bytes(r.array::<16>()?);
+                let orientation = match r.byte()? {
+                    0 => Orientation::Canonical,
+                    1 => Orientation::Reversed,
+                    _ => return Err(SchemaError::InvalidEncoding),
+                };
+                Ok(Self::Closed { at, orientation })
+            }
+            _ => Err(SchemaError::InvalidEncoding),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -39,6 +106,20 @@ pub struct LinkVersionRef {
     pub geometry_version: GeometryVersionId,
 }
 
+impl LinkVersionRef {
+    pub(crate) fn write(self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&self.link.to_bytes());
+        out.extend_from_slice(self.geometry_version.0.as_bytes());
+    }
+
+    pub(crate) fn read(r: &mut Reader<'_>) -> Result<Self, SchemaError> {
+        Ok(Self {
+            link: LinkId::from_bytes(r.array()?),
+            geometry_version: GeometryVersionId(r.digest()?),
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TrackKey(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -54,7 +135,7 @@ pub enum TrackSlot {
 }
 
 impl TrackSlot {
-    fn write(self, out: &mut Vec<u8>) {
+    pub(crate) fn write(self, out: &mut Vec<u8>) {
         match self {
             Self::Corridor => out.push(0),
             Self::Main(main) => out.extend_from_slice(&[1, main]),
@@ -72,7 +153,7 @@ impl TrackSlot {
             }
         }
     }
-    fn read(r: &mut Reader<'_>) -> Result<Self, SchemaError> {
+    pub(crate) fn read(r: &mut Reader<'_>) -> Result<Self, SchemaError> {
         Ok(match r.byte()? {
             0 => Self::Corridor,
             1 => Self::Main(r.byte()?),
@@ -84,28 +165,117 @@ impl TrackSlot {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Measure {
     Linear { s: Mm },
     Circular { s: Mm, period: Mm },
 }
 
 impl Measure {
-    fn offset(self) -> Mm {
+    pub const fn offset(self) -> Mm {
         match self {
             Self::Linear { s } | Self::Circular { s, .. } => s,
         }
     }
-    fn period(self) -> Option<Mm> {
+    pub const fn period(self) -> Option<Mm> {
         match self {
             Self::Linear { .. } => None,
             Self::Circular { period, .. } => Some(period),
         }
     }
+    pub(crate) fn write(self, out: &mut Vec<u8>) {
+        match self {
+            Self::Linear { s } => {
+                out.push(0);
+                wire::put_u64(out, s.get());
+            }
+            Self::Circular { s, period } => {
+                out.push(1);
+                wire::put_u64(out, s.get());
+                wire::put_u64(out, period.get());
+            }
+        }
+    }
+    pub(crate) fn read(r: &mut Reader<'_>) -> Result<Self, SchemaError> {
+        match r.byte()? {
+            0 => Ok(Self::Linear {
+                s: Mm::new(r.u64()?),
+            }),
+            1 => {
+                let s = Mm::new(r.u64()?);
+                let period = Mm::new(r.u64()?);
+                if period == Mm::ZERO || s > period {
+                    return Err(SchemaError::InvalidMeasure);
+                }
+                Ok(Self::Circular { s, period })
+            }
+            _ => Err(SchemaError::InvalidEncoding),
+        }
+    }
+}
+
+/// A versioned point on one link track slot, with optional lateral side (§12.5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PointRef {
+    pub link: LinkVersionRef,
+    pub s: Measure,
+    pub track: TrackSlot,
+    pub side: Option<Side>,
+}
+
+impl PointRef {
+    const TAG: &'static [u8] = b"frr.net.point.v1\0";
+
+    pub fn new(
+        link: LinkVersionRef,
+        s: Measure,
+        track: TrackSlot,
+        side: Option<Side>,
+    ) -> Result<Self, SchemaError> {
+        if let Measure::Circular { s: pos, period } = s
+            && (period == Mm::ZERO || pos >= period)
+        {
+            return Err(SchemaError::InvalidMeasure);
+        }
+        Ok(Self {
+            link,
+            s,
+            track,
+            side,
+        })
+    }
+
+    pub(crate) fn write(&self, out: &mut Vec<u8>) {
+        self.link.write(out);
+        self.s.write(out);
+        self.track.write(out);
+        wire::put_opt(out, self.side.as_ref(), |side, b| side.write(b));
+    }
+
+    pub(crate) fn read(r: &mut Reader<'_>) -> Result<Self, SchemaError> {
+        let link = LinkVersionRef::read(r)?;
+        let s = Measure::read(r)?;
+        let track = TrackSlot::read(r)?;
+        let side = r.opt(Side::read)?;
+        Self::new(link, s, track, side)
+    }
+
+    pub fn canonical_bytes(&self) -> Vec<u8> {
+        let mut out = Self::TAG.to_vec();
+        self.write(&mut out);
+        out
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, SchemaError> {
+        let mut r = Reader::new(bytes, Self::TAG)?;
+        let val = Self::read(&mut r)?;
+        r.finish()?;
+        Ok(val)
+    }
 }
 
 /// A nonempty half-open span in one pinned coordinate system. For a closed
-/// link [0, period) is the full loop. Other spans ending at the seam end at 0.
+/// link `[0, period)` is the full loop. Other spans ending at the seam end at `0`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpanRef {
     link: LinkVersionRef,
@@ -218,6 +388,11 @@ impl SpanRef {
         Ok(value)
     }
 
+    /// Gauge opaque reference (`NetSpanVersionRef`) for this pinned span (§12.5).
+    pub fn net_span_version_ref(self) -> NetSpanVersionRef {
+        NetSpanVersionRef::from_digest(ContentHash::hash(&self.canonical_bytes()))
+    }
+
     pub(crate) fn order_key(self) -> (LinkId, Mm, TrackSlot, Mm) {
         (
             self.link.link,
@@ -324,6 +499,11 @@ impl SpanSet {
         let members = read_spans(&mut r)?;
         r.finish()?;
         Self::new(members, basis)
+    }
+
+    /// Gauge opaque reference (`SpanSetVersionRef`) for this canonical span set (§12.5).
+    pub fn span_set_version_ref(&self) -> SpanSetVersionRef {
+        SpanSetVersionRef::from_digest(ContentHash::hash(&self.canonical_bytes()))
     }
 }
 

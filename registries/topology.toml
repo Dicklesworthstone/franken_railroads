@@ -43,6 +43,8 @@ edge = [
     { from = "xtask", to = "frr-gen", kind = "normal", feature = "" },
     { from = "xtask", to = "frr-net-schema", kind = "normal", feature = "" },
     { from = "frr-net-schema", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-net-schema", to = "frr-claim", kind = "normal", feature = "" },
+    { from = "frr-net", to = "frr-net-schema", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-store", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-claim", to = "frr-core", kind = "normal", feature = "" },
@@ -75,6 +77,13 @@ asupersync = "none"
 [[root]]
 id = "frr-net-schema"
 package = "frr-net-schema"
+target = "lib"
+lane = "open"
+asupersync = "none"
+
+[[root]]
+id = "frr-net"
+package = "frr-net"
 target = "lib"
 lane = "open"
 asupersync = "none"

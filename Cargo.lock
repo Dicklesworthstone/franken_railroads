@@ -643,10 +643,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-net"
+version = "0.1.0"
+dependencies = [
+ "frr-net-schema",
+]
+
+[[package]]
 name = "frr-net-schema"
 version = "0.1.0"
 dependencies = [
+ "frr-claim",
  "frr-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
