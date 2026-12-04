@@ -1,0 +1,264 @@
+//! Provenance records, guard witness sets, LIC-3 producer-access proofs, and
+//! the pure `EvidenceRead` resolution port (BD-0019.2; plan §8.2, §8.6, §11.3).
+//!
+//! `Provenance` records three independent digests:
+//! - `cut`: eligible inputs for the recipe, principal, role, and cutoff;
+//! - `used_inputs`: inputs actually consumed (must satisfy `used_inputs ⊆ cut`);
+//! - `producer_access`: the session's trusted LIC-3 read set bound by Waybill's
+//!   adapter (joined into output taint even for unused readable inputs; an
+//!   unproved `producer_access` set can never earn an `Open` Claim).
+
+use std::collections::BTreeSet;
+
+use frr_core::digest::ContentHash;
+use frr_core::ids::{AnchorRef, ClaimId, EvidenceCutId};
+use frr_core::lane::Taint;
+use frr_core::time::{Bounds, SourceArtifactRef, UtcMillis};
+use serde::{Deserialize, Serialize};
+
+use crate::encode::{
+    put_bounds_utc, put_claim_id, put_cut_id, put_hash, put_option, put_slice, put_source_artifact,
+};
+use crate::scope::{
+    About, EstimandRef, GuardId, GuardRevisionRef, ReadSetRef, RecipeRef, RefClassRef,
+    SpatialSupport, WitnessRef,
+};
+use crate::uu::RefClassAudit;
+
+/// Witness produced by a registered §8.3 or `G-<AREA>-n` guard (§8.6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuardWitness {
+    guard: GuardId,
+    revision: GuardRevisionRef,
+    outcome: ContentHash,
+    stable_during: Option<Bounds<UtcMillis>>,
+}
+
+impl GuardWitness {
+    pub const fn new(
+        guard: GuardId,
+        revision: GuardRevisionRef,
+        outcome: ContentHash,
+        stable_during: Option<Bounds<UtcMillis>>,
+    ) -> Self {
+        Self {
+            guard,
+            revision,
+            outcome,
+            stable_during,
+        }
+    }
+
+    pub const fn guard(&self) -> GuardId {
+        self.guard
+    }
+
+    pub const fn revision(&self) -> GuardRevisionRef {
+        self.revision
+    }
+
+    pub const fn outcome(&self) -> ContentHash {
+        self.outcome
+    }
+
+    pub const fn stable_during(&self) -> Option<Bounds<UtcMillis>> {
+        self.stable_during
+    }
+
+    /// Canonical ordering key so [`GuardReceiptSet`] is ISA- and insertion-order-independent.
+    fn canonical_sort_key(&self) -> (GuardId, GuardRevisionRef, ContentHash) {
+        (self.guard, self.revision, self.outcome)
+    }
+
+    pub(crate) fn encode_canonical(&self, out: &mut Vec<u8>) {
+        self.guard.encode_canonical(out);
+        self.revision.encode_canonical(out);
+        put_hash(out, self.outcome);
+        put_option(out, self.stable_during.as_ref(), |o, b| {
+            put_bounds_utc(o, *b);
+        });
+    }
+}
+
+/// Canonically ordered set of [`GuardWitness`] entries attached to a Claim (§8.6).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuardReceiptSet {
+    witnesses: Vec<GuardWitness>,
+}
+
+impl GuardReceiptSet {
+    pub fn new(mut witnesses: Vec<GuardWitness>) -> Self {
+        witnesses.sort_by_key(GuardWitness::canonical_sort_key);
+        witnesses.dedup();
+        Self { witnesses }
+    }
+
+    pub fn witnesses(&self) -> &[GuardWitness] {
+        &self.witnesses
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.witnesses.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.witnesses.len()
+    }
+
+    pub(crate) fn encode_canonical(&self, out: &mut Vec<u8>) {
+        put_slice(out, &self.witnesses, |o, w| w.encode_canonical(o));
+    }
+}
+
+/// Waybill-adapter-bound LIC-3 proof of what a producer session could read (§8.2, §11.3).
+///
+/// The `taint` covers **every** readable input in the session's `producer_access`
+/// read set, including inputs the query excluded or the producer did not use.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProducerAccessProof {
+    read_set: ReadSetRef,
+    taint: Taint,
+    adapter_attestation: ContentHash,
+}
+
+impl ProducerAccessProof {
+    pub fn bound(read_set: ReadSetRef, taint: Taint, adapter_attestation: ContentHash) -> Self {
+        Self {
+            read_set,
+            taint,
+            adapter_attestation,
+        }
+    }
+
+    pub const fn read_set(&self) -> ReadSetRef {
+        self.read_set
+    }
+
+    pub fn taint(&self) -> &Taint {
+        &self.taint
+    }
+
+    pub const fn adapter_attestation(&self) -> ContentHash {
+        self.adapter_attestation
+    }
+}
+
+/// Full immutable provenance closure carried by every [`crate::claim::Claim`] (§8.2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Provenance {
+    parents: Vec<ClaimId>,
+    sources: Vec<SourceArtifactRef>,
+    transformation: Option<RecipeRef>,
+    cut: EvidenceCutId,
+    used_inputs: ReadSetRef,
+    producer_access: ReadSetRef,
+    witnesses: Vec<WitnessRef>,
+}
+
+impl Provenance {
+    pub fn new(
+        parents: Vec<ClaimId>,
+        sources: Vec<SourceArtifactRef>,
+        transformation: Option<RecipeRef>,
+        cut: EvidenceCutId,
+        used_inputs: ReadSetRef,
+        producer_access: ReadSetRef,
+        witnesses: Vec<WitnessRef>,
+    ) -> Self {
+        Self {
+            parents,
+            sources,
+            transformation,
+            cut,
+            used_inputs,
+            producer_access,
+            witnesses,
+        }
+    }
+
+    pub fn parents(&self) -> &[ClaimId] {
+        &self.parents
+    }
+
+    pub fn sources(&self) -> &[SourceArtifactRef] {
+        &self.sources
+    }
+
+    pub const fn transformation(&self) -> Option<RecipeRef> {
+        self.transformation
+    }
+
+    pub const fn cut(&self) -> EvidenceCutId {
+        self.cut
+    }
+
+    pub const fn used_inputs(&self) -> ReadSetRef {
+        self.used_inputs
+    }
+
+    pub const fn producer_access(&self) -> ReadSetRef {
+        self.producer_access
+    }
+
+    pub fn witnesses(&self) -> &[WitnessRef] {
+        &self.witnesses
+    }
+
+    pub(crate) fn encode_canonical(&self, out: &mut Vec<u8>) {
+        put_slice(out, &self.parents, |o, p| put_claim_id(o, *p));
+        put_slice(out, &self.sources, |o, s| put_source_artifact(o, *s));
+        put_option(out, self.transformation.as_ref(), |o, t| {
+            t.encode_canonical(o);
+        });
+        put_cut_id(out, self.cut);
+        self.used_inputs.encode_canonical(out);
+        self.producer_access.encode_canonical(out);
+        put_slice(out, &self.witnesses, |o, w| w.encode_canonical(o));
+    }
+}
+
+/// Pure, I/O-free resolution port through which `frr-claim` resolves opaque
+/// versioned references during Claim construction and derivation (§8.2).
+///
+/// `frr-claim` imports no concrete subsystem type; Waybill, Roadbed, and test
+/// harnesses implement this trait.
+pub trait EvidenceRead {
+    /// Set of eligible input artifact digests admitted by `cut`.
+    fn resolved_cut_eligible(&self, cut: EvidenceCutId) -> Option<BTreeSet<ContentHash>>;
+
+    /// Anchor commit timestamp (UTC ms) bound to `cut`, for staleness checks (`RC-608`).
+    fn cut_anchor_time(&self, cut: EvidenceCutId) -> Option<(AnchorRef, UtcMillis)>;
+
+    /// Commit timestamp (UTC ms) of an arbitrary `AnchorRef`, for staleness checks (`RC-608`).
+    fn anchor_time(&self, anchor: AnchorRef) -> Option<UtcMillis>;
+
+    /// Member artifact digests contained in `read_set` (`used_inputs`).
+    fn read_set_members(&self, read_set: ReadSetRef) -> Option<BTreeSet<ContentHash>>;
+
+    /// Waybill-adapter-bound LIC-3 proof for `producer_access`.
+    /// Returning `None` means the producer's session access is unproved and
+    /// therefore cannot earn an `Open` Claim.
+    fn producer_access_proof(&self, producer_access: ReadSetRef) -> Option<ProducerAccessProof>;
+
+    /// Declared `About` (`Record`, `Rule`, or `World`) of an `EstimandRef`.
+    fn estimand_about(&self, estimand: EstimandRef) -> Option<About>;
+
+    /// Recomputed content digest of a referenced source artifact (`RC-525` if it
+    /// disagrees with `src.digest()`). Returning `None` indicates the digest is
+    /// unverified / matches by default when the store has no separate override.
+    fn recomputed_source_digest(&self, src: SourceArtifactRef) -> Option<ContentHash>;
+
+    /// Whether deriving `target` spatial support from `parent_supports` has a
+    /// registered membership / overlap basis (`RC-151` when `false`).
+    fn support_operation_admitted(
+        &self,
+        parent_supports: &[SpatialSupport],
+        target: &SpatialSupport,
+    ) -> bool;
+
+    /// Auditable reference-class record for `KILL-EPI-4` (§9.4).
+    fn ref_class_audit(&self, basis: RefClassRef) -> Option<RefClassAudit>;
+}

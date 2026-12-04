@@ -1,0 +1,22 @@
+[package]
+name = "frr-claim"
+version = "0.1.0"
+description = "Gauge Claim data model, provenance, fixed-shape projection vocabulary, and residual uncertainty terms for FrankenRailroads"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[package.metadata.frr]
+determinism = "D0"
+
+[dependencies]
+frr-core.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

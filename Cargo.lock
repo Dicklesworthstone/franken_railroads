@@ -156,6 +156,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-claim"
+version = "0.1.0"
+dependencies = [
+ "frr-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "frr-core"
 version = "0.1.0"
 dependencies = [
