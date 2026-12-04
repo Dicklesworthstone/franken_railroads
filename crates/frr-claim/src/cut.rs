@@ -563,17 +563,24 @@ pub fn resolve(
                 as_of.cutoff.get()
             )));
         }
-        if matches!(as_of.information, InformationCut::TwinRecord)
-            && let Some(dep_anchor_time) = evidence.anchor_time(dep.committed_anchor)
-            && dep_anchor_time > requested_anchor_time
-        {
-            return Err(refuse_cut_ineligible(format!(
-                "TwinRecord dependency {:?} ({}) committed at anchor time {} after requested anchor time {}",
-                dep.kind,
-                dep.digest,
-                dep_anchor_time.get(),
-                requested_anchor_time.get()
-            )));
+        if matches!(as_of.information, InformationCut::TwinRecord) {
+            let Some(dep_anchor_time) = evidence.anchor_time(dep.committed_anchor) else {
+                return Err(refuse_cut_ineligible(format!(
+                    "TwinRecord dependency {:?} ({}) references unknown committed_anchor {}",
+                    dep.kind,
+                    dep.digest,
+                    dep.committed_anchor.digest()
+                )));
+            };
+            if dep_anchor_time > requested_anchor_time {
+                return Err(refuse_cut_ineligible(format!(
+                    "TwinRecord dependency {:?} ({}) committed at anchor time {} after requested anchor time {}",
+                    dep.kind,
+                    dep.digest,
+                    dep_anchor_time.get(),
+                    requested_anchor_time.get()
+                )));
+            }
         }
         if let Some(bounds) = dep.release_bounds
             && release_eligibility(bounds, as_of.cutoff) != ReleaseEligibility::Eligible

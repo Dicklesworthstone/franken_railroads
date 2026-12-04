@@ -26,14 +26,15 @@ use frr_core::refusal::Refusal;
 use frr_core::time::{Bound, Bounds, DeliveryCursor, UtcMillis};
 
 use crate::claim::{
-    ROW_ACCESS_BOUNDARY_CODE, ROW_STALE_ANCHOR_CODE, registered_refusal_by_code,
+    ROW_ACCESS_BOUNDARY_CODE, ROW_CROSS_COMPANY_WALL_CODE, ROW_INVALID_SUPPORT_OPERATION,
+    ROW_LICENCE_LANE_BLOCKED_CODE, ROW_STALE_ANCHOR_CODE, registered_refusal_by_code,
     registered_refusal_by_name,
 };
 use crate::cut::ROW_INFORMATION_CUT_INELIGIBLE;
 use crate::guard::{
     AnchorDeliveryVintageGuard, ClaimGuard, ClaimUse, CurrentUseView,
     IdentifiabilityUncertaintyGuard, LicenceWallDisclosureGuard, SupportArithmeticGuard,
-    UseAssessment, UseContext, UsePurpose,
+    UseAssessment, UseContext, UsePurpose, lane_permits, principal_safe_wall_refusal,
 };
 use crate::provenance::{EvidenceRead, GuardWitness};
 use crate::scope::{
@@ -372,6 +373,21 @@ impl UseService {
                         "historical replay EvidenceCutId disagrees with recorded UseAssessment cut",
                         "frr-claim::use_service::historical_cut",
                     ));
+                }
+                if recorded.use_at().expected_scope() != use_at.expected_scope() {
+                    return Err(registered_refusal_by_name(
+                        ROW_INVALID_SUPPORT_OPERATION,
+                        "historical replay expected_scope disagrees with recorded UseAssessment scope",
+                        "frr-claim::use_service::historical_scope",
+                    ));
+                }
+                if !lane_permits(recorded.use_at().requested_lane(), use_at.requested_lane()) {
+                    let code = if recorded.use_at().requested_lane() == LicenceLane::Private {
+                        ROW_CROSS_COMPANY_WALL_CODE
+                    } else {
+                        ROW_LICENCE_LANE_BLOCKED_CODE
+                    };
+                    return Err(principal_safe_wall_refusal(code, 1));
                 }
                 // Retrieval authorization check against current principal.
                 if !evidence.historical_retrieval_authorized(use_at.principal(), *assessment) {

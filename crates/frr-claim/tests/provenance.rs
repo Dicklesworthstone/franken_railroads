@@ -108,3 +108,46 @@ fn unproved_producer_access_not_open() {
     );
     eprintln!("[test 6 unproved_producer_access_not_open] refused cleanly: {err}");
 }
+
+/// Regression: `GuardReceiptSet::new` canonicalizes and deduplicates witnesses
+/// independent of insertion order even when `(guard, revision, outcome)` match
+/// and only `stable_during` differs.
+#[test]
+fn guard_receipt_set_order_independent_with_same_outcome() {
+    use frr_claim::provenance::{GuardReceiptSet, GuardWitness};
+    use frr_claim::scope::{GuardId, GuardRevisionRef};
+    use frr_core::time::{Bound, Bounds, UtcMillis};
+
+    let g = GuardId::new(h(70), 1);
+    let rev = GuardRevisionRef::new(h(71), 1);
+    let out = h(72);
+    let w1 = GuardWitness::new(
+        g,
+        rev,
+        out,
+        Some(
+            Bounds::new(
+                Bound::Closed(UtcMillis::new(100)),
+                Bound::Open(UtcMillis::new(200)),
+            )
+            .expect("bounds w1"),
+        ),
+    );
+    let w2 = GuardWitness::new(
+        g,
+        rev,
+        out,
+        Some(
+            Bounds::new(
+                Bound::Closed(UtcMillis::new(300)),
+                Bound::Open(UtcMillis::new(400)),
+            )
+            .expect("bounds w2"),
+        ),
+    );
+
+    let set_ab = GuardReceiptSet::new(vec![w1, w2, w1]);
+    let set_ba = GuardReceiptSet::new(vec![w2, w1, w2]);
+    assert_eq!(set_ab, set_ba, "GuardReceiptSet order must be canonical");
+    assert_eq!(set_ab.len(), 2, "duplicates must collapse cleanly");
+}

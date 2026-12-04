@@ -569,6 +569,33 @@ fn transitive_cutoff_crosswalk() {
         .expect_err("TwinRecord dependency from a future anchor must refuse RC-250");
     assert_eq!(err_anchor.row_name(), Some(ROW_INFORMATION_CUT_INELIGIBLE));
 
+    // 3b. TwinRecord dependency referencing an UNKNOWN committed_anchor must fail closed (RC-250).
+    let unknown_anchor_dep = CutDependency {
+        digest: h(195),
+        kind: DependencyKind::HumanCorrection,
+        committed_at: UtcMillis::new(CUTOFF_BASE - MS_PER_DAY),
+        committed_anchor: anchor(195), // never registered in ev_unknown_anchor!
+        release_bounds: None,
+    };
+    let mut ev_unknown_anchor = CutEvidence::default();
+    ev_unknown_anchor.set_anchor(a, cutoff);
+    ev_unknown_anchor.set_manifest(
+        &as_of,
+        LicenceLane::Open,
+        None,
+        CutInputManifest {
+            materialized_anchor: a,
+            eligible: read_set(195),
+            dependencies: vec![unknown_anchor_dep],
+        },
+    );
+    let err_unknown_dep_anchor = resolve(&as_of, LicenceLane::Open, None, &ev_unknown_anchor)
+        .expect_err("TwinRecord dependency with unknown committed_anchor must fail closed RC-250");
+    assert_eq!(
+        err_unknown_dep_anchor.row_name(),
+        Some(ROW_INFORMATION_CUT_INELIGIBLE)
+    );
+
     // 4. Simulated Actor cut without DeliveryCursor must refuse RC-250.
     let p_sim = principal(9, PrincipalKind::Llm, 199);
     let v_sim = visibility(198);

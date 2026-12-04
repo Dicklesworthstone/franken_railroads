@@ -386,8 +386,9 @@ pub fn reduce_extensive(
         }
     }
 
-    // All summed contributions must share the same target reporting period.
+    // All summed contributions must share the same target reporting period and population.
     let target_period = parts[0].support.target_period();
+    let target_pop = parts[0].support.population();
     if parts
         .iter()
         .any(|p| p.support.target_period() != target_period)
@@ -396,6 +397,13 @@ pub fn reduce_extensive(
             ROW_INVALID_SUPPORT_OPERATION,
             "cannot sum contributions across incompatible target periods",
             "frr-claim::reduce::mixed_period",
+        ));
+    }
+    if parts.iter().any(|p| p.support.population() != target_pop) {
+        return Err(registered_refusal_by_name(
+            ROW_INVALID_SUPPORT_OPERATION,
+            "cannot sum contributions across incompatible reporting populations",
+            "frr-claim::reduce::mixed_population",
         ));
     }
 
@@ -451,7 +459,7 @@ pub fn reduce_ratio(
         ));
     }
 
-    // Check compatible target periods across numerator and denominator.
+    // Check compatible target periods and spatial supports across numerator and denominator.
     let num_periods: BTreeSet<PeriodRef> = num.iter().map(|c| c.support.target_period()).collect();
     let den_periods: BTreeSet<PeriodRef> = den.iter().map(|c| c.support.target_period()).collect();
     if num_periods != den_periods {
@@ -459,6 +467,15 @@ pub fn reduce_ratio(
             ROW_INVALID_SUPPORT_OPERATION,
             "numerator and denominator cover different target periods",
             "frr-claim::reduce::mixed_period",
+        ));
+    }
+    let num_spaces: BTreeSet<_> = num.iter().map(|c| *c.support.space()).collect();
+    let den_spaces: BTreeSet<_> = den.iter().map(|c| *c.support.space()).collect();
+    if num_spaces != den_spaces {
+        return Err(registered_refusal_by_name(
+            ROW_INVALID_SUPPORT_OPERATION,
+            "numerator and denominator cover different spatial supports",
+            "frr-claim::reduce::mixed_space",
         ));
     }
 

@@ -630,3 +630,67 @@ fn ratio_population_mismatch_153() {
     println!("[test 20] unlike-population refusal={}", err.code);
     assert_row(err.code, ROW_MEAN_WITHOUT_LIKE_POPULATION);
 }
+
+/// Regression: `reduce_ratio` refuses numerator/denominator spatial support
+/// mismatch (`RC-151`, e.g., partial-region denominator) and `reduce_extensive`
+/// refuses pooling contributions from incompatible populations (`RC-151`).
+#[test]
+fn spatial_mismatch_in_ratio_and_population_mismatch_in_extensive_refuse_151() {
+    let u_mi = unit(210);
+    let u_hr = unit(211);
+    let m_mi = MeasureRef::new(h(210), 1);
+    let m_hr = MeasureRef::new(h(211), 1);
+    let recipe = base_recipe(Some(m_mi), Some(m_hr));
+
+    let num = vec![
+        Contribution {
+            claim: claim_id(210),
+            value: Quantity::new(Rational::from_integer(100), u_mi, m_mi),
+            support: support(210, 215, 216),
+            counted_key: None,
+            component: None,
+        },
+        Contribution {
+            claim: claim_id(211),
+            value: Quantity::new(Rational::from_integer(100), u_mi, m_mi),
+            support: support(211, 215, 216),
+            counted_key: None,
+            component: None,
+        },
+    ];
+    let partial_den = vec![Contribution {
+        claim: claim_id(212),
+        value: Quantity::new(Rational::from_integer(2), u_hr, m_hr),
+        support: support(210, 215, 216), // missing spatial support 211!
+        counted_key: None,
+        component: None,
+    }];
+    let err_space = reduce_ratio(&num, &partial_den, &recipe)
+        .expect_err("ratio with partial spatial denominator must refuse RC-151");
+    assert_row(err_space.code, ROW_INVALID_SUPPORT_OPERATION);
+
+    let p_a = Contribution {
+        claim: claim_id(213),
+        value: Quantity::new(Rational::from_integer(50), u_mi, m_mi),
+        support: support(210, 215, 216),
+        counted_key: None,
+        component: None,
+    };
+    let p_b = Contribution {
+        claim: claim_id(214),
+        value: Quantity::new(Rational::from_integer(75), u_mi, m_mi),
+        support: support(211, 215, 217), // different population 217!
+        counted_key: None,
+        component: None,
+    };
+    let err_pop = reduce_extensive(
+        &[p_a.clone(), p_b.clone()],
+        &DisjointnessWitness::Certified {
+            witness: WitnessRef::new(h(218), 1),
+            disjoint_claims: BTreeSet::from([p_a.claim, p_b.claim]),
+            recipe: None,
+        },
+    )
+    .expect_err("extensive sum across incompatible populations must refuse RC-151");
+    assert_row(err_pop.code, ROW_INVALID_SUPPORT_OPERATION);
+}

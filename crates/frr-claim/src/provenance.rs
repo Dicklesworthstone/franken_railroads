@@ -82,9 +82,13 @@ impl GuardWitness {
         self.stable_during
     }
 
-    /// Canonical ordering key so [`GuardReceiptSet`] is ISA- and insertion-order-independent.
-    fn canonical_sort_key(&self) -> (GuardId, GuardRevisionRef, ContentHash) {
-        (self.guard, self.revision, self.outcome)
+    /// Full canonical byte key (including `stable_during`) so [`GuardReceiptSet`]
+    /// is 100% ISA- and insertion-order-independent even when two witnesses share
+    /// `(guard, revision, outcome)`.
+    fn canonical_sort_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(128);
+        self.encode_canonical(&mut out);
+        out
     }
 
     pub(crate) fn encode_canonical(&self, out: &mut Vec<u8>) {
@@ -106,7 +110,7 @@ pub struct GuardReceiptSet {
 
 impl GuardReceiptSet {
     pub fn new(mut witnesses: Vec<GuardWitness>) -> Self {
-        witnesses.sort_by_key(GuardWitness::canonical_sort_key);
+        witnesses.sort_by_cached_key(GuardWitness::canonical_sort_bytes);
         witnesses.dedup();
         Self { witnesses }
     }
@@ -452,13 +456,13 @@ pub trait EvidenceRead {
     }
 
     /// Whether `principal` is currently authorized to retrieve historical
-    /// `assessment` (§8.2). Defaults to `true` for fixture adapters that do not
-    /// separately restrict retrieval.
+    /// `assessment` (§8.2). Fails closed (`false`) by default; adapters must
+    /// explicitly authorize owning or permitted principals.
     fn historical_retrieval_authorized(
         &self,
         _principal: PrincipalRef,
         _assessment: AssessmentRef,
     ) -> bool {
-        true
+        false
     }
 }

@@ -473,9 +473,18 @@ pub struct GrantWindow {
 }
 
 impl GrantWindow {
+    /// Checked half-open `[activate_at, expire_at)` bounds; returns `None` if
+    /// `activate_at >= expire_at` (empty or inverted grant window).
+    pub fn checked_bounds(self) -> Option<Bounds<UtcMillis>> {
+        if self.activate_at >= self.expire_at {
+            return None;
+        }
+        Bounds::new(Bound::Closed(self.activate_at), Bound::Open(self.expire_at)).ok()
+    }
+
     pub fn bounds(self) -> Bounds<UtcMillis> {
-        Bounds::new(Bound::Closed(self.activate_at), Bound::Open(self.expire_at))
-            .expect("grant window activate_at <= expire_at")
+        self.checked_bounds()
+            .expect("grant window requires activate_at < expire_at")
     }
 
     pub fn contains(self, instant: UtcMillis) -> bool {
@@ -673,23 +682,28 @@ impl ClaimGuard for SupportArithmeticGuard {
         use_at: &ClaimUse,
         evidence: &dyn EvidenceRead,
     ) -> Result<GuardWitness, Box<Refusal>> {
-        if let Some(meta) = evidence.claim_guard_meta(claim) {
-            if let Some(expected_unit) = meta.expected_unit
-                && meta.unit != expected_unit
-            {
-                return Err(registered_refusal_by_name(
-                    ROW_INCOMPATIBLE_QUANTITY_BASIS,
-                    "Claim unit disagrees with requested quantity basis",
-                    "frr-claim::guard::row2::unit",
-                ));
-            }
-            if &meta.scope != use_at.expected_scope() {
-                return Err(registered_refusal_by_name(
-                    ROW_INVALID_SUPPORT_OPERATION,
-                    "Claim ScopeKey disagrees with ClaimUse expected_scope",
-                    "frr-claim::guard::row2::scope",
-                ));
-            }
+        let meta = evidence.claim_guard_meta(claim).ok_or_else(|| {
+            registered_refusal_by_name(
+                ROW_INFORMATION_CUT_INELIGIBLE,
+                "missing ClaimGuardMeta for canonical Claim (fail closed on scope/unit check)",
+                "frr-claim::guard::row2::missing_meta",
+            )
+        })?;
+        if let Some(expected_unit) = meta.expected_unit
+            && meta.unit != expected_unit
+        {
+            return Err(registered_refusal_by_name(
+                ROW_INCOMPATIBLE_QUANTITY_BASIS,
+                "Claim unit disagrees with requested quantity basis",
+                "frr-claim::guard::row2::unit",
+            ));
+        }
+        if &meta.scope != use_at.expected_scope() {
+            return Err(registered_refusal_by_name(
+                ROW_INVALID_SUPPORT_OPERATION,
+                "Claim ScopeKey disagrees with ClaimUse expected_scope",
+                "frr-claim::guard::row2::scope",
+            ));
         }
         Ok(GuardWitness::new(
             guard_id_support_arithmetic(),
@@ -712,29 +726,34 @@ impl ClaimGuard for IdentifiabilityUncertaintyGuard {
         use_at: &ClaimUse,
         evidence: &dyn EvidenceRead,
     ) -> Result<GuardWitness, Box<Refusal>> {
-        if let Some(meta) = evidence.claim_guard_meta(claim) {
-            if !meta.within_applicability_domain {
-                return Err(registered_refusal_by_code(
-                    ROW_UNIDENTIFIED_CODE,
-                    "Claim is outside its registered area of applicability",
-                    "frr-claim::guard::row3::applicability",
-                ));
-            }
-            let requires_uu = meta.decision_facing
-                || matches!(
-                    use_at.purpose(),
-                    UsePurpose::DecisionInput | UsePurpose::EffectReference
-                );
-            if requires_uu && meta.uu_term_count != 1 {
-                return Err(registered_refusal_by_code(
-                    ROW_UNIDENTIFIED_CODE,
-                    format!(
-                        "decision-facing Claim requires exactly one UU term (found {})",
-                        meta.uu_term_count
-                    ),
-                    "frr-claim::guard::row3::uu_exactly_one",
-                ));
-            }
+        let meta = evidence.claim_guard_meta(claim).ok_or_else(|| {
+            registered_refusal_by_name(
+                ROW_INFORMATION_CUT_INELIGIBLE,
+                "missing ClaimGuardMeta for canonical Claim (fail closed on UU/applicability check)",
+                "frr-claim::guard::row3::missing_meta",
+            )
+        })?;
+        if !meta.within_applicability_domain {
+            return Err(registered_refusal_by_code(
+                ROW_UNIDENTIFIED_CODE,
+                "Claim is outside its registered area of applicability",
+                "frr-claim::guard::row3::applicability",
+            ));
+        }
+        let requires_uu = meta.decision_facing
+            || matches!(
+                use_at.purpose(),
+                UsePurpose::DecisionInput | UsePurpose::EffectReference
+            );
+        if requires_uu && meta.uu_term_count != 1 {
+            return Err(registered_refusal_by_code(
+                ROW_UNIDENTIFIED_CODE,
+                format!(
+                    "decision-facing Claim requires exactly one UU term (found {})",
+                    meta.uu_term_count
+                ),
+                "frr-claim::guard::row3::uu_exactly_one",
+            ));
         }
         Ok(GuardWitness::new(
             guard_id_identifiability_uncertainty(),
@@ -766,23 +785,28 @@ impl ClaimGuard for LicenceWallDisclosureGuard {
             ));
         }
 
-        if let Some(meta) = evidence.claim_guard_meta(claim) {
-            if !lane_permits(meta.lane, use_at.requested_lane()) {
-                // Principal-safe refusal: zero hidden ClaimId or private state (test 12).
-                let code = if meta.lane == LicenceLane::Private {
-                    ROW_CROSS_COMPANY_WALL_CODE
-                } else {
-                    ROW_LICENCE_LANE_BLOCKED_CODE
-                };
-                return Err(principal_safe_wall_refusal(code, 1));
-            }
-            if meta.od05_public_operator_split && use_at.requested_lane() == LicenceLane::Open {
-                return Err(registered_refusal_by_code(
-                    ROW_UNSUPPORTED_SHARED_TRACK_CODE,
-                    "OD-05 default forbids public segment-density operator splits",
-                    "frr-claim::guard::row4::od05",
-                ));
-            }
+        let meta = evidence.claim_guard_meta(claim).ok_or_else(|| {
+            registered_refusal_by_name(
+                ROW_INFORMATION_CUT_INELIGIBLE,
+                "missing ClaimGuardMeta for canonical Claim (fail closed on licence wall check)",
+                "frr-claim::guard::row4::missing_meta",
+            )
+        })?;
+        if !lane_permits(meta.lane, use_at.requested_lane()) {
+            // Principal-safe refusal: zero hidden ClaimId or private state (test 12).
+            let code = if meta.lane == LicenceLane::Private {
+                ROW_CROSS_COMPANY_WALL_CODE
+            } else {
+                ROW_LICENCE_LANE_BLOCKED_CODE
+            };
+            return Err(principal_safe_wall_refusal(code, 1));
+        }
+        if meta.od05_public_operator_split && use_at.requested_lane() == LicenceLane::Open {
+            return Err(registered_refusal_by_code(
+                ROW_UNSUPPORTED_SHARED_TRACK_CODE,
+                "OD-05 default forbids public segment-density operator splits",
+                "frr-claim::guard::row4::od05",
+            ));
         }
 
         // Check two-sided grant activation / expiry window for current use.
@@ -796,10 +820,13 @@ impl ClaimGuard for LicenceWallDisclosureGuard {
                     use_at.purpose(),
                     claim,
                 ) {
+                    let Some(bounds) = grant.checked_bounds() else {
+                        return Err(principal_safe_wall_refusal(ROW_ACCESS_BOUNDARY_CODE, 1));
+                    };
                     if !grant.contains(*evaluated_at) {
                         return Err(principal_safe_wall_refusal(ROW_ACCESS_BOUNDARY_CODE, 1));
                     }
-                    Some(grant.bounds())
+                    Some(bounds)
                 } else {
                     Some(Bounds::new(Bound::Unbounded, Bound::Unbounded).expect("unbounded"))
                 }
@@ -870,6 +897,8 @@ pub struct FixtureEvidence {
     trusted_heads: BTreeMap<(PrincipalRef, UsePurpose), AnchorRef>,
     assessments: BTreeMap<AssessmentRef, UseAssessment>,
     historical_ledger_positions: BTreeMap<AssessmentRef, LedgerPositionRef>,
+    historical_allowed_principals: BTreeSet<(PrincipalRef, AssessmentRef)>,
+    historical_revoked_principals: BTreeSet<(PrincipalRef, AssessmentRef)>,
     dependency_statuses: BTreeMap<(ClaimId, AnchorRef), DependencyHeadStatus>,
     qualification_statuses: BTreeMap<(ClaimId, LedgerPositionRef), CalibrationStatus>,
     grant_windows:
@@ -1003,6 +1032,28 @@ impl FixtureEvidence {
     ) {
         self.assessments.insert(id, assessment);
         self.historical_ledger_positions.insert(id, ledger_pos);
+    }
+
+    pub fn authorize_historical_retrieval(
+        &mut self,
+        principal: PrincipalRef,
+        assessment: AssessmentRef,
+    ) {
+        self.historical_revoked_principals
+            .remove(&(principal, assessment));
+        self.historical_allowed_principals
+            .insert((principal, assessment));
+    }
+
+    pub fn revoke_historical_retrieval(
+        &mut self,
+        principal: PrincipalRef,
+        assessment: AssessmentRef,
+    ) {
+        self.historical_allowed_principals
+            .remove(&(principal, assessment));
+        self.historical_revoked_principals
+            .insert((principal, assessment));
     }
 
     pub fn set_dependency_status(
@@ -1282,5 +1333,27 @@ impl EvidenceRead for FixtureEvidence {
         self.grant_windows
             .get(&(permissions, principal, purpose, claim))
             .copied()
+    }
+
+    fn historical_retrieval_authorized(
+        &self,
+        principal: PrincipalRef,
+        assessment: AssessmentRef,
+    ) -> bool {
+        if self
+            .historical_revoked_principals
+            .contains(&(principal, assessment))
+        {
+            return false;
+        }
+        if self
+            .historical_allowed_principals
+            .contains(&(principal, assessment))
+        {
+            return true;
+        }
+        self.assessments
+            .get(&assessment)
+            .is_some_and(|recorded| recorded.use_at().principal() == principal)
     }
 }

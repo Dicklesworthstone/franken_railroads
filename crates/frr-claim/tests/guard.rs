@@ -764,3 +764,194 @@ fn fixture_gate_use_roundtrip() {
         .expect_err("mismatched subject must refuse");
     assert_eq!(err_scope.code.raw(), ROW_RECEIPT_SCOPE_MISMATCH_CODE);
 }
+
+/// Regression: historical replay refuses unauthorized other principals (fail
+/// closed by default), revoked principals, `Private`->`Open` lane downgrade,
+/// and `expected_scope` mismatches.
+#[test]
+fn historical_replay_enforces_lane_scope_and_principal_authz() {
+    use frr_claim::claim::{
+        ROW_ACCESS_BOUNDARY_CODE, ROW_INVALID_SUPPORT_OPERATION, lookup_row_by_name,
+    };
+
+    let mut ev = FixtureEvidence::new();
+    let anchor = AnchorRef::from_digest(h(230));
+    let p_owner = principal(30, 231);
+    let p_other = principal(31, 232);
+    let sc_a = scope(230);
+    let sc_b = scope(240);
+    let cutoff = UtcMillis::new(T0);
+
+    // Resolve a Private-lane cut and warm a Private assessment for p_owner.
+    ev.insert_anchor(anchor, cutoff);
+    ev.insert_cut_manifest(
+        anchor,
+        cutoff,
+        LicenceLane::Private,
+        None,
+        CutInputManifest {
+            materialized_anchor: anchor,
+            eligible: ReadSetRef::new(h(233), 1),
+            dependencies: vec![],
+        },
+    );
+    let as_of = AsOf::new(anchor, cutoff, InformationCut::TwinRecord, None);
+    let (resolved, cut_id) =
+        resolve(&as_of, LicenceLane::Private, None, &ev).expect("resolve private cut");
+    ev.insert_resolved_cut(cut_id, resolved, BTreeSet::new(), cutoff);
+
+    let claim_id = make_claim(
+        &mut ev,
+        b"private-hist-claim",
+        sc_a,
+        LicenceLane::Private,
+        1,
+    );
+    let view_ref = CurrentUseViewRef::new(h(234), 1);
+    let ledger = LedgerPositionRef::new(h(235), 1);
+    ev.insert_current_view(
+        view_ref,
+        CurrentUseView::new(
+            p_owner,
+            AccessScopeRef::new(h(236), 1),
+            UsePurpose::DecisionInput,
+            None,
+            PermissionRevisionRef::new(h(237), 1),
+            anchor,
+            ledger,
+        ),
+    );
+
+    let mut svc = UseService::new_uncached();
+    let init_use = UseService::build_current_use(
+        cut_id,
+        p_owner,
+        UsePurpose::DecisionInput,
+        sc_a,
+        LicenceLane::Private,
+        view_ref,
+        UtcMillis::new(T0 + 1_000),
+    );
+    let recorded = svc
+        .assess(claim_id, &init_use, &ev)
+        .expect("private initial use succeeds");
+    let hist_ref = AssessmentRef::new(h(238), 1);
+    ev.insert_assessment(hist_ref, recorded, ledger);
+
+    // 1. Different principal cannot replay without explicit grant -> RC-301.
+    let other_req = UseService::build_historical_use(
+        cut_id,
+        p_other,
+        UsePurpose::Render,
+        sc_a,
+        LicenceLane::Private,
+        hist_ref,
+    );
+    let err_other = svc
+        .assess(claim_id, &other_req, &ev)
+        .expect_err("unauthorized other principal must be refused");
+    assert_eq!(err_other.code.raw(), ROW_ACCESS_BOUNDARY_CODE);
+
+    // 2. Granting p_other allows replay; revoking blocks it again.
+    ev.authorize_historical_retrieval(p_other, hist_ref);
+    svc.assess(claim_id, &other_req, &ev)
+        .expect("explicitly authorized principal can replay");
+    ev.revoke_historical_retrieval(p_other, hist_ref);
+    assert!(svc.assess(claim_id, &other_req, &ev).is_err());
+
+    // 3. Replaying a Private assessment into an Open lane refuses RC-303.
+    let open_downgrade = UseService::build_historical_use(
+        cut_id,
+        p_owner,
+        UsePurpose::Render,
+        sc_a,
+        LicenceLane::Open,
+        hist_ref,
+    );
+    let err_lane = svc
+        .assess(claim_id, &open_downgrade, &ev)
+        .expect_err("Private assessment replayed into Open lane must refuse");
+    assert_eq!(err_lane.code.raw(), ROW_CROSS_COMPANY_WALL_CODE);
+
+    // 4. Replaying under a mismatched expected_scope refuses RC-151.
+    let wrong_scope = UseService::build_historical_use(
+        cut_id,
+        p_owner,
+        UsePurpose::Render,
+        sc_b,
+        LicenceLane::Private,
+        hist_ref,
+    );
+    let err_scope = svc
+        .assess(claim_id, &wrong_scope, &ev)
+        .expect_err("mismatched expected_scope must refuse");
+    assert_eq!(
+        err_scope.code,
+        lookup_row_by_name(ROW_INVALID_SUPPORT_OPERATION)
+            .expect("RC-151")
+            .code
+    );
+}
+
+/// Regression: missing `ClaimGuardMeta` fails closed in Guards (2)-(4) instead
+/// of silently passing, and an inverted `GrantWindow` refuses cleanly without
+/// panicking.
+#[test]
+fn missing_guard_meta_and_inverted_grant_fail_closed() {
+    use frr_claim::claim::ROW_ACCESS_BOUNDARY_CODE;
+    use frr_claim::guard::GrantWindow;
+
+    let mut ev = FixtureEvidence::new();
+    let anchor = AnchorRef::from_digest(h(245));
+    let p = principal(35, 246);
+    let sc = scope(245);
+    let cutoff = UtcMillis::new(T0);
+    let cut_id = make_cut(&mut ev, anchor, cutoff);
+
+    // Insert canonical Claim WITHOUT ClaimGuardMeta.
+    let bare = CanonicalClaim::from_body(b"bare-claim-no-meta".to_vec());
+    let bare_id = bare.id();
+    ev.insert_canonical_claim(bare);
+
+    let perms = PermissionRevisionRef::new(h(247), 1);
+    let view_ref = CurrentUseViewRef::new(h(248), 1);
+    ev.insert_current_view(
+        view_ref,
+        CurrentUseView::new(
+            p,
+            AccessScopeRef::new(h(249), 1),
+            UsePurpose::DecisionInput,
+            None,
+            perms,
+            anchor,
+            LedgerPositionRef::new(h(250), 1),
+        ),
+    );
+    let req = UseService::build_current_use(
+        cut_id,
+        p,
+        UsePurpose::DecisionInput,
+        sc,
+        LicenceLane::Open,
+        view_ref,
+        UtcMillis::new(T0 + 500),
+    );
+    let mut svc = UseService::new_uncached();
+    let err_meta = svc
+        .assess(bare_id, &req, &ev)
+        .expect_err("Claim without ClaimGuardMeta must fail closed");
+    assert_eq!(err_meta.code.raw(), 250);
+
+    // Inverted GrantWindow refuses RC-301 cleanly with zero panic.
+    let good_id = make_claim(&mut ev, b"claim-inverted-grant", sc, LicenceLane::Open, 1);
+    let inverted = GrantWindow {
+        activate_at: UtcMillis::new(T0 + 5_000),
+        expire_at: UtcMillis::new(T0 + 1_000),
+    };
+    assert!(inverted.checked_bounds().is_none());
+    ev.set_grant_window(perms, p, UsePurpose::DecisionInput, good_id, inverted);
+    let err_grant = svc
+        .assess(good_id, &req, &ev)
+        .expect_err("inverted GrantWindow must refuse without panicking");
+    assert_eq!(err_grant.code.raw(), ROW_ACCESS_BOUNDARY_CODE);
+}
