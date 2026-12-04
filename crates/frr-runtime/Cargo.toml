@@ -19,6 +19,11 @@ default = []
 mut-rt-session-gains-remote = []
 mut-rt-verify-mask-only-at-construction = []
 mut-rt-restart-before-anchor-check = []
+# §39.6 potency mutants (BD-0043.2), registered in crates/frr-harness/mutations/registry.toml.
+mut-rt-inline-fallback = []
+mut-rt-alloc-before-permit = []
+mut-rt-quota-by-session = []
+mut-rt-shared-finalizer-batch = []
 
 [lints]
 workspace = true

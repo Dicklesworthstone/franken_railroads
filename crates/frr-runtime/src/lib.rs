@@ -15,6 +15,7 @@
 //!   world ticks) and a [`clock::HostRealtimeWitnessAdapter`] producing widened
 //!   §32.4 [`frr_core::time::witness::ClockReading`]s.
 
+pub mod admission;
 pub mod clock;
 pub mod region;
 pub mod supervise;

@@ -751,6 +751,37 @@ kills = ["scope_restart_checks_anchor"]
 bead = "BD-0043.1"
 
 [[mutant]]
+id = "mut-rt-inline-fallback"
+package = "frr-runtime"
+test = "admission"
+kills = ["batch_beyond_share_denied"]
+bead = "BD-0043.2"
+
+[[mutant]]
+id = "mut-rt-alloc-before-permit"
+package = "frr-runtime"
+test = "admission"
+kills = ["permit_before_allocation"]
+bead = "BD-0043.2"
+
+[[mutant]]
+id = "mut-rt-quota-by-session"
+package = "frr-runtime"
+test = "admission"
+kills = [
+    "admission_metrics_known_values",
+    "quota_per_principal_across_surfaces",
+]
+bead = "BD-0043.2"
+
+[[mutant]]
+id = "mut-rt-shared-finalizer-batch"
+package = "frr-runtime"
+test = "admission"
+kills = ["c_b2_04_interactive_under_saturated_sweep"]
+bead = "BD-0043.2"
+
+[[mutant]]
 id = "mut-derived-ord-claim-kind"
 package = "frr-core"
 test = "decision_exposure"

@@ -64,6 +64,8 @@ impl RefusalCode {
     pub const RC_543: Self = Self(543);
     pub const RC_608: Self = Self(608);
     pub const RC_610: Self = Self(610);
+    pub const RC_612: Self = Self(612);
+    pub const RC_617: Self = Self(617);
     pub const RC_720: Self = Self(720);
 
     /// Construct a `RefusalCode` only if `code` is in `100..=899`.
