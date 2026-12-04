@@ -105,11 +105,43 @@ pub const CANONICAL_CLAIM_SCHEMA_VERSION: u16 = 1;
 /// conversion-proposed numbers, per ruling `CX-x3-01`.
 pub const ROW_INCOMPATIBLE_QUANTITY_BASIS: &str = "Incompatible quantity basis";
 pub const ROW_INVALID_SUPPORT_OPERATION: &str = "Invalid support operation";
+pub const ROW_DOUBLE_COUNT: &str = "Double count";
+pub const ROW_MEAN_WITHOUT_LIKE_POPULATION: &str = "Mean without a like-population denominator";
 pub const ROW_DIGEST_FAILURE_CODE: u16 = 525;
 pub const ROW_STALE_ANCHOR_CODE: u16 = 608;
 pub const ROW_STALE_PAGE_ANCHOR_CODE: u16 = 616;
 pub const ROW_UNIDENTIFIED_CODE: u16 = 201;
 pub const ROW_UNSUPPORTED_SHARED_TRACK_CODE: u16 = 202;
+pub const ROW_ACCESS_BOUNDARY_CODE: u16 = 302;
+pub const ROW_CROSS_COMPANY_WALL_CODE: u16 = 303;
+pub const ROW_LICENCE_LANE_BLOCKED_CODE: u16 = 306;
+pub const ROW_QUALIFICATION_MISSING_CODE: u16 = 845;
+pub const ROW_RECEIPT_SCOPE_MISMATCH_CODE: u16 = 862;
+pub const ROW_WITHDRAWN_BY_KILL_CODE: u16 = 872;
+
+/// Build a boxed registered [`Refusal`] directly from a BDX-0010 row name
+/// prefix in `frr-core::refusal`'s compiled catalogue (CX-x3-03).
+pub fn registered_refusal_by_name(
+    row_name: &'static str,
+    message: impl Into<String>,
+    binding_rule: &str,
+) -> Box<Refusal> {
+    let row = lookup_row_by_name(row_name).expect("named refusal row must exist in catalogue");
+    Box::new(build_registered_refusal(row, message, binding_rule))
+}
+
+/// Build a boxed registered [`Refusal`] directly from an active numeric code in
+/// `frr-core::refusal`'s compiled catalogue.
+pub fn registered_refusal_by_code(
+    code: u16,
+    message: impl Into<String>,
+    binding_rule: &str,
+) -> Box<Refusal> {
+    let row = RefusalCode::from_registered(code)
+        .and_then(refusal::row)
+        .expect("registered refusal code must exist in catalogue");
+    Box::new(build_registered_refusal(row, message, binding_rule))
+}
 
 /// Look up an active catalogue row by exact meaning prefix (e.g.
 /// `"Incompatible quantity basis"` or `"Invalid support operation"`).
@@ -619,6 +651,11 @@ impl<Q: CanonicalQuantity> Claim<Q> {
             put_claim_id(o, *s);
         });
         out
+    }
+
+    /// Produce the content-addressed [`CanonicalClaim`] (canonical bytes + `ClaimId`).
+    pub fn to_canonical(&self) -> CanonicalClaim {
+        CanonicalClaim::from_body(self.encode_body())
     }
 
     // --- Immutable read-only accessors for all 22 private fields ---

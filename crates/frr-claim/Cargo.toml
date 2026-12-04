@@ -25,6 +25,10 @@ mut-open-end-perpetual = []
 mut-pub-window-as-valid = []
 mut-cutid-omits-lane = []
 mut-cutid-omits-roles = []
+# §39.6 planted potency mutants (BD-0019.4 tests 13 and 19); never enabled outside `xtask mutants`.
+mut-reduce-mean-of-ratios = []
+mut-reduce-time-weighted-harmonic = []
+mut-reduce-ignore-containment = []
 
 [lints]
 workspace = true

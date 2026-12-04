@@ -11,20 +11,33 @@
 use std::collections::BTreeSet;
 
 use frr_core::digest::ContentHash;
+use frr_core::gauge_wire::CheckReceiptRef;
 use frr_core::ids::{AnchorRef, ClaimId, EvidenceCutId, PrincipalRef};
 use frr_core::lane::{LicenceLane, Taint};
+use frr_core::refusal::Refusal;
 use frr_core::time::{
     AvailabilityWitnessRef, Bounds, DeliveryCursor, SimCursor, SourceArtifactRef, UtcMillis,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::cut::{AsOf, AvailabilityWitnessRecord, CutInputManifest};
+use crate::claim::{
+    CanonicalClaim, ROW_QUALIFICATION_MISSING_CODE, ROW_STALE_ANCHOR_CODE,
+    registered_refusal_by_code, registered_refusal_by_name,
+};
+use crate::cut::{
+    AsOf, AvailabilityWitnessRecord, CutInputManifest, ROW_INFORMATION_CUT_INELIGIBLE, ResolvedCut,
+};
 use crate::encode::{
     put_bounds_utc, put_claim_id, put_cut_id, put_hash, put_option, put_slice, put_source_artifact,
 };
+use crate::guard::{
+    ClaimGuardMeta, ClaimUse, CurrentUseView, DependencyHeadStatus, GrantWindow, ResolvedCheck,
+    UseAssessment, UsePurpose,
+};
 use crate::scope::{
-    About, EstimandRef, GuardId, GuardRevisionRef, ReadSetRef, RecipeRef, RefClassRef, RolePlanRef,
-    SpatialSupport, VisibilityRelationRef, WitnessRef,
+    About, AssessmentRef, CalibrationStatus, CurrentUseViewRef, EstimandRef, GuardId,
+    GuardRevisionRef, LedgerPositionRef, PermissionRevisionRef, ReadSetRef, RecipeRef, RefClassRef,
+    RolePlanRef, SpatialSupport, VisibilityRelationRef, WitnessRef,
 };
 use crate::uu::RefClassAudit;
 
@@ -314,5 +327,138 @@ pub trait EvidenceRead {
     /// (`RC-525` on mismatch).
     fn recomputed_release_digest(&self, _release: ContentHash) -> Option<ContentHash> {
         None
+    }
+
+    // --- Verbatim §8.6 EvidenceRead port methods (BD-0019.4) ---
+
+    /// Resolve a canonical Claim by its content-addressed [`ClaimId`] (§8.6).
+    fn claim(&self, _id: ClaimId) -> Result<CanonicalClaim, Box<Refusal>> {
+        Err(registered_refusal_by_name(
+            ROW_INFORMATION_CUT_INELIGIBLE,
+            "Claim resolution not implemented by this EvidenceRead adapter",
+            "frr-claim::evidence_read::claim",
+        ))
+    }
+
+    /// Resolve a pinned [`ResolvedCut`] from its [`EvidenceCutId`] (§6.3, §8.6).
+    fn resolved_cut(&self, _id: EvidenceCutId) -> Result<ResolvedCut, Box<Refusal>> {
+        Err(registered_refusal_by_name(
+            ROW_INFORMATION_CUT_INELIGIBLE,
+            "ResolvedCut resolution not implemented by this EvidenceRead adapter",
+            "frr-claim::evidence_read::resolved_cut",
+        ))
+    }
+
+    /// Resolve an immutable §40.2 check receipt from its [`CheckReceiptRef`] (§8.3, §8.6).
+    fn resolve_check(&self, _check: &CheckReceiptRef) -> Result<ResolvedCheck, Box<Refusal>> {
+        Err(registered_refusal_by_code(
+            ROW_QUALIFICATION_MISSING_CODE,
+            "CheckReceiptRef resolution not implemented by this EvidenceRead adapter",
+            "frr-claim::evidence_read::resolve_check",
+        ))
+    }
+
+    /// Verify a §40.2 `GateUseDecision` against `expected_use`, `subject`, and
+    /// `use_at` custody/visibility, returning its selected check receipts (§8.6).
+    fn verify_gate_use(
+        &self,
+        _decision: ContentHash,
+        _expected_use: ContentHash,
+        _subject: ContentHash,
+        _use_at: &ClaimUse,
+    ) -> Result<Vec<CheckReceiptRef>, Box<Refusal>> {
+        Err(registered_refusal_by_code(
+            ROW_QUALIFICATION_MISSING_CODE,
+            "GateUseDecision verification not implemented by this EvidenceRead adapter",
+            "frr-claim::evidence_read::verify_gate_use",
+        ))
+    }
+
+    /// Resolve a trusted [`CurrentUseView`] from its [`CurrentUseViewRef`] (§8.6).
+    fn current_view(&self, _view: CurrentUseViewRef) -> Result<CurrentUseView, Box<Refusal>> {
+        Err(registered_refusal_by_code(
+            ROW_STALE_ANCHOR_CODE,
+            "CurrentUseView resolution not implemented by this EvidenceRead adapter",
+            "frr-claim::evidence_read::current_view",
+        ))
+    }
+
+    /// Resolve a recorded historical [`UseAssessment`] from its [`AssessmentRef`] (§8.6).
+    fn assessment(&self, _assessment: AssessmentRef) -> Result<UseAssessment, Box<Refusal>> {
+        Err(registered_refusal_by_name(
+            ROW_INFORMATION_CUT_INELIGIBLE,
+            "UseAssessment resolution not implemented by this EvidenceRead adapter",
+            "frr-claim::evidence_read::assessment",
+        ))
+    }
+
+    // --- Guard evaluation metadata hooks (BD-0019.4) ---
+
+    /// Structured guard metadata for a registered [`ClaimId`].
+    fn claim_guard_meta(&self, _id: ClaimId) -> Option<ClaimGuardMeta> {
+        None
+    }
+
+    /// Latest trusted [`CurrentUseViewRef`] for `(principal, purpose)` to
+    /// reject caller-selected stale views (BD-0019.4 test 8).
+    fn trusted_current_view(
+        &self,
+        _principal: PrincipalRef,
+        _purpose: UsePurpose,
+    ) -> Option<CurrentUseViewRef> {
+        None
+    }
+
+    /// Latest trusted `dependency_heads` anchor for `(principal, purpose)`.
+    fn trusted_dependency_head(
+        &self,
+        _principal: PrincipalRef,
+        _purpose: UsePurpose,
+    ) -> Option<AnchorRef> {
+        None
+    }
+
+    /// Check whether `claim`'s required dependencies remain `Current` against
+    /// `head` under optional `delivery` cursor (BD-0019.4 test 9).
+    fn dependency_head_status(
+        &self,
+        _claim: ClaimId,
+        _head: AnchorRef,
+        _delivery: Option<DeliveryCursor>,
+    ) -> DependencyHeadStatus {
+        DependencyHeadStatus::Current
+    }
+
+    /// Check whether `claim`'s qualification is active or `Suspended` at
+    /// `ledger` position (BD-0019.4 test 7).
+    fn qualification_status(
+        &self,
+        _claim: ClaimId,
+        _ledger: LedgerPositionRef,
+    ) -> Option<CalibrationStatus> {
+        None
+    }
+
+    /// Half-open permission grant window `[activate_at, expire_at)` for
+    /// `(permissions, principal, purpose, claim)` (BD-0019.4 tests 2–4).
+    fn permission_grant_window(
+        &self,
+        _permissions: PermissionRevisionRef,
+        _principal: PrincipalRef,
+        _purpose: UsePurpose,
+        _claim: ClaimId,
+    ) -> Option<GrantWindow> {
+        None
+    }
+
+    /// Whether `principal` is currently authorized to retrieve historical
+    /// `assessment` (§8.2). Defaults to `true` for fixture adapters that do not
+    /// separately restrict retrieval.
+    fn historical_retrieval_authorized(
+        &self,
+        _principal: PrincipalRef,
+        _assessment: AssessmentRef,
+    ) -> bool {
+        true
     }
 }

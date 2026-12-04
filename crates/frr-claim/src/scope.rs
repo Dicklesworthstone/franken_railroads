@@ -170,6 +170,34 @@ versioned_ref!(
     DispositionRef,
     /// Frozen §11 per-principal visibility relation reference (MF-2, §6.3, BD-0019.3).
     VisibilityRelationRef,
+    /// Recorded historical `UseAssessment` reference (§8.2, BD-0019.4).
+    AssessmentRef,
+    /// Trusted `CurrentUseView` reference (§8.2, §8.6, BD-0019.4).
+    CurrentUseViewRef,
+    /// Principal-specific projection/redaction policy reference (§8.2, BD-0019.4).
+    RedactionRef,
+    /// Qualification monitor & ledger state reference (§8.2, BD-0019.4).
+    QualificationStateRef,
+    /// Committed §29 grants & §11 licence-position revision reference (ID-50, §8.6, BD-0019.4).
+    PermissionRevisionRef,
+    /// Monotonic §10 qualification-ledger position reference (`version` carries commit sequence; §8.6, BD-0019.4).
+    LedgerPositionRef,
+    /// Check receipt producer / execution-receipt reference (§8.3, §40.2, BD-0019.4).
+    ProducerRef,
+    /// Check evaluation-scope reference (§8.3, §40.2, BD-0019.4).
+    EvaluationScopeRef,
+    /// Check verdict reference (§8.3, §40.2, BD-0019.4).
+    VerdictRef,
+    /// Reporting-population movement/equipment eligibility rule reference (§10.2, BD-0019.4).
+    EligibilityRuleRef,
+    /// Reporting-population visit start/end event-kind rule reference (§10.2, BD-0019.4).
+    EventRuleRef,
+    /// Reporting-population exclusion rule reference (§10.2, BD-0019.4).
+    ExclusionRuleRef,
+    /// Reporting-population deduplication-key definition reference (§10.2, BD-0019.4).
+    DedupKeyRef,
+    /// Publisher-declared component reference for containment checks (§10.2, BD-0019.4).
+    ComponentRef,
 );
 
 // `Mode` has its single home in `frr_core::ids` (CV-14); re-exported from `scope`.
