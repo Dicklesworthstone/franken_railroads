@@ -749,3 +749,10 @@ package = "frr-runtime"
 test = "supervise"
 kills = ["scope_restart_checks_anchor"]
 bead = "BD-0043.1"
+
+[[mutant]]
+id = "mut-derived-ord-claim-kind"
+package = "frr-core"
+test = "decision_exposure"
+kills = ["no_derived_ord"]
+bead = "BDX-0012"

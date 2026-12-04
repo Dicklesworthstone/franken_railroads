@@ -534,6 +534,52 @@ digest_references! {
     ExecutionReceiptRef, EvidenceArtifactRef, BuildDigest, SnapshotDigest,
 }
 
+/// BDX-0012 plan-verbatim digest references (§24.3, §28.7, §29.7): public BLAKE3
+/// over the referenced record's canonical encoding. The owning section keeps
+/// the meaning; a decode proves only the 32-byte shape.
+macro_rules! plan_digest_refs {
+    ($($name:ident),+ $(,)?) => {$(
+        #[repr(transparent)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        #[serde(transparent)]
+        pub struct $name(pub Blake3);
+
+        impl $name {
+            pub const fn to_bytes(self) -> [u8; 32] { self.0.to_bytes() }
+            pub fn from_bytes(bytes: &[u8]) -> Result<Self, KeyError> {
+                Blake3::from_slice(bytes).map(Self).map_err(Into::into)
+            }
+        }
+    )+};
+}
+
+plan_digest_refs! {
+    InterventionGraphRef, ReviewerPolicyRef, EligibilityRef, ExposureBoundReceiptRef, RoleRef,
+}
+
+/// BDX-0012 plan-verbatim `u32` ids: a mechanism in an intervention graph
+/// (§24.3) and an exposure cap row (§29; HYPOTHESIS width).
+macro_rules! plan_u32_ids {
+    ($($name:ident),+ $(,)?) => {$(
+        #[repr(transparent)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        #[serde(transparent)]
+        pub struct $name(pub u32);
+
+        impl $name {
+            pub const fn to_bytes(self) -> [u8; 4] { self.0.to_be_bytes() }
+            pub fn from_bytes(bytes: &[u8]) -> Result<Self, KeyError> {
+                let raw = bytes.try_into().map_err(|_| KeyError::Length { expected: 4, actual: bytes.len() })?;
+                Ok(Self(u32::from_be_bytes(raw)))
+            }
+        }
+    )+};
+}
+
+plan_u32_ids! {
+    MechanismId, CapRowId,
+}
+
 /// The decision owner keeps both the logical id and immutable card contents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

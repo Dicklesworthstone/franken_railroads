@@ -426,3 +426,110 @@ fn service_and_track_end_single_home() {
         "service_and_track_end_single_home: committed clean (15/15 at home); control clean; 3 plants (frr-yard TrackEnd, frr-crew ServiceRun+AssignmentRef, dropped TrackEnd) fail by {RULE}"
     );
 }
+
+const DECISION_HOME: &str = "crates/frr-core/src/decision.rs";
+const EXPOSURE_HOME: &str = "crates/frr-core/src/exposure.rs";
+/// BDX-0012's 27 single-home names (plan-check `DECISION_EXPOSURE_HOMES`).
+const DECISION_EXPOSURE_NAMES: [&str; 27] = [
+    "InterventionGraphRef",
+    "ReviewerPolicyRef",
+    "EligibilityRef",
+    "ExposureBoundReceiptRef",
+    "RoleRef",
+    "MechanismId",
+    "CapRowId",
+    "DecisionCardRef",
+    "DecisionId",
+    "AltId",
+    "PairedRunRef",
+    "AttributionBasis",
+    "AttributionConvention",
+    "InteractionTreatment",
+    "MeasurementCost",
+    "InterventionMode",
+    "ReviewerPolicy",
+    "ReviewSelection",
+    "VolumeBand",
+    "ExposureRegime",
+    "StandingBasis",
+    "ExposureClaimKind",
+    "ExposureBoundReceipt",
+    "KeyId",
+    "SigAlg",
+    "Signature",
+    "ArtifactDigest",
+];
+
+/// BDX-0012 (frr-877.14) test 10 `single_home`: each shared decision/exposure
+/// declaration (Scope items 1–5, plus the imported `DecisionCardRef`,
+/// `PairedRunRef`, `DecisionId`, `AltId`) has exactly one definition, in its
+/// frr-core home. Plant `local-redeclare`: `pub enum InterventionMode` in an
+/// `frr-authz` crate fails with its two locations.
+#[test]
+fn decision_exposure_single_home() {
+    let (_, lines) = plan_check(&[]);
+    let s = summary(&lines);
+    let de = &s["facts"]["single_home"]["decision_exposure"];
+    eprintln!("committed workspace decision/exposure single_home: {de}");
+    assert_eq!(de["checked"], true);
+    assert_eq!(de["names"], 27);
+    assert_eq!(de["declared_once_at_home"], 27);
+    let mine: Vec<&Value> = lines
+        .iter()
+        .filter(|v| {
+            v["rule"] == RULE
+                && DECISION_EXPOSURE_NAMES.contains(&v["subject"].as_str().unwrap_or(""))
+        })
+        .collect();
+    assert!(mine.is_empty(), "{mine:?}");
+
+    let read = |rel: &str| fs::read_to_string(root().join(rel)).unwrap();
+    let (key, ids) = (read(HOME), read(IDS_HOME));
+    let (decision, exposure) = (read(DECISION_HOME), read(EXPOSURE_HOME));
+    let core = (
+        "frr-core",
+        "pub mod decision;\npub mod exposure;\npub mod ids;\npub mod key;\n",
+        &[
+            ("src/key.rs", key.as_str()),
+            ("src/ids.rs", ids.as_str()),
+            ("src/decision.rs", decision.as_str()),
+            ("src/exposure.rs", exposure.as_str()),
+        ][..],
+    );
+
+    // Control: a comment, a string literal and a longer identifier do not trip the rule.
+    let decoy = "// pub enum InterventionMode { Simulated }\npub const A: &str = \"pub struct ExposureBoundReceipt;\";\npub struct InterventionModeLabel;\n";
+    let ws = workspace("de-control", &[core, ("frr-authz", decoy, &[])]);
+    let (code, s, found) = single_home(&ws);
+    assert_eq!(found, [], "{s}");
+    assert_eq!(code, Some(0));
+    assert_eq!(
+        s["facts"]["single_home"]["decision_exposure"]["declared_once_at_home"],
+        27
+    );
+
+    // Plant `local-redeclare`.
+    let ws = workspace(
+        "de-authz-redeclare",
+        &[
+            core,
+            (
+                "frr-authz",
+                "pub enum InterventionMode { Simulated }\n",
+                &[],
+            ),
+        ],
+    );
+    let (code, _, found) = single_home(&ws);
+    assert_eq!(code, Some(3));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "InterventionMode");
+    let want = format!("declared 2 time(s), 1 in {DECISION_HOME}");
+    assert!(
+        found[0].1.contains(&want) && found[0].1.contains("crates/frr-authz/src/lib.rs:1"),
+        "{found:?}"
+    );
+    eprintln!(
+        "decision_exposure_single_home: committed 27/27 at home; control clean; local-redeclare plant fails by {RULE}"
+    );
+}

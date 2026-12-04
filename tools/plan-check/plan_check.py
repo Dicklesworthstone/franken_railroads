@@ -3651,6 +3651,21 @@ SERVICE_KEY_HOMES = (
         "IndustryStop",
     )),
 )
+# BDX-0012 (frr-877.14) test 10: the shared decision and exposure declarations, and the BD-0012.1 /
+# BD-0012.5 names they import, each have exactly one definition, at their frr-core home. A home file
+# that is absent (a synthetic workspace) only fails when the name is declared somewhere else.
+DECISION_EXPOSURE_HOMES = (
+    ("src/key.rs", (
+        "InterventionGraphRef", "ReviewerPolicyRef", "EligibilityRef", "ExposureBoundReceiptRef", "RoleRef",
+        "MechanismId", "CapRowId", "DecisionCardRef", "DecisionId", "AltId", "PairedRunRef",
+    )),
+    ("src/decision.rs", (
+        "AttributionBasis", "AttributionConvention", "InteractionTreatment", "MeasurementCost",
+        "InterventionMode", "ReviewerPolicy", "ReviewSelection", "VolumeBand",
+    )),
+    ("src/exposure.rs", ("ExposureRegime", "StandingBasis", "ExposureClaimKind", "ExposureBoundReceipt")),
+    ("src/ids.rs", ("KeyId", "SigAlg", "Signature", "ArtifactDigest")),
+)
 # Week-0 public-archive capture inventory (`frr-archive`, standalone download tooling outside the §35.1
 # domain crate graph) declares `struct Target` for an HTTP download row, unrelated to §29.3
 # `frr_core::ids::Target` (`enum Target { Sandbox, Real }`). Only that exact (name, path, kind) is
@@ -3764,7 +3779,9 @@ def single_home_check(m, ctx):
             has_ids_home = os.path.isfile(ids_home)
             gauge_names = tuple(n for _, ns in GAUGE_WIRE_HOMES for n in ns)
             service_names = tuple(n for _, ns in SERVICE_KEY_HOMES for n in ns)
-            watched = set(ROUND4_SHARED_REFS) | set(IDS_SHARED_SCALARS) | set(gauge_names) | set(service_names)
+            de_names = tuple(n for _, ns in DECISION_EXPOSURE_HOMES for n in ns)
+            watched = (set(ROUND4_SHARED_REFS) | set(IDS_SHARED_SCALARS) | set(gauge_names) | set(service_names)
+                       | set(de_names))
             found, files = {n: [] for n in watched}, 0
             for _, d in members:
                 for dirpath, dirnames, names in os.walk(os.path.join(d, "src")):
@@ -3859,6 +3876,26 @@ def single_home_check(m, ctx):
                             viol.append(V(name, f"declared {len(at)} time(s), 0 in {svc_rel}; "
                                                 f"a shared service/yard type has one home (CV-14, CX-x2-05): {where}"))
                     svc_homes[svc_rel] = {"checked": False, "why": f"{svc_rel} not present"}
+            # Names the BD-0012.5 ids check already reports are counted here but not reported twice.
+            de_reported_elsewhere = set(IDS_SHARED_SCALARS) if has_ids_home else set()
+            de_all_present, de_at_home, de_homes = True, 0, {}
+            for rel_in_core, names_here in DECISION_EXPOSURE_HOMES:
+                de_abs = os.path.join(homes[0], rel_in_core)
+                de_rel = os.path.relpath(de_abs, base)
+                present = os.path.isfile(de_abs)
+                de_all_present &= present
+                local_ok = 0
+                for name in names_here:
+                    at = found[name]
+                    n_home = sum(p == de_rel for p, _ in at)
+                    if n_home == 1 and len(at) == 1:
+                        local_ok += 1
+                    elif (present or at) and name not in de_reported_elsewhere:
+                        where = ", ".join(f"{p}:{line}" for p, line in at) or "nowhere"
+                        viol.append(V(name, f"declared {len(at)} time(s), {n_home} in {de_rel}; a shared "
+                                            f"decision/exposure declaration has one home (BDX-0012, CV-14): {where}"))
+                de_at_home += local_ok
+                de_homes[de_rel] = {"checked": present, "names": len(names_here), "declared_once_at_home": local_ok}
             _SINGLE_HOME_CACHE[base] = (viol, {
                 "checked": True, "home": key_home_rel, "names": len(ROUND4_SHARED_REFS), "members": len(members),
                 "files": files, "declared_once_at_home": sum(
@@ -3877,6 +3914,12 @@ def single_home_check(m, ctx):
                     "checked_names": svc_checked_names,
                     "declared_once_at_home": svc_at_home,
                     "homes": svc_homes,
+                },
+                "decision_exposure": {
+                    "checked": de_all_present,
+                    "names": len(de_names),
+                    "declared_once_at_home": de_at_home,
+                    "homes": de_homes,
                 }})
     viol, stats = _SINGLE_HOME_CACHE[base]
     ctx["single_home"] = dict(stats)

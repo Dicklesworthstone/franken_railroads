@@ -54,6 +54,16 @@ impl Currency {
             Self::Mxn => 2,
         }
     }
+
+    /// Inverse of [`Currency::code`]; `None` for an unregistered code.
+    pub const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::Usd),
+            1 => Some(Self::Cad),
+            2 => Some(Self::Mxn),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
