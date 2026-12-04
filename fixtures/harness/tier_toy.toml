@@ -1,0 +1,24 @@
+# BD-0051 M0 qualification fixture (HYPOTHESIS: no real tier exists at M0). The toy TA-7-shaped pair
+# runs a coarse fixed-step tier against the exact constant-force closed form t = sqrt(2 d / a), with
+# a = accel - g * grade / 1000 from rest. The coarse tier errs by about dt / 2t (0.4% here) against
+# the 2% agreement rule; the planted grade-sign mutant moves the graded cases by about 22%.
+# Editing this file changes its BLAKE3, which frr_harness::tier::toy::FIXTURE_BLAKE3 pins.
+schema = "frr.tier.toy.v1"
+
+[[fixture]]
+id = "flat-2km"
+distance_m = 2000.0
+accel_mps2 = 0.30
+grade_permille = 0.0
+
+[[fixture]]
+id = "uphill-10-permille-3km"
+distance_m = 3000.0
+accel_mps2 = 0.40
+grade_permille = 10.0
+
+[[fixture]]
+id = "downhill-5-permille-2500m"
+distance_m = 2500.0
+accel_mps2 = 0.25
+grade_permille = -5.0

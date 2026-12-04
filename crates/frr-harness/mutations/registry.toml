@@ -935,3 +935,17 @@ package = "xtask"
 test = "claim_parent"
 kills = ["gauge_type_index_single_definitions"]
 bead = "BD-0019"
+
+[[mutant]]
+id = "mut-tier-toy-grade-sign"
+package = "frr-harness"
+test = "tier"
+kills = ["tier_planted_mutant_killed", "tier_survivor_recorded", "tier_toy_pair_baseline_green"]
+bead = "BD-0051"
+
+[[mutant]]
+id = "mut-tier-kill-on-exit"
+package = "frr-harness"
+test = "tier"
+kills = ["tier_nonzero_exit_not_kill", "tier_red_baseline_invalid"]
+bead = "BD-0051"

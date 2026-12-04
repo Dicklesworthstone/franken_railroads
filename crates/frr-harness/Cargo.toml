@@ -24,6 +24,10 @@ mut-val-summary-optional = []
 mut-run-continue-after-fail = []
 mut-run-script-summary = []
 mut-run-exit1-ok = []
+# §39.6 planted potency mutants (BD-0051 tests 2-7): the toy grade-sign mutant and a classifier that
+# counts any failure as a kill.
+mut-tier-toy-grade-sign = []
+mut-tier-kill-on-exit = []
 mut-exit-notrun-as-met = []
 mut-exit-join-ignore-run-root = []
 mut-exit-decision-overwrite = []

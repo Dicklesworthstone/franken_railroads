@@ -11,6 +11,7 @@
 //! - [`runner`]: BD-0049, the §45.2 e2e runner contract;
 //! - [`harn1`]: BD-0293, GATE-HARN-1 decision rule, receipt parser, and record checks;
 //! - [`exit`]: BD-0320, milestone exit evaluator over `docs/delivery/` (§40.1–§40.2, C-17).
+//! - [`tier`]: BD-0051, the TA registry, paired runner and potency-mutation receipts (§15.15, §39.6).
 
 macro_rules! define_mutant {
     ($feat:literal, $enabled:ident, $counter:ident, $getter:ident) => {
@@ -90,4 +91,5 @@ pub mod fixtures;
 pub mod harn1;
 pub mod obligations;
 pub mod runner;
+pub mod tier;
 pub mod week1;

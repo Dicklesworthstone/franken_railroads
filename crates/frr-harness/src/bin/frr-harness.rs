@@ -5,6 +5,7 @@
 //! - `frr-harness e2e <plan|cab-step|artifact-step|skip|interrupt|finish|check-manifest> ...`
 //! - `frr-harness harn1 <verify-report|verify-record|verify-use> ...`
 //! - `frr-harness exit-eval <milestone> [--ledger <dir>] [--report <path>]`
+//! - `frr-harness tier <fixture|qualify|mutate|receipt> ... [--out <path>]` (BD-0051)
 
 use std::env;
 use std::process;
@@ -15,6 +16,7 @@ fn main() {
         Some("e2e") => frr_harness::runner::run_cli_args(&args[1..]),
         Some("harn1") => frr_harness::harn1::run_cli_args(&args[1..]),
         Some("exit-eval") => frr_harness::exit::run_cli_args(&args[1..]),
+        Some("tier") => frr_harness::tier::run_cli_args(&args[1..]),
         _ => frr_harness::e2elog::run_cli_args(&args),
     };
     if !stdout.is_empty() {
