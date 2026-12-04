@@ -19,8 +19,8 @@ use frr_kernel::{
     boarding::{BoardingInput, BoardingRow, ReadinessCause, ReadinessOrder, ScheduledReadiness},
     entity::{CarLocation, Consist},
     movement::{
-        DepartureConsist, MovementReplay, MovementScript, MovementStage, ReplayOptions, RunStep,
-        TrainRun,
+        DepartureConsist, MovementReplay, MovementScript, MovementStage, ReplayGuards,
+        ReplayOptions, RunStep, TrainRun,
         connection::{TrainServiceBinding, YardAnchorBinding},
         dispatch::{DispatchRequest, ParkedTrain, compile_dispatch},
         execution::{ExecutionInput, ExecutionStatus, observe_execution},
@@ -156,6 +156,8 @@ struct DepartureTiming {
 pub(super) struct Prepared {
     script: MovementScript,
     options: ReplayOptions,
+    guards: ReplayGuards,
+    requested_departures: BTreeMap<EntityKey, Tick>,
     recovery_input: BoardingInput,
     recovery_causes: Vec<ReadinessCause>,
     selections: Vec<Selection>,
@@ -604,6 +606,52 @@ pub(super) fn prepare(
         binding.extend_from_slice(input.as_bytes());
     }
     script.input = Digest::hash(&binding);
+    let mut requested_departures = physical.source.requested_departures.clone();
+    requested_departures.extend(
+        departure_timings
+            .iter()
+            .map(|row| (row.train, row.requested)),
+    );
+    let mut complements = physical.source.complements.clone();
+    for service in &physical.onward {
+        complements.insert(service.train()?, (service.locomotives, service.powered));
+    }
+    let guards = ReplayGuards {
+        crews: physical
+            .crew
+            .as_ref()
+            .map(|card| {
+                super::crews::bind(
+                    card,
+                    &script,
+                    &physical.yards,
+                    &requested_departures,
+                    digest,
+                )
+            })
+            .transpose()?,
+        power: physical
+            .power
+            .as_ref()
+            .map(|card| {
+                super::power::bind(
+                    card,
+                    &script,
+                    options
+                        .departures
+                        .as_deref()
+                        .ok_or("onward power has no departure basis")?,
+                    &complements,
+                    &physical.yards,
+                    digest,
+                )
+            })
+            .transpose()?,
+        ..ReplayGuards::default()
+    };
+    // Resolve private route witnesses without evaluating future actual-roster
+    // findings. The guarded run below in states() enforces them at each entry
+    // within the requested horizon, including checkpoint reconstruction.
     let mut full = MovementReplay::with_options(script.clone(), options.clone())
         .map_err(|e| format!("combined physical admission: {e}"))?;
     full.run(u64::MAX)
@@ -637,6 +685,8 @@ pub(super) fn prepare(
     Ok(Some(Prepared {
         script,
         options,
+        guards,
+        requested_departures,
         recovery_input,
         recovery_causes,
         selections,
@@ -655,13 +705,18 @@ impl Prepared {
         saved: Option<&Saved>,
     ) -> Result<(MovementReplay, BoardingReplay, Saved), String> {
         let mut movement = match saved {
-            Some(saved) => MovementReplay::restore_with_options(
+            Some(saved) => MovementReplay::restore_with_guards(
                 self.script.clone(),
                 self.options.clone(),
+                self.guards.clone(),
                 &saved.movement,
                 saved.movement_digest,
             ),
-            None => MovementReplay::with_options(self.script.clone(), self.options.clone()),
+            None => MovementReplay::with_guards(
+                self.script.clone(),
+                self.options.clone(),
+                self.guards.clone(),
+            ),
         }
         .map_err(|e| format!("onward movement checkpoint: {e}"))?;
         let mut recovery = match saved {
@@ -807,6 +862,18 @@ impl Prepared {
             .collect();
         let report = movement.report();
         let pending = report.pending + recovery.report().pending;
+        let crews = self
+            .guards
+            .crews
+            .as_ref()
+            .map(|plan| super::crews::report(&movement, plan, &self.requested_departures, until))
+            .transpose()?;
+        let power = self
+            .guards
+            .power
+            .as_ref()
+            .map(|plan| super::power::report(&movement, plan, until))
+            .transpose()?;
         Ok(View {
             saved,
             pending,
@@ -814,7 +881,8 @@ impl Prepared {
             report: json!({ "scope": "finite_physical_onward_carriage_and_terminal_arrival",
             "movement_trace": report.trace, "dispatch_binding": self.dispatch_binding, "recovery_boarding_trace": recovery.report().trace,
             "connections_made": made, "executions": executions, "destination_arrivals": arrivals, "dispatch": dispatch,
-            "car_departures": departures, "committed_transfers": moves, "car_locations": locations }),
+            "car_departures": departures, "committed_transfers": moves, "car_locations": locations,
+            "crews": crews, "power": power }),
         })
     }
 }

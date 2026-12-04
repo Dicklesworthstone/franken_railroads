@@ -92,6 +92,8 @@ pub(super) struct Admission {
     /// In the same east/west order as departures; each service uses equal-sized power units.
     pub locomotives: [u32; 2],
     pub powered: [u32; 2],
+    /// Original east/west ready times, before meet scheduling delays entry.
+    pub requested_departures: [Tick; 2],
 }
 
 fn cars(ids: &[u64]) -> Result<Vec<EntityKey>, String> {
@@ -253,6 +255,7 @@ pub(super) fn from_bytes(
         scenario
             .west
             .departure(west, &departure_roster, &loads, &model)?;
+    let requested_departures = [east_spec.ready, west_spec.ready];
     let meet = schedule_freight_services(topology, &model, east_spec, west_spec)
         .map_err(|e| e.to_string())?;
     east_binding.speed_mm_per_s = meet.east.train.speed_mm_per_s;
@@ -272,6 +275,7 @@ pub(super) fn from_bytes(
             switches,
             locomotives: [scenario.east.locomotives, scenario.west.locomotives],
             powered: [scenario.east.powered, scenario.west.powered],
+            requested_departures,
             departures: vec![east_binding, west_binding],
         }),
     })

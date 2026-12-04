@@ -352,6 +352,74 @@ waits, then `departed` with the committed departure event. Future release times
 are not published. A checkpoint taken during the wait resumes to the same
 carriage, arrival, reservation history and trace as uninterrupted execution.
 
+## Run the freight journey with named crews
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/crewed-journey.json --until-ms 50000000
+```
+
+This congested journey calls an engineer and conductor for every incoming and
+onward physical train from one shared roster. Each call uses the planning yard
+IDs as its crew terminals. The roster supplies the synthetic duty rules,
+qualifications, rest history and availability. Calls select the first eligible
+pair and reserve both employees through securement and handover; overlapping
+services cannot silently share a person.
+
+The recovery crew reports against the requested departure time, before the
+traffic hold. Waiting for the track remains mandatory service in that same duty
+tour. The operating interval runs from actual entry through final rear clearance,
+and the duty proposal includes the remaining securement and handover. A delay
+that exhausts either employee's duty budget therefore prevents admission. An
+optional `actual_roster` rechecks the selected employees at physical entry;
+it cannot silently replace them with another pair.
+
+Add `physical.crew` with `version`, `territory`, `jurisdiction`, `roster`, and one
+`calls` row per physical train. Each row contains `train` and `terms`, using the
+same call lead, preparation, securement and handover fields as the standalone
+crew scenarios. All trains, including the incoming pair and parked onward
+services, must have a call. These are scenario-authored rules, not a declaration
+of compliance with a real jurisdiction's current law.
+
+The `onward.crews.coverage` report shows calls only after their call time and
+records physical departure and clearance only after those events commit. While
+a train waits, its elapsed `traffic_wait_ms` grows without exposing its future
+entry or clearance. `release_ms`, shown after clearance, is the scheduled end of
+the declared securement and handover; it does not claim an actual duty-journal
+release. Without onward services, crew coverage appears under `physical.crews`.
+Snapshots bind both roster versions and resume the same guarded event prefix.
+
+## Run the freight journey with a finite locomotive fleet
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/powered-journey.json --until-ms 50000000
+```
+
+Locomotive 101 powers the inbound mill local, remains held until its final rear
+clearance, and becomes available after its declared turnaround. The express then
+uses that same unit. Locomotive 102 powers the opposing inbound train, and 103
+powers the later recovery. Every incoming and onward train draws from this one
+named fleet. A unit at another terminal, still on another train, unserviceable,
+or awaiting turnaround cannot fill the duty.
+
+Add `physical.power` with `units` and one `duties` row per physical train. Each
+unit gives its ID, carrier, planning-yard ID, availability, serviceability, mass
+and length. Each duty gives `train`, `locomotives`, `powered` and `turnaround_ms`.
+Omit `assignments` to select the longest-available eligible units with identity
+ties, or supply exact named assignments for independent checking. The adapter
+requires the same counts and powered counts used by the force model, checks the
+aggregate mass and length, and admits only the pinned Shortline locomotive mass.
+It binds duties to actual traffic-delayed entry and tail-clearance times.
+
+The `onward.power.fleet` report shows committed locomotive custody, location and
+availability at the observation horizon. Future assignments and releases stay
+private. For a unit `on_train`, `at_anchor` remains its last pool location until
+terminal clearance commits; it is not the train's position along the track.
+Without onward services, the same view appears under `physical.power`.
+Crew and power cards can be supplied together; every physical entry must satisfy
+both guards, and checkpoints bind and restore both histories. This finite
+allocator checks the declared routes and schedules; automatic power-driven
+retiming and locomotive transfer planning remain separate capabilities.
+
 ## Distribute empty freight cars
 
 ```sh
