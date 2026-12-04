@@ -516,11 +516,17 @@ fn congested_onward_dispatch_waits_causally_and_resumes_exactly() {
         FINISH,
         &[],
     ));
-    assert_eq!(tick(&execution(&clear, "2", 1)["departure_event"]), requested);
+    assert_eq!(
+        tick(&execution(&clear, "2", 1)["departure_event"]),
+        requested
+    );
     assert_eq!(dispatch(&clear).unwrap()["traffic_wait_ms"], "0");
     assert!(tick(&execution(&clear, "1", 0)["arrival_event"]) < requested);
     assert_eq!(clear["connections_made"], whole["connections_made"]);
-    assert_eq!(clear["physical"]["car_arrivals"], whole["physical"]["car_arrivals"]);
+    assert_eq!(
+        clear["physical"]["car_arrivals"],
+        whole["physical"]["car_arrivals"]
+    );
     assert_eq!(clear["eligible_at_cutoff"], whole["eligible_at_cutoff"]);
     assert!(
         destination(&clear, "2")["arrived_ms"].as_i64().unwrap()
