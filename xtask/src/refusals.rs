@@ -128,17 +128,20 @@ enum RefusalGenMode {
     Write,
     Check,
     CheckDoc,
+    CheckConversionDoc,
 }
 
 fn set_gen_mode(slot: &mut Option<RefusalGenMode>, next: RefusalGenMode) -> Result<(), ExitCode> {
     if slot.replace(next).is_some() {
-        eprintln!("gen-refusals: specify exactly one of --write, --check, or --check-doc");
+        eprintln!(
+            "gen-refusals: specify exactly one of --write, --check, --check-doc, or --check-conversion-doc"
+        );
         return Err(ExitCode::from(EXIT_USAGE));
     }
     Ok(())
 }
 
-/// `cargo xtask gen-refusals <--write | --check | --check-doc> [--repo <dir>] [--out <json>]`.
+/// `cargo xtask gen-refusals <--write | --check | --check-doc | --check-conversion-doc> [--repo <dir>] [--out <json>]`.
 pub fn run(args: &[String]) -> ExitCode {
     let mut mode: Option<RefusalGenMode> = None;
     let mut repo = PathBuf::from(".");
@@ -161,6 +164,12 @@ pub fn run(args: &[String]) -> ExitCode {
             }
             "--check-doc" => {
                 if let Err(code) = set_gen_mode(&mut mode, RefusalGenMode::CheckDoc) {
+                    return code;
+                }
+                i += 1;
+            }
+            "--check-conversion-doc" => {
+                if let Err(code) = set_gen_mode(&mut mode, RefusalGenMode::CheckConversionDoc) {
                     return code;
                 }
                 i += 1;
@@ -199,6 +208,7 @@ pub fn run(args: &[String]) -> ExitCode {
         RefusalGenMode::Write => run_write(&repo, out_path.as_deref()),
         RefusalGenMode::Check => run_check(&repo, out_path.as_deref()),
         RefusalGenMode::CheckDoc => run_check_doc(&repo, out_path.as_deref()),
+        RefusalGenMode::CheckConversionDoc => run_check_conversion_doc(&repo, out_path.as_deref()),
     }
 }
 
@@ -423,6 +433,51 @@ fn run_check_doc(repo: &Path, out_path: Option<&Path>) -> ExitCode {
         "messages_differ": messages_differ,
         "ok": ok,
     });
+    if let Err(code) = emit_json(&report, out_path) {
+        return code;
+    }
+    if ok {
+        ExitCode::from(EXIT_OK)
+    } else {
+        ExitCode::from(EXIT_VIOLATIONS)
+    }
+}
+
+fn run_check_conversion_doc(repo: &Path, out_path: Option<&Path>) -> ExitCode {
+    let doc_path = repo.join(DOC_PAGE_REL);
+    let doc = match fs::read_to_string(&doc_path) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("gen-refusals: cannot read {DOC_PAGE_REL}: {e}");
+            return ExitCode::from(EXIT_IO);
+        }
+    };
+    let expected: [(&str, u8); 7] = [
+        ("RC-150", 3),
+        ("RC-250", 3),
+        ("RC-330", 7),
+        ("RC-420", 7),
+        ("RC-540", 8),
+        ("RC-630", 6),
+        ("RC-860", 3),
+    ];
+    let mut map = serde_json::Map::new();
+    map.insert("check".into(), json!("gen-refusals-conversion-doc"));
+    map.insert("doc_path".into(), json!(DOC_PAGE_REL));
+    let mut ok = true;
+    for (label, want_exit) in expected {
+        let key_prefix = label.to_ascii_lowercase().replace('-', "");
+        let parsed = parse_doc_code_row(&doc, label);
+        let present = parsed.is_some();
+        let exit = parsed.as_ref().map(|x| x.0).unwrap_or(0);
+        if !present || exit != want_exit {
+            ok = false;
+        }
+        map.insert(format!("{key_prefix}_present"), json!(present));
+        map.insert(format!("{key_prefix}_exit"), json!(exit));
+    }
+    map.insert("ok".into(), json!(ok));
+    let report = serde_json::Value::Object(map);
     if let Err(code) = emit_json(&report, out_path) {
         return code;
     }

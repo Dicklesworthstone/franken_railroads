@@ -937,6 +937,7 @@ pub struct ExitCodeSpecRow {
     pub code: ExitCode,
     pub meaning: String,
     pub codes_summary: String,
+    pub override_codes: Vec<u16>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1000,6 +1001,10 @@ pub struct GeneratedArtifacts {
     pub surfaces_toml: String,
 }
 
+fn err_s(out: &mut Vec<RegistryViolation>, msg: impl Into<String>) {
+    out.push(RegistryViolation::new(RULE_SCHEMA, msg));
+}
+
 fn req_str(
     tbl: &toml::Table,
     key: &str,
@@ -1009,24 +1014,15 @@ fn req_str(
     match tbl.get(key) {
         Some(Value::String(s)) if !s.trim().is_empty() => Some(s.clone()),
         Some(Value::String(_)) => {
-            out.push(RegistryViolation::new(
-                RULE_SCHEMA,
-                format!("{ctx}: `{key}` must be non-empty"),
-            ));
+            err_s(out, format!("{ctx}: `{key}` must be non-empty"));
             None
         }
         Some(_) => {
-            out.push(RegistryViolation::new(
-                RULE_SCHEMA,
-                format!("{ctx}: `{key}` must be a string"),
-            ));
+            err_s(out, format!("{ctx}: `{key}` must be a string"));
             None
         }
         None => {
-            out.push(RegistryViolation::new(
-                RULE_SCHEMA,
-                format!("{ctx}: missing required field `{key}`"),
-            ));
+            err_s(out, format!("{ctx}: missing required field `{key}`"));
             None
         }
     }
@@ -1041,17 +1037,11 @@ fn req_u16(
     match tbl.get(key) {
         Some(Value::Integer(n)) if (0..=i64::from(u16::MAX)).contains(n) => Some(*n as u16),
         Some(_) => {
-            out.push(RegistryViolation::new(
-                RULE_SCHEMA,
-                format!("{ctx}: `{key}` must be a u16 integer"),
-            ));
+            err_s(out, format!("{ctx}: `{key}` must be a u16 integer"));
             None
         }
         None => {
-            out.push(RegistryViolation::new(
-                RULE_SCHEMA,
-                format!("{ctx}: missing required field `{key}`"),
-            ));
+            err_s(out, format!("{ctx}: missing required field `{key}`"));
             None
         }
     }
@@ -1065,17 +1055,11 @@ fn req_str_array(
     out: &mut Vec<RegistryViolation>,
 ) -> Option<Vec<String>> {
     let Some(val) = tbl.get(key) else {
-        out.push(RegistryViolation::new(
-            RULE_SCHEMA,
-            format!("{ctx}: missing required field `{key}`"),
-        ));
+        err_s(out, format!("{ctx}: missing required field `{key}`"));
         return None;
     };
     let Some(arr) = val.as_array() else {
-        out.push(RegistryViolation::new(
-            RULE_SCHEMA,
-            format!("{ctx}: `{key}` must be a string array"),
-        ));
+        err_s(out, format!("{ctx}: `{key}` must be a string array"));
         return None;
     };
     let mut items = Vec::with_capacity(arr.len());
@@ -1083,19 +1067,16 @@ fn req_str_array(
         match v.as_str() {
             Some(s) if !s.trim().is_empty() => items.push(s.to_owned()),
             _ => {
-                out.push(RegistryViolation::new(
-                    RULE_SCHEMA,
+                err_s(
+                    out,
                     format!("{ctx}: `{key}` entries must be non-empty strings"),
-                ));
+                );
                 return None;
             }
         }
     }
     if non_empty && items.is_empty() {
-        out.push(RegistryViolation::new(
-            RULE_SCHEMA,
-            format!("{ctx}: `{key}` must not be empty"),
-        ));
+        err_s(out, format!("{ctx}: `{key}` must not be empty"));
         return None;
     }
     Some(items)
@@ -1109,10 +1090,7 @@ fn check_allowed_keys(
 ) {
     for key in tbl.keys() {
         if !allowed.contains(&key.as_str()) {
-            out.push(RegistryViolation::new(
-                RULE_SCHEMA,
-                format!("{ctx}: unknown key `{key}`"),
-            ));
+            err_s(out, format!("{ctx}: unknown key `{key}`"));
         }
     }
 }
@@ -1123,54 +1101,44 @@ fn parse_retry(
     out: &mut Vec<RegistryViolation>,
 ) -> Option<RetryClass> {
     let Some(val) = tbl.get("retry") else {
-        out.push(RegistryViolation::new(
-            RULE_SCHEMA,
-            format!("{ctx}: missing required field `retry`"),
-        ));
+        err_s(out, format!("{ctx}: missing required field `retry`"));
         return None;
     };
     let Some(rt) = val.as_table() else {
-        out.push(RegistryViolation::new(
-            RULE_SCHEMA,
-            format!("{ctx}: `retry` must be a table"),
-        ));
+        err_s(out, format!("{ctx}: `retry` must be a table"));
         return None;
     };
-    let retry_ctx = format!("{ctx}.retry");
-    let kind = rt.get("kind").and_then(Value::as_str).unwrap_or("");
-    match kind {
+    let rctx = format!("{ctx}.retry");
+    match rt.get("kind").and_then(Value::as_str).unwrap_or("") {
         "exact" => {
-            check_allowed_keys(rt, &["kind"], &retry_ctx, out);
+            check_allowed_keys(rt, &["kind"], &rctx, out);
             Some(RetryClass::Exact)
         }
         "after_refresh" => {
-            check_allowed_keys(rt, &["kind"], &retry_ctx, out);
+            check_allowed_keys(rt, &["kind"], &rctx, out);
             Some(RetryClass::AfterRefresh)
         }
         "never" => {
-            check_allowed_keys(rt, &["kind"], &retry_ctx, out);
+            check_allowed_keys(rt, &["kind"], &rctx, out);
             Some(RetryClass::Never)
         }
         "after" => {
-            check_allowed_keys(rt, &["kind", "ms"], &retry_ctx, out);
+            check_allowed_keys(rt, &["kind", "ms"], &rctx, out);
             match rt.get("ms") {
                 Some(Value::Integer(ms)) if *ms > 0 && *ms <= i64::from(u32::MAX) => {
                     Some(RetryClass::After { ms: *ms as u32 })
                 }
                 _ => {
-                    out.push(RegistryViolation::new(
-                        RULE_SCHEMA,
+                    err_s(
+                        out,
                         format!("{ctx}: retry kind `after` requires positive u32 `ms`"),
-                    ));
+                    );
                     None
                 }
             }
         }
         other => {
-            out.push(RegistryViolation::new(
-                RULE_SCHEMA,
-                format!("{ctx}: unknown retry kind `{other}`"),
-            ));
+            err_s(out, format!("{ctx}: unknown retry kind `{other}`"));
             None
         }
     }
@@ -1180,77 +1148,76 @@ fn parse_exit_field(
     tbl: &toml::Table,
     code: RefusalCode,
     family: Option<RcFamily>,
-    code_label: &str,
+    lbl: &str,
     out: &mut Vec<RegistryViolation>,
 ) -> Option<ExitCode> {
-    let is_private = family.is_some_and(RcFamily::is_private) || code.hundreds() == 7;
+    let priv_c = family.is_some_and(RcFamily::is_private) || code.hundreds() == 7;
     if tbl.contains_key("exits") {
-        out.push(RegistryViolation::new(
+        push_v(
+            out,
             RULE_ONE_EXIT,
-            format!(
-                "{code_label}: multiple exits declared via `exits`; every code has at most one exit"
-            ),
-        ));
+            format!("{lbl}: multiple exits declared via `exits`; every code has at most one exit"),
+        );
         return None;
     }
     match tbl.get("exit") {
         None => {
             if family.is_some_and(|f| !f.is_private()) && code.hundreds() != 7 {
-                out.push(RegistryViolation::new(
+                push_v(
+                    out,
                     RULE_ONE_EXIT,
-                    format!("{code_label}: non-7xx active code must declare exactly one exit"),
-                ));
+                    format!("{lbl}: non-7xx active code must declare exactly one exit"),
+                );
             }
             None
         }
         Some(Value::Array(arr)) => {
-            out.push(RegistryViolation::new(
+            push_v(
+                out,
                 RULE_ONE_EXIT,
                 format!(
-                    "{code_label}: carries {} exits; every code must have exactly one exit",
+                    "{lbl}: carries {} exits; every code must have exactly one exit",
                     arr.len()
                 ),
-            ));
+            );
             None
         }
+        Some(Value::Integer(n)) if priv_c => {
+            let _ = n;
+            push_v(
+                out,
+                RULE_ONE_EXIT,
+                format!("{lbl}: 7xx PrivateActuation outcome must not declare an exit code"),
+            );
+            None
+        }
+        Some(Value::Integer(1)) => {
+            push_v(
+                out,
+                RULE_FORBIDDEN_EXIT,
+                format!("{lbl}: exit 1 is permanently forbidden (PO-CAB-4)"),
+            );
+            None
+        }
+        Some(Value::Integer(2)) => {
+            push_v(
+                out,
+                RULE_FORBIDDEN_EXIT,
+                format!("{lbl}: exit 2 is usage-only with no refusal code (CV-3)"),
+            );
+            None
+        }
+        Some(Value::Integer(n)) if (3..=9).contains(n) => Some(ExitCode(*n as u8)),
         Some(Value::Integer(n)) => {
-            if is_private {
-                out.push(RegistryViolation::new(
-                    RULE_ONE_EXIT,
-                    format!(
-                        "{code_label}: 7xx PrivateActuation outcome must not declare an exit code"
-                    ),
-                ));
-                return None;
-            }
-            if *n == 1 {
-                out.push(RegistryViolation::new(
-                    RULE_FORBIDDEN_EXIT,
-                    format!("{code_label}: exit 1 is permanently forbidden (PO-CAB-4)"),
-                ));
-                return None;
-            }
-            if *n == 2 {
-                out.push(RegistryViolation::new(
-                    RULE_FORBIDDEN_EXIT,
-                    format!("{code_label}: exit 2 is usage-only with no refusal code (CV-3)"),
-                ));
-                return None;
-            }
-            if !(3..=9).contains(n) {
-                out.push(RegistryViolation::new(
-                    RULE_FORBIDDEN_EXIT,
-                    format!("{code_label}: exit {n} outside permitted refusal exit range 3..=9"),
-                ));
-                return None;
-            }
-            Some(ExitCode(*n as u8))
+            push_v(
+                out,
+                RULE_FORBIDDEN_EXIT,
+                format!("{lbl}: exit {n} outside permitted refusal exit range 3..=9"),
+            );
+            None
         }
         Some(_) => {
-            out.push(RegistryViolation::new(
-                RULE_SCHEMA,
-                format!("{code_label}: `exit` must be an integer"),
-            ));
+            err_s(out, format!("{lbl}: `exit` must be an integer"));
             None
         }
     }
@@ -1282,27 +1249,20 @@ impl RefusalRegistry {
         ];
         for key in doc.keys() {
             if !allowed_top.contains(&key.as_str()) {
-                out.push(RegistryViolation::new(
-                    RULE_SCHEMA,
-                    format!("unknown top-level key `{key}`"),
-                ));
+                err_s(&mut out, format!("unknown top-level key `{key}`"));
             }
         }
-
         let schema_version = match doc.get("schema_version") {
             Some(Value::Integer(1)) => 1u32,
             Some(Value::Integer(v)) => {
-                out.push(RegistryViolation::new(
-                    RULE_SCHEMA,
+                err_s(
+                    &mut out,
                     format!("unsupported schema_version {v} (expected 1)"),
-                ));
+                );
                 0
             }
             _ => {
-                out.push(RegistryViolation::new(
-                    RULE_SCHEMA,
-                    "missing or invalid integer `schema_version`",
-                ));
+                err_s(&mut out, "missing or invalid integer `schema_version`");
                 0
             }
         };
@@ -1314,31 +1274,31 @@ impl RefusalRegistry {
         {
             let ctx = format!("repair_schema[{i}]");
             check_allowed_keys(tbl, &["id", "kind", "description"], &ctx, &mut out);
-            let id = req_str(tbl, "id", &ctx, &mut out);
-            let kind = req_str(tbl, "kind", &ctx, &mut out);
-            let description = req_str(tbl, "description", &ctx, &mut out);
-            if let (Some(id), Some(kind), Some(description)) = (id, kind, description) {
-                if !matches!(kind.as_str(), "none" | "proposal_patch" | "next_action") {
-                    out.push(RegistryViolation::new(
-                        RULE_SCHEMA,
-                        format!("{ctx}: unknown repair_schema kind `{kind}`"),
-                    ));
-                } else if repair_schemas
-                    .insert(
-                        id.clone(),
-                        RepairSchemaRow {
-                            id: id.clone(),
-                            kind,
-                            description,
-                        },
-                    )
-                    .is_some()
-                {
-                    out.push(RegistryViolation::new(
-                        RULE_SCHEMA,
-                        format!("{ctx}: duplicate repair_schema `{id}`"),
-                    ));
-                }
+            let (id, kind, description) = (
+                req_str(tbl, "id", &ctx, &mut out),
+                req_str(tbl, "kind", &ctx, &mut out),
+                req_str(tbl, "description", &ctx, &mut out),
+            );
+            let (Some(id), Some(kind), Some(description)) = (id, kind, description) else {
+                continue;
+            };
+            if !matches!(kind.as_str(), "none" | "proposal_patch" | "next_action") {
+                err_s(
+                    &mut out,
+                    format!("{ctx}: unknown repair_schema kind `{kind}`"),
+                );
+            } else if repair_schemas
+                .insert(
+                    id.clone(),
+                    RepairSchemaRow {
+                        id: id.clone(),
+                        kind,
+                        description,
+                    },
+                )
+                .is_some()
+            {
+                err_s(&mut out, format!("{ctx}: duplicate repair_schema `{id}`"));
             }
         }
 
@@ -1351,132 +1311,185 @@ impl RefusalRegistry {
                 &ctx,
                 &mut out,
             );
-            let name = req_str(tbl, "name", &ctx, &mut out);
-            let hundreds_u16 = req_u16(tbl, "hundreds", &ctx, &mut out);
-            let description = req_str(tbl, "description", &ctx, &mut out);
+            let (name, hundreds_u16, description) = (
+                req_str(tbl, "name", &ctx, &mut out),
+                req_u16(tbl, "hundreds", &ctx, &mut out),
+                req_str(tbl, "description", &ctx, &mut out),
+            );
             let default_exit = match tbl.get("default_exit") {
                 None => None,
                 Some(Value::Integer(n)) if (3..=9).contains(n) => Some(ExitCode(*n as u8)),
                 Some(Value::Integer(n)) => {
-                    out.push(RegistryViolation::new(
+                    push_v(
+                        &mut out,
                         RULE_FORBIDDEN_EXIT,
                         format!("{ctx}: invalid family default_exit {n}"),
-                    ));
+                    );
                     None
                 }
                 Some(_) => {
-                    out.push(RegistryViolation::new(
-                        RULE_SCHEMA,
+                    err_s(
+                        &mut out,
                         format!("{ctx}: `default_exit` must be an integer"),
-                    ));
+                    );
                     None
                 }
             };
-            if let (Some(name), Some(hundreds_raw), Some(description)) =
+            let (Some(name), Some(hundreds_raw), Some(description)) =
                 (name, hundreds_u16, description)
-            {
-                let Some(family) = RcFamily::parse_name(&name) else {
-                    out.push(RegistryViolation::new(
-                        RULE_SCHEMA,
-                        format!("{ctx}: unknown D8 family `{name}`"),
-                    ));
-                    continue;
-                };
-                if u16::from(family.hundreds()) != hundreds_raw {
-                    out.push(RegistryViolation::new(
-                        RULE_FAMILY_DIGIT,
-                        format!(
-                            "{ctx}: family `{name}` must have hundreds={} (got {hundreds_raw})",
-                            family.hundreds()
-                        ),
-                    ));
-                    continue;
-                }
-                let hundreds = family.hundreds();
-                if family.is_private() && default_exit.is_some() {
-                    out.push(RegistryViolation::new(
-                        RULE_ONE_EXIT,
-                        format!("{ctx}: PrivateActuation family must not declare default_exit"),
-                    ));
-                }
-                if families
-                    .insert(
+            else {
+                continue;
+            };
+            let Some(family) = RcFamily::parse_name(&name) else {
+                err_s(&mut out, format!("{ctx}: unknown D8 family `{name}`"));
+                continue;
+            };
+            if u16::from(family.hundreds()) != hundreds_raw {
+                push_v(
+                    &mut out,
+                    RULE_FAMILY_DIGIT,
+                    format!(
+                        "{ctx}: family `{name}` must have hundreds={} (got {hundreds_raw})",
+                        family.hundreds()
+                    ),
+                );
+                continue;
+            }
+            let hundreds = family.hundreds();
+            if family.is_private() && default_exit.is_some() {
+                push_v(
+                    &mut out,
+                    RULE_ONE_EXIT,
+                    format!("{ctx}: PrivateActuation family must not declare default_exit"),
+                );
+            }
+            if families
+                .insert(
+                    hundreds,
+                    FamilySpecRow {
+                        family,
                         hundreds,
-                        FamilySpecRow {
-                            family,
-                            hundreds,
-                            default_exit,
-                            description,
-                        },
-                    )
-                    .is_some()
-                {
-                    out.push(RegistryViolation::new(
-                        RULE_SCHEMA,
-                        format!("{ctx}: duplicate D8 family row `{name}` ({hundreds}xx)"),
-                    ));
-                }
+                        default_exit,
+                        description,
+                    },
+                )
+                .is_some()
+            {
+                err_s(
+                    &mut out,
+                    format!("{ctx}: duplicate D8 family row `{name}` ({hundreds}xx)"),
+                );
             }
         }
         for fam in RcFamily::ALL {
             if !families.contains_key(&fam.hundreds()) {
-                out.push(RegistryViolation::new(
-                    RULE_SCHEMA,
+                err_s(
+                    &mut out,
                     format!(
                         "missing D8 family row for `{}` ({}xx)",
                         fam.as_str(),
                         fam.hundreds()
                     ),
-                ));
+                );
             }
         }
 
         let mut exit_codes = BTreeMap::new();
+        let mut exit_overrides: BTreeMap<u16, ExitCode> = BTreeMap::new();
         for (i, tbl) in table_rows(&doc, "exit_code", &mut out)
             .into_iter()
             .enumerate()
         {
             let ctx = format!("exit_code[{i}]");
-            check_allowed_keys(tbl, &["code", "meaning", "codes_summary"], &ctx, &mut out);
+            check_allowed_keys(
+                tbl,
+                &["code", "meaning", "codes_summary", "override_codes"],
+                &ctx,
+                &mut out,
+            );
             let code_raw = match tbl.get("code") {
                 Some(Value::Integer(n)) => Some(*n),
                 Some(_) => {
-                    out.push(RegistryViolation::new(
+                    push_v(
+                        &mut out,
                         RULE_SCHEMA,
                         format!("{ctx}: `code` must be an integer"),
-                    ));
+                    );
                     None
                 }
                 None => {
-                    out.push(RegistryViolation::new(
+                    push_v(
+                        &mut out,
                         RULE_SCHEMA,
                         format!("{ctx}: missing required field `code`"),
-                    ));
+                    );
                     None
                 }
             };
             let meaning = req_str(tbl, "meaning", &ctx, &mut out);
             let codes_summary = req_str(tbl, "codes_summary", &ctx, &mut out);
+            let mut override_codes = Vec::new();
+            if let Some(v) = tbl.get("override_codes") {
+                match v.as_array() {
+                    Some(arr) => {
+                        for item in arr {
+                            match item.as_integer().and_then(|n| u16::try_from(n).ok()) {
+                                Some(n) if matches!(n, 100..=899) && n / 100 != 7 => {
+                                    override_codes.push(n);
+                                }
+                                _ => push_v(
+                                    &mut out,
+                                    RULE_SCHEMA,
+                                    format!(
+                                        "{ctx}: `override_codes` entry must be non-7xx code in 100..=899"
+                                    ),
+                                ),
+                            }
+                        }
+                    }
+                    None => push_v(
+                        &mut out,
+                        RULE_SCHEMA,
+                        format!("{ctx}: `override_codes` must be an array of integers"),
+                    ),
+                }
+            }
             if let (Some(c), Some(meaning), Some(codes_summary)) =
                 (code_raw, meaning, codes_summary)
             {
                 if c == 1 {
-                    out.push(RegistryViolation::new(
+                    push_v(
+                        &mut out,
                         RULE_FORBIDDEN_EXIT,
                         format!("{ctx}: exit 1 is permanently forbidden (PO-CAB-4)"),
-                    ));
+                    );
                     continue;
                 }
                 let Some(exit) = u8::try_from(c)
                     .ok()
                     .and_then(|b| ExitCode::new_checked(b).ok())
                 else {
-                    out.push(RegistryViolation::new(
+                    push_v(
+                        &mut out,
                         RULE_FORBIDDEN_EXIT,
                         format!("{ctx}: exit code {c} outside 0 or 2..=9"),
-                    ));
+                    );
                     continue;
                 };
+                for &oc in &override_codes {
+                    if let Some(prev) = exit_overrides.insert(oc, exit)
+                        && prev != exit
+                    {
+                        push_v(
+                            &mut out,
+                            RULE_ONE_EXIT,
+                            format!(
+                                "RC-{oc:03}: listed in override_codes for both exit {} and exit {}",
+                                prev.0, exit.0
+                            ),
+                        );
+                    }
+                }
                 if exit_codes
                     .insert(
                         exit.0,
@@ -1484,23 +1497,26 @@ impl RefusalRegistry {
                             code: exit,
                             meaning,
                             codes_summary,
+                            override_codes,
                         },
                     )
                     .is_some()
                 {
-                    out.push(RegistryViolation::new(
+                    push_v(
+                        &mut out,
                         RULE_SCHEMA,
                         format!("{ctx}: duplicate exit_code row for exit {}", exit.0),
-                    ));
+                    );
                 }
             }
         }
         for required_exit in [0u8, 2, 3, 4, 5, 6, 7, 8, 9] {
             if !exit_codes.contains_key(&required_exit) {
-                out.push(RegistryViolation::new(
+                push_v(
+                    &mut out,
                     RULE_SCHEMA,
                     format!("missing §31.6 exit_code row for exit {required_exit}"),
-                ));
+                );
             }
         }
 
@@ -1516,44 +1532,50 @@ impl RefusalRegistry {
                 &ctx,
                 &mut out,
             );
-            let code = req_u16(tbl, "code", &ctx, &mut out);
-            let successor = req_u16(tbl, "successor", &ctx, &mut out);
-            let reason = req_str(tbl, "reason", &ctx, &mut out);
-            let owner = req_str(tbl, "owner", &ctx, &mut out);
-            if let (Some(code), Some(successor), Some(reason), Some(owner)) =
+            let (code, successor, reason, owner) = (
+                req_u16(tbl, "code", &ctx, &mut out),
+                req_u16(tbl, "successor", &ctx, &mut out),
+                req_str(tbl, "reason", &ctx, &mut out),
+                req_str(tbl, "owner", &ctx, &mut out),
+            );
+            let (Some(code), Some(successor), Some(reason), Some(owner)) =
                 (code, successor, reason, owner)
-            {
-                if RefusalCode::new_in_family_range(code).is_none() {
-                    out.push(RegistryViolation::new(
-                        RULE_FAMILY_DIGIT,
-                        format!("{ctx}: tombstone code {code} outside D8 family range 100..=899"),
-                    ));
-                    continue;
-                }
-                if code == successor {
-                    out.push(RegistryViolation::new(
-                        RULE_SCHEMA,
-                        format!("{ctx}: tombstone RC-{code:03} cannot be its own successor"),
-                    ));
-                    continue;
-                }
-                if tombstones
-                    .insert(
+            else {
+                continue;
+            };
+            if RefusalCode::new_in_family_range(code).is_none() {
+                push_v(
+                    &mut out,
+                    RULE_FAMILY_DIGIT,
+                    format!("{ctx}: tombstone code {code} outside D8 family range 100..=899"),
+                );
+                continue;
+            }
+            if code == successor {
+                push_v(
+                    &mut out,
+                    RULE_SCHEMA,
+                    format!("{ctx}: tombstone RC-{code:03} cannot be its own successor"),
+                );
+                continue;
+            }
+            if tombstones
+                .insert(
+                    code,
+                    TombstoneRow {
                         code,
-                        TombstoneRow {
-                            code,
-                            successor,
-                            reason,
-                            owner,
-                        },
-                    )
-                    .is_some()
-                {
-                    out.push(RegistryViolation::new(
-                        RULE_SCHEMA,
-                        format!("{ctx}: duplicate tombstone row for RC-{code:03}"),
-                    ));
-                }
+                        successor,
+                        reason,
+                        owner,
+                    },
+                )
+                .is_some()
+            {
+                push_v(
+                    &mut out,
+                    RULE_SCHEMA,
+                    format!("{ctx}: duplicate tombstone row for RC-{code:03}"),
+                );
             }
         }
 
@@ -1564,8 +1586,10 @@ impl RefusalRegistry {
         {
             let ctx = format!("renumbering[{i}]");
             check_allowed_keys(tbl, &["from_label", "to_codes", "note"], &ctx, &mut out);
-            let from_label = req_str(tbl, "from_label", &ctx, &mut out);
-            let note = req_str(tbl, "note", &ctx, &mut out);
+            let (from_label, note) = (
+                req_str(tbl, "from_label", &ctx, &mut out),
+                req_str(tbl, "note", &ctx, &mut out),
+            );
             let to_codes = match tbl.get("to_codes").and_then(Value::as_array) {
                 Some(arr) if !arr.is_empty() => {
                     let mut parsed = Vec::with_capacity(arr.len());
@@ -1573,19 +1597,21 @@ impl RefusalRegistry {
                         if let Some(n) = v.as_integer().filter(|n| (100..=899).contains(n)) {
                             parsed.push(n as u16);
                         } else {
-                            out.push(RegistryViolation::new(
+                            push_v(
+                                &mut out,
                                 RULE_SCHEMA,
                                 format!("{ctx}: `to_codes` entries must be integers in 100..=899"),
-                            ));
+                            );
                         }
                     }
                     Some(parsed)
                 }
                 _ => {
-                    out.push(RegistryViolation::new(
+                    push_v(
+                        &mut out,
                         RULE_SCHEMA,
                         format!("{ctx}: `to_codes` must be a non-empty integer array"),
-                    ));
+                    );
                     None
                 }
             };
@@ -1610,60 +1636,71 @@ impl RefusalRegistry {
                 &ctx,
                 &mut out,
             );
-            let start = req_u16(tbl, "start", &ctx, &mut out);
-            let end = req_u16(tbl, "end", &ctx, &mut out);
-            let fam_str = req_str(tbl, "family", &ctx, &mut out);
-            let status = req_str(tbl, "status", &ctx, &mut out);
-            let owner = req_str(tbl, "owner", &ctx, &mut out);
-            let note = req_str(tbl, "note", &ctx, &mut out);
+            let (start, end) = (
+                req_u16(tbl, "start", &ctx, &mut out),
+                req_u16(tbl, "end", &ctx, &mut out),
+            );
+            let (fam_str, status) = (
+                req_str(tbl, "family", &ctx, &mut out),
+                req_str(tbl, "status", &ctx, &mut out),
+            );
+            let (owner, note) = (
+                req_str(tbl, "owner", &ctx, &mut out),
+                req_str(tbl, "note", &ctx, &mut out),
+            );
             if status.as_deref() != Some("unassigned") {
-                out.push(RegistryViolation::new(
+                push_v(
+                    &mut out,
                     RULE_SCHEMA,
                     format!("{ctx}: reserved_block `status` must be `unassigned`"),
-                ));
+                );
             }
-            if let (Some(start), Some(end), Some(fam_str), Some(owner), Some(note)) =
+            let (Some(start), Some(end), Some(fam_str), Some(owner), Some(note)) =
                 (start, end, fam_str, owner, note)
+            else {
+                continue;
+            };
+            let Some(family) = RcFamily::parse_name(&fam_str) else {
+                push_v(
+                    &mut out,
+                    RULE_SCHEMA,
+                    format!("{ctx}: unknown family `{fam_str}`"),
+                );
+                continue;
+            };
+            if start > end
+                || (start / 100) != u16::from(family.hundreds())
+                || (end / 100) != u16::from(family.hundreds())
             {
-                let Some(family) = RcFamily::parse_name(&fam_str) else {
-                    out.push(RegistryViolation::new(
-                        RULE_SCHEMA,
-                        format!("{ctx}: unknown family `{fam_str}`"),
-                    ));
-                    continue;
-                };
-                if start > end
-                    || (start / 100) != u16::from(family.hundreds())
-                    || (end / 100) != u16::from(family.hundreds())
-                {
-                    out.push(RegistryViolation::new(
-                        RULE_FAMILY_DIGIT,
-                        format!(
-                            "{ctx}: block RC-{start:03}..RC-{end:03} invalid for family {}",
-                            family.as_str()
-                        ),
-                    ));
-                    continue;
-                }
-                for prev in &reserved_blocks {
-                    if start <= prev.end && prev.start <= end {
-                        out.push(RegistryViolation::new(
-                            RULE_SCHEMA,
-                            format!(
-                                "{ctx}: reserved block RC-{start:03}..RC-{end:03} overlaps RC-{:03}..RC-{:03}",
-                                prev.start, prev.end
-                            ),
-                        ));
-                    }
-                }
-                reserved_blocks.push(ReservedBlockRow {
-                    start,
-                    end,
-                    family,
-                    owner,
-                    note,
-                });
+                push_v(
+                    &mut out,
+                    RULE_FAMILY_DIGIT,
+                    format!(
+                        "{ctx}: block RC-{start:03}..RC-{end:03} invalid for family {}",
+                        family.as_str()
+                    ),
+                );
+                continue;
             }
+            for prev in &reserved_blocks {
+                if start <= prev.end && prev.start <= end {
+                    push_v(
+                        &mut out,
+                        RULE_SCHEMA,
+                        format!(
+                            "{ctx}: reserved block RC-{start:03}..RC-{end:03} overlaps RC-{:03}..RC-{:03}",
+                            prev.start, prev.end
+                        ),
+                    );
+                }
+            }
+            reserved_blocks.push(ReservedBlockRow {
+                start,
+                end,
+                family,
+                owner,
+                note,
+            });
         }
 
         let mut rows: BTreeMap<u16, RefusalSpecRow> = BTreeMap::new();
@@ -1675,202 +1712,195 @@ impl RefusalRegistry {
             let Some(code_num) = req_u16(tbl, "code", &ctx, &mut out) else {
                 continue;
             };
-            let code_label = format!("RC-{code_num:03}");
-            check_allowed_keys(
-                tbl,
-                &[
-                    "code",
-                    "family",
-                    "meaning",
-                    "meanings",
-                    "exit",
-                    "exits",
-                    "retry",
-                    "contexts",
-                    "disclosure",
-                    "repair_schema",
-                    "owner",
-                    "sources",
-                    "status",
-                ],
-                &code_label,
-                &mut out,
-            );
+            let c = format!("RC-{code_num:03}");
+            const ROW_KEYS: &[&str] = &[
+                "code",
+                "family",
+                "meaning",
+                "meanings",
+                "exit",
+                "exits",
+                "retry",
+                "contexts",
+                "disclosure",
+                "repair_schema",
+                "owner",
+                "sources",
+                "status",
+            ];
+            check_allowed_keys(tbl, ROW_KEYS, &c, &mut out);
             let Some(code) = RefusalCode::new_in_family_range(code_num) else {
-                out.push(RegistryViolation::new(
+                push_v(
+                    &mut out,
                     RULE_FAMILY_DIGIT,
-                    format!("{code_label}: code {code_num} outside D8 family range 100..=899"),
-                ));
+                    format!("{c}: code {code_num} outside D8 family range 100..=899"),
+                );
                 continue;
             };
-
-            let status = req_str(tbl, "status", &code_label, &mut out);
-            if status.as_deref() != Some("active") {
-                out.push(RegistryViolation::new(
-                    RULE_SCHEMA,
-                    format!("{code_label}: [[refusal]] row must have status = \"active\""),
-                ));
+            if req_str(tbl, "status", &c, &mut out).as_deref() != Some("active") {
+                err_s(
+                    &mut out,
+                    format!("{c}: [[refusal]] row must have status = \"active\""),
+                );
             }
-
-            let family = req_str(tbl, "family", &code_label, &mut out).and_then(|name| {
-                let parsed = RcFamily::parse_name(&name);
-                if parsed.is_none() {
-                    out.push(RegistryViolation::new(
-                        RULE_SCHEMA,
-                        format!("{code_label}: unknown family `{name}`"),
-                    ));
-                }
-                parsed
+            let family = req_str(tbl, "family", &c, &mut out).and_then(|name| {
+                RcFamily::parse_name(&name).or_else(|| {
+                    err_s(&mut out, format!("{c}: unknown family `{name}`"));
+                    None
+                })
             });
-
             if let Some(fam) = family
                 && code.hundreds() != fam.hundreds()
             {
-                out.push(RegistryViolation::new(
+                let (h, fs, fh) = (code.hundreds(), fam.as_str(), fam.hundreds());
+                push_v(
+                    &mut out,
                     RULE_FAMILY_DIGIT,
-                    format!(
-                        "{code_label}: hundreds digit {} disagrees with declared family {} ({}xx)",
-                        code.hundreds(),
-                        fam.as_str(),
-                        fam.hundreds()
-                    ),
-                ));
+                    format!("{c}: hundreds digit {h} disagrees with declared family {fs} ({fh}xx)"),
+                );
             }
-
             if let Some(tomb) = tombstones.get(&code_num) {
-                out.push(RegistryViolation::new(
+                let (su, rs) = (tomb.successor, &tomb.reason);
+                push_v(
+                    &mut out,
                     RULE_TOMBSTONE_REUSE,
-                    format!(
-                        "{code_label}: reuses tombstoned code (successor RC-{:03}: {})",
-                        tomb.successor, tomb.reason
-                    ),
-                ));
+                    format!("{c}: reuses tombstoned code (successor RC-{su:03}: {rs})"),
+                );
             }
             for blk in &reserved_blocks {
                 if (blk.start..=blk.end).contains(&code_num) {
-                    out.push(RegistryViolation::new(
+                    let (a, b, n) = (blk.start, blk.end, &blk.note);
+                    push_v(
+                        &mut out,
                         RULE_TOMBSTONE_REUSE,
                         format!(
-                            "{code_label}: lies in unassigned reserved block RC-{:03}..RC-{:03} ({})",
-                            blk.start, blk.end, blk.note
+                            "{c}: lies in unassigned reserved block RC-{a:03}..RC-{b:03} ({n})"
                         ),
-                    ));
+                    );
                 }
             }
-
             let meaning = if tbl.contains_key("meanings") {
-                out.push(RegistryViolation::new(
+                push_v(
+                    &mut out,
                     RULE_DUPLICATE_MEANING,
-                    format!("{code_label}: declares multiple meanings via `meanings`"),
-                ));
+                    format!("{c}: declares multiple meanings via `meanings`"),
+                );
+                None
+            } else if matches!(tbl.get("meaning"), Some(Value::Array(_))) {
+                push_v(
+                    &mut out,
+                    RULE_DUPLICATE_MEANING,
+                    format!("{c}: `meaning` carries multiple values; every code has one meaning"),
+                );
                 None
             } else {
-                match tbl.get("meaning") {
-                    Some(Value::Array(_)) => {
-                        out.push(RegistryViolation::new(
-                            RULE_DUPLICATE_MEANING,
-                            format!("{code_label}: `meaning` carries multiple values; every code has one meaning"),
-                        ));
-                        None
-                    }
-                    _ => req_str(tbl, "meaning", &code_label, &mut out),
-                }
+                req_str(tbl, "meaning", &c, &mut out)
             };
-
-            let exit = parse_exit_field(tbl, code, family, &code_label, &mut out);
-            let retry = parse_retry(tbl, &code_label, &mut out);
-            let contexts = req_str_array(tbl, "contexts", &code_label, true, &mut out);
-            let disclosure_raw = req_str_array(tbl, "disclosure", &code_label, true, &mut out);
-            let repair_schema = req_str(tbl, "repair_schema", &code_label, &mut out);
-            let owner = req_str(tbl, "owner", &code_label, &mut out);
-            let sources = req_str_array(tbl, "sources", &code_label, false, &mut out);
-
+            let exit = parse_exit_field(tbl, code, family, &c, &mut out);
+            if let (Some(fam), Some(got)) = (family, exit)
+                && !fam.is_private()
+                && let Some(exp) = exit_overrides
+                    .get(&code_num)
+                    .copied()
+                    .or_else(|| families.get(&fam.hundreds()).and_then(|f| f.default_exit))
+                && got != exp
+            {
+                let (g, fs, e) = (got.0, fam.as_str(), exp.0);
+                push_v(
+                    &mut out,
+                    RULE_ONE_EXIT,
+                    format!(
+                        "{c}: exit {g} disagrees with family {fs} / §31.6 exit table (expected {e})"
+                    ),
+                );
+            }
+            let retry = parse_retry(tbl, &c, &mut out);
+            let contexts = req_str_array(tbl, "contexts", &c, true, &mut out);
+            let disclosure_raw = req_str_array(tbl, "disclosure", &c, true, &mut out);
+            let repair_schema = req_str(tbl, "repair_schema", &c, &mut out);
+            let owner = req_str(tbl, "owner", &c, &mut out);
+            let sources = req_str_array(tbl, "sources", &c, false, &mut out);
             if let Some(ref src_list) = sources {
                 for rn in &renumberings {
-                    if let Some(old_code) = legacy_rc_code(&rn.from_label)
-                        && old_code == code_num
+                    if legacy_rc_code(&rn.from_label) == Some(code_num)
                         && !rn.to_codes.contains(&code_num)
                         && src_list.iter().any(|s| s == &rn.from_label)
                     {
                         let targets = rn
                             .to_codes
                             .iter()
-                            .map(|c| format!("RC-{c:03}"))
+                            .map(|x| format!("RC-{x:03}"))
                             .collect::<Vec<_>>()
                             .join(", ");
-                        out.push(RegistryViolation::new(
+                        let (fl, nt) = (&rn.from_label, &rn.note);
+                        push_v(
+                            &mut out,
                             RULE_TOMBSTONE_REUSE,
                             format!(
-                                "{code_label}: reuses retired legacy meaning `{}` (successor {targets}: {})",
-                                rn.from_label, rn.note
+                                "{c}: reuses retired legacy meaning `{fl}` (successor {targets}: {nt})"
                             ),
-                        ));
+                        );
                     }
                 }
             }
-
             let mut disclosure = Vec::new();
-            if let Some(raw_list) = disclosure_raw {
-                for item in raw_list {
-                    match DisclosureChannel::parse_name(&item) {
-                        Some(ch) => {
-                            if (family.is_some_and(RcFamily::is_private) || code.hundreds() == 7)
-                                && ch.is_actor_facing()
-                            {
-                                out.push(RegistryViolation::new(
-                                    RULE_PRIVATE_FAMILY,
-                                    format!(
-                                        "{code_label}: 7xx PrivateActuation code cannot be disclosed to `{}` (PO-KERN-16)",
-                                        ch.as_str()
-                                    ),
-                                ));
-                            }
-                            if !disclosure.contains(&ch) {
-                                disclosure.push(ch);
-                            }
+            for item in disclosure_raw.into_iter().flatten() {
+                match DisclosureChannel::parse_name(&item) {
+                    Some(ch) => {
+                        if (family.is_some_and(RcFamily::is_private) || code.hundreds() == 7)
+                            && ch.is_actor_facing()
+                        {
+                            let cs = ch.as_str();
+                            push_v(
+                                &mut out,
+                                RULE_PRIVATE_FAMILY,
+                                format!(
+                                    "{c}: 7xx PrivateActuation code cannot be disclosed to `{cs}` (PO-KERN-16)"
+                                ),
+                            );
                         }
-                        None => out.push(RegistryViolation::new(
-                            RULE_SCHEMA,
-                            format!("{code_label}: unknown disclosure channel `{item}`"),
-                        )),
+                        if !disclosure.contains(&ch) {
+                            disclosure.push(ch);
+                        }
                     }
+                    None => err_s(
+                        &mut out,
+                        format!("{c}: unknown disclosure channel `{item}`"),
+                    ),
                 }
             }
-
             if let Some(ref rs) = repair_schema
                 && !repair_schemas.contains_key(rs)
             {
-                out.push(RegistryViolation::new(
+                push_v(
+                    &mut out,
                     RULE_REPAIR_SCHEMA,
-                    format!("{code_label}: unresolved repair_schema `{rs}`"),
-                ));
+                    format!("{c}: unresolved repair_schema `{rs}`"),
+                );
             }
-
-            if let Some(existing) = rows.get(&code_num) {
-                if existing.exit != exit {
-                    out.push(RegistryViolation::new(
+            if let Some(ex) = rows.get(&code_num) {
+                if ex.exit != exit {
+                    let (ee, ne) = (ex.exit, exit);
+                    push_v(
+                        &mut out,
                         RULE_ONE_EXIT,
-                        format!(
-                            "{code_label}: duplicate row declares conflicting exit {:?} vs {:?}",
-                            existing.exit, exit
-                        ),
-                    ));
+                        format!("{c}: duplicate row declares conflicting exit {ee:?} vs {ne:?}"),
+                    );
                 }
-                if meaning.as_deref().is_some_and(|m| m != existing.meaning) {
-                    out.push(RegistryViolation::new(
+                if meaning.as_deref().is_some_and(|m| m != ex.meaning) {
+                    push_v(
+                        &mut out,
                         RULE_DUPLICATE_MEANING,
-                        format!("{code_label}: duplicate row declares a second meaning"),
-                    ));
+                        format!("{c}: duplicate row declares a second meaning"),
+                    );
                 }
-                out.push(RegistryViolation::new(
+                push_v(
+                    &mut out,
                     RULE_DUPLICATE_CODE,
-                    format!(
-                        "{code_label}: code appears more than once in registries/refusals.toml"
-                    ),
-                ));
+                    format!("{c}: code appears more than once in registries/refusals.toml"),
+                );
                 continue;
             }
-
             if let (
                 Some(family),
                 Some(meaning),
@@ -1907,43 +1937,38 @@ impl RefusalRegistry {
         }
 
         if rows.is_empty() {
-            out.push(RegistryViolation::new(
-                RULE_SCHEMA,
+            err_s(
+                &mut out,
                 "refusals.toml must contain at least one active [[refusal]] row",
-            ));
+            );
         }
-
         for tomb in tombstones.values() {
             if !rows.contains_key(&tomb.successor) {
-                out.push(RegistryViolation::new(
-                    RULE_SCHEMA,
-                    format!(
-                        "tombstone RC-{:03} points to unregistered successor RC-{:03}",
-                        tomb.code, tomb.successor
-                    ),
-                ));
+                let (tc, ts) = (tomb.code, tomb.successor);
+                err_s(
+                    &mut out,
+                    format!("tombstone RC-{tc:03} points to unregistered successor RC-{ts:03}"),
+                );
             }
         }
         for rn in &renumberings {
             for &target in &rn.to_codes {
                 if !rows.contains_key(&target) {
-                    out.push(RegistryViolation::new(
-                        RULE_SCHEMA,
+                    let fl = &rn.from_label;
+                    err_s(
+                        &mut out,
                         format!(
-                            "renumbering `{}` points to unregistered target code RC-{target:03}",
-                            rn.from_label
+                            "renumbering `{fl}` points to unregistered target code RC-{target:03}"
                         ),
-                    ));
+                    );
                 }
             }
         }
-
         out.sort();
         out.dedup();
         if !out.is_empty() {
             return Err(out);
         }
-
         Ok(Self {
             schema_version,
             repair_schemas,
@@ -1962,11 +1987,11 @@ impl RefusalRegistry {
         for row in self.rows.values() {
             if row.disclosure.contains(&DisclosureChannel::Actor) {
                 if row.family.is_private() {
+                    let c = row.code;
                     return Err(RegistryViolation::new(
                         RULE_PRIVATE_FAMILY,
                         format!(
-                            "{}: refused rendering 7xx private code into actor list (PO-KERN-16)",
-                            row.code
+                            "{c}: refused rendering 7xx private code into actor list (PO-KERN-16)"
                         ),
                     ));
                 }
@@ -1979,65 +2004,59 @@ impl RefusalRegistry {
     /// Deterministically generate all five committed outputs from this validated registry.
     pub fn generate_artifacts(&self) -> Result<GeneratedArtifacts, RegistryViolation> {
         let actor_codes = self.actor_surface_codes()?;
-        let catalogue_rs = self.render_catalogue_rs(&actor_codes);
         let exit_table_md = self.render_exit_table_md();
         let family_table_md = self.render_family_table_md();
-        let doc_md = self.render_doc_md(&exit_table_md, &family_table_md);
-        let surfaces_toml = self.render_surfaces_toml(&actor_codes)?;
         Ok(GeneratedArtifacts {
-            catalogue_rs,
+            catalogue_rs: self.render_catalogue_rs(&actor_codes),
+            doc_md: self.render_doc_md(&exit_table_md, &family_table_md),
             exit_table_md,
             family_table_md,
-            doc_md,
-            surfaces_toml,
+            surfaces_toml: self.render_surfaces_toml(&actor_codes)?,
         })
     }
 
     fn render_catalogue_rs(&self, actor_codes: &[RefusalCode]) -> String {
-        let mut s = String::new();
-        s.push_str("// @generated by `cargo xtask gen-refusals --write` from `registries/refusals.toml`.\n");
-        s.push_str(
-            "// Do not edit by hand; CI regenerates and fails on any byte diff (BD-0014).\n\n",
+        let mut s = String::from(
+            "// @generated by `cargo xtask gen-refusals --write` from `registries/refusals.toml`.\n\
+             // Do not edit by hand; CI regenerates and fails on any byte diff (BD-0014).\n\n\
+             use super::{DisclosureChannel, ExitCode, RcFamily, RcRow, RefusalCode, RetryClass};\n\n\
+             pub(super) const CATALOGUE: &[RcRow] = &[\n",
         );
-        s.push_str("use super::{DisclosureChannel, ExitCode, RcFamily, RcRow, RefusalCode, RetryClass};\n\n");
-        s.push_str("pub(super) const CATALOGUE: &[RcRow] = &[\n");
-        for row in self.rows.values() {
-            let exit_expr = match row.exit {
-                Some(e) => format!("Some(ExitCode({}))", e.0),
-                None => "None".to_owned(),
-            };
-            let retry_expr = match row.retry {
-                RetryClass::Exact => "RetryClass::Exact".to_owned(),
-                RetryClass::AfterRefresh => "RetryClass::AfterRefresh".to_owned(),
+        for r in self.rows.values() {
+            let ex = r
+                .exit
+                .map_or_else(|| "None".into(), |e| format!("Some(ExitCode({}))", e.0));
+            let rt = match r.retry {
+                RetryClass::Exact => "RetryClass::Exact".into(),
+                RetryClass::AfterRefresh => "RetryClass::AfterRefresh".into(),
                 RetryClass::After { ms } => format!("RetryClass::After {{ ms: {ms} }}"),
-                RetryClass::Never => "RetryClass::Never".to_owned(),
+                RetryClass::Never => "RetryClass::Never".into(),
             };
-            let ctx_items: Vec<String> = row.contexts.iter().map(|c| format!("{c:?}")).collect();
-            let disc_items: Vec<String> = row
+            let ctx: Vec<_> = r.contexts.iter().map(|c| format!("{c:?}")).collect();
+            let disc: Vec<_> = r
                 .disclosure
                 .iter()
                 .map(|d| format!("DisclosureChannel::{d:?}"))
                 .collect();
-            let src_items: Vec<String> = row.sources.iter().map(|src| format!("{src:?}")).collect();
-            let _ = writeln!(s, "    RcRow {{");
-            let _ = writeln!(
+            let src: Vec<_> = r.sources.iter().map(|x| format!("{x:?}")).collect();
+            let _ = write!(
                 s,
-                "        code: RefusalCode::from_generated({}),",
-                row.code.raw()
+                "    RcRow {{\n        code: RefusalCode::from_generated({}),\n        family: RcFamily::{:?},\n        meaning: {:?},\n        exit: {ex},\n        retry: {rt},\n",
+                r.code.raw(),
+                r.family,
+                r.meaning,
             );
-            let _ = writeln!(s, "        family: RcFamily::{:?},", row.family);
-            let _ = writeln!(s, "        meaning: {:?},", row.meaning);
-            let _ = writeln!(s, "        exit: {exit_expr},");
-            let _ = writeln!(s, "        retry: {retry_expr},");
-            write_slice_field(&mut s, "contexts", &ctx_items);
-            write_slice_field(&mut s, "disclosure", &disc_items);
-            let _ = writeln!(s, "        repair_schema: {:?},", row.repair_schema);
-            let _ = writeln!(s, "        owner: {:?},", row.owner);
-            write_slice_field(&mut s, "sources", &src_items);
-            let _ = writeln!(s, "    }},");
+            write_slice_field(&mut s, "contexts", &ctx);
+            write_slice_field(&mut s, "disclosure", &disc);
+            let _ = write!(
+                s,
+                "        repair_schema: {:?},\n        owner: {:?},\n",
+                r.repair_schema, r.owner
+            );
+            write_slice_field(&mut s, "sources", &src);
+            s.push_str("    },\n");
         }
-        s.push_str("];\n\n");
-        s.push_str("pub(super) const ACTOR_CODES: &[RefusalCode] = &[\n");
+        s.push_str("];\n\npub(super) const ACTOR_CODES: &[RefusalCode] = &[\n");
         for code in actor_codes {
             let _ = writeln!(s, "    RefusalCode::from_generated({}),", code.raw());
         }
@@ -2046,161 +2065,136 @@ impl RefusalRegistry {
     }
 
     fn render_exit_table_md(&self) -> String {
-        let mut s = String::new();
-        s.push_str("<!-- @generated by `cargo xtask gen-refusals --write` from `registries/refusals.toml`. Do not edit by hand. -->\n\n");
-        s.push_str("# §31.6 Exit-Code Table\n\n");
-        s.push_str("Exit `1` is never emitted on any path (PO-CAB-4). Every non-zero exit other than `2` is emitted only with a registered code. `7xx` private-actuation codes have no exit.\n\n");
-        s.push_str("| Exit | Meaning | Registered Codes |\n");
-        s.push_str("|---|---|---|\n");
-        for spec in self.exit_codes.values() {
-            let assigned: Vec<String> = self
+        let mut s = String::from(
+            "<!-- @generated by `cargo xtask gen-refusals --write` from `registries/refusals.toml`. Do not edit by hand. -->\n\n\
+             # §31.6 Exit-Code Table\n\n\
+             Exit `1` is never emitted on any path (PO-CAB-4). Every non-zero exit other than `2` is emitted only with a registered code. `7xx` private-actuation codes have no exit.\n\n\
+             | Exit | Meaning | Registered Codes |\n|---|---|---|\n",
+        );
+        for sp in self.exit_codes.values() {
+            let assigned: Vec<_> = self
                 .rows
                 .values()
-                .filter(|r| r.exit == Some(spec.code))
+                .filter(|r| r.exit == Some(sp.code))
                 .map(|r| r.code.code_string())
                 .collect();
-            let codes_col = if assigned.is_empty() {
-                spec.codes_summary.clone()
+            let col = if assigned.is_empty() {
+                sp.codes_summary.clone()
             } else {
-                format!("{} ({})", spec.codes_summary, assigned.join(", "))
+                format!("{} ({})", sp.codes_summary, assigned.join(", "))
             };
             let _ = writeln!(
                 s,
                 "| {} | {} | {} |",
-                spec.code.0,
-                escape_md_cell(&spec.meaning),
-                escape_md_cell(&codes_col)
+                sp.code.0,
+                escape_md_cell(&sp.meaning),
+                escape_md_cell(&col)
             );
         }
         s
     }
 
     fn render_family_table_md(&self) -> String {
-        let mut s = String::new();
-        s.push_str("<!-- @generated by `cargo xtask gen-refusals --write` from `registries/refusals.toml`. Do not edit by hand. -->\n\n");
-        s.push_str("# §31.7 D8 Refusal Family Table (ID-42)\n\n");
-        s.push_str("| Range | Family | Default Exit | Actor-Visible | Description |\n");
-        s.push_str("|---|---|---|---|---|\n");
-        for fam in self.families.values() {
-            let exit_s = fam
+        let mut s = String::from(
+            "<!-- @generated by `cargo xtask gen-refusals --write` from `registries/refusals.toml`. Do not edit by hand. -->\n\n\
+             # §31.7 D8 Refusal Family Table (ID-42)\n\n\
+             | Range | Family | Default Exit | Actor-Visible | Description |\n|---|---|---|---|---|\n",
+        );
+        for f in self.families.values() {
+            let ex = f
                 .default_exit
-                .map(|e| e.0.to_string())
-                .unwrap_or_else(|| "none".to_owned());
-            let actor_vis = if fam.family.is_private() {
+                .map_or_else(|| "none".into(), |e| e.0.to_string());
+            let vis = if f.family.is_private() {
                 "no (7xx private)"
             } else {
                 "per-row"
             };
             let _ = writeln!(
                 s,
-                "| {}xx | {} | {} | {} | {} |",
-                fam.hundreds,
-                fam.family.as_str(),
-                exit_s,
-                actor_vis,
-                escape_md_cell(&fam.description)
+                "| {}xx | {} | {ex} | {vis} | {} |",
+                f.hundreds,
+                f.family.as_str(),
+                escape_md_cell(&f.description)
             );
         }
         s
     }
 
     fn render_doc_md(&self, exit_table_md: &str, family_table_md: &str) -> String {
-        let mut s = String::new();
-        s.push_str("<!-- @generated by `cargo xtask gen-refusals --write` from `registries/refusals.toml`. Do not edit by hand. -->\n\n");
-        s.push_str("# FrankenRailroads Outward Refusal Catalogue (BD-0014)\n\n");
-        s.push_str("Generated from `registries/refusals.toml`. Every outward code has one meaning, one exit (none for `7xx`) and one default retry class (PO-CAB-5, ID-7, ID-42).\n\n");
-        for line in exit_table_md.lines().skip(2) {
-            if let Some(rest) = line.strip_prefix("# ") {
-                s.push_str("## ");
-                s.push_str(rest);
-            } else {
-                s.push_str(line);
+        let mut s = String::from(
+            "<!-- @generated by `cargo xtask gen-refusals --write` from `registries/refusals.toml`. Do not edit by hand. -->\n\n\
+             # FrankenRailroads Outward Refusal Catalogue (BD-0014)\n\n\
+             Generated from `registries/refusals.toml`. Every outward code has one meaning, one exit (none for `7xx`) and one default retry class (PO-CAB-5, ID-7, ID-42).\n\n",
+        );
+        for (idx, sub) in [exit_table_md, family_table_md].into_iter().enumerate() {
+            if idx > 0 {
+                s.push('\n');
             }
-            s.push('\n');
-        }
-        s.push('\n');
-        for line in family_table_md.lines().skip(2) {
-            if let Some(rest) = line.strip_prefix("# ") {
-                s.push_str("## ");
-                s.push_str(rest);
-            } else {
-                s.push_str(line);
+            for line in sub.lines().skip(2) {
+                if let Some(rest) = line.strip_prefix("# ") {
+                    s.push_str("## ");
+                    s.push_str(rest);
+                } else {
+                    s.push_str(line);
+                }
+                s.push('\n');
             }
-            s.push('\n');
         }
-        s.push_str("\n## Active Refusal Codes\n\n");
-        s.push_str("| Code | Family | Exit | Retry | Contexts | Disclosure | Repair Schema | Owner | Sources | Meaning |\n");
-        s.push_str("|---|---|---|---|---|---|---|---|---|---|\n");
-        for row in self.rows.values() {
-            let exit_s = row
-                .exit
-                .map(|e| e.0.to_string())
-                .unwrap_or_else(|| "none".to_owned());
-            let disc = row
+        s.push_str("\n## Active Refusal Codes\n\n| Code | Family | Exit | Retry | Contexts | Disclosure | Repair Schema | Owner | Sources | Meaning |\n|---|---|---|---|---|---|---|---|---|---|\n");
+        for r in self.rows.values() {
+            let ex = r.exit.map_or_else(|| "none".into(), |e| e.0.to_string());
+            let disc = r
                 .disclosure
                 .iter()
                 .map(|d| d.as_str())
                 .collect::<Vec<_>>()
                 .join(", ");
+            let (c, f, rt) = (r.code, r.family.as_str(), r.retry.render_doc());
+            let (ctx, rs, ow) = (
+                escape_md_cell(&r.contexts.join(", ")),
+                escape_md_cell(&r.repair_schema),
+                escape_md_cell(&r.owner),
+            );
+            let (src, mn) = (
+                escape_md_cell(&r.sources.join(", ")),
+                escape_md_cell(&r.meaning),
+            );
             let _ = writeln!(
                 s,
-                "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
-                row.code,
-                row.family.as_str(),
-                exit_s,
-                row.retry.render_doc(),
-                escape_md_cell(&row.contexts.join(", ")),
-                disc,
-                escape_md_cell(&row.repair_schema),
-                escape_md_cell(&row.owner),
-                escape_md_cell(&row.sources.join(", ")),
-                escape_md_cell(&row.meaning)
+                "| {c} | {f} | {ex} | {rt} | {ctx} | {disc} | {rs} | {ow} | {src} | {mn} |"
             );
         }
-        s.push_str("\n## Tombstones (Never Reused)\n\n");
-        s.push_str("| Retired Code | Successor | Owner | Reason |\n");
-        s.push_str("|---|---|---|---|\n");
-        for tomb in self.tombstones.values() {
-            let _ = writeln!(
-                s,
-                "| RC-{:03} | RC-{:03} | {} | {} |",
-                tomb.code,
-                tomb.successor,
-                escape_md_cell(&tomb.owner),
-                escape_md_cell(&tomb.reason)
+        s.push_str("\n## Tombstones (Never Reused)\n\n| Retired Code | Successor | Owner | Reason |\n|---|---|---|---|\n");
+        for t in self.tombstones.values() {
+            let (tc, ts, ow, rs) = (
+                t.code,
+                t.successor,
+                escape_md_cell(&t.owner),
+                escape_md_cell(&t.reason),
             );
+            let _ = writeln!(s, "| RC-{tc:03} | RC-{ts:03} | {ow} | {rs} |");
         }
-        s.push_str("\n## Renumbering and Kernel-Native Crosswalk (App. B.6 / CF-07)\n\n");
-        s.push_str("| Legacy / Prior Label | Target Code(s) | Note |\n");
-        s.push_str("|---|---|---|\n");
+        s.push_str("\n## Renumbering and Kernel-Native Crosswalk (App. B.6 / CF-07)\n\n| Legacy / Prior Label | Target Code(s) | Note |\n|---|---|---|\n");
         for rn in &self.renumberings {
-            let targets = rn
+            let tg = rn
                 .to_codes
                 .iter()
                 .map(|c| format!("RC-{c:03}"))
                 .collect::<Vec<_>>()
                 .join(", ");
-            let _ = writeln!(
-                s,
-                "| {} | {} | {} |",
-                escape_md_cell(&rn.from_label),
-                targets,
-                escape_md_cell(&rn.note)
-            );
+            let (fl, nt) = (escape_md_cell(&rn.from_label), escape_md_cell(&rn.note));
+            let _ = writeln!(s, "| {fl} | {tg} | {nt} |");
         }
-        s.push_str("\n## Reserved / Unassigned Blocks\n\n");
-        s.push_str("| Range | Family | Owner | Note |\n");
-        s.push_str("|---|---|---|---|\n");
-        for blk in &self.reserved_blocks {
-            let _ = writeln!(
-                s,
-                "| RC-{:03}..RC-{:03} | {} | {} | {} |",
-                blk.start,
-                blk.end,
-                blk.family.as_str(),
-                escape_md_cell(&blk.owner),
-                escape_md_cell(&blk.note)
+        s.push_str("\n## Reserved / Unassigned Blocks\n\n| Range | Family | Owner | Note |\n|---|---|---|---|\n");
+        for b in &self.reserved_blocks {
+            let (bs, be, f, ow, nt) = (
+                b.start,
+                b.end,
+                b.family.as_str(),
+                escape_md_cell(&b.owner),
+                escape_md_cell(&b.note),
             );
+            let _ = writeln!(s, "| RC-{bs:03}..RC-{be:03} | {f} | {ow} | {nt} |");
         }
         s
     }
@@ -2209,14 +2203,11 @@ impl RefusalRegistry {
         &self,
         actor_codes: &[RefusalCode],
     ) -> Result<String, RegistryViolation> {
-        let mut s = String::new();
-        s.push_str(
-            "# @generated by `cargo xtask gen-refusals --write` from `registries/refusals.toml`.\n",
+        let mut s = String::from(
+            "# @generated by `cargo xtask gen-refusals --write` from `registries/refusals.toml`.\n\
+             # Per-surface refusal lists consumed by frr-verbs (BD-0052). 7xx codes never appear in actor surfaces (PO-KERN-16).\n\n\
+             schema_version = 1\n\n",
         );
-        s.push_str("# Per-surface refusal lists consumed by frr-verbs (BD-0052). 7xx codes never appear in actor surfaces (PO-KERN-16).\n\n");
-        s.push_str("schema_version = 1\n\n");
-
-        // Double-check PO-KERN-16 invariant before emitting actor list.
         if let Some(bad) = actor_codes
             .iter()
             .find(|c| c.family().is_some_and(RcFamily::is_private))
@@ -2278,33 +2269,36 @@ fn write_slice_field(out: &mut String, name: &str, items: &[String]) {
     }
 }
 
+fn push_v(out: &mut Vec<RegistryViolation>, rule: &'static str, detail: impl Into<String>) {
+    out.push(RegistryViolation::new(rule, detail));
+}
+
 fn table_rows<'a>(
     doc: &'a toml::Table,
     key: &str,
     out: &mut Vec<RegistryViolation>,
 ) -> Vec<&'a toml::Table> {
     let Some(val) = doc.get(key) else {
-        out.push(RegistryViolation::new(
+        push_v(
+            out,
             RULE_SCHEMA,
             format!("missing required table-array section `[[{key}]]`"),
-        ));
+        );
         return Vec::new();
     };
     let Some(arr) = val.as_array() else {
-        out.push(RegistryViolation::new(
+        push_v(
+            out,
             RULE_SCHEMA,
             format!("section `{key}` must be an array of tables"),
-        ));
+        );
         return Vec::new();
     };
     let mut rows = Vec::with_capacity(arr.len());
     for (idx, item) in arr.iter().enumerate() {
         match item.as_table() {
             Some(t) => rows.push(t),
-            None => out.push(RegistryViolation::new(
-                RULE_SCHEMA,
-                format!("{key}[{idx}]: expected table"),
-            )),
+            None => push_v(out, RULE_SCHEMA, format!("{key}[{idx}]: expected table")),
         }
     }
     rows

@@ -46,8 +46,8 @@ fn registry_loads_and_validates() {
     assert_eq!(reg.reserved_blocks.len(), 3);
     assert_eq!(
         reg.rows.len(),
-        92,
-        "expected all 92 seeded BD-0014 active codes"
+        166,
+        "expected all 92 seeded BD-0014 + 74 BDX-0010 active codes"
     );
 
     for (&num, row) in &reg.rows {
