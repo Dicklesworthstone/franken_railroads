@@ -770,3 +770,17 @@ package = "frr-core"
 test = "typed_eq"
 kills = ["case14_compile_fail"]
 bead = "BD-0344"
+
+[[mutant]]
+id = "mut-dr-p12-clamp"
+package = "frr-core"
+test = "timescale"
+kills = ["cross_isa", "leap_converted_tai", "leap_refused_rc531"]
+bead = "BD-0345"
+
+[[mutant]]
+id = "mut-dr-p12-smear-as-utc"
+package = "frr-core"
+test = "timescale"
+kills = ["smear_declared", "smear_undeclared", "undeclared_rc530"]
+bead = "BD-0345"

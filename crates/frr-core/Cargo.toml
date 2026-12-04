@@ -80,6 +80,9 @@ mut-derived-ord-claim-kind = []
 # §39.6 planted potency mutants (BD-0344 tests 2 and 11: DR suite cases 13 and 14).
 mut-dr-13-midpoint = []
 mut-dr-14-units = []
+# §39.6 planted potency mutants (BD-0345 tests 7 and 8: DR suite case 15).
+mut-dr-p12-clamp = []
+mut-dr-p12-smear-as-utc = []
 
 [dev-dependencies]
 serde_json.workspace = true

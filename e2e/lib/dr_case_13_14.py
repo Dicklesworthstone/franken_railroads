@@ -1,4 +1,5 @@
-"""Step producers for e2e/m0_dr_case_13_14.sh (BD-0344, DR suite cases 13 and 14).
+"""Step producers for e2e/m0_dr_case_13_14.sh (BD-0344, DR suite cases 13 and 14) and
+e2e/m0_dr_case_15.sh (BD-0345, DR suite case 15).
 
 Each subcommand writes one JSON step object that the runner's predicate reads; the producer's exit code is
 recorded, never checked (CV-8).
@@ -54,8 +55,13 @@ def libtest(bin_path, test, out):
     m = re.search(r"^test result: \w+\. (\d+) passed; (\d+) failed", text, re.M)
     passed, failed = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
     sys.stderr.write(p.stderr.decode(errors="replace")[-4000:])
-    write(out, {"test": test, "passed": passed, "failed": failed, "exit_code": p.returncode,
-                "stdout_sha256": sha(p.stdout), "result_line_found": bool(m)})
+    report = {"test": test, "passed": passed, "failed": failed, "exit_code": p.returncode,
+              "stdout_sha256": sha(p.stdout), "result_line_found": bool(m)}
+    # `E2E_FIELD key=value` lines the test prints (e.g. the refusal code it observed); never
+    # overriding the runner-derived keys above.
+    for key, value in re.findall(r"^E2E_FIELD (\w+)=(.*)$", text, re.M):
+        report.setdefault(key, value)
+    write(out, report)
 
 
 def mutant_row(report_path, mid):
