@@ -202,7 +202,9 @@ cap = 6000
 
 [[crate]]
 name = "frr-harness"
-cap = 10000
+cap = 12000
+record = "LOC-0002-frr-harness"
+note = "10000 -> 12000 by record LOC-0002-frr-harness (owner decision 2026-12-04)"
 
 [[crate]]
 name = "frr-bench"
@@ -235,4 +237,13 @@ allows = 17000
 responsibility = "frr-core production stood at 11984 of its 12000 cap (loc lane at 6a42633) while at least seven open P0 beads must add root value types there, as plan §35.1 and tools/plan-check/shared_vocabulary.toml home them: BDX-0012 (frr-877.14) decision and exposure declarations, BD-0345 (frr-877.9) time scales, BD-0344 (frr-877.8) AmountResult and typed equations, the fa-money-core adapter (frr-877.12) and its battery (frr-877.10), the frr-core::service handoff values (frr-1f0.1.1) and the taint lattice (frr-neo.1.3). Splitting the crate would contradict those homes; the owner chose a raised cap over a split or deferral. The cap still binds: a later raise needs its own record."
 verification = "cargo xtask loc in every lane fails loc/over-cap above 17000 and loc/cap-changed-unreviewed for any further change without a reviewed record; FoggySpring checks the production count in each batch verification of the beads above."
 reviewed_by = "owner (operator decision on FoggySpring's frr-core cap question, 2026-12-04, option 'Raise to 17,000')"
+date = "2026-12-04"
+
+[[record]]
+id = "LOC-0002-frr-harness"
+scope = "frr-harness"
+allows = 12000
+responsibility = "frr-harness production stood at 9998 of its 10000 cap (loc lane at 938729f) after three deduplication commits (52e9a04, 04becff, 97efe4c), while BD-0051 (frr-rlt.5) must add frr-harness::tier, which plan §35.1 homes in frr-harness: MutationReceipt and MutationOutcome, the TA-1..TA-7 registry, the paired runner and mutation lane, the compile-fail diagnostic matcher, the stochastic extra draw and Little's-law steady-window eligibility, about 650-850 production lines. BD-0051 blocks the M0 exit review (frr-gie.1). Moving ::tier to another crate would contradict §35.1; trimming it into a stub is forbidden. The owner chose a raised cap over further deduplication or deferral."
+verification = "cargo xtask loc in every lane fails loc/over-cap above 12000 and loc/cap-changed-unreviewed for any further change without a reviewed record; loc_caps_match_plan pins this override; FoggySpring checks the frr-harness production count when batch-verifying BD-0051."
+reviewed_by = "owner (operator decision on FoggySpring's frr-harness cap question, 2026-12-04, option 'Raise to 12,000')"
 date = "2026-12-04"

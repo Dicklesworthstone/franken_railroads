@@ -410,12 +410,20 @@ fn loc_caps_match_plan() {
     assert_eq!(got, want_crates);
     assert_eq!(
         overrides,
-        [(
-            "frr-core".to_owned(),
-            Some(12_000),
-            17_000,
-            "LOC-0001-frr-core".to_owned()
-        )],
+        [
+            (
+                "frr-core".to_owned(),
+                Some(12_000),
+                17_000,
+                "LOC-0001-frr-core".to_owned()
+            ),
+            (
+                "frr-harness".to_owned(),
+                Some(10_000),
+                12_000,
+                "LOC-0002-frr-harness".to_owned()
+            )
+        ],
         "reviewed cap overrides of §35.1"
     );
     assert_eq!(want_crates["frr-interchange"], 11_000, "8k + 3k");
@@ -430,8 +438,8 @@ fn loc_caps_match_plan() {
     let records: Vec<&str> = caps.record.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(
         records,
-        ["LOC-0001-frr-core"],
-        "the only cap change since the plan is the reviewed frr-core raise"
+        ["LOC-0001-frr-core", "LOC-0002-frr-harness"],
+        "the cap changes since the plan are the reviewed frr-core and frr-harness raises"
     );
 }
 
