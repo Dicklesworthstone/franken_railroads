@@ -789,6 +789,16 @@ kills = ["bytes_transfer_atomic"]
 bead = "BD-0043.3"
 
 [[mutant]]
+id = "mut-rt-shared-budget"
+package = "frr-runtime"
+test = "runtime"
+kills = [
+    "c_b2_04_interactive_under_saturation",
+    "denial_typed_no_inline",
+]
+bead = "BD-0043"
+
+[[mutant]]
 id = "mut-derived-ord-claim-kind"
 package = "frr-core"
 test = "decision_exposure"

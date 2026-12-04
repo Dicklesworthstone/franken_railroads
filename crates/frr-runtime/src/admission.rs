@@ -879,6 +879,13 @@ impl Admitter {
             );
             return BudgetPool::Batch;
         }
+        #[cfg(feature = "mut-rt-shared-budget")]
+        if matches!(class, RequestClass::Interactive | RequestClass::Cancel) {
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-rt-shared-budget (pooling {class:?} into shared Batch budget)"
+            );
+            return BudgetPool::Batch;
+        }
         class.pool()
     }
 
