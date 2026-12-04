@@ -362,7 +362,7 @@
         "locomotives": 1,
         "powered": 1,
         "locomotive_length_mm": 22000,
-        "speed_limit_mm_s": 8000,
+        "speed_limit_mm_s": 2000,
         "notch": 8,
         "rail": "dry",
         "ruling_grade_ppm": 0

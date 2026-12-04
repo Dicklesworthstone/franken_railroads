@@ -472,8 +472,10 @@ fn congested_onward_dispatch_waits_causally_and_resumes_exactly() {
         "../../fixtures/shortline/congested-journey.json"
     ))
     .unwrap();
-    // The express now occupies the route long enough to obstruct the faster
-    // recovery service. The caller supplies no artificial recovery delay.
+    // The 20,629,843 mm path is clear in under 44 minutes at 8,000 mm/s,
+    // before the recovery's departure an hour later. At 2,000 mm/s the
+    // express still occupies shared track when the recovery catches it.
+    // The caller supplies no artificial recovery delay.
     let p = input("congested-automatic-hold", &scenario);
     let whole = parsed(run(&p, FINISH, &[]));
     assert_eq!(whole["status"], "completed");
@@ -488,6 +490,10 @@ fn congested_onward_dispatch_waits_causally_and_resumes_exactly() {
         departure > requested,
         "recovery must wait for conflicting track or turnout clearance"
     );
+    // The binding 7,713,410 mm track clears at 40,793,973. The faster
+    // train reaches its entrance 788,159 ms after departure, so this is
+    // the first admissible departure, including the express's 64 m tail.
+    assert_eq!(departure, 40_793_973 - 788_159);
     let dispatch = |report: &Value| {
         report["onward"]["dispatch"]
             .as_array()
@@ -499,6 +505,27 @@ fn congested_onward_dispatch_waits_causally_and_resumes_exactly() {
     assert_eq!(
         dispatch(&whole).unwrap()["traffic_wait_ms"],
         (departure - requested).to_string()
+    );
+
+    // A speed control removes the actual overlap, without changing either
+    // booked departure or manufacturing a traffic wait for every train.
+    let mut clear_scenario = scenario.clone();
+    clear_scenario["physical"]["onward"][0]["speed_limit_mm_s"] = json!(8_000);
+    let clear = parsed(run(
+        &input("congested-clear-control", &clear_scenario),
+        FINISH,
+        &[],
+    ));
+    assert_eq!(tick(&execution(&clear, "2", 1)["departure_event"]), requested);
+    assert_eq!(dispatch(&clear).unwrap()["traffic_wait_ms"], "0");
+    assert!(tick(&execution(&clear, "1", 0)["arrival_event"]) < requested);
+    assert_eq!(clear["connections_made"], whole["connections_made"]);
+    assert_eq!(clear["physical"]["car_arrivals"], whole["physical"]["car_arrivals"]);
+    assert_eq!(clear["eligible_at_cutoff"], whole["eligible_at_cutoff"]);
+    assert!(
+        destination(&clear, "2")["arrived_ms"].as_i64().unwrap()
+            < destination(&whole, "2")["arrived_ms"].as_i64().unwrap(),
+        "removing the track conflict must improve actual destination arrival"
     );
     assert!(
         dispatch(&parsed(run(&p, requested - 1, &[]))).is_none(),
