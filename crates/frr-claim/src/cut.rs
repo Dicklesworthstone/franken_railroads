@@ -57,6 +57,11 @@ use crate::encode::{
 use crate::provenance::EvidenceRead;
 use crate::scope::{ReadSetRef, RolePlanRef, VisibilityRelationRef};
 
+pub mod actor;
+pub use actor::{
+    ActorEligible, DatumVisibility, ReplayTarget, VisibilityBasisView, actor_eligibility,
+};
+
 /// Domain-separation prefix for canonical [`ResolvedCut`] hashing (`OPEN-EPI-3`).
 const RESOLVED_CUT_DOMAIN_V1: &[u8] = b"frr.claim.resolved_cut.v1\0";
 
@@ -495,34 +500,17 @@ pub fn resolve(
             visibility,
             delivery,
         } => {
-            if as_of.simulation.is_some() && delivery.is_none() {
-                return Err(refuse_cut_ineligible(
-                    "simulated Actor cut requires a DeliveryCursor (Dated visibility is non-simulation only)",
-                ));
-            }
-            if let Some(cursor) = delivery {
-                if cursor.principal != *principal {
-                    return Err(refuse_cut_ineligible(
-                        "Actor delivery cursor principal disagrees with InformationCut::Actor principal",
-                    ));
-                }
-                if as_of.simulation.is_some() && cursor.generation.is_none() {
-                    return Err(refuse_cut_ineligible(
-                        "simulated Actor delivery cursor requires WorldGeneration",
-                    ));
-                }
-            }
-            if !evidence.actor_visibility_admitted(
-                *principal,
-                *visibility,
-                *delivery,
-                as_of.cutoff,
-                as_of.simulation,
-            ) {
-                return Err(refuse_cut_ineligible(
-                    "Actor visibility relation does not admit this cut",
-                ));
-            }
+            // MF-2 (BD-0020): the principal's projected visibility basis decides eligibility before
+            // any input read; no basis, or a mismatched one, is RC-250.
+            let target = ReplayTarget {
+                world: as_of.simulation.map(|s| s.world),
+                generation: as_of
+                    .simulation
+                    .and_then(|s| evidence.replay_generation(s.world)),
+                simulation: as_of.simulation.is_some(),
+            };
+            let basis = evidence.actor_visibility_basis(*principal, *visibility, *delivery);
+            actor_eligibility(&as_of.information, &target, basis.as_ref(), as_of.cutoff)?;
             None
         }
     };

@@ -16,7 +16,7 @@ use frr_core::ids::{AnchorRef, ClaimId, EvidenceCutId, PrincipalRef};
 use frr_core::lane::{LicenceLane, Taint};
 use frr_core::refusal::Refusal;
 use frr_core::time::{
-    AvailabilityWitnessRef, Bounds, DeliveryCursor, SimCursor, SourceArtifactRef, UtcMillis,
+    AvailabilityWitnessRef, Bounds, DeliveryCursor, SourceArtifactRef, UtcMillis,
 };
 use serde::{Deserialize, Serialize};
 
@@ -308,16 +308,30 @@ pub trait EvidenceRead {
         None
     }
 
-    /// Whether the frozen §11 visibility relation admits an `Actor` cut
-    /// (MF-2, §6.3, BD-0019.3).
-    fn actor_visibility_admitted(
+    /// The principal's visibility basis projected from the frozen §11 relation `visibility`
+    /// (MF-2, §6.3, BD-0020), given the delivery cursor the cut offers. `None` (the default)
+    /// establishes no actor eligibility.
+    fn actor_visibility_basis(
         &self,
         _principal: PrincipalRef,
         _visibility: VisibilityRelationRef,
-        _delivery: Option<DeliveryCursor>,
-        _cutoff: UtcMillis,
-        _simulation: Option<SimCursor>,
-    ) -> bool {
+        _offered: Option<DeliveryCursor>,
+    ) -> Option<crate::cut::VisibilityBasisView> {
+        None
+    }
+
+    /// The generation of simulated world `world` that a replay targets (§27); `None` leaves a
+    /// simulated actor cut ineligible.
+    fn replay_generation(
+        &self,
+        _world: frr_core::ids::WorldId,
+    ) -> Option<frr_core::ids::WorldGeneration> {
+        None
+    }
+
+    /// Whether the visibility relation behind `cut` has withdrawn `principal`'s scoped grant (MF-2;
+    /// a withdrawn principal is refused on warm and cold paths alike, BD-0020 test 11).
+    fn actor_grant_withdrawn(&self, _principal: PrincipalRef, _cut: EvidenceCutId) -> bool {
         false
     }
 

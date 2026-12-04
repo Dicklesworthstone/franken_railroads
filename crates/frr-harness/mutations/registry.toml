@@ -998,3 +998,24 @@ package = "frr-verbs"
 test = "registry"
 kills = ["consolidated_names_not_dispatched"]
 bead = "BD-0052"
+
+[[mutant]]
+id = "mut-mf2-admit-at-publication"
+package = "frr-claim"
+test = "actor_cut"
+kills = ["actor_bilateral_report", "actor_cursor_same_principal_generation", "actor_same_tick_order"]
+bead = "BD-0020"
+
+[[mutant]]
+id = "mut-mf2-equal-ts-beyond-cursor"
+package = "frr-claim"
+test = "actor_cut"
+kills = ["actor_cursor_same_principal_generation", "actor_same_tick_order"]
+bead = "BD-0020"
+
+[[mutant]]
+id = "mut-mf2-single-availability-time"
+package = "frr-claim"
+test = "actor_cut"
+kills = ["actor_bilateral_report", "actor_cursor_same_principal_generation", "actor_dated_correction_desks_a_b", "actor_same_tick_order"]
+bead = "BD-0020"

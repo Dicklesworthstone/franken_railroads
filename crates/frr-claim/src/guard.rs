@@ -61,7 +61,7 @@ use frr_core::ids::{AnchorRef, ClaimId, EvidenceCutId, PrincipalRef, UnitRef};
 use frr_core::lane::LicenceLane;
 use frr_core::refusal::Refusal;
 use frr_core::time::{
-    AvailabilityWitnessRef, Bound, Bounds, DeliveryCursor, SimCursor, SourceArtifactRef, UtcMillis,
+    AvailabilityWitnessRef, Bound, Bounds, DeliveryCursor, SourceArtifactRef, Tick, UtcMillis,
 };
 use serde::{Deserialize, Serialize};
 
@@ -889,6 +889,7 @@ pub struct FixtureEvidence {
         BTreeMap<(AnchorRef, UtcMillis, LicenceLane, Option<RolePlanRef>), CutInputManifest>,
     availability_witnesses: BTreeMap<AvailabilityWitnessRef, AvailabilityWitnessRecord>,
     admitted_actors: BTreeSet<(PrincipalRef, VisibilityRelationRef)>,
+    withdrawn_grants: BTreeSet<(PrincipalRef, EvidenceCutId)>,
     source_releases: BTreeMap<ContentHash, ReadSetRef>,
     checks: BTreeMap<CheckReceiptRef, ResolvedCheck>,
     gate_uses: BTreeMap<ContentHash, FixtureGateUse>,
@@ -990,6 +991,11 @@ impl FixtureEvidence {
         self.admitted_actors.insert((principal, visibility));
     }
 
+    /// Records that the visibility relation behind `cut` withdrew `principal`'s scoped grant (MF-2).
+    pub fn withdraw_grant(&mut self, principal: PrincipalRef, cut: EvidenceCutId) {
+        self.withdrawn_grants.insert((principal, cut));
+    }
+
     pub fn insert_source_release(&mut self, release: ContentHash, read_set: ReadSetRef) {
         self.source_releases.insert(release, read_set);
     }
@@ -1088,6 +1094,10 @@ impl FixtureEvidence {
 }
 
 impl EvidenceRead for FixtureEvidence {
+    fn actor_grant_withdrawn(&self, principal: PrincipalRef, cut: EvidenceCutId) -> bool {
+        self.withdrawn_grants.contains(&(principal, cut))
+    }
+
     fn claim(&self, id: ClaimId) -> Result<CanonicalClaim, Box<Refusal>> {
         self.claims.get(&id).cloned().ok_or_else(|| {
             registered_refusal_by_name(
@@ -1268,15 +1278,22 @@ impl EvidenceRead for FixtureEvidence {
         self.availability_witnesses.get(&witness).cloned()
     }
 
-    fn actor_visibility_admitted(
+    fn actor_visibility_basis(
         &self,
         principal: PrincipalRef,
         visibility: VisibilityRelationRef,
-        _delivery: Option<DeliveryCursor>,
-        _cutoff: UtcMillis,
-        _simulation: Option<SimCursor>,
-    ) -> bool {
-        self.admitted_actors.contains(&(principal, visibility))
+        offered: Option<DeliveryCursor>,
+    ) -> Option<crate::cut::VisibilityBasisView> {
+        if !self.admitted_actors.contains(&(principal, visibility)) {
+            return None;
+        }
+        Some(match offered {
+            Some(witnessed) => crate::cut::VisibilityBasisView::Cursor {
+                witnessed,
+                tick: Tick::new(0),
+            },
+            None => crate::cut::VisibilityBasisView::Dated(Vec::new()),
+        })
     }
 
     fn source_release_read_set(&self, release: ContentHash) -> Option<ReadSetRef> {

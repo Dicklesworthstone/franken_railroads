@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use frr_claim::cut::{
     AsOf, AvailabilityWitnessRecord, CutDependency, CutInputManifest, DependencyKind,
     FirstKnownBasis, InformationCut, ROW_HINDCAST_WITHOUT_WITNESS, ROW_INFORMATION_CUT_INELIGIBLE,
-    ReleaseEligibility, ResolvedCut, cut_id, release_eligibility, resolve, source_release,
-    verify_resolved_cut,
+    ReleaseEligibility, ResolvedCut, VisibilityBasisView, cut_id, release_eligibility, resolve,
+    source_release, verify_resolved_cut,
 };
 use frr_claim::provenance::{EvidenceRead, ProducerAccessProof};
 use frr_claim::scope::{
@@ -76,6 +76,7 @@ struct CutEvidence {
     default_manifest: Option<CutInputManifest>,
     witnesses: BTreeMap<AvailabilityWitnessRef, AvailabilityWitnessRecord>,
     admitted_actors: BTreeSet<(PrincipalRef, VisibilityRelationRef)>,
+    generations: BTreeMap<WorldId, WorldGeneration>,
     releases: BTreeMap<ContentHash, ReadSetRef>,
     recomputed_releases: BTreeMap<ContentHash, ContentHash>,
 }
@@ -118,6 +119,10 @@ impl CutEvidence {
 
     fn admit_actor(&mut self, p: PrincipalRef, v: VisibilityRelationRef) {
         self.admitted_actors.insert((p, v));
+    }
+
+    fn set_generation(&mut self, world: WorldId, generation: WorldGeneration) {
+        self.generations.insert(world, generation);
     }
 
     fn add_release(&mut self, digest: ContentHash, rs: ReadSetRef) {
@@ -191,15 +196,26 @@ impl EvidenceRead for CutEvidence {
         self.witnesses.get(&witness).cloned()
     }
 
-    fn actor_visibility_admitted(
+    fn actor_visibility_basis(
         &self,
         principal: PrincipalRef,
         visibility: VisibilityRelationRef,
-        _delivery: Option<DeliveryCursor>,
-        _cutoff: UtcMillis,
-        _simulation: Option<SimCursor>,
-    ) -> bool {
-        self.admitted_actors.contains(&(principal, visibility))
+        offered: Option<DeliveryCursor>,
+    ) -> Option<VisibilityBasisView> {
+        if !self.admitted_actors.contains(&(principal, visibility)) {
+            return None;
+        }
+        Some(match offered {
+            Some(witnessed) => VisibilityBasisView::Cursor {
+                witnessed,
+                tick: Tick::new(0),
+            },
+            None => VisibilityBasisView::Dated(Vec::new()),
+        })
+    }
+
+    fn replay_generation(&self, world: WorldId) -> Option<WorldGeneration> {
+        self.generations.get(&world).copied()
     }
 
     fn source_release_read_set(&self, release: ContentHash) -> Option<ReadSetRef> {
@@ -744,6 +760,7 @@ fn cut_id_isa_stable() {
         ev.set_anchor(arch, cutoff1);
         ev.admit_actor(p1, v1);
         ev.admit_actor(p2, v2);
+        ev.set_generation(WorldId::new(1), WorldGeneration(3));
         ev.add_witness(
             w1,
             AvailabilityWitnessRecord {

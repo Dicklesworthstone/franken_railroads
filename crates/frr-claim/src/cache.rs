@@ -443,6 +443,16 @@ impl UseService {
                     ));
                 }
 
+                // MF-2 (BD-0020 test 11): a scoped grant the visibility relation has withdrawn is
+                // refused before the cache lookup, so a warm hit cannot outlive the withdrawal.
+                if evidence.actor_grant_withdrawn(use_at.principal(), use_at.cut()) {
+                    return Err(registered_refusal_by_code(
+                        ROW_ACCESS_BOUNDARY_CODE,
+                        "the visibility relation withdrew this principal's scoped grant",
+                        "frr-claim::use_service::grant_withdrawn",
+                    ));
+                }
+
                 let cache_key =
                     CurrentUseCacheKey::new(claim, use_at, &current_view, self.guard_set_revision);
 
