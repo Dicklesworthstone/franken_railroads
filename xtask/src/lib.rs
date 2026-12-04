@@ -17,6 +17,7 @@ mod dispatch_crews;
 mod dispatch_freight;
 mod distribute_empties;
 mod equipment_route;
+pub mod frankensim_spike;
 mod gen_topology;
 pub mod ledger;
 pub mod lifts;
@@ -211,6 +212,12 @@ pub const CHECKS: &[Check] = &[
         about: "typed-equation unit lint, state-machine witness replay and oracle independence (registries/{equations,state_machines,known_answers}.toml)",
         run: Some(contracts::check),
     },
+    Check {
+        name: "frankensim-spike",
+        owner: "BD-0060",
+        about: "frankensim dependency spike checks: ADR front matter, steps receipt digest, and workspace Cargo edge scan",
+        run: Some(frankensim_spike::check),
+    },
 ];
 
 /// Look up a registered check by name.
@@ -371,6 +378,7 @@ mod tests {
                     | "check-equipment-route"
                     | "gen-refusals"
                     | "check-contracts"
+                    | "frankensim-spike"
             );
             assert_eq!(c.run.is_some(), landed, "{}", c.name);
         }

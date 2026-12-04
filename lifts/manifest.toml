@@ -1,0 +1,214 @@
+# Upstream candidate consumption inventory (BD-0060, WP-13; plan §19.7, §34.2).
+#
+# Relation to registries/lifts.toml (resolved by ADR-TBA-frankensim-dependency-verdict.md):
+# - `lifts/manifest.toml` inventories EVERY candidate considered from frankensim
+#   across the closed posture set {Lift, Pattern, Oracle, Tool, Bridge, Defer}.
+# - `registries/lifts.toml` (BD-0003.3) tracks ONLY lifted files that have landed
+#   in `crates/` with `// frr-lift:` headers and on-disk `local_sha256` verification.
+# - `cargo xtask check-lifts` checks both files and cross-checks every landed Lift
+#   row (`registry_lift_id`) for agreement on revision, source_path, original_digest,
+#   and licence.
+
+schema_version = 1
+upstream_repo = "https://github.com/Dicklesworthstone/frankensim"
+inspected_revision = "fa79f7eb0550e5c0a3af63df5df5819113806056"
+upstream_licence_file = "LICENSE"
+upstream_licence_sha256 = "sha256:32a82e0a5754e72e51fae44b65a936c831c07376f21c90f5fb9e76897fcc3509"
+
+# 1. fs-rand Philox4x32-10 integer core (Wave-0 lift, landed by BD-0015)
+[[candidate]]
+id = "FSIM-PHILOX-4X32"
+candidate = "fs-rand::philox4x32_10"
+posture = "Lift"
+status = "landed"
+registry_lift_id = "LIFT-PHILOX-1"
+source_path = "crates/fs-rand/src/philox.rs"
+revision = "fa79f7eb0550e5c0a3af63df5df5819113806056"
+licence = "LICENSE (MIT with OpenAI/Anthropic Rider)"
+original_digest = "sha256:2cb5bbfe21d6bf5438283476ed82fd291c7461d888f5877ba221d7254c13b4e3"
+differences = "Scalar philox4x32_10 function and Random123 KAT only; SIMD/f64 wrappers omitted; arithmetic unchanged."
+omitted_dependencies = ["fs-math", "fs-casebook", "fs-propcheck"]
+known_answer_test = "rng::philox::tests::philox_random123_kat"
+target_crate = "frr-core"
+owning_bead = "BD-0015"
+note = "Wave-0 lift into crates/frr-core/src/rng/philox.rs; cross-checked against registries/lifts.toml LIFT-PHILOX-1."
+
+# 2. fs-system snapshot-identity and fork pattern (Pattern only, §15.11)
+[[candidate]]
+id = "FSIM-SYSTEM-SNAPSHOT"
+candidate = "fs-system::snapshot_fork_pattern"
+posture = "Pattern"
+source_path = "crates/fs-system/src/system/snapshot.rs"
+revision = "fa79f7eb0550e5c0a3af63df5df5819113806056"
+licence = "LICENSE (MIT with OpenAI/Anthropic Rider)"
+original_digest = "sha256:79059e6c85bed06fd8f264866490aa7076cdd877da40164987b3832c0409645f"
+note = "Pattern only (no code lifted); informs frr-kernel snapshot-identity and fork semantics (§15.11) while keeping KILL-KERN-FSDEP intact."
+
+# 3. fs-eproc PairwiseRace (planned Lift for CRN decision-preservation checks)
+[[candidate]]
+id = "FSIM-EPROC-PAIRWISE-RACE"
+candidate = "fs-eproc::PairwiseRace"
+posture = "Lift"
+status = "planned"
+source_path = "crates/fs-eproc/src/lib.rs"
+revision = "fa79f7eb0550e5c0a3af63df5df5819113806056"
+licence = "LICENSE (MIT with OpenAI/Anthropic Rider)"
+original_digest = "sha256:9994ee20810b22e9edbe621c693ed01715a135eefabf1b82b45c36a80a6e64ba"
+differences = "Extract PairwiseRace betting e-process and LossSpan only; drop conformal-hardening feature and fs-math dependency in favour of frr-core pure arithmetic; keep polled cancellation closure (R-2)."
+omitted_dependencies = ["fs-math", "fs-obs", "fs-rand", "fs-surrogate"]
+known_answer_test = "eproc::pairwise_race::tests::pairwise_race_decision_preservation_kat"
+target_crate = "frr-harness"
+note = "Lifted for CRN decision-preservation checks; no upstream runtime or authority types cross the boundary (R-1, R-2)."
+
+# 4. fs-tropical Karp small-case oracle (<= 256 nodes, f64, dense; App. E.8, FD-FSIM-RAIL-13)
+[[candidate]]
+id = "FSIM-TROPICAL-KARP"
+candidate = "fs-tropical::karp_oracle"
+posture = "Oracle"
+source_path = "crates/fs-tropical/src/lib.rs"
+revision = "fa79f7eb0550e5c0a3af63df5df5819113806056"
+licence = "LICENSE (MIT with OpenAI/Anthropic Rider)"
+original_digest = "sha256:ba020576bd3229ab9f6507b7de4f9785a6289cb59077b0da824aa8d71bb1f767"
+note = "Small-case reference oracle only (MAX_TROPICAL_MATRIX_NODES = 256, dense f64) cross-checked offline against integer frr-maxplus; stays off the production Cargo graph (App. E.8, FD-FSIM-RAIL-13)."
+
+# 5. fs-math::det (candidate only, OPEN-MICRO-2)
+[[candidate]]
+id = "FSIM-MATH-DET"
+candidate = "fs-math::det"
+posture = "Defer"
+source_path = "crates/fs-math/src/det.rs"
+revision = "fa79f7eb0550e5c0a3af63df5df5819113806056"
+licence = "LICENSE (MIT with OpenAI/Anthropic Rider)"
+original_digest = "sha256:ee066e9f76967f908144b0b55225e8a1b9d38481f0aad2c2b8a7663a98aa4592"
+reopen_gate = "OPEN-MICRO-2"
+note = "Candidate only; decided at the first cross-machine paired comparison request requiring libm-independent deterministic elementary functions."
+
+# 6a. Rail Mill leaf law: Hertz sphere and cylinder contact baselines (fs-tribo)
+[[candidate]]
+id = "FSIM-TRIBO-HERTZ"
+candidate = "fs-tribo::hertz_baselines"
+posture = "Lift"
+status = "planned"
+source_path = "crates/fs-tribo/src/lib.rs"
+revision = "fa79f7eb0550e5c0a3af63df5df5819113806056"
+licence = "LICENSE (MIT with OpenAI/Anthropic Rider)"
+original_digest = "sha256:f694e673ad5b752466040625fea1741583ead6031c2fedb9a1e6cb0d7b5d9733"
+differences = "Lift pure scalar HertzSpherePlane and HertzCylinderPlane formulas into frr-wheelrail with frr-core SI units (R-1); omit fs-ports/fs-exec component adapters and Mindlin/fluid-film modules."
+omitted_dependencies = ["fs-exec", "fs-material", "fs-math", "fs-ports", "fs-qty", "fs-rand"]
+known_answer_test = "wheelrail::hertz::tests::hertz_sphere_and_cylinder_handbook_kat"
+target_crate = "frr-wheelrail"
+note = "Closed-form Hertz sphere/plane and cylinder/plane baselines (GATE-MAT-3 1% Hertz handbook control)."
+
+# 6b. Rail Mill leaf law: Archard wear (fs-tribo)
+[[candidate]]
+id = "FSIM-TRIBO-ARCHARD"
+candidate = "fs-tribo::archard_wear"
+posture = "Lift"
+status = "planned"
+source_path = "crates/fs-tribo/src/lib.rs"
+revision = "fa79f7eb0550e5c0a3af63df5df5819113806056"
+licence = "LICENSE (MIT with OpenAI/Anthropic Rider)"
+original_digest = "sha256:f694e673ad5b752466040625fea1741583ead6031c2fedb9a1e6cb0d7b5d9733"
+differences = "Lift pure ArchardLaw prescribed-sliding wear volume formula with explicit dimensionless coefficient and frr-core SI inputs (R-1); omit fs-ports/fs-exec/fs-qty."
+omitted_dependencies = ["fs-exec", "fs-material", "fs-math", "fs-ports", "fs-qty", "fs-rand"]
+known_answer_test = "wheelrail::archard::tests::archard_prescribed_sliding_kat"
+target_crate = "frr-wheelrail"
+note = "Caller-supplied dimensionless Archard wear leaf law (FD-FSIM-RAIL-04)."
+
+# 6c. Rail Mill leaf law: bounded Mode-I Paris growth with optional calibrated Walker correction
+[[candidate]]
+id = "FSIM-MAT-PARIS-WALKER"
+candidate = "fs-material::paris_walker_crack_growth"
+posture = "Lift"
+status = "planned"
+source_path = "crates/fs-material/src/fatigue/crack_growth.rs"
+revision = "fa79f7eb0550e5c0a3af63df5df5819113806056"
+licence = "LICENSE (MIT with OpenAI/Anthropic Rider)"
+original_digest = "sha256:b663c290bff0f5fba60e7bdfc98cc009ac5452a3915510de4251f211a6b75ab5"
+differences = "Lift bounded Mode-I Paris growth leaf and optional calibrated WalkerParameters (gamma, load-ratio domain) with frr-core SI units (R-1); omit fs-matdb source resolver, fs-qty, and fs-ports component feature."
+omitted_dependencies = ["fs-ad", "fs-blake3", "fs-casebook", "fs-evidence", "fs-exec", "fs-fft", "fs-la", "fs-matdb", "fs-math", "fs-modal", "fs-ports", "fs-qty", "fs-solver", "fs-thermal", "fs-thermochem"]
+known_answer_test = "fatigue::paris::tests::closed_form_centre_crack_plate_kat"
+target_crate = "frr-fatigue"
+owning_bead = "BD-0178"
+note = "Distinct from the stress-life Walker resolver path (FSIM-MAT-STRESS-WALKER-RESOLVER); checked against §19.6 step 3 closed-form Paris target."
+
+# 6d. Rail Mill leaf law: Palmgren-Miner cumulative damage (fs-material)
+[[candidate]]
+id = "FSIM-MAT-PALMGREN-MINER"
+candidate = "fs-material::palmgren_miner"
+posture = "Lift"
+status = "planned"
+source_path = "crates/fs-material/src/fatigue.rs"
+revision = "fa79f7eb0550e5c0a3af63df5df5819113806056"
+licence = "LICENSE (MIT with OpenAI/Anthropic Rider)"
+original_digest = "sha256:e0e7b0de98aff3256253c32a677f323a39d3f61c2fa61ecb5fea3525a2f49e38"
+differences = "Lift empirical Palmgren-Miner linear damage accumulation kernel with frr-core SI stress types (R-1); omit fs-matdb resolver and fs-qty dependencies."
+omitted_dependencies = ["fs-ad", "fs-blake3", "fs-casebook", "fs-evidence", "fs-exec", "fs-fft", "fs-la", "fs-matdb", "fs-math", "fs-modal", "fs-ports", "fs-qty", "fs-solver", "fs-thermal", "fs-thermochem"]
+known_answer_test = "fatigue::miner::tests::palmgren_miner_handbook_kat"
+target_crate = "frr-fatigue"
+owning_bead = "BDX-0003"
+note = "Empirical Palmgren-Miner baseline paired with RainflowMiner/SnCurve for GATE-MAT-3."
+
+# 6e. Rail Mill leaf law: RainflowMiner / SnCurve (fs-material; consumed by BDX-0003)
+[[candidate]]
+id = "FSIM-MAT-RAINFLOW-SN"
+candidate = "fs-material::RainflowMiner_SnCurve"
+posture = "Lift"
+status = "planned"
+source_path = "crates/fs-material/src/fatigue.rs"
+revision = "fa79f7eb0550e5c0a3af63df5df5819113806056"
+licence = "LICENSE (MIT with OpenAI/Anthropic Rider)"
+original_digest = "sha256:e0e7b0de98aff3256253c32a677f323a39d3f61c2fa61ecb5fea3525a2f49e38"
+differences = "Lift incremental three-point RainflowMiner cycle counter and SnCurve finite-life model with frr-core units (R-1) and polled cancellation closure (R-2); omit fs-matdb, fs-qty, and stress-life Walker source resolver."
+omitted_dependencies = ["fs-ad", "fs-blake3", "fs-casebook", "fs-evidence", "fs-exec", "fs-fft", "fs-la", "fs-matdb", "fs-math", "fs-modal", "fs-ports", "fs-qty", "fs-solver", "fs-thermal", "fs-thermochem"]
+known_answer_test = "fatigue::rainflow::tests::rainflow_miner_sn_curve_handbook_kat"
+target_crate = "frr-fatigue"
+owning_bead = "BDX-0003"
+note = "Consumed by BDX-0003 (frr-481.8) for GATE-MAT-3 handbook rainflow/Miner known-answer control."
+
+# 6f. Rail Mill stress-life Walker resolver path (kept distinct: imports fs-matdb & fs-qty)
+[[candidate]]
+id = "FSIM-MAT-STRESS-WALKER-RESOLVER"
+candidate = "fs-material::stress_life_walker_resolver"
+posture = "Pattern"
+source_path = "crates/fs-material/src/fatigue/walker.rs"
+revision = "fa79f7eb0550e5c0a3af63df5df5819113806056"
+licence = "LICENSE (MIT with OpenAI/Anthropic Rider)"
+original_digest = "sha256:f1e7195d99828089712cd6de30e2e962526d0dce9a10f9a96228bd0e001b45a3"
+note = "Kept distinct from pure leaf lifts because crates/fs-material/src/fatigue/walker.rs imports fs-matdb and fs-qty types (violating mining rule R-1 if lifted verbatim). Retain the NASALIFE Walker formula as Pattern only; source resolution stays in the offline pack tool or an in-repo adapter (§19.7)."
+
+# 7. External pack compiler & catalog tool (xtask matdb-pack, matdb-catalog)
+[[candidate]]
+id = "FSIM-XTASK-MATDB-PACK"
+candidate = "xtask::matdb_pack_and_catalog"
+posture = "Tool"
+source_path = "xtask/src/matdb_pack.rs"
+secondary_paths = ["xtask/src/matdb_pack/catalog.rs"]
+revision = "fa79f7eb0550e5c0a3af63df5df5819113806056"
+licence = "LICENSE (MIT with OpenAI/Anthropic Rider)"
+original_digest = "sha256:cb767185cd6212bb1f0e740ac3386707d0c1f9ce18f1b433f375866769b3630c"
+note = "Run strictly as an external offline subprocess inside frankensim's own pinned nightly-2026-07-06 checkout; communicates only by compiled FSMATPK bytes and receipts (never linked into frr)."
+
+# 8. fs-ports Component contract (Defer — KILL-KERN-FSDEP)
+[[candidate]]
+id = "FSIM-PORTS-COMPONENT"
+candidate = "fs-ports::Component"
+posture = "Defer"
+source_path = "crates/fs-ports/src/component.rs"
+revision = "fa79f7eb0550e5c0a3af63df5df5819113806056"
+licence = "LICENSE (MIT with OpenAI/Anthropic Rider)"
+original_digest = "sha256:88b623d2a4d2fe1f5972be33c7fda7fcd1cb4b966c29ead9dc943b51c3291bee"
+reopen_gate = "GATE-FSIM-RECONV"
+note = "Forbidden as a Cargo dependency under KILL-KERN-FSDEP until GATE-FSIM-RECONV passes; also subject to OPEN-MAT-1 Component freeze check."
+
+# 9. fs-system composition kernel (Defer — KILL-KERN-FSDEP)
+[[candidate]]
+id = "FSIM-SYSTEM-KERNEL"
+candidate = "fs-system::kernel"
+posture = "Defer"
+source_path = "crates/fs-system/src/lib.rs"
+revision = "fa79f7eb0550e5c0a3af63df5df5819113806056"
+licence = "LICENSE (MIT with OpenAI/Anthropic Rider)"
+original_digest = "sha256:facfb34c65a42d3c62daf1a9865fea6bb996fa9015d0fdfa0f6e339f4bf88b88"
+reopen_gate = "GATE-FSIM-RECONV"
+note = "Forbidden as a Cargo dependency under KILL-KERN-FSDEP until GATE-FSIM-RECONV passes."

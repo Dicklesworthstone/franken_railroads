@@ -33,7 +33,7 @@ use std::process::ExitCode;
 use serde_json::{Value as Json, json};
 use toml::Value;
 
-use crate::{ledger, loc};
+use crate::{frankensim_spike, ledger, loc};
 
 pub const EXIT_OK: u8 = 0;
 pub const EXIT_USAGE: u8 = 2;
@@ -41,13 +41,14 @@ pub const EXIT_VIOLATIONS: u8 = 3;
 pub const EXIT_IO: u8 = 5;
 
 pub const MARKER: &str = "// frr-lift:";
-pub const RULES: [&str; 6] = [
+pub const RULES: [&str; 7] = [
     "lifts/hash-mismatch",
     "lifts/header-missing",
     "lifts/licence-missing",
     "lifts/orphan-row",
     "lifts/unregistered-file",
     "lifts/row-incomplete",
+    "lifts/unknown-posture",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -309,6 +310,11 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
             f,
             format!("no [[lift]] row in {reg}"),
         );
+    }
+    let manifest_path = repo.join(frankensim_spike::MANIFEST_REL_PATH);
+    if manifest_path.is_file() {
+        let mrep = frankensim_spike::validate_lifts_manifest(&repo, &manifest_path, Some(&path))?;
+        out.extend(mrep.violations);
     }
     out.sort();
     out.dedup();
