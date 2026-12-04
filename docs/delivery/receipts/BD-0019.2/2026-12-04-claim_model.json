@@ -1,0 +1,219 @@
+{
+ "bead": "BD-0019.2",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "de94777bb5bddbe9fced6c0ba7e3f90228a81f9e",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47288474091,
+  "mutation_run_id": 47288474091,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 77,
+    "killed": 77,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 77,
+    "killed": 77,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "claim_id_deterministic",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/claim.rs",
+   "fn": "claim_id_deterministic"
+  },
+  {
+   "name": "body_immutable_supersedes_only",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/claim.rs",
+   "fn": "body_immutable_supersedes_only"
+  },
+  {
+   "name": "refused_has_no_number",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/claim.rs",
+   "fn": "refused_has_no_number"
+  },
+  {
+   "name": "world_claim_not_verified",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/claim.rs",
+   "fn": "world_claim_not_verified"
+  },
+  {
+   "name": "identifiability_crosswalk",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/claim.rs",
+   "fn": "identifiability_crosswalk"
+  },
+  {
+   "name": "projected_keeps_basis_and_rule",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/claim.rs",
+   "fn": "projected_keeps_basis_and_rule"
+  },
+  {
+   "name": "quantity_basis_mismatch_150",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/claim.rs",
+   "fn": "quantity_basis_mismatch_150"
+  },
+  {
+   "name": "support_operation_invalid_151",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/claim.rs",
+   "fn": "support_operation_invalid_151"
+  },
+  {
+   "name": "digest_mismatch_rc525_and_stale_anchor_rc608",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/claim.rs",
+   "fn": "digest_mismatch_rc525_and_stale_anchor_rc608"
+  },
+  {
+   "name": "checked_levels",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/claim.rs",
+   "fn": "checked_levels"
+  },
+  {
+   "name": "isa_stable_ids",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/claim.rs",
+   "fn": "isa_stable_ids"
+  },
+  {
+   "name": "provenance_used_outside_cut_fails",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/provenance.rs",
+   "fn": "provenance_used_outside_cut_fails"
+  },
+  {
+   "name": "producer_access_taints_unused_input",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/provenance.rs",
+   "fn": "producer_access_taints_unused_input"
+  },
+  {
+   "name": "unproved_producer_access_not_open",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/provenance.rs",
+   "fn": "unproved_producer_access_not_open"
+  },
+  {
+   "name": "uu_term_exactly_one_on_decision_facing",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/uu.rs",
+   "fn": "uu_term_exactly_one_on_decision_facing"
+  },
+  {
+   "name": "kill_epi_4_unauditable_reference_class",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/uu.rs",
+   "fn": "kill_epi_4_unauditable_reference_class"
+  },
+  {
+   "name": "proj_zero_vs_absent",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/proj.rs",
+   "fn": "proj_zero_vs_absent"
+  },
+  {
+   "name": "proj_interval_no_point",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/proj.rs",
+   "fn": "proj_interval_no_point"
+  },
+  {
+   "name": "proj_quantiles_three_levels",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/proj.rs",
+   "fn": "proj_quantiles_three_levels"
+  },
+  {
+   "name": "proj_equal_intervals_distinct",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/proj.rs",
+   "fn": "proj_equal_intervals_distinct"
+  },
+  {
+   "name": "proj_category_no_number",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/proj.rs",
+   "fn": "proj_category_no_number"
+  },
+  {
+   "name": "proj_distribution_summary_only_by_rule",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/proj.rs",
+   "fn": "proj_distribution_summary_only_by_rule"
+  },
+  {
+   "name": "proj_ordinals_golden",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/proj.rs",
+   "fn": "proj_ordinals_golden"
+  }
+ ],
+ "mutants": [],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47288474091/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:6076c6128f13c168129b4cb14240fe7990e19c0a5064b22a4d1c438a0f27f3a6"
+  },
+  {
+   "path": "ci-artifact:47288474091/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:95f3d869159862a5af9fd47302d858f48e5c65661e1bbb0436db8a2486010a16"
+  },
+  {
+   "path": "ci-artifact:47288474091/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:f1fd8b8d765f32a88810f01685862c264ce0003e68d7c376259a1386b99a406d"
+  },
+  {
+   "path": "ci-artifact:47288474091/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:2a1c64731690ecd6ce86e8a71ae8905875dc6a6a4c78a82638ff71b45c808baf"
+  },
+  {
+   "path": "crates/frr-claim/src/claim.rs",
+   "sha256": "sha256:e9c37f7aac41bde2195fdb1cb361ba6fbb5b05d6f7e398c2bab95c2237a73688"
+  },
+  {
+   "path": "fixtures/gauge/proj_ordinals_v1.toml",
+   "sha256": "sha256:aee6f733e798e52cff7e81a4bef8c61efdf1f1737656ae3c2fcac22dc3f82a56"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:9b758bff01bcbd7c78b34adf7982f3abb902d37025596b260eca6e8a6061479e"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Test 3 (derive_takes_no_class_or_reality) is the four compile_fail,E0560 doctests in crates/frr-claim/src/claim.rs's module docs (passing a class, colour, lane or reality to Claim::derive does not compile), run by both lanes' test steps (doctests included).",
+  "Test 15 names two cases; both are in one function, digest_mismatch_rc525_and_stale_anchor_rc608.",
+  "No mutant is registered for this bead (the PO-EPI-8 projection mutants are BD-0334's) and it has no e2e script (pure library)."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}
