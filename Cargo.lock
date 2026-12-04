@@ -503,6 +503,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "fa-money-core"
+version = "0.0.1"
+source = "git+https://github.com/Dicklesworthstone/franken_accounting?rev=f32c64a610fc1a3ab19f950d4f98057927ee29f9#f32c64a610fc1a3ab19f950d4f98057927ee29f9"
+
+[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -594,6 +599,7 @@ name = "frr-core"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "fa-money-core",
  "serde",
  "serde_json",
  "toml",

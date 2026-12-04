@@ -47,6 +47,10 @@ pub struct MutantEntry {
     pub test: String,
     pub kills: Vec<String>,
     pub bead: String,
+    /// Optional base feature flags enabled for both baseline and mutant test runs
+    /// (for non-default feature-gated modules such as `frr-core`'s `fa-money-core`).
+    #[serde(default)]
+    pub features: Vec<String>,
 }
 
 /// CLI options for `cargo xtask mutants`.
@@ -315,6 +319,14 @@ pub fn validate_registry(repo: &Path, registry_path: &Path) -> Result<Registry, 
                 "{label}: feature `{}` is not declared in package `{}` Cargo.toml [features]",
                 row.id, pkg.name
             ));
+        }
+        for feat in &row.features {
+            if !pkg.features.contains(feat) {
+                problems.push(format!(
+                    "{label}: base feature `{feat}` is not declared in package `{}` Cargo.toml [features]",
+                    pkg.name
+                ));
+            }
         }
         registered_by_pkg
             .entry(pkg.name.clone())
@@ -585,18 +597,15 @@ fn resolve_commit(repo: &Path) -> String {
         .unwrap_or_else(|| "unknown".to_owned())
 }
 
-fn run_baseline(repo: &Path, package: &str, test: &str) -> BaselineReport {
+fn run_baseline(repo: &Path, package: &str, test: &str, features: &[String]) -> BaselineReport {
     let started = Instant::now();
-    let out = Command::new(cargo_bin())
-        .args([
-            "test",
-            "-p",
-            package,
-            "--locked",
-            "--test",
-            test,
-            "--no-fail-fast",
-        ])
+    let mut cmd = Command::new(cargo_bin());
+    cmd.args(["test", "-p", package, "--locked"]);
+    if !features.is_empty() {
+        cmd.args(["--features", &features.join(",")]);
+    }
+    let out = cmd
+        .args(["--test", test, "--no-fail-fast"])
         .current_dir(repo)
         .output();
     let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -647,6 +656,9 @@ fn run_baseline(repo: &Path, package: &str, test: &str) -> BaselineReport {
 
 fn run_one_mutant(repo: &Path, entry: &MutantEntry) -> MutantReport {
     let started = Instant::now();
+    let mut feature_list = entry.features.clone();
+    feature_list.push(entry.id.clone());
+    let features_arg = feature_list.join(",");
     let out = Command::new(cargo_bin())
         .args([
             "test",
@@ -654,7 +666,7 @@ fn run_one_mutant(repo: &Path, entry: &MutantEntry) -> MutantReport {
             &entry.package,
             "--locked",
             "--features",
-            &entry.id,
+            &features_arg,
             "--test",
             &entry.test,
             "--no-fail-fast",
@@ -733,27 +745,35 @@ pub fn run(opt: &Options) -> Result<(u8, MutationReport), (u8, Vec<String>)> {
             .collect()
     };
 
-    // Run baseline once per distinct (package, test) pair in deterministic order.
-    let mut pair_order: Vec<(String, String)> = Vec::new();
-    let mut seen_pairs: BTreeSet<(String, String)> = BTreeSet::new();
+    // Run baseline once per distinct (package, test, features) tuple in deterministic order.
+    let mut pair_order: Vec<(String, String, Vec<String>)> = Vec::new();
+    let mut seen_pairs: BTreeSet<(String, String, Vec<String>)> = BTreeSet::new();
     for entry in &selected {
-        let pair = (entry.package.clone(), entry.test.clone());
+        let pair = (
+            entry.package.clone(),
+            entry.test.clone(),
+            entry.features.clone(),
+        );
         if seen_pairs.insert(pair.clone()) {
             pair_order.push(pair);
         }
     }
 
     let mut baselines = Vec::with_capacity(pair_order.len());
-    let mut baseline_ok: BTreeMap<(String, String), bool> = BTreeMap::new();
-    for (pkg, test) in pair_order {
-        let b = run_baseline(&repo, &pkg, &test);
-        baseline_ok.insert((pkg, test), b.ok);
+    let mut baseline_ok: BTreeMap<(String, String, Vec<String>), bool> = BTreeMap::new();
+    for (pkg, test, features) in pair_order {
+        let b = run_baseline(&repo, &pkg, &test, &features);
+        baseline_ok.insert((pkg, test, features), b.ok);
         baselines.push(b);
     }
 
     let mut mutants = Vec::with_capacity(selected.len());
     for entry in selected {
-        let key = (entry.package.clone(), entry.test.clone());
+        let key = (
+            entry.package.clone(),
+            entry.test.clone(),
+            entry.features.clone(),
+        );
         let res = if baseline_ok.get(&key).copied().unwrap_or(false) {
             run_one_mutant(&repo, entry)
         } else {

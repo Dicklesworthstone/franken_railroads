@@ -64,6 +64,8 @@ use core::num::{NonZeroU32, NonZeroU128};
 use serde::{Deserialize, Serialize};
 
 mod amount;
+#[cfg(feature = "fa-money-core")]
+pub mod fa_money;
 mod typed_eq;
 pub use amount::{
     AmountFault, AmountOpFault, AmountResult, AmountValue, PairingWitness, Sign, SignQuery,

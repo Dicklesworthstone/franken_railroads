@@ -13,6 +13,7 @@ determinism = "D0"
 
 [dependencies]
 blake3.workspace = true
+fa-money-core = { workspace = true, optional = true }
 serde.workspace = true
 toml.workspace = true
 
@@ -83,6 +84,17 @@ mut-dr-14-units = []
 # §39.6 planted potency mutants (BD-0345 tests 7 and 8: DR suite case 15).
 mut-dr-p12-clamp = []
 mut-dr-p12-smear-as-utc = []
+# BDX-0001 (DR EX-03): optional fa-money-core adapter; never default before GATE-SUITE-1 Pass.
+fa-money-core = ["dep:fa-money-core"]
+fa-money-alloc = ["fa-money-core", "fa-money-core/alloc"]
+fa-money-probe = []
+# §39.6 planted potency mutants (BDX-0001 test 15).
+mut-adp-caller-scale = []
+mut-adp-exact-after-fa = []
+mut-adp-floor-as-towardzero = []
+mut-adp-skip-registry = []
+mut-adp-zero-rate-passthrough = []
+mut-adp-wildcard-code = []
 
 [dev-dependencies]
 serde_json.workspace = true

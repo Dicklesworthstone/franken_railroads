@@ -85,6 +85,12 @@ allow = ["LicenseRef-MIT-OpenAI-Anthropic-Rider"]
 crate = "asupersync-macros@=0.6.0"
 allow = ["LicenseRef-MIT-OpenAI-Anthropic-Rider"]
 
+# BDX-0001 (DR EX-03): optional fa-money-core adapter pinned at rev f32c64a6;
+# never enabled by default in any production closure before GATE-SUITE-1 Pass.
+[[licenses.exceptions]]
+crate = "fa-money-core@=0.0.1"
+allow = ["LicenseRef-MIT-OpenAI-Anthropic-Rider"]
+
 [bans]
 multiple-versions = "deny"
 wildcards = "allow"
@@ -210,5 +216,6 @@ unknown-git = "deny"
 required-git-spec = "rev"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # Allowed git sources by URL; each entry's pinned rev and owning row in a
-# comment (OPEN-SUITE-1: chosen as the first lock resolves). None yet.
-allow-git = []
+# comment (OPEN-SUITE-1: chosen as the first lock resolves).
+# BDX-0001 (§34.2, FD-FA-RAIL-17): fa-money-core pinned at rev f32c64a610fc1a3ab19f950d4f98057927ee29f9.
+allow-git = ["https://github.com/Dicklesworthstone/franken_accounting"]

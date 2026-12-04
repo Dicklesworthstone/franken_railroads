@@ -145,3 +145,10 @@ from = ["frr-daemon"]
 from_layers = ["agent"]
 to = ["fa-*", "frankensim*", "fsim-*"]
 note = "no daemon or agent graph edge to FA or frankensim; the book of record stays behind frr-fa-bridge"
+
+[[rule]]
+name = "ban/fa-outside-money-core"
+kind = "fa-confinement"
+from = ["frr-core"]
+to = ["fa-*", "fad"]
+note = "BDX-0001 (§34.2, DR EX-03): only fa-money-core may enter any frr closure, only via frr-core/fa-money-core, and fa-money-core/alloc only via frr-core/fa-money-alloc"

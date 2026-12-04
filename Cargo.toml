@@ -14,6 +14,7 @@ repository = "https://github.com/Dicklesworthstone/franken_railroads"
 [workspace.dependencies]
 asupersync = { version = "=0.7.0", default-features = false, features = ["slim-runtime-profile"] }
 blake3 = { version = "1", features = ["pure"] }
+fa-money-core = { git = "https://github.com/Dicklesworthstone/franken_accounting", rev = "f32c64a610fc1a3ab19f950d4f98057927ee29f9", default-features = false }
 flate2 = "1"
 frr-claim = { path = "crates/frr-claim" }
 frr-core = { path = "crates/frr-core" }

@@ -53,10 +53,15 @@ pub type RcCode = RefusalCode;
 
 impl RefusalCode {
     pub const RC_106: Self = Self(106);
+    pub const RC_160: Self = Self(160);
+    pub const RC_161: Self = Self(161);
+    pub const RC_261: Self = Self(261);
     pub const RC_525: Self = Self(525);
     pub const RC_530: Self = Self(530);
     pub const RC_531: Self = Self(531);
     pub const RC_532: Self = Self(532);
+    pub const RC_533: Self = Self(533);
+    pub const RC_543: Self = Self(543);
     pub const RC_608: Self = Self(608);
     pub const RC_610: Self = Self(610);
     pub const RC_720: Self = Self(720);

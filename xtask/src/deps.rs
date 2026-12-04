@@ -118,6 +118,8 @@ pub struct BuildClosure {
     /// The root's declared asupersync expectation: "none" or one version.
     pub asupersync: String,
     pub packages: BTreeMap<PackageId, PackageInfo>,
+    /// Observed rustc `--cfg feature=...` selections per linked target package.
+    pub package_features: BTreeMap<PackageId, Vec<String>>,
 }
 
 impl BuildClosure {
@@ -129,6 +131,7 @@ impl BuildClosure {
             resolved_edges: self.host_edges.clone(),
             host_packages: Vec::new(),
             host_edges: Vec::new(),
+            package_features: BTreeMap::new(),
             ..self.clone()
         }
     }
@@ -565,6 +568,179 @@ impl ClosureRule for ForbidEdge {
     }
 }
 
+/// `fa-confinement` (BDX-0001, §34.2): confines FrankenAccounting crates in every
+/// supported closure:
+/// - (a) no FA package other than `fa-money-core` may appear;
+/// - (b) `fa-money-core` is reached only via `frr-core`'s `fa-money-core` feature;
+/// - (c) `fa-money-core/alloc` is enabled only when `frr-core/fa-money-alloc` is selected.
+struct FaConfinement {
+    name: String,
+    gateway: Matcher,
+    to: Matcher,
+}
+
+impl FaConfinement {
+    fn is_fa_pkg(&self, info: Option<&PackageInfo>, fallback_name: &str) -> bool {
+        let name = info.map_or(fallback_name, |p| p.name.as_str());
+        self.to.hit(name) || info.is_some_and(|p| p.source.contains("franken_accounting"))
+    }
+}
+
+impl ClosureRule for FaConfinement {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn check(&self, c: &BuildClosure) -> Result<(), ClosureViolation> {
+        let mut sorted_pkgs = c.resolved_packages.clone();
+        sorted_pkgs.sort();
+
+        // (a) No FA package other than `fa-money-core` may enter the closure.
+        let mut money_core_id: Option<&PackageId> = None;
+        for pkg in &sorted_pkgs {
+            let info = c.packages.get(pkg);
+            let pkg_name_str = c.name(pkg);
+            if !self.is_fa_pkg(info, pkg_name_str) {
+                continue;
+            }
+            if pkg_name_str != "fa-money-core" {
+                let edge = c.resolved_edges.iter().find(|e| &e.to == pkg).cloned();
+                return Err(ClosureViolation {
+                    rule: RuleRef(self.name.clone()),
+                    edge,
+                    package: Some(pkg.clone()),
+                    detail: format!(
+                        "FA crate `{pkg_name_str}` is forbidden; only `fa-money-core` is confined under {}",
+                        self.name
+                    ),
+                });
+            }
+            money_core_id = Some(pkg);
+        }
+
+        let Some(mc_id) = money_core_id else {
+            return Ok(());
+        };
+
+        // (b) `fa-money-core` is reached ONLY from the gateway (`frr-core`) with
+        //     observed feature `fa-money-core`.
+        let mut edges = c.resolved_edges.clone();
+        edges.sort();
+        let mut gateway_ids: Vec<&PackageId> = Vec::new();
+        for e in &edges {
+            if &e.to != mc_id {
+                continue;
+            }
+            let from_name = c.name(&e.from);
+            if !self.gateway.hit(from_name) {
+                return Err(ClosureViolation {
+                    rule: RuleRef(self.name.clone()),
+                    edge: Some(e.clone()),
+                    package: Some(mc_id.clone()),
+                    detail: format!(
+                        "direct edge `{from_name} -> fa-money-core` bypasses `frr-core`'s `fa-money-core` feature"
+                    ),
+                });
+            }
+            let gw_feats = c
+                .package_features
+                .get(&e.from)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            if !gw_feats.iter().any(|f| f == "fa-money-core") {
+                return Err(ClosureViolation {
+                    rule: RuleRef(self.name.clone()),
+                    edge: Some(e.clone()),
+                    package: Some(mc_id.clone()),
+                    detail: format!(
+                        "`{from_name}` links `fa-money-core` without its `fa-money-core` feature enabled (observed features: {gw_feats:?})"
+                    ),
+                });
+            }
+            gateway_ids.push(&e.from);
+        }
+        if gateway_ids.is_empty() {
+            return Err(ClosureViolation {
+                rule: RuleRef(self.name.clone()),
+                edge: None,
+                package: Some(mc_id.clone()),
+                detail: "`fa-money-core` is present in the closure without an authorized `frr-core` edge".into(),
+            });
+        }
+
+        // (c) `fa-money-core/alloc` is enabled ONLY where `frr-core/fa-money-alloc` is selected.
+        let mc_feats = c
+            .package_features
+            .get(mc_id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        if mc_feats.iter().any(|f| f == "alloc") {
+            let alloc_authorized = gateway_ids.iter().any(|gw| {
+                c.package_features
+                    .get(*gw)
+                    .is_some_and(|fs| fs.iter().any(|f| f == "fa-money-alloc"))
+            });
+            if !alloc_authorized {
+                return Err(ClosureViolation {
+                    rule: RuleRef(self.name.clone()),
+                    edge: edges.into_iter().find(|e| &e.to == mc_id),
+                    package: Some(mc_id.clone()),
+                    detail: "`fa-money-core/alloc` is enabled without `frr-core/fa-money-alloc` selected".into(),
+                });
+            }
+        }
+
+        Ok(())
+    }
+
+    fn check_declared(
+        &self,
+        edges: &[DeclaredEdge],
+        packages: &BTreeMap<PackageId, PackageInfo>,
+    ) -> Vec<ClosureViolation> {
+        let mut out = Vec::new();
+        for e in edges {
+            if e.kind == DependencyKind::Dev {
+                continue;
+            }
+            let to_info = packages.get(&e.to);
+            let to_name = pkg_name(packages, &e.to);
+            if !self.is_fa_pkg(to_info, to_name) {
+                continue;
+            }
+            let from_name = pkg_name(packages, &e.from);
+            if to_name != "fa-money-core" {
+                out.push(ClosureViolation {
+                    rule: RuleRef(self.name.clone()),
+                    edge: Some(DependencyEdge {
+                        from: e.from.clone(),
+                        to: e.to.clone(),
+                        kind: e.kind,
+                    }),
+                    package: Some(e.to.clone()),
+                    detail: format!(
+                        "declared edge `{from_name} -> {to_name}` references forbidden FA crate"
+                    ),
+                });
+            } else if !self.gateway.hit(from_name) {
+                out.push(ClosureViolation {
+                    rule: RuleRef(self.name.clone()),
+                    edge: Some(DependencyEdge {
+                        from: e.from.clone(),
+                        to: e.to.clone(),
+                        kind: e.kind,
+                    }),
+                    package: Some(e.to.clone()),
+                    detail: format!(
+                        "declared edge `{from_name} -> fa-money-core` bypasses `frr-core`"
+                    ),
+                });
+            }
+        }
+        out
+    }
+}
+
 /// `asup/count` (§34.4): a pure model closure links no asupersync; any other
 /// links exactly one package identity, at its declared version.
 struct AsupCount;
@@ -776,9 +952,14 @@ pub fn rules(file: &RuleFile) -> Result<Vec<Registered>, String> {
                 lane: (!r.lane.is_empty()).then(|| r.lane.clone()),
                 to,
             }),
+            "fa-confinement" if !from.is_empty() => Box::new(FaConfinement {
+                name: r.name.clone(),
+                gateway: from,
+                to,
+            }),
             k => {
                 return Err(format!(
-                    "rule {}: kind {k:?} with these fields is not one of forbid-path / forbid-edge (from, to), forbid-inbound / forbid-link (to; forbid-link takes an optional lane)",
+                    "rule {}: kind {k:?} with these fields is not one of forbid-path / forbid-edge / fa-confinement (from, to), forbid-inbound / forbid-link (to; forbid-link takes an optional lane)",
                     r.name
                 ));
             }
@@ -1637,6 +1818,19 @@ pub fn closure(
             .into_iter()
             .collect()
     };
+    let mut package_features: BTreeMap<PackageId, BTreeSet<String>> = BTreeMap::new();
+    for uid in &target_units {
+        if let Some(u) = units.get(uid) {
+            let entry = package_features.entry(u.package.clone()).or_default();
+            for feat in &u.features {
+                entry.insert(feat.clone());
+            }
+        }
+    }
+    let package_features: BTreeMap<PackageId, Vec<String>> = package_features
+        .into_iter()
+        .map(|(k, vs)| (k, vs.into_iter().collect()))
+        .collect();
     v.sort();
     v.dedup();
     let c = BuildClosure {
@@ -1662,6 +1856,7 @@ pub fn closure(
         eligible: v.is_empty(),
         asupersync: root.asupersync.clone(),
         packages: w.packages.clone(),
+        package_features,
     };
     (c, v)
 }

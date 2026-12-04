@@ -813,3 +813,66 @@ package = "frr-core"
 test = "timescale"
 kills = ["smear_declared", "smear_undeclared", "undeclared_rc530"]
 bead = "BD-0345"
+
+# ==============================================================================
+# frr-core fa-money-core adapter — BDX-0001 (6 mutants)
+# ==============================================================================
+
+[[mutant]]
+id = "mut-adp-caller-scale"
+package = "frr-core"
+test = "fa_money"
+features = ["fa-money-core", "fa-money-alloc", "fa-money-probe"]
+kills = [
+    "exact_required_before_fa",
+    "no_scale_argument",
+    "rate_normalization_known_answers",
+    "rounding_map_injective",
+]
+bead = "BDX-0001"
+
+[[mutant]]
+id = "mut-adp-exact-after-fa"
+package = "frr-core"
+test = "fa_money"
+features = ["fa-money-core", "fa-money-alloc", "fa-money-probe"]
+kills = ["exact_required_before_fa"]
+bead = "BDX-0001"
+
+[[mutant]]
+id = "mut-adp-floor-as-towardzero"
+package = "frr-core"
+test = "fa_money"
+features = ["fa-money-core", "fa-money-alloc", "fa-money-probe"]
+kills = ["rounding_map_injective"]
+bead = "BDX-0001"
+
+[[mutant]]
+id = "mut-adp-skip-registry"
+package = "frr-core"
+test = "fa_money"
+features = ["fa-money-core", "fa-money-alloc", "fa-money-probe"]
+kills = ["binding_equal_all_four_fields", "cross_registry_convert_refused"]
+bead = "BDX-0001"
+
+[[mutant]]
+id = "mut-adp-zero-rate-passthrough"
+package = "frr-core"
+test = "fa_money"
+features = ["fa-money-core", "fa-money-alloc", "fa-money-probe"]
+kills = ["zero_rate_refused_unless_admitted"]
+bead = "BDX-0001"
+
+[[mutant]]
+id = "mut-adp-wildcard-code"
+package = "frr-core"
+test = "fa_money"
+features = ["fa-money-core", "fa-money-alloc", "fa-money-probe"]
+kills = [
+    "adapter_code_map_exhaustive",
+    "missing_rate_refused",
+    "no_scale_argument",
+    "zero_rate_refused_unless_admitted",
+    "zero_weights_refused_before_fa",
+]
+bead = "BDX-0001"

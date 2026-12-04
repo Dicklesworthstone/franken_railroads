@@ -605,3 +605,298 @@ fn output_deterministic() {
         "no scratch paths in the output"
     );
 }
+
+/// BDX-0001 test 16 (`closure_rule_plants`): `ban/fa-outside-money-core` permits
+/// clean minimal (`fa-money-core`) and alloc (`fa-money-alloc`) builds and rejects
+/// all four plants (`plant-fa-money-substitute`, `plant-fa-journal-edge`,
+/// `plant-fa-direct-edge`, `plant-alloc-leak`) naming `ban/fa-outside-money-core`.
+#[test]
+fn closure_rule_plants() {
+    fn make_fa_workspace(
+        label: &str,
+        members: &[&str],
+        crates: &[(&str, &str, &str)],
+        topology_toml: &str,
+    ) -> PathBuf {
+        let n = N.fetch_add(1, Ordering::SeqCst);
+        let ws = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("check-deps-fa-{label}-{}-{n}", std::process::id()));
+        fs::create_dir_all(&ws).unwrap();
+        let mem_list = members
+            .iter()
+            .map(|m| format!("\"crates/{m}\""))
+            .collect::<Vec<_>>()
+            .join(", ");
+        fs::write(
+            ws.join("Cargo.toml"),
+            format!("[workspace]\nresolver = \"2\"\nmembers = [{mem_list}]\n"),
+        )
+        .unwrap();
+        for (name, manifest, src) in crates {
+            let dir = ws.join("crates").join(name).join("src");
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(ws.join("crates").join(name).join("Cargo.toml"), manifest).unwrap();
+            fs::write(dir.join("lib.rs"), src).unwrap();
+        }
+        fs::write(ws.join("topology.toml"), topology_toml).unwrap();
+        fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../registries/closure_rules.toml"),
+            ws.join("closure_rules.toml"),
+        )
+        .unwrap();
+        ws
+    }
+
+    let fa_money_core_toml = r#"[package]
+name = "fa-money-core"
+version = "0.0.1"
+edition = "2024"
+
+[features]
+default = []
+alloc = []
+"#;
+    let fa_money_core_src = r#"pub fn convert_mark() -> i128 { 1350 }
+#[cfg(feature = "alloc")]
+pub fn alloc_mark() -> usize { 1 }
+"#;
+
+    // 1. Clean minimal build (`frr-core` with `fa-money-core` feature, no `alloc`) +
+    //    clean alloc build (`frr-core` with `fa-money-alloc`).
+    {
+        let core_toml = r#"[package]
+name = "frr-core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+fa-money-core = { path = "../fa-money-core", default-features = false, optional = true }
+
+[features]
+fa-money-core = ["dep:fa-money-core"]
+fa-money-alloc = ["fa-money-core", "fa-money-core/alloc"]
+"#;
+        let core_src = r#"#[cfg(feature = "fa-money-core")]
+pub fn call_fa() -> i128 { fa_money_core::convert_mark() }
+#[cfg(feature = "fa-money-alloc")]
+pub fn call_fa_alloc() -> usize { fa_money_core::alloc_mark() }
+"#;
+        let topo = r#"edge = [
+  { from = "frr-core", to = "fa-money-core", kind = "normal", feature = "fa-money-core" },
+  { from = "frr-core", to = "fa-money-core", kind = "normal", feature = "fa-money-alloc" },
+]
+
+[[root]]
+id = "core-fa-minimal"
+package = "frr-core"
+target = "lib"
+features = ["fa-money-core"]
+lane = "open"
+asupersync = "none"
+
+[[root]]
+id = "core-fa-alloc"
+package = "frr-core"
+target = "lib"
+features = ["fa-money-alloc"]
+lane = "open"
+asupersync = "none"
+"#;
+        let ws = make_fa_workspace(
+            "clean",
+            &["fa-money-core", "frr-core"],
+            &[
+                ("fa-money-core", fa_money_core_toml, fa_money_core_src),
+                ("frr-core", core_toml, core_src),
+            ],
+            topo,
+        );
+        let r = run(&ws, &["core-fa-minimal", "core-fa-alloc"]);
+        assert_eq!(
+            r.exit(),
+            deps::EXIT_OK,
+            "clean minimal and alloc FA builds must pass: {:#}",
+            r.to_json()
+        );
+        assert_eq!(r.ineligible, 0);
+        assert!(r.findings.is_empty());
+    }
+
+    // 2. Plant 1 (`plant-fa-money-substitute`): `fa-money` declared in place of `fa-money-core`.
+    {
+        let fa_money_toml =
+            "[package]\nname = \"fa-money\"\nversion = \"0.0.1\"\nedition = \"2024\"\n";
+        let core_toml = r#"[package]
+name = "frr-core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+fa-money = { path = "../fa-money", optional = true }
+
+[features]
+fa-money-core = ["dep:fa-money"]
+"#;
+        let topo = r#"edge = [
+  { from = "frr-core", to = "fa-money", kind = "normal", feature = "fa-money-core" },
+]
+
+[[root]]
+id = "core-sub"
+package = "frr-core"
+target = "lib"
+features = ["fa-money-core"]
+lane = "open"
+asupersync = "none"
+"#;
+        let ws = make_fa_workspace(
+            "plant-fa-money-substitute",
+            &["fa-money", "frr-core"],
+            &[
+                ("fa-money", fa_money_toml, "pub fn sub() -> i128 { 1 }\n"),
+                (
+                    "frr-core",
+                    core_toml,
+                    "pub fn call() -> i128 { fa_money::sub() }\n",
+                ),
+            ],
+            topo,
+        );
+        let r = run(&ws, &["core-sub"]);
+        assert_eq!(r.exit(), deps::EXIT_VIOLATIONS);
+        assert_eq!(hits(&r), set(&["ban/fa-outside-money-core"]));
+    }
+
+    // 3. Plant 2 (`plant-fa-journal-edge`): `frr-ledger -> fa-journal` edge.
+    {
+        let fa_journal_toml =
+            "[package]\nname = \"fa-journal\"\nversion = \"0.0.1\"\nedition = \"2024\"\n";
+        let ledger_toml = r#"[package]
+name = "frr-ledger"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+fa-journal = { path = "../fa-journal" }
+"#;
+        let topo = r#"edge = [
+  { from = "frr-ledger", to = "fa-journal", kind = "normal", feature = "" },
+]
+
+[[root]]
+id = "ledger-journal"
+package = "frr-ledger"
+target = "lib"
+lane = "open"
+asupersync = "none"
+"#;
+        let ws = make_fa_workspace(
+            "plant-fa-journal-edge",
+            &["fa-journal", "frr-ledger"],
+            &[
+                (
+                    "fa-journal",
+                    fa_journal_toml,
+                    "pub fn post() -> u32 { 1 }\n",
+                ),
+                (
+                    "frr-ledger",
+                    ledger_toml,
+                    "pub fn post() -> u32 { fa_journal::post() }\n",
+                ),
+            ],
+            topo,
+        );
+        let r = run(&ws, &["ledger-journal"]);
+        assert_eq!(r.exit(), deps::EXIT_VIOLATIONS);
+        assert_eq!(hits(&r), set(&["ban/fa-outside-money-core"]));
+    }
+
+    // 4. Plant 3 (`plant-fa-direct-edge`): `frr-econ -> fa-money-core` edge bypassing `frr-core`.
+    {
+        let econ_toml = r#"[package]
+name = "frr-econ"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+fa-money-core = { path = "../fa-money-core", default-features = false }
+"#;
+        let topo = r#"edge = [
+  { from = "frr-econ", to = "fa-money-core", kind = "normal", feature = "" },
+]
+
+[[root]]
+id = "econ-direct"
+package = "frr-econ"
+target = "lib"
+lane = "open"
+asupersync = "none"
+"#;
+        let ws = make_fa_workspace(
+            "plant-fa-direct-edge",
+            &["fa-money-core", "frr-econ"],
+            &[
+                ("fa-money-core", fa_money_core_toml, fa_money_core_src),
+                (
+                    "frr-econ",
+                    econ_toml,
+                    "pub fn direct() -> i128 { fa_money_core::convert_mark() }\n",
+                ),
+            ],
+            topo,
+        );
+        let r = run(&ws, &["econ-direct"]);
+        assert_eq!(r.exit(), deps::EXIT_VIOLATIONS);
+        assert_eq!(hits(&r), set(&["ban/fa-outside-money-core"]));
+    }
+
+    // 5. Plant 4 (`plant-alloc-leak`): `fa-money-core/alloc` resolved in the no-alloc minimal build.
+    {
+        let core_toml = r#"[package]
+name = "frr-core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+fa-money-core = { path = "../fa-money-core", default-features = false, features = ["alloc"], optional = true }
+
+[features]
+fa-money-core = ["dep:fa-money-core"]
+fa-money-alloc = ["fa-money-core", "fa-money-core/alloc"]
+"#;
+        let topo = r#"edge = [
+  { from = "frr-core", to = "fa-money-core", kind = "normal", feature = "fa-money-core" },
+  { from = "frr-core", to = "fa-money-core", kind = "normal", feature = "fa-money-alloc" },
+]
+
+[[root]]
+id = "core-alloc-leak"
+package = "frr-core"
+target = "lib"
+features = ["fa-money-core"]
+lane = "open"
+asupersync = "none"
+"#;
+        let ws = make_fa_workspace(
+            "plant-alloc-leak",
+            &["fa-money-core", "frr-core"],
+            &[
+                ("fa-money-core", fa_money_core_toml, fa_money_core_src),
+                (
+                    "frr-core",
+                    core_toml,
+                    "pub fn leak() -> i128 { fa_money_core::convert_mark() }\n",
+                ),
+            ],
+            topo,
+        );
+        let r = run(&ws, &["core-alloc-leak"]);
+        assert_eq!(r.exit(), deps::EXIT_VIOLATIONS);
+        assert_eq!(hits(&r), set(&["ban/fa-outside-money-core"]));
+    }
+
+    eprintln!(
+        "closure_rule_plants: verified clean minimal/alloc builds pass and all 4 FA confinement plants fail with ban/fa-outside-money-core"
+    );
+}
