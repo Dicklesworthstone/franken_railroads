@@ -876,3 +876,14 @@ kills = [
     "zero_weights_refused_before_fa",
 ]
 bead = "BDX-0001"
+
+# ==============================================================================
+# frr-claim / xtask plan-check Gauge single-home — BD-0019 (1 mutant)
+# ==============================================================================
+
+[[mutant]]
+id = "mut-claim-dup-claimtype"
+package = "xtask"
+test = "claim_parent"
+kills = ["gauge_type_index_single_definitions"]
+bead = "BD-0019"

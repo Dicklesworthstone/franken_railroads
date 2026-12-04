@@ -57,6 +57,22 @@ pub fn check(args: &[String]) -> ExitCode {
             _ => rest.push(a.clone()),
         }
     }
+    #[cfg(feature = "mut-claim-dup-claimtype")]
+    if !rest.iter().any(|a| a == "--workspace") {
+        match materialize_dup_claimtype_workspace(&repo) {
+            Ok(ws) => {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-claim-dup-claimtype (declared duplicate ClaimType in frr-claim/src/lib.rs)"
+                );
+                rest.push("--workspace".into());
+                rest.push(ws.to_string_lossy().into_owned());
+            }
+            Err(e) => {
+                eprintln!("plan-check: mut-claim-dup-claimtype setup failed: {e}");
+                return ExitCode::from(EXIT_IO);
+            }
+        }
+    }
     let status = command(&repo, plan.as_deref(), &rest).status();
     match status {
         Ok(s) => ExitCode::from(
@@ -68,4 +84,55 @@ pub fn check(args: &[String]) -> ExitCode {
             ExitCode::from(EXIT_IO)
         }
     }
+}
+
+#[cfg(feature = "mut-claim-dup-claimtype")]
+fn materialize_dup_claimtype_workspace(repo: &Path) -> std::io::Result<PathBuf> {
+    use std::fs;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+
+    fn copy_rs_tree(src: &Path, dst: &Path) -> std::io::Result<()> {
+        fs::create_dir_all(dst)?;
+        for entry in fs::read_dir(src)? {
+            let entry = entry?;
+            let path = entry.path();
+            let target = dst.join(entry.file_name());
+            if path.is_dir() {
+                copy_rs_tree(&path, &target)?;
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                fs::copy(&path, &target)?;
+            }
+        }
+        Ok(())
+    }
+
+    let ws = std::env::temp_dir().join(format!(
+        "frr-mut-claim-dup-claimtype-{}-{}",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::SeqCst)
+    ));
+    fs::create_dir_all(&ws)?;
+    fs::write(
+        ws.join("Cargo.toml"),
+        "[workspace]\nresolver = \"2\"\nmembers = [\"crates/frr-core\", \"crates/frr-claim\"]\n",
+    )?;
+    for name in ["frr-core", "frr-claim"] {
+        let crate_dir = ws.join("crates").join(name);
+        fs::create_dir_all(&crate_dir)?;
+        fs::write(
+            crate_dir.join("Cargo.toml"),
+            format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n"),
+        )?;
+        copy_rs_tree(
+            &repo.join("crates").join(name).join("src"),
+            &crate_dir.join("src"),
+        )?;
+    }
+    let claim_lib = ws.join("crates/frr-claim/src/lib.rs");
+    let mut text = fs::read_to_string(&claim_lib)?;
+    text.push_str("\npub enum ClaimType {\n    MutantDuplicateInFrrClaim,\n}\n");
+    fs::write(&claim_lib, text)?;
+    Ok(ws)
 }

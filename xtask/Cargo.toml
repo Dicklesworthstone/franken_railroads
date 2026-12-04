@@ -40,6 +40,8 @@ mut-po-suite-1-deps-accept-any-receipt = []
 mut-contracts-skip-raw-int-scan = []
 mut-contracts-allowed-traces-only = []
 mut-contracts-oracle-filename-only = []
+# BD-0019 (§8.6, §39.6) Gauge single-definition plan-check potency mutant.
+mut-claim-dup-claimtype = []
 
 [dev-dependencies]
 serde_json.workspace = true
