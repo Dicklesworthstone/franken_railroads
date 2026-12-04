@@ -639,3 +639,85 @@ package = "frr-core"
 test = "refusal_conversion"
 kills = ["exit_matches_family"]
 bead = "BDX-0010"
+
+[[mutant]]
+id = "mut-validat-any-window"
+package = "frr-claim"
+test = "validity"
+kills = ["covers_crossing_leg", "membership_censored_expiry", "open_vs_unbounded"]
+bead = "BD-0019.3"
+
+[[mutant]]
+id = "mut-open-end-perpetual"
+package = "frr-claim"
+test = "validity"
+kills = ["open_vs_unbounded"]
+bead = "BD-0019.3"
+
+[[mutant]]
+id = "mut-pub-window-as-valid"
+package = "frr-claim"
+test = "validity"
+kills = ["c_b1_01_bounded"]
+bead = "BD-0019.3"
+
+[[mutant]]
+id = "mut-cutid-omits-lane"
+package = "frr-claim"
+test = "cut"
+kills = ["cut_id_isa_stable", "cut_identity", "stale_anchor_and_digest"]
+bead = "BD-0019.3"
+
+[[mutant]]
+id = "mut-cutid-omits-roles"
+package = "frr-claim"
+test = "cut"
+kills = ["cut_id_isa_stable", "cut_identity"]
+bead = "BD-0019.3"
+
+[[mutant]]
+id = "mut-reduce-mean-of-ratios"
+package = "frr-claim"
+test = "reduce"
+kills = ["train_speed_known_answer"]
+bead = "BD-0019.4"
+
+[[mutant]]
+id = "mut-reduce-time-weighted-harmonic"
+package = "frr-claim"
+test = "reduce"
+kills = ["train_speed_known_answer"]
+bead = "BD-0019.4"
+
+[[mutant]]
+id = "mut-reduce-ignore-containment"
+package = "frr-claim"
+test = "reduce"
+kills = ["overlap_151_vs_152"]
+bead = "BD-0019.4"
+
+[[mutant]]
+id = "mut-wc-modal-class-identified"
+package = "frr-claim"
+test = "worked_claims"
+kills = ["segment_density_bin_edge", "worked_ids_isa_stable"]
+bead = "BD-0019.5"
+
+[[mutant]]
+id = "mut-wc-sample-as-measured"
+package = "frr-claim"
+test = "worked_claims"
+kills = ["narrow_and_stronger_requests", "siding_length_classes"]
+bead = "BD-0019.5"
+
+[[mutant]]
+id = "mut-wc-kpi-calibrated"
+package = "frr-claim"
+test = "worked_claims"
+kills = [
+    "kernel_kpi_actor_report_separate",
+    "kernel_kpi_exact",
+    "narrow_and_stronger_requests",
+    "worked_ids_isa_stable",
+]
+bead = "BD-0019.5"
