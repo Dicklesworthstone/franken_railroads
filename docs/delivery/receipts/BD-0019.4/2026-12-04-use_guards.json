@@ -1,0 +1,271 @@
+{
+ "bead": "BD-0019.4",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "7eac14a067ed87f86e7b246c13f0ab8c7763cd82",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47354660210,
+  "mutation_run_id": 47354670843,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 88,
+    "killed": 88,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 88,
+    "killed": 88,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "caller_context_rejected (no UseContext from JSON)",
+   "verdict": "pass",
+   "file": "crates/frr-claim/src/guard.rs",
+   "fn": "rustdoc compile_fail block containing `serde_json::from_str(\"{}\")` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "warm_cold_parity",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/cache.rs",
+   "fn": "warm_cold_parity"
+  },
+  {
+   "name": "expiry_boundary",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/cache.rs",
+   "fn": "expiry_boundary"
+  },
+  {
+   "name": "activation_two_sided",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/cache.rs",
+   "fn": "activation_two_sided"
+  },
+  {
+   "name": "reverse_order_requests",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/cache.rs",
+   "fn": "reverse_order_requests"
+  },
+  {
+   "name": "point_only_guard_runs_fresh",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/cache.rs",
+   "fn": "point_only_guard_runs_fresh"
+  },
+  {
+   "name": "refusal_never_cached",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/cache.rs",
+   "fn": "refusal_never_cached"
+  },
+  {
+   "name": "second_principal_and_purpose",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/cache.rs",
+   "fn": "second_principal_and_purpose"
+  },
+  {
+   "name": "suspension_new_use_only",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/guard.rs",
+   "fn": "suspension_new_use_only"
+  },
+  {
+   "name": "caller_context_rejected",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/guard.rs",
+   "fn": "caller_context_rejected"
+  },
+  {
+   "name": "dependency_head_replacement",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/guard.rs",
+   "fn": "dependency_head_replacement"
+  },
+  {
+   "name": "uu_exactly_one",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/guard.rs",
+   "fn": "uu_exactly_one"
+  },
+  {
+   "name": "refusal_discloses_nothing_private",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/guard.rs",
+   "fn": "refusal_discloses_nothing_private"
+  },
+  {
+   "name": "fixture_gate_use_roundtrip",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/guard.rs",
+   "fn": "fixture_gate_use_roundtrip"
+  },
+  {
+   "name": "train_speed_known_answer",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/reduce.rs",
+   "fn": "train_speed_known_answer"
+  },
+  {
+   "name": "cross_border_known_answer",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/reduce.rs",
+   "fn": "cross_border_known_answer"
+  },
+  {
+   "name": "mixed_basis_150",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/reduce.rs",
+   "fn": "mixed_basis_150"
+  },
+  {
+   "name": "ratio_nonpositive_denominator",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/reduce.rs",
+   "fn": "ratio_nonpositive_denominator"
+  },
+  {
+   "name": "recipe_digest_stable",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/reduce.rs",
+   "fn": "recipe_digest_stable"
+  },
+  {
+   "name": "recipe_event_sets",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/reduce.rs",
+   "fn": "recipe_event_sets"
+  },
+  {
+   "name": "overlap_151_vs_152",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/reduce.rs",
+   "fn": "overlap_151_vs_152"
+  },
+  {
+   "name": "ratio_population_mismatch_153",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/reduce.rs",
+   "fn": "ratio_population_mismatch_153"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-reduce-mean-of-ratios",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "train_speed_known_answer"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-reduce-time-weighted-harmonic",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "train_speed_known_answer"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-reduce-ignore-containment",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "overlap_151_vs_152"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-reduce-mean-of-ratios",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "train_speed_known_answer"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-reduce-time-weighted-harmonic",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "train_speed_known_answer"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-reduce-ignore-containment",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "overlap_151_vs_152"
+   ],
+   "activation": 1
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47354660210/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:ba1110c55014b5f0d7d90502ab880aa224ee9e95ec0669a6b0d3743b61e979a2"
+  },
+  {
+   "path": "ci-artifact:47354660210/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:269c47417bb870ce211c6d12d0662c02020af9afc25179c8c5e191872557090a"
+  },
+  {
+   "path": "ci-artifact:47354670843/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:e9480def993561e77c13ae605b8122b13328453f60e6b629c622a79fbee98579"
+  },
+  {
+   "path": "ci-artifact:47354670843/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:16172f664f404711e93352989f8fff70768f899bbcd9924e8f9f05a79f6dfb51"
+  },
+  {
+   "path": "crates/frr-claim/src/cache.rs",
+   "sha256": "sha256:fb536bbeb3db672189a45be987d7dd9bb376dfa6ce96b8007fa1ee843f6a2b20"
+  },
+  {
+   "path": "crates/frr-claim/src/guard.rs",
+   "sha256": "sha256:beb5000a202073d99da1929990cbc4d20533d263c217dc1f403b2f8d401e4af1"
+  },
+  {
+   "path": "crates/frr-claim/src/reduce.rs",
+   "sha256": "sha256:e1a4d9a82626541fe00b00a320014725808c53df34f88c078273328ad75fd304"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:b88284a938bd3d2c5689f559d507c21c8c345888ff6904230ab0ec03cff8c653"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Test 8 (caller_context_rejected) is the runtime test plus a compile_fail,E0277 doctest in src/guard.rs: a caller cannot deserialize a UseContext.",
+  "No e2e script: the bead marks it not applicable (pure guard and reducer library)."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

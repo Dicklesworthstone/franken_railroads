@@ -1,0 +1,233 @@
+{
+ "bead": "BD-0019.5",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "7eac14a067ed87f86e7b246c13f0ab8c7763cd82",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47354660210,
+  "mutation_run_id": 47354670843,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 88,
+    "killed": 88,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 88,
+    "killed": 88,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "county_gtm_constructs",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/worked_claims.rs",
+   "fn": "county_gtm_constructs"
+  },
+  {
+   "name": "county_gtm_operator_share_refused",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/worked_claims.rs",
+   "fn": "county_gtm_operator_share_refused"
+  },
+  {
+   "name": "county_gtm_accident_point_insufficient",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/worked_claims.rs",
+   "fn": "county_gtm_accident_point_insufficient"
+  },
+  {
+   "name": "segment_density_bin_edge",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/worked_claims.rs",
+   "fn": "segment_density_bin_edge"
+  },
+  {
+   "name": "segment_density_public_no_operator_split",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/worked_claims.rs",
+   "fn": "segment_density_public_no_operator_split"
+  },
+  {
+   "name": "siding_length_classes",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/worked_claims.rs",
+   "fn": "siding_length_classes"
+  },
+  {
+   "name": "siding_schedule_700_separate_basis",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/worked_claims.rs",
+   "fn": "siding_schedule_700_separate_basis"
+  },
+  {
+   "name": "kernel_kpi_exact",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/worked_claims.rs",
+   "fn": "kernel_kpi_exact"
+  },
+  {
+   "name": "kernel_kpi_actor_report_separate",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/worked_claims.rs",
+   "fn": "kernel_kpi_actor_report_separate"
+  },
+  {
+   "name": "narrow_and_stronger_requests",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/worked_claims.rs",
+   "fn": "narrow_and_stronger_requests"
+  },
+  {
+   "name": "fixture_manifest_complete",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/worked_claims.rs",
+   "fn": "fixture_manifest_complete"
+  },
+  {
+   "name": "worked_ids_isa_stable",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/worked_claims.rs",
+   "fn": "worked_ids_isa_stable"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-wc-modal-class-identified",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "segment_density_bin_edge",
+    "worked_ids_isa_stable"
+   ],
+   "activation": 4
+  },
+  {
+   "id": "mut-wc-sample-as-measured",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "narrow_and_stronger_requests",
+    "siding_length_classes"
+   ],
+   "activation": 5
+  },
+  {
+   "id": "mut-wc-kpi-calibrated",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "kernel_kpi_actor_report_separate",
+    "kernel_kpi_exact",
+    "narrow_and_stronger_requests",
+    "worked_ids_isa_stable"
+   ],
+   "activation": 4
+  },
+  {
+   "id": "mut-wc-modal-class-identified",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "segment_density_bin_edge",
+    "worked_ids_isa_stable"
+   ],
+   "activation": 4
+  },
+  {
+   "id": "mut-wc-sample-as-measured",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "narrow_and_stronger_requests",
+    "siding_length_classes"
+   ],
+   "activation": 5
+  },
+  {
+   "id": "mut-wc-kpi-calibrated",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "kernel_kpi_actor_report_separate",
+    "kernel_kpi_exact",
+    "narrow_and_stronger_requests",
+    "worked_ids_isa_stable"
+   ],
+   "activation": 4
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47354660210/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:ba1110c55014b5f0d7d90502ab880aa224ee9e95ec0669a6b0d3743b61e979a2"
+  },
+  {
+   "path": "ci-artifact:47354660210/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:269c47417bb870ce211c6d12d0662c02020af9afc25179c8c5e191872557090a"
+  },
+  {
+   "path": "ci-artifact:47354670843/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:e9480def993561e77c13ae605b8122b13328453f60e6b629c622a79fbee98579"
+  },
+  {
+   "path": "ci-artifact:47354670843/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:16172f664f404711e93352989f8fff70768f899bbcd9924e8f9f05a79f6dfb51"
+  },
+  {
+   "path": "crates/frr-claim/src/worked.rs",
+   "sha256": "sha256:c85d88d1d0ec7eedc821f775700dfe2f1b57fe353352fee417a43b07523c27c0"
+  },
+  {
+   "path": "fixtures/gauge/worked_claims/MANIFEST.toml",
+   "sha256": "sha256:538cee34822d1eb448fd3e0557ddd8dc774b45ce48c5f7ad188b9a97e5022b58"
+  },
+  {
+   "path": "fixtures/gauge/worked_claims/county_gtm.json",
+   "sha256": "sha256:e6830752c9827c47f91ba92e6aa5b6db150dc7f42d81e54e016e4e673cfec9b7"
+  },
+  {
+   "path": "fixtures/gauge/worked_claims/kernel_kpi.json",
+   "sha256": "sha256:8197ce0b1cee85bb975e04d6a7b40c15fa5085cfa4ca35cb6b1e66a0b24b7a9e"
+  },
+  {
+   "path": "fixtures/gauge/worked_claims/segment_density.json",
+   "sha256": "sha256:8f38f0c2b6e9ac5d758bfe5269bebc4349340be69bc2f4fdad26a364b1defe9e"
+  },
+  {
+   "path": "fixtures/gauge/worked_claims/siding_length.json",
+   "sha256": "sha256:6a2a101b1f9b454752bb75e9dc7ab6d843d24e07d83e3b82564bcbbe3b2aa961"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:b88284a938bd3d2c5689f559d507c21c8c345888ff6904230ab0ec03cff8c653"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Fixtures live under fixtures/gauge/worked_claims/ (BLAKE3 MANIFEST.toml with capture records), not fixtures/permanent/gauge/: frr-harness fixtures.rs reserves fixtures/permanent/ for the \u00a739.5 counterexample directories in its MANIFEST, following the BD-0019.1 precedent (0ed042e). Disclosed in the manifest header and the handoff.",
+  "No e2e script: the bead marks it not applicable (library fixtures; BD-0168 renders them through the CLI)."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

@@ -1,0 +1,284 @@
+{
+ "bead": "BD-0019.3",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "7eac14a067ed87f86e7b246c13f0ab8c7763cd82",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47354660210,
+  "mutation_run_id": 47354670843,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 88,
+    "killed": 88,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 88,
+    "killed": 88,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "only_resolver_takes_asof (Provenance)",
+   "verdict": "pass",
+   "file": "crates/frr-claim/src/cut.rs",
+   "fn": "rustdoc compile_fail block containing `Provenance::new(vec![], vec![], None, as_of` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "only_resolver_takes_asof (ClaimUse)",
+   "verdict": "pass",
+   "file": "crates/frr-claim/src/guard.rs",
+   "fn": "rustdoc compile_fail block containing `AsOf::new(AnchorRef::from_digest(h)` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "membership_censored_expiry",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/validity.rs",
+   "fn": "membership_censored_expiry"
+  },
+  {
+   "name": "membership_shared_boundary",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/validity.rs",
+   "fn": "membership_shared_boundary"
+  },
+  {
+   "name": "covers_crossing_leg",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/validity.rs",
+   "fn": "covers_crossing_leg"
+  },
+  {
+   "name": "open_vs_unbounded",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/validity.rs",
+   "fn": "open_vs_unbounded"
+  },
+  {
+   "name": "inconsistent_bounds_conflicted",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/validity.rs",
+   "fn": "inconsistent_bounds_conflicted"
+  },
+  {
+   "name": "c_b1_01_bounded",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/validity.rs",
+   "fn": "c_b1_01_bounded"
+  },
+  {
+   "name": "date_only_release",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/cut.rs",
+   "fn": "date_only_release"
+  },
+  {
+   "name": "cut_identity",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/cut.rs",
+   "fn": "cut_identity"
+  },
+  {
+   "name": "hindcast_witness",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/cut.rs",
+   "fn": "hindcast_witness"
+  },
+  {
+   "name": "transitive_cutoff_crosswalk",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/cut.rs",
+   "fn": "transitive_cutoff_crosswalk"
+  },
+  {
+   "name": "stale_anchor_and_digest",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/cut.rs",
+   "fn": "stale_anchor_and_digest"
+  },
+  {
+   "name": "source_release_digest",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/cut.rs",
+   "fn": "source_release_digest"
+  },
+  {
+   "name": "cut_id_isa_stable",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/cut.rs",
+   "fn": "cut_id_isa_stable"
+  },
+  {
+   "name": "test6_validat_any_window",
+   "verdict": "pass",
+   "file": "crates/frr-harness/mutations/registry.toml",
+   "fn": "mutant mut-validat-any-window Killed on both ISAs (see mutants)"
+  },
+  {
+   "name": "test6_open_end_perpetual",
+   "verdict": "pass",
+   "file": "crates/frr-harness/mutations/registry.toml",
+   "fn": "mutant mut-open-end-perpetual Killed on both ISAs (see mutants)"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-validat-any-window",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "covers_crossing_leg",
+    "membership_censored_expiry",
+    "open_vs_unbounded"
+   ],
+   "activation": 4
+  },
+  {
+   "id": "mut-open-end-perpetual",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "open_vs_unbounded"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-pub-window-as-valid",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "c_b1_01_bounded"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-cutid-omits-lane",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "cut_id_isa_stable",
+    "cut_identity",
+    "stale_anchor_and_digest"
+   ],
+   "activation": 45
+  },
+  {
+   "id": "mut-cutid-omits-roles",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "cut_id_isa_stable",
+    "cut_identity"
+   ],
+   "activation": 45
+  },
+  {
+   "id": "mut-validat-any-window",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "covers_crossing_leg",
+    "membership_censored_expiry",
+    "open_vs_unbounded"
+   ],
+   "activation": 4
+  },
+  {
+   "id": "mut-open-end-perpetual",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "open_vs_unbounded"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-pub-window-as-valid",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "c_b1_01_bounded"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-cutid-omits-lane",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "cut_id_isa_stable",
+    "cut_identity",
+    "stale_anchor_and_digest"
+   ],
+   "activation": 45
+  },
+  {
+   "id": "mut-cutid-omits-roles",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "cut_id_isa_stable",
+    "cut_identity"
+   ],
+   "activation": 45
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47354660210/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:ba1110c55014b5f0d7d90502ab880aa224ee9e95ec0669a6b0d3743b61e979a2"
+  },
+  {
+   "path": "ci-artifact:47354660210/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:269c47417bb870ce211c6d12d0662c02020af9afc25179c8c5e191872557090a"
+  },
+  {
+   "path": "ci-artifact:47354670843/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:e9480def993561e77c13ae605b8122b13328453f60e6b629c622a79fbee98579"
+  },
+  {
+   "path": "ci-artifact:47354670843/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:16172f664f404711e93352989f8fff70768f899bbcd9924e8f9f05a79f6dfb51"
+  },
+  {
+   "path": "crates/frr-claim/src/cut.rs",
+   "sha256": "sha256:6cd24274175d484ab04eb403250f598dd38f6179e7eddf04c75f4877f038a54b"
+  },
+  {
+   "path": "crates/frr-claim/src/validity.rs",
+   "sha256": "sha256:34ca99fc951e6da65083043e9cf9a08aca51b269c0efa2cd8ca1d030a906102d"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:b88284a938bd3d2c5689f559d507c21c8c345888ff6904230ab0ec03cff8c653"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Test 10 (only_resolver_takes_asof, 'compile-fail, trybuild') is two rustdoc compile_fail,E0308 blocks, each beside a compiling control: AsOf passed to Provenance::new (src/cut.rs) and to the ClaimUse path (src/guard.rs). No trybuild dependency; E-codes are enforced by rustdoc only on nightly.",
+  "Test 6 is the registry mutants mut-validat-any-window and mut-open-end-perpetual, Killed on both ISAs with their exact kills; mut-pub-window-as-valid, mut-cutid-omits-lane and mut-cutid-omits-roles are the bead's other \u00a739.6 mutants.",
+  "No e2e script: the bead marks it not applicable (pure resolver, no frr verb)."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}
