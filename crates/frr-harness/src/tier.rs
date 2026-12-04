@@ -25,6 +25,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::obligations::{MutationId, PoId, TestId};
 
+// The module's only key-construction sites (registries/key_sites.toml, role mint): content-addressed
+// references over canonical bytes.
+fn execution_ref(digest: Digest) -> ExecutionReceiptRef {
+    ExecutionReceiptRef::new_checked(digest)
+}
+
+fn evidence_ref(digest: Digest) -> EvidenceArtifactRef {
+    EvidenceArtifactRef::new_checked(digest)
+}
+
+fn build_ref(digest: Digest) -> BuildDigest {
+    BuildDigest::new_checked(digest)
+}
+
 // ------------------------------------------------------------------ registry (§15.15)
 
 /// Tier-agreement test identifiers (§15.15).
@@ -321,7 +335,7 @@ impl PairedReport {
 
     /// The execution receipt reference of this run.
     pub fn receipt(&self) -> ExecutionReceiptRef {
-        ExecutionReceiptRef::new_checked(Digest::hash(&self.canonical_bytes()))
+        execution_ref(Digest::hash(&self.canonical_bytes()))
     }
 }
 
@@ -447,7 +461,7 @@ pub fn activation_evidence(mutation: &MutationId, hits: u64) -> EvidenceArtifact
     put(&mut out, b"frr.tier.activation.v1");
     put(&mut out, mutation.as_str().as_bytes());
     out.extend_from_slice(&hits.to_be_bytes());
-    EvidenceArtifactRef::new_checked(Digest::hash(&out))
+    evidence_ref(Digest::hash(&out))
 }
 
 fn digest_of(parts: &[&[u8]]) -> Digest {
@@ -826,7 +840,7 @@ pub fn toy_mutation_receipt(
 ) -> (MutationReceipt, u64) {
     let id = MutationId::new("tier toy", format!("tier-toy-{}", mutation.label()))
         .expect("toy mutation ids are clean tokens");
-    let build = BuildDigest::new_checked(digest_of(&[
+    let build = build_ref(digest_of(&[
         b"frr.tier.in-process-mutant.v1",
         id.as_str().as_bytes(),
         env!("CARGO_PKG_VERSION").as_bytes(),
@@ -846,10 +860,7 @@ pub fn toy_mutation_receipt(
                 obligation,
             };
             let receipt = MutationReceipt {
-                baseline: ExecutionReceiptRef::new_checked(digest_of(&[
-                    b"frr.tier.setup-failed.v1",
-                    e.as_bytes(),
-                ])),
+                baseline: execution_ref(digest_of(&[b"frr.tier.setup-failed.v1", e.as_bytes()])),
                 activation: activation_evidence(&id, 0),
                 outcome: classify(&obs),
                 mutation: id,
@@ -875,10 +886,7 @@ pub fn toy_mutation_receipt(
         Ok(r) => (BaselineStatus::Red, r.receipt()),
         Err(RunFault::Setup(e)) => (
             BaselineStatus::SetupFailed,
-            ExecutionReceiptRef::new_checked(digest_of(&[
-                b"frr.tier.setup-failed.v1",
-                e.as_bytes(),
-            ])),
+            execution_ref(digest_of(&[b"frr.tier.setup-failed.v1", e.as_bytes()])),
         ),
     };
     let run = match mutant {
@@ -994,13 +1002,13 @@ pub fn lane_receipt(
     });
     Ok((
         MutationReceipt {
-            mutant_build: BuildDigest::new_checked(digest_of(&[
+            mutant_build: build_ref(digest_of(&[
                 b"frr.tier.lane-mutant-build.v1",
                 commit.as_bytes(),
                 package.as_bytes(),
                 mutation.as_str().as_bytes(),
             ])),
-            baseline: ExecutionReceiptRef::new_checked(digest_of(&[
+            baseline: execution_ref(digest_of(&[
                 b"frr.tier.lane-baseline.v1",
                 commit.as_bytes(),
                 package.as_bytes(),
