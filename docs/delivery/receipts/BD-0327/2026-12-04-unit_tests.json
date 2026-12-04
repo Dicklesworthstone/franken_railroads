@@ -1,0 +1,271 @@
+{
+ "bead": "BD-0327",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "938729f1a45e791811162da52b7992d09c1779ee",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47383676858,
+  "mutation_run_id": 47414624000,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {
+   "circular_measure_seam_and_track_specific_overlap": "crates/frr-net-schema/tests/generated_graph.rs",
+   "topology_lineage_variants_disjoint": "crates/frr-net-schema/tests/generated_graph.rs"
+  }
+ },
+ "tests": [
+  {
+   "name": "linkid_stable_once_minted (no LinkId from Polyline)",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/src/lib.rs",
+   "fn": "rustdoc compile_fail block containing `LinkId::from(geom)` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "measure_nonnegative (no negative Mm)",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/src/lib.rs",
+   "fn": "rustdoc compile_fail block containing `Mm::new(neg)` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "open_lane_no_sa_field",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/src/lib.rs",
+   "fn": "rustdoc compile_fail block containing `link.share_alike_id` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "realized_has_no_from",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/src/lib.rs",
+   "fn": "rustdoc compile_fail block containing `Realized::new(0, ContentHash::hash(b\"spec\"), 42u64)` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "NetClaim color read-only",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/src/lib.rs",
+   "fn": "rustdoc compile_fail block containing `fn forge_color` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "schema_round_trip_all_records",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/tests/schema_contract.rs",
+   "fn": "schema_round_trip_all_records"
+  },
+  {
+   "name": "canonical_bytes_cross_isa",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/tests/schema_contract.rs",
+   "fn": "canonical_bytes_cross_isa"
+  },
+  {
+   "name": "linkid_birth_key_distinct",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/tests/schema_contract.rs",
+   "fn": "linkid_birth_key_distinct"
+  },
+  {
+   "name": "linkid_stable_once_minted",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/tests/schema_contract.rs",
+   "fn": "linkid_stable_once_minted"
+  },
+  {
+   "name": "linkid_collision_typed_failure",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/tests/schema_contract.rs",
+   "fn": "linkid_collision_typed_failure"
+  },
+  {
+   "name": "measure_nonnegative",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/tests/schema_contract.rs",
+   "fn": "measure_nonnegative"
+  },
+  {
+   "name": "circular_measure_seam",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/tests/schema_contract.rs",
+   "fn": "circular_measure_seam"
+  },
+  {
+   "name": "open_lane_no_sa_field",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/tests/schema_contract.rs",
+   "fn": "open_lane_no_sa_field"
+  },
+  {
+   "name": "realized_has_no_from",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/tests/schema_contract.rs",
+   "fn": "realized_has_no_from"
+  },
+  {
+   "name": "rc106_datum_mix",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/tests/schema_contract.rs",
+   "fn": "rc106_datum_mix"
+  },
+  {
+   "name": "spanset_sorted_nonoverlap",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/tests/schema_contract.rs",
+   "fn": "spanset_sorted_nonoverlap"
+  },
+  {
+   "name": "profile_digest_and_control_state_homed_here",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/tests/schema_contract.rs",
+   "fn": "profile_digest_and_control_state_homed_here"
+  },
+  {
+   "name": "schema_closure_excludes_net_ingest_infer",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/tests/schema_contract.rs",
+   "fn": "schema_closure_excludes_net_ingest_infer"
+  },
+  {
+   "name": "topology_lineage_variants_disjoint",
+   "verdict": "pass",
+   "file": "crates/frr-net-schema/tests/schema_contract.rs",
+   "fn": "topology_lineage_variants_disjoint"
+  },
+  {
+   "name": "reexport_path_identity",
+   "verdict": "pass",
+   "file": "crates/frr-net/tests/reexport.rs",
+   "fn": "reexport_path_identity"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-net-mint-v1-min-key",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "canonical_bytes_cross_isa",
+    "linkid_birth_key_distinct"
+   ],
+   "activation": 35
+  },
+  {
+   "id": "mut-net-lineage-omit-params",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "canonical_bytes_cross_isa",
+    "schema_round_trip_all_records",
+    "topology_lineage_variants_disjoint"
+   ],
+   "activation": 6
+  },
+  {
+   "id": "mut-net-wrap-schema",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "reexport_path_identity"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-net-mint-v1-min-key",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "canonical_bytes_cross_isa",
+    "linkid_birth_key_distinct"
+   ],
+   "activation": 35
+  },
+  {
+   "id": "mut-net-lineage-omit-params",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "canonical_bytes_cross_isa",
+    "schema_round_trip_all_records",
+    "topology_lineage_variants_disjoint"
+   ],
+   "activation": 6
+  },
+  {
+   "id": "mut-net-wrap-schema",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "reexport_path_identity"
+   ],
+   "activation": 1
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47383676858/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:c0c834ba23e2101dff0ee71eea90b5bf29d478f9c163bc7c8593ea22c552f57d"
+  },
+  {
+   "path": "ci-artifact:47383676858/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:0a8fa91c6a36b2f0e68f6b5efbe1cafa51ef57f963dc19358ef7aa2a6fabf34d"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:33fb50033e58d7b6cc7d9e489af4d79cb6822f25442431875c8b540b501ca8df"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:abcead61392fa79d7b2c5ba45e7763317816b7934abae15a3b6ccb091e7ae9f6"
+  },
+  {
+   "path": "crates/frr-net-schema/src/lib.rs",
+   "sha256": "sha256:49f8f5b06dc3475b3779c8848827e21eeca621c4baed12f3d0dc31f6abd135db"
+  },
+  {
+   "path": "fixtures/net_schema/canonical_digests.json",
+   "sha256": "sha256:bb5419eb5158cc37421d2f0ec16d7b5a726dfe9f5ac7a1ebb9957df4dd311ec4"
+  },
+  {
+   "path": "registries/topology.toml",
+   "sha256": "sha256:17b1efd7f51024dc3660dd4fc1dbcb8ec376862d24ef6748af2db6d8fb2c618e"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:6637a357efa25b5ffdaead50601639e0e2f0ebd6e65e1664a531621c977fa1b8"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Case 2 (canonical_bytes_cross_isa) is the same test on both CI lanes against fixtures/net_schema/canonical_digests.json.",
+  "Three of the bead's six mutants are registry rows (mut-net-mint-v1-min-key, mut-net-lineage-omit-params, mut-net-wrap-schema). The other three (frr-net as a dependency of frr-net-schema, frr-ingest as its dev-dependency, a second ControlState in frr-infer) are in-test plants inside cases 13 and 12, each asserted to be caught.",
+  "Compile-fail cases (4, 6, 8, 9) are rustdoc compile_fail blocks in src/lib.rs beside runtime tests of the same name; E-codes are enforced by rustdoc only on nightly.",
+  "AC 'BD-0036 and BD-0328 compile against this module without redefining any network type' is a forward reference (frr-ur0.1, frr-x0j.10 open): verified in its present form only - existing consumers (frr-gen, frr-plan, frr-kernel, frr-plan-solve) build against frr_net_schema and case 12's workspace scan rejects any redefinition of the homed types.",
+  "The e2e receipt (2026-12-04-net_schema_purity.json) carries the check-deps refusal naming ban/generated-topology-adapters and the closure step."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

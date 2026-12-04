@@ -1,0 +1,196 @@
+{
+ "bead": "BDX-0012",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "938729f1a45e791811162da52b7992d09c1779ee",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47383676858,
+  "mutation_run_id": 47414624000,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "no_derived_ord (InterventionMode)",
+   "verdict": "pass",
+   "file": "crates/frr-core/src/decision.rs",
+   "fn": "rustdoc compile_fail block containing `ranked::<frr_core::InterventionMode>();` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "no_derived_ord (ExposureClaimKind)",
+   "verdict": "pass",
+   "file": "crates/frr-core/src/decision.rs",
+   "fn": "rustdoc compile_fail block containing `ranked::<frr_core::ExposureClaimKind>();` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "attribution_roundtrip_all_conventions",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/decision_exposure.rs",
+   "fn": "attribution_roundtrip_all_conventions"
+  },
+  {
+   "name": "measurement_cost_fields",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/decision_exposure.rs",
+   "fn": "measurement_cost_fields"
+  },
+  {
+   "name": "reviewer_policy_ref_sensitivity",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/decision_exposure.rs",
+   "fn": "reviewer_policy_ref_sensitivity"
+  },
+  {
+   "name": "review_selection_share_bounds",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/decision_exposure.rs",
+   "fn": "review_selection_share_bounds"
+  },
+  {
+   "name": "receipt_level_iff_calibrated",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/decision_exposure.rs",
+   "fn": "receipt_level_iff_calibrated"
+  },
+  {
+   "name": "receipt_signing_bytes",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/decision_exposure.rs",
+   "fn": "receipt_signing_bytes"
+  },
+  {
+   "name": "receipt_negative_effect_bound_ok",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/decision_exposure.rs",
+   "fn": "receipt_negative_effect_bound_ok"
+  },
+  {
+   "name": "regime_and_band_checks",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/decision_exposure.rs",
+   "fn": "regime_and_band_checks"
+  },
+  {
+   "name": "no_derived_ord",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/decision_exposure.rs",
+   "fn": "no_derived_ord"
+  },
+  {
+   "name": "core_only_closure",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/decision_exposure.rs",
+   "fn": "core_only_closure"
+  },
+  {
+   "name": "golden_vectors_stable",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/decision_exposure.rs",
+   "fn": "golden_vectors_stable"
+  },
+  {
+   "name": "standing_basis_roundtrip",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/decision_exposure.rs",
+   "fn": "standing_basis_roundtrip"
+  },
+  {
+   "name": "single_home",
+   "verdict": "pass",
+   "file": "xtask/tests/plan_check_single_home.rs",
+   "fn": "decision_exposure_single_home"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-derived-ord-claim-kind",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "no_derived_ord"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-derived-ord-claim-kind",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "no_derived_ord"
+   ],
+   "activation": 1
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47383676858/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:c0c834ba23e2101dff0ee71eea90b5bf29d478f9c163bc7c8593ea22c552f57d"
+  },
+  {
+   "path": "ci-artifact:47383676858/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:0a8fa91c6a36b2f0e68f6b5efbe1cafa51ef57f963dc19358ef7aa2a6fabf34d"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:33fb50033e58d7b6cc7d9e489af4d79cb6822f25442431875c8b540b501ca8df"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:abcead61392fa79d7b2c5ba45e7763317816b7934abae15a3b6ccb091e7ae9f6"
+  },
+  {
+   "path": "crates/frr-core/src/decision.rs",
+   "sha256": "sha256:584d6a2d8ebe7fdaca74d4fc74d456af1d947fdc9f7c7395715086d44338c634"
+  },
+  {
+   "path": "crates/frr-core/src/exposure.rs",
+   "sha256": "sha256:eea01d9e9658ee93f3fe7b597220a71d332807cbcb3fe0022abde7b019c01a94"
+  },
+  {
+   "path": "registries/loc_caps.toml",
+   "sha256": "sha256:5cd55311debc6f1a7bc4837fdc7af3509c518e45685f32d7554305dfaf09987d"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:6637a357efa25b5ffdaead50601639e0e2f0ebd6e65e1664a531621c977fa1b8"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Author = verifier: FoggySpring wrote this bead while all panes were quota-blocked; this is self-review against the bead text, not independent verification.",
+  "Test 10 (single_home) is xtask/tests/plan_check_single_home.rs::decision_exposure_single_home, which also plants the local-redeclare mutant.",
+  "trybuild -> compile_fail doctests (no new dev-dependency) plus a runtime autoref probe; local-redeclare is an in-test planted workspace; Signature/SigAlg/KeyId/ArtifactDigest are BD-0012.5's, imported from ids.rs; tests live in tests/decision_exposure.rs.",
+  "The frr-core LOC cap was raised 12000 -> 17000 by the owner's decision (record LOC-0001-frr-core, 41166b8); loc_caps_match_plan now accepts only that reviewed, pinned override (1ac1c11).",
+  "Open forward reference: 'BD-0122, BD-0149, BD-0342 and BD-0368.1 compile against these declarations' cannot be checked until those consumers exist."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

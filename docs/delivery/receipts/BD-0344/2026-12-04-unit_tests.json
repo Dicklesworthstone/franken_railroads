@@ -1,0 +1,211 @@
+{
+ "bead": "BD-0344",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "938729f1a45e791811162da52b7992d09c1779ee",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47383676858,
+  "mutation_run_id": 47414624000,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {
+   "case13_bounded_never_point": "crates/frr-core/tests/amount_result.rs"
+  }
+ },
+ "tests": [
+  {
+   "name": "case14 Money < CarHours",
+   "verdict": "pass",
+   "file": "crates/frr-core/src/quantity/typed_eq.rs",
+   "fn": "rustdoc compile_fail block containing `let shadow_price = Money::new(1_250, Currency::Usd);` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "case14 Money == CarHours",
+   "verdict": "pass",
+   "file": "crates/frr-core/src/quantity/typed_eq.rs",
+   "fn": "rustdoc compile_fail block containing `== CarHours::new(8);` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "case13_control",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/amount_result.rs",
+   "fn": "case13_control"
+  },
+  {
+   "name": "unpaired_bounded",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/amount_result.rs",
+   "fn": "unpaired_bounded"
+  },
+  {
+   "name": "paired_point",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/amount_result.rs",
+   "fn": "paired_point"
+  },
+  {
+   "name": "pairing_label_plants",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/amount_result.rs",
+   "fn": "pairing_label_plants"
+  },
+  {
+   "name": "sign_crossing",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/amount_result.rs",
+   "fn": "sign_crossing"
+  },
+  {
+   "name": "overflow_bound",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/amount_result.rs",
+   "fn": "overflow_bound"
+  },
+  {
+   "name": "unsupported_point_unresolved",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/amount_result.rs",
+   "fn": "unsupported_point_unresolved"
+  },
+  {
+   "name": "constructor_checks",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/amount_result.rs",
+   "fn": "constructor_checks"
+  },
+  {
+   "name": "case14_control",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/typed_eq.rs",
+   "fn": "case14_control"
+  },
+  {
+   "name": "case14_compile_fail",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/typed_eq.rs",
+   "fn": "case14_compile_fail"
+  },
+  {
+   "name": "test2_case13_mutant",
+   "verdict": "pass",
+   "file": "crates/frr-harness/mutations/registry.toml",
+   "fn": "mutant mut-dr-13-midpoint Killed on both ISAs (see mutants)"
+  },
+  {
+   "name": "test11_case14_mutant",
+   "verdict": "pass",
+   "file": "crates/frr-harness/mutations/registry.toml",
+   "fn": "mutant mut-dr-14-units Killed on both ISAs (see mutants)"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-dr-13-midpoint",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "case13_bounded_never_point",
+    "case13_control"
+   ],
+   "activation": 2
+  },
+  {
+   "id": "mut-dr-14-units",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "case14_compile_fail"
+   ],
+   "activation": 2
+  },
+  {
+   "id": "mut-dr-13-midpoint",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "case13_bounded_never_point",
+    "case13_control"
+   ],
+   "activation": 2
+  },
+  {
+   "id": "mut-dr-14-units",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "case14_compile_fail"
+   ],
+   "activation": 2
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47383676858/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:c0c834ba23e2101dff0ee71eea90b5bf29d478f9c163bc7c8593ea22c552f57d"
+  },
+  {
+   "path": "ci-artifact:47383676858/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:0a8fa91c6a36b2f0e68f6b5efbe1cafa51ef57f963dc19358ef7aa2a6fabf34d"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:33fb50033e58d7b6cc7d9e489af4d79cb6822f25442431875c8b540b501ca8df"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:abcead61392fa79d7b2c5ba45e7763317816b7934abae15a3b6ccb091e7ae9f6"
+  },
+  {
+   "path": "crates/frr-core/src/quantity/amount.rs",
+   "sha256": "sha256:f50168c1baf346e01df591b3ba7e847cb1095cd7973556bfe329d4dc2a197fa8"
+  },
+  {
+   "path": "crates/frr-core/src/quantity/typed_eq.rs",
+   "sha256": "sha256:9505aeb8bc7be8f4983bacfa6ffc6fa9fc30f2843fa6b24ebfd4634ccea8d711"
+  },
+  {
+   "path": "registries/equations.toml",
+   "sha256": "sha256:42521659f93f08f36bc339698c351035d83d65aeb149768915c7d0efa7be9847"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:6637a357efa25b5ffdaead50601639e0e2f0ebd6e65e1664a531621c977fa1b8"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Author = verifier: FoggySpring wrote this bead while all panes were quota-blocked; this is self-review against the bead text, not independent verification.",
+  "The registered-equation descriptor is the registries/equations.toml row read by BD-0333's unit check; no Rust descriptor keyed by MeasureUnitId (no populated unit registry has a reader).",
+  "compile_fail E-codes are enforced by rustdoc only on nightly; on stable, case14_compile_fail's runtime autoref probe (both directions, PartialOrd and PartialEq, against a CarHours control) is the guarantee, and mut-dr-14-units shows the probe detects an added impl.",
+  "CarHours, MoneyPer<U> and CAR_HOUR_COST_ROUNDING are HYPOTHESIS shapes; bounds are deterministic enclosures."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

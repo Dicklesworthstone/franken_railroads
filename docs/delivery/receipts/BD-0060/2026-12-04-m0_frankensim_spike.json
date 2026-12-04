@@ -1,0 +1,113 @@
+{
+ "bead": "BD-0060",
+ "kind": "e2e",
+ "date": "2026-12-04",
+ "commit": "0b43831da8ba724036c393b219ed18e95d3aa5fc",
+ "lane": "aarch64-apple-darwin (verifier's local host; binaries built through rch at the commit from an archived tree); not a CI lane",
+ "runner": "e2e/lib/runner.sh",
+ "run_dir_digest": "sha256:2768d1b72308a4009e1beb79291b8d79438539d00f229e71557afd368ec018af",
+ "summary": {
+  "script": "e2e/m0_frankensim_spike.sh",
+  "green": {
+   "tag": "summary",
+   "ts_utc": "2026-12-04T14:54:51.926Z",
+   "run_id": "20261204T145449Z-64243",
+   "script": "m0_frankensim_spike",
+   "denominator": 7,
+   "passed": 7,
+   "failed": 0,
+   "skipped": 0,
+   "unexecuted": 0,
+   "first_failing": null,
+   "run_manifest": "run_manifest.json",
+   "bead": "BD-0060",
+   "replay_refs": [],
+   "faults": 0,
+   "runner": "frr-harness-e2e/1",
+   "budget": {
+    "byte_budget": 1048576,
+    "bytes_used": 5519,
+    "summary_reserve_bytes": 4096,
+    "interruption_reserve_bytes": 4096,
+    "sampled_bytes_admitted": 938,
+    "truncated": false
+   }
+  },
+  "runs": [
+   {
+    "run_id": "20261204T145449Z-64243",
+    "case": "green",
+    "expected_exit": 0,
+    "log_jsonl_sha256": "sha256:0d705b53057c95edd2ee5204f2f219642952e85e879cf04e5c0ba3e741499a9c",
+    "summary": {
+     "tag": "summary",
+     "ts_utc": "2026-12-04T14:54:51.926Z",
+     "run_id": "20261204T145449Z-64243",
+     "script": "m0_frankensim_spike",
+     "denominator": 7,
+     "passed": 7,
+     "failed": 0,
+     "skipped": 0,
+     "unexecuted": 0,
+     "first_failing": null,
+     "run_manifest": "run_manifest.json",
+     "bead": "BD-0060",
+     "replay_refs": [],
+     "faults": 0,
+     "runner": "frr-harness-e2e/1",
+     "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 5519,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 938,
+      "truncated": false
+     }
+    },
+    "run_dir_digest": "sha256:2768d1b72308a4009e1beb79291b8d79438539d00f229e71557afd368ec018af"
+   },
+   {
+    "run_id": "20261204T145451Z-66698",
+    "case": "plant_forge_status",
+    "expected_exit": 2,
+    "log_jsonl_sha256": "sha256:79a9f8dac95ce8cb7731e6c553c57bb7793492c3cfc566f59d6c2ed47511b1d2",
+    "summary": {
+     "tag": "summary",
+     "ts_utc": "2026-12-04T14:54:52.357Z",
+     "run_id": "20261204T145451Z-66698",
+     "script": "m0_frankensim_spike",
+     "denominator": 7,
+     "passed": 1,
+     "failed": 1,
+     "skipped": 0,
+     "unexecuted": 5,
+     "first_failing": "pack_twice",
+     "run_manifest": "run_manifest.json",
+     "bead": "BD-0060",
+     "replay_refs": [],
+     "faults": 0,
+     "runner": "frr-harness-e2e/1",
+     "plant": "forge_status",
+     "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 4274,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 0,
+      "truncated": false
+     }
+    },
+    "run_dir_digest": "sha256:01c18c949f3ee1f3ef7533e8f77cc2f62ab99a4b767b5f55676ac9852c12bc26"
+   }
+  ],
+  "run_dir_digest_method": "sha256 over sorted '<sha256>  <relpath>' lines of every file in the run dir"
+ },
+ "tests": [],
+ "artifacts": [
+  {
+   "path": "e2e/m0_frankensim_spike.sh",
+   "sha256": "sha256:b6827a9279b9b78a955b84f907fee6c3331a88b10597b119a88ba0f8556fb4e9"
+  }
+ ],
+ "verification": "Run by FoggySpring (verifier, not the author) at the commit against the bead's E2E script section; frr-harness validate-log verdict Valid on each run."
+}

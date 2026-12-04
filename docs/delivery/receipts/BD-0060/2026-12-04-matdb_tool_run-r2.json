@@ -1,0 +1,82 @@
+{
+  "artifacts": [
+    {
+      "path": "lifts/matdb_tool_run.json",
+      "sha256": "sha256:92b70fee3aa76f632b3bee31e8bd2424a081430473a0373c4e9739357ec4f1f6"
+    },
+    {
+      "path": "docs/adr/ADR-TBA-frankensim-dependency-verdict.md",
+      "sha256": "sha256:ef7a93993c2dbdd84b8cda66134b261f7e57ba73db6b4ee19ca3ca5536fabd6e"
+    },
+    {
+      "path": "lifts/manifest.toml",
+      "sha256": "sha256:ed32f66774ce7794841a59aa1ba147e09de53a7c6278819b08cc6111fc07e26b"
+    }
+  ],
+  "bead": "BD-0060",
+  "commit": "0b43831da8ba724036c393b219ed18e95d3aa5fc",
+  "date": "2026-12-04",
+  "kind": "digest",
+  "lane": "aarch64-apple-darwin (verifier's local host); external tool from the isolated frankensim checkout at the ADR's inspected revision, xtask built through rch at the commit from an archived tree; not a CI lane",
+  "no_claim": "Proves the tool works at the inspected frankensim revision on this host; says nothing about GATE-FSIM-RECONV, which the ADR records as FAIL.",
+  "run_dir_digest": null,
+  "runner": "e2e/lib/runner.sh",
+  "summary": {
+    "binary_digest": "sha256:395aeac87acddbd00af5c08ff10b99795e9a1237b6021fe902e424bf60902076",
+    "correction": "supersedes 2026-12-04-matdb_tool_run.json, whose runner field named the steps outside the receipt schema's enum; content otherwise unchanged",
+    "invocations": {
+      "catalog_discovery": {
+        "adr_status": "Usable",
+        "contains_seed_source": true,
+        "exit_code": 0,
+        "seed_source_id": "aluminum-6061-t6-cryogenic",
+        "status": "Usable",
+        "stderr_digest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_digest": "sha256:8db347a13074ea8aa9983ca9a089e375e6c006b140a04d427f20fa33058bcb73"
+      },
+      "in_support_query": {
+        "adr_status": "Usable",
+        "exit_code": 0,
+        "expected": 73558542000.0,
+        "outcome": "value",
+        "status": "Usable",
+        "stderr_digest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_digest": "sha256:b6089a4500309c7c36bce3e84a66ff7c557c10e05a21dff9a1acafdabc977a8d",
+        "value": 73558542000.0
+      },
+      "out_of_support_query": {
+        "adr_status": "Usable",
+        "exit_code": 1,
+        "outcome": "refusal",
+        "refusal_message": "error: aluminum-6061-t6-cryogenic: young-modulus: extrapolation refused: the query point is outside the validity of every one of the 1 claim(s) for 'young-modulus'; inspect --pack without --at or --range for source conditions",
+        "status": "Usable",
+        "stderr_digest": "sha256:34a47a501a9798358969683fa858a7a41cb8905c1ff3433fbf7513bc131c6716",
+        "stdout_digest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "value": null
+      },
+      "pack_twice": {
+        "adr_status": "Usable",
+        "binary_digest": "sha256:395aeac87acddbd00af5c08ff10b99795e9a1237b6021fe902e424bf60902076",
+        "compiled_family": "FSMATPK",
+        "compiled_schema_version": 3,
+        "manifest_digest": "sha256:64ad4590f1ad61625efbd99cf7681912248aaebcabecc5e24c5093bf74b01a51",
+        "manifest_path": "data/matdb/seed-v1/aluminum-6061-t6-cryogenic/manifest.tsv",
+        "pack_hash": "a6fa59a3fc08c9e0d283d6f8d9ca21b1f82ff3b9bb3807738ea39a89945cb632",
+        "source_manifest_version": "frankensim.matdb-manifest.v3",
+        "status": "Usable"
+      }
+    },
+    "manifest_digest": "sha256:64ad4590f1ad61625efbd99cf7681912248aaebcabecc5e24c5093bf74b01a51",
+    "matches_author_canonical": true,
+    "output_digest": "sha256:476a5a9e876b95ba500841505ee8d68508c9ddad36d83a52ce0d27511891bdcb",
+    "pack_twice_equal": true,
+    "runner_steps": "e2e/lib/runner.sh (steps 2-5 of e2e/m0_frankensim_spike.sh)",
+    "steps_2_5_receipt_sha256": "sha256:808700cbc4cd2e9b3872a679e9d136ccab75cc45bddbc4ee685c692ac8e9191f",
+    "tool_posture": "Usable",
+    "tool_revision": "fa79f7eb0550e5c0a3af63df5df5819113806056",
+    "toolchain": "rustc 1.99.0-nightly (3659db0d3 2026-07-05)",
+    "toolchain_channel": "nightly-2026-07-06"
+  },
+  "tests": [],
+  "verification": "Re-run by FoggySpring (verifier, not the author): two matdb-pack compiles give equal output digests equal to the committed record, catalog discovery, one in-support value and one typed out-of-support refusal; the re-run steps-2-5 receipt is byte-identical to the author's."
+}

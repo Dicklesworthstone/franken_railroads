@@ -1,0 +1,179 @@
+{
+ "bead": "BD-0327",
+ "kind": "e2e",
+ "date": "2026-12-04",
+ "commit": "e4a2e6e54eecc4f302d1ec00cda0599663246333",
+ "lane": "aarch64-apple-darwin (verifier's local host; binaries built through rch at the commit from an archived tree); not a CI lane",
+ "runner": "e2e/lib/runner.sh",
+ "run_dir_digest": "sha256:a3575b737137cddc11bacaa1cf5a8b31f53a6909563cd6495a940d4191528313",
+ "summary": {
+  "script": "e2e/net_schema_purity.sh",
+  "green": {
+   "tag": "summary",
+   "ts_utc": "2026-12-04T15:38:08.103Z",
+   "run_id": "20261204T153630Z-23482",
+   "script": "net_schema_purity",
+   "denominator": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "unexecuted": 0,
+   "first_failing": null,
+   "run_manifest": "run_manifest.json",
+   "bead": "BD-0327",
+   "replay_refs": [],
+   "faults": 0,
+   "runner": "frr-harness-e2e/1",
+   "budget": {
+    "byte_budget": 1048576,
+    "bytes_used": 3310,
+    "summary_reserve_bytes": 4096,
+    "interruption_reserve_bytes": 4096,
+    "sampled_bytes_admitted": 0,
+    "truncated": false
+   }
+  },
+  "runs": [
+   {
+    "run_id": "20261204T153630Z-23482",
+    "case": "clean",
+    "expected_exit": 0,
+    "log_jsonl_sha256": "sha256:39542d97f6eb3015912e6bd63ff8378523cc142807ff53ef6d386792b4a3c10e",
+    "summary": {
+     "tag": "summary",
+     "ts_utc": "2026-12-04T15:38:08.103Z",
+     "run_id": "20261204T153630Z-23482",
+     "script": "net_schema_purity",
+     "denominator": 5,
+     "passed": 5,
+     "failed": 0,
+     "skipped": 0,
+     "unexecuted": 0,
+     "first_failing": null,
+     "run_manifest": "run_manifest.json",
+     "bead": "BD-0327",
+     "replay_refs": [],
+     "faults": 0,
+     "runner": "frr-harness-e2e/1",
+     "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 3310,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 0,
+      "truncated": false
+     }
+    },
+    "run_dir_digest": "sha256:a3575b737137cddc11bacaa1cf5a8b31f53a6909563cd6495a940d4191528313"
+   },
+   {
+    "run_id": "20261204T153808Z-99963",
+    "case": "forbidden_dep",
+    "expected_exit": 2,
+    "log_jsonl_sha256": "sha256:ed713c773b3cd824ce85303c63d7be7bbeab45508ca73a3652e344b9b38419d4",
+    "summary": {
+     "tag": "summary",
+     "ts_utc": "2026-12-04T15:38:31.284Z",
+     "run_id": "20261204T153808Z-99963",
+     "script": "net_schema_purity",
+     "denominator": 5,
+     "passed": 1,
+     "failed": 1,
+     "skipped": 0,
+     "unexecuted": 3,
+     "first_failing": "closure_pure",
+     "run_manifest": "run_manifest.json",
+     "bead": "BD-0327",
+     "replay_refs": [],
+     "faults": 0,
+     "runner": "frr-harness-e2e/1",
+     "plant": "forbidden_dep",
+     "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 3122,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 0,
+      "truncated": false
+     }
+    },
+    "run_dir_digest": "sha256:02d57a57839c94871f242884a6f5723f07fb11a8138c11fa3878e5bffb76fb17"
+   },
+   {
+    "run_id": "20261204T153831Z-18146",
+    "case": "planted_accepted",
+    "expected_exit": 2,
+    "log_jsonl_sha256": "sha256:1a5fef61060f8568c1e8eef35b93ba72ec0d9b7474b3dfc3f5fd2a14cf6c23b4",
+    "summary": {
+     "tag": "summary",
+     "ts_utc": "2026-12-04T15:39:18.643Z",
+     "run_id": "20261204T153831Z-18146",
+     "script": "net_schema_purity",
+     "denominator": 5,
+     "passed": 3,
+     "failed": 1,
+     "skipped": 0,
+     "unexecuted": 1,
+     "first_failing": "planted_ingest_refused",
+     "run_manifest": "run_manifest.json",
+     "bead": "BD-0327",
+     "replay_refs": [],
+     "faults": 0,
+     "runner": "frr-harness-e2e/1",
+     "plant": "planted_accepted",
+     "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 3249,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 0,
+      "truncated": false
+     }
+    },
+    "run_dir_digest": "sha256:b64c51dbd6ae9d64c3bb31cc2d7de67818fefab605abcbb29c146bf93e78db6b"
+   },
+   {
+    "run_id": "20261204T153918Z-49073",
+    "case": "corrupt_golden",
+    "expected_exit": 2,
+    "log_jsonl_sha256": "sha256:34e9d8c91e0705b51f960c587c3b12eff5b5e0571d935c0abaf25e98bf8346fa",
+    "summary": {
+     "tag": "summary",
+     "ts_utc": "2026-12-04T15:40:06.894Z",
+     "run_id": "20261204T153918Z-49073",
+     "script": "net_schema_purity",
+     "denominator": 5,
+     "passed": 4,
+     "failed": 1,
+     "skipped": 0,
+     "unexecuted": 0,
+     "first_failing": "golden_digests_match",
+     "run_manifest": "run_manifest.json",
+     "bead": "BD-0327",
+     "replay_refs": [],
+     "faults": 0,
+     "runner": "frr-harness-e2e/1",
+     "plant": "corrupt_golden",
+     "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 3310,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 0,
+      "truncated": false
+     }
+    },
+    "run_dir_digest": "sha256:c7ce7535a979b901fc69e618a56e23c0c3b9eb654199707f9ab7a2af61a5b12b"
+   }
+  ],
+  "run_dir_digest_method": "sha256 over sorted '<sha256>  <relpath>' lines of every file in the run dir"
+ },
+ "tests": [],
+ "artifacts": [
+  {
+   "path": "e2e/net_schema_purity.sh",
+   "sha256": "sha256:8c42f844a4de5fe4c4b542648ab15c594a966f443de3cc9e1018f6212a8189e9"
+  }
+ ],
+ "verification": "Run by FoggySpring (verifier, not the author) at the commit against the bead's E2E script section; frr-harness validate-log verdict Valid on each run."
+}

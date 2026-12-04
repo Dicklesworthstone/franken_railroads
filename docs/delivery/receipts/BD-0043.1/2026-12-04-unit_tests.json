@@ -1,0 +1,275 @@
+{
+ "bead": "BD-0043.1",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "938729f1a45e791811162da52b7992d09c1779ee",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47383676858,
+  "mutation_run_id": 47414624000,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {
+   "open_child_region_single_site": "xtask/tests/caps.rs",
+   "open_child_region_enforces_parent_ceiling_attenuation": "crates/frr-runtime/tests/region.rs",
+   "eval_cap_enforces_evaluator_compartment_and_refuses_rc_603": "crates/frr-runtime/tests/region.rs",
+   "world_runner_polls_cancellation_without_cx": "crates/frr-runtime/tests/region.rs",
+   "monotonic_deadline_clock_durations_and_expiry": "crates/frr-runtime/tests/clock.rs"
+  }
+ },
+ "tests": [
+  {
+   "name": "release_region_not_constructible",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/src/region.rs",
+   "fn": "rustdoc compile_fail block containing `size_of::<ReleaseRegion>` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "world_compute_no_cx",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/src/region.rs",
+   "fn": "rustdoc compile_fail block containing `runner.run_slice(cx, input` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "monotonic_no_instant (to Tick)",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/src/clock.rs",
+   "fn": "rustdoc compile_fail block containing `let _t: Tick = d.into();` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "monotonic_no_instant (to UtcMillis)",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/src/clock.rs",
+   "fn": "rustdoc compile_fail block containing `let _u: UtcMillis = d.into();` (fails to compile; doctest passes)"
+  },
+  {
+   "name": "region_ceiling_daemon",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/region.rs",
+   "fn": "region_ceiling_daemon"
+  },
+  {
+   "name": "region_ceiling_session",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/region.rs",
+   "fn": "region_ceiling_session"
+  },
+  {
+   "name": "region_ceiling_sweep",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/region.rs",
+   "fn": "region_ceiling_sweep"
+  },
+  {
+   "name": "region_ceiling_world",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/region.rs",
+   "fn": "region_ceiling_world"
+  },
+  {
+   "name": "region_ceiling_cell_writer",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/region.rs",
+   "fn": "region_ceiling_cell_writer"
+  },
+  {
+   "name": "region_ceiling_object_store",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/region.rs",
+   "fn": "region_ceiling_object_store"
+  },
+  {
+   "name": "region_ceiling_projection",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/region.rs",
+   "fn": "region_ceiling_projection"
+  },
+  {
+   "name": "region_ceiling_fetch",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/region.rs",
+   "fn": "region_ceiling_fetch"
+  },
+  {
+   "name": "region_ceiling_finance_bridge",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/region.rs",
+   "fn": "region_ceiling_finance_bridge"
+  },
+  {
+   "name": "open_child_region_single_site",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/region.rs",
+   "fn": "open_child_region_single_site"
+  },
+  {
+   "name": "child_mask_verified_at_dispatch",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/region.rs",
+   "fn": "child_mask_verified_at_dispatch"
+  },
+  {
+   "name": "supervise_one_for_one",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/supervise.rs",
+   "fn": "supervise_one_for_one"
+  },
+  {
+   "name": "supervise_rest_for_one_degraded",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/supervise.rs",
+   "fn": "supervise_rest_for_one_degraded"
+  },
+  {
+   "name": "scope_restart_checks_anchor",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/supervise.rs",
+   "fn": "scope_restart_checks_anchor"
+  },
+  {
+   "name": "host_reading_widened",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/clock.rs",
+   "fn": "host_reading_widened"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-rt-session-gains-remote",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "eval_cap_enforces_evaluator_compartment_and_refuses_rc_603",
+    "region_ceiling_session"
+   ],
+   "activation": 2
+  },
+  {
+   "id": "mut-rt-verify-mask-only-at-construction",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "child_mask_verified_at_dispatch"
+   ],
+   "activation": 6
+  },
+  {
+   "id": "mut-rt-restart-before-anchor-check",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "scope_restart_checks_anchor"
+   ],
+   "activation": 2
+  },
+  {
+   "id": "mut-rt-session-gains-remote",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "eval_cap_enforces_evaluator_compartment_and_refuses_rc_603",
+    "region_ceiling_session"
+   ],
+   "activation": 2
+  },
+  {
+   "id": "mut-rt-verify-mask-only-at-construction",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "child_mask_verified_at_dispatch"
+   ],
+   "activation": 6
+  },
+  {
+   "id": "mut-rt-restart-before-anchor-check",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "scope_restart_checks_anchor"
+   ],
+   "activation": 2
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47383676858/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:c0c834ba23e2101dff0ee71eea90b5bf29d478f9c163bc7c8593ea22c552f57d"
+  },
+  {
+   "path": "ci-artifact:47383676858/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:0a8fa91c6a36b2f0e68f6b5efbe1cafa51ef57f963dc19358ef7aa2a6fabf34d"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:33fb50033e58d7b6cc7d9e489af4d79cb6822f25442431875c8b540b501ca8df"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:abcead61392fa79d7b2c5ba45e7763317816b7934abae15a3b6ccb091e7ae9f6"
+  },
+  {
+   "path": "crates/frr-runtime/src/region.rs",
+   "sha256": "sha256:0886b36cf9bfd0cc30a36c08151ee296249f3df7c849f6ccf2d0afa0ff43fecd"
+  },
+  {
+   "path": "crates/frr-runtime/src/supervise.rs",
+   "sha256": "sha256:29366cc198ccb13a5185574db906cd40180f769ceef2936a26a4df17eff404d6"
+  },
+  {
+   "path": "crates/frr-runtime/src/clock.rs",
+   "sha256": "sha256:eb5d001e1aa36e774a33d6d1efe782a7cf9aacc1d689785730cf2c4457919072"
+  },
+  {
+   "path": "registries/regions.toml",
+   "sha256": "sha256:f6a64255fe42ae0180b726f6fb2295321d430f2e99c89076455178ea2acfbac0"
+  },
+  {
+   "path": "registries/topology.toml",
+   "sha256": "sha256:17b1efd7f51024dc3660dd4fc1dbcb8ec376862d24ef6748af2db6d8fb2c618e"
+  },
+  {
+   "path": "deny.toml",
+   "sha256": "sha256:6d1661fde086a83f749bcd4dbd09aa89b2b069fa9c0f4d9a0b0f368ae55bfcf4"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:6637a357efa25b5ffdaead50601639e0e2f0ebd6e65e1664a531621c977fa1b8"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Case 1 (region_ceiling_<kind>) is nine functions, one per region kind; case 3 is the runtime test plus the xtask check-caps fixture test of the same name.",
+  "Case 2 proves non-constructibility by absence: ReleaseRegion exists nowhere in frr-runtime (frr-release, frr-82m.1.1, is not built yet). Cases 5 and 9 have compiling controls beside their compile_fail blocks.",
+  "deny.toml waivers reviewed: RUSTSEC-2026-0620 (curve25519-dalek 4.1.3 AVX-512) affects 4.0-4.1.3 only when built with nightly on AVX-512 hardware; rust-toolchain.toml pins stable 1.100.0; review-by 2027-03-01. Rider-licence exceptions are exact-version (franken-*@=0.7.0). bans.skip rows are duplicate versions internal to asupersync@=0.7.0, each with a review trigger.",
+  "The first handoff (5fe8453) failed plan-check shared-reference-single-home (CompartmentId declared twice); fixed in 50e07ec by re-exporting frr_core::key::CompartmentId."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

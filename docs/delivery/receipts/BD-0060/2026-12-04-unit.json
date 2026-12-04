@@ -1,0 +1,153 @@
+{
+ "bead": "BD-0060",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "938729f1a45e791811162da52b7992d09c1779ee",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47383676858,
+  "mutation_run_id": 47414624000,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "lifts_manifest_schema_valid",
+   "verdict": "pass",
+   "file": "xtask/tests/frankensim_spike.rs",
+   "fn": "lifts_manifest_schema_valid"
+  },
+  {
+   "name": "lift_row_missing_licence_fails",
+   "verdict": "pass",
+   "file": "xtask/tests/frankensim_spike.rs",
+   "fn": "lift_row_missing_licence_fails"
+  },
+  {
+   "name": "unknown_posture_fails",
+   "verdict": "pass",
+   "file": "xtask/tests/frankensim_spike.rs",
+   "fn": "unknown_posture_fails"
+  },
+  {
+   "name": "inventory_covers_named_candidates",
+   "verdict": "pass",
+   "file": "xtask/tests/frankensim_spike.rs",
+   "fn": "inventory_covers_named_candidates"
+  },
+  {
+   "name": "tool_run_receipt_complete",
+   "verdict": "pass",
+   "file": "xtask/tests/frankensim_spike.rs",
+   "fn": "tool_run_receipt_complete"
+  },
+  {
+   "name": "out_of_support_value_is_failure",
+   "verdict": "pass",
+   "file": "xtask/tests/frankensim_spike.rs",
+   "fn": "out_of_support_value_is_failure"
+  },
+  {
+   "name": "tool_failure_recorded_not_blocking",
+   "verdict": "pass",
+   "file": "xtask/tests/frankensim_spike.rs",
+   "fn": "tool_failure_recorded_not_blocking"
+  },
+  {
+   "name": "reconv_measurement_reproducible",
+   "verdict": "pass",
+   "file": "xtask/tests/frankensim_spike.rs",
+   "fn": "reconv_measurement_reproducible"
+  },
+  {
+   "name": "reconv_two_identities_is_fail",
+   "verdict": "pass",
+   "file": "xtask/tests/frankensim_spike.rs",
+   "fn": "reconv_two_identities_is_fail"
+  },
+  {
+   "name": "adr_dated_by_week4",
+   "verdict": "pass",
+   "file": "xtask/tests/frankensim_spike.rs",
+   "fn": "adr_dated_by_week4"
+  },
+  {
+   "name": "no_frr_manifest_references_checkout",
+   "verdict": "pass",
+   "file": "xtask/tests/frankensim_spike.rs",
+   "fn": "no_frr_manifest_references_checkout"
+  }
+ ],
+ "mutants": [],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47383676858/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:c0c834ba23e2101dff0ee71eea90b5bf29d478f9c163bc7c8593ea22c552f57d"
+  },
+  {
+   "path": "ci-artifact:47383676858/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:0a8fa91c6a36b2f0e68f6b5efbe1cafa51ef57f963dc19358ef7aa2a6fabf34d"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:33fb50033e58d7b6cc7d9e489af4d79cb6822f25442431875c8b540b501ca8df"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:abcead61392fa79d7b2c5ba45e7763317816b7934abae15a3b6ccb091e7ae9f6"
+  },
+  {
+   "path": "docs/adr/ADR-TBA-frankensim-dependency-verdict.md",
+   "sha256": "sha256:ef7a93993c2dbdd84b8cda66134b261f7e57ba73db6b4ee19ca3ca5536fabd6e"
+  },
+  {
+   "path": "lifts/manifest.toml",
+   "sha256": "sha256:ed32f66774ce7794841a59aa1ba147e09de53a7c6278819b08cc6111fc07e26b"
+  },
+  {
+   "path": "lifts/matdb_tool_run.json",
+   "sha256": "sha256:92b70fee3aa76f632b3bee31e8bd2424a081430473a0373c4e9739357ec4f1f6"
+  },
+  {
+   "path": "xtask/src/frankensim_spike.rs",
+   "sha256": "sha256:e8263e33e75838739644e59c24fc3e28049123dcc0d7970244f2cd0dbf4bc2ea"
+  },
+  {
+   "path": "xtask/tests/frankensim_spike.rs",
+   "sha256": "sha256:e0073d7059f3b4168ce2b5703c5563fd809c26ecdc588223318f98ef0ccecebf"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "No registry mutant: the bead's '(mutant)' tests plant their defect in a staged copy inside the test. The lane's `check-lifts` step covers lifts/manifest.toml."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

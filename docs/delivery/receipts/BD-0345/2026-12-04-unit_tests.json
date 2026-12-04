@@ -1,0 +1,193 @@
+{
+ "bead": "BD-0345",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "938729f1a45e791811162da52b7992d09c1779ee",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47383676858,
+  "mutation_run_id": 47414624000,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "leap_refused_rc531",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/timescale.rs",
+   "fn": "leap_refused_rc531"
+  },
+  {
+   "name": "leap_converted_tai",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/timescale.rs",
+   "fn": "leap_converted_tai"
+  },
+  {
+   "name": "smear_declared",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/timescale.rs",
+   "fn": "smear_declared"
+  },
+  {
+   "name": "smear_undeclared",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/timescale.rs",
+   "fn": "smear_undeclared"
+  },
+  {
+   "name": "no_leap_control",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/timescale.rs",
+   "fn": "no_leap_control"
+  },
+  {
+   "name": "undeclared_rc530",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/timescale.rs",
+   "fn": "undeclared_rc530"
+  },
+  {
+   "name": "witness_bound_composition",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/timescale.rs",
+   "fn": "witness_bound_composition"
+  },
+  {
+   "name": "fault_mapping_registered",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/timescale.rs",
+   "fn": "fault_mapping_registered"
+  },
+  {
+   "name": "cross_isa",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/timescale.rs",
+   "fn": "cross_isa"
+  },
+  {
+   "name": "test7_mut_dr_p12_clamp",
+   "verdict": "pass",
+   "file": "crates/frr-harness/mutations/registry.toml",
+   "fn": "mutant mut-dr-p12-clamp Killed on both ISAs (see mutants)"
+  },
+  {
+   "name": "test8_mut_dr_p12_smear_as_utc",
+   "verdict": "pass",
+   "file": "crates/frr-harness/mutations/registry.toml",
+   "fn": "mutant mut-dr-p12-smear-as-utc Killed on both ISAs (see mutants)"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-dr-p12-clamp",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "cross_isa",
+    "leap_converted_tai",
+    "leap_refused_rc531"
+   ],
+   "activation": 3
+  },
+  {
+   "id": "mut-dr-p12-smear-as-utc",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "smear_declared",
+    "smear_undeclared",
+    "undeclared_rc530"
+   ],
+   "activation": 6
+  },
+  {
+   "id": "mut-dr-p12-clamp",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "cross_isa",
+    "leap_converted_tai",
+    "leap_refused_rc531"
+   ],
+   "activation": 3
+  },
+  {
+   "id": "mut-dr-p12-smear-as-utc",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "smear_declared",
+    "smear_undeclared",
+    "undeclared_rc530"
+   ],
+   "activation": 6
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47383676858/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:c0c834ba23e2101dff0ee71eea90b5bf29d478f9c163bc7c8593ea22c552f57d"
+  },
+  {
+   "path": "ci-artifact:47383676858/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:0a8fa91c6a36b2f0e68f6b5efbe1cafa51ef57f963dc19358ef7aa2a6fabf34d"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:33fb50033e58d7b6cc7d9e489af4d79cb6822f25442431875c8b540b501ca8df"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:abcead61392fa79d7b2c5ba45e7763317816b7934abae15a3b6ccb091e7ae9f6"
+  },
+  {
+   "path": "crates/frr-core/src/time/scale.rs",
+   "sha256": "sha256:f0156e7f2cd3415960fd5113743b64514a77e7e1beb658b65a4475b377c04fd7"
+  },
+  {
+   "path": "fixtures/core/timescale/Leap_Second.dat",
+   "sha256": "sha256:6cb6f5d4b819f2e568e25db4b0b26d89dedf031fdffb18bc94d40f4e94e268d7"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:6637a357efa25b5ffdaead50601639e0e2f0ebd6e65e1664a531621c977fa1b8"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Author = verifier: FoggySpring wrote this bead while all panes were quota-blocked; this is self-review against the bead text, not independent verification.",
+  "Expected values come from an independent Python oracle (datetime + Fraction) over the committed IERS table (BLAKE3 173a3345...1382, fetched 2026-12-04 from hpiers.obspm.fr); cross_isa runs on both CI lanes.",
+  "Leap labels are stored as the 23:59:59.fff predecessor plus a leap flag (LocalTime cannot hold second 60); the smear-law registry is the const REGISTERED_SMEAR_LAWS; TAI instants are ms with an ns residual from the smear inverse.",
+  "Extra conservative refusals: PosixMs in the repeated second -> AmbiguousLocalTime; second 60 on a non-leap date -> NonexistentLocalTime; outside table or expiry -> OutsideRuleRevision; NoLeapInSupport containing a leap boundary refused when a table is present."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}
