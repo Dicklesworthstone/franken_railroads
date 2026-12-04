@@ -606,10 +606,16 @@ pub(super) fn prepare(
         binding.extend_from_slice(input.as_bytes());
     }
     script.input = Digest::hash(&binding);
-    let requested_departures = departure_timings
-        .iter()
-        .map(|row| (row.train, row.requested))
-        .collect();
+    let mut requested_departures = physical.source.requested_departures.clone();
+    requested_departures.extend(
+        departure_timings
+            .iter()
+            .map(|row| (row.train, row.requested)),
+    );
+    let mut complements = physical.source.complements.clone();
+    for service in &physical.onward {
+        complements.insert(service.train()?, (service.locomotives, service.powered));
+    }
     let guards = ReplayGuards {
         crews: physical
             .crew
@@ -620,6 +626,23 @@ pub(super) fn prepare(
                     &script,
                     &physical.yards,
                     &requested_departures,
+                    digest,
+                )
+            })
+            .transpose()?,
+        power: physical
+            .power
+            .as_ref()
+            .map(|card| {
+                super::power::bind(
+                    card,
+                    &script,
+                    options
+                        .departures
+                        .as_deref()
+                        .ok_or("onward power has no departure basis")?,
+                    &complements,
+                    &physical.yards,
                     digest,
                 )
             })
@@ -845,6 +868,12 @@ impl Prepared {
             .as_ref()
             .map(|plan| super::crews::report(&movement, plan, &self.requested_departures, until))
             .transpose()?;
+        let power = self
+            .guards
+            .power
+            .as_ref()
+            .map(|plan| super::power::report(&movement, plan, until))
+            .transpose()?;
         Ok(View {
             saved,
             pending,
@@ -853,7 +882,7 @@ impl Prepared {
             "movement_trace": report.trace, "dispatch_binding": self.dispatch_binding, "recovery_boarding_trace": recovery.report().trace,
             "connections_made": made, "executions": executions, "destination_arrivals": arrivals, "dispatch": dispatch,
             "car_departures": departures, "committed_transfers": moves, "car_locations": locations,
-            "crews": crews }),
+            "crews": crews, "power": power }),
         })
     }
 }

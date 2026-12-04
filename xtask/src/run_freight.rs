@@ -6,6 +6,7 @@ mod input;
 mod onward;
 mod output;
 mod physical;
+mod power;
 
 use crate::{
     dispatch_freight::{Capacity, CapacityTable, capacity_table},

@@ -30,6 +30,8 @@ pub(super) struct Scenario {
     onward: Vec<super::onward::Service>,
     #[serde(default)]
     crew: Option<Value>,
+    #[serde(default)]
+    power: Option<Value>,
 }
 
 #[derive(Deserialize)]
@@ -99,6 +101,7 @@ pub(super) struct Prepared {
     pub(super) bindings: BTreeMap<(ServiceRun, u16, u16), TrainServiceBinding>,
     pub(super) onward: Vec<super::onward::Service>,
     pub(super) crew: Option<Value>,
+    pub(super) power: Option<Value>,
     guards: ReplayGuards,
 }
 
@@ -202,7 +205,34 @@ impl Scenario {
                 self.crew
                     .as_ref()
                     .map(|card| {
-                        super::crews::bind(card, &source.script, &yards, &BTreeMap::new(), digest)
+                        super::crews::bind(
+                            card,
+                            &source.script,
+                            &yards,
+                            &source.requested_departures,
+                            digest,
+                        )
+                    })
+                    .transpose()?
+            } else {
+                None
+            },
+            power: if self.onward.is_empty() {
+                self.power
+                    .as_ref()
+                    .map(|card| {
+                        super::power::bind(
+                            card,
+                            &source.script,
+                            source
+                                .options
+                                .departures
+                                .as_deref()
+                                .ok_or("power has no departure basis")?,
+                            &source.complements,
+                            &yards,
+                            digest,
+                        )
                     })
                     .transpose()?
             } else {
@@ -228,6 +258,7 @@ impl Scenario {
             bindings,
             onward: self.onward.clone(),
             crew: self.crew.clone(),
+            power: self.power.clone(),
             guards,
         })
     }
@@ -353,7 +384,11 @@ impl Prepared {
             })).collect::<Vec<_>>(),
         });
         if let Some(plan) = &self.guards.crews {
-            report["crews"] = super::crews::report(&movement, plan, &BTreeMap::new(), until)?;
+            report["crews"] =
+                super::crews::report(&movement, plan, &self.source.requested_departures, until)?;
+        }
+        if let Some(plan) = &self.guards.power {
+            report["power"] = super::power::report(&movement, plan, until)?;
         }
         Ok(View {
             saved,

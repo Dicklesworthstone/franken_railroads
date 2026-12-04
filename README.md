@@ -388,6 +388,38 @@ the declared securement and handover; it does not claim an actual duty-journal
 release. Without onward services, crew coverage appears under `physical.crews`.
 Snapshots bind both roster versions and resume the same guarded event prefix.
 
+## Run the freight journey with a finite locomotive fleet
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/powered-journey.json --until-ms 50000000
+```
+
+Locomotive 101 powers the inbound mill local, remains held until its final rear
+clearance, and becomes available after its declared turnaround. The express then
+uses that same unit. Locomotive 102 powers the opposing inbound train, and 103
+powers the later recovery. Every incoming and onward train draws from this one
+named fleet. A unit at another terminal, still on another train, unserviceable,
+or awaiting turnaround cannot fill the duty.
+
+Add `physical.power` with `units` and one `duties` row per physical train. Each
+unit gives its ID, carrier, planning-yard ID, availability, serviceability, mass
+and length. Each duty gives `train`, `locomotives`, `powered` and `turnaround_ms`.
+Omit `assignments` to select the longest-available eligible units with identity
+ties, or supply exact named assignments for independent checking. The adapter
+requires the same counts and powered counts used by the force model, checks the
+aggregate mass and length, and admits only the pinned Shortline locomotive mass.
+It binds duties to actual traffic-delayed entry and tail-clearance times.
+
+The `onward.power.fleet` report shows committed locomotive custody, location and
+availability at the observation horizon. Future assignments and releases stay
+private. For a unit `on_train`, `at_anchor` remains its last pool location until
+terminal clearance commits; it is not the train's position along the track.
+Without onward services, the same view appears under `physical.power`.
+Crew and power cards can be supplied together; every physical entry must satisfy
+both guards, and checkpoints bind and restore both histories. This finite
+allocator checks the declared routes and schedules; automatic power-driven
+retiming and locomotive transfer planning remain separate capabilities.
+
 ## Distribute empty freight cars
 
 ```sh

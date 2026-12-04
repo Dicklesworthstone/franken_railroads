@@ -8,6 +8,10 @@ pub(crate) struct Source {
     pub topology: GeneratedTopology,
     pub script: MovementScript,
     pub options: ReplayOptions,
+    /// Exact locomotive and powered counts used by the force model per run.
+    pub complements: BTreeMap<EntityKey, (u32, u32)>,
+    /// Calls remain anchored here when the initial meet delays physical entry.
+    pub requested_departures: BTreeMap<EntityKey, Tick>,
 }
 
 /// Reuse the declared synthetic owner's independent operating-leg admission
@@ -53,6 +57,14 @@ pub(crate) fn freight(
     Ok(Source {
         topology,
         script,
+        complements: BTreeMap::from([
+            (key(2, 1)?, (admission.locomotives[0], admission.powered[0])),
+            (key(2, 2)?, (admission.locomotives[1], admission.powered[1])),
+        ]),
+        requested_departures: BTreeMap::from([
+            (key(2, 1)?, admission.requested_departures[0]),
+            (key(2, 2)?, admission.requested_departures[1]),
+        ]),
         options: ReplayOptions {
             switches: admission.switches,
             departures: Some(admission.departures),
