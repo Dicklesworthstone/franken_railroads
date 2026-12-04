@@ -74,6 +74,7 @@ pub enum KeyError {
     SerialOutOfRange(u64),
     WrongKind { expected: u8, actual: u8 },
     UnknownPhase(u8),
+    UnknownTrackEnd(u8),
     Length { expected: usize, actual: usize },
     StaleGeneration { handle: u32, live: u32 },
     InvalidTextId { kind: &'static str, value: String },
@@ -99,6 +100,7 @@ impl fmt::Display for KeyError {
                 write!(f, "entity kind {actual}; expected {expected}")
             }
             Self::UnknownPhase(code) => write!(f, "unknown event phase {code}"),
+            Self::UnknownTrackEnd(code) => write!(f, "unknown track end {code}"),
             Self::Length { expected, actual } => {
                 write!(f, "key length {actual}; expected {expected}")
             }
@@ -460,8 +462,38 @@ pub use crate::ids::YardId;
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum TrackEnd {
-    A,
-    B,
+    A = 0,
+    B = 1,
+}
+
+impl TrackEnd {
+    pub const fn to_bytes(self) -> [u8; 1] {
+        [self as u8]
+    }
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, KeyError> {
+        let [code]: [u8; 1] = bytes.try_into().map_err(|_| KeyError::Length {
+            expected: 1,
+            actual: bytes.len(),
+        })?;
+        Self::try_from(code)
+    }
+}
+
+impl From<TrackEnd> for u8 {
+    fn from(end: TrackEnd) -> Self {
+        end as u8
+    }
+}
+
+impl TryFrom<u8> for TrackEnd {
+    type Error = KeyError;
+    fn try_from(code: u8) -> Result<Self, Self::Error> {
+        match code {
+            0 => Ok(Self::A),
+            1 => Ok(Self::B),
+            _ => Err(KeyError::UnknownTrackEnd(code)),
+        }
+    }
 }
 
 integer_keys! {
@@ -841,5 +873,42 @@ impl DpKey {
             desk,
             seq,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn track_end_round_trip() {
+        eprintln!(
+            "checking TrackEnd::A/B canonical wire encoding, tags, ordering and invalid input refusal"
+        );
+        assert_eq!(TrackEnd::A.to_bytes(), [0]);
+        assert_eq!(TrackEnd::B.to_bytes(), [1]);
+        assert_eq!(u8::from(TrackEnd::A), 0);
+        assert_eq!(u8::from(TrackEnd::B), 1);
+        assert!(TrackEnd::A < TrackEnd::B);
+        assert_eq!(TrackEnd::from_bytes(&[0]), Ok(TrackEnd::A));
+        assert_eq!(TrackEnd::from_bytes(&[1]), Ok(TrackEnd::B));
+        assert_eq!(
+            TrackEnd::from_bytes(&[2]),
+            Err(KeyError::UnknownTrackEnd(2))
+        );
+        assert_eq!(
+            TrackEnd::from_bytes(&[]),
+            Err(KeyError::Length {
+                expected: 1,
+                actual: 0,
+            })
+        );
+        assert_eq!(
+            TrackEnd::from_bytes(&[0, 0]),
+            Err(KeyError::Length {
+                expected: 1,
+                actual: 2,
+            })
+        );
     }
 }

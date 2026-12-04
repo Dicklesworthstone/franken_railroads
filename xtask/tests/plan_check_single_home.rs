@@ -316,3 +316,113 @@ fn ids_single_definitions() {
         "ids_single_definitions: committed clean (53/53 at home); control clean; 4 plants (DeskId, Signature+Mode, Target, dropped CompanyId) fail by {RULE}"
     );
 }
+
+const SERVICE_HOME: &str = "crates/frr-core/src/service.rs";
+
+/// BDX-0011 test 7 & ACs 6–7: workspace holds exactly one `TrackEnd` (and `TrackId`,
+/// `BlockId`, `LeadId`) in `crates/frr-core/src/key.rs`, and exactly one declaration of
+/// every `frr-core::service` value (`ServiceRun`, `AssignmentRef`, …) in
+/// `crates/frr-core/src/service.rs` with zero placeholders in `frr-crew` or elsewhere.
+#[test]
+fn service_and_track_end_single_home() {
+    let (code, lines) = plan_check(&[]);
+    let s = summary(&lines);
+    let svc_facts = &s["facts"]["single_home"]["service"];
+    eprintln!("committed workspace service/TrackEnd single_home: {svc_facts}");
+    assert_eq!(code, Some(0), "{s}");
+    assert_eq!(svc_facts["checked"], true);
+    assert_eq!(svc_facts["names"], 15);
+    assert_eq!(svc_facts["checked_names"], 15);
+    assert_eq!(svc_facts["declared_once_at_home"], 15);
+    assert_eq!(svc_facts["homes"][HOME]["declared_once_at_home"], 4);
+    assert_eq!(
+        svc_facts["homes"][SERVICE_HOME]["declared_once_at_home"],
+        11
+    );
+    assert!(!lines.iter().any(|v| v["rule"] == RULE));
+
+    let key = fs::read_to_string(root().join(HOME)).unwrap();
+    let svc = fs::read_to_string(root().join(SERVICE_HOME)).unwrap();
+    let core = (
+        "frr-core",
+        "pub mod key;\npub mod service;\n",
+        &[
+            ("src/key.rs", key.as_str()),
+            ("src/service.rs", svc.as_str()),
+        ][..],
+    );
+
+    // Control: comments, string literals, and longer identifiers do not trip the rule.
+    let decoy = "// pub enum TrackEnd { A, B }\n/* pub struct ServiceRun; */\npub const A: &str = \"pub struct AssignmentRef(u64)\";\npub struct TrackEndLabel;\npub struct ServiceRunDraft;\n";
+    let ws = workspace("svc-control", &[core, ("frr-yard", decoy, &[])]);
+    let (code, s, found) = single_home(&ws);
+    assert_eq!(found, [], "{s}");
+    assert_eq!(code, Some(0));
+    assert_eq!(
+        s["facts"]["single_home"]["service"]["declared_once_at_home"],
+        15
+    );
+
+    // Plant 1 (Test 7): duplicate `pub enum TrackEnd { A, B }` in a `frr-yard` fixture.
+    let ws = workspace(
+        "yard-track-end",
+        &[core, ("frr-yard", "pub enum TrackEnd { A, B }\n", &[])],
+    );
+    let (code, _, found) = single_home(&ws);
+    assert_eq!(code, Some(3));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "TrackEnd");
+    assert!(
+        found[0]
+            .1
+            .contains("declared 2 time(s), 1 in crates/frr-core/src/key.rs")
+            && found[0].1.contains("crates/frr-yard/src/lib.rs:1"),
+        "{found:?}"
+    );
+
+    // Plant 2 (AC 7): placeholder `ServiceRun` and `AssignmentRef` in a `frr-crew` fixture.
+    let crew_placeholders = "pub struct ServiceRun(pub u64);\npub struct AssignmentRef(pub u64);\n";
+    let ws = workspace(
+        "crew-placeholders",
+        &[core, ("frr-crew", crew_placeholders, &[])],
+    );
+    let (code, _, found) = single_home(&ws);
+    assert_eq!(code, Some(3));
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(
+        found
+            .iter()
+            .any(|(sym, d)| sym == "ServiceRun" && d.contains("crates/frr-crew/src/lib.rs:1")),
+        "{found:?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|(sym, d)| sym == "AssignmentRef" && d.contains("crates/frr-crew/src/lib.rs:2")),
+        "{found:?}"
+    );
+
+    // Plant 3: `key.rs` drops `TrackEnd`.
+    let dropped = key.replacen("pub enum TrackEnd {", "pub enum OtherEnd {", 1);
+    assert_ne!(dropped, key);
+    let ws = workspace(
+        "dropped-track-end",
+        &[(
+            "frr-core",
+            "pub mod key;\npub mod service;\n",
+            &[
+                ("src/key.rs", dropped.as_str()),
+                ("src/service.rs", svc.as_str()),
+            ],
+        )],
+    );
+    let (code, _, found) = single_home(&ws);
+    assert_eq!(code, Some(3));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "TrackEnd");
+    assert!(found[0].1.contains("declared 0 time(s)"), "{found:?}");
+
+    eprintln!(
+        "service_and_track_end_single_home: committed clean (15/15 at home); control clean; 3 plants (frr-yard TrackEnd, frr-crew ServiceRun+AssignmentRef, dropped TrackEnd) fail by {RULE}"
+    );
+}

@@ -70,6 +70,8 @@ mut-gw-map-seven-rows = []
 mut-gw-ref-with-kind = []
 # §39.6 planted potency mutant (BD-0016 core fixtures case 2: km read as statute mile).
 mut-qty-unit-substitution = []
+# §39.6 planted potency mutant (BDX-0011 test 2: ServiceRun orders date before service).
+mut-run-order-date-first = []
 
 [dev-dependencies]
 serde_json.workspace = true

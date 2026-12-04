@@ -28,14 +28,19 @@
 //!   `mint`, `decode` or `fixture`). Rust visibility cannot confine a
 //!   constructor to one sibling crate, so the registry does; a new key row
 //!   (BDX-0011) adds its type to `types` and its minting sites as rows.
+//! - `caps/service-is-data-only` (BDX-0011 test 6; §15.3): `frr-core::service`
+//!   and its submodules may define constructors, pure field accessors,
+//!   `Eq`/`Ord`/`Hash`/value traits and canonical encode/decode only.
+//! - `caps/core-upward-edge` (BDX-0011 test 8; §35.2): `frr-core` may not
+//!   depend on any other `frr-*` crate in any dependency section.
 //!
 //! Output: one JSON line per finding, then a summary line, on stdout (and
 //! `--out`); exit 0 clean, 2 usage, 3 findings, 5 I/O.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 
 use serde::Deserialize;
 use serde_json::json;
@@ -49,14 +54,46 @@ pub const EXIT_VIOLATIONS: u8 = 3;
 pub const EXIT_IO: u8 = 5;
 
 pub const BITS: [&str; 5] = ["SPAWN", "TIME", "RANDOM", "IO", "REMOTE"];
-pub const RULES: [&str; 6] = [
+pub const RULES: [&str; 8] = [
     "caps/ceiling-exceeded",
     "caps/unregistered-constructor",
     "caps/cx-in-model",
     "caps/prohibited-io",
     "caps/remote-on",
     "caps/key-construction",
+    "caps/service-is-data-only",
+    "caps/core-upward-edge",
 ];
+const SERVICE_ALLOWED_TRAITS: [&str; 18] = [
+    "Display",
+    "Error",
+    "Debug",
+    "PartialEq",
+    "Eq",
+    "PartialOrd",
+    "Ord",
+    "Hash",
+    "Wire",
+    "From",
+    "TryFrom",
+    "Into",
+    "TryInto",
+    "Clone",
+    "Copy",
+    "Default",
+    "Serialize",
+    "Deserialize",
+];
+const SERVICE_ALLOWED_INHERENT_FNS: [&str; 7] = [
+    "new",
+    "new_checked",
+    "from_bytes",
+    "from_raw",
+    "to_bytes",
+    "write",
+    "read",
+];
+const SERVICE_WIRE_ALLOWED_FREE_FNS: [&str; 3] = ["take", "to_bytes", "from_bytes"];
 pub const KEY_SITES: &str = "registries/key_sites.toml";
 /// Roles a registered key construction site may hold.
 pub const KEY_ROLES: [&str; 3] = ["mint", "decode", "fixture"];
@@ -629,7 +666,419 @@ impl Cx<'_> {
                 }
             }
         }
+        if krate == "frr-core" && module.first().map(String::as_str) == Some("service") {
+            self.scan_service_data_only(krate, path, module, t);
+        }
     }
+
+    fn scan_service_data_only(&mut self, krate: &str, path: &str, module: &[String], t: &[Token]) {
+        let is_wire_mod = module.len() == 2 && module[0] == "service" && module[1] == "wire";
+        let mut blocks: Vec<ServiceBlock> = Vec::new();
+        let mut pending: BTreeMap<usize, ServiceBlock> = BTreeMap::new();
+        for (i, tok) in t.iter().enumerate() {
+            if tok.is('{') {
+                blocks.push(pending.remove(&i).unwrap_or(ServiceBlock::Other));
+                continue;
+            }
+            if tok.is('}') {
+                blocks.pop();
+                continue;
+            }
+            if blocks.contains(&ServiceBlock::FnBody) {
+                continue;
+            }
+            match tok.ident() {
+                Some("impl") => {
+                    if let Some((brace, kind, bad_trait)) = scan_impl_header(t, i) {
+                        if let Some(trait_name) = bad_trait {
+                            self.push(
+                                "caps/service-is-data-only",
+                                krate,
+                                path,
+                                tok.line,
+                                format!(
+                                    "trait impl `{trait_name}` is forbidden in frr-core::service (data-only module)"
+                                ),
+                            );
+                        }
+                        pending.insert(brace, kind);
+                    }
+                }
+                Some("trait") => {
+                    if let Some(tname) = t.get(i + 1).and_then(Token::ident) {
+                        if !(is_wire_mod && tname == "Wire") {
+                            self.push(
+                                "caps/service-is-data-only",
+                                krate,
+                                path,
+                                tok.line,
+                                format!(
+                                    "trait `{tname}` is forbidden in frr-core::service (data-only module)"
+                                ),
+                            );
+                        }
+                        if let Some(brace) = find_top_level_brace(t, i + 2) {
+                            pending.insert(brace, ServiceBlock::TraitDef);
+                        }
+                    }
+                }
+                Some("fn") => {
+                    let Some(fn_name) = t.get(i + 1).and_then(Token::ident) else {
+                        continue;
+                    };
+                    let mut p = i + 2;
+                    if t.get(p).is_some_and(|x| x.is('<'))
+                        && let Some(end) = find_matching(t, p, '<', '>')
+                    {
+                        p = end + 1;
+                    }
+                    let Some(params_end) = t
+                        .get(p)
+                        .is_some_and(|x| x.is('('))
+                        .then(|| find_matching(t, p, '(', ')'))
+                        .flatten()
+                    else {
+                        continue;
+                    };
+                    let params = &t[p + 1..params_end];
+                    let body_info = find_fn_terminator(t, params_end + 1).and_then(|term| {
+                        if t[term].is('{') {
+                            let end = find_matching(t, term, '{', '}')?;
+                            pending.insert(term, ServiceBlock::FnBody);
+                            Some(&t[term + 1..end])
+                        } else {
+                            None
+                        }
+                    });
+                    let scope = blocks
+                        .iter()
+                        .rev()
+                        .find(|b| !matches!(b, ServiceBlock::Other))
+                        .copied();
+                    match scope {
+                        Some(ServiceBlock::TraitImpl(_)) => {}
+                        Some(ServiceBlock::TraitDef) => {
+                            if !(is_wire_mod && matches!(fn_name, "write" | "read")) {
+                                self.push(
+                                    "caps/service-is-data-only",
+                                    krate,
+                                    path,
+                                    tok.line,
+                                    format!(
+                                        "trait method `{fn_name}` is forbidden in frr-core::service (data-only module)"
+                                    ),
+                                );
+                            }
+                        }
+                        Some(ServiceBlock::InherentImpl) => {
+                            let allowed = SERVICE_ALLOWED_INHERENT_FNS.contains(&fn_name)
+                                || body_info.is_some_and(|body| is_pure_accessor(params, body));
+                            if !allowed {
+                                self.push(
+                                    "caps/service-is-data-only",
+                                    krate,
+                                    path,
+                                    tok.line,
+                                    format!(
+                                        "method `{fn_name}` in frr-core::service is not a constructor, field accessor or canonical codec"
+                                    ),
+                                );
+                            }
+                        }
+                        None | Some(ServiceBlock::Other | ServiceBlock::FnBody) => {
+                            let bare_pub = is_bare_pub_before_fn(t, i);
+                            let allowed = is_wire_mod
+                                && !bare_pub
+                                && SERVICE_WIRE_ALLOWED_FREE_FNS.contains(&fn_name);
+                            if !allowed {
+                                self.push(
+                                    "caps/service-is-data-only",
+                                    krate,
+                                    path,
+                                    tok.line,
+                                    format!(
+                                        "free function `{fn_name}` is forbidden in frr-core::service (data-only module)"
+                                    ),
+                                );
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn check_core_manifest_edges(&mut self, repo: &Path, dir: &Path) -> Result<(), String> {
+        let manifest = dir.join("Cargo.toml");
+        let text =
+            fs::read_to_string(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
+        let table: toml::Table =
+            toml::from_str(&text).map_err(|e| format!("{}: {e}", manifest.display()))?;
+        let rel = loc::rel(repo, &manifest);
+        let mut check_section = |section: &str, deps: &toml::Table| {
+            for (dep_key, spec) in deps {
+                let pkg = spec
+                    .as_table()
+                    .and_then(|t| t.get("package"))
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or(dep_key.as_str());
+                if pkg.starts_with("frr-") && pkg != "frr-core" {
+                    let line = text
+                        .lines()
+                        .enumerate()
+                        .find(|(_, l)| {
+                            let s = l.trim_start();
+                            s.starts_with(dep_key.as_str())
+                                && s[dep_key.len()..].trim_start().starts_with('=')
+                        })
+                        .map_or(1, |(idx, _)| idx + 1);
+                    self.push(
+                        "caps/core-upward-edge",
+                        "frr-core",
+                        &rel,
+                        line,
+                        format!(
+                            "frr-core depends on `{pkg}` in [{section}]; foundation root may not depend on any frr-* crate"
+                        ),
+                    );
+                }
+            }
+        };
+        for sec in ["dependencies", "dev-dependencies", "build-dependencies"] {
+            if let Some(deps) = table.get(sec).and_then(toml::Value::as_table) {
+                check_section(sec, deps);
+            }
+        }
+        if let Some(targets) = table.get("target").and_then(toml::Value::as_table) {
+            for (cfg, entry) in targets {
+                let Some(entry_tbl) = entry.as_table() else {
+                    continue;
+                };
+                for sec in ["dependencies", "dev-dependencies", "build-dependencies"] {
+                    if let Some(deps) = entry_tbl.get(sec).and_then(toml::Value::as_table) {
+                        check_section(&format!("target.{cfg}.{sec}"), deps);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ServiceBlock {
+    Other,
+    TraitDef,
+    TraitImpl(bool),
+    InherentImpl,
+    FnBody,
+}
+
+fn find_matching(t: &[Token], open: usize, open_ch: char, close_ch: char) -> Option<usize> {
+    let mut depth = 0usize;
+    for (idx, tok) in t.iter().enumerate().skip(open) {
+        if tok.is(open_ch) {
+            depth += 1;
+        } else if tok.is(close_ch) {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                return Some(idx);
+            }
+        }
+    }
+    None
+}
+
+fn find_top_level_brace(t: &[Token], start: usize) -> Option<usize> {
+    let (mut angle, mut paren, mut bracket) = (0usize, 0usize, 0usize);
+    for (idx, tok) in t.iter().enumerate().skip(start) {
+        if tok.is('<') {
+            angle += 1;
+        } else if tok.is('>') {
+            angle = angle.saturating_sub(1);
+        } else if tok.is('(') {
+            paren += 1;
+        } else if tok.is(')') {
+            paren = paren.saturating_sub(1);
+        } else if tok.is('[') {
+            bracket += 1;
+        } else if tok.is(']') {
+            bracket = bracket.saturating_sub(1);
+        } else if tok.is('{') && angle == 0 && paren == 0 && bracket == 0 {
+            return Some(idx);
+        }
+    }
+    None
+}
+
+fn find_fn_terminator(t: &[Token], start: usize) -> Option<usize> {
+    let (mut angle, mut paren, mut bracket) = (0usize, 0usize, 0usize);
+    for (idx, tok) in t.iter().enumerate().skip(start) {
+        if tok.is('<') {
+            angle += 1;
+        } else if tok.is('>') {
+            angle = angle.saturating_sub(1);
+        } else if tok.is('(') {
+            paren += 1;
+        } else if tok.is(')') {
+            paren = paren.saturating_sub(1);
+        } else if tok.is('[') {
+            bracket += 1;
+        } else if tok.is(']') {
+            bracket = bracket.saturating_sub(1);
+        } else if (tok.is('{') || tok.is(';')) && angle == 0 && paren == 0 && bracket == 0 {
+            return Some(idx);
+        }
+    }
+    None
+}
+
+fn scan_impl_header(t: &[Token], impl_idx: usize) -> Option<(usize, ServiceBlock, Option<String>)> {
+    let (mut angle, mut paren, mut bracket) = (0usize, 0usize, 0usize);
+    let mut top: Vec<&Token> = Vec::new();
+    let mut in_where = false;
+    let mut brace = None;
+    for (idx, tok) in t.iter().enumerate().skip(impl_idx + 1) {
+        if tok.is('<') {
+            angle += 1;
+        } else if tok.is('>') {
+            angle = angle.saturating_sub(1);
+        } else if tok.is('(') {
+            paren += 1;
+        } else if tok.is(')') {
+            paren = paren.saturating_sub(1);
+        } else if tok.is('[') {
+            bracket += 1;
+        } else if tok.is(']') {
+            bracket = bracket.saturating_sub(1);
+        } else if angle == 0 && paren == 0 && bracket == 0 {
+            if tok.is('{') {
+                brace = Some(idx);
+                break;
+            }
+            if tok.ident() == Some("where") {
+                in_where = true;
+            } else if !in_where {
+                top.push(tok);
+            }
+        }
+    }
+    let brace = brace?;
+    if let Some(for_pos) = top.iter().position(|tok| tok.ident() == Some("for")) {
+        let trait_name = top[..for_pos]
+            .iter()
+            .rev()
+            .find_map(|tok| tok.ident())
+            .unwrap_or("<unknown>");
+        let allowed = SERVICE_ALLOWED_TRAITS.contains(&trait_name);
+        let bad = (!allowed).then(|| trait_name.to_string());
+        Some((brace, ServiceBlock::TraitImpl(allowed), bad))
+    } else {
+        Some((brace, ServiceBlock::InherentImpl, None))
+    }
+}
+
+fn is_pure_accessor(params: &[Token], body: &[Token]) -> bool {
+    let self_only = match params {
+        [a] => a.ident() == Some("self"),
+        [a, b] => a.is('&') && b.ident() == Some("self"),
+        [a, b, c, d] => a.is('&') && b.is('\'') && c.ident().is_some() && d.ident() == Some("self"),
+        _ => false,
+    };
+    if !self_only {
+        return false;
+    }
+    let field_access = |slice: &[Token]| {
+        matches!(
+            slice,
+            [a, b, c]
+                if a.ident() == Some("self")
+                    && b.is('.')
+                    && (c.ident().is_some() || matches!(c.tok, Tok::Num { float: false }))
+        )
+    };
+    field_access(body) || (body.first().is_some_and(|t| t.is('&')) && field_access(&body[1..]))
+}
+
+fn is_bare_pub_before_fn(t: &[Token], fn_idx: usize) -> bool {
+    let mut k = fn_idx;
+    while k > 0 {
+        k -= 1;
+        if matches!(t[k].ident(), Some("const" | "async" | "unsafe")) {
+            continue;
+        }
+        return t[k].ident() == Some("pub");
+    }
+    false
+}
+
+/// Resolve `frr-core`'s transitive dependency closure via `cargo metadata`
+/// (BDX-0011 test 8) and return any reachable `frr-*` package other than `frr-core`.
+pub fn core_frr_deps_via_metadata(repo: &Path, all_features: bool) -> Result<Vec<String>, String> {
+    let mut cmd = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
+    cmd.current_dir(repo)
+        .args(["metadata", "--format-version", "1", "--offline"]);
+    if all_features {
+        cmd.arg("--all-features");
+    }
+    let out = cmd.output().map_err(|e| format!("cargo metadata: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "cargo metadata: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    let meta: serde_json::Value =
+        serde_json::from_slice(&out.stdout).map_err(|e| format!("cargo metadata json: {e}"))?;
+    let mut id_to_name: BTreeMap<String, String> = BTreeMap::new();
+    let mut core_id: Option<String> = None;
+    for pkg in meta["packages"].as_array().into_iter().flatten() {
+        let Some(id) = pkg["id"].as_str() else {
+            continue;
+        };
+        let Some(name) = pkg["name"].as_str() else {
+            continue;
+        };
+        id_to_name.insert(id.to_string(), name.to_string());
+        if name == "frr-core" {
+            core_id = Some(id.to_string());
+        }
+    }
+    let core_id =
+        core_id.ok_or_else(|| "frr-core package not found in cargo metadata".to_string())?;
+    let mut adj: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for node in meta["resolve"]["nodes"].as_array().into_iter().flatten() {
+        let Some(id) = node["id"].as_str() else {
+            continue;
+        };
+        let deps: Vec<String> = node["deps"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|d| d["pkg"].as_str().map(str::to_string))
+            .collect();
+        adj.insert(id.to_string(), deps);
+    }
+    let mut visited = BTreeSet::new();
+    let mut queue = VecDeque::new();
+    visited.insert(core_id.clone());
+    queue.push_back(core_id);
+    let mut bad = BTreeSet::new();
+    while let Some(cur) = queue.pop_front() {
+        for next in adj.get(&cur).into_iter().flatten() {
+            if visited.insert(next.clone()) {
+                if let Some(name) = id_to_name.get(next)
+                    && name.starts_with("frr-")
+                    && name != "frr-core"
+                {
+                    bad.insert(name.clone());
+                }
+                queue.push_back(next.clone());
+            }
+        }
+    }
+    Ok(bad.into_iter().collect())
 }
 
 pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
@@ -699,6 +1148,10 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
                 &text,
                 pure.contains(name.as_str()),
             );
+        }
+        if name == "frr-core" {
+            cx.check_core_manifest_edges(&repo, dir)
+                .map_err(|e| (EXIT_IO, e))?;
         }
         report.scanned.push(name.clone());
     }

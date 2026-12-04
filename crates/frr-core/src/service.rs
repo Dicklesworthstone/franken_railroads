@@ -24,6 +24,9 @@ impl fmt::Display for ServiceError {
 }
 impl std::error::Error for ServiceError {}
 
+/// Typed error returned by [`WeekTime::new`] and [`WeekTime::from_bytes`] (BDX-0011).
+pub type WeekTimeError = ServiceError;
+
 macro_rules! codec {
     ($($ty:ty),+ $(,)?) => {$(
         impl $ty {
@@ -81,13 +84,39 @@ pub struct AssignmentRef {
 }
 fields!(AssignmentRef { id, version });
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ServiceRun {
     pub plan: PlanId,
     pub version: u32,
     pub service: ServiceSymbol,
     pub date: ServiceDate,
     pub section: u8,
+}
+impl PartialOrd for ServiceRun {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for ServiceRun {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        #[cfg(not(feature = "mut-run-order-date-first"))]
+        let key = |r: &Self| (r.plan, r.version, r.service, r.date, r.section);
+        #[cfg(feature = "mut-run-order-date-first")]
+        let key = |r: &Self| (r.plan, r.version, r.date, r.service, r.section);
+        #[cfg(feature = "mut-run-order-date-first")]
+        if self.plan == other.plan
+            && self.version == other.version
+            && self.service != other.service
+            && self.date != other.date
+        {
+            // §39.6 planted potency mutant `mut-run-order-date-first` (BDX-0011 test 2):
+            // order `date` before `service` in `ServiceRun::cmp`.
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-run-order-date-first (run-order-date-first: comparing {self:?} vs {other:?} with date before service)"
+            );
+        }
+        key(self).cmp(&key(other))
+    }
 }
 fields!(ServiceRun {
     plan,

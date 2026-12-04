@@ -3640,6 +3640,17 @@ GAUGE_WIRE_HOMES = (
     ("src/time/calendar.rs", ("CivilInstant",)),
     ("src/lane.rs", ("LicenceLane", "PartnerId", "Taint")),
 )
+# BDX-0011 (§15.3, §16.4, §17.3, §17.6, §35.1; ruling CX-x2-05): single-home
+# declarations for TrackEnd + yard track keys in frr-core::key and shared
+# run-identity / local-service values in frr-core::service (YardId is in IDS_SHARED_SCALARS).
+SERVICE_KEY_HOMES = (
+    ("src/key.rs", ("TrackEnd", "TrackId", "BlockId", "LeadId")),
+    ("src/service.rs", (
+        "ServiceRun", "PlanId", "ServiceSymbol", "ServiceDate", "AssignmentId",
+        "AssignmentRef", "OwnerClass", "WeekTime", "ServiceDays", "LocalService",
+        "IndustryStop",
+    )),
+)
 # Week-0 public-archive capture inventory (`frr-archive`, standalone download tooling outside the §35.1
 # domain crate graph) declares `struct Target` for an HTTP download row, unrelated to §29.3
 # `frr_core::ids::Target` (`enum Target { Sandbox, Real }`). Only that exact (name, path, kind) is
@@ -3752,7 +3763,8 @@ def single_home_check(m, ctx):
             ids_home_rel = os.path.relpath(ids_home, base)
             has_ids_home = os.path.isfile(ids_home)
             gauge_names = tuple(n for _, ns in GAUGE_WIRE_HOMES for n in ns)
-            watched = set(ROUND4_SHARED_REFS) | set(IDS_SHARED_SCALARS) | set(gauge_names)
+            service_names = tuple(n for _, ns in SERVICE_KEY_HOMES for n in ns)
+            watched = set(ROUND4_SHARED_REFS) | set(IDS_SHARED_SCALARS) | set(gauge_names) | set(service_names)
             found, files = {n: [] for n in watched}, 0
             for _, d in members:
                 for dirpath, dirnames, names in os.walk(os.path.join(d, "src")):
@@ -3820,6 +3832,33 @@ def single_home_check(m, ctx):
                             viol.append(V(name, f"declared {len(at)} time(s), 0 in {gw_rel}; "
                                                 f"a shared gauge wire value has one home (CV-14): {where}"))
                     gw_homes[gw_rel] = {"checked": False, "why": f"{gw_rel} not present"}
+            svc_all_present, svc_checked_names, svc_at_home, svc_homes = True, 0, 0, {}
+            for rel_in_core, svc_names in SERVICE_KEY_HOMES:
+                svc_abs = os.path.join(homes[0], rel_in_core)
+                svc_rel = os.path.relpath(svc_abs, base)
+                if os.path.isfile(svc_abs):
+                    svc_checked_names += len(svc_names)
+                    local_ok = 0
+                    for name in svc_names:
+                        at = found[name]
+                        n_home = sum(p == svc_rel for p, _ in at)
+                        if n_home != 1 or len(at) != 1:
+                            where = ", ".join(f"{p}:{line}" for p, line in at) or "nowhere"
+                            viol.append(V(name, f"declared {len(at)} time(s), {n_home} in {svc_rel}; "
+                                                f"a shared service/yard type has one home (CV-14, CX-x2-05): {where}"))
+                        else:
+                            local_ok += 1
+                    svc_at_home += local_ok
+                    svc_homes[svc_rel] = {"checked": True, "names": len(svc_names), "declared_once_at_home": local_ok}
+                else:
+                    svc_all_present = False
+                    for name in svc_names:
+                        at = found[name]
+                        if at:
+                            where = ", ".join(f"{p}:{line}" for p, line in at)
+                            viol.append(V(name, f"declared {len(at)} time(s), 0 in {svc_rel}; "
+                                                f"a shared service/yard type has one home (CV-14, CX-x2-05): {where}"))
+                    svc_homes[svc_rel] = {"checked": False, "why": f"{svc_rel} not present"}
             _SINGLE_HOME_CACHE[base] = (viol, {
                 "checked": True, "home": key_home_rel, "names": len(ROUND4_SHARED_REFS), "members": len(members),
                 "files": files, "declared_once_at_home": sum(
@@ -3831,6 +3870,13 @@ def single_home_check(m, ctx):
                     "checked_names": gw_checked_names,
                     "declared_once_at_home": gw_at_home,
                     "homes": gw_homes,
+                },
+                "service": {
+                    "checked": svc_all_present,
+                    "names": len(service_names),
+                    "checked_names": svc_checked_names,
+                    "declared_once_at_home": svc_at_home,
+                    "homes": svc_homes,
                 }})
     viol, stats = _SINGLE_HOME_CACHE[base]
     ctx["single_home"] = dict(stats)

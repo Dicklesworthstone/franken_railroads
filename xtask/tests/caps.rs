@@ -596,3 +596,207 @@ fn key_sites_extra_home_must_name_guarded_type() {
         assert!(err.contains("extra home"), "{tag}: {err}");
     }
 }
+
+fn core_service_workspace(name: &str) -> PathBuf {
+    let n = N.fetch_add(1, Ordering::SeqCst);
+    let ws = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("caps-bdx0011-{name}-{}-{n}", std::process::id()));
+    fs::create_dir_all(ws.join("crates/frr-core/src/service")).unwrap();
+    fs::create_dir_all(ws.join("crates/frr-yard/src")).unwrap();
+    fs::create_dir_all(ws.join("registries")).unwrap();
+    fs::write(
+        ws.join("Cargo.toml"),
+        "[workspace]\nresolver = \"2\"\nmembers = [\"crates/frr-core\", \"crates/frr-yard\"]\n",
+    )
+    .unwrap();
+    fs::write(
+        ws.join("crates/frr-core/Cargo.toml"),
+        "[package]\nname = \"frr-core\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+    )
+    .unwrap();
+    fs::write(ws.join("crates/frr-core/src/lib.rs"), "pub mod service;\n").unwrap();
+    fs::copy(
+        root().join("crates/frr-core/src/service.rs"),
+        ws.join("crates/frr-core/src/service.rs"),
+    )
+    .unwrap();
+    fs::copy(
+        root().join("crates/frr-core/src/service/wire.rs"),
+        ws.join("crates/frr-core/src/service/wire.rs"),
+    )
+    .unwrap();
+    fs::copy(
+        root().join("crates/frr-core/src/service/traffic.rs"),
+        ws.join("crates/frr-core/src/service/traffic.rs"),
+    )
+    .unwrap();
+    fs::write(
+        ws.join("crates/frr-yard/Cargo.toml"),
+        "[package]\nname = \"frr-yard\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nfrr-core = { path = \"../frr-core\" }\n",
+    )
+    .unwrap();
+    fs::write(
+        ws.join("crates/frr-yard/src/lib.rs"),
+        "pub const YARD: u8 = 1;\n",
+    )
+    .unwrap();
+    fs::copy(
+        root().join("xtask/fixtures/caps/clean/registries/regions.toml"),
+        ws.join("registries/regions.toml"),
+    )
+    .unwrap();
+    fs::copy(
+        root().join("xtask/fixtures/caps/clean/registries/key_sites.toml"),
+        ws.join("registries/key_sites.toml"),
+    )
+    .unwrap();
+    ws
+}
+
+/// BDX-0011 test 6 (`service-is-data-only`): the committed `frr-core/src/service*.rs`
+/// files pass; a planted free `fn expand(&ServiceRun) -> Vec<ServiceRun>`, an inherent
+/// behavior method, and a behavior function in `service/traffic.rs` each fail by rule name.
+#[test]
+fn service_is_data_only_lint() {
+    eprintln!(
+        "checking caps/service-is-data-only on committed service module and planted behaviors"
+    );
+    let clean = core_service_workspace("svc-clean");
+    let r = run(&clean);
+    assert_eq!(r.exit(), caps::EXIT_OK, "{}", r.lines());
+
+    // Plant 1: free function `fn expand(&ServiceRun) -> Vec<ServiceRun>` in service.rs.
+    let free_ws = core_service_workspace("svc-free-expand");
+    append(
+        &free_ws,
+        "crates/frr-core/src/service.rs",
+        "\npub fn expand(run: &ServiceRun) -> Vec<ServiceRun> {\n    vec![*run]\n}\n",
+    );
+    let f = only(&run(&free_ws), "caps/service-is-data-only");
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert_eq!(f[0].0, "crates/frr-core/src/service.rs");
+    assert!(f[0].1.contains("expand"), "{f:?}");
+
+    // Plant 2: inherent behavior method on ServiceRun in service.rs.
+    let method_ws = core_service_workspace("svc-method-expand");
+    append(
+        &method_ws,
+        "crates/frr-core/src/service.rs",
+        "\nimpl ServiceRun {\n    pub fn expand(&self) -> Vec<ServiceRun> {\n        vec![*self]\n    }\n}\n",
+    );
+    let f = only(&run(&method_ws), "caps/service-is-data-only");
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert_eq!(f[0].0, "crates/frr-core/src/service.rs");
+    assert!(f[0].1.contains("expand"), "{f:?}");
+
+    // Plant 3: behavior function in service submodule (BD-0095.1 traffic.rs runs under same lint).
+    let sub_ws = core_service_workspace("svc-submod-behavior");
+    append(
+        &sub_ws,
+        "crates/frr-core/src/service/traffic.rs",
+        "\npub fn advance_handoff(state: HandoffState) -> HandoffState {\n    state\n}\n",
+    );
+    let f = only(&run(&sub_ws), "caps/service-is-data-only");
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert_eq!(f[0].0, "crates/frr-core/src/service/traffic.rs");
+    assert!(f[0].1.contains("advance_handoff"), "{f:?}");
+}
+
+/// BDX-0011 test 8 (No upward edge): `cargo metadata` for `frr-core` under default and
+/// `--all-features` lists no `frr-*` dependency; planting `frr-yard` in `frr-core/Cargo.toml`
+/// fails both `caps/core-upward-edge` and `cargo metadata`.
+#[test]
+fn frr_core_no_upward_edge() {
+    eprintln!(
+        "checking frr-core has no frr-* dependency under default and --all-features metadata, plus planted frr-yard failure"
+    );
+    let default_deps = caps::core_frr_deps_via_metadata(&root(), false).unwrap();
+    let all_feat_deps = caps::core_frr_deps_via_metadata(&root(), true).unwrap();
+    assert!(
+        default_deps.is_empty(),
+        "frr-core must have no frr-* dependencies (default): {default_deps:?}"
+    );
+    assert!(
+        all_feat_deps.is_empty(),
+        "frr-core must have no frr-* dependencies (--all-features): {all_feat_deps:?}"
+    );
+
+    let ws = core_service_workspace("core-upward");
+    assert_eq!(run(&ws).exit(), caps::EXIT_OK);
+    assert!(
+        caps::core_frr_deps_via_metadata(&ws, false)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        caps::core_frr_deps_via_metadata(&ws, true)
+            .unwrap()
+            .is_empty()
+    );
+
+    // Plant an upward `frr-yard` dependency in `frr-core` (and remove reverse edge so workspace resolves).
+    fs::write(
+        ws.join("crates/frr-yard/Cargo.toml"),
+        "[package]\nname = \"frr-yard\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+    )
+    .unwrap();
+    append(
+        &ws,
+        "crates/frr-core/Cargo.toml",
+        "\n[dependencies]\nfrr-yard = { path = \"../frr-yard\" }\n",
+    );
+    let f = only(&run(&ws), "caps/core-upward-edge");
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert_eq!(f[0].0, "crates/frr-core/Cargo.toml");
+    assert!(f[0].1.contains("frr-yard"), "{f:?}");
+    assert_eq!(
+        caps::core_frr_deps_via_metadata(&ws, false).unwrap(),
+        vec!["frr-yard".to_string()]
+    );
+    assert_eq!(
+        caps::core_frr_deps_via_metadata(&ws, true).unwrap(),
+        vec!["frr-yard".to_string()]
+    );
+}
+
+/// BDX-0011 test 9 (Construction lint): committed `registries/key_sites.toml` guards
+/// `TrackId`, `BlockId`, and `LeadId`; planting `TrackId::new_checked` outside a registered
+/// site fails `caps/key-construction` and registering the site passes.
+#[test]
+fn yard_track_keys_construction_lint() {
+    eprintln!(
+        "checking caps/key-construction enforces registered minting sites for TrackId/BlockId/LeadId"
+    );
+    let committed = caps::load_key_sites(&root().join(caps::KEY_SITES)).unwrap();
+    for key_ty in ["TrackId", "BlockId", "LeadId"] {
+        assert!(
+            committed.guard.types.iter().any(|t| t == key_ty),
+            "committed registries/key_sites.toml must guard {key_ty}"
+        );
+    }
+
+    let ws = fixture("bdx0011-track-key");
+    edit(&ws, KEY_SITES_REL, |s| {
+        s.replace("\"TrackId\"]", "\"TrackId\", \"BlockId\", \"LeadId\"]")
+    });
+    let plant = "\npub fn forge_track_keys() -> (TrackId, BlockId, LeadId) {\n    (TrackId::new_checked(1), BlockId::new_checked(2), LeadId::new_checked(3))\n}\n";
+    append(&ws, RUNTIME_LIB, plant);
+    let f = only(&run(&ws), "caps/key-construction");
+    assert_eq!(f.len(), 3, "{f:?}");
+    for expected in [
+        "TrackId::new_checked in fixture_runtime::forge_track_keys",
+        "BlockId::new_checked in fixture_runtime::forge_track_keys",
+        "LeadId::new_checked in fixture_runtime::forge_track_keys",
+    ] {
+        assert!(
+            f.iter().any(|(_, d)| d.contains(expected)),
+            "missing {expected} in {f:?}"
+        );
+    }
+    append(
+        &ws,
+        KEY_SITES_REL,
+        "\n[[site]]\nsite = \"fixture_runtime::forge_track_keys\"\nrole = \"mint\"\n",
+    );
+    assert_eq!(run(&ws).exit(), caps::EXIT_OK);
+}

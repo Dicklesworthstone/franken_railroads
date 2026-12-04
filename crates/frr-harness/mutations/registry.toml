@@ -594,3 +594,13 @@ package = "frr-harness"
 test = "selftest"
 kills = ["admission_wrong_scope_receipt"]
 bead = "BD-0050"
+
+[[mutant]]
+id = "mut-run-order-date-first"
+package = "frr-core"
+test = "service"
+kills = [
+    "run_identity_and_order_freeze_all_five_fields",
+    "service_run_order_golden",
+]
+bead = "BDX-0011"
