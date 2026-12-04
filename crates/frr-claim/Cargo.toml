@@ -17,6 +17,7 @@ serde.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+toml.workspace = true
 
 [features]
 # §39.6 planted potency mutants (BD-0019.3 tests 6, 7 and 9); never enabled outside `xtask mutants`.
@@ -29,6 +30,10 @@ mut-cutid-omits-roles = []
 mut-reduce-mean-of-ratios = []
 mut-reduce-time-weighted-harmonic = []
 mut-reduce-ignore-containment = []
+# §39.6 planted potency mutants (BD-0019.5 tests 4, 6 and 8); never enabled outside `xtask mutants`.
+mut-wc-modal-class-identified = []
+mut-wc-sample-as-measured = []
+mut-wc-kpi-calibrated = []
 
 [lints]
 workspace = true

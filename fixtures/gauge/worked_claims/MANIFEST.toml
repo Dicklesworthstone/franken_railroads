@@ -1,0 +1,46 @@
+# Permanent Gauge worked Claim fixture manifest (BD-0019.5; plan §8.4, §39.5, §39.10).
+#
+# Placed under `fixtures/gauge/worked_claims/` rather than `fixtures/permanent/gauge/`
+# following the BD-0019.1 precedent (commit 0ed042e), because
+# `crates/frr-harness/src/fixtures.rs` enforces that `fixtures/permanent/` contains
+# strictly the §39.5 counterexample directories listed in `fixtures/permanent/MANIFEST.toml`.
+#
+# Removing or editing any fixture file changes its BLAKE3 digest and fails
+# `worked_claims::fixture_manifest_complete`.
+
+schema_version = 1
+hash_algorithm = "blake3"
+domain = "frr.gauge.worked_claims.v1"
+plan_anchor = "§8.4 (lines 2019-2026)"
+
+[[fixture]]
+id = "county_gtm"
+file = "county_gtm.json"
+blake3 = "d27a60a7e9df608cda8b642ced8403100b765f09fead692f01bdac9875ccad67"
+author = "MaroonHollow (BD-0019.5)"
+captured_date = "2026-12-04"
+plan_anchor = "§8.4 (lines 2019-2026), §7.4 NL-12"
+
+[[fixture]]
+id = "segment_density"
+file = "segment_density.json"
+blake3 = "eedcb91183b20522a09415b097fe1ae83ba4cb8e6bae270293ab9bb05697b2d9"
+author = "MaroonHollow (BD-0019.5)"
+captured_date = "2026-12-04"
+plan_anchor = "§8.4 (lines 2019-2026), OD-05"
+
+[[fixture]]
+id = "siding_length"
+file = "siding_length.json"
+blake3 = "0eff767316897bf7a87956f9de99992f65e721c223b4fc5e56208382288b6ce1"
+author = "MaroonHollow (BD-0019.5)"
+captured_date = "2026-12-04"
+plan_anchor = "§8.4 (lines 2019-2026), §7.4 NL-9"
+
+[[fixture]]
+id = "kernel_kpi"
+file = "kernel_kpi.json"
+blake3 = "44b869bf395bf4733e8d7a1ea53eb2b0ad351f6f6230474eb21ec58e00a707a3"
+author = "MaroonHollow (BD-0019.5)"
+captured_date = "2026-12-04"
+plan_anchor = "§8.4 (lines 2019-2026), ANTI-01, CF-02"

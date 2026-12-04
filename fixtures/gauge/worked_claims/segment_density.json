@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "fixture_id": "segment_density",
+  "capture_record": {
+    "author": "MaroonHollow (BD-0019.5)",
+    "captured_date": "2026-12-04",
+    "construction_method": "Hand-constructed illustrative synthetic fixture per plan §8.4 (Segment density class); expected outputs derived manually without running frr.",
+    "plan_anchor": "§8.4 (lines 2019-2026), OD-05",
+    "hand_computed_expected": "Ensemble draws [18, 22] MGT cross the 20 MGT bin edge -> Additivity::Categorical, ClaimValue::Category, KnowledgeState::Bounded over 2 candidate classes ['10-20 MGT', '20-40 MGT'], never Identified single modal class; OD-05 public lane allows density class only and refuses operator split (RC-202).",
+    "illustrative_synthetic": true
+  },
+  "inputs": {
+    "segment_id": "SEG-MIDWEST-042",
+    "target_year": 2024,
+    "convention": "route_gross_tons_per_year",
+    "bin_edge_mgt": 20,
+    "ensemble_draws_mgt": [18, 19, 21, 22],
+    "candidate_classes": ["10-20 MGT", "20-40 MGT"],
+    "modal_class": "10-20 MGT",
+    "schedule_720_constraint_only": true
+  },
+  "expected": {
+    "class": "estimated",
+    "colour": "estimated",
+    "knowledge": "bounded",
+    "value_tag": "category",
+    "additivity": "categorical",
+    "plane": "truth",
+    "reality": "no_claim",
+    "candidate_class_count": 2
+  },
+  "narrower_eligible_request": {
+    "request_id": "segment_density.narrower.bounded_class",
+    "description": "Public segment density rendered as bounded candidate density classes without operator split (OD-05).",
+    "requested_lane": "Open",
+    "expected_eligible": true
+  },
+  "stronger_refused_request": {
+    "request_id": "segment_density.stronger.public_operator_split",
+    "description": "Public-lane operator split (or continuous single-point tonnage) on segment density exceeding OD-05 default.",
+    "requested_lane": "Open",
+    "expected_refusal_code": 202
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "fixture_id": "county_gtm",
+  "capture_record": {
+    "author": "MaroonHollow (BD-0019.5)",
+    "captured_date": "2026-12-04",
+    "construction_method": "Hand-constructed illustrative synthetic fixture per plan §8.4 (County GTM); expected outputs derived manually without running frr.",
+    "plan_anchor": "§8.4 (lines 2019-2026), §7.4 NL-12",
+    "hand_computed_expected": "NEI leaf Reported/About::Record -> derived fuel Derived (1,250,000 gal; inventory_year=2020 != activity_pattern_vintage=2017) -> county GTM Estimated/colour Estimated (1,000 million GTM at 1,250 gal/MGTM); accident-point audit keeps colour Estimated; operator-share request Refused with RC-202 and zero numeric slots.",
+    "illustrative_synthetic": true
+  },
+  "inputs": {
+    "county_fips": "17031",
+    "scc_code": "2285002006",
+    "species": "NOx",
+    "inventory_year": 2020,
+    "activity_pattern_vintage": 2017,
+    "nei_emissions_short_tons": 12500,
+    "fuel_factor_gal_per_short_ton": 100,
+    "derived_fuel_gallons": 1250000,
+    "fuel_intensity_gal_per_million_gtm": 1250,
+    "estimated_million_gtm": 1000,
+    "accident_point_audit_present": true
+  },
+  "expected": {
+    "leaf_class": "reported",
+    "fuel_class": "derived",
+    "gtm_class": "estimated",
+    "gtm_colour": "estimated",
+    "knowledge": "bounded",
+    "value_tag": "interval",
+    "additivity": "extensive",
+    "plane": "truth",
+    "reality": "no_claim",
+    "operator_share_refusal_code": 202
+  },
+  "narrower_eligible_request": {
+    "request_id": "county_gtm.narrower.county_year_gtm",
+    "description": "County x year Class I GTM estimate under versioned fuel-intensity scale with transfer uncertainty.",
+    "requested_lane": "Open",
+    "expected_eligible": true
+  },
+  "stronger_refused_request": {
+    "request_id": "county_gtm.stronger.operator_shares",
+    "description": "Disaggregate NEI county fuel into carrier operator shares without independent shared-track support (NL-12).",
+    "requested_lane": "Open",
+    "expected_refusal_code": 202
+  }
+}

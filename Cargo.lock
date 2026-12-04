@@ -162,6 +162,7 @@ dependencies = [
  "frr-core",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

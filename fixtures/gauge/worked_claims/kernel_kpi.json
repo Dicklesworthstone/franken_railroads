@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "fixture_id": "kernel_kpi",
+  "capture_record": {
+    "author": "MaroonHollow (BD-0019.5)",
+    "captured_date": "2026-12-04",
+    "construction_method": "Hand-constructed illustrative synthetic fixture per plan §8.4 (Sealed-world kernel KPI); expected outputs derived manually without running frr.",
+    "plan_anchor": "§8.4 (lines 2019-2026), ANTI-01, CF-02",
+    "hand_computed_expected": "Shortline-1 sealed episode [0, 86,400,000 ms): 42/48 on-time car connections -> ClaimValue::Exact(42), EvidenceClass::Synthetic, EvidenceColour::Verified (checked episode count, About::Record), Plane::Truth, Validity::Simulated{TickWindow}, Reality::NoClaim. Actor delivered trip-plan report with 900,000 ms lag is a distinct Plane::Actor Claim with distinct ClaimId. Presenting sealed count as real-carrier forecast refused (RC-201).",
+    "illustrative_synthetic": true
+  },
+  "inputs": {
+    "world_id": 1,
+    "episode_start_ms": 0,
+    "episode_end_ms": 86400000,
+    "eligible_connections_denominator": 48,
+    "completed_on_time_connections": 42,
+    "actor_report_lag_ms": 900000,
+    "actor_reported_connections": 40
+  },
+  "expected": {
+    "class": "synthetic",
+    "colour": "verified",
+    "knowledge": "identified",
+    "value_tag": "exact",
+    "additivity": "extensive",
+    "plane": "truth",
+    "reality": "no_claim",
+    "actor_plane": "actor"
+  },
+  "narrower_eligible_request": {
+    "request_id": "kernel_kpi.narrower.sealed_count_no_claim",
+    "description": "Exact sealed-world car-connection count (42 of 48) on Plane::Truth with Reality::NoClaim.",
+    "requested_lane": "Open",
+    "expected_eligible": true
+  },
+  "stronger_refused_request": {
+    "request_id": "kernel_kpi.stronger.real_carrier_forecast",
+    "description": "Present sealed-world Shortline-1 KPI count as a calibrated real-carrier forecast (ANTI-01).",
+    "requested_lane": "Open",
+    "expected_refusal_code": 201
+  }
+}

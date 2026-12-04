@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "fixture_id": "siding_length",
+  "capture_record": {
+    "author": "MaroonHollow (BD-0019.5)",
+    "captured_date": "2026-12-04",
+    "construction_method": "Hand-constructed illustrative synthetic fixture per plan §8.4 (Siding usable length); expected outputs derived manually without running frr.",
+    "plan_anchor": "§8.4 (lines 2019-2026), §7.4 NL-9",
+    "hand_computed_expected": "Mapped geometry, Form 71 crossing obs, independent obs, and Schedule 700 system total stay separate inputs (Schedule 700 has distinct reporting basis -> pooling refuses RC-150). Class II latent -> Bounded [2,100,000 mm, 2,450,000 mm]; Class III latent -> ScenarioAxis; sampled 2,312,400 mm -> EvidenceClass::Synthetic with realization key, refused as operating clearance (RC-201).",
+    "illustrative_synthetic": true
+  },
+  "inputs": {
+    "siding_id": "SID-PRAIRIE-11",
+    "mapped_geometry_mm": 2380000,
+    "form71_crossing_obs_mm": 2250000,
+    "independent_obs_mm": 2300000,
+    "schedule_700_system_total_track_miles": 14200,
+    "class_ii_lower_mm": 2100000,
+    "class_ii_upper_mm": 2450000,
+    "sampled_length_mm": 2312400,
+    "realization_seed": 77
+  },
+  "expected": {
+    "class_ii_knowledge": "bounded",
+    "class_iii_knowledge": "scenario_axis",
+    "sampled_class": "synthetic",
+    "sampled_colour": "unrated",
+    "additivity": "extensive",
+    "plane": "truth",
+    "reality": "no_claim",
+    "schedule_700_pool_refusal_code": 150
+  },
+  "narrower_eligible_request": {
+    "request_id": "siding_length.narrower.class_ii_bounded",
+    "description": "Class II usable-length latent bounded to [2,100,000 mm, 2,450,000 mm] with vintage and holdout.",
+    "requested_lane": "Open",
+    "expected_eligible": true
+  },
+  "stronger_refused_request": {
+    "request_id": "siding_length.stronger.sampled_clearance",
+    "description": "Offer a Synthetic sampled siding length (2,312,400 mm) as a real operating clearance (NL-9).",
+    "requested_lane": "Open",
+    "expected_refusal_code": 201
+  }
+}
