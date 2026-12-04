@@ -22,7 +22,9 @@ paths = ["crates/frr-core/src/refusal/catalogue_gen.rs"]
 
 [[crate]]
 name = "frr-core"
-cap = 12000
+cap = 17000
+record = "LOC-0001-frr-core"
+note = "12000 -> 17000 by record LOC-0001-frr-core (owner decision 2026-12-04)"
 
 [[crate]]
 name = "frr-claim"
@@ -225,3 +227,12 @@ note = "tools/plan-check: no spine cap; counted and reported, not failed (HYPOTH
 [[uncapped]]
 name = "frr-archive"
 note = "Week-0 archive tooling (BD-0007): not in the §35.1 crate map; counted and reported, not failed (HYPOTHESIS, as for xtask)"
+
+[[record]]
+id = "LOC-0001-frr-core"
+scope = "frr-core"
+allows = 17000
+responsibility = "frr-core production stood at 11984 of its 12000 cap (loc lane at 6a42633) while at least seven open P0 beads must add root value types there, as plan §35.1 and tools/plan-check/shared_vocabulary.toml home them: BDX-0012 (frr-877.14) decision and exposure declarations, BD-0345 (frr-877.9) time scales, BD-0344 (frr-877.8) AmountResult and typed equations, the fa-money-core adapter (frr-877.12) and its battery (frr-877.10), the frr-core::service handoff values (frr-1f0.1.1) and the taint lattice (frr-neo.1.3). Splitting the crate would contradict those homes; the owner chose a raised cap over a split or deferral. The cap still binds: a later raise needs its own record."
+verification = "cargo xtask loc in every lane fails loc/over-cap above 17000 and loc/cap-changed-unreviewed for any further change without a reviewed record; FoggySpring checks the production count in each batch verification of the beads above."
+reviewed_by = "owner (operator decision on FoggySpring's frr-core cap question, 2026-12-04, option 'Raise to 17,000')"
+date = "2026-12-04"
