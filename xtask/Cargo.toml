@@ -36,6 +36,10 @@ mut-adm-skip-pin-fields = []
 mut-po-suite-1-deps-manifest-only = []
 mut-po-suite-1-deps-asup-version-only = []
 mut-po-suite-1-deps-accept-any-receipt = []
+# BD-0333.2 (§0.7, §32.2, §39.10) executable-contract check potency mutants.
+mut-contracts-skip-raw-int-scan = []
+mut-contracts-allowed-traces-only = []
+mut-contracts-oracle-filename-only = []
 
 [dev-dependencies]
 serde_json.workspace = true

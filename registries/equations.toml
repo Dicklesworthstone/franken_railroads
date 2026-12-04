@@ -1,0 +1,77 @@
+# Registered typed equations and conversion laws (BD-0333.2; plan §0.7, §32.2,
+# §35.2, §39.5 DR suite case 14).
+#
+# Every [[equation]] row declares its operand units, result unit, value
+# perimeter, domain assumptions, owner section, and Rust signature/body that
+# compiles against `tools/plan-check/contracts` (BD-0333.1) and the `frr-core`
+# unit newtypes. `cargo xtask check-contracts` compiles each registered
+# equation and scans its body for raw-integer extractions (`.0`, `.value()`,
+# `.get()`, `.minor()`, `as i128`, ...) mixed across distinct unit newtypes.
+# Legitimate conversions go through registered [[conversion_law]] rows.
+
+schema_version = 1
+
+[[conversion_law]]
+id = "LAW-7"
+numeric_id = 7
+name = "exact_speed_mph_kmh"
+from_unit = "SpeedUnit::Mph"
+to_unit = "SpeedUnit::Kmh"
+exact_factor = "25146/15625"
+owner_section = "§32.2"
+authority = "FACT: NIST Handbook 133 Appendix E (1 international mile = 1.609344 km exactly)"
+note = "Matches frr_core::quantity::ExactSpeed::checked_cmp and ConversionLawId::from_registered(7)."
+
+[[conversion_law]]
+id = "LAW-13"
+numeric_id = 13
+name = "exact_speed_quantize_mm_per_s"
+from_unit = "ExactSpeed"
+to_unit = "MmPerSecond"
+exact_factor = "11176/25 (mph) or 2500/9 (km/h)"
+owner_section = "§32.2"
+authority = "FACT: international mile (1,609,344 mm) and 3,600 s/h; floor rounding for executable caps"
+note = "Matches frr_core::quantity::ExactSpeed::executable_cap and ConversionLawId::from_registered(13)."
+
+[[equation]]
+id = "EQ-DR14-SHADOW-COST"
+name = "shadow_cost_within_budget"
+owner_section = "§32.2"
+operand_units = ["MoneyPer<CarHours>", "CarHours", "Money"]
+result_unit = "bool"
+value_perimeter = "Checked i128 minor units in one Currency; no float or raw-integer comparison across dimensions"
+domain_assumptions = [
+    "shadow_rate and budget share one Currency (verified by Money currency equality in frr-core; BD-0344 binds MoneyPer<CarHours> to Currency)",
+    "delay is a nonnegative CarHours quantity within checked i128 product range",
+    "overflow returns None (UnresolvedReason::Overflow in BD-0344 AmountResult<Money>)",
+]
+signature = "pub fn shadow_cost_within_budget(shadow_rate: MoneyPer<CarHours>, delay: CarHours, budget: Money) -> Option<bool>"
+body = """
+let delay_cost: Money = shadow_rate.checked_mul_car_hours(delay)?;
+Some(money_cmp(delay_cost, budget).is_le())
+"""
+implementation = "planned:BD-0344 (crates/frr-core/src/quantity.rs)"
+status = "contract-only"
+note = "DR suite case 14 green control (§32.2 line 18703, §39.5 line 20262): Money per car-hour * CarHours -> Money, compared with Money."
+
+[[equation]]
+id = "EQ-EXACT-SPEED-CMP"
+name = "exact_speed_cross_product_cmp"
+owner_section = "§32.2"
+operand_units = ["ExactSpeed", "ExactSpeed"]
+result_unit = "Ordering"
+value_perimeter = "Canonical reduced u32/NonZeroU32 speeds in mph or km/h compared via checked u128 cross-products; never narrowed or converted to float"
+domain_assumptions = [
+    "both speeds are reduced canonical nonnegative ExactSpeed values in SpeedUnit::Mph or SpeedUnit::Kmh",
+    "1 mi = 1.609344 km (mph * 25146 / 15625 = km/h; NIST Handbook 133 Appendix E, FACT)",
+    "all intermediate u128 cross-products stay below 2^79 and are overflow-checked",
+]
+signature = "pub fn exact_speed_cross_product_cmp(left: ExactSpeed, right: ExactSpeed) -> Result<Ordering, QuantityFault>"
+body = """
+let _law = ConversionLawId::from_registered(7);
+left.checked_cmp(right)
+"""
+implementation = "crates/frr-core/src/quantity.rs::ExactSpeed::checked_cmp"
+conversion_laws = ["LAW-7"]
+status = "active"
+note = "§32.2 ExactSpeed mph/km/h comparison law (BD-0012.2); exercises whitelisted LAW-7."

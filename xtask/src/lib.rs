@@ -9,6 +9,7 @@
 mod audit_crew_duty;
 pub mod caps;
 pub mod ci_lane;
+pub mod contracts;
 pub mod deny;
 pub mod deps;
 pub mod det;
@@ -203,6 +204,12 @@ pub const CHECKS: &[Check] = &[
         about: "regenerate or verify the BD-0014 refusal catalogue, exit/family tables, docs and surface lists",
         run: Some(refusals::run),
     },
+    Check {
+        name: "check-contracts",
+        owner: "BD-0333.2",
+        about: "typed-equation unit lint, state-machine witness replay and oracle independence (registries/{equations,state_machines,known_answers}.toml)",
+        run: Some(contracts::check),
+    },
 ];
 
 /// Look up a registered check by name.
@@ -362,6 +369,7 @@ mod tests {
                     | "yard-capacity"
                     | "check-equipment-route"
                     | "gen-refusals"
+                    | "check-contracts"
             );
             assert_eq!(c.run.is_some(), landed, "{}", c.name);
         }

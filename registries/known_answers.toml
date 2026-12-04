@@ -1,0 +1,55 @@
+# Registered known answers and independent oracle capture records (BD-0333.2;
+# plan §0.7, §35.2, §39.10, GATE-HARN-5).
+#
+# Every [[known_answer]] row carries a full §39.10 capture record (oracle name,
+# kind, version, platform, inputs_digest, outputs_digest, command, captured_by,
+# date, licence, independence). `cargo xtask check-contracts` fails any row
+# whose oracle is absent, equals the production path, leaks into a production
+# closure, or shares a helper package with the code under test via BD-0002's
+# closure data (`contracts/oracle-independence`).
+
+schema_version = 1
+
+[[known_answer]]
+id = "KA-PHILOX4X32-10-RANDOM123"
+owner_section = "§6.7"
+fixture = "crates/frr-core/src/rng/philox.rs::tests::philox_random123_kat"
+expected_value = "[[0x6627e8d5,0xe169c58d,0xbc57ac4c,0x9b00dbd8],[0x408f276d,0x41c83b0e,0xa20bc7c6,0x6d5451fd],[0xd16cfe09,0x94fdcceb,0x5001e420,0x24126ea1]]"
+production_package = "frr-core"
+production_path = "crates/frr-core/src/rng/philox.rs::philox4x32_10"
+note = "Three classic Random123 kat_vectors (zeros, all-ones, pi digits) for 10-round Philox4x32 (BD-0015 / LIFT-PHILOX-1)."
+
+[known_answer.oracle]
+name = "D. E. Shaw Research Random123 kat_vectors / upstream frankensim fs-rand philox reference"
+kind = "published_source"
+version = "Random123-1.09 / frankensim@fa79f7eb0550e5c0a3af63df5df5819113806056"
+platform = "exact-integer-cross-isa (D0); independently verified on python3 aarch64-apple-darwin"
+inputs_digest = "sha256:a9dd408f20a11a16941a270b52867444fabb4a3d97ac5255a5e3996f3e5157c0"
+outputs_digest = "sha256:2ebf0c844c4a8b76472c198346bee197e645079bb10034a681be27bdf2633893"
+command = "python3 -I independent 10-round Philox4x32 integer reference cross-checked against Random123 kat_vectors (Salmon et al., SC11 2011) and upstream crates/fs-rand/src/philox.rs sha256:2cb5bbfe21d6bf5438283476ed82fd291c7461d888f5877ba221d7254c13b4e3"
+captured_by = "MaroonHollow (BD-0333.2)"
+date = "2026-12-03"
+licence = "BSD-3-Clause (Random123) / MIT with OpenAI/Anthropic Rider (frankensim)"
+independence = "Published Random123 specification vectors verified by a standalone Python integer implementation; shares zero crates, source files, or helpers with frr-core."
+
+[[known_answer]]
+id = "KA-EXACT-SPEED-NIST-RATIONALS"
+owner_section = "§32.2"
+fixture = "crates/frr-core/tests/quantity.rs::exact_speed_eq_15kmh,exact_speed_neighbours_1e5,exact_speed_mph_60_12345_controls,executable_cap_floors_15kmh"
+expected_value = "78125/8382 mph == 15 km/h; 60.12345 mph = 15118642737/156250000 km/h = 1679849193/62500 mm/s; floor caps 4166 (+2/3) and 26877 (+36693/62500) mm/s"
+production_package = "frr-core"
+production_path = "crates/frr-core/src/quantity.rs::ExactSpeed"
+note = "BD-0012 exact speed comparison and executable-cap floor residuals pinned by exact rational arithmetic independent of frr-core."
+
+[known_answer.oracle]
+name = "NIST Handbook 133 Appendix E international mile law verified with Python fractions.Fraction"
+kind = "external_tool"
+version = "NIST Handbook 133 App. E (1 mi = 1.609344 km exact) + CPython fractions.Fraction"
+platform = "exact-rational-cross-isa (D0); independently verified on python3 aarch64-apple-darwin"
+inputs_digest = "sha256:0f78c70c906cc7269f1d22d9d21e5f9a4d7e250bd221b7566e6ca702f371c4a4"
+outputs_digest = "sha256:d62ea60043b6103c76270683d10684847f33455445e83bb488881e8a9437b922"
+command = "python3 -I fractions.Fraction exact rational derivation from 1 mi = 1,609,344 mm and 1 h = 3,600 s"
+captured_by = "MaroonHollow (BD-0333.2)"
+date = "2026-12-03"
+licence = "Public domain (NIST) / PSF-2.0 (CPython)"
+independence = "Derived directly from NIST Handbook 133 Appendix E exact rational definitions using Python fractions.Fraction; shares zero crates, source files, or helpers with frr-core::quantity."

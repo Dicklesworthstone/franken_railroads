@@ -280,3 +280,48 @@ name = "refusals"
 files = ["registries/refusals.toml"]
 validator = "refusals"
 note = "BD-0014 single outward refusal registry, D8 families, exit table and generated docs (xtask::refusals)"
+
+[[registry]]
+name = "equations"
+files = ["registries/equations.toml"]
+note = "BD-0333.2 §0.7/§32.2 registered typed equations and ConversionLawId whitelist (xtask::contracts)"
+[registry.section.schema_version]
+type = "integer"
+[registry.section.conversion_law]
+type = "rows"
+absent_ok = true
+id = "id"
+unique = ["numeric_id"]
+required = { id = "string", numeric_id = "integer", name = "string", from_unit = "string", to_unit = "string", exact_factor = "string", owner_section = "string", authority = "string" }
+optional = { note = "string" }
+[registry.section.equation]
+type = "rows"
+id = "id"
+unique = ["name"]
+required = { id = "string", name = "string", owner_section = "string", operand_units = { type = "string-array", min_items = 1 }, result_unit = "string", value_perimeter = "string", domain_assumptions = { type = "string-array", min_items = 1 }, signature = "string", body = "string", implementation = "string" }
+optional = { conversion_laws = "string-array", status = { type = "string", one_of = ["active", "contract-only"] }, note = "string" }
+
+[[registry]]
+name = "state-machines"
+files = ["registries/state_machines.toml"]
+note = "BD-0333.2 §0.7 state-machine transition contracts and witness traces (xtask::contracts)"
+[registry.section.schema_version]
+type = "integer"
+[registry.section.machine]
+type = "rows"
+id = "id"
+unique = ["name"]
+required = { id = "string", name = "string", owner_section = "string", initial_state = "string", states = { type = "string-array", min_items = 2 }, transitions = { type = "array", min_items = 1 }, allowed_traces = { type = "array", min_items = 1 }, forbidden_traces = { type = "array", min_items = 1 }, implementation = "string" }
+optional = { fixture = "boolean", note = "string" }
+
+[[registry]]
+name = "known-answers"
+files = ["registries/known_answers.toml"]
+note = "BD-0333.2 §0.7/§39.10 registered known answers and independent oracle capture records (xtask::contracts)"
+[registry.section.schema_version]
+type = "integer"
+[registry.section.known_answer]
+type = "rows"
+id = "id"
+required = { id = "string", owner_section = "string", fixture = "string", expected_value = "string", production_package = "string", production_path = "string", oracle = { type = "table", required = { name = "string", kind = { type = "string", one_of = ["published_source", "external_tool", "independent_crate", "independent_lab_runner"] }, version = "string", platform = "string", inputs_digest = "string", outputs_digest = "string", command = "string", captured_by = "string", date = "date", licence = "string", independence = "string" }, optional = { package = "string", source_path = "string", closure_receipt = "string" } } }
+optional = { production_closure_receipt = "string", note = "string" }

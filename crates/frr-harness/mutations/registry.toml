@@ -604,3 +604,24 @@ kills = [
     "service_run_order_golden",
 ]
 bead = "BDX-0011"
+
+[[mutant]]
+id = "mut-contracts-skip-raw-int-scan"
+package = "xtask"
+test = "contracts"
+kills = ["equation_units_plant_rejected"]
+bead = "BD-0333.2"
+
+[[mutant]]
+id = "mut-contracts-allowed-traces-only"
+package = "xtask"
+test = "contracts"
+kills = ["state_machine_forbidden_trace_rejected"]
+bead = "BD-0333.2"
+
+[[mutant]]
+id = "mut-contracts-oracle-filename-only"
+package = "xtask"
+test = "contracts"
+kills = ["oracle_shared_helper_fails"]
+bead = "BD-0333.2"

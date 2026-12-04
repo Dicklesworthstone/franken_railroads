@@ -1,0 +1,36 @@
+# Registered state-machine transition contracts and witness traces (BD-0333.2;
+# plan §0.7, §35.2).
+#
+# Each [[machine]] row declares its states, initial state, reference transition
+# relation, allowed witness traces (must reach `expected_state`), forbidden
+# witness traces (must be refused at exact `refused_at_step`), and the
+# implementation entry point that `cargo xtask check-contracts` replays them
+# against.
+#
+# First entries (HYPOTHESIS): until WP-41 registers the §23.6 two-book
+# settlement transition oracle and WP-31 registers the Cab `op.status`
+# resolution states, this registry holds the three-state fixture contract
+# exercised by BD-0333.2's witness-trace replay suite.
+
+schema_version = 1
+
+[[machine]]
+id = "SM-FIXTURE-THREE-STATE"
+name = "fixture_three_state_settlement_contract"
+owner_section = "§0.7"
+fixture = true
+initial_state = "Pending"
+states = ["Pending", "Committed", "Settled"]
+transitions = [
+    { from = "Pending", event = "prepare", to = "Committed" },
+    { from = "Committed", event = "finalize", to = "Settled" },
+]
+allowed_traces = [
+    { name = "prepare_then_finalize", events = ["prepare", "finalize"], expected_state = "Settled" },
+]
+forbidden_traces = [
+    { name = "direct_finalize_from_pending", events = ["finalize"], refused_at_step = 0, expected_refusal = "TransitionForbidden" },
+    { name = "reprepare_after_settled", events = ["prepare", "finalize", "prepare"], refused_at_step = 2, expected_refusal = "TransitionForbidden" },
+]
+implementation = "contracts::fixture_three_state_clean"
+note = "Placeholder 3-state fixture contract until WP-41 (§23.6 two-book settlement) and WP-31 (Cab op.status) register their production state machines."
