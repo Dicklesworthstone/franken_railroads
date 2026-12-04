@@ -1,0 +1,182 @@
+{
+ "bead": "BD-0014",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "6a426332a7e1571963c8abd91fb18e2c7e1a310e",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47278382024,
+  "mutation_run_id": 47278382024,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 77,
+    "killed": 77,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 77,
+    "killed": 77,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "registry_loads_and_validates",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/refusal.rs",
+   "fn": "registry_loads_and_validates"
+  },
+  {
+   "name": "exit_table_regenerates_empty_diff",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/refusal.rs",
+   "fn": "exit_table_regenerates_empty_diff"
+  },
+  {
+   "name": "planted_two_exits_fails",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/refusal.rs",
+   "fn": "planted_two_exits_fails"
+  },
+  {
+   "name": "planted_duplicate_meaning_fails",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/refusal.rs",
+   "fn": "planted_duplicate_meaning_fails"
+  },
+  {
+   "name": "planted_exit_one_fails",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/refusal.rs",
+   "fn": "planted_exit_one_fails"
+  },
+  {
+   "name": "tombstone_reuse_fails",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/refusal.rs",
+   "fn": "tombstone_reuse_fails"
+  },
+  {
+   "name": "family_digit_mismatch_fails",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/refusal.rs",
+   "fn": "family_digit_mismatch_fails"
+  },
+  {
+   "name": "private_not_rendered_to_actor",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/refusal.rs",
+   "fn": "private_not_rendered_to_actor"
+  },
+  {
+   "name": "rc608_rc610_distinct",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/refusal.rs",
+   "fn": "rc608_rc610_distinct"
+  },
+  {
+   "name": "retry_classes_match_examples",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/refusal.rs",
+   "fn": "retry_classes_match_examples"
+  },
+  {
+   "name": "adapter_mapping_exhaustive",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/refusal.rs",
+   "fn": "adapter_mapping_exhaustive"
+  },
+  {
+   "name": "raw_upstream_error_not_in_message",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/refusal.rs",
+   "fn": "raw_upstream_error_not_in_message"
+  },
+  {
+   "name": "catalogue_lookup_total",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/refusal.rs",
+   "fn": "catalogue_lookup_total"
+  },
+  {
+   "name": "mutant_wildcard_adapter (test 14)",
+   "verdict": "pass",
+   "file": "crates/frr-harness/mutations/registry.toml",
+   "fn": "mutant mut-refusal-wildcard-adapter Killed on both ISAs (see mutants)"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-refusal-wildcard-adapter",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "adapter_mapping_exhaustive"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-refusal-wildcard-adapter",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "adapter_mapping_exhaustive"
+   ],
+   "activation": 1
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47278382024/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:66a4142009380bcd65783367157b125ad5b13a3215c801198e68169d200fa4f6"
+  },
+  {
+   "path": "ci-artifact:47278382024/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:1e20fe7ead6bd5c62b689ba345bcdfcb3b0824b2b19883d6e96216eb1903f819"
+  },
+  {
+   "path": "ci-artifact:47278382024/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:5071fc1daeaf6b1d2bd99dec1ce4a94fd8679d08fc3d2aaa0242c993acbc755c"
+  },
+  {
+   "path": "ci-artifact:47278382024/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:47b8b74c5a75b878ca817a302b2072cf26c3fee774f08d031cf407a2a463324b"
+  },
+  {
+   "path": "crates/frr-core/src/refusal.rs",
+   "sha256": "sha256:d366dacba130e9a5bacf829bef6281ba2740d4984ce99d683471976d5f848e33"
+  },
+  {
+   "path": "crates/frr-core/tests/refusal.rs",
+   "sha256": "sha256:84d544c0e2af322344423c50bed5472d00b25e1c4516a0feb25a7e409492f2e2"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:9b758bff01bcbd7c78b34adf7982f3abb902d37025596b260eca6e8a6061479e"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "The e2e/m0_refusal_registry.sh run is filed as its own e2e receipt (local host; CI lanes run only the Week-0 wrapper script)."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

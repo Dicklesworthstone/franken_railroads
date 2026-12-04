@@ -1,0 +1,348 @@
+{
+ "bead": "BD-0024.3",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "6a426332a7e1571963c8abd91fb18e2c7e1a310e",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47278382024,
+  "mutation_run_id": 47278382024,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 77,
+    "killed": 77,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 77,
+    "killed": 77,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "root_last_visibility",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "root_last_visibility"
+  },
+  {
+   "name": "one_next_commit_per_predecessor",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "one_next_commit_per_predecessor"
+  },
+  {
+   "name": "exact_retry_after_head_advance",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "exact_retry_after_head_advance"
+  },
+  {
+   "name": "key_conflict",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "key_conflict"
+  },
+  {
+   "name": "in_progress_retry",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "in_progress_retry"
+  },
+  {
+   "name": "fence_lower_epoch",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "fence_lower_epoch"
+  },
+  {
+   "name": "fence_equal_epoch_conflict",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "fence_equal_epoch_conflict"
+  },
+  {
+   "name": "lease_transfer",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "lease_transfer"
+  },
+  {
+   "name": "crash_cut_staging",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "crash_cut_staging"
+  },
+  {
+   "name": "crash_cut_persistence",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "crash_cut_persistence"
+  },
+  {
+   "name": "crash_cut_fence_check",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "crash_cut_fence_check"
+  },
+  {
+   "name": "crash_cut_metadata_commit",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "crash_cut_metadata_commit"
+  },
+  {
+   "name": "crash_cut_ack",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "crash_cut_ack"
+  },
+  {
+   "name": "abandoned_staged_blob",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "abandoned_staged_blob"
+  },
+  {
+   "name": "missing_referenced_blob",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "missing_referenced_blob"
+  },
+  {
+   "name": "stale_cross_cell_reference",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "stale_cross_cell_reference"
+  },
+  {
+   "name": "reclaim_vs_publish_race",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "reclaim_vs_publish_race"
+  },
+  {
+   "name": "reclaim_vs_install_race",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "reclaim_vs_install_race"
+  },
+  {
+   "name": "reader_pin_survives_reclaim",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "reader_pin_survives_reclaim"
+  },
+  {
+   "name": "retained_reader_resume",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "retained_reader_resume"
+  },
+  {
+   "name": "partial_census_closes_reclaim",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "partial_census_closes_reclaim"
+  },
+  {
+   "name": "isolation",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "isolation"
+  },
+  {
+   "name": "projection_rebuild",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "projection_rebuild"
+  },
+  {
+   "name": "inline_small_object",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "inline_small_object"
+  },
+  {
+   "name": "two_coordinate_cas",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "two_coordinate_cas"
+  },
+  {
+   "name": "concurrent_append_and_query",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "concurrent_append_and_query"
+  },
+  {
+   "name": "vacuous_driver_fails_suite",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/suite.rs",
+   "fn": "vacuous_driver_fails_suite"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-store-head-before-idem",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "memory::crash_cut_ack",
+    "memory::exact_retry_after_head_advance"
+   ],
+   "activation": 61
+  },
+  {
+   "id": "mut-store-root-before-bytes",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "memory::crash_cut_ack",
+    "memory::crash_cut_fence_check",
+    "memory::crash_cut_metadata_commit",
+    "memory::isolation",
+    "memory::root_last_visibility"
+   ],
+   "activation": 5
+  },
+  {
+   "id": "mut-store-gc-heads-only",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "memory::reader_pin_survives_reclaim",
+    "memory::reclaim_vs_install_race",
+    "memory::reclaim_vs_publish_race",
+    "memory::retained_reader_resume"
+   ],
+   "activation": 8
+  },
+  {
+   "id": "mut-store-equal-epoch-accept",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "memory::fence_equal_epoch_conflict"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-store-ack-before-commit",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "memory::crash_cut_ack",
+    "memory::inline_small_object",
+    "memory::root_last_visibility"
+   ],
+   "activation": 3
+  },
+  {
+   "id": "mut-store-head-before-idem",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "memory::crash_cut_ack",
+    "memory::exact_retry_after_head_advance"
+   ],
+   "activation": 61
+  },
+  {
+   "id": "mut-store-root-before-bytes",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "memory::crash_cut_ack",
+    "memory::crash_cut_fence_check",
+    "memory::crash_cut_metadata_commit",
+    "memory::isolation",
+    "memory::root_last_visibility"
+   ],
+   "activation": 5
+  },
+  {
+   "id": "mut-store-gc-heads-only",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "memory::reader_pin_survives_reclaim",
+    "memory::reclaim_vs_install_race",
+    "memory::reclaim_vs_publish_race",
+    "memory::retained_reader_resume"
+   ],
+   "activation": 8
+  },
+  {
+   "id": "mut-store-equal-epoch-accept",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "memory::fence_equal_epoch_conflict"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-store-ack-before-commit",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "memory::crash_cut_ack",
+    "memory::inline_small_object",
+    "memory::root_last_visibility"
+   ],
+   "activation": 3
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47278382024/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:66a4142009380bcd65783367157b125ad5b13a3215c801198e68169d200fa4f6"
+  },
+  {
+   "path": "ci-artifact:47278382024/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:1e20fe7ead6bd5c62b689ba345bcdfcb3b0824b2b19883d6e96216eb1903f819"
+  },
+  {
+   "path": "ci-artifact:47278382024/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:5071fc1daeaf6b1d2bd99dec1ce4a94fd8679d08fc3d2aaa0242c993acbc755c"
+  },
+  {
+   "path": "ci-artifact:47278382024/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:47b8b74c5a75b878ca817a302b2072cf26c3fee774f08d031cf407a2a463324b"
+  },
+  {
+   "path": "crates/frr-store/tests/suite.rs",
+   "sha256": "sha256:1d6a17514d1b05d25ec2bc3911210fa5c1d798181e1a004cdf7e5926256ac358"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:9b758bff01bcbd7c78b34adf7982f3abb902d37025596b260eca6e8a6061479e"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Every case runs on the memory driver; the crash cuts are separate tests (crash_cut_*), so each case-and-cut pair reports separately in both lanes. vacuous_driver_fails_suite is the suite self-check."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

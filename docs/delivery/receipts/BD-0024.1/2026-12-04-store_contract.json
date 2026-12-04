@@ -1,0 +1,130 @@
+{
+ "bead": "BD-0024.1",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "6a426332a7e1571963c8abd91fb18e2c7e1a310e",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47278382024,
+  "mutation_run_id": 47278382024,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 77,
+    "killed": 77,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 77,
+    "killed": 77,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {
+   "crates/frr-store/src/cell.rs": 2
+  },
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "canonical_batch_root",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/contract.rs",
+   "fn": "canonical_batch_root"
+  },
+  {
+   "name": "idem_before_fence_and_predecessor",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/contract.rs",
+   "fn": "idem_before_fence_and_predecessor"
+  },
+  {
+   "name": "key_conflict_fenced_stale",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/contract.rs",
+   "fn": "key_conflict_fenced_stale"
+  },
+  {
+   "name": "reader_pin_survives_reclaim",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/contract.rs",
+   "fn": "reader_pin_survives_reclaim"
+  },
+  {
+   "name": "row_state_and_bytes",
+   "verdict": "pass",
+   "file": "crates/frr-store/tests/contract.rs",
+   "fn": "row_state_and_bytes"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-store-pin-ignored",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "maint::reader_pin_survives_reclaim"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-store-pin-ignored",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "maint::reader_pin_survives_reclaim"
+   ],
+   "activation": 1
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47278382024/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:66a4142009380bcd65783367157b125ad5b13a3215c801198e68169d200fa4f6"
+  },
+  {
+   "path": "ci-artifact:47278382024/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:1e20fe7ead6bd5c62b689ba345bcdfcb3b0824b2b19883d6e96216eb1903f819"
+  },
+  {
+   "path": "ci-artifact:47278382024/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:5071fc1daeaf6b1d2bd99dec1ce4a94fd8679d08fc3d2aaa0242c993acbc755c"
+  },
+  {
+   "path": "ci-artifact:47278382024/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:47b8b74c5a75b878ca817a302b2072cf26c3fee774f08d031cf407a2a463324b"
+  },
+  {
+   "path": "crates/frr-store/src/cell.rs",
+   "sha256": "sha256:fea8c2922fe600649478702bf49f1b61bc71fd024809b31360f28f393f3ab7ce"
+  },
+  {
+   "path": "crates/frr-store/tests/contract.rs",
+   "sha256": "sha256:ea03f076b0e1bb6a99576565ca84de3f6f2d6e91927dc326024b03cd8360f076"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:9b758bff01bcbd7c78b34adf7982f3abb902d37025596b260eca6e8a6061479e"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Test 6 (cell::compile_fail_root_without_object) is a compile_fail doctest in crates/frr-store/src/cell.rs rather than trybuild. mut-store-head-before-idem, which the bead says must fail test 2, is registered under BD-0024.3 and filed in that receipt."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

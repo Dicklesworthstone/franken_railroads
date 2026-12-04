@@ -1,0 +1,283 @@
+{
+ "bead": "BD-0017",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "6a426332a7e1571963c8abd91fb18e2c7e1a310e",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47278382024,
+  "mutation_run_id": 47278382024,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 77,
+    "killed": 77,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 77,
+    "killed": 77,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "unrelated_extra_draw",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/draw_identity.rs",
+   "fn": "unrelated_extra_draw"
+  },
+  {
+   "name": "arena_slot_reuse",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/draw_identity.rs",
+   "fn": "arena_slot_reuse"
+  },
+  {
+   "name": "generation_wrap_retires_slot",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/draw_identity.rs",
+   "fn": "generation_wrap_retires_slot"
+  },
+  {
+   "name": "restore_preserves_identity",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/draw_identity.rs",
+   "fn": "restore_preserves_identity"
+  },
+  {
+   "name": "move_slot_preserves_identity",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/draw_identity.rs",
+   "fn": "move_slot_preserves_identity"
+  },
+  {
+   "name": "worker_partition_invariance",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/draw_identity.rs",
+   "fn": "worker_partition_invariance"
+  },
+  {
+   "name": "common_outputs_known_answer",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/draw_identity.rs",
+   "fn": "common_outputs_known_answer"
+  },
+  {
+   "name": "high_half_packing_toggles",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/draw_identity.rs",
+   "fn": "high_half_packing_toggles"
+  },
+  {
+   "name": "fork_new_entities_distinct",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/draw_identity.rs",
+   "fn": "fork_new_entities_distinct"
+  },
+  {
+   "name": "creation_order_stability",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/draw_identity.rs",
+   "fn": "creation_order_stability"
+  },
+  {
+   "name": "equal_values_not_merged",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/draw_identity.rs",
+   "fn": "equal_values_not_merged"
+  },
+  {
+   "name": "cross_isa",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/draw_identity.rs",
+   "fn": "cross_isa"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-draw-sequential-rng",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "arena_slot_reuse",
+    "common_outputs_known_answer",
+    "cross_isa",
+    "fork_new_entities_distinct",
+    "generation_wrap_retires_slot",
+    "restore_preserves_identity",
+    "unrelated_extra_draw",
+    "worker_partition_invariance"
+   ],
+   "activation": 4488
+  },
+  {
+   "id": "mut-draw-slot-gen-key",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "arena_slot_reuse",
+    "common_outputs_known_answer",
+    "creation_order_stability",
+    "cross_isa",
+    "fork_new_entities_distinct",
+    "generation_wrap_retires_slot",
+    "move_slot_preserves_identity",
+    "unrelated_extra_draw"
+   ],
+   "activation": 3027
+  },
+  {
+   "id": "mut-draw-slot-only-key",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "arena_slot_reuse",
+    "common_outputs_known_answer",
+    "creation_order_stability",
+    "cross_isa",
+    "fork_new_entities_distinct",
+    "generation_wrap_retires_slot",
+    "move_slot_preserves_identity",
+    "unrelated_extra_draw"
+   ],
+   "activation": 3027
+  },
+  {
+   "id": "mut-draw-branch-reuse",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "cross_isa",
+    "fork_new_entities_distinct"
+   ],
+   "activation": 6
+  },
+  {
+   "id": "mut-draw-seq-mint",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "creation_order_stability",
+    "cross_isa"
+   ],
+   "activation": 8
+  },
+  {
+   "id": "mut-draw-sequential-rng",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "arena_slot_reuse",
+    "common_outputs_known_answer",
+    "cross_isa",
+    "fork_new_entities_distinct",
+    "generation_wrap_retires_slot",
+    "restore_preserves_identity",
+    "unrelated_extra_draw",
+    "worker_partition_invariance"
+   ],
+   "activation": 4488
+  },
+  {
+   "id": "mut-draw-slot-gen-key",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "arena_slot_reuse",
+    "common_outputs_known_answer",
+    "creation_order_stability",
+    "cross_isa",
+    "fork_new_entities_distinct",
+    "generation_wrap_retires_slot",
+    "move_slot_preserves_identity",
+    "unrelated_extra_draw"
+   ],
+   "activation": 3027
+  },
+  {
+   "id": "mut-draw-slot-only-key",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "arena_slot_reuse",
+    "common_outputs_known_answer",
+    "creation_order_stability",
+    "cross_isa",
+    "fork_new_entities_distinct",
+    "generation_wrap_retires_slot",
+    "move_slot_preserves_identity",
+    "unrelated_extra_draw"
+   ],
+   "activation": 3027
+  },
+  {
+   "id": "mut-draw-branch-reuse",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "cross_isa",
+    "fork_new_entities_distinct"
+   ],
+   "activation": 6
+  },
+  {
+   "id": "mut-draw-seq-mint",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "creation_order_stability",
+    "cross_isa"
+   ],
+   "activation": 8
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47278382024/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:66a4142009380bcd65783367157b125ad5b13a3215c801198e68169d200fa4f6"
+  },
+  {
+   "path": "ci-artifact:47278382024/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:1e20fe7ead6bd5c62b689ba345bcdfcb3b0824b2b19883d6e96216eb1903f819"
+  },
+  {
+   "path": "ci-artifact:47278382024/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:5071fc1daeaf6b1d2bd99dec1ce4a94fd8679d08fc3d2aaa0242c993acbc755c"
+  },
+  {
+   "path": "ci-artifact:47278382024/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:47b8b74c5a75b878ca817a302b2072cf26c3fee774f08d031cf407a2a463324b"
+  },
+  {
+   "path": "crates/frr-core/tests/draw_identity.rs",
+   "sha256": "sha256:b1e236fa756f728438c361acd848aa6420b428a23a1519f60a6d341eff3dc61d"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:9b758bff01bcbd7c78b34adf7982f3abb902d37025596b260eca6e8a6061479e"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

@@ -1,0 +1,175 @@
+{
+ "bead": "BDX-0011",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "6a426332a7e1571963c8abd91fb18e2c7e1a310e",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47278382024,
+  "mutation_run_id": 47278382024,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 77,
+    "killed": 77,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 77,
+    "killed": 77,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "round_trip_service_run_and_scalars",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/service.rs",
+   "fn": "round_trip_service_run_and_scalars"
+  },
+  {
+   "name": "round_trip_owner_class_and_yard_keys",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/service.rs",
+   "fn": "round_trip_owner_class_and_yard_keys"
+  },
+  {
+   "name": "round_trip_local_service_two_stops",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/service.rs",
+   "fn": "round_trip_local_service_two_stops"
+  },
+  {
+   "name": "service_run_order_golden",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/service.rs",
+   "fn": "service_run_order_golden"
+  },
+  {
+   "name": "run_identity_and_order_freeze_all_five_fields",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/service.rs",
+   "fn": "run_identity_and_order_freeze_all_five_fields"
+  },
+  {
+   "name": "week_time_bounds",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/service.rs",
+   "fn": "week_time_bounds"
+  },
+  {
+   "name": "local_days_mask",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/service.rs",
+   "fn": "local_days_mask"
+  },
+  {
+   "name": "window_wrap_is_data",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/service.rs",
+   "fn": "window_wrap_is_data"
+  },
+  {
+   "name": "service_is_data_only_lint",
+   "verdict": "pass",
+   "file": "xtask/tests/caps.rs",
+   "fn": "service_is_data_only_lint"
+  },
+  {
+   "name": "frr_core_no_upward_edge",
+   "verdict": "pass",
+   "file": "xtask/tests/caps.rs",
+   "fn": "frr_core_no_upward_edge"
+  },
+  {
+   "name": "yard_track_keys_construction_lint",
+   "verdict": "pass",
+   "file": "xtask/tests/caps.rs",
+   "fn": "yard_track_keys_construction_lint"
+  },
+  {
+   "name": "service_and_track_end_single_home",
+   "verdict": "pass",
+   "file": "xtask/tests/plan_check_single_home.rs",
+   "fn": "service_and_track_end_single_home"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-run-order-date-first",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "run_identity_and_order_freeze_all_five_fields",
+    "service_run_order_golden"
+   ],
+   "activation": 2
+  },
+  {
+   "id": "mut-run-order-date-first",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "run_identity_and_order_freeze_all_five_fields",
+    "service_run_order_golden"
+   ],
+   "activation": 2
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47278382024/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:66a4142009380bcd65783367157b125ad5b13a3215c801198e68169d200fa4f6"
+  },
+  {
+   "path": "ci-artifact:47278382024/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:1e20fe7ead6bd5c62b689ba345bcdfcb3b0824b2b19883d6e96216eb1903f819"
+  },
+  {
+   "path": "ci-artifact:47278382024/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:5071fc1daeaf6b1d2bd99dec1ce4a94fd8679d08fc3d2aaa0242c993acbc755c"
+  },
+  {
+   "path": "ci-artifact:47278382024/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:47b8b74c5a75b878ca817a302b2072cf26c3fee774f08d031cf407a2a463324b"
+  },
+  {
+   "path": "crates/frr-core/tests/service.rs",
+   "sha256": "sha256:e8cc6a68a25ee6b975a17583f60cc4c6599228ca8bff58cbd221b9b3702cf805"
+  },
+  {
+   "path": "xtask/tests/caps.rs",
+   "sha256": "sha256:a2946aeec3c6a0d1c596bdee653c862ad56ba5274e9308416d6652146f5f758c"
+  },
+  {
+   "path": "xtask/tests/plan_check_single_home.rs",
+   "sha256": "sha256:ecc663d770768295f5cb10ed8d59122d3a11e226cafe1da5222a9bedf8a1b595"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:9b758bff01bcbd7c78b34adf7982f3abb902d37025596b260eca6e8a6061479e"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit. The bead's tests are titled, not named: 1 round trip = round_trip_*; 2 ordering golden = service_run_order_golden (plus run_identity_and_order_freeze_all_five_fields); 3 = week_time_bounds; 4 = local_days_mask; 5 = window_wrap_is_data; 6 = service_is_data_only_lint; 7 = service_and_track_end_single_home; 8 = frr_core_no_upward_edge; 9 = yard_track_keys_construction_lint."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}
