@@ -1,0 +1,38 @@
+{
+  "$id": "frr.src.query.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "at": {
+      "type": "string"
+    },
+    "candidates": {
+      "type": "string"
+    },
+    "cursor": {
+      "type": "string",
+      "x-frr-cursor": "page"
+    },
+    "limit": {
+      "default": 50,
+      "maximum": 500,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "max_tokens": {
+      "default": 8000,
+      "maximum": 8000,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "reviews": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    }
+  },
+  "required": [],
+  "title": "src.query input",
+  "type": "object"
+}

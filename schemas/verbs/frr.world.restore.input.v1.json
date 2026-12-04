@@ -1,0 +1,19 @@
+{
+  "$id": "frr.world.restore.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "intervention": {
+      "type": "string"
+    },
+    "key": {
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "title": "world.restore input",
+  "type": "object"
+}

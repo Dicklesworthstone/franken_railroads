@@ -1,0 +1,7 @@
+{
+  "$id": "frr.src.poll.output/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {},
+  "title": "src.poll output",
+  "type": "object"
+}

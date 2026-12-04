@@ -1,0 +1,22 @@
+{
+  "$id": "frr.net.project.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "lane_ceiling": {
+      "type": "string"
+    },
+    "level": {
+      "type": "string"
+    },
+    "mode": {
+      "type": "string"
+    },
+    "release": {
+      "type": "string"
+    }
+  },
+  "required": [],
+  "title": "net.project input",
+  "type": "object"
+}

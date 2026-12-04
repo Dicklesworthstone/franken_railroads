@@ -1,0 +1,13 @@
+{
+  "$id": "frr.net.coverage.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "countries": {
+      "type": "string"
+    }
+  },
+  "required": [],
+  "title": "net.coverage input",
+  "type": "object"
+}

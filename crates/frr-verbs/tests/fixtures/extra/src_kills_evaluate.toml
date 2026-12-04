@@ -1,0 +1,16 @@
+# expect: NotACabVerb
+# kill evaluation registered as a Cab verb (OR4-07)
+schema_version = 1
+
+[[verb]]
+name = "src.kills.evaluate"
+cluster = "src"
+kind = "read"
+modes = ["sim"]
+input = "frr.src.killsevaluate.input/1"
+output = "frr.src.killsevaluate.output/1"
+event = "frr.src.killsevaluate/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }

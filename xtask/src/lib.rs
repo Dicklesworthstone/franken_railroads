@@ -32,6 +32,7 @@ pub mod registry;
 mod run_freight;
 mod run_physical;
 pub mod selftest;
+pub mod verbs;
 mod yard_capacity;
 
 use std::io::Write;
@@ -218,6 +219,12 @@ pub const CHECKS: &[Check] = &[
         about: "frankensim dependency spike checks: ADR front matter, steps receipt digest, and workspace Cargo edge scan",
         run: Some(frankensim_spike::check),
     },
+    Check {
+        name: "verbs-report",
+        owner: "BD-0052",
+        about: "load and validate the Cab verb registry (registries/verbs.toml), check or write schemas/, and write a JSON report",
+        run: Some(verbs::check),
+    },
 ];
 
 /// Look up a registered check by name.
@@ -379,6 +386,7 @@ mod tests {
                     | "gen-refusals"
                     | "check-contracts"
                     | "frankensim-spike"
+                    | "verbs-report"
             );
             assert_eq!(c.run.is_some(), landed, "{}", c.name);
         }

@@ -1,0 +1,35 @@
+# expect: ConsolidationIsVerb
+# an old spelling left registered beside its consolidation (an alias)
+schema_version = 1
+
+[[verb]]
+name = "src.admit"
+cluster = "src"
+kind = "run"
+modes = ["sim"]
+input = "frr.src.admit.input/1"
+output = "frr.src.admit.output/1"
+event = "frr.src.admit/1"
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+flags = ["--promote"]
+
+[[verb]]
+name = "src.promote"
+cluster = "src"
+kind = "run"
+modes = ["sim"]
+input = "frr.src.promote.input/1"
+output = "frr.src.promote.output/1"
+event = "frr.src.promote/1"
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[consolidated]]
+spelling = "src.promote"
+verb = "src.admit"
+flag = "--promote"

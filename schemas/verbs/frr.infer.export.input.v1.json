@@ -1,0 +1,9 @@
+{
+  "$id": "frr.infer.export.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {},
+  "required": [],
+  "title": "infer.export input",
+  "type": "object"
+}

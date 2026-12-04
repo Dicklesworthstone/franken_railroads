@@ -1,0 +1,9 @@
+{
+  "$id": "frr.run.status.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {},
+  "required": [],
+  "title": "run.status input",
+  "type": "object"
+}

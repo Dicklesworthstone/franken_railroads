@@ -949,3 +949,52 @@ package = "frr-harness"
 test = "tier"
 kills = ["tier_nonzero_exit_not_kill", "tier_red_baseline_invalid"]
 bead = "BD-0051"
+
+[[mutant]]
+id = "mut-verbs-skip-collision-check"
+package = "frr-verbs"
+test = "registry"
+kills = ["name_collision_refused"]
+bead = "BD-0052"
+
+[[mutant]]
+id = "mut-verbs-admin-mcp-allowed"
+package = "frr-verbs"
+test = "registry"
+kills = ["admin_never_in_mcp"]
+bead = "BD-0052"
+
+[[mutant]]
+id = "mut-verbs-budget-optional"
+package = "frr-verbs"
+test = "registry"
+kills = ["growable_verbs_need_budget_and_paging"]
+bead = "BD-0052"
+
+[[mutant]]
+id = "mut-verbs-capability-unchecked"
+package = "frr-verbs"
+test = "registry"
+kills = ["capability_link_resolves"]
+bead = "BD-0052"
+
+[[mutant]]
+id = "mut-verbs-const-true-flag"
+package = "frr-verbs"
+test = "registry"
+kills = ["envelope_flags_always_false"]
+bead = "BD-0052"
+
+[[mutant]]
+id = "mut-verbs-count-ops-as-verbs"
+package = "frr-verbs"
+test = "registry"
+kills = ["cluster_max_seven", "registry_loads_and_validates", "subcommands_not_counted"]
+bead = "BD-0052"
+
+[[mutant]]
+id = "mut-verbs-consolidation-as-alias"
+package = "frr-verbs"
+test = "registry"
+kills = ["consolidated_names_not_dispatched"]
+bead = "BD-0052"

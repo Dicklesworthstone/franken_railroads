@@ -1,0 +1,153 @@
+{
+  "$id": "frr.card.build/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "anchor": {
+      "required": [
+        "belief_rev",
+        "snapshot"
+      ],
+      "type": "object"
+    },
+    "budget": {
+      "properties": {
+        "est_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "estimator": {
+          "const": "frr.tokens.utf8div4/1"
+        }
+      },
+      "type": "object"
+    },
+    "certificate": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "data": {
+      "$ref": "frr.card.build.output/1"
+    },
+    "effect": {
+      "properties": {
+        "execution_authorized": {
+          "const": false
+        },
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "execution_authorized"
+      ],
+      "type": "object"
+    },
+    "event": {
+      "const": "frr.card.build/1"
+    },
+    "flags": {
+      "additionalProperties": false,
+      "properties": {
+        "movement_authority_issued": {
+          "const": false
+        },
+        "real_carrier_forecast": {
+          "const": false
+        },
+        "regulatory_compliance_claim": {
+          "const": false
+        },
+        "track_safety_signoff": {
+          "const": false
+        }
+      },
+      "required": [
+        "movement_authority_issued",
+        "track_safety_signoff",
+        "regulatory_compliance_claim",
+        "real_carrier_forecast"
+      ],
+      "type": "object"
+    },
+    "mode": {
+      "enum": [
+        "sim",
+        "replay"
+      ]
+    },
+    "next_actions": {
+      "type": "array"
+    },
+    "page": {
+      "type": "object"
+    },
+    "provider_lane": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ]
+    },
+    "reality": {
+      "oneOf": [
+        {
+          "const": "no-claim"
+        },
+        {
+          "required": [
+            "calibrated"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "replayed": {
+      "type": "boolean"
+    },
+    "req": {
+      "type": "string"
+    },
+    "target": {
+      "enum": [
+        "sandbox",
+        "real",
+        null
+      ]
+    },
+    "v": {
+      "const": 1
+    },
+    "warnings": {
+      "type": "array"
+    },
+    "world": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "v",
+    "event",
+    "req",
+    "mode",
+    "anchor",
+    "reality",
+    "data",
+    "flags",
+    "effect",
+    "budget",
+    "page",
+    "warnings",
+    "next_actions",
+    "replayed"
+  ],
+  "title": "card.build envelope",
+  "type": "object"
+}

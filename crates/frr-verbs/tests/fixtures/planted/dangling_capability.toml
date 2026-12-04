@@ -1,0 +1,17 @@
+# expect: UnknownCapability
+# a capability naming no BD-0047 harness subject
+schema_version = 1
+
+[[verb]]
+name = "a.read"
+cluster = "a"
+kind = "read"
+modes = ["sim"]
+input = "frr.a.read.input/1"
+output = "frr.a.read.output/1"
+event = "frr.a.read/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+capability = "M9.exit.GATE-NOPE-1"

@@ -1,0 +1,16 @@
+{
+  "$id": "frr.econ.cost.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "level": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "string"
+    }
+  },
+  "required": [],
+  "title": "econ.cost input",
+  "type": "object"
+}

@@ -1,0 +1,13 @@
+{
+  "$id": "frr.econ.window.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "admit_rank": {
+      "type": "string"
+    }
+  },
+  "required": [],
+  "title": "econ.window input",
+  "type": "object"
+}

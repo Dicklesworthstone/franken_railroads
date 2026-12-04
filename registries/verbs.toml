@@ -1,0 +1,1603 @@
+# Cab verb registry (BD-0052; plan §31.3, §31.12). One registry generates every surface:
+# `frr` (CLI `frr cluster verb`), MCP (tool `cluster_verb`), TUI and the Gymnasium annex.
+# `cargo run -p frr-verbs --bin verbs-report -- --registry registries/verbs.toml ...` validates it and
+# regenerates `schemas/`.
+#
+# Provenance: plan rows (§31.3 names) are `label = "DESIGN"`; owner-proposed rows (§31.3's list, the
+# OR2-35 round-3 table and the round-4 additions) are `label = "HYPOTHESIS"` with their owner bead
+# (`§31.3` where the plan names no owner bead). Per-verb detail fields with no owner row yet (caps,
+# refusals, budgets, paging, jobs, surfaces) are seed defaults: HYPOTHESIS, refined by each owner's
+# registry row and BD-0014's review. `capability` names the BD-0047 harness criterion that judges the
+# verb (crates/frr-harness/data/criteria.toml); verbs with no M0/M1 subject are unlinked.
+#
+# Not registered (no row): `gate.eval` (OR2-13) and `src.kills.evaluate` (OR4-07) are delivery
+# governance; `[[consolidated]]` spellings are usage errors with a hint, never aliases.
+schema_version = 1
+
+[[verb]]
+name = "world.new"
+cluster = "world"
+kind = "run"
+caps = ["world:run"]
+modes = ["sim", "replay"]
+input = "frr.world.new.input/1"
+output = "frr.world.new.output/1"
+event = "frr.world.new/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+flags = ["--task", "--family", "--seed", "--key", "--mechanism", "--address", "--variant"]
+
+[[verb]]
+name = "world.list"
+cluster = "world"
+kind = "read"
+caps = ["world:read"]
+modes = ["sim", "replay"]
+input = "frr.world.list.input/1"
+output = "frr.world.list.output/1"
+event = "frr.world.list/1"
+takes_key = false
+budget = 8000
+paging = { cursor = "page", limit_default = 50, limit_max = 500 }
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+output_fields = [{ name = "count", ty = "protocol_u32", min = 0, max = 4294967295 }]
+
+[[verb]]
+name = "world.show"
+cluster = "world"
+kind = "read"
+caps = ["world:read"]
+modes = ["sim", "replay"]
+input = "frr.world.show.input/1"
+output = "frr.world.show.output/1"
+event = "frr.world.show/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "world.snapshot"
+cluster = "world"
+kind = "run"
+caps = ["world:run"]
+modes = ["sim", "replay"]
+input = "frr.world.snapshot.input/1"
+output = "frr.world.snapshot.output/1"
+event = "frr.world.snapshot/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "world.restore"
+cluster = "world"
+kind = "run"
+caps = ["world:run"]
+modes = ["sim", "replay"]
+input = "frr.world.restore.input/1"
+output = "frr.world.restore.output/1"
+event = "frr.world.restore/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+flags = ["--intervention"]
+
+[[verb]]
+name = "world.close"
+cluster = "world"
+kind = "run"
+caps = ["world:run"]
+modes = ["sim", "replay"]
+input = "frr.world.close.input/1"
+output = "frr.world.close.output/1"
+event = "frr.world.close/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "desk.list"
+cluster = "desk"
+kind = "read"
+caps = ["desk:read"]
+modes = ["sim", "replay"]
+input = "frr.desk.list.input/1"
+output = "frr.desk.list.output/1"
+event = "frr.desk.list/1"
+takes_key = false
+budget = 8000
+paging = { cursor = "page", limit_default = 50, limit_max = 500 }
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "desk.subscribe"
+cluster = "desk"
+kind = "read"
+caps = ["desk:read"]
+modes = ["sim", "replay"]
+input = "frr.desk.subscribe.input/1"
+output = "frr.desk.subscribe.output/1"
+event = "frr.desk.subscribe/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "desk.pending"
+cluster = "desk"
+kind = "read"
+caps = ["desk:read"]
+modes = ["sim", "replay"]
+input = "frr.desk.pending.input/1"
+output = "frr.desk.pending.output/1"
+event = "frr.desk.pending/1"
+takes_key = false
+budget = 8000
+paging = { cursor = "page", limit_default = 50, limit_max = 500 }
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "desk.show"
+cluster = "desk"
+kind = "read"
+caps = ["desk:read"]
+modes = ["sim", "replay"]
+input = "frr.desk.show.input/1"
+output = "frr.desk.show.output/1"
+event = "frr.desk.show/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "desk.watch"
+cluster = "desk"
+kind = "read"
+caps = ["desk:read"]
+modes = ["sim", "replay"]
+input = "frr.desk.watch.input/1"
+output = "frr.desk.watch.output/1"
+event = "frr.desk.watch/1"
+takes_key = false
+budget = 8000
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+growable = true
+
+[[verb]]
+name = "decide.propose"
+cluster = "decide"
+kind = "run"
+caps = ["decide:run"]
+modes = ["sim", "replay"]
+input = "frr.decide.propose.input/1"
+output = "frr.decide.propose.output/1"
+event = "frr.decide.propose/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-DEC-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+flags = ["--action", "--crew", "--session", "--apply-repair", "--key"]
+
+[[verb]]
+name = "decide.commit"
+cluster = "decide"
+kind = "run"
+caps = ["decide:run"]
+modes = ["sim", "replay"]
+input = "frr.decide.commit.input/1"
+output = "frr.decide.commit.output/1"
+event = "frr.decide.commit/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-DEC-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "decide.preview"
+cluster = "decide"
+kind = "read"
+caps = ["decide:read"]
+modes = ["sim", "replay"]
+input = "frr.decide.preview.input/1"
+output = "frr.decide.preview.output/1"
+event = "frr.decide.preview/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-DEC-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+flags = ["--alts", "--cut", "--summary"]
+
+[[verb]]
+name = "decide.defer"
+cluster = "decide"
+kind = "run"
+caps = ["decide:run"]
+modes = ["sim", "replay"]
+input = "frr.decide.defer.input/1"
+output = "frr.decide.defer.output/1"
+event = "frr.decide.defer/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-DEC-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "decide.explain"
+cluster = "decide"
+kind = "read"
+caps = ["decide:read"]
+modes = ["sim", "replay"]
+input = "frr.decide.explain.input/1"
+output = "frr.decide.explain.output/1"
+event = "frr.decide.explain/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-DEC-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "observe.query"
+cluster = "observe"
+kind = "read"
+caps = ["observe:read"]
+modes = ["sim", "replay"]
+input = "frr.observe.query.input/1"
+output = "frr.observe.query.output/1"
+event = "frr.observe.query/1"
+takes_key = false
+budget = 8000
+paging = { cursor = "page", limit_default = 50, limit_max = 500 }
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "observe.reports"
+cluster = "observe"
+kind = "read"
+caps = ["observe:read"]
+modes = ["sim", "replay"]
+input = "frr.observe.reports.input/1"
+output = "frr.observe.reports.output/1"
+event = "frr.observe.reports/1"
+takes_key = false
+budget = 8000
+paging = { cursor = "report", limit_default = 50, limit_max = 500 }
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+flags = ["--since"]
+
+[[verb]]
+name = "observe.kpi"
+cluster = "observe"
+kind = "read"
+caps = ["observe:read"]
+modes = ["sim", "replay"]
+input = "frr.observe.kpi.input/1"
+output = "frr.observe.kpi.output/1"
+event = "frr.observe.kpi/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+output_fields = [{ name = "kpi", ty = "claim_ref" }]
+
+[[verb]]
+name = "observe.books"
+cluster = "observe"
+kind = "read"
+caps = ["observe:read"]
+modes = ["sim", "replay"]
+input = "frr.observe.books.input/1"
+output = "frr.observe.books.output/1"
+event = "frr.observe.books/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+output_fields = [{ name = "books", ty = "claim_ref" }]
+
+[[verb]]
+name = "run.step"
+cluster = "run"
+kind = "run"
+caps = ["run:run"]
+modes = ["sim", "replay"]
+input = "frr.run.step.input/1"
+output = "frr.run.step.output/1"
+event = "frr.run.step/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-KERN-2"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "run.until"
+cluster = "run"
+kind = "run"
+caps = ["run:run"]
+modes = ["sim", "replay"]
+input = "frr.run.until.input/1"
+output = "frr.run.until.output/1"
+event = "frr.run.until/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+budget = 8000
+job_retry_after_ms = 1000
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-KERN-2"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "run.batch"
+cluster = "run"
+kind = "run"
+caps = ["run:run"]
+modes = ["sim", "replay"]
+input = "frr.run.batch.input/1"
+output = "frr.run.batch.output/1"
+event = "frr.run.batch/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+job_retry_after_ms = 1000
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-KERN-2"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+flags = ["--worlds", "--until", "--replay"]
+
+[[verb]]
+name = "run.status"
+cluster = "run"
+kind = "read"
+caps = ["run:read"]
+modes = ["sim", "replay"]
+input = "frr.run.status.input/1"
+output = "frr.run.status.output/1"
+event = "frr.run.status/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-KERN-2"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+output_fields = [{ name = "tick", ty = "protocol_u64", min = 0, max = 9223372036854775807 }]
+
+[[verb]]
+name = "run.cancel"
+cluster = "run"
+kind = "run"
+caps = ["run:run"]
+modes = ["sim", "replay"]
+input = "frr.run.cancel.input/1"
+output = "frr.run.cancel.output/1"
+event = "frr.run.cancel/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-KERN-2"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "eval.scorecard"
+cluster = "eval"
+kind = "read"
+caps = ["eval:read"]
+modes = ["sim", "replay"]
+input = "frr.eval.scorecard.input/1"
+output = "frr.eval.scorecard.output/1"
+event = "frr.eval.scorecard/1"
+takes_key = false
+projection = "evaluator"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-GYM-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "eval.detect"
+cluster = "eval"
+kind = "read"
+caps = ["eval:read"]
+modes = ["sim", "replay"]
+input = "frr.eval.detect.input/1"
+output = "frr.eval.detect.output/1"
+event = "frr.eval.detect/1"
+takes_key = false
+projection = "discovery"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-GYM-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "eval.audit-task"
+cluster = "eval"
+kind = "read"
+caps = ["eval:read"]
+modes = ["sim", "replay"]
+input = "frr.eval.audittask.input/1"
+output = "frr.eval.audittask.output/1"
+event = "frr.eval.audittask/1"
+takes_key = false
+projection = "evaluator"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-GYM-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "eval.compare"
+cluster = "eval"
+kind = "read"
+caps = ["eval:read"]
+modes = ["sim", "replay"]
+input = "frr.eval.compare.input/1"
+output = "frr.eval.compare.output/1"
+event = "frr.eval.compare/1"
+takes_key = false
+projection = "evaluator"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-GYM-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+flags = ["--h2h", "--registration", "--frame", "--mutant", "--attribution", "--order"]
+
+[[verb]]
+name = "eval.qualify"
+cluster = "eval"
+kind = "admin"
+caps = ["qual:admin"]
+modes = ["sim", "replay"]
+input = "frr.eval.qualify.input/1"
+output = "frr.eval.qualify.output/1"
+event = "frr.eval.qualify/1"
+takes_key = true
+projection = "evaluator"
+surfaces = { cli = true, mcp = false, tui = true, annex = true }
+capability = "M1.exit.GATE-GYM-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+flags = ["--close"]
+
+[[verb]]
+name = "eval.ledger"
+cluster = "eval"
+kind = "read"
+caps = ["eval:read"]
+modes = ["sim", "replay"]
+input = "frr.eval.ledger.input/1"
+output = "frr.eval.ledger.output/1"
+event = "frr.eval.ledger/1"
+takes_key = false
+budget = 8000
+paging = { cursor = "page", limit_default = 50, limit_max = 500 }
+projection = "evaluator"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-GYM-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "eval.preanalyze"
+cluster = "eval"
+kind = "read"
+caps = ["eval:read"]
+modes = ["sim", "replay"]
+input = "frr.eval.preanalyze.input/1"
+output = "frr.eval.preanalyze.output/1"
+event = "frr.eval.preanalyze/1"
+takes_key = false
+projection = "evaluator"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-GYM-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "org.memo"
+cluster = "org"
+kind = "run"
+caps = ["org:run"]
+modes = ["sim", "replay"]
+input = "frr.org.memo.input/1"
+output = "frr.org.memo.output/1"
+event = "frr.org.memo/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "org.budget"
+cluster = "org"
+kind = "read"
+caps = ["org:read"]
+modes = ["sim", "replay"]
+input = "frr.org.budget.input/1"
+output = "frr.org.budget.output/1"
+event = "frr.org.budget/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "org.trace"
+cluster = "org"
+kind = "read"
+caps = ["org:read"]
+modes = ["sim", "replay"]
+input = "frr.org.trace.input/1"
+output = "frr.org.trace.output/1"
+event = "frr.org.trace/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "op.status"
+cluster = "op"
+kind = "read"
+caps = ["op:read"]
+modes = ["sim", "replay"]
+input = "frr.op.status.input/1"
+output = "frr.op.status.output/1"
+event = "frr.op.status/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+flags = ["--key", "--request-ref"]
+
+[[verb]]
+name = "claim.get"
+cluster = "claim"
+kind = "read"
+caps = ["claim:read"]
+modes = ["sim", "replay"]
+input = "frr.claim.get.input/1"
+output = "frr.claim.get.output/1"
+event = "frr.claim.get/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-EPI-1"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "effect.prepare"
+cluster = "effect"
+kind = "prepare"
+caps = ["effect:prepare"]
+modes = ["shadow", "recommend", "delegated"]
+input = "frr.effect.prepare.input/1"
+output = "frr.effect.prepare.output/1"
+event = "frr.effect.prepare/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = false, annex = false }
+capability = "M1.exit.GATE-AUTH-MATRIX"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "effect.status"
+cluster = "effect"
+kind = "read"
+caps = ["effect:read"]
+modes = ["shadow", "recommend", "delegated"]
+input = "frr.effect.status.input/1"
+output = "frr.effect.status.output/1"
+event = "frr.effect.status/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = false, annex = false }
+capability = "M1.exit.GATE-AUTH-MATRIX"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "effect.list"
+cluster = "effect"
+kind = "read"
+caps = ["effect:read"]
+modes = ["shadow", "recommend", "delegated"]
+input = "frr.effect.list.input/1"
+output = "frr.effect.list.output/1"
+event = "frr.effect.list/1"
+takes_key = false
+budget = 8000
+paging = { cursor = "page", limit_default = 50, limit_max = 500 }
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = false, annex = false }
+capability = "M1.exit.GATE-AUTH-MATRIX"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "release.approve"
+cluster = "release"
+kind = "admin"
+caps = ["release:admin"]
+modes = ["shadow", "recommend", "delegated"]
+input = "frr.release.approve.input/1"
+output = "frr.release.approve.output/1"
+event = "frr.release.approve/1"
+refusals = [{ code = 312, exit = 7 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = false, tui = false, annex = false }
+capability = "M1.exit.GATE-AUTH-MATRIX"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+frr_handler = false
+
+[[verb]]
+name = "release.reject"
+cluster = "release"
+kind = "admin"
+caps = ["release:admin"]
+modes = ["shadow", "recommend", "delegated"]
+input = "frr.release.reject.input/1"
+output = "frr.release.reject.output/1"
+event = "frr.release.reject/1"
+refusals = [{ code = 312, exit = 7 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = false, tui = false, annex = false }
+capability = "M1.exit.GATE-AUTH-MATRIX"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+frr_handler = false
+
+[[verb]]
+name = "release.list"
+cluster = "release"
+kind = "admin"
+caps = ["release:admin"]
+modes = ["shadow", "recommend", "delegated"]
+input = "frr.release.list.input/1"
+output = "frr.release.list.output/1"
+event = "frr.release.list/1"
+refusals = [{ code = 312, exit = 7 }]
+takes_key = true
+budget = 8000
+paging = { cursor = "page", limit_default = 50, limit_max = 500 }
+projection = "actor"
+surfaces = { cli = true, mcp = false, tui = false, annex = false }
+capability = "M1.exit.GATE-AUTH-MATRIX"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+frr_handler = false
+
+[[verb]]
+name = "authority.mint"
+cluster = "authority"
+kind = "admin"
+caps = ["authority:admin"]
+modes = ["shadow", "recommend", "delegated"]
+input = "frr.authority.mint.input/1"
+output = "frr.authority.mint.output/1"
+event = "frr.authority.mint/1"
+refusals = [{ code = 312, exit = 7 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = false, tui = false, annex = false }
+capability = "M1.exit.GATE-AUTH-MATRIX"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+frr_handler = false
+
+[[verb]]
+name = "delegation.grant"
+cluster = "delegation"
+kind = "admin"
+caps = ["delegation:admin"]
+modes = ["shadow", "recommend", "delegated"]
+input = "frr.delegation.grant.input/1"
+output = "frr.delegation.grant.output/1"
+event = "frr.delegation.grant/1"
+refusals = [{ code = 312, exit = 7 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = false, tui = false, annex = false }
+capability = "M1.exit.GATE-AUTH-MATRIX"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+frr_handler = false
+
+[[verb]]
+name = "delegation.revoke"
+cluster = "delegation"
+kind = "admin"
+caps = ["delegation:admin"]
+modes = ["shadow", "recommend", "delegated"]
+input = "frr.delegation.revoke.input/1"
+output = "frr.delegation.revoke.output/1"
+event = "frr.delegation.revoke/1"
+refusals = [{ code = 312, exit = 7 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = false, tui = false, annex = false }
+capability = "M1.exit.GATE-AUTH-MATRIX"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+frr_handler = false
+
+[[verb]]
+name = "delegation.kill"
+cluster = "delegation"
+kind = "admin"
+caps = ["delegation:admin"]
+modes = ["shadow", "recommend", "delegated"]
+input = "frr.delegation.kill.input/1"
+output = "frr.delegation.kill.output/1"
+event = "frr.delegation.kill/1"
+refusals = [{ code = 312, exit = 7 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = false, tui = false, annex = false }
+capability = "M1.exit.GATE-AUTH-MATRIX"
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+frr_handler = false
+
+[[verb]]
+name = "card.build"
+cluster = "card"
+kind = "read"
+caps = ["card:read"]
+modes = ["sim", "replay"]
+input = "frr.card.build.input/1"
+output = "frr.card.build.output/1"
+event = "frr.card.build/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-DEC-1"
+provenance = { origin = "owner-proposed", owner = "BD-0149", label = "HYPOTHESIS" }
+flags = ["--atlas", "--design", "--certificate", "--intervention", "--as-known-at", "--inverse-design"]
+
+[[verb]]
+name = "card.voi"
+cluster = "card"
+kind = "read"
+caps = ["card:read"]
+modes = ["sim", "replay"]
+input = "frr.card.voi.input/1"
+output = "frr.card.voi.output/1"
+event = "frr.card.voi/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-DEC-1"
+provenance = { origin = "owner-proposed", owner = "BD-0149", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "card.retro"
+cluster = "card"
+kind = "read"
+caps = ["card:read"]
+modes = ["sim", "replay"]
+input = "frr.card.retro.input/1"
+output = "frr.card.retro.output/1"
+event = "frr.card.retro/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-DEC-1"
+provenance = { origin = "owner-proposed", owner = "BD-0149", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "econ.cost"
+cluster = "econ"
+kind = "read"
+caps = ["econ:read"]
+modes = ["sim", "replay"]
+input = "frr.econ.cost.input/1"
+output = "frr.econ.cost.output/1"
+event = "frr.econ.cost/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-ECON-2"
+provenance = { origin = "owner-proposed", owner = "BD-0144", label = "HYPOTHESIS" }
+flags = ["--level", "--scope"]
+output_fields = [{ name = "cost", ty = "claim_ref" }]
+
+[[verb]]
+name = "econ.quote"
+cluster = "econ"
+kind = "read"
+caps = ["econ:read"]
+modes = ["sim", "replay"]
+input = "frr.econ.quote.input/1"
+output = "frr.econ.quote.output/1"
+event = "frr.econ.quote/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-ECON-2"
+provenance = { origin = "owner-proposed", owner = "BD-0144", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "econ.reconcile"
+cluster = "econ"
+kind = "read"
+caps = ["econ:read"]
+modes = ["sim", "replay"]
+input = "frr.econ.reconcile.input/1"
+output = "frr.econ.reconcile.output/1"
+event = "frr.econ.reconcile/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-ECON-2"
+provenance = { origin = "owner-proposed", owner = "BD-0144", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "econ.prospect"
+cluster = "econ"
+kind = "read"
+caps = ["econ:read"]
+modes = ["sim", "replay"]
+input = "frr.econ.prospect.input/1"
+output = "frr.econ.prospect.output/1"
+event = "frr.econ.prospect/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-ECON-2"
+provenance = { origin = "owner-proposed", owner = "BD-0144", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "econ.window"
+cluster = "econ"
+kind = "read"
+caps = ["econ:read"]
+modes = ["sim", "replay"]
+input = "frr.econ.window.input/1"
+output = "frr.econ.window.output/1"
+event = "frr.econ.window/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-ECON-2"
+provenance = { origin = "owner-proposed", owner = "BD-0289", label = "HYPOTHESIS" }
+flags = ["--admit-rank"]
+
+[[verb]]
+name = "demand.fit"
+cluster = "demand"
+kind = "run"
+caps = ["demand:run"]
+modes = ["sim", "replay"]
+input = "frr.demand.fit.input/1"
+output = "frr.demand.fit.output/1"
+event = "frr.demand.fit/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-ECON-2"
+provenance = { origin = "owner-proposed", owner = "BD-0144", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "ledger.project"
+cluster = "ledger"
+kind = "read"
+caps = ["ledger:read"]
+modes = ["sim", "replay"]
+input = "frr.ledger.project.input/1"
+output = "frr.ledger.project.output/1"
+event = "frr.ledger.project/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-ECON-2"
+provenance = { origin = "owner-proposed", owner = "§31.3", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "ledger.certify"
+cluster = "ledger"
+kind = "run"
+caps = ["ledger:run"]
+modes = ["sim", "replay"]
+input = "frr.ledger.certify.input/1"
+output = "frr.ledger.certify.output/1"
+event = "frr.ledger.certify/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-ECON-2"
+provenance = { origin = "owner-proposed", owner = "§31.3", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "kpi.price-list"
+cluster = "kpi"
+kind = "read"
+caps = ["kpi:read"]
+modes = ["sim", "replay"]
+input = "frr.kpi.pricelist.input/1"
+output = "frr.kpi.pricelist.output/1"
+event = "frr.kpi.pricelist/1"
+takes_key = false
+budget = 8000
+paging = { cursor = "page", limit_default = 50, limit_max = 500 }
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-ECON-2"
+provenance = { origin = "owner-proposed", owner = "§31.3", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "regime.show"
+cluster = "regime"
+kind = "read"
+caps = ["regime:read"]
+modes = ["sim", "replay"]
+input = "frr.regime.show.input/1"
+output = "frr.regime.show.output/1"
+event = "frr.regime.show/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-REG-3"
+provenance = { origin = "owner-proposed", owner = "BD-0087", label = "HYPOTHESIS" }
+flags = ["--jurisdiction", "--scope", "--register"]
+
+[[verb]]
+name = "regime.audit"
+cluster = "regime"
+kind = "read"
+caps = ["regime:read"]
+modes = ["sim", "replay"]
+input = "frr.regime.audit.input/1"
+output = "frr.regime.audit.output/1"
+event = "frr.regime.audit/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-REG-3"
+provenance = { origin = "owner-proposed", owner = "BD-0087", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "regime.branch"
+cluster = "regime"
+kind = "run"
+caps = ["regime:run"]
+modes = ["sim", "replay"]
+input = "frr.regime.branch.input/1"
+output = "frr.regime.branch.output/1"
+event = "frr.regime.branch/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-REG-3"
+provenance = { origin = "owner-proposed", owner = "BD-0087", label = "HYPOTHESIS" }
+flags = ["--row", "--premise", "--use"]
+
+[[verb]]
+name = "regime.resolve"
+cluster = "regime"
+kind = "read"
+caps = ["regime:read"]
+modes = ["sim", "replay"]
+input = "frr.regime.resolve.input/1"
+output = "frr.regime.resolve.output/1"
+event = "frr.regime.resolve/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-REG-3"
+provenance = { origin = "owner-proposed", owner = "BD-0310", label = "HYPOTHESIS" }
+flags = ["--manifest", "--seed-rows"]
+
+[[verb]]
+name = "net.project"
+cluster = "net"
+kind = "read"
+caps = ["net:read"]
+modes = ["sim", "replay"]
+input = "frr.net.project.input/1"
+output = "frr.net.project.output/1"
+event = "frr.net.project/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M0.exit.GATE-NET-CARRIER"
+provenance = { origin = "owner-proposed", owner = "BD-0036", label = "HYPOTHESIS" }
+flags = ["--level", "--mode", "--release", "--lane-ceiling"]
+
+[[verb]]
+name = "net.replay"
+cluster = "net"
+kind = "read"
+caps = ["net:read"]
+modes = ["sim", "replay"]
+input = "frr.net.replay.input/1"
+output = "frr.net.replay.output/1"
+event = "frr.net.replay/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M0.exit.GATE-NET-REPLAY"
+provenance = { origin = "owner-proposed", owner = "BD-0036", label = "HYPOTHESIS" }
+flags = ["--old", "--new"]
+
+[[verb]]
+name = "net.coverage"
+cluster = "net"
+kind = "read"
+caps = ["net:read"]
+modes = ["sim", "replay"]
+input = "frr.net.coverage.input/1"
+output = "frr.net.coverage.output/1"
+event = "frr.net.coverage/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M0.exit.GATE-NET-CARRIER"
+provenance = { origin = "owner-proposed", owner = "BD-0036", label = "HYPOTHESIS" }
+flags = ["--countries"]
+
+[[verb]]
+name = "net.rights"
+cluster = "net"
+kind = "read"
+caps = ["net:read"]
+modes = ["sim", "replay"]
+input = "frr.net.rights.input/1"
+output = "frr.net.rights.output/1"
+event = "frr.net.rights/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M0.exit.GATE-NET-RIGHTS"
+provenance = { origin = "owner-proposed", owner = "BD-0038", label = "HYPOTHESIS" }
+ops = [{ name = "query" }, { name = "parity" }]
+flags = ["--r1"]
+
+[[verb]]
+name = "net.rail-profile"
+cluster = "net"
+kind = "read"
+caps = ["net:read"]
+modes = ["sim", "replay"]
+input = "frr.net.railprofile.input/1"
+output = "frr.net.railprofile.output/1"
+event = "frr.net.railprofile/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M0.exit.GATE-NET-CARRIER"
+provenance = { origin = "owner-proposed", owner = "BD-0305", label = "HYPOTHESIS" }
+flags = ["--grade-at"]
+
+[[verb]]
+name = "net.query"
+cluster = "net"
+kind = "read"
+caps = ["net:read"]
+modes = ["sim", "replay"]
+input = "frr.net.query.input/1"
+output = "frr.net.query.output/1"
+event = "frr.net.query/1"
+takes_key = false
+budget = 8000
+paging = { cursor = "page", limit_default = 50, limit_max = 500 }
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M0.exit.GATE-NET-CARRIER"
+provenance = { origin = "owner-proposed", owner = "BD-0192", label = "HYPOTHESIS" }
+flags = ["--milepost"]
+
+[[verb]]
+name = "net.census"
+cluster = "net"
+kind = "read"
+caps = ["net:read"]
+modes = ["sim", "replay"]
+input = "frr.net.census.input/1"
+output = "frr.net.census.output/1"
+event = "frr.net.census/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-NET-BORDER"
+provenance = { origin = "owner-proposed", owner = "BDX-0005", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "src.register"
+cluster = "src"
+kind = "run"
+caps = ["src:run"]
+modes = ["sim", "replay"]
+input = "frr.src.register.input/1"
+output = "frr.src.register.output/1"
+event = "frr.src.register/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M0.exit.GATE-SRC-HOLDOUT"
+provenance = { origin = "owner-proposed", owner = "BD-0025", label = "HYPOTHESIS" }
+flags = ["--all", "--adopt-week0", "--holdouts"]
+
+[[verb]]
+name = "src.poll"
+cluster = "src"
+kind = "run"
+caps = ["src:run"]
+modes = ["sim", "replay"]
+input = "frr.src.poll.input/1"
+output = "frr.src.poll.output/1"
+event = "frr.src.poll/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M0.exit.GATE-SRC-FREEZE"
+provenance = { origin = "owner-proposed", owner = "BD-0025", label = "HYPOTHESIS" }
+flags = ["--once", "--source"]
+
+[[verb]]
+name = "src.interpret"
+cluster = "src"
+kind = "run"
+caps = ["src:run"]
+modes = ["sim", "replay"]
+input = "frr.src.interpret.input/1"
+output = "frr.src.interpret.output/1"
+event = "frr.src.interpret/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+job_retry_after_ms = 1000
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M0.exit.GATE-SRC-FREEZE"
+provenance = { origin = "owner-proposed", owner = "BD-0026", label = "HYPOTHESIS" }
+flags = ["--snapshot", "--parser", "--emit", "--rebuild", "--offline", "--scope", "--region"]
+
+[[verb]]
+name = "src.compare"
+cluster = "src"
+kind = "read"
+caps = ["src:read"]
+modes = ["sim", "replay"]
+input = "frr.src.compare.input/1"
+output = "frr.src.compare.output/1"
+event = "frr.src.compare/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M0.exit.GATE-SRC-EP724-XWALK"
+provenance = { origin = "owner-proposed", owner = "BD-0033", label = "HYPOTHESIS" }
+flags = ["--operands", "--witness", "--from", "--to", "--cells", "--mirror", "--cut", "--frame", "--freeze-frame", "--substitute"]
+
+[[verb]]
+name = "src.admit"
+cluster = "src"
+kind = "run"
+caps = ["src:run"]
+modes = ["sim", "replay"]
+input = "frr.src.admit.input/1"
+output = "frr.src.admit.output/1"
+event = "frr.src.admit/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M0.exit.GATE-SRC-FREEZE"
+provenance = { origin = "owner-proposed", owner = "BD-0029", label = "HYPOTHESIS" }
+flags = ["--promote"]
+
+[[verb]]
+name = "src.query"
+cluster = "src"
+kind = "read"
+caps = ["src:read"]
+modes = ["sim", "replay"]
+input = "frr.src.query.input/1"
+output = "frr.src.query.output/1"
+event = "frr.src.query/1"
+takes_key = false
+budget = 8000
+paging = { cursor = "page", limit_default = 50, limit_max = 500 }
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M0.exit.GATE-SRC-FREEZE"
+provenance = { origin = "owner-proposed", owner = "BD-0029", label = "HYPOTHESIS" }
+flags = ["--reviews", "--source", "--at", "--candidates"]
+
+[[verb]]
+name = "src.candidate"
+cluster = "src"
+kind = "run"
+caps = ["src:run"]
+modes = ["sim", "replay"]
+input = "frr.src.candidate.input/1"
+output = "frr.src.candidate.output/1"
+event = "frr.src.candidate/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M0.exit.GATE-SRC-FREEZE"
+provenance = { origin = "owner-proposed", owner = "BD-0361", label = "HYPOTHESIS" }
+ops = [{ name = "register" }, { name = "acquire" }, { name = "interpret" }, { name = "compare" }, { name = "admit" }]
+flags = ["--candidate", "--scope"]
+
+[[verb]]
+name = "infer.run"
+cluster = "infer"
+kind = "run"
+caps = ["infer:run"]
+modes = ["sim", "replay"]
+input = "frr.infer.run.input/1"
+output = "frr.infer.run.output/1"
+event = "frr.infer.run/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+job_retry_after_ms = 1000
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-INF-RULES"
+provenance = { origin = "owner-proposed", owner = "BD-0161", label = "HYPOTHESIS" }
+flags = ["--stack"]
+
+[[verb]]
+name = "infer.query"
+cluster = "infer"
+kind = "read"
+caps = ["infer:read"]
+modes = ["sim", "replay"]
+input = "frr.infer.query.input/1"
+output = "frr.infer.query.output/1"
+event = "frr.infer.query/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-INF-RULES"
+provenance = { origin = "owner-proposed", owner = "BD-0161", label = "HYPOTHESIS" }
+flags = ["--attr", "--use", "--span", "--by", "--ensemble", "--gate-use"]
+
+[[verb]]
+name = "infer.fit"
+cluster = "infer"
+kind = "run"
+caps = ["infer:run"]
+modes = ["sim", "replay"]
+input = "frr.infer.fit.input/1"
+output = "frr.infer.fit.output/1"
+event = "frr.infer.fit/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+job_retry_after_ms = 1000
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-INF-RULES"
+provenance = { origin = "owner-proposed", owner = "BD-0219", label = "HYPOTHESIS" }
+flags = ["--arm", "--roleplan", "--manifest", "--slice"]
+
+[[verb]]
+name = "infer.export"
+cluster = "infer"
+kind = "read"
+caps = ["infer:read"]
+modes = ["sim", "replay"]
+input = "frr.infer.export.input/1"
+output = "frr.infer.export.output/1"
+event = "frr.infer.export/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-INF-RULES"
+provenance = { origin = "owner-proposed", owner = "BD-0162", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "recipe.run"
+cluster = "recipe"
+kind = "run"
+caps = ["recipe:run"]
+modes = ["sim", "replay"]
+input = "frr.recipe.run.input/1"
+output = "frr.recipe.run.output/1"
+event = "frr.recipe.run/1"
+refusals = [{ code = 302, exit = 7 }, { code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-INF-RULES"
+provenance = { origin = "owner-proposed", owner = "BD-0162", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "decide.atlas"
+cluster = "decide"
+kind = "read"
+caps = ["decide:read"]
+modes = ["sim", "replay"]
+input = "frr.decide.atlas.input/1"
+output = "frr.decide.atlas.output/1"
+event = "frr.decide.atlas/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-DEC-1"
+provenance = { origin = "owner-proposed", owner = "BD-0374.3", label = "HYPOTHESIS" }
+ops = [{ name = "inspect" }]
+flags = ["--at"]
+
+[[verb]]
+name = "study.run"
+cluster = "study"
+kind = "run"
+caps = ["study:run"]
+modes = ["sim", "replay"]
+input = "frr.study.run.input/1"
+output = "frr.study.run.output/1"
+event = "frr.study.run/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+job_retry_after_ms = 1000
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "owner-proposed", owner = "BD-0219", label = "HYPOTHESIS" }
+flags = ["--manifest"]
+
+[[verb]]
+name = "study.select"
+cluster = "study"
+kind = "run"
+caps = ["study:run"]
+modes = ["sim", "replay"]
+input = "frr.study.select.input/1"
+output = "frr.study.select.output/1"
+event = "frr.study.select/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "owner-proposed", owner = "BD-0383", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "ns11.build"
+cluster = "ns11"
+kind = "run"
+caps = ["ns11:run"]
+modes = ["sim"]
+input = "frr.nseleven.build.input/1"
+output = "frr.nseleven.build.output/1"
+event = "frr.nseleven.build/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+job_retry_after_ms = 1000
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "owner-proposed", owner = "BD-0370.1", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "ns11.replay"
+cluster = "ns11"
+kind = "read"
+caps = ["ns11:read"]
+modes = ["sim"]
+input = "frr.nseleven.replay.input/1"
+output = "frr.nseleven.replay.output/1"
+event = "frr.nseleven.replay/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "owner-proposed", owner = "BD-0370.1", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "ns11.substitute"
+cluster = "ns11"
+kind = "run"
+caps = ["ns11:run"]
+modes = ["sim"]
+input = "frr.nseleven.substitute.input/1"
+output = "frr.nseleven.substitute.output/1"
+event = "frr.nseleven.substitute/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "owner-proposed", owner = "BD-0370.1", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "ns11.render"
+cluster = "ns11"
+kind = "read"
+caps = ["ns11:read"]
+modes = ["sim"]
+input = "frr.nseleven.render.input/1"
+output = "frr.nseleven.render.output/1"
+event = "frr.nseleven.render/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "owner-proposed", owner = "BD-0370.1", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "ns11.inspect"
+cluster = "ns11"
+kind = "read"
+caps = ["ns11:read"]
+modes = ["sim"]
+input = "frr.nseleven.inspect.input/1"
+output = "frr.nseleven.inspect.output/1"
+event = "frr.nseleven.inspect/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "owner-proposed", owner = "BD-0370.1", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "label.naip"
+cluster = "label"
+kind = "run"
+caps = ["label:run"]
+modes = ["sim", "replay"]
+input = "frr.label.naip.input/1"
+output = "frr.label.naip.output/1"
+event = "frr.label.naip/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "owner-proposed", owner = "BD-0306", label = "HYPOTHESIS" }
+flags = ["--sample", "--seed"]
+
+[[verb]]
+name = "label.read"
+cluster = "label"
+kind = "read"
+caps = ["label:read"]
+modes = ["sim", "replay"]
+input = "frr.label.read.input/1"
+output = "frr.label.read.output/1"
+event = "frr.label.read/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "owner-proposed", owner = "BD-0306", label = "HYPOTHESIS" }
+flags = ["--set", "--as"]
+
+[[verb]]
+name = "tfe.propose"
+cluster = "tfe"
+kind = "run"
+caps = ["tfe:run"]
+modes = ["sim", "replay"]
+input = "frr.tfe.propose.input/1"
+output = "frr.tfe.propose.output/1"
+event = "frr.tfe.propose/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "owner-proposed", owner = "BD-0384", label = "HYPOTHESIS" }
+
+[[verb]]
+name = "session.renew"
+cluster = "session"
+kind = "run"
+caps = ["session:run"]
+modes = ["sim", "replay"]
+input = "frr.session.renew.input/1"
+output = "frr.session.renew.output/1"
+event = "frr.session.renew/1"
+refusals = [{ code = 617, exit = 4 }]
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+capability = "M1.exit.GATE-CAB-1"
+provenance = { origin = "owner-proposed", owner = "BD-0164", label = "HYPOTHESIS" }
+
+[[consolidated]]
+spelling = "net.milepost"
+verb = "net.query"
+flag = "--milepost"
+
+[[consolidated]]
+spelling = "net.rail_profile"
+verb = "net.rail-profile"
+
+[[consolidated]]
+spelling = "src.adopt"
+verb = "src.register"
+flag = "--adopt-week0"
+
+[[consolidated]]
+spelling = "src.holdout.commit"
+verb = "src.register"
+flag = "--holdouts"
+
+[[consolidated]]
+spelling = "src.rebuild"
+verb = "src.interpret"
+flag = "--rebuild"
+
+[[consolidated]]
+spelling = "src.xwalk"
+verb = "src.compare"
+flag = "--mirror"
+
+[[consolidated]]
+spelling = "src.promote"
+verb = "src.admit"
+flag = "--promote"
+
+[[consolidated]]
+spelling = "src.reviews"
+verb = "src.query"
+flag = "--reviews"
+
+[[consolidated]]
+spelling = "src.candidates"
+verb = "src.query"
+flag = "--candidates"
+
+[[consolidated]]
+spelling = "src.candidate.admit"
+verb = "src.candidate"
+op = "admit"
+
+[[consolidated]]
+spelling = "infer"
+verb = "infer.run"
+flag = "--stack"
+
+[[consolidated]]
+spelling = "export"
+verb = "infer.export"
+
+[[consolidated]]
+spelling = "decide.atlas.inspect"
+verb = "decide.atlas"
+op = "inspect"
+
+[[consolidated]]
+spelling = "eval.h2h"
+verb = "eval.compare"
+flag = "--h2h"

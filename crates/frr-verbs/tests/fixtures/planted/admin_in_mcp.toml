@@ -1,0 +1,16 @@
+# expect: AdminInMcp
+# an admin verb reaching MCP
+schema_version = 1
+
+[[verb]]
+name = "a.purge"
+cluster = "a"
+kind = "admin"
+modes = ["sim"]
+input = "frr.a.purge.input/1"
+output = "frr.a.purge.output/1"
+event = "frr.a.purge/1"
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }

@@ -1,0 +1,18 @@
+# expect: PagingWithoutLimits
+# a paging verb with no limit_default/limit_max
+schema_version = 1
+
+[[verb]]
+name = "a.list"
+cluster = "a"
+kind = "read"
+modes = ["sim"]
+input = "frr.a.list.input/1"
+output = "frr.a.list.output/1"
+event = "frr.a.list/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+budget = 8000
+paging = { cursor = "page" }

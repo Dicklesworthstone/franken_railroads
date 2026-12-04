@@ -31,6 +31,7 @@ edge = [
     { from = "frr-plan-solve", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-plan-solve", to = "frr-plan", kind = "normal", feature = "" },
     { from = "xtask", to = "frr-core", kind = "normal", feature = "" },
+    { from = "xtask", to = "frr-verbs", kind = "normal", feature = "" },
     { from = "xtask", to = "frr-kernel", kind = "normal", feature = "" },
     { from = "xtask", to = "frr-plan", kind = "normal", feature = "" },
     { from = "xtask", to = "frr-plan-solve", kind = "normal", feature = "" },
@@ -48,6 +49,8 @@ edge = [
     { from = "frr-kernel", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-store", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-claim", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-verbs", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-verbs", to = "frr-claim", kind = "normal", feature = "" },
     { from = "frr-runtime", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-runtime", to = "frr-store", kind = "normal", feature = "" },
     { from = "frr-harness", to = "frr-core", kind = "normal", feature = "" },
@@ -112,6 +115,13 @@ asupersync = "none"
 [[root]]
 id = "frr-claim"
 package = "frr-claim"
+target = "lib"
+lane = "open"
+asupersync = "none"
+
+[[root]]
+id = "frr-verbs"
+package = "frr-verbs"
 target = "lib"
 lane = "open"
 asupersync = "none"

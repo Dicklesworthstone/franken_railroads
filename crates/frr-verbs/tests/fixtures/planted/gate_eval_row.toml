@@ -1,0 +1,16 @@
+# expect: NotACabVerb
+# delivery governance registered as a Cab verb (OR2-13)
+schema_version = 1
+
+[[verb]]
+name = "gate.eval"
+cluster = "gate"
+kind = "read"
+modes = ["sim"]
+input = "frr.gate.eval.input/1"
+output = "frr.gate.eval.output/1"
+event = "frr.gate.eval/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }

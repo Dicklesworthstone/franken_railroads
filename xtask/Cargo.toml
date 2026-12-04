@@ -19,6 +19,7 @@ frr-kernel.workspace = true
 frr-net-schema.workspace = true
 frr-plan.workspace = true
 frr-plan-solve.workspace = true
+frr-verbs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

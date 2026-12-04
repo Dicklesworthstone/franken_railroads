@@ -1,0 +1,7 @@
+{
+  "$id": "frr.econ.prospect.output/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {},
+  "title": "econ.prospect output",
+  "type": "object"
+}

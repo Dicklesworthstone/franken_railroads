@@ -1,0 +1,9 @@
+{
+  "$id": "frr.nseleven.replay.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {},
+  "required": [],
+  "title": "ns11.replay input",
+  "type": "object"
+}

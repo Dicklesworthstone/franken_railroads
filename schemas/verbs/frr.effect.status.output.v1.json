@@ -1,0 +1,7 @@
+{
+  "$id": "frr.effect.status.output/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {},
+  "title": "effect.status output",
+  "type": "object"
+}

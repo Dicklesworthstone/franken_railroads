@@ -1,0 +1,16 @@
+{
+  "$id": "frr.label.read.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "as": {
+      "type": "string"
+    },
+    "set": {
+      "type": "string"
+    }
+  },
+  "required": [],
+  "title": "label.read input",
+  "type": "object"
+}

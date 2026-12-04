@@ -1,0 +1,7 @@
+{
+  "$id": "frr.desk.subscribe.output/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {},
+  "title": "desk.subscribe output",
+  "type": "object"
+}

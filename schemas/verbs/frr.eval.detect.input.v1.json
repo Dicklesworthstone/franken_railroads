@@ -1,0 +1,9 @@
+{
+  "$id": "frr.eval.detect.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {},
+  "required": [],
+  "title": "eval.detect input",
+  "type": "object"
+}

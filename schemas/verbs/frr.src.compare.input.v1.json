@@ -1,0 +1,40 @@
+{
+  "$id": "frr.src.compare.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "cells": {
+      "type": "string"
+    },
+    "cut": {
+      "type": "string"
+    },
+    "frame": {
+      "type": "string"
+    },
+    "freeze_frame": {
+      "type": "string"
+    },
+    "from": {
+      "type": "string"
+    },
+    "mirror": {
+      "type": "string"
+    },
+    "operands": {
+      "type": "string"
+    },
+    "substitute": {
+      "type": "string"
+    },
+    "to": {
+      "type": "string"
+    },
+    "witness": {
+      "type": "string"
+    }
+  },
+  "required": [],
+  "title": "src.compare input",
+  "type": "object"
+}

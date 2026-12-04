@@ -1,0 +1,12 @@
+{
+  "$id": "frr.observe.kpi.output/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "kpi": {
+      "type": "string",
+      "x-frr": "claim_ref"
+    }
+  },
+  "title": "observe.kpi output",
+  "type": "object"
+}

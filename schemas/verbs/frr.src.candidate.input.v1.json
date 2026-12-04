@@ -1,0 +1,32 @@
+{
+  "$id": "frr.src.candidate.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "candidate": {
+      "type": "string"
+    },
+    "key": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "op": {
+      "enum": [
+        "register",
+        "acquire",
+        "interpret",
+        "compare",
+        "admit"
+      ]
+    },
+    "scope": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "op",
+    "key"
+  ],
+  "title": "src.candidate input",
+  "type": "object"
+}

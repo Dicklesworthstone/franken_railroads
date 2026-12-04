@@ -1,0 +1,108 @@
+# expect: ClusterTooLarge
+# the decide cluster holds eight verbs (A-CAB-3 caps clusters at seven)
+schema_version = 1
+
+[[verb]]
+name = "decide.alpha"
+cluster = "decide"
+kind = "read"
+modes = ["sim"]
+input = "frr.decide.alpha.input/1"
+output = "frr.decide.alpha.output/1"
+event = "frr.decide.alpha/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "decide.bravo"
+cluster = "decide"
+kind = "read"
+modes = ["sim"]
+input = "frr.decide.bravo.input/1"
+output = "frr.decide.bravo.output/1"
+event = "frr.decide.bravo/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "decide.charlie"
+cluster = "decide"
+kind = "read"
+modes = ["sim"]
+input = "frr.decide.charlie.input/1"
+output = "frr.decide.charlie.output/1"
+event = "frr.decide.charlie/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "decide.delta"
+cluster = "decide"
+kind = "read"
+modes = ["sim"]
+input = "frr.decide.delta.input/1"
+output = "frr.decide.delta.output/1"
+event = "frr.decide.delta/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "decide.echo"
+cluster = "decide"
+kind = "read"
+modes = ["sim"]
+input = "frr.decide.echo.input/1"
+output = "frr.decide.echo.output/1"
+event = "frr.decide.echo/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "decide.foxtrot"
+cluster = "decide"
+kind = "read"
+modes = ["sim"]
+input = "frr.decide.foxtrot.input/1"
+output = "frr.decide.foxtrot.output/1"
+event = "frr.decide.foxtrot/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "decide.golf"
+cluster = "decide"
+kind = "read"
+modes = ["sim"]
+input = "frr.decide.golf.input/1"
+output = "frr.decide.golf.output/1"
+event = "frr.decide.golf/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "decide.hotel"
+cluster = "decide"
+kind = "read"
+modes = ["sim"]
+input = "frr.decide.hotel.input/1"
+output = "frr.decide.hotel.output/1"
+event = "frr.decide.hotel/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+

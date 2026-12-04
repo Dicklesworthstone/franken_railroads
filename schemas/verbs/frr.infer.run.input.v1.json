@@ -1,0 +1,19 @@
+{
+  "$id": "frr.infer.run.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "key": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "stack": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "title": "infer.run input",
+  "type": "object"
+}

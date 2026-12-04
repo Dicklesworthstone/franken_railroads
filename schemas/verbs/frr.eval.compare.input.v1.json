@@ -1,0 +1,28 @@
+{
+  "$id": "frr.eval.compare.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "attribution": {
+      "type": "string"
+    },
+    "frame": {
+      "type": "string"
+    },
+    "h2h": {
+      "type": "string"
+    },
+    "mutant": {
+      "type": "string"
+    },
+    "order": {
+      "type": "string"
+    },
+    "registration": {
+      "type": "string"
+    }
+  },
+  "required": [],
+  "title": "eval.compare input",
+  "type": "object"
+}

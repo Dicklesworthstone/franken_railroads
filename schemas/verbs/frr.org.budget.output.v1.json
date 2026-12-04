@@ -1,0 +1,7 @@
+{
+  "$id": "frr.org.budget.output/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {},
+  "title": "org.budget output",
+  "type": "object"
+}

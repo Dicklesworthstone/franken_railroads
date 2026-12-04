@@ -1,0 +1,7 @@
+{
+  "$id": "frr.decide.propose.output/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {},
+  "title": "decide.propose output",
+  "type": "object"
+}

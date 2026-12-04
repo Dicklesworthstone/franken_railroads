@@ -1,0 +1,16 @@
+{
+  "$id": "frr.release.approve.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "key": {
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "title": "release.approve input",
+  "type": "object"
+}

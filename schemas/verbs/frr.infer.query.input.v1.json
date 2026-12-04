@@ -1,0 +1,28 @@
+{
+  "$id": "frr.infer.query.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "attr": {
+      "type": "string"
+    },
+    "by": {
+      "type": "string"
+    },
+    "ensemble": {
+      "type": "string"
+    },
+    "gate_use": {
+      "type": "string"
+    },
+    "span": {
+      "type": "string"
+    },
+    "use": {
+      "type": "string"
+    }
+  },
+  "required": [],
+  "title": "infer.query input",
+  "type": "object"
+}

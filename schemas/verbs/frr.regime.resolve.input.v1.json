@@ -1,0 +1,16 @@
+{
+  "$id": "frr.regime.resolve.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "manifest": {
+      "type": "string"
+    },
+    "seed_rows": {
+      "type": "string"
+    }
+  },
+  "required": [],
+  "title": "regime.resolve input",
+  "type": "object"
+}

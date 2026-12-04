@@ -1,0 +1,22 @@
+{
+  "$id": "frr.run.until.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "key": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "max_tokens": {
+      "default": 8000,
+      "maximum": 8000,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "title": "run.until input",
+  "type": "object"
+}

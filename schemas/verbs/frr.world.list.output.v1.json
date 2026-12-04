@@ -1,0 +1,14 @@
+{
+  "$id": "frr.world.list.output/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "count": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer",
+      "x-frr": "protocol_u32"
+    }
+  },
+  "title": "world.list output",
+  "type": "object"
+}

@@ -325,3 +325,9 @@ type = "rows"
 id = "id"
 required = { id = "string", owner_section = "string", fixture = "string", expected_value = "string", production_package = "string", production_path = "string", oracle = { type = "table", required = { name = "string", kind = { type = "string", one_of = ["published_source", "external_tool", "independent_crate", "independent_lab_runner"] }, version = "string", platform = "string", inputs_digest = "string", outputs_digest = "string", command = "string", captured_by = "string", date = "date", licence = "string", independence = "string" }, optional = { package = "string", source_path = "string", closure_receipt = "string" } } }
 optional = { production_closure_receipt = "string", note = "string" }
+
+[[registry]]
+name = "verbs"
+files = ["registries/verbs.toml"]
+validator = "verbs"
+note = "BD-0052 Cab verb registry (frr_verbs::Registry::parse + validate + validate_links; xtask::verbs::check_registry)"

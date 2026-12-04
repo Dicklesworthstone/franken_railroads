@@ -1,0 +1,32 @@
+[package]
+name = "frr-verbs"
+version = "0.1.0"
+description = "Cab verb registry, envelope type with hard-false flags, and generated wire schemas (BD-0052)"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[package.metadata.frr]
+determinism = "D0"
+
+[dependencies]
+frr-claim.workspace = true
+frr-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[features]
+# §39.6 planted potency mutants (BD-0052 tests 5, 6, 7, 8, 10, 16, 17); never enabled outside `xtask mutants`.
+mut-verbs-skip-collision-check = []
+mut-verbs-admin-mcp-allowed = []
+mut-verbs-budget-optional = []
+mut-verbs-capability-unchecked = []
+mut-verbs-const-true-flag = []
+mut-verbs-count-ops-as-verbs = []
+mut-verbs-consolidation-as-alias = []
+
+[lints]
+workspace = true

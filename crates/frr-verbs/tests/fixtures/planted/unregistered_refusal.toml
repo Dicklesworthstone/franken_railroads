@@ -1,0 +1,17 @@
+# expect: UnregisteredRefusal
+# a refusal code with no row in registries/refusals.toml
+schema_version = 1
+
+[[verb]]
+name = "a.go"
+cluster = "a"
+kind = "run"
+modes = ["sim"]
+input = "frr.a.go.input/1"
+output = "frr.a.go.output/1"
+event = "frr.a.go/1"
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+refusals = [{ code = 898, exit = 3 }]

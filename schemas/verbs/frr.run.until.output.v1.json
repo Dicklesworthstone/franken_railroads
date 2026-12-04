@@ -1,0 +1,7 @@
+{
+  "$id": "frr.run.until.output/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {},
+  "title": "run.until output",
+  "type": "object"
+}

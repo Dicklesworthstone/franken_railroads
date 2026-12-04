@@ -1,0 +1,28 @@
+{
+  "$id": "frr.infer.fit.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "arm": {
+      "type": "string"
+    },
+    "key": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "manifest": {
+      "type": "string"
+    },
+    "roleplan": {
+      "type": "string"
+    },
+    "slice": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "title": "infer.fit input",
+  "type": "object"
+}

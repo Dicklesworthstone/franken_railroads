@@ -1,0 +1,29 @@
+# expect: McpCollision
+# w.x-y and w.x_y both render the MCP tool w_x_y
+schema_version = 1
+
+[[verb]]
+name = "w.x-y"
+cluster = "w"
+kind = "read"
+modes = ["sim"]
+input = "frr.w.xy.input/1"
+output = "frr.w.xy.output/1"
+event = "frr.w.xy/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+
+[[verb]]
+name = "w.x_y"
+cluster = "w"
+kind = "read"
+modes = ["sim"]
+input = "frr.w.xy.input/1"
+output = "frr.w.xy.output/1"
+event = "frr.w.xy/1"
+takes_key = false
+projection = "actor"
+surfaces = { cli = true, mcp = true, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }

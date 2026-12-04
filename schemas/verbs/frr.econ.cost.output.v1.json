@@ -1,0 +1,12 @@
+{
+  "$id": "frr.econ.cost.output/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "cost": {
+      "type": "string",
+      "x-frr": "claim_ref"
+    }
+  },
+  "title": "econ.cost output",
+  "type": "object"
+}

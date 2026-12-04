@@ -1,0 +1,7 @@
+{
+  "$id": "frr.decide.atlas.output/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {},
+  "title": "decide.atlas output",
+  "type": "object"
+}

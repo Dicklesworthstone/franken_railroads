@@ -1,0 +1,17 @@
+# expect: ReleaseVerbInFrr
+# a release-path verb with a frr handler
+schema_version = 1
+
+[[verb]]
+name = "release.approve"
+cluster = "release"
+kind = "admin"
+modes = ["sim"]
+input = "frr.release.approve.input/1"
+output = "frr.release.approve.output/1"
+event = "frr.release.approve/1"
+takes_key = true
+projection = "actor"
+surfaces = { cli = true, mcp = false, tui = true, annex = true }
+provenance = { origin = "plan", owner = "BD-0052", label = "DESIGN" }
+refusals = [{ code = 312, exit = 7 }]

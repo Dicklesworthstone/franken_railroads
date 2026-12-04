@@ -1,0 +1,16 @@
+{
+  "$id": "frr.desk.watch.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "max_tokens": {
+      "default": 8000,
+      "maximum": 8000,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [],
+  "title": "desk.watch input",
+  "type": "object"
+}

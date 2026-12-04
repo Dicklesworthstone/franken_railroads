@@ -1,0 +1,9 @@
+{
+  "$id": "frr.effect.status.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {},
+  "required": [],
+  "title": "effect.status input",
+  "type": "object"
+}

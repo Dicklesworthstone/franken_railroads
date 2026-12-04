@@ -1,0 +1,28 @@
+{
+  "$id": "frr.decide.propose.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "type": "string"
+    },
+    "apply_repair": {
+      "type": "string"
+    },
+    "crew": {
+      "type": "string"
+    },
+    "key": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "session": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "title": "decide.propose input",
+  "type": "object"
+}

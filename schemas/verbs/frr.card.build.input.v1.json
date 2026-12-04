@@ -1,0 +1,28 @@
+{
+  "$id": "frr.card.build.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "as_known_at": {
+      "type": "string"
+    },
+    "atlas": {
+      "type": "string"
+    },
+    "certificate": {
+      "type": "string"
+    },
+    "design": {
+      "type": "string"
+    },
+    "intervention": {
+      "type": "string"
+    },
+    "inverse_design": {
+      "type": "string"
+    }
+  },
+  "required": [],
+  "title": "card.build input",
+  "type": "object"
+}

@@ -1,0 +1,37 @@
+{
+  "$id": "frr.src.interpret.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "emit": {
+      "type": "string"
+    },
+    "key": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "offline": {
+      "type": "string"
+    },
+    "parser": {
+      "type": "string"
+    },
+    "rebuild": {
+      "type": "string"
+    },
+    "region": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "string"
+    },
+    "snapshot": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "title": "src.interpret input",
+  "type": "object"
+}

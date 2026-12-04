@@ -1,0 +1,7 @@
+{
+  "$id": "frr.src.compare.output/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {},
+  "title": "src.compare output",
+  "type": "object"
+}

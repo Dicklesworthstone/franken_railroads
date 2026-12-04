@@ -1,0 +1,7 @@
+{
+  "$id": "frr.src.query.output/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {},
+  "title": "src.query output",
+  "type": "object"
+}

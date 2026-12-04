@@ -1,0 +1,9 @@
+{
+  "$id": "frr.nseleven.inspect.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {},
+  "required": [],
+  "title": "ns11.inspect input",
+  "type": "object"
+}

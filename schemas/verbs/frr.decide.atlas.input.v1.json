@@ -1,0 +1,20 @@
+{
+  "$id": "frr.decide.atlas.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "at": {
+      "type": "string"
+    },
+    "op": {
+      "enum": [
+        "inspect"
+      ]
+    }
+  },
+  "required": [
+    "op"
+  ],
+  "title": "decide.atlas input",
+  "type": "object"
+}

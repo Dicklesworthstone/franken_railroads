@@ -1,0 +1,19 @@
+{
+  "$id": "frr.regime.show.input/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "jurisdiction": {
+      "type": "string"
+    },
+    "register": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "string"
+    }
+  },
+  "required": [],
+  "title": "regime.show input",
+  "type": "object"
+}

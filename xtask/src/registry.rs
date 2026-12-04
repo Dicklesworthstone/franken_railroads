@@ -584,7 +584,7 @@ fn list_problems(list: &List) -> Vec<String> {
                     ));
                 }
             }
-            Some("problem-classes" | "consumer-admissions" | "refusals") => {
+            Some("problem-classes" | "consumer-admissions" | "refusals" | "verbs") => {
                 if !r.section.is_empty() {
                     p.push(format!(
                         "`{}`: validator {} takes no declarative sections",
@@ -787,6 +787,7 @@ pub fn run_with_as_of(opt: &Options, as_of: Option<&str>) -> Result<Report, (u8,
                         admissions::check_consumer_admissions(&repo, rel, &mut cx.out)
                     }
                     Some("refusals") => refusals::check_refusals(&repo, rel, &mut cx.out),
+                    Some("verbs") => crate::verbs::check_registry(&repo, rel, &mut cx.out),
                     _ => check_declared(&mut cx, &repo, rel, reg),
                 };
                 report.files.insert(rel.clone(), (reg.name.clone(), rows));
