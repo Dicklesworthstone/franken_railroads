@@ -1760,12 +1760,20 @@ impl RefusalRegistry {
                 );
             }
             if let Some(tomb) = tombstones.get(&code_num) {
-                let (su, rs) = (tomb.successor, &tomb.reason);
-                push_v(
-                    &mut out,
-                    RULE_TOMBSTONE_REUSE,
-                    format!("{c}: reuses tombstoned code (successor RC-{su:03}: {rs})"),
+                #[cfg(feature = "mut-rc-skip-tombstone")]
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-rc-skip-tombstone (skipping tombstone check for {c} -> RC-{:03})",
+                    tomb.successor
                 );
+                #[cfg(not(feature = "mut-rc-skip-tombstone"))]
+                {
+                    let (su, rs) = (tomb.successor, &tomb.reason);
+                    push_v(
+                        &mut out,
+                        RULE_TOMBSTONE_REUSE,
+                        format!("{c}: reuses tombstoned code (successor RC-{su:03}: {rs})"),
+                    );
+                }
             }
             for blk in &reserved_blocks {
                 if (blk.start..=blk.end).contains(&code_num) {
@@ -1805,14 +1813,22 @@ impl RefusalRegistry {
                     .or_else(|| families.get(&fam.hundreds()).and_then(|f| f.default_exit))
                 && got != exp
             {
-                let (g, fs, e) = (got.0, fam.as_str(), exp.0);
-                push_v(
-                    &mut out,
-                    RULE_ONE_EXIT,
-                    format!(
-                        "{c}: exit {g} disagrees with family {fs} / §31.6 exit table (expected {e})"
-                    ),
+                #[cfg(feature = "mut-rc-exit-any")]
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-rc-exit-any (accepting exit {} for {c}, expected {})",
+                    got.0, exp.0
                 );
+                #[cfg(not(feature = "mut-rc-exit-any"))]
+                {
+                    let (g, fs, e) = (got.0, fam.as_str(), exp.0);
+                    push_v(
+                        &mut out,
+                        RULE_ONE_EXIT,
+                        format!(
+                            "{c}: exit {g} disagrees with family {fs} / §31.6 exit table (expected {e})"
+                        ),
+                    );
+                }
             }
             let retry = parse_retry(tbl, &c, &mut out);
             let contexts = req_str_array(tbl, "contexts", &c, true, &mut out);
@@ -2257,9 +2273,9 @@ fn escape_md_cell(text: &str) -> String {
 }
 
 fn write_slice_field(out: &mut String, name: &str, items: &[String]) {
-    let single = format!("        {name}: &[{}],", items.join(", "));
-    if single.len() <= 100 {
-        let _ = writeln!(out, "{single}");
+    let inner = items.join(", ");
+    if inner.chars().count() <= 60 {
+        let _ = writeln!(out, "        {name}: &[{inner}],");
     } else {
         let _ = writeln!(out, "        {name}: &[");
         for item in items {

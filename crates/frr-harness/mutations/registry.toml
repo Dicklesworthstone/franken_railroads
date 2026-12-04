@@ -625,3 +625,17 @@ package = "xtask"
 test = "contracts"
 kills = ["oracle_shared_helper_fails"]
 bead = "BD-0333.2"
+
+[[mutant]]
+id = "mut-rc-skip-tombstone"
+package = "frr-core"
+test = "refusal_conversion"
+kills = ["no_collision_with_plan_codes"]
+bead = "BDX-0010"
+
+[[mutant]]
+id = "mut-rc-exit-any"
+package = "frr-core"
+test = "refusal_conversion"
+kills = ["exit_matches_family"]
+bead = "BDX-0010"

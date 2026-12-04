@@ -72,6 +72,9 @@ mut-gw-ref-with-kind = []
 mut-qty-unit-substitution = []
 # §39.6 planted potency mutant (BDX-0011 test 2: ServiceRun orders date before service).
 mut-run-order-date-first = []
+# §39.6 planted potency mutants (BDX-0010 tests 2 and 4: refusal conversion checks).
+mut-rc-skip-tombstone = []
+mut-rc-exit-any = []
 
 [dev-dependencies]
 serde_json.workspace = true
