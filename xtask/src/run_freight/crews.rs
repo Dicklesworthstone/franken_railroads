@@ -1,0 +1,204 @@
+//! Named crews for the complete physical freight script. Calls keep their
+//! requested departure basis when track occupation delays the actual movement.
+use crate::dispatch_crews::input::{CallTerms, CrewRoster};
+use frr_core::{
+    Digest,
+    key::EntityKey,
+    service::{AssignmentId, AssignmentRef},
+    time::Tick,
+};
+use frr_kernel::movement::{
+    CrewDistrict, CrewMovementPlan, MovementReplay, MovementScript, MovementStage, TrainCrewJob,
+    connection::YardAnchorBinding,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Card {
+    version: u32,
+    territory: u32,
+    jurisdiction: u32,
+    roster: CrewRoster,
+    actual_roster: Option<CrewRoster>,
+    calls: Vec<Call>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Call {
+    train: u64,
+    terms: CallTerms,
+}
+
+pub(super) fn bind(
+    card: &Value,
+    script: &MovementScript,
+    yards: &[YardAnchorBinding],
+    requested: &BTreeMap<EntityKey, Tick>,
+    digest: Digest,
+) -> Result<CrewMovementPlan, String> {
+    let card: Card =
+        serde_json::from_value(card.clone()).map_err(|e| format!("freight crew card: {e}"))?;
+    let (employees, regimes) = card.roster.facts(digest)?;
+    let actual_employees = card
+        .actual_roster
+        .map(|actual| {
+            let (employees, actual_regimes) = actual.facts(digest)?;
+            if actual_regimes != regimes {
+                return Err(
+                    "actual freight crew roster must use the same authored regimes".to_owned(),
+                );
+            }
+            Ok(employees)
+        })
+        .transpose()?;
+    let terminals: BTreeMap<_, _> = yards
+        .iter()
+        .map(|row| (row.anchor, row.yard.get()))
+        .collect();
+    if terminals.len() != yards.len() {
+        return Err("freight crew terminals must map to distinct physical anchors".into());
+    }
+    let mut calls = Vec::new();
+    let mut seen = BTreeSet::new();
+    for call in card.calls {
+        let train = super::physical::key(2, call.train)?;
+        if !seen.insert(train) {
+            return Err(format!(
+                "duplicate freight crew call for train {}",
+                call.train
+            ));
+        }
+        let run = script
+            .runs
+            .iter()
+            .find(|run| run.train == train)
+            .ok_or_else(|| format!("unknown physical train {} in crew call", call.train))?;
+        let first = run.steps.first().ok_or("empty freight crew route")?;
+        let last = run.steps.last().ok_or("empty freight crew route")?;
+        let origin = *terminals
+            .get(&first.from)
+            .ok_or("freight crew origin has no planning-yard mapping")?;
+        let destination = *terminals
+            .get(&last.to)
+            .ok_or("freight crew destination has no planning-yard mapping")?;
+        let requested_depart = requested.get(&train).copied().unwrap_or(first.enter);
+        let job = call.terms.job_with_wait(
+            AssignmentRef {
+                id: AssignmentId::new(
+                    u32::try_from(call.train)
+                        .map_err(|_| "freight crew train identity exceeds assignment ID range")?,
+                ),
+                version: card.version,
+            },
+            origin,
+            destination,
+            requested_depart,
+            first.enter,
+            last.clear,
+        )?;
+        calls.push(TrainCrewJob { train, job });
+    }
+    if calls.len() != script.runs.len() {
+        return Err("freight crew card requires one call for every physical train".into());
+    }
+    Ok(CrewMovementPlan {
+        employees,
+        actual_employees,
+        regimes,
+        terminals,
+        districts: script
+            .resources
+            .iter()
+            .map(|resource| {
+                (
+                    resource.unit,
+                    CrewDistrict {
+                        territory: card.territory,
+                        jurisdiction: card.jurisdiction,
+                    },
+                )
+            })
+            .collect(),
+        calls,
+    })
+}
+
+/// Show issued calls and committed movement facts, never a future clearance or
+/// release inferred from the compiler's privately resolved traffic schedule.
+pub(super) fn report(
+    replay: &MovementReplay,
+    plan: &CrewMovementPlan,
+    requested: &BTreeMap<EntityKey, Tick>,
+    until: Tick,
+) -> Result<Value, String> {
+    let mut coverage = Vec::new();
+    for crew in replay.crew_coverage() {
+        let call = plan
+            .calls
+            .iter()
+            .find(|call| call.train == crew.train && call.job.id == crew.assignment)
+            .ok_or("committed crew coverage has no issued call")?;
+        if call.job.call_at > until {
+            continue;
+        }
+        let report_at = call
+            .job
+            .duty
+            .suffix
+            .first()
+            .ok_or("issued crew call has no duty interval")?
+            .from;
+        let requested_depart = requested
+            .get(&crew.train)
+            .copied()
+            .unwrap_or(crew.operate_from);
+        let departure = replay.observations().find_map(|(event, row)| {
+            (row.train == crew.train && row.step == 0 && row.stage == MovementStage::Enter)
+                .then_some(event)
+        });
+        let clearance = replay.observations().find_map(|(event, row)| {
+            (row.train == crew.train
+                && row.stage == MovementStage::RearClear
+                && event.t == crew.operate_until)
+                .then_some(event)
+        });
+        let elapsed = until.min(departure.map_or(until, |event| event.t));
+        let wait = (i128::from(elapsed.get()) - i128::from(requested_depart.get())).max(0);
+        let status = if clearance.is_some() {
+            "movement_complete"
+        } else if departure.is_some() {
+            "operating"
+        } else if until < report_at {
+            "called"
+        } else {
+            "awaiting_departure"
+        };
+        coverage.push(json!({
+            "train": crew.train.serial().to_string(),
+            "assignment": crew.assignment.id.get(),
+            "assignment_version": crew.assignment.version,
+            "engineer": crew.engineer.serial().to_string(),
+            "conductor": crew.conductor.serial().to_string(),
+            "called_ms": call.job.call_at.get(),
+            "report_ms": report_at.get(),
+            "requested_departure_ms": requested_depart.get(),
+            "operate_from_ms": departure.map(|event| event.t.get()),
+            "operate_until_ms": clearance.map(|event| event.t.get()),
+            "release_ms": clearance.map(|_| crew.release.get()),
+            "traffic_wait_ms": wait.to_string(),
+            "status": status,
+            "departure_event": departure,
+            "clearance_event": clearance,
+        }));
+    }
+    Ok(json!({
+        "basis": "declared_synthetic_crew_calls_and_committed_movement",
+        "release_basis": "scheduled_securement_and_handover_end_not_actual_duty_journal",
+        "as_of_ms": until.get(),
+        "coverage": coverage,
+    }))
+}

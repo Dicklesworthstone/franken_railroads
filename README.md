@@ -352,6 +352,42 @@ waits, then `departed` with the committed departure event. Future release times
 are not published. A checkpoint taken during the wait resumes to the same
 carriage, arrival, reservation history and trace as uninterrupted execution.
 
+## Run the freight journey with named crews
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/crewed-journey.json --until-ms 50000000
+```
+
+This congested journey calls an engineer and conductor for every incoming and
+onward physical train from one shared roster. Each call uses the planning yard
+IDs as its crew terminals. The roster supplies the synthetic duty rules,
+qualifications, rest history and availability. Calls select the first eligible
+pair and reserve both employees through securement and handover; overlapping
+services cannot silently share a person.
+
+The recovery crew reports against the requested departure time, before the
+traffic hold. Waiting for the track remains mandatory service in that same duty
+tour. The operating interval runs from actual entry through final rear clearance,
+and the duty proposal includes the remaining securement and handover. A delay
+that exhausts either employee's duty budget therefore prevents admission. An
+optional `actual_roster` rechecks the selected employees at physical entry;
+it cannot silently replace them with another pair.
+
+Add `physical.crew` with `version`, `territory`, `jurisdiction`, `roster`, and one
+`calls` row per physical train. Each row contains `train` and `terms`, using the
+same call lead, preparation, securement and handover fields as the standalone
+crew scenarios. All trains, including the incoming pair and parked onward
+services, must have a call. These are scenario-authored rules, not a declaration
+of compliance with a real jurisdiction's current law.
+
+The `onward.crews.coverage` report shows calls only after their call time and
+records physical departure and clearance only after those events commit. While
+a train waits, its elapsed `traffic_wait_ms` grows without exposing its future
+entry or clearance. `release_ms`, shown after clearance, is the scheduled end of
+the declared securement and handover; it does not claim an actual duty-journal
+release. Without onward services, crew coverage appears under `physical.crews`.
+Snapshots bind both roster versions and resume the same guarded event prefix.
+
 ## Distribute empty freight cars
 
 ```sh

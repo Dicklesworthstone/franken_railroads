@@ -149,22 +149,39 @@ impl CallTerms {
         depart: Tick,
         finish: Tick,
     ) -> Result<CrewJob, String> {
+        self.job_with_wait(id, origin, destination, depart, depart, finish)
+    }
+
+    /// Keep the original call and report times when traffic delays departure.
+    /// Waiting after reporting remains mandatory service in the same duty tour.
+    pub(crate) fn job_with_wait(
+        &self,
+        id: AssignmentRef,
+        origin: u32,
+        destination: u32,
+        requested_depart: Tick,
+        actual_depart: Tick,
+        finish: Tick,
+    ) -> Result<CrewJob, String> {
         let shift = |at: Tick, offset: i128| {
             i64::try_from(i128::from(at.get()) + offset)
                 .map(Tick::new)
                 .map_err(|_| "crew duty exceeds scenario clock".to_owned())
         };
-        if depart >= finish || self.securement_ms == 0 {
+        if requested_depart > actual_depart {
+            return Err("crew job cannot depart before its requested departure".into());
+        }
+        if actual_depart >= finish || self.securement_ms == 0 {
             return Err("crew job needs positive operating and securement times".into());
         }
-        let report = shift(depart, -i128::from(self.prepare_ms))?;
+        let report = shift(requested_depart, -i128::from(self.prepare_ms))?;
         let call_at = shift(report, -i128::from(self.call_before_ms))?;
         let secure = shift(finish, i128::from(self.securement_ms))?;
         let release = shift(secure, i128::from(self.handover_ms))?;
         let mut suffix = Vec::new();
         for (from, to, activity) in [
-            (report, depart, ActivityKind::OtherMandatoryService),
-            (depart, finish, ActivityKind::Operating),
+            (report, actual_depart, ActivityKind::OtherMandatoryService),
+            (actual_depart, finish, ActivityKind::Operating),
             (finish, secure, ActivityKind::Securement),
             (secure, release, ActivityKind::AdministrativeHandover),
         ] {

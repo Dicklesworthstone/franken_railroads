@@ -1,6 +1,7 @@
 //! Execute dated boarding closes and deliver their misses to the car planner.
 //! Synthetic arrival/work inputs can be authored or executed by the shared
 //! physical replay and a finite terminal handling queue.
+mod crews;
 mod input;
 mod onward;
 mod output;
@@ -146,7 +147,7 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
     let physical = scenario
         .physical
         .as_ref()
-        .map(|source| source.prepare(table.epoch(), &dated))
+        .map(|source| source.prepare(table.epoch(), &dated, digest))
         .transpose()?;
     let prepared = scenario.prepare(digest, plan, &dated, &capacities, physical.as_ref())?;
 

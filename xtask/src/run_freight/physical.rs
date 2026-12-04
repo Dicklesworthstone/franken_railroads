@@ -11,7 +11,7 @@ use frr_core::{
 use frr_kernel::{
     boarding::ReadinessOrder,
     movement::{
-        MovementReplay,
+        MovementReplay, ReplayGuards,
         connection::{ConnectionInput, TrainServiceBinding, YardAnchorBinding, bind_connection},
     },
     terminal::{TerminalJob, TerminalReplay, TerminalSpec},
@@ -28,6 +28,8 @@ pub(super) struct Scenario {
     jobs: Vec<Job>,
     #[serde(default)]
     onward: Vec<super::onward::Service>,
+    #[serde(default)]
+    crew: Option<Value>,
 }
 
 #[derive(Deserialize)]
@@ -96,6 +98,8 @@ pub(super) struct Prepared {
     pub(super) yards: Vec<YardAnchorBinding>,
     pub(super) bindings: BTreeMap<(ServiceRun, u16, u16), TrainServiceBinding>,
     pub(super) onward: Vec<super::onward::Service>,
+    pub(super) crew: Option<Value>,
+    guards: ReplayGuards,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,6 +121,7 @@ impl Scenario {
         &self,
         epoch: ScenarioEpoch,
         dated: &DatedGraph,
+        digest: Digest,
     ) -> Result<Prepared, String> {
         let bytes = serde_json::to_vec(&self.freight).map_err(|e| e.to_string())?;
         let mut source = source::freight(&self.card, self.seed, &bytes, epoch)?;
@@ -190,6 +195,21 @@ impl Scenario {
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
+        // The private compiler resolves movement and handling facts first.
+        // Actual roster eligibility is enforced only on the observed prefix.
+        let guards = ReplayGuards {
+            crews: if self.onward.is_empty() {
+                self.crew
+                    .as_ref()
+                    .map(|card| {
+                        super::crews::bind(card, &source.script, &yards, &BTreeMap::new(), digest)
+                    })
+                    .transpose()?
+            } else {
+                None
+            },
+            ..ReplayGuards::default()
+        };
         let mut full = MovementReplay::with_options(source.script.clone(), source.options.clone())
             .map_err(|e| format!("physical inputs: {e}"))?;
         full.run(u64::MAX)
@@ -207,6 +227,8 @@ impl Scenario {
             yards,
             bindings,
             onward: self.onward.clone(),
+            crew: self.crew.clone(),
+            guards,
         })
     }
 }
@@ -272,15 +294,17 @@ impl Prepared {
 
     pub(super) fn advance(&self, until: Tick, saved: Option<&Saved>) -> Result<View, String> {
         let mut movement = match saved {
-            Some(saved) => MovementReplay::restore_with_options(
+            Some(saved) => MovementReplay::restore_with_guards(
                 self.source.script.clone(),
                 self.source.options.clone(),
+                self.guards.clone(),
                 &saved.movement,
                 saved.movement_digest,
             ),
-            None => MovementReplay::with_options(
+            None => MovementReplay::with_guards(
                 self.source.script.clone(),
                 self.source.options.clone(),
+                self.guards.clone(),
             ),
         }
         .map_err(|e| format!("physical checkpoint: {e}"))?;
@@ -309,7 +333,7 @@ impl Prepared {
             terminal: terminal_checkpoint.bytes().to_vec(),
             terminal_digest: terminal_checkpoint.digest(),
         };
-        let report = json!({
+        let mut report = json!({
             "model": "force_checked_synthetic_movement_and_finite_terminal_servers",
             "card": self.source.topology.card, "seed": self.source.topology.seed.to_string(),
             "topology_digest": self.source.topology.digest(), "input_digest": movement.script_digest(),
@@ -328,6 +352,9 @@ impl Prepared {
                 "queue_ms": c.queued_ms.to_string(), "work_ms": c.work_ms.to_string(),
             })).collect::<Vec<_>>(),
         });
+        if let Some(plan) = &self.guards.crews {
+            report["crews"] = super::crews::report(&movement, plan, &BTreeMap::new(), until)?;
+        }
         Ok(View {
             saved,
             report,
