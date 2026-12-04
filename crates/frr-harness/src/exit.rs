@@ -569,7 +569,11 @@ fn eval_fresh(
     let mut elig: BTreeMap<&str, Vec<&LoadedReceipt>> = BTreeMap::new();
 
     for r in recs {
-        if r.receipt.gate != u.gate || r.spec_raw != u.spec_rev || r.pos > pos {
+        if r.receipt.gate != u.gate
+            || r.spec_raw != u.spec_rev
+            || r.pos > pos
+            || !u.keys.contains(&r.receipt.check)
+        {
             continue;
         }
         let mut ok = true;
@@ -1010,16 +1014,17 @@ fn read_ledger_index(ledger_dir: &Path, max_position: Option<u64>) -> Result<Led
             if let Some(s) = row.get("path").and_then(serde_json::Value::as_str) {
                 paths.insert(norm(s), pos);
             }
-            if let Some(s) = row.get("sha256").and_then(serde_json::Value::as_str) {
-                digests.insert(s.into());
-            }
-            if max_position.is_none_or(|cap| pos <= cap)
-                && let Some(s) = row
+            if max_position.is_none_or(|cap| pos <= cap) {
+                if let Some(s) = row.get("sha256").and_then(serde_json::Value::as_str) {
+                    digests.insert(s.into());
+                }
+                if let Some(s) = row
                     .get("supersedes")
                     .and_then(serde_json::Value::as_str)
                     .filter(|s| !s.trim().is_empty())
-            {
-                superseded.insert(norm(s));
+                {
+                    superseded.insert(norm(s));
+                }
             }
         }
     }
@@ -1090,7 +1095,7 @@ fn load_gate_receipts(
     }
     for p in md_files(&dir)? {
         let rel = rel_slash(ledger_dir, &p);
-        if idx.superseded.contains(&rel) {
+        if idx.superseded.contains(&rel) || idx.paths.get(&rel).is_some_and(|&p| p > eval_pos) {
             continue;
         }
         match load_one_receipt(ledger_dir, &p, &rel, kt, idx) {
@@ -1108,6 +1113,7 @@ fn load_gate_receipts(
         .filter_map(|r| r.supersedes.clone())
         .collect();
     recs.retain(|r| !sup.contains(&r.rel));
+    defs.retain(|d| !sup.contains(&d.receipt_path));
     defs.sort();
     Ok((recs, defs))
 }

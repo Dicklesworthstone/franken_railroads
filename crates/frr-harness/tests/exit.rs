@@ -1389,7 +1389,7 @@ fn exit_partner_operating_and_kind_and_power() {
 }
 
 /// Regression: `evaluate_milestone_at` evaluates at a historical ledger position
-/// without seeing receipts committed at later positions.
+/// without seeing receipts or defective receipts committed at later positions.
 #[test]
 fn exit_historical_position_cut() {
     let dir = fresh_ledger("hist-pos");
@@ -1400,7 +1400,8 @@ fn exit_historical_position_cut() {
         "GATE-HP-1",
         "consumer = \"M0-exit\"\ngate = \"GATE-HP-1\"\nspec_revision = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\"\ntrigger = \"M0\"\nrequired_keys = [\"k1\"]\nrule = \"all-of\"\npermitted_dispositions = [\"Pass\"]\nfallback_witness = \"\"\nfiler = \"BD-1001\"\n[scope_selector]\nProfile = \"core/reference\"",
     );
-    // Position 1 is the use file; positions 2 & 3 are the evidence + receipt.
+    // Position 1 is the use file; positions 2 & 3 are the evidence + receipt;
+    // position 4 is a later unparseable receipt that must stay invisible at pos=1.
     add_receipt(
         &dir,
         &ReceiptOpts {
@@ -1412,14 +1413,24 @@ fn exit_historical_position_cut() {
             ..Default::default()
         },
     );
+    write_indexed(
+        &dir,
+        "gates/GATE-HP-1/2026-12-04-future-broken.md",
+        "+++\nnot = valid = toml [[\n+++\n",
+    );
 
     let r_early = evaluate_milestone_at("M0", &dir, None, Some(1)).unwrap();
     eprintln!("exit_historical_position_cut (pos=1): {r_early:?}");
     assert_eq!(r_early.position, 1);
     assert_eq!(r_early.verdict, ExitVerdict::Unmet);
     assert!(!r_early.uses[0].met);
+    assert!(
+        r_early.uses[0].receipt_defects.is_empty(),
+        "defective receipt committed at pos=4 must not leak into pos=1 evaluation: {:?}",
+        r_early.uses[0].receipt_defects
+    );
 
-    // Fresh copy evaluated at head (pos=3) sees the receipt and passes.
+    // Fresh copy evaluated at head (pos=4) sees both the valid pos=3 receipt and pos=4 defect.
     let dir2 = fresh_ledger("hist-pos-head");
     copy_dir_recursive(&dir, &dir2);
     add_use(
@@ -1428,7 +1439,82 @@ fn exit_historical_position_cut() {
         "GATE-HP-1",
         "consumer = \"M0-exit\"\ngate = \"GATE-HP-1\"\nspec_revision = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\"\ntrigger = \"M0\"\nrequired_keys = [\"k1\"]\nrule = \"all-of\"\npermitted_dispositions = [\"Pass\"]\nfallback_witness = \"\"\nfiler = \"BD-1001\"\n[scope_selector]\nProfile = \"core/reference\"",
     );
-    let r_head = evaluate_milestone_at("M0", &dir2, None, Some(3)).unwrap();
-    assert_eq!(r_head.position, 3);
+    let r_head = evaluate_milestone_at("M0", &dir2, None, Some(4)).unwrap();
+    assert_eq!(r_head.position, 4);
     assert_eq!(r_head.verdict, ExitVerdict::Met);
+    assert_eq!(r_head.uses[0].receipt_defects.len(), 1);
+    assert_eq!(
+        r_head.uses[0].receipt_defects[0].defect,
+        ReceiptDefectKind::ParseFailed
+    );
+}
+
+/// Regression: on a multi-key gate, a receipt for an unrelated check key with a
+/// different scope/build/kind must not pollute another use's `UnsatisfiedPredicate`.
+#[test]
+fn exit_unrelated_key_does_not_pollute_predicate() {
+    let dir = fresh_ledger("unrelated-key");
+    add_key_file(
+        &dir,
+        "GATE-MK-1",
+        &[("k-us", "BD-1001"), ("k-ca", "BD-1001")],
+        &[],
+    );
+    // Unrelated key `k-ca` has Jurisdiction=CA and different build commit.
+    add_receipt(
+        &dir,
+        &ReceiptOpts {
+            gate: "GATE-MK-1",
+            date: "2026-12-03",
+            check: "k-ca",
+            commit: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            filer: "BD-1001",
+            scope_lines: "Jurisdiction = \"CA\"",
+            create_evidence: true,
+            ..Default::default()
+        },
+    );
+    // Required key `k-us` has right Jurisdiction=US and build commit, but Fail verdict.
+    add_receipt(
+        &dir,
+        &ReceiptOpts {
+            gate: "GATE-MK-1",
+            date: "2026-12-03",
+            check: "k-us",
+            commit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            filer: "BD-1001",
+            scope_lines: "Jurisdiction = \"US\"",
+            verdict_toml: "verdict = \"Fail\"",
+            create_evidence: true,
+            ..Default::default()
+        },
+    );
+    add_use(
+        &dir,
+        "M0-exit",
+        "GATE-MK-1",
+        "consumer = \"M0-exit\"\ngate = \"GATE-MK-1\"\nspec_revision = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\"\ntrigger = \"M0\"\nrequired_keys = [\"k-us\"]\nrule = \"all-of\"\nrequired_build = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\npermitted_dispositions = [\"Pass\"]\nfallback_witness = \"\"\nfiler = \"BD-1001\"\n[scope_selector]\nJurisdiction = \"US\"",
+    );
+
+    let rep = evaluate_milestone("M0", &dir, None).unwrap();
+    eprintln!("exit_unrelated_key_does_not_pollute_predicate: {rep:?}");
+    assert_eq!(rep.verdict, ExitVerdict::Unmet);
+    assert!(!rep.uses[0].met);
+    assert_eq!(rep.uses[0].decision.verdict, Verdict::Fail);
+    let unsat = rep.uses[0].unsatisfied.as_ref().unwrap();
+    assert!(
+        !unsat
+            .missing
+            .contains(&MissingItem::Scope(ScopeAxis::Jurisdiction)),
+        "unrelated key `k-ca` must not pollute `k-us` with Scope(Jurisdiction): {:?}",
+        unsat.missing
+    );
+    assert!(
+        !unsat
+            .missing
+            .iter()
+            .any(|m| matches!(m, MissingItem::Disposition(s) if s.contains("producer build"))),
+        "unrelated key `k-ca` must not pollute `k-us` with build mismatch: {:?}",
+        unsat.missing
+    );
 }

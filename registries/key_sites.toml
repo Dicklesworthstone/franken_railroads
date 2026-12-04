@@ -179,3 +179,33 @@ note = "power unit carrier rows"
 site = "xtask::yard_capacity::assess"
 role = "decode"
 note = "yard capacity track rows"
+
+[[site]]
+site = "frr_harness::exit::parse_receipt"
+role = "decode"
+note = "decodes GateId, SnapshotDigest, FallbackId, BuildDigest, ExecutionReceiptRef and EvidenceArtifactRef from filed docs/delivery/gates/ receipt front matter (BD-0320)"
+
+[[site]]
+site = "frr_harness::exit::parse_use"
+role = "decode"
+note = "decodes GateId and FallbackId from registered docs/delivery/uses/ consumer-use front matter (BD-0320)"
+
+[[site]]
+site = "frr_harness::exit::parse_stored_dec"
+role = "decode"
+note = "decodes stored GateUseDecision.linkage EvidenceArtifactRef from recorded [[decision]] blocks in docs/delivery/uses/ (BD-0320)"
+
+[[site]]
+site = "frr_harness::exit::parse_scope"
+role = "decode"
+note = "decodes CompartmentId and admission EvidenceArtifactRef from PartnerOperatingScope front-matter tables (BD-0320)"
+
+[[site]]
+site = "frr_harness::exit::parse_verdict"
+role = "decode"
+note = "decodes FallbackId from KillFired and FallbackExercised verdict payloads in gate receipts and decisions (BD-0320)"
+
+[[site]]
+site = "frr_harness::exit::select_all_of"
+role = "mint"
+note = "mints deterministic content-addressed GateUseDecision.linkage EvidenceArtifactRef from verified manifest equality or typed linkage artifact per §40.1 rule 4 (BD-0320)"
