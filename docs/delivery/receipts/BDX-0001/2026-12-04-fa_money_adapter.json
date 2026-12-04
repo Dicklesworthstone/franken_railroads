@@ -1,0 +1,322 @@
+{
+ "bead": "BDX-0001",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "938729f1a45e791811162da52b7992d09c1779ee",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47383676858,
+  "mutation_run_id": 47414624000,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {
+   "crates/frr-core/src/quantity/fa_money.rs": 5
+  },
+  "supporting_tests": {
+   "max_admitted_scale_38_roundtrip_without_overflow": "crates/frr-core/tests/fa_money.rs",
+   "planted_daemon_fa_edge": "xtask/tests/check_deps.rs"
+  }
+ },
+ "tests": [
+  {
+   "name": "binding_equal_all_four_fields",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/fa_money.rs",
+   "fn": "binding_equal_all_four_fields"
+  },
+  {
+   "name": "bare_unit_does_not_compile",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/fa_money.rs",
+   "fn": "bare_unit_does_not_compile"
+  },
+  {
+   "name": "no_scale_argument",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/fa_money.rs",
+   "fn": "no_scale_argument"
+  },
+  {
+   "name": "rounding_map_injective",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/fa_money.rs",
+   "fn": "rounding_map_injective"
+  },
+  {
+   "name": "exact_required_before_fa",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/fa_money.rs",
+   "fn": "exact_required_before_fa"
+  },
+  {
+   "name": "rate_normalization_known_answers",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/fa_money.rs",
+   "fn": "rate_normalization_known_answers"
+  },
+  {
+   "name": "direction_mismatch",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/fa_money.rs",
+   "fn": "direction_mismatch"
+  },
+  {
+   "name": "zero_rate_refused_unless_admitted",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/fa_money.rs",
+   "fn": "zero_rate_refused_unless_admitted"
+  },
+  {
+   "name": "zero_weights_refused_before_fa",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/fa_money.rs",
+   "fn": "zero_weights_refused_before_fa"
+  },
+  {
+   "name": "overflow_maps",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/fa_money.rs",
+   "fn": "overflow_maps"
+  },
+  {
+   "name": "integrity_surfaces",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/fa_money.rs",
+   "fn": "integrity_surfaces"
+  },
+  {
+   "name": "cross_registry_convert_refused",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/fa_money.rs",
+   "fn": "cross_registry_convert_refused"
+  },
+  {
+   "name": "missing_rate_refused",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/fa_money.rs",
+   "fn": "missing_rate_refused"
+  },
+  {
+   "name": "adapter_code_map_exhaustive",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/fa_money.rs",
+   "fn": "adapter_code_map_exhaustive"
+  },
+  {
+   "name": "envelope_digest_stable",
+   "verdict": "pass",
+   "file": "crates/frr-core/tests/fa_money.rs",
+   "fn": "envelope_digest_stable"
+  },
+  {
+   "name": "closure_rule_plants",
+   "verdict": "pass",
+   "file": "xtask/tests/check_deps.rs",
+   "fn": "closure_rule_plants"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-adp-caller-scale",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "exact_required_before_fa",
+    "no_scale_argument",
+    "rate_normalization_known_answers",
+    "rounding_map_injective"
+   ],
+   "activation": 5
+  },
+  {
+   "id": "mut-adp-exact-after-fa",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "exact_required_before_fa"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-adp-floor-as-towardzero",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "rounding_map_injective"
+   ],
+   "activation": 7
+  },
+  {
+   "id": "mut-adp-skip-registry",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "binding_equal_all_four_fields",
+    "cross_registry_convert_refused"
+   ],
+   "activation": 2
+  },
+  {
+   "id": "mut-adp-zero-rate-passthrough",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "zero_rate_refused_unless_admitted"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-adp-wildcard-code",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "adapter_code_map_exhaustive",
+    "missing_rate_refused",
+    "no_scale_argument",
+    "zero_rate_refused_unless_admitted",
+    "zero_weights_refused_before_fa"
+   ],
+   "activation": 8
+  },
+  {
+   "id": "mut-adp-caller-scale",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "exact_required_before_fa",
+    "no_scale_argument",
+    "rate_normalization_known_answers",
+    "rounding_map_injective"
+   ],
+   "activation": 5
+  },
+  {
+   "id": "mut-adp-exact-after-fa",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "exact_required_before_fa"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-adp-floor-as-towardzero",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "rounding_map_injective"
+   ],
+   "activation": 7
+  },
+  {
+   "id": "mut-adp-skip-registry",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "binding_equal_all_four_fields",
+    "cross_registry_convert_refused"
+   ],
+   "activation": 2
+  },
+  {
+   "id": "mut-adp-zero-rate-passthrough",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "zero_rate_refused_unless_admitted"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-adp-wildcard-code",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "adapter_code_map_exhaustive",
+    "missing_rate_refused",
+    "no_scale_argument",
+    "zero_rate_refused_unless_admitted",
+    "zero_weights_refused_before_fa"
+   ],
+   "activation": 8
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47383676858/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:c0c834ba23e2101dff0ee71eea90b5bf29d478f9c163bc7c8593ea22c552f57d"
+  },
+  {
+   "path": "ci-artifact:47383676858/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:0a8fa91c6a36b2f0e68f6b5efbe1cafa51ef57f963dc19358ef7aa2a6fabf34d"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:33fb50033e58d7b6cc7d9e489af4d79cb6822f25442431875c8b540b501ca8df"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:abcead61392fa79d7b2c5ba45e7763317816b7934abae15a3b6ccb091e7ae9f6"
+  },
+  {
+   "path": "crates/frr-core/src/quantity/fa_money.rs",
+   "sha256": "sha256:5214852feb16f92ef5fe88a0683832acac4061ea6566336fd76333b86f38b780"
+  },
+  {
+   "path": "fixtures/core/fa_admission_envelope_digest.txt",
+   "sha256": "sha256:6fa44add551385e6fbed454337fb460bc01229ede51ff03698be47e1e2de5622"
+  },
+  {
+   "path": "registries/closure_rules.toml",
+   "sha256": "sha256:129233b26209d3123b8913b1742cabc5dca57c7d13bf4f4afeba137823b14bf1"
+  },
+  {
+   "path": "deny.toml",
+   "sha256": "sha256:6d1661fde086a83f749bcd4dbd09aa89b2b069fa9c0f4d9a0b0f368ae55bfcf4"
+  },
+  {
+   "path": "Cargo.lock",
+   "sha256": "sha256:1c2ca75f6a4035883bb1415f3c6c3fc4db61d80ecd7818a1dd08c1187a709aef"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:6637a357efa25b5ffdaead50601639e0e2f0ebd6e65e1664a531621c977fa1b8"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "CI coverage: tests/fa_money.rs is cfg(feature = \"fa-money-core\") and the per-change lanes run cargo test --workspace with default features, so the lanes compile it to zero tests. The CI evidence for tests 1-14 and 17 is the mutation lane on both ISAs: the registry rows carry base features [fa-money-core, fa-money-alloc, fa-money-probe], the frr-core/fa_money baseline is green on x86_64-linux and aarch64-macos, and all six mut-adp-* mutants are Killed with exact kill sets (which also proves the named tests compiled and ran). Per-push feature coverage belongs to the supported-closures lane (BD-0213, steps not yet built).",
+  "FA_ADMISSION_ENVELOPE digest 26c82deefb1a737ef96a2c5f5727578ad233059be9df83a823f076aa79e67b38 (fixtures/core/fa_admission_envelope_digest.txt), checked by envelope_digest_stable on both ISAs through the mutation-lane baseline.",
+  "Minimal-build closure hash: not yet available. No topology root selects the fa-money features, because the minimal portable build and its test roots are BD-0346's battery (not built). ban/fa-outside-money-core is registered (closure_rules.toml, kind fa-confinement) and its four plants plus a daemon edge fail with the rule name in closure_rule_plants and planted_daemon_fa_edge.",
+  "convert takes Option<&FxRate> (absent rate -> MissingRate/RC-261); zero quotes go through convert_quote with a ConversionQuote because FxRate refuses a zero numerator. The binding constructor is new_binding (scale > 38 -> OutsideAdmission/RC-533). Names are HYPOTHESIS as the bead allows.",
+  "Gate changes in the same commit, reviewed independently: xtask mutants gains per-row base features applied to baseline and mutant alike (validated against declared features); xtask deps gains the fa-confinement rule kind. Both strengthen; no existing rule changed.",
+  "fa-money-core is a git dependency pinned at rev f32c64a610fc1a3ab19f950d4f98057927ee29f9 of the public franken_accounting repository, allow-listed in deny.toml sources."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

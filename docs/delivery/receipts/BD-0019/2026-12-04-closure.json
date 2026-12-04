@@ -1,0 +1,78 @@
+{
+  "artifacts": [
+    {
+      "path": "crates/frr-claim/src/lib.rs@938729f1a45e",
+      "sha256": "sha256:033b8a33004996d145b1f39f0e33a5157d902d4a275719a62eb87fa93a5e586e"
+    }
+  ],
+  "bead": "BD-0019",
+  "commit": "938729f1a45e791811162da52b7992d09c1779ee",
+  "date": "2026-12-04",
+  "kind": "digest",
+  "lane": "local lanegates (archived tree at 938729f1a45e) + CI lanes run 47383676858",
+  "run_dir_digest": null,
+  "runner": null,
+  "summary": {
+    "cargo_tree": "cargo tree -p frr-claim -e normal,build --locked --prefix none --format {p}",
+    "children": {
+      "BD-0019.1": "closed",
+      "BD-0019.2": "closed",
+      "BD-0019.3": "closed",
+      "BD-0019.4": "closed",
+      "BD-0019.5": "closed"
+    },
+    "closure_digest": "sha256:971f2596962205c5ea01af245456c1df4deac69ca84a217b68597c00a9878466",
+    "closure_packages": [
+      "arrayvec v0.7.9",
+      "blake3 v1.8.8",
+      "cc v1.12.0",
+      "cfg-if v1.0.5",
+      "constant_time_eq v0.6.2",
+      "find-msvc-tools v0.1.16",
+      "frr-claim v0.1.0",
+      "frr-core v0.1.0",
+      "proc-macro2 v1.0.107",
+      "quote v1.0.47",
+      "rustversion v1.0.23",
+      "serde v1.0.229",
+      "serde_core v1.0.229",
+      "serde_derive v1.0.229",
+      "serde_spanned v1.1.3",
+      "shlex v2.0.1",
+      "syn v3.0.10",
+      "toml v0.9.12+spec-1.1.0",
+      "toml_datetime v0.7.5+spec-1.1.0",
+      "toml_parser v1.1.7+spec-1.1.0",
+      "toml_writer v1.2.0+spec-1.1.0",
+      "unicode-ident v1.0.27",
+      "winnow v0.7.15",
+      "winnow v1.0.5"
+    ],
+    "forbid_unsafe_code": true,
+    "loc": {
+      "cap": 10000,
+      "crate": "frr-claim",
+      "production": 7924,
+      "status": "ok",
+      "tests": 5066
+    },
+    "purity_lint": "check-det: 10 strict crate(s) scanned [frr-core, frr-claim, frr-store, frr-net-schema, frr-net, frr-crew, frr-kernel, frr-plan, frr-plan-solve, frr-gen], 29 absent, 36 dependency package(s), 0 violation(s)",
+    "workspace_edges": [
+      "frr-core"
+    ]
+  },
+  "tests": [
+    {
+      "name": "closure_only_frr_core",
+      "verdict": "pass"
+    },
+    {
+      "name": "check_det_frr_claim_clean",
+      "verdict": "pass"
+    },
+    {
+      "name": "loc_within_10k",
+      "verdict": "pass"
+    }
+  ]
+}
