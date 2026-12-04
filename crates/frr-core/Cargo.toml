@@ -77,6 +77,9 @@ mut-rc-skip-tombstone = []
 mut-rc-exit-any = []
 # §39.6 planted potency mutant (BDX-0012 test 9: ExposureClaimKind gains a derived order).
 mut-derived-ord-claim-kind = []
+# §39.6 planted potency mutants (BD-0344 tests 2 and 11: DR suite cases 13 and 14).
+mut-dr-13-midpoint = []
+mut-dr-14-units = []
 
 [dev-dependencies]
 serde_json.workspace = true

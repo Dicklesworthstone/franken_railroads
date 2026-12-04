@@ -50,8 +50,8 @@ body = """
 let delay_cost: Money = shadow_rate.checked_mul_car_hours(delay)?;
 Some(money_cmp(delay_cost, budget).is_le())
 """
-implementation = "planned:BD-0344 (crates/frr-core/src/quantity.rs)"
-status = "contract-only"
+implementation = "crates/frr-core/src/quantity/typed_eq.rs::shadow_cost_within_budget"
+status = "active"
 note = "DR suite case 14 green control (§32.2 line 18703, §39.5 line 20262): Money per car-hour * CarHours -> Money, compared with Money."
 
 [[equation]]

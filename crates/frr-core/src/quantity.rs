@@ -63,6 +63,14 @@ use core::marker::PhantomData;
 use core::num::{NonZeroU32, NonZeroU128};
 use serde::{Deserialize, Serialize};
 
+mod amount;
+mod typed_eq;
+pub use amount::{
+    AmountFault, AmountOpFault, AmountResult, AmountValue, PairingWitness, Sign, SignQuery,
+    UnresolvedReason,
+};
+pub use typed_eq::{CAR_HOUR_COST_ROUNDING, CarHours, MoneyPer, shadow_cost_within_budget};
+
 /// A failed computation never produces a successful report or conversion receipt.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum QuantityFault {
