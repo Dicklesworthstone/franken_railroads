@@ -1,0 +1,149 @@
+{
+ "bead": "BD-0043.3",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "938729f1a45e791811162da52b7992d09c1779ee",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47383676858,
+  "mutation_run_id": 47414624000,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "reserve_before_dispatch",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/job.rs",
+   "fn": "reserve_before_dispatch"
+  },
+  {
+   "name": "settle_and_fence",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/job.rs",
+   "fn": "settle_and_fence"
+  },
+  {
+   "name": "indeterminate_consumes_reservation",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/job.rs",
+   "fn": "indeterminate_consumes_reservation"
+  },
+  {
+   "name": "caller_checkpoint_refused",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/job.rs",
+   "fn": "caller_checkpoint_refused"
+  },
+  {
+   "name": "wall_allowance_monotonic",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/job.rs",
+   "fn": "wall_allowance_monotonic"
+  },
+  {
+   "name": "bytes_transfer_atomic",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/job.rs",
+   "fn": "bytes_transfer_atomic"
+  },
+  {
+   "name": "persist_per_slice",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/job.rs",
+   "fn": "persist_per_slice"
+  },
+  {
+   "name": "grant_stripped",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/job.rs",
+   "fn": "grant_stripped"
+  },
+  {
+   "name": "failed_code_registered",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/job.rs",
+   "fn": "failed_code_registered"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-rt-release-before-transfer",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "bytes_transfer_atomic"
+   ],
+   "activation": 4
+  },
+  {
+   "id": "mut-rt-release-before-transfer",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "bytes_transfer_atomic"
+   ],
+   "activation": 4
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47383676858/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:c0c834ba23e2101dff0ee71eea90b5bf29d478f9c163bc7c8593ea22c552f57d"
+  },
+  {
+   "path": "ci-artifact:47383676858/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:0a8fa91c6a36b2f0e68f6b5efbe1cafa51ef57f963dc19358ef7aa2a6fabf34d"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:33fb50033e58d7b6cc7d9e489af4d79cb6822f25442431875c8b540b501ca8df"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:abcead61392fa79d7b2c5ba45e7763317816b7934abae15a3b6ccb091e7ae9f6"
+  },
+  {
+   "path": "crates/frr-runtime/src/job.rs",
+   "sha256": "sha256:471a180e95ca6705091d566dc657be81dddb0f692cc56f7caaeae76bd8d8edc8"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:6637a357efa25b5ffdaead50601639e0e2f0ebd6e65e1664a531621c977fa1b8"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "mut-rt-release-before-transfer is Killed by bytes_transfer_atomic on both ISAs.",
+  "No e2e script: the bead marks it not applicable (library component; user-visible through BD-0045)."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

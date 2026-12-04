@@ -1,0 +1,204 @@
+{
+ "bead": "BD-0043.2",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "938729f1a45e791811162da52b7992d09c1779ee",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47383676858,
+  "mutation_run_id": 47414624000,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 112,
+    "killed": 112,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "c_b2_04_interactive_under_saturated_sweep",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/admission.rs",
+   "fn": "c_b2_04_interactive_under_saturated_sweep"
+  },
+  {
+   "name": "batch_beyond_share_denied",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/admission.rs",
+   "fn": "batch_beyond_share_denied"
+  },
+  {
+   "name": "permit_before_allocation",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/admission.rs",
+   "fn": "permit_before_allocation"
+  },
+  {
+   "name": "quota_per_principal_across_surfaces",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/admission.rs",
+   "fn": "quota_per_principal_across_surfaces"
+  },
+  {
+   "name": "bulkhead_isolates_agents",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/admission.rs",
+   "fn": "bulkhead_isolates_agents"
+  },
+  {
+   "name": "durable_reservation_before_work",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/admission.rs",
+   "fn": "durable_reservation_before_work"
+  },
+  {
+   "name": "admission_metrics_known_values",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/admission.rs",
+   "fn": "admission_metrics_known_values"
+  },
+  {
+   "name": "terminal_denial_per_registry_row",
+   "verdict": "pass",
+   "file": "crates/frr-runtime/tests/admission.rs",
+   "fn": "terminal_denial_per_registry_row"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-rt-inline-fallback",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "batch_beyond_share_denied"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-rt-alloc-before-permit",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "permit_before_allocation"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-rt-quota-by-session",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "admission_metrics_known_values",
+    "quota_per_principal_across_surfaces"
+   ],
+   "activation": 48
+  },
+  {
+   "id": "mut-rt-shared-finalizer-batch",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "c_b2_04_interactive_under_saturated_sweep"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-rt-inline-fallback",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "batch_beyond_share_denied"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-rt-alloc-before-permit",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "permit_before_allocation"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-rt-quota-by-session",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "admission_metrics_known_values",
+    "quota_per_principal_across_surfaces"
+   ],
+   "activation": 48
+  },
+  {
+   "id": "mut-rt-shared-finalizer-batch",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "c_b2_04_interactive_under_saturated_sweep"
+   ],
+   "activation": 1
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47383676858/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:c0c834ba23e2101dff0ee71eea90b5bf29d478f9c163bc7c8593ea22c552f57d"
+  },
+  {
+   "path": "ci-artifact:47383676858/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:0a8fa91c6a36b2f0e68f6b5efbe1cafa51ef57f963dc19358ef7aa2a6fabf34d"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:33fb50033e58d7b6cc7d9e489af4d79cb6822f25442431875c8b540b501ca8df"
+  },
+  {
+   "path": "ci-artifact:47414624000/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:abcead61392fa79d7b2c5ba45e7763317816b7934abae15a3b6ccb091e7ae9f6"
+  },
+  {
+   "path": "crates/frr-runtime/src/admission.rs",
+   "sha256": "sha256:e8d51bb828b570f0859f78a5c42f8563489dff3287c4a173f465491b36d05122"
+  },
+  {
+   "path": "crates/frr-core/src/refusal.rs",
+   "sha256": "sha256:854babce354c50706ea62f3759aedd089be79425f5ec0d31b8b16a52db62f19a"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:6637a357efa25b5ffdaead50601639e0e2f0ebd6e65e1664a531621c977fa1b8"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "The bead's four mutants are registry rows: mut-rt-inline-fallback (case 2), mut-rt-alloc-before-permit (case 3), mut-rt-quota-by-session (cases 4 and 7) and mut-rt-shared-finalizer-batch (case 1), each Killed with its exact kills on both ISAs.",
+  "Budget values are configuration frozen later by BD-0165 (OPEN-RT-2); this bead's tests fix their own fixture budgets.",
+  "No e2e script: the bead marks it not applicable (library component; RC-617 is user-visible through BD-0164.3 and BD-0165)."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}
