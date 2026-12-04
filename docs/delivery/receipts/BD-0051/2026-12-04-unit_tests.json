@@ -1,0 +1,208 @@
+{
+ "bead": "BD-0051",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "20a64d77e18fbc09c99b6c64dd8c760a4ed7b88f",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47423980959,
+  "mutation_run_id": 47423979640,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 114,
+    "killed": 114,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 114,
+    "killed": 114,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {
+   "ta_registry_complete": "crates/frr-harness/tests/tier.rs"
+  }
+ },
+ "tests": [
+  {
+   "name": "tier_toy_pair_baseline_green",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/tier.rs",
+   "fn": "tier_toy_pair_baseline_green"
+  },
+  {
+   "name": "tier_planted_mutant_killed",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/tier.rs",
+   "fn": "tier_planted_mutant_killed"
+  },
+  {
+   "name": "tier_nonzero_exit_not_kill",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/tier.rs",
+   "fn": "tier_nonzero_exit_not_kill"
+  },
+  {
+   "name": "tier_compile_failure_invalid",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/tier.rs",
+   "fn": "tier_compile_failure_invalid"
+  },
+  {
+   "name": "tier_setup_failure_invalid",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/tier.rs",
+   "fn": "tier_setup_failure_invalid"
+  },
+  {
+   "name": "tier_red_baseline_invalid",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/tier.rs",
+   "fn": "tier_red_baseline_invalid"
+  },
+  {
+   "name": "tier_survivor_recorded",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/tier.rs",
+   "fn": "tier_survivor_recorded"
+  },
+  {
+   "name": "tier_compile_fail_obligation",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/tier.rs",
+   "fn": "tier_compile_fail_obligation"
+  },
+  {
+   "name": "tier_stochastic_potency_extra_draw",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/tier.rs",
+   "fn": "tier_stochastic_potency_extra_draw"
+  },
+  {
+   "name": "tier_digest_parity_independent",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/tier.rs",
+   "fn": "tier_digest_parity_independent"
+  },
+  {
+   "name": "tier_missing_isa_unavailable",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/tier.rs",
+   "fn": "tier_missing_isa_unavailable"
+  },
+  {
+   "name": "tier_little_law_eligibility",
+   "verdict": "pass",
+   "file": "crates/frr-harness/tests/tier.rs",
+   "fn": "tier_little_law_eligibility"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-tier-toy-grade-sign",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "tier_planted_mutant_killed",
+    "tier_survivor_recorded",
+    "tier_toy_pair_baseline_green"
+   ],
+   "activation": 30
+  },
+  {
+   "id": "mut-tier-kill-on-exit",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "tier_nonzero_exit_not_kill",
+    "tier_red_baseline_invalid"
+   ],
+   "activation": 15
+  },
+  {
+   "id": "mut-tier-toy-grade-sign",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "tier_planted_mutant_killed",
+    "tier_survivor_recorded",
+    "tier_toy_pair_baseline_green"
+   ],
+   "activation": 30
+  },
+  {
+   "id": "mut-tier-kill-on-exit",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "tier_nonzero_exit_not_kill",
+    "tier_red_baseline_invalid"
+   ],
+   "activation": 15
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47423980959/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:7a27fa23bbfda602450d6b9afaf5cff99592d56d9d5b39993eb1f525ffba084d"
+  },
+  {
+   "path": "ci-artifact:47423980959/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:3ffee0ce95d8ddc61f527b7d73df4cc12a877c348eb1e351ba1b20ab7396ec51"
+  },
+  {
+   "path": "ci-artifact:47423979640/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:0991ed7b89e163efb784a4a478c3e6eea1c197cf8a798a9082a2de4f2c25988e"
+  },
+  {
+   "path": "ci-artifact:47423979640/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:1d5e9a6b95fb161ead2461f2349845716c19f8a81285b618ad9925ad18030e72"
+  },
+  {
+   "path": "crates/frr-harness/src/tier.rs",
+   "sha256": "sha256:a488dc5a24f3ae69e4221c45dbc7d8b5cfca50a564127b000448c1d955ce4f4c"
+  },
+  {
+   "path": "fixtures/harness/tier_toy.toml",
+   "sha256": "sha256:5af2d099d2f1654792c87cea94688f5ad116dd31da77c500e6449f4b2c9e524c"
+  },
+  {
+   "path": "registries/key_sites.toml",
+   "sha256": "sha256:5bb9f261683e4d8e990a89d65bb2c03aa2b29f1f7f1c8241c2c51bb0413614a2"
+  },
+  {
+   "path": "registries/loc_caps.toml",
+   "sha256": "sha256:d9f411b6070b01583de5e270b432bb2f347454fa61b13d0ce23476621db0b167"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:688dec4bc126f6c32242830fe52bef1e07a51c8f5872f2a0a0581e310d9e6b08"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Author = verifier: FoggySpring wrote this bead (after MaroonHollow released it on the LOC cap) while all panes were quota-blocked; this is self-review against the bead text, not independent verification.",
+  "Mutant builds and runs stay `cargo xtask mutants` (one feature per MutationId); `frr-harness tier receipt` builds the \u00a739.3 MutationReceipt from a lane row and refuses one whose \u00a739.6 classification disagrees with the lane verdict. Lane BuildDigest is a build identity (commit, package, mutation id), since xtask keeps no mutant binary.",
+  "Toy receipts name PO-MICRO-1 (TA-7's obligation); the toy mutation ids are not PO-MICRO-1's registered mutations, so GATE-HARN-2 cannot count them as its potency.",
+  "Tests 4 and 8 classify constructed observations plus a lane-report row; real feature-gated compile failures stay xtask's. The toy agreement rule is 2% relative (TARGET).",
+  "frr-harness production rose under the owner's cap raise 10000 -> 12000 (LOC-0002-frr-harness, 3aae90c); key constructions go through three registered mint sites (bae97c6)."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}
