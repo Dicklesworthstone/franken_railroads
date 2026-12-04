@@ -41,7 +41,7 @@ use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use toml::Value;
 
-use crate::{ledger, loc, refusals};
+use crate::{ledger, loc, owner_decisions, refusals};
 
 pub const EXIT_OK: u8 = 0;
 pub const EXIT_USAGE: u8 = 2;
@@ -49,7 +49,7 @@ pub const EXIT_VIOLATIONS: u8 = 3;
 pub const EXIT_IO: u8 = 5;
 
 pub const LIST: &str = "registries/_schemas.toml";
-pub const RULES: [&str; 16] = [
+pub const RULES: [&str; 17] = [
     "registry/schema",
     "registry/duplicate-id",
     "registry/tombstone-reuse",
@@ -58,6 +58,7 @@ pub const RULES: [&str; 16] = [
     admissions::RULE_PROBLEM_CLASS,
     admissions::RULE_ADMISSION_SCHEMA,
     admissions::RULE_ADMISSION_CAPABILITY,
+    owner_decisions::RULE_OWNER_DECISIONS,
     refusals::RULES[0],
     refusals::RULES[1],
     refusals::RULES[2],
@@ -643,6 +644,10 @@ fn list_problems(list: &List) -> Vec<String> {
 }
 
 pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
+    run_with_as_of(opt, None)
+}
+
+pub fn run_with_as_of(opt: &Options, as_of: Option<&str>) -> Result<Report, (u8, String)> {
     let target = opt
         .target
         .trim_start_matches("./")
@@ -651,11 +656,26 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
     let single = match target.as_str() {
         "registries" => None,
         t if t.starts_with("registries/") && t.ends_with(".toml") => Some(t.to_string()),
+        t if t == owner_decisions::CALENDAR_REL || t.ends_with("/owner_decisions.md") => {
+            let repo = fs::canonicalize(&opt.repo)
+                .map_err(|e| (EXIT_IO, format!("{}: {e}", opt.repo.display())))?;
+            let cal = owner_decisions::check_file(&repo, t, as_of).map_err(|e| (EXIT_IO, e))?;
+            let mut report = Report::default();
+            report.files.insert(
+                t.to_string(),
+                (
+                    "owner-decisions".to_string(),
+                    cal.od_rows.len() + cal.external_rows.len(),
+                ),
+            );
+            report.violations = cal.violations;
+            return Ok(report);
+        }
         t => {
             return Err((
                 EXIT_USAGE,
                 format!(
-                    "registry-check: {t} is neither docs/delivery, registries nor registries/<file>.toml"
+                    "registry-check: {t} is neither docs/delivery, docs/delivery/owner_decisions.md, registries nor registries/<file>.toml"
                 ),
             ));
         }
@@ -788,19 +808,32 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
     {
         return Err((EXIT_IO, format!("{s}: no such registry file")));
     }
+    if single.is_none() && repo.join(owner_decisions::CALENDAR_REL).is_file() {
+        let cal = owner_decisions::check_file(&repo, owner_decisions::CALENDAR_REL, as_of)
+            .map_err(|e| (EXIT_IO, e))?;
+        report.files.insert(
+            owner_decisions::CALENDAR_REL.to_string(),
+            (
+                "owner-decisions".to_string(),
+                cal.od_rows.len() + cal.external_rows.len(),
+            ),
+        );
+        cx.out.extend(cal.violations);
+    }
     cx.out.sort();
     cx.out.dedup();
     report.violations = cx.out;
     Ok(report)
 }
 
-/// `cargo xtask registry-check registries[/<file>] [--repo <dir>] [--out <json>]`.
+/// `cargo xtask registry-check <registries[/<file>] | docs/delivery/owner_decisions.md> [--repo <dir>] [--as-of <YYYY-MM-DD>] [--out <json>]`.
 pub fn check(target: &str, rest: &[String]) -> ExitCode {
     let mut opt = Options {
         repo: PathBuf::from("."),
         target: target.to_string(),
     };
     let mut out = None;
+    let mut as_of = None;
     let mut it = rest.iter();
     while let Some(flag) = it.next() {
         let Some(v) = it.next() else {
@@ -810,13 +843,50 @@ pub fn check(target: &str, rest: &[String]) -> ExitCode {
         match flag.as_str() {
             "--repo" => opt.repo = PathBuf::from(v),
             "--out" => out = Some(PathBuf::from(v)),
+            "--as-of" => as_of = Some(v.clone()),
             _ => {
                 eprintln!("registry-check: unknown flag {flag}");
                 return ExitCode::from(EXIT_USAGE);
             }
         }
     }
-    let report = match run(&opt) {
+    let trimmed = target.trim_start_matches("./").trim_end_matches('/');
+    if trimmed == owner_decisions::CALENDAR_REL || trimmed.ends_with("/owner_decisions.md") {
+        let repo = match fs::canonicalize(&opt.repo) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("{}: {e}", opt.repo.display());
+                return ExitCode::from(EXIT_IO);
+            }
+        };
+        let cal = match owner_decisions::check_file(&repo, trimmed, as_of.as_deref()) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("{e}");
+                return ExitCode::from(EXIT_IO);
+            }
+        };
+        let text = format!("{:#}\n", cal.to_json());
+        if let Some(p) = &out
+            && let Err(e) = fs::write(p, &text)
+        {
+            eprintln!("registry-check: {}: {e}", p.display());
+            return ExitCode::from(EXIT_IO);
+        }
+        print!("{text}");
+        eprintln!(
+            "registry-check owner-decisions: {} OD row(s), {} external row(s), {} violation(s)",
+            cal.od_rows.len(),
+            cal.external_rows.len(),
+            cal.violations.len()
+        );
+        return ExitCode::from(if cal.violations.is_empty() {
+            EXIT_OK
+        } else {
+            EXIT_VIOLATIONS
+        });
+    }
+    let report = match run_with_as_of(&opt, as_of.as_deref()) {
         Ok(r) => r,
         Err((code, e)) => {
             eprintln!("{e}");

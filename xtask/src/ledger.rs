@@ -441,7 +441,8 @@ pub fn run(opt: &Options) -> Result<Report, String> {
 }
 
 /// Every file under the ledger except `_template/` and the ledger's own
-/// `README.md` and `_index.jsonl`.
+/// `README.md`, `_index.jsonl`, and `owner_decisions.md` (BD-0063 calendar,
+/// validated by `xtask::owner_decisions`).
 fn walk(dir: &Path, top: bool, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
@@ -454,7 +455,9 @@ fn walk(dir: &Path, top: bool, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
             if !(top && name == "_template") {
                 walk(&path, false, out)?;
             }
-        } else if !(top && (name == "README.md" || name == "_index.jsonl")) {
+        } else if !(top
+            && (name == "README.md" || name == "_index.jsonl" || name == "owner_decisions.md"))
+        {
             out.push(path);
         }
     }

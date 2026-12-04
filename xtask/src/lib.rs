@@ -22,6 +22,7 @@ pub mod ledger;
 pub mod lifts;
 pub mod loc;
 pub mod mutants;
+pub mod owner_decisions;
 pub mod plan_check;
 mod plan_trip;
 mod recover_freight;
