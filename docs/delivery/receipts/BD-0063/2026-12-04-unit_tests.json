@@ -1,0 +1,131 @@
+{
+ "bead": "BD-0063",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "7eac14a067ed87f86e7b246c13f0ab8c7763cd82",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47354660210,
+  "mutation_run_id": 47354670843,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 88,
+    "killed": 88,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 88,
+    "killed": 88,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "owner_decisions_complete",
+   "verdict": "pass",
+   "file": "xtask/tests/owner_decisions.rs",
+   "fn": "owner_decisions_complete"
+  },
+  {
+   "name": "owner_decisions_dates_match_calendar",
+   "verdict": "pass",
+   "file": "xtask/tests/owner_decisions.rs",
+   "fn": "owner_decisions_dates_match_calendar"
+  },
+  {
+   "name": "owner_decisions_filer_resolves",
+   "verdict": "pass",
+   "file": "xtask/tests/owner_decisions.rs",
+   "fn": "owner_decisions_filer_resolves"
+  },
+  {
+   "name": "external_rows_complete",
+   "verdict": "pass",
+   "file": "xtask/tests/owner_decisions.rs",
+   "fn": "external_rows_complete"
+  },
+  {
+   "name": "overdue_row_needs_record",
+   "verdict": "pass",
+   "file": "xtask/tests/owner_decisions.rs",
+   "fn": "overdue_row_needs_record"
+  },
+  {
+   "name": "planted_defects_rejected",
+   "verdict": "pass",
+   "file": "xtask/tests/owner_decisions.rs",
+   "fn": "planted_defects_rejected"
+  },
+  {
+   "name": "alias_rows_resolve",
+   "verdict": "pass",
+   "file": "xtask/tests/owner_decisions.rs",
+   "fn": "alias_rows_resolve"
+  },
+  {
+   "name": "owner_decisions_deterministic_and_cli_wired",
+   "verdict": "pass",
+   "file": "xtask/tests/owner_decisions.rs",
+   "fn": "owner_decisions_deterministic_and_cli_wired"
+  }
+ ],
+ "mutants": [],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47354660210/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:ba1110c55014b5f0d7d90502ab880aa224ee9e95ec0669a6b0d3743b61e979a2"
+  },
+  {
+   "path": "ci-artifact:47354660210/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:269c47417bb870ce211c6d12d0662c02020af9afc25179c8c5e191872557090a"
+  },
+  {
+   "path": "ci-artifact:47354670843/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:e9480def993561e77c13ae605b8122b13328453f60e6b629c622a79fbee98579"
+  },
+  {
+   "path": "ci-artifact:47354670843/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:16172f664f404711e93352989f8fff70768f899bbcd9924e8f9f05a79f6dfb51"
+  },
+  {
+   "path": "docs/delivery/owner_decisions.md",
+   "sha256": "sha256:60c59ea25948895ec597f97ca5af2dce860e7b957c4d7e8936788b19415a36e3"
+  },
+  {
+   "path": "xtask/src/owner_decisions.rs",
+   "sha256": "sha256:5d1ef6d28ea5e5d4c26574971fb7693946153a9abfcf76c920df1afe8a8d7634"
+  },
+  {
+   "path": "xtask/src/registry.rs",
+   "sha256": "sha256:b2d4916f43a95205c42348ef990a1868cbb3108d44412589063a78b04379b1ef"
+  },
+  {
+   "path": "xtask/tests/owner_decisions.rs",
+   "sha256": "sha256:5dc05dda1fde9c9affcc9cd3a08746c3714931471d48b6b3890f1a416b895de4"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "No registry mutant: the bead's planted defects are in-test plants (planted_defects_rejected, owner_decisions_filer_resolves, overdue_row_needs_record). The lane's `registry-check registries` step includes docs/delivery/owner_decisions.md."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}
