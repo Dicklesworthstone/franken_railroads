@@ -36,9 +36,7 @@
 //! Output: deterministic JSON report on stdout (and `--out`); exit 0 clean,
 //! 2 usage, 3 violations, 5 I/O.
 
-#[cfg(not(feature = "mut-contracts-oracle-filename-only"))]
-use std::collections::VecDeque;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -630,6 +628,79 @@ fn parse_signature(sig: &str) -> Result<(Vec<(String, String)>, String), String>
     Ok((params, ret))
 }
 
+#[cfg(any(
+    not(feature = "mut-contracts-skip-raw-int-scan"),
+    not(feature = "mut-contracts-oracle-filename-only")
+))]
+fn skip_raw_string(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut i = start;
+    if i < bytes.len() && bytes[i] == b'b' {
+        i += 1;
+    }
+    if i >= bytes.len() || bytes[i] != b'r' {
+        return None;
+    }
+    i += 1;
+    let mut hashes = 0usize;
+    while i < bytes.len() && bytes[i] == b'#' {
+        hashes += 1;
+        i += 1;
+    }
+    if i >= bytes.len() || bytes[i] != b'"' {
+        return None;
+    }
+    i += 1;
+    while i < bytes.len() {
+        if bytes[i] == b'"' {
+            let mut matched = 0usize;
+            while matched < hashes
+                && i + 1 + matched < bytes.len()
+                && bytes[i + 1 + matched] == b'#'
+            {
+                matched += 1;
+            }
+            if matched == hashes {
+                return Some(i + 1 + hashes);
+            }
+        }
+        i += 1;
+    }
+    Some(bytes.len())
+}
+
+#[cfg(any(
+    not(feature = "mut-contracts-skip-raw-int-scan"),
+    not(feature = "mut-contracts-oracle-filename-only")
+))]
+fn skip_char_literal(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut i = start;
+    if i < bytes.len() && bytes[i] == b'b' {
+        i += 1;
+    }
+    if i >= bytes.len() || bytes[i] != b'\'' {
+        return None;
+    }
+    // Single non-escape char: `'x'` (e.g. `'"'`), never a lifetime `'a` unless closed by `'`.
+    if i + 2 < bytes.len()
+        && bytes[i + 1] != b'\\'
+        && bytes[i + 1] != b'\''
+        && bytes[i + 2] == b'\''
+    {
+        return Some(i + 3);
+    }
+    // Escaped char: `'\''`, `'\"'`, `'\n'`, `'\x7f'`, `'\u{...}'`.
+    if i + 2 < bytes.len() && bytes[i + 1] == b'\\' {
+        let mut j = i + 3;
+        while j < bytes.len() && j <= i + 12 {
+            if bytes[j] == b'\'' {
+                return Some(j + 1);
+            }
+            j += 1;
+        }
+    }
+    None
+}
+
 #[cfg(not(feature = "mut-contracts-skip-raw-int-scan"))]
 mod raw_scan {
     use super::*;
@@ -710,6 +781,12 @@ mod raw_scan {
             name,
             "cmp"
                 | "partial_cmp"
+                | "eq"
+                | "ne"
+                | "lt"
+                | "le"
+                | "gt"
+                | "ge"
                 | "checked_add"
                 | "checked_sub"
                 | "checked_mul"
@@ -777,6 +854,22 @@ mod raw_scan {
                         i += 1;
                     }
                 }
+                continue;
+            }
+            // Raw string literals: r"...", r#"..."#, br"...", br#"..."#
+            if (b == b'r' || (b == b'b' && i + 1 < bytes.len() && bytes[i + 1] == b'r'))
+                && let Some(end) = skip_raw_string(bytes, i)
+            {
+                i = end;
+                out.push(Tok::Other);
+                continue;
+            }
+            // Char / byte-char literals (e.g. '"', '\n', b'"'), distinct from lifetimes `'a`.
+            if (b == b'\'' || (b == b'b' && i + 1 < bytes.len() && bytes[i + 1] == b'\''))
+                && let Some(end) = skip_char_literal(bytes, i)
+            {
+                i = end;
+                out.push(Tok::Other);
                 continue;
             }
             if b == b'"' {
@@ -955,10 +1048,14 @@ mod raw_scan {
         units
     }
 
+    /// True only when the tokenized (comment- and string-stripped) equation body
+    /// invokes `ConversionLawId::from_registered(<numeric_id>)` for a registered
+    /// law declared in `eq.conversion_laws` that bridges `(u1, u2)`.
     fn is_whitelisted_conversion(
         u1: &str,
         u2: &str,
         eq: &EquationRow,
+        body_toks: &[Tok],
         laws: &BTreeMap<String, ConversionLawRow>,
     ) -> bool {
         for law_id in &eq.conversion_laws {
@@ -970,16 +1067,47 @@ mod raw_scan {
             if !pair_matches {
                 continue;
             }
-            let cites_numeric = eq.body.contains(&format!(
-                "ConversionLawId::from_registered({})",
-                law.numeric_id
-            ));
-            let cites_id = eq.body.contains(&law.id);
-            if cites_numeric || cites_id {
-                return true;
+            let expected_num = law.numeric_id.to_string();
+            for w in body_toks.windows(6) {
+                if matches!(
+                    w,
+                    [
+                        Tok::Ident(ty),
+                        Tok::ColonColon,
+                        Tok::Ident(fn_name),
+                        Tok::LParen,
+                        Tok::Int(num),
+                        Tok::RParen,
+                    ] if ty == "ConversionLawId"
+                        && fn_name == "from_registered"
+                        && num.replace('_', "") == expected_num
+                ) {
+                    return true;
+                }
             }
         }
         false
+    }
+
+    fn split_top_level_commas(toks: &[Tok]) -> Vec<&[Tok]> {
+        let mut args = Vec::new();
+        let mut start = 0usize;
+        let mut depth = 0usize;
+        for (idx, tok) in toks.iter().enumerate() {
+            match tok {
+                Tok::LParen | Tok::LBrace | Tok::LBracket => depth += 1,
+                Tok::RParen | Tok::RBrace | Tok::RBracket => depth = depth.saturating_sub(1),
+                Tok::Comma if depth == 0 => {
+                    args.push(&toks[start..idx]);
+                    start = idx + 1;
+                }
+                _ => {}
+            }
+        }
+        if start < toks.len() {
+            args.push(&toks[start..]);
+        }
+        args
     }
 
     fn is_mixing_binary_op(op: &str) -> bool {
@@ -994,6 +1122,7 @@ mod raw_scan {
         typed_vars: &BTreeMap<String, String>,
         raw_vars: &BTreeMap<String, BTreeSet<String>>,
         eq: &EquationRow,
+        body_toks: &[Tok],
         laws: &BTreeMap<String, ConversionLawRow>,
         out: &mut Vec<Violation>,
     ) {
@@ -1019,7 +1148,7 @@ mod raw_scan {
             let right_units = raw_units_in_expr(rhs, typed_vars, raw_vars);
             for u1 in &left_units {
                 for u2 in &right_units {
-                    if u1 != u2 && !is_whitelisted_conversion(u1, u2, eq, laws) {
+                    if u1 != u2 && !is_whitelisted_conversion(u1, u2, eq, body_toks, laws) {
                         push_v(
                             out,
                             RULE_EQUATION_UNITS,
@@ -1034,6 +1163,7 @@ mod raw_scan {
             }
         }
 
+        // Dot-method calls: `a.0.cmp(&b.0)`, `a.minor().checked_add(b.value())`, etc.
         let mut i = 0usize;
         while i + 3 < toks.len() {
             if toks[i] == Tok::Dot
@@ -1047,7 +1177,7 @@ mod raw_scan {
                 let arg_units = raw_units_in_expr(&toks[i + 3..close], typed_vars, raw_vars);
                 for u1 in &recv_units {
                     for u2 in &arg_units {
-                        if u1 != u2 && !is_whitelisted_conversion(u1, u2, eq, laws) {
+                        if u1 != u2 && !is_whitelisted_conversion(u1, u2, eq, body_toks, laws) {
                             push_v(
                                 out,
                                 RULE_EQUATION_UNITS,
@@ -1064,19 +1194,75 @@ mod raw_scan {
             i += 1;
         }
 
+        // UFCS and free-function calls: `Ord::cmp(&a.0, &b.0)`, `i128::cmp(...)`,
+        // `core::cmp::min(a.0, b.0)`, `min(a.0, b.0)`, etc.
+        let mut k = 0usize;
+        while k + 2 < toks.len() {
+            if let Tok::Ident(func) = &toks[k]
+                && is_raw_compare_or_arith_method(func)
+                && (k == 0 || toks[k - 1] != Tok::Dot)
+                && toks[k + 1] == Tok::LParen
+                && let Some(close) = find_matching_close(toks, k + 1, &Tok::LParen, &Tok::RParen)
+            {
+                let arg_slices = split_top_level_commas(&toks[k + 2..close]);
+                let arg_unit_sets: Vec<BTreeSet<String>> = arg_slices
+                    .iter()
+                    .map(|arg| raw_units_in_expr(arg, typed_vars, raw_vars))
+                    .collect();
+                for a in 0..arg_unit_sets.len() {
+                    for b in (a + 1)..arg_unit_sets.len() {
+                        for u1 in &arg_unit_sets[a] {
+                            for u2 in &arg_unit_sets[b] {
+                                if u1 != u2
+                                    && !is_whitelisted_conversion(u1, u2, eq, body_toks, laws)
+                                {
+                                    push_v(
+                                        out,
+                                        RULE_EQUATION_UNITS,
+                                        EQUATIONS_PATH,
+                                        &eq.id,
+                                        format!(
+                                            "raw integer extracted from `{u1}` mixed with `{u2}` via `{func}(...)` without a registered ConversionLawId"
+                                        ),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            k += 1;
+        }
+
         let mut j = 0usize;
         while j < toks.len() {
             if toks[j] == Tok::LParen
                 && let Some(close) = find_matching_close(toks, j, &Tok::LParen, &Tok::RParen)
             {
-                check_expr_for_raw_mixing(&toks[j + 1..close], typed_vars, raw_vars, eq, laws, out);
+                check_expr_for_raw_mixing(
+                    &toks[j + 1..close],
+                    typed_vars,
+                    raw_vars,
+                    eq,
+                    body_toks,
+                    laws,
+                    out,
+                );
                 j = close + 1;
                 continue;
             }
             if toks[j] == Tok::LBrace
                 && let Some(close) = find_matching_close(toks, j, &Tok::LBrace, &Tok::RBrace)
             {
-                scan_block_tokens(&toks[j + 1..close], typed_vars, raw_vars, eq, laws, out);
+                scan_block_tokens(
+                    &toks[j + 1..close],
+                    typed_vars,
+                    raw_vars,
+                    eq,
+                    body_toks,
+                    laws,
+                    out,
+                );
                 j = close + 1;
                 continue;
             }
@@ -1089,6 +1275,7 @@ mod raw_scan {
         typed_vars: &BTreeMap<String, String>,
         raw_vars: &BTreeMap<String, BTreeSet<String>>,
         eq: &EquationRow,
+        body_toks: &[Tok],
         laws: &BTreeMap<String, ConversionLawRow>,
         out: &mut Vec<Violation>,
     ) {
@@ -1106,6 +1293,7 @@ mod raw_scan {
                         typed_vars,
                         raw_vars,
                         eq,
+                        body_toks,
                         laws,
                         out,
                     );
@@ -1114,7 +1302,15 @@ mod raw_scan {
                 _ => {}
             }
         }
-        check_clause_for_raw_mixing(&toks[start..], typed_vars, raw_vars, eq, laws, out);
+        check_clause_for_raw_mixing(
+            &toks[start..],
+            typed_vars,
+            raw_vars,
+            eq,
+            body_toks,
+            laws,
+            out,
+        );
     }
 
     fn scan_block_tokens(
@@ -1122,6 +1318,7 @@ mod raw_scan {
         parent_typed: &BTreeMap<String, String>,
         parent_raw: &BTreeMap<String, BTreeSet<String>>,
         eq: &EquationRow,
+        body_toks: &[Tok],
         laws: &BTreeMap<String, ConversionLawRow>,
         out: &mut Vec<Violation>,
     ) {
@@ -1150,6 +1347,58 @@ mod raw_scan {
 
         for stmt in stmts {
             if matches!(stmt.first(), Some(Tok::Ident(kw)) if kw == "let") {
+                let mut eq_pos = None;
+                let mut d = 0usize;
+                for (k, t) in stmt.iter().enumerate().skip(1) {
+                    match t {
+                        Tok::LParen | Tok::LBrace | Tok::LBracket => d += 1,
+                        Tok::RParen | Tok::RBrace | Tok::RBracket => d = d.saturating_sub(1),
+                        Tok::Eq if d == 0 => {
+                            eq_pos = Some(k);
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                let Some(ep) = eq_pos else {
+                    continue;
+                };
+                let pat = &stmt[1..ep];
+                let rhs = &stmt[ep + 1..];
+                check_expr_for_raw_mixing(rhs, &typed_vars, &raw_vars, eq, body_toks, laws, out);
+
+                // Recognize tuple-struct newtype destructuring:
+                // `let Money(p) = shadow_price;` or `let Money(mut p) = ...;`
+                let mut pat_trim = pat;
+                if let Some(colon_pos) = pat.iter().position(|t| *t == Tok::Colon) {
+                    pat_trim = &pat[..colon_pos];
+                }
+                let destructured = match pat_trim {
+                    [
+                        Tok::Ident(ctor),
+                        Tok::LParen,
+                        Tok::Ident(binding),
+                        Tok::RParen,
+                    ] if is_dimensioned_unit_type(ctor) => Some((ctor.clone(), binding.clone())),
+                    [
+                        Tok::Ident(ctor),
+                        Tok::LParen,
+                        Tok::Ident(mut_kw),
+                        Tok::Ident(binding),
+                        Tok::RParen,
+                    ] if mut_kw == "mut" && is_dimensioned_unit_type(ctor) => {
+                        Some((ctor.clone(), binding.clone()))
+                    }
+                    _ => None,
+                };
+                if let Some((ctor_ty, binding)) = destructured {
+                    typed_vars.remove(&binding);
+                    let mut set = BTreeSet::new();
+                    set.insert(ctor_ty);
+                    raw_vars.insert(binding, set);
+                    continue;
+                }
+
                 let mut idx = 1usize;
                 if matches!(stmt.get(idx), Some(Tok::Ident(m)) if m == "mut") {
                     idx += 1;
@@ -1161,23 +1410,8 @@ mod raw_scan {
                     }
                     _ => None,
                 };
-                let mut eq_pos = None;
-                let mut d = 0usize;
-                for (k, t) in stmt.iter().enumerate().skip(idx) {
-                    match t {
-                        Tok::LParen | Tok::LBrace | Tok::LBracket => d += 1,
-                        Tok::RParen | Tok::RBrace | Tok::RBracket => d = d.saturating_sub(1),
-                        Tok::Eq if d == 0 => {
-                            eq_pos = Some(k);
-                            break;
-                        }
-                        _ => {}
-                    }
-                }
                 let mut annotated_unit: Option<String> = None;
-                if let Some(ep) = eq_pos
-                    && stmt.get(idx) == Some(&Tok::Colon)
-                {
+                if stmt.get(idx) == Some(&Tok::Colon) {
                     let mut ty_str = String::new();
                     for t in &stmt[idx + 1..ep] {
                         match t {
@@ -1193,20 +1427,27 @@ mod raw_scan {
                         annotated_unit = Some(norm);
                     }
                 }
-                if let Some(ep) = eq_pos {
-                    let rhs = &stmt[ep + 1..];
-                    check_expr_for_raw_mixing(rhs, &typed_vars, &raw_vars, eq, laws, out);
-                    let rhs_raw = raw_units_in_expr(rhs, &typed_vars, &raw_vars);
-                    if let Some(name) = var_name {
-                        if !rhs_raw.is_empty() {
-                            raw_vars.insert(name, rhs_raw);
-                        } else if let Some(u) = annotated_unit {
-                            typed_vars.insert(name, u);
-                        }
+                let rhs_raw = raw_units_in_expr(rhs, &typed_vars, &raw_vars);
+                if let Some(name) = var_name {
+                    if !rhs_raw.is_empty() {
+                        typed_vars.remove(&name);
+                        raw_vars.insert(name, rhs_raw);
+                    } else if let Some(u) = annotated_unit {
+                        raw_vars.remove(&name);
+                        typed_vars.insert(name, u);
+                    } else if let [Tok::Ident(src)] = rhs
+                        && let Some(u) = typed_vars.get(src).cloned()
+                    {
+                        raw_vars.remove(&name);
+                        typed_vars.insert(name, u);
+                    } else {
+                        // Shadowing with an unrelated scalar clears any stale unit binding.
+                        raw_vars.remove(&name);
+                        typed_vars.remove(&name);
                     }
                 }
             } else {
-                check_expr_for_raw_mixing(stmt, &typed_vars, &raw_vars, eq, laws, out);
+                check_expr_for_raw_mixing(stmt, &typed_vars, &raw_vars, eq, body_toks, laws, out);
             }
         }
     }
@@ -1225,7 +1466,7 @@ mod raw_scan {
         }
         let toks = tokenize_rust(&eq.body);
         let empty_raw = BTreeMap::new();
-        scan_block_tokens(&toks, &typed_vars, &empty_raw, eq, laws, out);
+        scan_block_tokens(&toks, &typed_vars, &empty_raw, eq, &toks, laws, out);
     }
 }
 
@@ -1319,7 +1560,25 @@ pub fn check_equations(
     }
 
     let count = doc.equation.len();
+    let mut seen_eq_ids = BTreeSet::new();
     for eq in &doc.equation {
+        if eq.id.trim().is_empty() {
+            push_v(
+                out,
+                RULE_EQUATION_UNITS,
+                EQUATIONS_PATH,
+                "<equation>",
+                "equation has empty `id`",
+            );
+        } else if !seen_eq_ids.insert(eq.id.clone()) {
+            push_v(
+                out,
+                RULE_EQUATION_UNITS,
+                EQUATIONS_PATH,
+                &eq.id,
+                format!("duplicate equation id `{}`", eq.id),
+            );
+        }
         for (field, val) in [
             ("name", eq.name.as_str()),
             ("owner_section", eq.owner_section.as_str()),
@@ -1388,7 +1647,7 @@ pub fn check_equations(
                 }
                 let expected_ret = normalize_type(&eq.result_unit);
                 let actual_ret = strip_wrapper_return(&ret_ty);
-                if actual_ret != expected_ret {
+                if ret_ty != expected_ret && actual_ret != expected_ret {
                     push_v(
                         out,
                         RULE_EQUATION_UNITS,
@@ -1552,7 +1811,25 @@ pub fn check_state_machines(
     }
 
     let count = doc.machine.len();
+    let mut seen_machine_ids = BTreeSet::new();
     for m in &doc.machine {
+        if m.id.trim().is_empty() {
+            push_v(
+                out,
+                RULE_STATE_MACHINE,
+                STATE_MACHINES_PATH,
+                "<machine>",
+                "state machine has empty `id`",
+            );
+        } else if !seen_machine_ids.insert(m.id.clone()) {
+            push_v(
+                out,
+                RULE_STATE_MACHINE,
+                STATE_MACHINES_PATH,
+                &m.id,
+                format!("duplicate state machine id `{}`", m.id),
+            );
+        }
         for (field, val) in [
             ("name", m.name.as_str()),
             ("owner_section", m.owner_section.as_str()),
@@ -1568,7 +1845,44 @@ pub fn check_state_machines(
             }
         }
         let _ = (m.fixture, m.note.len());
-        let state_set: BTreeSet<&str> = m.states.iter().map(String::as_str).collect();
+        let mut state_set: BTreeSet<&str> = BTreeSet::new();
+        for st in &m.states {
+            if st.trim().is_empty() {
+                push_v(
+                    out,
+                    RULE_STATE_MACHINE,
+                    STATE_MACHINES_PATH,
+                    &m.id,
+                    "state machine declares an empty state name",
+                );
+            } else if !state_set.insert(st.as_str()) {
+                push_v(
+                    out,
+                    RULE_STATE_MACHINE,
+                    STATE_MACHINES_PATH,
+                    &m.id,
+                    format!("duplicate state `{st}` in states list"),
+                );
+            }
+        }
+        if state_set.is_empty() {
+            push_v(
+                out,
+                RULE_STATE_MACHINE,
+                STATE_MACHINES_PATH,
+                &m.id,
+                "state machine declares no states",
+            );
+        }
+        if m.allowed_traces.is_empty() {
+            push_v(
+                out,
+                RULE_STATE_MACHINE,
+                STATE_MACHINES_PATH,
+                &m.id,
+                "state machine must declare at least one allowed trace",
+            );
+        }
         if !state_set.contains(m.initial_state.as_str()) {
             push_v(
                 out,
@@ -1731,6 +2045,15 @@ pub fn check_state_machines(
         }
         #[cfg(not(feature = "mut-contracts-allowed-traces-only"))]
         {
+            if m.forbidden_traces.is_empty() {
+                push_v(
+                    out,
+                    RULE_STATE_MACHINE,
+                    STATE_MACHINES_PATH,
+                    &m.id,
+                    "state machine must declare at least one forbidden trace",
+                );
+            }
             for trace in &m.forbidden_traces {
                 if trace.refused_at_step >= trace.events.len() {
                     push_v(
@@ -1921,9 +2244,16 @@ impl ClosureGraph {
         }
     }
 
-    fn ingest_receipt(&mut self, receipt: &BuildReceipt) {
+    fn ingest_receipt(&mut self, receipt: &BuildReceipt, path: &Path) -> Result<(), String> {
         let by_id: BTreeMap<&str, &deps::Unit> =
             receipt.units.iter().map(|u| (u.id.as_str(), u)).collect();
+        if !by_id.contains_key(receipt.root_unit.as_str()) {
+            return Err(format!(
+                "incomplete BD-0002 build receipt {}: root_unit `{}` not present in units",
+                path.display(),
+                receipt.root_unit
+            ));
+        }
         let mut pkg_of_unit: BTreeMap<&str, String> = BTreeMap::new();
         for u in &receipt.units {
             let name = normalize_pkg_name(&u.package, Some(&u.crate_name));
@@ -1934,18 +2264,29 @@ impl ClosureGraph {
         }
         self.local_packages.insert(receipt.root.package.clone());
 
-        // Follow BD-0002 target compilation-unit `--extern` edges (skipping
-        // host-only proc-macro / custom-build units, matching `deps::closure`).
-        for u in &receipt.units {
+        // Follow BD-0002 target compilation-unit `--extern` edges via BFS from
+        // `receipt.root_unit` (skipping host-only proc-macro / custom-build
+        // units, matching `xtask::deps::closure`).
+        let mut visited: BTreeSet<&str> = BTreeSet::new();
+        let mut queue: VecDeque<&str> = VecDeque::new();
+        visited.insert(receipt.root_unit.as_str());
+        queue.push_back(receipt.root_unit.as_str());
+        while let Some(uid) = queue.pop_front() {
+            let Some(u) = by_id.get(uid) else {
+                continue;
+            };
             if u.kind == "proc-macro" || u.kind == "custom-build" {
                 continue;
             }
-            let Some(from_pkg) = pkg_of_unit.get(u.id.as_str()) else {
+            let Some(from_pkg) = pkg_of_unit.get(uid) else {
                 continue;
             };
-            for (_ext, dep_id) in &u.deps {
+            for (ext, dep_id) in &u.deps {
                 let Some(dep_u) = by_id.get(dep_id.as_str()) else {
-                    continue;
+                    return Err(format!(
+                        "incomplete BD-0002 build receipt {}: unit `{uid}` references unknown dep `{ext}` -> `{dep_id}`",
+                        path.display()
+                    ));
                 };
                 if dep_u.kind == "proc-macro" || dep_u.kind == "custom-build" {
                     continue;
@@ -1953,17 +2294,33 @@ impl ClosureGraph {
                 if let Some(to_pkg) = pkg_of_unit.get(dep_id.as_str()) {
                     self.add_edge(from_pkg.clone(), to_pkg.clone());
                 }
+                if visited.insert(dep_id.as_str()) {
+                    queue.push_back(dep_id.as_str());
+                }
             }
         }
+        Ok(())
     }
 
-    fn ingest_receipt_file(&mut self, path: &Path) -> Result<(), String> {
+    fn ingest_receipt_file(&mut self, path: &Path, reject_test_root: bool) -> Result<(), String> {
         let text = fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?;
         let receipt: BuildReceipt =
             serde_json::from_str(&text).map_err(|e| format!("parse {}: {e}", path.display()))?;
         if receipt.units.is_empty() {
             return Err(format!(
                 "incomplete BD-0002 build receipt {}: no units",
+                path.display()
+            ));
+        }
+        if receipt.binary_sha256.trim().is_empty() {
+            return Err(format!(
+                "incomplete BD-0002 build receipt {}: empty binary_sha256",
+                path.display()
+            ));
+        }
+        if reject_test_root && receipt.root.test {
+            return Err(format!(
+                "production closure receipt {} has root.test = true (test harness cannot qualify production closure)",
                 path.display()
             ));
         }
@@ -1981,13 +2338,12 @@ impl ClosureGraph {
                 u.id
             ));
         }
-        self.ingest_receipt(&receipt);
-        Ok(())
+        self.ingest_receipt(&receipt, path)
     }
 
-    fn ingest_receipts_dir(&mut self, dir: &Path) -> Result<(), String> {
+    fn ingest_receipts_dir(&mut self, dir: &Path) -> Result<Vec<(String, String)>, String> {
         if !dir.is_dir() {
-            return Ok(());
+            return Ok(Vec::new());
         }
         let mut entries: Vec<PathBuf> = fs::read_dir(dir)
             .map_err(|e| format!("read {}: {e}", dir.display()))?
@@ -1995,14 +2351,22 @@ impl ClosureGraph {
             .filter(|p| p.extension().is_some_and(|x| x == "json"))
             .collect();
         entries.sort();
+        let mut bad = Vec::new();
         for p in entries {
             // Skip index files like `receipts.json` that are not single BuildReceipts.
             if p.file_name().is_some_and(|n| n == "receipts.json") {
                 continue;
             }
-            let _ = self.ingest_receipt_file(&p);
+            if let Err(e) = self.ingest_receipt_file(&p, false) {
+                let label = p
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("<receipt>")
+                    .to_string();
+                bad.push((label, e));
+            }
         }
-        Ok(())
+        Ok(bad)
     }
 
     /// Transitive closure from `root` (including `root`), returning each
@@ -2037,6 +2401,21 @@ fn strip_symbol_suffix(path_or_sym: &str) -> &str {
     path_or_sym
         .split_once("::")
         .map_or(path_or_sym, |(file, _)| file)
+}
+
+fn normalize_rel_path(raw: &str) -> String {
+    let cleaned = raw.trim().replace('\\', "/");
+    let mut parts: Vec<&str> = Vec::new();
+    for seg in cleaned.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    parts.join("/")
 }
 
 fn infer_package_from_source(repo: &Path, source_path: &str) -> Option<String> {
@@ -2109,6 +2488,20 @@ fn strip_rust_comments_and_strings(src: &str) -> String {
             out.push(' ');
             continue;
         }
+        if (b == b'r' || (b == b'b' && i + 1 < bytes.len() && bytes[i + 1] == b'r'))
+            && let Some(end) = skip_raw_string(bytes, i)
+        {
+            i = end;
+            out.push(' ');
+            continue;
+        }
+        if (b == b'\'' || (b == b'b' && i + 1 < bytes.len() && bytes[i + 1] == b'\''))
+            && let Some(end) = skip_char_literal(bytes, i)
+        {
+            i = end;
+            out.push(' ');
+            continue;
+        }
         if b == b'"' {
             i += 1;
             while i < bytes.len() {
@@ -2131,23 +2524,41 @@ fn strip_rust_comments_and_strings(src: &str) -> String {
 }
 
 #[cfg(not(feature = "mut-contracts-oracle-filename-only"))]
+fn has_word_delimited_pattern(haystack: &str, needle: &str, check_after_ident: bool) -> bool {
+    let bytes = haystack.as_bytes();
+    let mut from = 0usize;
+    while let Some(rel) = haystack[from..].find(needle) {
+        let start = from + rel;
+        let end = start + needle.len();
+        let before_ok =
+            start == 0 || !(bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_');
+        let after_ok = !check_after_ident
+            || end == bytes.len()
+            || !(bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_');
+        if before_ok && after_ok {
+            return true;
+        }
+        from = start + needle.len();
+    }
+    false
+}
+
+#[cfg(not(feature = "mut-contracts-oracle-filename-only"))]
 fn source_references_crate(code: &str, crate_ident: &str) -> bool {
     let stripped = strip_rust_comments_and_strings(code);
     let pat_path = format!("{crate_ident}::");
-    let pat_ext = format!("extern crate {crate_ident};");
-    if stripped.contains(&pat_ext) {
+    if has_word_delimited_pattern(&stripped, &pat_path, false) {
         return true;
     }
-    let bytes = stripped.as_bytes();
-    let mut from = 0usize;
-    while let Some(rel) = stripped[from..].find(&pat_path) {
-        let start = from + rel;
-        let before_ok =
-            start == 0 || !(bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_');
-        if before_ok {
+    for pat in [
+        format!("extern crate {crate_ident};"),
+        format!("extern crate {crate_ident} as "),
+        format!("use {crate_ident};"),
+        format!("use {crate_ident} as "),
+    ] {
+        if has_word_delimited_pattern(&stripped, &pat, false) {
             return true;
         }
-        from = start + pat_path.len();
     }
     false
 }
@@ -2209,10 +2620,21 @@ pub fn check_known_answers(
 
     let mut base_graph = ClosureGraph::default();
     base_graph.ingest_topology(repo);
-    if let Some(dir) = receipts_dir
-        && let Err(e) = base_graph.ingest_receipts_dir(dir)
-    {
-        return Err((EXIT_IO, e));
+    if let Some(dir) = receipts_dir {
+        match base_graph.ingest_receipts_dir(dir) {
+            Ok(bad_receipts) => {
+                for (label, err) in bad_receipts {
+                    push_v(
+                        out,
+                        RULE_ORACLE_INDEPENDENCE,
+                        KNOWN_ANSWERS_PATH,
+                        label,
+                        format!("invalid BD-0002 build receipt in receipts_dir: {err}"),
+                    );
+                }
+            }
+            Err(e) => return Err((EXIT_IO, e)),
+        }
     }
 
     let rows = match doc.get("known_answer").and_then(Value::as_array) {
@@ -2229,6 +2651,7 @@ pub fn check_known_answers(
         }
     };
 
+    let mut seen_ka_ids = BTreeSet::new();
     for (idx, val) in rows.iter().enumerate() {
         let Some(row) = val.as_table() else {
             push_v(
@@ -2243,12 +2666,46 @@ pub fn check_known_answers(
         let row_id = str_field(row, "id")
             .map(str::to_string)
             .unwrap_or_else(|| format!("known_answer[{idx}]"));
+        if str_field(row, "id").is_none() {
+            push_v(
+                out,
+                RULE_ORACLE_INDEPENDENCE,
+                KNOWN_ANSWERS_PATH,
+                &row_id,
+                "known_answer row missing required `id`",
+            );
+        } else if !seen_ka_ids.insert(row_id.clone()) {
+            push_v(
+                out,
+                RULE_ORACLE_INDEPENDENCE,
+                KNOWN_ANSWERS_PATH,
+                &row_id,
+                format!("duplicate known_answer id `{row_id}`"),
+            );
+        }
+        for req_top in [
+            "owner_section",
+            "fixture",
+            "expected_value",
+            "production_package",
+            "production_path",
+        ] {
+            if str_field(row, req_top).is_none() {
+                push_v(
+                    out,
+                    RULE_ORACLE_INDEPENDENCE,
+                    KNOWN_ANSWERS_PATH,
+                    &row_id,
+                    format!("known_answer row missing or empty required field `{req_top}`"),
+                );
+            }
+        }
         let prod_pkg = str_field(row, "production_package").unwrap_or("");
         let prod_path = str_field(row, "production_path").unwrap_or("");
 
         let mut row_graph = base_graph.clone();
         if let Some(rec_rel) = str_field(row, "production_closure_receipt")
-            && let Err(e) = row_graph.ingest_receipt_file(&repo.join(rec_rel))
+            && let Err(e) = row_graph.ingest_receipt_file(&repo.join(rec_rel), true)
         {
             push_v(
                 out,
@@ -2320,7 +2777,7 @@ pub fn check_known_answers(
             );
         }
         if let Some(rec_rel) = str_field(oracle, "closure_receipt")
-            && let Err(e) = row_graph.ingest_receipt_file(&repo.join(rec_rel))
+            && let Err(e) = row_graph.ingest_receipt_file(&repo.join(rec_rel), false)
         {
             push_v(
                 out,
@@ -2338,10 +2795,12 @@ pub fn check_known_answers(
 
         // Case 8: oracle must not be the production entry point or production crate.
         let prod_file = strip_symbol_suffix(prod_path);
+        let prod_file_norm = normalize_rel_path(prod_file);
         if let Some(osrc) = oracle_source {
             let ofile = strip_symbol_suffix(osrc);
+            let ofile_norm = normalize_rel_path(ofile);
             if (!prod_path.is_empty() && osrc == prod_path)
-                || (!prod_file.is_empty() && ofile == prod_file)
+                || (!prod_file_norm.is_empty() && ofile_norm == prod_file_norm)
             {
                 push_v(
                     out,
@@ -2352,7 +2811,7 @@ pub fn check_known_answers(
                 );
             }
             let prod_src_prefix = format!("crates/{prod_pkg}/src/");
-            if !prod_pkg.is_empty() && ofile.starts_with(&prod_src_prefix) {
+            if !prod_pkg.is_empty() && ofile_norm.starts_with(&prod_src_prefix) {
                 push_v(
                     out,
                     RULE_ORACLE_INDEPENDENCE,

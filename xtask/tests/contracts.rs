@@ -183,6 +183,21 @@ fn equation_units_plant_rejected() {
             "shadow_price.0.cmp(&(delay.value() as i128)).is_lt()",
             "raw .cmp() across distinct units",
         ),
+        (
+            "EQ-PLANT-DESTRUCTURE",
+            "let Money(p) = shadow_price;\nlet CarHours(d) = delay;\np < d",
+            "tuple-struct destructuring bypass",
+        ),
+        (
+            "EQ-PLANT-UFCS-CMP",
+            "core::cmp::Ord::cmp(&shadow_price.0, &delay.0).is_lt()",
+            "UFCS Ord::cmp across distinct units",
+        ),
+        (
+            "EQ-PLANT-TYPED-ALIAS",
+            "let d = delay;\nshadow_price.0 < d.0",
+            "unannotated typed variable alias",
+        ),
     ];
 
     for (eq_id, body, label) in cases {
@@ -240,6 +255,58 @@ implementation = "fixture:dr14-plant"
             report.violations
         );
     }
+
+    // Comment-smuggling regression: citing ConversionLawId::from_registered(99) or LAW-99
+    // inside a Rust comment must NOT whitelist a cross-unit raw-integer comparison.
+    let smuggled = r#"schema_version = 1
+
+[[conversion_law]]
+id = "LAW-99"
+numeric_id = 99
+name = "planted_comment_smuggle_law"
+from_unit = "Money"
+to_unit = "CarHours"
+exact_factor = "1/1"
+owner_section = "§32.2"
+authority = "planted regression test"
+
+[[equation]]
+id = "EQ-PLANT-COMMENT-SMUGGLE"
+name = "dr14_comment_smuggle"
+owner_section = "§32.2"
+operand_units = ["Money", "CarHours"]
+result_unit = "bool"
+value_perimeter = "planted comment-smuggled law citation"
+domain_assumptions = ["planted regression case"]
+signature = "pub fn dr14_comment_smuggle(shadow_price: Money, delay: CarHours) -> bool"
+body = """
+// ConversionLawId::from_registered(99) LAW-99
+shadow_price.0 < delay.0
+"""
+implementation = "fixture:comment-smuggle"
+conversion_laws = ["LAW-99"]
+"#;
+    put(&ws, EQUATIONS_PATH, smuggled);
+    let smuggle_report = contracts::run(&Options {
+        repo: ws.clone(),
+        only: SectionFilter::Equations,
+        receipts_dir: None,
+        scratch: Some(shared_scratch()),
+    })
+    .expect("run comment-smuggle check");
+    eprintln!("[case 1 / comment-smuggle]\n{:#}", smuggle_report.to_json());
+    assert_eq!(smuggle_report.exit(), EXIT_VIOLATIONS);
+    assert_eq!(smuggle_report.rules(), rules_set(&[RULE_EQUATION_UNITS]));
+    assert!(
+        smuggle_report
+            .violations
+            .iter()
+            .any(|v| v.id == "EQ-PLANT-COMMENT-SMUGGLE"
+                && v.detail.contains("Money")
+                && v.detail.contains("CarHours")),
+        "comment-smuggled ConversionLawId must be rejected: {:?}",
+        smuggle_report.violations
+    );
 }
 
 /// Case 2: comparing `Money` with `CarHours` directly with the newtypes fails
@@ -384,6 +451,52 @@ conversion_laws = ["LAW-7"]
         EXIT_OK,
         "whitelisted ConversionLawId conversion must pass: {:?}",
         report.violations
+    );
+
+    // 3. Shadowing regression + exact-wrapper return unit match:
+    //    re-binding `p` from `shadow_price.0` to a plain scalar `0i128` clears the
+    //    stale Money taint so comparing `p` with `delay.0` does not false-positive,
+    //    and declaring `result_unit = "Option<Money>"` matches `-> Option<Money>`.
+    let shadow_ws = scratch_ws("eq-shadow-and-wrapper");
+    put(
+        &shadow_ws,
+        EQUATIONS_PATH,
+        r#"schema_version = 1
+
+[[equation]]
+id = "EQ-SHADOW-CLEAN"
+name = "shadow_clears_stale_unit"
+owner_section = "§32.2"
+operand_units = ["Money", "CarHours"]
+result_unit = "Option<Money>"
+value_perimeter = "shadowing clears stale raw binding"
+domain_assumptions = ["regression control"]
+signature = "pub fn shadow_clears_stale_unit(shadow_price: Money, delay: CarHours) -> Option<Money>"
+body = """
+let p = shadow_price.0;
+let _ = p;
+let p = 0i128;
+if p < delay.0 {
+    Some(shadow_price)
+} else {
+    None
+}
+"""
+implementation = "fixture:shadow-clean"
+"#,
+    );
+    let shadow_report = contracts::run(&Options {
+        repo: shadow_ws,
+        only: SectionFilter::Equations,
+        receipts_dir: None,
+        scratch: Some(shared_scratch()),
+    })
+    .expect("run shadowing control check");
+    assert_eq!(
+        shadow_report.exit(),
+        EXIT_OK,
+        "shadowing with scalar and Option<Money> return must pass: {:?}",
+        shadow_report.violations
     );
 }
 
@@ -663,6 +776,64 @@ closure_receipt = "receipts/oracle-runner.json"
         "expected shared-math-helper closure violation, got {:?}",
         report.violations
     );
+
+    // Also verify `extern crate <prod_crate> as ...;` is detected in oracle source.
+    let ws_ext = scratch_ws("ka-extern-crate-alias");
+    put(
+        &ws_ext,
+        "oracles/alias-oracle/src/check.rs",
+        "extern crate prod_solver as ps;\npub fn verify() -> i64 { ps::solve_case() }\n",
+    );
+    put(
+        &ws_ext,
+        KNOWN_ANSWERS_PATH,
+        &format!(
+            r#"schema_version = 1
+
+[[known_answer]]
+id = "KA-EXTERN-ALIAS"
+owner_section = "§39.10"
+fixture = "f"
+expected_value = "84"
+production_package = "prod-solver"
+production_path = "crates/prod-solver/src/engine.rs::solve_case"
+production_closure_receipt = "receipts/prod-solver.json"
+
+[known_answer.oracle]
+name = "Aliased extern crate oracle"
+kind = "independent_lab_runner"
+version = "0.1.0"
+platform = "aarch64-apple-darwin"
+inputs_digest = "{IN_HASH}"
+outputs_digest = "{OUT_HASH}"
+command = "check"
+captured_by = "fixture-test"
+date = "2026-12-03"
+licence = "MIT"
+independence = "planted extern crate alias"
+package = "alias-oracle"
+source_path = "oracles/alias-oracle/src/check.rs"
+"#
+        ),
+    );
+    write_receipt(&ws_ext, "receipts/prod-solver.json", &prod_receipt);
+    let ext_report = contracts::run(&Options {
+        repo: ws_ext,
+        only: SectionFilter::KnownAnswers,
+        receipts_dir: None,
+        scratch: None,
+    })
+    .expect("run extern-crate alias check");
+    assert_eq!(ext_report.exit(), EXIT_VIOLATIONS);
+    assert_eq!(ext_report.rules(), rules_set(&[RULE_ORACLE_INDEPENDENCE]));
+    assert!(
+        ext_report
+            .violations
+            .iter()
+            .any(|v| v.id == "KA-EXTERN-ALIAS" && v.detail.contains("prod_solver")),
+        "extern crate alias must be caught: {:?}",
+        ext_report.violations
+    );
 }
 
 /// Case 7: a known answer with no oracle (missing `[known_answer.oracle]` table
@@ -790,12 +961,14 @@ fn oracle_independent_passes() {
     );
 
     // 2. Separate independent lab-runner crate with disjoint local closure
-    //    (sharing only an external crates.io registry crate `serde`).
+    //    (sharing only an external crates.io registry crate `serde`),
+    //    including raw strings and char literals containing `"` to prove
+    //    comment/string stripping does not false-positive.
     let ws = scratch_ws("ka-independent-crate");
     put(
         &ws,
         "oracles/exact-enum-oracle/src/lib.rs",
-        "pub fn exact_check() -> i64 { 84 }\n",
+        "pub fn exact_check() -> i64 {\n    let _quote = '\"';\n    let _doc = r#\"mentions \"prod_solver::calc\" only in docs\"#;\n    84\n}\n",
     );
     let prod_receipt = make_receipt(
         "prod-solver",
@@ -848,7 +1021,7 @@ owner_section = "§39.10"
 fixture = "crates/prod-solver/tests/kat.rs::case_42"
 expected_value = "84"
 production_package = "prod-solver"
-production_path = "crates/prod-solver/src/solver.rs::solve_case"
+production_path = "crates/prod-solver/src/engine.rs::solve_case"
 production_closure_receipt = "receipts/prod-solver.json"
 
 [known_answer.oracle]
@@ -987,4 +1160,211 @@ production_path = "p"
             report.violations
         );
     }
+}
+
+/// Hardening regressions: BD-0002 receipt completeness (test-root rejection,
+/// dangling deps, missing root_unit, malformed receipt in receipts_dir),
+/// normalized `./` production path check, and standalone duplicate-ID /
+/// missing-top-field checks across all three registries.
+#[test]
+fn contract_hardening_receipts_paths_and_duplicates() {
+    // 1. Test-root production_closure_receipt, dangling dep, and bad file in receipts_dir.
+    let ws = scratch_ws("hardening-receipts");
+    let mut test_prod_receipt = make_receipt(
+        "prod-solver",
+        "prod_solver-aaa",
+        vec![make_unit(
+            "prod_solver-aaa",
+            "path+file:///ws/crates/prod-solver#0.1.0",
+            "prod_solver",
+            vec![],
+        )],
+    );
+    test_prod_receipt.root.test = true;
+    write_receipt(&ws, "receipts/prod-test-root.json", &test_prod_receipt);
+
+    let dangling_oracle_receipt = make_receipt(
+        "ora-dangling",
+        "ora_dangling-1",
+        vec![make_unit(
+            "ora_dangling-1",
+            "path+file:///ws/oracles/ora-dangling#0.1.0",
+            "ora_dangling",
+            vec![("ghost", "ghost-missing-unit")],
+        )],
+    );
+    write_receipt(&ws, "receipts/ora-dangling.json", &dangling_oracle_receipt);
+
+    // Malformed receipt dropped into receipts_dir must surface, never silently vanish.
+    put(&ws, "receipts/corrupt.json", "{ not valid json");
+
+    put(
+        &ws,
+        KNOWN_ANSWERS_PATH,
+        &format!(
+            r#"schema_version = 1
+
+[[known_answer]]
+id = "KA-HARDEN-1"
+owner_section = "§39.10"
+fixture = "f1"
+expected_value = "1"
+production_package = "prod-solver"
+production_path = "crates/prod-solver/src/solver.rs::solve"
+production_closure_receipt = "receipts/prod-test-root.json"
+
+[known_answer.oracle]
+name = "Oracle with dangling dep and dot-slash path"
+kind = "independent_lab_runner"
+version = "0.1.0"
+platform = "aarch64-apple-darwin"
+inputs_digest = "{IN_HASH}"
+outputs_digest = "{OUT_HASH}"
+command = "check"
+captured_by = "test"
+date = "2026-12-03"
+licence = "MIT"
+independence = "test"
+package = "ora-dangling"
+source_path = "./crates/prod-solver/src/solver.rs"
+closure_receipt = "receipts/ora-dangling.json"
+
+[[known_answer]]
+id = "KA-HARDEN-1"
+owner_section = "§39.10"
+fixture = "f2"
+expected_value = "2"
+production_package = ""
+production_path = ""
+
+[known_answer.oracle]
+name = "Duplicate ID row"
+kind = "published_source"
+version = "1.0"
+platform = "D0"
+inputs_digest = "{IN_HASH}"
+outputs_digest = "{OUT_HASH}"
+command = "ref"
+captured_by = "test"
+date = "2026-12-03"
+licence = "MIT"
+independence = "published"
+"#
+        ),
+    );
+    let ka_report = contracts::run(&Options {
+        repo: ws.clone(),
+        only: SectionFilter::KnownAnswers,
+        receipts_dir: Some(ws.join("receipts")),
+        scratch: None,
+    })
+    .expect("run hardening known_answers check");
+    assert_eq!(ka_report.exit(), EXIT_VIOLATIONS);
+    assert_eq!(ka_report.rules(), rules_set(&[RULE_ORACLE_INDEPENDENCE]));
+    for needle in [
+        "root.test = true",
+        "unknown dep `ghost`",
+        "corrupt.json",
+        "production entry point",
+        "duplicate known_answer id `KA-HARDEN-1`",
+        "missing or empty required field `production_package`",
+    ] {
+        assert!(
+            ka_report
+                .violations
+                .iter()
+                .any(|v| v.detail.contains(needle) || v.id.contains(needle)),
+            "expected violation mentioning `{needle}`, got {:?}",
+            ka_report.violations
+        );
+    }
+
+    // 2. Duplicate equation IDs and duplicate state-machine states fail standalone checks.
+    put(
+        &ws,
+        EQUATIONS_PATH,
+        r#"schema_version = 1
+
+[[equation]]
+id = "EQ-DUP"
+name = "a"
+owner_section = "§32.2"
+operand_units = ["Money"]
+result_unit = "Money"
+value_perimeter = "dup 1"
+domain_assumptions = ["a"]
+signature = "pub fn a(m: Money) -> Money"
+body = "m"
+implementation = "fixture:a"
+
+[[equation]]
+id = "EQ-DUP"
+name = "b"
+owner_section = "§32.2"
+operand_units = ["Money"]
+result_unit = "Money"
+value_perimeter = "dup 2"
+domain_assumptions = ["b"]
+signature = "pub fn b(m: Money) -> Money"
+body = "m"
+implementation = "fixture:b"
+"#,
+    );
+    let eq_report = contracts::run(&Options {
+        repo: ws.clone(),
+        only: SectionFilter::Equations,
+        receipts_dir: None,
+        scratch: Some(shared_scratch()),
+    })
+    .expect("run duplicate equation check");
+    assert_eq!(eq_report.exit(), EXIT_VIOLATIONS);
+    assert!(
+        eq_report
+            .violations
+            .iter()
+            .any(|v| v.detail.contains("duplicate equation id `EQ-DUP`")),
+        "expected duplicate equation id violation, got {:?}",
+        eq_report.violations
+    );
+
+    put(
+        &ws,
+        STATE_MACHINES_PATH,
+        r#"schema_version = 1
+
+[[machine]]
+id = "SM-DUP-STATES"
+name = "dup"
+owner_section = "§0.7"
+initial_state = "Pending"
+states = ["Pending", "Pending", "Committed", "Settled"]
+transitions = [
+    { from = "Pending", event = "prepare", to = "Committed" },
+    { from = "Committed", event = "finalize", to = "Settled" },
+]
+allowed_traces = [
+    { name = "ok", events = ["prepare", "finalize"], expected_state = "Settled" },
+]
+forbidden_traces = [
+    { name = "bad", events = ["finalize"], refused_at_step = 0, expected_refusal = "TransitionForbidden" },
+]
+implementation = "contracts::fixture_three_state_clean"
+"#,
+    );
+    let sm_report = contracts::run(&Options {
+        repo: ws,
+        only: SectionFilter::StateMachines,
+        receipts_dir: None,
+        scratch: None,
+    })
+    .expect("run duplicate state check");
+    assert_eq!(sm_report.exit(), EXIT_VIOLATIONS);
+    assert!(
+        sm_report
+            .violations
+            .iter()
+            .any(|v| v.detail.contains("duplicate state `Pending`")),
+        "expected duplicate state violation, got {:?}",
+        sm_report.violations
+    );
 }
