@@ -354,12 +354,19 @@ fn deny_advisory_unignored() {
 }
 
 fn ignore(date: &str) -> impl FnOnce(String) -> String {
-    let entry = format!(
-        "ignore = [\n    {{ id = \"RUSTSEC-2099-0001\", reason = \"review-by {date}: fixture waiver\" }},\n]"
+    let item = format!(
+        "    {{ id = \"RUSTSEC-2099-0001\", reason = \"review-by {date}: fixture waiver\" }},"
     );
     move |s: String| {
-        assert!(s.contains("\nignore = []\n"));
-        s.replacen("\nignore = []\n", &format!("\n{entry}\n"), 1)
+        if s.contains("\nignore = []\n") {
+            s.replacen("\nignore = []\n", &format!("\nignore = [\n{item}\n]\n"), 1)
+        } else {
+            assert!(
+                s.contains("\nignore = [\n"),
+                "deny.toml must declare an advisories ignore list"
+            );
+            s.replacen("\nignore = [\n", &format!("\nignore = [\n{item}\n"), 1)
+        }
     }
 }
 

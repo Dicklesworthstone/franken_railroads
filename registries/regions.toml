@@ -64,6 +64,52 @@ names = ["ReleaseRegion"]
 caps = "1,1,0,1,0"
 boundary = "Rooted in frr-release; process grants and endpoint allow-list implement the approved non-safety commercial domain"
 
+# Registered constructor sites in frr-runtime (BD-0043.1).
+[[constructor]]
+site = "frr_runtime::region::open_child_region_checked"
+region = "DaemonRegion"
+note = "Single workspace call site for asupersync::Cx::open_child_region (BD-0043.1)"
+
+[[constructor]]
+site = "frr_runtime::region::restrict_daemon"
+region = "DaemonRegion"
+note = "Typed DaemonRegion capability narrowing constructor"
+
+[[constructor]]
+site = "frr_runtime::region::restrict_session"
+region = "SessionRegion"
+note = "Typed SessionRegion capability narrowing constructor"
+
+[[constructor]]
+site = "frr_runtime::region::restrict_sweep"
+region = "SweepRegion"
+note = "Typed SweepRegion capability narrowing constructor"
+
+[[constructor]]
+site = "frr_runtime::region::restrict_cell_writer"
+region = "CellWriterRegion"
+note = "Typed CellWriterRegion capability narrowing constructor"
+
+[[constructor]]
+site = "frr_runtime::region::restrict_object_store"
+region = "ObjectStoreRegion"
+note = "Typed ObjectStoreRegion capability narrowing constructor"
+
+[[constructor]]
+site = "frr_runtime::region::restrict_projection"
+region = "ProjectionRegion"
+note = "Typed ProjectionRegion capability narrowing constructor"
+
+[[constructor]]
+site = "frr_runtime::region::restrict_fetch"
+region = "FetchRegion"
+note = "Typed FetchRegion capability narrowing constructor"
+
+[[constructor]]
+site = "frr_runtime::region::restrict_finance_bridge"
+region = "FinanceBridgeRegion"
+note = "Typed FinanceBridgeRegion capability narrowing constructor"
+
 [pure]
 note = "§35.2 pure strata (Foundation through Agent and wire, py excepted)"
 crates = [

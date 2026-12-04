@@ -800,3 +800,32 @@ fn yard_track_keys_construction_lint() {
     );
     assert_eq!(run(&ws).exit(), caps::EXIT_OK);
 }
+
+/// BD-0043.1 Case 3: `xtask check-caps` passes on the real workspace (with
+/// `frr_runtime::region::open_child_region_checked` as the single registered
+/// `open_child_region` call site) and fails `caps/unregistered-constructor`
+/// when a second `open_child_region` call is planted outside `frr-runtime`.
+#[test]
+fn open_child_region_single_site() {
+    let real = run(&root());
+    assert_eq!(
+        real.exit(),
+        caps::EXIT_OK,
+        "real workspace check-caps must pass: {}",
+        real.lines()
+    );
+
+    let ws = fixture("bd0043-second-open-child-region");
+    let shell_lib = "crates/fixture-shell/src/lib.rs";
+    append(
+        &ws,
+        shell_lib,
+        "\npub fn rogue_open(cx: &Cx) { let _ = cx.open_child_region(spec); }\n",
+    );
+    let hits = only(&run(&ws), "caps/unregistered-constructor");
+    assert!(
+        hits.iter()
+            .any(|(p, d)| p == shell_lib && d.contains("open_child_region")),
+        "expected caps/unregistered-constructor on rogue open_child_region outside runtime crate, got {hits:?}"
+    );
+}

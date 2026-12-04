@@ -721,3 +721,31 @@ kills = [
     "worked_ids_isa_stable",
 ]
 bead = "BD-0019.5"
+
+# ==============================================================================
+# frr-runtime — BD-0043.1 (3 mutants)
+# ==============================================================================
+
+[[mutant]]
+id = "mut-rt-session-gains-remote"
+package = "frr-runtime"
+test = "region"
+kills = [
+    "eval_cap_enforces_evaluator_compartment_and_refuses_rc_603",
+    "region_ceiling_session",
+]
+bead = "BD-0043.1"
+
+[[mutant]]
+id = "mut-rt-verify-mask-only-at-construction"
+package = "frr-runtime"
+test = "region"
+kills = ["child_mask_verified_at_dispatch"]
+bead = "BD-0043.1"
+
+[[mutant]]
+id = "mut-rt-restart-before-anchor-check"
+package = "frr-runtime"
+test = "supervise"
+kills = ["scope_restart_checks_anchor"]
+bead = "BD-0043.1"

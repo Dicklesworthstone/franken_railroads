@@ -46,6 +46,8 @@ edge = [
     { from = "frr-kernel", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-store", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-claim", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-runtime", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-runtime", to = "frr-store", kind = "normal", feature = "" },
     { from = "frr-harness", to = "frr-core", kind = "normal", feature = "" },
 ]
 
@@ -111,6 +113,13 @@ package = "frr-store"
 target = "lib"
 lane = "open"
 asupersync = "none"
+
+[[root]]
+id = "frr-runtime"
+package = "frr-runtime"
+target = "lib"
+lane = "open"
+asupersync = "0.7.0"
 
 [[root]]
 id = "frr-archive"

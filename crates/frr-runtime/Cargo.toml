@@ -1,0 +1,24 @@
+[package]
+name = "frr-runtime"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+description = "Ballast runtime shell on asupersync 0.7.0: typed region ceilings, Spork supervision, and clock discipline (BD-0043)."
+
+[dependencies]
+asupersync.workspace = true
+frr-core.workspace = true
+frr-store.workspace = true
+
+[features]
+default = []
+# §39.6 potency mutants (BD-0043.1), registered in crates/frr-harness/mutations/registry.toml.
+mut-rt-session-gains-remote = []
+mut-rt-verify-mask-only-at-construction = []
+mut-rt-restart-before-anchor-check = []
+
+[lints]
+workspace = true

@@ -25,7 +25,9 @@ all-features = false
 db-path = "$CARGO_HOME/advisory-dbs"
 db-urls = ["https://github.com/rustsec/advisory-db"]
 # Each entry: { id = "RUSTSEC-…", reason = "review-by YYYY-MM-DD: why, owner" }.
-ignore = []
+ignore = [
+    { id = "RUSTSEC-2026-0620", reason = "review-by 2027-03-01: curve25519-dalek 4.1.3 (asupersync@=0.7.0 -> nkeys 0.4.5 -> ed25519-dalek 2.2.0) AVX-512 bug affects nightly builds only; workspace toolchain is pinned stable 1.100.0 (BD-0043.1, §35.2)" },
+]
 
 [licenses]
 confidence-threshold = 0.93
@@ -61,6 +63,18 @@ allow = ["LicenseRef-MIT-OpenAI-Anthropic-Rider"]
 crate = "asupersync-macros@=0.7.0"
 allow = ["LicenseRef-MIT-OpenAI-Anthropic-Rider"]
 
+[[licenses.exceptions]]
+crate = "franken-kernel@=0.7.0"
+allow = ["LicenseRef-MIT-OpenAI-Anthropic-Rider"]
+
+[[licenses.exceptions]]
+crate = "franken-evidence@=0.7.0"
+allow = ["LicenseRef-MIT-OpenAI-Anthropic-Rider"]
+
+[[licenses.exceptions]]
+crate = "franken-decision@=0.7.0"
+allow = ["LicenseRef-MIT-OpenAI-Anthropic-Rider"]
+
 # GATE-SUITE-ONEASUP (§34.4, ID-17): frr-mcp carries asupersync =0.6.2
 # through fastmcp_rust.
 [[licenses.exceptions]]
@@ -82,7 +96,56 @@ reason = "toml 0.9 (frr-core) pulls winnow 0.7 into toml_datetime-era parsing an
 
 [[bans.skip]]
 crate = "cpufeatures@0.2.17"
-reason = "sha2 0.10 (frr-archive, xtask) uses cpufeatures 0.2 while blake3 1.8 (frr-core) uses 0.3; review when sha2 0.11 lands"
+reason = "sha2 0.10 (frr-archive, xtask, asupersync 0.7.0 -> nkeys -> curve25519-dalek) uses cpufeatures 0.2 while blake3 1.8 and asupersync 0.7.0 sha2 0.11 use 0.3; review when sha2 0.11 and nkeys converge"
+
+# Transitive duplicate versions internal to pinned asupersync@=0.7.0 (BD-0043.1,
+# §34.4): asupersync 0.7.0 mixes RustCrypto digest 0.11/getrandom 0.4 directly
+# with nkeys 0.4.5 (digest 0.10/getrandom 0.2/rand_core 0.6/const-oid 0.9),
+# syn 2 vs 3 across proc-macro helpers, and windows-sys/windows-link across
+# polling/socket2/tempfile. Review with the next asupersync pin bump.
+[[bans.skip]]
+crate = "block-buffer@0.10.4"
+reason = "asupersync@=0.7.0 -> nkeys -> ed25519-dalek and sha2 0.10 use digest 0.10/block-buffer 0.10 while asupersync@=0.7.0 directly uses digest 0.11/block-buffer 0.12; review on next asupersync bump"
+
+[[bans.skip]]
+crate = "const-oid@0.9.6"
+reason = "asupersync@=0.7.0 -> nkeys -> signatory -> der 0.7 uses const-oid 0.9 while digest 0.11 uses const-oid 0.10; review on next asupersync bump"
+
+[[bans.skip]]
+crate = "crypto-common@0.1.7"
+reason = "asupersync@=0.7.0 -> nkeys -> ed25519-dalek and sha2 0.10 use digest 0.10/crypto-common 0.1 while asupersync@=0.7.0 uses digest 0.11/crypto-common 0.2; review on next asupersync bump"
+
+[[bans.skip]]
+crate = "digest@0.10.7"
+reason = "asupersync@=0.7.0 -> nkeys -> ed25519-dalek and sha2 0.10 use digest 0.10 while asupersync@=0.7.0 uses digest 0.11; review on next asupersync bump"
+
+[[bans.skip]]
+crate = "getrandom@0.2.17"
+reason = "asupersync@=0.7.0 -> nkeys and ureq -> ring 0.17 use getrandom 0.2 while asupersync@=0.7.0 uses getrandom 0.4; review on next asupersync/ureq bump"
+
+[[bans.skip]]
+crate = "rand_core@0.6.4"
+reason = "asupersync@=0.7.0 -> nkeys -> rand 0.8/signatory use rand_core 0.6 while asupersync@=0.7.0 uses getrandom 0.4/rand_core 0.10; review on next asupersync bump"
+
+[[bans.skip]]
+crate = "sha2@0.10.9"
+reason = "asupersync@=0.7.0 -> nkeys -> ed25519-dalek and workspace frr-archive/xtask use sha2 0.10 while asupersync@=0.7.0 directly uses sha2 0.11; review on next asupersync bump"
+
+[[bans.skip]]
+crate = "syn@2.0.119"
+reason = "host proc-macro deps of asupersync@=0.7.0 (prost-derive, zeroize_derive, curve25519-dalek-derive, zerocopy-derive) use syn 2 while serde_derive/thiserror-impl/pin-project-internal use syn 3; review on next asupersync bump"
+
+[[bans.skip]]
+crate = "windows-link@0.2.1"
+reason = "Windows-only target dep of asupersync@=0.7.0 (parking_lot_core, socket2, windows-core) while polling 3.12 uses windows-link 0.101; review on next asupersync bump"
+
+[[bans.skip]]
+crate = "windows-sys@0.52.0"
+reason = "Windows-only target dep of asupersync@=0.7.0 (rustix, tempfile, signal-hook-registry) and ring 0.17 while polling 3.12 uses windows-sys 0.101; review on next asupersync bump"
+
+[[bans.skip]]
+crate = "windows-sys@0.61.2"
+reason = "Windows-only target dep of asupersync@=0.7.0 and socket2 0.6 while polling 3.12 uses windows-sys 0.101; review on next asupersync bump"
 
 # GATE-SUITE-ONEASUP: the 0.6.2 tree under frr-mcp is the one admitted
 # second runtime; check-deps (BD-0002) proves no closure holds both.

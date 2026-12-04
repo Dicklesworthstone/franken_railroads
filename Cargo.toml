@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["xtask", "crates/frr-archive", "crates/frr-core", "crates/frr-claim", "crates/frr-store", "crates/frr-crew", "crates/frr-kernel", "crates/frr-net-schema", "crates/frr-gen", "crates/frr-plan", "crates/frr-plan-solve", "crates/frr-harness"]
+members = ["xtask", "crates/frr-archive", "crates/frr-core", "crates/frr-claim", "crates/frr-store", "crates/frr-crew", "crates/frr-kernel", "crates/frr-net-schema", "crates/frr-gen", "crates/frr-plan", "crates/frr-plan-solve", "crates/frr-runtime", "crates/frr-harness"]
 
 [workspace.package]
 edition = "2024"
@@ -12,6 +12,7 @@ repository = "https://github.com/Dicklesworthstone/franken_railroads"
 # from members with `<name>.workspace = true`; members never pin versions
 # themselves (§35.3: lockfiles and dependency identities are build inputs).
 [workspace.dependencies]
+asupersync = { version = "=0.7.0", default-features = false, features = ["slim-runtime-profile"] }
 blake3 = { version = "1", features = ["pure"] }
 flate2 = "1"
 frr-core = { path = "crates/frr-core" }
@@ -21,6 +22,7 @@ frr-kernel = { path = "crates/frr-kernel" }
 frr-plan = { path = "crates/frr-plan" }
 frr-plan-solve = { path = "crates/frr-plan-solve" }
 frr-net-schema = { path = "crates/frr-net-schema" }
+frr-store = { path = "crates/frr-store" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
