@@ -11,14 +11,25 @@ mod encode;
 
 pub mod claim;
 pub mod clock;
+pub mod cut;
 pub mod proj;
 pub mod provenance;
 pub mod scope;
 pub mod uu;
+pub mod validity;
 pub mod value;
 
 pub use claim::{CanonicalClaim, Claim, ClaimRefusal, DeriveRequest, SourceLeafRequest};
-pub use clock::{ClockError, ClockStamp, TickWindow, TimeBound, ValidWindow, Validity};
+pub use clock::{
+    ClockError, ClockStamp, EffectiveInstrumentWitness, StateObservationWitness, TickWindow,
+    TimeBound, TransitionLagWitness, ValidWindow, Validity,
+};
+pub use cut::{
+    AsOf, AvailabilityWitnessRecord, CutDependency, CutInputManifest, DependencyKind,
+    FirstKnownBasis, InformationCut, ROW_HINDCAST_WITHOUT_WITNESS, ROW_INFORMATION_CUT_INELIGIBLE,
+    ReleaseEligibility, ResolvedCut, cut_id, release_eligibility, resolve, source_release,
+    verify_resolved_cut,
+};
 pub use frr_core::ids::Mode;
 pub use proj::{
     FixedShape, IntervalTag, KnowledgeTag, PresenceMask, RegionTag, RegisteredSummary, ValueTag,
@@ -39,9 +50,10 @@ pub use scope::{
     RefClassRef, RobustnessRef, RoleBinding, RolePlanRef, ScenarioObjectRef, ScenarioSpecRef,
     ScopeKey, ScoreReceiptRef, SelectionScopeRef, SourceSliceRef, SpanSetVersionRef,
     SpatialSupport, SubjectRef, Support, ValidityDomainRef, VariationRef, VerificationRef,
-    VintageRef, WitnessRef,
+    VintageRef, VisibilityRelationRef, WitnessRef,
 };
 pub use uu::{InvestigationCase, KuKind, RefClassAudit, UuTerm};
+pub use validity::{HalfOpenCivil, Membership, covers, valid_at};
 pub use value::{
     CanonicalQuantity, ClaimValue, ConfidenceRegion, CoverageLevel, DomainRule,
     IdentifiabilityCrosswalk, IdentifiabilityVerdict, IntervalKind, KnowledgeState, LevelError,

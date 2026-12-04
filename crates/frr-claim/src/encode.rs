@@ -6,12 +6,13 @@
 //! `x86_64` and `aarch64`.
 
 use frr_core::digest::ContentHash;
-use frr_core::ids::{AnchorRef, ClaimId, EvidenceCutId, UnitRef};
+use frr_core::ids::{AnchorRef, ClaimId, EvidenceCutId, PrincipalRef, UnitRef};
 use frr_core::lane::{AttributionId, LicenceLane, PrivateScope, Taint};
 use frr_core::refusal::{Refusal, RefusalBasis, RefusalCode};
 use frr_core::time::witness::RecordStamp;
 use frr_core::time::{
-    Bound, Bounds, ReleaseStamp, SimCursor, SourceArtifactRef, Tick, TickInterval, UtcMillis,
+    AvailabilityWitnessRef, Bound, Bounds, DeliveryCursor, ReleaseStamp, SimCursor,
+    SourceArtifactRef, Tick, TickInterval, UtcMillis,
 };
 
 pub(crate) fn put_u8(out: &mut Vec<u8>, v: u8) {
@@ -102,6 +103,18 @@ pub(crate) fn put_release_stamp(out: &mut Vec<u8>, stamp: ReleaseStamp) {
 
 pub(crate) fn put_sim_cursor(out: &mut Vec<u8>, cursor: SimCursor) {
     out.extend_from_slice(&cursor.to_bytes());
+}
+
+pub(crate) fn put_principal_ref(out: &mut Vec<u8>, principal: PrincipalRef) {
+    out.extend_from_slice(&principal.to_bytes());
+}
+
+pub(crate) fn put_delivery_cursor(out: &mut Vec<u8>, cursor: DeliveryCursor) {
+    put_bytes(out, &cursor.to_bytes());
+}
+
+pub(crate) fn put_availability_witness(out: &mut Vec<u8>, witness: AvailabilityWitnessRef) {
+    put_hash(out, witness.digest());
 }
 
 pub(crate) fn put_bounds_utc(out: &mut Vec<u8>, bounds: Bounds<UtcMillis>) {

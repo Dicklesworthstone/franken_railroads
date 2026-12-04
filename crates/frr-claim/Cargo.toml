@@ -18,5 +18,13 @@ serde.workspace = true
 [dev-dependencies]
 serde_json.workspace = true
 
+[features]
+# §39.6 planted potency mutants (BD-0019.3 tests 6, 7 and 9); never enabled outside `xtask mutants`.
+mut-validat-any-window = []
+mut-open-end-perpetual = []
+mut-pub-window-as-valid = []
+mut-cutid-omits-lane = []
+mut-cutid-omits-roles = []
+
 [lints]
 workspace = true

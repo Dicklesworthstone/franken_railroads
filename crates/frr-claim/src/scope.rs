@@ -168,6 +168,8 @@ versioned_ref!(
     ProbeRef,
     /// Registered investigation disposition reference (§9.3).
     DispositionRef,
+    /// Frozen §11 per-principal visibility relation reference (MF-2, §6.3, BD-0019.3).
+    VisibilityRelationRef,
 );
 
 // `Mode` has its single home in `frr_core::ids` (CV-14); re-exported from `scope`.

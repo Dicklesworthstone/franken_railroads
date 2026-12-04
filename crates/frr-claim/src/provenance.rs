@@ -11,17 +11,20 @@
 use std::collections::BTreeSet;
 
 use frr_core::digest::ContentHash;
-use frr_core::ids::{AnchorRef, ClaimId, EvidenceCutId};
-use frr_core::lane::Taint;
-use frr_core::time::{Bounds, SourceArtifactRef, UtcMillis};
+use frr_core::ids::{AnchorRef, ClaimId, EvidenceCutId, PrincipalRef};
+use frr_core::lane::{LicenceLane, Taint};
+use frr_core::time::{
+    AvailabilityWitnessRef, Bounds, DeliveryCursor, SimCursor, SourceArtifactRef, UtcMillis,
+};
 use serde::{Deserialize, Serialize};
 
+use crate::cut::{AsOf, AvailabilityWitnessRecord, CutInputManifest};
 use crate::encode::{
     put_bounds_utc, put_claim_id, put_cut_id, put_hash, put_option, put_slice, put_source_artifact,
 };
 use crate::scope::{
-    About, EstimandRef, GuardId, GuardRevisionRef, ReadSetRef, RecipeRef, RefClassRef,
-    SpatialSupport, WitnessRef,
+    About, EstimandRef, GuardId, GuardRevisionRef, ReadSetRef, RecipeRef, RefClassRef, RolePlanRef,
+    SpatialSupport, VisibilityRelationRef, WitnessRef,
 };
 use crate::uu::RefClassAudit;
 
@@ -261,4 +264,55 @@ pub trait EvidenceRead {
 
     /// Auditable reference-class record for `KILL-EPI-4` (§9.4).
     fn ref_class_audit(&self, basis: RefClassRef) -> Option<RefClassAudit>;
+
+    /// Anchor at which an `Unbounded { witness }` validity endpoint is attested
+    /// (§6.3, BD-0019.3 test 4).
+    fn unbounded_witness_anchor(&self, _witness: ClaimId) -> Option<AnchorRef> {
+        None
+    }
+
+    /// Committed input manifest for resolving an [`AsOf`] cut under
+    /// `lane_ceiling` and optional `roles` (§6.3, BD-0019.3).
+    fn resolve_cut_inputs(
+        &self,
+        _as_of: &AsOf,
+        _lane_ceiling: LicenceLane,
+        _roles: Option<RolePlanRef>,
+    ) -> Option<CutInputManifest> {
+        None
+    }
+
+    /// Availability witness record backing a `PublicHindcast` cut (§6.3,
+    /// BD-0019.3 tests 8 and 11).
+    fn availability_witness(
+        &self,
+        _witness: AvailabilityWitnessRef,
+    ) -> Option<AvailabilityWitnessRecord> {
+        None
+    }
+
+    /// Whether the frozen §11 visibility relation admits an `Actor` cut
+    /// (MF-2, §6.3, BD-0019.3).
+    fn actor_visibility_admitted(
+        &self,
+        _principal: PrincipalRef,
+        _visibility: VisibilityRelationRef,
+        _delivery: Option<DeliveryCursor>,
+        _cutoff: UtcMillis,
+        _simulation: Option<SimCursor>,
+    ) -> bool {
+        false
+    }
+
+    /// Immutable read set addressed by a `SourceRelease` digest (§6.3,
+    /// BD-0019.3 test 14).
+    fn source_release_read_set(&self, _release: ContentHash) -> Option<ReadSetRef> {
+        None
+    }
+
+    /// Optional recomputed digest for verifying `SourceRelease` integrity
+    /// (`RC-525` on mismatch).
+    fn recomputed_release_digest(&self, _release: ContentHash) -> Option<ContentHash> {
+        None
+    }
 }

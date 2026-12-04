@@ -9,7 +9,7 @@ use core::fmt;
 
 use frr_core::ids::{ClaimId, ScenarioEpochId, WorldId};
 use frr_core::time::witness::RecordStamp;
-use frr_core::time::{ReleaseStamp, SimCursor, Tick, UtcMillis};
+use frr_core::time::{Bounds, ReleaseStamp, SimCursor, Tick, UtcMillis};
 use serde::{Deserialize, Serialize};
 
 use crate::encode::{
@@ -29,6 +29,12 @@ pub enum ClockError {
     InvertedValidWindow,
     /// Half-open `TickWindow` has `start_ms > end_ms`.
     InvertedTickWindow { start_ms: Tick, end_ms: Tick },
+    /// Half-open civil traversal leg `[start, end)` has `start >= end`.
+    InvalidLeg { start: UtcMillis, end: UtcMillis },
+    /// C-B1-01 maximum lag `L` must be non-negative.
+    NegativeLag { max_lag_ms: i64 },
+    /// C-B1-01 timestamp arithmetic overflowed `UtcMillis`.
+    TimestampOverflow,
 }
 
 impl fmt::Display for ClockError {
@@ -52,6 +58,16 @@ impl fmt::Display for ClockError {
                 start_ms.get(),
                 end_ms.get()
             ),
+            Self::InvalidLeg { start, end } => write!(
+                f,
+                "invalid half-open traversal leg: start ({}) >= end ({})",
+                start.get(),
+                end.get()
+            ),
+            Self::NegativeLag { max_lag_ms } => {
+                write!(f, "negative C-B1-01 max_lag_ms ({max_lag_ms})")
+            }
+            Self::TimestampOverflow => f.write_str("UTC millisecond arithmetic overflow"),
         }
     }
 }
@@ -182,6 +198,14 @@ impl ValidWindow {
         Ok(Self { start, end })
     }
 
+    /// Construct a [`ValidWindow`] without rejecting inconsistent endpoints,
+    /// so [`crate::validity::valid_at`] and [`crate::validity::covers`] can
+    /// explicitly detect and classify empty compatible sets as
+    /// [`crate::validity::Membership::Conflicted`] (§6.3, BD-0019.3 test 5).
+    pub const fn from_raw_bounds(start: TimeBound, end: TimeBound) -> Self {
+        Self { start, end }
+    }
+
     pub const fn start(&self) -> TimeBound {
         self.start
     }
@@ -271,7 +295,142 @@ pub enum Validity {
     Unknown,
 }
 
+/// Operative legal or contractual instrument witness for C-B1-01 (§6.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EffectiveInstrumentWitness {
+    pub instrument: ClaimId,
+    pub window: ValidWindow,
+}
+
+/// Empirically supported maximum reporting lag `L` for a single persistent
+/// transition under C-B1-01 (§6.3, BD-0019.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TransitionLagWitness {
+    pub lag_witness: ClaimId,
+    pub max_lag_ms: i64,
+    pub single_persistent_transition: bool,
+}
+
+/// Dated state-observation inputs for C-B1-01 (§6.3, BD-0019.3).
+///
+/// With an old-state window beginning at `old_state_start` (`a`), certified
+/// maximum lag `L`, and a new-state window ending at `new_state_end` (`b`), a
+/// single persistent transition bounds onset by `[a - L, b]`. Without an
+/// empirically supported lag witness (or for reversible/repeated transitions),
+/// the valid onset stays [`TimeBound::Open`] (or [`Validity::Unknown`] when no
+/// observation witness is supplied). `publication_window` is explicit metadata
+/// only and NL-10 forbids substituting it for valid time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StateObservationWitness {
+    pub old_state_start: UtcMillis,
+    pub new_state_end: UtcMillis,
+    pub end_bound: TimeBound,
+    pub lag: Option<TransitionLagWitness>,
+    pub observation_claim: Option<ClaimId>,
+    pub publication_window: Option<Bounds<UtcMillis>>,
+}
+
 impl Validity {
+    /// C-B1-01 constructor for both ends of validity (§6.3, BD-0019.3).
+    ///
+    /// 1. If an operative [`EffectiveInstrumentWitness`] is supplied, returns
+    ///    [`Validity::Effective`] using its window.
+    /// 2. Else if [`StateObservationWitness`] is supplied:
+    ///    - When a [`TransitionLagWitness`] with `single_persistent_transition == true`
+    ///      and `max_lag_ms >= 0` is present, computes `start = Between { a - L, b }`.
+    ///    - Otherwise keeps `start = TimeBound::Open` (or `Validity::Unknown`
+    ///      if neither `lag` nor `observation_claim` provides a witness ClaimId).
+    ///    - Never substitutes `publication_window` for valid time (NL-10).
+    /// 3. Else returns [`Validity::Unknown`].
+    pub fn from_witnesses(
+        instrument: Option<EffectiveInstrumentWitness>,
+        observation: Option<StateObservationWitness>,
+    ) -> Result<Self, ClockError> {
+        if let Some(eff) = instrument {
+            return Ok(Self::Effective {
+                window: eff.window,
+                instrument: eff.instrument,
+            });
+        }
+        let Some(obs) = observation else {
+            return Ok(Self::Unknown);
+        };
+
+        #[cfg(feature = "mut-pub-window-as-valid")]
+        if let Some(pub_window) = obs.publication_window {
+            let lo = match pub_window.lower() {
+                frr_core::time::Bound::Closed(t) | frr_core::time::Bound::Open(t) => Some(*t),
+                frr_core::time::Bound::Unbounded => None,
+            };
+            let hi = match pub_window.upper() {
+                frr_core::time::Bound::Closed(t) | frr_core::time::Bound::Open(t) => Some(*t),
+                frr_core::time::Bound::Unbounded => None,
+            };
+            if let (Some(not_before), Some(not_after)) = (lo, hi) {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-pub-window-as-valid (substituting publication window [{}, {}] for valid-time start)",
+                    not_before.get(),
+                    not_after.get()
+                );
+                let start = TimeBound::between(not_before, not_after)?;
+                let witness = obs
+                    .lag
+                    .map(|l| l.lag_witness)
+                    .or(obs.observation_claim)
+                    .ok_or(ClockError::InvertedValidWindow)?;
+                let window = ValidWindow::new(start, obs.end_bound)?;
+                return Ok(Self::Observed {
+                    window,
+                    lag_witness: witness,
+                });
+            }
+        }
+
+        // Explicitly read publication_window as non-valid-time metadata so the
+        // field stays intentionally bound without ever driving valid bounds (NL-10).
+        let _publication_metadata: Option<Bounds<UtcMillis>> = obs.publication_window;
+
+        match obs.lag {
+            Some(lag) if lag.max_lag_ms < 0 => Err(ClockError::NegativeLag {
+                max_lag_ms: lag.max_lag_ms,
+            }),
+            Some(lag) if lag.single_persistent_transition => {
+                let not_before_raw = obs
+                    .old_state_start
+                    .get()
+                    .checked_sub(lag.max_lag_ms)
+                    .ok_or(ClockError::TimestampOverflow)?;
+                let not_before = UtcMillis::new(not_before_raw);
+                let not_after = obs.new_state_end;
+                let start = TimeBound::between(not_before, not_after)?;
+                let window = ValidWindow::new(start, obs.end_bound)?;
+                Ok(Self::Observed {
+                    window,
+                    lag_witness: lag.lag_witness,
+                })
+            }
+            Some(lag) => {
+                // Reversible or repeated transition without disambiguating
+                // evidence keeps valid onset Open (C-B1-01).
+                let window = ValidWindow::new(TimeBound::Open, obs.end_bound)?;
+                Ok(Self::Observed {
+                    window,
+                    lag_witness: lag.lag_witness,
+                })
+            }
+            None => match obs.observation_claim {
+                Some(claim_id) => {
+                    let window = ValidWindow::new(TimeBound::Open, obs.end_bound)?;
+                    Ok(Self::Observed {
+                        window,
+                        lag_witness: claim_id,
+                    })
+                }
+                None => Ok(Self::Unknown),
+            },
+        }
+    }
+
     pub(crate) fn encode_canonical(&self, out: &mut Vec<u8>) {
         match self {
             Self::Effective { window, instrument } => {
