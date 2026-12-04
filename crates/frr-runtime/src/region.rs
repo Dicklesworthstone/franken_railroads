@@ -62,6 +62,7 @@ use asupersync::cx::{
     CapabilityLayerSnapshot, CapabilitySnapshot, ChildRegionOpening, ChildRegionSpec,
 };
 use frr_core::ids::{CellId, PrincipalId};
+pub use frr_core::key::CompartmentId;
 use frr_core::refusal::RefusalCode;
 
 // ------------------------------------------------------------ §33.4 CapSet aliases
@@ -709,26 +710,8 @@ pub enum SessionChannelKind {
     EmbeddedPython,
 }
 
-/// Compartment identifier binding an evaluation grant to one isolated arena compartment.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct CompartmentId(String);
-
-impl CompartmentId {
-    pub fn new(id: impl Into<String>) -> Result<Self, &'static str> {
-        let s = id.into();
-        if s.trim().is_empty() {
-            return Err("compartment id must be non-empty");
-        }
-        Ok(Self(s))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
 /// Bootstrap grant verified by [`SessionRegion::mint_eval_cap`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EvaluatorBootstrapGrant {
     pub principal: PrincipalId,
     pub compartment: CompartmentId,
@@ -763,12 +746,12 @@ pub struct EvalCap {
 }
 
 impl EvalCap {
-    pub fn principal(&self) -> &PrincipalId {
-        &self.principal
+    pub fn principal(&self) -> PrincipalId {
+        self.principal
     }
 
-    pub fn compartment(&self) -> &CompartmentId {
-        &self.compartment
+    pub fn compartment(&self) -> CompartmentId {
+        self.compartment
     }
 }
 
@@ -779,7 +762,7 @@ impl SessionRegion {
     pub fn mint_eval_cap(
         &self,
         grant: &EvaluatorBootstrapGrant,
-        expected_compartment: &CompartmentId,
+        expected_compartment: CompartmentId,
     ) -> Result<EvalCap, EvalCapError> {
         let rc603 = RefusalCode::from_registered(603)
             .expect("RC-603 must remain registered in registries/refusals.toml");
@@ -790,7 +773,7 @@ impl SessionRegion {
                 reason: "EvalCap requires an authorized evaluator session channel (PO-GYM-5)",
             });
         }
-        if &grant.compartment != expected_compartment {
+        if grant.compartment != expected_compartment {
             return Err(EvalCapError {
                 code: rc603,
                 reason: "EvalCap bootstrap grant compartment mismatch",
@@ -798,7 +781,7 @@ impl SessionRegion {
         }
         Ok(EvalCap {
             principal: grant.principal,
-            compartment: grant.compartment.clone(),
+            compartment: grant.compartment,
             _local_only: PhantomData,
         })
     }

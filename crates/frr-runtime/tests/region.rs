@@ -296,24 +296,25 @@ fn eval_cap_enforces_evaluator_compartment_and_refuses_rc_603() {
     with_root_cx(|root| {
         let session = SessionRegion::new(root).expect("SessionRegion constructs");
         let principal = PrincipalId::new(7);
-        let comp_a = CompartmentId::new("arena-eval-a").unwrap();
-        let comp_b = CompartmentId::new("arena-eval-b").unwrap();
+        let comp_a = CompartmentId::new_checked(1);
+        let comp_b = CompartmentId::new_checked(2);
 
         // Authorized evaluator on matching compartment succeeds.
         let ok_grant = EvaluatorBootstrapGrant {
             principal,
-            compartment: comp_a.clone(),
+            compartment: comp_a,
             channel: SessionChannelKind::Evaluator,
             evaluator_authorized: true,
         };
         let cap = session
-            .mint_eval_cap(&ok_grant, &comp_a)
+            .mint_eval_cap(&ok_grant, comp_a)
             .expect("authorized evaluator mints EvalCap");
-        assert_eq!(cap.compartment(), &comp_a);
+        assert_eq!(cap.compartment(), comp_a);
+        assert_eq!(cap.principal(), principal);
 
         // Mismatched compartment refuses RC-603.
         let wrong_comp = session
-            .mint_eval_cap(&ok_grant, &comp_b)
+            .mint_eval_cap(&ok_grant, comp_b)
             .expect_err("compartment mismatch must refuse RC-603");
         assert_eq!(wrong_comp.code.raw(), 603);
 
@@ -325,12 +326,12 @@ fn eval_cap_enforces_evaluator_compartment_and_refuses_rc_603() {
         ] {
             let bad = EvaluatorBootstrapGrant {
                 principal,
-                compartment: comp_a.clone(),
+                compartment: comp_a,
                 channel,
                 evaluator_authorized: true,
             };
             let err = session
-                .mint_eval_cap(&bad, &comp_a)
+                .mint_eval_cap(&bad, comp_a)
                 .expect_err("non-evaluator channel must refuse RC-603");
             assert_eq!(err.code.raw(), 603);
         }
@@ -338,12 +339,12 @@ fn eval_cap_enforces_evaluator_compartment_and_refuses_rc_603() {
         // Unauthorized evaluator channel also refuses RC-603.
         let unauth = EvaluatorBootstrapGrant {
             principal,
-            compartment: comp_a.clone(),
+            compartment: comp_a,
             channel: SessionChannelKind::Evaluator,
             evaluator_authorized: false,
         };
         let unauth_err = session
-            .mint_eval_cap(&unauth, &comp_a)
+            .mint_eval_cap(&unauth, comp_a)
             .expect_err("unauthorized evaluator must refuse RC-603");
         assert_eq!(unauth_err.code.raw(), 603);
     });
