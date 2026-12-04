@@ -369,12 +369,55 @@ fn loc_caps_match_plan() {
             want_crates.insert(crates[0].clone(), kilo(cell));
         }
     }
-    let got: BTreeMap<String, u64> = caps
-        .crates
-        .iter()
-        .map(|r| (r.name.clone(), r.cap))
-        .collect();
+    // A crate cap may differ from §35.1 only under a reviewed budget-protocol
+    // record naming that crate and allowing exactly the registered cap; such a
+    // row is compared at its plan value, and the overrides are pinned below so a
+    // new one must be stated here.
+    let mut got = BTreeMap::new();
+    let mut overrides = Vec::new();
+    for r in &caps.crates {
+        let plan = want_crates.get(&r.name).copied();
+        let mut compared = r.cap;
+        if let Some(p) = plan
+            && p != r.cap
+        {
+            compared = p;
+            let rec = caps
+                .record
+                .iter()
+                .find(|x| x.id == r.record)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{}: cap {} differs from §35.1 {plan:?} with no record",
+                        r.name, r.cap
+                    )
+                });
+            assert!(
+                rec.scope == r.name
+                    && rec.allows == r.cap
+                    && [&rec.responsibility, &rec.verification, &rec.reviewed_by]
+                        .iter()
+                        .all(|s| !s.trim().is_empty()),
+                "{}: record {} does not review the cap {}",
+                r.name,
+                rec.id,
+                r.cap
+            );
+            overrides.push((r.name.clone(), plan, r.cap, rec.id.clone()));
+        }
+        got.insert(r.name.clone(), compared);
+    }
     assert_eq!(got, want_crates);
+    assert_eq!(
+        overrides,
+        [(
+            "frr-core".to_owned(),
+            Some(12_000),
+            17_000,
+            "LOC-0001-frr-core".to_owned()
+        )],
+        "reviewed cap overrides of §35.1"
+    );
     assert_eq!(want_crates["frr-interchange"], 11_000, "8k + 3k");
     let got_groups: Vec<(Vec<String>, u64)> = caps
         .group
@@ -384,7 +427,12 @@ fn loc_caps_match_plan() {
     assert_eq!(got_groups, want_groups);
     let uncapped: BTreeSet<&str> = caps.uncapped.iter().map(|u| u.name.as_str()).collect();
     assert!(uncapped.contains("xtask") && uncapped.contains("plan-check"));
-    assert!(caps.record.is_empty(), "no cap has changed since the plan");
+    let records: Vec<&str> = caps.record.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(
+        records,
+        ["LOC-0001-frr-core"],
+        "the only cap change since the plan is the reviewed frr-core raise"
+    );
 }
 
 /// Case 10.
