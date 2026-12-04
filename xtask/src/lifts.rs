@@ -24,6 +24,17 @@
 //! marker, with no row) and `lifts/row-incomplete` (the upstream snapshot
 //! reference, posture or independent tests not recorded). The row schema
 //! and unique `lift_id`s are `registry-check registries`'.
+//!
+//! BD-0061's frankensim firewall adds two source rules:
+//! - `lifts/lift-no-fsim-use` (KILL-KERN-FSDEP): a lifted file is in-repo
+//!   source, not a Cargo edge, so it may not name a frankensim crate path
+//!   (`fs_*::`, `frankensim::`) in code; a lift cannot smuggle a dependency;
+//! - `lifts/no-runtime-validator` (KILL-MAT-2): no `frr-*` build script,
+//!   source, test, bench or example invokes the frankensim validator
+//!   (`matdb-pack`, `matdb-catalog`); only the documented offline validator
+//!   lane (e2e scripts, `xtask`) runs it.
+//!
+//! Comments are ignored; string literals are not, since an invocation is one.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -41,7 +52,7 @@ pub const EXIT_VIOLATIONS: u8 = 3;
 pub const EXIT_IO: u8 = 5;
 
 pub const MARKER: &str = "// frr-lift:";
-pub const RULES: [&str; 7] = [
+pub const RULES: [&str; 9] = [
     "lifts/hash-mismatch",
     "lifts/header-missing",
     "lifts/licence-missing",
@@ -49,7 +60,50 @@ pub const RULES: [&str; 7] = [
     "lifts/unregistered-file",
     "lifts/row-incomplete",
     "lifts/unknown-posture",
+    "lifts/lift-no-fsim-use",
+    "lifts/no-runtime-validator",
 ];
+
+/// The frankensim validator entry points no `frr-*` build path may invoke.
+pub const VALIDATOR_TOOLS: [&str; 3] = ["matdb-pack", "matdb-catalog", "matdb_pack"];
+
+/// The code part of a Rust line: everything before a `//` comment.
+fn code_part(line: &str) -> &str {
+    line.split("//").next().unwrap_or("")
+}
+
+/// The first frankensim crate path a line's code names (`fs_<ident>::` or `frankensim::`).
+pub fn fsim_path(line: &str) -> Option<String> {
+    let code = code_part(line);
+    if let Some(i) = code.find("frankensim::") {
+        let before = code[..i].chars().last();
+        if before.is_none_or(|c| !(c.is_alphanumeric() || c == '_')) {
+            return Some("frankensim::".into());
+        }
+    }
+    let b = code.as_bytes();
+    let mut i = 0;
+    while let Some(off) = code[i..].find("fs_") {
+        let start = i + off;
+        let boundary =
+            start == 0 || !(b[start - 1].is_ascii_alphanumeric() || b[start - 1] == b'_');
+        let mut end = start + 3;
+        while end < b.len() && (b[end].is_ascii_alphanumeric() || b[end] == b'_') {
+            end += 1;
+        }
+        if boundary && end > start + 3 && code[end..].starts_with("::") {
+            return Some(format!("{}::", &code[start..end]));
+        }
+        i = start + 3;
+    }
+    None
+}
+
+/// The validator entry point a source line invokes, if any.
+pub fn validator_call(line: &str) -> Option<&'static str> {
+    let code = code_part(line);
+    VALIDATOR_TOOLS.into_iter().find(|t| code.contains(t))
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Violation {
@@ -310,6 +364,54 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
             f,
             format!("no [[lift]] row in {reg}"),
         );
+    }
+    // BD-0061: lifted files name no frankensim crate path.
+    for f in registered.union(&lifted) {
+        let Ok(text) = fs::read_to_string(repo.join(f)) else {
+            continue;
+        };
+        for (n, line) in text.lines().enumerate() {
+            if let Some(path) = fsim_path(line) {
+                v(
+                    "lifts/lift-no-fsim-use",
+                    f,
+                    format!(
+                        "KILL-KERN-FSDEP: line {} uses the frankensim crate path `{path}`; a lift is in-repo source and may not import frankensim",
+                        n + 1
+                    ),
+                );
+                break;
+            }
+        }
+    }
+    // BD-0061: no frr-* build script, source, test, bench or example invokes the frankensim validator.
+    let mut crate_files = Vec::new();
+    let crates_dir = repo.join("crates");
+    if crates_dir.is_dir() {
+        loc::walk(&crates_dir, &BTreeSet::new(), &mut crate_files).map_err(|e| (EXIT_IO, e))?;
+    }
+    for p in &crate_files {
+        let f = loc::rel(&repo, p);
+        let in_frr = f.split('/').nth(1).is_some_and(|c| c.starts_with("frr-"));
+        if !in_frr || p.extension().is_none_or(|x| x != "rs") {
+            continue;
+        }
+        let Ok(text) = fs::read_to_string(p) else {
+            continue;
+        };
+        for (n, line) in text.lines().enumerate() {
+            if let Some(tool) = validator_call(line) {
+                v(
+                    "lifts/no-runtime-validator",
+                    &f,
+                    format!(
+                        "KILL-MAT-2: line {} invokes the frankensim validator `{tool}`; only the documented offline validator lane runs it",
+                        n + 1
+                    ),
+                );
+                break;
+            }
+        }
     }
     let manifest_path = repo.join(frankensim_spike::MANIFEST_REL_PATH);
     if manifest_path.is_file() {

@@ -179,6 +179,15 @@ pub trait ClosureRule {
     ) -> Vec<ClosureViolation> {
         Vec::new()
     }
+    /// Read workspace-relative inputs (gate records) before any check (default: none).
+    fn bind(&mut self, _workspace: &Path) -> Result<(), String> {
+        Ok(())
+    }
+    /// Workspace-level check over the full `cargo metadata` resolve: every member's
+    /// normal, build and dev edges on every platform (default: none).
+    fn check_workspace(&self, _w: &Workspace) -> Vec<ClosureViolation> {
+        Vec::new()
+    }
 }
 
 // ------------------------------------------------------------ registries
@@ -269,6 +278,15 @@ pub struct RuleRow {
     /// its build scripts, build dependencies and proc macros.
     #[serde(default = "target_scope")]
     pub scope: String,
+    /// `fsim-ban`: package-source substrings that identify the banned repository.
+    #[serde(default)]
+    pub sources: Vec<String>,
+    /// `fsim-ban`: the kill the failure names.
+    #[serde(default)]
+    pub kill: String,
+    /// `fsim-ban`: workspace-relative directory of the gate records that may lift the ban.
+    #[serde(default)]
+    pub lift_gate: String,
     #[serde(default)]
     pub note: String,
 }
@@ -741,6 +759,254 @@ impl ClosureRule for FaConfinement {
     }
 }
 
+/// `fsim-ban` (BD-0061; KILL-KERN-FSDEP, §15, E012): no frankensim crate in any
+/// closure: every root's linked and host packages, and the workspace's full resolve
+/// (normal, build and dev edges of every member, every platform). A crate is identified
+/// by repository source first (`sources`) and by name second (`to`), so a renamed or
+/// re-published frankensim crate is still caught. A filed gate record under
+/// `lift_gate` with `verdict = "Pass"` lifts the ban for the packages it names in
+/// `packages` only; a `Fail`, `NotRun` or superseded record lifts nothing.
+struct FsimBan {
+    name: String,
+    names: Matcher,
+    sources: Vec<String>,
+    kill: String,
+    lift_gate: String,
+    /// Lifted package name -> the record that lifted it.
+    lifted: BTreeMap<String, String>,
+}
+
+impl FsimBan {
+    /// Why a package is banned (by source, then by name), or `None`. A package `cargo metadata`'s
+    /// default-feature resolve does not list (one a root's features pull in) is identified from its
+    /// Cargo package ID (`<source>#<name>@<version>`, or `<source>#<version>` named by its last path
+    /// segment).
+    fn banned(&self, info: Option<&PackageInfo>, name: &str) -> Option<String> {
+        let from_id;
+        let (info, name) = match info {
+            Some(i) => (Some(i), name),
+            None => {
+                from_id = package_from_id(name);
+                (Some(&from_id), from_id.name.as_str())
+            }
+        };
+        if self.lifted.contains_key(name) {
+            return None;
+        }
+        let by_source = if cfg!(feature = "mut-fw-name-match-only") {
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-fw-name-match-only (frankensim crates matched by name only)"
+            );
+            None
+        } else {
+            info.and_then(|p| {
+                let src = p.source.to_ascii_lowercase();
+                self.sources
+                    .iter()
+                    .find(|x| src.contains(x.as_str()))
+                    .map(|x| format!("source matches `{x}`"))
+            })
+        };
+        by_source.or_else(|| self.names.hit(name).then(|| "name is banned".to_string()))
+    }
+
+    fn violation(
+        &self,
+        edge: Option<DependencyEdge>,
+        pkg: &PackageId,
+        detail: String,
+    ) -> ClosureViolation {
+        ClosureViolation {
+            rule: RuleRef(self.name.clone()),
+            edge,
+            package: Some(pkg.clone()),
+            detail: format!("{}: {detail}", self.kill),
+        }
+    }
+
+    fn normal_only() -> bool {
+        let on = cfg!(feature = "mut-fw-normal-deps-only");
+        if on {
+            eprintln!("MUTANT_ACTIVATED: mut-fw-normal-deps-only (dev and build edges ignored)");
+        }
+        on
+    }
+}
+
+/// Name and source from a Cargo package ID spec (`path+file:///x/fs-material#0.1.0`,
+/// `git+file:///x/frankensim#rail-mats@0.1.0`).
+fn package_from_id(id: &str) -> PackageInfo {
+    let (source, frag) = id.split_once('#').unwrap_or((id, ""));
+    let (name, version) = match frag.split_once('@') {
+        Some((n, v)) => (n.to_string(), v.to_string()),
+        None => {
+            let url = source.split('?').next().unwrap_or(source);
+            (
+                url.trim_end_matches('/')
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or(url)
+                    .to_string(),
+                frag.to_string(),
+            )
+        }
+    };
+    PackageInfo {
+        name,
+        version,
+        source: source.to_string(),
+    }
+}
+
+fn record_front_matter(text: &str) -> Option<toml::Table> {
+    let rest = text.strip_prefix("+++\n")?;
+    let end = rest.find("\n+++")?;
+    rest[..end].parse::<toml::Table>().ok()
+}
+
+impl ClosureRule for FsimBan {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn bind(&mut self, workspace: &Path) -> Result<(), String> {
+        if self.lift_gate.is_empty() {
+            return Ok(());
+        }
+        let dir = workspace.join(&self.lift_gate);
+        let Ok(rd) = fs::read_dir(&dir) else {
+            return Ok(());
+        };
+        let mut records = Vec::new();
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.extension().is_some_and(|x| x == "md") {
+                let text = fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+                let file = p
+                    .file_name()
+                    .map(|f| f.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let fm = record_front_matter(&text)
+                    .ok_or_else(|| format!("{}: no +++ front matter", p.display()))?;
+                records.push((file, fm));
+            }
+        }
+        let superseded: BTreeSet<String> = records
+            .iter()
+            .filter_map(|(_, fm)| fm.get("supersedes").and_then(|v| v.as_str()))
+            .filter(|x| !x.is_empty())
+            .map(|x| x.rsplit('/').next().unwrap_or(x).to_string())
+            .collect();
+        for (file, fm) in &records {
+            if fm.get("verdict").and_then(|v| v.as_str()) != Some("Pass")
+                || superseded.contains(file)
+            {
+                continue;
+            }
+            for pkg in fm
+                .get("packages")
+                .and_then(|v| v.as_array())
+                .into_iter()
+                .flatten()
+            {
+                if let Some(n) = pkg.as_str() {
+                    self.lifted
+                        .insert(n.to_string(), format!("{}/{file}", self.lift_gate));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn check(&self, c: &BuildClosure) -> Result<(), ClosureViolation> {
+        let mut views: Vec<(&str, &[PackageId], &[DependencyEdge])> =
+            vec![("linked", &c.resolved_packages, &c.resolved_edges)];
+        if !Self::normal_only() {
+            views.push(("host", &c.host_packages, &c.host_edges));
+        }
+        for (view, pkgs, edges) in views {
+            let mut sorted: Vec<&PackageId> = pkgs.iter().collect();
+            sorted.sort();
+            for pkg in sorted {
+                let name = c.name(pkg);
+                let Some(why) = self.banned(c.packages.get(pkg), name) else {
+                    continue;
+                };
+                let adj = adjacency(edges);
+                let target = Matcher::new(&[name.to_string()], &[], &Layers::new());
+                let path = path_to(c, &adj, &c.root, &target);
+                let shown = |id: &PackageId| {
+                    c.packages
+                        .get(id)
+                        .map_or_else(|| package_from_id(&id.0).name, |p| p.name.clone())
+                };
+                let name = shown(pkg);
+                let text = path.as_deref().map_or_else(
+                    || name.clone(),
+                    |p| p.iter().map(|x| shown(x)).collect::<Vec<_>>().join(" -> "),
+                );
+                return Err(self.violation(
+                    path.as_deref().filter(|p| p.len() > 1).map(last_edge),
+                    pkg,
+                    format!(
+                        "frankensim crate `{name}` ({why}) in the {view} closure of root `{}`: {text}",
+                        c.root_id
+                    ),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn check_workspace(&self, w: &Workspace) -> Vec<ClosureViolation> {
+        let normal_only = Self::normal_only();
+        let mut adj: BTreeMap<&PackageId, Vec<&DependencyEdge>> = BTreeMap::new();
+        for e in w
+            .resolve
+            .iter()
+            .filter(|e| !normal_only || e.kind == DependencyKind::Normal)
+        {
+            adj.entry(&e.from).or_default().push(e);
+        }
+        let mut parent: BTreeMap<&PackageId, &DependencyEdge> = BTreeMap::new();
+        let mut seen: BTreeSet<&PackageId> = w.members.values().collect();
+        let mut q: VecDeque<&PackageId> = w.members.values().collect();
+        let mut out = Vec::new();
+        while let Some(n) = q.pop_front() {
+            for e in adj.get(n).map(Vec::as_slice).unwrap_or(&[]) {
+                if !seen.insert(&e.to) {
+                    continue;
+                }
+                parent.insert(&e.to, e);
+                q.push_back(&e.to);
+                let name = pkg_name(&w.packages, &e.to);
+                let Some(why) = self.banned(w.packages.get(&e.to), name) else {
+                    continue;
+                };
+                let mut hops = vec![*e];
+                while let Some(p) = parent.get(&hops[hops.len() - 1].from) {
+                    hops.push(p);
+                }
+                hops.reverse();
+                let mut text = pkg_name(&w.packages, &hops[0].from).to_string();
+                for h in &hops {
+                    text.push_str(&format!(
+                        " -[{}]-> {}",
+                        kind_name(h.kind),
+                        pkg_name(&w.packages, &h.to)
+                    ));
+                }
+                out.push(self.violation(
+                    Some((*e).clone()),
+                    &e.to,
+                    format!("frankensim crate `{name}` ({why}) in the workspace resolve: {text}"),
+                ));
+            }
+        }
+        out
+    }
+}
+
 /// `asup/count` (§34.4): a pure model closure links no asupersync; any other
 /// links exactly one package identity, at its declared version.
 struct AsupCount;
@@ -957,9 +1223,19 @@ pub fn rules(file: &RuleFile) -> Result<Vec<Registered>, String> {
                 gateway: from,
                 to,
             }),
+            "fsim-ban" if from.is_empty() && !r.sources.is_empty() && !r.kill.is_empty() => {
+                Box::new(FsimBan {
+                    name: r.name.clone(),
+                    names: to,
+                    sources: r.sources.iter().map(|x| x.to_ascii_lowercase()).collect(),
+                    kill: r.kill.clone(),
+                    lift_gate: r.lift_gate.clone(),
+                    lifted: BTreeMap::new(),
+                })
+            }
             k => {
                 return Err(format!(
-                    "rule {}: kind {k:?} with these fields is not one of forbid-path / forbid-edge / fa-confinement (from, to), forbid-inbound / forbid-link (to; forbid-link takes an optional lane)",
+                    "rule {}: kind {k:?} with these fields is not one of forbid-path / forbid-edge / fa-confinement (from, to), forbid-inbound / forbid-link (to; forbid-link takes an optional lane), fsim-ban (to, sources, kill; optional lift_gate)",
                     r.name
                 ));
             }
@@ -988,6 +1264,8 @@ pub struct Workspace {
     /// Member name -> package ID.
     pub members: BTreeMap<String, PackageId>,
     pub declared: Vec<DeclaredEdge>,
+    /// Every resolved edge (`cargo metadata` resolve nodes), all kinds and platforms.
+    pub resolve: Vec<DependencyEdge>,
 }
 
 fn source_of(raw: &Json, manifest: &str, ws: &Path) -> String {
@@ -1132,6 +1410,26 @@ pub fn metadata(ws: &Path, env: &CargoEnv) -> Result<Workspace, String> {
     }
     w.declared.sort();
     w.declared.dedup();
+    for node in m["resolve"]["nodes"].as_array().into_iter().flatten() {
+        let from = PackageId(node["id"].as_str().unwrap_or_default().into());
+        for d in node["deps"].as_array().into_iter().flatten() {
+            let to = PackageId(d["pkg"].as_str().unwrap_or_default().into());
+            for k in d["dep_kinds"].as_array().into_iter().flatten() {
+                let kind = match k["kind"].as_str() {
+                    Some("build") => DependencyKind::Build,
+                    Some("dev") => DependencyKind::Dev,
+                    _ => DependencyKind::Normal,
+                };
+                w.resolve.push(DependencyEdge {
+                    from: from.clone(),
+                    to: to.clone(),
+                    kind,
+                });
+            }
+        }
+    }
+    w.resolve.sort();
+    w.resolve.dedup();
     Ok(w)
 }
 
@@ -1998,7 +2296,10 @@ fn fresh_dir(base: &Path, name: &str) -> PathBuf {
 pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
     let topology = load_topology(&opt.topology).map_err(|e| (EXIT_USAGE, e))?;
     let rule_file = load_rules(&opt.rules).map_err(|e| (EXIT_USAGE, e))?;
-    let rules = rules(&rule_file).map_err(|e| (EXIT_USAGE, e))?;
+    let mut rules = rules(&rule_file).map_err(|e| (EXIT_USAGE, e))?;
+    for r in &mut rules {
+        r.rule.bind(&opt.workspace).map_err(|e| (EXIT_USAGE, e))?;
+    }
     for id in &opt.roots {
         if !topology.root.iter().any(|r| &r.id == id) {
             return Err((
@@ -2033,6 +2334,9 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
     }
     for r in rules.iter().filter(|r| r.scope == Scope::Target) {
         for v in r.rule.check_declared(&w.declared, &w.packages) {
+            report.findings.push(finding(&v, None, &w.packages));
+        }
+        for v in r.rule.check_workspace(&w) {
             report.findings.push(finding(&v, None, &w.packages));
         }
     }

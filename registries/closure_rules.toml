@@ -152,3 +152,12 @@ kind = "fa-confinement"
 from = ["frr-core"]
 to = ["fa-*", "fad"]
 note = "BDX-0001 (§34.2, DR EX-03): only fa-money-core may enter any frr closure, only via frr-core/fa-money-core, and fa-money-core/alloc only via frr-core/fa-money-alloc"
+
+[[rule]]
+name = "fsim-dep-ban"
+kind = "fsim-ban"
+to = ["fs-*", "frankensim*"]
+sources = ["frankensim"]
+kill = "KILL-KERN-FSDEP"
+lift_gate = "docs/delivery/gates/GATE-FSIM-RECONV"
+note = "BD-0061 (§15 KILL-KERN-FSDEP, E012): no frankensim crate in any closure or in the workspace resolve (normal, build and dev edges), identified by repository source first and name second (fs-*, the BD-0060 ADR's forbidden set); a filed GATE-FSIM-RECONV Pass record lifts it for the packages it names only"

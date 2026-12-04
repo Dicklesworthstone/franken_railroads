@@ -6,7 +6,8 @@ tables and §45.7, and runs the registered rules. Standard library only; no netw
 optional --out file, and for --seed-out and --br-import the named seed file and scratch workspace.
 
 Usage:
-  python3 -I tools/plan-check/plan_check.py [--plan <md>] [--exemptions <json>] [--out <jsonl>]
+  python3 -I tools/plan-check/plan_check.py [--plan <md>] [--exemptions <json>] [--tracker <issues.jsonl>]
+                                            [--rule <name>] [--out <jsonl>]
   python3 -I tools/plan-check/plan_check.py [--plan <md>] [--exemptions <json>] --selftest [<plant> ...] [--out <jsonl>]
   python3 -I tools/plan-check/plan_check.py --list-plants
   python3 -I tools/plan-check/plan_check.py [--plan <md>] --seed-out <seed.json>
@@ -52,7 +53,8 @@ with both files' digests; exit 0 when nothing fails, 3 otherwise.
 
 Rules in this file: 1–7, 17–19, 29–32, 38 (BD-0003.6); 8–12, 24, 25, 33 (BD-0003.7); 13, 14, 20, 22, 23, 26–28
 (BD-0003.8); 15, 16 (BD-0003.9); 21 and the close rules (BD-0003.10); the corpus runner (BD-0003.11); 34, 35, 37
-(BD-0333.3).
+(BD-0333.3); the named rule no-upstream-critpath (BD-0061, KILL-MAT-2), whose tracker half reads the `br` export
+beside the plan (or --tracker); --rule keeps only the named rule's violations.
 """
 import hashlib
 import json
@@ -3926,6 +3928,112 @@ def single_home_check(m, ctx):
     return list(viol)
 
 
+# ---------------------------------------------------------------- KILL-MAT-2: no upstream on the main ladder (BD-0061)
+# §19.11 KILL-MAT-2 (was B6 KILL-UPSTREAM-CRITPATH), §43.5, §43.13: no W0–M2 main-ladder deliverable may depend on
+# an upstream frankensim landing, the external validator run or a linked oracle. Rail Mill's parallel lane (WP-45,
+# "M1–M2 (non-blocking)") may use the validator as a Tool; WP-53 is its M3 terminal.
+#   Plan (seed graph): every W0–M2 bead outside the optional WPs, and each of its direct blockers, has an acceptance
+#   that requires none of the three. Filing an ask (BD-0239, M3) is not waiting on its landing.
+#   Tracker (the live `br` export beside the plan, or --tracker): no W0–M2 main-ladder issue is blocked by a WP-45 or
+#   WP-53 issue, and the transitive blocker closures of BD-0068, BD-0176 and BD-0224 hold none. Rule 4 already holds
+#   the plan's exit closures free of every optional WP, so the structural half reads the tracker, which can gain
+#   edges the plan never had.
+NO_UPSTREAM_RULE = "plan-check/no-upstream-critpath"
+NO_UPSTREAM_TITLE = ("KILL-MAT-2: no W0–M2 main-ladder bead waits on an upstream frankensim landing, the external "
+                     "validator run or a linked oracle")
+NO_UPSTREAM_KILL = "KILL-MAT-2"
+RAIL_MILL_WPS = (45, 53)
+MAIN_EXITS = (68, 176, 224)
+UPSTREAM_ACC = (
+    (re.compile(r"\bFD-FSIM-[A-Z0-9]+-\d+\b[^.;]*?\b(?:lands?|landed|accepted)\b", re.I),
+     "an upstream FD-FSIM ask landing or accepted"),
+    (re.compile(r"\b(?:tool run|validator run|external validator|matdb-pack|matdb-catalog)\b[^.;]*?\b(?:succeeds|"
+                r"passes|is green|completes)\b", re.I), "a successful upstream tool or validator run"),
+    (re.compile(r"\blinked (?:frankensim )?oracle\b", re.I), "a linked oracle"),
+)
+
+
+def upstream_need(acc):
+    """The first upstream requirement an acceptance states, as (what, quote), or None."""
+    for rx, what in UPSTREAM_ACC:
+        hit = rx.search(acc or "")
+        if hit:
+            return what, hit.group(0)
+    return None
+
+
+def default_tracker(workspace):
+    return os.path.join(workspace, ".beads", "issues.jsonl") if workspace else None
+
+
+def tracker_path(m):
+    # Set by the plain check and the corpus clean run only; selftest plants never read the live tracker.
+    t = m.get("tracker")
+    return t if t and os.path.isfile(t) else None
+
+
+def no_upstream_check(m, ctx):
+    out, opt = [], optional_wps(m)
+    main = sorted(n for n, b in m["bead"].items() if b["wp"] not in opt and bead_milestone(m, n) <= 2)
+    for n in main:
+        b = m["bead"][n]
+        need = upstream_need(b["acc"])
+        if need:
+            out.append({**V(f"BD-{n:04d}", f"{NO_UPSTREAM_KILL}: M{bead_milestone(m, n)} main-ladder acceptance "
+                            f"requires {need[0]}: {need[1]!r}"), "kill": NO_UPSTREAM_KILL, "path": [f"BD-{n:04d}"]})
+        for p in sorted(b["deps"]):
+            need = upstream_need(m["bead"][p]["acc"]) if p in m["bead"] else None
+            if need:
+                out.append({**V(f"BD-{n:04d}", f"{NO_UPSTREAM_KILL}: blocker BD-{p:04d}'s acceptance requires "
+                                f"{need[0]}: {need[1]!r}"), "kill": NO_UPSTREAM_KILL,
+                            "path": [f"BD-{n:04d}", f"BD-{p:04d}"]})
+    stats = {"plan_beads_checked": len(main), "tracker": None, "tracker_issues_checked": 0}
+    t = tracker_path(m)
+    if t:
+        issues = read_export(t)
+        ref = {x["id"]: (x.get("external_ref") or "").removeprefix("frr:") for x in issues}
+        labels = {x["id"]: set(x.get("labels") or []) for x in issues}
+        wp = {i: next((int(lb[6:]) for lb in ls if re.fullmatch(r"wp:WP-\d+", lb)), None) for i, ls in labels.items()}
+        ms = {i: next((lb[3:] for lb in ls if lb.startswith("ms:")), None) for i, ls in labels.items()}
+        blockers = {x["id"]: sorted(deps_of(x, "blocks")) for x in issues}
+        rail = {i for i, w in wp.items() if w in RAIL_MILL_WPS}
+        name = lambda i: ref.get(i) or i  # noqa: E731
+        early = {i for i, s in ms.items() if s in ("W0", "M0", "M1", "M2") and wp[i] not in opt}
+        for i in sorted(early):
+            for p in blockers.get(i, []):
+                if p in rail:
+                    out.append({**V(name(i), f"{NO_UPSTREAM_KILL}: tracker issue {i} ({ms[i]}) is blocked by Rail "
+                                    f"Mill issue {p} ({name(p)}, WP-{wp[p]:02d})"), "kill": NO_UPSTREAM_KILL,
+                                "path": [name(i), name(p)]})
+        by_ref = {v: k for k, v in ref.items() if v}
+        for e in MAIN_EXITS:
+            root = by_ref.get(f"BD-{e:04d}")
+            if not root:
+                continue
+            parent, seen, q = {}, {root}, [root]
+            while q:
+                cur = q.pop(0)
+                for p in blockers.get(cur, []):
+                    if p in seen:
+                        continue
+                    seen.add(p)
+                    parent[p] = cur
+                    q.append(p)
+                    if p in rail:
+                        path, k = [p], p
+                        while k in parent:
+                            k = parent[k]
+                            path.append(k)
+                        path = [name(x) for x in reversed(path)]
+                        out.append({**V(f"BD-{e:04d}", f"{NO_UPSTREAM_KILL}: exit review's blocker closure in the "
+                                        f"tracker holds Rail Mill {name(p)} (WP-{wp[p]:02d}): "
+                                        + " ← ".join(path)), "kill": NO_UPSTREAM_KILL, "path": path})
+        stats.update(tracker=os.path.relpath(t, m.get("workspace") or "."), tracker_issues_checked=len(issues),
+                     tracker_main_ladder=len(early))
+    ctx["no_upstream"] = stats
+    return out
+
+
 RULES = {
     1: ("R1", "every predecessor exists and the graph has no cycle", rule1),
     2: ("R1", "WP-01 and BD-0001 are the only roots and reach everything", rule2),
@@ -3985,6 +4093,8 @@ def run(m):
             viol.append({"rule": f"plan-check/rule-{n}", "alias": alias, "title": title, **v})
     for v in single_home_check(m, ctx):
         viol.append({"rule": SINGLE_HOME_RULE, "alias": "CV-14", "title": SINGLE_HOME_TITLE, **v})
+    for v in no_upstream_check(m, ctx):
+        viol.append({"rule": NO_UPSTREAM_RULE, "alias": NO_UPSTREAM_KILL, "title": NO_UPSTREAM_TITLE, **v})
     return viol, ctx["reported"], ctx
 
 
@@ -4022,6 +4132,7 @@ def facts(m, ctx):
                    "gate_beads": ctx.get("rule28")},
         "seed": ctx.get("rule21"),
         "single_home": ctx.get("single_home"),
+        "no_upstream": ctx.get("no_upstream"),
         "r7": {"rule34": ctx.get("rule34"), "rule35": ctx.get("rule35"), "rule36": ctx.get("rule36"),
                "rule37": ctx.get("rule37")},
     }
@@ -4377,6 +4488,8 @@ def t_interrupted(export):
 
 
 NO_FAIL = {
+    "no_upstream_fd_filing_allowed": ("filing is not landing", lambda rep, ctx: ctx.get("no_upstream", {}).get(
+        "plan_beads_checked", 0) > 0),
     "reported_wp_without_beads": ("reported only", lambda rep, ctx: any(r["rule"] == "plan-check/rule-6" for r in rep)),
     "rule15_was_note_allowed": ("was-note exempt", lambda rep, ctx: any(
         "planted" in l for l in ctx["rule15_exempt_lines"])),
@@ -4397,8 +4510,27 @@ NO_FAIL = {
 }
 
 
+def p_nu_m1_fd_ask(m):
+    # An M1 main-ladder bead (WP-24) whose acceptance waits on an upstream frankensim landing.
+    m["bead"][126]["acc"] += " It requires FD-FSIM-RAIL-01 to land upstream first."
+
+
+def p_nu_spike_tool_success(m):
+    # BD-0060 (M0 exit closure) made to wait on a successful upstream tool run.
+    m["bead"][60]["acc"] += " The frankensim tool run succeeds."
+
+
+def p_nu_fd_filing(m):
+    # Filing an ask is not waiting on its landing (BD-0239's row, at M3, files FD-FSIM-RAIL-01, -04 and -05).
+    m["bead"][126]["acc"] += " Files FD-FSIM-RAIL-01 with provenance; its landing is tracked off the ladder."
+
+
 # name -> (expected rule, text edit or None, model edit or None, regenerate derived statements)
 PLANTS = {
+    # BD-0061 (KILL-MAT-2): named-rule plants; the tracker half is planted on an export copy by xtask's tests.
+    "no_upstream_m1_fd_ask": (NO_UPSTREAM_RULE, None, p_nu_m1_fd_ask, False),
+    "no_upstream_spike_tool_success": (NO_UPSTREAM_RULE, None, p_nu_spike_tool_success, False),
+    "no_upstream_fd_filing_allowed": (None, None, p_nu_fd_filing, False),
     "rule1_unknown_predecessor": (1, None, add_dep(2, 9999), True),
     "rule1_two_bead_cycle": (1, None, add_dep(2, 3), True),
     "rule2_second_root": (2, None, p_second_root, True),
@@ -4510,7 +4642,8 @@ PLANTS = {
 
 
 def rule_key(r):
-    return int(r.rsplit("-", 1)[1])
+    tail = r.rsplit("-", 1)[1]
+    return (0, int(tail), "") if tail.isdigit() else (1, 0, r)
 
 
 def selftest(text, names, workspace=None, workspace_explicit=False, rule34_crates=None, retired_phrases=None):
@@ -4525,9 +4658,9 @@ def selftest(text, names, workspace=None, workspace_explicit=False, rule34_crate
             rederive(m)
         viol, reported, ctx = run(m)
         failed = sorted({v["rule"] for v in viol}, key=rule_key)
-        want = [f"plan-check/rule-{expect}"] if expect else []
+        want = [expect] if isinstance(expect, str) else [f"plan-check/rule-{expect}"] if expect else []
         label, seen = NO_FAIL.get(name, (None, None))
-        red = expect is not None and expect not in RULES
+        red = isinstance(expect, int) and expect not in RULES
         ok = not failed if red else failed == want and (expect is not None or bool(seen and seen(reported, ctx)))
         verdict = ("ExpectedRed" if red else "pass") if ok else "fail"
         out.append({"plant": name, "expect": want[0] if want else label, "failed": failed, "pass": verdict == "pass",
@@ -4646,6 +4779,7 @@ def corpus(text, entries, known, only=(), workspace=None, workspace_explicit=Fal
     probs = manifest_problems(entries)
     lines = [{"corpus": "manifest", "id": "corpus.toml", "problems": probs, "verdict": "fail" if probs else "pass"}]
     m = parse(text, workspace=workspace, workspace_explicit=workspace_explicit)
+    m["tracker"] = default_tracker(workspace)
     viol, _, ctx = run(m)
     f = facts(m, ctx)
     mism = [{"fact": k, "known": v, "computed": fact_at(f, k)} for k, v in sorted(known.items()) if fact_at(f, k) != v]
@@ -4717,6 +4851,7 @@ def main(argv):
     plan, out, st, names, i = DEFAULT_PLAN, None, False, [], 0
     mode, target, seed_file, interrupt, known_file, only = None, None, None, None, None, []
     workspace_arg = None
+    rule_only, tracker_arg = None, None
     contracts_mode, contracts_out, check_proj = False, DEFAULT_CONTRACTS_DIR, None
     while i < len(argv):
         a = argv[i]
@@ -4738,6 +4873,10 @@ def main(argv):
             check_proj, i = argv[i + 1], i + 2
         elif a == "--out" and i + 1 < len(argv):
             out, i = argv[i + 1], i + 2
+        elif a == "--rule" and i + 1 < len(argv):
+            rule_only, i = argv[i + 1], i + 2
+        elif a == "--tracker" and i + 1 < len(argv):
+            tracker_arg, i = argv[i + 1], i + 2
         elif a == "--selftest":
             st, i = True, i + 1
         elif a in ("--seed-out", "--br-import", "--round-trip", "--close-rules", "--corpus") and i + 1 < len(argv) \
@@ -4753,7 +4892,7 @@ def main(argv):
         elif a == "--interrupt-at" and i + 1 < len(argv) and re.fullmatch(r"create:\d+|edges", argv[i + 1]):
             interrupt, i = argv[i + 1], i + 2
         elif a == "--list-plants":
-            print("\n".join(f"{k}\t{'plan-check/rule-%d' % v[0] if v[0] else NO_FAIL[k][0]}"
+            print("\n".join(f"{k}\t{v[0] if isinstance(v[0], str) else 'plan-check/rule-%d' % v[0] if v[0] else NO_FAIL[k][0]}"
                             for k, v in PLANTS.items()))
             return EXIT_OK
         elif st and a in PLANTS:
@@ -4814,10 +4953,13 @@ def main(argv):
             code = EXIT_OK if ok else EXIT_VIOLATIONS
         else:
             m = parse(text, workspace=workspace, workspace_explicit=workspace_explicit)
+            m["tracker"] = os.path.abspath(tracker_arg) if tracker_arg is not None else default_tracker(workspace)
             viol, reported, ctx = run(m)
+            if rule_only is not None:
+                viol = [v for v in viol if v["rule"] in (rule_only, f"plan-check/{rule_only}")]
             lines = [json.dumps(v, sort_keys=True, ensure_ascii=False) for v in viol]
             code = EXIT_OK if not viol else EXIT_VIOLATIONS
-            lines.append(json.dumps({"check": "plan-check", "rules": [f"plan-check/rule-{n}" for n in sorted(RULES)] + [SINGLE_HOME_RULE],
+            lines.append(json.dumps({"check": "plan-check", "rules": [f"plan-check/rule-{n}" for n in sorted(RULES)] + [SINGLE_HOME_RULE, NO_UPSTREAM_RULE],
                                      "facts": facts(m, ctx), "violations": len(viol), "reported": reported,
                                      "exit": code}, sort_keys=True, ensure_ascii=False))
     except (OSError, ParseError, ValueError) as e:

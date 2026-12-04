@@ -1,0 +1,13 @@
+[package]
+name = "allowed-lib"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+fs-material = { path = "../fs-material", optional = true }
+
+[features]
+mats = ["dep:fs-material"]

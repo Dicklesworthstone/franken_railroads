@@ -1027,3 +1027,17 @@ test = "fa_money_battery"
 features = ["fa-money-core", "fa-money-alloc", "fa-money-probe"]
 kills = ["battery_mixed_currency_refused", "battery_registry_alias_refused", "cross_isa", "receipt_complete"]
 bead = "BD-0346"
+
+[[mutant]]
+id = "mut-fw-normal-deps-only"
+package = "xtask"
+test = "fsim_firewall"
+kills = ["planted_build_dep_fails", "planted_fs_system_dev_edge_fails"]
+bead = "BD-0061"
+
+[[mutant]]
+id = "mut-fw-name-match-only"
+package = "xtask"
+test = "fsim_firewall"
+kills = ["planted_renamed_git_source_fails"]
+bead = "BD-0061"

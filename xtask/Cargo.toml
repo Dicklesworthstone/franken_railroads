@@ -43,6 +43,9 @@ mut-contracts-allowed-traces-only = []
 mut-contracts-oracle-filename-only = []
 # BD-0019 (§8.6, §39.6) Gauge single-definition plan-check potency mutant.
 mut-claim-dup-claimtype = []
+# BD-0061 (KILL-KERN-FSDEP) planted potency mutants: fsim-dep-ban ignoring dev and build edges, and matching names only.
+mut-fw-normal-deps-only = []
+mut-fw-name-match-only = []
 
 [dev-dependencies]
 serde_json.workspace = true

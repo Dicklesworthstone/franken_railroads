@@ -82,7 +82,7 @@ type = "rows"
 absent_ok = true
 id = "name"
 required = { name = "string", kind = "string" }
-optional = { from = "string-array", from_layers = "string-array", to = "string-array", to_layers = "string-array", lane = "string", scope = "string", note = "string" }
+optional = { from = "string-array", from_layers = "string-array", to = "string-array", to_layers = "string-array", lane = "string", scope = "string", sources = "string-array", kill = "string", lift_gate = "string", note = "string" }
 
 [[registry]]
 name = "determinism"
