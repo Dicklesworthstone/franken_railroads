@@ -17,5 +17,6 @@
 
 pub mod admission;
 pub mod clock;
+pub mod job;
 pub mod region;
 pub mod supervise;

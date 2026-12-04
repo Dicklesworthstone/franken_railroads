@@ -782,6 +782,13 @@ kills = ["c_b2_04_interactive_under_saturated_sweep"]
 bead = "BD-0043.2"
 
 [[mutant]]
+id = "mut-rt-release-before-transfer"
+package = "frr-runtime"
+test = "job"
+kills = ["bytes_transfer_atomic"]
+bead = "BD-0043.3"
+
+[[mutant]]
 id = "mut-derived-ord-claim-kind"
 package = "frr-core"
 test = "decision_exposure"
