@@ -249,11 +249,36 @@ pub fn check_registry(repo: &Path, rel: &str, out: &mut Vec<Violation>) -> usize
             return 0;
         }
     };
-    match tables(repo, None, None) {
-        Ok((r, s)) => errors_of(&reg, &r, &s)
-            .into_iter()
-            .for_each(|e| v(e.to_string())),
-        Err(e) => v(e),
-    }
+    // Refusal links always resolve against registries/refusals.toml. Capability links need the
+    // BD-0047 inventory, which lives outside registries/: when a registries-only tree lacks it, the
+    // capability check is left to frr-verbs test 8 and `verbs-report`, which load it explicitly.
+    let refusals = match std::fs::read_to_string(repo.join(REFUSALS))
+        .map_err(|e| format!("{REFUSALS}: {e}"))
+        .and_then(|t| registry::load_refusal_table(&t))
+    {
+        Ok(r) => r,
+        Err(e) => {
+            v(e);
+            return reg.verbs.len();
+        }
+    };
+    let subjects = match std::fs::read_to_string(repo.join(CRITERIA)) {
+        Ok(t) => match registry::load_subject_table(&t) {
+            Ok(s) => Some(s),
+            Err(e) => {
+                v(e);
+                return reg.verbs.len();
+            }
+        },
+        Err(_) => None,
+    };
+    errors_of(
+        &reg,
+        &refusals,
+        subjects.as_ref().unwrap_or(&SubjectTable::new()),
+    )
+    .into_iter()
+    .filter(|e| subjects.is_some() || e.kind() != "UnknownCapability")
+    .for_each(|e| v(e.to_string()));
     reg.verbs.len()
 }
