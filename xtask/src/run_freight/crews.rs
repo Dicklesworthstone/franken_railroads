@@ -1,5 +1,6 @@
 //! Named crews for the complete physical freight script. Calls keep their
-//! requested departure basis when track occupation delays the actual movement.
+//! requested departure basis when track occupation or finite power delays the
+//! actual movement.
 use crate::dispatch_crews::input::{CallTerms, CrewRoster};
 use frr_core::{
     Digest,
@@ -189,6 +190,8 @@ pub(super) fn report(
             "operate_from_ms": departure.map(|event| event.t.get()),
             "operate_until_ms": clearance.map(|event| event.t.get()),
             "release_ms": clearance.map(|_| crew.release.get()),
+            "departure_wait_ms": wait.to_string(),
+            "power_wait_ms": "0",
             "traffic_wait_ms": wait.to_string(),
             "status": status,
             "departure_event": departure,

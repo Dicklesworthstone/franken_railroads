@@ -417,8 +417,47 @@ terminal clearance commits; it is not the train's position along the track.
 Without onward services, the same view appears under `physical.power`.
 Crew and power cards can be supplied together; every physical entry must satisfy
 both guards, and checkpoints bind and restore both histories. This finite
-allocator checks the declared routes and schedules; automatic power-driven
-retiming and locomotive transfer planning remain separate capabilities.
+allocator checks the declared routes and schedules. Locomotive transfer planning
+remains a separate capability.
+
+### Hold an onward train for its returning locomotive
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/power-held-journey.json --until-ms 50000000
+```
+
+Set `physical.power.wait_for_power` to `true` to let finite locomotive supply
+delay onward departures. In this fixture locomotive 101 needs one hour of
+turnaround after the inbound mill local clears. The 08:30 express waits at the
+terminal for that unit, then runs its original force-checked route with the same
+cars. Its actual departure and terminal arrival move later; its boarding cutoff
+and the cars' service promises remain unchanged.
+
+The dispatcher retains every incoming movement and its power commitment. For
+each onward service, in requested-departure order, it finds the earliest window
+for a complete serviceable complement at the origin, then checks the physical
+route. If traffic pushes the train beyond that power window, it searches again
+before reserving either resource. A gap before a later committed duty is usable
+only if the new movement returns the unit to the next duty's origin and leaves
+enough time for turnaround. This is a finite dispatch policy, not a global
+optimization or an inferred locomotive positioning move.
+
+With explicit `assignments`, the same named units must become available. With
+automatic selection, eligible units are ordered by their preceding availability
+time and identity. A permanently missing complement remains an explicit error.
+Omitting `wait_for_power`, or setting it to `false`, preserves the fixed-time
+assignment check.
+
+The `onward.dispatch` report distinguishes `held_for_power` and
+`held_for_traffic`. Its `power_wait_ms` and `traffic_wait_ms` count only elapsed
+waiting at the observation horizon and sum to the total departure delay. The
+dispatch rows do not publish the unelapsed part of a wait or a projected
+departure. Crew calls keep their
+original requested-departure basis, so both kinds of waiting consume duty time;
+the crew report also exposes the combined `departure_wait_ms`. An otherwise
+eligible crew whose duty budget is exhausted by the wait cannot admit movement.
+Checkpoints taken during either hold resume the same named locomotive custody,
+physical events, car arrivals and delay attribution as uninterrupted execution.
 
 ## Distribute empty freight cars
 

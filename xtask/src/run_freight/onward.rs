@@ -151,6 +151,48 @@ struct DepartureTiming {
     run: frr_core::service::ServiceRun,
     requested: Tick,
     admitted: Tick,
+    holds: Vec<DepartureHold>,
+}
+
+#[derive(Clone, Copy)]
+enum HoldCause {
+    Power,
+    Traffic,
+}
+
+struct DepartureHold {
+    from: Tick,
+    to: Tick,
+    cause: HoldCause,
+}
+
+impl DepartureTiming {
+    /// Attribute only the elapsed part of each hold, never its future end.
+    fn observed_wait(&self, until: Tick) -> (i128, i128) {
+        let mut power = 0;
+        let mut traffic = 0;
+        for hold in &self.holds {
+            let elapsed =
+                (i128::from(until.min(hold.to).get()) - i128::from(hold.from.get())).max(0);
+            match hold.cause {
+                HoldCause::Power => power += elapsed,
+                HoldCause::Traffic => traffic += elapsed,
+            }
+        }
+        (power, traffic)
+    }
+
+    fn hold_status(&self, until: Tick) -> &'static str {
+        match self
+            .holds
+            .iter()
+            .find(|hold| hold.from <= until && until < hold.to)
+            .map(|hold| hold.cause)
+        {
+            Some(HoldCause::Power) => "held_for_power",
+            _ => "held_for_traffic",
+        }
+    }
 }
 
 pub(super) struct Prepared {
@@ -195,6 +237,86 @@ fn segment(movement: &CarryingLeg) -> (frr_core::service::ServiceRun, u16, u16) 
         movement.board.stop(),
         movement.set_out.stop(),
     )
+}
+
+fn retime_power(
+    mut duty: frr_plan::power::PowerDuty,
+    start: Tick,
+) -> Result<frr_plan::power::PowerDuty, String> {
+    let duration =
+        u64::try_from(i128::from(duty.occupied.end.get()) - i128::from(duty.occupied.start.get()))
+            .map_err(|_| "onward power duty has invalid duration")?;
+    duty.occupied.start = start;
+    duty.occupied.end = start
+        .checked_add(DurationMs::new(duration))
+        .map_err(|e| format!("onward power timing: {e}"))?;
+    Ok(duty)
+}
+
+/// Alternate between the next complete power window and the next clear path.
+/// Every retry strictly advances time to a resource boundary; neither calendar
+/// is spent until both admit the same complete movement. In particular, a
+/// traffic delay may invalidate a power gap before a later fixed incoming duty.
+fn admit_departure(
+    calendar: &mut RouteCalendar,
+    power: Option<&mut super::power::Dispatch>,
+    train: EntityKey,
+    carrier: RailroadId,
+    passages: &[Passage],
+    requested: Tick,
+) -> Result<
+    (
+        frr_gen::movement::admission::RouteAdmission,
+        Vec<DepartureHold>,
+    ),
+    String,
+> {
+    let mut holds = Vec::new();
+    let Some(power) = power else {
+        let admitted = calendar
+            .admit(passages, requested)
+            .map_err(|e| format!("onward route admission: {e}"))?;
+        if admitted.departure > requested {
+            holds.push(DepartureHold {
+                from: requested,
+                to: admitted.departure,
+                cause: HoldCause::Traffic,
+            });
+        }
+        return Ok((admitted, holds));
+    };
+    let template = power.duty(train, carrier, passages)?;
+    let mut candidate = requested;
+    loop {
+        let power_ready = power.earliest(&retime_power(template, candidate)?)?;
+        if power_ready > candidate {
+            holds.push(DepartureHold {
+                from: candidate,
+                to: power_ready,
+                cause: HoldCause::Power,
+            });
+        }
+        let admitted = calendar
+            .preview(passages, power_ready)
+            .map_err(|e| format!("onward route admission: {e}"))?;
+        if admitted.departure > power_ready {
+            holds.push(DepartureHold {
+                from: power_ready,
+                to: admitted.departure,
+                cause: HoldCause::Traffic,
+            });
+        }
+        let actual = power.duty(train, carrier, &admitted.passages)?;
+        if power.earliest(&actual)? > admitted.departure {
+            candidate = admitted.departure;
+            continue;
+        }
+        power.reserve(actual)?;
+        calendar
+            .reserve(&admitted.passages)
+            .map_err(|e| format!("onward joint route reservation: {e}"))?;
+        return Ok((admitted, holds));
+    }
 }
 
 pub(super) fn prepare(
@@ -394,6 +516,28 @@ pub(super) fn prepare(
     let mut departures = Vec::new();
     let mut route_inputs = Vec::new();
     let mut departure_timings = Vec::new();
+    let mut complements = physical.source.complements.clone();
+    for service in &physical.onward {
+        complements.insert(service.train()?, (service.locomotives, service.powered));
+    }
+    let mut power_dispatch = physical
+        .power
+        .as_ref()
+        .map(|card| {
+            super::power::Dispatch::new(
+                card,
+                &script,
+                options
+                    .departures
+                    .as_deref()
+                    .ok_or("onward power has no incoming departure basis")?,
+                &physical.source.complements,
+                &complements,
+                &physical.yards,
+            )
+        })
+        .transpose()?
+        .flatten();
     let units: BTreeMap<_, _> = script
         .resources
         .iter()
@@ -539,15 +683,21 @@ pub(super) fn prepare(
             return Err("onward force-model mass differs from conserved physical cars".into());
         }
         route_inputs.push(route.input);
-        let admitted = calendar
-            .admit(&route.passages, ready)
-            .map_err(|e| format!("onward route admission: {e}"))?;
+        let (admitted, holds) = admit_departure(
+            &mut calendar,
+            power_dispatch.as_mut(),
+            train,
+            movement.carrier,
+            &route.passages,
+            ready,
+        )?;
         route_inputs.push(admitted.input);
         departure_timings.push(DepartureTiming {
             train,
             run: binding.run,
             requested: ready,
             admitted: admitted.departure,
+            holds,
         });
         route.passages = admitted.passages;
         runs.push(TrainRun {
@@ -599,11 +749,25 @@ pub(super) fn prepare(
         .extend(departures);
     options.switches.extend_from_slice(dispatch.switches());
     script.runs.extend(runs);
-    let mut binding = b"frr.run-freight/onward-physical/v2\0earliest-ready;dated-run-stop-train-ties;fixed-path-terminal-wait\0".to_vec();
+    let mut binding = b"frr.run-freight/onward-physical/v3\0earliest-ready;dated-run-stop-train-ties;fixed-path-terminal-wait;complete-power-windows\0".to_vec();
     binding.extend_from_slice(physical.full.script_digest().as_bytes());
     binding.extend_from_slice(dispatch.binding_digest().as_bytes());
     for input in route_inputs {
         binding.extend_from_slice(input.as_bytes());
+    }
+    for timing in &departure_timings {
+        binding.extend_from_slice(&timing.train.to_bytes());
+        binding.extend_from_slice(&timing.requested.to_bytes());
+        binding.extend_from_slice(&timing.admitted.to_bytes());
+        binding.extend_from_slice(&(timing.holds.len() as u64).to_be_bytes());
+        for hold in &timing.holds {
+            binding.extend_from_slice(&hold.from.to_bytes());
+            binding.extend_from_slice(&hold.to.to_bytes());
+            binding.push(match hold.cause {
+                HoldCause::Power => 0,
+                HoldCause::Traffic => 1,
+            });
+        }
     }
     script.input = Digest::hash(&binding);
     let mut requested_departures = physical.source.requested_departures.clone();
@@ -612,25 +776,20 @@ pub(super) fn prepare(
             .iter()
             .map(|row| (row.train, row.requested)),
     );
-    let mut complements = physical.source.complements.clone();
-    for service in &physical.onward {
-        complements.insert(service.train()?, (service.locomotives, service.powered));
-    }
-    let guards = ReplayGuards {
-        crews: physical
-            .crew
-            .as_ref()
-            .map(|card| {
-                super::crews::bind(
-                    card,
-                    &script,
-                    &physical.yards,
-                    &requested_departures,
-                    digest,
-                )
-            })
-            .transpose()?,
-        power: physical
+    let power = if let Some(dispatch) = power_dispatch {
+        Some(
+            dispatch.finish(
+                &script,
+                options
+                    .departures
+                    .as_deref()
+                    .ok_or("onward power has no departure basis")?,
+                &complements,
+                &physical.yards,
+            )?,
+        )
+    } else {
+        physical
             .power
             .as_ref()
             .map(|card| {
@@ -646,7 +805,23 @@ pub(super) fn prepare(
                     digest,
                 )
             })
+            .transpose()?
+    };
+    let guards = ReplayGuards {
+        crews: physical
+            .crew
+            .as_ref()
+            .map(|card| {
+                super::crews::bind(
+                    card,
+                    &script,
+                    &physical.yards,
+                    &requested_departures,
+                    digest,
+                )
+            })
             .transpose()?,
+        power,
         ..ReplayGuards::default()
     };
     // Resolve private route witnesses without evaluating future actual-roster
@@ -836,14 +1011,14 @@ impl Prepared {
             .filter(|row| row.requested <= until)
             .map(|row| {
                 let departure = departed_trains.get(&row.train).copied();
-                let observed = until.min(row.admitted);
-                let waited = i128::from(observed.get()) - i128::from(row.requested.get());
+                let (power_wait, traffic_wait) = row.observed_wait(until);
                 json!({
                     "train": row.train.serial().to_string(),
                     "run": occurrence(row.run),
                     "requested_departure_ms": row.requested.get(),
-                    "status": if departure.is_some() { "departed" } else { "held_for_traffic" },
-                    "traffic_wait_ms": waited.to_string(),
+                    "status": if departure.is_some() { "departed" } else { row.hold_status(until) },
+                    "power_wait_ms": power_wait.to_string(),
+                    "traffic_wait_ms": traffic_wait.to_string(),
                     "departure_event": departure,
                 })
             })
@@ -862,12 +1037,26 @@ impl Prepared {
             .collect();
         let report = movement.report();
         let pending = report.pending + recovery.report().pending;
-        let crews = self
+        let mut crews = self
             .guards
             .crews
             .as_ref()
             .map(|plan| super::crews::report(&movement, plan, &self.requested_departures, until))
             .transpose()?;
+        if let Some(coverage) = crews
+            .as_mut()
+            .and_then(|report| report["coverage"].as_array_mut())
+        {
+            for row in coverage {
+                if let Some(timing) = self.departure_timings.iter().find(|timing| {
+                    row["train"].as_str() == Some(timing.train.serial().to_string().as_str())
+                }) {
+                    let (power_wait, traffic_wait) = timing.observed_wait(until);
+                    row["power_wait_ms"] = json!(power_wait.to_string());
+                    row["traffic_wait_ms"] = json!(traffic_wait.to_string());
+                }
+            }
+        }
         let power = self
             .guards
             .power
