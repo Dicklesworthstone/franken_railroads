@@ -100,8 +100,11 @@ def lifts_rule(report, rule, out):
 def plan(jsonl, out):
     lines = [json.loads(x) for x in Path(jsonl).read_text().splitlines() if x.strip()]
     viol = [x for x in lines if x.get("rule") == "plan-check/no-upstream-critpath"]
-    dump({"violations": len(viol),
-          "exit_ancestor_hits": sum(1 for x in viol if x.get("path") == ["BD-0176", "BD-0181"]),
+    # The planted edge trips two sub-checks with the same path: the direct-edge check (a main-ladder issue blocked
+    # by a Rail Mill issue) and the exit-closure walk. Step 7 is about the walk, so only its findings count here.
+    planted = [x for x in viol if x.get("path") == ["BD-0176", "BD-0181"]]
+    walk = [x for x in planted if "exit review's blocker closure" in x.get("detail", "")]
+    dump({"violations": len(viol), "exit_ancestor_hits": len(walk), "direct_edge_hits": len(planted) - len(walk),
           "paths": [x.get("path") for x in viol]}, out)
 
 
