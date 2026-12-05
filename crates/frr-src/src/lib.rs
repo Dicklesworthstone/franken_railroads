@@ -1,0 +1,21 @@
+//! `frr-src`: the Waybill source registry (WP-06; BD-0025.1, plan §11.3, §11.4 step 1, §11.6, §11.7).
+//!
+//! Every source enters Waybill through one append-only registry entry whose admissibility and lane are
+//! computed, never hand-set (LIC-1), and whose refusals carry typed bases (MF-15, ID-48). `SrcId`,
+//! `Sha256`, `SnapshotId`, `LicenceLane`, `PrivateScope` and `RefusalBasis` are declared once in
+//! `frr-core` and re-exported here; this crate owns their source-side rules (the ID check at
+//! registration, never-reuse and tombstoning, the computed lane, non-empty bases).
+#![forbid(unsafe_code)]
+
+pub mod layout;
+pub mod registry;
+pub mod types;
+
+pub use frr_core::key::{Sha256, SnapshotId};
+pub use frr_core::lane::{LicenceLane, PrivateScope, SrcId};
+pub use frr_core::refusal::RefusalBasis;
+pub use registry::{
+    DenyList, DenyRule, EntryDraft, RegisterError, RegistrationContext, ValidationError, compute,
+    licence_floor, parse_source_file, private_scope, register, validate,
+};
+pub use types::*;

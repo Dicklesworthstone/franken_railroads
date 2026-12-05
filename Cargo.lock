@@ -716,6 +716,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-src"
+version = "0.1.0"
+dependencies = [
+ "frr-core",
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "frr-store"
 version = "0.1.0"
 dependencies = [

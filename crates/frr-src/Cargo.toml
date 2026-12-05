@@ -1,0 +1,26 @@
+[package]
+name = "frr-src"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+description = "Waybill source registry: SourceEntry v1, computed admissibility and lane, RC-210 with typed refusal bases, append-only versions (BD-0025.1)."
+
+[package.metadata.frr]
+determinism = "D0"
+
+[dependencies]
+frr-core.workspace = true
+serde.workspace = true
+toml.workspace = true
+
+[features]
+default = []
+# §39.6 potency mutants (BD-0025.1 tests 2 and 4), registered in crates/frr-harness/mutations/registry.toml.
+mut-reg-stored-lane = []
+mut-reg-empty-basis-ok = []
+
+[lints]
+workspace = true

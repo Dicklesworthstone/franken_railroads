@@ -60,6 +60,7 @@ edge = [
     { from = "frr-cli", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-cli", to = "frr-runtime", kind = "normal", feature = "" },
     { from = "frr-cli", to = "frr-verbs", kind = "normal", feature = "" },
+    { from = "frr-src", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-harness", to = "frr-core", kind = "normal", feature = "" },
 ]
 
@@ -122,6 +123,13 @@ asupersync = "none"
 [[root]]
 id = "frr-claim"
 package = "frr-claim"
+target = "lib"
+lane = "open"
+asupersync = "none"
+
+[[root]]
+id = "frr-src"
+package = "frr-src"
 target = "lib"
 lane = "open"
 asupersync = "none"

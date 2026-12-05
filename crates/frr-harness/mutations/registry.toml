@@ -1090,3 +1090,17 @@ package = "frr-cli"
 test = "cli"
 kills = ["doctor_apply_rejects_other_digest"]
 bead = "BD-0053"
+
+[[mutant]]
+id = "mut-reg-stored-lane"
+package = "frr-src"
+test = "registry"
+kills = ["admissibility_computed", "endpoint_verbatim", "quarantine_not_lane", "refusal_bases_nonempty", "registry_append_only", "roles_not_stored", "schema_minor_adds_only", "srcid_format"]
+bead = "BD-0025.1"
+
+[[mutant]]
+id = "mut-reg-empty-basis-ok"
+package = "frr-src"
+test = "registry"
+kills = ["refusal_bases_nonempty"]
+bead = "BD-0025.1"
