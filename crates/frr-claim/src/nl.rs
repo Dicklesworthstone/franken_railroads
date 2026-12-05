@@ -316,11 +316,7 @@ pub fn colour_meet(a: EvidenceColour, b: EvidenceColour) -> EvidenceColour {
         (Estimated, _) | (_, Estimated) => Estimated,
         (Verified { .. }, Validated { .. }) | (Validated { .. }, Verified { .. }) => Estimated,
         (x @ Verified { .. }, Verified { .. }) | (x @ Validated { .. }, Validated { .. }) => {
-            if a == b {
-                x
-            } else {
-                Estimated
-            }
+            if a == b { x } else { Estimated }
         }
     }
 }
