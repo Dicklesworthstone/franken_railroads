@@ -1,0 +1,214 @@
+{
+ "bead": "BD-0021.1",
+ "kind": "unit_tests",
+ "date": "2026-12-05",
+ "commit": "f5991a9e185f1eb2013bb771832a9de1c1632513",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47481630838,
+  "mutation_run_id": 47481630838,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 137,
+    "killed": 137,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 137,
+    "killed": 137,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "nl01_weakest_colour",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl01_weakest_colour"
+  },
+  {
+   "name": "nl02_floor_survives",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl02_floor_survives"
+  },
+  {
+   "name": "nl03_attestation",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl03_attestation"
+  },
+  {
+   "name": "nl04_calibration_local",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl04_calibration_local"
+  },
+  {
+   "name": "nl05_conjunction",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl05_conjunction"
+  },
+  {
+   "name": "nl06_absorbing",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl06_absorbing"
+  },
+  {
+   "name": "nl07_confidentiality",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl07_confidentiality"
+  },
+  {
+   "name": "nl08_caller_score",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl08_caller_score"
+  },
+  {
+   "name": "nl09_synthetic",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl09_synthetic"
+  },
+  {
+   "name": "nl10_valid_time",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl10_valid_time"
+  },
+  {
+   "name": "nl11_sharealike",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl11_sharealike"
+  },
+  {
+   "name": "nl12_shares",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl12_shares"
+  },
+  {
+   "name": "nl13_form55",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl13_form55"
+  },
+  {
+   "name": "nl14_excluded_tag",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl14_excluded_tag"
+  },
+  {
+   "name": "nl15_roles",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl15_roles"
+  },
+  {
+   "name": "render_refusal_value",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "render_refusal_value"
+  },
+  {
+   "name": "render_four_conditions",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "render_four_conditions"
+  },
+  {
+   "name": "rule_implication_bounded",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "rule_implication_bounded"
+  },
+  {
+   "name": "nl_codes_registered",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl_codes_registered"
+  },
+  {
+   "name": "nl_determinism",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl_determinism"
+  },
+  {
+   "name": "nl_purity",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/nl.rs",
+   "fn": "nl_purity"
+  },
+  {
+   "name": "derive_applies_nl4_nl5",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/claim.rs",
+   "fn": "derive_applies_nl4_nl5"
+  }
+ ],
+ "mutants": [],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47481630838/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:5389e4c3e5ba9bcaaea8e83208d6f93740699d3ef81291a9b02e3b8f5965c0f8"
+  },
+  {
+   "path": "ci-artifact:47481630838/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:59941137d66d1781e8a571b7684028c970a85a1b70af286d5dec0c8f97730c63"
+  },
+  {
+   "path": "ci-artifact:47481630838/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:4a05765c9a11e2b5c1ee4ef99d2cc533324a2258e41a9acb0432b11db80fc316"
+  },
+  {
+   "path": "ci-artifact:47481630838/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:e4867f9734fe52112173a669b05f9ba389a955812344f0579b8b9970afad535a"
+  },
+  {
+   "path": "crates/frr-claim/src/nl.rs",
+   "sha256": "sha256:e284bcd1fe2a5cd516d8eb67445d81a540ad20a56a7de2aee8147ac35cfa841c"
+  },
+  {
+   "path": "crates/frr-claim/src/claim.rs",
+   "sha256": "sha256:c647ed108e8e514cd32433f99d127b80cf7689e4d6cb9bb4f1e198b73cd50619"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:4f1e209901617e939c2f4a4bbcf0c0cae8df138b6b56e96436e34d623dbe2538"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Author = verifier: FoggySpring wrote this bead while all panes were quota-blocked; self-review against the bead text, not independent verification.",
+  "HYPOTHESIS: every name and shape; the colour partial order (Verified and Validated incomparable, meet Estimated), now also Claim::derive's parent floor; NL-1/2/4/5 and the NL-10 re-stamp as code-less demotions; NL-14 -> RC-210; RC-201 for a rule inference without its regime version.",
+  "Claim::derive now computes availability (NL-5) and calibration (NL-4) instead of passing caller values through; a NotObservable parent makes the output Unknown there (no coverage model input).",
+  "The PO-EPI-5 potency mutants belong to BD-0023.1 (the bead says so); none are registered for this bead."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

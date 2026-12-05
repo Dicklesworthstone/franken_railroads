@@ -1,0 +1,213 @@
+{
+ "bead": "BD-0061",
+ "kind": "unit_tests",
+ "date": "2026-12-05",
+ "commit": "f5991a9e185f1eb2013bb771832a9de1c1632513",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47481630838,
+  "mutation_run_id": 47481630838,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 137,
+    "killed": 137,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 137,
+    "killed": 137,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "planted_fs_ports_edge_fails",
+   "verdict": "pass",
+   "file": "xtask/tests/fsim_firewall.rs",
+   "fn": "planted_fs_ports_edge_fails"
+  },
+  {
+   "name": "planted_fs_system_dev_edge_fails",
+   "verdict": "pass",
+   "file": "xtask/tests/fsim_firewall.rs",
+   "fn": "planted_fs_system_dev_edge_fails"
+  },
+  {
+   "name": "planted_build_dep_fails",
+   "verdict": "pass",
+   "file": "xtask/tests/fsim_firewall.rs",
+   "fn": "planted_build_dep_fails"
+  },
+  {
+   "name": "planted_transitive_fsim_edge_fails",
+   "verdict": "pass",
+   "file": "xtask/tests/fsim_firewall.rs",
+   "fn": "planted_transitive_fsim_edge_fails"
+  },
+  {
+   "name": "planted_renamed_git_source_fails",
+   "verdict": "pass",
+   "file": "xtask/tests/fsim_firewall.rs",
+   "fn": "planted_renamed_git_source_fails"
+  },
+  {
+   "name": "fail_record_does_not_lift_ban",
+   "verdict": "pass",
+   "file": "xtask/tests/fsim_firewall.rs",
+   "fn": "fail_record_does_not_lift_ban"
+  },
+  {
+   "name": "lifted_file_with_fsim_use_fails",
+   "verdict": "pass",
+   "file": "xtask/tests/fsim_firewall.rs",
+   "fn": "lifted_file_with_fsim_use_fails"
+  },
+  {
+   "name": "lifted_philox_passes",
+   "verdict": "pass",
+   "file": "xtask/tests/fsim_firewall.rs",
+   "fn": "lifted_philox_passes"
+  },
+  {
+   "name": "m1_bead_depending_on_fd_ask_fails",
+   "verdict": "pass",
+   "file": "xtask/tests/fsim_firewall.rs",
+   "fn": "m1_bead_depending_on_fd_ask_fails"
+  },
+  {
+   "name": "fd_ask_filing_passes",
+   "verdict": "pass",
+   "file": "xtask/tests/fsim_firewall.rs",
+   "fn": "fd_ask_filing_passes"
+  },
+  {
+   "name": "exit_review_with_rail_mill_ancestor_fails",
+   "verdict": "pass",
+   "file": "xtask/tests/fsim_firewall.rs",
+   "fn": "exit_review_with_rail_mill_ancestor_fails"
+  },
+  {
+   "name": "spike_requiring_tool_success_fails",
+   "verdict": "pass",
+   "file": "xtask/tests/fsim_firewall.rs",
+   "fn": "spike_requiring_tool_success_fails"
+  },
+  {
+   "name": "build_script_invoking_matdb_pack_fails",
+   "verdict": "pass",
+   "file": "xtask/tests/fsim_firewall.rs",
+   "fn": "build_script_invoking_matdb_pack_fails"
+  },
+  {
+   "name": "clean_workspace_passes",
+   "verdict": "pass",
+   "file": "xtask/tests/fsim_firewall.rs",
+   "fn": "clean_workspace_passes"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-fw-normal-deps-only",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "planted_build_dep_fails",
+    "planted_fs_system_dev_edge_fails"
+   ],
+   "activation": 18
+  },
+  {
+   "id": "mut-fw-name-match-only",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "planted_renamed_git_source_fails"
+   ],
+   "activation": 259
+  },
+  {
+   "id": "mut-fw-normal-deps-only",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "planted_build_dep_fails",
+    "planted_fs_system_dev_edge_fails"
+   ],
+   "activation": 18
+  },
+  {
+   "id": "mut-fw-name-match-only",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "planted_renamed_git_source_fails"
+   ],
+   "activation": 259
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47481630838/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:5389e4c3e5ba9bcaaea8e83208d6f93740699d3ef81291a9b02e3b8f5965c0f8"
+  },
+  {
+   "path": "ci-artifact:47481630838/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:59941137d66d1781e8a571b7684028c970a85a1b70af286d5dec0c8f97730c63"
+  },
+  {
+   "path": "ci-artifact:47481630838/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:4a05765c9a11e2b5c1ee4ef99d2cc533324a2258e41a9acb0432b11db80fc316"
+  },
+  {
+   "path": "ci-artifact:47481630838/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:e4867f9734fe52112173a669b05f9ba389a955812344f0579b8b9970afad535a"
+  },
+  {
+   "path": "registries/closure_rules.toml",
+   "sha256": "sha256:7d0834db28deecf81667c475f9b3a6765dcdc38021a5676dd856b1b9cb575800"
+  },
+  {
+   "path": "xtask/src/deps.rs",
+   "sha256": "sha256:1d30433d779d400db050cedbd2963244f413490959ec17a8d4435e2730bb6084"
+  },
+  {
+   "path": "xtask/src/lifts.rs",
+   "sha256": "sha256:c4ff26a743bca36ea502d2c5afadd1fe74c6ea8ad6348468c6c1471cfeae8552"
+  },
+  {
+   "path": "tools/plan-check/plan_check.py",
+   "sha256": "sha256:58dabf303d67938262fe67ed9070e0a2255a2375afb0d6cd58d62420740b5f04"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:4f1e209901617e939c2f4a4bbcf0c0cae8df138b6b56e96436e34d623dbe2538"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Author = verifier: FoggySpring wrote this bead while all panes were quota-blocked; self-review against the bead text, not independent verification.",
+  "no-upstream-critpath splits with plan-check rule 4: acceptance text on the plan, structural checks on the live tracker export (rule 4 never sees it); the tracker half runs in the plain check and the corpus clean run, never inside selftest plants.",
+  "FD-* scoping: KILL-MAT-2 matches FD-FSIM-* asks; FD-FA-RAIL asks belong to the FA gates.",
+  "HYPOTHESIS: a gate record lists the packages it lifts in a `packages` front-matter array, and `supersedes` disqualifies the older record. no-runtime-validator lives in check-lifts. The local lane archive includes .beads to match CI."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

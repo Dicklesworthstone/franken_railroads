@@ -1,0 +1,191 @@
+{
+ "bead": "BD-0025.1",
+ "kind": "unit_tests",
+ "date": "2026-12-05",
+ "commit": "f5991a9e185f1eb2013bb771832a9de1c1632513",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47481630838,
+  "mutation_run_id": 47481630838,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 137,
+    "killed": 137,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 137,
+    "killed": 137,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "srcid_format",
+   "verdict": "pass",
+   "file": "crates/frr-src/tests/registry.rs",
+   "fn": "srcid_format"
+  },
+  {
+   "name": "admissibility_computed",
+   "verdict": "pass",
+   "file": "crates/frr-src/tests/registry.rs",
+   "fn": "admissibility_computed"
+  },
+  {
+   "name": "deny_match_rc210",
+   "verdict": "pass",
+   "file": "crates/frr-src/tests/registry.rs",
+   "fn": "deny_match_rc210"
+  },
+  {
+   "name": "refusal_bases_nonempty",
+   "verdict": "pass",
+   "file": "crates/frr-src/tests/registry.rs",
+   "fn": "refusal_bases_nonempty"
+  },
+  {
+   "name": "registry_append_only",
+   "verdict": "pass",
+   "file": "crates/frr-src/tests/registry.rs",
+   "fn": "registry_append_only"
+  },
+  {
+   "name": "schema_minor_adds_only",
+   "verdict": "pass",
+   "file": "crates/frr-src/tests/registry.rs",
+   "fn": "schema_minor_adds_only"
+  },
+  {
+   "name": "endpoint_verbatim",
+   "verdict": "pass",
+   "file": "crates/frr-src/tests/registry.rs",
+   "fn": "endpoint_verbatim"
+  },
+  {
+   "name": "roles_not_stored",
+   "verdict": "pass",
+   "file": "crates/frr-src/tests/registry.rs",
+   "fn": "roles_not_stored"
+  },
+  {
+   "name": "quarantine_not_lane",
+   "verdict": "pass",
+   "file": "crates/frr-src/tests/registry.rs",
+   "fn": "quarantine_not_lane"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-reg-stored-lane",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "admissibility_computed",
+    "endpoint_verbatim",
+    "quarantine_not_lane",
+    "refusal_bases_nonempty",
+    "registry_append_only",
+    "roles_not_stored",
+    "schema_minor_adds_only",
+    "srcid_format"
+   ],
+   "activation": 18
+  },
+  {
+   "id": "mut-reg-empty-basis-ok",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "refusal_bases_nonempty"
+   ],
+   "activation": 21
+  },
+  {
+   "id": "mut-reg-stored-lane",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "admissibility_computed",
+    "endpoint_verbatim",
+    "quarantine_not_lane",
+    "refusal_bases_nonempty",
+    "registry_append_only",
+    "roles_not_stored",
+    "schema_minor_adds_only",
+    "srcid_format"
+   ],
+   "activation": 18
+  },
+  {
+   "id": "mut-reg-empty-basis-ok",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "refusal_bases_nonempty"
+   ],
+   "activation": 21
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47481630838/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:5389e4c3e5ba9bcaaea8e83208d6f93740699d3ef81291a9b02e3b8f5965c0f8"
+  },
+  {
+   "path": "ci-artifact:47481630838/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:59941137d66d1781e8a571b7684028c970a85a1b70af286d5dec0c8f97730c63"
+  },
+  {
+   "path": "ci-artifact:47481630838/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:4a05765c9a11e2b5c1ee4ef99d2cc533324a2258e41a9acb0432b11db80fc316"
+  },
+  {
+   "path": "ci-artifact:47481630838/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:e4867f9734fe52112173a669b05f9ba389a955812344f0579b8b9970afad535a"
+  },
+  {
+   "path": "crates/frr-src/src/types.rs",
+   "sha256": "sha256:64d3387a8d99aa237c421a6a6eeb627a818b186b93cc130681260b0095536e8f"
+  },
+  {
+   "path": "crates/frr-src/src/registry.rs",
+   "sha256": "sha256:2a8da68d698cee36d5f7e496e0ce08a3b59b26b6c9eb5124657a595d991463f9"
+  },
+  {
+   "path": "crates/frr-src/src/layout.rs",
+   "sha256": "sha256:90f4efea366bc9ce9cbf853ac85ae7c12f655e3f4819a4846bbf0b2c65e9a746"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:4f1e209901617e939c2f4a4bbcf0c0cae8df138b6b56e96436e34d623dbe2538"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Author = verifier: FoggySpring wrote this bead while all panes were quota-blocked; self-review against the bead text, not independent verification.",
+  "HYPOTHESIS fields and inputs the plan states rules for but names no field: SourceEntry.internal_use, RefusalRecord.owner_default and legal_review, Registry.appendix_j, RegistrationContext (deny list, LIC-9 tag, OD-06 exposure, decision), DecisionRef/DuaId shapes, ColumnSpec.unit as a string.",
+  "Minimal SchemaContract (columns, keys) and RolePlan (method, assignments): BD-0025.2 and BD-0025.4 extend them. validate() accepts LIC-9/OD-06/Drift quarantine and Excluded without recomputing (their inputs are outside the entry) but requires their refusal records.",
+  "mut-reg-stored-lane fails 8 of 9 tests (every registration keeps the uncomputed placeholder), test 2 among them."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

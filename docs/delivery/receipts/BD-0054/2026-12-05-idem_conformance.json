@@ -1,0 +1,235 @@
+{
+ "bead": "BD-0054",
+ "kind": "unit_tests",
+ "date": "2026-12-05",
+ "commit": "f5991a9e185f1eb2013bb771832a9de1c1632513",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47481630838,
+  "mutation_run_id": 47481630838,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 137,
+    "killed": 137,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 137,
+    "killed": 137,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "retry_returns_original_receipt",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/idem.rs",
+   "fn": "retry_returns_original_receipt"
+  },
+  {
+   "name": "different_payload_rc609",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/idem.rs",
+   "fn": "different_payload_rc609"
+  },
+  {
+   "name": "key_resolved_before_revision_check",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/idem.rs",
+   "fn": "key_resolved_before_revision_check"
+  },
+  {
+   "name": "in_progress_replay",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/idem.rs",
+   "fn": "in_progress_replay"
+  },
+  {
+   "name": "reduced_disclosure_returns_status",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/idem.rs",
+   "fn": "reduced_disclosure_returns_status"
+  },
+  {
+   "name": "cross_principal_key_reuse_scoped",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/idem.rs",
+   "fn": "cross_principal_key_reuse_scoped"
+  },
+  {
+   "name": "scope_includes_world_generation",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/idem.rs",
+   "fn": "scope_includes_world_generation"
+  },
+  {
+   "name": "server_never_mints",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/idem.rs",
+   "fn": "server_never_mints"
+  },
+  {
+   "name": "repair_under_old_key_refused",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/idem.rs",
+   "fn": "repair_under_old_key_refused"
+  },
+  {
+   "name": "retention_window",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/idem.rs",
+   "fn": "retention_window"
+  },
+  {
+   "name": "conformance_suite_potency",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/idem.rs",
+   "fn": "conformance_suite_potency"
+  },
+  {
+   "name": "disposition_bytes_roundtrip",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/idem.rs",
+   "fn": "disposition_bytes_roundtrip"
+  },
+  {
+   "name": "disposition_bytes_golden",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/idem.rs",
+   "fn": "disposition_bytes_golden"
+  },
+  {
+   "name": "client_key_rules",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/journal.rs",
+   "fn": "client_key_rules"
+  },
+  {
+   "name": "client_journals_before_send",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/journal.rs",
+   "fn": "client_journals_before_send"
+  },
+  {
+   "name": "exact_retry_resends_original_bytes",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/journal.rs",
+   "fn": "exact_retry_resends_original_bytes"
+  },
+  {
+   "name": "restart_reads_status_first",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/journal.rs",
+   "fn": "restart_reads_status_first"
+  },
+  {
+   "name": "journal_dir_mode_0700",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/journal.rs",
+   "fn": "journal_dir_mode_0700"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-idem-disposition-tag-reordered",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "conformance_suite_potency",
+    "cross_principal_key_reuse_scoped",
+    "different_payload_rc609",
+    "disposition_bytes_golden",
+    "disposition_bytes_roundtrip",
+    "key_resolved_before_revision_check",
+    "reduced_disclosure_returns_status",
+    "retention_window",
+    "retry_returns_original_receipt",
+    "scope_includes_world_generation"
+   ],
+   "activation": 29
+  },
+  {
+   "id": "mut-idem-disposition-tag-reordered",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "conformance_suite_potency",
+    "cross_principal_key_reuse_scoped",
+    "different_payload_rc609",
+    "disposition_bytes_golden",
+    "disposition_bytes_roundtrip",
+    "key_resolved_before_revision_check",
+    "reduced_disclosure_returns_status",
+    "retention_window",
+    "retry_returns_original_receipt",
+    "scope_includes_world_generation"
+   ],
+   "activation": 29
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47481630838/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:5389e4c3e5ba9bcaaea8e83208d6f93740699d3ef81291a9b02e3b8f5965c0f8"
+  },
+  {
+   "path": "ci-artifact:47481630838/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:59941137d66d1781e8a571b7684028c970a85a1b70af286d5dec0c8f97730c63"
+  },
+  {
+   "path": "ci-artifact:47481630838/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:4a05765c9a11e2b5c1ee4ef99d2cc533324a2258e41a9acb0432b11db80fc316"
+  },
+  {
+   "path": "ci-artifact:47481630838/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:e4867f9734fe52112173a669b05f9ba389a955812344f0579b8b9970afad535a"
+  },
+  {
+   "path": "crates/frr-verbs/src/idem.rs",
+   "sha256": "sha256:5ae1c98338ef27eab0dd9217fe81fc37a8d9b33fa783d92d53efcc337bfa6fc0"
+  },
+  {
+   "path": "crates/frr-cli/src/journal.rs",
+   "sha256": "sha256:df6ff9ee9c016083563747f58f5a6075b02a0842f6ab32cc99404fb6d4983816"
+  },
+  {
+   "path": "crates/frr-verbs/tests/fixtures/idem/committed.hex",
+   "sha256": "sha256:43fd56f56bb9bb18bc9c33966325732b2d7e58bfe2504a2c5c164b071c1b8653"
+  },
+  {
+   "path": "crates/frr-verbs/tests/fixtures/idem/refused_609.hex",
+   "sha256": "sha256:46e8691d732c46d81b9a90f4c15bf40b402ff33e73ab2571d6cc6b2687622785"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:4f1e209901617e939c2f4a4bbcf0c0cae8df138b6b56e96436e34d623dbe2538"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Author = verifier: FoggySpring wrote this bead while all panes were quota-blocked; self-review against the bead text, not independent verification.",
+  "Test 16's four planted mutants: three broken IdemStore implementations (second-mutation-on-retry, payload-unbound, receipt-rerendered) and resolve-after-precondition planted in the server step through conformance::run_with (an ordering defect of the server, not of a store).",
+  "HYPOTHESIS: IdemStore, KeyScope, Resolution names, KeyScope compartment/session as strings, the frr.idem.disposition/1 byte layout, serve_mutation as the reference step, and the M0 client's local principal/compartment.",
+  "mut-idem-disposition-tag-reordered fails 10 tests (17 and 18 among them) because the reference store keeps only canonical bytes and can no longer decode its own rows."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

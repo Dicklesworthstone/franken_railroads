@@ -1,0 +1,164 @@
+{
+ "bead": "BD-0045",
+ "kind": "unit_tests",
+ "date": "2026-12-05",
+ "commit": "f5991a9e185f1eb2013bb771832a9de1c1632513",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47481630838,
+  "mutation_run_id": 47481630838,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 137,
+    "killed": 137,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 137,
+    "killed": 137,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "validator_refuses_missing_fields",
+   "verdict": "pass",
+   "file": "crates/frr-bench/tests/bench.rs",
+   "fn": "validator_refuses_missing_fields"
+  },
+  {
+   "name": "host_contended_rule",
+   "verdict": "pass",
+   "file": "crates/frr-bench/tests/bench.rs",
+   "fn": "host_contended_rule"
+  },
+  {
+   "name": "spin_calibration",
+   "verdict": "pass",
+   "file": "crates/frr-bench/tests/bench.rs",
+   "fn": "spin_calibration"
+  },
+  {
+   "name": "phases_reported",
+   "verdict": "pass",
+   "file": "crates/frr-bench/tests/bench.rs",
+   "fn": "phases_reported"
+  },
+  {
+   "name": "receipt_determinism",
+   "verdict": "pass",
+   "file": "crates/frr-bench/tests/bench.rs",
+   "fn": "receipt_determinism"
+  },
+  {
+   "name": "byte_budget_respected",
+   "verdict": "pass",
+   "file": "crates/frr-bench/tests/bench.rs",
+   "fn": "byte_budget_respected"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-bench-drop-load",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "byte_budget_respected",
+    "validator_refuses_missing_fields"
+   ],
+   "activation": 6
+  },
+  {
+   "id": "mut-bench-include-setup",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "spin_calibration"
+   ],
+   "activation": 18
+  },
+  {
+   "id": "mut-bench-drop-load",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "byte_budget_respected",
+    "validator_refuses_missing_fields"
+   ],
+   "activation": 6
+  },
+  {
+   "id": "mut-bench-include-setup",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "spin_calibration"
+   ],
+   "activation": 18
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47481630838/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:5389e4c3e5ba9bcaaea8e83208d6f93740699d3ef81291a9b02e3b8f5965c0f8"
+  },
+  {
+   "path": "ci-artifact:47481630838/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:59941137d66d1781e8a571b7684028c970a85a1b70af286d5dec0c8f97730c63"
+  },
+  {
+   "path": "ci-artifact:47481630838/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:4a05765c9a11e2b5c1ee4ef99d2cc533324a2258e41a9acb0432b11db80fc316"
+  },
+  {
+   "path": "ci-artifact:47481630838/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:e4867f9734fe52112173a669b05f9ba389a955812344f0579b8b9970afad535a"
+  },
+  {
+   "path": "crates/frr-bench/src/receipt.rs",
+   "sha256": "sha256:8d1e39d3991512aa87ec2101bc67b21dc089fa4e07a9d969e9db15323006ff8d"
+  },
+  {
+   "path": "crates/frr-bench/src/run.rs",
+   "sha256": "sha256:4d0d54f5209d905a4e05c1d2955ec8f06b1bc75ca764f3a92db855ba893963cd"
+  },
+  {
+   "path": "crates/frr-bench/src/host.rs",
+   "sha256": "sha256:f27f853c112ce850534cd67e223c4413e650fa8bbcd757634a2084ba11872910"
+  },
+  {
+   "path": "crates/frr-bench/tests/fixtures/receipt_missing_load.json",
+   "sha256": "sha256:77e69f3b7e9a2b8b7199355fbb02e4df689c3290077f062820e48eea22949ff7"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:4f1e209901617e939c2f4a4bbcf0c0cae8df138b6b56e96436e34d623dbe2538"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Author = verifier: FoggySpring wrote this bead while all panes were quota-blocked; self-review against the bead text, not independent verification.",
+  "No in-process pinning (the workspace forbids unsafe): the launcher applies an allocation and frr-bench records the observed affinity; elsewhere pinning is Advisory or None, which always makes a receipt host_contended.",
+  "HYPOTHESIS: the contention threshold (a load sample above scheduled cores x 1000 milli), 'setup' as everything before the sustained window, calibration as the median of 5, and the CLI flag names."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

@@ -1,0 +1,333 @@
+{
+ "bead": "BD-0053",
+ "kind": "unit_tests",
+ "date": "2026-12-05",
+ "commit": "f5991a9e185f1eb2013bb771832a9de1c1632513",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47481630838,
+  "mutation_run_id": 47481630838,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 137,
+    "killed": 137,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 137,
+    "killed": 137,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "robot_default_when_not_tty",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "robot_default_when_not_tty"
+  },
+  {
+   "name": "frr_robot_env_override",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "frr_robot_env_override"
+  },
+  {
+   "name": "stdout_only_envelopes",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "stdout_only_envelopes"
+  },
+  {
+   "name": "degraded_read_only_warning",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "degraded_read_only_warning"
+  },
+  {
+   "name": "mutating_verb_rc612_exit4",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "mutating_verb_rc612_exit4"
+  },
+  {
+   "name": "release_verbs_rc312",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "release_verbs_rc312"
+  },
+  {
+   "name": "unknown_verb_exit2",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "unknown_verb_exit2"
+  },
+  {
+   "name": "consolidated_spelling_hint",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "consolidated_spelling_hint"
+  },
+  {
+   "name": "verbs_lists_registry",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "verbs_lists_registry"
+  },
+  {
+   "name": "help_equals_verbs",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "help_equals_verbs"
+  },
+  {
+   "name": "robot_docs_complete",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "robot_docs_complete"
+  },
+  {
+   "name": "robot_docs_budget",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "robot_docs_budget"
+  },
+  {
+   "name": "help_has_two_examples_and_refusals",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "help_has_two_examples_and_refusals"
+  },
+  {
+   "name": "doctor_reports_missing_capabilities",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "doctor_reports_missing_capabilities"
+  },
+  {
+   "name": "doctor_renders_gate_predicate",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "doctor_renders_gate_predicate"
+  },
+  {
+   "name": "doctor_plan_digest_stable",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "doctor_plan_digest_stable"
+  },
+  {
+   "name": "doctor_apply_rejects_other_digest",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "doctor_apply_rejects_other_digest"
+  },
+  {
+   "name": "panic_never_exit1",
+   "verdict": "pass",
+   "file": "crates/frr-cli/tests/cli.rs",
+   "fn": "panic_never_exit1"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-cli-alias-consolidated",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "consolidated_spelling_hint"
+   ],
+   "activation": 3
+  },
+  {
+   "id": "mut-cli-stdout-diagnostic",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "consolidated_spelling_hint",
+    "degraded_read_only_warning",
+    "doctor_apply_rejects_other_digest",
+    "doctor_plan_digest_stable",
+    "doctor_renders_gate_predicate",
+    "doctor_reports_missing_capabilities",
+    "frr_robot_env_override",
+    "help_equals_verbs",
+    "help_has_two_examples_and_refusals",
+    "mutating_verb_rc612_exit4",
+    "panic_never_exit1",
+    "release_verbs_rc312",
+    "robot_default_when_not_tty",
+    "robot_docs_budget",
+    "robot_docs_complete",
+    "stdout_only_envelopes",
+    "unknown_verb_exit2",
+    "verbs_lists_registry"
+   ],
+   "activation": 20
+  },
+  {
+   "id": "mut-cli-release-as-unknown",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "help_has_two_examples_and_refusals",
+    "release_verbs_rc312"
+   ],
+   "activation": 4
+  },
+  {
+   "id": "mut-cli-doctor-missing-as-pass",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "doctor_reports_missing_capabilities"
+   ],
+   "activation": 198
+  },
+  {
+   "id": "mut-cli-apply-any-digest",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "doctor_apply_rejects_other_digest"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-cli-alias-consolidated",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "consolidated_spelling_hint"
+   ],
+   "activation": 3
+  },
+  {
+   "id": "mut-cli-stdout-diagnostic",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "consolidated_spelling_hint",
+    "degraded_read_only_warning",
+    "doctor_apply_rejects_other_digest",
+    "doctor_plan_digest_stable",
+    "doctor_renders_gate_predicate",
+    "doctor_reports_missing_capabilities",
+    "frr_robot_env_override",
+    "help_equals_verbs",
+    "help_has_two_examples_and_refusals",
+    "mutating_verb_rc612_exit4",
+    "panic_never_exit1",
+    "release_verbs_rc312",
+    "robot_default_when_not_tty",
+    "robot_docs_budget",
+    "robot_docs_complete",
+    "stdout_only_envelopes",
+    "unknown_verb_exit2",
+    "verbs_lists_registry"
+   ],
+   "activation": 20
+  },
+  {
+   "id": "mut-cli-release-as-unknown",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "help_has_two_examples_and_refusals",
+    "release_verbs_rc312"
+   ],
+   "activation": 4
+  },
+  {
+   "id": "mut-cli-doctor-missing-as-pass",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "doctor_reports_missing_capabilities"
+   ],
+   "activation": 198
+  },
+  {
+   "id": "mut-cli-apply-any-digest",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "doctor_apply_rejects_other_digest"
+   ],
+   "activation": 1
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47481630838/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:5389e4c3e5ba9bcaaea8e83208d6f93740699d3ef81291a9b02e3b8f5965c0f8"
+  },
+  {
+   "path": "ci-artifact:47481630838/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:59941137d66d1781e8a571b7684028c970a85a1b70af286d5dec0c8f97730c63"
+  },
+  {
+   "path": "ci-artifact:47481630838/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:4a05765c9a11e2b5c1ee4ef99d2cc533324a2258e41a9acb0432b11db80fc316"
+  },
+  {
+   "path": "ci-artifact:47481630838/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:e4867f9734fe52112173a669b05f9ba389a955812344f0579b8b9970afad535a"
+  },
+  {
+   "path": "crates/frr-cli/src/lib.rs",
+   "sha256": "sha256:583b49c8e4d8178f1821c56de92bb7db7d63b40314cf2f5a98d0bba8d738c946"
+  },
+  {
+   "path": "crates/frr-cli/src/table.rs",
+   "sha256": "sha256:43b40f59d1cc83cde73c2cdd5e2b6ed3f340a22525856a5fc5fa9dcb77659345"
+  },
+  {
+   "path": "crates/frr-cli/src/meta.rs",
+   "sha256": "sha256:bb5db7f74a2dd56768fcf382e8e2fd14ba8fb1ffa4a78c6d762be93cfcf5eae0"
+  },
+  {
+   "path": "crates/frr-cli/src/doctor.rs",
+   "sha256": "sha256:9d1791dc4fa9458fa13c083e34310692bb417e3de92302568cf48fbc9f6ad157"
+  },
+  {
+   "path": "crates/frr-cli/src/out.rs",
+   "sha256": "sha256:d6704624d25187987cf72e9e7183370010ed0b1dabe7fe77660509e600f548ce"
+  },
+  {
+   "path": "crates/frr-cli/tests/fixtures/exit_eval_m0_fixture.json",
+   "sha256": "sha256:9712319b063975c6292156aace08c4775e299bc9e7606de142ce49ed1aac20a2"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:4f1e209901617e939c2f4a4bbcf0c0cae8df138b6b56e96436e34d623dbe2538"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Author = verifier: FoggySpring wrote this bead while all panes were quota-blocked; self-review against the bead text, not independent verification.",
+  "HYPOTHESIS: a read verb at M0 returns exit 0 with capability_status and served=false (the plan names no refusal for an unserved read); --help examples are generated from the registry row with their M0 outcome until registry Example rows exist.",
+  "HYPOTHESIS: doctor reads BD-0320's report at docs/delivery/reports/exit-eval-M0.json (the evaluator's default output path); check ids and meta event ids are proposals; the asupersync check counts packages in frr-cli's Cargo.lock closure.",
+  "robot-docs lists actor-facing refusal codes only (PO-KERN-16 keeps 7xx off any actor-facing list); mut-cli-stdout-diagnostic fails all 18 tests because every test reads stdout as one envelope."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}
