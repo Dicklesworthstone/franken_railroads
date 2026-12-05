@@ -20,6 +20,7 @@ pub mod proj;
 pub mod provenance;
 pub mod reduce;
 pub mod scope;
+pub mod score;
 pub mod uu;
 pub mod validity;
 pub mod value;
