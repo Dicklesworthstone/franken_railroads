@@ -499,6 +499,20 @@ struct RawInventory {
     marker: Vec<RawMarkerRow>,
     #[serde(default)]
     criterion: Vec<RawCriterionRow>,
+    #[serde(default)]
+    retired: Vec<RetiredMarker>,
+}
+
+/// An expected-red marker retired by the bead that delivered its capability (BD-0021.2). The row keeps
+/// the retirement on the record, so a check comparing a filed gate record with the live report (for
+/// example GATE-HARN-1's counts) accounts for documented retirements exactly and nothing else.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RetiredMarker {
+    pub marker: String,
+    pub criterion: String,
+    pub retired_by: String,
+    pub date: String,
 }
 
 #[derive(Deserialize)]
@@ -573,6 +587,7 @@ pub struct CriterionInventory {
     markers: BTreeMap<MarkerId, MarkerRow>,
     criteria: Vec<CriterionRow>,
     by_key: BTreeMap<CriterionKey, usize>,
+    retired: Vec<RetiredMarker>,
 }
 
 impl CriterionInventory {
@@ -636,12 +651,29 @@ impl CriterionInventory {
             criteria.push(row);
         }
 
+        // A missing criterion is left to `verify_coverage`; a retired marker that is live again, or a
+        // criterion that is not a present case, fails the load.
+        for r in &raw.retired {
+            let live = markers.keys().any(|m: &MarkerId| m.as_str() == r.marker);
+            let not_present = by_key
+                .iter()
+                .find(|(k, _)| k.as_str() == r.criterion)
+                .is_some_and(|(_, i)| !matches!(criteria[*i].subject, Subject::Present { .. }));
+            if live || not_present {
+                return Err(InventoryError::TomlParse(format!(
+                    "retired marker `{}` must be gone from [[marker]] and its criterion `{}` must be a present case",
+                    r.marker, r.criterion
+                )));
+            }
+        }
+
         Ok(Self {
             schema_version: raw.schema_version,
             digest_sha256: sha256_hex(toml_text.as_bytes()),
             markers,
             criteria,
             by_key,
+            retired: raw.retired,
         })
     }
 
@@ -652,6 +684,11 @@ impl CriterionInventory {
     /// Lowercase hex SHA-256 digest of the inventory TOML bytes.
     pub fn digest_sha256(&self) -> &str {
         &self.digest_sha256
+    }
+
+    /// Markers retired since the inventory was first filed, with the bead that retired each.
+    pub fn retired(&self) -> &[RetiredMarker] {
+        &self.retired
     }
 
     pub fn criteria(&self) -> &[CriterionRow] {

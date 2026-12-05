@@ -654,6 +654,7 @@ name = "frr-harness"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "frr-claim",
  "frr-core",
  "serde",
  "serde_json",

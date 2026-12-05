@@ -235,6 +235,15 @@ required = { lane = "string", missing_capability = "string", owner = "string" }
 optional = { step = "string", rule = "string", note = "string" }
 
 [[registry]]
+name = "claim-lint-allowlist"
+files = ["registries/claim_lint_allowlist.toml"]
+note = "BD-0021.2 GATE-EPI-7 claim-lint allowlist: one row per ID-40 use, exact path#anchor (frr_claim::lint::Allowlist)"
+[registry.section.row]
+type = "rows"
+absent_ok = true
+required = { case = "string", context = "string", location = "string", check_kind = "string" }
+
+[[registry]]
 name = "obligations"
 files = ["registries/obligations.toml"]
 note = "BD-0047.2 §6–§38 proof-obligation registry (frr_harness::obligations)"

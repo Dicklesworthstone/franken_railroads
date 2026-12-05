@@ -12,7 +12,7 @@
 schema_version = 1
 
 # ============================================================================
-# Expected-red capability markers (72 rows)
+# Expected-red capability markers (71 rows; MKR-BD-0021-CLAIM-LINT retired by BD-0021.2)
 # ============================================================================
 
 [[marker]]
@@ -105,13 +105,6 @@ capability = "T-KERN-1 spike receipt rerun with core allocation and host load â€
 retire_with = "BD-0059"
 plan_line = 21448
 expected_failure = { code = "CAP-MISSING-M0-DEMO-TKERN1", message = "T-KERN-1 spike benchmark receipt and rerun harness are not yet delivered; retires with BD-0059" }
-
-[[marker]]
-marker = "MKR-BD-0021-CLAIM-LINT"
-capability = "claim lint (GATE-EPI-7, MF-1 reconciled and guarantee wording lints) â€” BD-0021"
-retire_with = "BD-0021"
-plan_line = 20332
-expected_failure = { code = "CAP-MISSING-BD-0021-CLAIM-LINT", message = "GATE-EPI-7 claim lint (frr-claim::lint) is not yet delivered because BD-0021 builds on frr-core after GATE-HARN-1; retires with BD-0021" }
 
 [[marker]]
 marker = "MKR-M1-BD-0139-ARENA-2"
@@ -523,6 +516,14 @@ expected_failure = { code = "CAP-MISSING-M1-DEMO-D2-REPLAY", message = "Shortlin
 # Acceptance criteria (73 rows: 11 M0 exit gates, 3 M0 demos, 1 M0 standing claim-lint, 55 M1 exit gates, 3 M1 demos)
 # ============================================================================
 
+
+# Retired expected-red markers (BD-0021.2): each row records the marker a delivered capability retired.
+[[retired]]
+marker = "MKR-BD-0021-CLAIM-LINT"
+criterion = "M0.standing.GATE-EPI-7"
+retired_by = "BD-0021.2"
+date = "2026-12-05"
+
 [[criterion]]
 criterion = "M0.exit.GATE-HARN-1"
 milestone = "M0"
@@ -671,9 +672,9 @@ milestone = "M0"
 kind = "standing_check"
 gate_id = "GATE-EPI-7"
 plan_line = 20332
-source = "the implemented checker (`tools/plan-check`, BD-0003) running, and the claim-lint case registered: it is expected-red under its BD-0021 marker until the Gauge lints land, because BD-0021 builds on `frr-core` and so follows GATE-HARN-1."
-subject = { kind = "absent", marker = "MKR-BD-0021-CLAIM-LINT" }
-expected = { kind = "missing_capability", code = "CAP-MISSING-BD-0021-CLAIM-LINT", message = "GATE-EPI-7 claim lint (frr-claim::lint) is not yet delivered because BD-0021 builds on frr-core after GATE-HARN-1; retires with BD-0021" }
+source = "the implemented checker (`tools/plan-check`, BD-0003) running, and the claim-lint case `claim_lint` (frr-claim::lint over the scan scope, BD-0021.2) green; its BD-0021 marker retired with BD-0021.2"
+subject = { kind = "present", check = "claim_lint" }
+expected = { kind = "pass" }
 
 [[criterion]]
 criterion = "M1.exit.GATE-ARENA-2"

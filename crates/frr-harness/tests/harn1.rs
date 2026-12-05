@@ -165,16 +165,20 @@ fn harn1_record_counts_match_report() {
     let report = live_week1_report();
     let decision = evaluate_harn1(report, &inventory);
 
+    // Markers retired since the record was filed (each recorded in criteria.toml's [[retired]] with
+    // the bead that delivered its capability) turn an expected-red criterion into a genuine pass; the
+    // filed counts must equal the live counts with exactly those retirements undone.
+    let retired = inventory.retired().len();
     let expected_counts = RecordCounts {
         denominator: report.denominator,
-        genuine_pass: report.genuine_pass_count,
-        expected_red: report.expected_red_count,
+        genuine_pass: report.genuine_pass_count - retired,
+        expected_red: report.expected_red_count + retired,
         defect: report.defect_count,
     };
     assert_eq!(
         receipt.counts(),
         Some(expected_counts),
-        "filed record counts {:?} must equal in-process week1 checker report counts {:?}",
+        "filed record counts {:?} must equal the live week1 counts with documented retirements undone {:?}",
         receipt.counts(),
         expected_counts
     );
@@ -188,8 +192,8 @@ fn harn1_record_counts_match_report() {
     );
     assert_eq!(decision.verdict, Harn1Verdict::Pass);
     assert_eq!(decision.denominator, 73);
-    assert_eq!(decision.genuine_pass, 1);
-    assert_eq!(decision.expected_red, 72);
+    assert_eq!(decision.genuine_pass, 1 + retired);
+    assert_eq!(decision.expected_red, 72 - retired);
     assert_eq!(decision.defect, 0);
 
     // Also verify BD-0012's registered use cites this exact record and requires Pass.

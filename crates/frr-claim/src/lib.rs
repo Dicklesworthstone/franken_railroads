@@ -14,6 +14,7 @@ pub mod claim;
 pub mod clock;
 pub mod cut;
 pub mod guard;
+pub mod lint;
 pub mod nl;
 pub mod proj;
 pub mod provenance;

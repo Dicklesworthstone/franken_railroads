@@ -20,6 +20,9 @@ serde_json.workspace = true
 toml.workspace = true
 
 [features]
+# §39.6 planted potency mutants (BD-0021.2 tests 16 and 17); never enabled outside `xtask mutants`.
+mut-lint-allowlist-prefix = []
+mut-lint-trust-display-kind = []
 # §39.6 planted potency mutants (BD-0020 test 13): the rejected single-availability alternatives.
 mut-mf2-admit-at-publication = []
 mut-mf2-equal-ts-beyond-cursor = []

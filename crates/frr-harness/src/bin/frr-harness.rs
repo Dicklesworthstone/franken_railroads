@@ -17,6 +17,7 @@ fn main() {
         Some("harn1") => frr_harness::harn1::run_cli_args(&args[1..]),
         Some("exit-eval") => frr_harness::exit::run_cli_args(&args[1..]),
         Some("tier") => frr_harness::tier::run_cli_args(&args[1..]),
+        Some("claim-lint") => frr_harness::claimlint::run_cli_args(&args[1..]),
         _ => frr_harness::e2elog::run_cli_args(&args),
     };
     if !stdout.is_empty() {

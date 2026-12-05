@@ -84,6 +84,7 @@ pub(crate) fn write_pretty_json(
         .map_err(|e| format!("write `{}`: {e}", path.display()))
 }
 
+pub mod claimlint;
 pub mod criteria;
 pub mod e2elog;
 pub mod exit;

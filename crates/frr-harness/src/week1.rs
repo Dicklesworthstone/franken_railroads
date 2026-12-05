@@ -683,7 +683,7 @@ pub fn run_integrity_checks(
             );
             let cl_ok = check_claim_lint_bd_0021_registration(inventory);
             let msg = format!(
-                "`{CLAIM_LINT_CRITERION_KEY}` must be registered under BD-0021 marker `{CLAIM_LINT_MARKER_ID}` (or present)"
+                "`{CLAIM_LINT_CRITERION_KEY}` must be the present `claim_lint` case, its BD-0021 marker `{CLAIM_LINT_MARKER_ID}` retired (BD-0021.2)"
             );
             rec.record_assert(cl_ok, "CLAIM-LINT-MARKER-MISSING", msg);
             (u_ok, cl_ok)
@@ -787,19 +787,46 @@ pub fn run_integrity_checks(
     (summary, exec)
 }
 
-fn check_claim_lint_bd_0021_registration(inventory: &CriterionInventory) -> bool {
-    let Some(row) = inventory.get(CLAIM_LINT_CRITERION_KEY) else {
-        return false;
-    };
-    match &row.subject {
-        Subject::Present { .. } => true,
-        Subject::Absent { marker } => {
-            marker.as_str() == CLAIM_LINT_MARKER_ID
-                && inventory
-                    .marker(marker)
-                    .is_some_and(|m| m.retire_with.contains("BD-0021"))
-        }
+/// The `claim_lint` case (BD-0021.2, GATE-EPI-7): lint the repository; every scanned file and every
+/// occurrence is one assertion, and any finding fails the case.
+fn claim_lint_execution(repo: &Path) -> CheckExecution {
+    match crate::claimlint::scan(repo) {
+        Ok(r) if r.findings.is_empty() => CheckExecution::pass(
+            r.files + r.occurrences,
+            vec![format!(
+                "claim lint: {} files, {} occurrences, 0 findings (allowlist {})",
+                r.files, r.occurrences, r.allowlist_sha256
+            )],
+        ),
+        Ok(r) => CheckExecution::fail(
+            r.files + r.occurrences,
+            "CLAIM-LINT-FINDING",
+            format!(
+                "{} finding(s); first: {} at {}",
+                r.findings.len(),
+                r.findings[0].detail,
+                r.findings[0].location
+            ),
+        ),
+        Err(e) => CheckExecution::fail(0, "CLAIM-LINT-FAULT", e),
     }
+}
+
+/// BD-0021.2 retired the claim-lint marker: `M0.standing.GATE-EPI-7` must now be the present
+/// `claim_lint` case, and no `BD-0021` claim-lint marker may come back (test `not_expected_red`).
+pub fn claim_lint_live(inventory: &CriterionInventory) -> bool {
+    let present = inventory.get(CLAIM_LINT_CRITERION_KEY).is_some_and(|row| {
+        matches!(&row.subject, Subject::Present { check } if check.as_str() == crate::claimlint::CLAIM_LINT_CHECK_ID)
+    });
+    let marker_back = inventory
+        .markers()
+        .keys()
+        .any(|m| m.as_str() == CLAIM_LINT_MARKER_ID);
+    present && !marker_back
+}
+
+fn check_claim_lint_bd_0021_registration(inventory: &CriterionInventory) -> bool {
+    claim_lint_live(inventory)
 }
 
 /// Evaluate the full week-one acceptance inventory for `cfg.repo_root`.
@@ -829,6 +856,8 @@ pub fn run_week1_checker_with_overrides(
                 let exec = ov.unwrap_or_else(|| {
                     if check.as_str() == WEEK1_INTEGRITY_CHECK_ID {
                         integrity_exec.clone()
+                    } else if check.as_str() == crate::claimlint::CLAIM_LINT_CHECK_ID {
+                        claim_lint_execution(&cfg.repo_root)
                     } else {
                         CheckExecution::fail(
                             1,

@@ -1,0 +1,71 @@
+{
+  "schema": "frr.claim-lint.cases/1",
+  "bead": "BD-0021.2",
+  "note": "Planted GATE-EPI-7 lint cases for e2e/m0_claim_lint.sh (unit cases 1, 2, 6, 7, 8, 10, 11) and the ID-40 bookkeeping control (case 3). Locations are fixture paths, not repository files.",
+  "cases": [
+    {
+      "id": "case1",
+      "title": "public parity Claim whose check resolves to Reconciliation",
+      "kind": "claim",
+      "claim": { "location": "fixtures/claim_lint/receipt-case1.json#r1", "partner_scope": null, "display": "reconciliation:7", "population": "p1" },
+      "resolved": { "kind": "reconciliation:7", "binding": null, "population": "p1" },
+      "expect": { "findings": 1, "rule": "claim_type", "relabel": "parity" }
+    },
+    {
+      "id": "case2",
+      "title": "template 'holdout reconciled within 3%' for a public holdout",
+      "kind": "text",
+      "context": { "location": "fixtures/claim_lint/holdout-template.md#summary", "resolved": "holdout" },
+      "text": "holdout reconciled within 3%",
+      "allowlist": [],
+      "expect": { "findings": 1, "rule": "wording", "relabel": "validated (scoped)" }
+    },
+    {
+      "id": "case3",
+      "title": "ID-40 case (b) control: FA settlement 'reconciles the two books', Integrity, allowlisted",
+      "kind": "text",
+      "context": { "location": "docs/fa/settlement.md#books", "resolved": null },
+      "text": "This step reconciles the two books.",
+      "allowlist": [ { "case": "b_bookkeeping", "context": "FA settlement", "location": "docs/fa/settlement.md#books", "check_kind": "integrity" } ],
+      "expect": { "findings": 0 }
+    },
+    {
+      "id": "case6",
+      "title": "parity receipt shown as prospective",
+      "kind": "claim",
+      "claim": { "location": "fixtures/claim_lint/receipt-case6.json#r6", "partner_scope": null, "display": "prospective", "population": "p1" },
+      "resolved": { "kind": "parity", "binding": null, "population": "p1" },
+      "expect": { "findings": 1, "rule": "receipt_resolution", "relabel": "parity" }
+    },
+    {
+      "id": "case7",
+      "title": "valid receipt for a different reporting population",
+      "kind": "claim",
+      "claim": { "location": "fixtures/claim_lint/receipt-case7.json#r7", "partner_scope": null, "display": "parity", "population": "p1" },
+      "resolved": { "kind": "parity", "binding": null, "population": "p2" },
+      "expect": { "findings": 1, "rule": "receipt_resolution", "relabel": "re-scope to the receipt's reporting population" }
+    },
+    {
+      "id": "case8",
+      "title": "0.5-nat sensitivity domain worded '68% confidence' (DR suite case 1's wording)",
+      "kind": "guarantee",
+      "rendering": { "location": "fixtures/claim_lint/dr-case1.md#loss", "kind": "model_conditional", "text": "under the prior of world W the loss is 0.5 nat (68% confidence)", "qualifier_named": true, "sensitivity_domain": true },
+      "expect": { "findings": 1, "rule": "guarantee_wording", "relabel": "sensitivity domain" }
+    },
+    {
+      "id": "case10",
+      "title": "enforced reservation worded 'cannot lose more than'",
+      "kind": "guarantee",
+      "rendering": { "location": "fixtures/claim_lint/reserve.md#cap", "kind": "policy_bound", "text": "the desk cannot lose more than $2M" },
+      "expect": { "findings": 1, "rule": "guarantee_wording", "relabel": "is capped at / is reserved up to" }
+    },
+    {
+      "id": "case11",
+      "title": "two equal intervals of different guarantee kind rendered identically",
+      "kind": "equal_values",
+      "a": { "location": "fixtures/claim_lint/interval.md#a", "kind": "deterministic_enclosure", "text": "[4, 6]" },
+      "b": { "location": "fixtures/claim_lint/interval.md#b", "kind": "model_conditional", "text": "[4, 6]" },
+      "expect": { "findings": 1, "rule": "guarantee_wording", "relabel": "render each kind with its own wording" }
+    }
+  ]
+}

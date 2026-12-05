@@ -1,0 +1,73 @@
+# Claim-lint allowlist (BD-0021.2; GATE-EPI-7, §7.5; ID-40). Schema: `claim-lint-allowlist` in
+# registries/_schemas.toml; ADR: docs/adr/ADR-TBA-claim-lint-allowlist.md (file name and schema
+# HYPOTHESIS until the ADR's review).
+#
+# One row per ID-40 use of "reconcile"/"reconciled"/"reconciliation" wording. A row covers exactly one
+# location: `path#anchor`, compared byte for byte (no prefix or glob match). Anchors, as the CI driver
+# (`frr-harness claim-lint scan`) computes them:
+#   TOML      `<table>.<key>=<value>` of the nearest preceding `code`/`name`/`id`/`marker`/`key` line
+#   JSON      the document's `$id`
+#   Markdown  the first cell of a table row, else the nearest heading's slug
+# `case` is `a_partner` (partner records, after M-P admission; check_kind `reconciliation` with a verified
+# partner binding) or `b_bookkeeping` (check_kind `integrity`). A row whose resolved kind does not match
+# is a finding; a location no row covers is a finding.
+
+[[row]]
+case = "b_bookkeeping"
+context = "RC-314 reconcile by key: exit 9 receipt-based recovery against the target's records (§31.7)"
+location = "registries/refusals.toml#exit_code.code=9"
+check_kind = "integrity"
+
+[[row]]
+case = "b_bookkeeping"
+context = "RC-314 reconcile by key: the refusal row's meaning and repair schema (§30, §31.7)"
+location = "registries/refusals.toml#refusal.code=314"
+check_kind = "integrity"
+
+[[row]]
+case = "b_bookkeeping"
+context = "RC-314 reconcile by key: the typed repair intent intent:reconcile_by_key"
+location = "registries/refusals.toml#repair_schema.id=intent:reconcile_by_key"
+check_kind = "integrity"
+
+[[row]]
+case = "b_bookkeeping"
+context = "RC-314 reconcile by key: generated exit-code table row (exit 9)"
+location = "docs/refusals.md#9"
+check_kind = "integrity"
+
+[[row]]
+case = "b_bookkeeping"
+context = "RC-314 reconcile by key: generated refusal catalogue row"
+location = "docs/refusals.md#RC-314"
+check_kind = "integrity"
+
+[[row]]
+case = "b_bookkeeping"
+context = "RC-314 reconcile by key: generated exit table row (exit 9)"
+location = "docs/refusals_exit_table.md#9"
+check_kind = "integrity"
+
+[[row]]
+case = "b_bookkeeping"
+context = "econ.reconcile: the §29 receipt-reconciliation path behind GATE-ECON-2 (BD-0144); bookkeeping, not a realism claim"
+location = "registries/verbs.toml#verb.name=econ.reconcile"
+check_kind = "integrity"
+
+[[row]]
+case = "b_bookkeeping"
+context = "econ.reconcile input schema (generated from the verb registry)"
+location = "schemas/verbs/frr.econ.reconcile.input.v1.json#frr.econ.reconcile.input/1"
+check_kind = "integrity"
+
+[[row]]
+case = "b_bookkeeping"
+context = "econ.reconcile output schema (generated from the verb registry)"
+location = "schemas/verbs/frr.econ.reconcile.output.v1.json#frr.econ.reconcile.output/1"
+check_kind = "integrity"
+
+[[row]]
+case = "b_bookkeeping"
+context = "econ.reconcile envelope schema (generated from the verb registry)"
+location = "schemas/envelope/frr.econ.reconcile.v1.json#frr.econ.reconcile/1"
+check_kind = "integrity"

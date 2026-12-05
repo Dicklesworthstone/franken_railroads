@@ -35,6 +35,7 @@ mut-exit-scope-ignore = []
 
 [dependencies]
 blake3.workspace = true
+frr-claim.workspace = true
 frr-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true

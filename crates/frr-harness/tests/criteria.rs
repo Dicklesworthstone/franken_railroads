@@ -165,13 +165,14 @@ expected = {{ kind = \"pass\" }}\n"
     );
 
     // Also reject duplicate marker IDs.
+    const DUP_MARKER: &str = "MKR-BD-0059-M0-DEMO-TKERN1";
     let dup_marker = format!(
         "{CRITERIA_TOML}\n\
 [[marker]]\n\
-marker = \"{CLAIM_LINT_MARKER_ID}\"\n\
+marker = \"{DUP_MARKER}\"\n\
 capability = \"duplicate marker\"\n\
-retire_with = \"BD-0021\"\n\
-plan_line = 20332\n\
+retire_with = \"BD-0059\"\n\
+plan_line = 21448\n\
 expected_failure = {{ code = \"CAP-DUP\", message = \"duplicate\" }}\n"
     );
     let err = CriterionInventory::load_from_str(&dup_marker)
@@ -179,7 +180,7 @@ expected_failure = {{ code = \"CAP-DUP\", message = \"duplicate\" }}\n"
     assert_eq!(
         err,
         InventoryError::DuplicateMarkerId {
-            marker: CLAIM_LINT_MARKER_ID.to_string(),
+            marker: DUP_MARKER.to_string(),
         }
     );
 }
@@ -373,29 +374,66 @@ fn inventory_rejects_deleted_case() {
     );
 }
 
+/// BD-0021.2 test 18 (`not_expected_red`): the claim-lint criterion is the present `claim_lint` case,
+/// its BD-0021 marker is retired (recorded in `[[retired]]`) and absent from the frozen expected-red
+/// list; restoring the marker fails the week-one integrity check.
 #[test]
-fn inventory_claim_lint_registered_under_bd_0021_marker() {
-    eprintln!(
-        "checking that GATE-EPI-7 claim-lint case is registered expected-red under its BD-0021 marker (§39.9 line 20332)"
-    );
+fn not_expected_red() {
     let inv = CriterionInventory::load_builtin().expect("built-in criteria.toml must load");
     let row = inv
         .verify_claim_lint_registered()
         .expect("claim-lint case must be registered");
     assert_eq!(row.criterion.as_str(), CLAIM_LINT_CRITERION_KEY);
     assert_eq!(row.gate_id.as_deref(), Some("GATE-EPI-7"));
-    assert_eq!(row.claim_type, None, "GATE-EPI-7 is an Integrity check");
-
-    let Subject::Absent { marker } = &row.subject else {
-        panic!("week-one claim-lint case must be Absent under BD-0021 marker");
+    let Subject::Present { check } = &row.subject else {
+        panic!("the claim-lint case must be present after BD-0021.2");
     };
-    assert_eq!(marker.as_str(), CLAIM_LINT_MARKER_ID);
-    let m = inv.marker(marker).expect("claim-lint marker must exist");
-    assert_eq!(m.retire_with, "BD-0021");
-    assert!(m.capability.contains("BD-0021"));
-    assert_eq!(
-        row.expected,
-        ExpectedOutcome::MissingCapability(m.expected_failure.clone())
+    assert_eq!(check.as_str(), "claim_lint");
+    assert_eq!(row.expected, ExpectedOutcome::Pass);
+    assert!(
+        inv.markers()
+            .keys()
+            .all(|m| m.as_str() != CLAIM_LINT_MARKER_ID),
+        "the BD-0021 marker is retired"
+    );
+    assert!(
+        inv.retired()
+            .iter()
+            .any(|r| r.marker == CLAIM_LINT_MARKER_ID && r.retired_by == "BD-0021.2")
+    );
+    assert!(frr_harness::week1::claim_lint_live(&inv));
+    let frozen = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../registries/ci_expected_red.toml"),
+    )
+    .unwrap();
+    assert!(
+        !frozen.contains("BD-0021"),
+        "no BD-0021 claim-lint entry in the frozen expected-red list"
+    );
+
+    // Planted: restore the marker and the absent subject; the integrity check fails.
+    let restored = CRITERIA_TOML
+        .replace(
+            "subject = { kind = \"present\", check = \"claim_lint\" }\nexpected = { kind = \"pass\" }",
+            &format!(
+                "subject = {{ kind = \"absent\", marker = \"{CLAIM_LINT_MARKER_ID}\" }}\nexpected = {{ kind = \"missing_capability\", code = \"CAP-MISSING-BD-0021-CLAIM-LINT\", message = \"restored\" }}"
+            ),
+        )
+        .replace("[[retired]]\nmarker = \"MKR-BD-0021-CLAIM-LINT\"", "[[marker]]\nmarker = \"MKR-BD-0021-CLAIM-LINT\"")
+        .replace(
+            "criterion = \"M0.standing.GATE-EPI-7\"\nretired_by = \"BD-0021.2\"\ndate = \"2026-12-05\"",
+            "capability = \"claim lint\"\nretire_with = \"BD-0021\"\nplan_line = 20332\nexpected_failure = { code = \"CAP-MISSING-BD-0021-CLAIM-LINT\", message = \"restored\" }",
+        );
+    assert_ne!(
+        restored, CRITERIA_TOML,
+        "the plant must change the inventory"
+    );
+    let planted =
+        CriterionInventory::load_from_str(&restored).expect("the restored inventory still loads");
+    assert!(
+        !frr_harness::week1::claim_lint_live(&planted),
+        "restoring the BD-0021 marker must fail"
     );
 }
 
@@ -451,8 +489,8 @@ fn inventory_full_integrity_and_negative_controls() {
     assert_eq!(report.m1_demos, 3);
     assert_eq!(report.standing_checks, 1);
     assert_eq!(report.total_criteria, 73);
-    assert_eq!(report.present_count, 1);
-    assert_eq!(report.absent_count, 72);
+    assert_eq!(report.present_count, 2);
+    assert_eq!(report.absent_count, 71);
     assert!(
         on_disk.unused_markers().is_empty(),
         "committed criteria.toml must not contain unused markers: {:?}",

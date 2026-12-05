@@ -65,6 +65,10 @@ target_id = \"ep724-sample-fixture\"
         .expect("write fixture manifest");
 }
 
+/// A registered expected-red marker for the evaluator tests (the claim-lint marker they used was
+/// retired by BD-0021.2).
+const EXAMPLE_MARKER: &str = "MKR-BD-0059-M0-DEMO-TKERN1";
+
 #[test]
 fn week1_genuine_pass_accepted() {
     eprintln!(
@@ -118,10 +122,8 @@ fn week1_expected_red_accepted() {
         "checking that an absent subject returning its marker's exact registered missing-capability failure yields ExpectedRed"
     );
     let inv = CriterionInventory::load_builtin().expect("built-in criteria.toml must load");
-    let marker_id: MarkerId = serde_json::from_str(&format!("\"{CLAIM_LINT_MARKER_ID}\"")).unwrap();
-    let marker = inv
-        .marker(&marker_id)
-        .expect("claim-lint BD-0021 marker must exist");
+    let marker_id: MarkerId = serde_json::from_str(&format!("\"{EXAMPLE_MARKER}\"")).unwrap();
+    let marker = inv.marker(&marker_id).expect("example marker must exist");
 
     let exec = CheckExecution::missing_capability(&marker.expected_failure);
     let outcome = evaluate_case(EvalSubject::Absent { marker }, &exec);
@@ -244,10 +246,8 @@ fn week1_wrong_failure_under_marker_rejected() {
         "checking that an absent subject failing with a different error code or message than its marker states yields Defect(WrongFailureUnderMarker) (kills mut-week1-marker-any)"
     );
     let inv = CriterionInventory::load_builtin().expect("built-in criteria.toml must load");
-    let marker_id: MarkerId = serde_json::from_str(&format!("\"{CLAIM_LINT_MARKER_ID}\"")).unwrap();
-    let marker = inv
-        .marker(&marker_id)
-        .expect("claim-lint BD-0021 marker must exist");
+    let marker_id: MarkerId = serde_json::from_str(&format!("\"{EXAMPLE_MARKER}\"")).unwrap();
+    let marker = inv.marker(&marker_id).expect("example marker must exist");
 
     let wrong_code_exec = CheckExecution::fail(
         0,
@@ -258,7 +258,7 @@ fn week1_wrong_failure_under_marker_rejected() {
     assert_eq!(
         outcome,
         CaseOutcome::Defect(DefectKind::WrongFailureUnderMarker {
-            marker: CLAIM_LINT_MARKER_ID.to_string(),
+            marker: EXAMPLE_MARKER.to_string(),
             expected: marker.expected_failure.clone(),
             observed: ObservedFailure::new(
                 "UNRELATED-INTERNAL-ERROR",
@@ -288,10 +288,8 @@ fn week1_wrong_failure_under_marker_rejected() {
 fn week1_absent_subject_success_rejected() {
     eprintln!("checking that an absent subject reporting success yields Defect(VacuousPass)");
     let inv = CriterionInventory::load_builtin().expect("built-in criteria.toml must load");
-    let marker_id: MarkerId = serde_json::from_str(&format!("\"{CLAIM_LINT_MARKER_ID}\"")).unwrap();
-    let marker = inv
-        .marker(&marker_id)
-        .expect("claim-lint BD-0021 marker must exist");
+    let marker_id: MarkerId = serde_json::from_str(&format!("\"{EXAMPLE_MARKER}\"")).unwrap();
+    let marker = inv.marker(&marker_id).expect("example marker must exist");
 
     let success_exec = CheckExecution::pass(1, vec!["absent subject falsely succeeded".into()]);
     let outcome = evaluate_case(EvalSubject::Absent { marker }, &success_exec);
@@ -428,8 +426,11 @@ fn week1_integrity_lane_green() {
     assert!(report.criterion_lane_red_for_expected_only);
     assert_eq!(report.defect_count, 0);
     assert_eq!(report.denominator, 73);
-    assert_eq!(report.genuine_pass_count, 1);
-    assert_eq!(report.expected_red_count, 72);
+    // Each documented retirement (criteria.toml [[retired]]) turns one expected-red case into a pass.
+    let retired = CriterionInventory::load_builtin().unwrap().retired().len();
+    assert_eq!(retired, 1, "BD-0021.2 retired the claim-lint marker");
+    assert_eq!(report.genuine_pass_count, 1 + retired);
+    assert_eq!(report.expected_red_count, 72 - retired);
     assert_eq!(report.runner, None, "runner must be null before §45.2");
     assert_eq!(
         report.host_lane.cross_isa_status,
@@ -447,18 +448,15 @@ fn week1_integrity_lane_green() {
     assert!(report.integrity.claim_lint_registered_under_bd_0021);
     assert!(report.integrity.assertions_executed >= 6);
 
-    // Claim-lint case must be ExpectedRed under its BD-0021 marker.
+    // BD-0021.2: the claim-lint case runs the real lint over the scan scope and passes genuinely.
     let claim_lint = report
         .cases
         .iter()
         .find(|c| c.criterion == CLAIM_LINT_CRITERION_KEY)
         .expect("claim-lint case must be evaluated");
     assert!(
-        matches!(
-            &claim_lint.outcome,
-            CaseOutcome::ExpectedRed { marker, .. } if marker.as_str() == CLAIM_LINT_MARKER_ID
-        ),
-        "claim-lint case must be ExpectedRed under {CLAIM_LINT_MARKER_ID}, got {:?}",
+        matches!(&claim_lint.outcome, CaseOutcome::GenuinePass { assertions_executed } if *assertions_executed > 0),
+        "claim-lint case must be a genuine pass (its marker {CLAIM_LINT_MARKER_ID} is retired), got {:?}",
         claim_lint.outcome
     );
 
