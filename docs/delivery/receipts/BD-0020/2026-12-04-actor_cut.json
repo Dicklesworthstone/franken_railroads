@@ -1,0 +1,234 @@
+{
+ "bead": "BD-0020",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "2041878451cb73665c1923e9216658a45b7045e1",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47438166325,
+  "mutation_run_id": 47438166325,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 125,
+    "killed": 125,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 125,
+    "killed": 125,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {},
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "actor_cursor_same_principal_generation",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/actor_cut.rs",
+   "fn": "actor_cursor_same_principal_generation"
+  },
+  {
+   "name": "actor_cursor_foreign_principal",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/actor_cut.rs",
+   "fn": "actor_cursor_foreign_principal"
+  },
+  {
+   "name": "actor_cursor_foreign_generation",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/actor_cut.rs",
+   "fn": "actor_cursor_foreign_generation"
+  },
+  {
+   "name": "actor_cursor_not_witnessed",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/actor_cut.rs",
+   "fn": "actor_cursor_not_witnessed"
+  },
+  {
+   "name": "actor_dated_with_cursor_refused",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/actor_cut.rs",
+   "fn": "actor_dated_with_cursor_refused"
+  },
+  {
+   "name": "actor_dated_in_simulation_refused",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/actor_cut.rs",
+   "fn": "actor_dated_in_simulation_refused"
+  },
+  {
+   "name": "actor_no_basis_refused",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/actor_cut.rs",
+   "fn": "actor_no_basis_refused"
+  },
+  {
+   "name": "actor_dated_correction_desks_a_b",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/actor_cut.rs",
+   "fn": "actor_dated_correction_desks_a_b"
+  },
+  {
+   "name": "actor_same_tick_order",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/actor_cut.rs",
+   "fn": "actor_same_tick_order"
+  },
+  {
+   "name": "actor_bilateral_report",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/actor_cut.rs",
+   "fn": "actor_bilateral_report"
+  },
+  {
+   "name": "actor_withdrawn_grant_warm_hit",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/actor_cut.rs",
+   "fn": "actor_withdrawn_grant_warm_hit"
+  },
+  {
+   "name": "actor_cut_ids_differ_by_position",
+   "verdict": "pass",
+   "file": "crates/frr-claim/tests/actor_cut.rs",
+   "fn": "actor_cut_ids_differ_by_position"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-mf2-admit-at-publication",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "actor_bilateral_report",
+    "actor_cursor_same_principal_generation",
+    "actor_same_tick_order"
+   ],
+   "activation": 9
+  },
+  {
+   "id": "mut-mf2-equal-ts-beyond-cursor",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "actor_cursor_same_principal_generation",
+    "actor_same_tick_order"
+   ],
+   "activation": 10
+  },
+  {
+   "id": "mut-mf2-single-availability-time",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "actor_bilateral_report",
+    "actor_cursor_same_principal_generation",
+    "actor_dated_correction_desks_a_b",
+    "actor_same_tick_order"
+   ],
+   "activation": 14
+  },
+  {
+   "id": "mut-mf2-admit-at-publication",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "actor_bilateral_report",
+    "actor_cursor_same_principal_generation",
+    "actor_same_tick_order"
+   ],
+   "activation": 9
+  },
+  {
+   "id": "mut-mf2-equal-ts-beyond-cursor",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "actor_cursor_same_principal_generation",
+    "actor_same_tick_order"
+   ],
+   "activation": 10
+  },
+  {
+   "id": "mut-mf2-single-availability-time",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "actor_bilateral_report",
+    "actor_cursor_same_principal_generation",
+    "actor_dated_correction_desks_a_b",
+    "actor_same_tick_order"
+   ],
+   "activation": 14
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47438166325/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:405f7aa42601949e00992746475bb99bb51e3027111f6fa4befdf10a03a63aa5"
+  },
+  {
+   "path": "ci-artifact:47438166325/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:45d74f5a86f34d07470a54fd833b3e484b099f4531a87ada09d3a713d8f21c86"
+  },
+  {
+   "path": "ci-artifact:47438166325/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:5052150f2a9b763453bc839caaa35056cbeac4b1faa2bfe7302d410ce488c54f"
+  },
+  {
+   "path": "ci-artifact:47438166325/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:889b02b182c377f251b63b5784b60e5a84106b6b2497545f4a5451e037deae7a"
+  },
+  {
+   "path": "crates/frr-claim/src/cut/actor.rs",
+   "sha256": "sha256:63c9f5de21b110e89849b89186882006290b43d4576018843e43cd606269bf1e"
+  },
+  {
+   "path": "crates/frr-claim/src/cut.rs",
+   "sha256": "sha256:fc59bbdb6aa18e4e7a22f68a7227d7b81557068a6fbb353c7b5db82bad864ac2"
+  },
+  {
+   "path": "crates/frr-claim/src/cache.rs",
+   "sha256": "sha256:456ae1deaa22e46cdb1cd749d9f8924c5e9d5614f12f4ac1dae9c8669aff803e"
+  },
+  {
+   "path": "docs/adr/ADR-TBA-per-principal-availability.md",
+   "sha256": "sha256:d8bb741361063c4d2cc343534173ffba72d2761bb88bec8af9aeff964c8dc6f8"
+  },
+  {
+   "path": "docs/contracts/mf2_visibility.md",
+   "sha256": "sha256:a9095f723df2446b4758a2f05dcb9f175f52bf54f8ce9e87c6017860f8d4b1ea"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:8a0a861ceb2b81e1f78a180860c0f8e1af767d2d81dc29629ead18c5065977bb"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Author = verifier: FoggySpring wrote this bead while all panes were quota-blocked; self-review against the bead text, not independent verification.",
+  "Shapes are HYPOTHESIS names: VisibilityBasisView::Cursor carries the witnessed delivery's tick; Dated instants are UTC (Waybill's projection resolves CivilInstant); datum ids are ContentHash (frr-core has no AdmissionId).",
+  "EvidenceRead's boolean actor_visibility_admitted is replaced by actor_visibility_basis, replay_generation and actor_grant_withdrawn (defaults: no basis, unknown generation, not withdrawn); the BD-0019.3 doubles answer with the basis their admitted relation witnesses, and every BD-0019.x test still passes with unchanged EvidenceCutIds.",
+  "The withdrawn grant (test 11) is refused with RC-302 (Authority, exit 7): UseService returns a registered frr-core Refusal, so the bead's CV-6 placeholder cannot ride that path; BD-0014's review may assign a dedicated row.",
+  "AC 'BD-0025's SourceEntry/AdmissionReceipt v1 includes the field before GATE-SRC-FREEZE' is checked at BD-0031's filing, as the AC states; the field contract is docs/contracts/mf2_visibility.md."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

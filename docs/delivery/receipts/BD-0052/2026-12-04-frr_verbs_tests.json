@@ -1,0 +1,336 @@
+{
+ "bead": "BD-0052",
+ "kind": "unit_tests",
+ "date": "2026-12-04",
+ "commit": "2041878451cb73665c1923e9216658a45b7045e1",
+ "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+ "runner": null,
+ "run_dir_digest": null,
+ "summary": {
+  "lane_run_id": 47438166325,
+  "mutation_run_id": 47438166325,
+  "lanes": {
+   "lane-x86_64-linux": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   },
+   "lane-aarch64-macos": {
+    "status": "green",
+    "test_debug_exit": 0,
+    "test_release_exit": 0
+   }
+  },
+  "mutation_lane_summary": {
+   "x86_64-linux": {
+    "registered": 125,
+    "killed": 125,
+    "survived": 0,
+    "invalid_run": 0
+   },
+   "aarch64-macos": {
+    "registered": 125,
+    "killed": 125,
+    "survived": 0,
+    "invalid_run": 0
+   }
+  },
+  "compile_fail_doctests": {
+   "crates/frr-verbs/src/envelope.rs": 4
+  },
+  "supporting_tests": {}
+ },
+ "tests": [
+  {
+   "name": "registry_loads_and_validates",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "registry_loads_and_validates"
+  },
+  {
+   "name": "refusal_codes_registered",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "refusal_codes_registered"
+  },
+  {
+   "name": "cluster_max_seven",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "cluster_max_seven"
+  },
+  {
+   "name": "name_rendering",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "name_rendering"
+  },
+  {
+   "name": "name_collision_refused",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "name_collision_refused"
+  },
+  {
+   "name": "admin_never_in_mcp",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "admin_never_in_mcp"
+  },
+  {
+   "name": "growable_verbs_need_budget_and_paging",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "growable_verbs_need_budget_and_paging"
+  },
+  {
+   "name": "capability_link_resolves",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "capability_link_resolves"
+  },
+  {
+   "name": "release_verbs_cli_refusal_only",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "release_verbs_cli_refusal_only"
+  },
+  {
+   "name": "envelope_flags_always_false",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "envelope_flags_always_false"
+  },
+  {
+   "name": "no_flag_setter",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "no_flag_setter"
+  },
+  {
+   "name": "protocol_scalars_typed",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "protocol_scalars_typed"
+  },
+  {
+   "name": "schema_regeneration_empty_diff",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "schema_regeneration_empty_diff"
+  },
+  {
+   "name": "est_tokens_estimator",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "est_tokens_estimator"
+  },
+  {
+   "name": "owner_rows_labelled",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "owner_rows_labelled"
+  },
+  {
+   "name": "subcommands_not_counted",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "subcommands_not_counted"
+  },
+  {
+   "name": "consolidated_names_not_dispatched",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "consolidated_names_not_dispatched"
+  },
+  {
+   "name": "governance_names_absent",
+   "verdict": "pass",
+   "file": "crates/frr-verbs/tests/registry.rs",
+   "fn": "governance_names_absent"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "mut-verbs-skip-collision-check",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "name_collision_refused"
+   ],
+   "activation": 17
+  },
+  {
+   "id": "mut-verbs-admin-mcp-allowed",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "admin_never_in_mcp"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-verbs-budget-optional",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "growable_verbs_need_budget_and_paging"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-verbs-capability-unchecked",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "capability_link_resolves"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-verbs-const-true-flag",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "envelope_flags_always_false"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-verbs-count-ops-as-verbs",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "cluster_max_seven",
+    "registry_loads_and_validates",
+    "subcommands_not_counted"
+   ],
+   "activation": 9
+  },
+  {
+   "id": "mut-verbs-consolidation-as-alias",
+   "isa": "x86_64-linux",
+   "verdict": "Killed",
+   "failed": [
+    "consolidated_names_not_dispatched"
+   ],
+   "activation": 3
+  },
+  {
+   "id": "mut-verbs-skip-collision-check",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "name_collision_refused"
+   ],
+   "activation": 17
+  },
+  {
+   "id": "mut-verbs-admin-mcp-allowed",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "admin_never_in_mcp"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-verbs-budget-optional",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "growable_verbs_need_budget_and_paging"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-verbs-capability-unchecked",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "capability_link_resolves"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-verbs-const-true-flag",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "envelope_flags_always_false"
+   ],
+   "activation": 1
+  },
+  {
+   "id": "mut-verbs-count-ops-as-verbs",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "cluster_max_seven",
+    "registry_loads_and_validates",
+    "subcommands_not_counted"
+   ],
+   "activation": 9
+  },
+  {
+   "id": "mut-verbs-consolidation-as-alias",
+   "isa": "aarch64-macos",
+   "verdict": "Killed",
+   "failed": [
+    "consolidated_names_not_dispatched"
+   ],
+   "activation": 3
+  }
+ ],
+ "artifacts": [
+  {
+   "path": "ci-artifact:47438166325/lane-x86_64-linux-report/lane-x86_64-linux.json",
+   "sha256": "sha256:405f7aa42601949e00992746475bb99bb51e3027111f6fa4befdf10a03a63aa5"
+  },
+  {
+   "path": "ci-artifact:47438166325/lane-aarch64-macos-report/lane-aarch64-macos.json",
+   "sha256": "sha256:45d74f5a86f34d07470a54fd833b3e484b099f4531a87ada09d3a713d8f21c86"
+  },
+  {
+   "path": "ci-artifact:47438166325/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+   "sha256": "sha256:5052150f2a9b763453bc839caaa35056cbeac4b1faa2bfe7302d410ce488c54f"
+  },
+  {
+   "path": "ci-artifact:47438166325/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+   "sha256": "sha256:889b02b182c377f251b63b5784b60e5a84106b6b2497545f4a5451e037deae7a"
+  },
+  {
+   "path": "registries/verbs.toml",
+   "sha256": "sha256:01ff88647aa72f5b989d40359759718d169aefd92e2a7df59ff64e85390b32e4"
+  },
+  {
+   "path": "crates/frr-verbs/src/envelope.rs",
+   "sha256": "sha256:c4e698023d8c527cf7b3d2d24ab3b45ea9b522b350d426176953638ecaa39eed"
+  },
+  {
+   "path": "crates/frr-verbs/src/registry.rs",
+   "sha256": "sha256:faa3d10cada925ea0b0dcadd715d0d1200aa55d78a3a560260b597dd7eac2792"
+  },
+  {
+   "path": "crates/frr-verbs/src/schema.rs",
+   "sha256": "sha256:4d983e7b99e59f859dbd94f39a6f223c8cf6499d41299e74e2dbd1cf78895406"
+  },
+  {
+   "path": "xtask/src/verbs.rs",
+   "sha256": "sha256:ae0983f5018a50182e79a561cb8564d4e523c61462415d826935b229be6bc324"
+  },
+  {
+   "path": "crates/frr-harness/mutations/registry.toml",
+   "sha256": "sha256:8a0a861ceb2b81e1f78a180860c0f8e1af767d2d81dc29629ead18c5065977bb"
+  }
+ ],
+ "deviations": [
+  "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+  "Author = verifier: FoggySpring wrote this bead while all panes were quota-blocked; self-review against the bead text, not independent verification.",
+  "frr-verbs is a pure crate (check-caps forbids std::fs/env/process even in bins): Registry::load(&Path) is Registry::parse(&str), check_schemas takes a file map, and the report is `cargo xtask verbs-report` (a CHECKS row); registries/verbs.toml is registered under a new registry-check validator `verbs` (capability links checked where the BD-0047 inventory exists, ddfb2c7).",
+  "Test 11 is rustdoc compile_fail blocks in src/envelope.rs (no trybuild dependency) beside a compiling control; tests/registry.rs::no_flag_setter guards them. E-codes are enforced by rustdoc only on nightly.",
+  "Per-verb detail fields with no owner row (caps, refusals, budgets, paging, jobs, surfaces, walls, matrix rows) are HYPOTHESIS seed defaults stated in the seed header; schema ids follow SchemaId's lowercase-letter grammar (hyphens dropped, ns11 spelled nseleven).",
+  "Test 5's CLI pair is w.x-y / w.x_y (a-b is not a cluster.verb name); validation is split into validate() and validate_links(refusals, subjects)."
+ ],
+ "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only."
+}

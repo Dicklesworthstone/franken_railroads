@@ -1,0 +1,205 @@
+{
+  "artifacts": [
+    {
+      "path": "ci-artifact:47438166325/lane-x86_64-linux-report/lane-x86_64-linux.json",
+      "sha256": "sha256:405f7aa42601949e00992746475bb99bb51e3027111f6fa4befdf10a03a63aa5"
+    },
+    {
+      "path": "ci-artifact:47438166325/lane-aarch64-macos-report/lane-aarch64-macos.json",
+      "sha256": "sha256:45d74f5a86f34d07470a54fd833b3e484b099f4531a87ada09d3a713d8f21c86"
+    },
+    {
+      "path": "ci-artifact:47438166325/mutation-x86_64-linux-report/mutation-x86_64-linux.json",
+      "sha256": "sha256:5052150f2a9b763453bc839caaa35056cbeac4b1faa2bfe7302d410ce488c54f"
+    },
+    {
+      "path": "ci-artifact:47438166325/mutation-aarch64-macos-report/mutation-aarch64-macos.json",
+      "sha256": "sha256:889b02b182c377f251b63b5784b60e5a84106b6b2497545f4a5451e037deae7a"
+    },
+    {
+      "path": "crates/frr-core/tests/fa_money_battery.rs",
+      "sha256": "sha256:8a7db5bf5b15463804c889a71deda4ae192ba1b4a76fe37c1fc412d1350195d5"
+    },
+    {
+      "path": "crates/frr-core/src/quantity/fa_money.rs",
+      "sha256": "sha256:85259e31d9fd3bdb658c30c6831bf5b5c70260f9148d4b2cad03e0bde4d9c7ba"
+    },
+    {
+      "path": "Cargo.lock",
+      "sha256": "sha256:1cb269f642ffbe1080d8b1360cf22769bef858e8b7905d9175341cabfac1326f"
+    },
+    {
+      "path": "crates/frr-harness/mutations/registry.toml",
+      "sha256": "sha256:8a0a861ceb2b81e1f78a180860c0f8e1af767d2d81dc29629ead18c5065977bb"
+    },
+    {
+      "path": "fixtures/core/fa_money_battery.json",
+      "sha256": "sha256:6454476aa73f745ad66d7de8fb73e005c77b93e6a7665e719fe91305d7cd1343"
+    }
+  ],
+  "bead": "BD-0346",
+  "commit": "2041878451cb73665c1923e9216658a45b7045e1",
+  "date": "2026-12-04",
+  "deviations": [
+    "Bead test numbers map to the same-named functions in the files listed; mutants and kills are read from the registry at the commit.",
+    "Author = verifier: FoggySpring wrote this bead while all panes were quota-blocked; self-review against the bead text, not independent verification.",
+    "CI coverage: the battery is cfg(feature = \"fa-money-core\"); per-push lanes compile it to zero tests. The CI evidence is the mutation lane on both ISAs: the frr-core/fa_money_battery baseline (features fa-money-core, fa-money-alloc, fa-money-probe) is green on x86_64-linux and aarch64-macos and mut-dr-ex03-bare-unit is Killed with its exact kills; cross_isa pins the battery receipt digest 6bfdc524...41ed on both. Per-push feature coverage belongs to BD-0213's supported-closures lane.",
+    "The battery receipt BD-0347 cites is fixtures/core/fa_money_battery.json (written by receipt_complete under FRR_BATTERY_RECEIPT_OUT at this commit; its BLAKE3 equals the digest cross_isa pins).",
+    "Case 2's adapter side multiplies by SignedRate -1/1 through FA's Amount::mul_signed_rate with the adapter's error map (the quote API takes unsigned rates only); test 13 reads the resolved closure from Cargo.lock and the manifest (no check-deps root selects the FA features until BD-0347); adapter-only refusals (ZeroRate, OutsideAdmission) equal an in-repo refusal of the same input under the equality rule."
+  ],
+  "kind": "unit_tests",
+  "lane": "lane-x86_64-linux (ubuntu-24.04) + lane-aarch64-macos (macos-15), mutation-<isa> jobs, .github/workflows/lanes.yml",
+  "mutants": [
+    {
+      "activation": 10,
+      "failed": [
+        "battery_mixed_currency_refused",
+        "battery_registry_alias_refused",
+        "cross_isa",
+        "receipt_complete"
+      ],
+      "id": "mut-dr-ex03-bare-unit",
+      "isa": "x86_64-linux",
+      "verdict": "Killed"
+    },
+    {
+      "activation": 10,
+      "failed": [
+        "battery_mixed_currency_refused",
+        "battery_registry_alias_refused",
+        "cross_isa",
+        "receipt_complete"
+      ],
+      "id": "mut-dr-ex03-bare-unit",
+      "isa": "aarch64-macos",
+      "verdict": "Killed"
+    }
+  ],
+  "no_claim": "A named test's pass is read from both lanes' test-debug and test-release steps (exit 0, no failed tests); the lane report lists failures only.",
+  "run_dir_digest": null,
+  "runner": null,
+  "summary": {
+    "compile_fail_doctests": {},
+    "lane_run_id": 47438166325,
+    "lanes": {
+      "lane-aarch64-macos": {
+        "status": "green",
+        "test_debug_exit": 0,
+        "test_release_exit": 0
+      },
+      "lane-x86_64-linux": {
+        "status": "green",
+        "test_debug_exit": 0,
+        "test_release_exit": 0
+      }
+    },
+    "mutation_lane_summary": {
+      "aarch64-macos": {
+        "invalid_run": 0,
+        "killed": 125,
+        "registered": 125,
+        "survived": 0
+      },
+      "x86_64-linux": {
+        "invalid_run": 0,
+        "killed": 125,
+        "registered": 125,
+        "survived": 0
+      }
+    },
+    "mutation_run_id": 47438166325,
+    "supporting_tests": {}
+  },
+  "tests": [
+    {
+      "file": "crates/frr-core/tests/fa_money_battery.rs",
+      "fn": "battery_half_ties_each_law",
+      "name": "battery_half_ties_each_law",
+      "verdict": "pass"
+    },
+    {
+      "file": "crates/frr-core/tests/fa_money_battery.rs",
+      "fn": "battery_min_negation_overflow",
+      "name": "battery_min_negation_overflow",
+      "verdict": "pass"
+    },
+    {
+      "file": "crates/frr-core/tests/fa_money_battery.rs",
+      "fn": "battery_multiplication_overflow",
+      "name": "battery_multiplication_overflow",
+      "verdict": "pass"
+    },
+    {
+      "file": "crates/frr-core/tests/fa_money_battery.rs",
+      "fn": "battery_mixed_currency_refused",
+      "name": "battery_mixed_currency_refused",
+      "verdict": "pass"
+    },
+    {
+      "file": "crates/frr-core/tests/fa_money_battery.rs",
+      "fn": "battery_unequal_scales_residual",
+      "name": "battery_unequal_scales_residual",
+      "verdict": "pass"
+    },
+    {
+      "file": "crates/frr-core/tests/fa_money_battery.rs",
+      "fn": "battery_zero_rate",
+      "name": "battery_zero_rate",
+      "verdict": "pass"
+    },
+    {
+      "file": "crates/frr-core/tests/fa_money_battery.rs",
+      "fn": "battery_one_cent_three_uses",
+      "name": "battery_one_cent_three_uses",
+      "verdict": "pass"
+    },
+    {
+      "file": "crates/frr-core/tests/fa_money_battery.rs",
+      "fn": "battery_partition_replay_conservation",
+      "name": "battery_partition_replay_conservation",
+      "verdict": "pass"
+    },
+    {
+      "file": "crates/frr-core/tests/fa_money_battery.rs",
+      "fn": "battery_registry_alias_refused",
+      "name": "battery_registry_alias_refused",
+      "verdict": "pass"
+    },
+    {
+      "file": "crates/frr-core/tests/fa_money_battery.rs",
+      "fn": "mutant_bare_unit_fails",
+      "name": "mutant_bare_unit_fails",
+      "verdict": "pass"
+    },
+    {
+      "file": "crates/frr-core/tests/fa_money_battery.rs",
+      "fn": "exact_required_before_fa",
+      "name": "exact_required_before_fa",
+      "verdict": "pass"
+    },
+    {
+      "file": "crates/frr-core/tests/fa_money_battery.rs",
+      "fn": "scale_from_binding_only",
+      "name": "scale_from_binding_only",
+      "verdict": "pass"
+    },
+    {
+      "file": "crates/frr-core/tests/fa_money_battery.rs",
+      "fn": "closure_minimal",
+      "name": "closure_minimal",
+      "verdict": "pass"
+    },
+    {
+      "file": "crates/frr-core/tests/fa_money_battery.rs",
+      "fn": "cross_isa",
+      "name": "cross_isa",
+      "verdict": "pass"
+    },
+    {
+      "file": "crates/frr-core/tests/fa_money_battery.rs",
+      "fn": "receipt_complete",
+      "name": "receipt_complete",
+      "verdict": "pass"
+    }
+  ]
+}
