@@ -545,6 +545,48 @@ impl<Q: CanonicalQuantity> Claim<Q> {
         )?;
         let refusal_codes = normalize_refusal_codes(&req.value, req.refusal_codes);
 
+        // NL-5: a required Redacted, Conflicted, Stale or Unknown parent survives into the output;
+        // a non-observed parent becomes Unknown (negative evidence needs a checked coverage model,
+        // which this constructor does not take).
+        let availability = {
+            let worst = [
+                Availability::Redacted,
+                Availability::Conflicted,
+                Availability::Stale,
+                Availability::Unknown,
+            ]
+            .into_iter()
+            .find(|a| parents.iter().any(|p| p.availability == *a));
+            match worst {
+                Some(a) => a,
+                None if parents
+                    .iter()
+                    .any(|p| p.availability == Availability::NotObservable) =>
+                {
+                    Availability::Unknown
+                }
+                None => req.availability,
+            }
+        };
+        // NL-4: a parent's qualification never propagates; a status that only repeats a parent's
+        // receipt starts over as Unearned.
+        let inherited = |receipt: crate::scope::QualificationRef| {
+            parents.iter().any(|p| {
+                matches!(p.calibration,
+                    CalibrationStatus::Qualified { receipt: r }
+                    | CalibrationStatus::Suspended { receipt: r, .. } if r == receipt)
+            })
+        };
+        let calibration = match req.calibration {
+            CalibrationStatus::Qualified { receipt }
+            | CalibrationStatus::Suspended { receipt, .. }
+                if inherited(receipt) =>
+            {
+                CalibrationStatus::Unearned
+            }
+            other => other,
+        };
+
         // Ensure provenance parents list is synchronized with the supplied parents.
         let expected_parent_ids: Vec<ClaimId> = parents.iter().map(|p| p.id()).collect();
         let provenance = if req.provenance.parents().is_empty() {
@@ -578,14 +620,14 @@ impl<Q: CanonicalQuantity> Claim<Q> {
             class: EvidenceClass::Derived,
             colour,
             knowledge: req.knowledge,
-            availability: req.availability,
+            availability,
             value: req.value,
             provenance,
             licence,
             access: req.access,
             authority: req.authority,
             uncertainty,
-            calibration: req.calibration,
+            calibration,
             checks: req.checks,
             validity_domain: req.validity_domain,
             guards: req.guards,
@@ -1005,14 +1047,14 @@ fn verify_support_operation<Q>(
     Ok(())
 }
 
+/// NL-1: the meet of the parents' colours under the partial order of [`crate::nl::colour_meet`]
+/// (`Verified` and `Validated` are incomparable; their meet is `Estimated`).
 fn compute_parent_colour_floor<Q>(parents: &[&Claim<Q>]) -> EvidenceColour {
-    let mut best = parents[0].colour;
-    for parent in &parents[1..] {
-        if parent.colour.rank() < best.rank() {
-            best = parent.colour;
-        }
-    }
-    best
+    parents
+        .iter()
+        .map(|p| p.colour)
+        .reduce(crate::nl::colour_meet)
+        .unwrap_or(EvidenceColour::Unrated)
 }
 
 /// Convenience helper: compute a deterministic cut id over canonical bytes.

@@ -795,3 +795,48 @@ fn isa_stable_ids() {
         eprintln!("[test 19 corpus[{idx:02}]] id={}", claim.id().digest());
     }
 }
+
+/// BD-0021.1: the derivation constructor applies NL-5 (a required `Stale` parent survives into the
+/// output) and NL-4 (a parent's qualification receipt never propagates to the derived Claim).
+#[test]
+fn derive_applies_nl4_nl5() {
+    let (reader, cut, used, prod_access, src_a) = MemoryEvidenceReader::standard();
+    let receipt = QualificationRef::new(h(250), 1);
+    let mut leaf = base_leaf_request(cut, used, prod_access, src_a);
+    leaf.availability = Availability::Stale;
+    leaf.calibration = CalibrationStatus::Qualified { receipt };
+    let parent = Claim::source_leaf(leaf, &reader).expect("stale qualified leaf");
+    let space = *parent.scope().support().space();
+    let mut req = base_derive_request(&[&parent], cut, used, prod_access, parent.unit(), space);
+    req.availability = Availability::Current;
+    req.calibration = CalibrationStatus::Qualified { receipt };
+    let derived = Claim::derive(req, &[&parent], &reader).expect("derivation over a stale parent");
+    assert_eq!(
+        derived.availability(),
+        Availability::Stale,
+        "NL-5: the stale dependency survives"
+    );
+    assert_eq!(
+        derived.calibration(),
+        CalibrationStatus::Unearned,
+        "NL-4: the parent's receipt does not propagate"
+    );
+
+    // Control: a current, unqualified parent leaves the requested labels alone.
+    let fresh =
+        Claim::source_leaf(base_leaf_request(cut, used, prod_access, src_a), &reader).unwrap();
+    let ok = base_derive_request(
+        &[&fresh],
+        cut,
+        used,
+        prod_access,
+        fresh.unit(),
+        *fresh.scope().support().space(),
+    );
+    assert_eq!(
+        Claim::derive(ok, &[&fresh], &reader)
+            .unwrap()
+            .availability(),
+        Availability::Current
+    );
+}
