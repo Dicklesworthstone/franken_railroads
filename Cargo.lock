@@ -608,6 +608,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-cli"
+version = "0.1.0"
+dependencies = [
+ "frr-core",
+ "frr-runtime",
+ "frr-verbs",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "frr-core"
 version = "0.1.0"
 dependencies = [

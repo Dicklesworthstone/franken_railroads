@@ -1,0 +1,78 @@
+{
+  "milestone": "M0-fixture",
+  "ledger_digest": "aaa470c3854d95a0bf494146c58d7c9907df514b4deb534919f5c4865e0268c1",
+  "position": 8,
+  "uses": [
+    {
+      "use_path": "uses/M0-fixture/GATE-FIX-A.md",
+      "consumer": "M0-fixture",
+      "gate": "GATE-FIX-A",
+      "decision": {
+        "use_spec": "8587fc286cce7ff28a8ea2879e775407d9d6f593a0dd65976a5c90fc4b736955",
+        "request_subject": "00a4465334dd1b4c77dac075695dfa2deec34eecee533b7776b1a04af07d6706",
+        "selected": [
+          {
+            "receipt": "a0129131eb9b0a963dc853e3a8411fea99d796e5e7c45c3f6082847025e81a01"
+          }
+        ],
+        "linkage": null,
+        "verdict": "Pass"
+      },
+      "met": true,
+      "unsatisfied": null,
+      "receipt_defects": []
+    },
+    {
+      "use_path": "uses/M0-fixture/GATE-FIX-B.md",
+      "consumer": "M0-fixture",
+      "gate": "GATE-FIX-B",
+      "decision": {
+        "use_spec": "fdb5cb6a6d8a9a57c432fb9c24c1fddf4e235e4616ba874a221d8f31777e00c1",
+        "request_subject": "aa76530bcbde2c9bd0e383fbe71589dd9831a768956ae618f361a40e7a2b9c5d",
+        "selected": [],
+        "linkage": null,
+        "verdict": {
+          "NotRun": {
+            "cause": "no eligible receipt for required check `check-b`"
+          }
+        }
+      },
+      "met": false,
+      "unsatisfied": {
+        "missing": [
+          {
+            "CheckKey": "check-b"
+          }
+        ],
+        "would_meet": [
+          "file an eligible receipt for `GATE-FIX-B` key `check-b`"
+        ]
+      },
+      "receipt_defects": []
+    },
+    {
+      "use_path": "uses/M0-fixture/GATE-FIX-C.md",
+      "consumer": "M0-fixture",
+      "gate": "GATE-FIX-C",
+      "decision": {
+        "use_spec": "ed8a36d5f3665380ff9ef5e3d67d0701b7ef5be66c60a52b53f4b81dab3bc027",
+        "request_subject": "6f6ca4116c465703d0412a077decbb181f60a3cad93616005a27593ba15b39f4",
+        "selected": [
+          {
+            "receipt": "4ae295ab6d44b7b09ee434535d04fb33ce0e74186538e037d9f4367410c05c14"
+          }
+        ],
+        "linkage": null,
+        "verdict": {
+          "FallbackExercised": {
+            "fallback": "fb-c"
+          }
+        }
+      },
+      "met": true,
+      "unsatisfied": null,
+      "receipt_defects": []
+    }
+  ],
+  "verdict": "Unmet"
+}

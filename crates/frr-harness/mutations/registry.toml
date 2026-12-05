@@ -1055,3 +1055,38 @@ package = "frr-bench"
 test = "bench"
 kills = ["spin_calibration"]
 bead = "BD-0045"
+
+[[mutant]]
+id = "mut-cli-alias-consolidated"
+package = "frr-cli"
+test = "cli"
+kills = ["consolidated_spelling_hint"]
+bead = "BD-0053"
+
+[[mutant]]
+id = "mut-cli-stdout-diagnostic"
+package = "frr-cli"
+test = "cli"
+kills = ["consolidated_spelling_hint", "degraded_read_only_warning", "doctor_apply_rejects_other_digest", "doctor_plan_digest_stable", "doctor_renders_gate_predicate", "doctor_reports_missing_capabilities", "frr_robot_env_override", "help_equals_verbs", "help_has_two_examples_and_refusals", "mutating_verb_rc612_exit4", "panic_never_exit1", "release_verbs_rc312", "robot_default_when_not_tty", "robot_docs_budget", "robot_docs_complete", "stdout_only_envelopes", "unknown_verb_exit2", "verbs_lists_registry"]
+bead = "BD-0053"
+
+[[mutant]]
+id = "mut-cli-release-as-unknown"
+package = "frr-cli"
+test = "cli"
+kills = ["help_has_two_examples_and_refusals", "release_verbs_rc312"]
+bead = "BD-0053"
+
+[[mutant]]
+id = "mut-cli-doctor-missing-as-pass"
+package = "frr-cli"
+test = "cli"
+kills = ["doctor_reports_missing_capabilities"]
+bead = "BD-0053"
+
+[[mutant]]
+id = "mut-cli-apply-any-digest"
+package = "frr-cli"
+test = "cli"
+kills = ["doctor_apply_rejects_other_digest"]
+bead = "BD-0053"
