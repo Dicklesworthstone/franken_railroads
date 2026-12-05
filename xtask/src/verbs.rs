@@ -12,7 +12,9 @@ use std::process::ExitCode;
 
 use frr_verbs::registry::{self, RefusalTable, Registry, RegistryError, SubjectTable};
 use frr_verbs::schema;
+use frr_verbs::seeds;
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 
 use crate::registry::Violation;
 
@@ -227,6 +229,126 @@ pub fn check(args: &[String]) -> ExitCode {
 }
 
 /// `registry-check` validator `verbs`: the file parses and every frr-verbs rule holds.
+/// `cargo xtask licence-resolution <fixture> [--repo <dir>] [--out <json>]` (BD-0064): every case of the known-answer table
+/// through `frr_verbs::seeds::run_fixture`, the same resolver the `licence_resolution_known_answers` test
+/// runs. The report carries each outcome, the mismatch count and the table's sha256 (published for
+/// BD-0137). Exit 0 when every case matches, 3 when any does not, 2 on usage, 5 on I/O.
+pub fn licence_resolution(args: &[String]) -> ExitCode {
+    let usage = || {
+        eprintln!("usage: cargo xtask licence-resolution <fixture> [--repo <dir>] [--out <json>]");
+        ExitCode::from(2)
+    };
+    let Some((fixture, rest)) = args.split_first() else {
+        return usage();
+    };
+    let (mut repo, mut out) = (PathBuf::from("."), None);
+    for pair in rest.chunks(2) {
+        match pair {
+            [flag, v] if flag == "--repo" => repo = PathBuf::from(v),
+            [flag, v] if flag == "--out" => out = Some(v),
+            _ => return usage(),
+        }
+    }
+    let text = match std::fs::read_to_string(repo.join(fixture)) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("{fixture}: {e}");
+            return ExitCode::from(5);
+        }
+    };
+    let table: seeds::ResolutionFixture = match toml::from_str(&text) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("{fixture}: {e}");
+            return ExitCode::from(5);
+        }
+    };
+    let outcomes = seeds::run_fixture(&table);
+    let mismatches = outcomes.iter().filter(|o| !o.ok()).count();
+    let report = json!({
+        "check": "licence_resolution",
+        "fixture": fixture,
+        "fixture_sha256": format!("{:x}", Sha256::digest(text.as_bytes())),
+        "cases_total": outcomes.len(),
+        "mismatches": mismatches,
+        "refused_bytes_sent": outcomes.iter().filter(|o| matches!(o.got, seeds::Resolution::Refuse(_))).map(|o| o.bytes_sent).sum::<usize>(),
+        "cases": outcomes,
+    });
+    let text = format!("{report:#}\n");
+    if let Some(p) = out
+        && let Err(e) = std::fs::write(p, &text)
+    {
+        eprintln!("{p}: {e}");
+        return ExitCode::from(5);
+    }
+    print!("{text}");
+    eprintln!(
+        "licence-resolution: {} case(s), {mismatches} mismatch(es)",
+        outcomes.len()
+    );
+    ExitCode::from(if mismatches == 0 { 0 } else { 3 })
+}
+
+/// `registries/licence_positions.toml` (BD-0064): parse, then `frr_verbs::seeds::validate_licence`.
+pub fn check_licence_positions(repo: &Path, rel: &str, out: &mut Vec<Violation>) -> usize {
+    let text = read_or_report(repo, rel, "licence_positions_schema", out);
+    let Some(text) = text else { return 0 };
+    match seeds::parse_licence(&text) {
+        Ok(reg) => {
+            push_seed(rel, seeds::validate_licence(&reg), out);
+            reg.row.len()
+        }
+        Err(e) => {
+            push_seed(rel, vec![e], out);
+            0
+        }
+    }
+}
+
+/// `registries/policy_matrix.toml` (BD-0064): parse, then `frr_verbs::seeds::validate_matrix`.
+pub fn check_policy_matrix(repo: &Path, rel: &str, out: &mut Vec<Violation>) -> usize {
+    let text = read_or_report(repo, rel, "policy_matrix_schema", out);
+    let Some(text) = text else { return 0 };
+    match seeds::parse_matrix(&text) {
+        Ok(m) => {
+            push_seed(rel, seeds::validate_matrix(&m), out);
+            m.cell.len()
+        }
+        Err(e) => {
+            push_seed(rel, vec![e], out);
+            0
+        }
+    }
+}
+
+fn read_or_report(
+    repo: &Path,
+    rel: &str,
+    rule: &'static str,
+    out: &mut Vec<Violation>,
+) -> Option<String> {
+    std::fs::read_to_string(repo.join(rel))
+        .map_err(|e| {
+            out.push(Violation {
+                rule,
+                path: rel.to_owned(),
+                detail: format!("read: {e}"),
+            })
+        })
+        .ok()
+}
+
+fn push_seed(rel: &str, found: Vec<seeds::SeedViolation>, out: &mut Vec<Violation>) {
+    out.extend(found.into_iter().map(|f| Violation {
+        rule: f.rule,
+        path: rel.to_owned(),
+        detail: match f.row {
+            Some(n) => format!("row {n}: {}", f.detail),
+            None => f.detail,
+        },
+    }));
+}
+
 pub fn check_registry(repo: &Path, rel: &str, out: &mut Vec<Violation>) -> usize {
     let mut v = |detail: String| {
         out.push(Violation {

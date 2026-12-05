@@ -1,0 +1,205 @@
+# Licence positions (BD-0064; plan §28.10, §37.3; OD-01, ID-50, MF-12). One row per exact use: provider,
+# operation, executor, recipient and use basis. Resolution is per requested use, never per provider name:
+# `blocked`, `undecided` or no row for the exact use is refused with RC-306 before any world is opened or any
+# byte is sent; `internal-only` confers no publication right; an owner-use row never covers third-party
+# reliance. Read by `frr doctor` (a missing or invalid file fails the doctor) and validated by
+# `xtask registry-check` (frr_verbs::seeds). The owner's OD-01 decision stays open: Restricted-Party-related
+# providers are `undecided` until its ADR exists.
+
+schema_version = 1
+
+# Owner-local deterministic and scripted lanes: the partner-independent path (ID-50).
+[[row]]
+lane = 1
+provider = "frr-scripted"
+position = "permitted"
+adr_ref = "ID-50"
+operating_party = "owner"
+restricted_party_relationship = "none"
+covered_artifacts = "frr workspace binaries and the asupersync dependency"
+operation = "software_execution"
+executor = "owner-local"
+recipient = "owner"
+payload_scope = "simulation worlds and their traces"
+publication_scope = "internal"
+reviewed_decision = "plan §28.10 default: an owner-local scripted run stays available"
+use_basis = "owner_use"
+
+[[row]]
+lane = 2
+provider = "frr-deterministic"
+position = "permitted"
+adr_ref = "ID-50"
+operating_party = "owner"
+restricted_party_relationship = "none"
+covered_artifacts = "frr workspace binaries and the asupersync dependency"
+operation = "software_execution"
+executor = "owner-local"
+recipient = "owner"
+payload_scope = "simulation worlds and their traces"
+publication_scope = "internal"
+reviewed_decision = "plan §28.10 default: an owner-local deterministic run stays available"
+use_basis = "owner_use"
+
+# A provider with no recorded Restricted-Party relationship: a decided `permitted` position for internal
+# use (ID-50).
+[[row]]
+lane = 3
+provider = "google"
+position = "permitted"
+adr_ref = "ID-50"
+operating_party = "owner"
+restricted_party_relationship = "none"
+covered_artifacts = "frr workspace binaries and the asupersync dependency"
+operation = "brief"
+executor = "google"
+recipient = "owner"
+payload_scope = "task briefs and observations"
+publication_scope = "internal"
+reviewed_decision = "ID-50: no Restricted-Party relationship recorded; internal use permitted"
+use_basis = "owner_use"
+
+[[row]]
+lane = 3
+provider = "google"
+position = "permitted"
+adr_ref = "ID-50"
+operating_party = "owner"
+restricted_party_relationship = "none"
+covered_artifacts = "frr workspace binaries and the asupersync dependency"
+operation = "software_execution"
+executor = "google"
+recipient = "owner"
+payload_scope = "task briefs and observations"
+publication_scope = "internal"
+reviewed_decision = "ID-50: no Restricted-Party relationship recorded; internal use permitted"
+use_basis = "owner_use"
+
+# Restricted-Party-related providers (asupersync rider lines 18-22): `undecided` until OD-01's ADR exists.
+[[row]]
+lane = 4
+provider = "anthropic"
+position = "undecided"
+adr_ref = "OD-01"
+operating_party = "owner"
+restricted_party_relationship = "Restricted Party: Anthropic, PBC (asupersync rider lines 18-22)"
+covered_artifacts = "frr workspace binaries and the asupersync dependency"
+operation = "brief"
+executor = "anthropic"
+recipient = "owner"
+payload_scope = "none until OD-01 decides"
+publication_scope = "internal"
+reviewed_decision = "OD-01 open: no permission until the owner records a position ADR"
+use_basis = "owner_use"
+
+[[row]]
+lane = 4
+provider = "anthropic"
+position = "undecided"
+adr_ref = "OD-01"
+operating_party = "owner"
+restricted_party_relationship = "Restricted Party: Anthropic, PBC (asupersync rider lines 18-22)"
+covered_artifacts = "frr workspace binaries and the asupersync dependency"
+operation = "software_execution"
+executor = "anthropic"
+recipient = "owner"
+payload_scope = "none until OD-01 decides"
+publication_scope = "internal"
+reviewed_decision = "OD-01 open: no permission until the owner records a position ADR"
+use_basis = "owner_use"
+
+[[row]]
+lane = 4
+provider = "anthropic"
+position = "undecided"
+adr_ref = "OD-01"
+operating_party = "owner"
+restricted_party_relationship = "Restricted Party: Anthropic, PBC (asupersync rider lines 18-22)"
+covered_artifacts = "frr workspace binaries and the asupersync dependency"
+operation = "benchmark_participation"
+executor = "anthropic"
+recipient = "owner"
+payload_scope = "none until OD-01 decides"
+publication_scope = "internal"
+reviewed_decision = "OD-01 open: no permission until the owner records a position ADR"
+use_basis = "owner_use"
+
+[[row]]
+lane = 4
+provider = "anthropic"
+position = "undecided"
+adr_ref = "OD-01"
+operating_party = "owner"
+restricted_party_relationship = "Restricted Party: Anthropic, PBC (asupersync rider lines 18-22)"
+covered_artifacts = "frr workspace binaries and the asupersync dependency"
+operation = "artifact_export"
+executor = "anthropic"
+recipient = "owner"
+payload_scope = "none until OD-01 decides"
+publication_scope = "internal"
+reviewed_decision = "OD-01 open: no permission until the owner records a position ADR"
+use_basis = "owner_use"
+
+[[row]]
+lane = 5
+provider = "openai"
+position = "undecided"
+adr_ref = "OD-01"
+operating_party = "owner"
+restricted_party_relationship = "Restricted Party: OpenAI, L.L.C. (asupersync rider lines 18-22)"
+covered_artifacts = "frr workspace binaries and the asupersync dependency"
+operation = "brief"
+executor = "openai"
+recipient = "owner"
+payload_scope = "none until OD-01 decides"
+publication_scope = "internal"
+reviewed_decision = "OD-01 open: no permission until the owner records a position ADR"
+use_basis = "owner_use"
+
+[[row]]
+lane = 5
+provider = "openai"
+position = "undecided"
+adr_ref = "OD-01"
+operating_party = "owner"
+restricted_party_relationship = "Restricted Party: OpenAI, L.L.C. (asupersync rider lines 18-22)"
+covered_artifacts = "frr workspace binaries and the asupersync dependency"
+operation = "software_execution"
+executor = "openai"
+recipient = "owner"
+payload_scope = "none until OD-01 decides"
+publication_scope = "internal"
+reviewed_decision = "OD-01 open: no permission until the owner records a position ADR"
+use_basis = "owner_use"
+
+[[row]]
+lane = 5
+provider = "openai"
+position = "undecided"
+adr_ref = "OD-01"
+operating_party = "owner"
+restricted_party_relationship = "Restricted Party: OpenAI, L.L.C. (asupersync rider lines 18-22)"
+covered_artifacts = "frr workspace binaries and the asupersync dependency"
+operation = "benchmark_participation"
+executor = "openai"
+recipient = "owner"
+payload_scope = "none until OD-01 decides"
+publication_scope = "internal"
+reviewed_decision = "OD-01 open: no permission until the owner records a position ADR"
+use_basis = "owner_use"
+
+[[row]]
+lane = 5
+provider = "openai"
+position = "undecided"
+adr_ref = "OD-01"
+operating_party = "owner"
+restricted_party_relationship = "Restricted Party: OpenAI, L.L.C. (asupersync rider lines 18-22)"
+covered_artifacts = "frr workspace binaries and the asupersync dependency"
+operation = "artifact_export"
+executor = "openai"
+recipient = "owner"
+payload_scope = "none until OD-01 decides"
+publication_scope = "internal"
+reviewed_decision = "OD-01 open: no permission until the owner records a position ADR"
+use_basis = "owner_use"

@@ -336,6 +336,18 @@ required = { id = "string", owner_section = "string", fixture = "string", expect
 optional = { production_closure_receipt = "string", note = "string" }
 
 [[registry]]
+name = "licence-positions"
+files = ["registries/licence_positions.toml"]
+validator = "licence-positions"
+note = "BD-0064 OD-01 licence positions, one row per exact use (frr_verbs::seeds::validate_licence; read by frr doctor)"
+
+[[registry]]
+name = "policy-matrix"
+files = ["registries/policy_matrix.toml"]
+validator = "policy-matrix"
+note = "BD-0064 policy-matrix seed, 1,440 explicit cells, envelope_real R3, OD-03 absent (frr_verbs::seeds::validate_matrix; read by frr doctor)"
+
+[[registry]]
 name = "verbs"
 files = ["registries/verbs.toml"]
 validator = "verbs"

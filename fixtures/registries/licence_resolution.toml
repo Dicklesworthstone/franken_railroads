@@ -1,0 +1,135 @@
+# Licence resolution known answers (BD-0064; plan §28.10, §37.3; MF-12). A pure decision table from a
+# requested use (provider, operation, executor, recipient, use basis, publication scope) to `permit`,
+# `permit_internal_only` or `{ refuse = 306 }` (RC-306). BD-0137's session-start and outbound-transfer checks
+# and BD-0122's generator run this table unchanged; its sha256 is published with BD-0064's receipt.
+# Cases 1-8 are the bead's eight known answers; case 9 (no registry at all) is the fail-closed answer the
+# `missing registry treated as empty-permit` mutant must fail. The table carries its own rows, so it does not
+# move when registries/licence_positions.toml gains positions; provider names here are placeholders.
+
+schema_version = 1
+
+[[row]]
+lane = 9
+provider = "provider-plain"
+position = "permitted"
+adr_ref = "fixture"
+operating_party = "owner"
+restricted_party_relationship = "none"
+covered_artifacts = "covered software"
+operation = "software_execution"
+executor = "provider-plain"
+recipient = "owner"
+payload_scope = "observations"
+publication_scope = "internal"
+reviewed_decision = "fixture row"
+use_basis = "owner_use"
+
+[[row]]
+lane = 9
+provider = "provider-restricted"
+position = "undecided"
+adr_ref = "fixture"
+operating_party = "owner"
+restricted_party_relationship = "Restricted Party (fixture)"
+covered_artifacts = "covered software"
+operation = "brief"
+executor = "provider-restricted"
+recipient = "owner"
+payload_scope = "observations"
+publication_scope = "internal"
+reviewed_decision = "fixture row"
+use_basis = "owner_use"
+
+[[row]]
+lane = 9
+provider = "provider-restricted"
+position = "permitted"
+adr_ref = "fixture"
+operating_party = "owner"
+restricted_party_relationship = "Restricted Party (fixture)"
+covered_artifacts = "covered software"
+operation = "benchmark_participation"
+executor = "provider-restricted"
+recipient = "owner"
+payload_scope = "observations"
+publication_scope = "internal"
+reviewed_decision = "fixture row"
+use_basis = "owner_use"
+
+[[row]]
+lane = 9
+provider = "provider-internal"
+position = "internal-only"
+adr_ref = "fixture"
+operating_party = "owner"
+restricted_party_relationship = "none"
+covered_artifacts = "covered software"
+operation = "software_execution"
+executor = "provider-internal"
+recipient = "owner"
+payload_scope = "observations"
+publication_scope = "internal"
+reviewed_decision = "fixture row"
+use_basis = "owner_use"
+
+[[row]]
+lane = 9
+provider = "frr-scripted"
+position = "permitted"
+adr_ref = "fixture"
+operating_party = "owner"
+restricted_party_relationship = "none"
+covered_artifacts = "covered software"
+operation = "software_execution"
+executor = "owner-local"
+recipient = "owner"
+payload_scope = "observations"
+publication_scope = "internal"
+reviewed_decision = "fixture row"
+use_basis = "owner_use"
+
+[[case]]
+name = "1_plain_internal_execution"
+expected = "permit"
+request = { provider = "provider-plain", operation = "software_execution", executor = "provider-plain", recipient = "owner", use_basis = "owner_use", publication_scope = "internal" }
+
+[[case]]
+name = "2_plain_export_external_no_row"
+expected = { refuse = 306 }
+request = { provider = "provider-plain", operation = "artifact_export", executor = "provider-plain", recipient = "external-partner", use_basis = "owner_use", publication_scope = "published" }
+
+[[case]]
+name = "3_restricted_undecided_brief"
+expected = { refuse = 306 }
+request = { provider = "provider-restricted", operation = "brief", executor = "provider-restricted", recipient = "owner", use_basis = "owner_use", publication_scope = "internal" }
+
+[[case]]
+name = "4_restricted_benchmark_no_written_permission"
+expected = { refuse = 306 }
+request = { provider = "provider-restricted", operation = "benchmark_participation", executor = "provider-restricted", recipient = "owner", use_basis = "owner_use", publication_scope = "internal", executes_covered_software = true }
+
+[[case]]
+name = "5_internal_only_publication"
+expected = { refuse = 306 }
+request = { provider = "provider-internal", operation = "software_execution", executor = "provider-internal", recipient = "owner", use_basis = "owner_use", publication_scope = "published" }
+
+[[case]]
+name = "6_owner_local_scripted"
+expected = "permit"
+request = { provider = "frr-scripted", operation = "software_execution", executor = "owner-local", recipient = "owner", use_basis = "owner_use", publication_scope = "internal" }
+
+[[case]]
+name = "7_owner_use_row_third_party_request"
+expected = { refuse = 306 }
+request = { provider = "provider-plain", operation = "software_execution", executor = "provider-plain", recipient = "owner", use_basis = "third_party_reliance", publication_scope = "internal" }
+
+[[case]]
+name = "8_internal_only_internal_execution"
+expected = "permit_internal_only"
+request = { provider = "provider-internal", operation = "software_execution", executor = "provider-internal", recipient = "owner", use_basis = "owner_use", publication_scope = "internal" }
+
+[[case]]
+name = "9_missing_registry"
+registry_present = false
+expected = { refuse = 306 }
+request = { provider = "frr-scripted", operation = "software_execution", executor = "owner-local", recipient = "owner", use_basis = "owner_use", publication_scope = "internal" }

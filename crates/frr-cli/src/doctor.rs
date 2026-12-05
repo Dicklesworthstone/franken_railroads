@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::PathBuf;
 
 use frr_core::digest::Digest;
+use frr_verbs::seeds;
 use serde_json::{Value, json};
 
 use crate::Context;
@@ -136,6 +137,7 @@ pub struct DoctorEnv {
     pub repo: Option<PathBuf>,
     pub lockfile: Option<Result<String, String>>,
     pub licence_positions: Option<Result<String, String>>,
+    pub policy_matrix: Option<Result<String, String>>,
     pub exit_report: Option<Result<Value, String>>,
     pub state_dir: Option<PathBuf>,
     pub state_dir_kind: DirKind,
@@ -166,7 +168,8 @@ impl DoctorEnv {
         };
         Self {
             lockfile: read_rel(repo.as_ref(), "Cargo.lock"),
-            licence_positions: read_rel(repo.as_ref(), "registries/licence_positions.toml"),
+            licence_positions: read_rel(repo.as_ref(), LICENCE_POSITIONS_REL),
+            policy_matrix: read_rel(repo.as_ref(), POLICY_MATRIX_REL),
             exit_report: exit_report(ctx),
             repo,
             state_dir,
@@ -254,6 +257,49 @@ pub fn unmet_uses(report: &Value) -> Vec<Value> {
             })
         })
         .collect()
+}
+
+/// The licence-position registry (BD-0064, OD-01).
+pub const LICENCE_POSITIONS_REL: &str = "registries/licence_positions.toml";
+/// The policy-matrix seed (BD-0064, OD-02, OD-03).
+pub const POLICY_MATRIX_REL: &str = "registries/policy_matrix.toml";
+
+/// One registry check: `missing-capability` only when there is no repository at all; an absent file, an
+/// unreadable one, or one `validate` rejects is a failure naming the file and the first offending row.
+fn registry_check(
+    id: &str,
+    rel: &str,
+    text: &Option<Result<String, String>>,
+    no_repo: bool,
+    validate: impl Fn(&str) -> Result<String, Vec<seeds::SeedViolation>>,
+) -> Check {
+    use Class::Environment;
+    match text {
+        None if no_repo => missing(id, Environment, &format!("no repository holds {rel}")),
+        None => Check::new(id, Environment, Status::Fail, format!("{rel} is missing")),
+        Some(Err(e)) => Check::new(id, Environment, Status::Fail, e.clone()),
+        Some(Ok(t)) => match validate(t) {
+            Ok(detail) => {
+                let mut c = Check::new(id, Environment, Status::Pass, detail);
+                c.extra = json!({"file": rel, "digest": Digest::hash(t.as_bytes()).to_string()});
+                c
+            }
+            Err(found) => {
+                let first = found.first().map_or(String::new(), |v| match v.row {
+                    Some(n) => format!("row {n}: {} ({})", v.detail, v.rule),
+                    None => format!("{} ({})", v.detail, v.rule),
+                });
+                let mut c = Check::new(
+                    id,
+                    Environment,
+                    Status::Fail,
+                    format!("{rel}: {} finding(s); {first}", found.len()),
+                );
+                c.extra = json!({"file": rel, "digest": Digest::hash(t.as_bytes()).to_string(), "findings": found});
+                c
+            }
+        },
+    }
 }
 
 fn missing(id: &str, class: Class, detail: &str) -> Check {
@@ -347,37 +393,76 @@ pub fn checks(env: &DoctorEnv) -> Vec<Check> {
         Integrity,
         "no sealed-family store at M0",
     ));
-    out.push(match &env.licence_positions {
-        None => missing(
-            "licence_positions.present",
-            Environment,
-            "registries/licence_positions.toml is absent (seeded by BD-0064)",
-        ),
-        Some(Err(e)) => Check::new(
-            "licence_positions.present",
-            Environment,
-            Status::Fail,
-            e.clone(),
-        ),
-        Some(Ok(t)) => match toml::from_str::<toml::Table>(t) {
-            Ok(_) => Check::new(
-                "licence_positions.present",
-                Environment,
-                Status::Pass,
-                "present and parses",
-            ),
-            Err(e) => Check::new(
-                "licence_positions.present",
-                Environment,
-                Status::Fail,
-                format!("does not parse: {e}"),
-            ),
+    // BD-0064: both registries are read at start; a missing or invalid one fails (environment class,
+    // exit 4), naming the file or the row.
+    let no_repo = env.repo.is_none();
+    let licence = registry_check(
+        "licence_positions.present",
+        LICENCE_POSITIONS_REL,
+        &env.licence_positions,
+        no_repo,
+        |t| {
+            let reg = seeds::parse_licence(t).map_err(|e| vec![e])?;
+            let schema: Vec<_> = seeds::validate_licence(&reg)
+                .into_iter()
+                .filter(|v| v.rule != "licence_positions_unique_scope")
+                .collect();
+            if schema.is_empty() {
+                Ok(format!(
+                    "{} position row(s), schema version {}",
+                    reg.row.len(),
+                    reg.schema_version
+                ))
+            } else {
+                Err(schema)
+            }
         },
-    });
-    out.push(missing(
+    );
+    out.push(licence);
+    out.push(registry_check(
         "provider_lanes.consistency",
-        Environment,
-        "the consistency rule arrives with BD-0064's schema",
+        LICENCE_POSITIONS_REL,
+        &env.licence_positions,
+        no_repo,
+        |t| {
+            let reg = seeds::parse_licence(t).map_err(|e| vec![e])?;
+            let dup: Vec<_> = seeds::validate_licence(&reg)
+                .into_iter()
+                .filter(|v| v.rule == "licence_positions_unique_scope")
+                .collect();
+            if dup.is_empty() {
+                Ok(
+                    "one position per exact (provider, operation, executor, recipient, use basis)"
+                        .into(),
+                )
+            } else {
+                Err(dup)
+            }
+        },
+    ));
+    out.push(registry_check(
+        "policy_matrix.seed",
+        POLICY_MATRIX_REL,
+        &env.policy_matrix,
+        no_repo,
+        |t| {
+            let m = seeds::parse_matrix(t).map_err(|e| vec![e])?;
+            let found = seeds::validate_matrix(&m);
+            if found.is_empty() {
+                Ok(format!(
+                    "{} cells, envelope_real {}, OD-03 {}",
+                    seeds::CELLS,
+                    m.envelope_real,
+                    if m.od03.is_some() {
+                        "present"
+                    } else {
+                        "absent"
+                    }
+                ))
+            } else {
+                Err(found)
+            }
+        },
     ));
     out.push(missing(
         "policy_matrix.digest_equality",
@@ -484,6 +569,11 @@ fn summary(cs: &[Check]) -> Value {
         "parity_tui": by_id.get("registry.parity.tui"),
         "parity_annex": by_id.get("registry.parity.annex"),
         "policy_matrix": by_id.get("policy_matrix.digest_equality"),
+        "licence_positions": by_id.get("licence_positions.present"),
+        "licence_positions_detail": cs.iter().find(|c| c.id == "licence_positions.present").map(|c| c.detail.as_str()),
+        "licence_positions_row": cs.iter().find(|c| c.id == "licence_positions.present").and_then(|c| c.extra["findings"][0]["row"].as_u64()),
+        "provider_lanes": by_id.get("provider_lanes.consistency"),
+        "policy_matrix_seed": by_id.get("policy_matrix.seed"),
         "asupersync_packages": cs.iter().find(|c| c.id == "frr.asupersync_single_package").and_then(|c| c.extra["packages"].as_array()).map(Vec::len),
     })
 }

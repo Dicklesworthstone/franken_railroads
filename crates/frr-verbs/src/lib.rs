@@ -13,6 +13,7 @@ pub mod envelope;
 pub mod idem;
 pub mod registry;
 pub mod schema;
+pub mod seeds;
 
 pub use envelope::{
     BudgetReport, Cursor, Envelope, NextAction, Omitted, Page, Preconditions, ReqId, RequestRef,

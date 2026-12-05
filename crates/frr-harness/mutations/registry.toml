@@ -1132,3 +1132,31 @@ package = "frr-src"
 test = "custody"
 kills = ["drift_value_exact"]
 bead = "BD-0025.2"
+
+[[mutant]]
+id = "mut-licence-provider-only"
+package = "frr-verbs"
+test = "seeds"
+kills = ["licence_positions_basis_separate", "licence_resolution_known_answers"]
+bead = "BD-0064"
+
+[[mutant]]
+id = "mut-licence-undecided-internal"
+package = "frr-verbs"
+test = "seeds"
+kills = ["licence_resolution_known_answers"]
+bead = "BD-0064"
+
+[[mutant]]
+id = "mut-licence-missing-permit"
+package = "frr-verbs"
+test = "seeds"
+kills = ["licence_resolution_known_answers"]
+bead = "BD-0064"
+
+[[mutant]]
+id = "mut-licence-internal-publish"
+package = "frr-verbs"
+test = "seeds"
+kills = ["licence_resolution_known_answers"]
+bead = "BD-0064"

@@ -39,7 +39,10 @@ use std::process::ExitCode;
 
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
+use sha2::{Digest as _, Sha256};
 use toml::Value;
+
+use frr_verbs::seeds;
 
 use crate::{ledger, loc, owner_decisions, refusals};
 
@@ -49,7 +52,7 @@ pub const EXIT_VIOLATIONS: u8 = 3;
 pub const EXIT_IO: u8 = 5;
 
 pub const LIST: &str = "registries/_schemas.toml";
-pub const RULES: [&str; 17] = [
+pub const RULES: [&str; 24] = [
     "registry/schema",
     "registry/duplicate-id",
     "registry/tombstone-reuse",
@@ -67,6 +70,13 @@ pub const RULES: [&str; 17] = [
     refusals::RULES[5],
     refusals::RULES[6],
     refusals::RULES[7],
+    seeds::RULES[0],
+    seeds::RULES[1],
+    seeds::RULES[2],
+    seeds::RULES[3],
+    seeds::RULES[4],
+    seeds::RULES[5],
+    seeds::RULES[6],
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -162,6 +172,8 @@ pub struct Options {
 pub struct Report {
     /// Checked file -> (registration, rows).
     pub files: BTreeMap<String, (String, usize)>,
+    /// Checked file -> sha256 of its bytes.
+    pub digests: BTreeMap<String, String>,
     pub violations: Vec<Violation>,
 }
 
@@ -191,7 +203,7 @@ impl Report {
             .collect();
         json!({
             "check": "registries",
-            "files": self.files.iter().map(|(f, (r, n))| json!({"file": f, "registration": r, "rows": n})).collect::<Vec<_>>(),
+            "files": self.files.iter().map(|(f, (r, n))| json!({"file": f, "registration": r, "rows": n, "digest": self.digests.get(f)})).collect::<Vec<_>>(),
             "rules": counts,
             "violations": self.violations.iter().map(|v| json!({"rule": v.rule, "path": v.path, "detail": v.detail})).collect::<Vec<_>>(),
             "exit": self.exit(),
@@ -584,7 +596,14 @@ fn list_problems(list: &List) -> Vec<String> {
                     ));
                 }
             }
-            Some("problem-classes" | "consumer-admissions" | "refusals" | "verbs") => {
+            Some(
+                "problem-classes"
+                | "consumer-admissions"
+                | "refusals"
+                | "verbs"
+                | "licence-positions"
+                | "policy-matrix",
+            ) => {
                 if !r.section.is_empty() {
                     p.push(format!(
                         "`{}`: validator {} takes no declarative sections",
@@ -788,9 +807,20 @@ pub fn run_with_as_of(opt: &Options, as_of: Option<&str>) -> Result<Report, (u8,
                     }
                     Some("refusals") => refusals::check_refusals(&repo, rel, &mut cx.out),
                     Some("verbs") => crate::verbs::check_registry(&repo, rel, &mut cx.out),
+                    Some("licence-positions") => {
+                        crate::verbs::check_licence_positions(&repo, rel, &mut cx.out)
+                    }
+                    Some("policy-matrix") => {
+                        crate::verbs::check_policy_matrix(&repo, rel, &mut cx.out)
+                    }
                     _ => check_declared(&mut cx, &repo, rel, reg),
                 };
                 report.files.insert(rel.clone(), (reg.name.clone(), rows));
+                if let Ok(bytes) = fs::read(repo.join(rel)) {
+                    report
+                        .digests
+                        .insert(rel.clone(), format!("{:x}", Sha256::digest(&bytes)));
+                }
             }
             [_] => {}
             many => cx.v(

@@ -225,6 +225,12 @@ pub const CHECKS: &[Check] = &[
         about: "load and validate the Cab verb registry (registries/verbs.toml), check or write schemas/, and write a JSON report",
         run: Some(verbs::check),
     },
+    Check {
+        name: "licence-resolution",
+        owner: "BD-0064",
+        about: "run the licence resolution known answers (fixtures/registries/licence_resolution.toml) through frr_verbs::seeds and write a JSON report",
+        run: Some(verbs::licence_resolution),
+    },
 ];
 
 /// Look up a registered check by name.
@@ -387,6 +393,7 @@ mod tests {
                     | "check-contracts"
                     | "frankensim-spike"
                     | "verbs-report"
+                    | "licence-resolution"
             );
             assert_eq!(c.run.is_some(), landed, "{}", c.name);
         }

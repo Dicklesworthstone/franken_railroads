@@ -707,3 +707,82 @@ fn panic_never_exit1() {
         assert!(envelope(&o)["flags"].is_object(), "{a:?}");
     }
 }
+
+/// BD-0064 `doctor_registry_states`: both registries present and valid pass; a missing
+/// `licence_positions.toml` fails naming the file; an unknown position string fails naming the row; a
+/// matrix with a cell removed fails. Every failure is environment-class, so `frr doctor` exits 4.
+/// Failure means a session could start on a missing or malformed licence registry.
+#[test]
+fn doctor_registry_states() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read = |rel: &str| std::fs::read_to_string(repo.join(rel)).expect("committed registry");
+    let licence = read("registries/licence_positions.toml");
+    let matrix = read("registries/policy_matrix.toml");
+    let env = |l: Option<String>, m: Option<String>| DoctorEnv {
+        repo: Some(repo.clone()),
+        licence_positions: l.map(Ok),
+        policy_matrix: m.map(Ok),
+        ..DoctorEnv::default()
+    };
+    let by_id = |e: &DoctorEnv, id: &str| {
+        checks(e)
+            .into_iter()
+            .find(|c| c.id == id)
+            .unwrap_or_else(|| panic!("no check {id}"))
+    };
+    let ids = [
+        "licence_positions.present",
+        "provider_lanes.consistency",
+        "policy_matrix.seed",
+    ];
+
+    let both = env(Some(licence.clone()), Some(matrix.clone()));
+    for id in ids {
+        let c = by_id(&both, id);
+        assert_eq!(
+            (c.status, c.class),
+            (Status::Pass, Class::Environment),
+            "{id}: {}",
+            c.detail
+        );
+    }
+
+    let gone = env(None, Some(matrix.clone()));
+    let c = by_id(&gone, "licence_positions.present");
+    assert_eq!((c.status, c.class), (Status::Fail, Class::Environment));
+    assert!(
+        c.detail.contains("registries/licence_positions.toml"),
+        "{}",
+        c.detail
+    );
+
+    let unknown = licence.replacen("position = \"undecided\"", "position = \"maybe\"", 1);
+    let row = licence
+        .split("[[row]]")
+        .skip(1)
+        .position(|r| r.contains("position = \"undecided\""))
+        .expect("an undecided row")
+        + 1;
+    let c = by_id(
+        &env(Some(unknown), Some(matrix.clone())),
+        "licence_positions.present",
+    );
+    assert_eq!(c.status, Status::Fail);
+    assert!(c.detail.contains(&format!("row {row}:")), "{}", c.detail);
+    assert!(c.detail.contains("maybe"), "{}", c.detail);
+
+    let one_cell = matrix.replacen("T = \"refuse:RC-308\"\n", "", 1);
+    let c = by_id(&env(Some(licence), Some(one_cell)), "policy_matrix.seed");
+    assert_eq!(c.status, Status::Fail);
+    assert!(
+        c.detail.contains("policy_matrix_cell_count"),
+        "{}",
+        c.detail
+    );
+
+    // No repository at all (an installed binary): missing-capability, never pass.
+    let none = DoctorEnv::default();
+    for id in ids {
+        assert_eq!(by_id(&none, id).status, Status::MissingCapability, "{id}");
+    }
+}
