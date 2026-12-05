@@ -1125,3 +1125,10 @@ package = "frr-claim"
 test = "lint"
 kills = ["display_copy_differs", "parity_shown_as_prospective_fails"]
 bead = "BD-0021.2"
+
+[[mutant]]
+id = "mut-drift-float"
+package = "frr-src"
+test = "custody"
+kills = ["drift_value_exact"]
+bead = "BD-0025.2"

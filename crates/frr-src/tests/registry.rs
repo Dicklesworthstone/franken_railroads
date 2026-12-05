@@ -74,6 +74,7 @@ fn contract(cols: &[(&str, &str, bool)]) -> SchemaContract {
             })
             .collect(),
         keys: vec![],
+        ..SchemaContract::default()
     }
 }
 

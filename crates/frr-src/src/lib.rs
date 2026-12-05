@@ -7,7 +7,14 @@
 //! registration, never-reuse and tombstoning, the computed lane, non-empty bases).
 #![forbid(unsafe_code)]
 
+pub mod admission;
+pub mod check;
+pub mod custody;
+pub mod cut;
+#[cfg(feature = "fetch")]
+pub mod fetch;
 pub mod layout;
+pub mod parse;
 pub mod registry;
 pub mod types;
 

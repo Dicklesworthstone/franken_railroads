@@ -327,12 +327,24 @@ pub struct KeySpec {
 /// The schema contract written at registration; a change is a new entry version. This child declares
 /// the columns and keys the additive rule needs; BD-0025.2 adds granularity, unit invariants, row kinds
 /// and the extent rule.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SchemaContract {
     pub columns: Vec<ColumnSpec>,
     #[serde(default)]
     pub keys: Vec<KeySpec>,
+    /// The support each field is admitted at (BD-0025.2).
+    #[serde(default)]
+    pub granularity: Vec<crate::check::GranularityContract>,
+    /// Magnitude identities checked by the `Unit` drift detector (BD-0025.2).
+    #[serde(default)]
+    pub unit_invariants: Vec<crate::check::UnitInvariant>,
+    /// Row kinds and their discriminators (BD-0025.2).
+    #[serde(default)]
+    pub row_kinds: Vec<crate::check::RowKindSpec>,
+    /// How the expected extent is computed (BD-0025.2; `MetadataRowCount` when unstated, HYPOTHESIS).
+    #[serde(default)]
+    pub extent: crate::check::ExpectedExtentRule,
 }
 
 // ---------- roles (read from RolePlans, never stored on the entry) ----------

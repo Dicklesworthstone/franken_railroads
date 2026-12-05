@@ -13,11 +13,17 @@ determinism = "D0"
 
 [dependencies]
 frr-core.workspace = true
+frr-store.workspace = true
 serde.workspace = true
+sha2.workspace = true
 toml.workspace = true
 
 [features]
 default = []
+# The Fetcher contract (BD-0025.2), gated so the default build carries no fetch code (CF-04).
+fetch = []
+# BD-0025.2 test 6 potency mutant.
+mut-drift-float = []
 # §39.6 potency mutants (BD-0025.1 tests 2 and 4), registered in crates/frr-harness/mutations/registry.toml.
 mut-reg-stored-lane = []
 mut-reg-empty-basis-ok = []
