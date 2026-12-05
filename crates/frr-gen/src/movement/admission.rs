@@ -153,6 +153,23 @@ impl RouteCalendar {
         passages: &[Passage],
         not_before: Tick,
     ) -> Result<RouteAdmission, AdmissionError> {
+        let admission = self.preview(passages, not_before)?;
+        // Recheck the chosen intervals through the fixed-reservation boundary.
+        // A caller coordinating another resource may preview without spending
+        // any track capacity, then reserve only its final joint proposal.
+        self.reserve(&admission.passages)?;
+        Ok(admission)
+    }
+
+    /// Find the same earliest complete path as [`Self::admit`] without reserving
+    /// it. This lets a dispatcher reconcile power or another finite resource
+    /// with track availability before either calendar is changed. The result
+    /// is a proposal against this exact calendar prefix, not movement authority.
+    pub fn preview(
+        &self,
+        passages: &[Passage],
+        not_before: Tick,
+    ) -> Result<RouteAdmission, AdmissionError> {
         let uses = route_use(passages)?;
         self.check_geometry(&uses)?;
         let mut forbidden = Vec::new();
@@ -192,16 +209,12 @@ impl RouteCalendar {
         bytes.extend_from_slice(&not_before.to_bytes());
         bytes.extend_from_slice(&delay_ms.to_be_bytes());
         write_path(&mut bytes, &delayed);
-        let admission = RouteAdmission {
+        Ok(RouteAdmission {
             departure: delayed[0].enter,
             passages: delayed,
             delay_ms,
             input: ContentHash::hash(&bytes),
-        };
-        // Recheck the chosen intervals through the same fixed-reservation
-        // boundary. Only insert can mutate the calendar, after every check.
-        self.reserve(&admission.passages)?;
-        Ok(admission)
+        })
     }
 
     /// Canonical physical reservations, independent of fixed-route input order.

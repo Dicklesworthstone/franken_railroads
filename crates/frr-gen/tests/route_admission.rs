@@ -107,6 +107,130 @@ fn waits_for_rear_clearance_and_reuses_the_release_tick() {
 }
 
 #[test]
+fn repeated_previews_preserve_the_calendar_and_match_committed_admission() {
+    let fixed = [passage(1, 2, 0, 10, 20)];
+    let candidate = [passage(2, 1, 5, 15, 25), passage(1, 3, 15, 25, 35)];
+    let mut calendar = RouteCalendar::default();
+    calendar.reserve(&fixed).unwrap();
+    let before = calendar.clone();
+    let before_digest = calendar.digest();
+
+    let proposal = calendar.preview(&candidate, Tick::new(5)).unwrap();
+    assert_eq!(proposal.departure, Tick::new(20));
+    assert_eq!(proposal.delay_ms, 15);
+    assert_eq!(proposal.passages, shifted(&candidate, 15));
+    assert!(!clashes(&proposal.passages, &fixed));
+    for _ in 0..3 {
+        assert_eq!(
+            calendar.preview(&candidate, Tick::new(5)).unwrap(),
+            proposal,
+            "repeated power/track negotiation must see the same unspent slot and input digest"
+        );
+        assert_eq!(calendar, before, "preview cannot reserve any resource");
+        assert_eq!(calendar.digest(), before_digest);
+    }
+
+    assert_eq!(
+        calendar.admit(&candidate, Tick::new(5)).unwrap(),
+        proposal,
+        "unchanged calendar must commit the exact preview, including its input binding"
+    );
+    assert_ne!(calendar.digest(), before_digest);
+    assert!(
+        matches!(
+            calendar.reserve(&proposal.passages),
+            Err(AdmissionError::Conflict { .. })
+        ),
+        "admit must actually reserve the previewed occupation"
+    );
+}
+
+#[test]
+fn discarded_joint_resource_candidate_leaves_its_track_and_turnout_slot_available() {
+    let fixed = [passage(6, 9, 0, 10, 20), passage(9, 7, 10, 20, 30)];
+    let candidate = [passage(1, 9, 0, 10, 15), passage(9, 2, 10, 20, 25)];
+    let mut calendar = RouteCalendar::default();
+    calendar.reserve(&fixed).unwrap();
+    let before = calendar.clone();
+    let first = calendar.preview(&candidate, Tick::ZERO).unwrap();
+    assert_eq!(first.departure, Tick::new(10));
+
+    // The first slot cannot be used by this train's other resources. Only the
+    // later, jointly feasible proposal is committed to the track calendar.
+    let accepted = calendar.preview(&candidate, Tick::new(50)).unwrap();
+    assert_eq!(accepted.departure, Tick::new(50));
+    assert_eq!(calendar, before, "discarding a proposal needs no rollback");
+    assert_eq!(calendar.digest(), before.digest());
+    calendar.reserve(&accepted.passages).unwrap();
+
+    let following = calendar.admit(&candidate, Tick::ZERO).unwrap();
+    assert_eq!(
+        following.departure, first.departure,
+        "another train can use the discarded candidate's earlier slot"
+    );
+    assert_eq!(following.passages, first.passages);
+    assert!(!clashes(&following.passages, &fixed));
+    assert!(!clashes(&following.passages, &accepted.passages));
+}
+
+#[test]
+fn stale_preview_is_rechecked_against_new_track_reservations_atomically() {
+    let candidate = [passage(1, 2, 0, 10, 15), passage(2, 3, 10, 20, 25)];
+    let mut calendar = RouteCalendar::default();
+    let stale = calendar.preview(&candidate, Tick::ZERO).unwrap();
+    assert_eq!(stale.departure, Tick::ZERO);
+
+    let intervening = [candidate[1]];
+    calendar.reserve(&intervening).unwrap();
+    let before = calendar.clone();
+    assert!(matches!(
+        calendar.reserve(&stale.passages),
+        Err(AdmissionError::Conflict {
+            resource: RouteResource::Track { link, track },
+            ..
+        }) if link == candidate[1].span.link().link && track == candidate[1].span.track()
+    ));
+    assert_eq!(calendar, before, "a proposal is not reservation authority");
+    assert_eq!(calendar.digest(), before.digest());
+
+    let refreshed = calendar.preview(&candidate, Tick::ZERO).unwrap();
+    assert_eq!(refreshed.departure, Tick::new(15));
+    assert_ne!(refreshed.input, stale.input);
+    assert!(!clashes(&refreshed.passages, &intervening));
+    assert!(clashes(&shifted(&candidate, 14), &intervening));
+    calendar.reserve(&candidate[..1]).unwrap();
+    assert!(
+        !clashes(&candidate[..1], &refreshed.passages),
+        "failed final reservation must not leak the initially free first track"
+    );
+}
+
+#[test]
+fn stale_preview_is_rechecked_against_new_turnout_reservations() {
+    let candidate = [passage(1, 9, 0, 10, 15), passage(9, 2, 10, 20, 25)];
+    let intervening = [passage(6, 9, 0, 10, 20), passage(9, 7, 10, 20, 30)];
+    let mut calendar = RouteCalendar::default();
+    let stale = calendar.preview(&candidate, Tick::ZERO).unwrap();
+    calendar.reserve(&intervening).unwrap();
+    let before = calendar.clone();
+
+    assert!(matches!(
+        calendar.reserve(&stale.passages),
+        Err(AdmissionError::Conflict {
+            resource: RouteResource::Turnout(anchor),
+            ..
+        }) if anchor == AnchorId::new(9)
+    ));
+    assert_eq!(calendar, before);
+    assert_eq!(calendar.digest(), before.digest());
+    let refreshed = calendar.admit(&candidate, Tick::ZERO).unwrap();
+    assert_eq!(refreshed.departure, Tick::new(10));
+    assert_ne!(refreshed.input, stale.input);
+    assert!(!clashes(&refreshed.passages, &intervening));
+    assert!(clashes(&shifted(&candidate, 9), &intervening));
+}
+
+#[test]
 fn finds_a_gap_before_future_traffic_and_follows_conflicts_on_later_links() {
     let future = [passage(1, 2, 100, 110, 120)];
     let candidate = [passage(1, 2, 0, 10, 20)];
