@@ -161,9 +161,9 @@ role = "fixture"
 note = "same-owner synthetic onward services use declared railroad 1"
 
 [[site]]
-site = "xtask::run_freight::power::bind"
+site = "xtask::run_freight::power::bind_card"
 role = "decode"
-note = "freight power unit carrier railroad from the scenario's power rows (BD-0169.3)"
+note = "freight power unit carrier railroad from the scenario's power rows (BD-0169.3; bind_card since 57fce82)"
 
 [[site]]
 site = "frr_kernel::terminal::new"
