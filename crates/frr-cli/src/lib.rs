@@ -13,6 +13,7 @@
 #![forbid(unsafe_code)]
 
 pub mod doctor;
+pub mod journal;
 pub mod meta;
 mod out;
 mod table;
@@ -75,6 +76,8 @@ pub(crate) struct Req {
     pub max_tokens: Option<u32>,
     pub cluster: Option<String>,
     pub section: Option<String>,
+    /// `--key`: the client-supplied idempotency key (checked before anything is sent).
+    pub key: Option<String>,
     pub bad_flag: Option<String>,
 }
 
@@ -102,6 +105,11 @@ fn parse(argv: &[String]) -> Req {
                     "--cluster" => r.cluster = Some(v),
                     _ => r.section = Some(v),
                 }
+                i += 2;
+                continue;
+            }
+            "--key" => {
+                r.key = Some(argv.get(i + 1).cloned().unwrap_or_default());
                 i += 2;
                 continue;
             }

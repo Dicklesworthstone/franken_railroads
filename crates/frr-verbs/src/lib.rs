@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 pub mod envelope;
+pub mod idem;
 pub mod registry;
 pub mod schema;
 

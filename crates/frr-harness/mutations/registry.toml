@@ -1104,3 +1104,10 @@ package = "frr-src"
 test = "registry"
 kills = ["refusal_bases_nonempty"]
 bead = "BD-0025.1"
+
+[[mutant]]
+id = "mut-idem-disposition-tag-reordered"
+package = "frr-verbs"
+test = "idem"
+kills = ["conformance_suite_potency", "cross_principal_key_reuse_scoped", "different_payload_rc609", "disposition_bytes_golden", "disposition_bytes_roundtrip", "key_resolved_before_revision_check", "reduced_disclosure_returns_status", "retention_window", "retry_returns_original_receipt", "scope_includes_world_generation"]
+bead = "BD-0054"

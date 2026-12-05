@@ -27,6 +27,8 @@ mut-verbs-capability-unchecked = []
 mut-verbs-const-true-flag = []
 mut-verbs-count-ops-as-verbs = []
 mut-verbs-consolidation-as-alias = []
+# BD-0054 test 17/18 potency mutant.
+mut-idem-disposition-tag-reordered = []
 
 [lints]
 workspace = true

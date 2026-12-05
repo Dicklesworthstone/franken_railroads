@@ -9,7 +9,7 @@ use frr_verbs::{Registry, VerbKind};
 use serde_json::{Value, json};
 
 use crate::out::{Emit, Out, intent, meta_event};
-use crate::{Context, Req, doctor, meta};
+use crate::{Context, Req, doctor, journal, meta};
 
 /// The verb registry `frr` is generated from (BD-0052's seed).
 pub const VERBS_TOML: &str = include_str!("../../../registries/verbs.toml");
@@ -132,6 +132,8 @@ pub(crate) fn dispatch(req: &Req, ctx: &Context, out: &mut Out) {
         ["doctor"] => out.emit(doctor::doctor(ctx)),
         ["doctor", "plan"] => out.emit(doctor::plan(ctx)),
         ["doctor", "apply", digest] => out.emit(doctor::apply(ctx, digest)),
+        ["next"] => out.emit(meta::next(ctx)),
+        ["retry", request_ref] => retry(ctx, request_ref, out),
         _ => verb(req, out),
     }
 }
@@ -213,6 +215,16 @@ fn run_verb(req: &Req, entry: &'static VerbEntry, op: Option<&str>, out: &mut Ou
         ));
     }
     if entry.verb.kind != VerbKind::Read {
+        if let Some(k) = &req.key
+            && let Err(e) = journal::check_key(k)
+        {
+            return usage(
+                out,
+                "bad_key",
+                &format!("--key must be printable ASCII of 1..=128 bytes ({e:?})"),
+                None,
+            );
+        }
         return out.emit(refuse(
             entry,
             op,
@@ -281,5 +293,32 @@ pub(crate) fn usage(out: &mut Out, kind: &str, detail: &str, hint: Option<&str>)
         "frr verbs".into(),
         "list the registered verbs",
     )];
+    out.emit(e);
+}
+
+/// The journal of this M0 client: no session exists, so principal and compartment are the local
+/// defaults (HYPOTHESIS until frrd's sessions, BD-0164).
+pub(crate) fn local_journal(ctx: &Context) -> Result<journal::Journal, String> {
+    let home = ctx
+        .state_home
+        .as_ref()
+        .ok_or("neither XDG_STATE_HOME nor HOME is set")?;
+    journal::Journal::open(home, "local", "default").map_err(|e| e.to_string())
+}
+
+/// `frr retry <request_ref>`: the journaled request is found and would be resent unchanged; at M0 no
+/// frrd exists to receive it (RC-612).
+fn retry(ctx: &Context, request_ref: &str, out: &mut Out) {
+    let entry =
+        match local_journal(ctx).and_then(|j| j.load(request_ref).map_err(|e| e.to_string())) {
+            Ok(e) => e,
+            Err(e) => return usage(out, "unknown_request_ref", &e, None),
+        };
+    let mut e = Emit::ok(
+        "frr.retry",
+        json!({"request_ref": entry.request_ref, "verb": entry.verb, "request_bytes": entry.request.len(),
+               "why": "exact retry needs frrd (BD-0164); the journaled bytes are kept unchanged"}),
+    );
+    e.refusal = Some(612);
     out.emit(e);
 }

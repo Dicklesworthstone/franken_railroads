@@ -409,3 +409,16 @@ pub(crate) fn triage(ctx: &Context) -> Emit {
     ];
     e
 }
+
+/// `frr next`: the typed intents an agent should consider now (triage's next actions, rendered).
+pub(crate) fn next(ctx: &Context) -> Emit {
+    let t = triage(ctx);
+    let intents: Vec<Value> = t
+        .next
+        .iter()
+        .map(|a| json!({"verb": a.verb.0, "render": a.render, "why": a.why}))
+        .collect();
+    let mut e = Emit::ok("frr.next", json!({"intents": intents}));
+    e.next = t.next;
+    e
+}
