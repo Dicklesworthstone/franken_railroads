@@ -1,8 +1,11 @@
 //! A finite named locomotive fleet for the complete physical freight journey.
 //!
-//! Duties inherit realized route times, including traffic holds. Allocation
-//! cannot change those times or the force-checked locomotive complement.
-//! Entry and rear-clearance commits own actual custody.
+//! Fixed duties are checked as supplied. An optional dispatch calendar lets
+//! onward trains wait for a complete named complement before track admission.
+//! Entry and rear-clearance commits own actual custody in both modes.
+
+mod schedule;
+pub(super) use schedule::Dispatch;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -23,16 +26,19 @@ use serde_json::{Value, json};
 
 use super::physical::key;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Card {
     units: Vec<Unit>,
     duties: Vec<Duty>,
     /// Omit to choose the longest-available eligible locomotives, then ID.
     assignments: Option<Vec<Assignment>>,
+    /// Retain incoming commitments and delay onward trains for finite supply.
+    #[serde(default)]
+    wait_for_power: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Unit {
     id: u64,
@@ -44,7 +50,7 @@ struct Unit {
     length_mm: u64,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Duty {
     train: u64,
@@ -53,14 +59,14 @@ struct Duty {
     turnaround_ms: u64,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Assignment {
     train: u64,
     units: Vec<Use>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Use {
     locomotive: u64,
@@ -80,6 +86,16 @@ pub(super) fn bind(
 ) -> Result<PowerPlan, String> {
     let card: Card =
         serde_json::from_value(value.clone()).map_err(|e| format!("freight power card: {e}"))?;
+    bind_card(card, script, departures, complements, yards)
+}
+
+fn bind_card(
+    card: Card,
+    script: &MovementScript,
+    departures: &[DepartureConsist],
+    complements: &BTreeMap<EntityKey, (u32, u32)>,
+    yards: &[YardAnchorBinding],
+) -> Result<PowerPlan, String> {
     let unit_mass = ShortlinePerformance::load()
         .map_err(|e| format!("freight power force model: {e}"))?
         .vehicle_mass_kg(VehicleClass::Locomotive);
