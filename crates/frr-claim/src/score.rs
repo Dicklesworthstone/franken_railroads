@@ -198,7 +198,7 @@ fn central_interval<Q: Clone>(
 ) -> Result<Interval<Q>, ScoreError> {
     let alpha = LEVEL_SCALE_PPM - coverage.ppm();
     // A half-ppm tail cannot be present on the issued ppm grid.
-    if alpha % 2 != 0 {
+    if !alpha.is_multiple_of(2) {
         return Err(ScoreError::MissingQuantile);
     }
     Ok(Interval {
