@@ -46,6 +46,9 @@ pub struct Calibration {
     /// The spin handler's added cost per sustained event over the null baseline, per repetition.
     pub delta_ps_samples: Vec<u64>,
     pub delta_ps_median: u64,
+    /// The band check's estimate: the least-disturbed spin run minus the least-disturbed null run, per
+    /// event. Scheduling noise only adds time, so each run's minimum is its cleanest measurement.
+    pub delta_ps_robust: u64,
     pub within_band: bool,
 }
 

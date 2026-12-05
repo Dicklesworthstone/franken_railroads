@@ -96,14 +96,14 @@ fn spin_calibration() {
     )
     .unwrap();
     eprintln!(
-        "calibration: median {} ps/event, samples {:?}",
-        c.delta_ps_median, c.delta_ps_samples
+        "calibration: robust {} ps/event, median {}, samples {:?}",
+        c.delta_ps_robust, c.delta_ps_median, c.delta_ps_samples
     );
     assert_eq!(c.band_ps, CALIBRATION_BAND_PS);
     assert!(
         c.within_band,
-        "median {} ps/event outside {:?}",
-        c.delta_ps_median, c.band_ps
+        "robust {} ps/event outside {:?} (median {}, samples {:?})",
+        c.delta_ps_robust, c.band_ps, c.delta_ps_median, c.delta_ps_samples
     );
 }
 

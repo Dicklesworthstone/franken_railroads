@@ -24,7 +24,7 @@ use crate::receipt::{
 use crate::workload::{self, Kind, Workload};
 
 /// Calibration repetitions; the median delta is reported, every sample is kept.
-pub const CALIBRATION_REPS: usize = 5;
+pub const CALIBRATION_REPS: usize = 9;
 const MARKER_ROOM: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -247,21 +247,34 @@ pub fn calibrate(
     clock: &MonotonicDeadlineClock,
 ) -> Result<Calibration, String> {
     let null = workload::lookup("null").ok_or("no null workload")?;
-    let mut deltas = Vec::with_capacity(reps);
+    let (mut spins, mut nulls) = (Vec::with_capacity(reps), Vec::with_capacity(reps));
     for _ in 0..reps.max(1) {
-        let s = per_event_ps(&execute(spin, MARKER_ROOM * 4, clock)?);
-        let n = per_event_ps(&execute(&null, MARKER_ROOM * 4, clock)?);
-        deltas.push(s.saturating_sub(n));
+        spins.push(per_event_ps(&execute(spin, MARKER_ROOM * 4, clock)?));
+        nulls.push(per_event_ps(&execute(&null, MARKER_ROOM * 4, clock)?));
     }
+    let deltas: Vec<u64> = spins
+        .iter()
+        .zip(&nulls)
+        .map(|(s, n)| s.saturating_sub(*n))
+        .collect();
     let mut sorted = deltas.clone();
     sorted.sort_unstable();
     let median = sorted[sorted.len() / 2];
+    // Preemption on a shared host only ever lengthens a run, so the band is checked on the
+    // least-disturbed run of each workload rather than on a median of noisy differences.
+    let robust = spins
+        .iter()
+        .min()
+        .copied()
+        .unwrap_or(0)
+        .saturating_sub(nulls.iter().min().copied().unwrap_or(0));
     Ok(Calibration {
         target_ps_per_event: CALIBRATION_TARGET_PS,
         band_ps: CALIBRATION_BAND_PS,
-        within_band: (CALIBRATION_BAND_PS.0..=CALIBRATION_BAND_PS.1).contains(&median),
+        within_band: (CALIBRATION_BAND_PS.0..=CALIBRATION_BAND_PS.1).contains(&robust),
         delta_ps_samples: deltas,
         delta_ps_median: median,
+        delta_ps_robust: robust,
     })
 }
 
