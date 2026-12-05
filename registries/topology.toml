@@ -53,6 +53,10 @@ edge = [
     { from = "frr-verbs", to = "frr-claim", kind = "normal", feature = "" },
     { from = "frr-runtime", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-runtime", to = "frr-store", kind = "normal", feature = "" },
+    { from = "frr-bench", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-bench", to = "frr-harness", kind = "normal", feature = "" },
+    { from = "frr-bench", to = "frr-runtime", kind = "normal", feature = "" },
+    { from = "frr-bench", to = "frr-store", kind = "normal", feature = "" },
     { from = "frr-harness", to = "frr-core", kind = "normal", feature = "" },
 ]
 
@@ -137,6 +141,13 @@ asupersync = "none"
 id = "frr-runtime"
 package = "frr-runtime"
 target = "lib"
+lane = "open"
+asupersync = "0.7.0"
+
+[[root]]
+id = "frr-bench"
+package = "frr-bench"
+target = "bin:frr-bench"
 lane = "open"
 asupersync = "0.7.0"
 

@@ -1,0 +1,81 @@
+//! `frr-bench` CLI (BD-0045; flags HYPOTHESIS):
+//! - `frr-bench run --workload <name> --allocation <unpinned|cores=<list>> --out <dir> [--diag-budget <bytes>]`
+//!   writes `<dir>/receipt.json` (exit 0; 2 usage; 5 run or I/O failure);
+//! - `frr-bench validate <receipt>` prints `{valid, violations, host_contended, calibration_ok}` (exit 0
+//!   valid, 3 refused, 2 usage, 5 unreadable).
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use frr_bench::host::Allocation;
+use frr_bench::{RunConfig, workload};
+use serde_json::{Value, json};
+
+fn run(args: &[String]) -> Result<u8, (u8, String)> {
+    let (mut name, mut alloc, mut out, mut budget) = (None, None, None, 64 * 1024);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let v = it.next().ok_or((2, format!("{a} needs a value")))?;
+        match a.as_str() {
+            "--workload" => name = Some(v.clone()),
+            "--allocation" => alloc = Some(Allocation::parse(v).map_err(|e| (2, e))?),
+            "--out" => out = Some(PathBuf::from(v)),
+            "--diag-budget" => {
+                budget = v.parse().map_err(|_| (2, format!("--diag-budget {v:?}")))?
+            }
+            _ => return Err((2, format!("unknown argument {a:?}"))),
+        }
+    }
+    let name = name.ok_or((2, "--workload is required".to_string()))?;
+    let w = workload::lookup(&name).ok_or((2, format!("unknown workload {name:?}")))?;
+    let cfg = RunConfig {
+        allocation: alloc.ok_or((2, "--allocation is required".to_string()))?,
+        diag_budget_bytes: budget,
+    };
+    let out = out.ok_or((2, "--out is required".to_string()))?;
+    let receipt = frr_bench::run(&w, &cfg).map_err(|e| (5, e))?;
+    std::fs::create_dir_all(&out).map_err(|e| (5, format!("{}: {e}", out.display())))?;
+    let path = out.join("receipt.json");
+    let text = serde_json::to_string_pretty(&receipt).map_err(|e| (5, e.to_string()))? + "\n";
+    std::fs::write(&path, text).map_err(|e| (5, format!("{}: {e}", path.display())))?;
+    println!("{}", path.display());
+    Ok(0)
+}
+
+fn validate(args: &[String]) -> Result<u8, (u8, String)> {
+    let [path] = args else {
+        return Err((2, "usage: frr-bench validate <receipt>".into()));
+    };
+    let text = std::fs::read_to_string(path).map_err(|e| (5, format!("{path}: {e}")))?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| (5, format!("{path}: {e}")))?;
+    let violations = frr_bench::validate(&v);
+    let report = json!({
+        "valid": violations.is_empty(),
+        "violations": violations.iter().map(|(rule, detail)| json!({"rule": rule, "detail": detail})).collect::<Vec<_>>(),
+        "rule": violations.first().map(|(rule, _)| *rule),
+        "host_contended": v["host_contended"],
+        "calibration_ok": v["calibration"]["within_band"],
+        "load_milli": v["host"]["load_milli"],
+    });
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&report).expect("report serializes")
+    );
+    Ok(if violations.is_empty() { 0 } else { 3 })
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let res = match args.first().map(String::as_str) {
+        Some("run") => run(&args[1..]),
+        Some("validate") => validate(&args[1..]),
+        _ => Err((2, "usage: frr-bench run --workload <name> --allocation <spec> --out <dir> | frr-bench validate <receipt>".into())),
+    };
+    match res {
+        Ok(code) => ExitCode::from(code),
+        Err((code, msg)) => {
+            eprintln!("frr-bench: {msg}");
+            ExitCode::from(code)
+        }
+    }
+}

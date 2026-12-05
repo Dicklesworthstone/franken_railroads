@@ -585,6 +585,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-bench"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "frr-core",
+ "frr-harness",
+ "frr-runtime",
+ "frr-store",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "frr-claim"
 version = "0.1.0"
 dependencies = [

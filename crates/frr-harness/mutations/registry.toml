@@ -1041,3 +1041,17 @@ package = "xtask"
 test = "fsim_firewall"
 kills = ["planted_renamed_git_source_fails"]
 bead = "BD-0061"
+
+[[mutant]]
+id = "mut-bench-drop-load"
+package = "frr-bench"
+test = "bench"
+kills = ["byte_budget_respected", "validator_refuses_missing_fields"]
+bead = "BD-0045"
+
+[[mutant]]
+id = "mut-bench-include-setup"
+package = "frr-bench"
+test = "bench"
+kills = ["spin_calibration"]
+bead = "BD-0045"

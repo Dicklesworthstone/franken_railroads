@@ -1,0 +1,50 @@
+{
+  "schema": "frr.bench.receipt/1",
+  "workload": {
+    "name": "scripted",
+    "version": 1,
+    "input_digest": "d675d04b5f3f68313882d52fa3e8b0f85fec2401db832bf342c2c38a913e3ada"
+  },
+  "host": {
+    "host": "fixture-host",
+    "scheduled_cores": 1
+  },
+  "declared_allocation": "cores=0",
+  "applied_affinity": null,
+  "pinning": "Advisory",
+  "load_samples_milli": [
+    null,
+    null,
+    null
+  ],
+  "host_contended": true,
+  "phases": [
+    {
+      "phase": "startup",
+      "events": 3,
+      "kernel_ns": 3000,
+      "wall_ns": 6000
+    },
+    {
+      "phase": "warm",
+      "events": 5,
+      "kernel_ns": 5000,
+      "wall_ns": 10000
+    },
+    {
+      "phase": "sustained",
+      "events": 7,
+      "kernel_ns": 7000,
+      "wall_ns": 14000
+    }
+  ],
+  "outputs_digest": "875d5c6ce1f8bb61a204a41088cd07228b9aeeabcccf5db6a74775aeed44b190",
+  "diagnostics": {
+    "budget_bytes": 65536,
+    "emitted_bytes": 162,
+    "truncated": false,
+    "text": "phase startup: 3 events\nphase warm: 5 events\nphase sustained: 7 events\n"
+  },
+  "calibration": null,
+  "digest": "29a89a88bb315629c41d89ac6bdf8d260eb42f7b3a9983928636b3fa0ccb1123"
+}
