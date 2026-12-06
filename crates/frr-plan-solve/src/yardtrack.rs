@@ -76,7 +76,9 @@ pub enum AllocationStatus {
     Infeasible,
     /// The incumbent, when present, is complete and independently feasible.
     /// Its optimality, and infeasibility without an incumbent, remain unknown.
-    BudgetExhausted { incumbent: Option<TrackPlan> },
+    BudgetExhausted {
+        incumbent: Option<TrackPlan>,
+    },
 }
 
 #[derive(Debug)]
@@ -125,7 +127,8 @@ pub fn assign_tracks(
             "at most 128 yard jobs are supported",
         ));
     }
-    let fixed_usage = check(yard, fixed, TrackFormulation::Dated).map_err(AllocationFault::Fixed)?;
+    let fixed_usage =
+        check(yard, fixed, TrackFormulation::Dated).map_err(AllocationFault::Fixed)?;
     let mut ordered: Vec<_> = jobs.iter().collect();
     ordered.sort_unstable_by_key(|job| job.id);
     let mut last_id = None;

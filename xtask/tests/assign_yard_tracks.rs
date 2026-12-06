@@ -8,8 +8,10 @@ use std::{
 const FIXTURE: &[u8] = include_bytes!("../../fixtures/shortline/yard-track-allocation.json");
 
 fn run(scenario: &Value, case: &str) -> Output {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("yard-allocation-{case}-{}.json", std::process::id()));
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "yard-allocation-{case}-{}.json",
+        std::process::id()
+    ));
     fs::write(&path, serde_json::to_vec(scenario).unwrap()).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
         .args(["assign-yard-tracks", "--scenario"])
