@@ -100,6 +100,36 @@ The inbound mill local and the outbound interchange cut both need that slot unti
 outbound job to 09:00 fits because the inbound job releases its slot at that
 instant. The command exits 3 for an overload and 2 for invalid or missing supply.
 
+## Allocate yard tracks across dated work windows
+
+```sh
+rch exec -- cargo xtask assign-yard-tracks --scenario fixtures/shortline/yard-track-allocation.json
+```
+
+Give the allocator dated block jobs and their allowed track, lead and access
+choices. It selects a complete minimum-cost assignment over those choices,
+checking usable length, permitted co-storage, exposed pull order, and any
+declared switching work against the existing dated yard checker. Existing
+commitments go in `fixed`, with exactly one placement option each; they keep
+their windows and order and do not contribute to the new-job objective.
+
+The example reuses two 100-metre tracks for four blocks across morning and
+evening windows. The river block can use only the North bowl, so the mill block
+takes its South bowl alternative. The resulting full allocation costs 9 yard
+preference points. The JSON report includes selected placements and windows,
+peak occupied lengths, and charged lead and crew work. Costs are signed,
+scenario-defined preference points; totals use widened integer arithmetic.
+
+`stage` and `rehandle` work requires explicit crew, start time and lead-rate
+evidence. The allocator accepts at most 128 new jobs and defaults to 100,000
+search checks; set `max_search_nodes` to choose another positive budget. Exit
+code 0 means the supplied choices have been searched enough to establish an
+optimum, 3 means they are infeasible, and 4 means the budget ended before a
+conclusion. An unfinished search returns its best complete feasible allocation
+when one has been found. Invalid or missing input evidence returns exit code 2.
+This is a bounded exact baseline for finite choices; it does not emit a MILP
+bound or execute yard movements.
+
 ## Recover a missed freight connection
 
 ```sh

@@ -229,3 +229,13 @@ note = "content-addressed activation EvidenceArtifactRef over (mutation id, site
 site = "frr_harness::tier::build_ref"
 role = "mint"
 note = "content-addressed mutant BuildDigest over (commit, package, mutation id) or the in-process toy build identity (BD-0051)"
+
+[[site]]
+site = "xtask::assign_yard_tracks::typed"
+role = "decode"
+note = "dated yard allocation job block, track and lead identities (BD-0097.2)"
+
+[[site]]
+site = "xtask::assign_yard_tracks::inputs"
+role = "decode"
+note = "dated yard allocation track, block, access and switching-rate evidence (BD-0097.2)"

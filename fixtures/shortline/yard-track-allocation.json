@@ -1,0 +1,193 @@
+{
+  "cost_unit": "yard preference points",
+  "max_search_nodes": 100000,
+  "tracks": [
+    {
+      "id": 1,
+      "name": "North bowl",
+      "clear_mm": 100000,
+      "access": [
+        {
+          "end": "a",
+          "lead": 1
+        },
+        {
+          "end": "b",
+          "lead": 1
+        },
+        {
+          "end": "a",
+          "lead": 2
+        },
+        {
+          "end": "b",
+          "lead": 2
+        }
+      ],
+      "co_storage": []
+    },
+    {
+      "id": 2,
+      "name": "South bowl",
+      "clear_mm": 100000,
+      "access": [
+        {
+          "end": "a",
+          "lead": 1
+        },
+        {
+          "end": "b",
+          "lead": 1
+        },
+        {
+          "end": "a",
+          "lead": 2
+        },
+        {
+          "end": "b",
+          "lead": 2
+        }
+      ],
+      "co_storage": []
+    }
+  ],
+  "blocks": [
+    {
+      "id": 1,
+      "name": "Mill outbound",
+      "length_mm": 60000
+    },
+    {
+      "id": 2,
+      "name": "River express",
+      "length_mm": 70000
+    },
+    {
+      "id": 3,
+      "name": "Evening lumber",
+      "length_mm": 90000
+    },
+    {
+      "id": 4,
+      "name": "Town local",
+      "length_mm": 50000
+    }
+  ],
+  "switch_rates": [
+    {
+      "lead": 1,
+      "per_move_ms": 60000
+    },
+    {
+      "lead": 2,
+      "per_move_ms": 60000
+    }
+  ],
+  "fixed": [],
+  "jobs": [
+    {
+      "id": 1,
+      "name": "Morning mill classification",
+      "block": 1,
+      "from_ms": 14400000,
+      "to_ms": 36000000,
+      "purpose": {
+        "kind": "classify"
+      },
+      "options": [
+        {
+          "id": 1,
+          "track": 1,
+          "lead": 1,
+          "enter": "b",
+          "access": "a",
+          "cost": 0
+        },
+        {
+          "id": 2,
+          "track": 2,
+          "lead": 1,
+          "enter": "b",
+          "access": "a",
+          "cost": 7
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Morning river classification",
+      "block": 2,
+      "from_ms": 14400000,
+      "to_ms": 36000000,
+      "purpose": {
+        "kind": "classify"
+      },
+      "options": [
+        {
+          "id": 1,
+          "track": 1,
+          "lead": 1,
+          "enter": "b",
+          "access": "a",
+          "cost": 0
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Evening lumber classification",
+      "block": 3,
+      "from_ms": 43200000,
+      "to_ms": 64800000,
+      "purpose": {
+        "kind": "classify"
+      },
+      "options": [
+        {
+          "id": 1,
+          "track": 1,
+          "lead": 1,
+          "enter": "b",
+          "access": "a",
+          "cost": 0
+        },
+        {
+          "id": 2,
+          "track": 2,
+          "lead": 1,
+          "enter": "b",
+          "access": "a",
+          "cost": 5
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Evening local classification",
+      "block": 4,
+      "from_ms": 43200000,
+      "to_ms": 64800000,
+      "purpose": {
+        "kind": "classify"
+      },
+      "options": [
+        {
+          "id": 1,
+          "track": 1,
+          "lead": 1,
+          "enter": "b",
+          "access": "a",
+          "cost": 0
+        },
+        {
+          "id": 2,
+          "track": 2,
+          "lead": 1,
+          "enter": "b",
+          "access": "a",
+          "cost": 2
+        }
+      ]
+    }
+  ]
+}
