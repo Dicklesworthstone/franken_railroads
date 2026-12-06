@@ -20,6 +20,7 @@ mod equipment_route;
 pub mod frankensim_spike;
 mod gen_topology;
 pub mod ledger;
+pub mod lic;
 pub mod lifts;
 pub mod loc;
 pub mod mutants;

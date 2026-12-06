@@ -1,0 +1,92 @@
+# LIC-1…LIC-11 enforcement map (BD-0025.3; plan §11.6, the LIC table's "Enforced by" column;
+# path HYPOTHESIS). Each rule names the code that enforces it today (`points`: a repository file
+# and an item defined in it) and, where enforcement is still to be built, the owning work
+# (`pending`). `cargo xtask registry-check` (validator `lic-enforcement`, xtask/src/lic.rs)
+# fails when a rule is missing or listed twice, or a point names a file or item that no
+# longer exists. `[lic2]` drives the LIC-2 check: no struct or enum in an Open-lane schema
+# source holds a field typed with a ShareAlike or Private identity; each reviewed exception is
+# an `allow` row, and an `allow` row that matches nothing fails.
+schema_version = 1
+
+[lic2]
+# frr-net re-exports frr-net-schema unchanged as the Open-lane schema (`frr_net::schema`).
+open_schema = ["crates/frr-net-schema/src", "crates/frr-net/src"]
+# Private-lane identities (a partner, or a Private scope). No ShareAlike store schema exists yet
+# (frr-net-sa); its identity types join this list when it lands.
+restricted = ["PartnerId", "PrivateScope"]
+
+[[lic2.allow]]
+file = "crates/frr-net-schema/src/identity.rs"
+item = "BirthEvidence"
+ty = "PrivateScope"
+reason = "§12.5 lane-generic link birth key: LinkBirthKey::from_sources refuses a scope unless the lane is Private, so an Open-lane birth key never holds one"
+
+[[rule]]
+id = "LIC-1"
+enforced_by = "Admissibility is computed (§11.3)"
+points = [
+    { file = "crates/frr-src/src/registry.rs", item = "licence_floor" },
+    { file = "crates/frr-src/src/registry.rs", item = "compute" },
+]
+
+[[rule]]
+id = "LIC-2"
+enforced_by = "Types; separate stores"
+points = [
+    { file = "xtask/src/lic.rs", item = "scan_lic2" },
+    { file = "crates/frr-src/src/layout.rs", item = "lane_root" },
+]
+
+[[rule]]
+id = "LIC-3"
+enforced_by = "taint_of(ReadSet); PO-SRC-2; mixed-scope receipt"
+points = [
+    { file = "crates/frr-src/src/taint.rs", item = "taint_of" },
+    { file = "crates/frr-src/src/taint.rs", item = "ReadSet" },
+    { file = "crates/frr-src/src/taint.rs", item = "check_mixed_scopes" },
+    { file = "crates/frr-core/src/lane.rs", item = "Taint" },
+]
+pending = "BD-0029.2: PO-SRC-2 DAG property suite and the producer-access fixture"
+
+[[rule]]
+id = "LIC-4"
+enforced_by = "Export path (§31)"
+pending = "WP-42 export path"
+
+[[rule]]
+id = "LIC-5"
+enforced_by = "Cab viewer modes (§31); attestation visible_layers"
+points = [{ file = "crates/frr-src/src/taint.rs", item = "Principal" }]
+pending = "WP-31 Cab viewer modes"
+
+[[rule]]
+id = "LIC-6"
+enforced_by = "Taint::internal_only"
+points = [{ file = "crates/frr-core/src/lane.rs", item = "internal_only" }]
+pending = "WP-42 export, MCP and report paths refuse internal-only artifacts (RC-330)"
+
+[[rule]]
+id = "LIC-7"
+enforced_by = "Recipe input manifests"
+points = [{ file = "crates/frr-src/src/taint.rs", item = "InputManifest" }]
+
+[[rule]]
+id = "LIC-8"
+enforced_by = "Read capability refuses it to Open recipes"
+points = [{ file = "crates/frr-src/src/taint.rs", item = "for_principal" }]
+
+[[rule]]
+id = "LIC-9"
+enforced_by = "frr-ingest OSM-SA tag filter; PO-NET-9"
+points = [{ file = "crates/frr-src/src/registry.rs", item = "RegistrationContext" }]
+pending = "BD-0325.1: OSM-SA interpreter with the LIC-9 canonical and quarantine split"
+
+[[rule]]
+id = "LIC-10"
+enforced_by = "Projection receipt (§12)"
+pending = "§12 projection receipt computes the scenario family from its lane (no owning bead located; HYPOTHESIS)"
+
+[[rule]]
+id = "LIC-11"
+enforced_by = "Export path; PO-SRC-8"
+pending = "WP-42 export path; BD-0073.1 LIC-11 dry-run (PO-SRC-8)"

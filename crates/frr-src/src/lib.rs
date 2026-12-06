@@ -16,6 +16,7 @@ pub mod fetch;
 pub mod layout;
 pub mod parse;
 pub mod registry;
+pub mod taint;
 pub mod types;
 
 pub use frr_core::key::{Sha256, SnapshotId};

@@ -1160,3 +1160,17 @@ package = "frr-verbs"
 test = "seeds"
 kills = ["licence_resolution_known_answers"]
 bead = "BD-0064"
+
+[[mutant]]
+id = "mut-join-drop-sharealike"
+package = "frr-core"
+test = "taint_lattice"
+kills = ["internal_only", "taint_join_monotone"]
+bead = "BD-0025.3"
+
+[[mutant]]
+id = "mut-taint-by-values-used"
+package = "frr-src"
+test = "taint"
+kills = ["unused_capability_taints"]
+bead = "BD-0025.3"

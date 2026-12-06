@@ -149,15 +149,26 @@ impl Taint {
         &self.private
     }
 
-    /// Union of obligations and scopes, and logical OR of the share-alike bit.
+    /// Union of obligations and scopes, and logical OR of the share-alike bit
+    /// (monotone, commutative, associative, idempotent: PO-SRC-2, BD-0025.3).
     pub fn join(&self, other: &Taint) -> Taint {
+        #[cfg(not(feature = "mut-join-drop-sharealike"))]
+        let share_alike = self.share_alike || other.share_alike;
+        #[cfg(feature = "mut-join-drop-sharealike")]
+        let share_alike = {
+            // §39.6 planted potency mutant (BD-0025.3 test 1): AND instead of OR.
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-join-drop-sharealike (share-alike bits joined with AND)"
+            );
+            self.share_alike && other.share_alike
+        };
         Taint {
             attribution: self
                 .attribution
                 .union(&other.attribution)
                 .copied()
                 .collect(),
-            share_alike: self.share_alike || other.share_alike,
+            share_alike,
             private: self.private.union(&other.private).cloned().collect(),
         }
     }

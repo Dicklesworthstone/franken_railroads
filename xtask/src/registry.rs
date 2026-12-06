@@ -52,7 +52,7 @@ pub const EXIT_VIOLATIONS: u8 = 3;
 pub const EXIT_IO: u8 = 5;
 
 pub const LIST: &str = "registries/_schemas.toml";
-pub const RULES: [&str; 24] = [
+pub const RULES: [&str; 28] = [
     "registry/schema",
     "registry/duplicate-id",
     "registry/tombstone-reuse",
@@ -77,6 +77,10 @@ pub const RULES: [&str; 24] = [
     seeds::RULES[4],
     seeds::RULES[5],
     seeds::RULES[6],
+    crate::lic::RULES[0],
+    crate::lic::RULES[1],
+    crate::lic::RULES[2],
+    crate::lic::RULES[3],
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -602,7 +606,8 @@ fn list_problems(list: &List) -> Vec<String> {
                 | "refusals"
                 | "verbs"
                 | "licence-positions"
-                | "policy-matrix",
+                | "policy-matrix"
+                | "lic-enforcement",
             ) => {
                 if !r.section.is_empty() {
                     p.push(format!(
@@ -813,6 +818,7 @@ pub fn run_with_as_of(opt: &Options, as_of: Option<&str>) -> Result<Report, (u8,
                     Some("policy-matrix") => {
                         crate::verbs::check_policy_matrix(&repo, rel, &mut cx.out)
                     }
+                    Some("lic-enforcement") => crate::lic::check(&repo, rel, &mut cx.out),
                     _ => check_declared(&mut cx, &repo, rel, reg),
                 };
                 report.files.insert(rel.clone(), (reg.name.clone(), rows));

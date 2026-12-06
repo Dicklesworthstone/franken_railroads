@@ -37,6 +37,8 @@ mut-crs-z-datum-inference = []
 mut-core-ids-alias = []
 mut-core-deskid-reorder = []
 mut-core-rev-default = []
+# §39.6 planted potency mutant (BD-0025.3 test 1).
+mut-join-drop-sharealike = []
 mut-core-kind-tag-skip = []
 # §39.6 planted potency mutants (BD-0013.1 test 11).
 mut-time-tick-wrap = []

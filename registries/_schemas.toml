@@ -348,6 +348,12 @@ validator = "policy-matrix"
 note = "BD-0064 policy-matrix seed, 1,440 explicit cells, envelope_real R3, OD-03 absent (frr_verbs::seeds::validate_matrix; read by frr doctor)"
 
 [[registry]]
+name = "lic-enforcement"
+files = ["registries/lic_enforcement.toml"]
+validator = "lic-enforcement"
+note = "BD-0025.3 LIC-1…LIC-11 enforcement map and the LIC-2 Open-schema check (xtask/src/lic.rs)"
+
+[[registry]]
 name = "verbs"
 files = ["registries/verbs.toml"]
 validator = "verbs"
