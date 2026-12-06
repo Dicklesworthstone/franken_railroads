@@ -13,6 +13,10 @@ asupersync.workspace = true
 frr-core.workspace = true
 frr-store.workspace = true
 
+[dev-dependencies]
+frr-kernel.workspace = true
+frr-net-schema.workspace = true
+
 [features]
 default = []
 # §39.6 potency mutants (BD-0043.1), registered in crates/frr-harness/mutations/registry.toml.

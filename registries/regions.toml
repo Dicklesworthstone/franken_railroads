@@ -121,3 +121,8 @@ crates = [
     "frr-decide", "frr-capital", "frr-infer", "frr-gen", "frr-flow", "frr-recon",
     "frr-belief", "frr-gym", "frr-arena", "frr-agent-ref", "frr-verbs",
 ]
+
+[[constructor]]
+site = "frr_runtime::sweep::map_world"
+region = "SweepRegion"
+note = "Map-reduce Cx bridge narrows each verified dispatch to SweepRegionCaps before its drained worker (BD-0080)"

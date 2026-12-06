@@ -680,6 +680,13 @@ impl ReservationLedger {
         latest
     }
 
+    /// Whether this request identity has ever claimed its initial durable
+    /// reservation. A reopened coordinator must not replay sequence zero after
+    /// an earlier owner settled it, even if no world slice was started.
+    pub(crate) fn has_recorded_request<S: IdemRowStore>(&self, store: &S, key: &IdemKey) -> bool {
+        store.lookup(&derive_tx_key(*key, 0)).is_some()
+    }
+
     /// Look up the latest durable disposition for one request key.
     pub fn lookup<S>(&self, store: &S, key: &IdemKey) -> Option<ReservationRecord>
     where

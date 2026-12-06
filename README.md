@@ -861,6 +861,47 @@ The generic `scheduler::Scheduler<P>` is a kernel assembly component. An adapter
 
 This component does not yet implement railroad event adapters, resource authority, car or crew conservation, actor acceptance/idempotency, integrated world forks, or throughput qualification. Opaque adapter records acquire their domain semantics in the adapter's validator. The static zero-delay cycle/variant registry and cross-ISA evidence also remain outstanding; dynamic bounds do not certify those obligations.
 
+## Run bounded world ensembles
+
+`frr_runtime::sweep` runs a finite ensemble through the admitted world-job path.
+A host application constructs a shared `SweepPool` from its store, admission
+configuration and separate cells for admission, slice history, diagnostics and
+results. It calls `start` under an existing `DaemonRegion` with a `SweepPlan`
+and a `WorldRunner`. The plan supplies a batch request, compartment, stable
+world addresses, input roots, resource limits and declared per-world byte
+projections.
+
+Each admitted world runs serial event slices on one drained blocking worker.
+A slice reserves its allowance durably before execution; subsequent slices
+spend the same logical run's remaining events and fixed expiry. The slice
+quantum is positive and at most 4,096 events. Finite enrollment must fit the
+plan's active-plus-queued and retained-result limits, and simultaneous sweeps
+share the pool's admission and memory accounts.
+
+`SweepHandle` observes progress and supports explicit cancellation.
+Disconnecting an observer does not cancel the runtime-owned driver; another
+connection can use the job ID, principal and compartment to reconnect while
+the job remains available. Cancellation stops further reservations and waits
+for admitted work to retire. Failed or cancelled ensembles retain safe
+checkpoint references and diagnostics, and publish no partial successful
+manifest. A complete manifest orders every enrolled world by its stable
+address, independently of worker completion order.
+
+Successful output remains charged while its `SweepReport` owns it. Borrow the
+rows through `worlds()` and release the report when consumed. Failed durable
+retirement writes retain their admission tickets for
+`recover_retirements()`; they do not lose ownership or masquerade as live
+workers. Unreadable or truncated slice history refuses further admission,
+and stale grants are checked before world execution. A fresh pool that cannot
+prove an earlier run's monotonic allowance returns `RecoveryRequired` and
+preserves any known checkpoint.
+
+The byte projections bound the coordinator's declared accounts; they do not
+sandbox arbitrary allocations inside a caller's runner or caller-created
+copies. This is the cooperative runtime library path. Daemon command wiring,
+non-cooperative external-tool isolation, optional CPU teams and measured
+interactive drain-latency qualification remain separate work.
+
 ## Repository layout
 
 | Path | What it is |

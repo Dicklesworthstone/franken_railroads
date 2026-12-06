@@ -713,6 +713,8 @@ version = "0.1.0"
 dependencies = [
  "asupersync",
  "frr-core",
+ "frr-kernel",
+ "frr-net-schema",
  "frr-store",
 ]
 
