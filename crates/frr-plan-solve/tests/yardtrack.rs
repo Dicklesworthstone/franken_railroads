@@ -6,7 +6,9 @@ use frr_core::{
     service::{AssignmentId, AssignmentPurpose, BlockTrackAssignment, TrackFormulation},
     time::Tick,
 };
-use frr_plan::check::blocking_dated::{Finding, SwitchWork, TrackLimits, TrackUse, YardLimits, check};
+use frr_plan::check::blocking_dated::{
+    Finding, SwitchWork, TrackLimits, TrackUse, YardLimits, check,
+};
 use frr_plan_solve::yardtrack::*;
 
 fn block(id: u32) -> BlockId {
@@ -33,10 +35,7 @@ fn yard() -> YardLimits {
     YardLimits {
         tracks: BTreeMap::from([(track(1), limits.clone()), (track(2), limits)]),
         block_lengths: (1..=8).map(|id| (block(id), Mm::new(50))).collect(),
-        switch_time: BTreeMap::from([
-            (lead(1), DurationMs::new(5)),
-            (lead(2), DurationMs::new(5)),
-        ]),
+        switch_time: BTreeMap::from([(lead(1), DurationMs::new(5)), (lead(2), DurationMs::new(5))]),
     }
 }
 
@@ -93,7 +92,10 @@ fn optimal(yard: &YardLimits, fixed: &[TrackUse], jobs: &[TrackJob]) -> TrackPla
     };
     let mut rows = fixed.to_vec();
     rows.extend(plan.selections.iter().map(|s| s.track_use.clone()));
-    assert_eq!(check(yard, &rows, TrackFormulation::Dated).unwrap(), plan.usage);
+    assert_eq!(
+        check(yard, &rows, TrackFormulation::Dated).unwrap(),
+        plan.usage
+    );
     plan
 }
 
@@ -103,12 +105,7 @@ fn option_ids(plan: &TrackPlan) -> Vec<(u64, u32)> {
 
 #[test]
 fn yardtrack_fx_kern_16_reuses_two_tracks_for_four_blocks() {
-    let jobs = vec![
-        job(1, 4, 10),
-        job(2, 4, 10),
-        job(3, 12, 18),
-        job(4, 12, 18),
-    ];
+    let jobs = vec![job(1, 4, 10), job(2, 4, 10), job(3, 12, 18), job(4, 12, 18)];
     let plan = optimal(&yard(), &[], &jobs);
     assert_eq!(option_ids(&plan), [(1, 1), (2, 2), (3, 1), (4, 2)]);
     assert_eq!(plan.total_cost, 0);
@@ -116,7 +113,11 @@ fn yardtrack_fx_kern_16_reuses_two_tracks_for_four_blocks() {
         plan.usage.peak_length,
         BTreeMap::from([(track(1), Mm::new(50)), (track(2), Mm::new(50))])
     );
-    let rows: Vec<_> = plan.selections.iter().map(|s| s.track_use.clone()).collect();
+    let rows: Vec<_> = plan
+        .selections
+        .iter()
+        .map(|s| s.track_use.clone())
+        .collect();
     assert!(matches!(
         check(&yard(), &rows, TrackFormulation::OneBlockPerTrackConcurrent),
         Err(Finding::StaticBlockLimit {
@@ -268,7 +269,11 @@ fn search_budget_never_turns_unknown_into_infeasible_or_optimal() {
         panic!("found one complete allocation but have not checked other equal-cost possibilities")
     };
     assert_eq!(option_ids(&plan), [(1, 1), (2, 2)]);
-    let rows: Vec<_> = plan.selections.iter().map(|s| s.track_use.clone()).collect();
+    let rows: Vec<_> = plan
+        .selections
+        .iter()
+        .map(|s| s.track_use.clone())
+        .collect();
     assert!(check(&yard(), &rows, TrackFormulation::Dated).is_ok());
     let jobs: Vec<_> = jobs
         .into_iter()
@@ -321,7 +326,9 @@ fn completed_search_and_impossible_models_are_distinct_from_bad_evidence() {
     let mut unavailable = job(1, 0, 10);
     unavailable.options.clear();
     assert!(matches!(
-        assign_tracks(&yard(), &[], &[unavailable], 100).unwrap().status,
+        assign_tracks(&yard(), &[], &[unavailable], 100)
+            .unwrap()
+            .status,
         AllocationStatus::Infeasible
     ));
 }

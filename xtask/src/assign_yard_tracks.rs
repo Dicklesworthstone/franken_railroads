@@ -14,7 +14,9 @@ use frr_core::{
     time::Tick,
 };
 use frr_plan::check::blocking_dated::{SwitchWork, TrackLimits, TrackUse, YardLimits};
-use frr_plan_solve::yardtrack::{AllocationStatus, TrackJob, TrackOption, TrackPlan, assign_tracks};
+use frr_plan_solve::yardtrack::{
+    AllocationStatus, TrackJob, TrackOption, TrackPlan, assign_tracks,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -248,7 +250,10 @@ impl Scenario {
         let mut ids = BTreeSet::new();
         for job in self.fixed.iter().chain(&self.jobs) {
             if job.name.trim().is_empty() || !ids.insert(job.id) {
-                return Err(format!("job {} needs a unique ID and nonempty name", job.id));
+                return Err(format!(
+                    "job {} needs a unique ID and nonempty name",
+                    job.id
+                ));
             }
         }
         let mut fixed = Vec::new();

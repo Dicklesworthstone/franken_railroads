@@ -14,8 +14,10 @@ fn fixture() -> Value {
     serde_json::from_slice(FIXTURE).unwrap()
 }
 fn path(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("freight-equipment-{name}-{}.json", std::process::id()))
+    PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "freight-equipment-{name}-{}.json",
+        std::process::id()
+    ))
 }
 fn write(name: &str, value: &Value) -> PathBuf {
     let path = path(name);
@@ -86,7 +88,10 @@ fn complete_journey_checks_post_transfer_consists_with_the_same_named_power_and_
     assert_eq!(train(&full, "3")["locomotive_ids"], json!(["101"]));
     assert_eq!(train(&full, "4")["locomotive_ids"], json!(["103"]));
     assert_eq!(
-        full["onward"]["crews"]["coverage"].as_array().unwrap().len(),
+        full["onward"]["crews"]["coverage"]
+            .as_array()
+            .unwrap()
+            .len(),
         4
     );
     for row in equipment(&full)["trains"].as_array().unwrap() {
@@ -157,8 +162,7 @@ fn lading_changed_after_inbound_arrival_is_rechecked_at_onward_entry_after_resto
         .as_i64()
         .unwrap();
     let mut input = fixture();
-    input["physical"]["equipment"]["entry"] =
-        json!([{ "train":3, "lading_revisions":{"1":2} }]);
+    input["physical"]["equipment"]["entry"] = json!([{ "train":3, "lading_revisions":{"1":2} }]);
     let input = write("changed-lading", &input);
     let checkpoint = path("truth-snapshot");
     let before = parsed(run(
@@ -175,11 +179,7 @@ fn lading_changed_after_inbound_arrival_is_rechecked_at_onward_entry_after_resto
             .all(|row| row["train"] != "3")
     );
     rejected(
-        run(
-            &input,
-            first,
-            &["--resume", checkpoint.to_str().unwrap()],
-        ),
+        run(&input, first, &["--resume", checkpoint.to_str().unwrap()]),
         "RC-731",
     );
 }
@@ -254,14 +254,12 @@ fn physical_only_sources_also_enforce_the_actual_selected_siding() {
 #[test]
 fn unknown_or_misbound_entry_facts_are_not_silently_ignored() {
     let mut input = fixture();
-    input["physical"]["equipment"]["entry"] =
-        json!([{ "train":999, "lading_revisions":{} }]);
+    input["physical"]["equipment"]["entry"] = json!([{ "train":999, "lading_revisions":{} }]);
     rejected(
         run(&write("foreign-train", &input), 0, &[]),
         "unknown physical train",
     );
-    input["physical"]["equipment"]["entry"] =
-        json!([{ "train":3, "lading_revisions":{"2":2} }]);
+    input["physical"]["equipment"]["entry"] = json!([{ "train":3, "lading_revisions":{"2":2} }]);
     rejected(
         run(&write("foreign-car", &input), 0, &[]),
         "outside that train's departure consist",
@@ -300,4 +298,112 @@ fn heterogeneous_named_locomotives_keep_their_actual_geometry_and_order() {
     assert_eq!(full["connections_made"], 2);
     assert_eq!(train(&full, "3")["locomotive_ids"], json!(["104", "101"]));
     assert_eq!(train(&full, "3")["cars"], json!(["30", "1"]));
+}
+
+#[test]
+fn power_wait_rebinds_equipment_through_final_rear_clearance_and_checkpoint_resume() {
+    const FINISH_HELD: i64 = 70_000_000;
+    const POWER_READY: i64 = 50_000_000;
+    let mut control: Value = serde_json::from_slice(include_bytes!(
+        "../../fixtures/shortline/power-held-journey.json"
+    ))
+    .unwrap();
+    control["physical"]["equipment"] = fixture()["physical"]["equipment"].clone();
+    let free = parsed(run(&write("power-free", &control), FINISH_HELD, &[]));
+    let mut delayed = control.clone();
+    delayed["physical"]["power"]["units"][2]["available_ms"] = json!(POWER_READY);
+    let input = write("power-held", &delayed);
+    let full = parsed(run(&input, FINISH_HELD, &[]));
+    assert_eq!(full["status"], "completed");
+    assert_eq!(full["connections_made"], 2);
+    let entered = train(&full, "4")["entries"][0]["committed_by"]["t"]
+        .as_i64()
+        .unwrap();
+    assert_eq!(entered, POWER_READY);
+    assert!(
+        entered
+            > train(&free, "4")["entries"][0]["committed_by"]["t"]
+                .as_i64()
+                .unwrap()
+    );
+    let dispatch = full["onward"]["dispatch"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["train"] == "4")
+        .unwrap();
+    assert_eq!(dispatch["departure_event"]["t"], entered);
+    assert_eq!(
+        dispatch["power_wait_ms"],
+        (POWER_READY - 34_200_000).to_string()
+    );
+    assert_eq!(train(&full, "4")["cars"], json!(["21", "2"]));
+    assert_eq!(train(&full, "4")["locomotive_ids"], json!(["103"]));
+
+    let checkpoint = path("power-held-snapshot");
+    let paused = parsed(run(
+        &input,
+        entered - 1,
+        &["--checkpoint", checkpoint.to_str().unwrap()],
+    ));
+    assert!(
+        equipment(&paused)["trains"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["train"] != "4")
+    );
+    let started = parsed(run(&input, entered, &[]));
+    assert_eq!(train(&started, "4")["entered_spans"], 1);
+    assert_eq!(
+        parsed(run(
+            &input,
+            FINISH_HELD,
+            &["--resume", checkpoint.to_str().unwrap()]
+        )),
+        full
+    );
+
+    // arrivals::encode records CarArrival only at final RearClear; onward
+    // destination_arrivals forwards that exact committed event. The boundary
+    // below therefore includes the whole train, not merely its head exit.
+    let rear_clear = |report: &Value| {
+        report["onward"]["destination_arrivals"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                assert_eq!(row["arrived_ms"], row["committed_by"]["t"]);
+                row["committed_by"]["t"].as_i64().unwrap()
+            })
+            .max()
+            .unwrap()
+    };
+    let end = rear_clear(&full);
+    assert!(end > entered);
+    assert!(rear_clear(&free) < entered);
+    delayed["physical"]["equipment"]["route"]["rating"]["valid_ms"] = json!([0, end]);
+    let exact = parsed(run(
+        &write("power-rating-exact-clear", &delayed),
+        FINISH_HELD,
+        &[],
+    ));
+    assert_eq!(rear_clear(&exact), end);
+    assert_eq!(exact["connections_made"], 2);
+    // A rating must cover [entry, rear-clear). A single millisecond less is
+    // inadequate even when the requested observation horizon is before entry.
+    delayed["physical"]["equipment"]["route"]["rating"]["valid_ms"] = json!([0, end - 1]);
+    rejected(
+        run(&write("power-rating-short-clear", &delayed), 0, &[]),
+        "RatingExpired",
+    );
+    control["physical"]["equipment"]["route"]["rating"]["valid_ms"] = json!([0, end - 1]);
+    assert_eq!(
+        parsed(run(
+            &write("power-rating-earlier-control", &control),
+            FINISH_HELD,
+            &[]
+        ))["status"],
+        "completed"
+    );
 }
