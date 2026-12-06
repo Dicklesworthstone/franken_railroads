@@ -197,6 +197,21 @@ pub enum WorldSliceOutcome {
 }
 
 impl WorldSliceOutcome {
+    /// Refuse an outcome claiming more attempts than this actual dispatch allowed.
+    /// An unknown count remains indeterminate and must consume the whole grant.
+    pub fn check_event_limit(&self, limit: u64) -> Result<(), SliceJobError> {
+        let reported = match self {
+            Self::Yielded { events, .. }
+            | Self::Stopped { events, .. }
+            | Self::Finished { events, .. } => Some(*events),
+            Self::Failed { events, .. } => *events,
+        };
+        if let Some(reported) = reported.filter(|&events| events > limit) {
+            return Err(SliceJobError::EventLimitExceeded { limit, reported });
+        }
+        Ok(())
+    }
+
     /// Checked constructor for [`WorldSliceOutcome::Failed`]: refuses any unregistered
     /// [`RefusalCode`] at construction (`BD-0043.3` test 9).
     pub fn failed(code: RefusalCode, events: Option<u64>) -> Result<Self, SliceJobError> {
@@ -246,6 +261,18 @@ pub enum SliceJobError {
         run: Digest,
     },
     ZeroQuantum,
+    ReservationMismatch {
+        expected: u64,
+        supplied: u64,
+    },
+    EventLimitExceeded {
+        limit: u64,
+        reported: u64,
+    },
+    ByteAccountUnderflow {
+        requested: u64,
+        retained: u64,
+    },
     WorkingBytesExceeded {
         requested: u64,
         used: u64,
@@ -290,6 +317,21 @@ impl fmt::Display for SliceJobError {
             }
             Self::RunExpired { run } => write!(f, "run {run} exceeded fixed run expiry"),
             Self::ZeroQuantum => f.write_str("slice quantum must be > 0"),
+            Self::ReservationMismatch { expected, supplied } => write!(
+                f,
+                "slice grant reserves {supplied} events but durable reservation is {expected}"
+            ),
+            Self::EventLimitExceeded { limit, reported } => write!(
+                f,
+                "world reported {reported} attempts beyond its dispatched limit {limit}"
+            ),
+            Self::ByteAccountUnderflow {
+                requested,
+                retained,
+            } => write!(
+                f,
+                "cannot release {requested} retained bytes from an account holding {retained}"
+            ),
             Self::WorkingBytesExceeded {
                 requested,
                 used,
@@ -421,6 +463,23 @@ impl ByteAccounts {
             observer(self.snapshot());
             Ok(())
         }
+    }
+
+    /// Release a consumed or discarded result after its owner retires the buffer.
+    /// An oversized release leaves the account unchanged.
+    pub fn release_retained(
+        &mut self,
+        bytes: u64,
+        observer: &mut dyn FnMut(ByteAccountSnapshot),
+    ) -> Result<(), SliceJobError> {
+        self.retained_result_bytes = self.retained_result_bytes.checked_sub(bytes).ok_or(
+            SliceJobError::ByteAccountUnderflow {
+                requested: bytes,
+                retained: self.retained_result_bytes,
+            },
+        )?;
+        observer(self.snapshot());
+        Ok(())
     }
 
     /// Release working bytes on cancellation/failure with zero retained result bytes.
@@ -751,43 +810,161 @@ impl SliceLedger {
         Ok(commit)
     }
 
-    /// Load the latest durable record for every run in `self.cell`.
-    pub fn load_all<S>(&self, store: &S) -> BTreeMap<Digest, SliceLedgerRecord>
+    /// Read every record in this dedicated ledger cell, refusing incomplete history.
+    /// Only a genuine genesis head proves that no run has yet spent an allowance.
+    pub fn try_load_all<S>(
+        &self,
+        store: &S,
+    ) -> Result<BTreeMap<Digest, SliceLedgerRecord>, SliceJobError>
     where
         S: CellRead + BlobStore,
     {
         let head = store.head(self.cell);
         if head == GENESIS_COMMIT_REF {
-            return BTreeMap::new();
+            return Ok(BTreeMap::new());
         }
         let anchor = AnchorRef::from_digest(head.digest());
-        let Some(pin) = store.pin(self.cell, anchor) else {
-            return BTreeMap::new();
-        };
+        let pin = store.pin(self.cell, anchor).ok_or_else(|| {
+            SliceJobError::StoreFault("committed slice ledger cannot be pinned".into())
+        })?;
+        if pin.cell() != self.cell
+            || pin.head() != head
+            || pin.anchor() != anchor
+            || pin.prefix().commits.is_empty()
+        {
+            return Err(SliceJobError::StoreFault(
+                "slice ledger pin does not cover the committed head".into(),
+            ));
+        }
         let mut latest: BTreeMap<Digest, SliceLedgerRecord> = BTreeMap::new();
+        let mut previous = GENESIS_COMMIT_REF;
+        let mut sequence = 0u64;
         for commit in &pin.prefix().commits {
+            if commit.cell != self.cell
+                || Some(commit.seq) != sequence.checked_add(1)
+                || commit.previous != previous.digest()
+            {
+                return Err(SliceJobError::StoreFault(
+                    "slice ledger commit history is incomplete or out of order".into(),
+                ));
+            }
+            previous = commit.commit_ref();
+            sequence = commit.seq;
+            if commit.object_roots.is_empty() {
+                return Err(SliceJobError::StoreFault(
+                    "slice ledger commit has no record".into(),
+                ));
+            }
             for &root in &commit.object_roots {
                 let blob = BlobRef::from_content_hash(root);
-                let Some(bytes) = pin.read_blob(&blob) else {
-                    continue;
-                };
-                if let Some(rec) = SliceLedgerRecord::decode(&bytes) {
-                    let replace = latest.get(&rec.run).is_none_or(|prev| rec.seq >= prev.seq);
-                    if replace {
-                        latest.insert(rec.run, rec);
-                    }
+                let bytes = pin.read_blob(&blob).ok_or_else(|| {
+                    SliceJobError::StoreFault(format!("slice ledger record {blob} is unreadable"))
+                })?;
+                if BlobRef::for_bytes(&bytes) != blob {
+                    return Err(SliceJobError::StoreFault(
+                        "slice ledger record failed its content digest".into(),
+                    ));
                 }
+                let rec = SliceLedgerRecord::decode(&bytes).ok_or_else(|| {
+                    SliceJobError::StoreFault("committed slice ledger record is malformed".into())
+                })?;
+                let expected_seq = match latest.get(&rec.run) {
+                    Some(prev) => prev.seq.checked_add(1),
+                    None => Some(1),
+                };
+                if expected_seq != Some(rec.seq) {
+                    return Err(SliceJobError::StoreFault(
+                        "slice ledger history has a missing or repeated run sequence".into(),
+                    ));
+                }
+                latest.insert(rec.run, rec);
             }
         }
-        latest
+        if previous != head {
+            return Err(SliceJobError::StoreFault(
+                "slice ledger history does not reach the committed head".into(),
+            ));
+        }
+        Ok(latest)
     }
 
-    /// Load the latest durable record for one logical `run`.
+    /// Fallible recovery lookup. Admission must propagate an unreadable history.
+    pub fn try_load_run<S>(
+        &self,
+        store: &S,
+        run: Digest,
+    ) -> Result<Option<SliceLedgerRecord>, SliceJobError>
+    where
+        S: CellRead + BlobStore,
+    {
+        Ok(self.try_load_all(store)?.remove(&run))
+    }
+
+    /// Compatibility diagnostic view; use [`Self::try_load_all`] for admission.
+    /// An unreadable ledger produces an empty diagnostic view, never a new grant.
+    pub fn load_all<S>(&self, store: &S) -> BTreeMap<Digest, SliceLedgerRecord>
+    where
+        S: CellRead + BlobStore,
+    {
+        self.try_load_all(store).unwrap_or_default()
+    }
+
+    /// Compatibility diagnostic lookup; admission uses [`Self::try_load_run`].
     pub fn load_run<S>(&self, store: &S, run: Digest) -> Option<SliceLedgerRecord>
     where
         S: CellRead + BlobStore,
     {
-        self.load_all(store).remove(&run)
+        self.try_load_run(store, run).ok().flatten()
+    }
+
+    fn active_reservation<S>(
+        &self,
+        store: &S,
+        grant: &WorldSliceGrant,
+    ) -> Result<SliceLedgerRecord, SliceJobError>
+    where
+        S: CellRead + BlobStore,
+    {
+        let record =
+            self.try_load_run(store, grant.run)?
+                .ok_or(SliceJobError::StaleGeneration {
+                    expected: 0,
+                    supplied: grant.generation,
+                })?;
+        let (reserved_events, resume) = match &record.status {
+            SliceRunStatus::Reserved {
+                reserved_events,
+                resume,
+            } if record.generation == grant.generation => (*reserved_events, *resume),
+            _ => {
+                return Err(SliceJobError::StaleGeneration {
+                    expected: record.generation,
+                    supplied: grant.generation,
+                });
+            }
+        };
+        if resume != grant.resume {
+            return Err(SliceJobError::CheckpointMismatch {
+                expected: resume,
+                supplied: grant.resume,
+            });
+        }
+        if reserved_events != grant.reserved_events {
+            return Err(SliceJobError::ReservationMismatch {
+                expected: reserved_events,
+                supplied: grant.reserved_events,
+            });
+        }
+        Ok(record)
+    }
+
+    /// Check the complete live durable grant before executing any world work.
+    /// The coordinator must retain exclusive ownership through dispatch and retirement.
+    pub fn validate_grant<S>(&self, store: &S, grant: &WorldSliceGrant) -> Result<(), SliceJobError>
+    where
+        S: CellRead + BlobStore,
+    {
+        self.active_reservation(store, grant).map(|_| ())
     }
 
     /// Durably reserve a slice (or slice group) against `run`'s remaining event allowance
@@ -819,7 +996,7 @@ impl SliceLedger {
             return Err(SliceJobError::RunExpired { run });
         }
 
-        let prev = self.load_run(store, run);
+        let prev = self.try_load_run(store, run)?;
         let (next_seq, next_gen, remaining, consumed_total, expected_resume, expiry) = match prev {
             None => (1u64, 1u64, initial_cap, 0u64, None, run_expiry_ms),
             Some(rec) => {
@@ -922,36 +1099,28 @@ impl SliceLedger {
     where
         S: CellRead + BlobStore + Lease,
     {
-        let current = self
-            .load_run(store, grant.run)
-            .ok_or(SliceJobError::StaleGeneration {
-                expected: 0,
-                supplied: grant.generation,
-            })?;
-
+        let current = self.active_reservation(store, grant)?;
         let (reserved_events, expected_resume) = match current.status {
             SliceRunStatus::Reserved {
                 reserved_events,
                 resume,
-            } if current.generation == grant.generation => (reserved_events, resume),
-            _ => {
-                return Err(SliceJobError::StaleGeneration {
-                    expected: current.generation,
-                    supplied: grant.generation,
-                });
-            }
+            } => (reserved_events, resume),
+            _ => unreachable!("active_reservation checked the durable state"),
         };
-
-        if grant.resume != expected_resume {
-            return Err(SliceJobError::CheckpointMismatch {
-                expected: expected_resume,
-                supplied: grant.resume,
-            });
-        }
+        // An invalid attempt count cannot publish a successful output or a trusted
+        // checkpoint. Fence the slice and conservatively charge the full grant.
+        let outcome_error = outcome.check_event_limit(reserved_events).err();
+        let indeterminate;
+        let outcome = if outcome_error.is_some() {
+            indeterminate = WorldSliceOutcome::failed(RefusalCode::RC_610, None)?;
+            &indeterminate
+        } else {
+            outcome
+        };
 
         let (consumed, status) = match outcome {
             WorldSliceOutcome::Yielded { events, resume } => {
-                let charged = (*events).min(reserved_events);
+                let charged = *events;
                 (
                     charged,
                     SliceRunStatus::Checkpointed {
@@ -961,7 +1130,7 @@ impl SliceLedger {
                 )
             }
             WorldSliceOutcome::Stopped { events, resume } => {
-                let charged = (*events).min(reserved_events);
+                let charged = *events;
                 (
                     charged,
                     SliceRunStatus::Stopped {
@@ -975,7 +1144,7 @@ impl SliceLedger {
                 events,
                 output_root,
             } => {
-                let charged = (*events).min(reserved_events);
+                let charged = *events;
                 (
                     charged,
                     SliceRunStatus::Finished {
@@ -986,7 +1155,7 @@ impl SliceLedger {
             }
             WorldSliceOutcome::Failed { code, events } => {
                 let (charged, indeterminate) = match *events {
-                    Some(n) => (n.min(reserved_events), false),
+                    Some(n) => (n, false),
                     None => (reserved_events, true),
                 };
                 (
@@ -1035,6 +1204,9 @@ impl SliceLedger {
             }
         };
 
+        if let Some(error) = outcome_error {
+            return Err(error);
+        }
         Ok((settled, receipt, commit))
     }
 }
@@ -1116,6 +1288,8 @@ impl SliceDispatcher {
             });
         }
 
+        self.ledger.validate_grant(store, &grant)?;
+
         // Charge working bytes before dispatch; held until retirement.
         self.bytes
             .reserve_working(working_bytes, &mut byte_observer)?;
@@ -1133,6 +1307,12 @@ impl SliceDispatcher {
         };
 
         let outcome = runner.run_slice(stripped, event_limit, &mut stop);
+        let outcome_error = outcome.check_event_limit(event_limit).err();
+        let outcome = if outcome_error.is_some() {
+            WorldSliceOutcome::failed(RefusalCode::RC_610, None)?
+        } else {
+            outcome
+        };
         let (settled, receipt, _) =
             match self
                 .ledger
@@ -1158,6 +1338,9 @@ impl SliceDispatcher {
             }
         }
 
+        if let Some(error) = outcome_error {
+            return Err(error);
+        }
         Ok(DispatchReport {
             grant,
             outcome,
@@ -1222,6 +1405,7 @@ impl SliceDispatcher {
         let mut slices_executed = 0usize;
         let mut wall_expired = false;
         let mut final_outcome: Option<WorldSliceOutcome> = None;
+        let mut outcome_error = None;
 
         for _ in 0..group_slices {
             if remaining_in_grant == 0 {
@@ -1240,6 +1424,11 @@ impl SliceDispatcher {
             };
             let out = runner.run_slice(stripped, this_limit, &mut stop);
             slices_executed += 1;
+            if let Err(error) = out.check_event_limit(this_limit) {
+                outcome_error = Some(error);
+                final_outcome = Some(WorldSliceOutcome::failed(RefusalCode::RC_610, None)?);
+                break;
+            }
             match out {
                 WorldSliceOutcome::Yielded { events, resume } => {
                     total_events = total_events.saturating_add(events);
@@ -1309,6 +1498,9 @@ impl SliceDispatcher {
             }
         }
 
+        if let Some(error) = outcome_error {
+            return Err(error);
+        }
         Ok(DispatchReport {
             grant,
             outcome,
@@ -1351,6 +1543,7 @@ impl SliceDispatcher {
                 supplied: stripped.resume,
             });
         }
+        self.ledger.validate_grant(store, &grant)?;
         let mut noop = |_: ByteAccountSnapshot| {};
         self.bytes.reserve_working(working_bytes, &mut noop)?;
 
@@ -1370,6 +1563,12 @@ impl SliceDispatcher {
             SliceJobError::BlockingDispatch(format!("{e:?}"))
         })?;
 
+        let outcome_error = outcome.check_event_limit(event_limit).err();
+        let outcome = if outcome_error.is_some() {
+            WorldSliceOutcome::failed(RefusalCode::RC_610, None)?
+        } else {
+            outcome
+        };
         let (settled, receipt, _) = match self.ledger.settle_slice(store, &grant, &outcome, false) {
             Ok(res) => res,
             Err(err) => {
@@ -1388,6 +1587,9 @@ impl SliceDispatcher {
             }
         }
 
+        if let Some(error) = outcome_error {
+            return Err(error);
+        }
         Ok(DispatchReport {
             grant,
             outcome,
