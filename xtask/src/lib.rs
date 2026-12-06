@@ -6,6 +6,7 @@
 //! [`EXIT_NOT_IMPLEMENTED`] and prints `not yet implemented: <check>`, so CI
 //! can never mistake an absent check for a pass (BD-0001).
 
+mod assign_yard_tracks;
 mod audit_crew_duty;
 pub mod caps;
 pub mod ci_lane;
@@ -81,6 +82,12 @@ pub const CHECKS: &[Check] = &[
         owner: "BD-0352",
         about: "compare a loaded freight consist against each proposed route's dated ratings and clearance",
         run: Some(equipment_route::run),
+    },
+    Check {
+        name: "assign-yard-tracks",
+        owner: "BD-0097.2",
+        about: "allocate dated block jobs to usable yard tracks while preserving fixed commitments",
+        run: Some(assign_yard_tracks::run),
     },
     Check {
         name: "yard-capacity",
@@ -389,6 +396,7 @@ mod tests {
                     | "recover-freight"
                     | "run-freight"
                     | "yard-capacity"
+                    | "assign-yard-tracks"
                     | "check-equipment-route"
                     | "gen-refusals"
                     | "check-contracts"
