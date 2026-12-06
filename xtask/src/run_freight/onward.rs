@@ -807,6 +807,23 @@ pub(super) fn prepare(
             })
             .transpose()?
     };
+    let equipment = physical
+        .equipment
+        .as_ref()
+        .map(|card| {
+            super::equipment::bind(
+                card,
+                &script,
+                options
+                    .departures
+                    .as_deref()
+                    .ok_or("onward equipment has no departure basis")?,
+                &complements,
+                power.as_ref(),
+                digest,
+            )
+        })
+        .transpose()?;
     let guards = ReplayGuards {
         crews: physical
             .crew
@@ -822,7 +839,7 @@ pub(super) fn prepare(
             })
             .transpose()?,
         power,
-        ..ReplayGuards::default()
+        equipment,
     };
     // Resolve private route witnesses without evaluating future actual-roster
     // findings. The guarded run below in states() enforces them at each entry
@@ -1063,6 +1080,11 @@ impl Prepared {
             .as_ref()
             .map(|plan| super::power::report(&movement, plan, until))
             .transpose()?;
+        let equipment = self
+            .guards
+            .equipment
+            .as_ref()
+            .map(|plan| super::equipment::report(&movement, plan, until));
         Ok(View {
             saved,
             pending,
@@ -1071,7 +1093,7 @@ impl Prepared {
             "movement_trace": report.trace, "dispatch_binding": self.dispatch_binding, "recovery_boarding_trace": recovery.report().trace,
             "connections_made": made, "executions": executions, "destination_arrivals": arrivals, "dispatch": dispatch,
             "car_departures": departures, "committed_transfers": moves, "car_locations": locations,
-            "crews": crews, "power": power }),
+            "crews": crews, "power": power, "equipment": equipment }),
         })
     }
 }

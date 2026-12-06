@@ -38,7 +38,7 @@ struct Card {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct VehicleProfile {
+pub(crate) struct VehicleProfile {
     truck_pivot_from_end_mm: u32,
     /// Distances in increasing order on the leading truck, mirrored at the rear.
     axles_from_end_mm: Vec<u32>,
@@ -46,7 +46,7 @@ struct VehicleProfile {
 }
 
 impl VehicleProfile {
-    fn vehicle(
+    pub(crate) fn vehicle(
         &self,
         entity: EntityKey,
         kind: EquipmentKind,
@@ -104,7 +104,7 @@ impl VehicleProfile {
     }
 }
 
-fn consist_revision(
+pub(crate) fn consist_revision(
     train: EntityKey,
     revision: u32,
     card: Digest,
@@ -219,32 +219,45 @@ impl Card {
         by_unit: &BTreeMap<UnitId, &TrackResource>,
         scenario: Digest,
     ) -> Result<(Vec<EquipmentSpan>, Vec<TravelDirection>), String> {
-        let mut spans = Vec::with_capacity(run.steps.len());
-        let mut directions = Vec::with_capacity(run.steps.len());
-        for step in &run.steps {
-            let resource = by_unit
-                .get(&step.unit)
-                .ok_or("unbound equipment track resource")?;
-            let direction = if (step.from, step.to) == (resource.from, resource.to) {
-                TravelDirection::Increasing
-            } else if (step.from, step.to) == (resource.to, resource.from) {
-                TravelDirection::Decreasing
-            } else {
-                return Err("equipment route has inconsistent physical endpoints".into());
-            };
-            let support = match resource.span.track() {
-                TrackSlot::Siding(_) => self.siding.as_ref().unwrap_or(&self.route),
-                _ => &self.route,
-            };
-            spans.push(support.at(
-                resource.span,
-                [step.enter.get(), step.clear.get()],
-                scenario,
-            )?);
-            directions.push(direction);
-        }
-        Ok((spans, directions))
+        route_support(run, by_unit, scenario, &self.route, self.siding.as_ref())
     }
+}
+
+/// Bind shared authored support to the exact physical spans and occupation
+/// intervals. Both standalone movement and the composed freight journey use
+/// this path, including the actual siding selected by the timetable.
+pub(crate) fn route_support(
+    run: &TrainRun,
+    by_unit: &BTreeMap<UnitId, &TrackResource>,
+    scenario: Digest,
+    route: &SpanSupport,
+    siding: Option<&SpanSupport>,
+) -> Result<(Vec<EquipmentSpan>, Vec<TravelDirection>), String> {
+    let mut spans = Vec::with_capacity(run.steps.len());
+    let mut directions = Vec::with_capacity(run.steps.len());
+    for step in &run.steps {
+        let resource = by_unit
+            .get(&step.unit)
+            .ok_or("unbound equipment track resource")?;
+        let direction = if (step.from, step.to) == (resource.from, resource.to) {
+            TravelDirection::Increasing
+        } else if (step.from, step.to) == (resource.to, resource.from) {
+            TravelDirection::Decreasing
+        } else {
+            return Err("equipment route has inconsistent physical endpoints".into());
+        };
+        let support = match resource.span.track() {
+            TrackSlot::Siding(_) => siding.unwrap_or(route),
+            _ => route,
+        };
+        spans.push(support.at(
+            resource.span,
+            [step.enter.get(), step.clear.get()],
+            scenario,
+        )?);
+        directions.push(direction);
+    }
+    Ok((spans, directions))
 }
 
 pub(super) fn load(

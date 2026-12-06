@@ -1,6 +1,6 @@
 //! Execute a generated constant-speed meet through the deterministic kernel.
 mod crews;
-mod equipment;
+pub(crate) mod equipment;
 mod freight;
 mod operating;
 mod power;

@@ -32,6 +32,8 @@ pub(super) struct Scenario {
     crew: Option<Value>,
     #[serde(default)]
     power: Option<Value>,
+    #[serde(default)]
+    equipment: Option<Value>,
 }
 
 #[derive(Deserialize)]
@@ -102,6 +104,7 @@ pub(super) struct Prepared {
     pub(super) onward: Vec<super::onward::Service>,
     pub(super) crew: Option<Value>,
     pub(super) power: Option<Value>,
+    pub(super) equipment: Option<Value>,
     guards: ReplayGuards,
 }
 
@@ -200,6 +203,27 @@ impl Scenario {
             .collect::<Result<Vec<_>, String>>()?;
         // The private compiler resolves movement and handling facts first.
         // Actual roster eligibility is enforced only on the observed prefix.
+        let power = if self.onward.is_empty() {
+            self.power
+                .as_ref()
+                .map(|card| {
+                    super::power::bind(
+                        card,
+                        &source.script,
+                        source
+                            .options
+                            .departures
+                            .as_deref()
+                            .ok_or("power has no departure basis")?,
+                        &source.complements,
+                        &yards,
+                        digest,
+                    )
+                })
+                .transpose()?
+        } else {
+            None
+        };
         let guards = ReplayGuards {
             crews: if self.onward.is_empty() {
                 self.crew
@@ -217,20 +241,20 @@ impl Scenario {
             } else {
                 None
             },
-            power: if self.onward.is_empty() {
-                self.power
+            equipment: if self.onward.is_empty() {
+                self.equipment
                     .as_ref()
                     .map(|card| {
-                        super::power::bind(
+                        super::equipment::bind(
                             card,
                             &source.script,
                             source
                                 .options
                                 .departures
                                 .as_deref()
-                                .ok_or("power has no departure basis")?,
+                                .ok_or("equipment has no departure basis")?,
                             &source.complements,
-                            &yards,
+                            power.as_ref(),
                             digest,
                         )
                     })
@@ -238,7 +262,7 @@ impl Scenario {
             } else {
                 None
             },
-            ..ReplayGuards::default()
+            power,
         };
         let mut full = MovementReplay::with_options(source.script.clone(), source.options.clone())
             .map_err(|e| format!("physical inputs: {e}"))?;
@@ -259,6 +283,7 @@ impl Scenario {
             onward: self.onward.clone(),
             crew: self.crew.clone(),
             power: self.power.clone(),
+            equipment: self.equipment.clone(),
             guards,
         })
     }
@@ -389,6 +414,9 @@ impl Prepared {
         }
         if let Some(plan) = &self.guards.power {
             report["power"] = super::power::report(&movement, plan, until)?;
+        }
+        if let Some(plan) = &self.guards.equipment {
+            report["equipment"] = super::equipment::report(&movement, plan, until);
         }
         Ok(View {
             saved,

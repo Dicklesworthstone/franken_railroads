@@ -2,6 +2,7 @@
 //! Synthetic arrival/work inputs can be authored or executed by the shared
 //! physical replay and a finite terminal handling queue.
 mod crews;
+mod equipment;
 mod input;
 mod onward;
 mod output;

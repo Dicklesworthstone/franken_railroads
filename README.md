@@ -459,6 +459,32 @@ eligible crew whose duty budget is exhausted by the wait cannot admit movement.
 Checkpoints taken during either hold resume the same named locomotive custody,
 physical events, car arrivals and delay attribution as uninterrupted execution.
 
+## Enforce equipment limits throughout a freight journey
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/equipment-journey.json --until-ms 50000000
+```
+
+Add `physical.equipment` to check every incoming and onward physical departure
+against supplied axle-load, clearance, speed and operating-condition limits.
+The adapter builds each equipment consist from the actual departure manifest:
+cars retain their identities and order after pickups, while named locomotive
+assignments supply the individual engines and their dimensions. When power
+waiting delays a departure, the equipment checks use the resulting occupied
+intervals.
+
+The example carries the same selected cars through the incoming service,
+terminal transfers and original or recovered onward service. Equipment
+admission uses the existing independent route checker, and the kernel checks
+the admitted basis again at each physical entry. Separately supplied entry
+facts can expose a changed lading or infrastructure revision when the train
+actually reaches that entry.
+
+The observer reports equipment only for committed entries. Future consists and
+entry findings stay private. Checkpoints bind the equipment declarations and
+resume the same guarded physical prefix. These checks use the scenario's
+supplied ratings and geometry; they do not infer missing infrastructure ratings.
+
 ## Distribute empty freight cars
 
 ```sh
