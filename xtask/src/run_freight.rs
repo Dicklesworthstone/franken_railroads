@@ -328,6 +328,7 @@ fn execute_scenario(
         report["scope"] = json!("synthetic_physical_onward_carriage_and_delivered_recovery");
         report["boarded"] = json!(view.made);
         report["connections_made"] = json!(view.made);
+        report["missed"] = json!(view.missed);
         if view.pending != 0 {
             report["status"] = json!("paused");
         }

@@ -434,6 +434,50 @@ the declared securement and handover; it does not claim an actual duty-journal
 release. Without onward services, crew coverage appears under `physical.crews`.
 Snapshots bind both roster versions and resume the same guarded event prefix.
 
+### Carry freight through successive physical transfers
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/multileg-journey.json --until-ms 50000000
+```
+
+The runner follows the remaining legs of each selected itinerary through their
+declared physical trains. This scenario carries two cars on the inbound train
+and a junction express. At the next terminal, one handling server processes two
+one-hour jobs. The first car makes the customer local; the second misses its
+cutoff and remains in the terminal's declared custody. Adding a second handling
+server allows both cars to continue.
+
+Keep the initial `boardings` entry for each car. Later connections are derived
+from actual preceding carriage and completed terminal work. Declare each
+onward train in `physical.onward` and its transfer work in `physical.jobs`, using
+the numeric inbound train identity:
+
+```json
+{ "car": 1, "train": 3, "yard": 3, "duration_ms": 3600000 }
+```
+
+Existing `"east"` and `"west"` job names remain valid. A deferred job needs the
+actual named car/train arrival at that service's destination; an upstream miss
+cannot manufacture that arrival or its work. Declared handling after the final
+leg also executes even when no further connection follows.
+
+Every stage retains previously admitted track paths, locomotive duties and
+named crew assignments. Shared trains are compiled with all their transferring
+cars together. This finite implementation requires each shared train to occupy
+one stage and each terminal handling pool to receive its jobs in one stage;
+reentrant terminal pools require an immutable work-reservation calendar and are
+refused. Same-carrier custody and the existing synthetic physical network remain
+the operating scope.
+
+`onward.executions` reports each reached connection, and
+`onward.terminal_completions` gives its authentic arrival, start and finish
+events with queue and work durations. `connections_made` counts actual onward
+carriage across all reached legs; `missed` includes later cutoff misses.
+Intermediate arrivals never count as destination arrivals. Checkpoints preserve
+movement, additional boarding and terminal-work prefixes. Initial missed
+connections retain the existing report-delivery-driven recovery; a newly missed
+later connection remains held and is not automatically rebooked yet.
+
 ### Hold an onward train until a complete crew is available
 
 ```sh

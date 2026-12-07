@@ -79,11 +79,25 @@ struct Binding {
     movement: String,
     service_day: i32,
 }
+#[derive(Clone, Copy, Deserialize)]
+#[serde(untagged)]
+enum JobTrain {
+    Incoming(Direction),
+    Number(u64),
+}
+impl JobTrain {
+    fn train(self) -> Result<EntityKey, String> {
+        match self {
+            Self::Incoming(direction) => direction.train(),
+            Self::Number(serial) => key(2, serial),
+        }
+    }
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Job {
     car: u64,
-    train: Direction,
+    train: JobTrain,
     yard: u32,
     duration_ms: u64,
 }
@@ -97,8 +111,11 @@ pub(super) struct Prepared {
     pub(super) source: source::Source,
     pub(super) full: MovementReplay,
     pub(super) work: TerminalReplay,
-    terminals: Vec<TerminalSpec>,
-    jobs: Vec<TerminalJob>,
+    pub(super) terminals: Vec<TerminalSpec>,
+    /// Jobs belonging to the original incoming movement replay only.
+    pub(super) jobs: Vec<TerminalJob>,
+    /// Authored onward work, admitted only after its actual car/train arrival.
+    pub(super) deferred_jobs: Vec<TerminalJob>,
     pub(super) yards: Vec<YardAnchorBinding>,
     pub(super) bindings: BTreeMap<(ServiceRun, u16, u16), TrainServiceBinding>,
     pub(super) onward: Vec<super::onward::Service>,
@@ -201,18 +218,66 @@ impl Scenario {
                 );
             }
         }
-        let jobs = self
-            .jobs
+        let onward_destinations = self
+            .onward
             .iter()
-            .map(|row| {
-                Ok(TerminalJob {
-                    car: key(3, row.car)?,
-                    train: row.train.train()?,
-                    yard: YardId::new(row.yard),
-                    duration: DurationMs::new(row.duration_ms),
-                })
-            })
-            .collect::<Result<Vec<_>, String>>()?;
+            .map(|service| Ok((service.train()?, service.movement(dated)?.to)))
+            .collect::<Result<BTreeMap<_, _>, String>>()?;
+        let mut jobs = Vec::new();
+        let mut deferred_jobs = Vec::new();
+        let mut deferred_visits = BTreeSet::new();
+        for row in &self.jobs {
+            let job = TerminalJob {
+                car: key(3, row.car)?,
+                train: row.train.train()?,
+                yard: YardId::new(row.yard),
+                duration: DurationMs::new(row.duration_ms),
+            };
+            if matches!(job.train.serial(), 1 | 2) {
+                // Preserve the original terminal replay's admission and errors.
+                jobs.push(job);
+                continue;
+            }
+            let destination = onward_destinations.get(&job.train).ok_or_else(|| {
+                format!(
+                    "deferred terminal job names unknown onward train {}",
+                    job.train.serial()
+                )
+            })?;
+            if !seen_yards.contains(&job.yard) {
+                return Err(format!(
+                    "deferred terminal job names unknown yard {}",
+                    job.yard.get()
+                ));
+            }
+            if job.yard != *destination {
+                return Err(format!(
+                    "deferred terminal job for train {} must use its destination yard {}",
+                    job.train.serial(),
+                    destination.get()
+                ));
+            }
+            if source.script.roster.car(job.car).is_none() {
+                return Err(format!(
+                    "deferred terminal job names unknown car {}",
+                    job.car.serial()
+                ));
+            }
+            if job.duration == DurationMs::ZERO {
+                return Err("deferred terminal job duration_ms must be positive".into());
+            }
+            if !deferred_visits.insert((job.car, job.train)) {
+                return Err(format!(
+                    "duplicate deferred terminal job for car {} on train {}",
+                    job.car.serial(),
+                    job.train.serial()
+                ));
+            }
+            // A declared job does not prove that this train carries the car.
+            // The onward compiler must supply its committed arrival before it
+            // can create a TerminalReplay job or publish a readiness cause.
+            deferred_jobs.push(job);
+        }
         // The private compiler resolves movement and handling facts first.
         // Actual roster eligibility is enforced only on the observed prefix.
         let power = if self.onward.is_empty() {
@@ -290,6 +355,7 @@ impl Scenario {
             work,
             terminals,
             jobs,
+            deferred_jobs,
             yards,
             bindings,
             onward: self.onward.clone(),
