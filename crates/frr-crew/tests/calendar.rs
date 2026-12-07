@@ -1,0 +1,388 @@
+use Role::{Conductor, Engineer};
+use frr_core::{
+    Digest,
+    key::{EntityKey, EntityKindRegistry},
+    service::{AssignmentId, AssignmentRef},
+    time::{Tick, TickInterval},
+};
+use frr_crew::{
+    calendar::{CalendarError, CrewAssignment, CrewCalendar},
+    hos::{
+        ActivityKind, ActivityRecord, DutyHistory, DutyProposal, HistoryBasis, HosRegime,
+        RollingCap, StartKind,
+    },
+    roster::{Certification, CrewJob, Employee, Role, RosterRefusal, TerritoryQualification},
+};
+
+fn t(ms: i64) -> Tick {
+    Tick::new(ms)
+}
+fn span(from: i64, to: i64) -> TickInterval {
+    TickInterval::new(t(from), t(to)).unwrap()
+}
+fn key(id: u64) -> EntityKey {
+    let registry = EntityKindRegistry::built_in().unwrap();
+    EntityKey::new_checked(registry.kind(8).unwrap(), id).unwrap()
+}
+fn profile() -> HosRegime {
+    HosRegime {
+        scenario: Digest::hash(b"finite crew calendar"),
+        id: 1,
+        version: 1,
+        minimum_rest_ms: 10,
+        max_tour_duty_ms: 100,
+        rolling: None,
+    }
+}
+fn worker(id: u64, roles: &[Role]) -> Employee {
+    Employee {
+        id: key(id),
+        board_rank: id as u32,
+        terminal: 10,
+        certificates: roles
+            .iter()
+            .map(|&role| Certification {
+                role,
+                jurisdiction: 1,
+                valid: span(0, 1000),
+            })
+            .collect(),
+        territories: vec![TerritoryQualification {
+            territory: 11,
+            valid: span(0, 1000),
+        }],
+        mark_off: vec![],
+        rest_windows: vec![span(0, 1000)],
+        history: DutyHistory {
+            employee: key(id),
+            basis: HistoryBasis::DeclaredRested {
+                scenario: profile().scenario,
+            },
+            from: t(0),
+            through: t(0),
+            records: vec![],
+        },
+    }
+}
+fn employees() -> Vec<Employee> {
+    vec![worker(1, &[Engineer]), worker(2, &[Conductor])]
+}
+fn four() -> Vec<Employee> {
+    let mut all = employees();
+    all.extend([worker(3, &[Engineer]), worker(4, &[Conductor])]);
+    all
+}
+fn job(id: u32, call: i64, report: i64, release: i64, from: u32, to: u32) -> CrewJob {
+    CrewJob {
+        id: AssignmentRef {
+            id: AssignmentId::new(id),
+            version: 1,
+        },
+        origin: from,
+        destination: to,
+        territories: vec![11],
+        jurisdictions: vec![1],
+        call_at: t(call),
+        lead_ms: 0,
+        duty: DutyProposal {
+            start: StartKind::Report,
+            suffix: vec![
+                ActivityRecord {
+                    from: t(report),
+                    to: t(release - 2),
+                    activity: ActivityKind::Operating,
+                },
+                ActivityRecord {
+                    from: t(release - 2),
+                    to: t(release - 1),
+                    activity: ActivityKind::Securement,
+                },
+                ActivityRecord {
+                    from: t(release - 1),
+                    to: t(release),
+                    activity: ActivityKind::AdministrativeHandover,
+                },
+            ],
+        },
+    }
+}
+fn named(job: CrewJob, engineer: u64, conductor: u64) -> CrewAssignment {
+    CrewAssignment {
+        job,
+        engineer: key(engineer),
+        conductor: key(conductor),
+    }
+}
+fn pair(assignment: &CrewAssignment) -> (u64, u64) {
+    (assignment.engineer.serial(), assignment.conductor.serial())
+}
+fn saved(calendar: &CrewCalendar) -> serde_json::Value {
+    serde_json::Value::Array(
+        calendar
+            .assignments()
+            .iter()
+            .map(|a| serde_json::json!({"job": a.job, "pair": pair(a)}))
+            .collect(),
+    )
+}
+
+#[test]
+fn preview_tries_alternate_pairs_to_preserve_named_future_calls() {
+    let fixed = named(job(10, 50, 55, 70, 10, 20), 1, 2);
+    let mut calendar = CrewCalendar::new(four(), vec![profile()], vec![fixed.clone()]).unwrap();
+    let before = saved(&calendar);
+    let work = job(2, 0, 2, 20, 10, 30);
+    let chosen = calendar.preview(&work).unwrap().unwrap();
+    assert_eq!(
+        pair(&chosen),
+        (3, 4),
+        "the first pair would strand its future incoming train"
+    );
+    assert_eq!(saved(&calendar), before, "preview must not reserve a crew");
+    assert!(
+        matches!(
+            calendar.reserve(named(work, 1, 2)),
+            Err(CalendarError::Commitment { assignment, .. }) if assignment == fixed.job.id
+        ),
+        "an explicit reservation cannot strand the future fixed pair"
+    );
+    assert_eq!(
+        saved(&calendar),
+        before,
+        "failed reservations must be atomic"
+    );
+    calendar.reserve(chosen).unwrap();
+    assert_eq!(calendar.assignments().len(), 2);
+    assert_eq!(pair(&calendar.assignments()[1]), (1, 2));
+    assert_eq!(
+        serde_json::to_value(&calendar.assignments()[1].job).unwrap(),
+        serde_json::to_value(&fixed.job).unwrap(),
+        "future call times and terms stay fixed"
+    );
+}
+
+#[test]
+fn an_intervening_job_must_return_people_to_the_next_jobs_origin() {
+    let future = named(job(3, 40, 45, 55, 10, 20), 1, 2);
+    let calendar = CrewCalendar::new(employees(), vec![profile()], vec![future]).unwrap();
+    assert!(
+        calendar
+            .preview(&job(1, 0, 2, 20, 10, 30))
+            .unwrap()
+            .is_none(),
+        "free time alone is not a crew positioning move"
+    );
+    assert_eq!(
+        pair(
+            &calendar
+                .preview(&job(1, 0, 2, 20, 10, 10))
+                .unwrap()
+                .unwrap()
+        ),
+        (1, 2)
+    );
+}
+
+#[test]
+fn returning_crews_need_release_and_rest_at_call_not_just_at_report() {
+    let outbound = named(job(1, 0, 0, 10, 10, 20), 1, 2);
+    let calendar = CrewCalendar::new(employees(), vec![profile()], vec![outbound]).unwrap();
+    for call in [9, 19] {
+        assert!(
+            calendar
+                .preview(&job(2, call, 21, 30, 20, 10))
+                .unwrap()
+                .is_none(),
+            "call at {call} precedes either final release or required rest"
+        );
+    }
+    let mut back = job(2, 20, 21, 30, 20, 10);
+    back.lead_ms = 2;
+    assert!(
+        calendar.preview(&back).unwrap().is_none(),
+        "call lead cannot be shortened"
+    );
+    back.lead_ms = 1;
+    assert_eq!(pair(&calendar.preview(&back).unwrap().unwrap()), (1, 2));
+    back.origin = 10;
+    assert!(
+        calendar.preview(&back).unwrap().is_none(),
+        "the crew is now at terminal 20"
+    );
+}
+
+#[test]
+fn a_later_fixed_job_keeps_its_rolling_duty_budget() {
+    let mut regime = profile();
+    regime.rolling = Some(RollingCap {
+        window_ms: 100,
+        max_duty_ms: 15,
+    });
+    let future = named(job(2, 60, 60, 70, 10, 20), 1, 2);
+    let calendar = CrewCalendar::new(employees(), vec![regime], vec![future]).unwrap();
+    assert!(
+        calendar
+            .preview(&job(1, 0, 0, 10, 10, 10))
+            .unwrap()
+            .is_none(),
+        "both jobs fit individually and minimum rest holds, but combined rolling duty does not"
+    );
+}
+
+#[test]
+fn markoff_qualifications_and_rest_evidence_remain_authoritative() {
+    let work = job(1, 20, 25, 35, 10, 20);
+    let mut staff = employees();
+    staff[0].mark_off = vec![span(10, 20)];
+    let calendar = CrewCalendar::new(staff.clone(), vec![profile()], vec![]).unwrap();
+    assert!(
+        calendar.preview(&work).unwrap().is_some(),
+        "mark-off is half-open at the call tick"
+    );
+    staff[0].mark_off = vec![span(10, 21)];
+    assert!(
+        CrewCalendar::new(staff.clone(), vec![profile()], vec![])
+            .unwrap()
+            .preview(&work)
+            .unwrap()
+            .is_none(),
+        "rested employee is still marked off at call"
+    );
+    staff[0].mark_off.clear();
+    staff[0].certificates[0].valid = span(0, 25);
+    assert!(
+        CrewCalendar::new(staff.clone(), vec![profile()], vec![])
+            .unwrap()
+            .preview(&work)
+            .unwrap()
+            .is_none(),
+        "certificate must be valid at report"
+    );
+    staff[0].certificates[0].valid = span(0, 1000);
+    staff[0].territories[0].valid = span(0, 34);
+    assert!(
+        CrewCalendar::new(staff.clone(), vec![profile()], vec![])
+            .unwrap()
+            .preview(&work)
+            .unwrap()
+            .is_none(),
+        "territory qualification covers final handover"
+    );
+    staff[0].territories[0].valid = span(0, 1000);
+    staff[0].rest_windows = vec![span(0, 19), span(20, 1000)];
+    assert!(
+        CrewCalendar::new(staff, vec![profile()], vec![])
+            .unwrap()
+            .preview(&work)
+            .unwrap()
+            .is_none(),
+        "unobserved time cannot become assumed rest"
+    );
+}
+
+#[test]
+fn stale_previews_are_rechecked_atomically_and_assignment_ids_are_unique() {
+    let mut calendar = CrewCalendar::new(employees(), vec![profile()], vec![]).unwrap();
+    let first = calendar
+        .preview(&job(1, 0, 0, 10, 10, 20))
+        .unwrap()
+        .unwrap();
+    let stale = calendar
+        .preview(&job(2, 0, 0, 10, 10, 20))
+        .unwrap()
+        .unwrap();
+    calendar.reserve(first.clone()).unwrap();
+    let before = saved(&calendar);
+    assert!(
+        calendar.reserve(stale).is_err(),
+        "the other job now owns the same employees"
+    );
+    assert_eq!(saved(&calendar), before);
+    assert_eq!(
+        calendar.reserve(first.clone()).unwrap_err(),
+        CalendarError::DuplicateAssignment(first.job.id)
+    );
+    assert!(matches!(
+        calendar.preview(&first.job),
+        Err(CalendarError::DuplicateAssignment(_))
+    ));
+}
+
+#[test]
+fn fixed_input_permutations_keep_firstout_turns_and_future_commitments() {
+    let earlier = named(job(1, 0, 0, 10, 10, 10), 1, 2);
+    let later = named(job(3, 60, 60, 70, 10, 30), 3, 4);
+    let mut second_regime = profile();
+    second_regime.id = 2;
+    second_regime.max_tour_duty_ms = 80;
+    let mut reversed = four();
+    reversed.reverse();
+    let first = CrewCalendar::new(
+        four(),
+        vec![profile(), second_regime.clone()],
+        vec![earlier.clone(), later.clone()],
+    )
+    .unwrap();
+    let second = CrewCalendar::new(
+        reversed,
+        vec![second_regime, profile()],
+        vec![later, earlier],
+    )
+    .unwrap();
+    let work = job(2, 30, 30, 40, 10, 30);
+    assert_eq!(
+        saved(&first),
+        saved(&second),
+        "fixed jobs have canonical chronological order"
+    );
+    let a = first.preview(&work).unwrap().unwrap();
+    let b = second.preview(&work).unwrap().unwrap();
+    assert_eq!(
+        pair(&a),
+        (1, 2),
+        "unused first-out pair must remain for its future call"
+    );
+    assert_eq!(pair(&a), pair(&b));
+    assert_eq!(
+        serde_json::to_value(a.job).unwrap(),
+        serde_json::to_value(b.job).unwrap()
+    );
+}
+
+#[test]
+fn one_dual_qualified_employee_cannot_fill_two_positions() {
+    let staff = vec![worker(1, &[Engineer, Conductor])];
+    let work = job(1, 0, 0, 10, 10, 20);
+    let mut calendar = CrewCalendar::new(staff.clone(), vec![profile()], vec![]).unwrap();
+    assert!(calendar.preview(&work).unwrap().is_none());
+    assert!(matches!(calendar.reserve(named(work.clone(), 1, 1)),
+        Err(CalendarError::Commitment { refusal, .. })
+            if refusal.reason == RosterRefusal::DuplicateRole(key(1))));
+    assert!(calendar.assignments().is_empty());
+    assert!(CrewCalendar::new(staff, vec![profile()], vec![named(work, 1, 1)]).is_err());
+}
+
+#[test]
+fn invalid_empty_calendars_and_malformed_jobs_are_errors_not_waits() {
+    assert!(matches!(
+        CrewCalendar::new(vec![], vec![], vec![]),
+        Err(CalendarError::InvalidRegimes)
+    ));
+    assert!(matches!(
+        CrewCalendar::new(vec![], vec![profile(), profile()], vec![]),
+        Err(CalendarError::InvalidRegimes)
+    ));
+    let calendar = CrewCalendar::new(vec![], vec![profile()], vec![]).unwrap();
+    let mut invalid = job(1, 0, 0, 10, 10, 20);
+    invalid.duty.suffix.clear();
+    assert!(matches!(
+        calendar.preview(&invalid),
+        Err(CalendarError::Roster(_))
+    ));
+    assert!(
+        calendar
+            .preview(&job(1, 0, 0, 10, 10, 20))
+            .unwrap()
+            .is_none()
+    );
+}

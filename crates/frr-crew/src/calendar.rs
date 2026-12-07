@@ -1,0 +1,210 @@
+//! Finite crew commitments with exact employee identities. Inserting a job
+//! must preserve every earlier and later call, including its location, rest,
+//! qualifications and full duty. Timing search belongs to the caller; this
+//! calendar checks one proposed time through the existing roster predicate.
+
+use crate::{
+    hos::{EmployeeRef, HosRegime},
+    roster::{CallOutcome, CrewJob, Employee, NamedRefusal, Role, Roster, RosterError, eligible},
+};
+use frr_core::{service::AssignmentRef, time::Tick};
+use std::{collections::BTreeMap, fmt};
+
+#[derive(Clone, Debug)]
+pub struct CrewAssignment {
+    pub job: CrewJob,
+    pub engineer: EmployeeRef,
+    pub conductor: EmployeeRef,
+}
+
+impl CrewAssignment {
+    fn order(&self) -> (Tick, AssignmentRef) {
+        (self.job.call_at, self.job.id)
+    }
+
+    fn members(&self) -> [(Role, EmployeeRef); 2] {
+        [
+            (Role::Engineer, self.engineer),
+            (Role::Conductor, self.conductor),
+        ]
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CalendarError {
+    Roster(RosterError),
+    InvalidRegimes,
+    DuplicateAssignment(AssignmentRef),
+    Commitment {
+        assignment: AssignmentRef,
+        refusal: NamedRefusal,
+    },
+}
+
+impl fmt::Display for CalendarError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "crew calendar: {self:?}")
+    }
+}
+impl std::error::Error for CalendarError {}
+
+#[derive(Clone, Debug)]
+pub struct CrewCalendar {
+    employees: Vec<Employee>,
+    regimes: Vec<HosRegime>,
+    assignments: Vec<CrewAssignment>,
+}
+
+impl CrewCalendar {
+    /// Admit the complete named calendar before any insertion is attempted.
+    /// Input ordering has no effect; calls replay by (call time, assignment).
+    pub fn new(
+        mut employees: Vec<Employee>,
+        mut regimes: Vec<HosRegime>,
+        mut fixed: Vec<CrewAssignment>,
+    ) -> Result<Self, CalendarError> {
+        employees.sort_by_key(|employee| employee.id);
+        regimes.sort_by_key(|regime| (regime.id, regime.version));
+        if regimes.is_empty()
+            || regimes.windows(2).any(|pair| pair[0].id == pair[1].id)
+            || regimes
+                .iter()
+                .any(|r| crate::plan::validate_regime(r).is_err())
+        {
+            return Err(CalendarError::InvalidRegimes);
+        }
+        fixed.sort_by_key(CrewAssignment::order);
+        let calendar = Self {
+            employees,
+            regimes,
+            assignments: fixed,
+        };
+        calendar.replay(&calendar.assignments)?;
+        Ok(calendar)
+    }
+
+    /// Find the first complete eligible board pair that also preserves every
+    /// later named commitment. A locally eligible first pair can strand a
+    /// later train, so all distinct pairs remain candidates in first-out order.
+    /// No call, employee history or frontier changes during this preview.
+    pub fn preview(&self, job: &CrewJob) -> Result<Option<CrewAssignment>, CalendarError> {
+        self.check_new(job.id)?;
+        let split = self
+            .assignments
+            .partition_point(|a| a.order() < (job.call_at, job.id));
+        let prefix = self.replay(&self.assignments[..split])?;
+        // This validates the job even on an empty board and uses the ordinary
+        // first-out choice on the common path with no later conflict.
+        let first = match prefix
+            .clone()
+            .assign(job, &self.regimes)
+            .map_err(CalendarError::Roster)?
+        {
+            CallOutcome::Call {
+                engineer,
+                conductor,
+                ..
+            } => CrewAssignment {
+                job: job.clone(),
+                engineer,
+                conductor,
+            },
+            CallOutcome::Hold { .. } => return Ok(None),
+        };
+        let future = &self.assignments[split..];
+        if self.preserves_future(&prefix, &first, future)? {
+            return Ok(Some(first));
+        }
+
+        let mut last_job = BTreeMap::new();
+        for assignment in &self.assignments[..split] {
+            let release = assignment.job.duty.suffix.last().expect("admitted duty").to;
+            for (_, employee) in assignment.members() {
+                last_job.insert(employee, (release, assignment.job.id));
+            }
+        }
+        let mut board: Vec<_> = self.employees.iter().collect();
+        board.sort_by_key(|e| (last_job.get(&e.id).copied(), e.board_rank, e.id));
+        // Same pair ordering as Roster::assign: (min rank, max rank, engineer
+        // rank). Initial turns precede returns, then release order applies.
+        for low in 0..board.len() {
+            for high in low + 1..board.len() {
+                for (engineer, conductor) in [(low, high), (high, low)] {
+                    let candidate = CrewAssignment {
+                        job: job.clone(),
+                        engineer: board[engineer].id,
+                        conductor: board[conductor].id,
+                    };
+                    if (candidate.engineer, candidate.conductor)
+                        == (first.engineer, first.conductor)
+                        || eligible(&prefix, job, &candidate.members(), &self.regimes).is_err()
+                    {
+                        continue;
+                    }
+                    if self.preserves_future(&prefix, &candidate, future)? {
+                        return Ok(Some(candidate));
+                    }
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// Atomically add an exact named pair after rechecking the whole calendar.
+    /// A stale preview cannot move or displace an existing assignment.
+    pub fn reserve(&mut self, assignment: CrewAssignment) -> Result<(), CalendarError> {
+        self.check_new(assignment.job.id)?;
+        let mut proposed = self.assignments.clone();
+        let index = proposed.partition_point(|a| a.order() < assignment.order());
+        proposed.insert(index, assignment);
+        self.replay(&proposed)?;
+        self.assignments = proposed;
+        Ok(())
+    }
+
+    /// Chronological commitments, retaining the complete supplied job terms.
+    pub fn assignments(&self) -> &[CrewAssignment] {
+        &self.assignments
+    }
+
+    fn check_new(&self, id: AssignmentRef) -> Result<(), CalendarError> {
+        if self.assignments.iter().any(|a| a.job.id == id) {
+            return Err(CalendarError::DuplicateAssignment(id));
+        }
+        Ok(())
+    }
+
+    fn apply(&self, roster: &mut Roster, assignment: &CrewAssignment) -> Result<(), CalendarError> {
+        roster
+            .assign_named_detailed(&assignment.job, &assignment.members(), &self.regimes)
+            .map(|_| ())
+            .map_err(|refusal| CalendarError::Commitment {
+                assignment: assignment.job.id,
+                refusal,
+            })
+    }
+
+    fn replay(&self, assignments: &[CrewAssignment]) -> Result<Roster, CalendarError> {
+        let mut roster = Roster::new(self.employees.clone()).map_err(CalendarError::Roster)?;
+        for assignment in assignments {
+            self.apply(&mut roster, assignment)?;
+        }
+        Ok(roster)
+    }
+
+    fn preserves_future(
+        &self,
+        prefix: &Roster,
+        candidate: &CrewAssignment,
+        future: &[CrewAssignment],
+    ) -> Result<bool, CalendarError> {
+        let mut proposed = prefix.clone();
+        self.apply(&mut proposed, candidate)?;
+        for assignment in future {
+            if self.apply(&mut proposed, assignment).is_err() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+}
