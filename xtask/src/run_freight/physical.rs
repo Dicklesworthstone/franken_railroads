@@ -43,15 +43,15 @@ struct Yard {
     terminal: Terminal,
     servers: u16,
 }
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum NamedTerminal {
+pub(super) enum NamedTerminal {
     Yard,
     Interchange,
 }
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
-enum Terminal {
+pub(super) enum Terminal {
     Named(NamedTerminal),
     Customer { customer: usize },
 }
@@ -123,6 +123,18 @@ pub(super) struct View {
 }
 
 impl Scenario {
+    /// Server counts and operating policies may vary on the same terminals.
+    pub(super) fn geography(&self) -> (&str, u64, BTreeMap<u32, Terminal>) {
+        (
+            self.card.as_str(),
+            self.seed,
+            self.yards
+                .iter()
+                .map(|yard| (yard.yard, yard.terminal))
+                .collect(),
+        )
+    }
+
     pub(super) fn prepare(
         &self,
         epoch: ScenarioEpoch,

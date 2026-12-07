@@ -65,6 +65,12 @@ pub struct Check {
 /// day one (BD-0001); `registry-check` already routes its ledger mode.
 pub const CHECKS: &[Check] = &[
     Check {
+        name: "compare-freight",
+        owner: "BD-0175.2",
+        about: "compare actual destination arrivals under two operating scenarios with the same demand",
+        run: Some(run_freight::compare::run),
+    },
+    Check {
         name: "run-freight",
         owner: "BD-0169.3",
         about: "execute booked cutoffs and deliver committed misses to resumable freight recovery",
@@ -394,6 +400,7 @@ mod tests {
                     | "dispatch-freight"
                     | "recover-freight"
                     | "run-freight"
+                    | "compare-freight"
                     | "yard-capacity"
                     | "assign-yard-tracks"
                     | "check-equipment-route"

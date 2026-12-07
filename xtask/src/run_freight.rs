@@ -1,6 +1,7 @@
 //! Execute dated boarding closes and deliver their misses to the car planner.
 //! Synthetic arrival/work inputs can be authored or executed by the shared
 //! physical replay and a finite terminal handling queue.
+pub(crate) mod compare;
 mod crews;
 mod equipment;
 mod input;
@@ -143,7 +144,14 @@ fn generated_reports(
 
 fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
     let scenario: Scenario = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    let digest = Digest::hash(bytes);
+    execute_scenario(&scenario, Digest::hash(bytes), options)
+}
+
+fn execute_scenario(
+    scenario: &Scenario,
+    digest: Digest,
+    options: &Options<'_>,
+) -> Result<Value, String> {
     let table = &scenario.timetable;
     let (plan, dated) = table.expand()?;
     let capacities = capacity_table(table, &dated, &scenario.capacities)?;

@@ -531,6 +531,25 @@ entry findings stay private. Checkpoints bind the equipment declarations and
 resume the same guarded physical prefix. These checks use the scenario's
 supplied ratings and geometry; they do not infer missing infrastructure ratings.
 
+## Compare actual freight service under two operating plans
+
+```sh
+rch exec -- cargo xtask compare-freight --baseline fixtures/shortline/physical-journey.json --candidate fixtures/shortline/congested-journey.json --until-ms 50000000
+```
+
+Both scenarios run through the same simulated time. The report pairs each
+released car by car, shipment and original promise. A negative
+`candidate_minus_baseline_ms` means the candidate reached the destination
+terminal earlier. Each measured delta includes the underlying arrival events.
+When either run has yet to record an arrival, the delta stays null and the car
+counts toward `without_paired_arrival`. The total covers only pairs with both
+arrivals. Each arm also reports its own full service counts.
+
+The two arms must use the same timetable epoch, generated geography, yard
+mappings and demand, including readiness, release times, priorities and
+deadlines. You can vary the trains, timetable, terminal servers and resource
+constraints. Reordering demand rows leaves pairing unchanged.
+
 ## Distribute empty freight cars
 
 ```sh

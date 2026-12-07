@@ -73,6 +73,32 @@ pub(super) struct Prepared {
 }
 
 impl Scenario {
+    pub(super) fn demand(&self) -> Result<BTreeMap<EntityKey, super::compare::Demand>, String> {
+        let mut cars = BTreeMap::new();
+        for batch in &self.batches {
+            for request in &batch.requests {
+                let release = request.release.car_facts()?;
+                let demand = super::compare::Demand {
+                    released: batch.at_ms,
+                    priority: request.priority,
+                    shipment: release.shipment.get(),
+                    promise: release.promise.0,
+                    origin: release.origin,
+                    destination: release.destination,
+                    ready: release.ready,
+                    deadline: request.promised_delivery_ms,
+                };
+                if cars.insert(release.car, demand).is_some() {
+                    return Err(format!(
+                        "car {} has multiple releases",
+                        release.car.serial()
+                    ));
+                }
+            }
+        }
+        Ok(cars)
+    }
+
     pub(super) fn prepare(
         &self,
         digest: Digest,
