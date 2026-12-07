@@ -775,6 +775,20 @@ the exact bytes of the freight file, departure consists and operating permission
 Grades are direction-specific synthetic inputs. Timing uses one speed per train
 with explicit meet holds and off-corridor terminal staging.
 
+To run the full Shortline with its synthetic elevation profile, pass
+`--card shortline/v1` and set `"profile": "profile:sl1-synthetic/v1"`
+at the top level of the freight scenario. Omit `ruling_grade_ppm` from
+both train entries. The run derives each direction's maximum uphill
+grade from the 60-mile spine. The steeper, shorter pitch governs the
+reverse trip.
+
+For coefficient sensitivity studies in Rust, use
+`ShortlinePerformance::load_sensitivity` with `DavisSensitivity::Scale`
+to vary the constant, linear and quadratic resistance terms independently.
+`OneNegativeBLoadedCar` applies a negative linear coefficient to one
+loaded car in the supplied makeup. Each altered force law has its own
+Davis digest.
+
 ### Find a freight car’s earliest delivery
 
 ```sh

@@ -633,7 +633,10 @@ fn abandoned_driver_waits_for_the_actual_drained_worker_before_releasing_account
         );
 
         gate.release();
-        assert!(matches!(worker.join().await.unwrap(), Outcome::Err(_)));
+        let cx = rt
+            .handle()
+            .request_cx_with_budget(asupersync::Budget::INFINITE);
+        assert!(matches!(worker.join(&cx).await.unwrap(), Outcome::Err(_)));
         let report = handle.wait().await.unwrap();
         assert!(matches!(report.receipt, JobReceipt::Failed { .. }));
         assert!(report.worlds().is_empty());
@@ -734,7 +737,7 @@ fn cancellation_audit_failure_still_wakes_a_queued_world_and_drains_its_active_s
         fault.diagnostics.store(false, Ordering::SeqCst);
         gate.release();
         assert!(matches!(
-            worker.join().await.unwrap(),
+            worker.join(&cx).await.unwrap(),
             Outcome::Err(SweepError::Cancelled)
         ));
         drop(owner);
