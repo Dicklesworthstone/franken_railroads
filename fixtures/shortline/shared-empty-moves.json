@@ -1,0 +1,28 @@
+{
+  "currency": "USD",
+  "horizon_buckets": 2,
+  "shared_moves": [
+    {"id":11,"from":1,"to":2,"depart_bucket":0,"arrive_bucket":1,"capacity_cars":4,"capacity_mm":48000,"capacity_kg":82000},
+    {"id":12,"from":1,"to":2,"depart_bucket":1,"arrive_bucket":2,"capacity_cars":2,"capacity_mm":32000,"capacity_kg":60000}
+  ],
+  "pools": [
+    {
+      "pool_id":1,"pool_name":"Covered hoppers","priority":0,"car_length_mm":20000,"car_gross_kg":22000,
+      "yards":[
+        {"id":1,"name":"Interchange","initial_cars":1,"storage_capacity_cars":1,"holding_minor_per_car_bucket":0},
+        {"id":2,"name":"Customer siding","initial_cars":0,"storage_capacity_cars":1,"holding_minor_per_car_bucket":0}
+      ],
+      "eligible_moves":[{"move_id":11,"move_minor_per_car":100}],
+      "orders":[{"id":21,"yard":2,"first_bucket":1,"last_bucket":1,"requested_cars":1,"penalty_minor_per_unfilled_car":1000}]
+    },
+    {
+      "pool_id":2,"pool_name":"Boxcars","priority":1,"car_length_mm":16000,"car_gross_kg":30000,
+      "yards":[
+        {"id":1,"name":"Interchange","initial_cars":2,"storage_capacity_cars":2,"holding_minor_per_car_bucket":0},
+        {"id":2,"name":"Customer siding","initial_cars":0,"storage_capacity_cars":2,"holding_minor_per_car_bucket":0}
+      ],
+      "eligible_moves":[{"move_id":11,"move_minor_per_car":100},{"move_id":12,"move_minor_per_car":250}],
+      "orders":[{"id":22,"yard":2,"first_bucket":1,"last_bucket":2,"requested_cars":2,"penalty_minor_per_unfilled_car":1000}]
+    }
+  ]
+}

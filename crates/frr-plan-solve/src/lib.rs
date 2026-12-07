@@ -5,5 +5,6 @@ pub mod empty;
 pub mod itinerary;
 pub mod power;
 pub mod recovery;
+pub mod route;
 pub mod session;
 pub mod yardtrack;

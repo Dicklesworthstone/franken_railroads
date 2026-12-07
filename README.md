@@ -553,6 +553,20 @@ remaining cars by yard. Its cost breakdown and flow receipt cover the supplied c
 order penalties. With infeasible physical storage it reports `infeasible` and
 exits 3. Malformed scenarios exit 2.
 
+To route several pools on the same trains, supply `shared_moves` and a `pools`
+array. Each pool lists its eligible moves, car length and gross mass, stock,
+storage allotment and orders. Pools commit in ascending priority and pool ID.
+Each takes its minimum-cost plan within the remaining car, millimetre and
+kilogram limits. The total is the cost of this priority policy. The report
+includes the independently checked combined load on each movement.
+
+```sh
+rch exec -- cargo xtask distribute-empties --scenario fixtures/shortline/shared-empty-moves.json
+```
+
+In this fixture a hopper and one boxcar fit the early service. The second
+boxcar takes the later train, delivering all three cars for $4.50.
+
 ## Generate a Shortline layout
 
 ```sh
