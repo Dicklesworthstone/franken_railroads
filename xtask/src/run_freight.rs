@@ -6,6 +6,7 @@ mod equipment;
 mod input;
 mod onward;
 mod output;
+mod performance;
 mod physical;
 mod power;
 
@@ -301,6 +302,12 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
         checkpoint: Digest::hash(&saved_bytes),
         pending_releases,
     });
+    report["terminal_service"] = performance::report(
+        &session,
+        &prepared.promises,
+        onward_view.as_ref().map(|view| &view.final_legs),
+        options.until,
+    );
     if let Some(view) = physical_view {
         report["scope"] =
             json!("synthetic_physical_arrival_terminal_handling_and_delivered_recovery");

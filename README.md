@@ -355,6 +355,22 @@ custody requires a separate authenticated handoff and is refused by this bridge.
 Receiving-track capacity, classification maneuvers, brake/crew work, and
 execution of further connections remain separate capabilities.
 
+### Compare promised and actual terminal arrival
+
+The `terminal_service` section of `run-freight` accounts for every car whose
+release batch has reached the observation horizon, including requests that
+received no itinerary. For each car, it shows the original promise, the
+first and current planned delivery times, and the committed destination
+arrival event when available. An arrival exactly at the deadline counts as
+on time. A recovered car retains its original deadline and counts once.
+
+For an active itinerary with physical coverage of its final leg, a car
+still waiting past its deadline shows elapsed overdue time. Its actual
+lateness becomes known when it arrives. Cars outside that execution coverage
+remain in the denominator under `outside_execution`, including a parked car
+with no checked boarding for its trip. These counts measure arrival at the
+destination terminal. Customer spotting and unloading require later events.
+
 ### Let congestion delay the actual onward departure
 
 ```sh

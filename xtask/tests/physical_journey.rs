@@ -777,3 +777,106 @@ fn unavailable_recovery_capacity_leaves_the_missed_car_in_actual_terminal_custod
         "a rejected replacement must not silently load the missed car"
     );
 }
+
+#[test]
+fn terminal_service_tracks_every_released_car_across_recovery_and_resume() {
+    let mut scenario = fixture();
+    let baseline = parsed(run(&input("performance-baseline", &scenario), FINISH, &[]));
+    let first_arrival = destination(&baseline, "1")["arrived_ms"].as_i64().unwrap();
+    let second_arrival = destination(&baseline, "2")["arrived_ms"].as_i64().unwrap();
+    assert!(second_arrival > first_arrival + 2);
+    // Give both cars the same shipment and promise. One arrives exactly at
+    // the deadline and the second takes a replacement. Count both cars once.
+    for request in scenario["batches"][0]["requests"].as_array_mut().unwrap() {
+        request["release"]["shipment"] = json!(7);
+        request["release"]["promise"] = json!(4);
+        request["promised_delivery_ms"] = json!(first_arrival);
+    }
+    let p = input("performance", &scenario);
+    let released = scenario["batches"][0]["at_ms"].as_i64().unwrap();
+    let early = parsed(run(&p, released - 1, &[]));
+    assert_eq!(early["terminal_service"]["released_cars"], 0);
+    let released_report = parsed(run(&p, released, &[]));
+    assert_eq!(released_report["terminal_service"]["released_cars"], 2);
+    assert_eq!(
+        released_report["terminal_service"]["counts"]["awaiting_arrival"],
+        2
+    );
+    for car in released_report["terminal_service"]["cars"]
+        .as_array()
+        .unwrap()
+    {
+        assert_eq!(car["current_revision"], 0);
+        assert!(car["arrival_event"].is_null());
+        assert!(car["actual_lateness_ms"].is_null());
+    }
+    let checkpoint = path("service-checkpoint");
+    let paused = parsed(run(
+        &p,
+        first_arrival + 1,
+        &["--checkpoint", checkpoint.to_str().unwrap()],
+    ));
+    let service = &paused["terminal_service"];
+    let rows = service["cars"].as_array().unwrap();
+    assert_eq!(rows[0]["status"], "arrived_on_time");
+    assert_eq!(
+        rows[0]["arrival_event"],
+        destination(&paused, "1")["committed_by"]
+    );
+    assert_eq!(rows[0]["actual_lateness_ms"], "0");
+    assert_eq!(rows[1]["car"], "2");
+    assert_eq!(rows[1]["status"], "overdue_without_arrival");
+    assert_eq!(rows[1]["overdue_as_of_ms"], "1");
+    assert!(rows[1]["actual_lateness_ms"].is_null());
+
+    let whole = parsed(run(&p, FINISH, &[]));
+    let resumed = parsed(run(&p, FINISH, &["--resume", checkpoint.to_str().unwrap()]));
+    assert_eq!(whole["terminal_service"], resumed["terminal_service"]);
+    let service = &whole["terminal_service"];
+    assert_eq!(service["released_cars"], 4);
+    assert_eq!(
+        service["counts"],
+        json!({
+            "arrived_on_time": 1, "arrived_late": 1, "awaiting_arrival": 0,
+            "overdue_without_arrival": 0, "outside_execution": 2
+        })
+    );
+    let rows = service["cars"].as_array().unwrap();
+    assert_eq!(rows[1]["current_revision"], 1);
+    assert_eq!(rows[1]["original_planned_delivery_ms"], 34_800_000);
+    assert_eq!(rows[1]["current_planned_delivery_ms"], 38_400_000);
+    assert_eq!(rows[1]["promised_delivery_ms"], first_arrival);
+    assert_eq!(
+        rows[1]["actual_lateness_ms"],
+        (second_arrival - first_arrival).to_string()
+    );
+    for unobserved in &rows[2..] {
+        assert_eq!(unobserved["status"], "outside_execution");
+        assert!(unobserved["arrival_event"].is_null());
+        assert!(unobserved["actual_lateness_ms"].is_null());
+        assert!(unobserved["overdue_as_of_ms"].is_null());
+    }
+}
+
+#[test]
+fn planning_without_physical_final_legs_leaves_terminal_performance_unknown() {
+    let source: Value = serde_json::from_str(include_str!(
+        "../../fixtures/shortline/executed-connection.json"
+    ))
+    .unwrap();
+    let scenario = input("service-no-execution", &source);
+    let report = parsed(run(&scenario, FINISH, &[]));
+    let service = &report["terminal_service"];
+    let expected: usize = source["batches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|batch| batch["requests"].as_array().unwrap().len())
+        .sum();
+    assert_eq!(service["released_cars"], expected);
+    assert_eq!(service["counts"]["outside_execution"], expected);
+    for row in service["cars"].as_array().unwrap() {
+        assert!(row["actual_lateness_ms"].is_null());
+        assert!(row["overdue_as_of_ms"].is_null());
+    }
+}

@@ -224,6 +224,9 @@ pub(super) struct View {
     pub report: Value,
     pub pending: usize,
     pub made: usize,
+    /// Issued itineraries with physical final-leg coverage. A missing event
+    /// means that no qualifying terminal arrival has committed by the horizon.
+    pub final_legs: BTreeMap<Digest, Option<frr_kernel::EventKey>>,
 }
 
 fn tick_after(at: Tick) -> Result<Tick, String> {
@@ -962,6 +965,7 @@ impl Prepared {
         let mut executions = Vec::new();
         let mut made = 0;
         let mut arrivals = Vec::new();
+        let mut final_legs = BTreeMap::new();
         for selected in self.selections.iter().filter(|row| row.activated <= until) {
             let result = observe_execution(
                 &movement,
@@ -997,10 +1001,13 @@ impl Prepared {
                 "itinerary_digest": selected.trip.receipt.itinerary, "activated_ms": selected.activated.get(), "status": status,
                 "departure_event": result.departure.map(|d| d.committed_by), "arrival_event": result.arrival.map(|a| a.committed_by),
                 "made_connection": result.connection.is_some(), "binding_digest": result.binding }));
-            if result.connection.is_some()
-                && selected.leg + 1 == selected.trip.trip.legs.len()
-                && let Some(arrival) = result.arrival
-            {
+            if selected.leg + 1 == selected.trip.trip.legs.len() {
+                let observed = result.connection.and(result.arrival);
+                final_legs.insert(
+                    selected.trip.receipt.itinerary,
+                    observed.map(|arrival| arrival.committed_by),
+                );
+                let Some(arrival) = observed else { continue };
                 let promise = promises[&result.car];
                 arrivals.push(json!({ "car": result.car.serial().to_string(), "shipment": promise.shipment.to_string(),
                     "promise": promise.id.to_string(), "revision": selected.trip.trip.revision, "arrived_ms": arrival.committed_by.t.get(),
@@ -1089,6 +1096,7 @@ impl Prepared {
             saved,
             pending,
             made,
+            final_legs,
             report: json!({ "scope": "finite_physical_onward_carriage_and_terminal_arrival",
             "movement_trace": report.trace, "dispatch_binding": self.dispatch_binding, "recovery_boarding_trace": recovery.report().trace,
             "connections_made": made, "executions": executions, "destination_arrivals": arrivals, "dispatch": dispatch,
