@@ -224,6 +224,11 @@ pub trait CanonicalQuantity: Clone + PartialEq + Eq + Ord {
 
     /// Exact signed integer representation for the reference fixed-shape encoder.
     fn proj_scalar_i128(&self) -> i128;
+
+    /// Exact scalar for arithmetic. A bounded display projection may saturate.
+    fn exact_scalar_i128(&self) -> Option<i128> {
+        Some(self.proj_scalar_i128())
+    }
 }
 
 impl CanonicalQuantity for i64 {
@@ -267,6 +272,10 @@ impl CanonicalQuantity for u128 {
 
     fn proj_scalar_i128(&self) -> i128 {
         (*self).min(i128::MAX as u128) as i128
+    }
+
+    fn exact_scalar_i128(&self) -> Option<i128> {
+        i128::try_from(*self).ok()
     }
 }
 
