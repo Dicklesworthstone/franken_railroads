@@ -10,6 +10,7 @@ use frr_gen::{
     GeneratedTopology,
     movement::freight::{FreightTrain, schedule_freight_services},
     performance::{Makeup, RailCondition, ShortlinePerformance, VehicleClass},
+    profile::ShortlineProfile,
 };
 use frr_kernel::{
     entity::{Car, Consist, EntityRoster, SwitchWork},
@@ -24,6 +25,7 @@ struct Scenario {
     cars: Vec<CarRow>,
     east: Service,
     west: Service,
+    profile: Option<String>,
     #[serde(default)]
     switches: Vec<Cut>,
 }
@@ -47,7 +49,7 @@ struct Service {
     speed_limit_mm_s: u32,
     notch: u8,
     rail: Rail,
-    ruling_grade_ppm: i32,
+    ruling_grade_ppm: Option<i32>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -87,6 +89,8 @@ struct Cut {
 
 pub(super) struct Admission {
     pub input: ContentHash,
+    pub profile: Option<ContentHash>,
+    pub ruling_grades_ppm: [i32; 2],
     pub switches: Vec<ScheduledSwitch>,
     pub departures: Vec<DepartureConsist>,
     /// In the same east/west order as departures; each service uses equal-sized power units.
@@ -107,6 +111,7 @@ impl Service {
         roster: &EntityRoster,
         loads: &BTreeMap<EntityKey, bool>,
         model: &ShortlinePerformance,
+        ruling_grade_ppm: i32,
     ) -> Result<(FreightTrain, DepartureConsist), String> {
         let consist = roster
             .consist(train)
@@ -142,7 +147,7 @@ impl Service {
             speed_limit_mm_s: self.speed_limit_mm_s,
             notch: self.notch,
             rail: self.rail.into(),
-            ruling_grade_ppm: self.ruling_grade_ppm,
+            ruling_grade_ppm,
         };
         let admission = DepartureConsist {
             train,
@@ -154,6 +159,49 @@ impl Service {
             speed_mm_per_s: u64::from(self.speed_limit_mm_s),
         };
         Ok((spec, admission))
+    }
+}
+
+impl Scenario {
+    fn grades(
+        &self,
+        topology: &GeneratedTopology,
+    ) -> Result<([i32; 2], Option<ContentHash>), String> {
+        let Some(card) = &self.profile else {
+            return Ok((
+                [
+                    self.east
+                        .ruling_grade_ppm
+                        .ok_or("east service requires ruling_grade_ppm or a profile")?,
+                    self.west
+                        .ruling_grade_ppm
+                        .ok_or("west service requires ruling_grade_ppm or a profile")?,
+                ],
+                None,
+            ));
+        };
+        if card != "profile:sl1-synthetic/v1" || topology.card != "gen:shortline/v1" {
+            return Err(format!(
+                "profile {card:?} does not apply to {}",
+                topology.card
+            ));
+        }
+        if self.east.ruling_grade_ppm.is_some() || self.west.ruling_grade_ppm.is_some() {
+            return Err(
+                "a profile and an explicit ruling_grade_ppm cannot govern the same meet".into(),
+            );
+        }
+        let profile = ShortlineProfile::load().map_err(|e| e.to_string())?;
+        let end = profile.length_mm();
+        let grade = |from, to| {
+            profile
+                .max_uphill_grade_ppm(from, to)
+                .map_err(|e| e.to_string())
+        };
+        Ok((
+            [grade(0, end)?, grade(end, 0)?],
+            Some(profile.rail_profile().profile_digest().to_content_hash()),
+        ))
     }
 }
 
@@ -175,6 +223,7 @@ pub(super) fn from_bytes(
 ) -> Result<RunInputs, String> {
     let scenario: Scenario =
         serde_json::from_slice(bytes).map_err(|e| format!("freight scenario: {e}"))?;
+    let (ruling_grades_ppm, profile) = scenario.grades(topology)?;
     let model = ShortlinePerformance::load().map_err(|e| e.to_string())?;
     let owner = RailroadId::new_checked(1);
     let consists = [
@@ -247,14 +296,20 @@ pub(super) fn from_bytes(
             .switch(&visit.work)
             .map_err(|e| format!("departure exchange: {e}"))?;
     }
-    let (east_spec, mut east_binding) =
-        scenario
-            .east
-            .departure(east, &departure_roster, &loads, &model)?;
-    let (west_spec, mut west_binding) =
-        scenario
-            .west
-            .departure(west, &departure_roster, &loads, &model)?;
+    let (east_spec, mut east_binding) = scenario.east.departure(
+        east,
+        &departure_roster,
+        &loads,
+        &model,
+        ruling_grades_ppm[0],
+    )?;
+    let (west_spec, mut west_binding) = scenario.west.departure(
+        west,
+        &departure_roster,
+        &loads,
+        &model,
+        ruling_grades_ppm[1],
+    )?;
     let requested_departures = [east_spec.ready, west_spec.ready];
     let meet = schedule_freight_services(topology, &model, east_spec, west_spec)
         .map_err(|e| e.to_string())?;
@@ -266,12 +321,17 @@ pub(super) fn from_bytes(
     for card in model.card_digests() {
         input.extend_from_slice(card.as_bytes());
     }
+    if let Some(digest) = profile {
+        input.extend_from_slice(digest.as_bytes());
+    }
     Ok(RunInputs {
         roster,
         specs: [meet.east.train, meet.west.train],
         timetable: meet.timetable,
         admission: Some(Admission {
             input: ContentHash::hash(&input),
+            profile,
+            ruling_grades_ppm,
             switches,
             locomotives: [scenario.east.locomotives, scenario.west.locomotives],
             powered: [scenario.east.powered, scenario.west.powered],

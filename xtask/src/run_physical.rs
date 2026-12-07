@@ -274,7 +274,11 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
             "gross_kg": mass.get().to_string(), "length_mm": spec.length.get().to_string(),
             "speed_mm_per_s": spec.speed_mm_per_s.to_string(),
         });
-        if admission.is_some() {
+        if let Some(freight) = &admission {
+            row["ruling_grade_ppm"] = json!(freight.ruling_grades_ppm[index]);
+            if let Some(digest) = freight.profile {
+                row["rail_profile_digest"] = json!(digest);
+            }
             let path = if index == 0 {
                 timetable.east()
             } else {
