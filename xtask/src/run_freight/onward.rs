@@ -20,7 +20,7 @@ use frr_kernel::{
     entity::{CarLocation, Consist},
     movement::{
         DepartureConsist, MovementReplay, MovementScript, MovementStage, ReplayGuards,
-        ReplayOptions, RunStep, TrainRun,
+        ReplayOptions, RunStep, TrainCrewAssignment, TrainRun,
         connection::{TrainServiceBinding, YardAnchorBinding},
         dispatch::{DispatchRequest, ParkedTrain, compile_dispatch},
         execution::{ExecutionInput, ExecutionStatus, observe_execution},
@@ -158,6 +158,7 @@ struct DepartureTiming {
 enum HoldCause {
     Power,
     Traffic,
+    Crew,
 }
 
 struct DepartureHold {
@@ -168,18 +169,20 @@ struct DepartureHold {
 
 impl DepartureTiming {
     /// Attribute only the elapsed part of each hold, never its future end.
-    fn observed_wait(&self, until: Tick) -> (i128, i128) {
+    fn observed_wait(&self, until: Tick) -> (i128, i128, i128) {
         let mut power = 0;
         let mut traffic = 0;
+        let mut crew = 0;
         for hold in &self.holds {
             let elapsed =
                 (i128::from(until.min(hold.to).get()) - i128::from(hold.from.get())).max(0);
             match hold.cause {
                 HoldCause::Power => power += elapsed,
                 HoldCause::Traffic => traffic += elapsed,
+                HoldCause::Crew => crew += elapsed,
             }
         }
-        (power, traffic)
+        (power, traffic, crew)
     }
 
     fn hold_status(&self, until: Tick) -> &'static str {
@@ -190,6 +193,7 @@ impl DepartureTiming {
             .map(|hold| hold.cause)
         {
             Some(HoldCause::Power) => "held_for_power",
+            Some(HoldCause::Crew) => "held_for_crew",
             _ => "held_for_traffic",
         }
     }
@@ -199,6 +203,7 @@ pub(super) struct Prepared {
     script: MovementScript,
     options: ReplayOptions,
     guards: ReplayGuards,
+    named_crews: Option<Vec<TrainCrewAssignment>>,
     requested_departures: BTreeMap<EntityKey, Tick>,
     recovery_input: BoardingInput,
     recovery_causes: Vec<ReadinessCause>,
@@ -260,9 +265,9 @@ fn retime_power(
 /// Every retry strictly advances time to a resource boundary; neither calendar
 /// is spent until both admit the same complete movement. In particular, a
 /// traffic delay may invalidate a power gap before a later fixed incoming duty.
-fn admit_departure(
-    calendar: &mut RouteCalendar,
-    power: Option<&mut super::power::Dispatch>,
+fn preview_departure(
+    calendar: &RouteCalendar,
+    power: Option<&super::power::Dispatch>,
     train: EntityKey,
     carrier: RailroadId,
     passages: &[Passage],
@@ -277,7 +282,7 @@ fn admit_departure(
     let mut holds = Vec::new();
     let Some(power) = power else {
         let admitted = calendar
-            .admit(passages, requested)
+            .preview(passages, requested)
             .map_err(|e| format!("onward route admission: {e}"))?;
         if admitted.departure > requested {
             holds.push(DepartureHold {
@@ -314,12 +319,70 @@ fn admit_departure(
             candidate = admitted.departure;
             continue;
         }
-        power.reserve(actual)?;
+        return Ok((admitted, holds));
+    }
+}
+
+/// An unissued call may retry on its declared finite grid. Each trial first
+/// resolves the complete power/traffic timing, then checks the whole crew duty
+/// from that trial's call basis through securement and handover. Failed trials
+/// consume no track, locomotive or employee reservations.
+fn admit_departure(
+    calendar: &mut RouteCalendar,
+    mut power: Option<&mut super::power::Dispatch>,
+    mut crews: Option<&mut super::crews::Dispatch>,
+    train: EntityKey,
+    carrier: RailroadId,
+    passages: &[Passage],
+    requested: Tick,
+) -> Result<
+    (
+        frr_gen::movement::admission::RouteAdmission,
+        Vec<DepartureHold>,
+    ),
+    String,
+> {
+    let candidates = match crews.as_deref() {
+        Some(crews) => crews.candidates(requested)?,
+        None => vec![requested],
+    };
+    for basis in candidates {
+        let (admitted, mut holds) =
+            preview_departure(calendar, power.as_deref(), train, carrier, passages, basis)?;
+        let assignment = if let Some(crews) = crews.as_deref() {
+            let Some(assignment) = crews.preview(train, basis, &admitted.passages)? else {
+                continue;
+            };
+            Some(assignment)
+        } else {
+            None
+        };
+        if basis > requested {
+            holds.insert(
+                0,
+                DepartureHold {
+                    from: requested,
+                    to: basis,
+                    cause: HoldCause::Crew,
+                },
+            );
+        }
+        if let (Some(crews), Some(assignment)) = (crews.as_deref_mut(), assignment) {
+            crews.reserve(train, assignment)?;
+        }
+        if let Some(power) = power.as_deref_mut() {
+            let duty = power.duty(train, carrier, &admitted.passages)?;
+            power.reserve(duty)?;
+        }
         calendar
             .reserve(&admitted.passages)
             .map_err(|e| format!("onward joint route reservation: {e}"))?;
         return Ok((admitted, holds));
     }
+    Err(format!(
+        "freight crew retry policy exhausted for train {}: no complete eligible crew without displacing a committed duty",
+        train.serial(),
+    ))
 }
 
 pub(super) fn prepare(
@@ -541,6 +604,21 @@ pub(super) fn prepare(
         })
         .transpose()?
         .flatten();
+    let mut crew_dispatch = physical
+        .crew
+        .as_ref()
+        .map(|card| {
+            super::crews::Dispatch::new(
+                card,
+                &script,
+                &physical.yards,
+                &physical.source.requested_departures,
+                &complements.keys().copied().collect(),
+                digest,
+            )
+        })
+        .transpose()?
+        .flatten();
     let units: BTreeMap<_, _> = script
         .resources
         .iter()
@@ -689,6 +767,7 @@ pub(super) fn prepare(
         let (admitted, holds) = admit_departure(
             &mut calendar,
             power_dispatch.as_mut(),
+            crew_dispatch.as_mut(),
             train,
             movement.carrier,
             &route.passages,
@@ -769,6 +848,7 @@ pub(super) fn prepare(
             binding.push(match hold.cause {
                 HoldCause::Power => 0,
                 HoldCause::Traffic => 1,
+                HoldCause::Crew => 2,
             });
         }
     }
@@ -827,20 +907,29 @@ pub(super) fn prepare(
             )
         })
         .transpose()?;
+    let (crews, named_crews) = if let Some(dispatch) = crew_dispatch {
+        let (plan, names) = dispatch.finish()?;
+        (Some(plan), Some(names))
+    } else {
+        (
+            physical
+                .crew
+                .as_ref()
+                .map(|card| {
+                    super::crews::bind(
+                        card,
+                        &script,
+                        &physical.yards,
+                        &requested_departures,
+                        digest,
+                    )
+                })
+                .transpose()?,
+            None,
+        )
+    };
     let guards = ReplayGuards {
-        crews: physical
-            .crew
-            .as_ref()
-            .map(|card| {
-                super::crews::bind(
-                    card,
-                    &script,
-                    &physical.yards,
-                    &requested_departures,
-                    digest,
-                )
-            })
-            .transpose()?,
+        crews,
         power,
         equipment,
     };
@@ -881,6 +970,7 @@ pub(super) fn prepare(
         script,
         options,
         guards,
+        named_crews,
         requested_departures,
         recovery_input,
         recovery_causes,
@@ -899,15 +989,29 @@ impl Prepared {
         until: Tick,
         saved: Option<&Saved>,
     ) -> Result<(MovementReplay, BoardingReplay, Saved), String> {
-        let mut movement = match saved {
-            Some(saved) => MovementReplay::restore_with_guards(
+        let mut movement = match (saved, &self.named_crews) {
+            (Some(saved), Some(names)) => MovementReplay::restore_with_named_crews(
+                self.script.clone(),
+                self.options.clone(),
+                self.guards.clone(),
+                names.clone(),
+                &saved.movement,
+                saved.movement_digest,
+            ),
+            (None, Some(names)) => MovementReplay::with_named_crews(
+                self.script.clone(),
+                self.options.clone(),
+                self.guards.clone(),
+                names.clone(),
+            ),
+            (Some(saved), None) => MovementReplay::restore_with_guards(
                 self.script.clone(),
                 self.options.clone(),
                 self.guards.clone(),
                 &saved.movement,
                 saved.movement_digest,
             ),
-            None => MovementReplay::with_guards(
+            (None, None) => MovementReplay::with_guards(
                 self.script.clone(),
                 self.options.clone(),
                 self.guards.clone(),
@@ -1035,7 +1139,7 @@ impl Prepared {
             .filter(|row| row.requested <= until)
             .map(|row| {
                 let departure = departed_trains.get(&row.train).copied();
-                let (power_wait, traffic_wait) = row.observed_wait(until);
+                let (power_wait, traffic_wait, crew_wait) = row.observed_wait(until);
                 json!({
                     "train": row.train.serial().to_string(),
                     "run": occurrence(row.run),
@@ -1043,6 +1147,7 @@ impl Prepared {
                     "status": if departure.is_some() { "departed" } else { row.hold_status(until) },
                     "power_wait_ms": power_wait.to_string(),
                     "traffic_wait_ms": traffic_wait.to_string(),
+                    "crew_wait_ms": crew_wait.to_string(),
                     "departure_event": departure,
                 })
             })
@@ -1075,9 +1180,10 @@ impl Prepared {
                 if let Some(timing) = self.departure_timings.iter().find(|timing| {
                     row["train"].as_str() == Some(timing.train.serial().to_string().as_str())
                 }) {
-                    let (power_wait, traffic_wait) = timing.observed_wait(until);
+                    let (power_wait, traffic_wait, crew_wait) = timing.observed_wait(until);
                     row["power_wait_ms"] = json!(power_wait.to_string());
                     row["traffic_wait_ms"] = json!(traffic_wait.to_string());
+                    row["crew_wait_ms"] = json!(crew_wait.to_string());
                 }
             }
         }

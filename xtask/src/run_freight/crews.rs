@@ -1,6 +1,9 @@
 //! Named crews for the complete physical freight script. Calls keep their
 //! requested departure basis when track occupation or finite power delays the
 //! actual movement.
+mod schedule;
+pub(super) use schedule::Dispatch;
+
 use crate::dispatch_crews::input::{CallTerms, CrewRoster};
 use frr_core::{
     Digest,
@@ -25,6 +28,9 @@ struct Card {
     roster: CrewRoster,
     actual_roster: Option<CrewRoster>,
     calls: Vec<Call>,
+    /// Retry unissued onward calls on a finite, scenario-authored time grid.
+    #[serde(default)]
+    wait_for_crew: Option<schedule::WaitPolicy>,
 }
 
 #[derive(Deserialize)]
@@ -43,6 +49,19 @@ pub(super) fn bind(
 ) -> Result<CrewMovementPlan, String> {
     let card: Card =
         serde_json::from_value(card.clone()).map_err(|e| format!("freight crew card: {e}"))?;
+    if card.wait_for_crew.is_some() {
+        return Err("wait_for_crew requires physical onward services".into());
+    }
+    bind_card(card, script, yards, requested, digest)
+}
+
+fn bind_card(
+    card: Card,
+    script: &MovementScript,
+    yards: &[YardAnchorBinding],
+    requested: &BTreeMap<EntityKey, Tick>,
+    digest: Digest,
+) -> Result<CrewMovementPlan, String> {
     let (employees, regimes) = card.roster.facts(digest)?;
     let actual_employees = card
         .actual_roster
@@ -191,6 +210,7 @@ pub(super) fn report(
             "operate_until_ms": clearance.map(|event| event.t.get()),
             "release_ms": clearance.map(|_| crew.release.get()),
             "departure_wait_ms": wait.to_string(),
+            "crew_wait_ms": "0",
             "power_wait_ms": "0",
             "traffic_wait_ms": wait.to_string(),
             "status": status,

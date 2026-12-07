@@ -434,6 +434,52 @@ the declared securement and handover; it does not claim an actual duty-journal
 release. Without onward services, crew coverage appears under `physical.crews`.
 Snapshots bind both roster versions and resume the same guarded event prefix.
 
+### Hold an onward train until a complete crew is available
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/crew-held-journey.json --until-ms 70000000
+```
+
+This journey has six employees for four physical trains. The express crew is
+marked off until 08:45. With one hour of call lead and fifteen minutes of
+preparation, its first admissible departure basis is 10:00. The recovery train
+then draws its crew from the inbound mill local after that crew's actual
+movement, declared securement and handover, and required rest. Existing incoming
+calls retain their exact employees, times and destinations.
+
+Add a finite retry policy inside `physical.crew`:
+
+```json
+"wait_for_crew": { "retry_ms": 60000, "max_wait_ms": 14400000 }
+```
+
+The dispatcher tries the requested departure basis, each later retry tick,
+and the exact deadline when it falls between ticks. Each candidate is checked
+against the full proposed duty, including any power and traffic waits and all
+declared work through final release. It chooses the first complete eligible
+pair in board order that preserves every already committed crew assignment,
+including later calls. A failed candidate reserves no employees, locomotives
+or track. This is a finite dispatch policy over the supplied retry times.
+
+`retry_ms` must be positive, and the policy permits at most 1,024 candidate
+calls per train. `max_wait_ms` limits the delay of the crew call's departure
+basis; power and traffic waits can extend the actual departure further. When
+no candidate can cover the complete duty, the command returns a crew refusal
+instead of a successful journey report. The option requires physical onward
+services. Omitting it retains the original fixed-call behavior.
+
+Once selected, the call and report times stay fixed and the named crew's
+subsequent power and traffic waiting consumes its duty budget. The kernel
+independently checks the exact engineer and conductor on the proposed and
+actual rosters; it cannot silently substitute another pair. Authored rest
+windows, qualifications and duty limits remain required.
+
+`onward.dispatch` reports `held_for_crew` with elapsed `crew_wait_ms`. Crew,
+power and traffic wait totals sum to the elapsed departure delay. Crew coverage
+appears only once that call has been issued, and actual departure and clearance
+remain absent until their events commit. A checkpoint taken during the hold
+resumes with the same named employees, conserved cars and physical event trace.
+
 ## Run the freight journey with a finite locomotive fleet
 
 ```sh
