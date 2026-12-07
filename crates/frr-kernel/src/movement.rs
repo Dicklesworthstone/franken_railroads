@@ -33,7 +33,7 @@ mod crew;
 pub mod dispatch;
 pub mod execution;
 use crew::BoundCrews;
-pub use crew::{CrewCoverage, CrewDistrict, CrewMovementPlan, TrainCrewJob};
+pub use crew::{CrewCoverage, CrewDistrict, CrewMovementPlan, TrainCrewAssignment, TrainCrewJob};
 mod departures;
 pub use departures::DepartureConsist;
 mod equipment;
@@ -151,6 +151,13 @@ pub enum MovementError {
         train: EntityKey,
         candidates: Vec<frr_crew::roster::CandidateRejection>,
     },
+    /// The caller's selected employees fail the issued job on proposal facts.
+    /// Another eligible crew is never substituted for a named assignment.
+    CrewProposal {
+        train: EntityKey,
+        member: Option<(frr_crew::roster::Role, EntityKey)>,
+        reason: frr_crew::roster::RosterRefusal,
+    },
     CrewEntry {
         train: EntityKey,
         member: Option<(frr_crew::roster::Role, EntityKey)>,
@@ -203,6 +210,19 @@ impl std::fmt::Display for MovementError {
             );
         }
         match self {
+            Self::CrewProposal {
+                train,
+                member: Some((role, id)),
+                reason,
+            } => write!(
+                f,
+                "named crew proposal refused for {train:?}, {role:?} {id:?}: {reason:?}"
+            ),
+            Self::CrewProposal {
+                train,
+                member: None,
+                reason,
+            } => write!(f, "named crew proposal refused for {train:?}: {reason:?}"),
             Self::CrewEntry {
                 train,
                 member: Some((role, id)),
@@ -418,6 +438,37 @@ impl MovementReplay {
         Self::with_guards(script, options, guards)?.restore_prefix(bytes, digest)
     }
 
+    /// Preserve an external scheduler's exact crew selections. A crew plan is
+    /// required and every issued call must have exactly one named assignment.
+    /// Both proposal admission and actual entry use the ordinary named roster
+    /// checks, including all fixed jobs in delivered-call order.
+    pub fn with_named_crews(
+        script: MovementScript,
+        options: ReplayOptions,
+        guards: ReplayGuards,
+        assignments: Vec<TrainCrewAssignment>,
+    ) -> Result<Self, MovementError> {
+        Self::assemble_named(
+            script,
+            options.switches,
+            options.departures,
+            options.operating_plan,
+            guards,
+            Some(assignments),
+        )
+    }
+
+    pub fn restore_with_named_crews(
+        script: MovementScript,
+        options: ReplayOptions,
+        guards: ReplayGuards,
+        assignments: Vec<TrainCrewAssignment>,
+        bytes: &[u8],
+        digest: ContentHash,
+    ) -> Result<Self, MovementError> {
+        Self::with_named_crews(script, options, guards, assignments)?.restore_prefix(bytes, digest)
+    }
+
     pub fn crew_coverage(&self) -> &[CrewCoverage] {
         self.crews
             .as_ref()
@@ -457,12 +508,35 @@ impl MovementReplay {
     }
 
     fn assemble(
+        script: MovementScript,
+        switch_plan: Vec<ScheduledSwitch>,
+        departures: Option<Vec<DepartureConsist>>,
+        operating_plan: Option<OperatingPlan>,
+        guards: ReplayGuards,
+    ) -> Result<Self, MovementError> {
+        Self::assemble_named(
+            script,
+            switch_plan,
+            departures,
+            operating_plan,
+            guards,
+            None,
+        )
+    }
+
+    fn assemble_named(
         mut script: MovementScript,
         mut switch_plan: Vec<ScheduledSwitch>,
         mut departures: Option<Vec<DepartureConsist>>,
         mut operating_plan: Option<OperatingPlan>,
         guards: ReplayGuards,
+        crew_assignments: Option<Vec<TrainCrewAssignment>>,
     ) -> Result<Self, MovementError> {
+        if crew_assignments.is_some() && guards.crews.is_none() {
+            return Err(MovementError::Script(
+                "named crew assignments require a crew movement plan",
+            ));
+        }
         script
             .resources
             .sort_unstable_by_key(|resource| resource.unit);
@@ -507,7 +581,10 @@ impl MovementReplay {
         let input_digest = equipment.as_ref().map_or(input_digest, |plan| plan.digest);
         let crews = guards
             .crews
-            .map(|plan| plan.bind(&script, input_digest))
+            .map(|plan| match crew_assignments {
+                Some(assignments) => plan.bind_named(&script, input_digest, assignments),
+                None => plan.bind(&script, input_digest),
+            })
             .transpose()?;
         let input_digest = crews.as_ref().map_or(input_digest, |plan| plan.digest);
         let input_digest = power

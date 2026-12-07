@@ -16,6 +16,9 @@ use frr_kernel::movement::{
 };
 use frr_net_schema::AnchorId;
 
+#[path = "crew/named.rs"]
+mod named;
+
 fn plan() -> CrewMovementPlan {
     let script = script();
     let scenario = Digest::hash(b"crew entry fixture");

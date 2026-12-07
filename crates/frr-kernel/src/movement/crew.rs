@@ -22,6 +22,17 @@ pub struct TrainCrewJob {
     pub job: CrewJob,
 }
 
+/// An already selected complete crew for one exact issued job. Replay checks
+/// these employees against both proposal and entry facts; it never substitutes
+/// another pair when the caller supplies named assignments.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TrainCrewAssignment {
+    pub train: EntityKey,
+    pub assignment: AssignmentRef,
+    pub engineer: EmployeeRef,
+    pub conductor: EmployeeRef,
+}
+
 #[derive(Clone, Debug)]
 pub struct CrewMovementPlan {
     pub employees: Vec<Employee>,
@@ -146,9 +157,27 @@ impl CrewMovementPlan {
     }
 
     pub(super) fn bind(
+        self,
+        script: &MovementScript,
+        previous: ContentHash,
+    ) -> Result<BoundCrews, MovementError> {
+        self.bind_assignments(script, previous, None)
+    }
+
+    pub(super) fn bind_named(
+        self,
+        script: &MovementScript,
+        previous: ContentHash,
+        assignments: Vec<TrainCrewAssignment>,
+    ) -> Result<BoundCrews, MovementError> {
+        self.bind_assignments(script, previous, Some(assignments))
+    }
+
+    fn bind_assignments(
         mut self,
         script: &MovementScript,
         previous: ContentHash,
+        assignments: Option<Vec<TrainCrewAssignment>>,
     ) -> Result<BoundCrews, MovementError> {
         self.employees.sort_by_key(|employee| employee.id);
         if let Some(truth) = &mut self.actual_employees {
@@ -158,7 +187,43 @@ impl CrewMovementPlan {
             .sort_by_key(|regime| (regime.id, regime.version));
         self.calls
             .sort_by_key(|c| (c.job.call_at, c.job.id, c.train));
-        let digest = self.input_digest(previous)?;
+        let mut digest = self.input_digest(previous)?;
+        let named = assignments
+            .map(|rows| {
+                let count = rows.len();
+                let by_train: BTreeMap<_, _> =
+                    rows.into_iter().map(|row| (row.train, row)).collect();
+                if by_train.len() != count || count != self.calls.len() {
+                    return Err(MovementError::Script(
+                        "one named crew assignment required per call",
+                    ));
+                }
+                for call in &self.calls {
+                    let assignment = by_train.get(&call.train).ok_or(MovementError::Script(
+                        "missing or foreign named crew assignment",
+                    ))?;
+                    if assignment.assignment != call.job.id {
+                        return Err(MovementError::Script(
+                            "named crew assignment differs from issued job",
+                        ));
+                    }
+                }
+                // Keep the unnamed path's identity unchanged. Named mode binds
+                // the exact choices even when first-out would pick those same
+                // employees, so restoring cannot silently switch policies.
+                let mut bytes = b"frr-kernel/named-crew-replay/v1\0".to_vec();
+                bytes.extend_from_slice(digest.as_bytes());
+                wire::write_len(&mut bytes, by_train.len());
+                for assignment in by_train.values() {
+                    bytes.extend_from_slice(&assignment.train.to_bytes());
+                    bytes.extend_from_slice(&assignment.assignment.to_bytes());
+                    bytes.extend_from_slice(&assignment.engineer.to_bytes());
+                    bytes.extend_from_slice(&assignment.conductor.to_bytes());
+                }
+                digest = ContentHash::hash(&bytes);
+                Ok(by_train)
+            })
+            .transpose()?;
         let employees = std::mem::take(&mut self.employees);
         let actual_employees = self
             .actual_employees
@@ -177,20 +242,38 @@ impl CrewMovementPlan {
                 return Err(MovementError::Script("duplicate crew job or train"));
             }
             let (operate_from, operate_until, release) = self.check_route(run, &call.job)?;
-            let (engineer, conductor, deadlines) = match proposed
-                .assign(&call.job, &self.regimes)
-                .map_err(MovementError::CrewRoster)?
-            {
-                CallOutcome::Call {
-                    engineer,
-                    conductor,
-                    deadlines,
-                } => (engineer, conductor, deadlines),
-                CallOutcome::Hold { rejections } => {
-                    return Err(MovementError::CrewHold {
+            let (engineer, conductor, deadlines) = if let Some(named) = &named {
+                let assignment = named
+                    .get(&call.train)
+                    .ok_or(MovementError::Script("missing named crew assignment"))?;
+                let members = [
+                    (Role::Engineer, assignment.engineer),
+                    (Role::Conductor, assignment.conductor),
+                ];
+                let deadlines = proposed
+                    .assign_named_detailed(&call.job, &members, &self.regimes)
+                    .map_err(|refusal| MovementError::CrewProposal {
                         train: call.train,
-                        candidates: rejections,
-                    });
+                        member: refusal.member,
+                        reason: refusal.reason,
+                    })?;
+                (assignment.engineer, assignment.conductor, deadlines)
+            } else {
+                match proposed
+                    .assign(&call.job, &self.regimes)
+                    .map_err(MovementError::CrewRoster)?
+                {
+                    CallOutcome::Call {
+                        engineer,
+                        conductor,
+                        deadlines,
+                    } => (engineer, conductor, deadlines),
+                    CallOutcome::Hold { rejections } => {
+                        return Err(MovementError::CrewHold {
+                            train: call.train,
+                            candidates: rejections,
+                        });
+                    }
                 }
             };
             let members = [(Role::Engineer, engineer), (Role::Conductor, conductor)];
