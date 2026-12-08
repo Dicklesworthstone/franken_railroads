@@ -144,6 +144,17 @@ pub(super) struct View {
 }
 
 impl Scenario {
+    pub(super) fn check_positioning_capacity(
+        &self,
+        dated: &DatedGraph,
+        capacities: &CapacityTable<'_>,
+    ) -> Result<(), String> {
+        for service in &self.onward {
+            service.check_positioning_capacity(dated, capacities)?;
+        }
+        Ok(())
+    }
+
     /// Server counts and operating policies may vary on the same terminals.
     pub(super) fn geography(&self) -> (&str, u64, BTreeMap<u32, Terminal>) {
         (
@@ -163,6 +174,11 @@ impl Scenario {
         digest: Digest,
     ) -> Result<Prepared, String> {
         for service in &self.onward {
+            if service.is_positioning() && (self.crew.is_none() || self.power.is_none()) {
+                return Err(
+                    "locomotive positioning requires explicit physical crew and power cards".into(),
+                );
+            }
             if service.operation(dated)? == source::Operation::Haulage
                 && (self.crew.is_none() || self.power.is_none())
             {
@@ -237,6 +253,12 @@ impl Scenario {
             .iter()
             .map(|service| Ok((service.train()?, service.movement(dated)?.to)))
             .collect::<Result<BTreeMap<_, _>, String>>()?;
+        let positioning_trains = self
+            .onward
+            .iter()
+            .filter(|service| service.is_positioning())
+            .map(super::onward::Service::train)
+            .collect::<Result<BTreeSet<_>, _>>()?;
         let mut jobs = Vec::new();
         let mut deferred_jobs = Vec::new();
         let mut deferred_visits = BTreeSet::new();
@@ -247,6 +269,11 @@ impl Scenario {
                 yard: YardId::new(row.yard),
                 duration: DurationMs::new(row.duration_ms),
             };
+            if positioning_trains.contains(&job.train) {
+                return Err(
+                    "locomotive positioning cannot perform freight-car terminal jobs".into(),
+                );
+            }
             if matches!(job.train.serial(), 1 | 2) {
                 // Preserve the original terminal replay's admission and errors.
                 jobs.push(job);

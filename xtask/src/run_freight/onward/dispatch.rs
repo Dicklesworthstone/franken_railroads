@@ -165,6 +165,7 @@ impl<'a> Builder<'a> {
             .onward
             .iter()
             .filter(|service| services.contains(&service.train().expect("validated train")))
+            .filter(|service| !service.is_positioning())
             .map(|service| {
                 let movement = service.movement(self.dated)?;
                 Ok(ParkedTrain {
@@ -319,6 +320,7 @@ impl<'a> Builder<'a> {
             self.departure_timings.push(DepartureTiming {
                 train,
                 run: binding.run,
+                kind: service.kind,
                 requested: ready,
                 admitted: admitted.departure,
                 holds,

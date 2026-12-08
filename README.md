@@ -716,7 +716,8 @@ Without onward services, the same view appears under `physical.power`.
 Crew and power cards can be supplied together; every physical entry must satisfy
 both guards, and checkpoints bind and restore both histories. This finite
 allocator checks the declared routes and schedules. Locomotive transfer planning
-remains a separate capability.
+uses the explicit positioning services below; automatic transfer planning remains
+a separate capability.
 
 ### Hold an onward train for its returning locomotive
 
@@ -756,6 +757,42 @@ the crew report also exposes the combined `departure_wait_ms`. An otherwise
 eligible crew whose duty budget is exhausted by the wait cannot admit movement.
 Checkpoints taken during either hold resume the same named locomotive custody,
 physical events, car arrivals and delay attribution as uninterrupted execution.
+
+### Position a locomotive for its next freight assignment
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/positioning-journey.json --until-ms 70000000
+```
+
+Locomotive 103 starts at the customer terminal, away from the interchange where
+the tenant's freight needs host haulage. Train 5 moves that actual named unit
+light to the interchange with its own authorized engineer and conductor. After
+rear clearance and its declared turnaround, the same unit becomes available for
+the haulage express. Removing the positioning service leaves the express without
+its assigned power at the origin. Delaying the positioning unit or increasing
+turnaround can delay both the freight departure and the conserved car's arrival.
+
+An onward row with `kind: "locomotive_positioning"` declares this service. Its
+`cars` must be empty, and every dated timetable section it covers must offer zero
+freight capacity. Both physical crew and power cards are required, including a
+call and power duty for the positioning train. Its locomotive count, powered
+count, length, force-checked route, operating rights and traffic reservations are
+checked through the same path as freight. It consumes real train-distance and
+gross-mass-distance while adding no car-distance or shipment arrival.
+
+Positioning services enter the existing dispatch queue in requested-departure
+order within their declared stage. Declare a supplying move ahead of the
+freight service that needs it, and enable `wait_for_power` when finite availability
+or turnaround may hold either service. This executes the supplied positioning
+plan; it does not invent a transfer or optimize the fleet's routes.
+
+`onward.locomotive_positioning` shows the service once its requested departure
+is reached, with actual departure and arrival event keys appearing only after
+commit. The existing crew and power reports retain the named employees and
+locomotive custody through the move and later reuse. `onward.totals` measures the
+combined incoming and onward movement history through the observation horizon.
+Checkpoints preserve those physical, resource and custody prefixes, including
+an engine in transit or awaiting turnaround.
 
 ## Enforce equipment limits throughout a freight journey
 

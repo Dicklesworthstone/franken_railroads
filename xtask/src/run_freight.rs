@@ -164,6 +164,9 @@ fn execute_scenario(
     let table = &scenario.timetable;
     let (plan, dated) = table.expand()?;
     let capacities = capacity_table(table, &dated, &scenario.capacities)?;
+    if let Some(physical) = &scenario.physical {
+        physical.check_positioning_capacity(&dated, &capacities)?;
+    }
     let physical = scenario
         .physical
         .as_ref()

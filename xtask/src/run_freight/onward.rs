@@ -6,6 +6,7 @@ use super::*;
 mod continuation;
 mod dispatch;
 mod journey;
+mod positioning;
 mod recovery;
 use crate::run_physical::source;
 use frr_core::{
@@ -43,6 +44,8 @@ pub(super) struct Service {
     train: u64,
     movement: String,
     service_day: i32,
+    #[serde(default)]
+    kind: ServiceKind,
     /// Genuine cars already in the initial parked consist, before transfers.
     cars: Vec<u64>,
     locomotives: u32,
@@ -58,6 +61,14 @@ pub(super) struct Service {
     /// Omission retains owner-carrier operation for existing scenarios.
     #[serde(default)]
     operation: Option<source::Operation>,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ServiceKind {
+    #[default]
+    Freight,
+    LocomotivePositioning,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -78,6 +89,18 @@ impl From<Rail> for RailCondition {
 }
 
 impl Service {
+    pub(super) fn is_positioning(&self) -> bool {
+        self.kind == ServiceKind::LocomotivePositioning
+    }
+
+    pub(super) fn check_positioning_capacity(
+        &self,
+        dated: &DatedGraph,
+        capacities: &CapacityTable<'_>,
+    ) -> Result<(), String> {
+        positioning::check_capacity(self, dated, capacities)
+    }
+
     pub(super) fn train(&self) -> Result<EntityKey, String> {
         physical::key(2, self.train)
     }
@@ -112,8 +135,8 @@ impl Service {
     }
 }
 
-/// Establish initial parked consists from explicitly supplied, conserved cars.
-/// No car is invented to stand in for an empty locomotive-only train.
+/// Establish parked freight from conserved cars and separately identify
+/// explicit locomotive-only services. Ordinary empty freight is still invalid.
 pub(super) fn park(
     source: &mut source::Source,
     services: &[Service],
@@ -130,6 +153,15 @@ pub(super) fn park(
             return Err("a dated carrying segment has multiple onward physical trains".into());
         }
         service.operation(dated)?;
+        if service.is_positioning() {
+            if !service.cars.is_empty() {
+                return Err("locomotive positioning cannot carry parked freight cars".into());
+            }
+            roster
+                .assemble_locomotive_only(binding.train)
+                .map_err(|e| format!("initial parked locomotive positioning train: {e}"))?;
+            continue;
+        }
         let custodian = service.movement(dated)?.carrier;
         roster
             .assemble(
@@ -277,6 +309,7 @@ struct Selection {
 struct DepartureTiming {
     train: EntityKey,
     run: frr_core::service::ServiceRun,
+    kind: ServiceKind,
     requested: Tick,
     admitted: Tick,
     holds: Vec<DepartureHold>,
@@ -1238,6 +1271,7 @@ impl Prepared {
                 json!({
                     "train": row.train.serial().to_string(),
                     "run": occurrence(row.run),
+                    "kind": row.kind,
                     "requested_departure_ms": row.requested.get(),
                     "status": if departure.is_some() { "departed" } else { row.hold_status(until) },
                     "power_wait_ms": power_wait.to_string(),
@@ -1260,6 +1294,7 @@ impl Prepared {
             })
             .collect();
         let report = movement.report();
+        let positioning = positioning::report(self, &movement, until);
         let pending_terminal = match (&self.terminal, &terminal) {
             (Some(input), Some(work)) => input
                 .onward_jobs
@@ -1336,6 +1371,13 @@ impl Prepared {
             report: json!({ "scope": "finite_physical_onward_carriage_and_terminal_arrival",
             "movement_trace": report.trace, "dispatch_binding": self.dispatch_binding, "recovery_boarding_trace": recovery.report().trace,
             "connections_made": made, "missed": missed, "executions": executions, "destination_arrivals": arrivals, "dispatch": dispatch,
+            "locomotive_positioning": positioning,
+            "totals": {
+                "scope": "combined_incoming_and_onward_movement",
+                "train_distance_mm": report.distance_mm.to_string(),
+                "gross_mass_distance_kg_mm": report.kg_mm.get().to_string(),
+                "car_distance_mm": report.car_mm.get().to_string(),
+            },
             "car_departures": departures, "committed_transfers": moves, "car_locations": locations, "operating": operating,
             "interchange": super::interchange::report(&movement),
             "terminal_completions": terminal_completions, "pending_terminal_events": pending_terminal,
