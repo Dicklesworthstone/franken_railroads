@@ -354,36 +354,38 @@ impl Wake for Noop {
 }
 
 #[test]
-fn queued_driver_keeps_ownership_until_real_world_completion() {
+fn driver_keeps_ownership_until_real_world_completion() {
     let rt = runtime();
     let owner = daemon(&rt);
     let pool = pool(1);
     let scenario = plan(19, 1);
     let address = scenario.worlds[0].address;
-    let runner = movement_runner(&scenario.worlds);
-    let expected = runner.expected(address);
+    let (runner, gate) = gated(&scenario.worlds);
+    let expected = runner.inner.expected(address);
+    let release = ReleaseGate(Arc::clone(&gate));
     let handle = pool.start(&owner, scenario, Arc::clone(&runner)).unwrap();
 
-    // The current-thread runtime has not polled the driver yet. Returning
-    // from start must keep its finalizer alive without manufacturing a failure.
-    let queued = handle.progress();
-    assert_eq!(
-        queued.phase,
-        SweepPhase::Queued,
-        "a queued driver must retain ownership before its first poll"
-    );
-    assert_eq!(queued.receipt, None);
-    assert_eq!(queued.admitted, 0);
-    assert_eq!(queued.stop_scheduling_ms, None);
-    assert_eq!(pool.admission_metrics().occupancy.finalizer, 1);
-    assert_eq!(pool.admission_metrics().occupancy.sweep_workers, 0);
-    assert_eq!(runner.calls.load(Ordering::SeqCst), 0);
-    assert_eq!(
-        pool.inspect(|store| store.head(cells().results)),
-        GENESIS_COMMIT_REF
-    );
-
-    let report = rt.block_on(handle.wait()).unwrap();
+    let report = rt.block_on(async {
+        // The runtime may start the driver before block_on. Synchronize with
+        // the actual worker: premature owner drop must retire the sweep and
+        // make entered() fail instead of reaching this live admission point.
+        gate.entered(&handle).await;
+        let running = handle.progress();
+        assert_eq!(running.phase, SweepPhase::Running);
+        assert_eq!(running.receipt, None);
+        assert_eq!(running.admitted, 1);
+        assert_eq!(running.active, 1);
+        assert_eq!(running.stop_scheduling_ms, None);
+        assert_eq!(pool.admission_metrics().occupancy.finalizer, 1);
+        assert_eq!(pool.admission_metrics().occupancy.sweep_workers, 1);
+        assert_eq!(runner.inner.calls.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            pool.inspect(|store| store.head(cells().results)),
+            GENESIS_COMMIT_REF
+        );
+        drop(release);
+        handle.wait().await.unwrap()
+    });
     assert!(
         matches!(report.receipt, JobReceipt::Complete { .. }),
         "the retained driver must complete the actual movement: {report:?}"
@@ -394,14 +396,14 @@ fn queued_driver_keeps_ownership_until_real_world_completion() {
     assert_eq!(report.progress.finished, 1);
     assert_eq!(handle.progress().phase, SweepPhase::Complete);
     assert_eq!(handle.progress().stop_scheduling_ms, None);
-    assert!(runner.calls.load(Ordering::SeqCst) > 0);
+    assert!(runner.inner.calls.load(Ordering::SeqCst) > 0);
     assert_eq!(pool.admission_metrics().occupancy.finalizer, 0);
     assert_eq!(pool.admission_metrics().occupancy.sweep_workers, 0);
     assert_ne!(
         pool.inspect(|store| store.head(cells().results)),
         GENESIS_COMMIT_REF
     );
-    eprintln!("queued driver kept its finalizer, ran real movement, and retired after publication");
+    eprintln!("live driver kept its finalizer, ran real movement, and retired after publication");
 }
 
 #[test]

@@ -10,38 +10,93 @@ use frr_kernel::{
 /// service later would otherwise rewrite already consumed event keys.
 /// Booked rows declare no readiness; actual carriage and work supply it below.
 pub(super) fn seed(
-    journey: &journey::Journey,
+    physical: &physical::Prepared,
+    initial: &input::Prepared,
     input: &mut BoardingInput,
     dated: &DatedGraph,
 ) -> Result<(), String> {
-    for next in &journey.continuations {
-        let movement = next
-            .trip
-            .witnesses
-            .get(next.leg)
-            .and_then(|witness| dated.movements.get(witness.movement))
-            .ok_or("onward continuation is missing its checked dated movement")?;
+    let cars = initial
+        .attempts
+        .iter()
+        .map(|attempt| attempt.car)
+        .collect::<BTreeSet<_>>();
+    let segments = physical
+        .onward
+        .iter()
+        .map(|service| service.movement(dated).map(segment))
+        .collect::<Result<BTreeSet<_>, _>>()?;
+    // Different blocks can use the same physical carrying segment. Include
+    // every such boarding, including alternatives no current itinerary uses.
+    for movement in dated
+        .movements
+        .iter()
+        .filter(|movement| segments.contains(&segment(movement)))
+    {
         let boarding = Boarding {
             run: movement.board.run(),
             stop: movement.board.stop(),
             block: movement.block,
         };
-        let car = next.trip.trip.car;
         if let Some(row) = input.rows.iter_mut().find(|row| row.boarding() == boarding) {
-            if row.stop != movement.board || row.superseded_at.is_some() || row.cars.contains(&car)
-            {
+            if row.stop != movement.board || row.superseded_at.is_some() {
                 return Err("conflicting predeclared onward continuation boarding rows".into());
             }
-            row.cars.push(car);
+            for &car in &cars {
+                if !row.cars.contains(&car) {
+                    row.cars.push(car);
+                }
+            }
         } else {
             input.rows.push(BoardingRow {
                 stop: movement.board.clone(),
                 block: movement.block,
-                cars: vec![car],
+                cars: cars.iter().copied().collect(),
                 superseded_at: None,
             });
         }
     }
+    Ok(())
+}
+
+pub(super) fn authenticate(
+    input: &mut BoardingInput,
+    causes: &mut Vec<ReadinessCause>,
+    movement: &CarryingLeg,
+    car: EntityKey,
+    ready: Tick,
+    committed_by: frr_kernel::EventKey,
+) -> Result<(), String> {
+    let boarding = Boarding {
+        run: movement.board.run(),
+        stop: movement.board.stop(),
+        block: movement.block,
+    };
+    let row = input
+        .rows
+        .iter()
+        .find(|row| row.boarding() == boarding)
+        .ok_or("onward continuation boarding was not predeclared")?;
+    if row.stop != movement.board || row.superseded_at.is_some() || !row.cars.contains(&car) {
+        return Err("onward continuation differs from its predeclared boarding".into());
+    }
+    if input
+        .readiness
+        .iter()
+        .any(|row| row.boarding == boarding && row.car == car)
+    {
+        return Err("onward continuation already has authenticated readiness".into());
+    }
+    input.readiness.push(ScheduledReadiness {
+        boarding,
+        car,
+        at: ready,
+        order: ReadinessOrder::BeforeClose,
+    });
+    causes.push(ReadinessCause {
+        boarding,
+        car,
+        committed_by,
+    });
     Ok(())
 }
 
@@ -59,6 +114,8 @@ pub(super) fn prepare(
     selections: &mut Vec<Selection>,
     input: &mut BoardingInput,
     causes: &mut Vec<ReadinessCause>,
+    attempts: &mut Vec<Attempt>,
+    initial: &input::Prepared,
     dated: &DatedGraph,
 ) -> Result<Vec<(usize, EntityKey)>, String> {
     let mut requests = Vec::new();
@@ -67,6 +124,11 @@ pub(super) fn prepare(
         .iter()
         .filter(|row| row.layer == layer)
     {
+        if selections.iter().any(|row| {
+            row.trip.receipt.itinerary == next.trip.receipt.itinerary && row.leg == next.leg
+        }) {
+            continue;
+        }
         let Some(previous) = selections.iter().find(|row| {
             row.trip.receipt.itinerary == next.trip.receipt.itinerary
                 && row.leg + 1 == next.leg
@@ -128,31 +190,25 @@ pub(super) fn prepare(
             stop: movement.board.stop(),
             block: movement.block,
         };
-        let row = input
-            .rows
+        let ready = readiness.at.max(tick_after(next.activated)?);
+        authenticate(input, causes, movement, car, ready, completion.completed)?;
+        let arrival = observed
+            .arrival
+            .expect("checked committed predecessor arrival");
+        let report_lag = initial
+            .attempts
             .iter()
-            .find(|row| row.boarding() == boarding)
-            .ok_or("onward continuation boarding was not predeclared")?;
-        if row.stop != movement.board || row.superseded_at.is_some() || !row.cars.contains(&car) {
-            return Err("onward continuation differs from its predeclared boarding".into());
-        }
-        if input
-            .readiness
-            .iter()
-            .any(|ready| ready.boarding == boarding && ready.car == car)
-        {
-            return Err("onward continuation already has authenticated readiness".into());
-        }
-        input.readiness.push(ScheduledReadiness {
-            boarding,
+            .find(|attempt| attempt.car == car)
+            .ok_or("onward car has no original report delivery policy")?
+            .report_lag;
+        attempts.push(Attempt {
             car,
-            at: readiness.at.max(tick_after(next.activated)?),
-            order: ReadinessOrder::BeforeClose,
-        });
-        causes.push(ReadinessCause {
             boarding,
-            car,
-            committed_by: completion.completed,
+            trip: next.trip.clone(),
+            leg: next.leg,
+            arrived: arrival.committed_by.t,
+            ready,
+            report_lag,
         });
         let index = selections.len();
         selections.push(Selection {
@@ -161,12 +217,7 @@ pub(super) fn prepare(
             service: next.service,
             activated: next.activated,
             recovery: true,
-            observable_from: observed
-                .arrival
-                .expect("checked committed predecessor arrival")
-                .committed_by
-                .t
-                .max(next.activated),
+            observable_from: arrival.committed_by.t.max(next.activated),
         });
         requests.push((index, next.inbound));
     }

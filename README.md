@@ -474,9 +474,37 @@ the operating scope.
 events with queue and work durations. `connections_made` counts actual onward
 carriage across all reached legs; `missed` includes later cutoff misses.
 Intermediate arrivals never count as destination arrivals. Checkpoints preserve
-movement, additional boarding and terminal-work prefixes. Initial missed
-connections retain the existing report-delivery-driven recovery; a newly missed
-later connection remains held and is not automatically rebooked yet.
+movement, additional boarding and terminal-work prefixes.
+
+### Recover a missed later connection
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/multileg-recovery.json --until-ms 70000000
+```
+
+This variant adds a later customer rescue service. The second car still misses
+the customer local because of its actual FIFO handling delay. Its miss report
+names the arrival on the junction express, the completed work, the missed
+boarding close and the original itinerary. The initial `boardings` row's
+`report_lag_ms` also applies to subsequent misses for that car. Only after that
+report is delivered can the car planner issue a checked replacement and
+authorize pickup by the rescue train.
+
+The original promise and already traversed reservations remain intact. The
+missed attempt stays in `onward.executions`; the replacement has its own
+revision and real departure and arrival events. If the delivered report is too
+late for the rescue cutoff, the car stays in terminal custody with a recorded
+`no_itinerary` outcome. A replacement with further legs continues through the
+same physical transfer and terminal-work path.
+
+Candidate services receive fixed stages from their declared connection graph
+before recovery selects a route. Each stage resolves its reports and checked
+replacements before dispatching the combined custody transfers. A recovery
+that would change an already dispatched stage or an earlier planning decision
+is refused. This supports finite acyclic service graphs within the existing
+single-stage terminal-pool scope. Checkpoint continuation preserves the full
+report schedule while exposing only reports delivered by the observation
+horizon; a future replacement never appears early.
 
 ### Hold an onward train until a complete crew is available
 
