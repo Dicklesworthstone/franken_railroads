@@ -610,7 +610,7 @@ fn undeclared_or_conflicting_carrier_inputs_cannot_execute_an_interchange() {
     for (label, mutation) in [
         ("missing-operation", 0),
         ("wrong-operation", 1),
-        ("unsupported-onward-haulage", 2),
+        ("haulage-without-host-resource-cards", 2),
         ("foreign-parked-custody", 3),
         ("declared-custody-on-inbound-car", 4),
         ("transit-permission-without-interchange-agreement", 5),

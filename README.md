@@ -539,8 +539,37 @@ This executable scope uses declared terminal receiving slots and off-corridor
 setouts. Receiving-track geometry, classification maneuvers, customs releases
 and commercial settlement remain separate unfinished adapters. Transit rights
 do not grant interchange permission; the pinned handoff declaration supplies
-that separate scenario input. Onward haulage still requires distinct crew and
-power scheduling for its physical operator before it can be admitted here.
+that separate scenario input.
+
+### Carry tenant freight with the host's crew and locomotives
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/haulage-journey.json --until-ms 60000000
+```
+
+This journey keeps commercial carrier 2's itinerary and actual custody while
+carrier 1 operates the onward trains under declared haulage rights. Each onward
+service selects `operation: "haulage"`. The crew board supplies employees
+authorized for operator 1, and the finite power pool supplies carrier-1
+locomotives. Selecting `"trackage"` instead uses carrier 2's authorized crew
+and locomotives on the same route. The host's physical operation never changes
+the commercial custody established by the interchange.
+
+Onward haulage requires both `physical.crew` and `physical.power`. The dispatcher
+uses the physical operator when looking for crew and locomotive availability,
+then independently checks the resulting complete route's operating rights.
+Both immediate assignments and the existing finite crew/power waiting policies
+are supported. Idle tenant resources cannot substitute for unavailable host
+resources. A named employee who loses authorization in `actual_roster` prevents
+entry; an eligible spare does not silently replace the issued crew.
+
+`onward.operating` separates `operating_carrier` from `commercial_carrier`.
+`onward.crews.coverage` identifies the actual operator and named engineer and
+conductor; `onward.power` identifies the assigned locomotive units and their
+carrier. The existing reports expose calls and physical events on their own
+clocks, including recovery and checkpoint continuation. This is an executable
+synthetic haulage operation; the commercial contract and settlement adapter
+remain separate work.
 
 ### Reuse a terminal's handling capacity on a returning journey
 

@@ -162,6 +162,16 @@ impl Scenario {
         dated: &DatedGraph,
         digest: Digest,
     ) -> Result<Prepared, String> {
+        for service in &self.onward {
+            if service.operation(dated)? == source::Operation::Haulage
+                && (self.crew.is_none() || self.power.is_none())
+            {
+                return Err(
+                    "onward haulage requires explicit physical crew and power cards for the host operator"
+                        .into(),
+                );
+            }
+        }
         let bytes = serde_json::to_vec(&self.freight).map_err(|e| e.to_string())?;
         let mut source = source::freight(&self.card, self.seed, &bytes, epoch)?;
         super::onward::park(&mut source, &self.onward, dated)?;

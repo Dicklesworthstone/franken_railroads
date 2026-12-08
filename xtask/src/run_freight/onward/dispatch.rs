@@ -311,7 +311,7 @@ impl<'a> Builder<'a> {
                 self.power_dispatch.as_mut(),
                 self.crew_dispatch.as_mut(),
                 train,
-                movement.carrier,
+                service.operation(self.dated)?.operating_carrier(),
                 &route.passages,
                 ready,
             )?;

@@ -89,6 +89,12 @@ impl Operation {
         }
     }
 
+    /// The declared physical operator used to schedule crew and power before
+    /// rights admission independently checks the complete resulting route.
+    pub(crate) fn operating_carrier(self) -> RailroadId {
+        self.carriers().0
+    }
+
     const fn kind(self) -> OperatingRightKind {
         match self {
             Self::Owner => OperatingRightKind::DirectOperation,

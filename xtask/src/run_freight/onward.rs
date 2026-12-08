@@ -98,16 +98,8 @@ impl Service {
                 )
             })
     }
-    fn operation(&self, dated: &DatedGraph) -> Result<source::Operation, String> {
-        let operation =
-            source::Operation::for_carrier(self.movement(dated)?.carrier, self.operation)?;
-        if operation == source::Operation::Haulage {
-            return Err(
-                "onward haulage requires separate operating-carrier crew and power scheduling; use an explicitly admitted owner or trackage service"
-                    .into(),
-            );
-        }
-        Ok(operation)
+    pub(super) fn operation(&self, dated: &DatedGraph) -> Result<source::Operation, String> {
+        source::Operation::for_carrier(self.movement(dated)?.carrier, self.operation)
     }
     fn binding(&self, dated: &DatedGraph) -> Result<TrainServiceBinding, String> {
         let movement = self.movement(dated)?;
@@ -207,23 +199,25 @@ mod parking_tests {
 
     #[test]
     fn owner_and_tenant_park_only_their_own_initial_external_cars() {
-        let (mut source, dated, services) = fixture(2, Some(2), Some("trackage"));
-        let count = source.script.roster.cars().len();
-        assert_eq!(
-            source.script.roster.location(physical::key(3, 30).unwrap()),
-            Some(CarLocation::External(RailroadId::new_checked(2)))
-        );
-        park(&mut source, &services, &dated).unwrap();
-        assert_eq!(
-            source.script.roster.location(physical::key(3, 30).unwrap()),
-            Some(CarLocation::Train(physical::key(2, 3).unwrap()))
-        );
-        assert_eq!(
-            source.script.roster.location(physical::key(3, 21).unwrap()),
-            Some(CarLocation::Train(physical::key(2, 4).unwrap()))
-        );
-        assert_eq!(source.script.roster.cars().len(), count);
-        source.script.roster.verify().unwrap();
+        for operation in ["trackage", "haulage"] {
+            let (mut source, dated, services) = fixture(2, Some(2), Some(operation));
+            let count = source.script.roster.cars().len();
+            assert_eq!(
+                source.script.roster.location(physical::key(3, 30).unwrap()),
+                Some(CarLocation::External(RailroadId::new_checked(2)))
+            );
+            park(&mut source, &services, &dated).unwrap();
+            assert_eq!(
+                source.script.roster.location(physical::key(3, 30).unwrap()),
+                Some(CarLocation::Train(physical::key(2, 3).unwrap()))
+            );
+            assert_eq!(
+                source.script.roster.location(physical::key(3, 21).unwrap()),
+                Some(CarLocation::Train(physical::key(2, 4).unwrap()))
+            );
+            assert_eq!(source.script.roster.cars().len(), count);
+            source.script.roster.verify().unwrap();
+        }
         let (mut legacy, dated, services) = fixture(1, None, None);
         park(&mut legacy, &services, &dated).unwrap();
         assert_eq!(
@@ -243,8 +237,8 @@ mod parking_tests {
             (
                 2,
                 Some(2),
-                Some("haulage"),
-                "separate operating-carrier crew and power",
+                Some("owner"),
+                "operation owner does not serve commercial carrier",
             ),
             (
                 3,
@@ -263,7 +257,7 @@ mod parking_tests {
             );
         }
         eprintln!(
-            "foreign custody, undeclared tenant rights, unsupported onward haulage and unknown carriers leave parking unchanged"
+            "foreign custody, undeclared tenant rights, incompatible operations and unknown carriers leave parking unchanged"
         );
     }
 }
