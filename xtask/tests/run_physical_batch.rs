@@ -261,7 +261,7 @@ fn event_cap_survives_yields_and_exports_a_resumable_safe_checkpoint() {
 
 #[test]
 fn authored_freight_ensemble_uses_the_same_force_checked_physical_path() {
-    let freight = repo_root().join("fixtures/shortline/multistop-freight.json");
+    let freight = repo_root().join("fixtures/shortline/retimed-freight.json");
     let ensemble = report(
         batch("42")
             .args(["--workers", "1", "--slice-events", "3", "--freight"])

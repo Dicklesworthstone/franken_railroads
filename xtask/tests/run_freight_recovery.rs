@@ -435,3 +435,104 @@ fn a_replacement_can_continue_through_another_physical_transfer() {
         "a recovered itinerary physically reaches its intermediate terminal, handles once, and continues to its actual final destination"
     );
 }
+
+#[test]
+fn a_later_stage_rescue_collects_held_custody_without_repeating_the_setout() {
+    // The local -> return feeder -> rescue path places the rescue in a later
+    // declared stage. Car 2's failed local has already committed its setout
+    // before rescue dispatch; the return feeder moves its own genuine consist.
+    let scenario: Value = serde_json::from_slice(include_bytes!(
+        "../../fixtures/shortline/held-recovery.json"
+    ))
+    .unwrap();
+    let input = input("held-custody", &scenario);
+    let whole = run(&input, FINISH, &[]);
+    assert_eq!(whole["replacements"], 1);
+    assert_eq!(whole["missed"], 1);
+    assert_eq!(whole["connections_made"], 4);
+    assert_eq!(active(&whole, "2")["revision"], 1);
+    assert_eq!(active(&whole, "2")["promised_delivery_ms"], 42_000_000);
+    assert_eq!(active(&whole, "2")["legs"][0]["name"], "customer-rescue");
+    assert_eq!(execution(&whole, "1", 0, 2)["status"], "arrived");
+    assert_eq!(execution(&whole, "2", 0, 2)["status"], "missed");
+    let rescued = execution(&whole, "2", 1, 0);
+    assert_eq!(rescued["status"], "arrived");
+    assert_eq!(rescued["train"], "5");
+    assert_eq!(location(&whole, "2"), &json!({"train":"5"}));
+    assert_eq!(transfers(&whole, "2", "3", "set_out"), 1);
+    assert_eq!(transfers(&whole, "2", "4", "pick_up"), 0);
+    assert_eq!(transfers(&whole, "2", "6", "pick_up"), 0);
+    assert_eq!(transfers(&whole, "2", "5", "pick_up"), 1);
+    let moves = whole["onward"]["committed_transfers"].as_array().unwrap();
+    let setout = moves
+        .iter()
+        .find(|row| row["train"] == "3" && row["set_out"].as_array().unwrap().contains(&json!("2")))
+        .unwrap();
+    let pickup = moves
+        .iter()
+        .find(|row| row["train"] == "5" && row["pick_up"].as_array().unwrap().contains(&json!("2")))
+        .unwrap();
+    let setout_at = setout["at_ms"].as_i64().unwrap();
+    let pickup_at = pickup["at_ms"].as_i64().unwrap();
+    assert_eq!(setout["committed_by"]["t"], setout["at_ms"]);
+    assert_eq!(pickup["committed_by"]["t"], pickup["at_ms"]);
+    assert_eq!(setout["terminal_anchor"], pickup["terminal_anchor"]);
+    assert!(setout["terminal_anchor"].as_str().is_some());
+    let completion = whole["onward"]["terminal_completions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["car"] == "2" && row["train"] == "3")
+        .unwrap();
+    assert!(setout_at > completion["finished_by"]["t"].as_i64().unwrap());
+    let delivered = whole["delivered_reports"][0]["delivered_ms"]
+        .as_i64()
+        .unwrap();
+    assert!(setout_at < delivered && delivered < pickup_at);
+    let returned = whole["onward"]["dispatch"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["train"] == "6")
+        .unwrap();
+    assert_eq!(returned["status"], "departed");
+    assert!(returned["departure_event"]["t"].as_i64().unwrap() < pickup_at);
+    assert!(rescued["departure_event"]["t"].as_i64().unwrap() > pickup_at);
+    let destinations: Vec<_> = whole["onward"]["destination_arrivals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["car"] == "2")
+        .collect();
+    assert_eq!(destinations.len(), 1);
+    assert_eq!(destinations[0]["committed_by"], rescued["arrival_event"]);
+    assert_eq!(booked(&whole, "customer-local"), 1);
+    assert_eq!(booked(&whole, "customer-rescue"), 1);
+
+    for until in [setout_at, pickup_at - 1] {
+        let checkpoint = path("held-prefix");
+        let paused = run(
+            &input,
+            until,
+            &["--checkpoint", checkpoint.to_str().unwrap()],
+        );
+        no_future_facts(&paused, until);
+        assert_eq!(location(&paused, "2"), &json!({"external_custodian":1}));
+        assert_eq!(transfers(&paused, "2", "3", "set_out"), 1);
+        assert_eq!(transfers(&paused, "2", "5", "pick_up"), 0);
+        assert_eq!(execution(&paused, "2", 0, 1), execution(&whole, "2", 0, 1));
+        assert_eq!(execution(&paused, "2", 0, 2), execution(&whole, "2", 0, 2));
+        let expected: Vec<_> = moves
+            .iter()
+            .filter(|row| row["at_ms"].as_i64().unwrap() <= until)
+            .cloned()
+            .collect();
+        assert_eq!(paused["onward"]["committed_transfers"], json!(expected));
+        let resume = ["--resume", checkpoint.to_str().unwrap()];
+        assert_eq!(run(&input, until, &resume), paused);
+        assert_eq!(run(&input, FINISH, &resume), whole);
+    }
+    eprintln!(
+        "a later dispatch stage authenticates held terminal custody, preserves the original setout key, and physically picks up once after intervening traffic"
+    );
+}

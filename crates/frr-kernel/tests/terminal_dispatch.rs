@@ -857,3 +857,437 @@ fn pickup_at_planned_departure_requires_a_later_physical_first_entry() {
         "Movement precedes Yard within a tick, so a same-tick entry cannot use the pickup"
     );
 }
+
+fn switch_facts(replay: &MovementReplay) -> Vec<(frr_kernel::EventKey, AnchorId, SwitchWork)> {
+    replay
+        .committed_switches()
+        .map(|event| (event.committed_by, event.at, event.work.clone()))
+        .collect()
+}
+
+fn held_source(fixture: &Fixture, at: i64, custodian: u32) -> MovementReplay {
+    let mut source = MovementReplay::with_switches(
+        fixture.script.clone(),
+        vec![ScheduledSwitch {
+            at: Tick::new(at),
+            work: SwitchWork {
+                train: key(2, 1),
+                after: Some(key(3, 1)),
+                set_out: vec![key(3, 2)],
+                pick_up: vec![],
+                custodian: RailroadId::new_checked(custodian),
+            },
+        }],
+    )
+    .unwrap();
+    source.run(100).unwrap();
+    source
+}
+
+#[test]
+fn committed_switches_locate_actual_cuts_and_survive_prefix_restore() {
+    let fixture = Fixture::new(1);
+    let plan = fixture.compile(false);
+    let (script, departures) = combined_inputs(&fixture, &plan);
+    let mut complete = MovementReplay::with_departures(
+        script.clone(),
+        plan.switches().to_vec(),
+        departures.clone(),
+    )
+    .unwrap();
+    complete.run(100).unwrap();
+    let all = switch_facts(&complete);
+    assert_eq!(all.len(), 3);
+    for (event, anchor, work) in &all {
+        assert_eq!(*anchor, AnchorId::new(2));
+        if work.train == key(2, 1) {
+            assert!(event.t > Tick::new(12_100));
+            assert!(
+                !work.set_out.is_empty(),
+                "inbound cuts are at the actual terminal"
+            );
+        } else {
+            assert_eq!(work.train, key(2, 2));
+            assert!(event.t < Tick::new(15_000));
+            assert!(
+                !work.pick_up.is_empty(),
+                "outbound work is at its origin, not its destination"
+            );
+        }
+    }
+    let mut prefix = MovementReplay::with_departures(
+        script.clone(),
+        plan.switches().to_vec(),
+        departures.clone(),
+    )
+    .unwrap();
+    assert!(
+        prefix.committed_switches().next().is_none(),
+        "scheduled work is not committed custody"
+    );
+    for count in 0..=complete.report().events {
+        let checkpoint = prefix.checkpoint();
+        let restored = MovementReplay::restore_with_departures(
+            script.clone(),
+            plan.switches().to_vec(),
+            departures.clone(),
+            checkpoint.bytes(),
+            checkpoint.digest(),
+        )
+        .unwrap();
+        let expected = all
+            .iter()
+            .filter(|(event, _, _)| {
+                prefix
+                    .report()
+                    .frontier
+                    .is_some_and(|frontier| *event <= frontier)
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        assert_eq!(
+            switch_facts(&prefix),
+            expected,
+            "invented or missing committed cut at prefix {count}"
+        );
+        assert_eq!(
+            switch_facts(&restored),
+            expected,
+            "restored switch provenance changed at prefix {count}"
+        );
+        prefix.step().unwrap();
+    }
+    eprintln!(
+        "committed origin/terminal switch anchors and exact keys survive every prefix restore"
+    );
+}
+
+#[test]
+fn a_later_dispatch_picks_up_real_held_custody_without_repeating_setout() {
+    let fixture = Fixture::new(1);
+    let first = fixture.compile(false);
+    let (first_script, first_departures) = combined_inputs(&fixture, &first);
+    let mut source = MovementReplay::with_departures(
+        first_script.clone(),
+        first.switches().to_vec(),
+        first_departures.clone(),
+    )
+    .unwrap();
+    source.run(100).unwrap();
+    assert_eq!(
+        source.roster().location(key(3, 2)),
+        Some(CarLocation::External(RailroadId::new_checked(1)))
+    );
+    let prior = source
+        .committed_switches()
+        .find(|event| event.work.set_out.contains(&key(3, 2)))
+        .unwrap();
+    let prior_key = prior.committed_by;
+    assert_eq!(prior.at, AnchorId::new(2));
+    let original_facts = switch_facts(&source);
+    let original_arrivals = source.arrivals().collect::<Vec<_>>();
+    let original_departures = source.departures().collect::<Vec<_>>();
+    let before = source.checkpoint();
+    let mut work = TerminalReplay::new(&source, terminals(1), jobs()).unwrap();
+    work.run(100).unwrap();
+    let rescue = compile_dispatch(
+        &source,
+        &work,
+        &fixture.yards,
+        &fixture.parked[1..],
+        &[fixture.request(2, true)],
+    )
+    .unwrap();
+    assert_eq!(
+        source.checkpoint(),
+        before,
+        "planning must leave actual source custody unchanged"
+    );
+    assert_eq!(
+        rescue.switches().len(),
+        1,
+        "an existing terminal setout is never scheduled twice"
+    );
+    assert!(rescue.switches()[0].work.set_out.is_empty());
+    assert_eq!(rescue.switches()[0].work.pick_up, vec![key(3, 2)]);
+    assert_eq!(rescue.dispositions()[0].set_out_by, Some(prior_key));
+    assert_eq!(rescue.dispositions()[0].set_out_at, Some(prior_key.t));
+    let pickup = rescue.dispositions()[0].pick_up_at.unwrap();
+    assert!(
+        pickup > source.report().frontier.unwrap().t,
+        "new custody cannot backdate into the observed prefix"
+    );
+    assert!(
+        pickup > Tick::new(16_000),
+        "the replacement must pass its own committed cutoff"
+    );
+    assert_eq!(rescue.departures()[0].cars, vec![key(3, 4), key(3, 2)]);
+    assert_eq!(rescue.departures()[0].earliest_departure, Tick::new(28_000));
+
+    let restored_source = MovementReplay::restore_with_departures(
+        first_script.clone(),
+        first.switches().to_vec(),
+        first_departures.clone(),
+        before.bytes(),
+        before.digest(),
+    )
+    .unwrap();
+    let repeated = compile_dispatch(
+        &restored_source,
+        &work,
+        &fixture.yards,
+        &fixture.parked[1..],
+        &[fixture.request(2, true)],
+    )
+    .unwrap();
+    assert_eq!(repeated.binding_digest(), rescue.binding_digest());
+    assert_eq!(repeated.switches(), rescue.switches());
+    assert_eq!(repeated.dispositions(), rescue.dispositions());
+
+    let (mut combined, mut departures) = combined_inputs(&fixture, &rescue);
+    combined.runs.extend(
+        first_script
+            .runs
+            .iter()
+            .filter(|run| run.train != key(2, 1))
+            .cloned(),
+    );
+    departures.extend(
+        first_departures
+            .iter()
+            .filter(|row| row.train != key(2, 1))
+            .cloned(),
+    );
+    let mut switches = first.switches().to_vec();
+    switches.extend_from_slice(rescue.switches());
+    let mut whole =
+        MovementReplay::with_departures(combined.clone(), switches.clone(), departures.clone())
+            .unwrap();
+    whole.run(100).unwrap();
+    for fact in &original_facts {
+        assert!(
+            switch_facts(&whole).contains(fact),
+            "rescue rewrote a previously committed cut"
+        );
+    }
+    for arrival in original_arrivals {
+        assert!(whole.arrivals().any(|actual| actual == arrival));
+    }
+    for departure in original_departures {
+        assert!(whole.departures().any(|actual| actual == departure));
+    }
+    assert_eq!(
+        whole.roster().location(key(3, 2)),
+        Some(CarLocation::Train(key(2, 3)))
+    );
+    assert!(
+        whole.arrivals().any(|row| row.car == key(3, 2)
+            && row.train == key(2, 3)
+            && row.at == AnchorId::new(3))
+    );
+    assert_eq!(
+        whole
+            .committed_switches()
+            .filter(|event| event.work.set_out.contains(&key(3, 2)))
+            .count(),
+        1
+    );
+    assert_eq!(
+        fixture.original.report().missed,
+        1,
+        "recovery cannot erase its original missed cutoff"
+    );
+    let mut prefix =
+        MovementReplay::with_departures(combined.clone(), switches.clone(), departures.clone())
+            .unwrap();
+    for count in 0..=whole.report().events {
+        let checkpoint = prefix.checkpoint();
+        let mut restored = MovementReplay::restore_with_departures(
+            combined.clone(),
+            switches.clone(),
+            departures.clone(),
+            checkpoint.bytes(),
+            checkpoint.digest(),
+        )
+        .unwrap();
+        assert_eq!(switch_facts(&restored), switch_facts(&prefix));
+        restored.run(100).unwrap();
+        assert_eq!(
+            restored.checkpoint(),
+            whole.checkpoint(),
+            "held recovery diverged after prefix {count}"
+        );
+        prefix.step().unwrap();
+    }
+    eprintln!(
+        "a second dispatch recovers an actually held car, retains one setout, and replays exact custody"
+    );
+}
+
+#[test]
+fn held_custody_requires_the_right_yard_owner_and_completed_work() {
+    let fixture = Fixture::new(1);
+    let source = held_source(&fixture, 14_101, 1);
+    let before = source.checkpoint();
+    let valid = compile_dispatch(
+        &source,
+        &fixture.work,
+        &fixture.yards,
+        &fixture.parked[1..],
+        &[fixture.request(2, true)],
+    )
+    .unwrap();
+    assert_eq!(
+        valid.switches().len(),
+        1,
+        "the real held-custody control must be executable"
+    );
+
+    let mut yards = fixture.yards.clone();
+    yards[0].anchor = AnchorId::new(2);
+    yards[1].anchor = AnchorId::new(1);
+    assert!(
+        matches!(
+            compile_dispatch(
+                &source,
+                &fixture.work,
+                &yards,
+                &fixture.parked[1..],
+                &[fixture.request(2, true)]
+            ),
+            Err(DispatchError::WrongOrigin(_))
+        ),
+        "the same external owner cannot supply a different yard"
+    );
+    assert_eq!(source.checkpoint(), before);
+    let other_owner = held_source(&fixture, 14_101, 2);
+    assert!(
+        matches!(
+            compile_dispatch(
+                &other_owner,
+                &fixture.work,
+                &fixture.yards,
+                &fixture.parked[1..],
+                &[fixture.request(2, true)]
+            ),
+            Err(DispatchError::CarAlreadyMoved(_))
+        ),
+        "a foreign external custodian cannot be picked up as the admitted carrier"
+    );
+    for at in [13_500, 14_100] {
+        let early = held_source(&fixture, at, 1);
+        let before = early.checkpoint();
+        assert!(
+            matches!(
+                compile_dispatch(
+                    &early,
+                    &fixture.work,
+                    &fixture.yards,
+                    &fixture.parked[1..],
+                    &[fixture.request(2, true)]
+                ),
+                Err(DispatchError::SetoutBeforeWork(_))
+            ),
+            "setout at {at} cannot prove it followed actual terminal completion at 14100"
+        );
+        assert_eq!(early.checkpoint(), before);
+    }
+    eprintln!(
+        "wrong-yard/owner and earlier or same-tick unproven work chronology refuse without a partial move"
+    );
+}
+
+#[test]
+fn held_custody_rejects_pending_touches_and_pickup_return_laundering() {
+    let fixture = Fixture::new(1);
+    let switches = vec![
+        ScheduledSwitch {
+            at: Tick::new(14_101),
+            work: SwitchWork {
+                train: key(2, 1),
+                after: Some(key(3, 1)),
+                set_out: vec![key(3, 2)],
+                pick_up: vec![],
+                custodian: RailroadId::new_checked(1),
+            },
+        },
+        ScheduledSwitch {
+            at: Tick::new(15_000),
+            work: SwitchWork {
+                train: key(2, 1),
+                after: Some(key(3, 1)),
+                set_out: vec![],
+                pick_up: vec![key(3, 2)],
+                custodian: RailroadId::new_checked(1),
+            },
+        },
+        ScheduledSwitch {
+            at: Tick::new(15_001),
+            work: SwitchWork {
+                train: key(2, 1),
+                after: Some(key(3, 1)),
+                set_out: vec![key(3, 2)],
+                pick_up: vec![],
+                custodian: RailroadId::new_checked(1),
+            },
+        },
+    ];
+    let mut source =
+        MovementReplay::with_switches(fixture.script.clone(), switches.clone()).unwrap();
+    source.run_until(Tick::new(14_100), 100).unwrap();
+    assert!(source.committed_switches().next().is_none());
+    assert!(
+        matches!(
+            compile_dispatch(
+                &source,
+                &fixture.work,
+                &fixture.yards,
+                &fixture.parked[1..],
+                &[fixture.request(2, true)]
+            ),
+            Err(DispatchError::SourceChangedAfterArrival(_))
+        ),
+        "a planned setout must not count as actual external custody"
+    );
+    source.run_until(Tick::new(14_101), 100).unwrap();
+    assert_eq!(
+        source.roster().location(key(3, 2)),
+        Some(CarLocation::External(RailroadId::new_checked(1)))
+    );
+    let before = source.checkpoint();
+    assert!(
+        matches!(
+            compile_dispatch(
+                &source,
+                &fixture.work,
+                &fixture.yards,
+                &fixture.parked[1..],
+                &[fixture.request(2, true)]
+            ),
+            Err(DispatchError::PendingCarWork(_))
+        ),
+        "a future retained pickup already owns this car's next custody transition"
+    );
+    assert_eq!(source.checkpoint(), before);
+    source.run(100).unwrap();
+    assert_eq!(
+        source.roster().location(key(3, 2)),
+        Some(CarLocation::External(RailroadId::new_checked(1)))
+    );
+    let before = source.checkpoint();
+    assert!(
+        matches!(
+            compile_dispatch(
+                &source,
+                &fixture.work,
+                &fixture.yards,
+                &fixture.parked[1..],
+                &[fixture.request(2, true)]
+            ),
+            Err(DispatchError::UnprovenTerminalCustody(_))
+        ),
+        "returning to the same owner, same train and same yard cannot launder an intervening pickup"
+    );
+    assert_eq!(source.checkpoint(), before);
+    eprintln!("future work and a real pickup-return sequence cannot reuse stale terminal custody");
+}

@@ -67,6 +67,9 @@ pub struct DispatchDisposition {
     pub target: EntityKey,
     pub boarding: Boarding,
     pub status: DispatchStatus,
+    /// Existing committed terminal setout, when custody is reused. Otherwise
+    /// set_out_at names newly proposed work rather than an actual event.
+    pub set_out_by: Option<EventKey>,
     pub set_out_at: Option<Tick>,
     pub pick_up_at: Option<Tick>,
 }
@@ -142,6 +145,9 @@ pub enum DispatchError {
         train: EntityKey,
     },
     SourceChangedAfterArrival(EntityKey),
+    UnprovenTerminalCustody(EntityKey),
+    PendingCarWork(EntityKey),
+    SetoutBeforeWork(EntityKey),
     CarAlreadyMoved(EntityKey),
     WrongOrigin(EntityKey),
     WrongService(EntityKey),
@@ -173,6 +179,8 @@ struct Prepared {
     movement: CarryingLeg,
     target: TrainServiceBinding,
     activated_at: Tick,
+    /// A held-car pickup cannot be inserted into its observed source prefix.
+    pickup_after: Option<Tick>,
     ready: Option<EventKey>,
     close: Option<EventKey>,
 }
@@ -180,6 +188,49 @@ struct Prepared {
 fn next_tick(at: Tick) -> Result<Tick, DispatchError> {
     at.checked_add(DurationMs::new(1))
         .map_err(|_| DispatchError::Overflow)
+}
+
+/// Authenticate one uninterrupted terminal holding interval from actual
+/// committed roster work. External(carrier) alone has no physical yard.
+fn terminal_setout(
+    source: &MovementReplay,
+    arrival: CarArrival,
+    carrier: RailroadId,
+) -> Result<EventKey, DispatchError> {
+    let touches = |work: &SwitchWork| {
+        work.set_out.contains(&arrival.car) || work.pick_up.contains(&arrival.car)
+    };
+    let frontier = source
+        .scheduler
+        .frontier()
+        .last()
+        .ok_or(DispatchError::UnprovenTerminalCustody(arrival.car))?;
+    if source
+        .switch_plan
+        .iter()
+        .zip(&source.switch_keys)
+        .any(|(visit, &key)| key > frontier && touches(&visit.work))
+    {
+        return Err(DispatchError::PendingCarWork(arrival.car));
+    }
+    let mut after_arrival = source
+        .committed_switches()
+        .filter(|event| event.committed_by > arrival.committed_by && touches(event.work));
+    let event = after_arrival
+        .next()
+        .ok_or(DispatchError::UnprovenTerminalCustody(arrival.car))?;
+    // A pickup followed by another setout cannot launder the old arrival or
+    // handling job into a new claim about where this car is standing.
+    if after_arrival.next().is_some()
+        || event.work.train != arrival.train
+        || !event.work.set_out.contains(&arrival.car)
+        || event.work.pick_up.contains(&arrival.car)
+        || event.work.custodian != carrier
+        || event.at != arrival.at
+    {
+        return Err(DispatchError::UnprovenTerminalCustody(arrival.car));
+    }
+    Ok(event.committed_by)
 }
 
 fn check_movement(request: &DispatchRequest<'_>) -> Result<Boarding, DispatchError> {
@@ -282,16 +333,22 @@ fn prepare(
                 car: request.car,
                 train: request.inbound,
             })?;
-    if source
-        .switch_plan
-        .iter()
-        .any(|visit| visit.work.train == request.inbound && visit.at >= arrival.committed_by.t)
-    {
-        return Err(DispatchError::SourceChangedAfterArrival(request.inbound));
-    }
-    if source.roster().location(request.car) != Some(CarLocation::Train(request.inbound)) {
-        return Err(DispatchError::CarAlreadyMoved(request.car));
-    }
+    let set_out_by = match source.roster().location(request.car) {
+        Some(CarLocation::Train(train)) if train == request.inbound => {
+            // Preserve the existing on-train admission boundary: this path
+            // never assumes a changed or still-scheduled cut is unchanged.
+            if source.switch_plan.iter().any(|visit| {
+                visit.work.train == request.inbound && visit.at >= arrival.committed_by.t
+            }) {
+                return Err(DispatchError::SourceChangedAfterArrival(request.inbound));
+            }
+            None
+        }
+        Some(CarLocation::External(owner)) if owner == carrier => {
+            Some(terminal_setout(source, *arrival, carrier)?)
+        }
+        _ => return Err(DispatchError::CarAlreadyMoved(request.car)),
+    };
     if arrival.at != yards[&request.movement.from] {
         return Err(DispatchError::WrongOrigin(request.car));
     }
@@ -302,12 +359,14 @@ fn prepare(
             target: request.target.train,
             boarding,
             status: DispatchStatus::AwaitingWork,
-            set_out_at: None,
+            set_out_by,
+            set_out_at: set_out_by.map(|event| event.t),
             pick_up_at: None,
         },
         movement: request.movement.clone(),
         target: request.target,
         activated_at: request.activated_at,
+        pickup_after: set_out_by.and_then(|_| source.scheduler.frontier().last().map(|key| key.t)),
         ready: None,
         close: None,
     };
@@ -317,9 +376,18 @@ fn prepare(
     if completion.arrival != *arrival || completion.yard != request.movement.from {
         return Err(DispatchError::WorkFromAnotherArrival(request.car));
     }
-    prepared.row.set_out_at = Some(next_tick(
-        completion.completed.t.max(arrival.committed_by.t),
-    )?);
+    if let Some(set_out) = set_out_by {
+        // ScheduledSwitch commits at round zero. Independent terminal-work
+        // keys at the same tick cannot prove that this physical cut followed
+        // completion; preserve the original compiler's strict next-tick floor.
+        if set_out.t <= completion.completed.t.max(arrival.committed_by.t) {
+            return Err(DispatchError::SetoutBeforeWork(request.car));
+        }
+    } else {
+        prepared.row.set_out_at = Some(next_tick(
+            completion.completed.t.max(arrival.committed_by.t),
+        )?);
+    }
     let Some(outcome) = request
         .boarding
         .outcomes()
@@ -356,7 +424,8 @@ fn prepare(
 /// Setouts occur after work; pickups follow setout, readiness, closure and the
 /// active plan's issue tick. One-millisecond successors are the earliest safe
 /// external Yard ticks supported by ScheduledSwitch's round-zero contract.
-/// Cars awaiting work remain aboard; other held cars enter declared custody.
+/// Cars awaiting work keep their existing custody. Completed on-train cars
+/// are set out; authenticated held cars reuse their original committed cut.
 pub fn compile_dispatch(
     source: &MovementReplay,
     work: &TerminalReplay,
@@ -449,6 +518,7 @@ pub fn compile_dispatch(
     let mut setouts: Vec<_> = prepared
         .iter()
         .enumerate()
+        .filter(|(_, row)| row.row.set_out_by.is_none())
         .filter_map(|(index, row)| {
             row.row
                 .set_out_at
@@ -478,12 +548,14 @@ pub fn compile_dispatch(
             .iter()
             .map(|&index| {
                 let row = &prepared[index];
-                row.ready
+                let at = row
+                    .ready
                     .unwrap()
                     .t
                     .max(row.close.unwrap().t)
                     .max(row.activated_at)
-                    .max(row.row.set_out_at.unwrap())
+                    .max(row.row.set_out_at.unwrap());
+                row.pickup_after.map_or(at, |frontier| at.max(frontier))
             })
             .max()
         else {

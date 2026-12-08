@@ -5,11 +5,44 @@ use super::{
 };
 use crate::{EventKey, KernelFault, Phase, Tick, entity::SwitchWork, scheduler::Payload};
 use frr_core::ContentHash;
+use frr_net_schema::AnchorId;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScheduledSwitch {
     pub at: Tick,
     pub work: SwitchWork,
+}
+
+/// Actual conserved roster work at its train's checked physical boundary.
+/// The anchor is the origin before departure, or the terminal after rear
+/// clearance. A scheduled switch becomes visible only after its exact key
+/// has committed; an external custodian alone supplies no location evidence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CommittedSwitch<'a> {
+    pub committed_by: EventKey,
+    pub at: AnchorId,
+    pub work: &'a SwitchWork,
+}
+
+fn anchor(script: &MovementScript, visit: &ScheduledSwitch) -> Result<AnchorId, MovementError> {
+    let run = script
+        .runs
+        .binary_search_by_key(&visit.work.train, |run| run.train)
+        .map_err(|_| MovementError::Script("switch target has no scheduled run"))?;
+    let steps = &script.runs[run].steps;
+    let first = steps
+        .first()
+        .ok_or(MovementError::Script("empty train run"))?;
+    let last = steps
+        .last()
+        .ok_or(MovementError::Script("empty train run"))?;
+    if visit.at < first.enter {
+        Ok(first.from)
+    } else if visit.at >= last.clear {
+        Ok(last.to)
+    } else {
+        Err(MovementError::Script("yard work requires a clear train"))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,14 +101,7 @@ pub(super) fn bind(
             ));
         }
         previous = Some(identity);
-        let run = script
-            .runs
-            .binary_search_by_key(&visit.work.train, |run| run.train)
-            .map_err(|_| MovementError::Script("switch target has no scheduled run"))?;
-        let steps = &script.runs[run].steps;
-        if visit.at >= steps[0].enter && visit.at < steps[steps.len() - 1].clear {
-            return Err(MovementError::Script("yard work requires a clear train"));
-        }
+        anchor(script, visit)?;
         bytes.extend_from_slice(&visit.at.to_bytes());
         wire::write_blob(&mut bytes, &visit.work.encode());
     }
@@ -83,6 +109,26 @@ pub(super) fn bind(
 }
 
 impl MovementReplay {
+    /// Committed switches in event order, retaining the actual scheduler keys
+    /// and physical anchors across checkpoints. The replay's queue is private
+    /// and immutable after admission, and every event through this frontier
+    /// has successfully committed. No caller-authored switch receipt is read.
+    pub fn committed_switches(&self) -> impl Iterator<Item = CommittedSwitch<'_>> + '_ {
+        let frontier = self.scheduler.frontier().last();
+        self.switch_plan
+            .iter()
+            .zip(&self.switch_keys)
+            .filter_map(move |(visit, &key)| {
+                frontier
+                    .filter(|&last| key <= last)
+                    .map(|_| CommittedSwitch {
+                        committed_by: key,
+                        at: anchor(&self.script, visit).expect("admitted physical switch boundary"),
+                        work: &visit.work,
+                    })
+            })
+    }
+
     pub(super) fn commit_switch(
         &mut self,
         key: EventKey,
@@ -92,7 +138,11 @@ impl MovementReplay {
             .switch_plan
             .get(index as usize)
             .ok_or(MovementError::Snapshot)?;
-        if key.phase != Phase::Yard || visit.at != key.t || visit.work.train != key.target {
+        if key.phase != Phase::Yard
+            || visit.at != key.t
+            || visit.work.train != key.target
+            || self.switch_keys.get(index as usize) != Some(&key)
+        {
             return Err(MovementError::Snapshot);
         }
         let run = self

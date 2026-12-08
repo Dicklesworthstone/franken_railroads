@@ -269,6 +269,20 @@ fn preserve_work(previous: &TerminalReplay, next: &TerminalReplay) -> Result<(),
     Ok(())
 }
 
+fn preserve_movement(previous: &MovementReplay, next: &MovementReplay) -> Result<(), String> {
+    for arrival in previous.arrivals() {
+        if !next.arrivals().any(|actual| actual == arrival) {
+            return Err("onward stage changed a committed source arrival".into());
+        }
+    }
+    for transfer in previous.committed_switches() {
+        if !next.committed_switches().any(|actual| actual == transfer) {
+            return Err("onward stage changed a committed custody transfer".into());
+        }
+    }
+    Ok(())
+}
+
 fn tick_after(at: Tick) -> Result<Tick, String> {
     at.checked_add(DurationMs::new(1))
         .map_err(|e| e.to_string())
@@ -599,11 +613,7 @@ pub(super) fn prepare(
             }
         }
         let next = builder.replay()?;
-        for arrival in full.arrivals() {
-            if !next.arrivals().any(|actual| actual == arrival) {
-                return Err("onward stage changed a committed source arrival".into());
-            }
-        }
+        preserve_movement(&full, &next)?;
         full = next;
         for job in physical
             .deferred_jobs
@@ -753,15 +763,14 @@ pub(super) fn prepare(
     // Resolve private route witnesses without evaluating future actual-roster
     // findings. The guarded run below in states() enforces them at each entry
     // within the requested horizon, including checkpoint reconstruction.
-    let mut full = MovementReplay::with_options(script.clone(), options.clone())
+    let mut combined = MovementReplay::with_options(script.clone(), options.clone())
         .map_err(|e| format!("combined physical admission: {e}"))?;
-    full.run(u64::MAX)
+    combined
+        .run(u64::MAX)
         .map_err(|e| format!("combined physical execution: {e}"))?;
-    for arrival in physical.full.arrivals() {
-        if !full.arrivals().any(|actual| actual == arrival) {
-            return Err("onward execution changed a terminal-work source arrival".into());
-        }
-    }
+    preserve_movement(&full, &combined)?;
+    preserve_movement(&physical.full, &combined)?;
+    let full = combined;
     for selected in &selections {
         observe_execution(
             &full,
@@ -1025,11 +1034,17 @@ impl Prepared {
                     "terminal_anchor": format!("{:032x}", arrival.at.get()), "committed_by": arrival.committed_by }));
             }
         }
-        let moves: Vec<_> = self.moves.iter().filter(|m| m.at <= until).map(|m| json!({
-            "at_ms": m.at.get(), "train": m.work.train.serial().to_string(), "custodian": m.work.custodian.get(),
-            "set_out": m.work.set_out.iter().map(|c| c.serial().to_string()).collect::<Vec<_>>(),
-            "pick_up": m.work.pick_up.iter().map(|c| c.serial().to_string()).collect::<Vec<_>>(),
-        })).collect();
+        let moves: Vec<_> = movement.committed_switches()
+            .filter(|actual| self.moves.iter().any(|planned| {
+                planned.at == actual.committed_by.t && &planned.work == actual.work
+            }))
+            .map(|actual| json!({
+                "at_ms": actual.committed_by.t.get(), "train": actual.work.train.serial().to_string(),
+                "custodian": actual.work.custodian.get(), "committed_by": actual.committed_by,
+                "terminal_anchor": format!("{:032x}", actual.at.get()),
+                "set_out": actual.work.set_out.iter().map(|c| c.serial().to_string()).collect::<Vec<_>>(),
+                "pick_up": actual.work.pick_up.iter().map(|c| c.serial().to_string()).collect::<Vec<_>>(),
+            })).collect();
         let departures: Vec<_> = movement.departures().filter(|d| self.onward_trains.contains(&d.train))
             .map(|d| json!({ "car": d.car.serial().to_string(), "train": d.train.serial().to_string(), "committed_by": d.committed_by })).collect();
         let departed_trains: BTreeMap<_, _> = movement

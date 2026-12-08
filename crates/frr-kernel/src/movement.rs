@@ -46,7 +46,7 @@ pub use power::LocomotiveState;
 use power::{BoundPower, PowerState};
 mod switches;
 use switches::ReplayEvent;
-pub use switches::ScheduledSwitch;
+pub use switches::{CommittedSwitch, ScheduledSwitch};
 mod turnouts;
 mod wire;
 use wire::{Progress, ReplayState, RunProgress};
@@ -315,6 +315,10 @@ pub struct MovementReplay {
     script: MovementScript,
     scheduler: Scheduler<ReplayEvent>,
     switch_plan: Vec<ScheduledSwitch>,
+    /// Exact keys returned when the immutable switch schedule was admitted.
+    /// The validated scheduler frontier distinguishes actual commits from
+    /// future work; restore reconstructs and verifies the same keys.
+    switch_keys: Vec<EventKey>,
     departures: Option<Vec<DepartureConsist>>,
     operating_plan: Option<OperatingPlan>,
     equipment: Option<BoundEquipment>,
@@ -638,8 +642,9 @@ impl MovementReplay {
             }
             scheduler.enqueue(Frontier::EMPTY, run.train, requests)?;
         }
+        let mut switch_keys = Vec::with_capacity(switch_plan.len());
         for (index, visit) in switch_plan.iter().enumerate() {
-            scheduler.enqueue(
+            let keys = scheduler.enqueue(
                 Frontier::EMPTY,
                 visit.work.train,
                 vec![Request {
@@ -649,6 +654,7 @@ impl MovementReplay {
                     payload: ReplayEvent::Switch(index as u32),
                 }],
             )?;
+            switch_keys.push(*keys.first().expect("one admitted switch request"));
         }
         let resources = script
             .resources
@@ -663,6 +669,7 @@ impl MovementReplay {
             specs,
             state_key,
             switch_plan,
+            switch_keys,
             departures,
             operating_plan,
             equipment,

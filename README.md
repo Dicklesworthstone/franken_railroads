@@ -506,6 +506,24 @@ single-stage terminal-pool scope. Checkpoint continuation preserves the full
 report schedule while exposing only reports delivered by the observation
 horizon; a future replacement never appears early.
 
+The rescue may also belong to a later dispatch stage, after the missed
+connection has already set the car out:
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/held-recovery.json --until-ms 70000000
+```
+
+This scenario runs an intervening return feeder with its own freight consist.
+The waiting car keeps its original setout. The later rescue emits only a new
+pickup, after the observed physical frontier, delivered replacement and
+boarding close. Dispatch authenticates the car's exact prior arrival,
+completed terminal work, carrier and committed setout at the origin anchor;
+an external custodian alone cannot establish the car's location. A later
+car movement or pending transfer prevents reuse of stale custody evidence.
+`onward.committed_transfers` exposes the actual event key and terminal anchor
+for each transfer. Earlier arrivals, work completions and custody transfers
+remain identical across dispatch stages and checkpoint continuation.
+
 ### Hold an onward train until a complete crew is available
 
 ```sh
