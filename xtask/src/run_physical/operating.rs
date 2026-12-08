@@ -4,7 +4,12 @@
 //! These declarations supply no public legal evidence or terminal switching
 //! permission. Physical route generation and verification precede this adapter.
 
-use frr_core::{ContentHash, ids::ScenarioEpochId, key::RailroadId, time::TickInterval};
+use frr_core::{
+    ContentHash,
+    ids::ScenarioEpochId,
+    key::{EntityKey, RailroadId},
+    time::TickInterval,
+};
 use frr_kernel::movement::{OperatingAssignment, OperatingPlan, TrackResource, TrainRun};
 use frr_net_schema::rights::{
     DirectedSpan, EndpointBasis, EndpointConstraint, EndpointPair, FacilityId, LegSpec,
@@ -12,17 +17,43 @@ use frr_net_schema::rights::{
     PermissionSpec, RightId, ScenarioRightsEvidence, TrScope, TravelDirection,
     search::{SearchBudget, ServiceQuery, select_service},
 };
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Operation {
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Operation {
     Owner,
     Trackage,
     Haulage,
 }
 
 impl Operation {
+    /// Select only the synthetic carrier pair actually declared by this mode.
+    /// An omitted declaration retains owner operation; it never grants a
+    /// second carrier transit rights just because a timetable names it.
+    pub(crate) fn for_carrier(
+        commercial: RailroadId,
+        declared: Option<Self>,
+    ) -> Result<Self, String> {
+        if !matches!(commercial.get(), 1 | 2) {
+            return Err(format!(
+                "unsupported synthetic commercial carrier {}; declared rights cover carriers 1 and 2",
+                commercial.get()
+            ));
+        }
+        let operation = declared.unwrap_or(Self::Owner);
+        if operation.carriers().1 != commercial {
+            return Err(format!(
+                "operation {} does not serve commercial carrier {}; carrier 1 requires owner and carrier 2 requires explicit trackage or haulage",
+                operation.as_str(),
+                commercial.get()
+            ));
+        }
+        Ok(operation)
+    }
+
     pub(super) fn parse(value: &str) -> Result<Self, String> {
         match value {
             "owner" => Ok(Self::Owner),
@@ -107,6 +138,66 @@ pub(super) fn build(
     runs: &mut [TrainRun],
     mode: Operation,
 ) -> Result<(OperatingPlan, Value), String> {
+    let modes = runs.iter().map(|run| (run.train, mode)).collect();
+    build_modes(
+        topology_digest,
+        epoch,
+        resources,
+        runs,
+        &modes,
+        mode.as_str(),
+    )
+}
+
+/// Bind explicit per-train operations. Before selection, each run's railroad
+/// denotes its declared commercial carrier; afterward it denotes the selected
+/// physical operator. Nothing is changed until every declaration and route
+/// passes the same independent rights selection used by the standalone runner.
+pub(super) fn build_declared(
+    topology_digest: ContentHash,
+    epoch: ScenarioEpochId,
+    resources: &[TrackResource],
+    runs: &mut [TrainRun],
+    declarations: &[(EntityKey, Operation)],
+) -> Result<(OperatingPlan, Value), String> {
+    let mut modes = BTreeMap::new();
+    for &(train, operation) in declarations {
+        if modes.insert(train, operation).is_some() {
+            return Err("duplicate train operation declaration".into());
+        }
+    }
+    let mut seen = BTreeSet::new();
+    for run in runs.iter() {
+        if !seen.insert(run.train) {
+            return Err("duplicate train in operating plan".into());
+        }
+        let operation = modes
+            .get(&run.train)
+            .copied()
+            .ok_or("physical run has no declared operation")?;
+        Operation::for_carrier(run.railroad, Some(operation))?;
+    }
+    if seen.len() != modes.len() {
+        return Err("operation declaration has no physical run".into());
+    }
+    build_modes(
+        topology_digest,
+        epoch,
+        resources,
+        runs,
+        &modes,
+        "per_service",
+    )
+}
+
+fn build_modes(
+    topology_digest: ContentHash,
+    epoch: ScenarioEpochId,
+    resources: &[TrackResource],
+    runs: &mut [TrainRun],
+    modes: &BTreeMap<EntityKey, Operation>,
+    report_operation: &str,
+) -> Result<(OperatingPlan, Value), String> {
     let mut by_unit = BTreeMap::new();
     for resource in resources {
         if by_unit.insert(resource.unit, resource).is_some() {
@@ -116,11 +207,12 @@ pub(super) fn build(
             ));
         }
     }
-    let (requested_operator, requested_commercial) = mode.carriers();
     let mut assignments = Vec::with_capacity(runs.len());
     let mut operators = BTreeMap::new();
     let mut rows = BTreeMap::new();
     for run in runs.iter() {
+        let mode = modes[&run.train];
+        let (requested_operator, requested_commercial) = mode.carriers();
         if operators.contains_key(&run.train) {
             return Err("duplicate train in operating plan".into());
         }
@@ -252,7 +344,7 @@ pub(super) fn build(
         OperatingPlan { assignments },
         json!({
             "basis": "declared_synthetic_rights",
-            "operation": mode.as_str(),
+            "operation": report_operation,
             "legs": rows.into_values().collect::<Vec<_>>(),
         }),
     ))
@@ -360,6 +452,119 @@ mod tests {
             runs.iter()
                 .all(|run| run.railroad == RailroadId::new_checked(77)),
             "failure in the second run must not partially replace the first operator"
+        );
+    }
+
+    #[test]
+    fn declared_services_keep_owner_and_tenant_transit_identity_separate() {
+        let (digest, epoch, resources, mut runs) = fixture();
+        runs[0].railroad = RailroadId::new_checked(1);
+        runs[1].railroad = RailroadId::new_checked(2);
+        let initial = runs.clone();
+        let declarations = [
+            (runs[1].train, Operation::Trackage),
+            (runs[0].train, Operation::Owner),
+        ];
+        let (plan, report) =
+            build_declared(digest, epoch, &resources, &mut runs, &declarations).unwrap();
+        assert_eq!(runs[0].railroad, RailroadId::new_checked(1));
+        assert_eq!(runs[1].railroad, RailroadId::new_checked(2));
+        for (assignment, carrier) in plan.assignments.iter().zip([1, 2]) {
+            assert_eq!(
+                assignment.commercial_carrier,
+                Some(RailroadId::new_checked(carrier))
+            );
+            assert_eq!(
+                assignment.leg.spec().operating_carrier,
+                RailroadId::new_checked(carrier)
+            );
+            assert_eq!(
+                assignment.leg.permission().spec().actions,
+                BTreeSet::from([OperatingAction::Transit]),
+                "a transit declaration cannot authorize terminal custody or switching"
+            );
+        }
+        let mut repeated = initial;
+        let (_, reversed) = build_declared(
+            digest,
+            epoch,
+            &resources,
+            &mut repeated,
+            &[declarations[1], declarations[0]],
+        )
+        .unwrap();
+        assert_eq!(
+            report, reversed,
+            "authored declaration order cannot select different rights"
+        );
+        eprintln!(
+            "mixed owner and tenant services retain their own commercial/operator identities and transit-only permission"
+        );
+    }
+
+    #[test]
+    fn declared_haulage_keeps_the_tenant_commercial_carrier_and_owner_operator() {
+        let (digest, epoch, resources, mut runs) = fixture();
+        for run in &mut runs {
+            run.railroad = RailroadId::new_checked(2);
+        }
+        let declarations = runs
+            .iter()
+            .map(|run| (run.train, Operation::Haulage))
+            .collect::<Vec<_>>();
+        let (plan, _) =
+            build_declared(digest, epoch, &resources, &mut runs, &declarations).unwrap();
+        assert!(
+            runs.iter()
+                .all(|run| run.railroad == RailroadId::new_checked(1))
+        );
+        assert!(plan.assignments.iter().all(|assignment| {
+            assignment.commercial_carrier == Some(RailroadId::new_checked(2))
+                && assignment.leg.spec().operating_carrier == RailroadId::new_checked(1)
+                && assignment.leg.permission().spec().kind == OperatingRightKind::Haulage
+        }));
+        eprintln!(
+            "explicit haulage separates the tenant's commercial service from the owner's physical operation"
+        );
+    }
+
+    #[test]
+    fn invalid_per_service_declarations_never_partially_change_carriers() {
+        let (digest, epoch, resources, mut original) = fixture();
+        original[0].railroad = RailroadId::new_checked(1);
+        original[1].railroad = RailroadId::new_checked(2);
+        let owner = (original[0].train, Operation::Owner);
+        let tenant = (original[1].train, Operation::Trackage);
+        let unknown = (crate::run_physical::key(2, 99).unwrap(), Operation::Owner);
+        for declarations in [
+            vec![owner],
+            vec![owner, tenant, unknown],
+            vec![owner, tenant, tenant],
+            vec![owner, (tenant.0, Operation::Owner)],
+        ] {
+            let mut runs = original.clone();
+            assert!(build_declared(digest, epoch, &resources, &mut runs, &declarations).is_err());
+            assert_eq!(
+                runs.iter().map(|run| run.railroad).collect::<Vec<_>>(),
+                original.iter().map(|run| run.railroad).collect::<Vec<_>>(),
+                "missing, extra, duplicate or incompatible rights must be atomic"
+            );
+        }
+        let mut runs = original.clone();
+        runs[1].steps[0].unit = UnitId::new_checked(999_999);
+        assert!(build_declared(digest, epoch, &resources, &mut runs, &[owner, tenant]).is_err());
+        assert_eq!(runs[0].railroad, original[0].railroad);
+        assert_eq!(runs[1].railroad, original[1].railroad);
+        assert!(Operation::for_carrier(RailroadId::new_checked(2), None).is_err());
+        assert!(
+            Operation::for_carrier(RailroadId::new_checked(3), Some(Operation::Trackage)).is_err()
+        );
+        assert_eq!(
+            Operation::for_carrier(RailroadId::new_checked(1), None).unwrap(),
+            Operation::Owner
+        );
+        eprintln!(
+            "unsupported carriers and incomplete declarations cannot mint rights or partially rewrite operators"
         );
     }
 }

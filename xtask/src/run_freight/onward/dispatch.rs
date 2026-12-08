@@ -302,11 +302,19 @@ impl<'a> Builder<'a> {
                 speed_mm_per_s: route.setup.train.speed_mm_per_s,
             });
         }
-        let mut operating = source::owner_plan(
+        let operations = self
+            .physical
+            .onward
+            .iter()
+            .filter(|service| services.contains(&service.train().expect("validated train")))
+            .map(|service| Ok((service.train()?, service.operation(self.dated)?)))
+            .collect::<Result<Vec<_>, String>>()?;
+        let mut operating = source::declared_plan(
             &self.physical.source.topology,
             self.script.epoch,
             &self.script.resources,
             &mut runs,
+            &operations,
         )?;
         self.options
             .operating_plan

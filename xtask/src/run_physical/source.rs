@@ -1,6 +1,7 @@
 //! Shared physical source for the standalone replay and freight execution.
 //! Both paths use the same admitted consists, force model, track reservations,
 //! operating-rights checks, and terminal tail-clear events.
+pub(crate) use super::operating::Operation;
 use super::*;
 use frr_kernel::movement::OperatingPlan;
 
@@ -56,22 +57,18 @@ pub(crate) fn meet(card: &str, seed: u64) -> Result<Source, String> {
     })
 }
 
-/// Reuse the declared synthetic owner's independent operating-leg admission
-/// for additional routes in a composed physical scenario.
-pub(crate) fn owner_plan(
+/// Select each composed run's explicitly declared synthetic transit rights.
+/// The input run names its commercial carrier; the selected assignment keeps
+/// that identity while the run is assigned its actual physical operator.
+pub(crate) fn declared_plan(
     topology: &GeneratedTopology,
     epoch: ScenarioEpoch,
     resources: &[TrackResource],
     runs: &mut [TrainRun],
+    declarations: &[(EntityKey, Operation)],
 ) -> Result<OperatingPlan, String> {
-    operating::build(
-        topology.digest(),
-        epoch.id(),
-        resources,
-        runs,
-        operating::Operation::Owner,
-    )
-    .map(|(plan, _)| plan)
+    operating::build_declared(topology.digest(), epoch.id(), resources, runs, declarations)
+        .map(|(plan, _)| plan)
 }
 
 pub(crate) fn freight(

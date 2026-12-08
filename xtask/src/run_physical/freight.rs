@@ -36,6 +36,10 @@ struct CarRow {
     id: u64,
     loaded: bool,
     length_mm: u64,
+    /// Initial custody for cars outside the authored east/west consists.
+    /// This is a scenario starting fact, not an executed custody transfer.
+    #[serde(default)]
+    external_custodian: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -246,6 +250,19 @@ pub(super) fn from_bytes(
     let tare = model.vehicle_mass_kg(VehicleClass::EmptyCar);
     for row in scenario.cars {
         let car = key(3, row.id)?;
+        let custodian = row.external_custodian.unwrap_or(1);
+        if !matches!(custodian, 1 | 2) {
+            return Err(format!(
+                "car {} has unsupported external custodian {custodian}; synthetic custody supports carriers 1 and 2",
+                row.id
+            ));
+        }
+        if assigned.contains(&car) && row.external_custodian.is_some() {
+            return Err(format!(
+                "car {} cannot declare an external custodian while initially assigned to a train",
+                row.id
+            ));
+        }
         let gross = if row.loaded {
             model.vehicle_mass_kg(VehicleClass::LoadedCar)
         } else {
@@ -264,7 +281,7 @@ pub(super) fn from_bytes(
         });
         loads.insert(car, row.loaded);
         if !assigned.contains(&car) {
-            external.push((car, owner));
+            external.push((car, RailroadId::new_checked(custodian)));
         }
     }
     let roster = EntityRoster::new(fleet, consists, external).map_err(|e| e.to_string())?;
@@ -339,4 +356,97 @@ pub(super) fn from_bytes(
             departures: vec![east_binding, west_binding],
         }),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use frr_kernel::entity::CarLocation;
+    use serde_json::{Value, json};
+
+    fn fixture() -> Value {
+        serde_json::from_slice(include_bytes!(
+            "../../../fixtures/shortline/retimed-freight.json"
+        ))
+        .unwrap()
+    }
+
+    fn admit(value: &Value) -> Result<RunInputs, String> {
+        let topology = frr_gen::generate_topology("shortline-mini/v1", 42).unwrap();
+        from_bytes(
+            &serde_json::to_vec(value).unwrap(),
+            &topology,
+            key(2, 1).unwrap(),
+            key(2, 2).unwrap(),
+        )
+    }
+
+    #[test]
+    fn declared_external_car_custody_is_preserved_beside_legacy_departure_work() {
+        let mut value = fixture();
+        value["cars"].as_array_mut().unwrap().push(json!({
+            "id":30, "loaded":false, "length_mm":21000, "external_custodian":2
+        }));
+        let admitted = admit(&value).unwrap();
+        assert_eq!(
+            admitted.roster.location(key(3, 30).unwrap()),
+            Some(CarLocation::External(RailroadId::new_checked(2)))
+        );
+        assert_eq!(
+            admitted.roster.location(key(3, 18).unwrap()),
+            Some(CarLocation::External(RailroadId::new_checked(1)))
+        );
+        let departure = &admitted.admission.as_ref().unwrap().departures[0];
+        assert!(departure.cars.contains(&key(3, 18).unwrap()));
+        assert!(departure.cars.contains(&key(3, 19).unwrap()));
+        assert!(!departure.cars.contains(&key(3, 30).unwrap()));
+        admitted.roster.verify().unwrap();
+        eprintln!(
+            "a declared tenant-held car remains external while the legacy owner exchange carries only its own cars"
+        );
+    }
+
+    #[test]
+    fn an_owner_departure_cannot_take_a_tenant_car_from_external_custody() {
+        let mut value = fixture();
+        value["cars"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|row| row["id"] == 18)
+            .unwrap()["external_custodian"] = json!(2);
+        let error = match admit(&value) {
+            Err(error) => error,
+            Ok(_) => panic!("owner departure stole a car from tenant custody"),
+        };
+        assert!(error.contains("departure exchange"), "{error}");
+        eprintln!(
+            "authored owner pickup refuses a tenant-held external car instead of silently resetting its custodian"
+        );
+    }
+
+    #[test]
+    fn invalid_initial_custody_declarations_do_not_admit_a_physical_source() {
+        for (car, custodian, expected) in [
+            (1, 2, "initially assigned to a train"),
+            (18, 3, "unsupported external custodian"),
+            (18, 0, "unsupported external custodian"),
+        ] {
+            let mut value = fixture();
+            value["cars"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|row| row["id"] == car)
+                .unwrap()["external_custodian"] = json!(custodian);
+            let error = match admit(&value) {
+                Err(error) => error,
+                Ok(_) => panic!("invalid custody for car {car} was admitted"),
+            };
+            assert!(error.contains(expected), "{error}");
+        }
+        eprintln!(
+            "initial train membership and external custody cannot conflict or name an undeclared synthetic carrier"
+        );
+    }
 }

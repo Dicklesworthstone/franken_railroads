@@ -51,6 +51,10 @@ pub(super) struct Service {
     ruling_grade_ppm: i32,
     #[serde(default)]
     departure_delay_ms: u64,
+    /// The synthetic transit permission requested for this carrying service.
+    /// Omission retains owner-carrier operation for existing scenarios.
+    #[serde(default)]
+    operation: Option<source::Operation>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -91,6 +95,17 @@ impl Service {
                 )
             })
     }
+    fn operation(&self, dated: &DatedGraph) -> Result<source::Operation, String> {
+        let operation =
+            source::Operation::for_carrier(self.movement(dated)?.carrier, self.operation)?;
+        if operation == source::Operation::Haulage {
+            return Err(
+                "onward haulage requires separate operating-carrier crew and power scheduling; use an explicitly admitted owner or trackage service"
+                    .into(),
+            );
+        }
+        Ok(operation)
+    }
     fn binding(&self, dated: &DatedGraph) -> Result<TrainServiceBinding, String> {
         let movement = self.movement(dated)?;
         Ok(TrainServiceBinding {
@@ -109,7 +124,7 @@ pub(super) fn park(
     services: &[Service],
     dated: &DatedGraph,
 ) -> Result<(), String> {
-    let owner = RailroadId::new_checked(1);
+    let mut roster = source.script.roster.clone();
     let mut segments = BTreeSet::new();
     for service in services {
         if service.train <= 2 {
@@ -119,15 +134,9 @@ pub(super) fn park(
         if !segments.insert((binding.run, binding.board_at_stop, binding.set_out_at_stop)) {
             return Err("a dated carrying segment has multiple onward physical trains".into());
         }
-        if service.movement(dated)?.carrier != owner {
-            return Err(
-                "onward physical services currently require the declared synthetic owner carrier 1"
-                    .into(),
-            );
-        }
-        source
-            .script
-            .roster
+        service.operation(dated)?;
+        let custodian = service.movement(dated)?.carrier;
+        roster
             .assemble(
                 Consist {
                     train: binding.train,
@@ -137,11 +146,123 @@ pub(super) fn park(
                         .map(|&id| physical::key(3, id))
                         .collect::<Result<_, _>>()?,
                 },
-                owner,
+                custodian,
             )
             .map_err(|e| format!("initial parked onward consist: {e}"))?;
     }
+    // No earlier train is assembled if a later service has unsupported rights,
+    // duplicate membership, or cars held by another custodian.
+    source.script.roster = roster;
     Ok(())
+}
+
+#[cfg(test)]
+mod parking_tests {
+    use super::*;
+
+    fn fixture(
+        carrier: u32,
+        custodian: Option<u32>,
+        operation: Option<&str>,
+    ) -> (source::Source, DatedGraph, Vec<Service>) {
+        let mut scenario: Value = serde_json::from_slice(include_bytes!(
+            "../../../fixtures/shortline/multileg-journey.json"
+        ))
+        .unwrap();
+        scenario["timetable"]["services"][1]["carrier"] = json!(carrier);
+        // These tests admit parked consists and rights declarations, not an
+        // itinerary. No commercial handoff is inferred from a transit mode.
+        scenario["timetable"]["connections"] = json!([]);
+        if let Some(custodian) = custodian {
+            scenario["physical"]["freight"]["cars"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|row| row["id"] == 30)
+                .unwrap()["external_custodian"] = json!(custodian);
+        }
+        if let Some(operation) = operation {
+            scenario["physical"]["onward"][0]["operation"] = json!(operation);
+        }
+        let table: crate::plan_trip::Timetable =
+            serde_json::from_value(scenario["timetable"].clone()).unwrap();
+        let (_, dated) = table.expand().unwrap();
+        let source = source::freight(
+            "shortline-mini/v1",
+            42,
+            &serde_json::to_vec(&scenario["physical"]["freight"]).unwrap(),
+            table.epoch(),
+        )
+        .unwrap();
+        let mut services: Vec<Service> =
+            serde_json::from_value(scenario["physical"]["onward"].clone()).unwrap();
+        // The owner train is assembled first, so a later tenant refusal also
+        // exercises atomicity across the entire parking batch.
+        services.reverse();
+        (source, dated, services)
+    }
+
+    #[test]
+    fn owner_and_tenant_park_only_their_own_initial_external_cars() {
+        let (mut source, dated, services) = fixture(2, Some(2), Some("trackage"));
+        let count = source.script.roster.cars().len();
+        assert_eq!(
+            source.script.roster.location(physical::key(3, 30).unwrap()),
+            Some(CarLocation::External(RailroadId::new_checked(2)))
+        );
+        park(&mut source, &services, &dated).unwrap();
+        assert_eq!(
+            source.script.roster.location(physical::key(3, 30).unwrap()),
+            Some(CarLocation::Train(physical::key(2, 3).unwrap()))
+        );
+        assert_eq!(
+            source.script.roster.location(physical::key(3, 21).unwrap()),
+            Some(CarLocation::Train(physical::key(2, 4).unwrap()))
+        );
+        assert_eq!(source.script.roster.cars().len(), count);
+        source.script.roster.verify().unwrap();
+        let (mut legacy, dated, services) = fixture(1, None, None);
+        park(&mut legacy, &services, &dated).unwrap();
+        assert_eq!(
+            legacy.script.roster.location(physical::key(3, 30).unwrap()),
+            Some(CarLocation::Train(physical::key(2, 3).unwrap()))
+        );
+        eprintln!(
+            "owner and declared tenant parking conserve each named car without transferring another carrier's initial custody"
+        );
+    }
+
+    #[test]
+    fn later_parking_failures_preserve_the_complete_initial_roster() {
+        for (carrier, custodian, operation, expected) in [
+            (2, None, Some("trackage"), "initial parked onward consist"),
+            (2, Some(2), None, "requires explicit trackage or haulage"),
+            (
+                2,
+                Some(2),
+                Some("haulage"),
+                "separate operating-carrier crew and power",
+            ),
+            (
+                3,
+                Some(2),
+                Some("trackage"),
+                "unsupported synthetic commercial carrier",
+            ),
+        ] {
+            let (mut source, dated, services) = fixture(carrier, custodian, operation);
+            let before = source.script.roster.clone();
+            let error = park(&mut source, &services, &dated).unwrap_err();
+            assert!(error.contains(expected), "{error}");
+            assert_eq!(
+                source.script.roster, before,
+                "refusal partially assembled a prior owner train"
+            );
+        }
+        eprintln!(
+            "foreign custody, undeclared tenant rights, unsupported onward haulage and unknown carriers leave parking unchanged"
+        );
+    }
 }
 
 struct Selection {
