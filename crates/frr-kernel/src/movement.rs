@@ -570,6 +570,17 @@ impl MovementReplay {
             .sort_unstable_by_key(|resource| resource.unit);
         script.runs.sort_unstable_by_key(|run| run.train);
         validate_script(&script)?;
+        for run in &script.runs {
+            if script.roster.is_locomotive_only(run.train) {
+                let departure = departures
+                    .as_ref()
+                    .and_then(|rows| rows.iter().find(|row| row.train == run.train))
+                    .ok_or(MovementError::Script(
+                        "locomotive-only movement requires an admitted departure consist",
+                    ))?;
+                departure.verify(&script.roster)?;
+            }
+        }
         let specs = script
             .resources
             .iter()

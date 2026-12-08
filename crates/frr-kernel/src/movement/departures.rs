@@ -39,6 +39,15 @@ impl DepartureConsist {
                 "departure consist differs from admitted roster",
             ));
         }
+        if roster.is_locomotive_only(self.train)
+            && (self.locomotive_mass == Kg::ZERO
+                || self.locomotive_length == Mm::ZERO
+                || self.speed_mm_per_s == 0)
+        {
+            return Err(MovementError::Script(
+                "locomotive-only departure requires positive locomotive mass, length and speed",
+            ));
+        }
         Ok(())
     }
 

@@ -47,6 +47,12 @@ pub(super) fn encode(
         .runs
         .get(event.run as usize)
         .ok_or(MovementError::Snapshot)?;
+    // A positioning train still commits every physical movement observation,
+    // but there are no freight-car departure or arrival facts to manufacture.
+    // Its named locomotive custody commits through the power adapter.
+    if script.roster.is_locomotive_only(run.train) {
+        return Ok(bytes);
+    }
     let (tag, at) = match event.stage {
         MovementStage::Enter if event.step == 0 => (
             DEPARTURE_TAG,

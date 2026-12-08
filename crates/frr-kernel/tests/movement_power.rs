@@ -18,6 +18,9 @@ use frr_net_schema::{
 };
 use frr_plan::{check::equipment::*, power::*};
 
+#[path = "movement_power/positioning.rs"]
+mod positioning;
+
 fn key(kind: u8, serial: u64) -> EntityKey {
     EntityKey::new_checked(
         EntityKindRegistry::built_in().unwrap().kind(kind).unwrap(),

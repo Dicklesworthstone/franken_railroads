@@ -3,6 +3,8 @@
 //! Cars retain their identities through train assembly, split, coupling and
 //! release. A car belongs to exactly one train or one declared external
 //! custodian. Train length and gross mass are derived from the cars.
+//! Explicit locomotive-only train identities contain no cars; their movement
+//! adapter supplies and checks the locomotive complement independently.
 //!
 //! Mutations validate before changing state and return their explicit change
 //! record. Kernel adapters stage that record in the committing transaction.
@@ -23,6 +25,7 @@ pub use switching::SwitchWork;
 const CAR_KIND: u8 = 3;
 const TRAIN_KIND: u8 = 2;
 const WIRE_TAG: &[u8] = b"frr-kernel/entity-roster/v1\0";
+const LOCOMOTIVE_WIRE_TAG: &[u8] = b"frr-kernel/entity-roster/v2\0";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Car {
@@ -77,6 +80,9 @@ pub enum RosterChange {
         consist: Consist,
         custodian: RailroadId,
     },
+    LocomotiveOnlyAssembled {
+        train: EntityKey,
+    },
     Released {
         consist: Consist,
         custodian: RailroadId,
@@ -94,13 +100,18 @@ pub enum RosterChange {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EntityError {
-    WrongKind { key: EntityKey, expected: u8 },
+    WrongKind {
+        key: EntityKey,
+        expected: u8,
+    },
     InvalidCar(EntityKey),
     DuplicateCar(EntityKey),
     UnknownCar(EntityKey),
     DuplicateTrain(EntityKey),
     UnknownTrain(EntityKey),
     EmptyConsist(EntityKey),
+    /// A locomotive-only identity cannot participate in freight-car work.
+    LocomotiveOnly(EntityKey),
     DuplicateLocation(EntityKey),
     MissingLocation(EntityKey),
     LocationMismatch(EntityKey),
@@ -143,6 +154,7 @@ impl Totals {
 struct Train {
     consist: Consist,
     totals: Totals,
+    locomotive_only: bool,
 }
 
 /// Read-only accessors keep the roster's membership and totals consistent.
@@ -201,9 +213,14 @@ impl EntityRoster {
                     return Err(EntityError::DuplicateLocation(car));
                 }
             }
-            roster
-                .trains
-                .insert(consist.train, Train { consist, totals });
+            roster.trains.insert(
+                consist.train,
+                Train {
+                    consist,
+                    totals,
+                    locomotive_only: false,
+                },
+            );
         }
         for (car, custodian) in external {
             if !roster.cars.contains_key(&car) {
@@ -239,6 +256,14 @@ impl EntityRoster {
 
     pub fn consist(&self, train: EntityKey) -> Option<&Consist> {
         self.trains.get(&train).map(|train| &train.consist)
+    }
+
+    /// An explicit car-free train identity. Its zero totals describe freight
+    /// cars only; they never admit a zero-mass or zero-length physical movement.
+    pub fn is_locomotive_only(&self, train: EntityKey) -> bool {
+        self.trains
+            .get(&train)
+            .is_some_and(|train| train.locomotive_only)
     }
 
     pub fn location(&self, car: EntityKey) -> Option<CarLocation> {
@@ -307,9 +332,38 @@ impl EntityRoster {
             Train {
                 consist: consist.clone(),
                 totals,
+                locomotive_only: false,
             },
         );
         Ok(RosterChange::Assembled { consist, custodian })
+    }
+
+    /// Register a locomotive-only service without inventing a freight car.
+    /// Ordinary assembly still requires a nonempty car consist. This identity
+    /// remains car-free; named locomotive custody belongs to the power adapter.
+    pub fn assemble_locomotive_only(
+        &mut self,
+        train: EntityKey,
+    ) -> Result<RosterChange, EntityError> {
+        require_kind(train, TRAIN_KIND)?;
+        if self.trains.contains_key(&train) {
+            return Err(EntityError::DuplicateTrain(train));
+        }
+        self.trains.insert(
+            train,
+            Train {
+                consist: Consist {
+                    train,
+                    cars: Vec::new(),
+                },
+                totals: Totals {
+                    mass: Kg::ZERO,
+                    length: Mm::ZERO,
+                },
+                locomotive_only: true,
+            },
+        );
+        Ok(RosterChange::LocomotiveOnlyAssembled { train })
     }
 
     pub fn release(
@@ -343,6 +397,9 @@ impl EntityRoster {
             return Err(EntityError::DuplicateTrain(rear));
         }
         let existing = self.train(train)?;
+        if existing.locomotive_only {
+            return Err(EntityError::LocomotiveOnly(train));
+        }
         if at == 0 || at >= existing.consist.cars.len() {
             return Err(EntityError::InvalidSplit);
         }
@@ -364,6 +421,7 @@ impl EntityRoster {
             Train {
                 consist: front,
                 totals: front_totals,
+                locomotive_only: false,
             },
         );
         self.trains.insert(
@@ -371,6 +429,7 @@ impl EntityRoster {
             Train {
                 consist: back,
                 totals: rear_totals,
+                locomotive_only: false,
             },
         );
         Ok(RosterChange::Split {
@@ -388,6 +447,11 @@ impl EntityRoster {
     ) -> Result<RosterChange, EntityError> {
         if front == rear {
             return Err(EntityError::DuplicateTrain(front));
+        }
+        for train in [front, rear] {
+            if self.train(train)?.locomotive_only {
+                return Err(EntityError::LocomotiveOnly(train));
+            }
         }
         let totals = self
             .train(front)?
@@ -408,7 +472,18 @@ impl EntityRoster {
         let mut seen = BTreeSet::new();
         for (&key, train) in &self.trains {
             require_kind(key, TRAIN_KIND)?;
-            if train.consist.train != key || self.sum_consist(&train.consist)? != train.totals {
+            let totals = if train.locomotive_only {
+                if !train.consist.cars.is_empty() {
+                    return Err(EntityError::LocomotiveOnly(key));
+                }
+                Totals {
+                    mass: Kg::ZERO,
+                    length: Mm::ZERO,
+                }
+            } else {
+                self.sum_consist(&train.consist)?
+            };
+            if train.consist.train != key || totals != train.totals {
                 return Err(EntityError::InvalidWire);
             }
             for &car in &train.consist.cars {
@@ -474,7 +549,12 @@ impl EntityRoster {
     }
 
     pub fn encode(&self) -> Vec<u8> {
-        let mut bytes = WIRE_TAG.to_vec();
+        let has_locomotive_only = self.trains.values().any(|train| train.locomotive_only);
+        let mut bytes = if has_locomotive_only {
+            LOCOMOTIVE_WIRE_TAG.to_vec()
+        } else {
+            WIRE_TAG.to_vec()
+        };
         write_u64(&mut bytes, self.cars.len() as u64);
         for car in self.cars.values() {
             bytes.extend_from_slice(&car.key.to_bytes());
@@ -495,6 +575,9 @@ impl EntityRoster {
         write_u64(&mut bytes, self.trains.len() as u64);
         for train in self.trains.values() {
             bytes.extend_from_slice(&train.consist.train.to_bytes());
+            if has_locomotive_only {
+                bytes.push(u8::from(train.locomotive_only));
+            }
             write_u64(&mut bytes, train.consist.cars.len() as u64);
             for car in &train.consist.cars {
                 bytes.extend_from_slice(&car.to_bytes());
@@ -515,9 +598,14 @@ impl EntityRoster {
             remaining: bytes,
             registry,
         };
-        if input.take(WIRE_TAG.len())? != WIRE_TAG {
+        let tag = input.take(WIRE_TAG.len())?;
+        let has_locomotive_only = if tag == WIRE_TAG {
+            false
+        } else if tag == LOCOMOTIVE_WIRE_TAG {
+            true
+        } else {
             return Err(EntityError::InvalidWire);
-        }
+        };
         let count = input.count(37)?;
         let mut cars = Vec::new();
         let mut locations = Vec::new();
@@ -542,21 +630,41 @@ impl EntityRoster {
             };
             locations.push((key, location));
         }
-        let count = input.count(16)?;
+        let count = input.count(if has_locomotive_only { 17 } else { 16 })?;
         let mut consists = Vec::new();
+        let mut locomotive_only = Vec::new();
         for _ in 0..count {
             let train = input.key()?;
+            let light = if has_locomotive_only {
+                match input.take(1)?[0] {
+                    0 => false,
+                    1 => true,
+                    _ => return Err(EntityError::InvalidWire),
+                }
+            } else {
+                false
+            };
             let count = input.count(8)?;
             let mut cars = Vec::new();
             for _ in 0..count {
                 cars.push(input.key()?);
             }
-            consists.push(Consist { train, cars });
+            if light {
+                if !cars.is_empty() {
+                    return Err(EntityError::LocomotiveOnly(train));
+                }
+                locomotive_only.push(train);
+            } else {
+                consists.push(Consist { train, cars });
+            }
         }
         if !input.remaining.is_empty() {
             return Err(EntityError::InvalidWire);
         }
-        let roster = Self::new(cars, consists, external)?;
+        let mut roster = Self::new(cars, consists, external)?;
+        for train in locomotive_only {
+            roster.assemble_locomotive_only(train)?;
+        }
         for (car, location) in locations {
             if roster.location(car) != Some(location) {
                 return Err(EntityError::LocationMismatch(car));
