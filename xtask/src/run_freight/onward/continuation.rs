@@ -28,9 +28,7 @@ pub(super) fn seed(
         };
         let car = next.trip.trip.car;
         if let Some(row) = input.rows.iter_mut().find(|row| row.boarding() == boarding) {
-            if row.stop != movement.board
-                || row.superseded_at.is_some()
-                || row.cars.contains(&car)
+            if row.stop != movement.board || row.superseded_at.is_some() || row.cars.contains(&car)
             {
                 return Err("conflicting predeclared onward continuation boarding rows".into());
             }
@@ -135,10 +133,7 @@ pub(super) fn prepare(
             .iter()
             .find(|row| row.boarding() == boarding)
             .ok_or("onward continuation boarding was not predeclared")?;
-        if row.stop != movement.board
-            || row.superseded_at.is_some()
-            || !row.cars.contains(&car)
-        {
+        if row.stop != movement.board || row.superseded_at.is_some() || !row.cars.contains(&car) {
             return Err("onward continuation differs from its predeclared boarding".into());
         }
         if input

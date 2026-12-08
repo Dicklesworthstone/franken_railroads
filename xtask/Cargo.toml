@@ -12,6 +12,7 @@ publish = false
 workspace = true
 
 [dependencies]
+asupersync.workspace = true
 frr-core.workspace = true
 frr-crew.workspace = true
 frr-gen.workspace = true
@@ -19,6 +20,8 @@ frr-kernel.workspace = true
 frr-net-schema.workspace = true
 frr-plan.workspace = true
 frr-plan-solve.workspace = true
+frr-runtime.workspace = true
+frr-store.workspace = true
 frr-verbs.workspace = true
 serde.workspace = true
 serde_json.workspace = true

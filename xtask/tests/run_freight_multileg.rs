@@ -250,10 +250,16 @@ fn fourth_leg_with_lower_service_symbol_preserves_consumed_keys() {
     service["cutoff_ms"] = json!(44_400_000);
     service["depart_ms"] = json!(45_000_000);
     service["arrive_ms"] = json!(48_600_000);
-    scenario["timetable"]["services"].as_array_mut().unwrap().push(service);
-    scenario["timetable"]["connections"].as_array_mut().unwrap().push(json!({
-        "inbound":"customer-local", "outbound":"ridge-local", "standard_ms":480_000
-    }));
+    scenario["timetable"]["services"]
+        .as_array_mut()
+        .unwrap()
+        .push(service);
+    scenario["timetable"]["connections"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "inbound":"customer-local", "outbound":"ridge-local", "standard_ms":480_000
+        }));
     scenario["capacities"].as_array_mut().unwrap().push(json!({
         "service":"ridge-local", "cars":2
     }));
@@ -263,21 +269,33 @@ fn fourth_leg_with_lower_service_symbol_preserves_consumed_keys() {
     }
     // shortline-mini/v1 provides three generated customer terminals. Preserve
     // the existing locomotive makeup and add a genuine, distinct seed car.
-    scenario["physical"]["yards"].as_array_mut().unwrap().push(json!({
-        "yard":5, "terminal":{"customer":3}, "servers":1
-    }));
+    scenario["physical"]["yards"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "yard":5, "terminal":{"customer":3}, "servers":1
+        }));
     let mut seed = scenario["physical"]["freight"]["cars"][0].clone();
     seed["id"] = json!(31);
-    scenario["physical"]["freight"]["cars"].as_array_mut().unwrap().push(seed);
+    scenario["physical"]["freight"]["cars"]
+        .as_array_mut()
+        .unwrap()
+        .push(seed);
     let mut train = scenario["physical"]["onward"][1].clone();
     train["train"] = json!(5);
     train["movement"] = json!("ridge-local");
     train["cars"] = json!([31]);
-    scenario["physical"]["onward"].as_array_mut().unwrap().push(train);
+    scenario["physical"]["onward"]
+        .as_array_mut()
+        .unwrap()
+        .push(train);
     for car in [1, 2] {
-        scenario["physical"]["jobs"].as_array_mut().unwrap().push(json!({
-            "car":car, "train":4, "yard":4, "duration_ms":900_000
-        }));
+        scenario["physical"]["jobs"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "car":car, "train":4, "yard":4, "duration_ms":900_000
+            }));
     }
     let p = input("lower-symbol-fourth-leg", &scenario);
     let whole = parsed(run(&p, FINISH, &[]));
@@ -294,41 +312,73 @@ fn fourth_leg_with_lower_service_symbol_preserves_consumed_keys() {
     assert_eq!(transfer_count(&whole, "1", "5", "pick_up"), 1);
     assert_eq!(transfer_count(&whole, "2", "5", "pick_up"), 0);
     let work = whole["onward"]["terminal_completions"].as_array().unwrap();
-    assert_eq!(work.len(), 3, "the missed car must not acquire invented work on train 4");
+    assert_eq!(
+        work.len(),
+        3,
+        "the missed car must not acquire invented work on train 4"
+    );
     let last_work = work.iter().find(|row| row["train"] == "4").unwrap();
     assert_eq!(last_work["car"], "1");
-    assert_eq!(last_work["arrived_by"], execution(&whole, "1", 2)["arrival_event"]);
-    assert_eq!(tick(&last_work["finished_by"]) - tick(&last_work["arrived_by"]), 900_000);
+    assert_eq!(
+        last_work["arrived_by"],
+        execution(&whole, "1", 2)["arrival_event"]
+    );
+    assert_eq!(
+        tick(&last_work["finished_by"]) - tick(&last_work["arrived_by"]),
+        900_000
+    );
     assert!(tick(&last_work["finished_by"]) < 44_400_000);
     let arrivals = whole["onward"]["destination_arrivals"].as_array().unwrap();
     assert_eq!(arrivals.len(), 1);
-    assert_eq!(arrivals[0]["committed_by"], execution(&whole, "1", 3)["arrival_event"]);
+    assert_eq!(
+        arrivals[0]["committed_by"],
+        execution(&whole, "1", 3)["arrival_event"]
+    );
     assert_eq!(arrivals[0]["promised_delivery_ms"], 48_600_000);
     no_future_facts(&whole, FINISH);
 
     let before_last_close = tick(&last_work["arrived_by"]);
     let first_checkpoint = path("before-lower-symbol-close");
-    let paused = parsed(run(&p, before_last_close, &[
-        "--checkpoint", first_checkpoint.to_str().unwrap()
-    ]));
+    let paused = parsed(run(
+        &p,
+        before_last_close,
+        &["--checkpoint", first_checkpoint.to_str().unwrap()],
+    ));
     no_future_facts(&paused, before_last_close);
     assert_eq!(execution(&paused, "1", 2), execution(&whole, "1", 2));
     assert_eq!(execution(&paused, "1", 3)["status"], "awaiting_boarding");
     let first_resume = ["--resume", first_checkpoint.to_str().unwrap()];
     assert_eq!(parsed(run(&p, before_last_close, &first_resume)), paused);
     let second_checkpoint = path("after-lower-symbol-close");
-    let closed = parsed(run(&p, 44_400_000, &[
-        "--resume", first_checkpoint.to_str().unwrap(),
-        "--checkpoint", second_checkpoint.to_str().unwrap()
-    ]));
+    let closed = parsed(run(
+        &p,
+        44_400_000,
+        &[
+            "--resume",
+            first_checkpoint.to_str().unwrap(),
+            "--checkpoint",
+            second_checkpoint.to_str().unwrap(),
+        ],
+    ));
     assert_eq!(closed, parsed(run(&p, 44_400_000, &[])));
-    assert_eq!(execution(&closed, "1", 2), execution(&paused, "1", 2),
-        "consumed higher-symbol movement and binding keys changed after the lower-symbol close");
-    assert_eq!(execution(&closed, "1", 3)["status"], "eligible_awaiting_departure");
+    assert_eq!(
+        execution(&closed, "1", 2),
+        execution(&paused, "1", 2),
+        "consumed higher-symbol movement and binding keys changed after the lower-symbol close"
+    );
+    assert_eq!(
+        execution(&closed, "1", 3)["status"],
+        "eligible_awaiting_departure"
+    );
     no_future_facts(&closed, 44_400_000);
-    assert_eq!(parsed(run(&p, FINISH, &[
-        "--resume", second_checkpoint.to_str().unwrap()
-    ])), whole);
+    assert_eq!(
+        parsed(run(
+            &p,
+            FINISH,
+            &["--resume", second_checkpoint.to_str().unwrap()]
+        )),
+        whole
+    );
     eprintln!("fourth lower-symbol leg preserves consumed keys across successive checkpoints");
 }
 

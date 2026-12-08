@@ -35,6 +35,8 @@ edge = [
     { from = "xtask", to = "frr-kernel", kind = "normal", feature = "" },
     { from = "xtask", to = "frr-plan", kind = "normal", feature = "" },
     { from = "xtask", to = "frr-plan-solve", kind = "normal", feature = "" },
+    { from = "xtask", to = "frr-runtime", kind = "normal", feature = "" },
+    { from = "xtask", to = "frr-store", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-plan", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-net-schema", kind = "normal", feature = "" },
     { from = "frr-plan", to = "frr-core", kind = "normal", feature = "" },
@@ -185,4 +187,4 @@ id = "xtask"
 package = "xtask"
 target = "bin:xtask"
 lane = "open"
-asupersync = "none"
+asupersync = "0.7.0"

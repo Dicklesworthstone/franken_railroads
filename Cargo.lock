@@ -2171,6 +2171,7 @@ dependencies = [
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "asupersync",
  "frr-core",
  "frr-crew",
  "frr-gen",
@@ -2178,6 +2179,8 @@ dependencies = [
  "frr-net-schema",
  "frr-plan",
  "frr-plan-solve",
+ "frr-runtime",
+ "frr-store",
  "frr-verbs",
  "serde",
  "serde_json",

@@ -32,6 +32,7 @@ pub mod refusals;
 pub mod registry;
 mod run_freight;
 mod run_physical;
+mod run_physical_batch;
 pub mod selftest;
 pub mod verbs;
 mod yard_capacity;
@@ -135,6 +136,12 @@ pub const CHECKS: &[Check] = &[
         owner: "BD-0108.1",
         about: "execute a generated meet with physical reservations, usage and checkpoint/resume",
         run: Some(run_physical::run),
+    },
+    Check {
+        name: "run-physical-batch",
+        owner: "BD-0080",
+        about: "run bounded offline physical ensembles with shared admission, event slices and ordered results",
+        run: Some(run_physical_batch::run),
     },
     Check {
         name: "gen-topology",
@@ -393,6 +400,7 @@ mod tests {
                     | "mutants"
                     | "gen-topology"
                     | "run-physical"
+                    | "run-physical-batch"
                     | "plan-trip"
                     | "distribute-empties"
                     | "audit-crew-duty"

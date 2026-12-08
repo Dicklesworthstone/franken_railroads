@@ -246,10 +246,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         None => fixed_meet(&topology, east, west)?,
     };
 
-    let epoch = ScenarioEpoch::new(
-        UtcMillis::new(0),
-        ContentHash::hash(b"frr.synthetic.elapsed-time/v1"),
-    );
+    let epoch = source::elapsed_epoch();
     let mut trains = Vec::new();
     for (index, train) in [east, west].into_iter().enumerate() {
         let spec = specs[index];

@@ -14,6 +14,48 @@ pub(crate) struct Source {
     pub requested_departures: BTreeMap<EntityKey, Tick>,
 }
 
+/// The standalone physical runner and offline ensembles share one synthetic
+/// elapsed-time epoch, so their per-world traces can be compared directly.
+pub(crate) fn elapsed_epoch() -> ScenarioEpoch {
+    ScenarioEpoch::new(
+        UtcMillis::new(0),
+        ContentHash::hash(b"frr.synthetic.elapsed-time/v1"),
+    )
+}
+
+/// Build the same independently checked meet as the standalone physical run.
+/// Batch callers invoke this only after their world receives admission.
+pub(crate) fn meet(card: &str, seed: u64) -> Result<Source, String> {
+    let topology = generate_topology(card, seed).map_err(|e| e.to_string())?;
+    let east = key(2, 1)?;
+    let west = key(2, 2)?;
+    let RunInputs {
+        roster,
+        specs,
+        timetable,
+        ..
+    } = fixed_meet(&topology, east, west)?;
+    let (script, operating_plan, _) = script(
+        &topology,
+        roster,
+        &timetable,
+        topology.digest(),
+        elapsed_epoch(),
+        operating::Operation::Owner,
+    )?;
+    Ok(Source {
+        topology,
+        script,
+        options: ReplayOptions {
+            switches: Vec::new(),
+            departures: None,
+            operating_plan: Some(operating_plan),
+        },
+        complements: BTreeMap::new(),
+        requested_departures: BTreeMap::from([(east, specs[0].ready), (west, specs[1].ready)]),
+    })
+}
+
 /// Reuse the declared synthetic owner's independent operating-leg admission
 /// for additional routes in a composed physical scenario.
 pub(crate) fn owner_plan(

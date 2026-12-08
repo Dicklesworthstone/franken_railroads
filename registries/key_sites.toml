@@ -61,7 +61,7 @@ role = "mint"
 note = "intervention origin keys at a fork"
 
 [[site]]
-site = "frr_kernel::movement::assemble"
+site = "frr_kernel::movement::assemble_named"
 role = "mint"
 note = "scripted movement run: scenario, roster and power keys 0-2"
 
@@ -134,6 +134,11 @@ note = "booked-connection scenario car serials (BD-0169.3)"
 site = "xtask::run_physical::key"
 role = "decode"
 note = "physical run entity rows"
+
+[[site]]
+site = "xtask::run_physical_batch::plan"
+role = "fixture"
+note = "one explicitly synthetic offline batch compartment; no daemon session authority is claimed (BD-0080)"
 
 [[site]]
 site = "xtask::run_physical::train_run"

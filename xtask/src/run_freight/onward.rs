@@ -600,11 +600,21 @@ pub(super) fn prepare(
         let transfers = if layer == 0 {
             std::mem::take(&mut root_requests)
         } else {
-            let used = selections.iter().filter(|selected| selected.recovery)
+            let used = selections
+                .iter()
+                .filter(|selected| selected.recovery)
                 .map(|selected| {
                     let movement = &dated.movements[selected.trip.witnesses[selected.leg].movement];
-                    (Boarding { run: movement.board.run(), stop: movement.board.stop(), block: movement.block }, selected.trip.trip.car)
-                }).collect::<Vec<_>>();
+                    (
+                        Boarding {
+                            run: movement.board.run(),
+                            stop: movement.board.stop(),
+                            block: movement.block,
+                        },
+                        selected.trip.trip.car,
+                    )
+                })
+                .collect::<Vec<_>>();
             let transfers = continuation::prepare(
                 layer,
                 &journey,

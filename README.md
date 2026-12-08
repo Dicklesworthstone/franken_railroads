@@ -1016,6 +1016,49 @@ This component does not yet implement railroad event adapters, resource authorit
 
 ## Run bounded world ensembles
 
+Run generated physical worlds through the runtime's shared admission and slice
+accounting with the offline batch command:
+
+```sh
+rch exec -- cargo xtask run-physical-batch --card shortline-mini/v1 \
+  --seeds 42,43,44 --workers 2 --max-events 100000 --slice-events 256 \
+  --report ensemble.json
+```
+
+The command constructs each mutable world only after admission and uses the
+same checked physical source as `run-physical`. `--freight` selects that
+command's authored, force-checked freight source. Completed worlds appear in
+canonical seed order, with physical traces, event counts, distance totals and
+slice accounting. Input order and worker count do not change a world's
+physical result. The successful aggregate is present only when every enrolled
+world completes; cancelled or failed batches have no successful aggregate.
+
+`--max-events` is one allowance per world across all slices, and
+`--wall-limit-ms` supplies a fixed wall limit. `--queued-worlds`,
+`--working-bytes`, `--retained-bytes` and `--checkpoint-bytes` bound enrollment
+and the declared worker, result and latest-checkpoint accounts. The checkpoint
+limit is per world; the runner retains a bounded latest snapshot rather than
+an ever-growing history of slices. These are declared byte accounts, not an
+operating-system memory sandbox.
+
+To stop after five events per world and export the actual safe snapshots:
+
+```sh
+rch exec -- cargo xtask run-physical-batch --card shortline-mini/v1 \
+  --seeds 42 --workers 1 --max-events 5 --slice-events 2 \
+  --checkpoint-dir paused-worlds --report paused-ensemble.json
+rch exec -- cargo xtask run-physical --card shortline-mini/v1 --seed 42 \
+  --resume paused-worlds/seed-42.checkpoint --report continued-world.json
+```
+
+An event-limited batch reports cancellation and exits 4; its checkpoint rows
+describe partial safe worlds, not completed ensemble results. Resume uses the
+same card, seed and optional freight input, and the standalone runner checks
+the snapshot's binding. Without `--checkpoint-dir`, snapshot references belong
+only to the running process and are not a cross-process recovery mechanism.
+The batch command uses process-local `MemoryStore` accounting and makes no
+daemon authentication, restart-durability or interactive-latency claim.
+
 `frr_runtime::sweep` runs a finite ensemble through the admitted world-job path.
 A host application constructs a shared `SweepPool` from its store, admission
 configuration and separate cells for admission, slice history, diagnostics and
