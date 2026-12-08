@@ -2,7 +2,7 @@
 //!
 //! This bounded bridge uses off-corridor custody at explicitly declared yards.
 //! It does not model receiving tracks, classification maneuvers or brake work.
-//! Cross-carrier custody requires a handoff protocol and is refused here.
+//! Carrier-changing pickup requires the separate committed handoff protocol.
 //! The result is a proposed switch schedule and departure manifests: physical
 //! carriage is credited only after a MovementReplay executes those switches.
 
@@ -23,7 +23,10 @@ use frr_core::{
     quantity::{DurationMs, Kg, Mm},
 };
 use frr_net_schema::AnchorId;
-use frr_plan::check::{connections::Boarding, itinerary::CarryingLeg};
+use frr_plan::check::{
+    connections::Boarding,
+    itinerary::{CarryingLeg, Handoff},
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Explicit initial location and operator of a genuine parked freight train.
@@ -50,10 +53,20 @@ pub struct DispatchRequest<'a> {
     pub boarding: &'a BoardingReplay,
 }
 
+/// The exact checked itinerary transfer, supplied separately from any physical
+/// custody evidence. A planned handoff does not itself authorize a pickup.
+#[derive(Clone, Copy, Debug)]
+pub struct DispatchHandoff {
+    pub car: EntityKey,
+    pub inbound: EntityKey,
+    pub handoff: Handoff,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DispatchStatus {
     AwaitingWork,
     AwaitingBoarding,
+    AwaitingCustody,
     Missed,
     Superseded,
     /// Pickup is compiled, not yet physically executed.
@@ -160,6 +173,7 @@ pub enum DispatchError {
     InvalidBoarding(EntityKey),
     Overflow,
     Entity(EntityError),
+    Handoff(super::interchange::HandoffError),
 }
 
 impl From<EntityError> for DispatchError {
@@ -183,6 +197,8 @@ struct Prepared {
     pickup_after: Option<Tick>,
     ready: Option<EventKey>,
     close: Option<EventKey>,
+    custody: Option<EventKey>,
+    awaiting_custody: bool,
 }
 
 fn next_tick(at: Tick) -> Result<Tick, DispatchError> {
@@ -283,6 +299,8 @@ fn prepare(
     parked: &BTreeMap<EntityKey, ParkedTrain>,
     arrivals: &BTreeMap<(EntityKey, EntityKey), CarArrival>,
     request: &DispatchRequest<'_>,
+    handoff: Option<&DispatchHandoff>,
+    handoff_aware: bool,
 ) -> Result<Prepared, DispatchError> {
     if source.epoch() != request.boarding.epoch() {
         return Err(DispatchError::EpochMismatch);
@@ -320,7 +338,8 @@ fn prepare(
                 .and_then(|row| row.commercial_carrier)
         })
         .unwrap_or(run.railroad);
-    if carrier != request.movement.carrier {
+    let carrier_change = carrier != request.movement.carrier;
+    if carrier_change && !handoff_aware {
         return Err(DispatchError::UnsupportedHandoff {
             inbound: carrier,
             outbound: request.movement.carrier,
@@ -333,21 +352,81 @@ fn prepare(
                 car: request.car,
                 train: request.inbound,
             })?;
-    let set_out_by = match source.roster().location(request.car) {
-        Some(CarLocation::Train(train)) if train == request.inbound => {
-            // Preserve the existing on-train admission boundary: this path
-            // never assumes a changed or still-scheduled cut is unchanged.
-            if source.switch_plan.iter().any(|visit| {
-                visit.work.train == request.inbound && visit.at >= arrival.committed_by.t
-            }) {
-                return Err(DispatchError::SourceChangedAfterArrival(request.inbound));
+    let transfer = if carrier_change {
+        let supplied = handoff.ok_or_else(|| {
+            DispatchError::Handoff(super::interchange::HandoffError::MissingDeclaration(
+                request.car,
+            ))
+        })?;
+        if supplied.inbound != request.inbound
+            || supplied.handoff.from != carrier
+            || supplied.handoff.to != request.movement.carrier
+        {
+            return Err(DispatchError::WrongCustodian(request.car));
+        }
+        source
+            .handoff_transfer(request.car, request.inbound, supplied.handoff)
+            .map_err(DispatchError::Handoff)?
+    } else {
+        None
+    };
+    let mut awaiting_custody = carrier_change && transfer.is_none();
+    let set_out_by = if let Some(transfer) = &transfer {
+        if transfer.arrival != *arrival || transfer.yard != request.movement.from {
+            return Err(DispatchError::WorkFromAnotherArrival(request.car));
+        }
+        source
+            .handoff_holding(transfer)
+            .map_err(DispatchError::Handoff)?;
+        Some(transfer.set_out_by)
+    } else {
+        match source.roster().location(request.car) {
+            Some(CarLocation::Train(train)) if train == request.inbound => {
+                let changed = if handoff_aware {
+                    let frontier = source.scheduler.frontier().last();
+                    source
+                        .switch_plan
+                        .iter()
+                        .zip(&source.switch_keys)
+                        .any(|(visit, &key)| {
+                            visit.work.train == request.inbound
+                                && visit.at >= arrival.committed_by.t
+                                && (frontier.is_none_or(|last| key > last)
+                                    || visit.work.set_out.contains(&request.car)
+                                    || visit.work.pick_up.contains(&request.car))
+                        })
+                } else {
+                    source.switch_plan.iter().any(|visit| {
+                        visit.work.train == request.inbound && visit.at >= arrival.committed_by.t
+                    })
+                };
+                if changed {
+                    return Err(DispatchError::SourceChangedAfterArrival(request.inbound));
+                }
+                if carrier_change {
+                    return Err(DispatchError::UnprovenTerminalCustody(request.car));
+                }
+                None
             }
-            None
+            Some(CarLocation::External(owner)) if owner == carrier => {
+                Some(terminal_setout(source, *arrival, carrier)?)
+            }
+            Some(CarLocation::External(owner)) if handoff_aware && !carrier_change => {
+                let actual = source
+                    .custody_transfers()
+                    .filter(|row| {
+                        row.car == request.car && row.arrival == *arrival && row.to == owner
+                    })
+                    .last()
+                    .ok_or(DispatchError::CarAlreadyMoved(request.car))?;
+                source
+                    .handoff_holding(actual)
+                    .map_err(DispatchError::Handoff)?;
+                awaiting_custody = true;
+                Some(actual.set_out_by)
+            }
+            _ => return Err(DispatchError::CarAlreadyMoved(request.car)),
         }
-        Some(CarLocation::External(owner)) if owner == carrier => {
-            Some(terminal_setout(source, *arrival, carrier)?)
-        }
-        _ => return Err(DispatchError::CarAlreadyMoved(request.car)),
     };
     if arrival.at != yards[&request.movement.from] {
         return Err(DispatchError::WrongOrigin(request.car));
@@ -366,9 +445,13 @@ fn prepare(
         movement: request.movement.clone(),
         target: request.target,
         activated_at: request.activated_at,
-        pickup_after: set_out_by.and_then(|_| source.scheduler.frontier().last().map(|key| key.t)),
+        pickup_after: transfer.as_ref().map(|row| row.committed_by.t).or_else(|| {
+            set_out_by.and_then(|_| source.scheduler.frontier().last().map(|key| key.t))
+        }),
         ready: None,
         close: None,
+        custody: transfer.as_ref().map(|row| row.committed_by),
+        awaiting_custody,
     };
     let Some(completion) = work.completion(request.car, request.inbound) else {
         return Ok(prepared);
@@ -384,9 +467,18 @@ fn prepare(
             return Err(DispatchError::SetoutBeforeWork(request.car));
         }
     } else {
-        prepared.row.set_out_at = Some(next_tick(
-            completion.completed.t.max(arrival.committed_by.t),
-        )?);
+        let existing = handoff_aware
+            .then(|| {
+                source
+                    .switch_plan
+                    .iter()
+                    .filter(|visit| visit.work.train == request.inbound)
+                    .map(|visit| visit.at)
+                    .max()
+            })
+            .flatten();
+        let at = completion.completed.t.max(arrival.committed_by.t);
+        prepared.row.set_out_at = Some(next_tick(existing.map_or(at, |last| at.max(last)))?);
     }
     let Some(outcome) = request
         .boarding
@@ -394,7 +486,11 @@ fn prepare(
         .iter()
         .find(|row| row.car == request.car && row.boarding == boarding)
     else {
-        prepared.row.status = DispatchStatus::AwaitingBoarding;
+        prepared.row.status = if prepared.awaiting_custody {
+            DispatchStatus::AwaitingCustody
+        } else {
+            DispatchStatus::AwaitingBoarding
+        };
         return Ok(prepared);
     };
     prepared.close = Some(outcome.close_event);
@@ -402,6 +498,10 @@ fn prepare(
         BoardingDisposition::Missed => DispatchStatus::Missed,
         BoardingDisposition::Superseded => DispatchStatus::Superseded,
         BoardingDisposition::Boarded => {
+            if prepared.awaiting_custody {
+                prepared.row.status = DispatchStatus::AwaitingCustody;
+                return Ok(prepared);
+            }
             let ready = outcome
                 .ready_event
                 .ok_or(DispatchError::InvalidBoarding(request.car))?;
@@ -411,6 +511,9 @@ fn prepare(
                 return Err(DispatchError::InvalidBoarding(request.car));
             }
             if ready <= completion.completed {
+                return Err(DispatchError::ReadinessBeforeWork(request.car));
+            }
+            if prepared.custody.is_some_and(|cause| ready <= cause) {
                 return Err(DispatchError::ReadinessBeforeWork(request.car));
             }
             prepared.ready = Some(ready);
@@ -432,6 +535,31 @@ pub fn compile_dispatch(
     yards: &[YardAnchorBinding],
     parked: &[ParkedTrain],
     requests: &[DispatchRequest<'_>],
+) -> Result<DispatchPlan, DispatchError> {
+    compile(source, work, yards, parked, requests, &[], false)
+}
+
+/// Receiving pickups consume actual qualified custody, never the planning
+/// eligibility timestamp. Pending documentation or receipt preserves held cars.
+pub fn compile_dispatch_with_handoffs(
+    source: &MovementReplay,
+    work: &TerminalReplay,
+    yards: &[YardAnchorBinding],
+    parked: &[ParkedTrain],
+    requests: &[DispatchRequest<'_>],
+    handoffs: &[DispatchHandoff],
+) -> Result<DispatchPlan, DispatchError> {
+    compile(source, work, yards, parked, requests, handoffs, true)
+}
+
+fn compile(
+    source: &MovementReplay,
+    work: &TerminalReplay,
+    yards: &[YardAnchorBinding],
+    parked: &[ParkedTrain],
+    requests: &[DispatchRequest<'_>],
+    handoffs: &[DispatchHandoff],
+    handoff_aware: bool,
 ) -> Result<DispatchPlan, DispatchError> {
     if source.epoch() != work.epoch() {
         return Err(DispatchError::EpochMismatch);
@@ -488,9 +616,30 @@ pub fn compile_dispatch(
     if let Some(pair) = ordered.windows(2).find(|pair| pair[0].car == pair[1].car) {
         return Err(DispatchError::DuplicateCar(pair[0].car));
     }
+    let mut by_handoff = BTreeMap::new();
+    for row in handoffs {
+        if by_handoff.insert((row.car, row.inbound), row).is_some()
+            || !ordered
+                .iter()
+                .any(|request| request.car == row.car && request.inbound == row.inbound)
+        {
+            return Err(DispatchError::DuplicateCar(row.car));
+        }
+    }
     let mut prepared = ordered
         .iter()
-        .map(|row| prepare(source, work, &by_yard, &by_train, &arrivals, row))
+        .map(|row| {
+            prepare(
+                source,
+                work,
+                &by_yard,
+                &by_train,
+                &arrivals,
+                row,
+                by_handoff.get(&(row.car, row.inbound)).copied(),
+                handoff_aware,
+            )
+        })
         .collect::<Result<Vec<_>, _>>()?;
 
     let mut targets: BTreeMap<EntityKey, usize> = BTreeMap::new();
@@ -629,7 +778,20 @@ pub fn compile_dispatch(
             earliest_departure: earliest,
         });
     }
-    let binding = bind(source, work, &by_yard, &by_train, &ordered, &switches);
+    let mut binding = bind(source, work, &by_yard, &by_train, &ordered, &switches);
+    if !by_handoff.is_empty() {
+        let mut bytes = b"frr-kernel/terminal-dispatch-handoffs/v1\0".to_vec();
+        bytes.extend(binding.to_bytes());
+        for row in by_handoff.values() {
+            bytes.extend(row.car.to_bytes());
+            bytes.extend(row.inbound.to_bytes());
+            bytes.extend(row.handoff.interchange.to_bytes());
+            bytes.extend(row.handoff.from.to_bytes());
+            bytes.extend(row.handoff.to.to_bytes());
+            bytes.extend(row.handoff.eligible_at.to_bytes());
+        }
+        binding = ContentHash::hash(&bytes);
+    }
     Ok(DispatchPlan {
         switches,
         roster,

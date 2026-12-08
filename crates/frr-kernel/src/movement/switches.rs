@@ -5,7 +5,9 @@ use super::{
 };
 use crate::{EventKey, KernelFault, Phase, Tick, entity::SwitchWork, scheduler::Payload};
 use frr_core::ContentHash;
+use frr_core::key::HandoffAttemptId;
 use frr_net_schema::AnchorId;
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScheduledSwitch {
@@ -24,7 +26,10 @@ pub struct CommittedSwitch<'a> {
     pub work: &'a SwitchWork,
 }
 
-fn anchor(script: &MovementScript, visit: &ScheduledSwitch) -> Result<AnchorId, MovementError> {
+pub(super) fn anchor(
+    script: &MovementScript,
+    visit: &ScheduledSwitch,
+) -> Result<AnchorId, MovementError> {
     let run = script
         .runs
         .binary_search_by_key(&visit.work.train, |run| run.train)
@@ -49,13 +54,14 @@ fn anchor(script: &MovementScript, visit: &ScheduledSwitch) -> Result<AnchorId, 
 pub(super) enum ReplayEvent {
     Movement(MovementEvent),
     Switch(u32),
+    Handoff(HandoffAttemptId, u32),
 }
 
 impl Payload for ReplayEvent {
     fn kind(&self) -> u8 {
         match self {
             Self::Movement(event) => event.kind(),
-            Self::Switch(_) => 4, // EventKind::Yard
+            Self::Switch(_) | Self::Handoff(_, _) => 4, // EventKind::Yard
         }
     }
 
@@ -67,10 +73,23 @@ impl Payload for ReplayEvent {
                 bytes.extend_from_slice(&index.to_be_bytes());
                 bytes
             }
+            Self::Handoff(attempt, index) => {
+                let mut bytes = vec![4, b'H'];
+                bytes.extend(attempt.to_bytes());
+                bytes.extend(index.to_be_bytes());
+                bytes
+            }
         }
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, KernelFault> {
+        if bytes.len() == 14 && bytes[..2] == [4, b'H'] {
+            let attempt = HandoffAttemptId::from_bytes(&bytes[2..10])
+                .map_err(|_| KernelFault::InvalidSnapshot("handoff attempt"))?;
+            let index =
+                u32::from_be_bytes(bytes[10..].try_into().expect("fixed handoff event index"));
+            return Ok(Self::Handoff(attempt, index));
+        }
         match bytes {
             [4, a, b, c, d] => Ok(Self::Switch(u32::from_be_bytes([*a, *b, *c, *d]))),
             _ => MovementEvent::decode(bytes).map(Self::Movement),
@@ -169,6 +188,12 @@ impl MovementReplay {
         }
         let mut roster = self.script.roster.clone();
         roster.switch(&visit.work)?;
+        let carrier = super::interchange::commercial_carrier(self, key.target)
+            .ok_or(MovementError::Snapshot)?;
+        let interchange = self
+            .interchange
+            .switched(&visit.work, anchor(&self.script, visit)?, carrier, key)
+            .map_err(MovementError::Interchange)?;
         if before_departure
             && self.departures.is_none()
             && roster.train_length(key.target).ok()
@@ -183,21 +208,24 @@ impl MovementReplay {
         state.events = state.events.checked_add(1).ok_or(MovementError::Overflow)?;
         let state = state.encode();
         let cars = roster.encode();
-        let state_key = self.state_key;
-        let roster_key = self.roster_key;
+        let mut writes = BTreeMap::from([(self.state_key, state), (self.roster_key, cars)]);
+        if !interchange.is_empty() {
+            writes.insert(self.interchange_key, interchange.state_bytes());
+        }
         let committed = self.scheduler.dispatch(
             |view, txn| {
                 if view.key() != key || *view.payload() != ReplayEvent::Switch(index) {
                     return Err(KernelFault::StaleBoundary);
                 }
-                txn.write(state_key, state.clone());
-                txn.write(roster_key, cars.clone());
+                for (&target, bytes) in &writes {
+                    txn.write(target, bytes.clone());
+                }
                 Ok(())
             },
             |_, txn| {
-                if txn
-                    .writes()
-                    .eq([(state_key, state.as_slice()), (roster_key, cars.as_slice())])
+                if txn.writes().eq(writes
+                    .iter()
+                    .map(|(&target, bytes)| (target, bytes.as_slice())))
                     && txn.usage().is_empty()
                     && txn.observations().is_empty()
                     && txn.scheduled().is_empty()
@@ -209,6 +237,7 @@ impl MovementReplay {
             },
         )?;
         self.script.roster = roster;
+        self.interchange = interchange;
         Ok(committed)
     }
 }

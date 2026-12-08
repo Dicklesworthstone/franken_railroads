@@ -123,7 +123,8 @@ struct CarBoundary {
 impl MovementReplay {
     fn boundary_cars(&self, stage: MovementStage) -> impl Iterator<Item = CarBoundary> + '_ {
         let registry = EntityKindRegistry::built_in().expect("validated entity registry");
-        self.scheduler.observations().iter().flat_map(move |row| {
+        self.movement_observations.iter().flat_map(move |&index| {
+            let row = &self.scheduler.observations()[index];
             let observation = decode(&row.body).expect("validated movement observation");
             let boundary = if observation.event.stage == stage {
                 observation.boundary

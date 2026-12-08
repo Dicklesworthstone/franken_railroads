@@ -32,8 +32,11 @@ pub mod connection;
 mod crew;
 pub mod dispatch;
 pub mod execution;
+pub mod interchange;
 use crew::BoundCrews;
 pub use crew::{CrewCoverage, CrewDistrict, CrewMovementPlan, TrainCrewAssignment, TrainCrewJob};
+use interchange::BoundInterchange;
+pub use interchange::{AdmittedHandoff, CustodyInterval, CustodyTransfer, HandoffEvent};
 mod departures;
 pub use departures::DepartureConsist;
 mod equipment;
@@ -90,6 +93,7 @@ pub struct MovementScript {
 #[derive(Clone, Debug, Default)]
 pub struct ReplayOptions {
     pub switches: Vec<ScheduledSwitch>,
+    pub handoffs: Vec<AdmittedHandoff>,
     pub departures: Option<Vec<DepartureConsist>>,
     pub operating_plan: Option<OperatingPlan>,
 }
@@ -180,6 +184,7 @@ pub enum MovementError {
         locomotive: EntityKey,
         reason: &'static str,
     },
+    Interchange(interchange::HandoffError),
     /// Fixed-timetable admission found two internal route transitions using
     /// the same turnout before rear release. No replay has been constructed.
     /// Step indices name the outgoing entries in the corresponding train runs.
@@ -319,6 +324,10 @@ pub struct MovementReplay {
     /// The validated scheduler frontier distinguishes actual commits from
     /// future work; restore reconstructs and verifies the same keys.
     switch_keys: Vec<EventKey>,
+    interchange: BoundInterchange,
+    interchange_key: EntityKey,
+    movement_observations: Vec<usize>,
+    movement_usage: Vec<usize>,
     departures: Option<Vec<DepartureConsist>>,
     operating_plan: Option<OperatingPlan>,
     equipment: Option<BoundEquipment>,
@@ -343,7 +352,14 @@ impl MovementReplay {
         script: MovementScript,
         switch_plan: Vec<ScheduledSwitch>,
     ) -> Result<Self, MovementError> {
-        Self::assemble(script, switch_plan, None, None, ReplayGuards::default())
+        Self::assemble(
+            script,
+            switch_plan,
+            Vec::new(),
+            None,
+            None,
+            ReplayGuards::default(),
+        )
     }
 
     /// Admit explicit replacement timings for the ordered, post-switch consists.
@@ -356,6 +372,7 @@ impl MovementReplay {
         Self::assemble(
             script,
             switch_plan,
+            Vec::new(),
             Some(departures),
             None,
             ReplayGuards::default(),
@@ -372,6 +389,7 @@ impl MovementReplay {
         Self::assemble(
             script,
             switch_plan,
+            Vec::new(),
             None,
             Some(plan),
             ReplayGuards::default(),
@@ -385,6 +403,7 @@ impl MovementReplay {
         Self::assemble(
             script,
             options.switches,
+            options.handoffs,
             options.departures,
             options.operating_plan,
             ReplayGuards::default(),
@@ -426,6 +445,7 @@ impl MovementReplay {
         Self::assemble(
             script,
             options.switches,
+            options.handoffs,
             options.departures,
             options.operating_plan,
             guards,
@@ -455,6 +475,7 @@ impl MovementReplay {
         Self::assemble_named(
             script,
             options.switches,
+            options.handoffs,
             options.departures,
             options.operating_plan,
             guards,
@@ -514,6 +535,7 @@ impl MovementReplay {
     fn assemble(
         script: MovementScript,
         switch_plan: Vec<ScheduledSwitch>,
+        handoffs: Vec<AdmittedHandoff>,
         departures: Option<Vec<DepartureConsist>>,
         operating_plan: Option<OperatingPlan>,
         guards: ReplayGuards,
@@ -521,6 +543,7 @@ impl MovementReplay {
         Self::assemble_named(
             script,
             switch_plan,
+            handoffs,
             departures,
             operating_plan,
             guards,
@@ -531,6 +554,7 @@ impl MovementReplay {
     fn assemble_named(
         mut script: MovementScript,
         mut switch_plan: Vec<ScheduledSwitch>,
+        handoffs: Vec<AdmittedHandoff>,
         mut departures: Option<Vec<DepartureConsist>>,
         mut operating_plan: Option<OperatingPlan>,
         guards: ReplayGuards,
@@ -559,8 +583,21 @@ impl MovementReplay {
             .collect::<Vec<_>>();
         let authority = PhysicalAuthority::new(specs.clone(), Vec::new())?;
         let movement_digest = switches::bind(&script, &mut switch_plan)?;
+        let interchange =
+            BoundInterchange::new(script.epoch, handoffs).map_err(MovementError::Interchange)?;
+        interchange
+            .authenticate_carriers(&script, operating_plan.as_ref())
+            .map_err(MovementError::Interchange)?;
+        let movement_digest = interchange.binding(movement_digest);
         let physical_digest = match &mut departures {
-            Some(rows) => departures::admit(&script, &switch_plan, rows, movement_digest)?,
+            Some(rows) => departures::admit(
+                &script,
+                &switch_plan,
+                rows,
+                movement_digest,
+                &interchange,
+                operating_plan.as_ref(),
+            )?,
             None => movement_digest,
         };
         let input_digest = match &mut operating_plan {
@@ -605,13 +642,18 @@ impl MovementReplay {
             EntityKey::new_checked(kind, 1).map_err(|_| MovementError::Script("roster key"))?;
         let power_key =
             EntityKey::new_checked(kind, 2).map_err(|_| MovementError::Script("power key"))?;
+        let interchange_key = EntityKey::new_checked(kind, 3)
+            .map_err(|_| MovementError::Script("interchange key"))?;
         let state = ReplayState::new(authority);
         let mut records = vec![(state_key, state.encode())];
         if let Some(plan) = &power {
             records.push((power_key, plan.initial().encode()));
         }
-        if !switch_plan.is_empty() {
+        if !switch_plan.is_empty() || !interchange.is_empty() {
             records.push((roster_key, script.roster.encode()));
+        }
+        if !interchange.is_empty() {
+            records.push((interchange_key, interchange.state_bytes()));
         }
         records.extend(
             script
@@ -656,6 +698,9 @@ impl MovementReplay {
             )?;
             switch_keys.push(*keys.first().expect("one admitted switch request"));
         }
+        interchange
+            .enqueue(&mut scheduler)
+            .map_err(MovementError::Interchange)?;
         let resources = script
             .resources
             .iter()
@@ -670,6 +715,10 @@ impl MovementReplay {
             state_key,
             switch_plan,
             switch_keys,
+            interchange,
+            interchange_key,
+            movement_observations: Vec::new(),
+            movement_usage: Vec::new(),
             departures,
             operating_plan,
             equipment,
@@ -688,6 +737,9 @@ impl MovementReplay {
         let event = match event {
             ReplayEvent::Movement(event) => event,
             ReplayEvent::Switch(index) => return self.commit_switch(key, index),
+            ReplayEvent::Handoff(attempt, index) => {
+                return self.commit_handoff(key, attempt, index);
+            }
         };
         let (next, progress, usage, power) = self.prepare(event, key.t)?;
         let mut writes = BTreeMap::from([
@@ -699,6 +751,8 @@ impl MovementReplay {
         }
         let observation = arrivals::encode(&self.script, event)?;
         let usage = usage.map(|usage| usage.encode());
+        let observation_index = self.scheduler.observations().len();
+        let usage_index = self.scheduler.usage().len();
         let committed = self.scheduler.dispatch(
             |view, txn| {
                 if view.key() != key || *view.payload() != ReplayEvent::Movement(event) {
@@ -727,6 +781,12 @@ impl MovementReplay {
                 }
             },
         )?;
+        if committed.is_some() {
+            self.movement_observations.push(observation_index);
+            if usage.is_some() {
+                self.movement_usage.push(usage_index);
+            }
+        }
         Ok(committed)
     }
 
@@ -965,7 +1025,8 @@ impl MovementReplay {
     pub fn observations(
         &self,
     ) -> impl ExactSizeIterator<Item = (EventKey, MovementObservation)> + '_ {
-        self.scheduler.observations().iter().map(|row| {
+        self.movement_observations.iter().map(|&index| {
+            let row = &self.scheduler.observations()[index];
             let event = arrivals::decode(&row.body)
                 .expect("validated movement observation")
                 .event;
@@ -983,7 +1044,8 @@ impl MovementReplay {
     }
 
     pub fn usage(&self) -> impl ExactSizeIterator<Item = (EventKey, TrainMovement)> + '_ {
-        self.scheduler.usage().iter().map(|row| {
+        self.movement_usage.iter().map(|&index| {
+            let row = &self.scheduler.usage()[index];
             (
                 row.source,
                 TrainMovement::decode(&row.body).expect("validated movement usage"),

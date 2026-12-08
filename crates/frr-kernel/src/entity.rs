@@ -155,6 +155,21 @@ pub struct EntityRoster {
 }
 
 impl EntityRoster {
+    /// Only a kernel adapter that has authenticated the qualifying handoff may
+    /// change this field. Car identity, lading and physical membership survive.
+    pub(crate) fn transfer_custody(
+        &mut self,
+        car: EntityKey,
+        from: RailroadId,
+        to: RailroadId,
+    ) -> Result<(), EntityError> {
+        if from == to || self.location(car) != Some(CarLocation::External(from)) {
+            return Err(EntityError::LocationMismatch(car));
+        }
+        self.locations.insert(car, CarLocation::External(to));
+        Ok(())
+    }
+
     pub fn new(
         cars: impl IntoIterator<Item = Car>,
         consists: impl IntoIterator<Item = Consist>,

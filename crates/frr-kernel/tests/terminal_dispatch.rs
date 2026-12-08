@@ -558,6 +558,191 @@ fn compiled_transfers_execute_and_every_prefix_restores_carriage() {
 }
 
 #[test]
+fn mixed_carrier_cuts_preserve_the_inbound_prefix_and_do_not_wait_for_later_confirmation() {
+    use frr_core::{
+        key::{HandoffAttemptId, HandoffLineageId, InterchangeId},
+        service::CustodyOn,
+    };
+    use frr_kernel::movement::{
+        ReplayOptions,
+        dispatch::{DispatchHandoff, compile_dispatch_with_handoffs},
+        interchange::{HandoffAttempt, HandoffMember, compile_handoffs},
+    };
+    use frr_plan::{check::itinerary::Handoff, schema::CustodyTrigger};
+
+    let mut fixture = Fixture::new(2);
+    fixture.express.carrier = RailroadId::new_checked(2);
+    fixture.parked[0].custodian = RailroadId::new_checked(2);
+    let agreement = Handoff {
+        interchange: InterchangeId::new_checked(15),
+        from: RailroadId::new_checked(1),
+        to: RailroadId::new_checked(2),
+        eligible_at: Tick::new(13_102),
+    };
+    let admitted = compile_handoffs(
+        &fixture.source,
+        &fixture.work,
+        &fixture.yards,
+        &[HandoffAttempt {
+            attempt: HandoffAttemptId::new_checked(1),
+            trigger: CustodyTrigger {
+                interchange: agreement.interchange,
+                rule_version: 1,
+                on: CustodyOn::PhysicalDelivery,
+            },
+            from: agreement.from,
+            to: agreement.to,
+            yard: YardId::new(2),
+            offered_at: Tick::new(0),
+            acknowledged_at: Tick::new(1),
+            cutoff: Tick::new(14_000),
+            capacity_cars: 1,
+            members: vec![HandoffMember {
+                car: key(3, 1),
+                inbound: key(2, 1),
+                lineage: HandoffLineageId::new_checked(1),
+                required_documents: vec![],
+                documentation: vec![],
+                received_at: Some(Tick::new(100_000)),
+            }],
+        }],
+    )
+    .unwrap();
+    let mut options = ReplayOptions {
+        switches: admitted.switches().to_vec(),
+        handoffs: admitted.handoffs().to_vec(),
+        ..Default::default()
+    };
+    let mut source = MovementReplay::with_options(fixture.script.clone(), options.clone()).unwrap();
+    source.run(100).unwrap();
+    let receipt = source
+        .handoff_transfer(key(3, 1), key(2, 1), agreement)
+        .unwrap()
+        .unwrap();
+    assert_eq!(receipt.committed_by.t, Tick::new(13_102));
+    assert_eq!(source.report().frontier.unwrap().t, Tick::new(100_000));
+    assert_eq!(
+        source.roster().location(key(3, 1)),
+        Some(CarLocation::External(agreement.to))
+    );
+    assert_eq!(
+        source.roster().location(key(3, 2)),
+        Some(CarLocation::Train(key(2, 1)))
+    );
+    let cut = source.committed_switches().next().unwrap();
+    let original_cut = (cut.committed_by, cut.at, cut.work.clone());
+    fixture.source = source;
+    fixture.work = TerminalReplay::new(&fixture.source, terminals(2), jobs()).unwrap();
+    fixture.work.run(100).unwrap();
+
+    let (_, mut input, mut causes) = boarding(
+        &fixture.source,
+        &fixture.work,
+        &fixture.express,
+        &[1],
+        Tick::new(0),
+    );
+    input.readiness[0].at = receipt.committed_by.t;
+    causes[0].committed_by = receipt.committed_by;
+    fixture.original = BoardingReplay::with_causes(input, causes).unwrap();
+    fixture.original.run(100).unwrap();
+    let plan = compile_dispatch_with_handoffs(
+        &fixture.source,
+        &fixture.work,
+        &fixture.yards,
+        &fixture.parked,
+        &[fixture.request(1, false), fixture.request(2, true)],
+        &[DispatchHandoff {
+            car: key(3, 1),
+            inbound: key(2, 1),
+            handoff: agreement,
+        }],
+    )
+    .unwrap();
+    assert!(
+        plan.dispositions()
+            .iter()
+            .all(|row| row.status == DispatchStatus::Scheduled)
+    );
+    assert_eq!(
+        plan.dispositions()[0].pick_up_at,
+        Some(Tick::new(13_601)),
+        "the car's qualifying delivery, rather than unrelated future confirmation, enables pickup"
+    );
+    assert_eq!(
+        plan.dispositions()[1].set_out_at,
+        Some(Tick::new(13_102)),
+        "another carrier's committed cut cannot strand the car still on the inbound train"
+    );
+    assert_eq!(
+        plan.switches()
+            .iter()
+            .filter(|row| row.work.set_out.contains(&key(3, 1)))
+            .count(),
+        0,
+        "the carrier-changing car reuses its real setout"
+    );
+
+    let (script, departures) = combined_inputs(&fixture, &plan);
+    options.switches.extend_from_slice(plan.switches());
+    options.departures = Some(departures);
+    let mut full = MovementReplay::with_options(script.clone(), options.clone()).unwrap();
+    full.run(100).unwrap();
+    assert_eq!(
+        full.roster().location(key(3, 1)),
+        Some(CarLocation::Train(key(2, 2)))
+    );
+    assert_eq!(
+        full.roster().location(key(3, 2)),
+        Some(CarLocation::Train(key(2, 3)))
+    );
+    assert_eq!(full.custody_transfers().collect::<Vec<_>>(), vec![&receipt]);
+    assert!(
+        full.committed_switches()
+            .any(|row| (row.committed_by, row.at, row.work.clone()) == original_cut)
+    );
+    assert!(
+        full.arrivals()
+            .any(|row| row.car == key(3, 1) && row.train == key(2, 2))
+    );
+    assert!(
+        full.arrivals()
+            .any(|row| row.car == key(3, 2) && row.train == key(2, 3))
+    );
+    assert_eq!(
+        full.usage().len(),
+        3,
+        "custody usage must not be decoded as TrainMovement"
+    );
+    assert_eq!(
+        full.observations().len(),
+        9,
+        "handoff observations must not be decoded as movement boundaries"
+    );
+    let mut prefix = MovementReplay::with_options(script.clone(), options.clone()).unwrap();
+    for _ in 0..=full.report().events {
+        let checkpoint = prefix.checkpoint();
+        let mut restored = MovementReplay::restore_with_options(
+            script.clone(),
+            options.clone(),
+            checkpoint.bytes(),
+            checkpoint.digest(),
+        )
+        .unwrap();
+        restored.run(100).unwrap();
+        assert_eq!(restored.checkpoint(), full.checkpoint());
+        assert_eq!(
+            restored.custody_transfers().collect::<Vec<_>>(),
+            vec![&receipt]
+        );
+        prefix.step().unwrap();
+    }
+    eprintln!(
+        "mixed receiving carriers execute conserved pickups while retaining old switch and custody identities across every prefix"
+    );
+}
+
+#[test]
 fn pending_work_and_pending_closes_cannot_load_a_car() {
     let fixture = Fixture::new(1);
     let pending_work = TerminalReplay::new(&fixture.source, terminals(1), jobs()).unwrap();

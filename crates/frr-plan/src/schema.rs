@@ -3,7 +3,7 @@
 use frr_core::{
     Digest,
     key::{BlockId, EntityKey, InterchangeId, ShipmentId, YardId},
-    service::{PlanId, ServiceRun},
+    service::{CustodyOn, PlanId, ServiceRun},
     time::Tick,
 };
 
@@ -12,6 +12,15 @@ pub struct PlanVersionRef {
     pub plan: PlanId,
     pub version: u32,
     pub digest: Digest,
+}
+
+/// The agreement revision that selects a physical interchange custody event.
+/// A planned eligibility time is not evidence that this trigger has occurred.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CustodyTrigger {
+    pub interchange: InterchangeId,
+    pub rule_version: u32,
+    pub on: CustodyOn,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

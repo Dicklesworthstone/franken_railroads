@@ -176,6 +176,11 @@ role = "mint"
 note = "fixed terminal handling server pool targets"
 
 [[site]]
+site = "frr_kernel::movement::interchange::runtime::new"
+role = "mint"
+note = "stable per-attempt origins for committed interchange workflow events"
+
+[[site]]
 site = "xtask::run_physical::operating::carriers"
 role = "fixture"
 note = "owner 1 and tenant 2 of the operating fixture"
