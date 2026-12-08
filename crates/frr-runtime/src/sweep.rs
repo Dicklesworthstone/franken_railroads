@@ -707,13 +707,16 @@ impl<S: SweepStore> SweepPool<S> {
         let owned = Arc::clone(&shared);
         // Construct before spawn: deferred rejection can drop the factory or
         // an unpolled future without ever entering the async body.
-        let mut owner = DriverOwner {
+        let owner = DriverOwner {
             pool: Arc::clone(&pool),
             shared: Arc::clone(&owned),
             armed: true,
         };
         let scope = daemon.cx().scope();
         match daemon.cx().spawn_in(&scope, move |cx| async move {
+            // Capture the whole Drop guard, not only its Copy armed flag.
+            // Ownership must survive both the factory and the unpolled future.
+            let mut owner = owner;
             let result = pool.drive(&cx, Arc::clone(&owned), runner).await;
             if result.is_err() {
                 pool.release_unpublished(&owned);
