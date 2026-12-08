@@ -7,7 +7,7 @@ pub(super) use schedule::Dispatch;
 use crate::dispatch_crews::input::{CallTerms, CrewRoster};
 use frr_core::{
     Digest,
-    key::EntityKey,
+    key::{EntityKey, RailroadId},
     service::{AssignmentId, AssignmentRef},
     time::Tick,
 };
@@ -106,7 +106,7 @@ fn bind_card(
             .get(&last.to)
             .ok_or("freight crew destination has no planning-yard mapping")?;
         let requested_depart = requested.get(&train).copied().unwrap_or(first.enter);
-        let job = call.terms.job_with_wait(
+        let mut job = call.terms.job_with_wait(
             AssignmentRef {
                 id: AssignmentId::new(
                     u32::try_from(call.train)
@@ -120,6 +120,7 @@ fn bind_card(
             first.enter,
             last.clear,
         )?;
+        job.operating_carrier = run.railroad;
         calls.push(TrainCrewJob { train, job });
     }
     if calls.len() != script.runs.len() {
@@ -203,6 +204,7 @@ pub(super) fn report(
             "assignment_version": crew.assignment.version,
             "engineer": crew.engineer.serial().to_string(),
             "conductor": crew.conductor.serial().to_string(),
+            "operating_carrier": crew.operating_carrier.get(),
             "called_ms": call.job.call_at.get(),
             "report_ms": report_at.get(),
             "requested_departure_ms": requested_depart.get(),

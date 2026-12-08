@@ -1,6 +1,7 @@
 use super::{guards, plan, single};
 use crate::{key, script};
 use frr_core::{
+    key::RailroadId,
     service::{AssignmentId, AssignmentRef},
     time::{Tick, TickInterval},
 };
@@ -178,12 +179,16 @@ fn actual_refusal_checks_only_selected_members_and_keeps_checkpoint() {
 
 fn two_trains() -> (MovementScript, CrewMovementPlan, Vec<TrainCrewAssignment>) {
     let mut crew = with_spare_pair();
+    for employee in &mut crew.employees {
+        employee.operating_carriers = vec![RailroadId::new_checked(1), RailroadId::new_checked(2)];
+    }
     for employee in &mut crew.employees[2..] {
         employee.terminal = 2;
         employee.rest_windows = vec![TickInterval::new(Tick::new(-10), Tick::new(200)).unwrap()];
     }
     let mut second = crew.calls[0].clone();
     second.train = key(2, 2);
+    second.job.operating_carrier = RailroadId::new_checked(2);
     second.job.id.id = AssignmentId::new(2);
     second.job.origin = 2;
     second.job.destination = 1;

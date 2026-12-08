@@ -2,7 +2,7 @@
 
 use super::{Calendar, Connection, DAY, Timetable, train::Train};
 use frr_core::{
-    key::InterchangeId,
+    key::{InterchangeId, RailroadId},
     quantity::DurationMs,
     service::{ServiceDate, ServiceDays, ServiceRun},
     time::{Tick, TickInterval},
@@ -42,6 +42,7 @@ enum Change {
 }
 
 pub(crate) struct RunWindow {
+    pub carrier: RailroadId,
     pub origin: u32,
     pub destination: u32,
     pub departure: Tick,
@@ -150,6 +151,7 @@ pub(super) fn graph(
             graph.windows.insert(
                 stops[0].run(),
                 RunWindow {
+                    carrier: RailroadId::new_checked(train.carrier),
                     origin: train.stops[0].yard,
                     destination: train.stops[last].yard,
                     departure: stops[0].departure(),

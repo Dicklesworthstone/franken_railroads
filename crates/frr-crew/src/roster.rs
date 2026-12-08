@@ -3,6 +3,7 @@
 //! Calls are delivered only after release and required rest.
 use crate::hos::{DutyFault, DutyHistory, DutyProposal, EmployeeDeadlines, EmployeeRef, HosRegime};
 use frr_core::{
+    key::RailroadId,
     service::AssignmentRef,
     time::{Tick, TickInterval},
 };
@@ -22,6 +23,23 @@ pub enum Role {
 }
 const ROLES: [Role; 2] = [Role::Engineer, Role::Conductor];
 
+/// Existing authored scenarios operate on the owner carrier's board.
+pub const fn default_operating_carrier() -> RailroadId {
+    RailroadId::new_checked(1)
+}
+
+pub fn default_operating_carriers() -> Vec<RailroadId> {
+    vec![default_operating_carrier()]
+}
+
+fn is_default_operating_carrier(carrier: &RailroadId) -> bool {
+    *carrier == default_operating_carrier()
+}
+
+fn is_default_operating_carriers(carriers: &[RailroadId]) -> bool {
+    carriers == [default_operating_carrier()]
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Certification {
@@ -40,6 +58,13 @@ pub struct TerritoryQualification {
 #[serde(deny_unknown_fields)]
 pub struct Employee {
     pub id: EmployeeRef,
+    /// Authored authorization to serve these operators, not an employment or
+    /// ownership claim. The same employee retains one duty history across them.
+    #[serde(
+        default = "default_operating_carriers",
+        skip_serializing_if = "is_default_operating_carriers"
+    )]
+    pub operating_carriers: Vec<RailroadId>,
     pub terminal: u32,
     /// Lower ranks go first on the initial board; identity breaks ties.
     pub board_rank: u32,
@@ -56,6 +81,13 @@ pub struct Employee {
 pub struct CrewJob {
     #[serde(with = "assignment_wire")]
     pub id: AssignmentRef,
+    /// The railroad physically operating this duty, separate from a freight
+    /// customer's commercial carrier under a haulage agreement.
+    #[serde(
+        default = "default_operating_carrier",
+        skip_serializing_if = "is_default_operating_carrier"
+    )]
+    pub operating_carrier: RailroadId,
     pub origin: u32,
     pub destination: u32,
     pub territories: Vec<u32>,
@@ -89,6 +121,10 @@ pub enum RosterRefusal {
     DuplicateMember(EmployeeRef),
     DuplicateRole(EmployeeRef),
     UnknownEmployee(EmployeeRef),
+    OperatingCarrier {
+        employee: EmployeeRef,
+        carrier: RailroadId,
+    },
     MissingCertificate {
         employee: EmployeeRef,
         role: Role,
@@ -162,6 +198,7 @@ impl RosterRefusal {
             Self::DuplicateMember(_) => "duplicate_member",
             Self::DuplicateRole(_) => "duplicate_role",
             Self::UnknownEmployee(_) => "unknown_employee",
+            Self::OperatingCarrier { .. } => "operating_carrier",
             Self::MissingCertificate { .. } => "missing_certificate",
             Self::ExpiredCertificate { .. } => "expired_certificate",
             Self::Territory { .. } => "territory",
@@ -232,6 +269,8 @@ impl Roster {
             if employee.history.employee != id {
                 return Err(RosterError::WrongHistoryEmployee(id));
             }
+            employee.operating_carriers.sort_unstable();
+            employee.operating_carriers.dedup();
             employee.rest_windows.sort_by_key(|w| (w.start, w.end));
             employee
                 .territories

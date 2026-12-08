@@ -1,7 +1,7 @@
 use Role::{Conductor, Engineer};
 use frr_core::{
     Digest,
-    key::{EntityKey, EntityKindRegistry},
+    key::{EntityKey, EntityKindRegistry, RailroadId},
     service::{AssignmentId, AssignmentRef},
     time::{Tick, TickInterval},
 };
@@ -40,6 +40,7 @@ fn worker(id: u64, roles: &[Role]) -> Employee {
     let id = key(id);
     Employee {
         id,
+        operating_carriers: vec![RailroadId::new_checked(1)],
         board_rank: id.serial() as u32,
         terminal: 10,
         certificates: roles
@@ -70,6 +71,7 @@ fn worker(id: u64, roles: &[Role]) -> Employee {
 fn job(id: u32, call: i64, report: i64, release: i64) -> CrewJob {
     use ActivityKind::*;
     CrewJob {
+        operating_carrier: RailroadId::new_checked(1),
         id: AssignmentRef {
             id: AssignmentId::new(id),
             version: 1,
@@ -459,5 +461,104 @@ fn roster_reports_the_first_breached_profile_inside_the_same_long_work_interval(
     assert_eq!(
         eligible(&board, &work, &named(), &[rolling, tour]),
         expected
+    );
+}
+
+#[test]
+fn firstout_and_named_calls_require_the_actual_operating_carrier() {
+    let tenant = RailroadId::new_checked(2);
+    let mut staff = vec![
+        worker(1, &[Engineer]),
+        worker(2, &[Conductor]),
+        worker(3, &[Engineer]),
+        worker(4, &[Conductor]),
+    ];
+    for employee in &mut staff[2..] {
+        employee.operating_carriers = vec![tenant];
+    }
+    let mut work = job(1, 0, 3, 15);
+    work.operating_carrier = tenant;
+    let mut board = Roster::new(staff).unwrap();
+    let refusal = board
+        .assign_named(&work, &named(), &[profile()])
+        .unwrap_err();
+    assert_eq!(
+        refusal,
+        RosterRefusal::OperatingCarrier {
+            employee: key(1),
+            carrier: tenant
+        }
+    );
+    assert_eq!(refusal.code(), "operating_carrier");
+    for id in 1..=4 {
+        assert!(
+            board.employee(key(id)).unwrap().history.records.is_empty(),
+            "a refused named pair changed employee {id}"
+        );
+    }
+    assert_eq!(
+        call(board.assign(&work, &[profile()]).unwrap()),
+        (key(3), key(4)),
+        "earlier-ranked owner-board employees cannot operate the tenant's train"
+    );
+    assert!(board.employee(key(1)).unwrap().history.records.is_empty());
+    assert_eq!(board.employee(key(3)).unwrap().history.through, t(15));
+
+    let mut unauthorized = worker(1, &[Engineer]);
+    unauthorized.operating_carriers.clear();
+    let board = Roster::new(vec![unauthorized, worker(2, &[Conductor])]).unwrap();
+    assert_eq!(
+        eligible(&board, &job(1, 0, 3, 15), &named(), &[profile()]),
+        Err(RosterRefusal::OperatingCarrier {
+            employee: key(1),
+            carrier: RailroadId::new_checked(1),
+        }),
+        "an explicitly empty authorization list is not the legacy default"
+    );
+    eprintln!(
+        "first-out and exact named calls share operator authorization without consuming another carrier's crew"
+    );
+}
+
+#[test]
+fn operator_wire_defaults_preserve_owner_bytes_and_explicit_authorizations() {
+    let employee = worker(1, &[Engineer]);
+    let original_employee = serde_json::to_value(&employee).unwrap();
+    assert!(original_employee.get("operating_carriers").is_none());
+    let decoded: Employee = serde_json::from_value(original_employee.clone()).unwrap();
+    assert_eq!(decoded.operating_carriers, vec![RailroadId::new_checked(1)]);
+    assert_eq!(serde_json::to_value(&decoded).unwrap(), original_employee);
+    let original_job = serde_json::to_value(job(1, 0, 3, 15)).unwrap();
+    assert!(original_job.get("operating_carrier").is_none());
+    let decoded: CrewJob = serde_json::from_value(original_job.clone()).unwrap();
+    assert_eq!(decoded.operating_carrier, RailroadId::new_checked(1));
+    assert_eq!(serde_json::to_value(decoded).unwrap(), original_job);
+
+    let mut explicit_owner = original_employee.clone();
+    explicit_owner["operating_carriers"] = serde_json::json!([1]);
+    assert_eq!(
+        serde_json::to_value(serde_json::from_value::<Employee>(explicit_owner).unwrap()).unwrap(),
+        original_employee,
+        "explicit legacy owner authorization has the same canonical wire value"
+    );
+    let mut multiple = original_employee;
+    multiple["operating_carriers"] = serde_json::json!([2, 1, 2]);
+    let board = Roster::new(vec![serde_json::from_value(multiple).unwrap()]).unwrap();
+    assert_eq!(
+        board.employee(key(1)).unwrap().operating_carriers,
+        vec![RailroadId::new_checked(1), RailroadId::new_checked(2)]
+    );
+    let mut tenant_job = original_job;
+    tenant_job["operating_carrier"] = serde_json::json!(2);
+    let decoded: CrewJob = serde_json::from_value(tenant_job.clone()).unwrap();
+    assert_eq!(decoded.operating_carrier, RailroadId::new_checked(2));
+    assert_eq!(serde_json::to_value(decoded).unwrap(), tenant_job);
+    let mut empty = serde_json::to_value(employee).unwrap();
+    empty["operating_carriers"] = serde_json::json!([]);
+    let decoded: Employee = serde_json::from_value(empty.clone()).unwrap();
+    assert!(decoded.operating_carriers.is_empty());
+    assert_eq!(serde_json::to_value(decoded).unwrap(), empty);
+    eprintln!(
+        "legacy owner JSON is byte-compatible while tenant, shared and empty authorizations remain explicit"
     );
 }

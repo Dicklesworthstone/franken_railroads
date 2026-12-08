@@ -536,7 +536,7 @@ fn admit_departure(
         let (admitted, mut holds) =
             preview_departure(calendar, power.as_deref(), train, carrier, passages, basis)?;
         let assignment = if let Some(crews) = crews.as_deref() {
-            let Some(assignment) = crews.preview(train, basis, &admitted.passages)? else {
+            let Some(assignment) = crews.preview(train, carrier, basis, &admitted.passages)? else {
                 continue;
             };
             Some(assignment)

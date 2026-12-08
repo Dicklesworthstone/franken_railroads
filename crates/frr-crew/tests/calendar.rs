@@ -1,7 +1,7 @@
 use Role::{Conductor, Engineer};
 use frr_core::{
     Digest,
-    key::{EntityKey, EntityKindRegistry},
+    key::{EntityKey, EntityKindRegistry, RailroadId},
     service::{AssignmentId, AssignmentRef},
     time::{Tick, TickInterval},
 };
@@ -37,6 +37,7 @@ fn profile() -> HosRegime {
 fn worker(id: u64, roles: &[Role]) -> Employee {
     Employee {
         id: key(id),
+        operating_carriers: vec![RailroadId::new_checked(1)],
         board_rank: id as u32,
         terminal: 10,
         certificates: roles
@@ -74,6 +75,7 @@ fn four() -> Vec<Employee> {
 }
 fn job(id: u32, call: i64, report: i64, release: i64, from: u32, to: u32) -> CrewJob {
     CrewJob {
+        operating_carrier: RailroadId::new_checked(1),
         id: AssignmentRef {
             id: AssignmentId::new(id),
             version: 1,
@@ -384,5 +386,80 @@ fn invalid_empty_calendars_and_malformed_jobs_are_errors_not_waits() {
             .preview(&job(1, 0, 0, 10, 10, 20))
             .unwrap()
             .is_none()
+    );
+}
+
+#[test]
+fn shared_operator_authorization_keeps_one_history_and_location_per_employee() {
+    let owner = RailroadId::new_checked(1);
+    let tenant = RailroadId::new_checked(2);
+    let mut staff = employees();
+    for employee in &mut staff {
+        employee.operating_carriers = vec![owner, tenant];
+    }
+    let first = named(job(1, 0, 0, 10, 10, 10), 1, 2);
+    let mut calendar = CrewCalendar::new(staff, vec![profile()], vec![first.clone()]).unwrap();
+    let original = saved(&calendar);
+    let mut second = job(2, 9, 20, 30, 10, 20);
+    second.operating_carrier = tenant;
+    assert!(
+        calendar.preview(&second).unwrap().is_none(),
+        "changing operator cannot release employees still on the first duty"
+    );
+    assert!(matches!(calendar.reserve(named(second.clone(), 1, 2)),
+        Err(CalendarError::Commitment { refusal, .. })
+            if matches!(refusal.reason, RosterRefusal::Reserved { by, until, .. }
+                if by == first.job.id && until == t(10))));
+    assert_eq!(saved(&calendar), original);
+    second.call_at = t(19);
+    assert!(
+        calendar.preview(&second).unwrap().is_none(),
+        "the new operator must wait for the same employees' required rest"
+    );
+    second.call_at = t(20);
+    let chosen = calendar.preview(&second).unwrap().unwrap();
+    assert_eq!(pair(&chosen), (1, 2));
+    calendar.reserve(chosen).unwrap();
+    let mut third = job(3, 40, 40, 50, 10, 10);
+    assert!(
+        calendar.preview(&third).unwrap().is_none(),
+        "a return to the owner's board cannot teleport employees from the tenant's destination"
+    );
+    third.origin = 20;
+    let chosen = calendar.preview(&third).unwrap().unwrap();
+    assert_eq!(pair(&chosen), (1, 2));
+    calendar.reserve(chosen).unwrap();
+    assert_eq!(
+        calendar
+            .assignments()
+            .iter()
+            .map(|row| row.job.operating_carrier)
+            .collect::<Vec<_>>(),
+        vec![owner, tenant, owner]
+    );
+    eprintln!(
+        "jointly authorized employees preserve reservation, rest and terminal continuity across three operator changes"
+    );
+}
+
+#[test]
+fn calendar_cannot_reserve_or_restore_a_foreign_operator_pair() {
+    let mut work = job(1, 0, 3, 15, 10, 20);
+    work.operating_carrier = RailroadId::new_checked(2);
+    let mut calendar = CrewCalendar::new(employees(), vec![profile()], vec![]).unwrap();
+    assert!(calendar.preview(&work).unwrap().is_none());
+    assert!(matches!(calendar.reserve(named(work.clone(), 1, 2)),
+    Err(CalendarError::Commitment { refusal, .. })
+        if refusal.reason == (RosterRefusal::OperatingCarrier {
+            employee: key(1), carrier: RailroadId::new_checked(2),
+        })));
+    assert!(calendar.assignments().is_empty());
+    assert!(
+        matches!(CrewCalendar::new(employees(), vec![profile()], vec![named(work, 1, 2)]),
+        Err(CalendarError::Commitment { refusal, .. })
+            if matches!(refusal.reason, RosterRefusal::OperatingCarrier { .. }))
+    );
+    eprintln!(
+        "first-out preview, explicit reservation and fixed-calendar restore share the same carrier predicate"
     );
 }

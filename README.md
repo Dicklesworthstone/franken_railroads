@@ -427,8 +427,19 @@ crew scenarios. All trains, including the incoming pair and parked onward
 services, must have a call. These are scenario-authored rules, not a declaration
 of compliance with a real jurisdiction's current law.
 
+Each employee may declare `operating_carriers`, the carriers whose crew boards
+they are authorized to serve. Omission retains the existing synthetic owner
+board, `[1]`; `[2]` admits tenant operation, and an explicit empty list admits
+none. This authorization is separate from craft certificates and territory
+qualifications. First-out selection skips unauthorized employees, and named
+assignments and actual entry use the same eligibility check. A person listed
+for multiple carriers keeps one duty history and one reservation record across
+all their jobs. Physical calls bind to the train's independently selected
+operator; timetable-only staffing binds to the dated service's carrier.
+
 The `onward.crews.coverage` report shows calls only after their call time and
-records physical departure and clearance only after those events commit. While
+names the bound `operating_carrier`. It records physical departure and clearance
+only after those events commit. While
 a train waits, its elapsed `traffic_wait_ms` grows without exposing its future
 entry or clearance. `release_ms`, shown after clearance, is the scheduled end of
 the declared securement and handover; it does not claim an actual duty-journal

@@ -2,7 +2,11 @@
 //! pair. Entry uses the same employees and independently supplied roster facts.
 use super::{MovementError, MovementScript, RunStep, TrainRun, wire};
 use crate::{EntityKey, Tick};
-use frr_core::{ContentHash, key::UnitId, service::AssignmentRef};
+use frr_core::{
+    ContentHash,
+    key::{RailroadId, UnitId},
+    service::AssignmentRef,
+};
 use frr_crew::{
     hos::{ActivityKind, EmployeeDeadlines, EmployeeRef, HosRegime},
     roster::{CallOutcome, CrewJob, Employee, NamedRefusal, Role, Roster},
@@ -47,6 +51,7 @@ pub struct CrewMovementPlan {
 #[derive(Clone, Debug)]
 pub struct CrewCoverage {
     pub train: EntityKey,
+    pub operating_carrier: RailroadId,
     pub assignment: AssignmentRef,
     pub engineer: EmployeeRef,
     pub conductor: EmployeeRef,
@@ -76,6 +81,11 @@ impl CrewMovementPlan {
             .steps
             .last()
             .ok_or(MovementError::Script("empty crew route"))?;
+        if job.operating_carrier != run.railroad {
+            return Err(MovementError::Script(
+                "crew operating carrier differs from physical run",
+            ));
+        }
         if self.terminals.get(&first.from) != Some(&job.origin)
             || self.terminals.get(&last.to) != Some(&job.destination)
         {
@@ -283,6 +293,7 @@ impl CrewMovementPlan {
                 (
                     CrewCoverage {
                         train: call.train,
+                        operating_carrier: run.railroad,
                         assignment: call.job.id,
                         engineer,
                         conductor,
@@ -332,6 +343,7 @@ impl BoundCrews {
                 reason: refusal.reason.clone(),
             })?;
         if crew.train != run.train
+            || crew.operating_carrier != run.railroad
             || at != step.enter
             || at < crew.operate_from
             || step.clear > crew.operate_until

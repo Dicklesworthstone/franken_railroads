@@ -86,6 +86,16 @@ role = "decode"
 note = "crew dispatch input rows"
 
 [[site]]
+site = "frr_crew::roster::default_operating_carrier"
+role = "fixture"
+note = "legacy synthetic owner carrier for omitted crew-board and job declarations"
+
+[[site]]
+site = "xtask::plan_trip::weekly::graph"
+role = "decode"
+note = "dated service carrier for timetable crew calls"
+
+[[site]]
 site = "xtask::equipment_route::input::consist"
 role = "decode"
 note = "equipment route input consists"

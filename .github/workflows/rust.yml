@@ -47,8 +47,8 @@ jobs:
         run: rch exec -- cargo check --workspace --all-targets --locked
       - name: Run model and synthetic layout regressions
         run: |
-          rch exec -- cargo test -p frr-core -p frr-kernel -p frr-net-schema -p frr-gen -p frr-plan -p frr-plan-solve --locked
-          rch exec -- cargo test -p xtask --test gen_topology --test run_physical --test run_physical_batch --test run_freight_multileg --test run_freight_recovery --test run_freight_interchange --test plan_trip --test distribute_empties --locked
+          rch exec -- cargo test -p frr-core -p frr-crew -p frr-kernel -p frr-net-schema -p frr-gen -p frr-plan -p frr-plan-solve --locked
+          rch exec -- cargo test -p xtask --test gen_topology --test run_physical --test run_physical_batch --test run_freight_multileg --test run_freight_recovery --test run_freight_interchange --test dispatch_crews --test plan_trip --test distribute_empties --locked
           rch exec -- cargo run --locked -p frr-gen --example shortline_meet -- shortline-mini/v1 42
       - name: Check kernel transactions in release mode
         run: rch exec -- cargo test -p frr-kernel --release --locked

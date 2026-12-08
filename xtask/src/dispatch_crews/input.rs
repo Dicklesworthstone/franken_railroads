@@ -1,7 +1,7 @@
 //! Shared Shortline translation from authored crew evidence into a factual roster.
 use frr_core::{
     Digest,
-    key::{EntityKey, EntityKindRegistry},
+    key::{EntityKey, EntityKindRegistry, RailroadId},
     service::AssignmentRef,
     time::{Tick, TickInterval},
 };
@@ -34,6 +34,10 @@ struct Rule {
 #[serde(deny_unknown_fields)]
 struct Person {
     employee: u64,
+    /// Authored membership of the operating carriers' crew boards. This is
+    /// independent of craft certification and does not reset duty history.
+    #[serde(default = "frr_crew::roster::default_operating_carriers")]
+    operating_carriers: Vec<RailroadId>,
     terminal: u32,
     board_rank: u32,
     certificates: Vec<Certification>,
@@ -109,6 +113,7 @@ impl CrewRoster {
                 };
                 Ok(Employee {
                     id,
+                    operating_carriers: row.operating_carriers,
                     terminal: row.terminal,
                     board_rank: row.board_rank,
                     certificates: row.certificates,
@@ -191,6 +196,7 @@ impl CallTerms {
         }
         Ok(CrewJob {
             id,
+            operating_carrier: frr_crew::roster::default_operating_carrier(),
             origin,
             destination,
             territories: self.territories.clone(),

@@ -144,6 +144,7 @@ impl Dispatch {
     pub(crate) fn preview(
         &self,
         train: EntityKey,
+        operating_carrier: RailroadId,
         call_basis: Tick,
         passages: &[Passage],
     ) -> Result<Option<CrewAssignment>, String> {
@@ -153,7 +154,7 @@ impl Dispatch {
             .terms
             .get(&train)
             .ok_or("onward crew has no call terms")?;
-        let job = terms.job_with_wait(
+        let mut job = terms.job_with_wait(
             AssignmentRef {
                 id: AssignmentId::new(
                     u32::try_from(train.serial())
@@ -175,6 +176,7 @@ impl Dispatch {
             first.enter,
             last.clear,
         )?;
+        job.operating_carrier = operating_carrier;
         self.calendar
             .preview(&job)
             .map_err(|e| format!("freight crew candidate: {e}"))
