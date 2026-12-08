@@ -463,11 +463,12 @@ leg also executes even when no further connection follows.
 
 Every stage retains previously admitted track paths, locomotive duties and
 named crew assignments. Shared trains are compiled with all their transferring
-cars together. This finite implementation requires each shared train to occupy
-one stage and each terminal handling pool to receive its jobs in one stage;
-reentrant terminal pools require an immutable work-reservation calendar and are
-refused. Same-carrier custody and the existing synthetic physical network remain
-the operating scope.
+cars together. Each shared train occupies one stage. Terminal pools can serve
+several stages: an immutable reservation calendar retains earlier jobs' servers,
+start and finish times, and event identities. Later jobs enter after the pool's
+last admitted arrival/car FIFO key; an earlier arrival that would reorder the
+reserved work is refused. Same-carrier custody and the existing synthetic
+physical network remain the operating scope.
 
 `onward.executions` reports each reached connection, and
 `onward.terminal_completions` gives its authentic arrival, start and finish
@@ -475,6 +476,27 @@ events with queue and work durations. `connections_made` counts actual onward
 carriage across all reached legs; `missed` includes later cutoff misses.
 Intermediate arrivals never count as destination arrivals. Checkpoints preserve
 movement, additional boarding and terminal-work prefixes.
+
+### Reuse a terminal's handling capacity on a returning journey
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/reentrant-terminal.json --until-ms 80000000
+```
+
+Two cars take five physical legs, revisiting the same terminal before their
+final delivery. A long handling job for another actual car still occupies that
+terminal's sole server when they return. Both returning jobs wait for the
+existing reservation, then complete in FIFO order and supply readiness for the
+final train. The original handling jobs and boarding decisions keep their exact
+event keys.
+
+The same calendar covers incoming and onward work. With multiple servers,
+a later arrival may use a free server while an older long job continues on
+another; it does not wait for the terminal's entire previously compiled
+schedule to finish. Incoming jobs remain reported under `physical`, while
+`onward.terminal_completions` and `onward.pending_terminal_events` count only
+onward jobs. Checkpoints retain the complete shared calendar and replay its
+committed prefix against the exact physical source.
 
 ### Recover a missed later connection
 
@@ -502,7 +524,7 @@ before recovery selects a route. Each stage resolves its reports and checked
 replacements before dispatching the combined custody transfers. A recovery
 that would change an already dispatched stage or an earlier planning decision
 is refused. This supports finite acyclic service graphs within the existing
-single-stage terminal-pool scope. Checkpoint continuation preserves the full
+append-only terminal reservation scope. Checkpoint continuation preserves the full
 report schedule while exposing only reports delivered by the observation
 horizon; a future replacement never appears early.
 

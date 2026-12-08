@@ -1,8 +1,8 @@
 //! Compile the complete declared transfer graph into physical service stages.
-//! A terminal's entire FIFO work pool belongs to one stage: later discoveries
-//! cannot insert earlier work and rewrite readiness already used by dispatch.
+//! Terminal work is admitted separately through immutable FIFO reservations;
+//! several stages may share a pool without rewriting earlier handling facts.
 use super::*;
-use frr_core::{key::YardId, service::ServiceRun};
+use frr_core::service::ServiceRun;
 
 pub(super) struct Journey {
     pub layers: Vec<Vec<EntityKey>>,
@@ -36,31 +36,6 @@ fn assign_layer(
         }
     } else {
         layers.insert(train, layer);
-    }
-    Ok(())
-}
-
-fn assign_pool(
-    incoming: &BTreeSet<YardId>,
-    pools: &mut BTreeMap<YardId, usize>,
-    yard: YardId,
-    layer: usize,
-) -> Result<(), String> {
-    if incoming.contains(&yard) {
-        return Err(format!(
-            "onward terminal yard {} reuses an incoming FIFO handling pool",
-            yard.get()
-        ));
-    }
-    if let Some(&old) = pools.get(&yard) {
-        if old != layer {
-            return Err(format!(
-                "onward terminal yard {} spans inbound stages {old} and {layer}; its FIFO work must be compiled together",
-                yard.get()
-            ));
-        }
-    } else {
-        pools.insert(yard, layer);
     }
     Ok(())
 }
@@ -129,16 +104,13 @@ impl Journey {
                 return Err("onward declared physical transfer graph contains a cycle".into());
             }
         }
-        let incoming = physical.jobs.iter().map(|job| job.yard).collect();
-        let mut pools = BTreeMap::new();
         for job in &physical.deferred_jobs {
-            let layer = stages.get(&job.train).copied().ok_or_else(|| {
+            stages.get(&job.train).ok_or_else(|| {
                 format!(
                     "deferred terminal job has no physical stage for train {}",
                     job.train.serial()
                 )
             })?;
-            assign_pool(&incoming, &mut pools, job.yard, layer)?;
         }
         let mut layers = stages
             .values()
@@ -273,23 +245,5 @@ mod tests {
             layers, before,
             "a conflict must not change the admitted stage"
         );
-    }
-
-    #[test]
-    fn a_fifo_pool_can_share_a_stage_but_cannot_rewrite_an_earlier_stage() {
-        let initial = BTreeSet::from([YardId::new(2)]);
-        let mut pools = BTreeMap::new();
-        assign_pool(&initial, &mut pools, YardId::new(3), 0).unwrap();
-        assign_pool(&initial, &mut pools, YardId::new(3), 0).unwrap();
-        let before = pools.clone();
-        let error = assign_pool(&initial, &mut pools, YardId::new(3), 1).unwrap_err();
-        assert!(error.contains("spans inbound stages 0 and 1"), "{error}");
-        assert_eq!(pools, before);
-        let error = assign_pool(&initial, &mut pools, YardId::new(2), 0).unwrap_err();
-        assert!(
-            error.contains("reuses an incoming FIFO handling pool"),
-            "{error}"
-        );
-        assert_eq!(pools, before);
     }
 }

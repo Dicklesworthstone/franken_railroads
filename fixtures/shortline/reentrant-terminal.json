@@ -1,0 +1,491 @@
+{
+  "timetable": {
+    "plan": 7,
+    "version": 2,
+    "services": [
+      {
+        "name": "mill-local",
+        "symbol": 10,
+        "section": 1,
+        "carrier": 1,
+        "block": 31,
+        "from": 1,
+        "to": 2,
+        "cutoff_ms": 25200000,
+        "depart_ms": 25800000,
+        "arrive_ms": 29400000
+      },
+      {
+        "name": "junction-express",
+        "symbol": 11,
+        "section": 1,
+        "carrier": 1,
+        "block": 52,
+        "from": 2,
+        "to": 3,
+        "cutoff_ms": 30000000,
+        "depart_ms": 30600000,
+        "arrive_ms": 34800000
+      },
+      {
+        "name": "customer-local",
+        "symbol": 12,
+        "section": 1,
+        "carrier": 1,
+        "block": 53,
+        "from": 3,
+        "to": 4,
+        "cutoff_ms": 37800000,
+        "depart_ms": 38400000,
+        "arrive_ms": 42000000
+      },
+      {
+        "name": "return-feeder",
+        "symbol": 13,
+        "section": 1,
+        "carrier": 1,
+        "block": 54,
+        "from": 4,
+        "to": 3,
+        "cutoff_ms": 43200000,
+        "depart_ms": 43800000,
+        "arrive_ms": 47400000
+      },
+      {
+        "name": "final-delivery",
+        "symbol": 14,
+        "section": 1,
+        "carrier": 1,
+        "block": 55,
+        "from": 3,
+        "to": 5,
+        "cutoff_ms": 61000000,
+        "depart_ms": 61600000,
+        "arrive_ms": 66000000
+      }
+    ],
+    "connections": [
+      {
+        "inbound": "mill-local",
+        "outbound": "junction-express",
+        "standard_ms": 480000
+      },
+      {
+        "inbound": "junction-express",
+        "outbound": "customer-local",
+        "standard_ms": 480000
+      },
+      {
+        "inbound": "customer-local",
+        "outbound": "return-feeder",
+        "standard_ms": 480000
+      },
+      {
+        "inbound": "return-feeder",
+        "outbound": "final-delivery",
+        "standard_ms": 480000
+      }
+    ]
+  },
+  "capacities": [
+    {
+      "service": "mill-local",
+      "cars": 2
+    },
+    {
+      "service": "junction-express",
+      "cars": 2
+    },
+    {
+      "service": "customer-local",
+      "cars": 2
+    },
+    {
+      "service": "return-feeder",
+      "cars": 2
+    },
+    {
+      "service": "final-delivery",
+      "cars": 2
+    }
+  ],
+  "batches": [
+    {
+      "at_ms": 24720000,
+      "requests": [
+        {
+          "priority": 0,
+          "release": {
+            "car": 1,
+            "shipment": 7,
+            "promise": 4,
+            "origin": 1,
+            "destination": 5,
+            "ready_ms": 24600000
+          },
+          "promised_delivery_ms": 66000000
+        },
+        {
+          "priority": 0,
+          "release": {
+            "car": 2,
+            "shipment": 10,
+            "promise": 7,
+            "origin": 1,
+            "destination": 5,
+            "ready_ms": 24600000
+          },
+          "promised_delivery_ms": 66000000
+        }
+      ]
+    }
+  ],
+  "boardings": [
+    {
+      "car": 1,
+      "leg": 1,
+      "same_tick": "before_close",
+      "report_lag_ms": 900000
+    },
+    {
+      "car": 2,
+      "leg": 1,
+      "same_tick": "before_close",
+      "report_lag_ms": 900000
+    }
+  ],
+  "physical": {
+    "card": "shortline-mini/v1",
+    "seed": 42,
+    "freight": {
+      "cars": [
+        {
+          "id": 1,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 2,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 3,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 4,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 5,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 6,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 7,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 8,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 9,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 10,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 11,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 12,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 13,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 14,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 15,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 16,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 17,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 18,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 19,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 21,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 30,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 31,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 32,
+          "loaded": true,
+          "length_mm": 21000
+        }
+      ],
+      "east": {
+        "cars": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "locomotives": 1,
+        "powered": 1,
+        "locomotive_length_mm": 22000,
+        "ready_ms": 25800000,
+        "speed_limit_mm_s": 16000,
+        "notch": 8,
+        "rail": "dry",
+        "ruling_grade_ppm": 12000
+      },
+      "west": {
+        "cars": [
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17
+        ],
+        "locomotives": 1,
+        "powered": 1,
+        "locomotive_length_mm": 22000,
+        "ready_ms": 25800000,
+        "speed_limit_mm_s": 16000,
+        "notch": 8,
+        "rail": "dry",
+        "ruling_grade_ppm": 0
+      },
+      "switches": [
+        {
+          "train": "east",
+          "at_ms": 25799999,
+          "after": 8,
+          "set_out": [],
+          "pick_up": [
+            18,
+            19
+          ]
+        }
+      ]
+    },
+    "yards": [
+      {
+        "yard": 1,
+        "terminal": "yard",
+        "servers": 1
+      },
+      {
+        "yard": 2,
+        "terminal": "interchange",
+        "servers": 2
+      },
+      {
+        "yard": 3,
+        "terminal": {
+          "customer": 1
+        },
+        "servers": 1
+      },
+      {
+        "yard": 4,
+        "terminal": {
+          "customer": 2
+        },
+        "servers": 1
+      },
+      {
+        "yard": 5,
+        "terminal": {
+          "customer": 3
+        },
+        "servers": 1
+      }
+    ],
+    "bindings": [
+      {
+        "train": "east",
+        "movement": "mill-local",
+        "service_day": 0
+      }
+    ],
+    "jobs": [
+      {
+        "car": 1,
+        "train": "east",
+        "yard": 2,
+        "duration_ms": 900000
+      },
+      {
+        "car": 2,
+        "train": "east",
+        "yard": 2,
+        "duration_ms": 900000
+      },
+      {
+        "car": 1,
+        "train": 3,
+        "yard": 3,
+        "duration_ms": 900000
+      },
+      {
+        "car": 2,
+        "train": 3,
+        "yard": 3,
+        "duration_ms": 900000
+      },
+      {
+        "car": 30,
+        "train": 3,
+        "yard": 3,
+        "duration_ms": 20000000
+      },
+      {
+        "car": 1,
+        "train": 4,
+        "yard": 4,
+        "duration_ms": 600000
+      },
+      {
+        "car": 2,
+        "train": 4,
+        "yard": 4,
+        "duration_ms": 600000
+      },
+      {
+        "car": 1,
+        "train": 5,
+        "yard": 3,
+        "duration_ms": 600000
+      },
+      {
+        "car": 2,
+        "train": 5,
+        "yard": 3,
+        "duration_ms": 600000
+      }
+    ],
+    "onward": [
+      {
+        "train": 3,
+        "movement": "junction-express",
+        "service_day": 0,
+        "cars": [
+          30
+        ],
+        "locomotives": 1,
+        "powered": 1,
+        "locomotive_length_mm": 22000,
+        "speed_limit_mm_s": 16000,
+        "notch": 8,
+        "rail": "dry",
+        "ruling_grade_ppm": 0
+      },
+      {
+        "train": 4,
+        "movement": "customer-local",
+        "service_day": 0,
+        "cars": [
+          21
+        ],
+        "locomotives": 1,
+        "powered": 1,
+        "locomotive_length_mm": 22000,
+        "speed_limit_mm_s": 16000,
+        "notch": 8,
+        "rail": "dry",
+        "ruling_grade_ppm": 0
+      },
+      {
+        "train": 5,
+        "movement": "return-feeder",
+        "service_day": 0,
+        "cars": [
+          31
+        ],
+        "locomotives": 1,
+        "powered": 1,
+        "locomotive_length_mm": 22000,
+        "speed_limit_mm_s": 16000,
+        "notch": 8,
+        "rail": "dry",
+        "ruling_grade_ppm": 0
+      },
+      {
+        "train": 6,
+        "movement": "final-delivery",
+        "service_day": 0,
+        "cars": [
+          32
+        ],
+        "locomotives": 1,
+        "powered": 1,
+        "locomotive_length_mm": 22000,
+        "speed_limit_mm_s": 16000,
+        "notch": 8,
+        "rail": "dry",
+        "ruling_grade_ppm": 0
+      }
+    ]
+  }
+}

@@ -66,7 +66,7 @@ pub(super) fn input(
     terminals: &[TerminalSpec],
     work: &[Work],
 ) -> ContentHash {
-    let mut bytes = b"frr-kernel/terminal-input/v1\0".to_vec();
+    let mut bytes = b"frr-kernel/terminal-input/v2\0".to_vec();
     bytes.extend_from_slice(&source.epoch().to_bytes());
     bytes.extend_from_slice(source.script_digest().as_bytes());
     bytes.extend_from_slice(source.report().trace.as_bytes());
@@ -82,6 +82,10 @@ pub(super) fn input(
         arrival(&mut bytes, row.arrival);
         bytes.extend_from_slice(&row.job.yard.to_bytes());
         bytes.extend_from_slice(&row.job.duration.get().to_be_bytes());
+        count(&mut bytes, row.pool);
+        bytes.extend_from_slice(&row.server.to_be_bytes());
+        bytes.extend_from_slice(&row.start.get().to_be_bytes());
+        bytes.extend_from_slice(&row.finish.get().to_be_bytes());
     }
     ContentHash::hash(&bytes)
 }

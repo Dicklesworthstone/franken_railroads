@@ -30,7 +30,7 @@ use frr_kernel::{
         dispatch::{DispatchRequest, ParkedTrain, compile_dispatch},
         execution::{ExecutionInput, ExecutionStatus, observe_execution},
     },
-    terminal::{TerminalJob, TerminalReplay, TerminalSpec},
+    terminal::{TerminalCalendar, TerminalReplay},
 };
 use frr_plan::check::{connections::Boarding, itinerary::CarryingLeg};
 
@@ -227,8 +227,8 @@ pub(super) struct Prepared {
 
 struct TerminalWork {
     source: MovementReplay,
-    terminals: Vec<TerminalSpec>,
-    jobs: Vec<TerminalJob>,
+    calendar: TerminalCalendar,
+    onward_jobs: usize,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -488,7 +488,10 @@ pub(super) fn prepare(
     let mut builder = dispatch::Builder::new(physical, dated, digest)?;
     let mut full = builder.replay()?;
     let mut work = physical.work.clone();
-    let mut work_jobs = physical.jobs.clone();
+    let mut calendar =
+        TerminalCalendar::new(&full, physical.terminals.clone(), physical.jobs.clone())
+            .map_err(|e| format!("initial terminal reservations: {e}"))?;
+    let mut onward_jobs = 0_usize;
     recovery::install(
         &planning,
         initial,
@@ -615,21 +618,24 @@ pub(super) fn prepare(
         let next = builder.replay()?;
         preserve_movement(&full, &next)?;
         full = next;
-        for job in physical
+        let additions = physical
             .deferred_jobs
             .iter()
             .filter(|job| services.contains(&job.train))
-        {
-            if full
-                .arrivals()
-                .any(|arrival| arrival.car == job.car && arrival.train == job.train)
-            {
-                work_jobs.push(*job);
-            }
-        }
-        let mut next_work =
-            TerminalReplay::new(&full, physical.terminals.clone(), work_jobs.clone())
-                .map_err(|e| format!("onward terminal inputs: {e:?}"))?;
+            .filter(|job| {
+                full.arrivals()
+                    .any(|arrival| arrival.car == job.car && arrival.train == job.train)
+            })
+            .copied()
+            .collect::<Vec<_>>();
+        onward_jobs = onward_jobs
+            .checked_add(additions.len())
+            .ok_or("onward terminal job count overflow")?;
+        calendar = calendar
+            .extend(&full, additions)
+            .map_err(|e| format!("onward terminal reservations: {e}"))?;
+        let mut next_work = TerminalReplay::with_calendar(&full, calendar.clone())
+            .map_err(|e| format!("onward terminal inputs: {e}"))?;
         next_work
             .run(u64::MAX)
             .map_err(|e| format!("onward terminal execution: {e:?}"))?;
@@ -792,7 +798,7 @@ pub(super) fn prepare(
         )
         .map_err(|e| format!("onward executed-leg binding: {e}"))?;
     }
-    let mut final_work = TerminalReplay::new(&full, physical.terminals.clone(), work_jobs.clone())
+    let mut final_work = TerminalReplay::with_calendar(&full, calendar.clone())
         .map_err(|e| format!("final onward terminal inputs: {e:?}"))?;
     final_work
         .run(u64::MAX)
@@ -801,22 +807,13 @@ pub(super) fn prepare(
     let terminal = if physical.deferred_jobs.is_empty() {
         None
     } else {
-        let jobs = work_jobs
-            .into_iter()
-            .filter(|job| job.train.serial() > 2)
-            .collect::<Vec<_>>();
-        // Runtime owns only onward work. Authenticate that removing the
-        // disjoint incoming pools preserves every readiness cause exactly.
-        let mut runtime_work = TerminalReplay::new(&full, physical.terminals.clone(), jobs.clone())
-            .map_err(|e| format!("onward terminal prefix inputs: {e:?}"))?;
-        runtime_work
-            .run(u64::MAX)
-            .map_err(|e| format!("onward terminal prefix execution: {e:?}"))?;
-        preserve_work(&runtime_work, &final_work)?;
+        // One calendar retains incoming reservations even when later jobs use
+        // the same servers. The observer below counts only onward work here;
+        // the physical source already reports its own initial jobs.
         Some(TerminalWork {
             source: full,
-            terminals: physical.terminals.clone(),
-            jobs,
+            calendar,
+            onward_jobs,
         })
     };
     Ok(Some(Prepared {
@@ -901,17 +898,16 @@ impl Prepared {
         .map_err(|e| format!("onward recovery checkpoint: {e}"))?;
         let mut terminal = match (&self.terminal, saved.map(|row| row.terminal.as_ref())) {
             (Some(input), Some(Some(saved))) => Some(
-                TerminalReplay::restore(
+                TerminalReplay::restore_with_calendar(
                     &input.source,
-                    input.terminals.clone(),
-                    input.jobs.clone(),
+                    input.calendar.clone(),
                     &saved.bytes,
                     saved.digest,
                 )
                 .map_err(|e| format!("onward terminal checkpoint: {e:?}"))?,
             ),
             (Some(input), None) => Some(
-                TerminalReplay::new(&input.source, input.terminals.clone(), input.jobs.clone())
+                TerminalReplay::with_calendar(&input.source, input.calendar.clone())
                     .map_err(|e| format!("onward terminal inputs: {e:?}"))?,
             ),
             (None, None | Some(None)) => None,
@@ -1085,11 +1081,35 @@ impl Prepared {
             })
             .collect();
         let report = movement.report();
-        let pending = report.pending
-            + recovery.report().pending
-            + terminal.as_ref().map_or(0, |work| work.report().pending);
+        let pending_terminal = match (&self.terminal, &terminal) {
+            (Some(input), Some(work)) => input
+                .onward_jobs
+                .checked_mul(2)
+                .and_then(|events| {
+                    events.checked_sub(
+                        work.starts()
+                            .iter()
+                            .filter(|row| self.onward_trains.contains(&row.arrival.train))
+                            .count(),
+                    )
+                })
+                .and_then(|events| {
+                    events.checked_sub(
+                        work.completions()
+                            .iter()
+                            .filter(|row| self.onward_trains.contains(&row.arrival.train))
+                            .count(),
+                    )
+                })
+                .ok_or("onward terminal event count is inconsistent")?,
+            (None, None) => 0,
+            _ => return Err("onward terminal replay is absent".into()),
+        };
+        let pending = report.pending + recovery.report().pending + pending_terminal;
         let terminal_completions = terminal.as_ref().map(|work| {
-            work.completions().iter().map(|c| json!({
+            work.completions().iter()
+                .filter(|row| self.onward_trains.contains(&row.arrival.train))
+                .map(|c| json!({
                 "car": c.arrival.car.serial().to_string(), "train": c.arrival.train.serial().to_string(),
                 "yard": c.yard.get(), "server": c.server,
                 "arrived_by": c.arrival.committed_by, "started_by": c.started, "finished_by": c.completed,
@@ -1138,7 +1158,7 @@ impl Prepared {
             "movement_trace": report.trace, "dispatch_binding": self.dispatch_binding, "recovery_boarding_trace": recovery.report().trace,
             "connections_made": made, "missed": missed, "executions": executions, "destination_arrivals": arrivals, "dispatch": dispatch,
             "car_departures": departures, "committed_transfers": moves, "car_locations": locations,
-            "terminal_completions": terminal_completions,
+            "terminal_completions": terminal_completions, "pending_terminal_events": pending_terminal,
             "crews": crews, "power": power, "equipment": equipment }),
         })
     }

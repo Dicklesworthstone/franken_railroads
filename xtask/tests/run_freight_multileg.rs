@@ -115,6 +115,163 @@ fn no_future_facts(report: &Value, until: i64) {
     }
 }
 
+fn terminal_visit<'a>(report: &'a Value, car: &str, train: &str) -> &'a Value {
+    report["onward"]["terminal_completions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["car"] == car && row["train"] == train)
+        .unwrap_or_else(|| panic!("missing terminal visit for car {car} train {train}: {report}"))
+}
+
+fn reentrant_fixture() -> Value {
+    serde_json::from_slice(include_bytes!(
+        "../../fixtures/shortline/reentrant-terminal.json"
+    ))
+    .unwrap()
+}
+
+#[test]
+fn a_returning_journey_waits_for_earlier_terminal_reservations_and_resumes_exactly() {
+    let p = input("shared-pool", &reentrant_fixture());
+    let finish = 80_000_000;
+    let whole = parsed(run(&p, finish, &[]));
+    assert_eq!(whole["connections_made"], 8);
+    assert_eq!(whole["missed"], 0);
+    assert_eq!(whole["replacements"], 0);
+    assert_eq!(whole["onward"]["pending_terminal_events"], 0);
+    for car in ["1", "2"] {
+        for (leg, train) in [(1, "3"), (2, "4"), (3, "5"), (4, "6")] {
+            assert_eq!(execution(&whole, car, leg)["status"], "arrived");
+            assert_eq!(execution(&whole, car, leg)["train"], train);
+        }
+        assert_eq!(location(&whole, car), &json!({"train":"6"}));
+        assert_eq!(transfer_count(&whole, car, "5", "set_out"), 1);
+        assert_eq!(transfer_count(&whole, car, "6", "pick_up"), 1);
+    }
+    assert_eq!(
+        whole["onward"]["destination_arrivals"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        whole["physical"]["terminal_completions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let work = whole["onward"]["terminal_completions"].as_array().unwrap();
+    assert_eq!(
+        work.len(),
+        7,
+        "incoming work must not be reported a second time"
+    );
+    let earlier = terminal_visit(&whole, "30", "3");
+    let first = terminal_visit(&whole, "1", "5");
+    let second = terminal_visit(&whole, "2", "5");
+    let arrived = tick(&first["arrived_by"]);
+    assert_eq!(
+        first["arrived_by"],
+        execution(&whole, "1", 3)["arrival_event"]
+    );
+    assert_eq!(
+        second["arrived_by"],
+        execution(&whole, "2", 3)["arrival_event"]
+    );
+    assert!(tick(&earlier["started_by"]) < arrived && arrived < tick(&earlier["finished_by"]));
+    assert_eq!(tick(&first["started_by"]), tick(&earlier["finished_by"]));
+    assert_eq!(tick(&second["started_by"]), tick(&first["finished_by"]));
+    for visit in [first, second] {
+        assert_eq!(visit["yard"], 3);
+        assert_eq!(visit["server"], 0);
+        assert_eq!(visit["work_ms"], "600000");
+        assert!(visit["queue_ms"].as_str().unwrap().parse::<u64>().unwrap() > 0);
+    }
+    for until in [arrived, tick(&first["finished_by"])] {
+        let cp = path("shared-pool-prefix");
+        let paused = parsed(run(&p, until, &["--checkpoint", cp.to_str().unwrap()]));
+        no_future_facts(&paused, until);
+        if until == arrived {
+            assert_eq!(location(&paused, "1"), &json!({"train":"5"}));
+            assert_eq!(location(&paused, "2"), &json!({"train":"5"}));
+            assert_eq!(paused["onward"]["pending_terminal_events"], 5);
+        }
+        let expected: Vec<_> = work
+            .iter()
+            .filter(|row| tick(&row["finished_by"]) <= until)
+            .cloned()
+            .collect();
+        assert_eq!(paused["onward"]["terminal_completions"], json!(expected));
+        let resume = ["--resume", cp.to_str().unwrap()];
+        assert_eq!(parsed(run(&p, until, &resume)), paused);
+        assert_eq!(parsed(run(&p, finish, &resume)), whole);
+    }
+    eprintln!(
+        "a five-leg physical journey revisits a busy terminal, waits for its old reservation, and resumes every original work fact exactly"
+    );
+}
+
+#[test]
+fn onward_work_shares_incoming_servers_without_releasing_or_double_counting_them() {
+    let mut scenario = reentrant_fixture();
+    scenario["timetable"]["services"][3]["to"] = json!(2);
+    scenario["timetable"]["services"][4]["from"] = json!(2);
+    for job in scenario["physical"]["jobs"].as_array_mut().unwrap() {
+        if job["train"] == 5 {
+            job["yard"] = json!(2);
+        }
+    }
+    scenario["physical"]["jobs"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "car":3, "train":"east", "yard":2, "duration_ms":35_000_000
+        }));
+    let p = input("incoming-shared-pool", &scenario);
+    let finish = 80_000_000;
+    let whole = parsed(run(&p, finish, &[]));
+    assert_eq!(whole["connections_made"], 8);
+    assert_eq!(whole["missed"], 0);
+    assert_eq!(whole["onward"]["pending_terminal_events"], 0);
+    let initial = whole["physical"]["terminal_completions"]
+        .as_array()
+        .unwrap();
+    assert_eq!(initial.len(), 3);
+    let occupied = initial.iter().find(|row| row["car"] == "3").unwrap();
+    assert_eq!(occupied["server"], 0);
+    let first = terminal_visit(&whole, "1", "5");
+    let second = terminal_visit(&whole, "2", "5");
+    let arrived = tick(&first["arrived_by"]);
+    assert!(tick(&occupied["started_by"]) < arrived && arrived < tick(&occupied["finished_by"]));
+    assert_eq!(first["yard"], 2);
+    assert_eq!(
+        first["server"], 1,
+        "the incoming job still owns server zero"
+    );
+    assert_eq!(second["server"], 1);
+    assert_eq!(first["queue_ms"], "0");
+    assert_eq!(second["queue_ms"], "600000");
+    assert_eq!(tick(&first["started_by"]), arrived);
+    assert_eq!(tick(&second["started_by"]), tick(&first["finished_by"]));
+    let onward = whole["onward"]["terminal_completions"].as_array().unwrap();
+    assert_eq!(onward.len(), 7);
+    assert!(onward.iter().all(|row| row["train"] != "1"));
+    let cp = path("incoming-reservation-prefix");
+    let paused = parsed(run(&p, arrived, &["--checkpoint", cp.to_str().unwrap()]));
+    no_future_facts(&paused, arrived);
+    assert_eq!(paused["physical"]["pending_terminal_events"], 1);
+    assert_eq!(paused["onward"]["pending_terminal_events"], 4);
+    let resume = ["--resume", cp.to_str().unwrap()];
+    assert_eq!(parsed(run(&p, arrived, &resume)), paused);
+    assert_eq!(parsed(run(&p, finish, &resume)), whole);
+    eprintln!(
+        "returning freight uses the second server while initial incoming work retains the first, with one report and event count per job"
+    );
+}
+
 #[test]
 fn three_leg_journey_preserves_fifo_custody_and_checkpoint_prefixes() {
     let p = input("journey", &fixture());
