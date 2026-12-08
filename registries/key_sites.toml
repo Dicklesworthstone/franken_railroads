@@ -171,7 +171,7 @@ role = "decode"
 note = "freight power unit carrier railroad from the scenario's power rows (BD-0169.3; bind_card since 57fce82)"
 
 [[site]]
-site = "frr_kernel::terminal::new"
+site = "frr_kernel::terminal::with_calendar"
 role = "mint"
 note = "fixed terminal handling server pool targets"
 

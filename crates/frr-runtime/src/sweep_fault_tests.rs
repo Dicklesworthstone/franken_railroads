@@ -317,9 +317,10 @@ fn failed_world_retirement_has_an_owner_and_can_recover_without_an_ownerless_wai
     assert_eq!(locked(&pool.inner.state).failed_retirements.len(), 1);
     drop(failed);
 
-    // No timing assertion or blocked runtime: poll this admission exactly once.
-    // Its only occupied worker permit belongs to a retired, retained ticket.
-    let next = pool
+    // The autonomous driver may already have observed the same denial. Poll
+    // once to prove this retired, retained permit cannot cause an ownerless
+    // wait; cancellation is valid only after the driver's primary denial.
+    let denied = pool
         .start(&owner, plan(904, 1), Arc::clone(&runner))
         .unwrap();
     let cx = rt
@@ -327,31 +328,79 @@ fn failed_world_retirement_has_an_owner_and_can_recover_without_an_ownerless_wai
         .request_cx_with_budget(asupersync::Budget::INFINITE);
     let mut acquisition = Box::pin(pool.inner.acquire(
         &cx,
-        &next.shared,
-        &next.shared.plan.worlds[0],
+        &denied.shared,
+        &denied.shared.plan.worlds[0],
     ));
     let mut task = Context::from_waker(Waker::noop());
-    assert!(matches!(
-        Pin::as_mut(&mut acquisition).poll(&mut task),
-        Poll::Ready(Err(SweepError::Admission(_)))
-    ));
+    match Pin::as_mut(&mut acquisition).poll(&mut task) {
+        Poll::Ready(Err(SweepError::Admission(_))) => {}
+        Poll::Ready(Err(SweepError::Cancelled)) => {
+            let primary = locked(&denied.shared.state).failure.clone();
+            assert!(
+                matches!(primary.as_ref(), Some(SweepError::Admission(_))),
+                "driver cancellation must preserve its primary admission denial: {primary:?}"
+            );
+        }
+        other => {
+            panic!("a retired permit without a live worker must refuse immediately: {other:?}")
+        }
+    }
     drop(acquisition);
     assert_eq!(runner.calls.load(Ordering::SeqCst), 1);
+
+    // Keep the fault active until the actual driver has published its terminal
+    // failure. Repair cannot turn this already-denied sweep into a success.
+    let refused = rt.block_on(denied.wait()).unwrap();
+    assert!(matches!(refused.receipt, JobReceipt::Failed { .. }));
+    assert!(refused.worlds().is_empty());
+    assert_eq!(refused.progress.phase, SweepPhase::Failed);
+    assert_eq!(refused.progress.admitted, 0);
+    assert_eq!(refused.progress.active, 0);
+    assert_eq!(refused.progress.finished, 0);
+    let primary = locked(&denied.shared.state).failure.clone();
+    assert!(
+        matches!(primary.as_ref(), Some(SweepError::Admission(_))),
+        "the autonomous driver must fail on admission, not another cause: {primary:?}"
+    );
+    assert_eq!(runner.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(fault.attempts.load(Ordering::SeqCst), 2);
+    assert_eq!(pool.admission_metrics().occupancy.sweep_workers, 1);
+    assert_eq!(pool.admission_metrics().occupancy.finalizer, 0);
+    {
+        let state = locked(&pool.inner.state);
+        assert_eq!(state.live_workers, 0);
+        assert_eq!(state.failed_retirements.len(), 1);
+    }
+    assert_no_world_or_manifest(&pool);
+    drop(refused);
 
     fault.enabled.store(false, Ordering::SeqCst);
     assert_eq!(pool.recover_retirements().unwrap(), 1);
     assert_eq!(pool.recover_retirements().unwrap(), 0);
     assert_eq!(pool.admission_metrics().occupancy.sweep_workers, 0);
-    let completed = rt.block_on(next.wait()).unwrap();
+    let recovered = pool
+        .start(&owner, plan(909, 1), Arc::clone(&runner))
+        .unwrap();
+    assert_ne!(recovered.id(), denied.id());
+    let completed = rt.block_on(recovered.wait()).unwrap();
     assert!(matches!(completed.receipt, JobReceipt::Complete { .. }));
     assert_eq!(completed.worlds().len(), 1);
+    assert_eq!(
+        completed.worlds()[0].output_root,
+        Digest::hash(b"fault-test-world-output")
+    );
+    assert_eq!(completed.progress.admitted, 1);
+    assert_eq!(completed.progress.finished, 1);
+    assert_eq!(completed.progress.active, 0);
     assert_eq!(runner.calls.load(Ordering::SeqCst), 2);
     assert_eq!(pool.admission_metrics().occupancy.sweep_workers, 0);
+    assert_eq!(pool.admission_metrics().occupancy.finalizer, 0);
+    assert!(locked(&pool.inner.state).failed_retirements.is_empty());
     drop(completed);
     assert_eq!(pool.byte_accounts().working_bytes, 0);
     assert_eq!(pool.byte_accounts().retained_result_bytes, 0);
     eprintln!(
-        "failed retirement remained owned, refused a dead wait, and released once after repair"
+        "failed retirement remained owned, driver admission failed without a dead wait, and a fresh sweep completed after one repair"
     );
 }
 
