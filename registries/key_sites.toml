@@ -171,6 +171,11 @@ role = "decode"
 note = "freight power unit carrier railroad from the scenario's power rows (BD-0169.3; bind_card since 57fce82)"
 
 [[site]]
+site = "xtask::run_freight::interchange::bind"
+role = "decode"
+note = "declared terminal interchange attempts, lineages, and carrier identities"
+
+[[site]]
 site = "frr_kernel::terminal::with_calendar"
 role = "mint"
 note = "fixed terminal handling server pool targets"

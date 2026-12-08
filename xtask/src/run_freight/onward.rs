@@ -27,12 +27,15 @@ use frr_kernel::{
         DepartureConsist, MovementReplay, MovementScript, MovementStage, ReplayGuards,
         ReplayOptions, RunStep, TrainCrewAssignment, TrainRun,
         connection::{TrainServiceBinding, YardAnchorBinding},
-        dispatch::{DispatchRequest, ParkedTrain, compile_dispatch},
+        dispatch::{DispatchHandoff, DispatchRequest, ParkedTrain, compile_dispatch_with_handoffs},
         execution::{ExecutionInput, ExecutionStatus, observe_execution},
     },
     terminal::{TerminalCalendar, TerminalReplay},
 };
-use frr_plan::check::{connections::Boarding, itinerary::CarryingLeg};
+use frr_plan::check::{
+    connections::Boarding,
+    itinerary::{CarryingLeg, Handoff},
+};
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -272,6 +275,9 @@ struct Selection {
     activated: Tick,
     recovery: bool,
     observable_from: Tick,
+    /// The exact handoff checked for this leg, including a replacement's
+    /// opening transfer whose previous leg is outside the replacement suffix.
+    handoff: Option<Handoff>,
 }
 
 struct DepartureTiming {
@@ -399,6 +405,16 @@ fn preserve_movement(previous: &MovementReplay, next: &MovementReplay) -> Result
     for transfer in previous.committed_switches() {
         if !next.committed_switches().any(|actual| actual == transfer) {
             return Err("onward stage changed a committed custody transfer".into());
+        }
+    }
+    for transfer in previous.custody_transfers() {
+        if !next.custody_transfers().any(|actual| actual == transfer) {
+            return Err("onward stage changed a committed interchange custody event".into());
+        }
+    }
+    for event in previous.handoff_events() {
+        if !next.handoff_events().any(|actual| actual == event) {
+            return Err("onward stage changed a committed interchange workflow event".into());
         }
     }
     Ok(())
@@ -577,6 +593,9 @@ pub(super) fn prepare(
             activated: attempt.trip.trip.built_at,
             recovery: false,
             observable_from: attempt.trip.trip.built_at,
+            handoff: attempt.trip.witnesses[attempt.leg]
+                .transfer
+                .and_then(|index| dated.transfers[index].handoff),
         };
         let previous = attempt
             .leg
@@ -718,7 +737,18 @@ pub(super) fn prepare(
                 }
             })
             .collect::<Vec<_>>();
-        builder.stage(&full, &work, &services, &requests)?;
+        let handoffs = latest
+            .values()
+            .filter_map(|&(index, inbound)| {
+                let selected = &selections[index];
+                selected.handoff.map(|handoff| DispatchHandoff {
+                    car: selected.trip.trip.car,
+                    inbound,
+                    handoff,
+                })
+            })
+            .collect::<Vec<_>>();
+        builder.stage(&full, &work, &services, &requests, &handoffs)?;
         for selected in selections
             .iter()
             .filter(|selected| selected.recovery && services.contains(&selected.service.train))
@@ -762,6 +792,20 @@ pub(super) fn prepare(
             .map_err(|e| format!("onward terminal execution: {e:?}"))?;
         preserve_work(&work, &next_work)?;
         work = next_work;
+        // A later connection consumes actual custody, so its handoff commits
+        // after this stage's arrival/work and before the next boarding replay.
+        if builder.admit_handoffs(&full, &work)? {
+            let next = builder.replay()?;
+            preserve_movement(&full, &next)?;
+            full = next;
+            let mut next_work = TerminalReplay::with_calendar(&full, calendar.clone())
+                .map_err(|e| format!("interchange terminal reservations: {e}"))?;
+            next_work
+                .run(u64::MAX)
+                .map_err(|e| format!("interchange terminal execution: {e:?}"))?;
+            preserve_work(&work, &next_work)?;
+            work = next_work;
+        }
     }
     let dispatch::Builder {
         mut script,
@@ -1170,6 +1214,26 @@ impl Prepared {
                 (row.step == 0 && row.stage == MovementStage::Enter).then_some((row.train, event))
             })
             .collect();
+        let operating = self.options.operating_plan.iter()
+            .flat_map(|plan| &plan.assignments)
+            .filter(|assignment| self.onward_trains.contains(&assignment.train)
+                && departed_trains.contains_key(&assignment.train))
+            .map(|assignment| {
+                use frr_net_schema::rights::OperatingRightKind;
+                let right = assignment.leg.permission();
+                json!({
+                    "train": assignment.train.serial().to_string(),
+                    "operating_carrier": assignment.leg.spec().operating_carrier.get(),
+                    "commercial_carrier": assignment.commercial_carrier.map(|carrier| carrier.get()),
+                    "right_kind": match right.spec().kind {
+                        OperatingRightKind::DirectOperation => "owner",
+                        OperatingRightKind::Trackage { .. } => "trackage",
+                        OperatingRightKind::Haulage => "haulage",
+                    },
+                    "permission_digest": right.digest(),
+                    "departure_event": departed_trains[&assignment.train],
+                })
+            }).collect::<Vec<_>>();
         let dispatch: Vec<_> = self
             .departure_timings
             .iter()
@@ -1278,7 +1342,8 @@ impl Prepared {
             report: json!({ "scope": "finite_physical_onward_carriage_and_terminal_arrival",
             "movement_trace": report.trace, "dispatch_binding": self.dispatch_binding, "recovery_boarding_trace": recovery.report().trace,
             "connections_made": made, "missed": missed, "executions": executions, "destination_arrivals": arrivals, "dispatch": dispatch,
-            "car_departures": departures, "committed_transfers": moves, "car_locations": locations,
+            "car_departures": departures, "committed_transfers": moves, "car_locations": locations, "operating": operating,
+            "interchange": super::interchange::report(&movement),
             "terminal_completions": terminal_completions, "pending_terminal_events": pending_terminal,
             "crews": crews, "power": power, "equipment": equipment }),
         })

@@ -348,12 +348,13 @@ replacement-boarding replay. Restore checks their exact prefixes against the
 recorded horizon. Future itinerary revisions, pickups and departures remain
 absent from the observer output until they are issued or committed.
 
-This is a finite same-owner synthetic operation using declared off-network
-terminal staging. It supports nonempty parked outbound consists and one
-selected onward carrying leg per original or replacement itinerary. Cross-carrier
-custody requires a separate authenticated handoff and is refused by this bridge.
-Receiving-track capacity, classification maneuvers, brake/crew work, and
-execution of further connections remain separate capabilities.
+This example is a finite same-owner synthetic operation using declared
+off-network terminal staging and nonempty parked outbound consists. Successive
+physical transfers, named crew/power checks and carrier changes use the
+extensions below. Cross-carrier custody requires the separate authenticated
+handoff protocol; a timetable eligibility value alone cannot transfer a car.
+Receiving-track geometry, classification maneuvers and brake work remain
+separate capabilities.
 
 ### Compare promised and actual terminal arrival
 
@@ -467,8 +468,8 @@ cars together. Each shared train occupies one stage. Terminal pools can serve
 several stages: an immutable reservation calendar retains earlier jobs' servers,
 start and finish times, and event identities. Later jobs enter after the pool's
 last admitted arrival/car FIFO key; an earlier arrival that would reorder the
-reserved work is refused. Same-carrier custody and the existing synthetic
-physical network remain the operating scope.
+reserved work is refused. Carrier changes use the separately declared and
+executed interchange protocol below on the same synthetic physical network.
 
 `onward.executions` reports each reached connection, and
 `onward.terminal_completions` gives its authentic arrival, start and finish
@@ -476,6 +477,59 @@ events with queue and work durations. `connections_made` counts actual onward
 carriage across all reached legs; `missed` includes later cutoff misses.
 Intermediate arrivals never count as destination arrivals. Checkpoints preserve
 movement, additional boarding and terminal-work prefixes.
+
+### Transfer actual freight custody between carriers
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/cross-carrier-journey.json --until-ms 60000000
+```
+
+The incoming carrier delivers a named car at the terminal. Its completed
+handling job supplies a real setout; the receiving carrier can pick it up only
+after the agreement's custody condition commits. The onward train then moves
+that same conserved car under explicitly selected trackage rights. Initial
+parked cars declare `external_custodian: 2`, and carrier-2 onward services
+declare `operation: "trackage"`. Existing carrier-1 inputs retain owner
+operation. Parking validates the whole batch before assembling any train.
+
+`physical.handoffs` declares each attempt's interchange, from/to carriers,
+physical yard, offer and acknowledgment times, delivery cutoff, receiving-slot
+capacity and admitted members. Each member pins a car, inbound train, lineage,
+required documentary evidence, delivered documents and optional receipt time.
+The example fixture shows the complete input. Its `custody_on` may be:
+
+- `physical_delivery`: transfer on the actual delivery following setout.
+- `confirmed_receipt`: transfer on the confirmed receipt of that delivery.
+- `delivery_with_documentation`: transfer when actual delivery and all pinned
+  documentary requirements have committed for that car and attempt. Documents
+  may arrive before delivery or afterward.
+
+Offer, acknowledgment, delivery, documentation, receipt and custody keep their
+own event identities. The delivery cutoff does not turn later paperwork into
+an earlier event. Missing qualification leaves the car held; a completed
+terminal job alone cannot make it available to the receiving train. A custody
+event at the boarding cutoff supplies readiness in a later superdense round,
+so the original connection remains missed. A later checked recovery can reuse
+the genuine custody transfer without setting out or transferring the car again.
+
+`physical.interchange` and `onward.interchange` expose only committed workflow
+events and custody transfers from their respective replay scopes, including
+the arrival, setout, delivery and qualifying event keys. `onward.operating`
+shows the operator, commercial carrier and admitted right after actual
+departure. Checkpoints bind the agreement and its evidence and preserve the
+same custody boundary when resumed.
+
+The staged compiler preserves already resolved acknowledgments and refusals.
+If a later-added pickup would turn a previously compiled capacity refusal into
+an acceptance, the combined schedule is refused. General rescheduling between
+simultaneous handoff attempts and their future receiving pickups is unfinished.
+
+This executable scope uses declared terminal receiving slots and off-corridor
+setouts. Receiving-track geometry, classification maneuvers, customs releases
+and commercial settlement remain separate unfinished adapters. Transit rights
+do not grant interchange permission; the pinned handoff declaration supplies
+that separate scenario input. Onward haulage still requires distinct crew and
+power scheduling for its physical operator before it can be admitted here.
 
 ### Reuse a terminal's handling capacity on a returning journey
 

@@ -190,8 +190,21 @@ pub(super) fn prepare(
             stop: movement.board.stop(),
             block: movement.block,
         };
-        let ready = readiness.at.max(tick_after(next.activated)?);
-        authenticate(input, causes, movement, car, ready, completion.completed)?;
+        let handoff = next.trip.witnesses[next.leg]
+            .transfer
+            .and_then(|index| dated.transfers[index].handoff);
+        let available = super::super::interchange::readiness(
+            source,
+            car,
+            next.inbound,
+            movement.carrier,
+            handoff,
+            readiness.at.max(tick_after(next.activated)?),
+            completion.completed,
+        )?;
+        if let Some((ready, cause)) = available {
+            authenticate(input, causes, movement, car, ready, cause)?;
+        }
         let arrival = observed
             .arrival
             .expect("checked committed predecessor arrival");
@@ -207,7 +220,7 @@ pub(super) fn prepare(
             trip: next.trip.clone(),
             leg: next.leg,
             arrived: arrival.committed_by.t,
-            ready,
+            ready: available.map(|row| row.0),
             report_lag,
         });
         let index = selections.len();
@@ -218,6 +231,7 @@ pub(super) fn prepare(
             activated: next.activated,
             recovery: true,
             observable_from: arrival.committed_by.t.max(next.activated),
+            handoff,
         });
         requests.push((index, next.inbound));
     }

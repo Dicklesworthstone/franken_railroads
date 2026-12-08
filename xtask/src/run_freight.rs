@@ -5,6 +5,7 @@ pub(crate) mod compare;
 mod crews;
 mod equipment;
 mod input;
+mod interchange;
 mod onward;
 mod output;
 mod performance;
@@ -111,9 +112,17 @@ fn generated_reports(
             .iter()
             .find(|a| a.car == outcome.car && a.boarding == outcome.boarding)
             .ok_or("committed outcome has no booked attempt")?;
+        let Some(available) = attempt.ready else {
+            // A held interchange car supplies no available-car report. Its
+            // actual missed close remains visible without fabricating release.
+            continue;
+        };
         let ready = replay
             .ready_event(outcome.boarding, outcome.car)
             .ok_or("miss has no committed readiness fact")?;
+        if ready.t != available {
+            return Err("report readiness differs from its committed boarding event".into());
+        }
         let observed = outcome.close_event.t.max(ready.t);
         let delivered = observed
             .checked_add(attempt.report_lag)
@@ -133,7 +142,7 @@ fn generated_reports(
             missed_leg: attempt.leg,
             location: attempt.trip.trip.legs[attempt.leg].yard,
             arrived_at: attempt.arrived,
-            ready_at: attempt.ready,
+            ready_at: available,
             observed_at: observed,
             delivered_at: delivered,
         });

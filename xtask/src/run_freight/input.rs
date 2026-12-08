@@ -60,7 +60,8 @@ pub(super) struct Attempt {
     pub trip: CheckedTrip,
     pub leg: usize,
     pub arrived: Tick,
-    pub ready: Tick,
+    /// None while actual interchange custody is still unavailable.
+    pub ready: Option<Tick>,
     pub report_lag: DurationMs,
 }
 pub(super) struct Prepared {
@@ -204,8 +205,12 @@ impl Scenario {
                                 .into(),
                         );
                     }
-                    let (arrived, available, cause) = source.readiness(&trip, event.leg, dated)?;
-                    (arrived, available, Some(cause))
+                    let (arrived, available) = source.readiness(&trip, event.leg, dated)?;
+                    (
+                        arrived,
+                        available.map(|row| row.0),
+                        available.map(|row| row.1),
+                    )
                 }
                 None => (
                     Tick::new(
@@ -213,15 +218,15 @@ impl Scenario {
                             .arrived_ms
                             .ok_or("authored boarding requires arrived_ms")?,
                     ),
-                    Tick::new(
+                    Some(Tick::new(
                         event
                             .available_ms
                             .ok_or("authored boarding requires available_ms")?,
-                    ),
+                    )),
                     None,
                 ),
             };
-            if available < arrived {
+            if available.is_some_and(|available| available < arrived) {
                 return Err(format!("car {} is available before it arrives", event.car));
             }
             if event.leg > 0 && arrived < trip.trip.legs[event.leg - 1].planned_depart {
@@ -232,26 +237,30 @@ impl Scenario {
             }
             // Use the same admitted transfer standard and carrier handoff as
             // the itinerary checker; a caller cannot omit inspection time.
-            let mut ready = available;
-            if event.leg == 0 {
-                let release = initial
-                    .requests
-                    .iter()
-                    .find(|r| r.release.car == car)
-                    .expect("preview contains only initial releases");
-                ready = ready.max(release.release.ready).max(initial.at);
-            }
-            if let Some(index) = witness.transfer {
-                let transfer = &dated.transfers[index];
-                ready = ready.max(
-                    arrived
-                        .checked_add(transfer.standard)
-                        .map_err(|e| e.to_string())?,
-                );
-                if let Some(handoff) = transfer.handoff {
-                    ready = ready.max(handoff.eligible_at);
-                }
-            }
+            let ready = available
+                .map(|mut ready| -> Result<Tick, String> {
+                    if event.leg == 0 {
+                        let release = initial
+                            .requests
+                            .iter()
+                            .find(|r| r.release.car == car)
+                            .expect("preview contains only initial releases");
+                        ready = ready.max(release.release.ready).max(initial.at);
+                    }
+                    if let Some(index) = witness.transfer {
+                        let transfer = &dated.transfers[index];
+                        ready = ready.max(
+                            arrived
+                                .checked_add(transfer.standard)
+                                .map_err(|e| e.to_string())?,
+                        );
+                        if let Some(handoff) = transfer.handoff {
+                            ready = ready.max(handoff.eligible_at);
+                        }
+                    }
+                    Ok(ready)
+                })
+                .transpose()?;
             let boarding = Boarding {
                 run: leg.run,
                 stop: leg.board_at_stop,
@@ -281,15 +290,17 @@ impl Scenario {
                     superseded_at: None,
                 });
             }
-            readiness.push(ScheduledReadiness {
-                boarding,
-                car,
-                at: ready,
-                order: match event.same_tick {
-                    EqualOrder::BeforeClose => ReadinessOrder::BeforeClose,
-                    EqualOrder::AfterClose => ReadinessOrder::AfterClose,
-                },
-            });
+            if let Some(ready) = ready {
+                readiness.push(ScheduledReadiness {
+                    boarding,
+                    car,
+                    at: ready,
+                    order: match event.same_tick {
+                        EqualOrder::BeforeClose => ReadinessOrder::BeforeClose,
+                        EqualOrder::AfterClose => ReadinessOrder::AfterClose,
+                    },
+                });
+            }
             attempts.push(Attempt {
                 car,
                 boarding,

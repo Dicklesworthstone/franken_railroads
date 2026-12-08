@@ -34,6 +34,8 @@ pub(super) struct Scenario {
     power: Option<Value>,
     #[serde(default)]
     equipment: Option<Value>,
+    #[serde(default)]
+    handoffs: Vec<super::interchange::Agreement>,
 }
 
 #[derive(Deserialize)]
@@ -122,6 +124,8 @@ pub(super) struct Prepared {
     pub(super) crew: Option<Value>,
     pub(super) power: Option<Value>,
     pub(super) equipment: Option<Value>,
+    pub(super) handoffs: Vec<frr_kernel::movement::interchange::HandoffAttempt>,
+    pub(super) admitted_handoffs: BTreeSet<frr_core::key::HandoffAttemptId>,
     guards: ReplayGuards,
 }
 
@@ -349,6 +353,32 @@ impl Scenario {
             .map_err(|e| format!("terminal inputs: {e:?}"))?;
         work.run(u64::MAX)
             .map_err(|e| format!("terminal execution: {e:?}"))?;
+        let handoffs = super::interchange::bind(
+            &self.handoffs,
+            &source,
+            &self.onward,
+            &yards,
+            &jobs,
+            &deferred_jobs,
+        )?;
+        let mut admitted_handoffs = BTreeSet::new();
+        if super::interchange::admit(
+            &full,
+            &work,
+            &yards,
+            &handoffs,
+            &mut admitted_handoffs,
+            &mut source.options,
+        )? {
+            full = MovementReplay::with_options(source.script.clone(), source.options.clone())
+                .map_err(|e| format!("physical interchange inputs: {e}"))?;
+            full.run(u64::MAX)
+                .map_err(|e| format!("physical interchange execution: {e}"))?;
+            work = TerminalReplay::new(&full, terminals.clone(), jobs.clone())
+                .map_err(|e| format!("interchange terminal inputs: {e:?}"))?;
+            work.run(u64::MAX)
+                .map_err(|e| format!("interchange terminal execution: {e:?}"))?;
+        }
         Ok(Prepared {
             source,
             full,
@@ -362,6 +392,8 @@ impl Scenario {
             crew: self.crew.clone(),
             power: self.power.clone(),
             equipment: self.equipment.clone(),
+            handoffs,
+            admitted_handoffs,
             guards,
         })
     }
@@ -373,7 +405,7 @@ impl Prepared {
         trip: &CheckedTrip,
         leg: usize,
         dated: &DatedGraph,
-    ) -> Result<(Tick, Tick, EventKey), String> {
+    ) -> Result<(Tick, Option<(Tick, EventKey)>), String> {
         let inbound = leg
             .checked_sub(1)
             .and_then(|i| trip.witnesses.get(i))
@@ -410,11 +442,26 @@ impl Prepared {
         let ready = connection
             .readiness(completion.ready_at(), ReadinessOrder::BeforeClose)
             .map_err(|e| format!("physical readiness: {e:?}"))?;
-        Ok((
-            connection.arrival().committed_by.t,
-            ready.at,
-            completion.completed,
-        ))
+        let handoff = trip.witnesses[leg]
+            .transfer
+            .and_then(|index| dated.transfers[index].handoff);
+        let available = if self.onward.is_empty() && self.handoffs.is_empty() {
+            // The original handling-only experiment checks cutoff eligibility
+            // under its authored handoff floor. It has no receiving physical
+            // train and makes no executed custody or carriage claim.
+            Some((ready.at, completion.completed))
+        } else {
+            super::interchange::readiness(
+                &self.full,
+                trip.trip.car,
+                service.train,
+                dated.movements[trip.witnesses[leg].movement].carrier,
+                handoff,
+                ready.at,
+                completion.completed,
+            )?
+        };
+        Ok((connection.arrival().committed_by.t, available))
     }
 
     pub(super) fn verify_saved(&self, saved: &Saved, until: Tick) -> Result<(), String> {
@@ -474,6 +521,7 @@ impl Prepared {
             "movement_trace": movement_report.trace, "movement_events": movement_report.events,
             "pending_movement_events": movement_report.pending,
             "terminal_trace": terminal_report.trace,
+            "interchange": super::interchange::report(&movement),
             "pending_terminal_events": terminal_report.pending,
             "car_arrivals": movement.arrivals().map(|a| json!({
                 "car": a.car.serial().to_string(), "train": a.train.serial().to_string(),

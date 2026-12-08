@@ -165,10 +165,15 @@ pub(super) fn collect(
         if outcome.disposition != BoardingDisposition::Missed {
             continue;
         }
+        let Some(available) = attempt.ready else {
+            // The car missed while still held by the delivering carrier.
+            // A replacement cannot claim available custody before its cause.
+            continue;
+        };
         let ready = replay
             .ready_event(attempt.boarding, attempt.car)
             .ok_or("onward miss has no actual committed readiness")?;
-        if ready.t != attempt.ready {
+        if ready.t != available {
             return Err("onward report readiness differs from its committed event".into());
         }
         let observed = outcome.close_event.t.max(ready.t);
@@ -192,7 +197,7 @@ pub(super) fn collect(
             missed_leg: attempt.leg,
             location: attempt.trip.trip.legs[attempt.leg].yard,
             arrived_at: attempt.arrived,
-            ready_at: attempt.ready,
+            ready_at: available,
             observed_at: observed,
             delivered_at: delivered,
         };
@@ -321,14 +326,18 @@ pub(super) fn install(
             stop: movement.board.stop(),
             block: movement.block,
         };
-        continuation::authenticate(
-            input,
-            causes,
-            movement,
+        let available = super::super::interchange::readiness(
+            source,
             report.car,
+            inbound.train,
+            movement.carrier,
+            transfer.handoff,
             ready,
             completion.completed,
         )?;
+        if let Some((ready, cause)) = available {
+            continuation::authenticate(input, causes, movement, report.car, ready, cause)?;
+        }
         let report_lag = initial
             .attempts
             .iter()
@@ -341,7 +350,7 @@ pub(super) fn install(
             trip: trip.as_ref().clone(),
             leg: 0,
             arrived: report.arrived_at,
-            ready,
+            ready: available.map(|row| row.0),
             report_lag,
         });
         let index = selections.len();
@@ -352,6 +361,7 @@ pub(super) fn install(
             activated: *at,
             recovery: true,
             observable_from: *at,
+            handoff: transfer.handoff,
         };
         journey.include(&selected, dated)?;
         selections.push(selected);

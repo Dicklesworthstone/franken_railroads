@@ -16,6 +16,7 @@ pub(super) struct Builder<'a> {
     pub(super) departure_timings: Vec<DepartureTiming>,
     pub(super) moves: Vec<frr_kernel::movement::ScheduledSwitch>,
     pub(super) dispatch_bindings: Vec<Digest>,
+    admitted_handoffs: BTreeSet<frr_core::key::HandoffAttemptId>,
 }
 
 impl<'a> Builder<'a> {
@@ -103,9 +104,52 @@ impl<'a> Builder<'a> {
             complements,
             route_inputs: Vec::new(),
             departure_timings: Vec::new(),
-            moves: Vec::new(),
+            moves: physical
+                .full
+                .committed_switches()
+                .filter(|cut| {
+                    physical
+                        .handoffs
+                        .iter()
+                        .filter(|attempt| physical.admitted_handoffs.contains(&attempt.attempt))
+                        .flat_map(|attempt| &attempt.members)
+                        .any(|member| {
+                            member.inbound == cut.work.train
+                                && cut.work.set_out.contains(&member.car)
+                                && physical.full.arrivals().any(|arrival| {
+                                    arrival.car == member.car
+                                        && arrival.train == member.inbound
+                                        && arrival.committed_by < cut.committed_by
+                                })
+                        })
+                })
+                .map(|cut| frr_kernel::movement::ScheduledSwitch {
+                    at: cut.committed_by.t,
+                    work: cut.work.clone(),
+                })
+                .collect(),
             dispatch_bindings: Vec::new(),
+            admitted_handoffs: physical.admitted_handoffs.clone(),
         })
+    }
+
+    pub(super) fn admit_handoffs(
+        &mut self,
+        source: &MovementReplay,
+        work: &TerminalReplay,
+    ) -> Result<bool, String> {
+        let old_switches = self.options.switches.len();
+        let changed = super::super::interchange::admit(
+            source,
+            work,
+            &self.physical.yards,
+            &self.physical.handoffs,
+            &mut self.admitted_handoffs,
+            &mut self.options,
+        )?;
+        self.moves
+            .extend_from_slice(&self.options.switches[old_switches..]);
+        Ok(changed)
     }
 
     pub(super) fn stage(
@@ -114,6 +158,7 @@ impl<'a> Builder<'a> {
         work: &TerminalReplay,
         services: &[EntityKey],
         requests: &[DispatchRequest<'_>],
+        handoffs: &[DispatchHandoff],
     ) -> Result<(), String> {
         let parked = self
             .physical
@@ -129,8 +174,15 @@ impl<'a> Builder<'a> {
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
-        let dispatch = compile_dispatch(source, work, &self.physical.yards, &parked, requests)
-            .map_err(|e| format!("onward terminal dispatch: {e}"))?;
+        let dispatch = compile_dispatch_with_handoffs(
+            source,
+            work,
+            &self.physical.yards,
+            &parked,
+            requests,
+            handoffs,
+        )
+        .map_err(|e| format!("onward terminal dispatch: {e}"))?;
         let mut runs = Vec::new();
         let mut departures = Vec::new();
         let units: BTreeMap<_, _> = self
