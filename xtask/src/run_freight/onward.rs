@@ -16,7 +16,7 @@ use frr_core::{
 use frr_gen::{
     movement::{
         admission::RouteCalendar,
-        corridor::Passage,
+        corridor::{Passage, RouteDwell},
         freight::{FreightTrain, schedule_freight_route},
     },
     performance::{Makeup, RailCondition, ShortlinePerformance, VehicleClass},
@@ -25,7 +25,7 @@ use frr_kernel::{
     boarding::{BoardingInput, BoardingRow, ReadinessCause, ReadinessOrder, ScheduledReadiness},
     entity::{CarLocation, Consist},
     movement::{
-        DepartureConsist, MovementReplay, MovementScript, MovementStage, ReplayGuards,
+        CrewRelief, DepartureConsist, MovementReplay, MovementScript, MovementStage, ReplayGuards,
         ReplayOptions, RunStep, TrainCrewAssignment, TrainRun,
         connection::{TrainServiceBinding, YardAnchorBinding},
         dispatch::{DispatchHandoff, DispatchRequest, ParkedTrain, compile_dispatch_with_handoffs},
@@ -57,10 +57,20 @@ pub(super) struct Service {
     ruling_grade_ppm: i32,
     #[serde(default)]
     departure_delay_ms: u64,
+    /// Fixed internal stops, numbered by the selected physical route's passages.
+    #[serde(default)]
+    dwells: Vec<Dwell>,
     /// The synthetic transit permission requested for this carrying service.
     /// Omission retains owner-carrier operation for existing scenarios.
     #[serde(default)]
     operation: Option<source::Operation>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Dwell {
+    after_step: u32,
+    duration_ms: u64,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -89,6 +99,26 @@ impl From<Rail> for RailCondition {
 }
 
 impl Service {
+    pub(super) fn route_dwells(&self, passages: &[Passage]) -> Result<Vec<RouteDwell>, String> {
+        self.dwells
+            .iter()
+            .map(|dwell| {
+                let index = usize::try_from(dwell.after_step)
+                    .map_err(|_| "onward dwell step is outside the route")?;
+                if index
+                    .checked_add(1)
+                    .is_none_or(|next| next >= passages.len())
+                {
+                    return Err("onward dwell must follow an internal physical route step".into());
+                }
+                Ok(RouteDwell {
+                    at: passages[index].to,
+                    duration_ms: dwell.duration_ms,
+                })
+            })
+            .collect()
+    }
+
     pub(super) fn is_positioning(&self) -> bool {
         self.kind == ServiceKind::LocomotivePositioning
     }
@@ -367,6 +397,7 @@ pub(super) struct Prepared {
     guards: ReplayGuards,
     named_crews: Option<Vec<TrainCrewAssignment>>,
     execute_crew_duties: bool,
+    crew_reliefs: Vec<CrewRelief>,
     requested_departures: BTreeMap<EntityKey, Tick>,
     recovery_input: BoardingInput,
     recovery_causes: Vec<ReadinessCause>,
@@ -933,26 +964,25 @@ pub(super) fn prepare(
             )
         })
         .transpose()?;
-    let (crews, named_crews) = if let Some(dispatch) = crew_dispatch {
+    let (crews, named_crews, crew_reliefs) = if let Some(dispatch) = crew_dispatch {
         let (plan, names) = dispatch.finish()?;
-        (Some(plan), Some(names))
+        (Some(plan), Some(names), Vec::new())
     } else {
-        (
-            physical
-                .crew
-                .as_ref()
-                .map(|card| {
-                    super::crews::bind(
-                        card,
-                        &script,
-                        &physical.yards,
-                        &requested_departures,
-                        digest,
-                    )
-                })
-                .transpose()?,
-            None,
-        )
+        let (plan, reliefs) = physical
+            .crew
+            .as_ref()
+            .map(|card| {
+                super::crews::bind_with_reliefs(
+                    card,
+                    &script,
+                    &physical.yards,
+                    &requested_departures,
+                    digest,
+                )
+            })
+            .transpose()?
+            .map_or((None, Vec::new()), |(plan, reliefs)| (Some(plan), reliefs));
+        (plan, None, reliefs)
     };
     let guards = ReplayGuards {
         crews,
@@ -1016,6 +1046,7 @@ pub(super) fn prepare(
         guards,
         named_crews,
         execute_crew_duties: physical.execute_crew_duties,
+        crew_reliefs,
         requested_departures,
         recovery_input,
         recovery_causes,
@@ -1048,59 +1079,80 @@ impl Prepared {
         ),
         String,
     > {
-        let mut movement = match (saved, &self.named_crews, self.execute_crew_duties) {
-            (Some(saved), Some(names), true) => MovementReplay::restore_with_named_crew_duties(
-                self.script.clone(),
-                self.options.clone(),
-                self.guards.clone(),
-                names.clone(),
-                &saved.movement,
-                saved.movement_digest,
-            ),
-            (None, Some(names), true) => MovementReplay::with_named_crew_duties(
-                self.script.clone(),
-                self.options.clone(),
-                self.guards.clone(),
-                names.clone(),
-            ),
-            (Some(saved), None, true) => MovementReplay::restore_with_crew_duties(
-                self.script.clone(),
-                self.options.clone(),
-                self.guards.clone(),
-                &saved.movement,
-                saved.movement_digest,
-            ),
-            (None, None, true) => MovementReplay::with_crew_duties(
-                self.script.clone(),
-                self.options.clone(),
-                self.guards.clone(),
-            ),
-            (Some(saved), Some(names), false) => MovementReplay::restore_with_named_crews(
-                self.script.clone(),
-                self.options.clone(),
-                self.guards.clone(),
-                names.clone(),
-                &saved.movement,
-                saved.movement_digest,
-            ),
-            (None, Some(names), false) => MovementReplay::with_named_crews(
-                self.script.clone(),
-                self.options.clone(),
-                self.guards.clone(),
-                names.clone(),
-            ),
-            (Some(saved), None, false) => MovementReplay::restore_with_guards(
-                self.script.clone(),
-                self.options.clone(),
-                self.guards.clone(),
-                &saved.movement,
-                saved.movement_digest,
-            ),
-            (None, None, false) => MovementReplay::with_guards(
-                self.script.clone(),
-                self.options.clone(),
-                self.guards.clone(),
-            ),
+        let mut movement = if !self.crew_reliefs.is_empty() {
+            match saved {
+                Some(saved) => MovementReplay::restore_with_crew_reliefs(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                    self.crew_reliefs.clone(),
+                    self.named_crews.clone(),
+                    &saved.movement,
+                    saved.movement_digest,
+                ),
+                None => MovementReplay::with_crew_reliefs(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                    self.crew_reliefs.clone(),
+                    self.named_crews.clone(),
+                ),
+            }
+        } else {
+            match (saved, &self.named_crews, self.execute_crew_duties) {
+                (Some(saved), Some(names), true) => MovementReplay::restore_with_named_crew_duties(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                    names.clone(),
+                    &saved.movement,
+                    saved.movement_digest,
+                ),
+                (None, Some(names), true) => MovementReplay::with_named_crew_duties(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                    names.clone(),
+                ),
+                (Some(saved), None, true) => MovementReplay::restore_with_crew_duties(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                    &saved.movement,
+                    saved.movement_digest,
+                ),
+                (None, None, true) => MovementReplay::with_crew_duties(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                ),
+                (Some(saved), Some(names), false) => MovementReplay::restore_with_named_crews(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                    names.clone(),
+                    &saved.movement,
+                    saved.movement_digest,
+                ),
+                (None, Some(names), false) => MovementReplay::with_named_crews(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                    names.clone(),
+                ),
+                (Some(saved), None, false) => MovementReplay::restore_with_guards(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                    &saved.movement,
+                    saved.movement_digest,
+                ),
+                (None, None, false) => MovementReplay::with_guards(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                ),
+            }
         }
         .map_err(|e| format!("onward movement checkpoint: {e}"))?;
         let mut recovery = match saved {
@@ -1369,6 +1421,9 @@ impl Prepared {
             .and_then(|report| report["coverage"].as_array_mut())
         {
             for row in coverage {
+                if row["first_step"].as_u64().is_some_and(|step| step > 0) {
+                    continue;
+                }
                 if let Some(timing) = self.departure_timings.iter().find(|timing| {
                     row["train"].as_str() == Some(timing.train.serial().to_string().as_str())
                 }) {

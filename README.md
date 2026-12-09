@@ -725,11 +725,79 @@ an open interval does not close it or advance the replay. Checkpoints bind the
 execution mode, employee facts and work program, and resume the same journals,
 audits, named assignments and physical event sequence.
 
-This is execution of fixed whole-run preparation, operation, securement and
-optional handover under the supplied synthetic regimes. En-route crew relief,
-contact events, cancellation of issued calls, exogenous overtime and automatic
+This mode executes preparation, operation, securement and optional handover under
+the supplied synthetic regimes. Explicit en-route relief is described below.
+Contact events, cancellation of issued calls, exogenous overtime and automatic
 stops at duty limits remain separate work. Omitting `execute_duties` keeps the
 existing guard-only behavior and its explicitly scheduled release basis.
+
+### Relieve a crew while retaining the same train, freight and locomotives
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/relief-journey.json --until-ms 60000000
+```
+
+This journey delivers car 1 on the same onward train 3 while replacing employees
+301 and 302 with employees 501 and 502 at an internal stop. Locomotive 103 stays
+with train 3 throughout. The scenario's synthetic tour-duty cap is 8,200,000 ms:
+one crew cannot cover the complete journey, but both relief assignments can
+cover their own operation and required work through release. The incoming pair
+is explicitly stationed at crew terminal 4, which identifies the stopping
+anchor; no transport to the train is inferred.
+
+The onward service declares its physical stop:
+
+```json
+"dwells": [{ "after_step": 4, "duration_ms": 900001 }]
+```
+
+`after_step` is the zero-based passage index on that service's selected physical
+route. The stop must be internal, unique and positive in duration. The generator
+retimes later head passages and every affected rear clearance, and traffic
+admission reserves the resulting full occupations. A long train can retain
+several approach links while stopped. Merely reaching the stop with its head
+does not release those links. This uses the existing constant-speed travel and
+stationary-dwell model; stop suitability and braking support remain authored
+operating assumptions.
+
+With `execute_duties: true`, the crew card declares the incoming assignment:
+
+```json
+"reliefs": [{
+  "train": 3,
+  "after_step": 4,
+  "terminal": 4,
+  "incoming_assignment": 3001,
+  "terms": {
+    "territories": [7], "jurisdictions": [1],
+    "call_before_ms": 3600000, "lead_ms": 3600000,
+    "prepare_ms": 900000, "securement_ms": 600000, "handover_ms": 300000
+  }
+}]
+```
+
+The original call covers the outgoing segment. Its operating duty ends at the
+stopped head's arrival, followed by its declared securement and handover work.
+That work determines the handover tick. The incoming crew must report at the
+same anchor before that tick and cover its own preparation, remaining movement,
+and final release. The dwell must leave the next movement strictly after the
+handover. Multiple reliefs form an ordered chain with distinct assignment IDs.
+This explicit mode uses fixed calls; `wait_for_crew` is not combined with it.
+
+At handover, the kernel checks the exact incoming pair against the actual roster
+and commits outgoing release plus incoming operation in one Crew transaction.
+The physical train, consist, locomotive custody and track reservations stay
+intact. Later entry requires that committed handover. An unavailable incoming
+employee refuses takeover atomically, retaining the outgoing crew's journal and
+the occupied approach; an eligible spare is not silently substituted.
+
+`onward.crews.reliefs` contains only committed handovers, with the stopping anchor,
+assignment IDs, both employee pairs and the committing event key. Coverage gives
+each assignment's `first_step`, `last_step`, `operating_start_event` and
+`operating_stop_event`. The outgoing stop is a head-exit event, so its
+`clearance_event` remains null. Incoming operation begins at handover, while its
+`departure_event` records the later physical entry. Journals and audits retain
+these distinct facts through checkpoint continuation.
 
 ## Run the freight journey with a finite locomotive fleet
 

@@ -1,6 +1,7 @@
 //! Named crews for the complete physical freight script. Calls keep their
 //! requested departure basis when track occupation or finite power delays the
 //! actual movement.
+mod relief;
 mod schedule;
 pub(super) use schedule::Dispatch;
 
@@ -13,8 +14,8 @@ use frr_core::{
 };
 use frr_crew::hos::ActivityKind;
 use frr_kernel::movement::{
-    CrewDistrict, CrewMovementPlan, MovementReplay, MovementScript, MovementStage, TrainCrewJob,
-    connection::YardAnchorBinding,
+    CrewDistrict, CrewMovementPlan, CrewRelief, MovementReplay, MovementScript, MovementStage,
+    TrainCrewJob, connection::YardAnchorBinding,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -32,6 +33,9 @@ struct Card {
     /// Commit actual employee duty transitions alongside the physical journey.
     #[serde(default)]
     execute_duties: bool,
+    /// Pre-staged incoming crews at explicit internal stopped-head locations.
+    #[serde(default)]
+    reliefs: Vec<relief::Relief>,
     /// Retry unissued onward calls on a finite, scenario-authored time grid.
     #[serde(default)]
     wait_for_crew: Option<schedule::WaitPolicy>,
@@ -54,19 +58,19 @@ pub(super) fn execute_duties(card: Option<&Value>) -> Result<bool, String> {
     .map(|enabled| enabled.unwrap_or(false))
 }
 
-pub(super) fn bind(
+pub(super) fn bind_with_reliefs(
     card: &Value,
     script: &MovementScript,
     yards: &[YardAnchorBinding],
     requested: &BTreeMap<EntityKey, Tick>,
     digest: Digest,
-) -> Result<CrewMovementPlan, String> {
+) -> Result<(CrewMovementPlan, Vec<CrewRelief>), String> {
     let card: Card =
         serde_json::from_value(card.clone()).map_err(|e| format!("freight crew card: {e}"))?;
     if card.wait_for_crew.is_some() {
         return Err("wait_for_crew requires physical onward services".into());
     }
-    bind_card(card, script, yards, requested, digest)
+    bind_program(card, script, yards, requested, digest)
 }
 
 fn bind_card(
@@ -76,6 +80,25 @@ fn bind_card(
     requested: &BTreeMap<EntityKey, Tick>,
     digest: Digest,
 ) -> Result<CrewMovementPlan, String> {
+    let (plan, reliefs) = bind_program(card, script, yards, requested, digest)?;
+    if !reliefs.is_empty() {
+        return Err("crew relief requires fixed calls and explicit stopped-head handovers".into());
+    }
+    Ok(plan)
+}
+
+fn bind_program(
+    card: Card,
+    script: &MovementScript,
+    yards: &[YardAnchorBinding],
+    requested: &BTreeMap<EntityKey, Tick>,
+    digest: Digest,
+) -> Result<(CrewMovementPlan, Vec<CrewRelief>), String> {
+    if !card.reliefs.is_empty() && (!card.execute_duties || card.wait_for_crew.is_some()) {
+        return Err(
+            "crew relief requires execute_duties:true and fixed calls without wait_for_crew".into(),
+        );
+    }
     let (employees, regimes) = card.roster.facts(digest)?;
     let actual_employees = card
         .actual_roster
@@ -89,14 +112,16 @@ fn bind_card(
             Ok(employees)
         })
         .transpose()?;
-    let terminals: BTreeMap<_, _> = yards
+    let mut terminals: BTreeMap<_, _> = yards
         .iter()
         .map(|row| (row.anchor, row.yard.get()))
         .collect();
     if terminals.len() != yards.len() {
         return Err("freight crew terminals must map to distinct physical anchors".into());
     }
+    relief::bind_terminals(&card.reliefs, script, &mut terminals)?;
     let mut calls = Vec::new();
+    let mut reliefs = Vec::new();
     let mut seen = BTreeSet::new();
     for call in card.calls {
         let train = super::physical::key(2, call.train)?;
@@ -120,46 +145,44 @@ fn bind_card(
             .get(&last.to)
             .ok_or("freight crew destination has no planning-yard mapping")?;
         let requested_depart = requested.get(&train).copied().unwrap_or(first.enter);
-        let mut job = call.terms.job_with_wait(
-            AssignmentRef {
-                id: AssignmentId::new(
-                    u32::try_from(call.train)
-                        .map_err(|_| "freight crew train identity exceeds assignment ID range")?,
-                ),
-                version: card.version,
-            },
+        let (jobs, handovers) = relief::jobs(
+            &call,
+            run,
+            &card.reliefs,
+            card.version,
             origin,
             destination,
             requested_depart,
-            first.enter,
-            last.clear,
         )?;
-        job.operating_carrier = run.railroad;
-        calls.push(TrainCrewJob { train, job });
+        calls.extend(jobs);
+        reliefs.extend(handovers);
     }
-    if calls.len() != script.runs.len() {
+    if seen.len() != script.runs.len() {
         return Err("freight crew card requires one call for every physical train".into());
     }
-    Ok(CrewMovementPlan {
-        employees,
-        actual_employees,
-        regimes,
-        terminals,
-        districts: script
-            .resources
-            .iter()
-            .map(|resource| {
-                (
-                    resource.unit,
-                    CrewDistrict {
-                        territory: card.territory,
-                        jurisdiction: card.jurisdiction,
-                    },
-                )
-            })
-            .collect(),
-        calls,
-    })
+    Ok((
+        CrewMovementPlan {
+            employees,
+            actual_employees,
+            regimes,
+            terminals,
+            districts: script
+                .resources
+                .iter()
+                .map(|resource| {
+                    (
+                        resource.unit,
+                        CrewDistrict {
+                            territory: card.territory,
+                            jurisdiction: card.jurisdiction,
+                        },
+                    )
+                })
+                .collect(),
+            calls,
+        },
+        reliefs,
+    ))
 }
 
 /// Show issued calls and committed movement facts, never a future clearance or
@@ -190,20 +213,33 @@ pub(super) fn report(
             .first()
             .ok_or("issued crew call has no duty interval")?
             .from;
-        let requested_depart = requested
-            .get(&crew.train)
-            .copied()
-            .unwrap_or(crew.operate_from);
+        let requested_depart = if crew.first_step == 0 {
+            requested
+                .get(&crew.train)
+                .copied()
+                .unwrap_or(crew.operate_from)
+        } else {
+            crew.operate_from
+        };
         let departure = replay.observations().find_map(|(event, row)| {
-            (row.train == crew.train && row.step == 0 && row.stage == MovementStage::Enter)
-                .then_some(event)
-        });
-        let clearance = replay.observations().find_map(|(event, row)| {
             (row.train == crew.train
-                && row.stage == MovementStage::RearClear
-                && event.t == crew.operate_until)
+                && row.step == crew.first_step
+                && row.stage == MovementStage::Enter)
                 .then_some(event)
         });
+        let stop = replay.observations().find_map(|(event, row)| {
+            (row.train == crew.train
+                && row.step == crew.last_step
+                && matches!(
+                    row.stage,
+                    MovementStage::HeadExit | MovementStage::RearClear
+                )
+                && event.t == crew.operate_until)
+                .then_some((event, row.stage))
+        });
+        let clearance = stop
+            .filter(|(_, stage)| *stage == MovementStage::RearClear)
+            .map(|(event, _)| event);
         let elapsed = until.min(departure.map_or(until, |event| event.t));
         let wait = (i128::from(elapsed.get()) - i128::from(requested_depart.get())).max(0);
         let journal = journals.as_ref().and_then(|journals| {
@@ -212,6 +248,20 @@ pub(super) fn report(
                     && journal.assignment == crew.assignment
                     && journal.employee == crew.engineer
             })
+        });
+        let operating_start = journal.and_then(|journal| {
+            journal
+                .closed
+                .iter()
+                .find(|row| row.record.activity == ActivityKind::Operating)
+                .map(|row| row.opened_by)
+                .or_else(|| {
+                    journal
+                        .open
+                        .as_ref()
+                        .filter(|row| row.activity == ActivityKind::Operating)
+                        .map(|row| row.opened_by)
+                })
         });
         let release_event = journals.as_ref().and_then(|journals| {
             [crew.engineer, crew.conductor]
@@ -268,8 +318,8 @@ pub(super) fn report(
             "called_ms": call.job.call_at.get(),
             "report_ms": report_at.get(),
             "requested_departure_ms": requested_depart.get(),
-            "operate_from_ms": departure.map(|event| event.t.get()),
-            "operate_until_ms": clearance.map(|event| event.t.get()),
+            "operate_from_ms": operating_start.or(departure).map(|event| event.t.get()),
+            "operate_until_ms": stop.map(|(event, _)| event.t.get()),
             "release_ms": release_ms,
             "departure_wait_ms": wait.to_string(),
             "crew_wait_ms": "0",
@@ -280,6 +330,10 @@ pub(super) fn report(
             "clearance_event": clearance,
         });
         if journals.is_some() {
+            row["first_step"] = json!(crew.first_step);
+            row["last_step"] = json!(crew.last_step);
+            row["operating_start_event"] = json!(operating_start);
+            row["operating_stop_event"] = json!(stop.map(|(event, _)| event));
             row["actual_report_ms"] = json!(journal.map(|journal| journal.reported_by.t.get()));
             row["report_event"] = json!(journal.map(|journal| journal.reported_by));
             row["release_event"] = json!(release_event);
@@ -296,6 +350,11 @@ pub(super) fn report(
         report["basis"] = json!("declared_synthetic_crew_calls_and_committed_duty_and_movement");
         report["release_basis"] = json!("committed_crew_duty_release");
         report["actual_duties"] = json!(journals);
+        report["reliefs"] = json!(
+            replay
+                .crew_reliefs()
+                .map_err(|e| format!("freight crew relief events: {e}"))?
+        );
         report["actual_duty_audits"] = json!(
             replay
                 .audit_crew_duties(until)

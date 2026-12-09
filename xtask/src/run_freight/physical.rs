@@ -11,7 +11,7 @@ use frr_core::{
 use frr_kernel::{
     boarding::ReadinessOrder,
     movement::{
-        MovementReplay, ReplayGuards,
+        CrewRelief, MovementReplay, ReplayGuards,
         connection::{ConnectionInput, TrainServiceBinding, YardAnchorBinding, bind_connection},
     },
     terminal::{TerminalJob, TerminalReplay, TerminalSpec},
@@ -128,6 +128,7 @@ pub(super) struct Prepared {
     pub(super) handoffs: Vec<frr_kernel::movement::interchange::HandoffAttempt>,
     pub(super) admitted_handoffs: BTreeSet<frr_core::key::HandoffAttemptId>,
     guards: ReplayGuards,
+    crew_reliefs: Vec<CrewRelief>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -343,23 +344,25 @@ impl Scenario {
         } else {
             None
         };
+        let (crews, crew_reliefs) = if self.onward.is_empty() {
+            self.crew
+                .as_ref()
+                .map(|card| {
+                    super::crews::bind_with_reliefs(
+                        card,
+                        &source.script,
+                        &yards,
+                        &source.requested_departures,
+                        digest,
+                    )
+                })
+                .transpose()?
+                .map_or((None, Vec::new()), |(plan, reliefs)| (Some(plan), reliefs))
+        } else {
+            (None, Vec::new())
+        };
         let guards = ReplayGuards {
-            crews: if self.onward.is_empty() {
-                self.crew
-                    .as_ref()
-                    .map(|card| {
-                        super::crews::bind(
-                            card,
-                            &source.script,
-                            &yards,
-                            &source.requested_departures,
-                            digest,
-                        )
-                    })
-                    .transpose()?
-            } else {
-                None
-            },
+            crews,
             equipment: if self.onward.is_empty() {
                 self.equipment
                     .as_ref()
@@ -434,6 +437,7 @@ impl Scenario {
             handoffs,
             admitted_handoffs,
             guards,
+            crew_reliefs,
         })
     }
 }
@@ -513,31 +517,52 @@ impl Prepared {
     }
 
     pub(super) fn advance(&self, until: Tick, saved: Option<&Saved>) -> Result<View, String> {
-        let mut movement = match (saved, self.execute_crew_duties && self.onward.is_empty()) {
-            (Some(saved), true) => MovementReplay::restore_with_crew_duties(
-                self.source.script.clone(),
-                self.source.options.clone(),
-                self.guards.clone(),
-                &saved.movement,
-                saved.movement_digest,
-            ),
-            (None, true) => MovementReplay::with_crew_duties(
-                self.source.script.clone(),
-                self.source.options.clone(),
-                self.guards.clone(),
-            ),
-            (Some(saved), false) => MovementReplay::restore_with_guards(
-                self.source.script.clone(),
-                self.source.options.clone(),
-                self.guards.clone(),
-                &saved.movement,
-                saved.movement_digest,
-            ),
-            (None, false) => MovementReplay::with_guards(
-                self.source.script.clone(),
-                self.source.options.clone(),
-                self.guards.clone(),
-            ),
+        let mut movement = if !self.crew_reliefs.is_empty() {
+            match saved {
+                Some(saved) => MovementReplay::restore_with_crew_reliefs(
+                    self.source.script.clone(),
+                    self.source.options.clone(),
+                    self.guards.clone(),
+                    self.crew_reliefs.clone(),
+                    None,
+                    &saved.movement,
+                    saved.movement_digest,
+                ),
+                None => MovementReplay::with_crew_reliefs(
+                    self.source.script.clone(),
+                    self.source.options.clone(),
+                    self.guards.clone(),
+                    self.crew_reliefs.clone(),
+                    None,
+                ),
+            }
+        } else {
+            match (saved, self.execute_crew_duties && self.onward.is_empty()) {
+                (Some(saved), true) => MovementReplay::restore_with_crew_duties(
+                    self.source.script.clone(),
+                    self.source.options.clone(),
+                    self.guards.clone(),
+                    &saved.movement,
+                    saved.movement_digest,
+                ),
+                (None, true) => MovementReplay::with_crew_duties(
+                    self.source.script.clone(),
+                    self.source.options.clone(),
+                    self.guards.clone(),
+                ),
+                (Some(saved), false) => MovementReplay::restore_with_guards(
+                    self.source.script.clone(),
+                    self.source.options.clone(),
+                    self.guards.clone(),
+                    &saved.movement,
+                    saved.movement_digest,
+                ),
+                (None, false) => MovementReplay::with_guards(
+                    self.source.script.clone(),
+                    self.source.options.clone(),
+                    self.guards.clone(),
+                ),
+            }
         }
         .map_err(|e| format!("physical checkpoint: {e}"))?;
         let mut terminal = match saved {

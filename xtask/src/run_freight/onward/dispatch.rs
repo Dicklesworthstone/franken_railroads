@@ -281,24 +281,37 @@ impl<'a> Builder<'a> {
             let to = *anchors
                 .get(&movement.to)
                 .ok_or("onward destination has no physical yard mapping")?;
+            let freight_train = FreightTrain {
+                makeup,
+                length: car_length
+                    .checked_add(Mm::new(locomotive_length))
+                    .map_err(|e| e.to_string())?,
+                ready,
+                speed_limit_mm_s: service.speed_limit_mm_s,
+                notch: service.notch,
+                rail: service.rail.into(),
+                ruling_grade_ppm: service.ruling_grade_ppm,
+            };
             let mut route = schedule_freight_route(
                 &self.physical.source.topology,
                 &self.model,
                 from,
                 to,
-                FreightTrain {
-                    makeup,
-                    length: car_length
-                        .checked_add(Mm::new(locomotive_length))
-                        .map_err(|e| e.to_string())?,
-                    ready,
-                    speed_limit_mm_s: service.speed_limit_mm_s,
-                    notch: service.notch,
-                    rail: service.rail.into(),
-                    ruling_grade_ppm: service.ruling_grade_ppm,
-                },
+                freight_train,
             )
             .map_err(|e| format!("onward physical route: {e}"))?;
+            let dwells = service.route_dwells(&route.passages)?;
+            if !dwells.is_empty() {
+                route = frr_gen::movement::freight::schedule_freight_route_with_dwells(
+                    &self.physical.source.topology,
+                    &self.model,
+                    from,
+                    to,
+                    freight_train,
+                    &dwells,
+                )
+                .map_err(|e| format!("onward physical dwell route: {e}"))?;
+            }
             if car_mass
                 .checked_add(Kg::new(locomotive_mass))
                 .map_err(|e| e.to_string())?
