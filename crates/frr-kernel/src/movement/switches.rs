@@ -56,6 +56,7 @@ pub(super) enum ReplayEvent {
     Switch(u32),
     Handoff(HandoffAttemptId, u32),
     CrewDuty(u32),
+    CrewRelief(u32),
 }
 
 impl Payload for ReplayEvent {
@@ -63,7 +64,7 @@ impl Payload for ReplayEvent {
         match self {
             Self::Movement(event) => event.kind(),
             Self::Switch(_) | Self::Handoff(_, _) => 4, // EventKind::Yard
-            Self::CrewDuty(_) => 5,                     // EventKind::Crew
+            Self::CrewDuty(_) | Self::CrewRelief(_) => 5, // EventKind::Crew
         }
     }
 
@@ -86,6 +87,11 @@ impl Payload for ReplayEvent {
                 bytes.extend(index.to_be_bytes());
                 bytes
             }
+            Self::CrewRelief(index) => {
+                let mut bytes = vec![5, b'R'];
+                bytes.extend(index.to_be_bytes());
+                bytes
+            }
         }
     }
 
@@ -100,6 +106,7 @@ impl Payload for ReplayEvent {
         match bytes {
             [4, a, b, c, d] => Ok(Self::Switch(u32::from_be_bytes([*a, *b, *c, *d]))),
             [5, a, b, c, d] => Ok(Self::CrewDuty(u32::from_be_bytes([*a, *b, *c, *d]))),
+            [5, b'R', a, b, c, d] => Ok(Self::CrewRelief(u32::from_be_bytes([*a, *b, *c, *d]))),
             _ => MovementEvent::decode(bytes).map(Self::Movement),
         }
     }

@@ -23,6 +23,8 @@ mod duties;
 mod named;
 #[path = "crew/operators.rs"]
 mod operators;
+#[path = "crew/relief.rs"]
+mod relief;
 
 fn plan() -> CrewMovementPlan {
     let script = script();

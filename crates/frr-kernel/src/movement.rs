@@ -31,6 +31,7 @@ pub use arrivals::{CarArrival, CarDeparture};
 pub mod connection;
 mod crew;
 mod crew_duties;
+mod crew_relief;
 pub mod dispatch;
 pub mod execution;
 pub mod interchange;
@@ -38,6 +39,7 @@ use crew::BoundCrews;
 pub use crew::{CrewCoverage, CrewDistrict, CrewMovementPlan, TrainCrewAssignment, TrainCrewJob};
 use crew_duties::BoundCrewDuties;
 pub use crew_duties::{CrewDutyActivity, CrewDutyAudit, CrewDutyJournal, CrewOpenActivity};
+pub use crew_relief::{CrewRelief, CrewReliefEvent};
 use interchange::BoundInterchange;
 pub use interchange::{AdmittedHandoff, CustodyInterval, CustodyTransfer, HandoffEvent};
 mod departures;
@@ -486,6 +488,7 @@ impl MovementReplay {
             guards,
             Some(assignments),
             false,
+            Vec::new(),
         )
     }
 
@@ -555,6 +558,7 @@ impl MovementReplay {
             guards,
             None,
             false,
+            Vec::new(),
         )
     }
 
@@ -567,6 +571,7 @@ impl MovementReplay {
         guards: ReplayGuards,
         crew_assignments: Option<Vec<TrainCrewAssignment>>,
         execute_crew_duties: bool,
+        crew_reliefs: Vec<CrewRelief>,
     ) -> Result<Self, MovementError> {
         if crew_assignments.is_some() && guards.crews.is_none() {
             return Err(MovementError::Script(
@@ -641,9 +646,15 @@ impl MovementReplay {
         let input_digest = equipment.as_ref().map_or(input_digest, |plan| plan.digest);
         let crews = guards
             .crews
-            .map(|plan| match crew_assignments {
-                Some(assignments) => plan.bind_named(&script, input_digest, assignments),
-                None => plan.bind(&script, input_digest),
+            .map(|plan| {
+                if crew_reliefs.is_empty() {
+                    match crew_assignments {
+                        Some(assignments) => plan.bind_named(&script, input_digest, assignments),
+                        None => plan.bind(&script, input_digest),
+                    }
+                } else {
+                    plan.bind_reliefs(&script, input_digest, crew_assignments, crew_reliefs)
+                }
             })
             .transpose()?;
         let input_digest = crews.as_ref().map_or(input_digest, |plan| plan.digest);
@@ -780,6 +791,7 @@ impl MovementReplay {
                 return self.commit_handoff(key, attempt, index);
             }
             ReplayEvent::CrewDuty(index) => return self.commit_crew_duty(key, index),
+            ReplayEvent::CrewRelief(index) => return self.commit_crew_relief(key, index),
         };
         let (next, progress, usage, power) = self.prepare(event, key.t)?;
         let mut writes = BTreeMap::from([
@@ -889,7 +901,8 @@ impl MovementReplay {
         match (event.stage, before) {
             (MovementStage::Enter, Progress::Pending) => {
                 if let Some(crews) = &self.crews {
-                    crews.check_entry(event.run as usize, run, step, at)?;
+                    crews.check_entry(event.run as usize, event.step as usize, run, step, at)?;
+                    self.check_committed_relief(event.run as usize, event.step as usize)?;
                 }
                 if event.step > 0
                     && !matches!(

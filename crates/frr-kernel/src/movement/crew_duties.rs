@@ -1,12 +1,13 @@
 //! Execution of admitted, fixed whole-run crew work. Proposal intervals supply
 //! event times, never completed activity. Only successful Crew transactions
 //! open or close a factual interval; physical progress authenticates operating
-//! and securement. This adapter does not implement relief, call cancellation,
+//! and securement. Explicit relief transfers a complete crew at an actual
+//! internal stop. This adapter does not implement call cancellation,
 //! contact facts, exogenous overtime, or automatic deadline stops.
 
 use super::{
-    BoundCrews, MovementError, MovementReplay, MovementScript, Progress, ReplayEvent, ReplayGuards,
-    ReplayOptions, RunProgress, TrainCrewAssignment,
+    BoundCrews, CrewRelief, CrewReliefEvent, MovementError, MovementReplay, MovementScript,
+    Progress, ReplayEvent, ReplayGuards, ReplayOptions, RunProgress, TrainCrewAssignment,
 };
 use crate::{
     EntityKey, EventKey, KernelFault, Phase, Tick,
@@ -72,15 +73,15 @@ pub struct CrewDutyAudit {
     pub report: VerifyReport,
 }
 
-mod assignment_wire {
+pub(super) mod assignment_wire {
     use frr_core::service::{AssignmentId, AssignmentRef};
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-    pub(super) fn serialize<S: Serializer>(id: &AssignmentRef, s: S) -> Result<S::Ok, S::Error> {
+    pub(crate) fn serialize<S: Serializer>(id: &AssignmentRef, s: S) -> Result<S::Ok, S::Error> {
         [id.id.get(), id.version].serialize(s)
     }
 
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<AssignmentRef, D::Error> {
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<AssignmentRef, D::Error> {
         let [id, version] = <[u32; 2]>::deserialize(d)?;
         Ok(AssignmentRef {
             id: AssignmentId::new(id),
@@ -94,6 +95,8 @@ mod assignment_wire {
 struct DutyState {
     journals: Vec<CrewDutyJournal>,
     audits: Vec<CrewDutyAudit>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    reliefs: Vec<CrewReliefEvent>,
 }
 
 impl DutyState {
@@ -128,6 +131,7 @@ struct DutyStep {
 
 pub(super) struct BoundCrewDuties {
     steps: Vec<DutyStep>,
+    reliefs: Vec<(Tick, EntityKey)>,
 }
 
 impl BoundCrewDuties {
@@ -137,7 +141,7 @@ impl BoundCrewDuties {
             let call = crews
                 .calls
                 .iter()
-                .find(|call| call.train == coverage.train)
+                .find(|call| call.train == coverage.train && call.job.id == coverage.assignment)
                 .ok_or(MovementError::Snapshot)?;
             let rows = &call.job.duty.suffix;
             let operating = usize::from(
@@ -164,6 +168,9 @@ impl BoundCrewDuties {
                 ));
             }
             for (activity, row) in rows.iter().enumerate() {
+                if crews.segments[run].incoming.is_some() && activity == operating {
+                    continue; // Opens atomically in the handover transaction.
+                }
                 steps.push(DutyStep {
                     at: row.from,
                     run,
@@ -171,19 +178,26 @@ impl BoundCrewDuties {
                     activity,
                 });
             }
-            steps.push(DutyStep {
-                at: coverage.release,
-                run,
-                train: coverage.train,
-                activity: rows.len(),
-            });
+            if crews.segments[run].outgoing.is_none() {
+                steps.push(DutyStep {
+                    at: coverage.release,
+                    run,
+                    train: coverage.train,
+                    activity: rows.len(),
+                });
+            }
         }
         // Stable train order agrees with the scheduler's same-tick target order.
         steps.sort_by_key(|step| (step.at, crews.coverage[step.run].train, step.activity));
         if steps.len() > u32::MAX as usize {
             return Err(MovementError::Overflow);
         }
-        Ok(Self { steps })
+        let reliefs = crews
+            .reliefs
+            .iter()
+            .map(|row| (row.input.at, row.input.train))
+            .collect();
+        Ok(Self { steps, reliefs })
     }
 
     pub(super) fn binding(&self, previous: ContentHash) -> ContentHash {
@@ -209,6 +223,18 @@ impl BoundCrewDuties {
                     phase: Phase::Crew,
                     target: step.train,
                     payload: ReplayEvent::CrewDuty(index as u32),
+                }],
+            )?;
+        }
+        for (index, &(at, train)) in self.reliefs.iter().enumerate() {
+            scheduler.enqueue(
+                Frontier::EMPTY,
+                train,
+                vec![Request {
+                    at,
+                    phase: Phase::Crew,
+                    target: train,
+                    payload: ReplayEvent::CrewRelief(index as u32),
                 }],
             )?;
         }
@@ -333,6 +359,106 @@ fn audit(
     Ok(reports)
 }
 
+fn stopped_at(progress: &RunProgress, after: usize) -> bool {
+    progress
+        .states
+        .get(after)
+        .is_some_and(|state| matches!(state, Progress::Exited(_)))
+        && progress.states[after + 1..]
+            .iter()
+            .all(|state| matches!(state, Progress::Pending))
+}
+
+fn advance_duty(
+    duties: &mut DutyState,
+    crews: &BoundCrews,
+    index: usize,
+    activity: usize,
+    key: EventKey,
+) -> Result<(), MovementError> {
+    let crew = crews.coverage.get(index).ok_or(MovementError::Snapshot)?;
+    let call = crews
+        .calls
+        .iter()
+        .find(|call| call.train == crew.train && call.job.id == crew.assignment)
+        .ok_or(MovementError::Snapshot)?;
+    let next = call.job.duty.suffix.get(activity);
+    for employee in [crew.engineer, crew.conductor] {
+        if activity == 0 {
+            if duties
+                .journals
+                .iter()
+                .any(|row| row.employee == employee && row.assignment == crew.assignment)
+            {
+                return Err(MovementError::Snapshot);
+            }
+            let employee_facts = crews
+                .employees
+                .iter()
+                .find(|row| row.id == employee)
+                .ok_or(MovementError::Script("actual crew employee is absent"))?;
+            let history = history_for_report(employee_facts, &duties, key.t, call.job.origin)?;
+            duties.journals.push(CrewDutyJournal {
+                employee,
+                train: crew.train,
+                assignment: crew.assignment,
+                report_terminal: call.job.origin,
+                release_terminal: call.job.destination,
+                reported_by: key,
+                released_by: None,
+                history,
+                closed: Vec::new(),
+                open: Some(CrewOpenActivity {
+                    activity: next.ok_or(MovementError::Snapshot)?.activity,
+                    from: key.t,
+                    opened_by: key,
+                }),
+            });
+        } else {
+            let journal = duties
+                .journals
+                .iter_mut()
+                .find(|row| row.employee == employee && row.assignment == crew.assignment)
+                .ok_or(MovementError::Snapshot)?;
+            let open = journal.open.take().ok_or(MovementError::Snapshot)?;
+            let expected = call
+                .job
+                .duty
+                .suffix
+                .get(activity - 1)
+                .ok_or(MovementError::Snapshot)?;
+            if journal.closed.len() != activity - 1
+                || journal.released_by.is_some()
+                || open.from != expected.from
+                || open.activity != expected.activity
+                || key.t != expected.to
+                || open.from >= key.t
+            {
+                return Err(MovementError::Snapshot);
+            }
+            journal.closed.push(CrewDutyActivity {
+                record: ActivityRecord {
+                    from: open.from,
+                    to: key.t,
+                    activity: open.activity,
+                },
+                opened_by: open.opened_by,
+                closed_by: key,
+            });
+            if let Some(next) = next {
+                journal.open = Some(CrewOpenActivity {
+                    activity: next.activity,
+                    from: key.t,
+                    opened_by: key,
+                });
+            } else {
+                journal.released_by = Some(key);
+            }
+        }
+    }
+    Ok(())
+}
+
 impl MovementReplay {
     /// Execute admitted whole-run crew work as real Crew-phase transactions.
     /// The ordinary factual entry guard remains authoritative, including at
@@ -351,6 +477,7 @@ impl MovementReplay {
             guards,
             None,
             true,
+            Vec::new(),
         )
     }
 
@@ -369,6 +496,7 @@ impl MovementReplay {
             guards,
             Some(assignments),
             true,
+            Vec::new(),
         )
     }
 
@@ -392,6 +520,80 @@ impl MovementReplay {
     ) -> Result<Self, MovementError> {
         Self::with_named_crew_duties(script, options, guards, assignments)?
             .restore_prefix(bytes, digest)
+    }
+
+    /// Execute a checked sequence of complete crews on the same train. Every
+    /// handover is inside an admitted dwell, with the incoming pair already
+    /// reported at the stop. No transport to that stop is inferred.
+    pub fn with_crew_reliefs(
+        script: MovementScript,
+        options: ReplayOptions,
+        guards: ReplayGuards,
+        reliefs: Vec<CrewRelief>,
+        assignments: Option<Vec<TrainCrewAssignment>>,
+    ) -> Result<Self, MovementError> {
+        Self::assemble_named(
+            script,
+            options.switches,
+            options.handoffs,
+            options.departures,
+            options.operating_plan,
+            guards,
+            assignments,
+            true,
+            reliefs,
+        )
+    }
+
+    pub fn restore_with_crew_reliefs(
+        script: MovementScript,
+        options: ReplayOptions,
+        guards: ReplayGuards,
+        reliefs: Vec<CrewRelief>,
+        assignments: Option<Vec<TrainCrewAssignment>>,
+        bytes: &[u8],
+        digest: ContentHash,
+    ) -> Result<Self, MovementError> {
+        Self::with_crew_reliefs(script, options, guards, reliefs, assignments)?
+            .restore_prefix(bytes, digest)
+    }
+
+    pub fn crew_reliefs(&self) -> Result<Vec<CrewReliefEvent>, MovementError> {
+        Ok(self
+            .crew_duty_state()?
+            .map_or_else(Vec::new, |state| state.reliefs))
+    }
+
+    pub(super) fn check_committed_relief(
+        &self,
+        run: usize,
+        step: usize,
+    ) -> Result<(), MovementError> {
+        let Some(crews) = &self.crews else {
+            return Ok(());
+        };
+        let Some(segment) = crews
+            .segments
+            .iter()
+            .find(|segment| segment.run == run && segment.first <= step && step <= segment.last)
+        else {
+            return Err(MovementError::Snapshot);
+        };
+        if let Some(index) = segment.incoming {
+            let required = &crews.reliefs[index];
+            let state = self.crew_duty_state()?.ok_or(MovementError::Snapshot)?;
+            if !state.reliefs.iter().any(|event| {
+                event.train == required.input.train
+                    && event.outgoing == required.input.outgoing
+                    && event.incoming == required.input.incoming
+                    && event.committed_by.t == required.input.at
+            }) {
+                return Err(MovementError::Script(
+                    "train cannot depart before its actual crew handover",
+                ));
+            }
+        }
+        Ok(())
     }
 
     fn crew_duty_state(&self) -> Result<Option<DutyState>, MovementError> {
@@ -462,16 +664,20 @@ impl MovementReplay {
         let call = crews
             .calls
             .iter()
-            .find(|call| call.train == crew.train)
+            .find(|call| call.train == crew.train && call.job.id == crew.assignment)
             .ok_or(MovementError::Snapshot)?;
         let next = call.job.duty.suffix.get(step.activity);
         if key.phase != Phase::Crew || key.t != step.at || key.target != crew.train {
             return Err(MovementError::Snapshot);
         }
+        let segment = crews
+            .segments
+            .get(step.run)
+            .ok_or(MovementError::Snapshot)?;
         let run = self
             .script
             .runs
-            .get(step.run)
+            .get(segment.run)
             .ok_or(MovementError::Snapshot)?;
         let progress = RunProgress::decode(
             self.scheduler
@@ -482,7 +688,7 @@ impl MovementReplay {
         if next.is_some_and(|row| row.activity == ActivityKind::Operating)
             && progress
                 .states
-                .first()
+                .get(segment.first)
                 .is_none_or(|state| matches!(state, Progress::Pending))
         {
             return Err(MovementError::Script(
@@ -496,89 +702,114 @@ impl MovementReplay {
                     ActivityKind::Securement | ActivityKind::AdministrativeHandover
                 )
             }))
-            && !progress
-                .states
-                .iter()
-                .all(|state| matches!(state, Progress::Cleared))
+            && !(if segment.outgoing.is_some() {
+                stopped_at(&progress, segment.last)
+            } else {
+                progress
+                    .states
+                    .iter()
+                    .all(|state| matches!(state, Progress::Cleared))
+            })
         {
             return Err(MovementError::Script(
-                "post-movement duty requires actual rear clearance",
+                "post-movement duty requires its actual stop or final rear clearance",
             ));
         }
         let mut duties = self.crew_duty_state()?.ok_or(MovementError::Snapshot)?;
-        for employee in [crew.engineer, crew.conductor] {
-            if step.activity == 0 {
-                if duties
-                    .journals
-                    .iter()
-                    .any(|row| row.employee == employee && row.assignment == crew.assignment)
-                {
-                    return Err(MovementError::Snapshot);
-                }
-                let employee_facts = crews
-                    .employees
-                    .iter()
-                    .find(|row| row.id == employee)
-                    .ok_or(MovementError::Script("actual crew employee is absent"))?;
-                let history = history_for_report(employee_facts, &duties, key.t, call.job.origin)?;
-                duties.journals.push(CrewDutyJournal {
-                    employee,
-                    train: crew.train,
-                    assignment: crew.assignment,
-                    report_terminal: call.job.origin,
-                    release_terminal: call.job.destination,
-                    reported_by: key,
-                    released_by: None,
-                    history,
-                    closed: Vec::new(),
-                    open: Some(CrewOpenActivity {
-                        activity: next.ok_or(MovementError::Snapshot)?.activity,
-                        from: key.t,
-                        opened_by: key,
-                    }),
-                });
-            } else {
-                let journal = duties
-                    .journals
-                    .iter_mut()
-                    .find(|row| row.employee == employee && row.assignment == crew.assignment)
-                    .ok_or(MovementError::Snapshot)?;
-                let open = journal.open.take().ok_or(MovementError::Snapshot)?;
-                let expected = call
-                    .job
-                    .duty
-                    .suffix
-                    .get(step.activity - 1)
-                    .ok_or(MovementError::Snapshot)?;
-                if journal.closed.len() != step.activity - 1
-                    || journal.released_by.is_some()
-                    || open.from != expected.from
-                    || open.activity != expected.activity
-                    || key.t != expected.to
-                    || open.from >= key.t
-                {
-                    return Err(MovementError::Snapshot);
-                }
-                journal.closed.push(CrewDutyActivity {
-                    record: ActivityRecord {
-                        from: open.from,
-                        to: key.t,
-                        activity: open.activity,
-                    },
-                    opened_by: open.opened_by,
-                    closed_by: key,
-                });
-                if let Some(next) = next {
-                    journal.open = Some(CrewOpenActivity {
-                        activity: next.activity,
-                        from: key.t,
-                        opened_by: key,
-                    });
-                } else {
-                    journal.released_by = Some(key);
-                }
-            }
+        advance_duty(&mut duties, crews, step.run, step.activity, key)?;
+        self.commit_duty_state(key, ReplayEvent::CrewDuty(index), duties)
+    }
+
+    pub(super) fn commit_crew_relief(
+        &mut self,
+        key: EventKey,
+        index: u32,
+    ) -> Result<Option<EventKey>, MovementError> {
+        let crews = self.crews.as_ref().ok_or(MovementError::Snapshot)?;
+        let relief = crews
+            .reliefs
+            .get(index as usize)
+            .ok_or(MovementError::Snapshot)?;
+        if key.phase != Phase::Crew || key.t != relief.input.at || key.target != relief.input.train
+        {
+            return Err(MovementError::Snapshot);
         }
+        let run = self
+            .script
+            .runs
+            .get(relief.run)
+            .ok_or(MovementError::Snapshot)?;
+        let progress = RunProgress::decode(
+            self.scheduler
+                .record(run.train)
+                .ok_or(MovementError::Snapshot)?,
+            run.steps.len(),
+        )?;
+        if !stopped_at(&progress, relief.input.after_step as usize) {
+            return Err(MovementError::Script(
+                "crew handover requires the actual stopped train at its relief point",
+            ));
+        }
+        // Recheck the exact incoming pair against the independent actual roster
+        // before either employee is released or control changes hands.
+        crews.check_relief(index as usize)?;
+        let outgoing = &crews.coverage[relief.outgoing];
+        let incoming = &crews.coverage[relief.incoming];
+        let outgoing_call = crews
+            .calls
+            .iter()
+            .find(|call| call.train == outgoing.train && call.job.id == outgoing.assignment)
+            .ok_or(MovementError::Snapshot)?;
+        let incoming_call = crews
+            .calls
+            .iter()
+            .find(|call| call.train == incoming.train && call.job.id == incoming.assignment)
+            .ok_or(MovementError::Snapshot)?;
+        let begin_operating = incoming_call
+            .job
+            .duty
+            .suffix
+            .iter()
+            .position(|row| row.activity == ActivityKind::Operating)
+            .ok_or(MovementError::Snapshot)?;
+        let mut duties = self.crew_duty_state()?.ok_or(MovementError::Snapshot)?;
+        if duties
+            .reliefs
+            .iter()
+            .any(|row| row.train == relief.input.train && row.after_step == relief.input.after_step)
+        {
+            return Err(MovementError::Snapshot);
+        }
+        advance_duty(
+            &mut duties,
+            crews,
+            relief.outgoing,
+            outgoing_call.job.duty.suffix.len(),
+            key,
+        )?;
+        advance_duty(&mut duties, crews, relief.incoming, begin_operating, key)?;
+        duties.reliefs.push(CrewReliefEvent {
+            train: relief.input.train,
+            after_step: relief.input.after_step,
+            anchor: relief.anchor,
+            outgoing: outgoing.assignment,
+            incoming: incoming.assignment,
+            outgoing_engineer: outgoing.engineer,
+            outgoing_conductor: outgoing.conductor,
+            incoming_engineer: incoming.engineer,
+            incoming_conductor: incoming.conductor,
+            committed_by: key,
+        });
+        self.commit_duty_state(key, ReplayEvent::CrewRelief(index), duties)
+    }
+
+    fn commit_duty_state(
+        &mut self,
+        key: EventKey,
+        payload: ReplayEvent,
+        mut duties: DutyState,
+    ) -> Result<Option<EventKey>, MovementError> {
+        let crews = self.crews.as_ref().ok_or(MovementError::Snapshot)?;
         // A violation is an actual finding, not an integrity fault. The
         // independent verifier never imports the proposal projection code.
         let reports = audit(&duties, crews, key.t, Some(key))?;
@@ -591,7 +822,7 @@ impl MovementReplay {
         ]);
         Ok(self.scheduler.dispatch(
             |view, txn| {
-                if view.key() != key || *view.payload() != ReplayEvent::CrewDuty(index) {
+                if view.key() != key || *view.payload() != payload {
                     return Err(KernelFault::StaleBoundary);
                 }
                 for (&target, bytes) in &writes {
