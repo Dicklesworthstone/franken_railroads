@@ -1,7 +1,10 @@
 //! Whole-run crew calls for fixed-timetable replay. The proposal chooses the
 //! pair. Entry uses the same employees and independently supplied roster facts.
 use super::crew_relief::{self, BoundCrewRelief, CrewRelief, CrewSegment};
-use super::{MovementError, MovementScript, RunStep, TrainRun, wire};
+use super::{
+    CrewDutyProgram, CrewTransport, MovementError, MovementScript, RunStep, TrainRun,
+    crew_transport, wire,
+};
 use crate::{EntityKey, Tick};
 use frr_core::{
     ContentHash,
@@ -75,6 +78,7 @@ pub(super) struct BoundCrews {
     pub(super) calls: Vec<TrainCrewJob>,
     pub(super) segments: Vec<CrewSegment>,
     pub(super) reliefs: Vec<BoundCrewRelief>,
+    pub(super) transports: Vec<Option<CrewTransport>>,
 }
 
 impl CrewMovementPlan {
@@ -84,6 +88,7 @@ impl CrewMovementPlan {
         job: &CrewJob,
         segment: &CrewSegment,
         reliefs: &[CrewRelief],
+        transport: Option<&CrewTransport>,
     ) -> Result<(Tick, Tick, Tick), MovementError> {
         let first = run
             .steps
@@ -98,7 +103,8 @@ impl CrewMovementPlan {
                 "crew operating carrier differs from physical run",
             ));
         }
-        if self.terminals.get(&first.from) != Some(&job.origin)
+        let operating_origin = transport.map_or(job.origin, |row| row.destination);
+        if self.terminals.get(&first.from) != Some(&operating_origin)
             || self.terminals.get(&last.to) != Some(&job.destination)
         {
             return Err(MovementError::Script(
@@ -164,11 +170,13 @@ impl CrewMovementPlan {
             ));
         }
         if segment.incoming.is_some()
-            && records.first().is_none_or(|row| {
-                row.activity != ActivityKind::OtherMandatoryService
-                    || row.from >= operate_from
-                    || row.to != operate_from
-            })
+            && records
+                .get(usize::from(transport.is_some()))
+                .is_none_or(|row| {
+                    row.activity != ActivityKind::OtherMandatoryService
+                        || row.from >= operate_from
+                        || row.to != operate_from
+                })
         {
             return Err(MovementError::Script(
                 "incoming relief crew must report and prepare before handover",
@@ -214,7 +222,7 @@ impl CrewMovementPlan {
         script: &MovementScript,
         previous: ContentHash,
     ) -> Result<BoundCrews, MovementError> {
-        self.bind_assignments(script, previous, None, Vec::new())
+        self.bind_assignments(script, previous, None, CrewDutyProgram::default())
     }
 
     pub(super) fn bind_named(
@@ -223,17 +231,22 @@ impl CrewMovementPlan {
         previous: ContentHash,
         assignments: Vec<TrainCrewAssignment>,
     ) -> Result<BoundCrews, MovementError> {
-        self.bind_assignments(script, previous, Some(assignments), Vec::new())
+        self.bind_assignments(
+            script,
+            previous,
+            Some(assignments),
+            CrewDutyProgram::default(),
+        )
     }
 
-    pub(super) fn bind_reliefs(
+    pub(super) fn bind_program(
         self,
         script: &MovementScript,
         previous: ContentHash,
         assignments: Option<Vec<TrainCrewAssignment>>,
-        reliefs: Vec<CrewRelief>,
+        program: CrewDutyProgram,
     ) -> Result<BoundCrews, MovementError> {
-        self.bind_assignments(script, previous, assignments, reliefs)
+        self.bind_assignments(script, previous, assignments, program)
     }
 
     fn bind_assignments(
@@ -241,8 +254,12 @@ impl CrewMovementPlan {
         script: &MovementScript,
         previous: ContentHash,
         assignments: Option<Vec<TrainCrewAssignment>>,
-        mut reliefs: Vec<CrewRelief>,
+        program: CrewDutyProgram,
     ) -> Result<BoundCrews, MovementError> {
+        let CrewDutyProgram {
+            mut reliefs,
+            mut transports,
+        } = program;
         self.employees.sort_by_key(|employee| employee.id);
         if let Some(truth) = &mut self.actual_employees {
             truth.sort_by_key(|employee| employee.id);
@@ -252,6 +269,8 @@ impl CrewMovementPlan {
         self.calls
             .sort_by_key(|c| (c.job.call_at, c.job.id, c.train));
         let segments = crew_relief::segments(script, &self.calls, &mut reliefs)?;
+        let transports_by_assignment =
+            crew_transport::bind(&self, script, &segments, &reliefs, &mut transports)?;
         let mut digest = self.input_digest(previous)?;
         let named =
             assignments
@@ -305,6 +324,20 @@ impl CrewMovementPlan {
             }
             digest = ContentHash::hash(&bytes);
         }
+        if !transports.is_empty() {
+            let mut bytes = b"frr-kernel/crew-transport-plan/v1\0".to_vec();
+            bytes.extend(digest.to_bytes());
+            wire::write_len(&mut bytes, transports.len());
+            for row in &transports {
+                bytes.extend(row.train.to_bytes());
+                bytes.extend(row.assignment.to_bytes());
+                bytes.extend(row.origin.to_be_bytes());
+                bytes.extend(row.destination.to_be_bytes());
+                bytes.extend(row.depart.get().to_be_bytes());
+                bytes.extend(row.arrive.get().to_be_bytes());
+            }
+            digest = ContentHash::hash(&bytes);
+        }
         let employees = std::mem::take(&mut self.employees);
         let actual_employees = self
             .actual_employees
@@ -327,8 +360,13 @@ impl CrewMovementPlan {
                 .iter()
                 .find(|row| row.train == call.train && row.assignment == call.job.id)
                 .ok_or(MovementError::Snapshot)?;
-            let (operate_from, operate_until, release) =
-                self.check_route(run, &call.job, segment, &reliefs)?;
+            let (operate_from, operate_until, release) = self.check_route(
+                run,
+                &call.job,
+                segment,
+                &reliefs,
+                transports_by_assignment.get(&(call.train, call.job.id)),
+            )?;
             let (engineer, conductor, deadlines) = if let Some(named) = &named {
                 let assignment = named
                     .get(&(call.train, call.job.id))
@@ -407,6 +445,14 @@ impl CrewMovementPlan {
                 ));
             }
         }
+        let transports = segments
+            .iter()
+            .map(|segment| {
+                transports_by_assignment
+                    .get(&(segment.train, segment.assignment))
+                    .copied()
+            })
+            .collect();
         Ok(BoundCrews {
             digest,
             coverage,
@@ -416,6 +462,7 @@ impl CrewMovementPlan {
             calls: self.calls,
             segments,
             reliefs,
+            transports,
         })
     }
 }
@@ -468,10 +515,14 @@ impl BoundCrews {
 
     pub(super) fn check_relief(&self, index: usize) -> Result<(), MovementError> {
         let relief = self.reliefs.get(index).ok_or(MovementError::Snapshot)?;
-        let crew = &self.coverage[relief.incoming];
+        self.check_actual_assignment(relief.incoming)
+    }
+
+    pub(super) fn check_actual_assignment(&self, index: usize) -> Result<(), MovementError> {
+        let crew = self.coverage.get(index).ok_or(MovementError::Snapshot)?;
         let deadlines = self
             .actual
-            .get(relief.incoming)
+            .get(index)
             .ok_or(MovementError::Snapshot)?
             .as_ref()
             .map_err(|refusal| MovementError::CrewEntry {

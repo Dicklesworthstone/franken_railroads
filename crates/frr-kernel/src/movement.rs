@@ -32,6 +32,7 @@ pub mod connection;
 mod crew;
 mod crew_duties;
 mod crew_relief;
+mod crew_transport;
 pub mod dispatch;
 pub mod execution;
 pub mod interchange;
@@ -40,6 +41,7 @@ pub use crew::{CrewCoverage, CrewDistrict, CrewMovementPlan, TrainCrewAssignment
 use crew_duties::BoundCrewDuties;
 pub use crew_duties::{CrewDutyActivity, CrewDutyAudit, CrewDutyJournal, CrewOpenActivity};
 pub use crew_relief::{CrewRelief, CrewReliefEvent};
+pub use crew_transport::{CrewDutyProgram, CrewTransport, CrewTransportEvent};
 use interchange::BoundInterchange;
 pub use interchange::{AdmittedHandoff, CustodyInterval, CustodyTransfer, HandoffEvent};
 mod departures;
@@ -488,7 +490,7 @@ impl MovementReplay {
             guards,
             Some(assignments),
             false,
-            Vec::new(),
+            CrewDutyProgram::default(),
         )
     }
 
@@ -558,7 +560,7 @@ impl MovementReplay {
             guards,
             None,
             false,
-            Vec::new(),
+            CrewDutyProgram::default(),
         )
     }
 
@@ -571,7 +573,7 @@ impl MovementReplay {
         guards: ReplayGuards,
         crew_assignments: Option<Vec<TrainCrewAssignment>>,
         execute_crew_duties: bool,
-        crew_reliefs: Vec<CrewRelief>,
+        crew_program: CrewDutyProgram,
     ) -> Result<Self, MovementError> {
         if crew_assignments.is_some() && guards.crews.is_none() {
             return Err(MovementError::Script(
@@ -647,13 +649,13 @@ impl MovementReplay {
         let crews = guards
             .crews
             .map(|plan| {
-                if crew_reliefs.is_empty() {
+                if crew_program.reliefs.is_empty() && crew_program.transports.is_empty() {
                     match crew_assignments {
                         Some(assignments) => plan.bind_named(&script, input_digest, assignments),
                         None => plan.bind(&script, input_digest),
                     }
                 } else {
-                    plan.bind_reliefs(&script, input_digest, crew_assignments, crew_reliefs)
+                    plan.bind_program(&script, input_digest, crew_assignments, crew_program)
                 }
             })
             .transpose()?;

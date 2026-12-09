@@ -6,8 +6,9 @@
 //! contact facts, exogenous overtime, or automatic deadline stops.
 
 use super::{
-    BoundCrews, CrewRelief, CrewReliefEvent, MovementError, MovementReplay, MovementScript,
-    Progress, ReplayEvent, ReplayGuards, ReplayOptions, RunProgress, TrainCrewAssignment,
+    BoundCrews, CrewDutyProgram, CrewRelief, CrewReliefEvent, CrewTransportEvent, MovementError,
+    MovementReplay, MovementScript, Progress, ReplayEvent, ReplayGuards, ReplayOptions,
+    RunProgress, TrainCrewAssignment,
 };
 use crate::{
     EntityKey, EventKey, KernelFault, Phase, Tick,
@@ -97,6 +98,8 @@ struct DutyState {
     audits: Vec<CrewDutyAudit>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     reliefs: Vec<CrewReliefEvent>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    transports: Vec<CrewTransportEvent>,
 }
 
 impl DutyState {
@@ -144,10 +147,14 @@ impl BoundCrewDuties {
                 .find(|call| call.train == coverage.train && call.job.id == coverage.assignment)
                 .ok_or(MovementError::Snapshot)?;
             let rows = &call.job.duty.suffix;
-            let operating = usize::from(
-                rows.first()
-                    .is_some_and(|row| row.activity == ActivityKind::OtherMandatoryService),
-            );
+            let operating = if crews.transports[run].is_some() {
+                2 // Exact deadhead and preparation are checked by transport binding.
+            } else {
+                usize::from(
+                    rows.first()
+                        .is_some_and(|row| row.activity == ActivityKind::OtherMandatoryService),
+                )
+            };
             let operating_row = rows.get(operating);
             let securement = rows.get(operating + 1);
             let handover = rows.get(operating + 2);
@@ -164,7 +171,7 @@ impl BoundCrewDuties {
                 || rows.len() != operating + 2 + usize::from(handover.is_some())
             {
                 return Err(MovementError::Script(
-                    "crew execution supports preparation, exact movement, securement and handover",
+                    "crew execution supports declared transport, preparation, exact movement, securement and handover",
                 ));
             }
             for (activity, row) in rows.iter().enumerate() {
@@ -477,7 +484,7 @@ impl MovementReplay {
             guards,
             None,
             true,
-            Vec::new(),
+            CrewDutyProgram::default(),
         )
     }
 
@@ -496,7 +503,7 @@ impl MovementReplay {
             guards,
             Some(assignments),
             true,
-            Vec::new(),
+            CrewDutyProgram::default(),
         )
     }
 
@@ -532,6 +539,28 @@ impl MovementReplay {
         reliefs: Vec<CrewRelief>,
         assignments: Option<Vec<TrainCrewAssignment>>,
     ) -> Result<Self, MovementError> {
+        Self::with_crew_program(
+            script,
+            options,
+            guards,
+            CrewDutyProgram {
+                reliefs,
+                transports: Vec::new(),
+            },
+            assignments,
+        )
+    }
+
+    /// Execute explicit relief and its authored road transport. A transported
+    /// pair reports at its actual depot, performs duty during the journey and
+    /// commits its arrival before preparation and takeover at the train.
+    pub fn with_crew_program(
+        script: MovementScript,
+        options: ReplayOptions,
+        guards: ReplayGuards,
+        program: CrewDutyProgram,
+        assignments: Option<Vec<TrainCrewAssignment>>,
+    ) -> Result<Self, MovementError> {
         Self::assemble_named(
             script,
             options.switches,
@@ -541,8 +570,21 @@ impl MovementReplay {
             guards,
             assignments,
             true,
-            reliefs,
+            program,
         )
+    }
+
+    pub fn restore_with_crew_program(
+        script: MovementScript,
+        options: ReplayOptions,
+        guards: ReplayGuards,
+        program: CrewDutyProgram,
+        assignments: Option<Vec<TrainCrewAssignment>>,
+        bytes: &[u8],
+        digest: ContentHash,
+    ) -> Result<Self, MovementError> {
+        Self::with_crew_program(script, options, guards, program, assignments)?
+            .restore_prefix(bytes, digest)
     }
 
     pub fn restore_with_crew_reliefs(
@@ -562,6 +604,13 @@ impl MovementReplay {
         Ok(self
             .crew_duty_state()?
             .map_or_else(Vec::new, |state| state.reliefs))
+    }
+
+    /// Only departed transports appear; an uncommitted arrival remains None.
+    pub fn crew_transports(&self) -> Result<Vec<CrewTransportEvent>, MovementError> {
+        Ok(self
+            .crew_duty_state()?
+            .map_or_else(Vec::new, |state| state.transports))
     }
 
     pub(super) fn check_committed_relief(
@@ -667,6 +716,15 @@ impl MovementReplay {
             .find(|call| call.train == crew.train && call.job.id == crew.assignment)
             .ok_or(MovementError::Snapshot)?;
         let next = call.job.duty.suffix.get(step.activity);
+        let transport = crews
+            .transports
+            .get(step.run)
+            .ok_or(MovementError::Snapshot)?;
+        if transport.is_some() && step.activity == 0 {
+            // Starting the road journey is real work. Recheck its exact pair
+            // before report, without changing legacy preparation semantics.
+            crews.check_actual_assignment(step.run)?;
+        }
         if key.phase != Phase::Crew || key.t != step.at || key.target != crew.train {
             return Err(MovementError::Snapshot);
         }
@@ -717,6 +775,48 @@ impl MovementReplay {
         }
         let mut duties = self.crew_duty_state()?.ok_or(MovementError::Snapshot)?;
         advance_duty(&mut duties, crews, step.run, step.activity, key)?;
+        if let Some(transport) = transport {
+            if step.activity == 0 {
+                if key.t != transport.depart
+                    || duties.transports.iter().any(|event| {
+                        event.train == transport.train && event.assignment == transport.assignment
+                    })
+                {
+                    return Err(MovementError::Snapshot);
+                }
+                duties.transports.push(CrewTransportEvent {
+                    train: crew.train,
+                    assignment: crew.assignment,
+                    engineer: crew.engineer,
+                    conductor: crew.conductor,
+                    origin: transport.origin,
+                    destination: transport.destination,
+                    departed_by: key,
+                    arrived_by: None,
+                });
+            } else if step.activity == 1 {
+                let event = duties
+                    .transports
+                    .iter_mut()
+                    .find(|event| {
+                        event.train == transport.train && event.assignment == transport.assignment
+                    })
+                    .ok_or(MovementError::Script(
+                        "crew cannot arrive without its actual transport departure",
+                    ))?;
+                if key.t != transport.arrive
+                    || event.departed_by.t != transport.depart
+                    || event.arrived_by.is_some()
+                    || event.engineer != crew.engineer
+                    || event.conductor != crew.conductor
+                    || event.origin != transport.origin
+                    || event.destination != transport.destination
+                {
+                    return Err(MovementError::Snapshot);
+                }
+                event.arrived_by = Some(key);
+            }
+        }
         self.commit_duty_state(key, ReplayEvent::CrewDuty(index), duties)
     }
 
@@ -773,6 +873,25 @@ impl MovementReplay {
             .position(|row| row.activity == ActivityKind::Operating)
             .ok_or(MovementError::Snapshot)?;
         let mut duties = self.crew_duty_state()?.ok_or(MovementError::Snapshot)?;
+        if let Some(transport) = crews.transports[relief.incoming] {
+            let arrived = duties.transports.iter().find(|event| {
+                event.train == incoming.train
+                    && event.assignment == incoming.assignment
+                    && event.engineer == incoming.engineer
+                    && event.conductor == incoming.conductor
+                    && event.origin == transport.origin
+                    && event.destination == transport.destination
+                    && event.departed_by.t == transport.depart
+                    && event
+                        .arrived_by
+                        .is_some_and(|at| at.t == transport.arrive && at < key)
+            });
+            if arrived.is_none() {
+                return Err(MovementError::Script(
+                    "transported relief crew has not actually arrived at the train",
+                ));
+            }
+        }
         if duties
             .reliefs
             .iter()

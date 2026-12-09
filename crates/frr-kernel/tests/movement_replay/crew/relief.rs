@@ -22,7 +22,7 @@ fn record(from: i64, to: i64, activity: ActivityKind) -> ActivityRecord {
     }
 }
 
-fn relief() -> (
+pub(super) fn relief() -> (
     MovementScript,
     CrewMovementPlan,
     Vec<CrewRelief>,
