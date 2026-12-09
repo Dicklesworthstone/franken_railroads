@@ -7,10 +7,10 @@ use frr_net_schema::AnchorId;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Relief {
-    train: u64,
-    after_step: u32,
+    pub(super) train: u64,
+    pub(super) after_step: u32,
     terminal: u32,
-    incoming_assignment: u32,
+    pub(super) incoming_assignment: u32,
     terms: CallTerms,
 }
 
@@ -154,4 +154,77 @@ pub(super) fn jobs(
         job,
     });
     Ok((calls, handovers))
+}
+
+/// A candidate needs a real stopped-head window. Invalid call terms remain
+/// errors even when the stop window is too short; only that physical
+/// infeasibility is skipped by the bounded search.
+pub(super) fn candidate_jobs(
+    call: &Call,
+    run: &TrainRun,
+    relief: &Relief,
+    version: u32,
+    origin: u32,
+    destination: u32,
+    requested_departure: Tick,
+) -> Result<Option<(Vec<TrainCrewJob>, Vec<CrewRelief>)>, String> {
+    let first = run.steps.first().ok_or("empty freight crew route")?;
+    let step = &run.steps[relief.after_step as usize];
+    let next = &run.steps[relief.after_step as usize + 1];
+    let outgoing = call.terms.job_with_wait(
+        AssignmentRef {
+            id: AssignmentId::new(
+                u32::try_from(call.train)
+                    .map_err(|_| "freight crew train identity exceeds assignment ID range")?,
+            ),
+            version,
+        },
+        origin,
+        relief.terminal,
+        requested_departure,
+        first.enter,
+        step.exit,
+    )?;
+    let at = outgoing
+        .duty
+        .suffix
+        .last()
+        .ok_or("crew relief has no release work")?
+        .to;
+    // Validate the incoming terms against a positive provisional operating
+    // interval before deciding whether the physical window is reachable.
+    let probe_end = at
+        .checked_add(frr_core::quantity::DurationMs::new(1))
+        .map_err(|_| "crew relief exceeds scenario clock")?;
+    let incoming = relief.terms.job(
+        AssignmentRef {
+            id: AssignmentId::new(relief.incoming_assignment),
+            version,
+        },
+        relief.terminal,
+        destination,
+        at,
+        probe_end,
+    )?;
+    if incoming.territories.is_empty() || incoming.jurisdictions.is_empty() {
+        return Err("incoming relief crew requires territory and jurisdiction terms".into());
+    }
+    if incoming.duty.suffix.first().is_none_or(|row| {
+        row.activity != ActivityKind::OtherMandatoryService || row.from >= at || row.to != at
+    }) {
+        return Err("incoming relief crew requires preparation before the handover".into());
+    }
+    if at >= next.enter {
+        return Ok(None);
+    }
+    jobs(
+        call,
+        run,
+        std::slice::from_ref(relief),
+        version,
+        origin,
+        destination,
+        requested_departure,
+    )
+    .map(Some)
 }

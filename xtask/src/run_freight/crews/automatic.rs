@@ -1,0 +1,352 @@
+//! Bounded selection of one en-route relief per opted-in train. All choices
+//! use the delivered roster, and the exact complete assignments are carried to
+//! the kernel for an independent factual recheck at execution.
+use super::*;
+use frr_crew::calendar::CrewCalendar;
+use frr_kernel::movement::TrainRun;
+
+const MAX_POINTS_PER_TRAIN: usize = 64;
+const PAIR_CHECK_LIMIT: usize = 65_536;
+
+pub(super) struct Proposal {
+    pub(super) calls: Vec<TrainCrewJob>,
+    pub(super) reliefs: Vec<CrewRelief>,
+}
+
+pub(super) struct Choice {
+    pub(super) train: EntityKey,
+    pub(super) primary: Proposal,
+    /// Physical route order, independent of declaration order.
+    pub(super) alternatives: Vec<Proposal>,
+}
+
+pub(super) fn validate(
+    calls: &[Call],
+    explicit: &[relief::Relief],
+    candidates: &[relief::Relief],
+) -> Result<(), String> {
+    let trains: BTreeSet<_> = calls.iter().map(|call| call.train).collect();
+    let explicit_trains: BTreeSet<_> = explicit.iter().map(|row| row.train).collect();
+    let mut assignments = BTreeSet::new();
+    for call in calls {
+        let id = u32::try_from(call.train)
+            .map_err(|_| "freight crew train identity exceeds assignment ID range")?;
+        if !assignments.insert(id) {
+            return Err("duplicate freight crew call identity".into());
+        }
+    }
+    for row in explicit {
+        if !assignments.insert(row.incoming_assignment) {
+            return Err("crew relief assignment identities must be distinct".into());
+        }
+    }
+    let mut counts = BTreeMap::new();
+    for row in candidates {
+        if !trains.contains(&row.train) {
+            return Err("crew relief candidate has no base train call".into());
+        }
+        if explicit_trains.contains(&row.train) {
+            return Err("a train cannot mix explicit reliefs and relief candidates".into());
+        }
+        if !assignments.insert(row.incoming_assignment) {
+            return Err("crew relief candidate assignment identities must be distinct".into());
+        }
+        let count = counts.entry(row.train).or_insert(0);
+        *count += 1;
+        if *count > MAX_POINTS_PER_TRAIN {
+            return Err("crew relief search exceeds 64 candidate stops per train".into());
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn alternatives(
+    call: &Call,
+    run: &TrainRun,
+    candidates: &[relief::Relief],
+    version: u32,
+    origin: u32,
+    destination: u32,
+    requested_departure: Tick,
+) -> Result<Vec<Proposal>, String> {
+    let mut points: Vec<_> = candidates
+        .iter()
+        .filter(|row| row.train == call.train)
+        .collect();
+    points.sort_by_key(|row| row.after_step);
+    let mut choices = Vec::new();
+    for point in points {
+        if let Some((calls, reliefs)) = relief::candidate_jobs(
+            call,
+            run,
+            point,
+            version,
+            origin,
+            destination,
+            requested_departure,
+        )? {
+            choices.push(Proposal { calls, reliefs });
+        }
+    }
+    Ok(choices)
+}
+
+pub(super) fn bind(
+    mut plan: CrewMovementPlan,
+    mut choices: Vec<Choice>,
+) -> Result<CrewBinding, String> {
+    // Base calls establish priority. A chosen chain can contain later calls;
+    // all those exact commitments are protected when the next train inserts
+    // earlier or intervening work into the shared calendar.
+    choices.sort_by_key(|choice| {
+        let base = &choice.primary.calls[0].job;
+        (base.call_at, base.id, choice.train)
+    });
+    let mut calendar = CrewCalendar::new(plan.employees.clone(), plan.regimes.clone(), Vec::new())
+        .map_err(|e| format!("freight relief calendar: {e}"))?;
+    let mut selected_reliefs = Vec::new();
+    plan.calls.clear();
+    for choice in choices {
+        let train = choice.train;
+        let mut chosen = None;
+        for proposal in std::iter::once(choice.primary).chain(choice.alternatives) {
+            let jobs: Vec<_> = proposal.calls.iter().map(|call| call.job.clone()).collect();
+            // A search limit or malformed request is not evidence of
+            // infeasibility and must not silently advance to a later stop.
+            let assignments = calendar
+                .preview_batch(&jobs, PAIR_CHECK_LIMIT)
+                .map_err(|e| {
+                    format!(
+                        "freight crew relief search for train {}: {e}",
+                        train.serial()
+                    )
+                })?;
+            if let Some(assignments) = assignments {
+                calendar
+                    .reserve_batch(assignments)
+                    .map_err(|e| format!("freight crew relief reservation: {e}"))?;
+                chosen = Some(proposal);
+                break;
+            }
+        }
+        let proposal = chosen.ok_or_else(|| {
+            format!(
+                "freight crew call for train {} has no complete eligible crew for the whole duty or any declared relief stop",
+                train.serial()
+            )
+        })?;
+        plan.calls.extend(proposal.calls);
+        selected_reliefs.extend(proposal.reliefs);
+    }
+    let assignments = calendar
+        .assignments()
+        .iter()
+        .map(|assignment| {
+            let call = plan
+                .calls
+                .iter()
+                .find(|call| call.job.id == assignment.job.id)
+                .ok_or("selected crew assignment has no physical train")?;
+            Ok(TrainCrewAssignment {
+                train: call.train,
+                assignment: assignment.job.id,
+                engineer: assignment.engineer,
+                conductor: assignment.conductor,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(CrewBinding {
+        plan,
+        reliefs: selected_reliefs,
+        assignments: Some(assignments),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use frr_core::{key::EntityKindRegistry, time::TickInterval};
+    use frr_crew::{
+        hos::{ActivityRecord, DutyHistory, DutyProposal, HistoryBasis, HosRegime, StartKind},
+        roster::{Certification, CrewJob, Employee, Role, TerritoryQualification},
+    };
+
+    fn key(kind: u8, serial: u64) -> EntityKey {
+        let registry = EntityKindRegistry::built_in().unwrap();
+        EntityKey::new_checked(registry.kind(kind).unwrap(), serial).unwrap()
+    }
+
+    fn interval(from: i64, to: i64) -> TickInterval {
+        TickInterval::new(Tick::new(from), Tick::new(to)).unwrap()
+    }
+
+    fn rules() -> HosRegime {
+        HosRegime {
+            scenario: Digest::hash(b"automatic relief unit fixture"),
+            id: 1,
+            version: 1,
+            minimum_rest_ms: 10,
+            max_tour_duty_ms: 50,
+            rolling: None,
+        }
+    }
+
+    fn employee(id: u64, role: Role, terminal: u32) -> Employee {
+        Employee {
+            id: key(8, id),
+            operating_carriers: vec![frr_crew::roster::default_operating_carrier()],
+            terminal,
+            board_rank: id as u32,
+            certificates: vec![Certification {
+                role,
+                jurisdiction: 1,
+                valid: interval(0, 1000),
+            }],
+            territories: vec![TerritoryQualification {
+                territory: 7,
+                valid: interval(0, 1000),
+            }],
+            mark_off: Vec::new(),
+            rest_windows: vec![interval(0, 1000)],
+            history: DutyHistory {
+                employee: key(8, id),
+                basis: HistoryBasis::DeclaredRested {
+                    scenario: rules().scenario,
+                },
+                from: Tick::new(0),
+                through: Tick::new(0),
+                records: Vec::new(),
+            },
+        }
+    }
+
+    fn job(
+        id: u32,
+        call: i64,
+        report: i64,
+        release: i64,
+        origin: u32,
+        destination: u32,
+    ) -> TrainCrewJob {
+        TrainCrewJob {
+            train: key(2, 1),
+            job: CrewJob {
+                id: AssignmentRef {
+                    id: AssignmentId::new(id),
+                    version: 1,
+                },
+                operating_carrier: frr_crew::roster::default_operating_carrier(),
+                origin,
+                destination,
+                territories: vec![7],
+                jurisdictions: vec![1],
+                call_at: Tick::new(call),
+                lead_ms: 0,
+                duty: DutyProposal {
+                    start: StartKind::Report,
+                    suffix: vec![
+                        ActivityRecord {
+                            from: Tick::new(report),
+                            to: Tick::new(release - 1),
+                            activity: ActivityKind::Operating,
+                        },
+                        ActivityRecord {
+                            from: Tick::new(release - 1),
+                            to: Tick::new(release),
+                            activity: ActivityKind::Securement,
+                        },
+                    ],
+                },
+            },
+        }
+    }
+
+    fn plan() -> CrewMovementPlan {
+        CrewMovementPlan {
+            employees: vec![
+                employee(1, Role::Engineer, 10),
+                employee(2, Role::Conductor, 10),
+                employee(3, Role::Engineer, 20),
+                employee(4, Role::Conductor, 20),
+            ],
+            // Deliberately unavailable evaluator facts cannot affect selection.
+            actual_employees: Some(Vec::new()),
+            regimes: vec![rules()],
+            terminals: BTreeMap::new(),
+            districts: BTreeMap::new(),
+            calls: Vec::new(),
+        }
+    }
+
+    fn proposal(calls: Vec<TrainCrewJob>, step: Option<u32>) -> Proposal {
+        let reliefs = step
+            .map(|after_step| CrewRelief {
+                train: key(2, 1),
+                after_step,
+                outgoing: calls[0].job.id,
+                incoming: calls[1].job.id,
+                at: Tick::new(20),
+            })
+            .into_iter()
+            .collect();
+        Proposal { calls, reliefs }
+    }
+
+    #[test]
+    fn whole_duty_has_priority_and_selection_never_reads_actual_roster() {
+        let choice = Choice {
+            train: key(2, 1),
+            primary: proposal(vec![job(1, 0, 2, 40, 10, 30)], None),
+            alternatives: vec![proposal(
+                vec![job(1, 0, 2, 20, 10, 20), job(2, 10, 19, 40, 20, 30)],
+                Some(1),
+            )],
+        };
+        let selected = bind(plan(), vec![choice]).unwrap();
+        assert!(selected.reliefs.is_empty());
+        assert_eq!(selected.plan.calls.len(), 1);
+        let assignments = selected.assignments.unwrap();
+        assert_eq!(assignments.len(), 1);
+        assert_eq!(assignments[0].engineer, key(8, 1));
+        assert_eq!(assignments[0].conductor, key(8, 2));
+        assert_eq!(selected.plan.actual_employees.unwrap().len(), 0);
+        eprintln!(
+            "legal whole duty wins without reading an empty actual roster or manufacturing a relief"
+        );
+    }
+
+    #[test]
+    fn an_incomplete_first_stop_does_not_consume_the_outgoing_pair() {
+        let choice = Choice {
+            train: key(2, 1),
+            primary: proposal(vec![job(1, 0, 2, 80, 10, 30)], None),
+            alternatives: vec![
+                proposal(
+                    vec![job(1, 0, 2, 20, 10, 99), job(2, 10, 19, 40, 99, 30)],
+                    Some(1),
+                ),
+                proposal(
+                    vec![job(1, 0, 2, 20, 10, 20), job(3, 10, 19, 40, 20, 30)],
+                    Some(2),
+                ),
+            ],
+        };
+        let selected = bind(plan(), vec![choice]).unwrap();
+        assert_eq!(selected.reliefs.len(), 1);
+        assert_eq!(selected.reliefs[0].after_step, 2);
+        let assignments = selected.assignments.unwrap();
+        assert_eq!(assignments.len(), 2);
+        assert_eq!(assignments[0].engineer, key(8, 1));
+        assert_eq!(assignments[0].conductor, key(8, 2));
+        assert_eq!(assignments[1].engineer, key(8, 3));
+        assert_eq!(assignments[1].conductor, key(8, 4));
+        assert!(
+            assignments
+                .iter()
+                .all(|assignment| assignment.assignment.id.get() != 2)
+        );
+        eprintln!(
+            "whole duty exceeds its cap, first stop lacks a complete crew, and the next stop still reserves both untouched complete pairs"
+        );
+    }
+}

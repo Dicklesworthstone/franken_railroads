@@ -11,7 +11,7 @@ use frr_core::{
 use frr_kernel::{
     boarding::ReadinessOrder,
     movement::{
-        CrewRelief, MovementReplay, ReplayGuards,
+        CrewRelief, MovementReplay, ReplayGuards, TrainCrewAssignment,
         connection::{ConnectionInput, TrainServiceBinding, YardAnchorBinding, bind_connection},
     },
     terminal::{TerminalJob, TerminalReplay, TerminalSpec},
@@ -129,6 +129,7 @@ pub(super) struct Prepared {
     pub(super) admitted_handoffs: BTreeSet<frr_core::key::HandoffAttemptId>,
     guards: ReplayGuards,
     crew_reliefs: Vec<CrewRelief>,
+    named_crews: Option<Vec<TrainCrewAssignment>>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -344,7 +345,7 @@ impl Scenario {
         } else {
             None
         };
-        let (crews, crew_reliefs) = if self.onward.is_empty() {
+        let (crews, crew_reliefs, named_crews) = if self.onward.is_empty() {
             self.crew
                 .as_ref()
                 .map(|card| {
@@ -357,9 +358,11 @@ impl Scenario {
                     )
                 })
                 .transpose()?
-                .map_or((None, Vec::new()), |(plan, reliefs)| (Some(plan), reliefs))
+                .map_or((None, Vec::new(), None), |binding| {
+                    (Some(binding.plan), binding.reliefs, binding.assignments)
+                })
         } else {
-            (None, Vec::new())
+            (None, Vec::new(), None)
         };
         let guards = ReplayGuards {
             crews,
@@ -438,6 +441,7 @@ impl Scenario {
             admitted_handoffs,
             guards,
             crew_reliefs,
+            named_crews,
         })
     }
 }
@@ -517,14 +521,14 @@ impl Prepared {
     }
 
     pub(super) fn advance(&self, until: Tick, saved: Option<&Saved>) -> Result<View, String> {
-        let mut movement = if !self.crew_reliefs.is_empty() {
+        let mut movement = if !self.crew_reliefs.is_empty() || self.named_crews.is_some() {
             match saved {
                 Some(saved) => MovementReplay::restore_with_crew_reliefs(
                     self.source.script.clone(),
                     self.source.options.clone(),
                     self.guards.clone(),
                     self.crew_reliefs.clone(),
-                    None,
+                    self.named_crews.clone(),
                     &saved.movement,
                     saved.movement_digest,
                 ),
@@ -533,7 +537,7 @@ impl Prepared {
                     self.source.options.clone(),
                     self.guards.clone(),
                     self.crew_reliefs.clone(),
-                    None,
+                    self.named_crews.clone(),
                 ),
             }
         } else {

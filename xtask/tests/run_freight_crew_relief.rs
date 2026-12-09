@@ -9,6 +9,9 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+#[path = "run_freight_crew_relief/automatic.rs"]
+mod automatic;
+
 const FIXTURE: &[u8] = include_bytes!("../../fixtures/shortline/relief-journey.json");
 const FINISH: i64 = 60_000_000;
 const OUTGOING: u64 = 3;

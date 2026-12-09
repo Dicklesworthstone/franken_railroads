@@ -968,7 +968,7 @@ pub(super) fn prepare(
         let (plan, names) = dispatch.finish()?;
         (Some(plan), Some(names), Vec::new())
     } else {
-        let (plan, reliefs) = physical
+        physical
             .crew
             .as_ref()
             .map(|card| {
@@ -981,8 +981,9 @@ pub(super) fn prepare(
                 )
             })
             .transpose()?
-            .map_or((None, Vec::new()), |(plan, reliefs)| (Some(plan), reliefs));
-        (plan, None, reliefs)
+            .map_or((None, None, Vec::new()), |binding| {
+                (Some(binding.plan), binding.assignments, binding.reliefs)
+            })
     };
     let guards = ReplayGuards {
         crews,

@@ -799,6 +799,45 @@ each assignment's `first_step`, `last_step`, `operating_start_event` and
 `departure_event` records the later physical entry. Journals and audits retain
 these distinct facts through checkpoint continuation.
 
+### Choose a feasible relief point and crew automatically
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/automatic-relief-journey.json --until-ms 60000000
+```
+
+The crew card can provide `relief_candidates` using the same row fields as
+`reliefs`. These are alternatives for an unissued train call. The caller first
+tries a complete whole-train duty. If that cannot be covered, it examines the
+declared candidates in physical route order and chooses the first point where
+both the outgoing assignment and the incoming assignment can be covered through
+their final releases. Input row order does not set the preference.
+
+In this example, an earlier stop at step 2 has no complete crew. The caller skips
+it and selects employees 501 and 502 at step 4. If a complete eligible pair is
+supplied at the earlier stop, it selects that stop instead. Raising the synthetic
+duty budget enough to cover the whole job produces no unnecessary handover.
+
+The crew calendar searches complete named assignments together, backtracking
+when the first eligible pair would prevent the remaining call from being
+covered. The reservation applies only when the whole combination succeeds.
+Every accepted commitment retains its employees, duty, location and rest; a
+failed candidate consumes no employee. Search has a deterministic work limit,
+and exhausting it is an explicit error rather than a claim that no crew exists.
+The caller uses the delivered roster only. Its exact choice is passed to the
+kernel, which independently checks actual facts at execution; truth-only spares
+cannot change the selected stop or replace the chosen employees.
+
+This mode uses `execute_duties: true`, fixed calls and at most one selected
+handover per candidate train, with at most 64 candidate stops per train. Base
+train calls are processed by chronological call priority, preserving previously
+accepted plans as fixed commitments. It cannot combine candidates and explicit reliefs
+for the same train, or combine candidates with `wait_for_crew`. Explicit reliefs
+still support longer authored chains. Physical dwells remain part of the fixed
+route whether or not a crew change uses them; this selector does not invent new
+stopping points or change the traffic schedule. The supplied candidates and
+employee facts are bound into checkpoints, and the ordinary committed relief,
+coverage and duty reports describe the selected execution.
+
 ## Run the freight journey with a finite locomotive fleet
 
 ```sh

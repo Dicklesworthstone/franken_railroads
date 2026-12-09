@@ -1,6 +1,7 @@
 //! Named crews for the complete physical freight script. Calls keep their
 //! requested departure basis when track occupation or finite power delays the
 //! actual movement.
+mod automatic;
 mod relief;
 mod schedule;
 pub(super) use schedule::Dispatch;
@@ -15,7 +16,7 @@ use frr_core::{
 use frr_crew::hos::ActivityKind;
 use frr_kernel::movement::{
     CrewDistrict, CrewMovementPlan, CrewRelief, MovementReplay, MovementScript, MovementStage,
-    TrainCrewJob, connection::YardAnchorBinding,
+    TrainCrewAssignment, TrainCrewJob, connection::YardAnchorBinding,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -36,6 +37,9 @@ struct Card {
     /// Pre-staged incoming crews at explicit internal stopped-head locations.
     #[serde(default)]
     reliefs: Vec<relief::Relief>,
+    /// Try the whole duty first, then the first feasible authored stop per train.
+    #[serde(default)]
+    relief_candidates: Vec<relief::Relief>,
     /// Retry unissued onward calls on a finite, scenario-authored time grid.
     #[serde(default)]
     wait_for_crew: Option<schedule::WaitPolicy>,
@@ -58,13 +62,19 @@ pub(super) fn execute_duties(card: Option<&Value>) -> Result<bool, String> {
     .map(|enabled| enabled.unwrap_or(false))
 }
 
+pub(super) struct CrewBinding {
+    pub(super) plan: CrewMovementPlan,
+    pub(super) reliefs: Vec<CrewRelief>,
+    pub(super) assignments: Option<Vec<TrainCrewAssignment>>,
+}
+
 pub(super) fn bind_with_reliefs(
     card: &Value,
     script: &MovementScript,
     yards: &[YardAnchorBinding],
     requested: &BTreeMap<EntityKey, Tick>,
     digest: Digest,
-) -> Result<(CrewMovementPlan, Vec<CrewRelief>), String> {
+) -> Result<CrewBinding, String> {
     let card: Card =
         serde_json::from_value(card.clone()).map_err(|e| format!("freight crew card: {e}"))?;
     if card.wait_for_crew.is_some() {
@@ -80,11 +90,11 @@ fn bind_card(
     requested: &BTreeMap<EntityKey, Tick>,
     digest: Digest,
 ) -> Result<CrewMovementPlan, String> {
-    let (plan, reliefs) = bind_program(card, script, yards, requested, digest)?;
-    if !reliefs.is_empty() {
+    let binding = bind_program(card, script, yards, requested, digest)?;
+    if !binding.reliefs.is_empty() || binding.assignments.is_some() {
         return Err("crew relief requires fixed calls and explicit stopped-head handovers".into());
     }
-    Ok(plan)
+    Ok(binding.plan)
 }
 
 fn bind_program(
@@ -93,11 +103,17 @@ fn bind_program(
     yards: &[YardAnchorBinding],
     requested: &BTreeMap<EntityKey, Tick>,
     digest: Digest,
-) -> Result<(CrewMovementPlan, Vec<CrewRelief>), String> {
-    if !card.reliefs.is_empty() && (!card.execute_duties || card.wait_for_crew.is_some()) {
+) -> Result<CrewBinding, String> {
+    let automatic = !card.relief_candidates.is_empty();
+    if (!card.reliefs.is_empty() || automatic)
+        && (!card.execute_duties || card.wait_for_crew.is_some())
+    {
         return Err(
             "crew relief requires execute_duties:true and fixed calls without wait_for_crew".into(),
         );
+    }
+    if automatic {
+        automatic::validate(&card.calls, &card.reliefs, &card.relief_candidates)?;
     }
     let (employees, regimes) = card.roster.facts(digest)?;
     let actual_employees = card
@@ -120,6 +136,8 @@ fn bind_program(
         return Err("freight crew terminals must map to distinct physical anchors".into());
     }
     relief::bind_terminals(&card.reliefs, script, &mut terminals)?;
+    relief::bind_terminals(&card.relief_candidates, script, &mut terminals)?;
+    let mut choices = Vec::new();
     let mut calls = Vec::new();
     let mut reliefs = Vec::new();
     let mut seen = BTreeSet::new();
@@ -154,35 +172,60 @@ fn bind_program(
             destination,
             requested_depart,
         )?;
-        calls.extend(jobs);
-        reliefs.extend(handovers);
+        if automatic {
+            choices.push(automatic::Choice {
+                train,
+                primary: automatic::Proposal {
+                    calls: jobs,
+                    reliefs: handovers,
+                },
+                alternatives: automatic::alternatives(
+                    &call,
+                    run,
+                    &card.relief_candidates,
+                    card.version,
+                    origin,
+                    destination,
+                    requested_depart,
+                )?,
+            });
+        } else {
+            calls.extend(jobs);
+            reliefs.extend(handovers);
+        }
     }
     if seen.len() != script.runs.len() {
         return Err("freight crew card requires one call for every physical train".into());
     }
-    Ok((
-        CrewMovementPlan {
-            employees,
-            actual_employees,
-            regimes,
-            terminals,
-            districts: script
-                .resources
-                .iter()
-                .map(|resource| {
-                    (
-                        resource.unit,
-                        CrewDistrict {
-                            territory: card.territory,
-                            jurisdiction: card.jurisdiction,
-                        },
-                    )
-                })
-                .collect(),
-            calls,
-        },
-        reliefs,
-    ))
+    let plan = CrewMovementPlan {
+        employees,
+        actual_employees,
+        regimes,
+        terminals,
+        districts: script
+            .resources
+            .iter()
+            .map(|resource| {
+                (
+                    resource.unit,
+                    CrewDistrict {
+                        territory: card.territory,
+                        jurisdiction: card.jurisdiction,
+                    },
+                )
+            })
+            .collect(),
+        calls,
+    };
+    if automatic {
+        automatic::bind(plan, choices)
+    } else {
+        Ok(CrewBinding {
+            plan,
+            reliefs,
+            assignments: None,
+        })
+    }
 }
 
 /// Show issued calls and committed movement facts, never a future clearance or
