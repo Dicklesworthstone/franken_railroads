@@ -670,6 +670,7 @@ dependencies = [
  "frr-crew",
  "frr-net-schema",
  "frr-plan",
+ "serde",
  "serde_json",
 ]
 

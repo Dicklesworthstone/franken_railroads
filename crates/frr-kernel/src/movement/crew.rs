@@ -65,6 +65,11 @@ pub(super) struct BoundCrews {
     pub(super) digest: ContentHash,
     pub(super) coverage: Vec<CrewCoverage>,
     actual: Vec<Result<Vec<EmployeeDeadlines>, NamedRefusal>>,
+    // Preserve the original factual cut. The private roster below advances
+    // through future proposals and is never a source for execution journals.
+    pub(super) employees: Vec<Employee>,
+    pub(super) regimes: Vec<HosRegime>,
+    pub(super) calls: Vec<TrainCrewJob>,
 }
 
 impl CrewMovementPlan {
@@ -240,7 +245,8 @@ impl CrewMovementPlan {
             .take()
             .unwrap_or_else(|| employees.clone());
         let mut proposed = Roster::new(employees).map_err(MovementError::CrewRoster)?;
-        let mut actual = Roster::new(actual_employees).map_err(MovementError::CrewRoster)?;
+        let mut actual =
+            Roster::new(actual_employees.clone()).map_err(MovementError::CrewRoster)?;
         let by_train: BTreeMap<_, _> = script.runs.iter().map(|run| (run.train, run)).collect();
         let mut booked = BTreeMap::new();
         let mut jobs = BTreeSet::new();
@@ -319,6 +325,9 @@ impl CrewMovementPlan {
             digest,
             coverage,
             actual,
+            employees: actual_employees,
+            regimes: self.regimes,
+            calls: self.calls,
         })
     }
 }

@@ -30,11 +30,14 @@ mod arrivals;
 pub use arrivals::{CarArrival, CarDeparture};
 pub mod connection;
 mod crew;
+mod crew_duties;
 pub mod dispatch;
 pub mod execution;
 pub mod interchange;
 use crew::BoundCrews;
 pub use crew::{CrewCoverage, CrewDistrict, CrewMovementPlan, TrainCrewAssignment, TrainCrewJob};
+use crew_duties::BoundCrewDuties;
+pub use crew_duties::{CrewDutyActivity, CrewDutyAudit, CrewDutyJournal, CrewOpenActivity};
 use interchange::BoundInterchange;
 pub use interchange::{AdmittedHandoff, CustodyInterval, CustodyTransfer, HandoffEvent};
 mod departures;
@@ -332,6 +335,8 @@ pub struct MovementReplay {
     operating_plan: Option<OperatingPlan>,
     equipment: Option<BoundEquipment>,
     crews: Option<BoundCrews>,
+    crew_duties: Option<BoundCrewDuties>,
+    crew_duty_key: EntityKey,
     power: Option<BoundPower>,
     power_key: EntityKey,
     roster_key: EntityKey,
@@ -480,6 +485,7 @@ impl MovementReplay {
             options.operating_plan,
             guards,
             Some(assignments),
+            false,
         )
     }
 
@@ -548,6 +554,7 @@ impl MovementReplay {
             operating_plan,
             guards,
             None,
+            false,
         )
     }
 
@@ -559,6 +566,7 @@ impl MovementReplay {
         mut operating_plan: Option<OperatingPlan>,
         guards: ReplayGuards,
         crew_assignments: Option<Vec<TrainCrewAssignment>>,
+        execute_crew_duties: bool,
     ) -> Result<Self, MovementError> {
         if crew_assignments.is_some() && guards.crews.is_none() {
             return Err(MovementError::Script(
@@ -642,6 +650,16 @@ impl MovementReplay {
         let input_digest = power
             .as_ref()
             .map_or(input_digest, |plan| plan.binding(input_digest));
+        let crew_duties = if execute_crew_duties {
+            Some(BoundCrewDuties::new(crews.as_ref().ok_or(
+                MovementError::Script("crew duty execution requires a crew movement plan"),
+            )?)?)
+        } else {
+            None
+        };
+        let input_digest = crew_duties
+            .as_ref()
+            .map_or(input_digest, |plan| plan.binding(input_digest));
         let config = SchedulerConfig::new(input_digest, script.epoch, FrontierLimits::DEFAULT, [])?;
         let registry =
             EntityKindRegistry::built_in().map_err(|_| MovementError::Script("entity registry"))?;
@@ -655,8 +673,13 @@ impl MovementReplay {
             EntityKey::new_checked(kind, 2).map_err(|_| MovementError::Script("power key"))?;
         let interchange_key = EntityKey::new_checked(kind, 3)
             .map_err(|_| MovementError::Script("interchange key"))?;
+        let crew_duty_key =
+            EntityKey::new_checked(kind, 4).map_err(|_| MovementError::Script("crew duty key"))?;
         let state = ReplayState::new(authority);
         let mut records = vec![(state_key, state.encode())];
+        if let Some(plan) = &crew_duties {
+            records.push((crew_duty_key, plan.initial_bytes()?));
+        }
         if let Some(plan) = &power {
             records.push((power_key, plan.initial().encode()));
         }
@@ -712,6 +735,9 @@ impl MovementReplay {
         interchange
             .enqueue(&mut scheduler)
             .map_err(MovementError::Interchange)?;
+        if let Some(plan) = &crew_duties {
+            plan.enqueue(&mut scheduler)?;
+        }
         let resources = script
             .resources
             .iter()
@@ -734,6 +760,8 @@ impl MovementReplay {
             operating_plan,
             equipment,
             crews,
+            crew_duties,
+            crew_duty_key,
             power,
             power_key,
             roster_key,
@@ -751,6 +779,7 @@ impl MovementReplay {
             ReplayEvent::Handoff(attempt, index) => {
                 return self.commit_handoff(key, attempt, index);
             }
+            ReplayEvent::CrewDuty(index) => return self.commit_crew_duty(key, index),
         };
         let (next, progress, usage, power) = self.prepare(event, key.t)?;
         let mut writes = BTreeMap::from([

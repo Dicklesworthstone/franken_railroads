@@ -17,6 +17,8 @@ use frr_kernel::movement::{
 };
 use frr_net_schema::AnchorId;
 
+#[path = "crew/duties.rs"]
+mod duties;
 #[path = "crew/named.rs"]
 mod named;
 #[path = "crew/operators.rs"]

@@ -468,8 +468,11 @@ fn positioning_rechecks_its_named_crew_at_entry_and_binds_checkpoint_inputs() {
         .find(|row| row["employee"] == 801)
         .unwrap()
         .clone();
+    let issued_rank = spare["board_rank"].as_u64().unwrap();
     spare["employee"] = json!(901);
-    spare["board_rank"] = json!(99);
+    // Preserve the issued engineer's first-out position while keeping a fully
+    // eligible spare available to expose substitution at actual entry.
+    spare["board_rank"] = json!(issued_rank + 1);
     employees.push(spare);
     let control = run(&input("crew-control", &scenario), FINISH, &[]);
     assert_eq!(crew(&control, "5")["engineer"], "801");
