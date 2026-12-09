@@ -4,7 +4,9 @@
 //! approximation does not integrate accelerations or a downhill braking curve.
 mod route;
 
-pub use route::{FreightRoute, FreightRouteError, schedule_freight_route};
+pub use route::{
+    FreightRoute, FreightRouteError, schedule_freight_route, schedule_freight_route_with_dwells,
+};
 
 use super::{
     corridor::{Corridor, MeetError, ServiceTimetable, Timetable, Train},
