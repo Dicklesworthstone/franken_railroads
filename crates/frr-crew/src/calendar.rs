@@ -35,6 +35,13 @@ pub enum CalendarError {
     Roster(RosterError),
     InvalidRegimes,
     DuplicateAssignment(AssignmentRef),
+    BatchSize {
+        jobs: usize,
+        maximum: usize,
+    },
+    SearchExhausted {
+        pair_checks: usize,
+    },
     Commitment {
         assignment: AssignmentRef,
         refusal: NamedRefusal,
@@ -53,6 +60,41 @@ pub struct CrewCalendar {
     employees: Vec<Employee>,
     regimes: Vec<HosRegime>,
     assignments: Vec<CrewAssignment>,
+}
+
+/// Bound recursive choice depth independently of the number of existing calls.
+pub const MAX_BATCH_JOBS: usize = 16;
+
+#[derive(Clone, Copy)]
+enum BatchCall<'a> {
+    Fixed(&'a CrewAssignment),
+    New(&'a CrewJob),
+}
+
+impl BatchCall<'_> {
+    fn order(self) -> (Tick, AssignmentRef) {
+        match self {
+            Self::Fixed(assignment) => assignment.order(),
+            Self::New(job) => (job.call_at, job.id),
+        }
+    }
+}
+
+struct SearchBudget {
+    limit: usize,
+    checked: usize,
+}
+
+impl SearchBudget {
+    fn take(&mut self) -> Result<(), CalendarError> {
+        if self.checked == self.limit {
+            return Err(CalendarError::SearchExhausted {
+                pair_checks: self.checked,
+            });
+        }
+        self.checked += 1;
+        Ok(())
+    }
 }
 
 impl CrewCalendar {
@@ -150,13 +192,142 @@ impl CrewCalendar {
         Ok(None)
     }
 
+    /// Select a complete batch without changing any employee or commitment.
+    ///
+    /// New calls and existing named calls replay together in chronological
+    /// order. New pairs are tried in first-out order, with backtracking when a
+    /// later call cannot be covered. A new intervening job may return employees
+    /// before an existing commitment; it is never checked out of that context.
+    /// The result contains only the new calls, in chronological order.
+    ///
+    /// At most `MAX_BATCH_JOBS` new calls are accepted. `pair_check_limit` bounds
+    /// the complete search, including failed branches. Exhaustion is an error,
+    /// never a claim that no feasible batch exists.
+    pub fn preview_batch(
+        &self,
+        jobs: &[CrewJob],
+        pair_check_limit: usize,
+    ) -> Result<Option<Vec<CrewAssignment>>, CalendarError> {
+        if jobs.len() > MAX_BATCH_JOBS {
+            return Err(CalendarError::BatchSize {
+                jobs: jobs.len(),
+                maximum: MAX_BATCH_JOBS,
+            });
+        }
+        let pristine = Roster::new(self.employees.clone()).map_err(CalendarError::Roster)?;
+        let mut ids = std::collections::BTreeSet::new();
+        for job in jobs {
+            self.check_new(job.id)?;
+            if !ids.insert(job.id) {
+                return Err(CalendarError::DuplicateAssignment(job.id));
+            }
+            // Validate every request, including those after an impossible call.
+            // Assignment on a disposable board validates even an empty roster.
+            pristine
+                .clone()
+                .assign(job, &self.regimes)
+                .map_err(CalendarError::Roster)?;
+        }
+        let mut timeline: Vec<_> = self
+            .assignments
+            .iter()
+            .map(BatchCall::Fixed)
+            .chain(jobs.iter().map(BatchCall::New))
+            .collect();
+        timeline.sort_by_key(|call| call.order());
+        self.search_batch(
+            &timeline,
+            pristine,
+            Vec::new(),
+            Vec::new(),
+            &mut SearchBudget {
+                limit: pair_check_limit,
+                checked: 0,
+            },
+        )
+    }
+
+    fn search_batch(
+        &self,
+        mut remaining: &[BatchCall<'_>],
+        mut roster: Roster,
+        mut prefix: Vec<CrewAssignment>,
+        selected: Vec<CrewAssignment>,
+        budget: &mut SearchBudget,
+    ) -> Result<Option<Vec<CrewAssignment>>, CalendarError> {
+        // Fixed stretches do not consume recursion depth or a choice budget.
+        while let Some(BatchCall::Fixed(assignment)) = remaining.first() {
+            if self.apply(&mut roster, assignment).is_err() {
+                return Ok(None);
+            }
+            prefix.push((**assignment).clone());
+            remaining = &remaining[1..];
+        }
+        let Some(BatchCall::New(job)) = remaining.first() else {
+            return Ok(Some(selected));
+        };
+        let mut last_job = BTreeMap::new();
+        for assignment in &prefix {
+            let release = assignment.job.duty.suffix.last().expect("admitted duty").to;
+            for (_, employee) in assignment.members() {
+                last_job.insert(employee, (release, assignment.job.id));
+            }
+        }
+        let mut board: Vec<_> = self.employees.iter().collect();
+        board.sort_by_key(|e| (last_job.get(&e.id).copied(), e.board_rank, e.id));
+        // This ordering is exactly Roster::assign's (min rank, max rank,
+        // engineer rank). Ineligible or failed branches consume the same budget.
+        for low in 0..board.len() {
+            for high in low + 1..board.len() {
+                for (engineer, conductor) in [(low, high), (high, low)] {
+                    budget.take()?;
+                    let candidate = CrewAssignment {
+                        job: (**job).clone(),
+                        engineer: board[engineer].id,
+                        conductor: board[conductor].id,
+                    };
+                    let mut next = roster.clone();
+                    if self.apply(&mut next, &candidate).is_err() {
+                        continue;
+                    }
+                    let mut next_prefix = prefix.clone();
+                    next_prefix.push(candidate.clone());
+                    let mut next_selected = selected.clone();
+                    next_selected.push(candidate);
+                    if let Some(complete) = self.search_batch(
+                        &remaining[1..],
+                        next,
+                        next_prefix,
+                        next_selected,
+                        budget,
+                    )? {
+                        return Ok(Some(complete));
+                    }
+                }
+            }
+        }
+        Ok(None)
+    }
+
     /// Atomically add an exact named pair after rechecking the whole calendar.
     /// A stale preview cannot move or displace an existing assignment.
     pub fn reserve(&mut self, assignment: CrewAssignment) -> Result<(), CalendarError> {
-        self.check_new(assignment.job.id)?;
+        self.reserve_batch(vec![assignment])
+    }
+
+    /// Atomically reserve an exact named batch. Failed or stale selections
+    /// leave every existing assignment and every employee's history unchanged.
+    pub fn reserve_batch(&mut self, assignments: Vec<CrewAssignment>) -> Result<(), CalendarError> {
+        let mut ids = std::collections::BTreeSet::new();
+        for assignment in &assignments {
+            self.check_new(assignment.job.id)?;
+            if !ids.insert(assignment.job.id) {
+                return Err(CalendarError::DuplicateAssignment(assignment.job.id));
+            }
+        }
         let mut proposed = self.assignments.clone();
-        let index = proposed.partition_point(|a| a.order() < assignment.order());
-        proposed.insert(index, assignment);
+        proposed.extend(assignments);
+        proposed.sort_by_key(CrewAssignment::order);
         self.replay(&proposed)?;
         self.assignments = proposed;
         Ok(())

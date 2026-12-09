@@ -463,3 +463,145 @@ fn calendar_cannot_reserve_or_restore_a_foreign_operator_pair() {
         "first-out preview, explicit reservation and fixed-calendar restore share the same carrier predicate"
     );
 }
+
+#[test]
+fn batch_backtracks_complete_pairs_in_global_call_order() {
+    let mut all = four();
+    for employee in &mut all[..2] {
+        employee.territories.push(TerritoryQualification {
+            territory: 12,
+            valid: span(0, 1000),
+        });
+    }
+    let mut calendar = CrewCalendar::new(all, vec![profile()], vec![]).unwrap();
+    let early = job(1, 0, 2, 20, 10, 10);
+    let mut later = job(2, 10, 15, 30, 10, 20);
+    later.territories = vec![12];
+    let before = saved(&calendar);
+    let selected = calendar
+        .preview_batch(&[later.clone(), early.clone()], 1000)
+        .unwrap()
+        .unwrap();
+    assert_eq!(selected.len(), 2);
+    assert_eq!(selected[0].job.id, early.id);
+    assert_eq!(pair(&selected[0]), (3, 4));
+    assert_eq!(selected[1].job.id, later.id);
+    assert_eq!(pair(&selected[1]), (1, 2));
+    assert_eq!(saved(&calendar), before, "batch preview made a reservation");
+    let ordered = calendar
+        .preview_batch(&[early, later], 1000)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        selected.iter().map(pair).collect::<Vec<_>>(),
+        ordered.iter().map(pair).collect::<Vec<_>>(),
+        "input order changed the chronological first feasible complete batch"
+    );
+    calendar.reserve_batch(selected).unwrap();
+    assert_eq!(calendar.assignments().len(), 2);
+    eprintln!(
+        "early first-out pair is needed by an overlapping qualified job; batch backtracks to the first complete calendar without mutating preview state"
+    );
+}
+
+#[test]
+fn batch_can_return_employees_before_an_existing_future_call() {
+    let future = named(job(3, 60, 65, 80, 10, 30), 1, 2);
+    let mut calendar =
+        CrewCalendar::new(employees(), vec![profile()], vec![future.clone()]).unwrap();
+    let outbound = job(1, 0, 2, 15, 10, 20);
+    let returning = job(2, 25, 30, 40, 20, 10);
+    assert!(
+        calendar.preview(&outbound).unwrap().is_none(),
+        "the outbound alone strands the existing call"
+    );
+    let selected = calendar
+        .preview_batch(&[returning, outbound], 100)
+        .unwrap()
+        .unwrap();
+    assert!(selected.iter().all(|assignment| pair(assignment) == (1, 2)));
+    calendar.reserve_batch(selected).unwrap();
+    let committed = calendar.assignments().last().unwrap();
+    assert_eq!(pair(committed), pair(&future));
+    assert_eq!(
+        serde_json::to_value(&committed.job).unwrap(),
+        serde_json::to_value(&future.job).unwrap()
+    );
+    eprintln!(
+        "the full inserted outbound-return cycle restores the existing future crew at its promised terminal after required rest"
+    );
+}
+
+#[test]
+fn batch_reservation_is_atomic_for_duplicate_and_stale_choices() {
+    let mut calendar = CrewCalendar::new(four(), vec![profile()], vec![]).unwrap();
+    let proposed = [job(1, 0, 2, 20, 10, 10), job(2, 10, 15, 30, 10, 20)];
+    let selected = calendar.preview_batch(&proposed, 1000).unwrap().unwrap();
+    let before = saved(&calendar);
+    assert!(matches!(
+        calendar.reserve_batch(vec![selected[0].clone(), selected[0].clone()]),
+        Err(CalendarError::DuplicateAssignment(_))
+    ));
+    assert_eq!(saved(&calendar), before);
+    let intervening = named(job(9, 0, 1, 25, 10, 30), 1, 2);
+    calendar.reserve(intervening).unwrap();
+    let committed = saved(&calendar);
+    assert!(calendar.reserve_batch(selected).is_err());
+    assert_eq!(
+        saved(&calendar),
+        committed,
+        "a stale batch partially reserved the other crew"
+    );
+    assert!(
+        calendar
+            .assignments()
+            .iter()
+            .all(|a| a.job.id.id.get() == 9)
+    );
+    eprintln!(
+        "duplicate and stale batch reservation failures preserve the exact existing calendar without partial employee commitments"
+    );
+}
+
+#[test]
+fn batch_exhaustion_and_invalid_later_jobs_are_not_infeasibility() {
+    let calendar = CrewCalendar::new(four(), vec![profile()], vec![]).unwrap();
+    let work = job(1, 0, 2, 20, 10, 20);
+    assert_eq!(
+        calendar
+            .preview_batch(std::slice::from_ref(&work), 0)
+            .unwrap_err(),
+        CalendarError::SearchExhausted { pair_checks: 0 }
+    );
+    let chosen = calendar
+        .preview_batch(std::slice::from_ref(&work), 1)
+        .unwrap()
+        .unwrap();
+    assert_eq!(pair(&chosen[0]), (1, 2));
+    let impossible = job(2, 0, 2, 20, 99, 20);
+    let mut malformed = job(3, 25, 30, 40, 10, 20);
+    malformed.duty.suffix.clear();
+    assert!(matches!(
+        calendar.preview_batch(&[impossible.clone(), malformed], 100),
+        Err(CalendarError::Roster(_))
+    ));
+    assert!(matches!(
+        calendar.preview_batch(&[impossible.clone(), impossible.clone()], 100),
+        Err(CalendarError::DuplicateAssignment(_))
+    ));
+    assert!(
+        calendar
+            .preview_batch(&[impossible], 100)
+            .unwrap()
+            .is_none()
+    );
+    let oversized = vec![work; frr_crew::calendar::MAX_BATCH_JOBS + 1];
+    assert!(matches!(
+        calendar.preview_batch(&oversized, 100),
+        Err(CalendarError::BatchSize { .. })
+    ));
+    assert!(calendar.assignments().is_empty());
+    eprintln!(
+        "bounded search exhaustion stays distinct from an exhaustive no-pair result, and early infeasibility cannot hide a malformed later request"
+    );
+}
