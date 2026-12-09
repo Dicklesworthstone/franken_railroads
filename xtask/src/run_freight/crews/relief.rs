@@ -12,6 +12,8 @@ pub(super) struct Relief {
     terminal: u32,
     pub(super) incoming_assignment: u32,
     terms: CallTerms,
+    #[serde(default)]
+    transport: Option<transport::Transport>,
 }
 
 pub(super) fn bind_terminals(
@@ -71,6 +73,7 @@ pub(super) fn jobs(
     let mut basis = requested_departure;
     let mut operate_from = first.enter;
     let mut terms = &call.terms;
+    let mut positioning = None;
     let mut stops: Vec<_> = reliefs
         .iter()
         .filter(|relief| relief.train == call.train)
@@ -110,6 +113,9 @@ pub(super) fn jobs(
         {
             return Err("incoming relief crew requires preparation before the handover".into());
         }
+        if let Some(positioning) = positioning {
+            transport::prepend(positioning, &mut job)?;
+        }
         calls.push(TrainCrewJob {
             train: run.train,
             job,
@@ -128,6 +134,7 @@ pub(super) fn jobs(
         assignment = incoming;
         origin = relief.terminal;
         terms = &relief.terms;
+        positioning = relief.transport.as_ref();
         basis = at;
         operate_from = at;
     }
@@ -148,6 +155,9 @@ pub(super) fn jobs(
             .is_none_or(|row| row.from >= operate_from)
     {
         return Err("incoming relief crew requires preparation before the handover".into());
+    }
+    if let Some(positioning) = positioning {
+        transport::prepend(positioning, &mut job)?;
     }
     calls.push(TrainCrewJob {
         train: run.train,
@@ -196,7 +206,7 @@ pub(super) fn candidate_jobs(
     let probe_end = at
         .checked_add(frr_core::quantity::DurationMs::new(1))
         .map_err(|_| "crew relief exceeds scenario clock")?;
-    let incoming = relief.terms.job(
+    let mut incoming = relief.terms.job(
         AssignmentRef {
             id: AssignmentId::new(relief.incoming_assignment),
             version,
@@ -213,6 +223,11 @@ pub(super) fn candidate_jobs(
         row.activity != ActivityKind::OtherMandatoryService || row.from >= at || row.to != at
     }) {
         return Err("incoming relief crew requires preparation before the handover".into());
+    }
+    // Validate transport even at an unreachable candidate stop. Bad inputs
+    // must not disappear merely because a different candidate is selected.
+    if let Some(positioning) = &relief.transport {
+        transport::prepend(positioning, &mut incoming)?;
     }
     if at >= next.enter {
         return Ok(None);

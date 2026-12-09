@@ -4,6 +4,7 @@
 mod automatic;
 mod relief;
 mod schedule;
+mod transport;
 pub(super) use schedule::Dispatch;
 
 use crate::dispatch_crews::input::{CallTerms, CrewRoster};
@@ -15,8 +16,8 @@ use frr_core::{
 };
 use frr_crew::hos::ActivityKind;
 use frr_kernel::movement::{
-    CrewDistrict, CrewMovementPlan, CrewRelief, MovementReplay, MovementScript, MovementStage,
-    TrainCrewAssignment, TrainCrewJob, connection::YardAnchorBinding,
+    CrewDistrict, CrewMovementPlan, CrewRelief, CrewTransport, MovementReplay, MovementScript,
+    MovementStage, TrainCrewAssignment, TrainCrewJob, connection::YardAnchorBinding,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -34,7 +35,7 @@ struct Card {
     /// Commit actual employee duty transitions alongside the physical journey.
     #[serde(default)]
     execute_duties: bool,
-    /// Pre-staged incoming crews at explicit internal stopped-head locations.
+    /// Incoming crews at explicit stops, optionally transported from a depot.
     #[serde(default)]
     reliefs: Vec<relief::Relief>,
     /// Try the whole duty first, then the first feasible authored stop per train.
@@ -65,6 +66,7 @@ pub(super) fn execute_duties(card: Option<&Value>) -> Result<bool, String> {
 pub(super) struct CrewBinding {
     pub(super) plan: CrewMovementPlan,
     pub(super) reliefs: Vec<CrewRelief>,
+    pub(super) transports: Vec<CrewTransport>,
     pub(super) assignments: Option<Vec<TrainCrewAssignment>>,
 }
 
@@ -91,7 +93,10 @@ fn bind_card(
     digest: Digest,
 ) -> Result<CrewMovementPlan, String> {
     let binding = bind_program(card, script, yards, requested, digest)?;
-    if !binding.reliefs.is_empty() || binding.assignments.is_some() {
+    if !binding.reliefs.is_empty()
+        || !binding.transports.is_empty()
+        || binding.assignments.is_some()
+    {
         return Err("crew relief requires fixed calls and explicit stopped-head handovers".into());
     }
     Ok(binding.plan)
@@ -217,15 +222,18 @@ fn bind_program(
             .collect(),
         calls,
     };
-    if automatic {
-        automatic::bind(plan, choices)
+    let mut binding = if automatic {
+        automatic::bind(plan, choices)?
     } else {
-        Ok(CrewBinding {
+        CrewBinding {
             plan,
             reliefs,
+            transports: Vec::new(),
             assignments: None,
-        })
-    }
+        }
+    };
+    binding.transports = transport::selected(&binding.plan, &binding.reliefs)?;
+    Ok(binding)
 }
 
 /// Show issued calls and committed movement facts, never a future clearance or
@@ -335,6 +343,7 @@ pub(super) fn report(
                 match journal.and_then(|journal| journal.open.as_ref()) {
                     Some(open) => match open.activity {
                         ActivityKind::Operating => "operating",
+                        ActivityKind::DeadheadToAssignment => "travelling_to_relief",
                         ActivityKind::Securement => "securing",
                         ActivityKind::AdministrativeHandover => "administrative_handover",
                         _ => "awaiting_departure",
@@ -393,6 +402,19 @@ pub(super) fn report(
         report["basis"] = json!("declared_synthetic_crew_calls_and_committed_duty_and_movement");
         report["release_basis"] = json!("committed_crew_duty_release");
         report["actual_duties"] = json!(journals);
+        if plan.calls.iter().any(|call| {
+            call.job
+                .duty
+                .suffix
+                .first()
+                .is_some_and(|row| row.activity == ActivityKind::DeadheadToAssignment)
+        }) {
+            report["transports"] = json!(
+                replay
+                    .crew_transports()
+                    .map_err(|e| format!("freight crew transport events: {e}"))?
+            );
+        }
         report["reliefs"] = json!(
             replay
                 .crew_reliefs()

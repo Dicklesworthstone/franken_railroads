@@ -11,7 +11,8 @@ use frr_core::{
 use frr_kernel::{
     boarding::ReadinessOrder,
     movement::{
-        CrewRelief, MovementReplay, ReplayGuards, TrainCrewAssignment,
+        CrewDutyProgram, CrewRelief, CrewTransport, MovementReplay, ReplayGuards,
+        TrainCrewAssignment,
         connection::{ConnectionInput, TrainServiceBinding, YardAnchorBinding, bind_connection},
     },
     terminal::{TerminalJob, TerminalReplay, TerminalSpec},
@@ -129,6 +130,7 @@ pub(super) struct Prepared {
     pub(super) admitted_handoffs: BTreeSet<frr_core::key::HandoffAttemptId>,
     guards: ReplayGuards,
     crew_reliefs: Vec<CrewRelief>,
+    crew_transports: Vec<CrewTransport>,
     named_crews: Option<Vec<TrainCrewAssignment>>,
 }
 
@@ -345,7 +347,7 @@ impl Scenario {
         } else {
             None
         };
-        let (crews, crew_reliefs, named_crews) = if self.onward.is_empty() {
+        let (crews, crew_reliefs, crew_transports, named_crews) = if self.onward.is_empty() {
             self.crew
                 .as_ref()
                 .map(|card| {
@@ -358,11 +360,16 @@ impl Scenario {
                     )
                 })
                 .transpose()?
-                .map_or((None, Vec::new(), None), |binding| {
-                    (Some(binding.plan), binding.reliefs, binding.assignments)
+                .map_or((None, Vec::new(), Vec::new(), None), |binding| {
+                    (
+                        Some(binding.plan),
+                        binding.reliefs,
+                        binding.transports,
+                        binding.assignments,
+                    )
                 })
         } else {
-            (None, Vec::new(), None)
+            (None, Vec::new(), Vec::new(), None)
         };
         let guards = ReplayGuards {
             crews,
@@ -441,6 +448,7 @@ impl Scenario {
             admitted_handoffs,
             guards,
             crew_reliefs,
+            crew_transports,
             named_crews,
         })
     }
@@ -521,22 +529,31 @@ impl Prepared {
     }
 
     pub(super) fn advance(&self, until: Tick, saved: Option<&Saved>) -> Result<View, String> {
-        let mut movement = if !self.crew_reliefs.is_empty() || self.named_crews.is_some() {
+        let mut movement = if !self.crew_reliefs.is_empty()
+            || !self.crew_transports.is_empty()
+            || self.named_crews.is_some()
+        {
             match saved {
-                Some(saved) => MovementReplay::restore_with_crew_reliefs(
+                Some(saved) => MovementReplay::restore_with_crew_program(
                     self.source.script.clone(),
                     self.source.options.clone(),
                     self.guards.clone(),
-                    self.crew_reliefs.clone(),
+                    CrewDutyProgram {
+                        reliefs: self.crew_reliefs.clone(),
+                        transports: self.crew_transports.clone(),
+                    },
                     self.named_crews.clone(),
                     &saved.movement,
                     saved.movement_digest,
                 ),
-                None => MovementReplay::with_crew_reliefs(
+                None => MovementReplay::with_crew_program(
                     self.source.script.clone(),
                     self.source.options.clone(),
                     self.guards.clone(),
-                    self.crew_reliefs.clone(),
+                    CrewDutyProgram {
+                        reliefs: self.crew_reliefs.clone(),
+                        transports: self.crew_transports.clone(),
+                    },
                     self.named_crews.clone(),
                 ),
             }

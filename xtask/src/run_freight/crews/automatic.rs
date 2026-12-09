@@ -158,6 +158,7 @@ pub(super) fn bind(
     Ok(CrewBinding {
         plan,
         reliefs: selected_reliefs,
+        transports: Vec::new(),
         assignments: Some(assignments),
     })
 }

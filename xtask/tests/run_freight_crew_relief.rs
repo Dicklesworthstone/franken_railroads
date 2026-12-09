@@ -12,6 +12,9 @@ use std::{
 #[path = "run_freight_crew_relief/automatic.rs"]
 mod automatic;
 
+#[path = "run_freight_crew_relief/transport.rs"]
+mod transport;
+
 const FIXTURE: &[u8] = include_bytes!("../../fixtures/shortline/relief-journey.json");
 const FINISH: i64 = 60_000_000;
 const OUTGOING: u64 = 3;

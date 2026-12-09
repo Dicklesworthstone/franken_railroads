@@ -25,8 +25,9 @@ use frr_kernel::{
     boarding::{BoardingInput, BoardingRow, ReadinessCause, ReadinessOrder, ScheduledReadiness},
     entity::{CarLocation, Consist},
     movement::{
-        CrewRelief, DepartureConsist, MovementReplay, MovementScript, MovementStage, ReplayGuards,
-        ReplayOptions, RunStep, TrainCrewAssignment, TrainRun,
+        CrewDutyProgram, CrewRelief, CrewTransport, DepartureConsist, MovementReplay,
+        MovementScript, MovementStage, ReplayGuards, ReplayOptions, RunStep, TrainCrewAssignment,
+        TrainRun,
         connection::{TrainServiceBinding, YardAnchorBinding},
         dispatch::{DispatchHandoff, DispatchRequest, ParkedTrain, compile_dispatch_with_handoffs},
         execution::{ExecutionInput, ExecutionStatus, observe_execution},
@@ -398,6 +399,7 @@ pub(super) struct Prepared {
     named_crews: Option<Vec<TrainCrewAssignment>>,
     execute_crew_duties: bool,
     crew_reliefs: Vec<CrewRelief>,
+    crew_transports: Vec<CrewTransport>,
     requested_departures: BTreeMap<EntityKey, Tick>,
     recovery_input: BoardingInput,
     recovery_causes: Vec<ReadinessCause>,
@@ -964,9 +966,10 @@ pub(super) fn prepare(
             )
         })
         .transpose()?;
-    let (crews, named_crews, crew_reliefs) = if let Some(dispatch) = crew_dispatch {
+    let (crews, named_crews, crew_reliefs, crew_transports) = if let Some(dispatch) = crew_dispatch
+    {
         let (plan, names) = dispatch.finish()?;
-        (Some(plan), Some(names), Vec::new())
+        (Some(plan), Some(names), Vec::new(), Vec::new())
     } else {
         physical
             .crew
@@ -981,8 +984,13 @@ pub(super) fn prepare(
                 )
             })
             .transpose()?
-            .map_or((None, None, Vec::new()), |binding| {
-                (Some(binding.plan), binding.assignments, binding.reliefs)
+            .map_or((None, None, Vec::new(), Vec::new()), |binding| {
+                (
+                    Some(binding.plan),
+                    binding.assignments,
+                    binding.reliefs,
+                    binding.transports,
+                )
             })
     };
     let guards = ReplayGuards {
@@ -1048,6 +1056,7 @@ pub(super) fn prepare(
         named_crews,
         execute_crew_duties: physical.execute_crew_duties,
         crew_reliefs,
+        crew_transports,
         requested_departures,
         recovery_input,
         recovery_causes,
@@ -1080,22 +1089,28 @@ impl Prepared {
         ),
         String,
     > {
-        let mut movement = if !self.crew_reliefs.is_empty() {
+        let mut movement = if !self.crew_reliefs.is_empty() || !self.crew_transports.is_empty() {
             match saved {
-                Some(saved) => MovementReplay::restore_with_crew_reliefs(
+                Some(saved) => MovementReplay::restore_with_crew_program(
                     self.script.clone(),
                     self.options.clone(),
                     self.guards.clone(),
-                    self.crew_reliefs.clone(),
+                    CrewDutyProgram {
+                        reliefs: self.crew_reliefs.clone(),
+                        transports: self.crew_transports.clone(),
+                    },
                     self.named_crews.clone(),
                     &saved.movement,
                     saved.movement_digest,
                 ),
-                None => MovementReplay::with_crew_reliefs(
+                None => MovementReplay::with_crew_program(
                     self.script.clone(),
                     self.options.clone(),
                     self.guards.clone(),
-                    self.crew_reliefs.clone(),
+                    CrewDutyProgram {
+                        reliefs: self.crew_reliefs.clone(),
+                        transports: self.crew_transports.clone(),
+                    },
                     self.named_crews.clone(),
                 ),
             }

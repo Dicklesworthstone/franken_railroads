@@ -726,7 +726,8 @@ execution mode, employee facts and work program, and resume the same journals,
 audits, named assignments and physical event sequence.
 
 This mode executes preparation, operation, securement and optional handover under
-the supplied synthetic regimes. Explicit en-route relief is described below.
+the supplied synthetic regimes. En-route relief and incoming crew transport are
+described below.
 Contact events, cancellation of issued calls, exogenous overtime and automatic
 stops at duty limits remain separate work. Omitting `execute_duties` keeps the
 existing guard-only behavior and its explicitly scheduled release basis.
@@ -837,6 +838,54 @@ route whether or not a crew change uses them; this selector does not invent new
 stopping points or change the traffic schedule. The supplied candidates and
 employee facts are bound into checkpoints, and the ordinary committed relief,
 coverage and duty reports describe the selected execution.
+
+### Transport an incoming crew from its staffed terminal
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/transported-relief-journey.json --until-ms 60000000
+```
+
+This example combines automatic relief selection with an actual incoming crew
+journey. Employees 501 and 502 start at terminal 6, travel for 600,000 ms to the
+selected relief point at terminal 4, prepare there, and take over train 3.
+Car 1 and locomotive 103 remain with the same train. The earlier unstaffed
+candidate is still skipped.
+
+An explicit `reliefs` row or an automatic `relief_candidates` row can add:
+
+```json
+"transport": { "from_terminal": 6, "duration_ms": 600000 }
+```
+
+The row's existing `terminal` is the destination. The report terminal must be
+nonzero and distinct, and travel duration must be positive. Preparation and the
+physical handover retain their original times; report and call both move
+earlier by the travel duration, preserving the declared call lead. Both
+employees must actually be at the report terminal. The caller includes
+`DeadheadToAssignment` in the complete duty before searching for eligible pairs,
+so travel consumes duty and reserves the same finite employees. An unused
+candidate creates no transport reservation or event.
+
+The kernel checks the exact named pair before transport departure. That
+transaction opens both factual duty journals at the depot. Arrival separately
+closes the travel interval and opens preparation at the relief point; takeover
+requires that committed arrival. An actual mark-off refuses departure without
+opening either employee's transport duty, and an available truth-only spare
+cannot replace the selected pair.
+
+For a selected transported assignment, `onward.crews.transports` contains only
+committed departures, including employee identities, assignment, origin,
+destination, `departed_by` and `arrived_by`. Before departure the list is empty;
+while travelling, `arrived_by` is null and coverage status is
+`travelling_to_relief`. Arrival is never published from a planned time alone.
+Journals retain the exact deadhead, preparation and operating intervals and
+their committing event keys. Fresh and resumed execution use the same program,
+and checkpoints bind the declared travel duration.
+
+Travel time is an explicit synthetic scenario assumption. This increment models
+the employees' movement and duty, without a road-network model or finite van
+fleet. Automatic selection retains its declared-stop and single-handover bounds;
+dynamic call cancellation and automatic stopping at duty limits remain open.
 
 ## Run the freight journey with a finite locomotive fleet
 

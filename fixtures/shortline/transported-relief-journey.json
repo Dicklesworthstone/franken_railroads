@@ -1,0 +1,802 @@
+{
+  "timetable": {
+    "plan": 7,
+    "version": 2,
+    "services": [
+      {
+        "name": "mill-local",
+        "symbol": 10,
+        "section": 1,
+        "carrier": 1,
+        "block": 31,
+        "from": 1,
+        "to": 2,
+        "cutoff_ms": 25200000,
+        "depart_ms": 25800000,
+        "arrive_ms": 29400000
+      },
+      {
+        "name": "junction-express",
+        "symbol": 11,
+        "section": 1,
+        "carrier": 1,
+        "block": 52,
+        "from": 2,
+        "to": 3,
+        "cutoff_ms": 35400000,
+        "depart_ms": 36000000,
+        "arrive_ms": 48000000
+      }
+    ],
+    "connections": [
+      {
+        "inbound": "mill-local",
+        "outbound": "junction-express",
+        "standard_ms": 480000
+      }
+    ]
+  },
+  "capacities": [
+    {
+      "service": "mill-local",
+      "cars": 2
+    },
+    {
+      "service": "junction-express",
+      "cars": 2
+    }
+  ],
+  "batches": [
+    {
+      "at_ms": 24720000,
+      "requests": [
+        {
+          "priority": 0,
+          "release": {
+            "car": 1,
+            "shipment": 7,
+            "promise": 4,
+            "origin": 1,
+            "destination": 3,
+            "ready_ms": 24600000
+          },
+          "promised_delivery_ms": 50000000
+        }
+      ]
+    }
+  ],
+  "boardings": [
+    {
+      "car": 1,
+      "leg": 1,
+      "same_tick": "before_close",
+      "report_lag_ms": 900000
+    }
+  ],
+  "physical": {
+    "card": "shortline-mini/v1",
+    "seed": 42,
+    "freight": {
+      "cars": [
+        {
+          "id": 1,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 2,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 3,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 4,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 5,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 6,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 7,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 8,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 9,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 10,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 11,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 12,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 13,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 14,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 15,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 16,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 17,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 18,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 19,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 21,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 30,
+          "loaded": true,
+          "length_mm": 21000
+        }
+      ],
+      "east": {
+        "cars": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "locomotives": 1,
+        "powered": 1,
+        "locomotive_length_mm": 22000,
+        "ready_ms": 25800000,
+        "speed_limit_mm_s": 16000,
+        "notch": 8,
+        "rail": "dry",
+        "ruling_grade_ppm": 12000
+      },
+      "west": {
+        "cars": [
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17
+        ],
+        "locomotives": 1,
+        "powered": 1,
+        "locomotive_length_mm": 22000,
+        "ready_ms": 25800000,
+        "speed_limit_mm_s": 16000,
+        "notch": 8,
+        "rail": "dry",
+        "ruling_grade_ppm": 0
+      },
+      "switches": [
+        {
+          "train": "east",
+          "at_ms": 25799999,
+          "after": 8,
+          "set_out": [],
+          "pick_up": [
+            18,
+            19
+          ]
+        }
+      ]
+    },
+    "yards": [
+      {
+        "yard": 1,
+        "terminal": "yard",
+        "servers": 1
+      },
+      {
+        "yard": 2,
+        "terminal": "interchange",
+        "servers": 1
+      },
+      {
+        "yard": 3,
+        "terminal": {
+          "customer": 1
+        },
+        "servers": 1
+      }
+    ],
+    "bindings": [
+      {
+        "train": "east",
+        "movement": "mill-local",
+        "service_day": 0
+      }
+    ],
+    "jobs": [
+      {
+        "car": 1,
+        "train": "east",
+        "yard": 2,
+        "duration_ms": 900000
+      }
+    ],
+    "onward": [
+      {
+        "train": 3,
+        "movement": "junction-express",
+        "service_day": 0,
+        "cars": [
+          30
+        ],
+        "locomotives": 1,
+        "powered": 1,
+        "locomotive_length_mm": 22000,
+        "speed_limit_mm_s": 2000,
+        "notch": 8,
+        "rail": "dry",
+        "ruling_grade_ppm": 0,
+        "dwells": [
+          {
+            "after_step": 4,
+            "duration_ms": 900001
+          },
+          {
+            "after_step": 2,
+            "duration_ms": 900001
+          }
+        ]
+      }
+    ],
+    "crew": {
+      "version": 1,
+      "territory": 7,
+      "jurisdiction": 1,
+      "roster": {
+        "regimes": [
+          {
+            "id": 1,
+            "version": 1,
+            "minimum_rest_ms": 7200000,
+            "max_tour_duty_ms": 9200000,
+            "rolling": {
+              "window_ms": 86400000,
+              "max_duty_ms": 43200000
+            }
+          }
+        ],
+        "employees": [
+          {
+            "employee": 101,
+            "terminal": 1,
+            "board_rank": 101,
+            "certificates": [
+              {
+                "role": "engineer",
+                "jurisdiction": 1,
+                "valid": {
+                  "start": -86400000,
+                  "end": 86400000
+                }
+              }
+            ],
+            "territories": [
+              {
+                "territory": 7,
+                "valid": {
+                  "start": -86400000,
+                  "end": 86400000
+                }
+              }
+            ],
+            "rest_windows": [
+              {
+                "start": -86400000,
+                "end": 86400000
+              }
+            ],
+            "history": {
+              "basis": "declared_rested",
+              "from_ms": -86400000,
+              "through_ms": -86400000,
+              "records": []
+            }
+          },
+          {
+            "employee": 102,
+            "terminal": 1,
+            "board_rank": 102,
+            "certificates": [
+              {
+                "role": "conductor",
+                "jurisdiction": 1,
+                "valid": {
+                  "start": -86400000,
+                  "end": 86400000
+                }
+              }
+            ],
+            "territories": [
+              {
+                "territory": 7,
+                "valid": {
+                  "start": -86400000,
+                  "end": 86400000
+                }
+              }
+            ],
+            "rest_windows": [
+              {
+                "start": -86400000,
+                "end": 86400000
+              }
+            ],
+            "history": {
+              "basis": "declared_rested",
+              "from_ms": -86400000,
+              "through_ms": -86400000,
+              "records": []
+            }
+          },
+          {
+            "employee": 201,
+            "terminal": 2,
+            "board_rank": 201,
+            "certificates": [
+              {
+                "role": "engineer",
+                "jurisdiction": 1,
+                "valid": {
+                  "start": -86400000,
+                  "end": 86400000
+                }
+              }
+            ],
+            "territories": [
+              {
+                "territory": 7,
+                "valid": {
+                  "start": -86400000,
+                  "end": 86400000
+                }
+              }
+            ],
+            "rest_windows": [
+              {
+                "start": -86400000,
+                "end": 86400000
+              }
+            ],
+            "history": {
+              "basis": "declared_rested",
+              "from_ms": -86400000,
+              "through_ms": -86400000,
+              "records": []
+            }
+          },
+          {
+            "employee": 202,
+            "terminal": 2,
+            "board_rank": 202,
+            "certificates": [
+              {
+                "role": "conductor",
+                "jurisdiction": 1,
+                "valid": {
+                  "start": -86400000,
+                  "end": 86400000
+                }
+              }
+            ],
+            "territories": [
+              {
+                "territory": 7,
+                "valid": {
+                  "start": -86400000,
+                  "end": 86400000
+                }
+              }
+            ],
+            "rest_windows": [
+              {
+                "start": -86400000,
+                "end": 86400000
+              }
+            ],
+            "history": {
+              "basis": "declared_rested",
+              "from_ms": -86400000,
+              "through_ms": -86400000,
+              "records": []
+            }
+          },
+          {
+            "employee": 301,
+            "terminal": 2,
+            "board_rank": 301,
+            "certificates": [
+              {
+                "role": "engineer",
+                "jurisdiction": 1,
+                "valid": {
+                  "start": -86400000,
+                  "end": 86400000
+                }
+              }
+            ],
+            "territories": [
+              {
+                "territory": 7,
+                "valid": {
+                  "start": -86400000,
+                  "end": 86400000
+                }
+              }
+            ],
+            "rest_windows": [
+              {
+                "start": -86400000,
+                "end": 86400000
+              }
+            ],
+            "history": {
+              "basis": "declared_rested",
+              "from_ms": -86400000,
+              "through_ms": -86400000,
+              "records": []
+            },
+            "mark_off": [
+              {
+                "start": 0,
+                "end": 31500000
+              }
+            ]
+          },
+          {
+            "employee": 302,
+            "terminal": 2,
+            "board_rank": 302,
+            "certificates": [
+              {
+                "role": "conductor",
+                "jurisdiction": 1,
+                "valid": {
+                  "start": -86400000,
+                  "end": 86400000
+                }
+              }
+            ],
+            "territories": [
+              {
+                "territory": 7,
+                "valid": {
+                  "start": -86400000,
+                  "end": 86400000
+                }
+              }
+            ],
+            "rest_windows": [
+              {
+                "start": -86400000,
+                "end": 86400000
+              }
+            ],
+            "history": {
+              "basis": "declared_rested",
+              "from_ms": -86400000,
+              "through_ms": -86400000,
+              "records": []
+            },
+            "mark_off": [
+              {
+                "start": 0,
+                "end": 31500000
+              }
+            ]
+          },
+          {
+            "employee": 501,
+            "terminal": 6,
+            "board_rank": 501,
+            "certificates": [
+              {
+                "role": "engineer",
+                "jurisdiction": 1,
+                "valid": {
+                  "start": -86400000,
+                  "end": 86400000
+                }
+              }
+            ],
+            "territories": [
+              {
+                "territory": 7,
+                "valid": {
+                  "start": -86400000,
+                  "end": 86400000
+                }
+              }
+            ],
+            "rest_windows": [
+              {
+                "start": -86400000,
+                "end": 86400000
+              }
+            ],
+            "history": {
+              "basis": "declared_rested",
+              "from_ms": -86400000,
+              "through_ms": -86400000,
+              "records": []
+            },
+            "mark_off": []
+          },
+          {
+            "employee": 502,
+            "terminal": 6,
+            "board_rank": 502,
+            "certificates": [
+              {
+                "role": "conductor",
+                "jurisdiction": 1,
+                "valid": {
+                  "start": -86400000,
+                  "end": 86400000
+                }
+              }
+            ],
+            "territories": [
+              {
+                "territory": 7,
+                "valid": {
+                  "start": -86400000,
+                  "end": 86400000
+                }
+              }
+            ],
+            "rest_windows": [
+              {
+                "start": -86400000,
+                "end": 86400000
+              }
+            ],
+            "history": {
+              "basis": "declared_rested",
+              "from_ms": -86400000,
+              "through_ms": -86400000,
+              "records": []
+            },
+            "mark_off": []
+          }
+        ]
+      },
+      "calls": [
+        {
+          "train": 1,
+          "terms": {
+            "territories": [
+              7
+            ],
+            "jurisdictions": [
+              1
+            ],
+            "call_before_ms": 3600000,
+            "lead_ms": 3600000,
+            "prepare_ms": 900000,
+            "securement_ms": 600000,
+            "handover_ms": 300000
+          }
+        },
+        {
+          "train": 2,
+          "terms": {
+            "territories": [
+              7
+            ],
+            "jurisdictions": [
+              1
+            ],
+            "call_before_ms": 3600000,
+            "lead_ms": 3600000,
+            "prepare_ms": 900000,
+            "securement_ms": 600000,
+            "handover_ms": 300000
+          }
+        },
+        {
+          "train": 3,
+          "terms": {
+            "territories": [
+              7
+            ],
+            "jurisdictions": [
+              1
+            ],
+            "call_before_ms": 3600000,
+            "lead_ms": 3600000,
+            "prepare_ms": 900000,
+            "securement_ms": 600000,
+            "handover_ms": 300000
+          }
+        }
+      ],
+      "execute_duties": true,
+      "reliefs": [],
+      "relief_candidates": [
+        {
+          "train": 3,
+          "after_step": 4,
+          "terminal": 4,
+          "incoming_assignment": 3001,
+          "terms": {
+            "territories": [
+              7
+            ],
+            "jurisdictions": [
+              1
+            ],
+            "call_before_ms": 3600000,
+            "lead_ms": 3600000,
+            "prepare_ms": 900000,
+            "securement_ms": 600000,
+            "handover_ms": 300000
+          },
+          "transport": {
+            "from_terminal": 6,
+            "duration_ms": 600000
+          }
+        },
+        {
+          "train": 3,
+          "after_step": 2,
+          "terminal": 5,
+          "incoming_assignment": 3002,
+          "terms": {
+            "territories": [
+              7
+            ],
+            "jurisdictions": [
+              1
+            ],
+            "call_before_ms": 3600000,
+            "lead_ms": 3600000,
+            "prepare_ms": 900000,
+            "securement_ms": 600000,
+            "handover_ms": 300000
+          }
+        }
+      ]
+    },
+    "power": {
+      "units": [
+        {
+          "id": 101,
+          "carrier": 1,
+          "yard": 1,
+          "available_ms": 0,
+          "serviceable": true,
+          "mass_kg": 180000,
+          "length_mm": 22000
+        },
+        {
+          "id": 102,
+          "carrier": 1,
+          "yard": 2,
+          "available_ms": 0,
+          "serviceable": true,
+          "mass_kg": 180000,
+          "length_mm": 22000
+        },
+        {
+          "id": 103,
+          "carrier": 1,
+          "yard": 2,
+          "available_ms": 0,
+          "serviceable": true,
+          "mass_kg": 180000,
+          "length_mm": 22000
+        }
+      ],
+      "duties": [
+        {
+          "train": 1,
+          "locomotives": 1,
+          "powered": 1,
+          "turnaround_ms": 600000
+        },
+        {
+          "train": 2,
+          "locomotives": 1,
+          "powered": 1,
+          "turnaround_ms": 600000
+        },
+        {
+          "train": 3,
+          "locomotives": 1,
+          "powered": 1,
+          "turnaround_ms": 600000
+        }
+      ],
+      "assignments": [
+        {
+          "train": 1,
+          "units": [
+            {
+              "locomotive": 101,
+              "powered": true
+            }
+          ]
+        },
+        {
+          "train": 2,
+          "units": [
+            {
+              "locomotive": 102,
+              "powered": true
+            }
+          ]
+        },
+        {
+          "train": 3,
+          "units": [
+            {
+              "locomotive": 103,
+              "powered": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
