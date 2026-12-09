@@ -686,6 +686,51 @@ appears only once that call has been issued, and actual departure and clearance
 remain absent until their events commit. A checkpoint taken during the hold
 resumes with the same named employees, conserved cars and physical event trace.
 
+### Execute crew duty through actual release
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/actual-crew-journey.json --until-ms 70000000
+```
+
+Set `physical.crew.execute_duties` to `true` to execute the admitted crew work
+alongside the physical journey. Crew-phase transactions record report for duty,
+preparation and departure waiting, operation, securement, administrative handover,
+and final release. Operating activity requires the train's committed entry;
+securement requires its final rear clearance. The named engineer and conductor
+transition together, and the existing actual-roster entry guard still checks
+their authorization before the train takes track. A later entry refusal leaves
+the previously committed preparation prefix available in its checkpoint.
+
+`onward.crews.actual_duties` contains one journal per employee and assignment.
+Each closed activity includes its actual interval and the event keys that opened
+and closed it. Open activity includes its start and opening event, with no future
+end or release asserted. In this mode, coverage `release_ms` and `release_event`
+stay null until both employees actually release; status progresses through
+`awaiting_departure`, `operating`, `securing`, `administrative_handover`, and
+`released`. `actual_report_ms` and `report_event` identify the committed report.
+Journeys with no onward services expose the same fields under `physical.crews`.
+
+This fixture uses six employees for four trains. Employees 101 and 102 complete
+the inbound mill local and later operate the recovery train. Their second
+journals retain their first assignment's committed work and the intervening rest
+supported by the scenario's authored rest windows. Reuse requires the previous
+actual release, the matching report terminal, and a contiguous history. It cannot
+borrow a future release or replace earlier work with an empty fresh-crew history.
+
+The independent actual-duty verifier audits every committed crew transition and
+extends open activity through the requested observation horizon.
+`committed_duty_audits` retains the transaction audits; `actual_duty_audits` shows
+the current horizon audit, including violations or incomplete history. Querying
+an open interval does not close it or advance the replay. Checkpoints bind the
+execution mode, employee facts and work program, and resume the same journals,
+audits, named assignments and physical event sequence.
+
+This is execution of fixed whole-run preparation, operation, securement and
+optional handover under the supplied synthetic regimes. En-route crew relief,
+contact events, cancellation of issued calls, exogenous overtime and automatic
+stops at duty limits remain separate work. Omitting `execute_duties` keeps the
+existing guard-only behavior and its explicitly scheduled release basis.
+
 ## Run the freight journey with a finite locomotive fleet
 
 ```sh

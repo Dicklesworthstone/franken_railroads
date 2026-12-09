@@ -11,6 +11,7 @@ use frr_core::{
     service::{AssignmentId, AssignmentRef},
     time::Tick,
 };
+use frr_crew::hos::ActivityKind;
 use frr_kernel::movement::{
     CrewDistrict, CrewMovementPlan, MovementReplay, MovementScript, MovementStage, TrainCrewJob,
     connection::YardAnchorBinding,
@@ -28,6 +29,9 @@ struct Card {
     roster: CrewRoster,
     actual_roster: Option<CrewRoster>,
     calls: Vec<Call>,
+    /// Commit actual employee duty transitions alongside the physical journey.
+    #[serde(default)]
+    execute_duties: bool,
     /// Retry unissued onward calls on a finite, scenario-authored time grid.
     #[serde(default)]
     wait_for_crew: Option<schedule::WaitPolicy>,
@@ -38,6 +42,16 @@ struct Card {
 struct Call {
     train: u64,
     terms: CallTerms,
+}
+
+pub(super) fn execute_duties(card: Option<&Value>) -> Result<bool, String> {
+    card.map(|card| {
+        serde_json::from_value::<Card>(card.clone())
+            .map(|card| card.execute_duties)
+            .map_err(|e| format!("freight crew card: {e}"))
+    })
+    .transpose()
+    .map(|enabled| enabled.unwrap_or(false))
 }
 
 pub(super) fn bind(
@@ -156,6 +170,9 @@ pub(super) fn report(
     requested: &BTreeMap<EntityKey, Tick>,
     until: Tick,
 ) -> Result<Value, String> {
+    let journals = replay
+        .crew_duty_journals()
+        .map_err(|e| format!("freight crew actual duties: {e}"))?;
     let mut coverage = Vec::new();
     for crew in replay.crew_coverage() {
         let call = plan
@@ -189,7 +206,50 @@ pub(super) fn report(
         });
         let elapsed = until.min(departure.map_or(until, |event| event.t));
         let wait = (i128::from(elapsed.get()) - i128::from(requested_depart.get())).max(0);
-        let status = if clearance.is_some() {
+        let journal = journals.as_ref().and_then(|journals| {
+            journals.iter().find(|journal| {
+                journal.train == crew.train
+                    && journal.assignment == crew.assignment
+                    && journal.employee == crew.engineer
+            })
+        });
+        let release_event = journals.as_ref().and_then(|journals| {
+            [crew.engineer, crew.conductor]
+                .into_iter()
+                .map(|employee| {
+                    journals
+                        .iter()
+                        .find(|journal| {
+                            journal.train == crew.train
+                                && journal.assignment == crew.assignment
+                                && journal.employee == employee
+                        })?
+                        .released_by
+                })
+                .collect::<Option<Vec<_>>>()?
+                .into_iter()
+                .max()
+        });
+        let release_ms = if journals.is_some() {
+            release_event.map(|event| event.t.get())
+        } else {
+            clearance.map(|_| crew.release.get())
+        };
+        let status = if journals.is_some() {
+            if release_event.is_some() {
+                "released"
+            } else {
+                match journal.and_then(|journal| journal.open.as_ref()) {
+                    Some(open) => match open.activity {
+                        ActivityKind::Operating => "operating",
+                        ActivityKind::Securement => "securing",
+                        ActivityKind::AdministrativeHandover => "administrative_handover",
+                        _ => "awaiting_departure",
+                    },
+                    None => "called",
+                }
+            }
+        } else if clearance.is_some() {
             "movement_complete"
         } else if departure.is_some() {
             "operating"
@@ -198,7 +258,7 @@ pub(super) fn report(
         } else {
             "awaiting_departure"
         };
-        coverage.push(json!({
+        let mut row = json!({
             "train": crew.train.serial().to_string(),
             "assignment": crew.assignment.id.get(),
             "assignment_version": crew.assignment.version,
@@ -210,7 +270,7 @@ pub(super) fn report(
             "requested_departure_ms": requested_depart.get(),
             "operate_from_ms": departure.map(|event| event.t.get()),
             "operate_until_ms": clearance.map(|event| event.t.get()),
-            "release_ms": clearance.map(|_| crew.release.get()),
+            "release_ms": release_ms,
             "departure_wait_ms": wait.to_string(),
             "crew_wait_ms": "0",
             "power_wait_ms": "0",
@@ -218,12 +278,35 @@ pub(super) fn report(
             "status": status,
             "departure_event": departure,
             "clearance_event": clearance,
-        }));
+        });
+        if journals.is_some() {
+            row["actual_report_ms"] = json!(journal.map(|journal| journal.reported_by.t.get()));
+            row["report_event"] = json!(journal.map(|journal| journal.reported_by));
+            row["release_event"] = json!(release_event);
+        }
+        coverage.push(row);
     }
-    Ok(json!({
+    let mut report = json!({
         "basis": "declared_synthetic_crew_calls_and_committed_movement",
         "release_basis": "scheduled_securement_and_handover_end_not_actual_duty_journal",
         "as_of_ms": until.get(),
         "coverage": coverage,
-    }))
+    });
+    if let Some(journals) = journals {
+        report["basis"] = json!("declared_synthetic_crew_calls_and_committed_duty_and_movement");
+        report["release_basis"] = json!("committed_crew_duty_release");
+        report["actual_duties"] = json!(journals);
+        report["actual_duty_audits"] = json!(
+            replay
+                .audit_crew_duties(until)
+                .map_err(|e| format!("freight crew duty audit: {e}"))?
+        );
+        report["committed_duty_audits"] = json!(
+            replay
+                .crew_duty_audits()
+                .map_err(|e| format!("freight crew committed duty audits: {e}"))?
+                .ok_or("freight crew execution has no committed audit state")?
+        );
+    }
+    Ok(report)
 }

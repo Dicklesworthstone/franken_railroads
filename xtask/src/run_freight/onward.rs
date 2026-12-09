@@ -366,6 +366,7 @@ pub(super) struct Prepared {
     options: ReplayOptions,
     guards: ReplayGuards,
     named_crews: Option<Vec<TrainCrewAssignment>>,
+    execute_crew_duties: bool,
     requested_departures: BTreeMap<EntityKey, Tick>,
     recovery_input: BoardingInput,
     recovery_causes: Vec<ReadinessCause>,
@@ -1014,6 +1015,7 @@ pub(super) fn prepare(
         options,
         guards,
         named_crews,
+        execute_crew_duties: physical.execute_crew_duties,
         requested_departures,
         recovery_input,
         recovery_causes,
@@ -1046,8 +1048,8 @@ impl Prepared {
         ),
         String,
     > {
-        let mut movement = match (saved, &self.named_crews) {
-            (Some(saved), Some(names)) => MovementReplay::restore_with_named_crews(
+        let mut movement = match (saved, &self.named_crews, self.execute_crew_duties) {
+            (Some(saved), Some(names), true) => MovementReplay::restore_with_named_crew_duties(
                 self.script.clone(),
                 self.options.clone(),
                 self.guards.clone(),
@@ -1055,20 +1057,46 @@ impl Prepared {
                 &saved.movement,
                 saved.movement_digest,
             ),
-            (None, Some(names)) => MovementReplay::with_named_crews(
+            (None, Some(names), true) => MovementReplay::with_named_crew_duties(
                 self.script.clone(),
                 self.options.clone(),
                 self.guards.clone(),
                 names.clone(),
             ),
-            (Some(saved), None) => MovementReplay::restore_with_guards(
+            (Some(saved), None, true) => MovementReplay::restore_with_crew_duties(
                 self.script.clone(),
                 self.options.clone(),
                 self.guards.clone(),
                 &saved.movement,
                 saved.movement_digest,
             ),
-            (None, None) => MovementReplay::with_guards(
+            (None, None, true) => MovementReplay::with_crew_duties(
+                self.script.clone(),
+                self.options.clone(),
+                self.guards.clone(),
+            ),
+            (Some(saved), Some(names), false) => MovementReplay::restore_with_named_crews(
+                self.script.clone(),
+                self.options.clone(),
+                self.guards.clone(),
+                names.clone(),
+                &saved.movement,
+                saved.movement_digest,
+            ),
+            (None, Some(names), false) => MovementReplay::with_named_crews(
+                self.script.clone(),
+                self.options.clone(),
+                self.guards.clone(),
+                names.clone(),
+            ),
+            (Some(saved), None, false) => MovementReplay::restore_with_guards(
+                self.script.clone(),
+                self.options.clone(),
+                self.guards.clone(),
+                &saved.movement,
+                saved.movement_digest,
+            ),
+            (None, None, false) => MovementReplay::with_guards(
                 self.script.clone(),
                 self.options.clone(),
                 self.guards.clone(),

@@ -122,6 +122,7 @@ pub(super) struct Prepared {
     pub(super) bindings: BTreeMap<(ServiceRun, u16, u16), TrainServiceBinding>,
     pub(super) onward: Vec<super::onward::Service>,
     pub(super) crew: Option<Value>,
+    pub(super) execute_crew_duties: bool,
     pub(super) power: Option<Value>,
     pub(super) equipment: Option<Value>,
     pub(super) handoffs: Vec<frr_kernel::movement::interchange::HandoffAttempt>,
@@ -427,6 +428,7 @@ impl Scenario {
             bindings,
             onward: self.onward.clone(),
             crew: self.crew.clone(),
+            execute_crew_duties: super::crews::execute_duties(self.crew.as_ref())?,
             power: self.power.clone(),
             equipment: self.equipment.clone(),
             handoffs,
@@ -511,15 +513,27 @@ impl Prepared {
     }
 
     pub(super) fn advance(&self, until: Tick, saved: Option<&Saved>) -> Result<View, String> {
-        let mut movement = match saved {
-            Some(saved) => MovementReplay::restore_with_guards(
+        let mut movement = match (saved, self.execute_crew_duties && self.onward.is_empty()) {
+            (Some(saved), true) => MovementReplay::restore_with_crew_duties(
                 self.source.script.clone(),
                 self.source.options.clone(),
                 self.guards.clone(),
                 &saved.movement,
                 saved.movement_digest,
             ),
-            None => MovementReplay::with_guards(
+            (None, true) => MovementReplay::with_crew_duties(
+                self.source.script.clone(),
+                self.source.options.clone(),
+                self.guards.clone(),
+            ),
+            (Some(saved), false) => MovementReplay::restore_with_guards(
+                self.source.script.clone(),
+                self.source.options.clone(),
+                self.guards.clone(),
+                &saved.movement,
+                saved.movement_digest,
+            ),
+            (None, false) => MovementReplay::with_guards(
                 self.source.script.clone(),
                 self.source.options.clone(),
                 self.guards.clone(),
