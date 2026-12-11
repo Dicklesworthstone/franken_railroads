@@ -19,6 +19,8 @@ use frr_net_schema::AnchorId;
 
 #[path = "crew/duties.rs"]
 mod duties;
+#[path = "crew/due.rs"]
+mod due;
 #[path = "crew/named.rs"]
 mod named;
 #[path = "crew/operators.rs"]

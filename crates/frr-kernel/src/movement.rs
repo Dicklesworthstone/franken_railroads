@@ -794,6 +794,9 @@ impl MovementReplay {
             }
             ReplayEvent::CrewDuty(index) => return self.commit_crew_duty(key, index),
             ReplayEvent::CrewRelief(index) => return self.commit_crew_relief(key, index),
+            ReplayEvent::CrewDue(assignment, activity) => {
+                return self.commit_crew_due(key, assignment, activity);
+            }
         };
         let (next, progress, usage, power) = self.prepare(event, key.t)?;
         let mut writes = BTreeMap::from([

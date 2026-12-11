@@ -717,13 +717,27 @@ supported by the scenario's authored rest windows. Reuse requires the previous
 actual release, the matching report terminal, and a contiguous history. It cannot
 borrow a future release or replace earlier work with an empty fresh-crew history.
 
-The independent actual-duty verifier audits every committed crew transition and
-extends open activity through the requested observation horizon.
+The independent actual-duty verifier audits every committed crew transition.
+Between transitions, the kernel schedules a Crew event at the first illegal
+millisecond if continued open activity would cross an authored tour or rolling
+limit. It checks both employees and every regime independently; an earlier
+finding does not hide another employee's or clause's later deadline. Tied
+deadlines share one transaction, and an ongoing violation does not repeatedly
+arm the same alarm. The next authored transition audits its own inclusive
+boundary when it commits, so a legal release leaves no obsolete timer. A refused
+movement or handover still aborts at the previous committed prefix; its attempted
+time is not reported as observed duty.
+
+Due events recheck the actual journal at their committed tick. They add an audit
+without closing the open activity, inventing movement or asserting future work.
+The verifier also extends open activity through the requested observation horizon.
 `committed_duty_audits` retains the transaction audits; `actual_duty_audits` shows
 the current horizon audit, including violations or incomplete history. Querying
 an open interval does not close it or advance the replay. Checkpoints bind the
 execution mode, employee facts and work program, and resume the same journals,
-audits, named assignments and physical event sequence.
+pending due events, audits, named assignments and physical event sequence. The
+actual-duty replay binding is now v2; regenerate earlier actual-duty checkpoints
+from their scenarios. Guard-only replay keeps its existing binding.
 
 This mode executes preparation, operation, securement and optional handover under
 the supplied synthetic regimes. En-route relief and incoming crew transport are

@@ -2,7 +2,8 @@
 //! event times, never completed activity. Only successful Crew transactions
 //! open or close a factual interval; physical progress authenticates operating
 //! and securement. Explicit relief transfers a complete crew at an actual
-//! internal stop. This adapter does not implement call cancellation,
+//! internal stop. Independent due checks audit open work between transitions.
+//! This adapter does not implement call cancellation,
 //! contact facts, exogenous overtime, or automatic deadline stops.
 
 use super::{
@@ -23,6 +24,8 @@ use frr_crew::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+
+mod due;
 
 /// One closed, factual interval and the two transactions that established it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -208,7 +211,7 @@ impl BoundCrewDuties {
     }
 
     pub(super) fn binding(&self, previous: ContentHash) -> ContentHash {
-        let mut bytes = b"frr-kernel/actual-crew-duty-replay/v1\0".to_vec();
+        let mut bytes = b"frr-kernel/actual-crew-duty-replay/v2\0".to_vec();
         bytes.extend(previous.to_bytes());
         ContentHash::hash(&bytes)
     }
@@ -404,7 +407,7 @@ fn advance_duty(
                 .iter()
                 .find(|row| row.id == employee)
                 .ok_or(MovementError::Script("actual crew employee is absent"))?;
-            let history = history_for_report(employee_facts, &duties, key.t, call.job.origin)?;
+            let history = history_for_report(employee_facts, duties, key.t, call.job.origin)?;
             duties.journals.push(CrewDutyJournal {
                 employee,
                 train: crew.train,
@@ -933,6 +936,7 @@ impl MovementReplay {
         // independent verifier never imports the proposal projection code.
         let reports = audit(&duties, crews, key.t, Some(key))?;
         duties.audits.extend(reports);
+        let due = due::requests(&duties, crews, key, payload)?;
         let mut state = self.state()?;
         state.events = state.events.checked_add(1).ok_or(MovementError::Overflow)?;
         let writes = BTreeMap::from([
@@ -947,6 +951,9 @@ impl MovementReplay {
                 for (&target, bytes) in &writes {
                     txn.write(target, bytes.clone());
                 }
+                for request in &due {
+                    txn.schedule(request.clone());
+                }
                 Ok(())
             },
             |_, txn| {
@@ -955,7 +962,7 @@ impl MovementReplay {
                     .map(|(&target, bytes)| (target, bytes.as_slice())))
                     && txn.observations().is_empty()
                     && txn.usage().is_empty()
-                    && txn.scheduled().is_empty()
+                    && txn.scheduled() == due.as_slice()
                 {
                     Ok(())
                 } else {
