@@ -16,6 +16,18 @@ pub(super) struct Relief {
     transport: Option<transport::Transport>,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Journey<'a> {
+    pub(super) call: &'a Call,
+    pub(super) run: &'a TrainRun,
+    pub(super) version: u32,
+    pub(super) origin: u32,
+    pub(super) destination: u32,
+    pub(super) requested_departure: Tick,
+}
+
+pub(super) type Jobs = (Vec<TrainCrewJob>, Vec<CrewRelief>);
+
 pub(super) fn bind_terminals(
     reliefs: &[Relief],
     script: &MovementScript,
@@ -52,15 +64,31 @@ pub(super) fn bind_terminals(
     Ok(())
 }
 
-pub(super) fn jobs(
-    call: &Call,
-    run: &TrainRun,
-    reliefs: &[Relief],
-    version: u32,
-    mut origin: u32,
-    destination: u32,
-    requested_departure: Tick,
-) -> Result<(Vec<TrainCrewJob>, Vec<CrewRelief>), String> {
+pub(super) fn jobs(journey: Journey<'_>, reliefs: &[Relief]) -> Result<Jobs, String> {
+    let mut stops: Vec<_> = reliefs
+        .iter()
+        .filter(|relief| relief.train == journey.call.train)
+        .collect();
+    stops.sort_by_key(|relief| relief.after_step);
+    candidate_jobs(journey, &stops)?.ok_or_else(|| {
+        "crew relief dwell must cover securement and handover before next entry".into()
+    })
+}
+
+/// Build the entire ordered chain before reserving any of its crews. A short
+/// stopped-head window is physical infeasibility; malformed terms are errors.
+pub(super) fn candidate_jobs(
+    journey: Journey<'_>,
+    stops: &[&Relief],
+) -> Result<Option<Jobs>, String> {
+    let Journey {
+        call,
+        run,
+        version,
+        mut origin,
+        destination,
+        requested_departure,
+    } = journey;
     let first = run.steps.first().ok_or("empty freight crew route")?;
     let last = run.steps.last().ok_or("empty freight crew route")?;
     let mut assignment = AssignmentRef {
@@ -74,11 +102,6 @@ pub(super) fn jobs(
     let mut operate_from = first.enter;
     let mut terms = &call.terms;
     let mut positioning = None;
-    let mut stops: Vec<_> = reliefs
-        .iter()
-        .filter(|relief| relief.train == call.train)
-        .collect();
-    stops.sort_by_key(|relief| relief.after_step);
     let mut calls = Vec::new();
     let mut handovers = Vec::new();
     for relief in stops {
@@ -99,10 +122,9 @@ pub(super) fn jobs(
             .last()
             .ok_or("crew relief has no release work")?
             .to;
+        validate_incoming(journey, relief, at)?;
         if at >= next.enter {
-            return Err(
-                "crew relief dwell must cover securement and handover before next entry".into(),
-            );
+            return Ok(None);
         }
         if !handovers.is_empty()
             && job
@@ -163,44 +185,13 @@ pub(super) fn jobs(
         train: run.train,
         job,
     });
-    Ok((calls, handovers))
+    Ok(Some((calls, handovers)))
 }
 
-/// A candidate needs a real stopped-head window. Invalid call terms remain
-/// errors even when the stop window is too short; only that physical
-/// infeasibility is skipped by the bounded search.
-pub(super) fn candidate_jobs(
-    call: &Call,
-    run: &TrainRun,
-    relief: &Relief,
-    version: u32,
-    origin: u32,
-    destination: u32,
-    requested_departure: Tick,
-) -> Result<Option<(Vec<TrainCrewJob>, Vec<CrewRelief>)>, String> {
-    let first = run.steps.first().ok_or("empty freight crew route")?;
-    let step = &run.steps[relief.after_step as usize];
-    let next = &run.steps[relief.after_step as usize + 1];
-    let outgoing = call.terms.job_with_wait(
-        AssignmentRef {
-            id: AssignmentId::new(
-                u32::try_from(call.train)
-                    .map_err(|_| "freight crew train identity exceeds assignment ID range")?,
-            ),
-            version,
-        },
-        origin,
-        relief.terminal,
-        requested_departure,
-        first.enter,
-        step.exit,
-    )?;
-    let at = outgoing
-        .duty
-        .suffix
-        .last()
-        .ok_or("crew relief has no release work")?
-        .to;
+/// Validate even unused candidates. In a longer chain the preceding crew's
+/// securement and handover terms determine the actual takeover tick, so a stop
+/// that fails as the first relief must remain available as a later relief.
+fn validate_incoming(journey: Journey<'_>, relief: &Relief, at: Tick) -> Result<(), String> {
     // Validate the incoming terms against a positive provisional operating
     // interval before deciding whether the physical window is reachable.
     let probe_end = at
@@ -209,10 +200,10 @@ pub(super) fn candidate_jobs(
     let mut incoming = relief.terms.job(
         AssignmentRef {
             id: AssignmentId::new(relief.incoming_assignment),
-            version,
+            version: journey.version,
         },
         relief.terminal,
-        destination,
+        journey.destination,
         at,
         probe_end,
     )?;
@@ -229,17 +220,5 @@ pub(super) fn candidate_jobs(
     if let Some(positioning) = &relief.transport {
         transport::prepend(positioning, &mut incoming)?;
     }
-    if at >= next.enter {
-        return Ok(None);
-    }
-    jobs(
-        call,
-        run,
-        std::slice::from_ref(relief),
-        version,
-        origin,
-        destination,
-        requested_departure,
-    )
-    .map(Some)
+    Ok(())
 }

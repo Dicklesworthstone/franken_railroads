@@ -12,6 +12,9 @@ use std::{
 #[path = "run_freight_crew_relief/automatic.rs"]
 mod automatic;
 
+#[path = "run_freight_crew_relief/chains.rs"]
+mod chains;
+
 #[path = "run_freight_crew_relief/transport.rs"]
 mod transport;
 

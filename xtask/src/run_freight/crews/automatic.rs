@@ -1,23 +1,26 @@
-//! Bounded selection of one en-route relief per opted-in train. All choices
+//! Bounded selection of complete relief chains per opted-in train. All choices
 //! use the delivered roster, and the exact complete assignments are carried to
 //! the kernel for an independent factual recheck at execution.
 use super::*;
-use frr_crew::calendar::CrewCalendar;
-use frr_kernel::movement::TrainRun;
+use frr_crew::calendar::{CrewCalendar, MAX_BATCH_JOBS, SearchBudget};
 
 const MAX_POINTS_PER_TRAIN: usize = 64;
+const MAX_CHAIN_CANDIDATES: usize = 4096;
 const PAIR_CHECK_LIMIT: usize = 65_536;
+
+#[cfg(test)]
+mod chain_tests;
 
 pub(super) struct Proposal {
     pub(super) calls: Vec<TrainCrewJob>,
     pub(super) reliefs: Vec<CrewRelief>,
 }
 
-pub(super) struct Choice {
+pub(super) struct Choice<I> {
     pub(super) train: EntityKey,
     pub(super) primary: Proposal,
-    /// Physical route order, independent of declaration order.
-    pub(super) alternatives: Vec<Proposal>,
+    /// Fewest handovers first, then physical route order within that count.
+    pub(super) alternatives: I,
 }
 
 pub(super) fn validate(
@@ -60,41 +63,116 @@ pub(super) fn validate(
     Ok(())
 }
 
-pub(super) fn alternatives(
-    call: &Call,
-    run: &TrainRun,
-    candidates: &[relief::Relief],
-    version: u32,
-    origin: u32,
-    destination: u32,
-    requested_departure: Tick,
-) -> Result<Vec<Proposal>, String> {
+pub(super) fn alternatives<'a>(
+    journey: relief::Journey<'a>,
+    candidates: &'a [relief::Relief],
+) -> Result<Alternatives<'a>, String> {
     let mut points: Vec<_> = candidates
         .iter()
-        .filter(|row| row.train == call.train)
+        .filter(|row| row.train == journey.call.train)
         .collect();
     points.sort_by_key(|row| row.after_step);
-    let mut choices = Vec::new();
-    for point in points {
-        if let Some((calls, reliefs)) = relief::candidate_jobs(
-            call,
-            run,
-            point,
-            version,
-            origin,
-            destination,
-            requested_departure,
-        )? {
-            choices.push(Proposal { calls, reliefs });
-        }
+    for point in &points {
+        // Invalid authored inputs remain errors even if a whole duty wins.
+        // Do not discard a stop whose window fails with the base crew's work
+        // terms: another outgoing crew can make it usable later in a chain.
+        relief::candidate_jobs(journey, &[*point])?;
     }
-    Ok(choices)
+    Ok(Alternatives {
+        journey,
+        chains: CandidateChains::new(points.len()),
+        points,
+    })
 }
 
-pub(super) fn bind(
+pub(super) struct Alternatives<'a> {
+    journey: relief::Journey<'a>,
+    points: Vec<&'a relief::Relief>,
+    chains: CandidateChains,
+}
+
+impl Iterator for Alternatives<'_> {
+    type Item = Result<Proposal, String>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        for indices in self.chains.by_ref() {
+            let indices = match indices {
+                Ok(indices) => indices,
+                Err(error) => return Some(Err(error)),
+            };
+            let stops: Vec<_> = indices.iter().map(|&index| self.points[index]).collect();
+            match relief::candidate_jobs(self.journey, &stops) {
+                Ok(Some((calls, reliefs))) => return Some(Ok(Proposal { calls, reliefs })),
+                Ok(None) => continue,
+                Err(error) => return Some(Err(error)),
+            }
+        }
+        None
+    }
+}
+
+/// Enumerate lazily: never allocate the power set of the authored stops.
+/// Physical infeasibility still consumes an attempt. Exceeding a work bound
+/// is a refusal, not a claim that no complete crew chain exists.
+struct CandidateChains {
+    points: usize,
+    next: Option<Vec<usize>>,
+    checked: usize,
+    depth_limited: bool,
+}
+
+impl CandidateChains {
+    fn new(points: usize) -> Self {
+        Self {
+            points,
+            next: (points > 0).then(|| vec![0]),
+            checked: 0,
+            depth_limited: false,
+        }
+    }
+}
+
+impl Iterator for CandidateChains {
+    type Item = Result<Vec<usize>, String>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let Some(indices) = self.next.take() else {
+            return std::mem::take(&mut self.depth_limited)
+                .then(|| Err("crew relief chain search exceeds 15 handovers per train".into()));
+        };
+        if self.checked == MAX_CHAIN_CANDIDATES {
+            return Some(Err(format!(
+                "crew relief chain search exhausted after {MAX_CHAIN_CANDIDATES} candidate chains"
+            )));
+        }
+        self.checked += 1;
+        let width = indices.len();
+        if let Some(index) = (0..width)
+            .rev()
+            .find(|&index| indices[index] < self.points - width + index)
+        {
+            let mut next = indices.clone();
+            next[index] += 1;
+            for later in index + 1..width {
+                next[later] = next[later - 1] + 1;
+            }
+            self.next = Some(next);
+        } else if width < self.points && width < MAX_BATCH_JOBS - 1 {
+            self.next = Some((0..=width).collect());
+        } else {
+            self.depth_limited = width < self.points;
+        }
+        Some(Ok(indices))
+    }
+}
+
+pub(super) fn bind<I>(
     mut plan: CrewMovementPlan,
-    mut choices: Vec<Choice>,
-) -> Result<CrewBinding, String> {
+    mut choices: Vec<Choice<I>>,
+) -> Result<CrewBinding, String>
+where
+    I: IntoIterator<Item = Result<Proposal, String>>,
+{
     // Base calls establish priority. A chosen chain can contain later calls;
     // all those exact commitments are protected when the next train inserts
     // earlier or intervening work into the shared calendar.
@@ -108,13 +186,17 @@ pub(super) fn bind(
     plan.calls.clear();
     for choice in choices {
         let train = choice.train;
+        let mut budget = SearchBudget::new(PAIR_CHECK_LIMIT);
         let mut chosen = None;
-        for proposal in std::iter::once(choice.primary).chain(choice.alternatives) {
+        for proposal in std::iter::once(Ok(choice.primary)).chain(choice.alternatives) {
+            let proposal = proposal.map_err(|e| {
+                format!("freight crew relief search for train {}: {e}", train.serial())
+            })?;
             let jobs: Vec<_> = proposal.calls.iter().map(|call| call.job.clone()).collect();
             // A search limit or malformed request is not evidence of
             // infeasibility and must not silently advance to a later stop.
             let assignments = calendar
-                .preview_batch(&jobs, PAIR_CHECK_LIMIT)
+                .preview_batch_with_budget(&jobs, &mut budget)
                 .map_err(|e| {
                     format!(
                         "freight crew relief search for train {}: {e}",
@@ -131,7 +213,7 @@ pub(super) fn bind(
         }
         let proposal = chosen.ok_or_else(|| {
             format!(
-                "freight crew call for train {} has no complete eligible crew for the whole duty or any declared relief stop",
+                "freight crew call for train {} has no complete eligible crew for the whole duty or any declared relief chain",
                 train.serial()
             )
         })?;
@@ -298,10 +380,10 @@ mod tests {
         let choice = Choice {
             train: key(2, 1),
             primary: proposal(vec![job(1, 0, 2, 40, 10, 30)], None),
-            alternatives: vec![proposal(
+            alternatives: vec![Ok(proposal(
                 vec![job(1, 0, 2, 20, 10, 20), job(2, 10, 19, 40, 20, 30)],
                 Some(1),
-            )],
+            ))],
         };
         let selected = bind(plan(), vec![choice]).unwrap();
         assert!(selected.reliefs.is_empty());
@@ -322,14 +404,14 @@ mod tests {
             train: key(2, 1),
             primary: proposal(vec![job(1, 0, 2, 80, 10, 30)], None),
             alternatives: vec![
-                proposal(
+                Ok(proposal(
                     vec![job(1, 0, 2, 20, 10, 99), job(2, 10, 19, 40, 99, 30)],
                     Some(1),
-                ),
-                proposal(
+                )),
+                Ok(proposal(
                     vec![job(1, 0, 2, 20, 10, 20), job(3, 10, 19, 40, 20, 30)],
                     Some(2),
-                ),
+                )),
             ],
         };
         let selected = bind(plan(), vec![choice]).unwrap();

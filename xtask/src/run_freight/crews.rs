@@ -38,7 +38,7 @@ struct Card {
     /// Incoming crews at explicit stops, optionally transported from a depot.
     #[serde(default)]
     reliefs: Vec<relief::Relief>,
-    /// Try the whole duty first, then the first feasible authored stop per train.
+    /// Try the whole duty first, then complete chains with the fewest handovers.
     #[serde(default)]
     relief_candidates: Vec<relief::Relief>,
     /// Retry unissued onward calls on a finite, scenario-authored time grid.
@@ -146,7 +146,7 @@ fn bind_program(
     let mut calls = Vec::new();
     let mut reliefs = Vec::new();
     let mut seen = BTreeSet::new();
-    for call in card.calls {
+    for call in &card.calls {
         let train = super::physical::key(2, call.train)?;
         if !seen.insert(train) {
             return Err(format!(
@@ -168,15 +168,15 @@ fn bind_program(
             .get(&last.to)
             .ok_or("freight crew destination has no planning-yard mapping")?;
         let requested_depart = requested.get(&train).copied().unwrap_or(first.enter);
-        let (jobs, handovers) = relief::jobs(
-            &call,
+        let journey = relief::Journey {
+            call,
             run,
-            &card.reliefs,
-            card.version,
+            version: card.version,
             origin,
             destination,
-            requested_depart,
-        )?;
+            requested_departure: requested_depart,
+        };
+        let (jobs, handovers) = relief::jobs(journey, &card.reliefs)?;
         if automatic {
             choices.push(automatic::Choice {
                 train,
@@ -184,15 +184,7 @@ fn bind_program(
                     calls: jobs,
                     reliefs: handovers,
                 },
-                alternatives: automatic::alternatives(
-                    &call,
-                    run,
-                    &card.relief_candidates,
-                    card.version,
-                    origin,
-                    destination,
-                    requested_depart,
-                )?,
+                alternatives: automatic::alternatives(journey, &card.relief_candidates)?,
             });
         } else {
             calls.extend(jobs);
