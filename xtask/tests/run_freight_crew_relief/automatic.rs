@@ -91,6 +91,18 @@ fn automatic_relief_skips_an_unstaffed_point_and_restores_the_selected_handover(
 fn automatic_relief_uses_the_first_feasible_point_and_prefers_a_complete_whole_duty() {
     let mut scenario = automatic_fixture();
     add_pair(&mut scenario, 5, 601, 602);
+    let capped = run(&input("earlier-staffed-over-duty", &scenario), FINISH, &[]);
+    assert_eq!(reliefs(&capped).len(), 1);
+    assert_eq!(
+        reliefs(&capped)[0]["after_step"], 4,
+        "staffing the earlier point does not make its longer incoming duty legal"
+    );
+    no_future_duties(&capped, FINISH);
+
+    // The earlier incoming segment needs about 9.76 million milliseconds,
+    // above the fixture's 9.2 million limit. A ten-million limit covers that
+    // segment while still requiring relief for the roughly 13.95-million duty.
+    scenario["physical"]["crew"]["roster"]["regimes"][0]["max_tour_duty_ms"] = json!(10_000_000);
     let early = run(&input("earlier-staffed-point", &scenario), FINISH, &[]);
     assert_eq!(reliefs(&early).len(), 1);
     assert_eq!(reliefs(&early)[0]["after_step"], 2);
@@ -113,7 +125,7 @@ fn automatic_relief_uses_the_first_feasible_point_and_prefers_a_complete_whole_d
     );
     no_future_duties(&whole, FINISH);
     eprintln!(
-        "route order chooses newly staffed step2 ahead of step4; a lawful whole-job control makes no unnecessary relief and retains the same physical arrival"
+        "a staffed but over-duty step2 loses to step4; a lawful step2 wins in route order; a lawful whole-job control makes no unnecessary relief and retains the same physical arrival"
     );
 }
 

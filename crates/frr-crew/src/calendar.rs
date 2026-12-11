@@ -80,12 +80,34 @@ impl BatchCall<'_> {
     }
 }
 
-struct SearchBudget {
+/// One deterministic pair-choice budget shared by related batch previews.
+///
+/// Every attempted named pair consumes one check, including ineligible pairs
+/// and branches that later fail. Existing fixed calls consume no choices.
+/// Previews retain the consumed budget on both success and failure; an exhausted
+/// budget cannot be reused to turn an unfinished search into infeasibility.
+#[derive(Debug)]
+pub struct SearchBudget {
     limit: usize,
     checked: usize,
 }
 
 impl SearchBudget {
+    /// Start an unused budget with the given total pair-choice allowance.
+    pub const fn new(limit: usize) -> Self {
+        Self { limit, checked: 0 }
+    }
+
+    /// Total pair choices attempted across every preview using this budget.
+    pub const fn checked(&self) -> usize {
+        self.checked
+    }
+
+    /// Pair choices still available before another attempt must refuse.
+    pub const fn remaining(&self) -> usize {
+        self.limit - self.checked
+    }
+
     fn take(&mut self) -> Result<(), CalendarError> {
         if self.checked == self.limit {
             return Err(CalendarError::SearchExhausted {
@@ -208,6 +230,22 @@ impl CrewCalendar {
         jobs: &[CrewJob],
         pair_check_limit: usize,
     ) -> Result<Option<Vec<CrewAssignment>>, CalendarError> {
+        self.preview_batch_with_budget(jobs, &mut SearchBudget::new(pair_check_limit))
+    }
+
+    /// Preview a batch against the unspent part of a caller-owned search budget.
+    ///
+    /// This has the same ordering, validation and atomicity as `preview_batch`,
+    /// but competing candidate batches share their total pair-check allowance.
+    /// The budget is never reset or refunded, including after an infeasible
+    /// candidate or a failed branch. `SearchExhausted::pair_checks` reports the
+    /// cumulative count. Input validation and fixed-call replay do not consume
+    /// choices, so an empty batch can succeed even when no checks remain.
+    pub fn preview_batch_with_budget(
+        &self,
+        jobs: &[CrewJob],
+        budget: &mut SearchBudget,
+    ) -> Result<Option<Vec<CrewAssignment>>, CalendarError> {
         if jobs.len() > MAX_BATCH_JOBS {
             return Err(CalendarError::BatchSize {
                 jobs: jobs.len(),
@@ -235,16 +273,7 @@ impl CrewCalendar {
             .chain(jobs.iter().map(BatchCall::New))
             .collect();
         timeline.sort_by_key(|call| call.order());
-        self.search_batch(
-            &timeline,
-            pristine,
-            Vec::new(),
-            Vec::new(),
-            &mut SearchBudget {
-                limit: pair_check_limit,
-                checked: 0,
-            },
-        )
+        self.search_batch(&timeline, pristine, Vec::new(), Vec::new(), budget)
     }
 
     fn search_batch(

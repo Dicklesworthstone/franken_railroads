@@ -6,7 +6,7 @@ use frr_core::{
     time::{Tick, TickInterval},
 };
 use frr_crew::{
-    calendar::{CalendarError, CrewAssignment, CrewCalendar},
+    calendar::{CalendarError, CrewAssignment, CrewCalendar, SearchBudget},
     hos::{
         ActivityKind, ActivityRecord, DutyHistory, DutyProposal, HistoryBasis, HosRegime,
         RollingCap, StartKind,
@@ -603,5 +603,123 @@ fn batch_exhaustion_and_invalid_later_jobs_are_not_infeasibility() {
     assert!(calendar.assignments().is_empty());
     eprintln!(
         "bounded search exhaustion stays distinct from an exhaustive no-pair result, and early infeasibility cannot hide a malformed later request"
+    );
+}
+
+#[test]
+fn shared_budget_counts_infeasible_and_successful_candidate_previews() {
+    let calendar = CrewCalendar::new(employees(), vec![profile()], vec![]).unwrap();
+    let before = saved(&calendar);
+    let mut budget = SearchBudget::new(4);
+    assert_eq!((budget.checked(), budget.remaining()), (0, 4));
+
+    // Both orientations of the only two employees fail at the wrong terminal.
+    let impossible = job(1, 0, 2, 20, 99, 20);
+    assert!(
+        calendar
+            .preview_batch_with_budget(&[impossible], &mut budget)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!((budget.checked(), budget.remaining()), (2, 2));
+    let possible = job(2, 0, 2, 20, 10, 20);
+    for expected_checked in [3, 4] {
+        let selected = calendar
+            .preview_batch_with_budget(std::slice::from_ref(&possible), &mut budget)
+            .unwrap()
+            .unwrap();
+        assert_eq!(pair(&selected[0]), (1, 2));
+        assert_eq!(budget.checked(), expected_checked);
+        assert_eq!(budget.remaining(), 4 - expected_checked);
+        assert_eq!(saved(&calendar), before, "a preview reserved employees");
+    }
+    assert_eq!(
+        calendar
+            .preview_batch_with_budget(std::slice::from_ref(&possible), &mut budget)
+            .unwrap_err(),
+        CalendarError::SearchExhausted { pair_checks: 4 },
+        "a feasible next candidate must refuse exhaustion, not report no crew"
+    );
+    assert_eq!((budget.checked(), budget.remaining()), (4, 0));
+    assert_eq!(saved(&calendar), before);
+    eprintln!(
+        "failed and successful candidate previews share exactly four pair checks; exhaustion preserves the calendar and cannot become infeasibility"
+    );
+}
+
+#[test]
+fn shared_budget_charges_failed_branches_before_backtracking() {
+    let calendar = CrewCalendar::new(employees(), vec![profile()], vec![]).unwrap();
+    let before = saved(&calendar);
+    let jobs = [job(1, 0, 2, 20, 10, 10), job(2, 10, 15, 30, 10, 20)];
+    // The first complete pair covers the first job, but both orientations fail
+    // the overlapping second job. Reversing the first pair is the fourth check.
+    let mut short = SearchBudget::new(3);
+    assert_eq!(
+        calendar
+            .preview_batch_with_budget(&jobs, &mut short)
+            .unwrap_err(),
+        CalendarError::SearchExhausted { pair_checks: 3 }
+    );
+    assert_eq!((short.checked(), short.remaining()), (3, 0));
+    assert_eq!(saved(&calendar), before, "failed branch leaked a reservation");
+
+    let mut complete = SearchBudget::new(4);
+    assert!(
+        calendar
+            .preview_batch_with_budget(&jobs, &mut complete)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!((complete.checked(), complete.remaining()), (4, 0));
+    assert_eq!(saved(&calendar), before);
+    eprintln!(
+        "three checks leave the branch search unfinished; the fourth proves the overlapping batch has no complete pair assignment"
+    );
+}
+
+#[test]
+fn shared_budget_does_not_charge_fixed_calls_or_empty_batches() {
+    let earlier = named(job(1, 0, 0, 10, 10, 10), 1, 2);
+    let later = named(job(3, 60, 65, 80, 10, 30), 1, 2);
+    let calendar = CrewCalendar::new(employees(), vec![profile()], vec![later, earlier]).unwrap();
+    let before = saved(&calendar);
+    let inserted = job(2, 30, 30, 40, 10, 10);
+    let mut budget = SearchBudget::new(1);
+    let selected = calendar
+        .preview_batch_with_budget(std::slice::from_ref(&inserted), &mut budget)
+        .unwrap()
+        .unwrap();
+    assert_eq!(selected.len(), 1);
+    assert_eq!(selected[0].job.id, inserted.id);
+    assert_eq!(pair(&selected[0]), (1, 2));
+    assert_eq!((budget.checked(), budget.remaining()), (1, 0));
+    assert!(
+        calendar
+            .preview_batch_with_budget(&[], &mut budget)
+            .unwrap()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!((budget.checked(), budget.remaining()), (1, 0));
+
+    let mut zero = SearchBudget::new(0);
+    assert!(
+        calendar
+            .preview_batch_with_budget(&[], &mut zero)
+            .unwrap()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        calendar
+            .preview_batch_with_budget(std::slice::from_ref(&inserted), &mut zero)
+            .unwrap_err(),
+        CalendarError::SearchExhausted { pair_checks: 0 }
+    );
+    assert_eq!((zero.checked(), zero.remaining()), (0, 0));
+    assert_eq!(saved(&calendar), before);
+    eprintln!(
+        "existing calls replay unchanged around one charged choice; empty batches need no choice budget, while a zero-budget nonempty search refuses"
     );
 }
