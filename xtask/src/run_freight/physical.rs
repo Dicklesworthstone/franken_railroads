@@ -362,15 +362,18 @@ impl Scenario {
                         )
                     })
                     .transpose()?
-                    .map_or((None, Vec::new(), Vec::new(), Vec::new(), None), |binding| {
-                        (
-                            Some(binding.plan),
-                            binding.reliefs,
-                            binding.transports,
-                            binding.release_transports,
-                            binding.assignments,
-                        )
-                    })
+                    .map_or(
+                        (None, Vec::new(), Vec::new(), Vec::new(), None),
+                        |binding| {
+                            (
+                                Some(binding.plan),
+                                binding.reliefs,
+                                binding.transports,
+                                binding.release_transports,
+                                binding.assignments,
+                            )
+                        },
+                    )
             } else {
                 (None, Vec::new(), Vec::new(), Vec::new(), None)
             };

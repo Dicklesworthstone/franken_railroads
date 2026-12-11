@@ -72,11 +72,15 @@ impl Dispatch {
             serde_json::from_value(value.clone()).map_err(|e| format!("freight crew card: {e}"))?;
         if (!card.reliefs.is_empty()
             || !card.relief_candidates.is_empty()
-            || card.calls.iter().any(|call| call.release_transport.is_some()))
+            || card
+                .calls
+                .iter()
+                .any(|call| call.release_transport.is_some()))
             && card.wait_for_crew.is_some()
         {
             return Err(
-                "crew relief and release transport require fixed calls without wait_for_crew".into(),
+                "crew relief and release transport require fixed calls without wait_for_crew"
+                    .into(),
             );
         }
         let Some(policy) = card.wait_for_crew else {

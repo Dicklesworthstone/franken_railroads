@@ -116,7 +116,10 @@ fn bind_program(
     digest: Digest,
 ) -> Result<CrewBinding, String> {
     let automatic = !card.relief_candidates.is_empty();
-    if card.calls.iter().any(|call| call.release_transport.is_some())
+    if card
+        .calls
+        .iter()
+        .any(|call| call.release_transport.is_some())
         && (!card.execute_duties || card.wait_for_crew.is_some())
     {
         return Err(

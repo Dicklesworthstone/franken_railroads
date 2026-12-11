@@ -78,7 +78,11 @@ fn returning_chain_keeps_train_work_separate_from_final_release_and_restores_eac
             assert_eq!(journal["release_terminal"], destination);
             assert_eq!(journal["released_by"], travel["arrived_by"]);
             let records = journal["closed"].as_array().unwrap();
-            assert!(records.iter().all(|row| row["record"]["activity"] != "rest"));
+            assert!(
+                records
+                    .iter()
+                    .all(|row| row["record"]["activity"] != "rest")
+            );
             let deadhead = records.last().unwrap();
             assert_eq!(deadhead["record"]["activity"], "deadhead_toward_release");
             assert_eq!(deadhead["opened_by"], travel["departed_by"]);
@@ -97,14 +101,25 @@ fn returning_chain_keeps_train_work_separate_from_final_release_and_restores_eac
             }
         }
         boundaries.push((assignment, engineer, conductor, ready, depart, arrive));
-        cuts.extend([ready - 1, ready, ready + 1, depart - 1, depart, arrive - 1, arrive]);
+        cuts.extend([
+            ready - 1,
+            ready,
+            ready + 1,
+            depart - 1,
+            depart,
+            arrive - 1,
+            arrive,
+        ]);
     }
     let middle = duty(&full, MIDDLE, 601).unwrap();
     assert_eq!(middle["report_terminal"], 6);
     assert_eq!(middle["reported_by"], positioning[0]["departed_by"]);
     let elapsed = tick(&middle["released_by"]["t"]) - tick(&middle["reported_by"]["t"]);
     let cap = tick(&scenario["physical"]["crew"]["roster"]["regimes"][0]["max_tour_duty_ms"]);
-    assert!(elapsed > cap, "return limbo must not consume the operating duty cap");
+    assert!(
+        elapsed > cap,
+        "return limbo must not consume the operating duty cap"
+    );
     no_future_returns(&full, FINISH);
 
     let control: Value = serde_json::from_slice(include_bytes!(
@@ -170,7 +185,10 @@ fn returning_chain_keeps_train_work_separate_from_final_release_and_restores_eac
         FINISH,
         &["--resume", previous.unwrap().to_str().unwrap()],
     );
-    assert_eq!(resumed, full, "return boundaries changed on checkpoint restore");
+    assert_eq!(
+        resumed, full,
+        "return boundaries changed on checkpoint restore"
+    );
     eprintln!(
         "three crews finish train work before final release; middle positioning still arrives at the physical relief point, limbo is not rest or charged duty, and every wait/departure/arrival cut restores the same freight and crew facts"
     );
@@ -225,8 +243,7 @@ fn ordinary_final_route_return_executes_without_relief_and_omits_empty_waiting()
         assert_eq!(journal["released_by"], travel["arrived_by"]);
         assert_eq!(journal["release_terminal"], 1);
         assert!(journal["closed"].as_array().unwrap().iter().all(|row| {
-            row["record"]["activity"] != "awaiting_transport"
-                && row["record"]["activity"] != "rest"
+            row["record"]["activity"] != "awaiting_transport" && row["record"]["activity"] != "rest"
         }));
     }
     let checkpoint = path("ordinary-return.snapshot");
@@ -241,11 +258,7 @@ fn ordinary_final_route_return_executes_without_relief_and_omits_empty_waiting()
         assert!(journal["released_by"].is_null());
         assert_eq!(journal["open"]["activity"], "deadhead_toward_release");
     }
-    let resumed = run(
-        &source,
-        FINISH,
-        &["--resume", checkpoint.to_str().unwrap()],
-    );
+    let resumed = run(&source, FINISH, &["--resume", checkpoint.to_str().unwrap()]);
     assert_eq!(resumed, full);
     for audit in actual["actual_duty_audits"].as_array().unwrap() {
         assert_eq!(audit["report"]["violations"], json!([]));

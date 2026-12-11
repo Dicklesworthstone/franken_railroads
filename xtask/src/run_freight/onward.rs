@@ -985,15 +985,18 @@ pub(super) fn prepare(
                     )
                 })
                 .transpose()?
-                .map_or((None, None, Vec::new(), Vec::new(), Vec::new()), |binding| {
-                    (
-                        Some(binding.plan),
-                        binding.assignments,
-                        binding.reliefs,
-                        binding.transports,
-                        binding.release_transports,
-                    )
-                })
+                .map_or(
+                    (None, None, Vec::new(), Vec::new(), Vec::new()),
+                    |binding| {
+                        (
+                            Some(binding.plan),
+                            binding.assignments,
+                            binding.reliefs,
+                            binding.transports,
+                            binding.release_transports,
+                        )
+                    },
+                )
         };
     let guards = ReplayGuards {
         crews,
