@@ -31,6 +31,7 @@ pub use arrivals::{CarArrival, CarDeparture};
 pub mod connection;
 mod crew;
 mod crew_duties;
+mod crew_release;
 mod crew_relief;
 mod crew_transport;
 pub mod dispatch;
@@ -40,6 +41,7 @@ use crew::BoundCrews;
 pub use crew::{CrewCoverage, CrewDistrict, CrewMovementPlan, TrainCrewAssignment, TrainCrewJob};
 use crew_duties::BoundCrewDuties;
 pub use crew_duties::{CrewDutyActivity, CrewDutyAudit, CrewDutyJournal, CrewOpenActivity};
+pub use crew_release::CrewReleaseTransport;
 pub use crew_relief::{CrewRelief, CrewReliefEvent};
 pub use crew_transport::{CrewDutyProgram, CrewTransport, CrewTransportEvent};
 use interchange::BoundInterchange;
@@ -649,7 +651,10 @@ impl MovementReplay {
         let crews = guards
             .crews
             .map(|plan| {
-                if crew_program.reliefs.is_empty() && crew_program.transports.is_empty() {
+                if crew_program.reliefs.is_empty()
+                    && crew_program.transports.is_empty()
+                    && crew_program.release_transports.is_empty()
+                {
                     match crew_assignments {
                         Some(assignments) => plan.bind_named(&script, input_digest, assignments),
                         None => plan.bind(&script, input_digest),

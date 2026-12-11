@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 mod due;
+mod release;
 
 /// One closed, factual interval and the two transactions that established it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,6 +104,8 @@ struct DutyState {
     reliefs: Vec<CrewReliefEvent>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     transports: Vec<CrewTransportEvent>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    release_transports: Vec<CrewTransportEvent>,
 }
 
 impl DutyState {
@@ -150,6 +153,9 @@ impl BoundCrewDuties {
                 .find(|call| call.train == coverage.train && call.job.id == coverage.assignment)
                 .ok_or(MovementError::Snapshot)?;
             let rows = &call.job.duty.suffix;
+            let release_transport = crews.release_transports[run];
+            let work_end = release_transport.map_or(rows.len(), |row| row.first_activity);
+            let work = rows.get(..work_end).ok_or(MovementError::Snapshot)?;
             let operating = if crews.transports[run].is_some() {
                 2 // Exact deadhead and preparation are checked by transport binding.
             } else {
@@ -158,9 +164,9 @@ impl BoundCrewDuties {
                         .is_some_and(|row| row.activity == ActivityKind::OtherMandatoryService),
                 )
             };
-            let operating_row = rows.get(operating);
-            let securement = rows.get(operating + 1);
-            let handover = rows.get(operating + 2);
+            let operating_row = work.get(operating);
+            let securement = work.get(operating + 1);
+            let handover = work.get(operating + 2);
             if call.job.duty.start != StartKind::Report
                 || operating_row.is_none_or(|row| {
                     row.activity != ActivityKind::Operating
@@ -171,15 +177,20 @@ impl BoundCrewDuties {
                     row.activity != ActivityKind::Securement || row.from != coverage.operate_until
                 })
                 || handover.is_some_and(|row| row.activity != ActivityKind::AdministrativeHandover)
-                || rows.len() != operating + 2 + usize::from(handover.is_some())
+                || work.len() != operating + 2 + usize::from(handover.is_some())
             {
                 return Err(MovementError::Script(
-                    "crew execution supports declared transport, preparation, exact movement, securement and handover",
+                    "crew execution supports declared transport, preparation, exact movement, securement, handover and release transport",
                 ));
             }
             for (activity, row) in rows.iter().enumerate() {
                 if crews.segments[run].incoming.is_some() && activity == operating {
                     continue; // Opens atomically in the handover transaction.
+                }
+                if crews.segments[run].outgoing.is_some()
+                    && release_transport.is_some_and(|row| activity == row.first_activity)
+                {
+                    continue; // Outgoing waiting or travel opens in that same handover.
                 }
                 steps.push(DutyStep {
                     at: row.from,
@@ -188,7 +199,7 @@ impl BoundCrewDuties {
                     activity,
                 });
             }
-            if crews.segments[run].outgoing.is_none() {
+            if crews.segments[run].outgoing.is_none() || release_transport.is_some() {
                 steps.push(DutyStep {
                     at: coverage.release,
                     run,
@@ -549,6 +560,7 @@ impl MovementReplay {
             CrewDutyProgram {
                 reliefs,
                 transports: Vec::new(),
+                release_transports: Vec::new(),
             },
             assignments,
         )
@@ -614,6 +626,14 @@ impl MovementReplay {
         Ok(self
             .crew_duty_state()?
             .map_or_else(Vec::new, |state| state.transports))
+    }
+
+    /// Actual journeys after required work. A handover alone is not release;
+    /// departure and arrival appear only at their committed Crew transactions.
+    pub fn crew_release_transports(&self) -> Result<Vec<CrewTransportEvent>, MovementError> {
+        Ok(self
+            .crew_duty_state()?
+            .map_or_else(Vec::new, |state| state.release_transports))
     }
 
     pub(super) fn check_committed_relief(
@@ -746,6 +766,9 @@ impl MovementReplay {
                 .ok_or(MovementError::Snapshot)?,
             run.steps.len(),
         )?;
+        let mut duties = self.crew_duty_state()?.ok_or(MovementError::Snapshot)?;
+        let release_tail = crews.release_transports[step.run]
+            .is_some_and(|transport| step.activity >= transport.first_activity);
         if next.is_some_and(|row| row.activity == ActivityKind::Operating)
             && progress
                 .states
@@ -760,10 +783,15 @@ impl MovementReplay {
             || next.is_some_and(|row| {
                 matches!(
                     row.activity,
-                    ActivityKind::Securement | ActivityKind::AdministrativeHandover
+                    ActivityKind::Securement
+                        | ActivityKind::AdministrativeHandover
+                        | ActivityKind::AwaitingTransport
+                        | ActivityKind::DeadheadTowardRelease
                 )
             }))
-            && !(if segment.outgoing.is_some() {
+            && !(if release_tail && segment.outgoing.is_some() {
+                release::handed_over(&duties, crews, step.run, key)
+            } else if segment.outgoing.is_some() {
                 stopped_at(&progress, segment.last)
             } else {
                 progress
@@ -776,8 +804,8 @@ impl MovementReplay {
                 "post-movement duty requires its actual stop or final rear clearance",
             ));
         }
-        let mut duties = self.crew_duty_state()?.ok_or(MovementError::Snapshot)?;
         advance_duty(&mut duties, crews, step.run, step.activity, key)?;
+        release::advance(&mut duties, crews, step.run, step.activity, key)?;
         if let Some(transport) = transport {
             if step.activity == 0 {
                 if key.t != transport.depart
@@ -906,7 +934,8 @@ impl MovementReplay {
             &mut duties,
             crews,
             relief.outgoing,
-            outgoing_call.job.duty.suffix.len(),
+            crews.release_transports[relief.outgoing]
+                .map_or(outgoing_call.job.duty.suffix.len(), |row| row.first_activity),
             key,
         )?;
         advance_duty(&mut duties, crews, relief.incoming, begin_operating, key)?;
@@ -922,6 +951,15 @@ impl MovementReplay {
             incoming_conductor: incoming.conductor,
             committed_by: key,
         });
+        if let Some(transport) = crews.release_transports[relief.outgoing] {
+            release::advance(
+                &mut duties,
+                crews,
+                relief.outgoing,
+                transport.first_activity,
+                key,
+            )?;
+        }
         self.commit_duty_state(key, ReplayEvent::CrewRelief(index), duties)
     }
 

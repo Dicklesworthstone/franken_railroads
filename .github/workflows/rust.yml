@@ -41,6 +41,8 @@ jobs:
           tar -xzf "$RUNNER_TEMP/br.tar.gz" -C "$RUNNER_TEMP/frr-tools" br
           printf '%s\n' "$RUNNER_TEMP/frr-tools" >> "$GITHUB_PATH"
           printf 'BUILD_SSD=%s\nCARGO_TARGET_DIR=%s\n' "$RUNNER_TEMP/frr-build" "$RUNNER_TEMP/frr-build/target" >> "$GITHUB_ENV"
+      - name: Check formatting with full diagnostics
+        run: rch exec -- cargo fmt --all -- --check
       - name: Fetch all locked platform dependencies for offline metadata checks
         run: rch exec -- cargo fetch --locked
       - name: Check all targets against the committed lockfile

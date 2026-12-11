@@ -4,7 +4,8 @@
 //! the employees' factual duty journals before they can take over a train.
 
 use super::{
-    CrewMovementPlan, CrewRelief, MovementError, MovementScript, crew_relief::CrewSegment,
+    CrewMovementPlan, CrewReleaseTransport, CrewRelief, MovementError, MovementScript,
+    crew_relief::CrewSegment,
 };
 use crate::{EntityKey, EventKey, Tick};
 use frr_core::service::AssignmentRef;
@@ -29,6 +30,8 @@ pub struct CrewTransport {
 pub struct CrewDutyProgram {
     pub reliefs: Vec<CrewRelief>,
     pub transports: Vec<CrewTransport>,
+    /// Travel after securement or relief, retaining employees until arrival.
+    pub release_transports: Vec<CrewReleaseTransport>,
 }
 
 /// Factual transport progress. A departure never asserts its future arrival;

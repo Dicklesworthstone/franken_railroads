@@ -27,6 +27,8 @@ mod named;
 mod operators;
 #[path = "crew/relief.rs"]
 mod relief;
+#[path = "crew/release_transport.rs"]
+mod release_transport;
 #[path = "crew/transport.rs"]
 mod transport;
 

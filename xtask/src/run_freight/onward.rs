@@ -1098,6 +1098,7 @@ impl Prepared {
                     CrewDutyProgram {
                         reliefs: self.crew_reliefs.clone(),
                         transports: self.crew_transports.clone(),
+                        release_transports: Vec::new(),
                     },
                     self.named_crews.clone(),
                     &saved.movement,
@@ -1110,6 +1111,7 @@ impl Prepared {
                     CrewDutyProgram {
                         reliefs: self.crew_reliefs.clone(),
                         transports: self.crew_transports.clone(),
+                        release_transports: Vec::new(),
                     },
                     self.named_crews.clone(),
                 ),

@@ -45,6 +45,7 @@ fn fixture() -> (
         CrewDutyProgram {
             reliefs,
             transports: vec![transport],
+            release_transports: Vec::new(),
         },
         names,
     )
@@ -390,6 +391,7 @@ fn empty_transport_program_preserves_existing_relief_checkpoint_identity() {
         CrewDutyProgram {
             reliefs,
             transports: Vec::new(),
+            release_transports: Vec::new(),
         },
         Some(names),
     )

@@ -1,3 +1,4 @@
+#![cfg(test)]
 //! Bounded complete-chain search, including stops whose physical window only
 //! works after an earlier crew changes the outgoing release-work duration.
 use super::*;

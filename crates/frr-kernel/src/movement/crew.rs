@@ -1,6 +1,7 @@
 //! Whole-run crew calls for fixed-timetable replay. The proposal chooses the
 //! pair. Entry uses the same employees and independently supplied roster facts.
 use super::crew_relief::{self, BoundCrewRelief, CrewRelief, CrewSegment};
+use super::crew_release::{self, BoundReleaseTransport};
 use super::{
     CrewDutyProgram, CrewTransport, MovementError, MovementScript, RunStep, TrainRun,
     crew_transport, wire,
@@ -79,6 +80,7 @@ pub(super) struct BoundCrews {
     pub(super) segments: Vec<CrewSegment>,
     pub(super) reliefs: Vec<BoundCrewRelief>,
     pub(super) transports: Vec<Option<CrewTransport>>,
+    pub(super) release_transports: Vec<Option<BoundReleaseTransport>>,
 }
 
 impl CrewMovementPlan {
@@ -89,6 +91,7 @@ impl CrewMovementPlan {
         segment: &CrewSegment,
         reliefs: &[CrewRelief],
         transport: Option<&CrewTransport>,
+        release_transport: Option<&BoundReleaseTransport>,
     ) -> Result<(Tick, Tick, Tick), MovementError> {
         let first = run
             .steps
@@ -104,8 +107,9 @@ impl CrewMovementPlan {
             ));
         }
         let operating_origin = transport.map_or(job.origin, |row| row.destination);
+        let operating_destination = release_transport.map_or(job.destination, |row| row.input.origin);
         if self.terminals.get(&first.from) != Some(&operating_origin)
-            || self.terminals.get(&last.to) != Some(&job.destination)
+            || self.terminals.get(&last.to) != Some(&operating_destination)
         {
             return Err(MovementError::Script(
                 "crew terminals disagree with physical route",
@@ -163,7 +167,7 @@ impl CrewMovementPlan {
             .to;
         if segment
             .outgoing
-            .is_some_and(|index| release != reliefs[index].at)
+            .is_some_and(|index| release_transport.map_or(release, |row| row.ready) != reliefs[index].at)
         {
             return Err(MovementError::Script(
                 "outgoing crew must complete securement and handover at relief",
@@ -259,6 +263,7 @@ impl CrewMovementPlan {
         let CrewDutyProgram {
             mut reliefs,
             mut transports,
+            mut release_transports,
         } = program;
         self.employees.sort_by_key(|employee| employee.id);
         if let Some(truth) = &mut self.actual_employees {
@@ -271,6 +276,8 @@ impl CrewMovementPlan {
         let segments = crew_relief::segments(script, &self.calls, &mut reliefs)?;
         let transports_by_assignment =
             crew_transport::bind(&self, script, &segments, &reliefs, &mut transports)?;
+        let release_by_assignment =
+            crew_release::bind(&self, script, &segments, &reliefs, &mut release_transports)?;
         let mut digest = self.input_digest(previous)?;
         let named =
             assignments
@@ -338,6 +345,20 @@ impl CrewMovementPlan {
             }
             digest = ContentHash::hash(&bytes);
         }
+        if !release_transports.is_empty() {
+            let mut bytes = b"frr-kernel/crew-release-transport-plan/v1\0".to_vec();
+            bytes.extend(digest.to_bytes());
+            wire::write_len(&mut bytes, release_transports.len());
+            for row in &release_transports {
+                bytes.extend(row.train.to_bytes());
+                bytes.extend(row.assignment.to_bytes());
+                bytes.extend(row.origin.to_be_bytes());
+                bytes.extend(row.destination.to_be_bytes());
+                bytes.extend(row.depart.get().to_be_bytes());
+                bytes.extend(row.arrive.get().to_be_bytes());
+            }
+            digest = ContentHash::hash(&bytes);
+        }
         let employees = std::mem::take(&mut self.employees);
         let actual_employees = self
             .actual_employees
@@ -366,6 +387,7 @@ impl CrewMovementPlan {
                 segment,
                 &reliefs,
                 transports_by_assignment.get(&(call.train, call.job.id)),
+                release_by_assignment.get(&(call.train, call.job.id)),
             )?;
             let (engineer, conductor, deadlines) = if let Some(named) = &named {
                 let assignment = named
@@ -453,6 +475,14 @@ impl CrewMovementPlan {
                     .copied()
             })
             .collect();
+        let release_transports = segments
+            .iter()
+            .map(|segment| {
+                release_by_assignment
+                    .get(&(segment.train, segment.assignment))
+                    .copied()
+            })
+            .collect();
         Ok(BoundCrews {
             digest,
             coverage,
@@ -463,6 +493,7 @@ impl CrewMovementPlan {
             segments,
             reliefs,
             transports,
+            release_transports,
         })
     }
 }
