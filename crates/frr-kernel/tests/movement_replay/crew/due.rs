@@ -64,9 +64,7 @@ fn due_checks_commit_at_each_employees_first_illegal_tick_without_movement() {
         let audits = replay.crew_duty_audits().unwrap().unwrap();
         let finding = audits
             .iter()
-            .find(|audit| {
-                audit.employee == key(8, employee) && audit.checked_by == Some(committed)
-            })
+            .find(|audit| audit.employee == key(8, employee) && audit.checked_by == Some(committed))
             .unwrap();
         assert_eq!(finding.report.through, Tick::new(at));
         assert_eq!(finding.report.violations.len(), 1);
@@ -115,7 +113,11 @@ fn pending_and_committed_due_events_restore_with_identical_audits_and_trace() {
         .unwrap();
         assert_eq!(restored.checkpoint(), checkpoint, "prefix at {until}");
         restored.run_until(Tick::new(-1), 100).unwrap();
-        assert_eq!(restored.checkpoint(), full.checkpoint(), "resume at {until}");
+        assert_eq!(
+            restored.checkpoint(),
+            full.checkpoint(),
+            "resume at {until}"
+        );
         assert_eq!(restored.report(), full.report());
         assert_eq!(
             restored.crew_duty_journals().unwrap(),
@@ -234,8 +236,7 @@ fn an_actual_release_at_the_inclusive_limit_leaves_no_obsolete_alarm() {
     replay.run_until(Tick::new(500), 100).unwrap();
     let report = replay.report();
     assert_eq!(
-        report.events,
-        11,
+        report.events, 11,
         "legal work creates no redundant alarm events"
     );
     assert_eq!(report.pending, 0);

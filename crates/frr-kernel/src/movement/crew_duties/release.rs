@@ -71,9 +71,10 @@ pub(super) fn advance(
     }
     if next.is_some_and(|row| row.activity == ActivityKind::DeadheadTowardRelease) {
         if key.t != transport.depart
-            || duties.release_transports.iter().any(|event| {
-                event.train == crew.train && event.assignment == crew.assignment
-            })
+            || duties
+                .release_transports
+                .iter()
+                .any(|event| event.train == crew.train && event.assignment == crew.assignment)
         {
             return Err(MovementError::Snapshot);
         }

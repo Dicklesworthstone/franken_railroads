@@ -14,6 +14,8 @@ pub(super) struct Relief {
     terms: CallTerms,
     #[serde(default)]
     transport: Option<transport::Transport>,
+    #[serde(default)]
+    outgoing_transport: Option<transport::ReleaseTransport>,
 }
 
 #[derive(Clone, Copy)]
@@ -123,6 +125,9 @@ pub(super) fn candidate_jobs(
             .ok_or("crew relief has no release work")?
             .to;
         validate_incoming(journey, relief, at)?;
+        if let Some(transport) = &relief.outgoing_transport {
+            transport::append(transport, &mut job)?;
+        }
         if at >= next.enter {
             return Ok(None);
         }
@@ -180,6 +185,9 @@ pub(super) fn candidate_jobs(
     }
     if let Some(positioning) = positioning {
         transport::prepend(positioning, &mut job)?;
+    }
+    if let Some(transport) = &call.release_transport {
+        transport::append(transport, &mut job)?;
     }
     calls.push(TrainCrewJob {
         train: run.train,

@@ -917,8 +917,68 @@ and checkpoints bind the declared travel duration.
 
 Travel time is an explicit synthetic scenario assumption. This increment models
 the employees' movement and duty, without a road-network model or finite van
-fleet. Automatic selection retains its declared-stop and single-handover bounds;
+fleet. Automatic selection retains its declared-stop and bounded-chain search;
 dynamic call cancellation and automatic stopping at duty limits remain open.
+
+### Return outgoing crews before final release
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/returning-relief-chain-journey.json --until-ms 60000000
+```
+
+This example extends the two-handover chain with return journeys for all three
+crews. The first pair finishes handover at terminal 5, waits, then returns to
+terminal 2. The middle pair travels from terminal 6 to its assignment at terminal
+5, works to terminal 4, and returns to terminal 6. The final pair completes the
+route and travels to terminal 4. Each pair remains committed until its actual
+return arrival, while the relieved train continues with the incoming crew and
+retains its cars and locomotives.
+
+An explicit `reliefs` row or automatic `relief_candidates` row can specify the
+outgoing pair's return:
+
+```json
+"outgoing_transport": {
+  "to_terminal": 6,
+  "wait_ms": 300000,
+  "duration_ms": 6000000
+}
+```
+
+The base train call can independently add `release_transport` with the same
+fields. It applies to the last assignment after final-route work, including a
+train that needs no relief. The destination must be nonzero and distinct from
+the physical train-work endpoint, and travel duration must be positive. Omitted
+`wait_ms` means immediate departure; it creates no empty waiting interval.
+These options require `execute_duties: true` and fixed calls without
+`wait_for_crew`.
+
+Selection checks and reserves the complete duty through return arrival before
+issuing any part of the chain. Securement and administrative handover retain
+their original boundaries. Handover transfers train responsibility and starts
+the outgoing pair's waiting or travel; final release occurs only when return
+arrival commits. Rest eligibility and a later employee assignment therefore
+start from that final release and its actual terminal. Incoming transport still
+ends at the physical handover point even when the outgoing crew is released
+elsewhere.
+
+`onward.crews.release_transports` reports actual return departures separately
+from incoming `transports`, with named employees, assignment, origin,
+destination, `departed_by`, and `arrived_by`. The return list is empty before
+departure, and `arrived_by` stays null during travel. Coverage moves through
+`awaiting_transport`, `travelling_toward_release`, and `released`; `release_ms`
+and `release_event` remain null until arrival. Incoming-only scenarios expose
+the same fields under `physical.crews`. Checkpoints preserve each waiting,
+departure and arrival boundary and reject changed return assumptions.
+
+The existing synthetic `HosRegime` classifies `AwaitingTransport` and
+`DeadheadTowardRelease` as limbo: neither consumes its charged tour-duty budget
+nor supplies rest. Incoming `DeadheadToAssignment` continues to consume duty.
+The fixture deliberately makes the middle crew's elapsed assignment exceed its
+charged-duty cap without inventing rest. These classifications do not implement
+country-specific legal rule packs or US monthly limbo limits. Return durations
+remain explicit scenario assumptions; road routing and finite transport
+vehicles are not modeled.
 
 ## Run the freight journey with a finite locomotive fleet
 

@@ -542,7 +542,10 @@ fn preparation_overrun_commits_due_audit_before_entry_and_resumes() {
         })
         .expect("the first illegal preparation millisecond must commit a due audit");
     assert_eq!(committed["checked_by"]["target"], entity(2, 1));
-    assert_eq!(committed["checked_by"]["phase"], json!(frr_kernel::Phase::Crew));
+    assert_eq!(
+        committed["checked_by"]["phase"],
+        json!(frr_kernel::Phase::Crew)
+    );
     assert_eq!(tick(&committed["report"]["through"]), due);
     assert!(committed["report"]["start"].get("Ok").is_some());
     assert_eq!(committed["report"]["incomplete_history"], json!([]));

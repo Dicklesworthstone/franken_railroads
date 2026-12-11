@@ -3,8 +3,8 @@
 //! employee alone. No forecast is written into the factual activity journal.
 
 use super::{
-    ActualDuty, BoundCrews, DutyState, EventKey, MovementError, MovementReplay, Phase,
-    ReplayEvent, Request, StartKind, audit,
+    ActualDuty, BoundCrews, DutyState, EventKey, MovementError, MovementReplay, Phase, ReplayEvent,
+    Request, StartKind, audit,
 };
 use frr_crew::verify::next_due;
 use std::collections::BTreeSet;
@@ -154,7 +154,9 @@ impl MovementReplay {
                     .iter()
                     .any(|finding| finding.at == key.t)
         }) {
-            return Err(MovementError::Script("crew due event has no actual violation"));
+            return Err(MovementError::Script(
+                "crew due event has no actual violation",
+            ));
         }
         self.commit_duty_state(key, ReplayEvent::CrewDue(assignment, activity), duties)
     }

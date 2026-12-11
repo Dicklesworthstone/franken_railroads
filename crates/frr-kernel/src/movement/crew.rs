@@ -1,7 +1,7 @@
 //! Whole-run crew calls for fixed-timetable replay. The proposal chooses the
 //! pair. Entry uses the same employees and independently supplied roster facts.
-use super::crew_relief::{self, BoundCrewRelief, CrewRelief, CrewSegment};
 use super::crew_release::{self, BoundReleaseTransport};
+use super::crew_relief::{self, BoundCrewRelief, CrewRelief, CrewSegment};
 use super::{
     CrewDutyProgram, CrewTransport, MovementError, MovementScript, RunStep, TrainRun,
     crew_transport, wire,
@@ -107,7 +107,8 @@ impl CrewMovementPlan {
             ));
         }
         let operating_origin = transport.map_or(job.origin, |row| row.destination);
-        let operating_destination = release_transport.map_or(job.destination, |row| row.input.origin);
+        let operating_destination =
+            release_transport.map_or(job.destination, |row| row.input.origin);
         if self.terminals.get(&first.from) != Some(&operating_origin)
             || self.terminals.get(&last.to) != Some(&operating_destination)
         {
@@ -165,10 +166,9 @@ impl CrewMovementPlan {
             .last()
             .ok_or(MovementError::Script("empty crew duty"))?
             .to;
-        if segment
-            .outgoing
-            .is_some_and(|index| release_transport.map_or(release, |row| row.ready) != reliefs[index].at)
-        {
+        if segment.outgoing.is_some_and(|index| {
+            release_transport.map_or(release, |row| row.ready) != reliefs[index].at
+        }) {
             return Err(MovementError::Script(
                 "outgoing crew must complete securement and handover at relief",
             ));

@@ -169,7 +169,10 @@ fn tied_clauses_share_one_due_cut_and_do_not_repeat() {
     let report = verify(history.employee, &history, &actual, &regime).unwrap();
     assert_eq!(report.violations.len(), 2);
     assert!(report.violations.iter().all(|v| v.at == actual.through));
-    assert_eq!(next_due(history.employee, &history, &actual, &regime), Ok(None));
+    assert_eq!(
+        next_due(history.employee, &history, &actual, &regime),
+        Ok(None)
+    );
 }
 
 #[test]
@@ -228,7 +231,10 @@ fn missing_history_preserves_future_positive_findings_without_certifying_a_clean
         Ok(Some(Tick::new(9)))
     );
     actual.through = Tick::new(9);
-    assert_eq!(next_due(history.employee, &history, &actual, &regime), Ok(None));
+    assert_eq!(
+        next_due(history.employee, &history, &actual, &regime),
+        Ok(None)
+    );
     assert_eq!(
         verify(history.employee, &history, &actual, &regime)
             .unwrap()
@@ -253,7 +259,10 @@ fn a_start_finding_is_not_an_alarm_but_does_not_suppress_later_counted_work() {
         Ok(Some(Tick::new(9)))
     );
     actual.through = Tick::new(9);
-    assert_eq!(next_due(history.employee, &history, &actual, &regime), Ok(None));
+    assert_eq!(
+        next_due(history.employee, &history, &actual, &regime),
+        Ok(None)
+    );
 }
 
 #[test]
@@ -304,7 +313,10 @@ fn last_clock_tick_can_be_due_but_there_is_no_tick_beyond_it() {
         Ok(Some(Tick::new(i64::MAX)))
     );
     actual.through = Tick::new(i64::MAX);
-    assert_eq!(next_due(history.employee, &history, &actual, &regime), Ok(None));
+    assert_eq!(
+        next_due(history.employee, &history, &actual, &regime),
+        Ok(None)
+    );
     regime.max_tour_duty_ms = 3;
     actual.through = Tick::new(i64::MAX - 1);
     assert_eq!(

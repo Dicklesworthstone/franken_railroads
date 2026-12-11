@@ -15,6 +15,9 @@ mod automatic;
 #[path = "run_freight_crew_relief/chains.rs"]
 mod chains;
 
+#[path = "run_freight_crew_relief/release_transport.rs"]
+mod release_transport;
+
 #[path = "run_freight_crew_relief/transport.rs"]
 mod transport;
 

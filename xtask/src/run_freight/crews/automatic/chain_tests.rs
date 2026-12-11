@@ -270,7 +270,11 @@ fn malformed_unused_candidate_terms_refuse_even_when_the_whole_duty_is_legal() {
     );
     for (field, invalid, reason) in [
         ("prepare_ms", json!(0), "preparation before the handover"),
-        ("securement_ms", json!(0), "positive operating and securement"),
+        (
+            "securement_ms",
+            json!(0),
+            "positive operating and securement",
+        ),
         ("territories", json!([]), "territory and jurisdiction"),
         ("jurisdictions", json!([]), "territory and jurisdiction"),
         ("handover_ms", json!(u64::MAX), "scenario clock"),

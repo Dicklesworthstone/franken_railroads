@@ -935,7 +935,9 @@ impl MovementReplay {
             crews,
             relief.outgoing,
             crews.release_transports[relief.outgoing]
-                .map_or(outgoing_call.job.duty.suffix.len(), |row| row.first_activity),
+                .map_or(outgoing_call.job.duty.suffix.len(), |row| {
+                    row.first_activity
+                }),
             key,
         )?;
         advance_duty(&mut duties, crews, relief.incoming, begin_operating, key)?;

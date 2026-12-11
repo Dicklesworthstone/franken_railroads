@@ -25,9 +25,9 @@ use frr_kernel::{
     boarding::{BoardingInput, BoardingRow, ReadinessCause, ReadinessOrder, ScheduledReadiness},
     entity::{CarLocation, Consist},
     movement::{
-        CrewDutyProgram, CrewRelief, CrewTransport, DepartureConsist, MovementReplay,
-        MovementScript, MovementStage, ReplayGuards, ReplayOptions, RunStep, TrainCrewAssignment,
-        TrainRun,
+        CrewDutyProgram, CrewReleaseTransport, CrewRelief, CrewTransport, DepartureConsist,
+        MovementReplay, MovementScript, MovementStage, ReplayGuards, ReplayOptions, RunStep,
+        TrainCrewAssignment, TrainRun,
         connection::{TrainServiceBinding, YardAnchorBinding},
         dispatch::{DispatchHandoff, DispatchRequest, ParkedTrain, compile_dispatch_with_handoffs},
         execution::{ExecutionInput, ExecutionStatus, observe_execution},
@@ -400,6 +400,7 @@ pub(super) struct Prepared {
     execute_crew_duties: bool,
     crew_reliefs: Vec<CrewRelief>,
     crew_transports: Vec<CrewTransport>,
+    crew_release_transports: Vec<CrewReleaseTransport>,
     requested_departures: BTreeMap<EntityKey, Tick>,
     recovery_input: BoardingInput,
     recovery_causes: Vec<ReadinessCause>,
@@ -966,33 +967,34 @@ pub(super) fn prepare(
             )
         })
         .transpose()?;
-    let (crews, named_crews, crew_reliefs, crew_transports) = if let Some(dispatch) = crew_dispatch
-    {
-        let (plan, names) = dispatch.finish()?;
-        (Some(plan), Some(names), Vec::new(), Vec::new())
-    } else {
-        physical
-            .crew
-            .as_ref()
-            .map(|card| {
-                super::crews::bind_with_reliefs(
-                    card,
-                    &script,
-                    &physical.yards,
-                    &requested_departures,
-                    digest,
-                )
-            })
-            .transpose()?
-            .map_or((None, None, Vec::new(), Vec::new()), |binding| {
-                (
-                    Some(binding.plan),
-                    binding.assignments,
-                    binding.reliefs,
-                    binding.transports,
-                )
-            })
-    };
+    let (crews, named_crews, crew_reliefs, crew_transports, crew_release_transports) =
+        if let Some(dispatch) = crew_dispatch {
+            let (plan, names) = dispatch.finish()?;
+            (Some(plan), Some(names), Vec::new(), Vec::new(), Vec::new())
+        } else {
+            physical
+                .crew
+                .as_ref()
+                .map(|card| {
+                    super::crews::bind_with_reliefs(
+                        card,
+                        &script,
+                        &physical.yards,
+                        &requested_departures,
+                        digest,
+                    )
+                })
+                .transpose()?
+                .map_or((None, None, Vec::new(), Vec::new(), Vec::new()), |binding| {
+                    (
+                        Some(binding.plan),
+                        binding.assignments,
+                        binding.reliefs,
+                        binding.transports,
+                        binding.release_transports,
+                    )
+                })
+        };
     let guards = ReplayGuards {
         crews,
         power,
@@ -1057,6 +1059,7 @@ pub(super) fn prepare(
         execute_crew_duties: physical.execute_crew_duties,
         crew_reliefs,
         crew_transports,
+        crew_release_transports,
         requested_departures,
         recovery_input,
         recovery_causes,
@@ -1089,7 +1092,10 @@ impl Prepared {
         ),
         String,
     > {
-        let mut movement = if !self.crew_reliefs.is_empty() || !self.crew_transports.is_empty() {
+        let mut movement = if !self.crew_reliefs.is_empty()
+            || !self.crew_transports.is_empty()
+            || !self.crew_release_transports.is_empty()
+        {
             match saved {
                 Some(saved) => MovementReplay::restore_with_crew_program(
                     self.script.clone(),
@@ -1098,7 +1104,7 @@ impl Prepared {
                     CrewDutyProgram {
                         reliefs: self.crew_reliefs.clone(),
                         transports: self.crew_transports.clone(),
-                        release_transports: Vec::new(),
+                        release_transports: self.crew_release_transports.clone(),
                     },
                     self.named_crews.clone(),
                     &saved.movement,
@@ -1111,7 +1117,7 @@ impl Prepared {
                     CrewDutyProgram {
                         reliefs: self.crew_reliefs.clone(),
                         transports: self.crew_transports.clone(),
-                        release_transports: Vec::new(),
+                        release_transports: self.crew_release_transports.clone(),
                     },
                     self.named_crews.clone(),
                 ),

@@ -52,26 +52,27 @@ fn attach_transport(
     let call = &mut fixture.crew.calls[assignment];
     let ready = call.job.duty.suffix.last().unwrap().to.get();
     if ready < depart {
-        call.job.duty.suffix.push(record(
-            ready,
-            depart,
-            ActivityKind::AwaitingTransport,
-        ));
+        call.job
+            .duty
+            .suffix
+            .push(record(ready, depart, ActivityKind::AwaitingTransport));
     }
-    call.job.duty.suffix.push(record(
-        depart,
-        arrive,
-        ActivityKind::DeadheadTowardRelease,
-    ));
+    call.job
+        .duty
+        .suffix
+        .push(record(depart, arrive, ActivityKind::DeadheadTowardRelease));
     call.job.destination = destination;
-    fixture.program.release_transports.push(CrewReleaseTransport {
-        train: call.train,
-        assignment: call.job.id,
-        origin,
-        destination,
-        depart: Tick::new(depart),
-        arrive: Tick::new(arrive),
-    });
+    fixture
+        .program
+        .release_transports
+        .push(CrewReleaseTransport {
+            train: call.train,
+            assignment: call.job.id,
+            origin,
+            destination,
+            depart: Tick::new(depart),
+            arrive: Tick::new(arrive),
+        });
 }
 
 fn relieved(wait: bool) -> Fixture {
@@ -250,7 +251,10 @@ fn relieved_pair_waits_and_travels_while_its_train_continues_with_the_incoming_p
     .unwrap();
     control.run(100).unwrap();
     assert_eq!(replay.roster().encode(), control.roster().encode());
-    assert_eq!(replay.power_state().unwrap(), control.power_state().unwrap());
+    assert_eq!(
+        replay.power_state().unwrap(),
+        control.power_state().unwrap()
+    );
     assert_eq!(
         replay.observations().collect::<Vec<_>>(),
         control.observations().collect::<Vec<_>>()
@@ -543,8 +547,7 @@ fn reused_pair(report: i64) -> Fixture {
     for employee in &mut crew.employees {
         // The broad authored window deliberately includes road travel. It
         // cannot turn that committed activity into actual earned rest.
-        employee.rest_windows =
-            vec![TickInterval::new(Tick::new(40), Tick::new(200)).unwrap()];
+        employee.rest_windows = vec![TickInterval::new(Tick::new(40), Tick::new(200)).unwrap()];
     }
     let mut later = crew.calls[0].clone();
     later.train = script.runs[1].train;

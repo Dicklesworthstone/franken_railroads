@@ -190,7 +190,10 @@ where
         let mut chosen = None;
         for proposal in std::iter::once(Ok(choice.primary)).chain(choice.alternatives) {
             let proposal = proposal.map_err(|e| {
-                format!("freight crew relief search for train {}: {e}", train.serial())
+                format!(
+                    "freight crew relief search for train {}: {e}",
+                    train.serial()
+                )
             })?;
             let jobs: Vec<_> = proposal.calls.iter().map(|call| call.job.clone()).collect();
             // A search limit or malformed request is not evidence of
@@ -241,6 +244,7 @@ where
         plan,
         reliefs: selected_reliefs,
         transports: Vec::new(),
+        release_transports: Vec::new(),
         assignments: Some(assignments),
     })
 }

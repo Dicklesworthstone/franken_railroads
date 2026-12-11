@@ -17,18 +17,18 @@ use frr_kernel::movement::{
 };
 use frr_net_schema::AnchorId;
 
-#[path = "crew/duties.rs"]
-mod duties;
 #[path = "crew/due.rs"]
 mod due;
+#[path = "crew/duties.rs"]
+mod duties;
 #[path = "crew/named.rs"]
 mod named;
 #[path = "crew/operators.rs"]
 mod operators;
-#[path = "crew/relief.rs"]
-mod relief;
 #[path = "crew/release_transport.rs"]
 mod release_transport;
+#[path = "crew/relief.rs"]
+mod relief;
 #[path = "crew/transport.rs"]
 mod transport;
 

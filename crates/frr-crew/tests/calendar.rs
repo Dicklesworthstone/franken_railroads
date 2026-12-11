@@ -662,7 +662,11 @@ fn shared_budget_charges_failed_branches_before_backtracking() {
         CalendarError::SearchExhausted { pair_checks: 3 }
     );
     assert_eq!((short.checked(), short.remaining()), (3, 0));
-    assert_eq!(saved(&calendar), before, "failed branch leaked a reservation");
+    assert_eq!(
+        saved(&calendar),
+        before,
+        "failed branch leaked a reservation"
+    );
 
     let mut complete = SearchBudget::new(4);
     assert!(

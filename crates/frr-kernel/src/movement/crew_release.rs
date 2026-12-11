@@ -1,7 +1,9 @@
 //! Authored transport after the crew's required train work. Handover ends
 //! control of the train; only this journey's actual arrival permits release.
 
-use super::{CrewMovementPlan, CrewRelief, MovementError, MovementScript, crew_relief::CrewSegment};
+use super::{
+    CrewMovementPlan, CrewRelief, MovementError, MovementScript, crew_relief::CrewSegment,
+};
 use crate::{EntityKey, Tick};
 use frr_core::service::AssignmentRef;
 use frr_crew::hos::ActivityKind;
@@ -103,7 +105,9 @@ pub(super) fn bind(
             ActivityKind::Securement | ActivityKind::AdministrativeHandover
         ) || work.to != ready
             || work.from >= work.to
-            || segment.outgoing.is_some_and(|index| reliefs[index].at != ready)
+            || segment
+                .outgoing
+                .is_some_and(|index| reliefs[index].at != ready)
         {
             return Err(MovementError::Script(
                 "crew release transport starts only after all required work and its exact handover",

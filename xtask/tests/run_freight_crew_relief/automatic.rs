@@ -97,7 +97,8 @@ fn automatic_relief_uses_the_first_feasible_point_and_prefers_a_complete_whole_d
     let capped = run(&input("earlier-staffed-over-duty", &scenario), FINISH, &[]);
     assert_eq!(reliefs(&capped).len(), 1);
     assert_eq!(
-        reliefs(&capped)[0]["after_step"], 4,
+        reliefs(&capped)[0]["after_step"],
+        4,
         "staffing the earlier point does not make its longer incoming duty legal"
     );
     assert!(
@@ -106,9 +107,7 @@ fn automatic_relief_uses_the_first_feasible_point_and_prefers_a_complete_whole_d
             .unwrap()
             .iter()
             .all(|row| {
-                row["assignment"] != 3002
-                    && row["engineer"] != "601"
-                    && row["conductor"] != "602"
+                row["assignment"] != 3002 && row["engineer"] != "601" && row["conductor"] != "602"
             }),
         "an infeasible early chain must not reserve either incoming employee"
     );

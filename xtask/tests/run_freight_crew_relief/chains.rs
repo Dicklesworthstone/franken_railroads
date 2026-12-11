@@ -94,8 +94,7 @@ fn automatic_chain_completes_a_journey_no_single_relief_can_cover() {
         300_000
     );
     assert_eq!(
-        tick(&reliefs(&full)[0]["committed_by"]["t"])
-            - tick(&travel["arrived_by"]["t"]),
+        tick(&reliefs(&full)[0]["committed_by"]["t"]) - tick(&travel["arrived_by"]["t"]),
         900_000
     );
     assert_eq!(car_location(&full), &json!({"train": "3"}));

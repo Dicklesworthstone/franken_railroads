@@ -11,8 +11,8 @@ use frr_core::{
 use frr_kernel::{
     boarding::ReadinessOrder,
     movement::{
-        CrewDutyProgram, CrewRelief, CrewTransport, MovementReplay, ReplayGuards,
-        TrainCrewAssignment,
+        CrewDutyProgram, CrewReleaseTransport, CrewRelief, CrewTransport, MovementReplay,
+        ReplayGuards, TrainCrewAssignment,
         connection::{ConnectionInput, TrainServiceBinding, YardAnchorBinding, bind_connection},
     },
     terminal::{TerminalJob, TerminalReplay, TerminalSpec},
@@ -131,6 +131,7 @@ pub(super) struct Prepared {
     guards: ReplayGuards,
     crew_reliefs: Vec<CrewRelief>,
     crew_transports: Vec<CrewTransport>,
+    crew_release_transports: Vec<CrewReleaseTransport>,
     named_crews: Option<Vec<TrainCrewAssignment>>,
 }
 
@@ -347,30 +348,32 @@ impl Scenario {
         } else {
             None
         };
-        let (crews, crew_reliefs, crew_transports, named_crews) = if self.onward.is_empty() {
-            self.crew
-                .as_ref()
-                .map(|card| {
-                    super::crews::bind_with_reliefs(
-                        card,
-                        &source.script,
-                        &yards,
-                        &source.requested_departures,
-                        digest,
-                    )
-                })
-                .transpose()?
-                .map_or((None, Vec::new(), Vec::new(), None), |binding| {
-                    (
-                        Some(binding.plan),
-                        binding.reliefs,
-                        binding.transports,
-                        binding.assignments,
-                    )
-                })
-        } else {
-            (None, Vec::new(), Vec::new(), None)
-        };
+        let (crews, crew_reliefs, crew_transports, crew_release_transports, named_crews) =
+            if self.onward.is_empty() {
+                self.crew
+                    .as_ref()
+                    .map(|card| {
+                        super::crews::bind_with_reliefs(
+                            card,
+                            &source.script,
+                            &yards,
+                            &source.requested_departures,
+                            digest,
+                        )
+                    })
+                    .transpose()?
+                    .map_or((None, Vec::new(), Vec::new(), Vec::new(), None), |binding| {
+                        (
+                            Some(binding.plan),
+                            binding.reliefs,
+                            binding.transports,
+                            binding.release_transports,
+                            binding.assignments,
+                        )
+                    })
+            } else {
+                (None, Vec::new(), Vec::new(), Vec::new(), None)
+            };
         let guards = ReplayGuards {
             crews,
             equipment: if self.onward.is_empty() {
@@ -449,6 +452,7 @@ impl Scenario {
             guards,
             crew_reliefs,
             crew_transports,
+            crew_release_transports,
             named_crews,
         })
     }
@@ -531,6 +535,7 @@ impl Prepared {
     pub(super) fn advance(&self, until: Tick, saved: Option<&Saved>) -> Result<View, String> {
         let mut movement = if !self.crew_reliefs.is_empty()
             || !self.crew_transports.is_empty()
+            || !self.crew_release_transports.is_empty()
             || self.named_crews.is_some()
         {
             match saved {
@@ -541,7 +546,7 @@ impl Prepared {
                     CrewDutyProgram {
                         reliefs: self.crew_reliefs.clone(),
                         transports: self.crew_transports.clone(),
-                        release_transports: Vec::new(),
+                        release_transports: self.crew_release_transports.clone(),
                     },
                     self.named_crews.clone(),
                     &saved.movement,
@@ -554,7 +559,7 @@ impl Prepared {
                     CrewDutyProgram {
                         reliefs: self.crew_reliefs.clone(),
                         transports: self.crew_transports.clone(),
-                        release_transports: Vec::new(),
+                        release_transports: self.crew_release_transports.clone(),
                     },
                     self.named_crews.clone(),
                 ),

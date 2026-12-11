@@ -16,8 +16,9 @@ use frr_core::{
 };
 use frr_crew::hos::ActivityKind;
 use frr_kernel::movement::{
-    CrewDistrict, CrewMovementPlan, CrewRelief, CrewTransport, MovementReplay, MovementScript,
-    MovementStage, TrainCrewAssignment, TrainCrewJob, connection::YardAnchorBinding,
+    CrewDistrict, CrewMovementPlan, CrewReleaseTransport, CrewRelief, CrewTransport,
+    MovementReplay, MovementScript, MovementStage, TrainCrewAssignment, TrainCrewJob,
+    connection::YardAnchorBinding,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -51,6 +52,9 @@ struct Card {
 struct Call {
     train: u64,
     terms: CallTerms,
+    /// The last crew on this train travels after its final train work.
+    #[serde(default)]
+    release_transport: Option<transport::ReleaseTransport>,
 }
 
 pub(super) fn execute_duties(card: Option<&Value>) -> Result<bool, String> {
@@ -67,6 +71,7 @@ pub(super) struct CrewBinding {
     pub(super) plan: CrewMovementPlan,
     pub(super) reliefs: Vec<CrewRelief>,
     pub(super) transports: Vec<CrewTransport>,
+    pub(super) release_transports: Vec<CrewReleaseTransport>,
     pub(super) assignments: Option<Vec<TrainCrewAssignment>>,
 }
 
@@ -95,6 +100,7 @@ fn bind_card(
     let binding = bind_program(card, script, yards, requested, digest)?;
     if !binding.reliefs.is_empty()
         || !binding.transports.is_empty()
+        || !binding.release_transports.is_empty()
         || binding.assignments.is_some()
     {
         return Err("crew relief requires fixed calls and explicit stopped-head handovers".into());
@@ -110,6 +116,14 @@ fn bind_program(
     digest: Digest,
 ) -> Result<CrewBinding, String> {
     let automatic = !card.relief_candidates.is_empty();
+    if card.calls.iter().any(|call| call.release_transport.is_some())
+        && (!card.execute_duties || card.wait_for_crew.is_some())
+    {
+        return Err(
+            "crew release transport requires execute_duties:true and fixed calls without wait_for_crew"
+                .into(),
+        );
+    }
     if (!card.reliefs.is_empty() || automatic)
         && (!card.execute_duties || card.wait_for_crew.is_some())
     {
@@ -221,10 +235,13 @@ fn bind_program(
             plan,
             reliefs,
             transports: Vec::new(),
+            release_transports: Vec::new(),
             assignments: None,
         }
     };
-    binding.transports = transport::selected(&binding.plan, &binding.reliefs)?;
+    binding.transports = transport::selected(&binding.plan, script, &binding.reliefs)?;
+    binding.release_transports =
+        transport::selected_releases(&binding.plan, script, &binding.reliefs)?;
     Ok(binding)
 }
 
@@ -338,6 +355,8 @@ pub(super) fn report(
                         ActivityKind::DeadheadToAssignment => "travelling_to_relief",
                         ActivityKind::Securement => "securing",
                         ActivityKind::AdministrativeHandover => "administrative_handover",
+                        ActivityKind::AwaitingTransport => "awaiting_transport",
+                        ActivityKind::DeadheadTowardRelease => "travelling_toward_release",
                         _ => "awaiting_departure",
                     },
                     None => "called",
@@ -394,6 +413,19 @@ pub(super) fn report(
         report["basis"] = json!("declared_synthetic_crew_calls_and_committed_duty_and_movement");
         report["release_basis"] = json!("committed_crew_duty_release");
         report["actual_duties"] = json!(journals);
+        if plan.calls.iter().any(|call| {
+            call.job
+                .duty
+                .suffix
+                .last()
+                .is_some_and(|row| row.activity == ActivityKind::DeadheadTowardRelease)
+        }) {
+            report["release_transports"] = json!(
+                replay
+                    .crew_release_transports()
+                    .map_err(|e| format!("freight crew release transport events: {e}"))?
+            );
+        }
         if plan.calls.iter().any(|call| {
             call.job
                 .duty
