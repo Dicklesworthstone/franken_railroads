@@ -91,24 +91,52 @@ fn automatic_relief_skips_an_unstaffed_point_and_restores_the_selected_handover(
 fn automatic_relief_uses_the_first_feasible_point_and_prefers_a_complete_whole_duty() {
     let mut scenario = automatic_fixture();
     add_pair(&mut scenario, 5, 601, 602);
+    let restricted_cap = scenario["physical"]["crew"]["roster"]["regimes"][0]["max_tour_duty_ms"]
+        .as_i64()
+        .unwrap();
     let capped = run(&input("earlier-staffed-over-duty", &scenario), FINISH, &[]);
     assert_eq!(reliefs(&capped).len(), 1);
     assert_eq!(
         reliefs(&capped)[0]["after_step"], 4,
         "staffing the earlier point does not make its longer incoming duty legal"
     );
+    assert!(
+        crews(&capped)["coverage"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| {
+                row["assignment"] != 3002
+                    && row["engineer"] != "601"
+                    && row["conductor"] != "602"
+            }),
+        "an infeasible early chain must not reserve either incoming employee"
+    );
+    assert!(duty(&capped, 3002, 601).is_none());
+    assert!(duty(&capped, 3002, 602).is_none());
     no_future_duties(&capped, FINISH);
 
     // The earlier incoming segment needs about 9.76 million milliseconds,
     // above the fixture's 9.2 million limit. A ten-million limit covers that
     // segment while still requiring relief for the roughly 13.95-million duty.
     scenario["physical"]["crew"]["roster"]["regimes"][0]["max_tour_duty_ms"] = json!(10_000_000);
+    let early_cap = scenario["physical"]["crew"]["roster"]["regimes"][0]["max_tour_duty_ms"]
+        .as_i64()
+        .unwrap();
     let early = run(&input("earlier-staffed-point", &scenario), FINISH, &[]);
     assert_eq!(reliefs(&early).len(), 1);
     assert_eq!(reliefs(&early)[0]["after_step"], 2);
     assert_eq!(reliefs(&early)[0]["incoming"], json!([3002, 1]));
     assert_eq!(reliefs(&early)[0]["incoming_engineer"], entity(8, 601));
     assert_eq!(reliefs(&early)[0]["incoming_conductor"], entity(8, 602));
+    for employee in [601, 602] {
+        let journal = duty(&early, 3002, employee).unwrap();
+        let duration = tick(&journal["released_by"]["t"]) - tick(&journal["reported_by"]["t"]);
+        assert!(
+            restricted_cap < duration && duration <= early_cap,
+            "incoming employee {employee} duty {duration} must exceed {restricted_cap} and fit {early_cap}"
+        );
+    }
     no_future_duties(&early, FINISH);
 
     scenario["physical"]["crew"]["roster"]["regimes"][0]["max_tour_duty_ms"] = json!(28_800_000);
@@ -118,6 +146,13 @@ fn automatic_relief_uses_the_first_feasible_point_and_prefers_a_complete_whole_d
         "a feasible whole duty needs no relief"
     );
     assert_eq!(crews(&whole)["actual_duties"].as_array().unwrap().len(), 6);
+    let whole_call = coverage(&whole, OUTGOING);
+    let whole_duration =
+        tick(&whole_call["release_event"]["t"]) - tick(&whole_call["report_event"]["t"]);
+    assert!(
+        whole_duration > early_cap,
+        "whole duty {whole_duration} must remain infeasible at the early-relief cap {early_cap}"
+    );
     assert_eq!(whole["onward"]["totals"], early["onward"]["totals"]);
     assert_eq!(
         whole["onward"]["destination_arrivals"], early["onward"]["destination_arrivals"],

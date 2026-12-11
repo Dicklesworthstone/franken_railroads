@@ -457,6 +457,150 @@ fn future_actual_crew_loss_preserves_reported_duty_but_never_commits_operation()
 }
 
 #[test]
+fn preparation_overrun_commits_due_audit_before_entry_and_resumes() {
+    const ROLLING_LIMIT: i64 = 20_000_000;
+    const SLACK: i64 = 100_000;
+    let mut scenario = fixture();
+    scenario["physical"]["onward"] = json!([]);
+    scenario["physical"]["crew"]["calls"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|row| row["train"] == 1 || row["train"] == 2);
+    scenario["physical"]["crew"]
+        .as_object_mut()
+        .unwrap()
+        .remove("wait_for_crew");
+    scenario["physical"]["crew"]["roster"]["regimes"][0]["rolling"]["max_duty_ms"] =
+        json!(ROLLING_LIMIT);
+    let control = parsed(run(&input("due-control", &scenario), FINISH, &[]));
+    let call_at = tick(&coverage(&control, 1)["called_ms"]);
+    let reported = tick(&coverage(&control, 1)["report_ms"]);
+    let departure = tick(&coverage(&control, 1)["operate_from_ms"]);
+    let due = reported + SLACK + 1;
+    let until = due + 137;
+    assert!(reported < due && until < departure - 1);
+
+    // Actual exposure differs from the proposed roster. Qualifying rest before
+    // the call resets the tour, while prior work still counts in the rolling window.
+    let mut truth = scenario["physical"]["crew"]["roster"].clone();
+    let prior_end = call_at - REST;
+    let prior_start = prior_end - (ROLLING_LIMIT - SLACK);
+    let engineer = truth["employees"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["employee"] == 101)
+        .unwrap();
+    engineer["history"] = json!({
+        "basis":"declared_rested", "from_ms":prior_start, "through_ms":call_at,
+        "records":[
+            {"from":prior_start,"to":prior_end,"activity":"other_mandatory_service"},
+            {"from":prior_end,"to":call_at,"activity":"rest"}
+        ]
+    });
+    scenario["physical"]["crew"]["actual_roster"] = truth;
+    let p = input("preparation-overrun", &scenario);
+    let pending = path("before-due.snapshot");
+    let before = parsed(run(
+        &p,
+        due - 1,
+        &["--checkpoint", pending.to_str().unwrap()],
+    ));
+    no_future_duties(&before, due - 1);
+    assert!(
+        crews(&before)["committed_duty_audits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|audit| audit["report"]["violations"] == json!([]))
+    );
+    let after = parsed(run(&p, until, &[]));
+    let checkpoint = path("after-due.snapshot");
+    assert_eq!(
+        parsed(run(
+            &p,
+            until,
+            &[
+                "--resume",
+                pending.to_str().unwrap(),
+                "--checkpoint",
+                checkpoint.to_str().unwrap(),
+            ],
+        )),
+        after,
+        "restoring the pending alarm changed the committed audit or freight prefix"
+    );
+    assert_eq!(tick(&crews(&after)["as_of_ms"]), until);
+    let committed = crews(&after)["committed_duty_audits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|audit| {
+            audit["employee"] == entity(8, 101)
+                && audit["train"] == entity(2, 1)
+                && audit["checked_by"]["t"] == due
+        })
+        .expect("the first illegal preparation millisecond must commit a due audit");
+    assert_eq!(committed["checked_by"]["target"], entity(2, 1));
+    assert_eq!(committed["checked_by"]["phase"], json!(frr_kernel::Phase::Crew));
+    assert_eq!(tick(&committed["report"]["through"]), due);
+    assert!(committed["report"]["start"].get("Ok").is_some());
+    assert_eq!(committed["report"]["incomplete_history"], json!([]));
+    assert_eq!(
+        committed["report"]["violations"],
+        json!([{
+            "clause":"rolling_duty", "at":due,
+            "used_ms":ROLLING_LIMIT+1, "limit_ms":ROLLING_LIMIT
+        }])
+    );
+    let queried = crews(&after)["actual_duty_audits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|audit| audit["employee"] == entity(8, 101))
+        .unwrap();
+    assert!(queried["checked_by"].is_null());
+    assert_eq!(tick(&queried["report"]["through"]), until);
+    assert_eq!(
+        queried["report"]["violations"],
+        committed["report"]["violations"]
+    );
+    assert_eq!(duties(&after), duties(&before), "an audit invented work");
+    let preparing = journal(&after, 1, 101).unwrap();
+    assert!(closed(preparing).is_empty());
+    assert_eq!(preparing["open"]["activity"], "other_mandatory_service");
+    assert_eq!(coverage(&after, 1)["status"], "awaiting_departure");
+    for field in [
+        "operate_from_ms",
+        "operate_until_ms",
+        "release_ms",
+        "departure_event",
+    ] {
+        assert!(coverage(&after, 1)[field].is_null(), "future {field}");
+    }
+
+    let snapshot = fs::read(&checkpoint).unwrap();
+    let resume = ["--resume", checkpoint.to_str().unwrap()];
+    for extra in [&[][..], &resume[..]] {
+        let refused = run(&p, departure, extra);
+        assert!(
+            !refused.status.success(),
+            "over-limit crew entered the train"
+        );
+        assert!(refused.stdout.is_empty(), "refusal published future duty");
+        let error = String::from_utf8_lossy(&refused.stderr);
+        assert!(
+            error.contains("crew entry") && error.contains("RollingDuty"),
+            "{error}"
+        );
+    }
+    assert_eq!(fs::read(&checkpoint).unwrap(), snapshot);
+    eprintln!(
+        "rolling exposure first violates during preparation; the exact alarm is committed before the queried horizon, survives resume, and both later entries refuse"
+    );
+}
+
+#[test]
 fn incoming_only_actual_duties_resume_and_bind_execution_mode_to_checkpoint() {
     let mut scenario = fixture();
     scenario["physical"]["onward"] = json!([]);
