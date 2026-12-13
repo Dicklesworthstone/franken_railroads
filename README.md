@@ -157,6 +157,32 @@ are planned empty supply. Placement, loading, loaded-car movement and earned
 charges require their own committed execution evidence.
 
 
+## Track delivery charges and corrections
+
+The `frr_econ::billing::book::Book` API binds an acknowledged shipment, its
+frozen rate card and its assigned named cars. It earns the quoted linehaul and
+fuel components after final-delivery evidence becomes visible. Charge identities
+match `billing::invoice`, so switching between the invoice view and the stateful
+book does not create another base liability for the same car.
+
+```rust
+let mut bills = frr_econ::billing::book::Book::new(shipment, &rate_card, &assigned_cars)?;
+let original = bills.earn(delivery_evidence, as_of)?;
+let corrected = bills.correct(&original.references(), corrected_evidence, later_as_of)?;
+let current_cents: u128 = bills.active_total_cents();
+```
+
+Exact retries return the recorded result. Corrections must reference every
+component of the prior base bill; they atomically supersede it while preserving
+stable charge IDs and history. The book checks acknowledged quantities, frozen
+commercial identity, assigned cars, destination and event chronology. The caller
+supplies committed simulation evidence and remains responsible for authenticating
+its source.
+
+Handling and detention are calculated by `billing::invoice` only when their own
+completed-work or release evidence is supplied. The stateful book does not earn
+or revise those components. Planned empty supply earns nothing by itself.
+
 ## Dispatch freight across scheduled trains
 
 ```sh

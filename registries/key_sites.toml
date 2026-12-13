@@ -276,7 +276,7 @@ role = "mint"
 note = "mint the shipment identity from the accepting carrier and order event (BD-0300)"
 
 [[site]]
-site = "frr_econ::billing::invoice"
+site = "frr_econ::billing::charge_id"
 role = "mint"
 note = "mint one charge per shipment, quote, car and service code (BD-0300)"
 

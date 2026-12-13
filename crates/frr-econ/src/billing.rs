@@ -1,5 +1,7 @@
 //! Earn a through charge on a completed synthetic terminal delivery.
 //! The final arrival proves carriage. Other services require separate facts.
+pub mod book;
+
 use crate::{
     identity,
     pricing::{ChargeCode, ChargeLine, GapReason, PricingGap, RateCard, Service, price_episode},
@@ -56,6 +58,16 @@ pub struct CommercialTrigger {
 pub struct Invoice {
     pub charges: Vec<CommercialTrigger>,
     pub gaps: Vec<PricingGap>,
+}
+
+pub(super) fn charge_id(
+    shipment: ShipmentId,
+    quote: QuoteRef,
+    car: u64,
+    code: ChargeCode,
+) -> ChargeId {
+    let hash = identity("frr-econ/charge/v1", (shipment, quote, car, code));
+    ChargeId::new_checked(crate::short_id(hash))
 }
 
 /// Price one car on the active itinerary. Work and release evidence beyond
@@ -128,11 +140,7 @@ pub fn invoice(
         };
         // One obligation per shipment, car and code. Neither a reroute nor a
         // delay creates another liability for the same service.
-        let hash = identity(
-            "frr-econ/charge/v1",
-            (delivery.shipment, q.id, delivery.car, line.code),
-        );
-        let charge = ChargeId::new_checked(crate::short_id(hash));
+        let charge = charge_id(delivery.shipment, q.id, delivery.car, line.code);
         let leg = format!(
             "{}:{}:{}:{}:{}",
             q.carrier.get(),
