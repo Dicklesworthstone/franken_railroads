@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 use super::{
     Refusal,
     quote::{Lane, Quote, Rfq, Terms},

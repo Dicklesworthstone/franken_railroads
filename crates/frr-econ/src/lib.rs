@@ -19,6 +19,11 @@ fn identity(domain: &str, record: impl Serialize) -> Digest {
     Digest::hash(&bytes)
 }
 
+/// The core's 64-bit keys use the leading eight bytes in wire order.
+fn short_id(hash: Digest) -> u64 {
+    u64::from_be_bytes(hash.as_bytes()[..8].try_into().expect("fixed ID width"))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Refusal {
@@ -30,5 +35,4 @@ pub enum Refusal {
     Conflict,
 }
 
-#[cfg(test)]
 mod tests;

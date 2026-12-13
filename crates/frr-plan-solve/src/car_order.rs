@@ -28,7 +28,8 @@ use frr_plan::{
 
 use crate::{
     booking::{
-        BookingFault, BookingOutcome, FreightBook, Section, SectionCapacity, SectionUse, book_one_between,
+        BookingFault, BookingOutcome, FreightBook, Section, SectionCapacity, SectionUse,
+        book_one_between,
     },
     itinerary::{CheckedTrip, Gap, SearchFault},
 };
@@ -144,9 +145,7 @@ pub enum OrderOutcome {
         rejected: Vec<CandidateRejection>,
     },
     /// Deferred without saving an idempotency result or consuming resources.
-    AwaitingReport {
-        reported_at: Tick,
-    },
+    AwaitingReport { reported_at: Tick },
 }
 
 #[derive(Clone, Debug)]
@@ -172,14 +171,8 @@ pub enum OrderFault {
     DuplicateCar(EntityKey),
     DuplicateOrder(u64),
     OrderConflict(u64),
-    InvalidOrder {
-        order: u64,
-        reason: &'static str,
-    },
-    Backdated {
-        previous: Tick,
-        supplied: Tick,
-    },
+    InvalidOrder { order: u64, reason: &'static str },
+    Backdated { previous: Tick, supplied: Tick },
     Booking(BookingFault),
     Search(SearchFault),
 }
@@ -442,13 +435,7 @@ impl CarOrderBook {
             promise: order.promise,
         };
         if car.yard == order.loading_yard {
-            return self.finish_candidate(
-                release,
-                None,
-                order,
-                built_at,
-                self.utilization.clone(),
-            );
+            return self.finish_candidate(release, None, order, built_at, self.utilization.clone());
         }
 
         // Fast path: the earliest residual empty route often also has a
@@ -476,16 +463,11 @@ impl CarOrderBook {
             .expect("positioning has a carrying leg")
             .movement;
         let earliest_supply = empty.trip.planned_delivery;
-        let first_failure = match self.finish_candidate(
-            release,
-            Some(empty),
-            order,
-            built_at,
-            usage,
-        )? {
-            success @ Ok(_) => return Ok(success),
-            Err(reason) => reason,
-        };
+        let first_failure =
+            match self.finish_candidate(release, Some(empty), order, built_at, usage)? {
+                success @ Ok(_) => return Ok(success),
+                Err(reason) => reason,
+            };
         if matches!(&first_failure, CandidateRefusal::LoadingWindow { .. }) {
             // Later supply cannot make the same loading interval fit.
             return Ok(Err(first_failure));

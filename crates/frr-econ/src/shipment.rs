@@ -148,7 +148,7 @@ impl Book {
         bytes.extend(event.to_bytes());
         // The core wire ID is 64 bits. Reject collisions before any debit.
         let hash = Digest::hash(&bytes);
-        let shipment = ShipmentId::from_bytes(&hash.as_bytes()[..8]).expect("fixed ID width");
+        let shipment = ShipmentId::new_checked(crate::short_id(hash));
         let seq = (event.origin, event.oseq);
         if self.shipments.contains(&shipment) || self.events.contains(&seq) {
             return Err(Refusal::Conflict);

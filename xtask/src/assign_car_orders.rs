@@ -16,7 +16,8 @@ use frr_plan::schema::ServicePromiseId;
 use frr_plan_solve::{
     booking::{Section, SectionUse},
     car_order::{
-        CandidateRefusal, CarOrderBook, EmptyCar, OrderOutcome, OrderRequest, OrderResult, StockState,
+        CandidateRefusal, CarOrderBook, EmptyCar, OrderOutcome, OrderRequest, OrderResult,
+        StockState,
     },
     itinerary::CheckedTrip,
 };

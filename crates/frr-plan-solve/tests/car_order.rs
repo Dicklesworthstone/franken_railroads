@@ -94,10 +94,9 @@ fn assignments(result: &OrderResult) -> &[CarAssignment] {
 
 fn refusals(result: &OrderResult) -> Vec<(EntityKey, CandidateRefusal)> {
     match &result.outcome {
-        OrderOutcome::Planned { rejected, .. } => rejected
-            .iter()
-            .map(|r| (r.car, r.reason.clone()))
-            .collect(),
+        OrderOutcome::Planned { rejected, .. } => {
+            rejected.iter().map(|r| (r.car, r.reason.clone())).collect()
+        }
         other => panic!("expected evaluated order, got {other:?}"),
     }
 }
@@ -216,10 +215,7 @@ fn availability_requires_delivered_empty_mechanically_eligible_site_authorized_t
     assert_eq!(assignments(&result.orders[0])[0].car, car(8));
     let r = refusals(&result.orders[0]);
     assert_eq!(r.len(), 7);
-    assert!(matches!(
-        r[0].1,
-        CandidateRefusal::ReportUnavailable { .. }
-    ));
+    assert!(matches!(r[0].1, CandidateRefusal::ReportUnavailable { .. }));
     assert!(matches!(
         r[1].1,
         CandidateRefusal::NotEmpty {
@@ -387,15 +383,7 @@ fn full_loaded_train_does_not_spend_a_positioning_slot() {
     let rows = movements();
     let mut caps = capacities(&rows, 1);
     caps[1].capacity = 0;
-    let mut book = CarOrderBook::new(
-        plan(),
-        cut(),
-        rows,
-        vec![],
-        caps,
-        vec![stock(1, 1)],
-    )
-    .unwrap();
+    let mut book = CarOrderBook::new(plan(), cut(), rows, vec![], caps, vec![stock(1, 1)]).unwrap();
     let result = book.assign(&[order(1)], at(0)).unwrap();
     assert!(matches!(
         refusals(&result.orders[0])[0].1,
@@ -667,15 +655,7 @@ fn malformed_search_cannot_commit_capacity_or_an_order_result() {
     // One capacity row per section: the ambiguity is found by search after
     // the constructor has admitted the ordinary section ledger.
     let caps = capacities(&rows[..2], 2);
-    let mut book = CarOrderBook::new(
-        plan(),
-        cut(),
-        rows,
-        vec![],
-        caps,
-        vec![stock(1, 2)],
-    )
-    .unwrap();
+    let mut book = CarOrderBook::new(plan(), cut(), rows, vec![], caps, vec![stock(1, 2)]).unwrap();
     let err = book.assign(&[order(1)], at(0)).unwrap_err();
     assert!(matches!(
         err,
@@ -702,7 +682,8 @@ fn inventory_rejects_duplicate_identity_and_non_car_entity() {
     );
     let mut invalid = stock(1, 1);
     invalid.car =
-        EntityKey::new_checked(EntityKindRegistry::built_in().unwrap().kind(1).unwrap(), 1).unwrap();
+        EntityKey::new_checked(EntityKindRegistry::built_in().unwrap().kind(1).unwrap(), 1)
+            .unwrap();
     assert_eq!(
         CarOrderBook::new(
             plan(),
@@ -735,13 +716,27 @@ fn later_empty_arrival_can_make_the_same_car_feasible_without_an_invented_handof
     assert_eq!(a.car, car(1));
     assert_eq!(a.supplied_at, at(90));
     assert_eq!(a.empty.as_ref().unwrap().trip.legs[0].run.service.get(), 11);
-    assert_eq!(a.empty.as_ref().unwrap().receipt, b.empty.as_ref().unwrap().receipt);
+    assert_eq!(
+        a.empty.as_ref().unwrap().receipt,
+        b.empty.as_ref().unwrap().receipt
+    );
     assert_eq!(a.loaded.receipt, b.loaded.receipt);
     assert!(a.loading_handoff.is_none());
-    assert_eq!(left.utilization()[&sections(&rows[0]).next().unwrap()].booked, 0);
-    assert_eq!(left.utilization()[&sections(&rows[1]).next().unwrap()].booked, 1);
-    assert_eq!(left.utilization()[&sections(&rows[2]).next().unwrap()].booked, 1);
-    eprintln!("later same-carrier empty arrival supplies the order; failed earlier trial spends no slot");
+    assert_eq!(
+        left.utilization()[&sections(&rows[0]).next().unwrap()].booked,
+        0
+    );
+    assert_eq!(
+        left.utilization()[&sections(&rows[1]).next().unwrap()].booked,
+        1
+    );
+    assert_eq!(
+        left.utilization()[&sections(&rows[2]).next().unwrap()].booked,
+        1
+    );
+    eprintln!(
+        "later same-carrier empty arrival supplies the order; failed earlier trial spends no slot"
+    );
 }
 
 #[test]
@@ -784,7 +779,12 @@ fn empty_route_may_pass_loading_yard_before_its_eligible_final_arrival() {
     let a = &assignments(&result.orders[0])[0];
     let empty = a.empty.as_ref().unwrap();
     assert_eq!(
-        empty.trip.legs.iter().map(|leg| leg.run.service.get()).collect::<Vec<_>>(),
+        empty
+            .trip
+            .legs
+            .iter()
+            .map(|leg| leg.run.service.get())
+            .collect::<Vec<_>>(),
         vec![10, 11, 12]
     );
     assert_eq!(a.supplied_at, at(120));

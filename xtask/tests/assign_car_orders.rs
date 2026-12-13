@@ -93,9 +93,7 @@ fn customer_orders_reserve_named_empty_and_loaded_trips_once() {
         assert!(assigned[trip]["checked_path_digest"].is_string());
     }
     assert!(first["rejected"].as_array().unwrap().iter().any(|row| {
-        row["car"] == "1"
-            && row["reason"] == "mechanical"
-            && row["disposition"] == "repair_only"
+        row["car"] == "1" && row["reason"] == "mechanical" && row["disposition"] == "repair_only"
     }));
 
     let short = order(&result, 0, "101");
@@ -138,9 +136,7 @@ fn failed_loaded_route_leaves_the_named_car_and_feeder_slot_for_the_next_order()
     scenario["batches"][0]["orders"][0]["destination"] = json!(99);
     let result = report(run(&scenario, "rollback"));
     assert_eq!(order(&result, 0, "100")["assigned_cars"], 0);
-    let reasons = order(&result, 0, "100")["rejected"]
-        .as_array()
-        .unwrap();
+    let reasons = order(&result, 0, "100")["rejected"].as_array().unwrap();
     assert!(
         reasons
             .iter()
@@ -237,9 +233,7 @@ fn mechanical_stock_type_and_site_eligibility_cannot_be_bypassed_by_local_supply
     scenario["inventory"][1]["may_serve"] = json!([]);
     let result = report(run(&scenario, "site-permission"));
     assert_eq!(order(&result, 0, "100")["assignments"][0]["car"], "3");
-    let rejected = order(&result, 0, "100")["rejected"]
-        .as_array()
-        .unwrap();
+    let rejected = order(&result, 0, "100")["rejected"].as_array().unwrap();
     assert!(rejected.iter().any(|row| {
         row["car"] == "2" && row["reason"] == "site_not_permitted" && row["site"] == "7"
     }));
@@ -336,10 +330,7 @@ fn changed_order_retries_and_malformed_inventory_or_windows_fail_as_input_errors
     changed["batches"][1]["orders"][0]["count"] = json!(2);
     let mut duplicate_car = base.clone();
     let car = duplicate_car["inventory"][1].clone();
-    duplicate_car["inventory"]
-        .as_array_mut()
-        .unwrap()
-        .push(car);
+    duplicate_car["inventory"].as_array_mut().unwrap().push(car);
     let mut duplicate_order = base.clone();
     let order = duplicate_order["batches"][0]["orders"][0].clone();
     duplicate_order["batches"][0]["orders"]
@@ -349,10 +340,7 @@ fn changed_order_retries_and_malformed_inventory_or_windows_fail_as_input_errors
     let mut empty_window = base.clone();
     empty_window["batches"][0]["orders"][0]["window_end_ms"] = json!(1_800_000);
     let mut missing_capacity = base;
-    missing_capacity["capacities"]
-        .as_array_mut()
-        .unwrap()
-        .pop();
+    missing_capacity["capacities"].as_array_mut().unwrap().pop();
     for (scenario, label) in [
         (changed, "changed-retry"),
         (duplicate_car, "duplicate-car"),

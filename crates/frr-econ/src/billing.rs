@@ -132,7 +132,7 @@ pub fn invoice(
             "frr-econ/charge/v1",
             (delivery.shipment, q.id, delivery.car, line.code),
         );
-        let charge = ChargeId::from_bytes(&hash.as_bytes()[..8]).expect("fixed ID width");
+        let charge = ChargeId::new_checked(crate::short_id(hash));
         let leg = format!(
             "{}:{}:{}:{}:{}",
             q.carrier.get(),

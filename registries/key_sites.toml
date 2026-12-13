@@ -264,3 +264,33 @@ note = "dated yard allocation job block, track and lead identities (BD-0097.2)"
 site = "xtask::assign_yard_tracks::inputs"
 role = "decode"
 note = "dated yard allocation track, block, access and switching-rate evidence (BD-0097.2)"
+
+[[site]]
+site = "frr_econ::quote::issue"
+role = "mint"
+note = "issue a quote reference over the carrier, RFQ, terms and price (BD-0300)"
+
+[[site]]
+site = "frr_econ::shipment::order"
+role = "mint"
+note = "mint the shipment identity from the accepting carrier and order event (BD-0300)"
+
+[[site]]
+site = "frr_econ::billing::invoice"
+role = "mint"
+note = "mint one charge per shipment, quote, car and service code (BD-0300)"
+
+[[site]]
+site = "xtask::run_freight::commercial::resolve"
+role = "decode"
+note = "read the commercial desk and loaded car identities from a Shortline scenario (BD-0169.2)"
+
+[[site]]
+site = "xtask::assign_car_orders::facts"
+role = "decode"
+note = "decode reported empty cars and eligible shipper sites"
+
+[[site]]
+site = "xtask::assign_car_orders::request"
+role = "decode"
+note = "read each requested shipment and shipper site from the order scenario"
