@@ -18,6 +18,9 @@ use frr_net_schema::{
 };
 use frr_plan::{check::equipment::*, power::*};
 
+#[path = "movement_power/positioning.rs"]
+mod positioning;
+
 fn key(kind: u8, serial: u64) -> EntityKey {
     EntityKey::new_checked(
         EntityKindRegistry::built_in().unwrap().kind(kind).unwrap(),
@@ -529,6 +532,7 @@ fn crew_plan(script: &MovementScript) -> CrewMovementPlan {
             };
             Employee {
                 id,
+                operating_carriers: vec![RailroadId::new_checked(1)],
                 terminal: if i < 2 { 1 } else { 2 },
                 board_rank: 0,
                 certificates: vec![Certification {
@@ -567,6 +571,7 @@ fn crew_plan(script: &MovementScript) -> CrewMovementPlan {
             TrainCrewJob {
                 train: run.train,
                 job: CrewJob {
+                    operating_carrier: run.railroad,
                     id: AssignmentRef {
                         id: AssignmentId::new(i as u32 + 1),
                         version: 1,

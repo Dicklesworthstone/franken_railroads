@@ -78,6 +78,36 @@ struct TeDb {
     low_adhesion_permille: u32,
 }
 
+/// Coefficient factor applied to each of the three pinned vehicle rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DavisScale {
+    Lower,
+    Nominal,
+    Higher,
+}
+impl DavisScale {
+    fn tenths(self) -> i32 {
+        match self {
+            Self::Lower => 7,
+            Self::Nominal => 10,
+            Self::Higher => 13,
+        }
+    }
+}
+
+/// Synthetic cases from §14.4. The negative-B vehicle counts as one of the
+/// loaded cars in the makeup. To add it to a reference train, increment that
+/// count and the train's measured length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DavisSensitivity {
+    Scale {
+        a: DavisScale,
+        b: DavisScale,
+        c: DavisScale,
+    },
+    OneNegativeBLoadedCar,
+}
+
 /// Vehicle classes with distinct mass and drag on the pinned Davis card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VehicleClass {
@@ -115,15 +145,14 @@ pub struct ForceBalance {
 pub struct ShortlinePerformance {
     davis: Davis,
     tedb: TeDb,
+    davis_digest: ContentHash,
+    special_loaded: Option<Vehicle>,
 }
 
 impl ShortlinePerformance {
-    /// Content addresses of the nominal Davis and TE/DB cards, in that order.
+    /// Content addresses of the effective Davis case and pinned TE/DB card, in that order.
     pub fn card_digests(&self) -> [ContentHash; 2] {
-        [
-            ContentHash::hash(DAVIS.as_bytes()),
-            ContentHash::hash(TEDB.as_bytes()),
-        ]
+        [self.davis_digest, ContentHash::hash(TEDB.as_bytes())]
     }
 
     pub fn load() -> Result<Self, PerformanceError> {
@@ -141,9 +170,52 @@ impl ShortlinePerformance {
             }
         }
         Ok(Self {
+            special_loaded: None,
+            davis_digest: ContentHash::hash(davis.as_bytes()),
             davis: toml::from_str(davis).map_err(|_| PerformanceError::InvalidCard)?,
             tedb: toml::from_str(tedb).map_err(|_| PerformanceError::InvalidCard)?,
         })
+    }
+
+    /// Load a sensitivity case. Its digest commits to the base card and the
+    /// declared transformation; the nominal case retains its original digest.
+    pub fn load_sensitivity(case: DavisSensitivity) -> Result<Self, PerformanceError> {
+        let mut model = Self::load()?;
+        let mut bytes = b"frr.gen.shortline-davis-sensitivity.v1\0".to_vec();
+        bytes.extend_from_slice(model.davis_digest.as_bytes());
+        match case {
+            DavisSensitivity::Scale { a, b, c } => {
+                let factors = [a.tenths(), b.tenths(), c.tenths()];
+                if factors == [10; 3] {
+                    return Ok(model);
+                }
+                bytes.push(0);
+                for factor in factors {
+                    bytes.extend_from_slice(&factor.to_be_bytes());
+                }
+                // Every coefficient in the version-pinned base is a multiple of ten.
+                for vehicle in [
+                    &mut model.davis.loaded,
+                    &mut model.davis.empty,
+                    &mut model.davis.locomotive,
+                ] {
+                    vehicle.a_mn = vehicle.a_mn / 10 * factors[0];
+                    vehicle.b_mn_s_m = vehicle.b_mn_s_m / 10 * factors[1];
+                    vehicle.c_mn_s2_m2 = vehicle.c_mn_s2_m2 / 10 * factors[2];
+                }
+            }
+            DavisSensitivity::OneNegativeBLoadedCar => {
+                let b_mn_s_m: i32 = -5000;
+                bytes.push(1);
+                bytes.extend_from_slice(&b_mn_s_m.to_be_bytes());
+                model.special_loaded = Some(Vehicle {
+                    b_mn_s_m,
+                    ..model.davis.loaded
+                });
+            }
+        }
+        model.davis_digest = ContentHash::hash(&bytes);
+        Ok(model)
     }
 
     /// Nominal gross mass of one vehicle on the loaded Shortline card.
@@ -179,10 +251,19 @@ impl ShortlinePerformance {
         if speed_mm_s > self.speed_limit_mm_s() {
             return Err(PerformanceError::SpeedAboveCardLimit);
         }
+        let special_count = u32::from(self.special_loaded.is_some());
+        let ordinary_loads = makeup
+            .loaded_cars
+            .checked_sub(special_count)
+            .ok_or(PerformanceError::InvalidMakeup)?;
         let mut gross = 0_u64;
         let mut davis = Rational::ZERO;
         for (row, count) in [
-            (&self.davis.loaded, makeup.loaded_cars),
+            (&self.davis.loaded, ordinary_loads),
+            (
+                self.special_loaded.as_ref().unwrap_or(&self.davis.loaded),
+                special_count,
+            ),
             (&self.davis.empty, makeup.empty_cars),
             (&self.davis.locomotive, makeup.locomotives),
         ] {
@@ -226,8 +307,9 @@ impl ShortlinePerformance {
     }
 
     /// Maximum sustainable integer speed under the card limit. The pinned
-    /// nominal Davis terms are nonnegative and available effort never rises
-    /// with speed, so the feasible speeds form a prefix.
+    /// aggregate Davis terms are nonnegative, even with the one negative-B car
+    /// (the required locomotive contributes +35 N·s/m). Available effort never
+    /// rises with speed, so feasible speeds form a prefix.
     pub fn sustaining_speed_mm_s(
         &self,
         makeup: Makeup,

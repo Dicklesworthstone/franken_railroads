@@ -246,10 +246,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         None => fixed_meet(&topology, east, west)?,
     };
 
-    let epoch = ScenarioEpoch::new(
-        UtcMillis::new(0),
-        ContentHash::hash(b"frr.synthetic.elapsed-time/v1"),
-    );
+    let epoch = source::elapsed_epoch();
     let mut trains = Vec::new();
     for (index, train) in [east, west].into_iter().enumerate() {
         let spec = specs[index];
@@ -274,7 +271,11 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
             "gross_kg": mass.get().to_string(), "length_mm": spec.length.get().to_string(),
             "speed_mm_per_s": spec.speed_mm_per_s.to_string(),
         });
-        if admission.is_some() {
+        if let Some(freight) = &admission {
+            row["ruling_grade_ppm"] = json!(freight.ruling_grades_ppm[index]);
+            if let Some(digest) = freight.profile {
+                row["rail_profile_digest"] = json!(digest);
+            }
             let path = if index == 0 {
                 timetable.east()
             } else {
@@ -337,6 +338,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
     let (switches, departures) =
         admission.map_or((Vec::new(), None), |a| (a.switches, Some(a.departures)));
     let replay_options = ReplayOptions {
+        handoffs: Vec::new(),
         switches,
         departures,
         operating_plan: Some(operating_plan),

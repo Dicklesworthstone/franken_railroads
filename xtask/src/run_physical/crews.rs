@@ -92,7 +92,8 @@ pub(super) fn load(
             id: AssignmentId::new(id),
             version: card.version,
         };
-        let job = terms.job(assignment, origin, destination, first.enter, last.clear)?;
+        let mut job = terms.job(assignment, origin, destination, first.enter, last.clear)?;
+        job.operating_carrier = run.railroad;
         calls.push(TrainCrewJob {
             train: run.train,
             job,
@@ -122,6 +123,7 @@ pub(super) fn report(replay: &MovementReplay, digest: Digest) -> Value {
                 "assignment_version": crew.assignment.version,
                 "engineer": crew.engineer.serial().to_string(),
                 "conductor": crew.conductor.serial().to_string(),
+                "operating_carrier": crew.operating_carrier.get(),
                 "operate_from_ms": crew.operate_from.get(),
                 "operate_until_ms": crew.operate_until.get(),
                 "release_ms": crew.release.get(),

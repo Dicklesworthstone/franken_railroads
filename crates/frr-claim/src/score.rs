@@ -2,6 +2,12 @@
 //! An admitted forecast retains its quantity type and accepts only an outcome
 //! of that type. Register the same functional, unit and case keys for both arms.
 
+mod distribution;
+mod pairing;
+
+pub use distribution::{ClassForecast, RpsNormalization, WeightedEnsemble, brier};
+pub use pairing::{PairedScore, Skill, paired_skill};
+
 use frr_core::quantity::{QuantityFault, Rational};
 use frr_core::time::Bound;
 
@@ -15,6 +21,8 @@ pub enum ScoreError {
     MissingQuantile,
     InvalidWeights,
     DuplicateLevel,
+    InvalidClass,
+    NegativeLoss,
     Arithmetic(QuantityFault),
 }
 
@@ -146,12 +154,12 @@ impl<Q: CanonicalQuantity> QuantityForecast<Q> {
     }
 
     pub fn score(&self, outcome: &Q) -> Result<QuantityScore, ScoreError> {
-        let y = scalar(outcome);
+        let y = scalar(outcome)?;
         let mut intervals = Vec::new();
         let loss = match &self.0 {
-            Prediction::Median(point) => distance(scalar(point), y)?,
+            Prediction::Median(point) => distance(scalar(point)?, y)?,
             Prediction::Mean(point) => {
-                let delta = scalar(point).checked_sub(y)?;
+                let delta = scalar(point)?.checked_sub(y)?;
                 delta.checked_mul(delta)?
             }
             Prediction::Interval(interval) => {
@@ -166,7 +174,7 @@ impl<Q: CanonicalQuantity> QuantityForecast<Q> {
                 intervals: issued,
                 normalization,
             } => {
-                let mut total = median_weight.checked_mul(distance(scalar(median), y)?)?;
+                let mut total = median_weight.checked_mul(distance(scalar(median)?, y)?)?;
                 for (interval, weight) in issued {
                     let report = interval.score(y)?;
                     total = total.checked_add(weight.checked_mul(report.loss)?)?;
@@ -208,8 +216,10 @@ fn central_interval<Q: Clone>(
     })
 }
 
-fn scalar<Q: CanonicalQuantity>(q: &Q) -> Rational {
-    Rational::from_integer(q.proj_scalar_i128())
+fn scalar<Q: CanonicalQuantity>(q: &Q) -> Result<Rational, QuantityFault> {
+    q.exact_scalar_i128()
+        .map(Rational::from_integer)
+        .ok_or(QuantityFault::Overflow)
 }
 
 fn distance(a: Rational, b: Rational) -> Result<Rational, QuantityFault> {
@@ -218,8 +228,8 @@ fn distance(a: Rational, b: Rational) -> Result<Rational, QuantityFault> {
 
 impl<Q: CanonicalQuantity> Interval<Q> {
     fn score(&self, y: Rational) -> Result<IntervalLoss, ScoreError> {
-        let lo = scalar(&self.lower);
-        let hi = scalar(&self.upper);
+        let lo = scalar(&self.lower)?;
+        let hi = scalar(&self.upper)?;
         let width = hi.checked_sub(lo)?;
         let lower_miss = lo.checked_sub(y.min(lo))?;
         let upper_miss = y.max(hi).checked_sub(hi)?;

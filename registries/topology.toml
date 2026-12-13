@@ -24,6 +24,10 @@
 # BD-0093's symbol-level rule.
 
 edge = [
+    { from = "frr-econ", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-econ", to = "frr-plan", kind = "normal", feature = "" },
+    { from = "xtask", to = "frr-econ", kind = "normal", feature = "" },
+    { from = "xtask", to = "frr-ledger", kind = "normal", feature = "" },
     { from = "frr-plan-solve", to = "frr-net-schema", kind = "dev", feature = "" },
     { from = "xtask", to = "frr-crew", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-crew", kind = "normal", feature = "" },
@@ -35,6 +39,8 @@ edge = [
     { from = "xtask", to = "frr-kernel", kind = "normal", feature = "" },
     { from = "xtask", to = "frr-plan", kind = "normal", feature = "" },
     { from = "xtask", to = "frr-plan-solve", kind = "normal", feature = "" },
+    { from = "xtask", to = "frr-runtime", kind = "normal", feature = "" },
+    { from = "xtask", to = "frr-store", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-plan", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-net-schema", kind = "normal", feature = "" },
     { from = "frr-plan", to = "frr-core", kind = "normal", feature = "" },
@@ -53,6 +59,8 @@ edge = [
     { from = "frr-verbs", to = "frr-claim", kind = "normal", feature = "" },
     { from = "frr-runtime", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-runtime", to = "frr-store", kind = "normal", feature = "" },
+    { from = "frr-runtime", to = "frr-kernel", kind = "dev", feature = "" },
+    { from = "frr-runtime", to = "frr-net-schema", kind = "dev", feature = "" },
     { from = "frr-bench", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-bench", to = "frr-harness", kind = "normal", feature = "" },
     { from = "frr-bench", to = "frr-runtime", kind = "normal", feature = "" },
@@ -65,6 +73,20 @@ edge = [
     { from = "frr-harness", to = "frr-claim", kind = "normal", feature = "" },
     { from = "frr-harness", to = "frr-core", kind = "normal", feature = "" },
 ]
+
+[[root]]
+id = "frr-econ"
+package = "frr-econ"
+target = "lib"
+lane = "open"
+asupersync = "none"
+
+[[root]]
+id = "frr-ledger"
+package = "frr-ledger"
+target = "lib"
+lane = "open"
+asupersync = "none"
 
 [[root]]
 id = "frr-plan-solve"
@@ -183,4 +205,4 @@ id = "xtask"
 package = "xtask"
 target = "bin:xtask"
 lane = "open"
-asupersync = "none"
+asupersync = "0.7.0"

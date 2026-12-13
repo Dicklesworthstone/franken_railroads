@@ -11,7 +11,11 @@ use frr_plan::check::connections::Boarding;
 pub(super) struct Scenario {
     pub timetable: Timetable,
     pub capacities: Vec<Capacity>,
+    #[serde(default)]
     pub batches: Vec<Batch>,
+    pub commercial: Option<super::commercial::Program>,
+    #[serde(skip)]
+    pub resolved: Option<super::commercial::Resolved>,
     pub boardings: Vec<Execution>,
     #[serde(default)]
     pub physical: Option<super::physical::Scenario>,
@@ -25,9 +29,9 @@ pub(super) struct Batch {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Request {
-    priority: u32,
-    release: Release,
-    promised_delivery_ms: i64,
+    pub(super) priority: u32,
+    pub(super) release: Release,
+    pub(super) promised_delivery_ms: i64,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -60,7 +64,8 @@ pub(super) struct Attempt {
     pub trip: CheckedTrip,
     pub leg: usize,
     pub arrived: Tick,
-    pub ready: Tick,
+    /// None while actual interchange custody is still unavailable.
+    pub ready: Option<Tick>,
     pub report_lag: DurationMs,
 }
 pub(super) struct Prepared {
@@ -73,6 +78,40 @@ pub(super) struct Prepared {
 }
 
 impl Scenario {
+    pub(super) fn parse(bytes: &[u8]) -> Result<Self, String> {
+        let mut input: Self = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+        if let Some(program) = &input.commercial {
+            input.resolved = Some(program.resolve(input.timetable.epoch(), &mut input.batches)?);
+        }
+        Ok(input)
+    }
+
+    pub(super) fn demand(&self) -> Result<BTreeMap<EntityKey, super::compare::Demand>, String> {
+        let mut cars = BTreeMap::new();
+        for batch in &self.batches {
+            for request in &batch.requests {
+                let release = request.release.car_facts()?;
+                let demand = super::compare::Demand {
+                    released: batch.at_ms,
+                    priority: request.priority,
+                    shipment: release.shipment.get(),
+                    promise: release.promise.0,
+                    origin: release.origin,
+                    destination: release.destination,
+                    ready: release.ready,
+                    deadline: request.promised_delivery_ms,
+                };
+                if cars.insert(release.car, demand).is_some() {
+                    return Err(format!(
+                        "car {} has multiple releases",
+                        release.car.serial()
+                    ));
+                }
+            }
+        }
+        Ok(cars)
+    }
+
     pub(super) fn prepare(
         &self,
         digest: Digest,
@@ -178,8 +217,12 @@ impl Scenario {
                                 .into(),
                         );
                     }
-                    let (arrived, available, cause) = source.readiness(&trip, event.leg, dated)?;
-                    (arrived, available, Some(cause))
+                    let (arrived, available) = source.readiness(&trip, event.leg, dated)?;
+                    (
+                        arrived,
+                        available.map(|row| row.0),
+                        available.map(|row| row.1),
+                    )
                 }
                 None => (
                     Tick::new(
@@ -187,15 +230,15 @@ impl Scenario {
                             .arrived_ms
                             .ok_or("authored boarding requires arrived_ms")?,
                     ),
-                    Tick::new(
+                    Some(Tick::new(
                         event
                             .available_ms
                             .ok_or("authored boarding requires available_ms")?,
-                    ),
+                    )),
                     None,
                 ),
             };
-            if available < arrived {
+            if available.is_some_and(|available| available < arrived) {
                 return Err(format!("car {} is available before it arrives", event.car));
             }
             if event.leg > 0 && arrived < trip.trip.legs[event.leg - 1].planned_depart {
@@ -206,26 +249,30 @@ impl Scenario {
             }
             // Use the same admitted transfer standard and carrier handoff as
             // the itinerary checker; a caller cannot omit inspection time.
-            let mut ready = available;
-            if event.leg == 0 {
-                let release = initial
-                    .requests
-                    .iter()
-                    .find(|r| r.release.car == car)
-                    .expect("preview contains only initial releases");
-                ready = ready.max(release.release.ready).max(initial.at);
-            }
-            if let Some(index) = witness.transfer {
-                let transfer = &dated.transfers[index];
-                ready = ready.max(
-                    arrived
-                        .checked_add(transfer.standard)
-                        .map_err(|e| e.to_string())?,
-                );
-                if let Some(handoff) = transfer.handoff {
-                    ready = ready.max(handoff.eligible_at);
-                }
-            }
+            let ready = available
+                .map(|mut ready| -> Result<Tick, String> {
+                    if event.leg == 0 {
+                        let release = initial
+                            .requests
+                            .iter()
+                            .find(|r| r.release.car == car)
+                            .expect("preview contains only initial releases");
+                        ready = ready.max(release.release.ready).max(initial.at);
+                    }
+                    if let Some(index) = witness.transfer {
+                        let transfer = &dated.transfers[index];
+                        ready = ready.max(
+                            arrived
+                                .checked_add(transfer.standard)
+                                .map_err(|e| e.to_string())?,
+                        );
+                        if let Some(handoff) = transfer.handoff {
+                            ready = ready.max(handoff.eligible_at);
+                        }
+                    }
+                    Ok(ready)
+                })
+                .transpose()?;
             let boarding = Boarding {
                 run: leg.run,
                 stop: leg.board_at_stop,
@@ -255,15 +302,17 @@ impl Scenario {
                     superseded_at: None,
                 });
             }
-            readiness.push(ScheduledReadiness {
-                boarding,
-                car,
-                at: ready,
-                order: match event.same_tick {
-                    EqualOrder::BeforeClose => ReadinessOrder::BeforeClose,
-                    EqualOrder::AfterClose => ReadinessOrder::AfterClose,
-                },
-            });
+            if let Some(ready) = ready {
+                readiness.push(ScheduledReadiness {
+                    boarding,
+                    car,
+                    at: ready,
+                    order: match event.same_tick {
+                        EqualOrder::BeforeClose => ReadinessOrder::BeforeClose,
+                        EqualOrder::AfterClose => ReadinessOrder::AfterClose,
+                    },
+                });
+            }
             attempts.push(Attempt {
                 car,
                 boarding,

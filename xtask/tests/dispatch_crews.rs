@@ -103,6 +103,42 @@ fn zero_published_slots_cannot_be_repaired_by_staffing_the_run() {
 }
 
 #[test]
+fn dated_service_carrier_selects_only_its_authorized_crew_board() {
+    let mut s = scenario();
+    for service in s["freight"]["timetable"]["services"]
+        .as_array_mut()
+        .unwrap()
+    {
+        service["carrier"] = json!(2);
+    }
+    let held = report(&s, "foreign-board");
+    assert_eq!(held["staffed_runs"], 0);
+    for row in held["crew_calls"].as_array().unwrap() {
+        assert_eq!(row["operating_carrier"], 2);
+        assert!(
+            row["rejections"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|rejection| {
+                    rejection["reason"] == "operating_carrier"
+                        && rejection["detail"]["operating_carrier"] == 2
+                })
+        );
+    }
+    for employee in s["crew"]["employees"].as_array_mut().unwrap() {
+        employee["operating_carriers"] = json!([2]);
+    }
+    let admitted = report(&s, "tenant-board");
+    assert_eq!(admitted["staffed_runs"], 2);
+    assert_eq!(call(&admitted, "quarry-turn")["engineer"], "101");
+    assert_eq!(call(&admitted, "valley-relief")["conductor"], "106");
+    eprintln!(
+        "dated service carrier refuses the foreign board and admits the same named employees only with explicit operator authorization"
+    );
+}
+
+#[test]
 fn curtailed_rest_or_incomplete_credentials_cannot_staff_an_entire_train() {
     let mut s = scenario();
     s["crew"]["employees"][4]["rest_windows"] = json!([]);

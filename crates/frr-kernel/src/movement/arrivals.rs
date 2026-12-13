@@ -47,6 +47,12 @@ pub(super) fn encode(
         .runs
         .get(event.run as usize)
         .ok_or(MovementError::Snapshot)?;
+    // A positioning train still commits every physical movement observation,
+    // but there are no freight-car departure or arrival facts to manufacture.
+    // Its named locomotive custody commits through the power adapter.
+    if script.roster.is_locomotive_only(run.train) {
+        return Ok(bytes);
+    }
     let (tag, at) = match event.stage {
         MovementStage::Enter if event.step == 0 => (
             DEPARTURE_TAG,
@@ -123,7 +129,8 @@ struct CarBoundary {
 impl MovementReplay {
     fn boundary_cars(&self, stage: MovementStage) -> impl Iterator<Item = CarBoundary> + '_ {
         let registry = EntityKindRegistry::built_in().expect("validated entity registry");
-        self.scheduler.observations().iter().flat_map(move |row| {
+        self.movement_observations.iter().flat_map(move |&index| {
+            let row = &self.scheduler.observations()[index];
             let observation = decode(&row.body).expect("validated movement observation");
             let boundary = if observation.event.stage == stage {
                 observation.boundary

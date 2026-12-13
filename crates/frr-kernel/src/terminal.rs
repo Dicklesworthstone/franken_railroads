@@ -24,6 +24,7 @@ use crate::{
     snapshot::Checkpoint,
 };
 
+mod calendar;
 mod wire;
 
 /// One independent handling pool at a physically identified terminal.
@@ -100,6 +101,16 @@ pub enum TerminalError {
         car: EntityKey,
         train: EntityKey,
     },
+    EpochMismatch,
+    ArrivalChanged {
+        car: EntityKey,
+        train: EntityKey,
+    },
+    RetroactiveJob {
+        car: EntityKey,
+        train: EntityKey,
+        yard: YardId,
+    },
     WrongTerminal {
         car: EntityKey,
         yard: YardId,
@@ -141,6 +152,17 @@ struct Work {
     finish: Tick,
 }
 
+/// Immutable handling reservations that can follow successive physical stages.
+/// A new batch may append to each yard's FIFO queue, but cannot change an older
+/// arrival, work identity, server assignment or reserved start/finish time.
+/// Replays remain bound to their complete current physical source.
+#[derive(Clone, Debug)]
+pub struct TerminalCalendar {
+    epoch: ScenarioEpoch,
+    terminals: Vec<TerminalSpec>,
+    work: Vec<Work>,
+}
+
 #[derive(Clone, Debug)]
 struct Pool {
     target: EntityKey,
@@ -170,98 +192,23 @@ impl TerminalReplay {
     /// replay to an observation horizon; future completions remain unpublished.
     pub fn new(
         source: &MovementReplay,
-        mut terminals: Vec<TerminalSpec>,
+        terminals: Vec<TerminalSpec>,
         jobs: Vec<TerminalJob>,
     ) -> Result<Self, TerminalError> {
-        terminals.sort_unstable_by_key(|row| row.yard);
-        let mut by_yard = BTreeMap::new();
-        for (index, terminal) in terminals.iter().enumerate() {
-            if by_yard.insert(terminal.yard, index).is_some() {
-                return Err(TerminalError::DuplicateTerminal(terminal.yard));
-            }
-            if terminal.servers == 0 {
-                return Err(TerminalError::NoServers(terminal.yard));
-            }
-        }
-        if jobs.len() > u32::MAX as usize {
-            return Err(TerminalError::Overflow);
-        }
-        let mut arrivals = BTreeMap::new();
-        for arrival in source.arrivals() {
-            if arrivals
-                .insert((arrival.car, arrival.train), arrival)
-                .is_some()
-            {
-                return Err(TerminalError::AmbiguousArrival {
-                    car: arrival.car,
-                    train: arrival.train,
-                });
-            }
-        }
-        let mut work = Vec::with_capacity(jobs.len());
-        let mut seen = BTreeMap::new();
-        for job in jobs {
-            if seen.insert((job.car, job.train), ()).is_some() {
-                return Err(TerminalError::DuplicateJob {
-                    car: job.car,
-                    train: job.train,
-                });
-            }
-            let &pool = by_yard
-                .get(&job.yard)
-                .ok_or(TerminalError::UnknownTerminal(job.yard))?;
-            let arrival =
-                *arrivals
-                    .get(&(job.car, job.train))
-                    .ok_or(TerminalError::MissingArrival {
-                        car: job.car,
-                        train: job.train,
-                    })?;
-            if arrival.at != terminals[pool].anchor {
-                return Err(TerminalError::WrongTerminal {
-                    car: job.car,
-                    yard: job.yard,
-                    expected: terminals[pool].anchor,
-                    supplied: arrival.at,
-                });
-            }
-            if job.duration == DurationMs::ZERO {
-                return Err(TerminalError::ZeroWork {
-                    car: job.car,
-                    train: job.train,
-                });
-            }
-            work.push(Work {
-                job,
-                arrival,
-                pool,
-                server: 0,
-                start: arrival.committed_by.t,
-                finish: arrival.committed_by.t,
-            });
-        }
-        work.sort_unstable_by_key(|row| (row.job.yard, row.arrival.committed_by, row.job.car));
-        let mut available: Vec<Vec<Option<Tick>>> = terminals
-            .iter()
-            .map(|row| vec![None; usize::from(row.servers)])
-            .collect();
-        for row in &mut work {
-            let arrival = row.arrival.committed_by.t;
-            let (server, start) = available[row.pool]
-                .iter()
-                .enumerate()
-                .map(|(server, free)| (server, free.map_or(arrival, |free| free.max(arrival))))
-                .min_by_key(|&(server, start)| (start, server))
-                .ok_or(TerminalError::NoServers(row.job.yard))?;
-            let finish = start
-                .checked_add(row.job.duration)
-                .map_err(|_| TerminalError::Overflow)?;
-            row.server = u16::try_from(server).map_err(|_| TerminalError::Overflow)?;
-            row.start = start;
-            row.finish = finish;
-            available[row.pool][server] = Some(finish);
-        }
+        Self::with_calendar(source, TerminalCalendar::new(source, terminals, jobs)?)
+    }
 
+    /// Rebuild a fresh replay from frozen reservations, authenticating every
+    /// admitted arrival against `source`. Extending the physical scenario does
+    /// not permit changing old reservations or reusing another source's snapshot.
+    pub fn with_calendar(
+        source: &MovementReplay,
+        calendar: TerminalCalendar,
+    ) -> Result<Self, TerminalError> {
+        calendar.authenticate(source)?;
+        let TerminalCalendar {
+            terminals, work, ..
+        } = calendar;
         let binding = wire::input(source, &terminals, &work);
         let config = SchedulerConfig::new(binding, source.epoch(), FrontierLimits::DEFAULT, [])?;
         let registry = EntityKindRegistry::built_in().map_err(|_| TerminalError::Snapshot)?;
@@ -285,20 +232,24 @@ impl TerminalReplay {
         let mut requests = vec![Vec::new(); pools.len()];
         for (index, row) in work.iter().enumerate() {
             let index = u32::try_from(index).map_err(|_| TerminalError::Overflow)?;
-            requests[row.pool].push((row.start, 1_u8, index, wire::Event::Start(index)));
-            requests[row.pool].push((row.finish, 0_u8, index, wire::Event::Finish(index)));
+            let target = pools[row.pool].target;
+            // Each yard mints Start/Finish pairs in admission order. Sorting
+            // this list by time would renumber an old long job's finish when a
+            // later job can start sooner on another server.
+            requests[row.pool].push(Request {
+                at: row.start,
+                phase: Phase::Yard,
+                target,
+                payload: wire::Event::Start(index),
+            });
+            requests[row.pool].push(Request {
+                at: row.finish,
+                phase: Phase::Yard,
+                target,
+                payload: wire::Event::Finish(index),
+            });
         }
-        for (pool, mut events) in pools.iter().zip(requests) {
-            events.sort_unstable_by_key(|&(at, rank, index, _)| (at, rank, index));
-            let events: Vec<_> = events
-                .into_iter()
-                .map(|(at, _, _, payload)| Request {
-                    at,
-                    phase: Phase::Yard,
-                    target: pool.target,
-                    payload,
-                })
-                .collect();
+        for (pool, events) in pools.iter().zip(requests) {
             let keys = scheduler.enqueue(Frontier::EMPTY, pool.target, events.clone())?;
             for (request, key) in events.iter().zip(keys) {
                 if let wire::Event::Start(index) = request.payload {
@@ -516,7 +467,24 @@ impl TerminalReplay {
         bytes: &[u8],
         digest: ContentHash,
     ) -> Result<Self, TerminalError> {
-        let mut replay = Self::new(source, terminals, jobs)?;
+        Self::restore_with_calendar(
+            source,
+            TerminalCalendar::new(source, terminals, jobs)?,
+            bytes,
+            digest,
+        )
+    }
+
+    /// Restore only against this exact source and reservation history. A
+    /// calendar can authenticate earlier arrivals after physical stages are
+    /// appended, but that newly bound replay cannot accept an older snapshot.
+    pub fn restore_with_calendar(
+        source: &MovementReplay,
+        calendar: TerminalCalendar,
+        bytes: &[u8],
+        digest: ContentHash,
+    ) -> Result<Self, TerminalError> {
+        let mut replay = Self::with_calendar(source, calendar)?;
         let restored =
             Scheduler::<wire::Event>::restore(replay.scheduler.config().clone(), bytes, digest)?;
         if let Some(frontier) = restored.frontier().last() {

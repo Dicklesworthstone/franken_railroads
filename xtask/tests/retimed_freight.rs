@@ -9,15 +9,12 @@ use std::{
 const SCENARIO: &str = include_str!("../../fixtures/shortline/retimed-freight.json");
 
 fn run(path: &Path, args: &[&str]) -> Output {
+    run_card(path, "shortline-mini/v1", args)
+}
+
+fn run_card(path: &Path, card: &str, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_xtask"))
-        .args([
-            "run-physical",
-            "--card",
-            "shortline-mini/v1",
-            "--seed",
-            "42",
-            "--freight",
-        ])
+        .args(["run-physical", "--card", card, "--seed", "42", "--freight"])
         .arg(path)
         .args(args)
         .output()
@@ -117,4 +114,71 @@ fn stale_pickup_is_refused_before_any_checkpoint_is_written() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("departure exchange"));
     assert!(!cut.exists());
+}
+
+#[test]
+fn full_shortline_profile_governs_both_directions_and_binds_checkpoints() {
+    let dir = dir("profile");
+    let path = dir.join("scenario.json");
+    let checkpoint = dir.join("paused.snap");
+    let mut scenario: Value = serde_json::from_str(SCENARIO).unwrap();
+    scenario["profile"] = json!("profile:sl1-synthetic/v1");
+    let write = |input: &Value| fs::write(&path, serde_json::to_vec(input).unwrap()).unwrap();
+    write(&scenario);
+    let full_card = "shortline/v1";
+    let ambiguous = run_card(&path, full_card, &[]);
+    assert!(!ambiguous.status.success());
+    assert!(String::from_utf8_lossy(&ambiguous.stderr).contains("explicit ruling_grade_ppm"));
+    for direction in ["east", "west"] {
+        scenario[direction]
+            .as_object_mut()
+            .unwrap()
+            .remove("ruling_grade_ppm");
+    }
+    write(&scenario);
+    assert!(
+        !run(&path, &[]).status.success(),
+        "full profile admitted on mini layout"
+    );
+    let observed = success(run_card(&path, full_card, &[]));
+    let trains = observed["trains"].as_array().unwrap();
+    assert_eq!(trains[0]["ruling_grade_ppm"], 12_000);
+    assert_eq!(trains[1]["ruling_grade_ppm"], 15_000);
+    assert!(!trains[0]["rail_profile_digest"].is_null());
+    assert_eq!(
+        trains[0]["rail_profile_digest"],
+        trains[1]["rail_profile_digest"]
+    );
+    let saved = checkpoint.to_str().unwrap();
+    success(run_card(
+        &path,
+        full_card,
+        &["--max-events", "2", "--checkpoint", saved],
+    ));
+    assert_eq!(
+        success(run_card(&path, full_card, &["--resume", saved])),
+        observed
+    );
+    scenario.as_object_mut().unwrap().remove("profile");
+    scenario["east"]["ruling_grade_ppm"] = json!(12_000);
+    scenario["west"]["ruling_grade_ppm"] = json!(15_000);
+    write(&scenario);
+    let manual = success(run_card(&path, full_card, &[]));
+    assert_eq!(manual["totals"], observed["totals"]);
+    for (index, train) in trains.iter().enumerate() {
+        assert_eq!(
+            manual["trains"][index]["planned_tail_clear_ms"],
+            train["planned_tail_clear_ms"]
+        );
+        assert_eq!(
+            manual["trains"][index]["speed_mm_per_s"],
+            train["speed_mm_per_s"]
+        );
+    }
+    assert_ne!(manual["input_digest"], observed["input_digest"]);
+    assert!(
+        !run_card(&path, full_card, &["--resume", saved])
+            .status
+            .success()
+    );
 }

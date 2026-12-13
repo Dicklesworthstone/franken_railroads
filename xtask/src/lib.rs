@@ -6,6 +6,7 @@
 //! [`EXIT_NOT_IMPLEMENTED`] and prints `not yet implemented: <check>`, so CI
 //! can never mistake an absent check for a pass (BD-0001).
 
+mod assign_car_orders;
 mod assign_yard_tracks;
 mod audit_crew_duty;
 pub mod caps;
@@ -19,6 +20,7 @@ mod dispatch_freight;
 mod distribute_empties;
 mod equipment_route;
 pub mod frankensim_spike;
+mod fulfill_orders;
 mod gen_topology;
 pub mod ledger;
 pub mod lic;
@@ -33,6 +35,7 @@ pub mod refusals;
 pub mod registry;
 mod run_freight;
 mod run_physical;
+mod run_physical_batch;
 pub mod selftest;
 pub mod verbs;
 mod yard_capacity;
@@ -65,6 +68,18 @@ pub struct Check {
 /// The registered subcommand table. The seven M0 checks are registered from
 /// day one (BD-0001); `registry-check` already routes its ledger mode.
 pub const CHECKS: &[Check] = &[
+    Check {
+        name: "assign-car-orders",
+        owner: "BD-0169.3",
+        about: "fill named car orders with shared-capacity empty positioning and loaded itineraries",
+        run: Some(assign_car_orders::run),
+    },
+    Check {
+        name: "compare-freight",
+        owner: "BD-0175.2",
+        about: "compare actual destination arrivals under two operating scenarios with the same demand",
+        run: Some(run_freight::compare::run),
+    },
     Check {
         name: "run-freight",
         owner: "BD-0169.3",
@@ -114,6 +129,12 @@ pub const CHECKS: &[Check] = &[
         run: Some(dispatch_freight::run),
     },
     Check {
+        name: "fulfill-orders",
+        owner: "BD-0169.2",
+        about: "turn accepted quotes into shipment-linked orders and conserved named empty-car supply",
+        run: Some(fulfill_orders::run),
+    },
+    Check {
         name: "distribute-empties",
         owner: "BD-0097.1",
         about: "allocate one pool of empty freight cars to dated yard orders and check its exact cost",
@@ -130,6 +151,12 @@ pub const CHECKS: &[Check] = &[
         owner: "BD-0108.1",
         about: "execute a generated meet with physical reservations, usage and checkpoint/resume",
         run: Some(run_physical::run),
+    },
+    Check {
+        name: "run-physical-batch",
+        owner: "BD-0080",
+        about: "run bounded offline physical ensembles with shared admission, event slices and ordered results",
+        run: Some(run_physical_batch::run),
     },
     Check {
         name: "gen-topology",
@@ -388,13 +415,17 @@ mod tests {
                     | "mutants"
                     | "gen-topology"
                     | "run-physical"
+                    | "run-physical-batch"
                     | "plan-trip"
                     | "distribute-empties"
+                    | "fulfill-orders"
                     | "audit-crew-duty"
                     | "dispatch-crews"
                     | "dispatch-freight"
+                    | "assign-car-orders"
                     | "recover-freight"
                     | "run-freight"
+                    | "compare-freight"
                     | "yard-capacity"
                     | "assign-yard-tracks"
                     | "check-equipment-route"

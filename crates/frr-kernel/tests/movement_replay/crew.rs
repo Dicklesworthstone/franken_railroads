@@ -1,6 +1,7 @@
 use super::{key, script};
 use frr_core::{
     Digest,
+    key::RailroadId,
     service::{AssignmentId, AssignmentRef},
     time::{Tick, TickInterval},
 };
@@ -16,6 +17,21 @@ use frr_kernel::movement::{
 };
 use frr_net_schema::AnchorId;
 
+#[path = "crew/due.rs"]
+mod due;
+#[path = "crew/duties.rs"]
+mod duties;
+#[path = "crew/named.rs"]
+mod named;
+#[path = "crew/operators.rs"]
+mod operators;
+#[path = "crew/release_transport.rs"]
+mod release_transport;
+#[path = "crew/relief.rs"]
+mod relief;
+#[path = "crew/transport.rs"]
+mod transport;
+
 fn plan() -> CrewMovementPlan {
     let script = script();
     let scenario = Digest::hash(b"crew entry fixture");
@@ -27,6 +43,7 @@ fn plan() -> CrewMovementPlan {
             let id = key(8, (i + 1) as u64);
             Employee {
                 id,
+                operating_carriers: vec![RailroadId::new_checked(1)],
                 terminal: 1,
                 board_rank: 0,
                 certificates: vec![Certification {
@@ -56,6 +73,7 @@ fn plan() -> CrewMovementPlan {
         activity,
     };
     let job = CrewJob {
+        operating_carrier: RailroadId::new_checked(1),
         id: AssignmentRef {
             id: AssignmentId::new(1),
             version: 1,

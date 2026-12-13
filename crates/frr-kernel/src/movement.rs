@@ -30,10 +30,22 @@ mod arrivals;
 pub use arrivals::{CarArrival, CarDeparture};
 pub mod connection;
 mod crew;
+mod crew_duties;
+mod crew_release;
+mod crew_relief;
+mod crew_transport;
 pub mod dispatch;
 pub mod execution;
+pub mod interchange;
 use crew::BoundCrews;
-pub use crew::{CrewCoverage, CrewDistrict, CrewMovementPlan, TrainCrewJob};
+pub use crew::{CrewCoverage, CrewDistrict, CrewMovementPlan, TrainCrewAssignment, TrainCrewJob};
+use crew_duties::BoundCrewDuties;
+pub use crew_duties::{CrewDutyActivity, CrewDutyAudit, CrewDutyJournal, CrewOpenActivity};
+pub use crew_release::CrewReleaseTransport;
+pub use crew_relief::{CrewRelief, CrewReliefEvent};
+pub use crew_transport::{CrewDutyProgram, CrewTransport, CrewTransportEvent};
+use interchange::BoundInterchange;
+pub use interchange::{AdmittedHandoff, CustodyInterval, CustodyTransfer, HandoffEvent};
 mod departures;
 pub use departures::DepartureConsist;
 mod equipment;
@@ -46,7 +58,7 @@ pub use power::LocomotiveState;
 use power::{BoundPower, PowerState};
 mod switches;
 use switches::ReplayEvent;
-pub use switches::ScheduledSwitch;
+pub use switches::{CommittedSwitch, ScheduledSwitch};
 mod turnouts;
 mod wire;
 use wire::{Progress, ReplayState, RunProgress};
@@ -90,6 +102,7 @@ pub struct MovementScript {
 #[derive(Clone, Debug, Default)]
 pub struct ReplayOptions {
     pub switches: Vec<ScheduledSwitch>,
+    pub handoffs: Vec<AdmittedHandoff>,
     pub departures: Option<Vec<DepartureConsist>>,
     pub operating_plan: Option<OperatingPlan>,
 }
@@ -151,6 +164,13 @@ pub enum MovementError {
         train: EntityKey,
         candidates: Vec<frr_crew::roster::CandidateRejection>,
     },
+    /// The caller's selected employees fail the issued job on proposal facts.
+    /// Another eligible crew is never substituted for a named assignment.
+    CrewProposal {
+        train: EntityKey,
+        member: Option<(frr_crew::roster::Role, EntityKey)>,
+        reason: frr_crew::roster::RosterRefusal,
+    },
     CrewEntry {
         train: EntityKey,
         member: Option<(frr_crew::roster::Role, EntityKey)>,
@@ -173,6 +193,7 @@ pub enum MovementError {
         locomotive: EntityKey,
         reason: &'static str,
     },
+    Interchange(interchange::HandoffError),
     /// Fixed-timetable admission found two internal route transitions using
     /// the same turnout before rear release. No replay has been constructed.
     /// Step indices name the outgoing entries in the corresponding train runs.
@@ -203,6 +224,19 @@ impl std::fmt::Display for MovementError {
             );
         }
         match self {
+            Self::CrewProposal {
+                train,
+                member: Some((role, id)),
+                reason,
+            } => write!(
+                f,
+                "named crew proposal refused for {train:?}, {role:?} {id:?}: {reason:?}"
+            ),
+            Self::CrewProposal {
+                train,
+                member: None,
+                reason,
+            } => write!(f, "named crew proposal refused for {train:?}: {reason:?}"),
             Self::CrewEntry {
                 train,
                 member: Some((role, id)),
@@ -295,10 +329,20 @@ pub struct MovementReplay {
     script: MovementScript,
     scheduler: Scheduler<ReplayEvent>,
     switch_plan: Vec<ScheduledSwitch>,
+    /// Exact keys returned when the immutable switch schedule was admitted.
+    /// The validated scheduler frontier distinguishes actual commits from
+    /// future work; restore reconstructs and verifies the same keys.
+    switch_keys: Vec<EventKey>,
+    interchange: BoundInterchange,
+    interchange_key: EntityKey,
+    movement_observations: Vec<usize>,
+    movement_usage: Vec<usize>,
     departures: Option<Vec<DepartureConsist>>,
     operating_plan: Option<OperatingPlan>,
     equipment: Option<BoundEquipment>,
     crews: Option<BoundCrews>,
+    crew_duties: Option<BoundCrewDuties>,
+    crew_duty_key: EntityKey,
     power: Option<BoundPower>,
     power_key: EntityKey,
     roster_key: EntityKey,
@@ -319,7 +363,14 @@ impl MovementReplay {
         script: MovementScript,
         switch_plan: Vec<ScheduledSwitch>,
     ) -> Result<Self, MovementError> {
-        Self::assemble(script, switch_plan, None, None, ReplayGuards::default())
+        Self::assemble(
+            script,
+            switch_plan,
+            Vec::new(),
+            None,
+            None,
+            ReplayGuards::default(),
+        )
     }
 
     /// Admit explicit replacement timings for the ordered, post-switch consists.
@@ -332,6 +383,7 @@ impl MovementReplay {
         Self::assemble(
             script,
             switch_plan,
+            Vec::new(),
             Some(departures),
             None,
             ReplayGuards::default(),
@@ -348,6 +400,7 @@ impl MovementReplay {
         Self::assemble(
             script,
             switch_plan,
+            Vec::new(),
             None,
             Some(plan),
             ReplayGuards::default(),
@@ -361,6 +414,7 @@ impl MovementReplay {
         Self::assemble(
             script,
             options.switches,
+            options.handoffs,
             options.departures,
             options.operating_plan,
             ReplayGuards::default(),
@@ -402,6 +456,7 @@ impl MovementReplay {
         Self::assemble(
             script,
             options.switches,
+            options.handoffs,
             options.departures,
             options.operating_plan,
             guards,
@@ -416,6 +471,40 @@ impl MovementReplay {
         digest: ContentHash,
     ) -> Result<Self, MovementError> {
         Self::with_guards(script, options, guards)?.restore_prefix(bytes, digest)
+    }
+
+    /// Preserve an external scheduler's exact crew selections. A crew plan is
+    /// required and every issued call must have exactly one named assignment.
+    /// Both proposal admission and actual entry use the ordinary named roster
+    /// checks, including all fixed jobs in delivered-call order.
+    pub fn with_named_crews(
+        script: MovementScript,
+        options: ReplayOptions,
+        guards: ReplayGuards,
+        assignments: Vec<TrainCrewAssignment>,
+    ) -> Result<Self, MovementError> {
+        Self::assemble_named(
+            script,
+            options.switches,
+            options.handoffs,
+            options.departures,
+            options.operating_plan,
+            guards,
+            Some(assignments),
+            false,
+            CrewDutyProgram::default(),
+        )
+    }
+
+    pub fn restore_with_named_crews(
+        script: MovementScript,
+        options: ReplayOptions,
+        guards: ReplayGuards,
+        assignments: Vec<TrainCrewAssignment>,
+        bytes: &[u8],
+        digest: ContentHash,
+    ) -> Result<Self, MovementError> {
+        Self::with_named_crews(script, options, guards, assignments)?.restore_prefix(bytes, digest)
     }
 
     pub fn crew_coverage(&self) -> &[CrewCoverage] {
@@ -457,17 +546,58 @@ impl MovementReplay {
     }
 
     fn assemble(
+        script: MovementScript,
+        switch_plan: Vec<ScheduledSwitch>,
+        handoffs: Vec<AdmittedHandoff>,
+        departures: Option<Vec<DepartureConsist>>,
+        operating_plan: Option<OperatingPlan>,
+        guards: ReplayGuards,
+    ) -> Result<Self, MovementError> {
+        Self::assemble_named(
+            script,
+            switch_plan,
+            handoffs,
+            departures,
+            operating_plan,
+            guards,
+            None,
+            false,
+            CrewDutyProgram::default(),
+        )
+    }
+
+    fn assemble_named(
         mut script: MovementScript,
         mut switch_plan: Vec<ScheduledSwitch>,
+        handoffs: Vec<AdmittedHandoff>,
         mut departures: Option<Vec<DepartureConsist>>,
         mut operating_plan: Option<OperatingPlan>,
         guards: ReplayGuards,
+        crew_assignments: Option<Vec<TrainCrewAssignment>>,
+        execute_crew_duties: bool,
+        crew_program: CrewDutyProgram,
     ) -> Result<Self, MovementError> {
+        if crew_assignments.is_some() && guards.crews.is_none() {
+            return Err(MovementError::Script(
+                "named crew assignments require a crew movement plan",
+            ));
+        }
         script
             .resources
             .sort_unstable_by_key(|resource| resource.unit);
         script.runs.sort_unstable_by_key(|run| run.train);
         validate_script(&script)?;
+        for run in &script.runs {
+            if script.roster.is_locomotive_only(run.train) {
+                let departure = departures
+                    .as_ref()
+                    .and_then(|rows| rows.iter().find(|row| row.train == run.train))
+                    .ok_or(MovementError::Script(
+                        "locomotive-only movement requires an admitted departure consist",
+                    ))?;
+                departure.verify(&script.roster)?;
+            }
+        }
         let specs = script
             .resources
             .iter()
@@ -481,8 +611,21 @@ impl MovementReplay {
             .collect::<Vec<_>>();
         let authority = PhysicalAuthority::new(specs.clone(), Vec::new())?;
         let movement_digest = switches::bind(&script, &mut switch_plan)?;
+        let interchange =
+            BoundInterchange::new(script.epoch, handoffs).map_err(MovementError::Interchange)?;
+        interchange
+            .authenticate_carriers(&script, operating_plan.as_ref())
+            .map_err(MovementError::Interchange)?;
+        let movement_digest = interchange.binding(movement_digest);
         let physical_digest = match &mut departures {
-            Some(rows) => departures::admit(&script, &switch_plan, rows, movement_digest)?,
+            Some(rows) => departures::admit(
+                &script,
+                &switch_plan,
+                rows,
+                movement_digest,
+                &interchange,
+                operating_plan.as_ref(),
+            )?,
             None => movement_digest,
         };
         let input_digest = match &mut operating_plan {
@@ -507,10 +650,32 @@ impl MovementReplay {
         let input_digest = equipment.as_ref().map_or(input_digest, |plan| plan.digest);
         let crews = guards
             .crews
-            .map(|plan| plan.bind(&script, input_digest))
+            .map(|plan| {
+                if crew_program.reliefs.is_empty()
+                    && crew_program.transports.is_empty()
+                    && crew_program.release_transports.is_empty()
+                {
+                    match crew_assignments {
+                        Some(assignments) => plan.bind_named(&script, input_digest, assignments),
+                        None => plan.bind(&script, input_digest),
+                    }
+                } else {
+                    plan.bind_program(&script, input_digest, crew_assignments, crew_program)
+                }
+            })
             .transpose()?;
         let input_digest = crews.as_ref().map_or(input_digest, |plan| plan.digest);
         let input_digest = power
+            .as_ref()
+            .map_or(input_digest, |plan| plan.binding(input_digest));
+        let crew_duties = if execute_crew_duties {
+            Some(BoundCrewDuties::new(crews.as_ref().ok_or(
+                MovementError::Script("crew duty execution requires a crew movement plan"),
+            )?)?)
+        } else {
+            None
+        };
+        let input_digest = crew_duties
             .as_ref()
             .map_or(input_digest, |plan| plan.binding(input_digest));
         let config = SchedulerConfig::new(input_digest, script.epoch, FrontierLimits::DEFAULT, [])?;
@@ -524,13 +689,23 @@ impl MovementReplay {
             EntityKey::new_checked(kind, 1).map_err(|_| MovementError::Script("roster key"))?;
         let power_key =
             EntityKey::new_checked(kind, 2).map_err(|_| MovementError::Script("power key"))?;
+        let interchange_key = EntityKey::new_checked(kind, 3)
+            .map_err(|_| MovementError::Script("interchange key"))?;
+        let crew_duty_key =
+            EntityKey::new_checked(kind, 4).map_err(|_| MovementError::Script("crew duty key"))?;
         let state = ReplayState::new(authority);
         let mut records = vec![(state_key, state.encode())];
+        if let Some(plan) = &crew_duties {
+            records.push((crew_duty_key, plan.initial_bytes()?));
+        }
         if let Some(plan) = &power {
             records.push((power_key, plan.initial().encode()));
         }
-        if !switch_plan.is_empty() {
+        if !switch_plan.is_empty() || !interchange.is_empty() {
             records.push((roster_key, script.roster.encode()));
+        }
+        if !interchange.is_empty() {
+            records.push((interchange_key, interchange.state_bytes()));
         }
         records.extend(
             script
@@ -561,8 +736,9 @@ impl MovementReplay {
             }
             scheduler.enqueue(Frontier::EMPTY, run.train, requests)?;
         }
+        let mut switch_keys = Vec::with_capacity(switch_plan.len());
         for (index, visit) in switch_plan.iter().enumerate() {
-            scheduler.enqueue(
+            let keys = scheduler.enqueue(
                 Frontier::EMPTY,
                 visit.work.train,
                 vec![Request {
@@ -572,6 +748,13 @@ impl MovementReplay {
                     payload: ReplayEvent::Switch(index as u32),
                 }],
             )?;
+            switch_keys.push(*keys.first().expect("one admitted switch request"));
+        }
+        interchange
+            .enqueue(&mut scheduler)
+            .map_err(MovementError::Interchange)?;
+        if let Some(plan) = &crew_duties {
+            plan.enqueue(&mut scheduler)?;
         }
         let resources = script
             .resources
@@ -586,10 +769,17 @@ impl MovementReplay {
             specs,
             state_key,
             switch_plan,
+            switch_keys,
+            interchange,
+            interchange_key,
+            movement_observations: Vec::new(),
+            movement_usage: Vec::new(),
             departures,
             operating_plan,
             equipment,
             crews,
+            crew_duties,
+            crew_duty_key,
             power,
             power_key,
             roster_key,
@@ -604,6 +794,14 @@ impl MovementReplay {
         let event = match event {
             ReplayEvent::Movement(event) => event,
             ReplayEvent::Switch(index) => return self.commit_switch(key, index),
+            ReplayEvent::Handoff(attempt, index) => {
+                return self.commit_handoff(key, attempt, index);
+            }
+            ReplayEvent::CrewDuty(index) => return self.commit_crew_duty(key, index),
+            ReplayEvent::CrewRelief(index) => return self.commit_crew_relief(key, index),
+            ReplayEvent::CrewDue(assignment, activity) => {
+                return self.commit_crew_due(key, assignment, activity);
+            }
         };
         let (next, progress, usage, power) = self.prepare(event, key.t)?;
         let mut writes = BTreeMap::from([
@@ -615,6 +813,8 @@ impl MovementReplay {
         }
         let observation = arrivals::encode(&self.script, event)?;
         let usage = usage.map(|usage| usage.encode());
+        let observation_index = self.scheduler.observations().len();
+        let usage_index = self.scheduler.usage().len();
         let committed = self.scheduler.dispatch(
             |view, txn| {
                 if view.key() != key || *view.payload() != ReplayEvent::Movement(event) {
@@ -643,6 +843,12 @@ impl MovementReplay {
                 }
             },
         )?;
+        if committed.is_some() {
+            self.movement_observations.push(observation_index);
+            if usage.is_some() {
+                self.movement_usage.push(usage_index);
+            }
+        }
         Ok(committed)
     }
 
@@ -705,7 +911,8 @@ impl MovementReplay {
         match (event.stage, before) {
             (MovementStage::Enter, Progress::Pending) => {
                 if let Some(crews) = &self.crews {
-                    crews.check_entry(event.run as usize, run, step, at)?;
+                    crews.check_entry(event.run as usize, event.step as usize, run, step, at)?;
+                    self.check_committed_relief(event.run as usize, event.step as usize)?;
                 }
                 if event.step > 0
                     && !matches!(
@@ -881,7 +1088,8 @@ impl MovementReplay {
     pub fn observations(
         &self,
     ) -> impl ExactSizeIterator<Item = (EventKey, MovementObservation)> + '_ {
-        self.scheduler.observations().iter().map(|row| {
+        self.movement_observations.iter().map(|&index| {
+            let row = &self.scheduler.observations()[index];
             let event = arrivals::decode(&row.body)
                 .expect("validated movement observation")
                 .event;
@@ -899,7 +1107,8 @@ impl MovementReplay {
     }
 
     pub fn usage(&self) -> impl ExactSizeIterator<Item = (EventKey, TrainMovement)> + '_ {
-        self.scheduler.usage().iter().map(|row| {
+        self.movement_usage.iter().map(|&index| {
+            let row = &self.scheduler.usage()[index];
             (
                 row.source,
                 TrainMovement::decode(&row.body).expect("validated movement usage"),

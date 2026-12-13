@@ -1,6 +1,7 @@
 //! Shared physical source for the standalone replay and freight execution.
 //! Both paths use the same admitted consists, force model, track reservations,
 //! operating-rights checks, and terminal tail-clear events.
+pub(crate) use super::operating::Operation;
 use super::*;
 use frr_kernel::movement::OperatingPlan;
 
@@ -14,22 +15,61 @@ pub(crate) struct Source {
     pub requested_departures: BTreeMap<EntityKey, Tick>,
 }
 
-/// Reuse the declared synthetic owner's independent operating-leg admission
-/// for additional routes in a composed physical scenario.
-pub(crate) fn owner_plan(
+/// The standalone physical runner and offline ensembles share one synthetic
+/// elapsed-time epoch, so their per-world traces can be compared directly.
+pub(crate) fn elapsed_epoch() -> ScenarioEpoch {
+    ScenarioEpoch::new(
+        UtcMillis::new(0),
+        ContentHash::hash(b"frr.synthetic.elapsed-time/v1"),
+    )
+}
+
+/// Build the same independently checked meet as the standalone physical run.
+/// Batch callers invoke this only after their world receives admission.
+pub(crate) fn meet(card: &str, seed: u64) -> Result<Source, String> {
+    let topology = generate_topology(card, seed).map_err(|e| e.to_string())?;
+    let east = key(2, 1)?;
+    let west = key(2, 2)?;
+    let RunInputs {
+        roster,
+        specs,
+        timetable,
+        ..
+    } = fixed_meet(&topology, east, west)?;
+    let (script, operating_plan, _) = script(
+        &topology,
+        roster,
+        &timetable,
+        topology.digest(),
+        elapsed_epoch(),
+        operating::Operation::Owner,
+    )?;
+    Ok(Source {
+        topology,
+        script,
+        options: ReplayOptions {
+            handoffs: Vec::new(),
+            switches: Vec::new(),
+            departures: None,
+            operating_plan: Some(operating_plan),
+        },
+        complements: BTreeMap::new(),
+        requested_departures: BTreeMap::from([(east, specs[0].ready), (west, specs[1].ready)]),
+    })
+}
+
+/// Select each composed run's explicitly declared synthetic transit rights.
+/// The input run names its commercial carrier; the selected assignment keeps
+/// that identity while the run is assigned its actual physical operator.
+pub(crate) fn declared_plan(
     topology: &GeneratedTopology,
     epoch: ScenarioEpoch,
     resources: &[TrackResource],
     runs: &mut [TrainRun],
+    declarations: &[(EntityKey, Operation)],
 ) -> Result<OperatingPlan, String> {
-    operating::build(
-        topology.digest(),
-        epoch.id(),
-        resources,
-        runs,
-        operating::Operation::Owner,
-    )
-    .map(|(plan, _)| plan)
+    operating::build_declared(topology.digest(), epoch.id(), resources, runs, declarations)
+        .map(|(plan, _)| plan)
 }
 
 pub(crate) fn freight(
@@ -66,6 +106,7 @@ pub(crate) fn freight(
             (key(2, 2)?, admission.requested_departures[1]),
         ]),
         options: ReplayOptions {
+            handoffs: Vec::new(),
             switches: admission.switches,
             departures: Some(admission.departures),
             operating_plan: Some(operating_plan),

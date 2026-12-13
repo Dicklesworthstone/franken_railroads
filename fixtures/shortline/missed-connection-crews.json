@@ -167,6 +167,7 @@
       "employees": [
         {
           "employee": 101,
+          "operating_carriers": [101],
           "terminal": 1,
           "board_rank": 101,
           "certificates": [{"role": "engineer", "jurisdiction": 1, "valid": {"start": 0, "end": 86400000}}],
@@ -176,6 +177,7 @@
         },
         {
           "employee": 102,
+          "operating_carriers": [101],
           "terminal": 1,
           "board_rank": 102,
           "certificates": [{"role": "conductor", "jurisdiction": 1, "valid": {"start": 0, "end": 86400000}}],
@@ -185,6 +187,7 @@
         },
         {
           "employee": 201,
+          "operating_carriers": [202],
           "terminal": 2,
           "board_rank": 201,
           "certificates": [{"role": "engineer", "jurisdiction": 1, "valid": {"start": 0, "end": 86400000}}],
@@ -194,6 +197,7 @@
         },
         {
           "employee": 202,
+          "operating_carriers": [202],
           "terminal": 2,
           "board_rank": 202,
           "certificates": [{"role": "conductor", "jurisdiction": 1, "valid": {"start": 0, "end": 86400000}}],
@@ -203,6 +207,7 @@
         },
         {
           "employee": 301,
+          "operating_carriers": [202],
           "terminal": 2,
           "board_rank": 301,
           "certificates": [{"role": "engineer", "jurisdiction": 1, "valid": {"start": 0, "end": 86400000}}],
@@ -212,6 +217,7 @@
         },
         {
           "employee": 302,
+          "operating_carriers": [202],
           "terminal": 2,
           "board_rank": 302,
           "certificates": [{"role": "conductor", "jurisdiction": 1, "valid": {"start": 0, "end": 86400000}}],

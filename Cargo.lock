@@ -639,6 +639,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-econ"
+version = "0.1.0"
+dependencies = [
+ "frr-core",
+ "frr-plan",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "frr-gen"
 version = "0.1.0"
 dependencies = [
@@ -670,6 +680,15 @@ dependencies = [
  "frr-crew",
  "frr-net-schema",
  "frr-plan",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "frr-ledger"
+version = "0.1.0"
+dependencies = [
+ "serde",
  "serde_json",
 ]
 
@@ -713,6 +732,8 @@ version = "0.1.0"
 dependencies = [
  "asupersync",
  "frr-core",
+ "frr-kernel",
+ "frr-net-schema",
  "frr-store",
 ]
 
@@ -2169,13 +2190,18 @@ dependencies = [
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "asupersync",
  "frr-core",
  "frr-crew",
+ "frr-econ",
  "frr-gen",
  "frr-kernel",
+ "frr-ledger",
  "frr-net-schema",
  "frr-plan",
  "frr-plan-solve",
+ "frr-runtime",
+ "frr-store",
  "frr-verbs",
  "serde",
  "serde_json",

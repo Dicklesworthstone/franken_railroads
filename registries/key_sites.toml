@@ -61,7 +61,7 @@ role = "mint"
 note = "intervention origin keys at a fork"
 
 [[site]]
-site = "frr_kernel::movement::assemble"
+site = "frr_kernel::movement::assemble_named"
 role = "mint"
 note = "scripted movement run: scenario, roster and power keys 0-2"
 
@@ -84,6 +84,16 @@ note = "crew duty fixture rows"
 site = "xtask::dispatch_crews::input::facts"
 role = "decode"
 note = "crew dispatch input rows"
+
+[[site]]
+site = "frr_crew::roster::default_operating_carrier"
+role = "fixture"
+note = "legacy synthetic owner carrier for omitted crew-board and job declarations"
+
+[[site]]
+site = "xtask::plan_trip::weekly::graph"
+role = "decode"
+note = "dated service carrier for timetable crew calls"
 
 [[site]]
 site = "xtask::equipment_route::input::consist"
@@ -136,6 +146,11 @@ role = "decode"
 note = "physical run entity rows"
 
 [[site]]
+site = "xtask::run_physical_batch::plan"
+role = "fixture"
+note = "one explicitly synthetic offline batch compartment; no daemon session authority is claimed (BD-0080)"
+
+[[site]]
 site = "xtask::run_physical::train_run"
 role = "fixture"
 note = "single-railroad physical run: railroad 1"
@@ -166,9 +181,19 @@ role = "decode"
 note = "freight power unit carrier railroad from the scenario's power rows (BD-0169.3; bind_card since 57fce82)"
 
 [[site]]
-site = "frr_kernel::terminal::new"
+site = "xtask::run_freight::interchange::bind"
+role = "decode"
+note = "declared terminal interchange attempts, lineages, and carrier identities"
+
+[[site]]
+site = "frr_kernel::terminal::with_calendar"
 role = "mint"
 note = "fixed terminal handling server pool targets"
+
+[[site]]
+site = "frr_kernel::movement::interchange::runtime::new"
+role = "mint"
+note = "stable per-attempt origins for committed interchange workflow events"
 
 [[site]]
 site = "xtask::run_physical::operating::carriers"
@@ -239,3 +264,43 @@ note = "dated yard allocation job block, track and lead identities (BD-0097.2)"
 site = "xtask::assign_yard_tracks::inputs"
 role = "decode"
 note = "dated yard allocation track, block, access and switching-rate evidence (BD-0097.2)"
+
+[[site]]
+site = "frr_econ::quote::issue"
+role = "mint"
+note = "issue a quote reference over the carrier, RFQ, terms and price (BD-0300)"
+
+[[site]]
+site = "frr_econ::shipment::order"
+role = "mint"
+note = "mint the shipment identity from the accepting carrier and order event (BD-0300)"
+
+[[site]]
+site = "frr_econ::billing::charge_id"
+role = "mint"
+note = "mint one charge per shipment, quote, car and service code (BD-0300)"
+
+[[site]]
+site = "xtask::run_freight::commercial::resolve"
+role = "decode"
+note = "read the commercial desk and loaded car identities from a Shortline scenario (BD-0169.2)"
+
+[[site]]
+site = "xtask::assign_car_orders::facts"
+role = "decode"
+note = "decode reported empty cars and eligible shipper sites"
+
+[[site]]
+site = "xtask::assign_car_orders::request"
+role = "decode"
+note = "read each requested shipment and shipper site from the order scenario"
+
+[[site]]
+site = "xtask::fulfill_orders::commercial::prepare"
+role = "decode"
+note = "read the carrier desk identity for accepted-order supply decisions (BD-0169.2)"
+
+[[site]]
+site = "xtask::fulfill_orders::input::supply"
+role = "decode"
+note = "decode named empty cars and shipper sites for the dated supply plan (BD-0169.2)"

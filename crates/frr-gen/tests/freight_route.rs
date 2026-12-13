@@ -21,6 +21,9 @@ use frr_net_schema::{
     SpanRef, TopologyLineage, TrackSlot,
 };
 
+#[path = "freight_route/dwells.rs"]
+mod dwells;
+
 fn train() -> FreightTrain {
     FreightTrain {
         makeup: Makeup {

@@ -1,6 +1,9 @@
 //! Admission of a replacement constant-speed timetable against its departure consists.
 
-use super::{MovementError, MovementScript, ScheduledSwitch, TrainRun, wire};
+use super::{
+    MovementError, MovementScript, OperatingPlan, ScheduledSwitch, TrainRun,
+    interchange::BoundInterchange, wire,
+};
 use crate::{EntityKey, Phase, Tick, entity::EntityRoster};
 use frr_core::{
     ContentHash,
@@ -36,6 +39,15 @@ impl DepartureConsist {
                 "departure consist differs from admitted roster",
             ));
         }
+        if roster.is_locomotive_only(self.train)
+            && (self.locomotive_mass == Kg::ZERO
+                || self.locomotive_length == Mm::ZERO
+                || self.speed_mm_per_s == 0)
+        {
+            return Err(MovementError::Script(
+                "locomotive-only departure requires positive locomotive mass, length and speed",
+            ));
+        }
         Ok(())
     }
 
@@ -57,6 +69,8 @@ pub(super) fn admit(
     switches: &[ScheduledSwitch],
     departures: &mut [DepartureConsist],
     movement_digest: ContentHash,
+    interchange: &BoundInterchange,
+    operating: Option<&OperatingPlan>,
 ) -> Result<ContentHash, MovementError> {
     if departures.len() != script.runs.len() {
         return Err(MovementError::Script(
@@ -113,6 +127,10 @@ pub(super) fn admit(
         }
     }
 
+    if !interchange.is_empty() {
+        interchange.project_departures(script, switches, departures, operating)?;
+        return Ok(ContentHash::hash(&bytes));
+    }
     // Simulate the exact order of the roster's writers and first entries.
     // This includes terminal setouts that feed a later departing train.
     for (i, visit) in switches.iter().enumerate() {

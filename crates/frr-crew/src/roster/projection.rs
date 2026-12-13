@@ -183,6 +183,15 @@ impl BoardMember {
     ) -> Result<Prepared, (u8, RosterRefusal)> {
         let e = &self.employee;
         let employee = e.id;
+        if !e.operating_carriers.contains(&job.operating_carrier) {
+            return Err((
+                1,
+                RosterRefusal::OperatingCarrier {
+                    employee,
+                    carrier: job.operating_carrier,
+                },
+            ));
+        }
         for &jurisdiction in &job.jurisdictions {
             let mut certs = e
                 .certificates

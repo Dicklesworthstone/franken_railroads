@@ -82,12 +82,12 @@ struct Interchange {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Release {
-    car: u64,
-    shipment: u64,
-    promise: u64,
-    origin: u32,
-    destination: u32,
-    ready_ms: i64,
+    pub(crate) car: u64,
+    pub(crate) shipment: u64,
+    pub(crate) promise: u64,
+    pub(crate) origin: u32,
+    pub(crate) destination: u32,
+    pub(crate) ready_ms: i64,
 }
 
 struct Calendar {

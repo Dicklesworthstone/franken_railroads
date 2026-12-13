@@ -12,6 +12,177 @@ Every number the system emits says how it is known. An admitted filing can be re
 
 ---
 
+## Fill customer orders with named freight cars
+
+```sh
+rch exec -- cargo xtask assign-car-orders --scenario fixtures/shortline/car-orders.json
+```
+
+This example starts with customer orders and reported empty inventory. Order
+100 skips the repair-only car already at the loading yard, selects car 2, and
+reserves its empty feeder and loaded train together. The feeder arrives at
+00:30 in simulated UTC; loading is planned from 00:30 to 00:40, and the loaded
+train reaches its destination terminal at 01:40. Order 101 records a one-car
+shortfall because the feeder's only place is taken. At 00:02, a delivered
+inventory report makes local car 4 available for order 102, which takes the
+later loaded train and is due at 02:40.
+
+Each inventory row names a car, type, reported yard, availability and report
+times, stock state, mechanical disposition, and the sites it may serve. Only
+`empty_available` stock with `in_service` disposition, the exact requested type,
+and explicit site permission can fill an order. Empty site permissions allow
+none. An inventory row becomes usable at `reported_ms`; an order delivered
+later remains `awaiting_report` until its own report time. The JSON is an
+observer report over these authored inputs.
+
+Orders carry their own identity, shipment, promise, priority, count, loading
+yard, destination, loading duration, and loading window. Loading must start
+inside `[window_start_ms, window_end_ms)` and finish by the window's end.
+Readiness at a train's exact boarding cutoff still requires the existing
+same-tick event-order proof, which this planning command does not supply. A car
+already at the loading yard needs no empty movement; its `empty` field is null.
+
+Within each batch, lower priority numbers go first, followed by order ID.
+Eligible cars rank by earliest feasible supply at the loading yard and then car
+identity. Every candidate must also have a feasible loaded itinerary. If the
+first empty arrival lacks a usable loaded connection, the search tries later
+dated arrivals for that same car, retaining their carrier and handoff evidence.
+This is
+a deterministic temporal selection policy; geographic distance and a global
+order-fill optimum are outside its objective. Both journeys use the existing
+independent itinerary checker and consume the same dated train-section ledger.
+A failed loaded route spends neither empty positioning capacity nor the car.
+Changing carriers between positioning and loading requires an explicit matching
+handoff that satisfies the departure's connection standard and cutoff; its
+evidence appears in `loading_handoff`.
+
+Successive batches retain assignments and capacity. An identical order retry
+returns its original result, including any shortfall, and sets `replayed`;
+changing the request under that order ID is an error. New requests cannot move
+the book's clock backward. The top-level totals count each evaluated order
+once, so the example reports three orders, two assigned cars, and one unfilled
+car even though order 100 is retried. Each batch also shows its then-current
+decisions and capacity use. Invalid input returns exit code 2; a valid plan
+with an explicit shortfall returns 0.
+
+This extends the planned car cycle from named empty inventory through terminal
+supply and a loaded itinerary. The supplied loading duration is a planning
+assumption that includes the required preparation at the loading yard for a
+same-carrier departure. Actual customer spotting, loading, release, and loaded movement
+still require their physical execution adapters. A planned arrival never
+returns an assigned car to available stock. Suitability here is the M1 exact
+car-type rule and declared site permission; advanced conditioning and cargo
+compatibility rules remain separate work.
+
+## Follow an accepted quote through delivery and cash collection
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/commercial-journey.json --until-ms 100000000
+```
+
+The mill accepts a two-car quote before it expires. It orders both cars
+after expiry, inside the separate order window. The retry returns the same
+acknowledgement and a third car is refused. The two cars share a shipment ID.
+Car 1 makes the express. Car 2 misses its connection and keeps its original
+promise when rebooked.
+
+The following checkpoints use the same scenario and different values of
+`--until-ms`. All amounts are synthetic USD.
+
+| Horizon in ms | Event | Earned so far | Closing cash | Open receivables | Unapplied cash |
+|---:|---|---:|---:|---:|---:|
+| 30,000,000 | Neither car delivered | $0 | $100 | $0 | $0 |
+| 32,000,000 | First terminal arrival | $1,360 | $100 | $1,360 | $0 |
+| 40,000,000 | Second terminal arrival | $2,720 | $100 | $2,720 | $0 |
+| 50,000,000 | $800 received and $600 applied | $2,720 | $900 | $2,120 | $200 |
+| 100,000,000 | Remaining $200 applied | $2,720 | $900 | $1,920 | $0 |
+
+The optional `commercial` section drives the shipper and carrier messages.
+Each offer supplies its own RFQ, rate card, clock windows and simulated
+release. For a covered change, the scenario supplies the affected contacts
+and dated delivery records. The model checks each recipient's notice against
+the proposed effective date. Loads cite a shipper and request. Their shipment
+IDs come from the committed acknowledgements. Ordinary `batches` can still add
+other traffic to the same trains.
+
+Only the active itinerary's committed physical arrival at the destination
+terminal earns the through rate. The quoted mileage is a scenario term. A per-ton quote must
+match the car’s physical payload. Handling requires a matching `work` entry and detention needs
+a `detention` placement and release pair. The report retains unresolved
+`pricing_gaps` separately from recognized cents.
+
+The `commercial.management` input supplies opening cash, inclusive reporting
+cutoffs and dated settlements. To apply cash, use the charge's `leg` string
+(`carrier:shipper:request:car:code`). Each application uses an existing
+transfer from the matching party. Late allocations keep the receipt's
+original date. This is a single-railroad management projection in simulated
+USD. It supplies no real tariff determination or accounting certification.
+
+## Fulfill accepted quotes with named empty cars
+
+```sh
+rch exec -- cargo xtask fulfill-orders --scenario fixtures/shortline/accepted-order-supply.json
+```
+
+This synthetic replay releases a USD 1,250 per-car quote, accepts three cars,
+and places orders after the offer expires but within the accepted order window.
+A lost acknowledgement is retried without creating another shipment or consuming
+more volume. The first order receives cars 10 and 20 on the dated movement to the
+mill. Car 30 remains in the origin yard. A second, commercially accepted order
+has no admissible supply boundary within the planning horizon and stays visibly
+unfilled; the final request is refused because the accepted quantity is exhausted.
+
+The command carries the same quote, shipment and full order identity from the
+commercial acknowledgement to each named assignment. It uses the existing exact
+empty-car optimizer and independently checks its flow before assigning physical
+car identities. A car cannot fulfill two orders or depart after being consumed
+by an order. Order windows are half-open in milliseconds, even though the
+optimizer uses inclusive bucket indices. The output includes exact planned supply
+times, each car's route, movement manifests, closing inventory, and explicit
+shortfall reasons.
+
+Messages are replayed by `(at_ms, sequence)` and must be delivered by
+`planning_at_ms`. The supplied roster is the inventory available at that cut;
+all cars must belong to the declared interchangeable car-type pool. Yard storage,
+residual movement capacities, movement costs and shortfall costs are supplied by
+the scenario. The shortfall cost is a planning preference in USD cents, not a
+commercial liability. A low preference can make leaving an order unfilled cheaper
+than serving it, so `unfilled_by_minimum_cost_plan` does not by itself prove a
+physical shortage.
+
+Exit 0 means the commercial replay and optimal supply plan were produced,
+including any reported commercial refusals or unfilled orders. Exit 3 means
+physical supply or storage is infeasible; invalid input exits 2. These assignments
+are planned empty supply. Placement, loading, loaded-car movement and earned
+charges require their own committed execution evidence.
+
+
+## Track delivery charges and corrections
+
+The `frr_econ::billing::book::Book` API binds an acknowledged shipment, its
+frozen rate card and its assigned named cars. It earns the quoted linehaul and
+fuel components after final-delivery evidence becomes visible. Charge identities
+match `billing::invoice`, so switching between the invoice view and the stateful
+book does not create another base liability for the same car.
+
+```rust
+let mut bills = frr_econ::billing::book::Book::new(shipment, &rate_card, &assigned_cars)?;
+let original = bills.earn(delivery_evidence, as_of)?;
+let corrected = bills.correct(&original.references(), corrected_evidence, later_as_of)?;
+let current_cents: u128 = bills.active_total_cents();
+```
+
+Exact retries return the recorded result. Corrections must reference every
+component of the prior base bill; they atomically supersede it while preserving
+stable charge IDs and history. The book checks acknowledged quantities, frozen
+commercial identity, assigned cars, destination and event chronology. The caller
+supplies committed simulation evidence and remains responsible for authenticating
+its source.
+
+Handling and detention are calculated by `billing::invoice` only when their own
+completed-work or release evidence is supplied. The stateful book does not earn
+or revise those components. Planned empty supply earns nothing by itself.
+
 ## Dispatch freight across scheduled trains
 
 ```sh
@@ -348,12 +519,29 @@ replacement-boarding replay. Restore checks their exact prefixes against the
 recorded horizon. Future itinerary revisions, pickups and departures remain
 absent from the observer output until they are issued or committed.
 
-This is a finite same-owner synthetic operation using declared off-network
-terminal staging. It supports nonempty parked outbound consists and one
-selected onward carrying leg per original or replacement itinerary. Cross-carrier
-custody requires a separate authenticated handoff and is refused by this bridge.
-Receiving-track capacity, classification maneuvers, brake/crew work, and
-execution of further connections remain separate capabilities.
+This example is a finite same-owner synthetic operation using declared
+off-network terminal staging and nonempty parked outbound consists. Successive
+physical transfers, named crew/power checks and carrier changes use the
+extensions below. Cross-carrier custody requires the separate authenticated
+handoff protocol; a timetable eligibility value alone cannot transfer a car.
+Receiving-track geometry, classification maneuvers and brake work remain
+separate capabilities.
+
+### Compare promised and actual terminal arrival
+
+The `terminal_service` section of `run-freight` accounts for every car whose
+release batch has reached the observation horizon, including requests that
+received no itinerary. For each car, it shows the original promise, the
+first and current planned delivery times, and the committed destination
+arrival event when available. An arrival exactly at the deadline counts as
+on time. A recovered car retains its original deadline and counts once.
+
+For an active itinerary with physical coverage of its final leg, a car
+still waiting past its deadline shows elapsed overdue time. Its actual
+lateness becomes known when it arrives. Cars outside that execution coverage
+remain in the denominator under `outside_execution`, including a parked car
+with no checked boarding for its trip. These counts measure arrival at the
+destination terminal. Customer spotting and unloading require later events.
 
 ### Let congestion delay the actual onward departure
 
@@ -410,13 +598,558 @@ crew scenarios. All trains, including the incoming pair and parked onward
 services, must have a call. These are scenario-authored rules, not a declaration
 of compliance with a real jurisdiction's current law.
 
+Each employee may declare `operating_carriers`, the carriers whose crew boards
+they are authorized to serve. Omission retains the existing synthetic owner
+board, `[1]`; `[2]` admits tenant operation, and an explicit empty list admits
+none. This authorization is separate from craft certificates and territory
+qualifications. First-out selection skips unauthorized employees, and named
+assignments and actual entry use the same eligibility check. A person listed
+for multiple carriers keeps one duty history and one reservation record across
+all their jobs. Physical calls bind to the train's independently selected
+operator; timetable-only staffing binds to the dated service's carrier.
+
 The `onward.crews.coverage` report shows calls only after their call time and
-records physical departure and clearance only after those events commit. While
+names the bound `operating_carrier`. It records physical departure and clearance
+only after those events commit. While
 a train waits, its elapsed `traffic_wait_ms` grows without exposing its future
 entry or clearance. `release_ms`, shown after clearance, is the scheduled end of
 the declared securement and handover; it does not claim an actual duty-journal
 release. Without onward services, crew coverage appears under `physical.crews`.
 Snapshots bind both roster versions and resume the same guarded event prefix.
+
+### Carry freight through successive physical transfers
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/multileg-journey.json --until-ms 50000000
+```
+
+The runner follows the remaining legs of each selected itinerary through their
+declared physical trains. This scenario carries two cars on the inbound train
+and a junction express. At the next terminal, one handling server processes two
+one-hour jobs. The first car makes the customer local; the second misses its
+cutoff and remains in the terminal's declared custody. Adding a second handling
+server allows both cars to continue.
+
+Keep the initial `boardings` entry for each car. Later connections are derived
+from actual preceding carriage and completed terminal work. Declare each
+onward train in `physical.onward` and its transfer work in `physical.jobs`, using
+the numeric inbound train identity:
+
+```json
+{ "car": 1, "train": 3, "yard": 3, "duration_ms": 3600000 }
+```
+
+Existing `"east"` and `"west"` job names remain valid. A deferred job needs the
+actual named car/train arrival at that service's destination; an upstream miss
+cannot manufacture that arrival or its work. Declared handling after the final
+leg also executes even when no further connection follows.
+
+Every stage retains previously admitted track paths, locomotive duties and
+named crew assignments. Shared trains are compiled with all their transferring
+cars together. Each shared train occupies one stage. Terminal pools can serve
+several stages: an immutable reservation calendar retains earlier jobs' servers,
+start and finish times, and event identities. Later jobs enter after the pool's
+last admitted arrival/car FIFO key; an earlier arrival that would reorder the
+reserved work is refused. Carrier changes use the separately declared and
+executed interchange protocol below on the same synthetic physical network.
+
+`onward.executions` reports each reached connection, and
+`onward.terminal_completions` gives its authentic arrival, start and finish
+events with queue and work durations. `connections_made` counts actual onward
+carriage across all reached legs; `missed` includes later cutoff misses.
+Intermediate arrivals never count as destination arrivals. Checkpoints preserve
+movement, additional boarding and terminal-work prefixes.
+
+### Transfer actual freight custody between carriers
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/cross-carrier-journey.json --until-ms 60000000
+```
+
+The incoming carrier delivers a named car at the terminal. Its completed
+handling job supplies a real setout; the receiving carrier can pick it up only
+after the agreement's custody condition commits. The onward train then moves
+that same conserved car under explicitly selected trackage rights. Initial
+parked cars declare `external_custodian: 2`, and carrier-2 onward services
+declare `operation: "trackage"`. Existing carrier-1 inputs retain owner
+operation. Parking validates the whole batch before assembling any train.
+
+`physical.handoffs` declares each attempt's interchange, from/to carriers,
+physical yard, offer and acknowledgment times, delivery cutoff, receiving-slot
+capacity and admitted members. Each member pins a car, inbound train, lineage,
+required documentary evidence, delivered documents and optional receipt time.
+The example fixture shows the complete input. Its `custody_on` may be:
+
+- `physical_delivery`: transfer on the actual delivery following setout.
+- `confirmed_receipt`: transfer on the confirmed receipt of that delivery.
+- `delivery_with_documentation`: transfer when actual delivery and all pinned
+  documentary requirements have committed for that car and attempt. Documents
+  may arrive before delivery or afterward.
+
+Offer, acknowledgment, delivery, documentation, receipt and custody keep their
+own event identities. The delivery cutoff does not turn later paperwork into
+an earlier event. Missing qualification leaves the car held; a completed
+terminal job alone cannot make it available to the receiving train. A custody
+event at the boarding cutoff supplies readiness in a later superdense round,
+so the original connection remains missed. A later checked recovery can reuse
+the genuine custody transfer without setting out or transferring the car again.
+
+`physical.interchange` and `onward.interchange` expose only committed workflow
+events and custody transfers from their respective replay scopes, including
+the arrival, setout, delivery and qualifying event keys. `onward.operating`
+shows the operator, commercial carrier and admitted right after actual
+departure. Checkpoints bind the agreement and its evidence and preserve the
+same custody boundary when resumed.
+
+The staged compiler preserves already resolved acknowledgments and refusals.
+If a later-added pickup would turn a previously compiled capacity refusal into
+an acceptance, the combined schedule is refused. General rescheduling between
+simultaneous handoff attempts and their future receiving pickups is unfinished.
+
+This executable scope uses declared terminal receiving slots and off-corridor
+setouts. Receiving-track geometry, classification maneuvers, customs releases
+and commercial settlement remain separate unfinished adapters. Transit rights
+do not grant interchange permission; the pinned handoff declaration supplies
+that separate scenario input.
+
+### Carry tenant freight with the host's crew and locomotives
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/haulage-journey.json --until-ms 60000000
+```
+
+This journey keeps commercial carrier 2's itinerary and actual custody while
+carrier 1 operates the onward trains under declared haulage rights. Each onward
+service selects `operation: "haulage"`. The crew board supplies employees
+authorized for operator 1, and the finite power pool supplies carrier-1
+locomotives. Selecting `"trackage"` instead uses carrier 2's authorized crew
+and locomotives on the same route. The host's physical operation never changes
+the commercial custody established by the interchange.
+
+Onward haulage requires both `physical.crew` and `physical.power`. The dispatcher
+uses the physical operator when looking for crew and locomotive availability,
+then independently checks the resulting complete route's operating rights.
+Both immediate assignments and the existing finite crew/power waiting policies
+are supported. Idle tenant resources cannot substitute for unavailable host
+resources. A named employee who loses authorization in `actual_roster` prevents
+entry; an eligible spare does not silently replace the issued crew.
+
+`onward.operating` separates `operating_carrier` from `commercial_carrier`.
+`onward.crews.coverage` identifies the actual operator and named engineer and
+conductor; `onward.power` identifies the assigned locomotive units and their
+carrier. The existing reports expose calls and physical events on their own
+clocks, including recovery and checkpoint continuation. This is an executable
+synthetic haulage operation; the commercial contract and settlement adapter
+remain separate work.
+
+### Reuse a terminal's handling capacity on a returning journey
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/reentrant-terminal.json --until-ms 80000000
+```
+
+Two cars take five physical legs, revisiting the same terminal before their
+final delivery. A long handling job for another actual car still occupies that
+terminal's sole server when they return. Both returning jobs wait for the
+existing reservation, then complete in FIFO order and supply readiness for the
+final train. The original handling jobs and boarding decisions keep their exact
+event keys.
+
+The same calendar covers incoming and onward work. With multiple servers,
+a later arrival may use a free server while an older long job continues on
+another; it does not wait for the terminal's entire previously compiled
+schedule to finish. Incoming jobs remain reported under `physical`, while
+`onward.terminal_completions` and `onward.pending_terminal_events` count only
+onward jobs. Checkpoints retain the complete shared calendar and replay its
+committed prefix against the exact physical source.
+
+### Recover a missed later connection
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/multileg-recovery.json --until-ms 70000000
+```
+
+This variant adds a later customer rescue service. The second car still misses
+the customer local because of its actual FIFO handling delay. Its miss report
+names the arrival on the junction express, the completed work, the missed
+boarding close and the original itinerary. The initial `boardings` row's
+`report_lag_ms` also applies to subsequent misses for that car. Only after that
+report is delivered can the car planner issue a checked replacement and
+authorize pickup by the rescue train.
+
+The original promise and already traversed reservations remain intact. The
+missed attempt stays in `onward.executions`; the replacement has its own
+revision and real departure and arrival events. If the delivered report is too
+late for the rescue cutoff, the car stays in terminal custody with a recorded
+`no_itinerary` outcome. A replacement with further legs continues through the
+same physical transfer and terminal-work path.
+
+Candidate services receive fixed stages from their declared connection graph
+before recovery selects a route. Each stage resolves its reports and checked
+replacements before dispatching the combined custody transfers. A recovery
+that would change an already dispatched stage or an earlier planning decision
+is refused. This supports finite acyclic service graphs within the existing
+append-only terminal reservation scope. Checkpoint continuation preserves the full
+report schedule while exposing only reports delivered by the observation
+horizon; a future replacement never appears early.
+
+The rescue may also belong to a later dispatch stage, after the missed
+connection has already set the car out:
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/held-recovery.json --until-ms 70000000
+```
+
+This scenario runs an intervening return feeder with its own freight consist.
+The waiting car keeps its original setout. The later rescue emits only a new
+pickup, after the observed physical frontier, delivered replacement and
+boarding close. Dispatch authenticates the car's exact prior arrival,
+completed terminal work, carrier and committed setout at the origin anchor;
+an external custodian alone cannot establish the car's location. A later
+car movement or pending transfer prevents reuse of stale custody evidence.
+`onward.committed_transfers` exposes the actual event key and terminal anchor
+for each transfer. Earlier arrivals, work completions and custody transfers
+remain identical across dispatch stages and checkpoint continuation.
+
+### Hold an onward train until a complete crew is available
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/crew-held-journey.json --until-ms 70000000
+```
+
+This journey has six employees for four physical trains. The express crew is
+marked off until 08:45. With one hour of call lead and fifteen minutes of
+preparation, its first admissible departure basis is 10:00. The recovery train
+then draws its crew from the inbound mill local after that crew's actual
+movement, declared securement and handover, and required rest. Existing incoming
+calls retain their exact employees, times and destinations.
+
+Add a finite retry policy inside `physical.crew`:
+
+```json
+"wait_for_crew": { "retry_ms": 60000, "max_wait_ms": 14400000 }
+```
+
+The dispatcher tries the requested departure basis, each later retry tick,
+and the exact deadline when it falls between ticks. Each candidate is checked
+against the full proposed duty, including any power and traffic waits and all
+declared work through final release. It chooses the first complete eligible
+pair in board order that preserves every already committed crew assignment,
+including later calls. A failed candidate reserves no employees, locomotives
+or track. This is a finite dispatch policy over the supplied retry times.
+
+`retry_ms` must be positive, and the policy permits at most 1,024 candidate
+calls per train. `max_wait_ms` limits the delay of the crew call's departure
+basis; power and traffic waits can extend the actual departure further. When
+no candidate can cover the complete duty, the command returns a crew refusal
+instead of a successful journey report. The option requires physical onward
+services. Omitting it retains the original fixed-call behavior.
+
+Once selected, the call and report times stay fixed and the named crew's
+subsequent power and traffic waiting consumes its duty budget. The kernel
+independently checks the exact engineer and conductor on the proposed and
+actual rosters; it cannot silently substitute another pair. Authored rest
+windows, qualifications and duty limits remain required.
+
+`onward.dispatch` reports `held_for_crew` with elapsed `crew_wait_ms`. Crew,
+power and traffic wait totals sum to the elapsed departure delay. Crew coverage
+appears only once that call has been issued, and actual departure and clearance
+remain absent until their events commit. A checkpoint taken during the hold
+resumes with the same named employees, conserved cars and physical event trace.
+
+### Execute crew duty through actual release
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/actual-crew-journey.json --until-ms 70000000
+```
+
+Set `physical.crew.execute_duties` to `true` to execute the admitted crew work
+alongside the physical journey. Crew-phase transactions record report for duty,
+preparation and departure waiting, operation, securement, administrative handover,
+and final release. Operating activity requires the train's committed entry;
+securement requires its final rear clearance. The named engineer and conductor
+transition together, and the existing actual-roster entry guard still checks
+their authorization before the train takes track. A later entry refusal leaves
+the previously committed preparation prefix available in its checkpoint.
+
+`onward.crews.actual_duties` contains one journal per employee and assignment.
+Each closed activity includes its actual interval and the event keys that opened
+and closed it. Open activity includes its start and opening event, with no future
+end or release asserted. In this mode, coverage `release_ms` and `release_event`
+stay null until both employees actually release; status progresses through
+`awaiting_departure`, `operating`, `securing`, `administrative_handover`, and
+`released`. `actual_report_ms` and `report_event` identify the committed report.
+Journeys with no onward services expose the same fields under `physical.crews`.
+
+This fixture uses six employees for four trains. Employees 101 and 102 complete
+the inbound mill local and later operate the recovery train. Their second
+journals retain their first assignment's committed work and the intervening rest
+supported by the scenario's authored rest windows. Reuse requires the previous
+actual release, the matching report terminal, and a contiguous history. It cannot
+borrow a future release or replace earlier work with an empty fresh-crew history.
+
+The independent actual-duty verifier audits every committed crew transition.
+Between transitions, the kernel schedules a Crew event at the first illegal
+millisecond if continued open activity would cross an authored tour or rolling
+limit. It checks both employees and every regime independently; an earlier
+finding does not hide another employee's or clause's later deadline. Tied
+deadlines share one transaction, and an ongoing violation does not repeatedly
+arm the same alarm. The next authored transition audits its own inclusive
+boundary when it commits, so a legal release leaves no obsolete timer. A refused
+movement or handover still aborts at the previous committed prefix; its attempted
+time is not reported as observed duty.
+
+Due events recheck the actual journal at their committed tick. They add an audit
+without closing the open activity, inventing movement or asserting future work.
+The verifier also extends open activity through the requested observation horizon.
+`committed_duty_audits` retains the transaction audits; `actual_duty_audits` shows
+the current horizon audit, including violations or incomplete history. Querying
+an open interval does not close it or advance the replay. Checkpoints bind the
+execution mode, employee facts and work program, and resume the same journals,
+pending due events, audits, named assignments and physical event sequence. The
+actual-duty replay binding is now v2; regenerate earlier actual-duty checkpoints
+from their scenarios. Guard-only replay keeps its existing binding.
+
+This mode executes preparation, operation, securement and optional handover under
+the supplied synthetic regimes. En-route relief and incoming crew transport are
+described below.
+Contact events, cancellation of issued calls, exogenous overtime and automatic
+stops at duty limits remain separate work. Omitting `execute_duties` keeps the
+existing guard-only behavior and its explicitly scheduled release basis.
+
+### Relieve a crew while retaining the same train, freight and locomotives
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/relief-journey.json --until-ms 60000000
+```
+
+This journey delivers car 1 on the same onward train 3 while replacing employees
+301 and 302 with employees 501 and 502 at an internal stop. Locomotive 103 stays
+with train 3 throughout. The scenario's synthetic tour-duty cap is 8,200,000 ms:
+one crew cannot cover the complete journey, but both relief assignments can
+cover their own operation and required work through release. The incoming pair
+is explicitly stationed at crew terminal 4, which identifies the stopping
+anchor; no transport to the train is inferred.
+
+The onward service declares its physical stop:
+
+```json
+"dwells": [{ "after_step": 4, "duration_ms": 900001 }]
+```
+
+`after_step` is the zero-based passage index on that service's selected physical
+route. The stop must be internal, unique and positive in duration. The generator
+retimes later head passages and every affected rear clearance, and traffic
+admission reserves the resulting full occupations. A long train can retain
+several approach links while stopped. Merely reaching the stop with its head
+does not release those links. This uses the existing constant-speed travel and
+stationary-dwell model; stop suitability and braking support remain authored
+operating assumptions.
+
+With `execute_duties: true`, the crew card declares the incoming assignment:
+
+```json
+"reliefs": [{
+  "train": 3,
+  "after_step": 4,
+  "terminal": 4,
+  "incoming_assignment": 3001,
+  "terms": {
+    "territories": [7], "jurisdictions": [1],
+    "call_before_ms": 3600000, "lead_ms": 3600000,
+    "prepare_ms": 900000, "securement_ms": 600000, "handover_ms": 300000
+  }
+}]
+```
+
+The original call covers the outgoing segment. Its operating duty ends at the
+stopped head's arrival, followed by its declared securement and handover work.
+That work determines the handover tick. The incoming crew must report at the
+same anchor before that tick and cover its own preparation, remaining movement,
+and final release. The dwell must leave the next movement strictly after the
+handover. Multiple reliefs form an ordered chain with distinct assignment IDs.
+This explicit mode uses fixed calls; `wait_for_crew` is not combined with it.
+
+At handover, the kernel checks the exact incoming pair against the actual roster
+and commits outgoing release plus incoming operation in one Crew transaction.
+The physical train, consist, locomotive custody and track reservations stay
+intact. Later entry requires that committed handover. An unavailable incoming
+employee refuses takeover atomically, retaining the outgoing crew's journal and
+the occupied approach; an eligible spare is not silently substituted.
+
+`onward.crews.reliefs` contains only committed handovers, with the stopping anchor,
+assignment IDs, both employee pairs and the committing event key. Coverage gives
+each assignment's `first_step`, `last_step`, `operating_start_event` and
+`operating_stop_event`. The outgoing stop is a head-exit event, so its
+`clearance_event` remains null. Incoming operation begins at handover, while its
+`departure_event` records the later physical entry. Journals and audits retain
+these distinct facts through checkpoint continuation.
+
+### Choose a complete relief chain and crews automatically
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/automatic-relief-journey.json --until-ms 60000000
+```
+
+The crew card can provide `relief_candidates` using the same row fields as
+`reliefs`. These are alternatives for an unissued train call. The caller first
+tries a complete whole-train duty. If that cannot be covered, it tries chains
+with the fewest handovers first. Within each handover count it examines stop
+combinations in physical route order and chooses the first chain whose complete
+named duties can all be covered through final release. Input row order does not
+set the preference. A feasible single relief wins over a longer chain.
+
+In this example, an earlier stop at step 2 has no complete crew. The caller skips
+it and selects employees 501 and 502 at step 4. Supplying an earlier pair still
+requires enough duty budget for that pair's longer incoming segment. Raising the
+synthetic duty budget enough to cover the whole job produces no unnecessary
+handover.
+
+For a journey that needs two reliefs:
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/automatic-relief-chain-journey.json --until-ms 60000000
+```
+
+This synthetic scenario uses a 6,000,000 ms duty cap. Neither the whole job nor
+either single split fits. The caller selects step 2 and step 4 together:
+employees 601 and 602 travel from depot 6 to the first stop, cover the middle
+segment, and hand over to employees 501 and 502 for the final segment. Transport,
+preparation, securement and handover all count in the checked duties.
+
+The crew calendar searches complete named assignments together, backtracking
+when the first eligible pair would prevent a remaining call from being
+covered. The reservation applies only when the whole combination succeeds.
+Every accepted commitment retains its employees, duty, location and rest; a
+failed candidate consumes no employee. Search has a deterministic work limit,
+and exhausting it is an explicit error rather than a claim that no crew exists.
+The caller uses the delivered roster only. Its exact choice is passed to the
+kernel, which independently checks actual facts at execution; truth-only spares
+cannot change the selected stop or replace the chosen employees.
+
+This mode uses `execute_duties: true` and fixed calls, with at most 64 authored
+candidate stops and 15 selected handovers per train. Search generates chains
+lazily, checks at most 4,096 combinations, and shares one 65,536 employee-pair
+check budget across the whole duty and all alternatives for each train. A chain
+with an insufficient physical dwell still consumes a combination attempt. A
+search bound refuses the plan explicitly; no partial chain is reserved.
+
+Base train calls are processed by chronological call priority, preserving
+previously accepted plans as fixed commitments. A train cannot combine
+candidates with explicit reliefs, or candidates with `wait_for_crew`. Explicit
+reliefs continue to accept authored chains. Physical dwells remain part of the fixed
+route whether or not a crew change uses them; this selector does not invent new
+stopping points or change the traffic schedule. The supplied candidates and
+employee facts are bound into checkpoints, and the ordinary committed relief,
+coverage and duty reports describe the selected execution.
+
+### Transport an incoming crew from its staffed terminal
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/transported-relief-journey.json --until-ms 60000000
+```
+
+This example combines automatic relief selection with an actual incoming crew
+journey. Employees 501 and 502 start at terminal 6, travel for 600,000 ms to the
+selected relief point at terminal 4, prepare there, and take over train 3.
+Car 1 and locomotive 103 remain with the same train. The earlier unstaffed
+candidate is still skipped.
+
+An explicit `reliefs` row or an automatic `relief_candidates` row can add:
+
+```json
+"transport": { "from_terminal": 6, "duration_ms": 600000 }
+```
+
+The row's existing `terminal` is the destination. The report terminal must be
+nonzero and distinct, and travel duration must be positive. Preparation and the
+physical handover retain their original times; report and call both move
+earlier by the travel duration, preserving the declared call lead. Both
+employees must actually be at the report terminal. The caller includes
+`DeadheadToAssignment` in the complete duty before searching for eligible pairs,
+so travel consumes duty and reserves the same finite employees. An unused
+candidate creates no transport reservation or event.
+
+The kernel checks the exact named pair before transport departure. That
+transaction opens both factual duty journals at the depot. Arrival separately
+closes the travel interval and opens preparation at the relief point; takeover
+requires that committed arrival. An actual mark-off refuses departure without
+opening either employee's transport duty, and an available truth-only spare
+cannot replace the selected pair.
+
+For a selected transported assignment, `onward.crews.transports` contains only
+committed departures, including employee identities, assignment, origin,
+destination, `departed_by` and `arrived_by`. Before departure the list is empty;
+while travelling, `arrived_by` is null and coverage status is
+`travelling_to_relief`. Arrival is never published from a planned time alone.
+Journals retain the exact deadhead, preparation and operating intervals and
+their committing event keys. Fresh and resumed execution use the same program,
+and checkpoints bind the declared travel duration.
+
+Travel time is an explicit synthetic scenario assumption. This increment models
+the employees' movement and duty, without a road-network model or finite van
+fleet. Automatic selection retains its declared-stop and bounded-chain search;
+dynamic call cancellation and automatic stopping at duty limits remain open.
+
+### Return outgoing crews before final release
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/returning-relief-chain-journey.json --until-ms 60000000
+```
+
+This example extends the two-handover chain with return journeys for all three
+crews. The first pair finishes handover at terminal 5, waits, then returns to
+terminal 2. The middle pair travels from terminal 6 to its assignment at terminal
+5, works to terminal 4, and returns to terminal 6. The final pair completes the
+route and travels to terminal 4. Each pair remains committed until its actual
+return arrival, while the relieved train continues with the incoming crew and
+retains its cars and locomotives.
+
+An explicit `reliefs` row or automatic `relief_candidates` row can specify the
+outgoing pair's return:
+
+```json
+"outgoing_transport": {
+  "to_terminal": 6,
+  "wait_ms": 300000,
+  "duration_ms": 6000000
+}
+```
+
+The base train call can independently add `release_transport` with the same
+fields. It applies to the last assignment after final-route work, including a
+train that needs no relief. The destination must be nonzero and distinct from
+the physical train-work endpoint, and travel duration must be positive. Omitted
+`wait_ms` means immediate departure; it creates no empty waiting interval.
+These options require `execute_duties: true` and fixed calls without
+`wait_for_crew`.
+
+Selection checks and reserves the complete duty through return arrival before
+issuing any part of the chain. Securement and administrative handover retain
+their original boundaries. Handover transfers train responsibility and starts
+the outgoing pair's waiting or travel; final release occurs only when return
+arrival commits. Rest eligibility and a later employee assignment therefore
+start from that final release and its actual terminal. Incoming transport still
+ends at the physical handover point even when the outgoing crew is released
+elsewhere.
+
+`onward.crews.release_transports` reports actual return departures separately
+from incoming `transports`, with named employees, assignment, origin,
+destination, `departed_by`, and `arrived_by`. The return list is empty before
+departure, and `arrived_by` stays null during travel. Coverage moves through
+`awaiting_transport`, `travelling_toward_release`, and `released`; `release_ms`
+and `release_event` remain null until arrival. Incoming-only scenarios expose
+the same fields under `physical.crews`. Checkpoints preserve each waiting,
+departure and arrival boundary and reject changed return assumptions.
+
+The existing synthetic `HosRegime` classifies `AwaitingTransport` and
+`DeadheadTowardRelease` as limbo: neither consumes its charged tour-duty budget
+nor supplies rest. Incoming `DeadheadToAssignment` continues to consume duty.
+The fixture deliberately makes the middle crew's elapsed assignment exceed its
+charged-duty cap without inventing rest. These classifications do not implement
+country-specific legal rule packs or US monthly limbo limits. Return durations
+remain explicit scenario assumptions; road routing and finite transport
+vehicles are not modeled.
 
 ## Run the freight journey with a finite locomotive fleet
 
@@ -448,7 +1181,8 @@ Without onward services, the same view appears under `physical.power`.
 Crew and power cards can be supplied together; every physical entry must satisfy
 both guards, and checkpoints bind and restore both histories. This finite
 allocator checks the declared routes and schedules. Locomotive transfer planning
-remains a separate capability.
+uses the explicit positioning services below; automatic transfer planning remains
+a separate capability.
 
 ### Hold an onward train for its returning locomotive
 
@@ -489,6 +1223,42 @@ eligible crew whose duty budget is exhausted by the wait cannot admit movement.
 Checkpoints taken during either hold resume the same named locomotive custody,
 physical events, car arrivals and delay attribution as uninterrupted execution.
 
+### Position a locomotive for its next freight assignment
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/positioning-journey.json --until-ms 70000000
+```
+
+Locomotive 103 starts at the customer terminal, away from the interchange where
+the tenant's freight needs host haulage. Train 5 moves that actual named unit
+light to the interchange with its own authorized engineer and conductor. After
+rear clearance and its declared turnaround, the same unit becomes available for
+the haulage express. Removing the positioning service leaves the express without
+its assigned power at the origin. Delaying the positioning unit or increasing
+turnaround can delay both the freight departure and the conserved car's arrival.
+
+An onward row with `kind: "locomotive_positioning"` declares this service. Its
+`cars` must be empty, and every dated timetable section it covers must offer zero
+freight capacity. Both physical crew and power cards are required, including a
+call and power duty for the positioning train. Its locomotive count, powered
+count, length, force-checked route, operating rights and traffic reservations are
+checked through the same path as freight. It consumes real train-distance and
+gross-mass-distance while adding no car-distance or shipment arrival.
+
+Positioning services enter the existing dispatch queue in requested-departure
+order within their declared stage. Declare a supplying move ahead of the
+freight service that needs it, and enable `wait_for_power` when finite availability
+or turnaround may hold either service. This executes the supplied positioning
+plan; it does not invent a transfer or optimize the fleet's routes.
+
+`onward.locomotive_positioning` shows the service once its requested departure
+is reached, with actual departure and arrival event keys appearing only after
+commit. The existing crew and power reports retain the named employees and
+locomotive custody through the move and later reuse. `onward.totals` measures the
+combined incoming and onward movement history through the observation horizon.
+Checkpoints preserve those physical, resource and custody prefixes, including
+an engine in transit or awaiting turnaround.
+
 ## Enforce equipment limits throughout a freight journey
 
 ```sh
@@ -515,6 +1285,25 @@ entry findings stay private. Checkpoints bind the equipment declarations and
 resume the same guarded physical prefix. These checks use the scenario's
 supplied ratings and geometry; they do not infer missing infrastructure ratings.
 
+## Compare actual freight service under two operating plans
+
+```sh
+rch exec -- cargo xtask compare-freight --baseline fixtures/shortline/physical-journey.json --candidate fixtures/shortline/congested-journey.json --until-ms 50000000
+```
+
+Both scenarios run through the same simulated time. The report pairs each
+released car by car, shipment and original promise. A negative
+`candidate_minus_baseline_ms` means the candidate reached the destination
+terminal earlier. Each measured delta includes the underlying arrival events.
+When either run has yet to record an arrival, the delta stays null and the car
+counts toward `without_paired_arrival`. The total covers only pairs with both
+arrivals. Each arm also reports its own full service counts.
+
+The two arms must use the same timetable epoch, generated geography, yard
+mappings and demand, including readiness, release times, priorities and
+deadlines. You can vary the trains, timetable, terminal servers and resource
+constraints. Reordering demand rows leaves pairing unchanged.
+
 ## Distribute empty freight cars
 
 ```sh
@@ -536,6 +1325,20 @@ The report lists the movements to make, deliveries, shortages, storage intervals
 remaining cars by yard. Its cost breakdown and flow receipt cover the supplied capacities, costs and
 order penalties. With infeasible physical storage it reports `infeasible` and
 exits 3. Malformed scenarios exit 2.
+
+To route several pools on the same trains, supply `shared_moves` and a `pools`
+array. Each pool lists its eligible moves, car length and gross mass, stock,
+storage allotment and orders. Pools commit in ascending priority and pool ID.
+Each takes its minimum-cost plan within the remaining car, millimetre and
+kilogram limits. The total is the cost of this priority policy. The report
+includes the independently checked combined load on each movement.
+
+```sh
+rch exec -- cargo xtask distribute-empties --scenario fixtures/shortline/shared-empty-moves.json
+```
+
+In this fixture a hopper and one boxcar fit the early service. The second
+boxcar takes the later train, delivering all three cars for $4.50.
 
 ## Generate a Shortline layout
 
@@ -726,6 +1529,20 @@ the exact bytes of the freight file, departure consists and operating permission
 Grades are direction-specific synthetic inputs. Timing uses one speed per train
 with explicit meet holds and off-corridor terminal staging.
 
+To run the full Shortline with its synthetic elevation profile, pass
+`--card shortline/v1` and set `"profile": "profile:sl1-synthetic/v1"`
+at the top level of the freight scenario. Omit `ruling_grade_ppm` from
+both train entries. The run derives each direction's maximum uphill
+grade from the 60-mile spine. The steeper, shorter pitch governs the
+reverse trip.
+
+For coefficient sensitivity studies in Rust, use
+`ShortlinePerformance::load_sensitivity` with `DavisSensitivity::Scale`
+to vary the constant, linear and quadratic resistance terms independently.
+`OneNegativeBLoadedCar` applies a negative linear coefficient to one
+loaded car in the supplied makeup. Each altered force law has its own
+Davis digest.
+
 ### Find a freight car’s earliest delivery
 
 ```sh
@@ -860,6 +1677,90 @@ The generic `scheduler::Scheduler<P>` is a kernel assembly component. An adapter
 `checkpoint()` encodes pending events in key order with their canonical payloads, all origin counters, records, committed outputs and trace. `restore()` requires the expected content digest and replay configuration, checks structural and history consistency, and reconstructs fresh arena slots. Configuration identity binds the caller's scenario/code/table digest, epoch, limits and declared same-tick edges. The regression suite compares a restored continuation with an uninterrupted run and rejects malformed checkpoints even when their digests have been recomputed.
 
 This component does not yet implement railroad event adapters, resource authority, car or crew conservation, actor acceptance/idempotency, integrated world forks, or throughput qualification. Opaque adapter records acquire their domain semantics in the adapter's validator. The static zero-delay cycle/variant registry and cross-ISA evidence also remain outstanding; dynamic bounds do not certify those obligations.
+
+## Run bounded world ensembles
+
+Run generated physical worlds through the runtime's shared admission and slice
+accounting with the offline batch command:
+
+```sh
+rch exec -- cargo xtask run-physical-batch --card shortline-mini/v1 \
+  --seeds 42,43,44 --workers 2 --max-events 100000 --slice-events 256 \
+  --report ensemble.json
+```
+
+The command constructs each mutable world only after admission and uses the
+same checked physical source as `run-physical`. `--freight` selects that
+command's authored, force-checked freight source. Completed worlds appear in
+canonical seed order, with physical traces, event counts, distance totals and
+slice accounting. Input order and worker count do not change a world's
+physical result. The successful aggregate is present only when every enrolled
+world completes; cancelled or failed batches have no successful aggregate.
+
+`--max-events` is one allowance per world across all slices, and
+`--wall-limit-ms` supplies a fixed wall limit. `--queued-worlds`,
+`--working-bytes`, `--retained-bytes` and `--checkpoint-bytes` bound enrollment
+and the declared worker, result and latest-checkpoint accounts. The checkpoint
+limit is per world; the runner retains a bounded latest snapshot rather than
+an ever-growing history of slices. These are declared byte accounts, not an
+operating-system memory sandbox.
+
+To stop after five events per world and export the actual safe snapshots:
+
+```sh
+rch exec -- cargo xtask run-physical-batch --card shortline-mini/v1 \
+  --seeds 42 --workers 1 --max-events 5 --slice-events 2 \
+  --checkpoint-dir paused-worlds --report paused-ensemble.json
+rch exec -- cargo xtask run-physical --card shortline-mini/v1 --seed 42 \
+  --resume paused-worlds/seed-42.checkpoint --report continued-world.json
+```
+
+An event-limited batch reports cancellation and exits 4; its checkpoint rows
+describe partial safe worlds, not completed ensemble results. Resume uses the
+same card, seed and optional freight input, and the standalone runner checks
+the snapshot's binding. Without `--checkpoint-dir`, snapshot references belong
+only to the running process and are not a cross-process recovery mechanism.
+The batch command uses process-local `MemoryStore` accounting and makes no
+daemon authentication, restart-durability or interactive-latency claim.
+
+`frr_runtime::sweep` runs a finite ensemble through the admitted world-job path.
+A host application constructs a shared `SweepPool` from its store, admission
+configuration and separate cells for admission, slice history, diagnostics and
+results. It calls `start` under an existing `DaemonRegion` with a `SweepPlan`
+and a `WorldRunner`. The plan supplies a batch request, compartment, stable
+world addresses, input roots, resource limits and declared per-world byte
+projections.
+
+Each admitted world runs serial event slices on one drained blocking worker.
+A slice reserves its allowance durably before execution; subsequent slices
+spend the same logical run's remaining events and fixed expiry. The slice
+quantum is positive and at most 4,096 events. Finite enrollment must fit the
+plan's active-plus-queued and retained-result limits, and simultaneous sweeps
+share the pool's admission and memory accounts.
+
+`SweepHandle` observes progress and supports explicit cancellation.
+Disconnecting an observer does not cancel the runtime-owned driver; another
+connection can use the job ID, principal and compartment to reconnect while
+the job remains available. Cancellation stops further reservations and waits
+for admitted work to retire. Failed or cancelled ensembles retain safe
+checkpoint references and diagnostics, and publish no partial successful
+manifest. A complete manifest orders every enrolled world by its stable
+address, independently of worker completion order.
+
+Successful output remains charged while its `SweepReport` owns it. Borrow the
+rows through `worlds()` and release the report when consumed. Failed durable
+retirement writes retain their admission tickets for
+`recover_retirements()`; they do not lose ownership or masquerade as live
+workers. Unreadable or truncated slice history refuses further admission,
+and stale grants are checked before world execution. A fresh pool that cannot
+prove an earlier run's monotonic allowance returns `RecoveryRequired` and
+preserves any known checkpoint.
+
+The byte projections bound the coordinator's declared accounts; they do not
+sandbox arbitrary allocations inside a caller's runner or caller-created
+copies. This is the cooperative runtime library path. Daemon command wiring,
+non-cooperative external-tool isolation, optional CPU teams and measured
+interactive drain-latency qualification remain separate work.
 
 ## Repository layout
 

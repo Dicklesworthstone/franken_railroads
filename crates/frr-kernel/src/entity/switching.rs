@@ -31,6 +31,9 @@ impl EntityRoster {
             return Err(EntityError::EmptySwitchWork);
         }
         let train = self.train(work.train)?;
+        if train.locomotive_only {
+            return Err(EntityError::LocomotiveOnly(work.train));
+        }
         let offset = match work.after {
             None => 0,
             Some(key) => {

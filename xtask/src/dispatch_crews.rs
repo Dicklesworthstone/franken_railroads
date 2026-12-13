@@ -87,13 +87,17 @@ pub(crate) fn staff(
             id: AssignmentId::new(id),
             version: run.version,
         };
-        let job = terms.job(
+        let mut job = terms.job(
             assignment,
             window.origin,
             window.destination,
             window.departure,
             window.finish,
         )?;
+        // This timetable-only adapter has no separate operating-leg override.
+        // Physical execution binds its calls to the independently selected
+        // operator instead, including the host of a haulage movement.
+        job.operating_carrier = window.carrier;
         jobs.push((run, name, job));
     }
     jobs.sort_unstable_by_key(|(_, _, job)| (job.call_at, job.id));
@@ -104,6 +108,7 @@ pub(crate) fn staff(
             "service": name,
             "run": occurrence(run),
             "assignment": job.id.id.get(),
+            "operating_carrier": job.operating_carrier.get(),
             "call_ms": job.call_at.get(),
             "report_ms": job.duty.suffix[0].from.get(),
             "release_ms": job.duty.suffix.last().expect("positive securement").to.get(),
@@ -156,6 +161,7 @@ fn refusal_detail(reason: &RosterRefusal) -> Value {
             json!({"jurisdiction": jurisdiction})
         }
         Territory { territory, .. } => json!({"territory":territory}),
+        OperatingCarrier { carrier, .. } => json!({"operating_carrier":carrier.get()}),
         Reserved { by, until, .. } => json!({"assignment":by.id.get(), "until_ms":until.get()}),
         WrongTerminal { at, needed, .. } => json!({"at":at,"needed":needed}),
         Unavailable { until, .. } => json!({"until_ms":until.get()}),

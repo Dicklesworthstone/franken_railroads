@@ -367,6 +367,144 @@ fn restore_refuses_bad_counts_membership_and_trailing_data() {
 }
 
 #[test]
+fn locomotive_only_registration_keeps_cars_conserved_and_empty_freight_invalid() {
+    let mut roster = roster();
+    let before = roster.encode();
+    let train = key(2, 8);
+    let empty = Consist {
+        train,
+        cars: vec![],
+    };
+    assert_eq!(
+        EntityRoster::new([], [empty.clone()], []),
+        Err(EntityError::EmptyConsist(train))
+    );
+    assert_eq!(
+        roster.assemble(empty, carrier()),
+        Err(EntityError::EmptyConsist(train))
+    );
+    assert_eq!(roster.encode(), before);
+    assert_eq!(
+        roster.assemble_locomotive_only(train),
+        Ok(RosterChange::LocomotiveOnlyAssembled { train })
+    );
+    assert!(roster.is_locomotive_only(train));
+    assert!(!roster.is_locomotive_only(key(2, 1)));
+    assert!(!roster.is_locomotive_only(key(2, 99)));
+    assert_eq!(roster.consist(train).unwrap().cars, Vec::<EntityKey>::new());
+    assert_eq!(roster.train_mass(train).unwrap(), Kg::ZERO);
+    assert_eq!(roster.train_length(train).unwrap(), Mm::ZERO);
+    assert_eq!(roster.cars().count(), 3);
+    assert_eq!(roster.verify(), Ok(()));
+    assert_eq!(
+        roster.assemble_locomotive_only(train),
+        Err(EntityError::DuplicateTrain(train))
+    );
+    assert_eq!(
+        roster.assemble_locomotive_only(car(8).key),
+        Err(EntityError::WrongKind {
+            key: car(8).key,
+            expected: 2
+        })
+    );
+    roster.release(train, carrier()).unwrap();
+    assert_eq!(
+        roster.encode(),
+        before,
+        "ordinary rosters retain their exact v1 bytes"
+    );
+    eprintln!(
+        "explicit locomotive-only registration adds no freight car and does not admit an ordinary empty consist"
+    );
+}
+
+#[test]
+fn locomotive_only_identity_cannot_be_repurposed_by_freight_work() {
+    use frr_kernel::entity::SwitchWork;
+    let mut roster = roster();
+    let light = key(2, 8);
+    roster.assemble_locomotive_only(light).unwrap();
+    let before = roster.encode();
+    assert_eq!(
+        roster.split(light, 0, key(2, 9)),
+        Err(EntityError::LocomotiveOnly(light))
+    );
+    assert_eq!(
+        roster.couple(light, key(2, 1)),
+        Err(EntityError::LocomotiveOnly(light))
+    );
+    assert_eq!(
+        roster.couple(key(2, 1), light),
+        Err(EntityError::LocomotiveOnly(light))
+    );
+    assert_eq!(
+        roster.switch(&SwitchWork {
+            train: light,
+            after: None,
+            set_out: vec![],
+            pick_up: vec![car(2).key],
+            custodian: carrier(),
+        }),
+        Err(EntityError::LocomotiveOnly(light))
+    );
+    assert_eq!(roster.encode(), before);
+    assert_eq!(roster.verify(), Ok(()));
+    eprintln!(
+        "a marked positioning train refuses pickup, coupling and splitting atomically, preserving every freight car"
+    );
+}
+
+#[test]
+fn locomotive_only_wire_marker_is_explicit_canonical_and_not_legacy_empty_freight() {
+    let mut light_roster = EntityRoster::new([], [], []).unwrap();
+    let legacy_empty = light_roster.encode();
+    let train = key(2, 8);
+    light_roster.assemble_locomotive_only(train).unwrap();
+    let bytes = light_roster.encode();
+    let v1 = b"frr-kernel/entity-roster/v1\0";
+    let v2 = b"frr-kernel/entity-roster/v2\0";
+    assert!(legacy_empty.starts_with(v1));
+    assert!(bytes.starts_with(v2));
+    assert_eq!(EntityRoster::restore(&bytes).unwrap(), light_roster);
+    for end in 0..bytes.len() {
+        assert!(
+            EntityRoster::restore(&bytes[..end]).is_err(),
+            "truncated at {end}"
+        );
+    }
+    let marker = v2.len() + 8 + 8 + 8;
+    for tag in [0, 2, 255] {
+        let mut changed = bytes.clone();
+        changed[marker] = tag;
+        assert!(
+            EntityRoster::restore(&changed).is_err(),
+            "changed formation tag {tag}"
+        );
+    }
+    let mut without_marker = v1.to_vec();
+    without_marker.extend(0u64.to_be_bytes());
+    without_marker.extend(1u64.to_be_bytes());
+    without_marker.extend(train.to_bytes());
+    without_marker.extend(0u64.to_be_bytes());
+    assert_eq!(
+        EntityRoster::restore(&without_marker),
+        Err(EntityError::EmptyConsist(train))
+    );
+    let mut noncanonical = legacy_empty;
+    noncanonical[..v2.len()].copy_from_slice(v2);
+    assert_eq!(
+        EntityRoster::restore(&noncanonical),
+        Err(EntityError::InvalidWire)
+    );
+    let mut mixed = roster();
+    mixed.assemble_locomotive_only(train).unwrap();
+    assert_eq!(EntityRoster::restore(&mixed.encode()).unwrap(), mixed);
+    eprintln!(
+        "v2 records preserve explicit locomotive-only identities; ordinary v1 and malformed unmarked empty trains cannot acquire that meaning"
+    );
+}
+
+#[test]
 fn intermediate_stop_exchanges_the_named_cut_and_final_setout_retires_train() {
     use frr_kernel::entity::SwitchWork;
     let mut roster = roster();

@@ -11,7 +11,8 @@ use frr_core::{
 use frr_kernel::{
     boarding::ReadinessOrder,
     movement::{
-        MovementReplay, ReplayGuards,
+        CrewDutyProgram, CrewReleaseTransport, CrewRelief, CrewTransport, MovementReplay,
+        ReplayGuards, TrainCrewAssignment,
         connection::{ConnectionInput, TrainServiceBinding, YardAnchorBinding, bind_connection},
     },
     terminal::{TerminalJob, TerminalReplay, TerminalSpec},
@@ -34,6 +35,8 @@ pub(super) struct Scenario {
     power: Option<Value>,
     #[serde(default)]
     equipment: Option<Value>,
+    #[serde(default)]
+    handoffs: Vec<super::interchange::Agreement>,
 }
 
 #[derive(Deserialize)]
@@ -43,15 +46,15 @@ struct Yard {
     terminal: Terminal,
     servers: u16,
 }
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum NamedTerminal {
+pub(super) enum NamedTerminal {
     Yard,
     Interchange,
 }
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
-enum Terminal {
+pub(super) enum Terminal {
     Named(NamedTerminal),
     Customer { customer: usize },
 }
@@ -79,11 +82,25 @@ struct Binding {
     movement: String,
     service_day: i32,
 }
+#[derive(Clone, Copy, Deserialize)]
+#[serde(untagged)]
+enum JobTrain {
+    Incoming(Direction),
+    Number(u64),
+}
+impl JobTrain {
+    fn train(self) -> Result<EntityKey, String> {
+        match self {
+            Self::Incoming(direction) => direction.train(),
+            Self::Number(serial) => key(2, serial),
+        }
+    }
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Job {
     car: u64,
-    train: Direction,
+    train: JobTrain,
     yard: u32,
     duration_ms: u64,
 }
@@ -97,15 +114,25 @@ pub(super) struct Prepared {
     pub(super) source: source::Source,
     pub(super) full: MovementReplay,
     pub(super) work: TerminalReplay,
-    terminals: Vec<TerminalSpec>,
-    jobs: Vec<TerminalJob>,
+    pub(super) terminals: Vec<TerminalSpec>,
+    /// Jobs belonging to the original incoming movement replay only.
+    pub(super) jobs: Vec<TerminalJob>,
+    /// Authored onward work, admitted only after its actual car/train arrival.
+    pub(super) deferred_jobs: Vec<TerminalJob>,
     pub(super) yards: Vec<YardAnchorBinding>,
     pub(super) bindings: BTreeMap<(ServiceRun, u16, u16), TrainServiceBinding>,
     pub(super) onward: Vec<super::onward::Service>,
     pub(super) crew: Option<Value>,
+    pub(super) execute_crew_duties: bool,
     pub(super) power: Option<Value>,
     pub(super) equipment: Option<Value>,
+    pub(super) handoffs: Vec<frr_kernel::movement::interchange::HandoffAttempt>,
+    pub(super) admitted_handoffs: BTreeSet<frr_core::key::HandoffAttemptId>,
     guards: ReplayGuards,
+    crew_reliefs: Vec<CrewRelief>,
+    crew_transports: Vec<CrewTransport>,
+    crew_release_transports: Vec<CrewReleaseTransport>,
+    named_crews: Option<Vec<TrainCrewAssignment>>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,12 +150,50 @@ pub(super) struct View {
 }
 
 impl Scenario {
+    pub(super) fn check_positioning_capacity(
+        &self,
+        dated: &DatedGraph,
+        capacities: &CapacityTable<'_>,
+    ) -> Result<(), String> {
+        for service in &self.onward {
+            service.check_positioning_capacity(dated, capacities)?;
+        }
+        Ok(())
+    }
+
+    /// Server counts and operating policies may vary on the same terminals.
+    pub(super) fn geography(&self) -> (&str, u64, BTreeMap<u32, Terminal>) {
+        (
+            self.card.as_str(),
+            self.seed,
+            self.yards
+                .iter()
+                .map(|yard| (yard.yard, yard.terminal))
+                .collect(),
+        )
+    }
+
     pub(super) fn prepare(
         &self,
         epoch: ScenarioEpoch,
         dated: &DatedGraph,
         digest: Digest,
     ) -> Result<Prepared, String> {
+        for service in &self.onward {
+            if service.is_positioning() && (self.crew.is_none() || self.power.is_none()) {
+                return Err(
+                    "locomotive positioning requires explicit physical crew and power cards".into(),
+                );
+            }
+            if service.operation(dated)? == source::Operation::Haulage
+                && (self.crew.is_none() || self.power.is_none())
+            {
+                return Err(
+                    "onward haulage requires explicit physical crew and power cards for the host operator"
+                        .into(),
+                );
+            }
+        }
         let bytes = serde_json::to_vec(&self.freight).map_err(|e| e.to_string())?;
         let mut source = source::freight(&self.card, self.seed, &bytes, epoch)?;
         super::onward::park(&mut source, &self.onward, dated)?;
@@ -189,18 +254,77 @@ impl Scenario {
                 );
             }
         }
-        let jobs = self
-            .jobs
+        let onward_destinations = self
+            .onward
             .iter()
-            .map(|row| {
-                Ok(TerminalJob {
-                    car: key(3, row.car)?,
-                    train: row.train.train()?,
-                    yard: YardId::new(row.yard),
-                    duration: DurationMs::new(row.duration_ms),
-                })
-            })
-            .collect::<Result<Vec<_>, String>>()?;
+            .map(|service| Ok((service.train()?, service.movement(dated)?.to)))
+            .collect::<Result<BTreeMap<_, _>, String>>()?;
+        let positioning_trains = self
+            .onward
+            .iter()
+            .filter(|service| service.is_positioning())
+            .map(super::onward::Service::train)
+            .collect::<Result<BTreeSet<_>, _>>()?;
+        let mut jobs = Vec::new();
+        let mut deferred_jobs = Vec::new();
+        let mut deferred_visits = BTreeSet::new();
+        for row in &self.jobs {
+            let job = TerminalJob {
+                car: key(3, row.car)?,
+                train: row.train.train()?,
+                yard: YardId::new(row.yard),
+                duration: DurationMs::new(row.duration_ms),
+            };
+            if positioning_trains.contains(&job.train) {
+                return Err(
+                    "locomotive positioning cannot perform freight-car terminal jobs".into(),
+                );
+            }
+            if matches!(job.train.serial(), 1 | 2) {
+                // Preserve the original terminal replay's admission and errors.
+                jobs.push(job);
+                continue;
+            }
+            let destination = onward_destinations.get(&job.train).ok_or_else(|| {
+                format!(
+                    "deferred terminal job names unknown onward train {}",
+                    job.train.serial()
+                )
+            })?;
+            if !seen_yards.contains(&job.yard) {
+                return Err(format!(
+                    "deferred terminal job names unknown yard {}",
+                    job.yard.get()
+                ));
+            }
+            if job.yard != *destination {
+                return Err(format!(
+                    "deferred terminal job for train {} must use its destination yard {}",
+                    job.train.serial(),
+                    destination.get()
+                ));
+            }
+            if source.script.roster.car(job.car).is_none() {
+                return Err(format!(
+                    "deferred terminal job names unknown car {}",
+                    job.car.serial()
+                ));
+            }
+            if job.duration == DurationMs::ZERO {
+                return Err("deferred terminal job duration_ms must be positive".into());
+            }
+            if !deferred_visits.insert((job.car, job.train)) {
+                return Err(format!(
+                    "duplicate deferred terminal job for car {} on train {}",
+                    job.car.serial(),
+                    job.train.serial()
+                ));
+            }
+            // A declared job does not prove that this train carries the car.
+            // The onward compiler must supply its committed arrival before it
+            // can create a TerminalReplay job or publish a readiness cause.
+            deferred_jobs.push(job);
+        }
         // The private compiler resolves movement and handling facts first.
         // Actual roster eligibility is enforced only on the observed prefix.
         let power = if self.onward.is_empty() {
@@ -224,12 +348,12 @@ impl Scenario {
         } else {
             None
         };
-        let guards = ReplayGuards {
-            crews: if self.onward.is_empty() {
+        let (crews, crew_reliefs, crew_transports, crew_release_transports, named_crews) =
+            if self.onward.is_empty() {
                 self.crew
                     .as_ref()
                     .map(|card| {
-                        super::crews::bind(
+                        super::crews::bind_with_reliefs(
                             card,
                             &source.script,
                             &yards,
@@ -238,9 +362,23 @@ impl Scenario {
                         )
                     })
                     .transpose()?
+                    .map_or(
+                        (None, Vec::new(), Vec::new(), Vec::new(), None),
+                        |binding| {
+                            (
+                                Some(binding.plan),
+                                binding.reliefs,
+                                binding.transports,
+                                binding.release_transports,
+                                binding.assignments,
+                            )
+                        },
+                    )
             } else {
-                None
-            },
+                (None, Vec::new(), Vec::new(), Vec::new(), None)
+            };
+        let guards = ReplayGuards {
+            crews,
             equipment: if self.onward.is_empty() {
                 self.equipment
                     .as_ref()
@@ -272,19 +410,53 @@ impl Scenario {
             .map_err(|e| format!("terminal inputs: {e:?}"))?;
         work.run(u64::MAX)
             .map_err(|e| format!("terminal execution: {e:?}"))?;
+        let handoffs = super::interchange::bind(
+            &self.handoffs,
+            &source,
+            &self.onward,
+            &yards,
+            &jobs,
+            &deferred_jobs,
+        )?;
+        let mut admitted_handoffs = BTreeSet::new();
+        if super::interchange::admit(
+            &full,
+            &work,
+            &yards,
+            &handoffs,
+            &mut admitted_handoffs,
+            &mut source.options,
+        )? {
+            full = MovementReplay::with_options(source.script.clone(), source.options.clone())
+                .map_err(|e| format!("physical interchange inputs: {e}"))?;
+            full.run(u64::MAX)
+                .map_err(|e| format!("physical interchange execution: {e}"))?;
+            work = TerminalReplay::new(&full, terminals.clone(), jobs.clone())
+                .map_err(|e| format!("interchange terminal inputs: {e:?}"))?;
+            work.run(u64::MAX)
+                .map_err(|e| format!("interchange terminal execution: {e:?}"))?;
+        }
         Ok(Prepared {
             source,
             full,
             work,
             terminals,
             jobs,
+            deferred_jobs,
             yards,
             bindings,
             onward: self.onward.clone(),
             crew: self.crew.clone(),
+            execute_crew_duties: super::crews::execute_duties(self.crew.as_ref())?,
             power: self.power.clone(),
             equipment: self.equipment.clone(),
+            handoffs,
+            admitted_handoffs,
             guards,
+            crew_reliefs,
+            crew_transports,
+            crew_release_transports,
+            named_crews,
         })
     }
 }
@@ -295,7 +467,7 @@ impl Prepared {
         trip: &CheckedTrip,
         leg: usize,
         dated: &DatedGraph,
-    ) -> Result<(Tick, Tick, EventKey), String> {
+    ) -> Result<(Tick, Option<(Tick, EventKey)>), String> {
         let inbound = leg
             .checked_sub(1)
             .and_then(|i| trip.witnesses.get(i))
@@ -332,11 +504,26 @@ impl Prepared {
         let ready = connection
             .readiness(completion.ready_at(), ReadinessOrder::BeforeClose)
             .map_err(|e| format!("physical readiness: {e:?}"))?;
-        Ok((
-            connection.arrival().committed_by.t,
-            ready.at,
-            completion.completed,
-        ))
+        let handoff = trip.witnesses[leg]
+            .transfer
+            .and_then(|index| dated.transfers[index].handoff);
+        let available = if self.onward.is_empty() && self.handoffs.is_empty() {
+            // The original handling-only experiment checks cutoff eligibility
+            // under its authored handoff floor. It has no receiving physical
+            // train and makes no executed custody or carriage claim.
+            Some((ready.at, completion.completed))
+        } else {
+            super::interchange::readiness(
+                &self.full,
+                trip.trip.car,
+                service.train,
+                dated.movements[trip.witnesses[leg].movement].carrier,
+                handoff,
+                ready.at,
+                completion.completed,
+            )?
+        };
+        Ok((connection.arrival().committed_by.t, available))
     }
 
     pub(super) fn verify_saved(&self, saved: &Saved, until: Tick) -> Result<(), String> {
@@ -349,19 +536,64 @@ impl Prepared {
     }
 
     pub(super) fn advance(&self, until: Tick, saved: Option<&Saved>) -> Result<View, String> {
-        let mut movement = match saved {
-            Some(saved) => MovementReplay::restore_with_guards(
-                self.source.script.clone(),
-                self.source.options.clone(),
-                self.guards.clone(),
-                &saved.movement,
-                saved.movement_digest,
-            ),
-            None => MovementReplay::with_guards(
-                self.source.script.clone(),
-                self.source.options.clone(),
-                self.guards.clone(),
-            ),
+        let mut movement = if !self.crew_reliefs.is_empty()
+            || !self.crew_transports.is_empty()
+            || !self.crew_release_transports.is_empty()
+            || self.named_crews.is_some()
+        {
+            match saved {
+                Some(saved) => MovementReplay::restore_with_crew_program(
+                    self.source.script.clone(),
+                    self.source.options.clone(),
+                    self.guards.clone(),
+                    CrewDutyProgram {
+                        reliefs: self.crew_reliefs.clone(),
+                        transports: self.crew_transports.clone(),
+                        release_transports: self.crew_release_transports.clone(),
+                    },
+                    self.named_crews.clone(),
+                    &saved.movement,
+                    saved.movement_digest,
+                ),
+                None => MovementReplay::with_crew_program(
+                    self.source.script.clone(),
+                    self.source.options.clone(),
+                    self.guards.clone(),
+                    CrewDutyProgram {
+                        reliefs: self.crew_reliefs.clone(),
+                        transports: self.crew_transports.clone(),
+                        release_transports: self.crew_release_transports.clone(),
+                    },
+                    self.named_crews.clone(),
+                ),
+            }
+        } else {
+            match (saved, self.execute_crew_duties && self.onward.is_empty()) {
+                (Some(saved), true) => MovementReplay::restore_with_crew_duties(
+                    self.source.script.clone(),
+                    self.source.options.clone(),
+                    self.guards.clone(),
+                    &saved.movement,
+                    saved.movement_digest,
+                ),
+                (None, true) => MovementReplay::with_crew_duties(
+                    self.source.script.clone(),
+                    self.source.options.clone(),
+                    self.guards.clone(),
+                ),
+                (Some(saved), false) => MovementReplay::restore_with_guards(
+                    self.source.script.clone(),
+                    self.source.options.clone(),
+                    self.guards.clone(),
+                    &saved.movement,
+                    saved.movement_digest,
+                ),
+                (None, false) => MovementReplay::with_guards(
+                    self.source.script.clone(),
+                    self.source.options.clone(),
+                    self.guards.clone(),
+                ),
+            }
         }
         .map_err(|e| format!("physical checkpoint: {e}"))?;
         let mut terminal = match saved {
@@ -396,6 +628,7 @@ impl Prepared {
             "movement_trace": movement_report.trace, "movement_events": movement_report.events,
             "pending_movement_events": movement_report.pending,
             "terminal_trace": terminal_report.trace,
+            "interchange": super::interchange::report(&movement),
             "pending_terminal_events": terminal_report.pending,
             "car_arrivals": movement.arrivals().map(|a| json!({
                 "car": a.car.serial().to_string(), "train": a.train.serial().to_string(),

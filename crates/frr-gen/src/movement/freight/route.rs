@@ -3,7 +3,7 @@ use super::{FreightSetupError, FreightTrain};
 use crate::{
     GeneratedTopology, LinkKind,
     movement::{
-        corridor::{Corridor, MeetError, Passage},
+        corridor::{Corridor, MeetError, Passage, RouteDwell},
         sampling::OperatingSetup,
     },
     performance::{RailCondition, ShortlinePerformance},
@@ -98,6 +98,41 @@ pub fn schedule_freight_route(
         passages,
         input,
     })
+}
+
+/// Schedule the same force-checked shortest path with explicitly authored
+/// internal stops. Dwell anchors must already lie on that path; this does not
+/// reroute to collect a relief crew. Traffic admission must reserve the returned
+/// full occupations, including the rear retained through each dwell.
+pub fn schedule_freight_route_with_dwells(
+    topology: &GeneratedTopology,
+    model: &ShortlinePerformance,
+    origin: AnchorId,
+    destination: AnchorId,
+    train: FreightTrain,
+    dwells: &[RouteDwell],
+) -> Result<FreightRoute, FreightRouteError> {
+    let mut route = schedule_freight_route(topology, model, origin, destination, train)?;
+    if dwells.is_empty() {
+        return Ok(route);
+    }
+    route.passages = Corridor::new(&topology.graph, origin, &route.links, &[])
+        .and_then(|corridor| corridor.schedule_one_with_dwells(route.setup.train, dwells))
+        .map_err(FreightRouteError::Motion)?;
+    let durations: BTreeMap<_, _> = dwells.iter().map(|row| (row.at, row.duration_ms)).collect();
+    let mut bytes = b"frr.gen.freight-route-dwells/v1\0fixed-internal-anchor-durations;rear-clear-in-distance-space\0".to_vec();
+    bytes.extend_from_slice(route.input.as_bytes());
+    bytes.extend_from_slice(&(dwells.len() as u64).to_be_bytes());
+    // Bind in route order so source array order cannot alter an identical
+    // physical program. The motion constructor has refused all duplicates.
+    for passage in &route.passages {
+        if let Some(duration) = durations.get(&passage.from) {
+            bytes.extend_from_slice(&passage.from.to_bytes());
+            bytes.extend_from_slice(&duration.to_be_bytes());
+        }
+    }
+    route.input = ContentHash::hash(&bytes);
+    Ok(route)
 }
 
 /// Route search uses metadata lengths, while motion uses graph spans. Check

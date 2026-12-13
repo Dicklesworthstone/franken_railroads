@@ -238,6 +238,49 @@ fn verify_rolling(
     None
 }
 
+/// Find the first future cut at which continuing the current open activity
+/// would prove a violation of a clause not already reported for this assignment.
+/// The observed prefix is validated before any early return. Start findings
+/// concern that prefix and do not schedule another alarm.
+///
+/// This is only a wake-up time, not an observed activity or a compliance
+/// certificate. The caller must recheck the actual journal at that cut and
+/// discard the wake-up if the open activity changed or the employee released.
+/// Missing history still permits a future violation proved by the recorded
+/// lower bound; `None` never resolves that missing history.
+pub fn next_due(
+    employee: EmployeeRef,
+    history: &DutyHistory,
+    actual: &ActualDuty,
+    regime: &HosRegime,
+) -> Result<Option<Tick>, DutyFault> {
+    let observed = verify(employee, history, actual, regime)?;
+    if actual.through == Tick::new(i64::MAX)
+        || actual.open.is_none_or(|activity| !is_duty(activity))
+    {
+        return Ok(None);
+    }
+
+    // The independent verifier integrates interval boundaries, not individual
+    // ticks. Extending a private copy to the clock end therefore finds every
+    // representable crossing without changing or committing the actual facts.
+    let mut continued = actual.clone();
+    continued.through = Tick::new(i64::MAX);
+    let forecast = verify(employee, history, &continued, regime)?;
+    Ok(forecast
+        .violations
+        .into_iter()
+        .filter(|finding| {
+            finding.at > actual.through
+                && !observed
+                    .violations
+                    .iter()
+                    .any(|prior| prior.clause == finding.clause)
+        })
+        .map(|finding| finding.at)
+        .min())
+}
+
 /// Audit a single report or continuation through a closed or open evaluation
 /// cut. Known start/refusal and clause violations appear in the report.
 /// Missing clauses preserve positive findings supported by observed activity.

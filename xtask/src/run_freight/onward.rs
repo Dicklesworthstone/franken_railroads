@@ -2,6 +2,12 @@
 //! The finite schedule is compiled privately. Only committed physical prefixes
 //! and already issued itinerary revisions enter the observer report.
 use super::*;
+
+mod continuation;
+mod dispatch;
+mod journey;
+mod positioning;
+mod recovery;
 use crate::run_physical::source;
 use frr_core::{
     key::RailroadId,
@@ -10,7 +16,7 @@ use frr_core::{
 use frr_gen::{
     movement::{
         admission::RouteCalendar,
-        corridor::Passage,
+        corridor::{Passage, RouteDwell},
         freight::{FreightTrain, schedule_freight_route},
     },
     performance::{Makeup, RailCondition, ShortlinePerformance, VehicleClass},
@@ -19,14 +25,19 @@ use frr_kernel::{
     boarding::{BoardingInput, BoardingRow, ReadinessCause, ReadinessOrder, ScheduledReadiness},
     entity::{CarLocation, Consist},
     movement::{
-        DepartureConsist, MovementReplay, MovementScript, MovementStage, ReplayGuards,
-        ReplayOptions, RunStep, TrainRun,
+        CrewDutyProgram, CrewReleaseTransport, CrewRelief, CrewTransport, DepartureConsist,
+        MovementReplay, MovementScript, MovementStage, ReplayGuards, ReplayOptions, RunStep,
+        TrainCrewAssignment, TrainRun,
         connection::{TrainServiceBinding, YardAnchorBinding},
-        dispatch::{DispatchRequest, ParkedTrain, compile_dispatch},
+        dispatch::{DispatchHandoff, DispatchRequest, ParkedTrain, compile_dispatch_with_handoffs},
         execution::{ExecutionInput, ExecutionStatus, observe_execution},
     },
+    terminal::{TerminalCalendar, TerminalReplay},
 };
-use frr_plan::check::{connections::Boarding, itinerary::CarryingLeg};
+use frr_plan::check::{
+    connections::Boarding,
+    itinerary::{CarryingLeg, Handoff},
+};
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,6 +45,8 @@ pub(super) struct Service {
     train: u64,
     movement: String,
     service_day: i32,
+    #[serde(default)]
+    kind: ServiceKind,
     /// Genuine cars already in the initial parked consist, before transfers.
     cars: Vec<u64>,
     locomotives: u32,
@@ -45,6 +58,28 @@ pub(super) struct Service {
     ruling_grade_ppm: i32,
     #[serde(default)]
     departure_delay_ms: u64,
+    /// Fixed internal stops, numbered by the selected physical route's passages.
+    #[serde(default)]
+    dwells: Vec<Dwell>,
+    /// The synthetic transit permission requested for this carrying service.
+    /// Omission retains owner-carrier operation for existing scenarios.
+    #[serde(default)]
+    operation: Option<source::Operation>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Dwell {
+    after_step: u32,
+    duration_ms: u64,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ServiceKind {
+    #[default]
+    Freight,
+    LocomotivePositioning,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -65,10 +100,42 @@ impl From<Rail> for RailCondition {
 }
 
 impl Service {
-    fn train(&self) -> Result<EntityKey, String> {
+    pub(super) fn route_dwells(&self, passages: &[Passage]) -> Result<Vec<RouteDwell>, String> {
+        self.dwells
+            .iter()
+            .map(|dwell| {
+                let index = usize::try_from(dwell.after_step)
+                    .map_err(|_| "onward dwell step is outside the route")?;
+                if index
+                    .checked_add(1)
+                    .is_none_or(|next| next >= passages.len())
+                {
+                    return Err("onward dwell must follow an internal physical route step".into());
+                }
+                Ok(RouteDwell {
+                    at: passages[index].to,
+                    duration_ms: dwell.duration_ms,
+                })
+            })
+            .collect()
+    }
+
+    pub(super) fn is_positioning(&self) -> bool {
+        self.kind == ServiceKind::LocomotivePositioning
+    }
+
+    pub(super) fn check_positioning_capacity(
+        &self,
+        dated: &DatedGraph,
+        capacities: &CapacityTable<'_>,
+    ) -> Result<(), String> {
+        positioning::check_capacity(self, dated, capacities)
+    }
+
+    pub(super) fn train(&self) -> Result<EntityKey, String> {
         physical::key(2, self.train)
     }
-    fn movement<'a>(&self, dated: &'a DatedGraph) -> Result<&'a CarryingLeg, String> {
+    pub(super) fn movement<'a>(&self, dated: &'a DatedGraph) -> Result<&'a CarryingLeg, String> {
         dated
             .labels
             .iter()
@@ -85,6 +152,9 @@ impl Service {
                 )
             })
     }
+    pub(super) fn operation(&self, dated: &DatedGraph) -> Result<source::Operation, String> {
+        source::Operation::for_carrier(self.movement(dated)?.carrier, self.operation)
+    }
     fn binding(&self, dated: &DatedGraph) -> Result<TrainServiceBinding, String> {
         let movement = self.movement(dated)?;
         Ok(TrainServiceBinding {
@@ -96,14 +166,14 @@ impl Service {
     }
 }
 
-/// Establish initial parked consists from explicitly supplied, conserved cars.
-/// No car is invented to stand in for an empty locomotive-only train.
+/// Establish parked freight from conserved cars and separately identify
+/// explicit locomotive-only services. Ordinary empty freight is still invalid.
 pub(super) fn park(
     source: &mut source::Source,
     services: &[Service],
     dated: &DatedGraph,
 ) -> Result<(), String> {
-    let owner = RailroadId::new_checked(1);
+    let mut roster = source.script.roster.clone();
     let mut segments = BTreeSet::new();
     for service in services {
         if service.train <= 2 {
@@ -113,15 +183,18 @@ pub(super) fn park(
         if !segments.insert((binding.run, binding.board_at_stop, binding.set_out_at_stop)) {
             return Err("a dated carrying segment has multiple onward physical trains".into());
         }
-        if service.movement(dated)?.carrier != owner {
-            return Err(
-                "onward physical services currently require the declared synthetic owner carrier 1"
-                    .into(),
-            );
+        service.operation(dated)?;
+        if service.is_positioning() {
+            if !service.cars.is_empty() {
+                return Err("locomotive positioning cannot carry parked freight cars".into());
+            }
+            roster
+                .assemble_locomotive_only(binding.train)
+                .map_err(|e| format!("initial parked locomotive positioning train: {e}"))?;
+            continue;
         }
-        source
-            .script
-            .roster
+        let custodian = service.movement(dated)?.carrier;
+        roster
             .assemble(
                 Consist {
                     train: binding.train,
@@ -131,11 +204,125 @@ pub(super) fn park(
                         .map(|&id| physical::key(3, id))
                         .collect::<Result<_, _>>()?,
                 },
-                owner,
+                custodian,
             )
             .map_err(|e| format!("initial parked onward consist: {e}"))?;
     }
+    // No earlier train is assembled if a later service has unsupported rights,
+    // duplicate membership, or cars held by another custodian.
+    source.script.roster = roster;
     Ok(())
+}
+
+#[cfg(test)]
+mod parking_tests {
+    use super::*;
+
+    fn fixture(
+        carrier: u32,
+        custodian: Option<u32>,
+        operation: Option<&str>,
+    ) -> (source::Source, DatedGraph, Vec<Service>) {
+        let mut scenario: Value = serde_json::from_slice(include_bytes!(
+            "../../../fixtures/shortline/multileg-journey.json"
+        ))
+        .unwrap();
+        scenario["timetable"]["services"][1]["carrier"] = json!(carrier);
+        // These tests admit parked consists and rights declarations, not an
+        // itinerary. No commercial handoff is inferred from a transit mode.
+        scenario["timetable"]["connections"] = json!([]);
+        if let Some(custodian) = custodian {
+            scenario["physical"]["freight"]["cars"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|row| row["id"] == 30)
+                .unwrap()["external_custodian"] = json!(custodian);
+        }
+        if let Some(operation) = operation {
+            scenario["physical"]["onward"][0]["operation"] = json!(operation);
+        }
+        let table: crate::plan_trip::Timetable =
+            serde_json::from_value(scenario["timetable"].clone()).unwrap();
+        let (_, dated) = table.expand().unwrap();
+        let source = source::freight(
+            "shortline-mini/v1",
+            42,
+            &serde_json::to_vec(&scenario["physical"]["freight"]).unwrap(),
+            table.epoch(),
+        )
+        .unwrap();
+        let mut services: Vec<Service> =
+            serde_json::from_value(scenario["physical"]["onward"].clone()).unwrap();
+        // The owner train is assembled first, so a later tenant refusal also
+        // exercises atomicity across the entire parking batch.
+        services.reverse();
+        (source, dated, services)
+    }
+
+    #[test]
+    fn owner_and_tenant_park_only_their_own_initial_external_cars() {
+        for operation in ["trackage", "haulage"] {
+            let (mut source, dated, services) = fixture(2, Some(2), Some(operation));
+            let count = source.script.roster.cars().len();
+            assert_eq!(
+                source.script.roster.location(physical::key(3, 30).unwrap()),
+                Some(CarLocation::External(RailroadId::new_checked(2)))
+            );
+            park(&mut source, &services, &dated).unwrap();
+            assert_eq!(
+                source.script.roster.location(physical::key(3, 30).unwrap()),
+                Some(CarLocation::Train(physical::key(2, 3).unwrap()))
+            );
+            assert_eq!(
+                source.script.roster.location(physical::key(3, 21).unwrap()),
+                Some(CarLocation::Train(physical::key(2, 4).unwrap()))
+            );
+            assert_eq!(source.script.roster.cars().len(), count);
+            source.script.roster.verify().unwrap();
+        }
+        let (mut legacy, dated, services) = fixture(1, None, None);
+        park(&mut legacy, &services, &dated).unwrap();
+        assert_eq!(
+            legacy.script.roster.location(physical::key(3, 30).unwrap()),
+            Some(CarLocation::Train(physical::key(2, 3).unwrap()))
+        );
+        eprintln!(
+            "owner and declared tenant parking conserve each named car without transferring another carrier's initial custody"
+        );
+    }
+
+    #[test]
+    fn later_parking_failures_preserve_the_complete_initial_roster() {
+        for (carrier, custodian, operation, expected) in [
+            (2, None, Some("trackage"), "initial parked onward consist"),
+            (2, Some(2), None, "requires explicit trackage or haulage"),
+            (
+                2,
+                Some(2),
+                Some("owner"),
+                "operation owner does not serve commercial carrier",
+            ),
+            (
+                3,
+                Some(2),
+                Some("trackage"),
+                "unsupported synthetic commercial carrier",
+            ),
+        ] {
+            let (mut source, dated, services) = fixture(carrier, custodian, operation);
+            let before = source.script.roster.clone();
+            let error = park(&mut source, &services, &dated).unwrap_err();
+            assert!(error.contains(expected), "{error}");
+            assert_eq!(
+                source.script.roster, before,
+                "refusal partially assembled a prior owner train"
+            );
+        }
+        eprintln!(
+            "foreign custody, undeclared tenant rights, incompatible operations and unknown carriers leave parking unchanged"
+        );
+    }
 }
 
 struct Selection {
@@ -144,11 +331,16 @@ struct Selection {
     service: TrainServiceBinding,
     activated: Tick,
     recovery: bool,
+    observable_from: Tick,
+    /// The exact handoff checked for this leg, including a replacement's
+    /// opening transfer whose previous leg is outside the replacement suffix.
+    handoff: Option<Handoff>,
 }
 
 struct DepartureTiming {
     train: EntityKey,
     run: frr_core::service::ServiceRun,
+    kind: ServiceKind,
     requested: Tick,
     admitted: Tick,
     holds: Vec<DepartureHold>,
@@ -158,6 +350,7 @@ struct DepartureTiming {
 enum HoldCause {
     Power,
     Traffic,
+    Crew,
 }
 
 struct DepartureHold {
@@ -168,18 +361,20 @@ struct DepartureHold {
 
 impl DepartureTiming {
     /// Attribute only the elapsed part of each hold, never its future end.
-    fn observed_wait(&self, until: Tick) -> (i128, i128) {
+    fn observed_wait(&self, until: Tick) -> (i128, i128, i128) {
         let mut power = 0;
         let mut traffic = 0;
+        let mut crew = 0;
         for hold in &self.holds {
             let elapsed =
                 (i128::from(until.min(hold.to).get()) - i128::from(hold.from.get())).max(0);
             match hold.cause {
                 HoldCause::Power => power += elapsed,
                 HoldCause::Traffic => traffic += elapsed,
+                HoldCause::Crew => crew += elapsed,
             }
         }
-        (power, traffic)
+        (power, traffic, crew)
     }
 
     fn hold_status(&self, until: Tick) -> &'static str {
@@ -190,15 +385,22 @@ impl DepartureTiming {
             .map(|hold| hold.cause)
         {
             Some(HoldCause::Power) => "held_for_power",
+            Some(HoldCause::Crew) => "held_for_crew",
             _ => "held_for_traffic",
         }
     }
 }
 
 pub(super) struct Prepared {
+    pub(super) reports: Vec<MissReport>,
     script: MovementScript,
     options: ReplayOptions,
     guards: ReplayGuards,
+    named_crews: Option<Vec<TrainCrewAssignment>>,
+    execute_crew_duties: bool,
+    crew_reliefs: Vec<CrewRelief>,
+    crew_transports: Vec<CrewTransport>,
+    crew_release_transports: Vec<CrewReleaseTransport>,
     requested_departures: BTreeMap<EntityKey, Tick>,
     recovery_input: BoardingInput,
     recovery_causes: Vec<ReadinessCause>,
@@ -208,6 +410,14 @@ pub(super) struct Prepared {
     moves: Vec<frr_kernel::movement::ScheduledSwitch>,
     dispatch_binding: Digest,
     departure_timings: Vec<DepartureTiming>,
+    covered_itineraries: Vec<(Digest, Tick)>,
+    terminal: Option<TerminalWork>,
+}
+
+struct TerminalWork {
+    source: MovementReplay,
+    calendar: TerminalCalendar,
+    onward_jobs: usize,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -217,6 +427,15 @@ pub(super) struct Saved {
     movement_digest: Digest,
     recovery_boarding: Vec<u8>,
     recovery_boarding_digest: Digest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    terminal: Option<SavedTerminal>,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedTerminal {
+    bytes: Vec<u8>,
+    digest: Digest,
 }
 
 pub(super) struct View {
@@ -224,6 +443,43 @@ pub(super) struct View {
     pub report: Value,
     pub pending: usize,
     pub made: usize,
+    pub missed: usize,
+    /// Issued itineraries with physical final-leg coverage. A missing event
+    /// means that no qualifying terminal arrival has committed by the horizon.
+    pub final_legs: BTreeMap<Digest, Option<frr_kernel::EventKey>>,
+}
+
+fn preserve_work(previous: &TerminalReplay, next: &TerminalReplay) -> Result<(), String> {
+    for completion in previous.completions() {
+        if next.completion(completion.arrival.car, completion.arrival.train) != Some(completion) {
+            return Err("onward stage changed an earlier terminal work completion".into());
+        }
+    }
+    Ok(())
+}
+
+fn preserve_movement(previous: &MovementReplay, next: &MovementReplay) -> Result<(), String> {
+    for arrival in previous.arrivals() {
+        if !next.arrivals().any(|actual| actual == arrival) {
+            return Err("onward stage changed a committed source arrival".into());
+        }
+    }
+    for transfer in previous.committed_switches() {
+        if !next.committed_switches().any(|actual| actual == transfer) {
+            return Err("onward stage changed a committed custody transfer".into());
+        }
+    }
+    for transfer in previous.custody_transfers() {
+        if !next.custody_transfers().any(|actual| actual == transfer) {
+            return Err("onward stage changed a committed interchange custody event".into());
+        }
+    }
+    for event in previous.handoff_events() {
+        if !next.handoff_events().any(|actual| actual == event) {
+            return Err("onward stage changed a committed interchange workflow event".into());
+        }
+    }
+    Ok(())
 }
 
 fn tick_after(at: Tick) -> Result<Tick, String> {
@@ -257,9 +513,9 @@ fn retime_power(
 /// Every retry strictly advances time to a resource boundary; neither calendar
 /// is spent until both admit the same complete movement. In particular, a
 /// traffic delay may invalidate a power gap before a later fixed incoming duty.
-fn admit_departure(
-    calendar: &mut RouteCalendar,
-    power: Option<&mut super::power::Dispatch>,
+fn preview_departure(
+    calendar: &RouteCalendar,
+    power: Option<&super::power::Dispatch>,
     train: EntityKey,
     carrier: RailroadId,
     passages: &[Passage],
@@ -274,7 +530,7 @@ fn admit_departure(
     let mut holds = Vec::new();
     let Some(power) = power else {
         let admitted = calendar
-            .admit(passages, requested)
+            .preview(passages, requested)
             .map_err(|e| format!("onward route admission: {e}"))?;
         if admitted.departure > requested {
             holds.push(DepartureHold {
@@ -311,53 +567,108 @@ fn admit_departure(
             candidate = admitted.departure;
             continue;
         }
-        power.reserve(actual)?;
+        return Ok((admitted, holds));
+    }
+}
+
+/// An unissued call may retry on its declared finite grid. Each trial first
+/// resolves the complete power/traffic timing, then checks the whole crew duty
+/// from that trial's call basis through securement and handover. Failed trials
+/// consume no track, locomotive or employee reservations.
+fn admit_departure(
+    calendar: &mut RouteCalendar,
+    mut power: Option<&mut super::power::Dispatch>,
+    mut crews: Option<&mut super::crews::Dispatch>,
+    train: EntityKey,
+    carrier: RailroadId,
+    passages: &[Passage],
+    requested: Tick,
+) -> Result<
+    (
+        frr_gen::movement::admission::RouteAdmission,
+        Vec<DepartureHold>,
+    ),
+    String,
+> {
+    let candidates = match crews.as_deref() {
+        Some(crews) => crews.candidates(requested)?,
+        None => vec![requested],
+    };
+    for basis in candidates {
+        let (admitted, mut holds) =
+            preview_departure(calendar, power.as_deref(), train, carrier, passages, basis)?;
+        let assignment = if let Some(crews) = crews.as_deref() {
+            let Some(assignment) = crews.preview(train, carrier, basis, &admitted.passages)? else {
+                continue;
+            };
+            Some(assignment)
+        } else {
+            None
+        };
+        if basis > requested {
+            holds.insert(
+                0,
+                DepartureHold {
+                    from: requested,
+                    to: basis,
+                    cause: HoldCause::Crew,
+                },
+            );
+        }
+        if let (Some(crews), Some(assignment)) = (crews.as_deref_mut(), assignment) {
+            crews.reserve(train, assignment)?;
+        }
+        if let Some(power) = power.as_deref_mut() {
+            let duty = power.duty(train, carrier, &admitted.passages)?;
+            power.reserve(duty)?;
+        }
         calendar
             .reserve(&admitted.passages)
             .map_err(|e| format!("onward joint route reservation: {e}"))?;
         return Ok((admitted, holds));
     }
+    Err(format!(
+        "freight crew retry policy exhausted for train {}: no complete eligible crew without displacing a committed duty",
+        train.serial(),
+    ))
 }
 
 pub(super) fn prepare(
     physical: &physical::Prepared,
     initial: &input::Prepared,
     original: &BoardingReplay,
-    planning: &FreightSession,
+    initial_reports: &[MissReport],
     dated: &DatedGraph,
     digest: Digest,
 ) -> Result<Option<Prepared>, String> {
     if physical.onward.is_empty() {
         return Ok(None);
     }
-    let mut bindings = BTreeMap::new();
-    let mut parked = Vec::new();
-    for service in &physical.onward {
-        let movement = service.movement(dated)?;
-        let binding = service.binding(dated)?;
-        bindings.insert(segment(movement), binding);
-        parked.push(ParkedTrain {
-            train: binding.train,
-            yard: movement.from,
-            custodian: movement.carrier,
-        });
-    }
-    let binding_for = |trip: &CheckedTrip, leg: usize| -> Result<TrainServiceBinding, String> {
-        let witness = trip
-            .witnesses
-            .get(leg)
-            .ok_or("onward itinerary witness is missing")?;
-        bindings
-            .get(&segment(&dated.movements[witness.movement]))
-            .copied()
-            .ok_or_else(|| {
-                format!(
-                    "car {} has no onward physical service for its selected leg",
-                    trip.trip.car.serial()
-                )
-            })
-    };
+    let mut journey = journey::Journey::new(physical, dated)?;
     let mut selections = Vec::new();
+    let mut transfers = Vec::new();
+    for attempt in &initial.attempts {
+        let selected = Selection {
+            trip: attempt.trip.clone(),
+            leg: attempt.leg,
+            service: journey.binding(&attempt.trip, attempt.leg, dated)?,
+            activated: attempt.trip.trip.built_at,
+            recovery: false,
+            observable_from: attempt.trip.trip.built_at,
+            handoff: attempt.trip.witnesses[attempt.leg]
+                .transfer
+                .and_then(|index| dated.transfers[index].handoff),
+        };
+        let previous = attempt
+            .leg
+            .checked_sub(1)
+            .ok_or("onward transfer requires a physical inbound leg")?;
+        let incoming = &dated.movements[attempt.trip.witnesses[previous].movement];
+        let inbound = journey.incoming(physical, incoming)?.train;
+        journey.include(&selected, dated)?;
+        transfers.push((selections.len(), inbound));
+        selections.push(selected);
+    }
     let mut recovery_input = BoardingInput {
         input: digest,
         epoch: physical.full.epoch(),
@@ -365,393 +676,224 @@ pub(super) fn prepare(
         readiness: Vec::new(),
     };
     let mut recovery_causes = Vec::new();
-    for attempt in &initial.attempts {
-        selections.push(Selection {
-            trip: attempt.trip.clone(),
-            leg: attempt.leg,
-            service: binding_for(&attempt.trip, attempt.leg)?,
-            activated: attempt.trip.trip.built_at,
-            recovery: false,
-        });
-        let active = planning
-            .book()
-            .active(attempt.car)
-            .ok_or("onward car lost its active itinerary")?;
-        if active.receipt.itinerary == attempt.trip.receipt.itinerary {
-            continue;
-        }
-        let (activated, opening) = planning
-            .decisions()
-            .iter()
-            .find_map(|decision| {
-                if let SessionDecision::Report { at, decision } = decision
-                    && let RecoveryOutcome::Replaced {
-                        trip,
-                        opening_transfer,
-                        ..
-                    } = &decision.outcome
-                    && trip.receipt.itinerary == active.receipt.itinerary
-                {
-                    Some((*at, *opening_transfer))
-                } else {
-                    None
-                }
-            })
-            .ok_or("replacement has no delivered planning decision")?;
-        let movement = &dated.movements[active.witnesses[0].movement];
-        let boarding = Boarding {
-            run: movement.board.run(),
-            stop: movement.board.stop(),
-            block: movement.block,
-        };
-        let mut ready = attempt.ready.max(tick_after(activated)?);
-        if let Some(index) = opening {
-            let transfer = dated
-                .transfers
-                .get(index)
-                .ok_or("replacement opening transfer is missing")?;
-            if transfer.outbound != active.witnesses[0].movement {
-                return Err(
-                    "replacement opening transfer differs from the selected movement".into(),
-                );
-            }
-            ready = ready.max(
-                attempt
-                    .arrived
-                    .checked_add(transfer.standard)
-                    .map_err(|e| e.to_string())?,
-            );
-            if let Some(handoff) = transfer.handoff {
-                ready = ready.max(handoff.eligible_at);
-            }
-        }
-        if let Some(row) = recovery_input
-            .rows
-            .iter_mut()
-            .find(|row| row.boarding() == boarding)
-        {
-            if row.stop != movement.board {
-                return Err("conflicting replacement boarding rows".into());
-            }
-            row.cars.push(attempt.car);
-        } else {
-            recovery_input.rows.push(BoardingRow {
-                stop: movement.board.clone(),
-                block: movement.block,
-                cars: vec![attempt.car],
-                superseded_at: None,
-            });
-        }
-        recovery_input.readiness.push(ScheduledReadiness {
-            boarding,
-            car: attempt.car,
-            at: ready,
-            order: ReadinessOrder::BeforeClose,
-        });
-        let cause = initial
-            .causes
-            .iter()
-            .find(|cause| cause.car == attempt.car && cause.boarding == attempt.boarding)
-            .ok_or("physical replacement has no authenticated work completion")?;
-        recovery_causes.push(ReadinessCause {
-            boarding,
-            car: attempt.car,
-            committed_by: cause.committed_by,
-        });
-        selections.push(Selection {
-            trip: active.clone(),
-            leg: 0,
-            service: binding_for(active, 0)?,
-            activated,
-            recovery: true,
-        });
-    }
-    let mut recovery = BoardingReplay::with_causes(recovery_input.clone(), recovery_causes.clone())
-        .map_err(|e| format!("recovery boarding inputs: {e}"))?;
+    // Fix all alternative rows and memberships before assigning event targets.
+    continuation::seed(physical, initial, &mut recovery_input, dated)?;
+    let mut recovery = BoardingReplay::with_causes(recovery_input.clone(), Vec::new())
+        .map_err(|e| format!("onward boarding inputs: {e}"))?;
     recovery
         .run(u64::MAX)
-        .map_err(|e| format!("recovery boarding execution: {e}"))?;
-    let mut requests = Vec::new();
-    for attempt in &initial.attempts {
-        let current = selections
-            .iter()
-            .rev()
-            .find(|row| row.trip.trip.car == attempt.car)
-            .ok_or("onward selection missing")?;
-        let previous = attempt
-            .leg
-            .checked_sub(1)
-            .ok_or("onward transfer requires a physical inbound leg")?;
-        let incoming = &dated.movements[attempt.trip.witnesses[previous].movement];
-        let inbound = physical
-            .bindings
-            .get(&segment(incoming))
-            .ok_or("onward inbound physical binding is absent")?
-            .train;
-        requests.push(DispatchRequest {
-            car: attempt.car,
-            inbound,
-            target: current.service,
-            movement: dated.movements[current.trip.witnesses[current.leg].movement].clone(),
-            activated_at: current.activated,
-            boarding: if current.recovery {
-                &recovery
-            } else {
-                original
-            },
-        });
-    }
-    let dispatch = compile_dispatch(
-        &physical.full,
-        &physical.work,
-        &physical.yards,
-        &parked,
-        &requests,
-    )
-    .map_err(|e| format!("onward terminal dispatch: {e}"))?;
-    let model = ShortlinePerformance::load().map_err(|e| e.to_string())?;
-    let mut script = physical.source.script.clone();
-    let mut options = physical.source.options.clone();
-    let mut runs = Vec::new();
-    let mut departures = Vec::new();
-    let mut route_inputs = Vec::new();
-    let mut departure_timings = Vec::new();
-    let mut complements = physical.source.complements.clone();
-    for service in &physical.onward {
-        complements.insert(service.train()?, (service.locomotives, service.powered));
-    }
-    let mut power_dispatch = physical
-        .power
-        .as_ref()
-        .map(|card| {
-            super::power::Dispatch::new(
-                card,
-                &script,
-                options
-                    .departures
-                    .as_deref()
-                    .ok_or("onward power has no incoming departure basis")?,
-                &physical.source.complements,
-                &complements,
-                &physical.yards,
-            )
-        })
-        .transpose()?
-        .flatten();
-    let units: BTreeMap<_, _> = script
-        .resources
-        .iter()
-        .map(|r| (r.span.link().link, r.unit))
-        .collect();
-    let anchors: BTreeMap<_, _> = physical
-        .yards
-        .iter()
-        .map(|row| (row.yard, row.anchor))
-        .collect();
-    let spans: BTreeMap<_, _> = script
-        .resources
-        .iter()
-        .map(|resource| (resource.unit, resource.span))
-        .collect();
-    let mut calendar = RouteCalendar::default();
-    for run in &script.runs {
-        let passages = run
-            .steps
-            .iter()
-            .map(|step| {
-                Ok(Passage {
-                    span: *spans
-                        .get(&step.unit)
-                        .ok_or("incoming occupation has no physical resource")?,
-                    from: step.from,
-                    to: step.to,
-                    enter: step.enter,
-                    exit: step.exit,
-                    clear: step.clear,
+        .map_err(|e| format!("onward boarding execution: {e}"))?;
+    let mut reports = initial_reports.to_vec();
+    let mut planning = recovery::plan(initial, &reports, None)?;
+    let mut attempts = Vec::new();
+    let mut consumed = Vec::new();
+    let mut builder = dispatch::Builder::new(physical, dated, digest)?;
+    let mut full = builder.replay()?;
+    let mut work = physical.work.clone();
+    let mut calendar =
+        TerminalCalendar::new(&full, physical.terminals.clone(), physical.jobs.clone())
+            .map_err(|e| format!("initial terminal reservations: {e}"))?;
+    let mut onward_jobs = 0_usize;
+    recovery::install(
+        &planning,
+        initial,
+        physical,
+        &full,
+        &work,
+        &mut journey,
+        &mut selections,
+        &mut transfers,
+        &mut recovery_input,
+        &mut recovery_causes,
+        &mut attempts,
+        dated,
+        0,
+    )?;
+    // Each new report authenticates a previously unused car/boarding pair.
+    // The closed declared graph therefore gives a finite convergence bound.
+    let closure_limit = recovery_input.rows.iter().try_fold(1_usize, |count, row| {
+        count
+            .checked_add(row.cars.len())
+            .ok_or("onward recovery bound overflow")
+    })?;
+    for layer in 0..journey.layers.len() {
+        let services = journey.layers[layer].clone();
+        transfers.extend(continuation::prepare(
+            layer,
+            &journey,
+            physical,
+            &full,
+            &work,
+            original,
+            &recovery,
+            &mut selections,
+            &mut recovery_input,
+            &mut recovery_causes,
+            &mut attempts,
+            initial,
+            dated,
+        )?);
+        let mut settled = false;
+        for _ in 0..closure_limit {
+            let mut next =
+                BoardingReplay::with_causes(recovery_input.clone(), recovery_causes.clone())
+                    .map_err(|e| format!("onward continuation boarding inputs: {e}"))?;
+            next.run(u64::MAX)
+                .map_err(|e| format!("onward continuation boarding execution: {e}"))?;
+            // Protect dispatched facts AND reports emitted in this same
+            // closure. Adding another car's readiness can shift a row's
+            // scheduler counters even when the row identity itself is fixed.
+            continuation::preserve_boarding(&recovery, &next, &consumed)?;
+            recovery = next;
+            if !recovery::collect(&recovery, &attempts, digest, &mut reports, &mut consumed)? {
+                settled = true;
+                break;
+            }
+            let next_planning = recovery::plan(initial, &reports, Some(&planning))?;
+            recovery::install(
+                &next_planning,
+                initial,
+                physical,
+                &full,
+                &work,
+                &mut journey,
+                &mut selections,
+                &mut transfers,
+                &mut recovery_input,
+                &mut recovery_causes,
+                &mut attempts,
+                dated,
+                layer,
+            )?;
+            planning = next_planning;
+        }
+        if !settled {
+            return Err("onward delivered-report recovery did not converge within its declared boarding bound".into());
+        }
+        // One custody operation per car in this stage. Earlier failed attempts
+        // remain in selections and reports, while the last issued replacement
+        // supplies the eventual pickup after its delivery/activation tick.
+        let mut latest = BTreeMap::new();
+        for &(index, inbound) in &transfers {
+            let selected = &selections[index];
+            if journey.stage(selected.service.train)? == layer {
+                latest.insert(selected.trip.trip.car, (index, inbound));
+            }
+        }
+        let requests = latest
+            .values()
+            .map(|&(index, inbound)| {
+                let selected = &selections[index];
+                DispatchRequest {
+                    car: selected.trip.trip.car,
+                    inbound,
+                    target: selected.service,
+                    movement: dated.movements[selected.trip.witnesses[selected.leg].movement]
+                        .clone(),
+                    activated_at: selected.activated,
+                    boarding: if selected.recovery {
+                        &recovery
+                    } else {
+                        original
+                    },
+                }
+            })
+            .collect::<Vec<_>>();
+        let handoffs = latest
+            .values()
+            .filter_map(|&(index, inbound)| {
+                let selected = &selections[index];
+                selected.handoff.map(|handoff| DispatchHandoff {
+                    car: selected.trip.trip.car,
+                    inbound,
+                    handoff,
                 })
             })
-            .collect::<Result<Vec<_>, String>>()?;
-        calendar
-            .reserve(&passages)
-            .map_err(|e| format!("incoming route occupation: {e}"))?;
-    }
-    // Retain every incoming movement that caused terminal work. Onward
-    // services wait at their declared staging terminal for a complete path;
-    // they never displace an earlier admitted service or stop on the main.
-    let mut queued = physical
-        .onward
-        .iter()
-        .map(|service| {
-            let movement = service.movement(dated)?;
-            let binding = service.binding(dated)?;
-            let earliest = dispatch
-                .departures()
-                .iter()
-                .find(|row| row.service.train == binding.train)
-                .map_or(movement.board.departure(), |row| row.earliest_departure);
-            let ready = earliest
-                .checked_add(DurationMs::new(service.departure_delay_ms))
-                .map_err(|e| e.to_string())?;
-            Ok((ready, binding, service))
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-    queued.sort_unstable_by_key(|(ready, binding, _)| {
-        (
-            *ready,
-            binding.run,
-            binding.board_at_stop,
-            binding.set_out_at_stop,
-            binding.train,
-        )
-    });
-    for (ready, binding, service) in queued {
-        let movement = service.movement(dated)?;
-        let train = service.train()?;
-        let consist = dispatch
-            .roster()
-            .consist(train)
-            .ok_or("onward parked train disappeared")?;
-        let count = u32::try_from(consist.cars.len()).map_err(|_| "onward consist is too large")?;
-        let loaded = u32::try_from(
-            consist
-                .cars
-                .iter()
-                .filter(|&&car| {
-                    dispatch
-                        .roster()
-                        .car(car)
-                        .is_some_and(|car| car.load != Kg::ZERO)
-                })
-                .count(),
-        )
-        .map_err(|_| "too many loaded cars")?;
-        let makeup = Makeup {
-            locomotives: service.locomotives,
-            powered_locomotives: service.powered,
-            loaded_cars: loaded,
-            empty_cars: count - loaded,
-        };
-        let locomotive_mass = model
-            .vehicle_mass_kg(VehicleClass::Locomotive)
-            .get()
-            .checked_mul(u64::from(service.locomotives))
-            .ok_or("onward locomotive mass overflow")?;
-        let locomotive_length = service
-            .locomotive_length_mm
-            .checked_mul(u64::from(service.locomotives))
-            .ok_or("onward locomotive length overflow")?;
-        let car_mass = dispatch
-            .roster()
-            .train_mass(train)
-            .map_err(|e| e.to_string())?;
-        let car_length = dispatch
-            .roster()
-            .train_length(train)
-            .map_err(|e| e.to_string())?;
-        if service.locomotives == 0 || locomotive_length == 0 {
-            return Err("onward movement requires actual locomotive length and power".into());
-        }
-        let from = *anchors
-            .get(&movement.from)
-            .ok_or("onward origin has no physical yard mapping")?;
-        let to = *anchors
-            .get(&movement.to)
-            .ok_or("onward destination has no physical yard mapping")?;
-        let mut route = schedule_freight_route(
-            &physical.source.topology,
-            &model,
-            from,
-            to,
-            FreightTrain {
-                makeup,
-                length: car_length
-                    .checked_add(Mm::new(locomotive_length))
-                    .map_err(|e| e.to_string())?,
-                ready,
-                speed_limit_mm_s: service.speed_limit_mm_s,
-                notch: service.notch,
-                rail: service.rail.into(),
-                ruling_grade_ppm: service.ruling_grade_ppm,
-            },
-        )
-        .map_err(|e| format!("onward physical route: {e}"))?;
-        if car_mass
-            .checked_add(Kg::new(locomotive_mass))
-            .map_err(|e| e.to_string())?
-            != route.setup.gross_mass
+            .collect::<Vec<_>>();
+        builder.stage(&full, &work, &services, &requests, &handoffs)?;
+        for selected in selections
+            .iter()
+            .filter(|selected| selected.recovery && services.contains(&selected.service.train))
         {
-            return Err("onward force-model mass differs from conserved physical cars".into());
+            let movement = &dated.movements[selected.trip.witnesses[selected.leg].movement];
+            let identity = (
+                Boarding {
+                    run: movement.board.run(),
+                    stop: movement.board.stop(),
+                    block: movement.block,
+                },
+                selected.trip.trip.car,
+            );
+            if !consumed.contains(&identity) {
+                consumed.push(identity);
+            }
         }
-        route_inputs.push(route.input);
-        let (admitted, holds) = admit_departure(
-            &mut calendar,
-            power_dispatch.as_mut(),
-            train,
-            movement.carrier,
-            &route.passages,
-            ready,
-        )?;
-        route_inputs.push(admitted.input);
-        departure_timings.push(DepartureTiming {
-            train,
-            run: binding.run,
-            requested: ready,
-            admitted: admitted.departure,
-            holds,
-        });
-        route.passages = admitted.passages;
-        runs.push(TrainRun {
-            train,
-            railroad: movement.carrier,
-            steps: route
-                .passages
-                .iter()
-                .map(|p| {
-                    Ok(RunStep {
-                        unit: *units
-                            .get(&p.span.link().link)
-                            .ok_or("onward passage has no physical resource")?,
-                        from: p.from,
-                        to: p.to,
-                        enter: p.enter,
-                        exit: p.exit,
-                        clear: p.clear,
-                    })
-                })
-                .collect::<Result<_, String>>()?,
-        });
-        departures.push(DepartureConsist {
-            train,
-            cars: consist.cars.clone(),
-            car_mass,
-            car_length,
-            locomotive_mass: Kg::new(locomotive_mass),
-            locomotive_length: Mm::new(locomotive_length),
-            speed_mm_per_s: route.setup.train.speed_mm_per_s,
-        });
+        let next = builder.replay()?;
+        preserve_movement(&full, &next)?;
+        full = next;
+        let additions = physical
+            .deferred_jobs
+            .iter()
+            .filter(|job| services.contains(&job.train))
+            .filter(|job| {
+                full.arrivals()
+                    .any(|arrival| arrival.car == job.car && arrival.train == job.train)
+            })
+            .copied()
+            .collect::<Vec<_>>();
+        onward_jobs = onward_jobs
+            .checked_add(additions.len())
+            .ok_or("onward terminal job count overflow")?;
+        calendar = calendar
+            .extend(&full, additions)
+            .map_err(|e| format!("onward terminal reservations: {e}"))?;
+        let mut next_work = TerminalReplay::with_calendar(&full, calendar.clone())
+            .map_err(|e| format!("onward terminal inputs: {e}"))?;
+        next_work
+            .run(u64::MAX)
+            .map_err(|e| format!("onward terminal execution: {e:?}"))?;
+        preserve_work(&work, &next_work)?;
+        work = next_work;
+        // A later connection consumes actual custody, so its handoff commits
+        // after this stage's arrival/work and before the next boarding replay.
+        if builder.admit_handoffs(&full, &work)? {
+            let next = builder.replay()?;
+            preserve_movement(&full, &next)?;
+            full = next;
+            let mut next_work = TerminalReplay::with_calendar(&full, calendar.clone())
+                .map_err(|e| format!("interchange terminal reservations: {e}"))?;
+            next_work
+                .run(u64::MAX)
+                .map_err(|e| format!("interchange terminal execution: {e:?}"))?;
+            preserve_work(&work, &next_work)?;
+            work = next_work;
+        }
     }
-    let mut operating = source::owner_plan(
-        &physical.source.topology,
-        script.epoch,
-        &script.resources,
-        &mut runs,
-    )?;
-    options
-        .operating_plan
-        .as_mut()
-        .ok_or("onward source lacks operating rights")?
-        .assignments
-        .append(&mut operating.assignments);
-    options
-        .departures
-        .as_mut()
-        .ok_or("onward source lacks physical departure admission")?
-        .extend(departures);
-    options.switches.extend_from_slice(dispatch.switches());
-    script.runs.extend(runs);
+    let dispatch::Builder {
+        mut script,
+        options,
+        power_dispatch,
+        crew_dispatch,
+        complements,
+        route_inputs,
+        departure_timings,
+        mut moves,
+        dispatch_bindings,
+        ..
+    } = builder;
+    moves.sort_unstable_by_key(|row| (row.at, row.work.train));
+    let dispatch_binding = if let [only] = dispatch_bindings.as_slice() {
+        *only
+    } else {
+        let mut bytes = b"frr.run-freight/staged-terminal-dispatch/v1\0".to_vec();
+        for binding in &dispatch_bindings {
+            bytes.extend_from_slice(binding.as_bytes());
+        }
+        Digest::hash(&bytes)
+    };
     let mut binding = b"frr.run-freight/onward-physical/v3\0earliest-ready;dated-run-stop-train-ties;fixed-path-terminal-wait;complete-power-windows\0".to_vec();
     binding.extend_from_slice(physical.full.script_digest().as_bytes());
-    binding.extend_from_slice(dispatch.binding_digest().as_bytes());
+    binding.extend_from_slice(dispatch_binding.as_bytes());
     for input in route_inputs {
         binding.extend_from_slice(input.as_bytes());
     }
@@ -766,6 +908,7 @@ pub(super) fn prepare(
             binding.push(match hold.cause {
                 HoldCause::Power => 0,
                 HoldCause::Traffic => 1,
+                HoldCause::Crew => 2,
             });
         }
     }
@@ -824,35 +967,53 @@ pub(super) fn prepare(
             )
         })
         .transpose()?;
-    let guards = ReplayGuards {
-        crews: physical
-            .crew
-            .as_ref()
-            .map(|card| {
-                super::crews::bind(
-                    card,
-                    &script,
-                    &physical.yards,
-                    &requested_departures,
-                    digest,
+    let (crews, named_crews, crew_reliefs, crew_transports, crew_release_transports) =
+        if let Some(dispatch) = crew_dispatch {
+            let (plan, names) = dispatch.finish()?;
+            (Some(plan), Some(names), Vec::new(), Vec::new(), Vec::new())
+        } else {
+            physical
+                .crew
+                .as_ref()
+                .map(|card| {
+                    super::crews::bind_with_reliefs(
+                        card,
+                        &script,
+                        &physical.yards,
+                        &requested_departures,
+                        digest,
+                    )
+                })
+                .transpose()?
+                .map_or(
+                    (None, None, Vec::new(), Vec::new(), Vec::new()),
+                    |binding| {
+                        (
+                            Some(binding.plan),
+                            binding.assignments,
+                            binding.reliefs,
+                            binding.transports,
+                            binding.release_transports,
+                        )
+                    },
                 )
-            })
-            .transpose()?,
+        };
+    let guards = ReplayGuards {
+        crews,
         power,
         equipment,
     };
     // Resolve private route witnesses without evaluating future actual-roster
     // findings. The guarded run below in states() enforces them at each entry
     // within the requested horizon, including checkpoint reconstruction.
-    let mut full = MovementReplay::with_options(script.clone(), options.clone())
+    let mut combined = MovementReplay::with_options(script.clone(), options.clone())
         .map_err(|e| format!("combined physical admission: {e}"))?;
-    full.run(u64::MAX)
+    combined
+        .run(u64::MAX)
         .map_err(|e| format!("combined physical execution: {e}"))?;
-    for arrival in physical.full.arrivals() {
-        if !full.arrivals().any(|actual| actual == arrival) {
-            return Err("onward execution changed a terminal-work source arrival".into());
-        }
-    }
+    preserve_movement(&full, &combined)?;
+    preserve_movement(&physical.full, &combined)?;
+    let full = combined;
     for selected in &selections {
         observe_execution(
             &full,
@@ -874,19 +1035,49 @@ pub(super) fn prepare(
         )
         .map_err(|e| format!("onward executed-leg binding: {e}"))?;
     }
+    let mut final_work = TerminalReplay::with_calendar(&full, calendar.clone())
+        .map_err(|e| format!("final onward terminal inputs: {e:?}"))?;
+    final_work
+        .run(u64::MAX)
+        .map_err(|e| format!("final onward terminal execution: {e:?}"))?;
+    preserve_work(&work, &final_work)?;
+    let terminal = if physical.deferred_jobs.is_empty() {
+        None
+    } else {
+        // One calendar retains incoming reservations even when later jobs use
+        // the same servers. The observer below counts only onward work here;
+        // the physical source already reports its own initial jobs.
+        Some(TerminalWork {
+            source: full,
+            calendar,
+            onward_jobs,
+        })
+    };
     Ok(Some(Prepared {
+        reports,
         script,
         options,
         guards,
+        named_crews,
+        execute_crew_duties: physical.execute_crew_duties,
+        crew_reliefs,
+        crew_transports,
+        crew_release_transports,
         requested_departures,
         recovery_input,
         recovery_causes,
         selections,
         yards: physical.yards.clone(),
-        onward_trains: parked.iter().map(|p| p.train).collect(),
-        moves: dispatch.switches().to_vec(),
-        dispatch_binding: dispatch.binding_digest(),
+        onward_trains: physical
+            .onward
+            .iter()
+            .map(Service::train)
+            .collect::<Result<_, _>>()?,
+        moves,
+        dispatch_binding,
         departure_timings,
+        covered_itineraries: journey.covered,
+        terminal,
     }))
 }
 
@@ -895,20 +1086,100 @@ impl Prepared {
         &self,
         until: Tick,
         saved: Option<&Saved>,
-    ) -> Result<(MovementReplay, BoardingReplay, Saved), String> {
-        let mut movement = match saved {
-            Some(saved) => MovementReplay::restore_with_guards(
-                self.script.clone(),
-                self.options.clone(),
-                self.guards.clone(),
-                &saved.movement,
-                saved.movement_digest,
-            ),
-            None => MovementReplay::with_guards(
-                self.script.clone(),
-                self.options.clone(),
-                self.guards.clone(),
-            ),
+    ) -> Result<
+        (
+            MovementReplay,
+            BoardingReplay,
+            Option<TerminalReplay>,
+            Saved,
+        ),
+        String,
+    > {
+        let mut movement = if !self.crew_reliefs.is_empty()
+            || !self.crew_transports.is_empty()
+            || !self.crew_release_transports.is_empty()
+        {
+            match saved {
+                Some(saved) => MovementReplay::restore_with_crew_program(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                    CrewDutyProgram {
+                        reliefs: self.crew_reliefs.clone(),
+                        transports: self.crew_transports.clone(),
+                        release_transports: self.crew_release_transports.clone(),
+                    },
+                    self.named_crews.clone(),
+                    &saved.movement,
+                    saved.movement_digest,
+                ),
+                None => MovementReplay::with_crew_program(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                    CrewDutyProgram {
+                        reliefs: self.crew_reliefs.clone(),
+                        transports: self.crew_transports.clone(),
+                        release_transports: self.crew_release_transports.clone(),
+                    },
+                    self.named_crews.clone(),
+                ),
+            }
+        } else {
+            match (saved, &self.named_crews, self.execute_crew_duties) {
+                (Some(saved), Some(names), true) => MovementReplay::restore_with_named_crew_duties(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                    names.clone(),
+                    &saved.movement,
+                    saved.movement_digest,
+                ),
+                (None, Some(names), true) => MovementReplay::with_named_crew_duties(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                    names.clone(),
+                ),
+                (Some(saved), None, true) => MovementReplay::restore_with_crew_duties(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                    &saved.movement,
+                    saved.movement_digest,
+                ),
+                (None, None, true) => MovementReplay::with_crew_duties(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                ),
+                (Some(saved), Some(names), false) => MovementReplay::restore_with_named_crews(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                    names.clone(),
+                    &saved.movement,
+                    saved.movement_digest,
+                ),
+                (None, Some(names), false) => MovementReplay::with_named_crews(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                    names.clone(),
+                ),
+                (Some(saved), None, false) => MovementReplay::restore_with_guards(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                    &saved.movement,
+                    saved.movement_digest,
+                ),
+                (None, None, false) => MovementReplay::with_guards(
+                    self.script.clone(),
+                    self.options.clone(),
+                    self.guards.clone(),
+                ),
+            }
         }
         .map_err(|e| format!("onward movement checkpoint: {e}"))?;
         let mut recovery = match saved {
@@ -924,12 +1195,45 @@ impl Prepared {
             ),
         }
         .map_err(|e| format!("onward recovery checkpoint: {e}"))?;
+        let mut terminal = match (&self.terminal, saved.map(|row| row.terminal.as_ref())) {
+            (Some(input), Some(Some(saved))) => Some(
+                TerminalReplay::restore_with_calendar(
+                    &input.source,
+                    input.calendar.clone(),
+                    &saved.bytes,
+                    saved.digest,
+                )
+                .map_err(|e| format!("onward terminal checkpoint: {e:?}"))?,
+            ),
+            (Some(input), None) => Some(
+                TerminalReplay::with_calendar(&input.source, input.calendar.clone())
+                    .map_err(|e| format!("onward terminal inputs: {e:?}"))?,
+            ),
+            (None, None | Some(None)) => None,
+            _ => {
+                return Err(
+                    "checkpoint onward terminal execution disagrees with the scenario".into(),
+                );
+            }
+        };
         movement
             .run_until(until, u64::MAX)
             .map_err(|e| format!("onward physical execution: {e}"))?;
         recovery
             .run_until(until, u64::MAX)
             .map_err(|e| format!("onward recovery boarding: {e}"))?;
+        if let Some(terminal) = &mut terminal {
+            terminal
+                .run_until(until, u64::MAX)
+                .map_err(|e| format!("onward terminal execution: {e:?}"))?;
+        }
+        let terminal_saved = terminal.as_ref().map(|terminal| {
+            let checkpoint = terminal.checkpoint();
+            SavedTerminal {
+                bytes: checkpoint.bytes().to_vec(),
+                digest: checkpoint.digest(),
+            }
+        });
         let m = movement.checkpoint();
         let b = recovery.checkpoint();
         let saved = Saved {
@@ -937,12 +1241,13 @@ impl Prepared {
             movement_digest: m.digest(),
             recovery_boarding: b.bytes().to_vec(),
             recovery_boarding_digest: b.digest(),
+            terminal: terminal_saved,
         };
-        Ok((movement, recovery, saved))
+        Ok((movement, recovery, terminal, saved))
     }
 
     pub(super) fn verify_saved(&self, saved: &Saved, until: Tick) -> Result<(), String> {
-        if self.states(until, None)?.2 != *saved {
+        if self.states(until, None)?.3 != *saved {
             return Err(
                 "onward checkpoint is not the exact committed prefix at its horizon".into(),
             );
@@ -958,11 +1263,22 @@ impl Prepared {
         dated: &DatedGraph,
         promises: &BTreeMap<EntityKey, Promise>,
     ) -> Result<View, String> {
-        let (movement, recovery, saved) = self.states(until, saved)?;
+        let (movement, recovery, terminal, saved) = self.states(until, saved)?;
         let mut executions = Vec::new();
         let mut made = 0;
+        let mut missed = 0;
         let mut arrivals = Vec::new();
-        for selected in self.selections.iter().filter(|row| row.activated <= until) {
+        let mut final_legs = self
+            .covered_itineraries
+            .iter()
+            .filter(|(_, activated)| *activated <= until)
+            .map(|(itinerary, _)| (*itinerary, None))
+            .collect::<BTreeMap<_, _>>();
+        for selected in self
+            .selections
+            .iter()
+            .filter(|row| row.activated <= until && row.observable_from <= until)
+        {
             let result = observe_execution(
                 &movement,
                 if selected.recovery {
@@ -983,6 +1299,7 @@ impl Prepared {
             )
             .map_err(|e| format!("onward observed execution: {e}"))?;
             made += usize::from(result.connection.is_some());
+            missed += usize::from(result.status == ExecutionStatus::Missed);
             let status = match result.status {
                 ExecutionStatus::AwaitingBoarding => "awaiting_boarding",
                 ExecutionStatus::Missed => "missed",
@@ -997,10 +1314,13 @@ impl Prepared {
                 "itinerary_digest": selected.trip.receipt.itinerary, "activated_ms": selected.activated.get(), "status": status,
                 "departure_event": result.departure.map(|d| d.committed_by), "arrival_event": result.arrival.map(|a| a.committed_by),
                 "made_connection": result.connection.is_some(), "binding_digest": result.binding }));
-            if result.connection.is_some()
-                && selected.leg + 1 == selected.trip.trip.legs.len()
-                && let Some(arrival) = result.arrival
-            {
+            if selected.leg + 1 == selected.trip.trip.legs.len() {
+                let observed = result.connection.and(result.arrival);
+                final_legs.insert(
+                    selected.trip.receipt.itinerary,
+                    observed.map(|arrival| arrival.committed_by),
+                );
+                let Some(arrival) = observed else { continue };
                 let promise = promises[&result.car];
                 arrivals.push(json!({ "car": result.car.serial().to_string(), "shipment": promise.shipment.to_string(),
                     "promise": promise.id.to_string(), "revision": selected.trip.trip.revision, "arrived_ms": arrival.committed_by.t.get(),
@@ -1009,11 +1329,17 @@ impl Prepared {
                     "terminal_anchor": format!("{:032x}", arrival.at.get()), "committed_by": arrival.committed_by }));
             }
         }
-        let moves: Vec<_> = self.moves.iter().filter(|m| m.at <= until).map(|m| json!({
-            "at_ms": m.at.get(), "train": m.work.train.serial().to_string(), "custodian": m.work.custodian.get(),
-            "set_out": m.work.set_out.iter().map(|c| c.serial().to_string()).collect::<Vec<_>>(),
-            "pick_up": m.work.pick_up.iter().map(|c| c.serial().to_string()).collect::<Vec<_>>(),
-        })).collect();
+        let moves: Vec<_> = movement.committed_switches()
+            .filter(|actual| self.moves.iter().any(|planned| {
+                planned.at == actual.committed_by.t && &planned.work == actual.work
+            }))
+            .map(|actual| json!({
+                "at_ms": actual.committed_by.t.get(), "train": actual.work.train.serial().to_string(),
+                "custodian": actual.work.custodian.get(), "committed_by": actual.committed_by,
+                "terminal_anchor": format!("{:032x}", actual.at.get()),
+                "set_out": actual.work.set_out.iter().map(|c| c.serial().to_string()).collect::<Vec<_>>(),
+                "pick_up": actual.work.pick_up.iter().map(|c| c.serial().to_string()).collect::<Vec<_>>(),
+            })).collect();
         let departures: Vec<_> = movement.departures().filter(|d| self.onward_trains.contains(&d.train))
             .map(|d| json!({ "car": d.car.serial().to_string(), "train": d.train.serial().to_string(), "committed_by": d.committed_by })).collect();
         let departed_trains: BTreeMap<_, _> = movement
@@ -1022,20 +1348,42 @@ impl Prepared {
                 (row.step == 0 && row.stage == MovementStage::Enter).then_some((row.train, event))
             })
             .collect();
+        let operating = self.options.operating_plan.iter()
+            .flat_map(|plan| &plan.assignments)
+            .filter(|assignment| self.onward_trains.contains(&assignment.train)
+                && departed_trains.contains_key(&assignment.train))
+            .map(|assignment| {
+                use frr_net_schema::rights::OperatingRightKind;
+                let right = assignment.leg.permission();
+                json!({
+                    "train": assignment.train.serial().to_string(),
+                    "operating_carrier": assignment.leg.spec().operating_carrier.get(),
+                    "commercial_carrier": assignment.commercial_carrier.map(|carrier| carrier.get()),
+                    "right_kind": match right.spec().kind {
+                        OperatingRightKind::DirectOperation => "owner",
+                        OperatingRightKind::Trackage { .. } => "trackage",
+                        OperatingRightKind::Haulage => "haulage",
+                    },
+                    "permission_digest": right.digest(),
+                    "departure_event": departed_trains[&assignment.train],
+                })
+            }).collect::<Vec<_>>();
         let dispatch: Vec<_> = self
             .departure_timings
             .iter()
             .filter(|row| row.requested <= until)
             .map(|row| {
                 let departure = departed_trains.get(&row.train).copied();
-                let (power_wait, traffic_wait) = row.observed_wait(until);
+                let (power_wait, traffic_wait, crew_wait) = row.observed_wait(until);
                 json!({
                     "train": row.train.serial().to_string(),
                     "run": occurrence(row.run),
+                    "kind": row.kind,
                     "requested_departure_ms": row.requested.get(),
                     "status": if departure.is_some() { "departed" } else { row.hold_status(until) },
                     "power_wait_ms": power_wait.to_string(),
                     "traffic_wait_ms": traffic_wait.to_string(),
+                    "crew_wait_ms": crew_wait.to_string(),
                     "departure_event": departure,
                 })
             })
@@ -1053,7 +1401,42 @@ impl Prepared {
             })
             .collect();
         let report = movement.report();
-        let pending = report.pending + recovery.report().pending;
+        let positioning = positioning::report(self, &movement, until);
+        let pending_terminal = match (&self.terminal, &terminal) {
+            (Some(input), Some(work)) => input
+                .onward_jobs
+                .checked_mul(2)
+                .and_then(|events| {
+                    events.checked_sub(
+                        work.starts()
+                            .iter()
+                            .filter(|row| self.onward_trains.contains(&row.arrival.train))
+                            .count(),
+                    )
+                })
+                .and_then(|events| {
+                    events.checked_sub(
+                        work.completions()
+                            .iter()
+                            .filter(|row| self.onward_trains.contains(&row.arrival.train))
+                            .count(),
+                    )
+                })
+                .ok_or("onward terminal event count is inconsistent")?,
+            (None, None) => 0,
+            _ => return Err("onward terminal replay is absent".into()),
+        };
+        let pending = report.pending + recovery.report().pending + pending_terminal;
+        let terminal_completions = terminal.as_ref().map(|work| {
+            work.completions().iter()
+                .filter(|row| self.onward_trains.contains(&row.arrival.train))
+                .map(|c| json!({
+                "car": c.arrival.car.serial().to_string(), "train": c.arrival.train.serial().to_string(),
+                "yard": c.yard.get(), "server": c.server,
+                "arrived_by": c.arrival.committed_by, "started_by": c.started, "finished_by": c.completed,
+                "queue_ms": c.queued_ms.to_string(), "work_ms": c.work_ms.to_string(),
+            })).collect::<Vec<_>>()
+        }).unwrap_or_default();
         let mut crews = self
             .guards
             .crews
@@ -1065,12 +1448,16 @@ impl Prepared {
             .and_then(|report| report["coverage"].as_array_mut())
         {
             for row in coverage {
+                if row["first_step"].as_u64().is_some_and(|step| step > 0) {
+                    continue;
+                }
                 if let Some(timing) = self.departure_timings.iter().find(|timing| {
                     row["train"].as_str() == Some(timing.train.serial().to_string().as_str())
                 }) {
-                    let (power_wait, traffic_wait) = timing.observed_wait(until);
+                    let (power_wait, traffic_wait, crew_wait) = timing.observed_wait(until);
                     row["power_wait_ms"] = json!(power_wait.to_string());
                     row["traffic_wait_ms"] = json!(traffic_wait.to_string());
+                    row["crew_wait_ms"] = json!(crew_wait.to_string());
                 }
             }
         }
@@ -1089,10 +1476,21 @@ impl Prepared {
             saved,
             pending,
             made,
+            missed,
+            final_legs,
             report: json!({ "scope": "finite_physical_onward_carriage_and_terminal_arrival",
             "movement_trace": report.trace, "dispatch_binding": self.dispatch_binding, "recovery_boarding_trace": recovery.report().trace,
-            "connections_made": made, "executions": executions, "destination_arrivals": arrivals, "dispatch": dispatch,
-            "car_departures": departures, "committed_transfers": moves, "car_locations": locations,
+            "connections_made": made, "missed": missed, "executions": executions, "destination_arrivals": arrivals, "dispatch": dispatch,
+            "locomotive_positioning": positioning,
+            "totals": {
+                "scope": "combined_incoming_and_onward_movement",
+                "train_distance_mm": report.distance_mm.to_string(),
+                "gross_mass_distance_kg_mm": report.kg_mm.get().to_string(),
+                "car_distance_mm": report.car_mm.get().to_string(),
+            },
+            "car_departures": departures, "committed_transfers": moves, "car_locations": locations, "operating": operating,
+            "interchange": super::interchange::report(&movement),
+            "terminal_completions": terminal_completions, "pending_terminal_events": pending_terminal,
             "crews": crews, "power": power, "equipment": equipment }),
         })
     }

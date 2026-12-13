@@ -11,7 +11,7 @@ use frr_plan::{
 };
 
 use crate::{
-    itinerary::{CheckedTrip, Gap, SearchFault, earliest_available_from},
+    itinerary::{CheckedTrip, Gap, SearchFault, earliest_available_between},
     recovery::{ArrivalAnchor, RecoveryDecision},
 };
 
@@ -371,7 +371,28 @@ pub(crate) fn book_one(
     utilization: &mut BTreeMap<Section, SectionUse>,
     can_start: impl Fn(usize) -> bool,
 ) -> Result<BookingOutcome, SearchFault> {
-    let preferred = match earliest_available_from(input, built_at, revision, |_| true, &can_start) {
+    book_one_between(input, built_at, revision, utilization, can_start, |_| true)
+}
+
+/// Book a path whose initial and final carrying rows satisfy the caller's
+/// constraints. Both the preferred and residual-capacity searches use those
+/// same constraints; an unsuccessful attempt spends no section capacity.
+pub(crate) fn book_one_between(
+    input: &CheckInput<'_>,
+    built_at: Tick,
+    revision: u16,
+    utilization: &mut BTreeMap<Section, SectionUse>,
+    can_start: impl Fn(usize) -> bool,
+    can_finish: impl Fn(usize) -> bool,
+) -> Result<BookingOutcome, SearchFault> {
+    let preferred = match earliest_available_between(
+        input,
+        built_at,
+        revision,
+        |_| true,
+        &can_start,
+        &can_finish,
+    ) {
         Ok(trip) => trip,
         Err(SearchFault::NoItinerary {
             first_gap,
@@ -394,12 +415,13 @@ pub(crate) fn book_one(
         .flat_map(|w| sections(&input.movements[w.movement]))
         .find(full);
     let trip = if let Some(section) = obstruction {
-        match earliest_available_from(
+        match earliest_available_between(
             input,
             built_at,
             revision,
             |index| !sections(&input.movements[index]).any(|s| full(&s)),
             &can_start,
+            &can_finish,
         ) {
             Ok(alternative) => alternative,
             Err(SearchFault::NoItinerary { .. }) => {

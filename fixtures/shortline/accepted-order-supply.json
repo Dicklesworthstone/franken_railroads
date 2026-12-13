@@ -1,0 +1,168 @@
+{
+  "carrier": 3,
+  "planning_at_ms": 20000,
+  "pool_id": 7,
+  "car_type": 5,
+  "horizon_buckets": 5,
+  "bucket_ms": 1000,
+  "yards": [
+    {
+      "id": 1,
+      "storage_capacity_cars": 3,
+      "holding_cents_per_car_bucket": 1
+    },
+    {
+      "id": 2,
+      "storage_capacity_cars": 2,
+      "holding_cents_per_car_bucket": 1
+    }
+  ],
+  "cars": [
+    {
+      "car": 30,
+      "yard": 1
+    },
+    {
+      "car": 10,
+      "yard": 1
+    },
+    {
+      "car": 20,
+      "yard": 1
+    }
+  ],
+  "sites": [
+    {
+      "site": 7,
+      "yard": 2
+    }
+  ],
+  "moves": [
+    {
+      "id": 10,
+      "from": 1,
+      "to": 2,
+      "depart_bucket": 1,
+      "arrive_bucket": 2,
+      "capacity_cars": 2,
+      "move_cents_per_car": 10
+    }
+  ],
+  "messages": [
+    {
+      "at_ms": 0,
+      "sequence": 1,
+      "action": {
+        "kind": "release",
+        "offer": "mill",
+        "rfq": {
+          "id": 8,
+          "shipper": 99,
+          "lane": {
+            "site": 7,
+            "origin": 2,
+            "destination": 3,
+            "car_type": 5
+          },
+          "cars": 3,
+          "delivered_ms": 0,
+          "reply_by_ms": 1000
+        },
+        "terms": {
+          "valid": {
+            "start": 0,
+            "end": 10000
+          },
+          "order_window": {
+            "start": 5000,
+            "end": 30000
+          },
+          "service_window": {
+            "start": 21000,
+            "end": 26000
+          }
+        },
+        "rate_card": {
+          "linehaul": {
+            "basis": "per_car",
+            "cents": 125000
+          }
+        }
+      }
+    },
+    {
+      "at_ms": 5000,
+      "sequence": 2,
+      "action": {
+        "kind": "accept",
+        "offer": "mill",
+        "shipper": 99,
+        "cars": 3
+      }
+    },
+    {
+      "at_ms": 11000,
+      "sequence": 3,
+      "action": {
+        "kind": "order",
+        "offer": "mill",
+        "shipper": 99,
+        "request": 9,
+        "cars": 2,
+        "window": {
+          "start": 22000,
+          "end": 24000
+        },
+        "unfilled_penalty_cents": 1000
+      }
+    },
+    {
+      "at_ms": 12000,
+      "sequence": 4,
+      "action": {
+        "kind": "order",
+        "offer": "mill",
+        "shipper": 99,
+        "request": 9,
+        "cars": 2,
+        "window": {
+          "start": 22000,
+          "end": 24000
+        },
+        "unfilled_penalty_cents": 1000
+      }
+    },
+    {
+      "at_ms": 13000,
+      "sequence": 5,
+      "action": {
+        "kind": "order",
+        "offer": "mill",
+        "shipper": 99,
+        "request": 10,
+        "cars": 1,
+        "window": {
+          "start": 25001,
+          "end": 25999
+        },
+        "unfilled_penalty_cents": 1000
+      }
+    },
+    {
+      "at_ms": 14000,
+      "sequence": 6,
+      "action": {
+        "kind": "order",
+        "offer": "mill",
+        "shipper": 99,
+        "request": 11,
+        "cars": 1,
+        "window": {
+          "start": 22000,
+          "end": 24000
+        },
+        "unfilled_penalty_cents": 1000
+      }
+    }
+  ]
+}

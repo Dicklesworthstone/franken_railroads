@@ -1,4 +1,6 @@
 //! Position one exchangeable pool of empty freight cars (BD-0097.1).
+mod fleet;
+
 use frr_core::{Digest, key::YardId, money::Currency};
 use frr_plan_solve::empty::{
     EmptyDistributionPolicy, EmptyInput, EmptyMove, EmptyOrder, EmptyPlan, EmptyYard, SolveFault,
@@ -226,6 +228,14 @@ impl Scenario {
 }
 
 fn distribute(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
+    #[derive(Deserialize)]
+    struct Shape {
+        pools: Option<serde::de::IgnoredAny>,
+    }
+    let shape: Shape = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    if shape.pools.is_some() {
+        return fleet::distribute(bytes);
+    }
     let scenario: Scenario = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     let input = scenario.inputs()?;
     let digest = Digest::hash(bytes);

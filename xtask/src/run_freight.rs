@@ -1,11 +1,15 @@
 //! Execute dated boarding closes and deliver their misses to the car planner.
 //! Synthetic arrival/work inputs can be authored or executed by the shared
 //! physical replay and a finite terminal handling queue.
+mod commercial;
+pub(crate) mod compare;
 mod crews;
 mod equipment;
 mod input;
+mod interchange;
 mod onward;
 mod output;
+mod performance;
 mod physical;
 mod power;
 
@@ -109,9 +113,17 @@ fn generated_reports(
             .iter()
             .find(|a| a.car == outcome.car && a.boarding == outcome.boarding)
             .ok_or("committed outcome has no booked attempt")?;
+        let Some(available) = attempt.ready else {
+            // A held interchange car supplies no available-car report. Its
+            // actual missed close remains visible without fabricating release.
+            continue;
+        };
         let ready = replay
             .ready_event(outcome.boarding, outcome.car)
             .ok_or("miss has no committed readiness fact")?;
+        if ready.t != available {
+            return Err("report readiness differs from its committed boarding event".into());
+        }
         let observed = outcome.close_event.t.max(ready.t);
         let delivered = observed
             .checked_add(attempt.report_lag)
@@ -131,7 +143,7 @@ fn generated_reports(
             missed_leg: attempt.leg,
             location: attempt.trip.trip.legs[attempt.leg].yard,
             arrived_at: attempt.arrived,
-            ready_at: attempt.ready,
+            ready_at: available,
             observed_at: observed,
             delivered_at: delivered,
         });
@@ -141,11 +153,21 @@ fn generated_reports(
 }
 
 fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
-    let scenario: Scenario = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    let digest = Digest::hash(bytes);
+    let scenario = Scenario::parse(bytes)?;
+    execute_scenario(&scenario, Digest::hash(bytes), options)
+}
+
+fn execute_scenario(
+    scenario: &Scenario,
+    digest: Digest,
+    options: &Options<'_>,
+) -> Result<Value, String> {
     let table = &scenario.timetable;
     let (plan, dated) = table.expand()?;
     let capacities = capacity_table(table, &dated, &scenario.capacities)?;
+    if let Some(physical) = &scenario.physical {
+        physical.check_positioning_capacity(&dated, &capacities)?;
+    }
     let physical = scenario
         .physical
         .as_ref()
@@ -161,27 +183,22 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
     source
         .run(u64::MAX)
         .map_err(|e| format!("boarding execution: {e:?}"))?;
-    let reports = generated_reports(&source, &prepared.attempts)?;
+    let mut reports = generated_reports(&source, &prepared.attempts)?;
     let onward = if let Some(physical) = &physical {
         if physical.onward.is_empty() {
             None
         } else {
-            // Compile the finite future from delivered planning decisions.
-            // Neither this private book nor its future revisions is reported.
-            let mut resolved = FreightSession::new(
-                prepared.input.clone(),
-                prepared.releases.clone(),
-                reports.clone(),
-            )
-            .map_err(|e| format!("onward planning inputs: {e}"))?;
-            resolved
-                .advance_until(Tick::new(i64::MAX))
-                .map_err(|e| format!("onward planning execution: {e}"))?;
-            onward::prepare(physical, &prepared, &source, &resolved, &dated, digest)?
+            // Resolve physical stages and their authenticated miss deliveries
+            // together. The public session below consumes only the delivered
+            // prefix, including misses discovered at later transfer yards.
+            onward::prepare(physical, &prepared, &source, &reports, &dated, digest)?
         }
     } else {
         None
     };
+    if let Some(source) = &onward {
+        reports = source.reports.clone();
+    }
     let pending_releases = prepared
         .releases
         .iter()
@@ -271,6 +288,19 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
             )
         })
         .transpose()?;
+    // A failed allocation must not publish a new checkpoint. Replaying the
+    // same scenario and horizon reconstructs the same commercial prefix.
+    let commercial = match (&scenario.resolved, &scenario.commercial) {
+        (Some(resolved), Some(program)) => Some(resolved.report(
+            program,
+            &session,
+            &dated,
+            physical.as_ref(),
+            onward_view.as_ref().map(|v| &v.final_legs),
+            options.until,
+        )?),
+        _ => None,
+    };
     let checkpoint = boarding.checkpoint();
     let saved = Saved {
         schema: SCHEMA.into(),
@@ -301,6 +331,18 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
         checkpoint: Digest::hash(&saved_bytes),
         pending_releases,
     });
+    report["terminal_service"] = performance::report(
+        &session,
+        &prepared.promises,
+        onward_view.as_ref().map(|view| &view.final_legs),
+        options.until,
+    );
+    if let Some(value) = commercial {
+        if value["pending"] == true {
+            report["status"] = json!("paused");
+        }
+        report["commercial"] = value;
+    }
     if let Some(view) = physical_view {
         report["scope"] =
             json!("synthetic_physical_arrival_terminal_handling_and_delivered_recovery");
@@ -313,6 +355,7 @@ fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
         report["scope"] = json!("synthetic_physical_onward_carriage_and_delivered_recovery");
         report["boarded"] = json!(view.made);
         report["connections_made"] = json!(view.made);
+        report["missed"] = json!(view.missed);
         if view.pending != 0 {
             report["status"] = json!("paused");
         }

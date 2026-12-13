@@ -6,6 +6,9 @@ use frr_core::{quantity::Mm, time::Tick};
 use frr_net_schema::{AnchorId, Graph, LinkId, Measure, SpanRef, TrackSlot};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod dwells;
+pub use dwells::RouteDwell;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Train {
     pub length: Mm,
@@ -112,6 +115,10 @@ pub enum MeetError {
     InvalidRoute,
     InvalidSpan(LinkId),
     InvalidSiding(LinkId),
+    InvalidDwell {
+        at: AnchorId,
+        reason: &'static str,
+    },
     NoFeasibleMeet {
         sidings_examined: usize,
         shorter: Mm,

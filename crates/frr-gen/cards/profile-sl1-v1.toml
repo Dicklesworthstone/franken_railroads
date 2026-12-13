@@ -1,0 +1,20 @@
+# profile:sl1-synthetic/v1. Synthetic Shortline spine, yard to interchange.
+# Knots on the 100 m grid (last cell clipped at exactly 60 miles).
+# [chainage mm, rail elevation mm, terrain elevation mm, outgoing curve radius m]
+# Radius zero denotes tangent track. Heights use a local synthetic datum.
+bridge_mm = [10000000, 10400000]
+knots = [
+    [       0,     0,     0,   0],
+    [ 4000000,     0,     0,   0],
+    [ 5000000, 12000, 12000, 450],
+    [ 6000000, 24000, 24000,   0],
+    [ 8000000, 48000, 48000,   0],
+    [10000000, 48000, 48000,   0],
+    [10200000, 48000, 28000,   0],
+    [10400000, 48000, 48000,   0],
+    [20000000, 48000, 48000,   0],
+    [20400000, 42000, 42000,   0],
+    [50000000, 42000, 42000,   0],
+    [57000000,     0,     0,   0],
+    [96560640,     0,     0,   0],
+]
