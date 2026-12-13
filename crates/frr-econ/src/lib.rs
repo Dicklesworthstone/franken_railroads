@@ -1,6 +1,7 @@
 //! Deterministic, synthetic Shortline commercial commitments (§22.8.1).
 //! The simulation supplies authenticated parties and ordered decision events.
 //! Financial terms stay outside the movement kernel.
+pub mod notice;
 pub mod pricing;
 pub mod quote;
 pub mod shipment;
