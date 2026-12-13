@@ -106,6 +106,20 @@ pub(crate) fn earliest_available_from(
     available: impl Fn(usize) -> bool,
     can_start: impl Fn(usize) -> bool,
 ) -> Result<CheckedTrip, SearchFault> {
+    earliest_available_between(input, built_at, revision, available, can_start, |_| true)
+}
+
+/// Restrict the initial and final carrying movements without hiding rows that
+/// may be needed as intermediate connections. Named-car supply uses the final
+/// predicate to retain the inbound carrier at the subsequent loading boundary.
+pub(crate) fn earliest_available_between(
+    input: &CheckInput<'_>,
+    built_at: Tick,
+    revision: u16,
+    available: impl Fn(usize) -> bool,
+    can_start: impl Fn(usize) -> bool,
+    can_finish: impl Fn(usize) -> bool,
+) -> Result<CheckedTrip, SearchFault> {
     let release = input.release;
     let mut trip = TripPlan {
         car: release.car,
@@ -258,7 +272,7 @@ pub(crate) fn earliest_available_from(
         seen[i] = Some(entry);
         count += 1;
         let m = &input.movements[i];
-        if m.to == release.destination {
+        if m.to == release.destination && can_finish(i) {
             if earliest.is_none_or(|t| m.arrival < t) {
                 best = Some(i);
                 earliest = Some(m.arrival);

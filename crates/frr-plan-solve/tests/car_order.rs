@@ -716,3 +716,124 @@ fn inventory_rejects_duplicate_identity_and_non_car_entity() {
         OrderFault::WrongCarKind(invalid.car)
     );
 }
+
+#[test]
+fn later_empty_arrival_can_make_the_same_car_feasible_without_an_invented_handoff() {
+    let rows = vec![
+        movement(10, 1, 2, 40, 80, 101),
+        movement(11, 1, 2, 50, 90, 202),
+        movement(20, 2, 3, 160, 180, 202),
+    ];
+    let mut left = book(rows.clone(), vec![stock(1, 1)], 1);
+    let mut reversed = rows.clone();
+    reversed.reverse();
+    let mut right = book(reversed, vec![stock(1, 1)], 1);
+    let original = left.assign(&[order(1)], at(0)).unwrap();
+    let permuted = right.assign(&[order(1)], at(0)).unwrap();
+    let a = &assignments(&original.orders[0])[0];
+    let b = &assignments(&permuted.orders[0])[0];
+    assert_eq!(a.car, car(1));
+    assert_eq!(a.supplied_at, at(90));
+    assert_eq!(a.empty.as_ref().unwrap().trip.legs[0].run.service.get(), 11);
+    assert_eq!(a.empty.as_ref().unwrap().receipt, b.empty.as_ref().unwrap().receipt);
+    assert_eq!(a.loaded.receipt, b.loaded.receipt);
+    assert!(a.loading_handoff.is_none());
+    assert_eq!(left.utilization()[&sections(&rows[0]).next().unwrap()].booked, 0);
+    assert_eq!(left.utilization()[&sections(&rows[1]).next().unwrap()].booked, 1);
+    assert_eq!(left.utilization()[&sections(&rows[2]).next().unwrap()].booked, 1);
+    eprintln!("later same-carrier empty arrival supplies the order; failed earlier trial spends no slot");
+}
+
+#[test]
+fn empty_route_may_pass_loading_yard_before_its_eligible_final_arrival() {
+    let rows = vec![
+        movement(10, 1, 2, 40, 60, 101),
+        movement(11, 2, 4, 80, 90, 101),
+        movement(12, 4, 2, 110, 120, 202),
+        movement(20, 2, 3, 160, 180, 202),
+    ];
+    let transfers = vec![
+        Transfer {
+            inbound: 0,
+            outbound: 1,
+            standard: DurationMs::new(5 * 60_000),
+            handoff: None,
+        },
+        Transfer {
+            inbound: 1,
+            outbound: 2,
+            standard: DurationMs::new(5 * 60_000),
+            handoff: Some(Handoff {
+                interchange: InterchangeId::new_checked(9),
+                from: rows[1].carrier,
+                to: rows[2].carrier,
+                eligible_at: at(95),
+            }),
+        },
+    ];
+    let mut book = CarOrderBook::new(
+        plan(),
+        cut(),
+        rows.clone(),
+        transfers.clone(),
+        capacities(&rows, 1),
+        vec![stock(1, 1)],
+    )
+    .unwrap();
+    let result = book.assign(&[order(1)], at(0)).unwrap();
+    let a = &assignments(&result.orders[0])[0];
+    let empty = a.empty.as_ref().unwrap();
+    assert_eq!(
+        empty.trip.legs.iter().map(|leg| leg.run.service.get()).collect::<Vec<_>>(),
+        vec![10, 11, 12]
+    );
+    assert_eq!(a.supplied_at, at(120));
+    assert_eq!(a.loaded_ready, at(130));
+    assert!(a.loading_handoff.is_none());
+    assert_eq!(
+        check_itinerary(
+            &empty.trip,
+            &CheckInput {
+                cut: cut(),
+                plan: plan(),
+                release: ReleasedCar {
+                    car: car(1),
+                    shipment: order(1).shipment,
+                    promise: order(1).promise,
+                    origin: YardId::new(1),
+                    destination: YardId::new(2),
+                    ready: at(0),
+                },
+                movements: &rows,
+                transfers: &transfers,
+                carried: &[],
+                ready_orders: &[],
+                local: None,
+            },
+            &empty.witnesses,
+        )
+        .unwrap(),
+        empty.receipt
+    );
+    assert!(book.utilization().values().all(|u| u.booked == 1));
+}
+
+#[test]
+fn equal_time_alternative_arrivals_use_canonical_service_order() {
+    let rows = vec![
+        movement(10, 1, 2, 40, 80, 101),
+        movement(12, 1, 2, 50, 90, 202),
+        movement(11, 1, 2, 50, 90, 202),
+        movement(20, 2, 3, 160, 180, 202),
+    ];
+    let mut left = book(rows.clone(), vec![stock(1, 1)], 1);
+    let mut reversed = rows;
+    reversed.reverse();
+    let mut right = book(reversed, vec![stock(1, 1)], 1);
+    let a = left.assign(&[order(1)], at(0)).unwrap();
+    let b = right.assign(&[order(1)], at(0)).unwrap();
+    let empty_a = assignments(&a.orders[0])[0].empty.as_ref().unwrap();
+    let empty_b = assignments(&b.orders[0])[0].empty.as_ref().unwrap();
+    assert_eq!(empty_a.trip.legs[0].run.service.get(), 11);
+    assert_eq!(empty_a.receipt, empty_b.receipt);
+}

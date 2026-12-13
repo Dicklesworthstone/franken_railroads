@@ -28,7 +28,7 @@ use frr_plan::{
 
 use crate::{
     booking::{
-        BookingFault, BookingOutcome, FreightBook, Section, SectionCapacity, SectionUse, book_one,
+        BookingFault, BookingOutcome, FreightBook, Section, SectionCapacity, SectionUse, book_one_between,
     },
     itinerary::{CheckedTrip, Gap, SearchFault},
 };
@@ -433,7 +433,6 @@ impl CarOrderBook {
         if car.may_serve.binary_search(&order.site).is_err() {
             return Ok(Err(CandidateRefusal::SiteNotPermitted { site: order.site }));
         }
-        let mut usage = self.utilization.clone();
         let release = ReleasedCar {
             car: car.car,
             shipment: order.shipment,
@@ -442,25 +441,114 @@ impl CarOrderBook {
             ready: car.available_at.max(built_at),
             promise: order.promise,
         };
-        let empty = if car.yard == order.loading_yard {
-            None
-        } else {
-            match self.book(release, built_at, &mut usage, |_| true)? {
-                BookingOutcome::Booked(trip) => Some(*trip),
-                BookingOutcome::NoItinerary {
+        if car.yard == order.loading_yard {
+            return self.finish_candidate(
+                release,
+                None,
+                order,
+                built_at,
+                self.utilization.clone(),
+            );
+        }
+
+        // Fast path: the earliest residual empty route often also has a
+        // feasible loaded continuation. Keep its refusal if every alternative
+        // fails, rather than reporting an unrelated unreachable arrival.
+        let mut usage = self.utilization.clone();
+        let empty = match self.book(release, built_at, &mut usage, |_| true, |_| true)? {
+            BookingOutcome::Booked(trip) => *trip,
+            BookingOutcome::NoItinerary {
+                first_gap,
+                reachable_movements,
+            } => {
+                return Ok(Err(CandidateRefusal::EmptyRoute {
                     first_gap,
                     reachable_movements,
-                } => {
-                    return Ok(Err(CandidateRefusal::EmptyRoute {
-                        first_gap,
-                        reachable_movements,
-                    }));
-                }
-                BookingOutcome::Capacity { section } => {
-                    return Ok(Err(CandidateRefusal::EmptyCapacity { section }));
-                }
+                }));
+            }
+            BookingOutcome::Capacity { section } => {
+                return Ok(Err(CandidateRefusal::EmptyCapacity { section }));
             }
         };
+        let first_end = empty
+            .witnesses
+            .last()
+            .expect("positioning has a carrying leg")
+            .movement;
+        let earliest_supply = empty.trip.planned_delivery;
+        let first_failure = match self.finish_candidate(
+            release,
+            Some(empty),
+            order,
+            built_at,
+            usage,
+        )? {
+            success @ Ok(_) => return Ok(success),
+            Err(reason) => reason,
+        };
+        if matches!(&first_failure, CandidateRefusal::LoadingWindow { .. }) {
+            // Later supply cannot make the same loading interval fit.
+            return Ok(Err(first_failure));
+        }
+
+        // A later arrival on another carrier can succeed where the earliest
+        // arrival lacks a handoff. Examine each other dated terminal movement;
+        // search may pass through the loading yard before this final arrival.
+        // Every trial starts from the same unmodified capacity ledger.
+        let mut arrivals: Vec<_> = self
+            .inputs
+            .movements
+            .iter()
+            .enumerate()
+            .filter(|(index, m)| {
+                *index != first_end
+                    && m.to == order.loading_yard
+                    && m.arrival >= earliest_supply
+                    && m.arrival < order.window.1
+            })
+            .map(|(index, m)| {
+                (
+                    (
+                        m.arrival,
+                        m.board.run(),
+                        m.board.stop(),
+                        m.block,
+                        m.set_out.stop(),
+                    ),
+                    index,
+                )
+            })
+            .collect();
+        arrivals.sort_unstable_by_key(|(key, _)| *key);
+        for (_, finish) in arrivals {
+            let mut usage = self.utilization.clone();
+            let outcome = self.book(
+                release,
+                built_at,
+                &mut usage,
+                |_| true,
+                |index| index == finish,
+            )?;
+            let BookingOutcome::Booked(empty) = outcome else {
+                continue;
+            };
+            if let Ok(candidate) =
+                self.finish_candidate(release, Some(*empty), order, built_at, usage)?
+            {
+                return Ok(Ok(candidate));
+            }
+        }
+        Ok(Err(first_failure))
+    }
+
+    fn finish_candidate(
+        &self,
+        release: ReleasedCar,
+        empty: Option<CheckedTrip>,
+        order: &OrderRequest,
+        built_at: Tick,
+        mut usage: Usage,
+    ) -> Result<Candidate, OrderFault> {
         let supplied_at = empty
             .as_ref()
             .map_or(release.ready, |trip| trip.trip.planned_delivery);
@@ -476,7 +564,7 @@ impl CarOrderBook {
         // Nonnegative duration and an i64 window endpoint bound this conversion.
         let loaded_ready =
             Tick::new(i64::try_from(end).expect("loading finishes inside checked window"));
-        let (starts, opening_gap) = self.loading_starts(empty.as_ref(), car.car, loaded_ready);
+        let (starts, opening_gap) = self.loading_starts(empty.as_ref(), release.car, loaded_ready);
         let loaded = match self.book(
             ReleasedCar {
                 origin: order.loading_yard,
@@ -487,6 +575,7 @@ impl CarOrderBook {
             built_at,
             &mut usage,
             |i| starts.as_ref().is_none_or(|s| s.contains_key(&i)),
+            |_| true,
         )? {
             BookingOutcome::Booked(trip) => *trip,
             BookingOutcome::NoItinerary {
@@ -510,7 +599,7 @@ impl CarOrderBook {
         });
         Ok(Ok((
             CarAssignment {
-                car: car.car,
+                car: release.car,
                 empty,
                 supplied_at,
                 loading_start,
@@ -525,7 +614,9 @@ impl CarOrderBook {
     /// Carry the positioning leg's carrier across the loading boundary. A
     /// cross-carrier start requires a dated handoff and the same independent
     /// connection predicate used inside an itinerary. The returned transfer
-    /// remains visible beside the two separately checked trip receipts.
+    /// remains visible beside the two separately checked trip receipts. The
+    /// declared loading interval covers site work on a same-carrier boundary;
+    /// no additional ordinary transfer duration is inferred there.
     fn loading_starts(
         &self,
         empty: Option<&CheckedTrip>,
@@ -629,8 +720,9 @@ impl CarOrderBook {
         built_at: Tick,
         usage: &mut Usage,
         can_start: impl Fn(usize) -> bool,
+        can_finish: impl Fn(usize) -> bool,
     ) -> Result<BookingOutcome, OrderFault> {
-        book_one(
+        book_one_between(
             &CheckInput {
                 cut: self.inputs.cut,
                 plan: self.inputs.plan,
@@ -645,6 +737,7 @@ impl CarOrderBook {
             0,
             usage,
             can_start,
+            can_finish,
         )
         .map_err(OrderFault::Search)
     }

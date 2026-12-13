@@ -6,6 +6,7 @@
 //! [`EXIT_NOT_IMPLEMENTED`] and prints `not yet implemented: <check>`, so CI
 //! can never mistake an absent check for a pass (BD-0001).
 
+mod assign_car_orders;
 mod assign_yard_tracks;
 mod audit_crew_duty;
 pub mod caps;
@@ -65,6 +66,12 @@ pub struct Check {
 /// The registered subcommand table. The seven M0 checks are registered from
 /// day one (BD-0001); `registry-check` already routes its ledger mode.
 pub const CHECKS: &[Check] = &[
+    Check {
+        name: "assign-car-orders",
+        owner: "BD-0169.3",
+        about: "fill named car orders with shared-capacity empty positioning and loaded itineraries",
+        run: Some(assign_car_orders::run),
+    },
     Check {
         name: "compare-freight",
         owner: "BD-0175.2",
@@ -406,6 +413,7 @@ mod tests {
                     | "audit-crew-duty"
                     | "dispatch-crews"
                     | "dispatch-freight"
+                    | "assign-car-orders"
                     | "recover-freight"
                     | "run-freight"
                     | "compare-freight"

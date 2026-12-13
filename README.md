@@ -12,6 +12,68 @@ Every number the system emits says how it is known. An admitted filing can be re
 
 ---
 
+## Fill customer orders with named freight cars
+
+```sh
+rch exec -- cargo xtask assign-car-orders --scenario fixtures/shortline/car-orders.json
+```
+
+This example starts with customer orders and reported empty inventory. Order
+100 skips the repair-only car already at the loading yard, selects car 2, and
+reserves its empty feeder and loaded train together. The feeder arrives at
+00:30 in simulated UTC; loading is planned from 00:30 to 00:40, and the loaded
+train reaches its destination terminal at 01:40. Order 101 records a one-car
+shortfall because the feeder's only place is taken. At 00:02, a delivered
+inventory report makes local car 4 available for order 102, which takes the
+later loaded train and is due at 02:40.
+
+Each inventory row names a car, type, reported yard, availability and report
+times, stock state, mechanical disposition, and the sites it may serve. Only
+`empty_available` stock with `in_service` disposition, the exact requested type,
+and explicit site permission can fill an order. Empty site permissions allow
+none. An inventory row becomes usable at `reported_ms`; an order delivered
+later remains `awaiting_report` until its own report time. The JSON is an
+observer report over these authored inputs.
+
+Orders carry their own identity, shipment, promise, priority, count, loading
+yard, destination, loading duration, and loading window. Loading must start
+inside `[window_start_ms, window_end_ms)` and finish by the window's end.
+Readiness at a train's exact boarding cutoff still requires the existing
+same-tick event-order proof, which this planning command does not supply. A car
+already at the loading yard needs no empty movement; its `empty` field is null.
+
+Within each batch, lower priority numbers go first, followed by order ID.
+Eligible cars rank by earliest feasible supply at the loading yard and then car
+identity. Every candidate must also have a feasible loaded itinerary. If the
+first empty arrival lacks a usable loaded connection, the search tries later
+dated arrivals for that same car, retaining their carrier and handoff evidence.
+This is
+a deterministic temporal selection policy; geographic distance and a global
+order-fill optimum are outside its objective. Both journeys use the existing
+independent itinerary checker and consume the same dated train-section ledger.
+A failed loaded route spends neither empty positioning capacity nor the car.
+Changing carriers between positioning and loading requires an explicit matching
+handoff that satisfies the departure's connection standard and cutoff; its
+evidence appears in `loading_handoff`.
+
+Successive batches retain assignments and capacity. An identical order retry
+returns its original result, including any shortfall, and sets `replayed`;
+changing the request under that order ID is an error. New requests cannot move
+the book's clock backward. The top-level totals count each evaluated order
+once, so the example reports three orders, two assigned cars, and one unfilled
+car even though order 100 is retried. Each batch also shows its then-current
+decisions and capacity use. Invalid input returns exit code 2; a valid plan
+with an explicit shortfall returns 0.
+
+This extends the planned car cycle from named empty inventory through terminal
+supply and a loaded itinerary. The supplied loading duration is a planning
+assumption that includes the required preparation at the loading yard for a
+same-carrier departure. Actual customer spotting, loading, release, and loaded movement
+still require their physical execution adapters. A planned arrival never
+returns an assigned car to available stock. Suitability here is the M1 exact
+car-type rule and declared site permission; advanced conditioning and cargo
+compatibility rules remain separate work.
+
 ## Dispatch freight across scheduled trains
 
 ```sh

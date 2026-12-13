@@ -1,0 +1,189 @@
+{
+  "timetable": {
+    "plan": 7,
+    "version": 2,
+    "services": [
+      {
+        "name": "empty-feeder",
+        "symbol": 10,
+        "section": 1,
+        "carrier": 101,
+        "block": 31,
+        "from": 1,
+        "to": 2,
+        "cutoff_ms": 600000,
+        "depart_ms": 1200000,
+        "arrive_ms": 1800000
+      },
+      {
+        "name": "mill-loaded",
+        "symbol": 11,
+        "section": 1,
+        "carrier": 101,
+        "block": 32,
+        "from": 2,
+        "to": 3,
+        "cutoff_ms": 3600000,
+        "depart_ms": 4200000,
+        "arrive_ms": 6000000
+      },
+      {
+        "name": "mill-late-loaded",
+        "symbol": 12,
+        "section": 1,
+        "carrier": 101,
+        "block": 33,
+        "from": 2,
+        "to": 3,
+        "cutoff_ms": 7200000,
+        "depart_ms": 7800000,
+        "arrive_ms": 9600000
+      }
+    ],
+    "connections": []
+  },
+  "capacities": [
+    { "service": "empty-feeder", "cars": 1 },
+    { "service": "mill-loaded", "cars": 1 },
+    { "service": "mill-late-loaded", "cars": 1 }
+  ],
+  "inventory": [
+    {
+      "car": 1,
+      "car_type": 1,
+      "yard": 2,
+      "available_ms": 0,
+      "reported_ms": 0,
+      "stock": "empty_available",
+      "mechanical": "repair_only",
+      "may_serve": [7]
+    },
+    {
+      "car": 2,
+      "car_type": 1,
+      "yard": 1,
+      "available_ms": 0,
+      "reported_ms": 0,
+      "stock": "empty_available",
+      "mechanical": "in_service",
+      "may_serve": [7]
+    },
+    {
+      "car": 3,
+      "car_type": 1,
+      "yard": 1,
+      "available_ms": 0,
+      "reported_ms": 0,
+      "stock": "empty_available",
+      "mechanical": "in_service",
+      "may_serve": [7]
+    },
+    {
+      "car": 4,
+      "car_type": 1,
+      "yard": 2,
+      "available_ms": 0,
+      "reported_ms": 120000,
+      "stock": "empty_available",
+      "mechanical": "in_service",
+      "may_serve": [7]
+    },
+    {
+      "car": 5,
+      "car_type": 2,
+      "yard": 2,
+      "available_ms": 0,
+      "reported_ms": 0,
+      "stock": "empty_available",
+      "mechanical": "in_service",
+      "may_serve": [7]
+    }
+  ],
+  "batches": [
+    {
+      "at_ms": 0,
+      "orders": [
+        {
+          "id": 100,
+          "priority": 0,
+          "site": 7,
+          "shipment": 900,
+          "promise": 1100,
+          "car_type": 1,
+          "count": 1,
+          "loading_yard": 2,
+          "destination": 3,
+          "window_start_ms": 1800000,
+          "window_end_ms": 3600000,
+          "loading_ms": 600000,
+          "reported_ms": 0
+        },
+        {
+          "id": 101,
+          "priority": 1,
+          "site": 7,
+          "shipment": 901,
+          "promise": 1101,
+          "car_type": 1,
+          "count": 1,
+          "loading_yard": 2,
+          "destination": 3,
+          "window_start_ms": 1800000,
+          "window_end_ms": 3600000,
+          "loading_ms": 600000,
+          "reported_ms": 0
+        },
+        {
+          "id": 102,
+          "priority": 2,
+          "site": 7,
+          "shipment": 902,
+          "promise": 1102,
+          "car_type": 1,
+          "count": 1,
+          "loading_yard": 2,
+          "destination": 3,
+          "window_start_ms": 1800000,
+          "window_end_ms": 3600000,
+          "loading_ms": 600000,
+          "reported_ms": 120000
+        }
+      ]
+    },
+    {
+      "at_ms": 120000,
+      "orders": [
+        {
+          "id": 100,
+          "priority": 0,
+          "site": 7,
+          "shipment": 900,
+          "promise": 1100,
+          "car_type": 1,
+          "count": 1,
+          "loading_yard": 2,
+          "destination": 3,
+          "window_start_ms": 1800000,
+          "window_end_ms": 3600000,
+          "loading_ms": 600000,
+          "reported_ms": 0
+        },
+        {
+          "id": 102,
+          "priority": 2,
+          "site": 7,
+          "shipment": 902,
+          "promise": 1102,
+          "car_type": 1,
+          "count": 1,
+          "loading_yard": 2,
+          "destination": 3,
+          "window_start_ms": 1800000,
+          "window_end_ms": 3600000,
+          "loading_ms": 600000,
+          "reported_ms": 120000
+        }
+      ]
+    }
+  ]
+}
