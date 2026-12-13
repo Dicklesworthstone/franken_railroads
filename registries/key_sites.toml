@@ -294,3 +294,13 @@ note = "decode reported empty cars and eligible shipper sites"
 site = "xtask::assign_car_orders::request"
 role = "decode"
 note = "read each requested shipment and shipper site from the order scenario"
+
+[[site]]
+site = "xtask::fulfill_orders::commercial::prepare"
+role = "decode"
+note = "read the carrier desk identity for accepted-order supply decisions (BD-0169.2)"
+
+[[site]]
+site = "xtask::fulfill_orders::input::supply"
+role = "decode"
+note = "decode named empty cars and shipper sites for the dated supply plan (BD-0169.2)"
