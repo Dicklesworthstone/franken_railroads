@@ -211,3 +211,62 @@ fn rfq_to_quote_priced() {
         Err(Refusal::OutOfScope)
     );
 }
+
+#[test]
+fn one_charge_per_car_and_service_across_reroutes() {
+    use crate::billing::{CompletedWork, Delivery, Detention, invoice};
+    use crate::pricing::{ChargeCode, Service};
+    let (mut book, q, mut request) = offer();
+    let mut card: crate::pricing::RateCard = serde_json::from_value(serde_json::json!({
+      "linehaul":{"basis":"per_car","cents":50000},
+      "accessorials":[{"kind":"lift","units":2,"cents_per_unit":99},
+                       {"kind":"switching","units":1,"cents_per_unit":1500}],
+      "demurrage":{"serving_class":"class_iii","notice_ms":0,"free_hours":0,
+                   "first_days":4,"first_cents":5000,"later_cents":10000}
+    }))
+    .unwrap();
+    let quote = book
+        .release_sim(q.rfq, q.terms, &card, q.released_ms)
+        .unwrap();
+    card.accessorials.reverse();
+    assert_eq!(card.digest(), quote.instrument);
+    book.accept(quote.id, q.rfq.shipper, Tick::new(6), 1)
+        .unwrap();
+    request.quote = quote.id;
+    let record = book.order(q.rfq.shipper, request, event(8, 1)).unwrap();
+    let delivery = Delivery {
+        shipment: record.ack.shipment,
+        car: 7,
+        revision: 0,
+        itinerary: quote.instrument,
+        arrival: event(30, 2),
+    };
+    let detention = Some(Detention {
+        placed_ms: Tick::new(40),
+        released_ms: Tick::new(60),
+    });
+    let work = [CompletedWork {
+        kind: Service::Lift,
+        units: 2,
+        at_ms: Tick::new(50),
+    }];
+    let bill = |delivery, t| invoice(&record, &card, delivery, &work, detention, Tick::new(t));
+    assert!(bill(delivery, 29).is_err());
+    let early = bill(delivery, 30).unwrap();
+    assert_eq!(early.charges.len(), 1);
+    assert_eq!(early.gaps.len(), 2);
+    let mut rerouted = delivery;
+    rerouted.revision = 1;
+    rerouted.itinerary = record.ack.order;
+    rerouted.arrival = event(39, 3);
+    let later = bill(rerouted, 60).unwrap();
+    assert_eq!(early.charges[0].charge, later.charges[0].charge);
+    assert_eq!(later.charges[0].earned_ms, Tick::new(39));
+    assert_eq!(later.charges[1].line.amount_cents, 198);
+    assert_eq!(later.charges[1].earned_ms, Tick::new(50));
+    assert_eq!(later.gaps[0].code, ChargeCode::Switching);
+    assert_eq!(later.charges[2].line.code, ChargeCode::Demurrage);
+    assert_eq!(later.charges[2].earned_ms, Tick::new(60));
+    assert_eq!(later, bill(rerouted, 60).unwrap());
+    assert!(invoice(&record, &tariff(50_000), delivery, &[], None, Tick::new(40)).is_err());
+}

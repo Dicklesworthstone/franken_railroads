@@ -22,7 +22,9 @@ pub struct RateCard {
 impl RateCard {
     /// Bind the whole selected instrument, including any contingent terms.
     pub fn digest(&self) -> frr_core::Digest {
-        crate::identity("frr-econ/rate-card/v1", self)
+        let mut canonical = self.clone();
+        canonical.accessorials.sort_unstable_by_key(|row| row.kind);
+        crate::identity("frr-econ/rate-card/v1", canonical)
     }
 }
 
