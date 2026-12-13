@@ -1,0 +1,21 @@
+[package]
+name = "frr-ledger"
+version = "0.1.0"
+description = "Deterministic management cash and open-item projections"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[package.metadata.frr]
+determinism = "D0"
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

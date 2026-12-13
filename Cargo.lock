@@ -685,6 +685,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-ledger"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "frr-net"
 version = "0.1.0"
 dependencies = [

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["xtask", "crates/frr-archive", "crates/frr-core", "crates/frr-claim", "crates/frr-store", "crates/frr-crew", "crates/frr-econ", "crates/frr-kernel", "crates/frr-net-schema", "crates/frr-net", "crates/frr-gen", "crates/frr-plan", "crates/frr-plan-solve", "crates/frr-runtime", "crates/frr-harness", "crates/frr-verbs", "crates/frr-bench", "crates/frr-cli", "crates/frr-src"]
+members = ["xtask", "crates/frr-archive", "crates/frr-core", "crates/frr-claim", "crates/frr-store", "crates/frr-crew", "crates/frr-econ", "crates/frr-kernel", "crates/frr-ledger", "crates/frr-net-schema", "crates/frr-net", "crates/frr-gen", "crates/frr-plan", "crates/frr-plan-solve", "crates/frr-runtime", "crates/frr-harness", "crates/frr-verbs", "crates/frr-bench", "crates/frr-cli", "crates/frr-src"]
 
 [workspace.package]
 edition = "2024"
@@ -23,6 +23,7 @@ frr-econ = { path = "crates/frr-econ" }
 frr-gen = { path = "crates/frr-gen" }
 frr-harness = { path = "crates/frr-harness" }
 frr-kernel = { path = "crates/frr-kernel" }
+frr-ledger = { path = "crates/frr-ledger" }
 frr-plan = { path = "crates/frr-plan" }
 frr-plan-solve = { path = "crates/frr-plan-solve" }
 frr-runtime = { path = "crates/frr-runtime" }
