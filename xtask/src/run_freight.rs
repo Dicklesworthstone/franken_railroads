@@ -1,6 +1,7 @@
 //! Execute dated boarding closes and deliver their misses to the car planner.
 //! Synthetic arrival/work inputs can be authored or executed by the shared
 //! physical replay and a finite terminal handling queue.
+mod commercial;
 pub(crate) mod compare;
 mod crews;
 mod equipment;
@@ -152,7 +153,7 @@ fn generated_reports(
 }
 
 fn execute(bytes: &[u8], options: &Options<'_>) -> Result<Value, String> {
-    let scenario: Scenario = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    let scenario = Scenario::parse(bytes)?;
     execute_scenario(&scenario, Digest::hash(bytes), options)
 }
 
@@ -287,6 +288,19 @@ fn execute_scenario(
             )
         })
         .transpose()?;
+    // A failed allocation must not publish a new checkpoint. Replaying the
+    // same scenario and horizon reconstructs the same commercial prefix.
+    let commercial = match (&scenario.resolved, &scenario.commercial) {
+        (Some(resolved), Some(program)) => Some(resolved.report(
+            program,
+            &session,
+            &dated,
+            physical.as_ref(),
+            onward_view.as_ref().map(|v| &v.final_legs),
+            options.until,
+        )?),
+        _ => None,
+    };
     let checkpoint = boarding.checkpoint();
     let saved = Saved {
         schema: SCHEMA.into(),
@@ -323,6 +337,12 @@ fn execute_scenario(
         onward_view.as_ref().map(|view| &view.final_legs),
         options.until,
     );
+    if let Some(value) = commercial {
+        if value["pending"] == true {
+            report["status"] = json!("paused");
+        }
+        report["commercial"] = value;
+    }
     if let Some(view) = physical_view {
         report["scope"] =
             json!("synthetic_physical_arrival_terminal_handling_and_delivered_recovery");

@@ -36,8 +36,7 @@ struct Arm {
 impl Arm {
     fn load(path: &str) -> Result<Self, String> {
         let bytes = fs::read(path).map_err(|error| format!("read {path}: {error}"))?;
-        let scenario =
-            serde_json::from_slice(&bytes).map_err(|error| format!("{path}: {error}"))?;
+        let scenario = Scenario::parse(&bytes).map_err(|error| format!("{path}: {error}"))?;
         Ok(Self {
             scenario,
             digest: Digest::hash(&bytes),
@@ -65,6 +64,9 @@ fn compare(baseline: &str, candidate: &str, until: Tick) -> Result<Value, String
         return Err(
             "comparison needs the same physical world and yard-to-terminal mappings".into(),
         );
+    }
+    if left.scenario.commercial != right.scenario.commercial {
+        return Err("comparison needs identical commercial demand and terms".into());
     }
     let demand = left.scenario.demand()?;
     let other = right.scenario.demand()?;

@@ -74,6 +74,50 @@ returns an assigned car to available stock. Suitability here is the M1 exact
 car-type rule and declared site permission; advanced conditioning and cargo
 compatibility rules remain separate work.
 
+## Follow an accepted quote through delivery and cash collection
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/commercial-journey.json --until-ms 100000000
+```
+
+The mill accepts a two-car quote before it expires. It orders both cars
+after expiry, inside the separate order window. The retry returns the same
+acknowledgement and a third car is refused. The two cars share a shipment ID.
+Car 1 makes the express. Car 2 misses its connection and keeps its original
+promise when rebooked.
+
+The following checkpoints use the same scenario and different values of
+`--until-ms`. All amounts are synthetic USD.
+
+| Horizon in ms | Event | Earned so far | Closing cash | Open receivables | Unapplied cash |
+|---:|---|---:|---:|---:|---:|
+| 30,000,000 | Neither car delivered | $0 | $100 | $0 | $0 |
+| 32,000,000 | First terminal arrival | $1,360 | $100 | $1,360 | $0 |
+| 40,000,000 | Second terminal arrival | $2,720 | $100 | $2,720 | $0 |
+| 50,000,000 | $800 received and $600 applied | $2,720 | $900 | $2,120 | $200 |
+| 100,000,000 | Remaining $200 applied | $2,720 | $900 | $1,920 | $0 |
+
+The optional `commercial` section drives the shipper and carrier messages.
+Each offer supplies its own RFQ, rate card, clock windows and simulated
+release. For a covered change, the scenario supplies the affected contacts
+and dated delivery records. The model checks each recipient's notice against
+the proposed effective date. Loads cite a shipper and request. Their shipment
+IDs come from the committed acknowledgements. Ordinary `batches` can still add
+other traffic to the same trains.
+
+Only the active itinerary's committed physical arrival at the destination
+terminal earns the through rate. The quoted mileage is a scenario term. A per-ton quote must
+match the car’s physical payload. Handling requires a matching `work` entry and detention needs
+a `detention` placement and release pair. The report retains unresolved
+`pricing_gaps` separately from recognized cents.
+
+The `commercial.management` input supplies opening cash, inclusive reporting
+cutoffs and dated settlements. To apply cash, use the charge's `leg` string
+(`carrier:shipper:request:car:code`). Each application uses an existing
+transfer from the matching party. Late allocations keep the receipt's
+original date. This is a single-railroad management projection in simulated
+USD. It supplies no real tariff determination or accounting certification.
+
 ## Dispatch freight across scheduled trains
 
 ```sh

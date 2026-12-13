@@ -1,0 +1,422 @@
+//! Resolve the synthetic shipper channel before planning. Only successful
+//! orders can supply loaded releases. Each visible transcript is a prefix.
+use super::{
+    input::{Batch, Request},
+    *,
+};
+use frr_core::{
+    key::{EntityKindRegistry, EventKey, PartyId, Phase, RailroadId, RfqId},
+    time::{ScenarioEpoch, TickInterval},
+};
+use frr_econ::{
+    Refusal,
+    billing::{CompletedWork, Delivery, Detention, invoice},
+    notice::{Contact, ContactKind, NoticeChange},
+    pricing::{RateBasis, RateCard, price_episode},
+    quote::{Rfq, Terms},
+    shipment::{Book, CarRequest, ShipmentRecord},
+};
+use frr_ledger::{Management, Recognition, project};
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Program {
+    carrier: RailroadId,
+    offers: Vec<Offer>,
+    orders: Vec<Order>,
+    loads: Vec<Load>,
+    #[serde(default)]
+    management: Management,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+struct Offer {
+    rfq: Rfq,
+    terms: Terms,
+    released_ms: Tick,
+    rate: RateCard,
+    change: Option<NoticeChange>,
+    response: Option<Response>,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+struct Response {
+    shipper: PartyId,
+    at_ms: Tick,
+    cars: u16,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+struct Order {
+    request: u64,
+    rfq: RfqId,
+    shipper: PartyId,
+    at_ms: Tick,
+    sequence: u64,
+    window: TickInterval,
+    count: u16,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+struct Load {
+    shipper: PartyId,
+    request: u64,
+    car: u64,
+    promise: u64,
+    priority: u32,
+    released_ms: Tick,
+    ready_ms: Tick,
+    promised_delivery_ms: Tick,
+    #[serde(default)]
+    work: Vec<CompletedWork>,
+    detention: Option<Detention>,
+}
+
+#[derive(Default)]
+pub(super) struct Resolved {
+    events: Vec<(Tick, Value)>,
+    records: BTreeMap<(PartyId, u64), ShipmentRecord>,
+    rates: BTreeMap<RfqId, usize>,
+    cars: BTreeMap<EntityKey, usize>,
+}
+
+impl Program {
+    pub(super) fn resolve(
+        &self,
+        epoch: ScenarioEpoch,
+        batches: &mut Vec<Batch>,
+    ) -> Result<Resolved, String> {
+        let mut out = Resolved::default();
+        let mut book = Book::new(self.carrier);
+        let mut released = BTreeMap::new();
+        let registry = EntityKindRegistry::built_in().map_err(|e| e.to_string())?;
+        let desk = EntityKey::new_checked(
+            registry.kind(6).map_err(|e| e.to_string())?,
+            u64::from(self.carrier.get()),
+        )
+        .map_err(|e| e.to_string())?;
+
+        for (index, offer) in self.offers.iter().enumerate() {
+            let rfq = offer.rfq;
+            if out.rates.insert(rfq.id, index).is_some() {
+                return Err("commercial RFQ identity is repeated".into());
+            }
+            if offer.released_ms < rfq.delivered_ms
+                || offer
+                    .response
+                    .as_ref()
+                    .is_some_and(|r| r.at_ms < offer.released_ms)
+            {
+                return Err("commercial messages precede their source".into());
+            }
+            out.events
+                .push((rfq.delivered_ms, json!({"kind":"rfq","request":rfq})));
+            let notice = offer
+                .change
+                .clone()
+                .map(|mut change| {
+                    change.contacts.push(Contact {
+                        party: rfq.shipper,
+                        kind: ContactKind::Request,
+                        at_ms: rfq.delivered_ms,
+                    });
+                    change.evaluate(epoch, offer.released_ms)
+                })
+                .transpose()
+                .map_err(|e| e.to_string())?;
+            let decision = if notice.as_ref().is_some_and(|row| !row.allowed) {
+                Err(Refusal::NoAuthority)
+            } else {
+                book.release_sim(rfq, offer.terms, &offer.rate, offer.released_ms)
+            };
+            match decision {
+                Err(reason) => {
+                    out.events.push((offer.released_ms,json!({"kind":"quote_refused","rfq":rfq.id,
+                        "reason":reason,"notice":notice,"gaps":price_episode(&offer.rate,None).gaps})));
+                }
+                Ok(quote) => {
+                    released.insert(rfq.id, quote);
+                    out.events.push((
+                        offer.released_ms,
+                        json!({"kind":"quote","offer":quote,
+                        "pricing":price_episode(&offer.rate,None),"notice":notice}),
+                    ));
+                    if let Some(response) = &offer.response {
+                        let reply = match book.accept(
+                            quote.id,
+                            response.shipper,
+                            response.at_ms,
+                            response.cars,
+                        ) {
+                            Ok(accepted) => json!({"kind":"accepted","acceptance":accepted}),
+                            Err(reason) => {
+                                json!({"kind":"acceptance_refused","quote":quote.id,"reason":reason})
+                            }
+                        };
+                        out.events.push((response.at_ms, reply));
+                    }
+                }
+            }
+        }
+
+        // Explicit decision sequences break same-tick ties and keep IDs
+        // independent of JSON array order, reroutes and checkpoint boundaries.
+        let mut orders: Vec<_> = self.orders.iter().collect();
+        orders.sort_unstable_by_key(|o| (o.at_ms, o.sequence));
+        let mut sequences = BTreeSet::new();
+        for o in orders {
+            if !sequences.insert(o.sequence) {
+                return Err("commercial decision sequence is repeated".into());
+            }
+            let event = EventKey {
+                t: o.at_ms,
+                round: 0,
+                phase: Phase::Decision,
+                origin: desk,
+                target: desk,
+                oseq: o.sequence,
+            };
+            let result = released
+                .get(&o.rfq)
+                .filter(|q| q.released_ms <= o.at_ms)
+                .ok_or(Refusal::NoAuthority)
+                .and_then(|q| {
+                    book.order(
+                        o.shipper,
+                        CarRequest {
+                            id: o.request,
+                            quote: q.id,
+                            lane: q.rfq.lane,
+                            count: o.count,
+                            window: o.window,
+                        },
+                        event,
+                    )
+                });
+            let reply = match result {
+                Ok(record) => {
+                    let retry = out.records.insert((o.shipper, o.request), record).is_some();
+                    json!({"kind":"order_ack","ack":record.ack,"retry":retry,"quote":record.quote.id,
+                        "remaining_cars":book.remaining(record.quote.id),
+                        "order":{"site":record.order.site,"car_type":record.order.car_type,"count":record.order.count,
+                                 "window":record.order.window,"shipment":record.order.shipment.get().to_string(),"id":record.order.id.0}})
+                }
+                Err(reason) => {
+                    json!({"kind":"order_refused","request":o.request,"shipper":o.shipper,"reason":reason})
+                }
+            };
+            out.events.push((o.at_ms, reply));
+        }
+        out.events.sort_by_key(|(at, _)| *at);
+        let mut unfilled = out
+            .records
+            .iter()
+            .map(|(key, r)| (*key, r.order.count))
+            .collect::<BTreeMap<_, _>>();
+        let minted = out
+            .records
+            .values()
+            .map(|r| r.order.shipment)
+            .collect::<BTreeSet<_>>();
+        for row in batches.iter().flat_map(|b| &b.requests) {
+            if minted.contains(&row.release.car_facts()?.shipment) {
+                return Err("authored release reuses a commercial shipment".into());
+            }
+        }
+        let kind = registry.kind(3).map_err(|e| e.to_string())?;
+        for (index, load) in self.loads.iter().enumerate() {
+            let key = (load.shipper, load.request);
+            let record = out.records.get(&key).ok_or_else(|| {
+                format!(
+                    "car {} has no acknowledged commercial order for request {}",
+                    load.car, load.request
+                )
+            })?;
+            let remaining = unfilled.get_mut(&key).expect("one balance per order");
+            *remaining = remaining
+                .checked_sub(1)
+                .ok_or("more loads than ordered cars")?;
+            if load.ready_ms < record.ack.committed_by.t
+                || load.ready_ms > load.released_ms
+                || !record.order.window.contains(load.ready_ms)
+                || !record.order.window.contains(load.released_ms)
+                || load.promised_delivery_ms < load.released_ms
+                || !record
+                    .quote
+                    .terms
+                    .service_window
+                    .contains(load.promised_delivery_ms)
+            {
+                return Err(format!(
+                    "car {} release or promise outside the accepted windows",
+                    load.car
+                ));
+            }
+            let car = EntityKey::new_checked(kind, load.car).map_err(|e| e.to_string())?;
+            if out.cars.insert(car, index).is_some() {
+                return Err(format!(
+                    "car {} assigned to multiple commercial loads",
+                    load.car
+                ));
+            }
+            let lane = record.quote.rfq.lane;
+            let release = Release {
+                car: load.car,
+                shipment: record.order.shipment.get(),
+                promise: load.promise,
+                origin: lane.origin,
+                destination: lane.destination,
+                ready_ms: load.ready_ms.get(),
+            };
+            batches.push(Batch {
+                at_ms: load.released_ms.get(),
+                requests: vec![Request {
+                    priority: load.priority,
+                    release,
+                    promised_delivery_ms: load.promised_delivery_ms.get(),
+                }],
+            });
+        }
+        Ok(out)
+    }
+}
+
+impl Resolved {
+    pub(super) fn report(
+        &self,
+        program: &Program,
+        session: &FreightSession,
+        dated: &DatedGraph,
+        physical: Option<&physical::Prepared>,
+        final_legs: Option<&BTreeMap<Digest, Option<EventKey>>>,
+        until: Tick,
+    ) -> Result<Value, String> {
+        let events: Vec<_> = self
+            .events
+            .iter()
+            .take_while(|(t, _)| *t <= until)
+            .map(|(at, event)| json!({"at_ms":at,"message":event}))
+            .collect();
+        // The seller on this through-rate scenario must be the carrier
+        // originating the movement. A recovery may change later carriers.
+        for decision in session.decisions() {
+            let SessionDecision::Release { plan, .. } = decision else {
+                continue;
+            };
+            for booking in &plan.bookings {
+                let car = booking.request.release.car;
+                if self.cars.contains_key(&car)
+                    && let BookingOutcome::Booked(trip) = &booking.outcome
+                    && let Some(first) = trip.witnesses.first()
+                    && dated.movements[first.movement].carrier != program.carrier
+                {
+                    return Err(format!(
+                        "car {} origin carrier differs from quote",
+                        car.serial()
+                    ));
+                }
+            }
+        }
+        let mut cars = Vec::new();
+        let mut charges = Vec::new();
+        let mut gaps = Vec::new();
+        let mut recognized = Vec::new();
+        let mut total = 0_i64;
+        let mut ids = BTreeSet::new();
+        for (&car, &index) in &self.cars {
+            let load = &program.loads[index];
+            if load.released_ms > until {
+                continue;
+            }
+            let record = &self.records[&(load.shipper, load.request)];
+            let card = &program.offers[self.rates[&record.quote.rfq.id]].rate;
+            if let Some(source) = physical {
+                let weight = source.source.script.roster.car(car).map(|c| c.load.get());
+                let Some(kg) = weight.filter(|&kg| kg > 0) else {
+                    return Err(format!("commercial car {} is missing or empty", load.car));
+                };
+                if let Some(RateBasis::PerTon { weight_kg, .. }) = card.linehaul
+                    && u64::from(weight_kg) != kg
+                {
+                    return Err(format!(
+                        "car {} billed weight differs from payload",
+                        load.car
+                    ));
+                }
+            }
+            let active = session.book().active(car);
+            if active.is_some_and(|trip| {
+                trip.trip.shipment != record.order.shipment || trip.trip.promise.0 != load.promise
+            }) {
+                return Err(
+                    "commercial order lost its shipment or promise during execution".into(),
+                );
+            }
+            let itinerary = active.map(|trip| trip.receipt.itinerary);
+            let event = itinerary.and_then(|id| final_legs?.get(&id).copied().flatten());
+            cars.push(json!({"car":load.car.to_string(),"shipment":record.order.shipment.get().to_string(),
+                "order":record.ack.order,"request":load.request,"promise":load.promise.to_string(),
+                "quote":record.quote.id,"itinerary":itinerary,"arrival":event,"released_ms":load.released_ms}));
+            let Some(arrival) = event else { continue };
+            let trip = active.expect("arrival is joined through the active itinerary");
+            let delivery = Delivery {
+                shipment: trip.trip.shipment,
+                car: load.car,
+                revision: trip.trip.revision,
+                itinerary: trip.receipt.itinerary,
+                arrival,
+            };
+            let bill = invoice(record, card, delivery, &load.work, load.detention, until)?;
+            for gap in bill.gaps {
+                gaps.push(json!({"car":load.car,"shipment":record.order.shipment.get().to_string(),"gap":gap}));
+            }
+            for charge in bill.charges {
+                if !ids.insert(charge.charge) {
+                    return Err("duplicate commercial charge identity".into());
+                }
+                let cents = i64::try_from(charge.line.amount_cents)
+                    .map_err(|_| "charge exceeds management cents")?;
+                total = total
+                    .checked_add(cents)
+                    .ok_or("commercial earnings overflow")?;
+                if cents != 0 {
+                    recognized.push(Recognition {
+                        leg: charge.leg.clone(),
+                        party: charge.payer.get().to_string(),
+                        family: charge.line.code.as_str().to_owned(),
+                        at_ms: charge.earned_ms.get(),
+                        cents,
+                    });
+                }
+                charges.push(charge);
+            }
+        }
+        let management = project(&program.management, &recognized, until.get())?;
+        let pending = self.events.last().is_some_and(|(t, _)| *t > until)
+            || program.loads.iter().any(|l| {
+                l.released_ms > until
+                    || l.detention.is_some_and(|d| d.released_ms > until)
+                    || l.work.iter().any(|w| w.at_ms > until)
+            })
+            || program.management.settlements.iter().any(|row| match row {
+                frr_ledger::Settlement::CashMoved { at_ms, .. }
+                | frr_ledger::Settlement::CashApplied { at_ms, .. }
+                | frr_ledger::Settlement::WriteOff { at_ms, .. }
+                | frr_ledger::Settlement::Correction { at_ms, .. } => *at_ms > until.get(),
+            })
+            || program
+                .management
+                .close_ms
+                .last()
+                .is_some_and(|&ms| ms > until.get());
+        Ok(
+            json!({"scope":"synthetic_through_rate_at_destination_terminal","currency":"USD",
+            "pending":pending,"events":events,"released_cars":cars,"charges":charges,"pricing_gaps":gaps,
+            "recognized_cents":total,"management":management}),
+        )
+    }
+}

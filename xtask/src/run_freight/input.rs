@@ -11,7 +11,11 @@ use frr_plan::check::connections::Boarding;
 pub(super) struct Scenario {
     pub timetable: Timetable,
     pub capacities: Vec<Capacity>,
+    #[serde(default)]
     pub batches: Vec<Batch>,
+    pub commercial: Option<super::commercial::Program>,
+    #[serde(skip)]
+    pub resolved: Option<super::commercial::Resolved>,
     pub boardings: Vec<Execution>,
     #[serde(default)]
     pub physical: Option<super::physical::Scenario>,
@@ -25,9 +29,9 @@ pub(super) struct Batch {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Request {
-    priority: u32,
-    release: Release,
-    promised_delivery_ms: i64,
+    pub(super) priority: u32,
+    pub(super) release: Release,
+    pub(super) promised_delivery_ms: i64,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -74,6 +78,14 @@ pub(super) struct Prepared {
 }
 
 impl Scenario {
+    pub(super) fn parse(bytes: &[u8]) -> Result<Self, String> {
+        let mut input: Self = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+        if let Some(program) = &input.commercial {
+            input.resolved = Some(program.resolve(input.timetable.epoch(), &mut input.batches)?);
+        }
+        Ok(input)
+    }
+
     pub(super) fn demand(&self) -> Result<BTreeMap<EntityKey, super::compare::Demand>, String> {
         let mut cars = BTreeMap::new();
         for batch in &self.batches {
