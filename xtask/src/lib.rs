@@ -20,6 +20,7 @@ mod dispatch_freight;
 mod distribute_empties;
 mod equipment_route;
 pub mod frankensim_spike;
+mod fulfill_orders;
 mod gen_topology;
 pub mod ledger;
 pub mod lifts;
@@ -125,6 +126,12 @@ pub const CHECKS: &[Check] = &[
         owner: "BD-0169.3",
         about: "book released freight cars on priority-ordered, capacity-constrained dated itineraries",
         run: Some(dispatch_freight::run),
+    },
+    Check {
+        name: "fulfill-orders",
+        owner: "BD-0169.2",
+        about: "turn accepted quotes into shipment-linked orders and conserved named empty-car supply",
+        run: Some(fulfill_orders::run),
     },
     Check {
         name: "distribute-empties",
@@ -410,6 +417,7 @@ mod tests {
                     | "run-physical-batch"
                     | "plan-trip"
                     | "distribute-empties"
+                    | "fulfill-orders"
                     | "audit-crew-duty"
                     | "dispatch-crews"
                     | "dispatch-freight"

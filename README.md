@@ -118,6 +118,45 @@ transfer from the matching party. Late allocations keep the receipt's
 original date. This is a single-railroad management projection in simulated
 USD. It supplies no real tariff determination or accounting certification.
 
+## Fulfill accepted quotes with named empty cars
+
+```sh
+rch exec -- cargo xtask fulfill-orders --scenario fixtures/shortline/accepted-order-supply.json
+```
+
+This synthetic replay releases a USD 1,250 per-car quote, accepts three cars,
+and places orders after the offer expires but within the accepted order window.
+A lost acknowledgement is retried without creating another shipment or consuming
+more volume. The first order receives cars 10 and 20 on the dated movement to the
+mill. Car 30 remains in the origin yard. A second, commercially accepted order
+has no admissible supply boundary within the planning horizon and stays visibly
+unfilled; the final request is refused because the accepted quantity is exhausted.
+
+The command carries the same quote, shipment and full order identity from the
+commercial acknowledgement to each named assignment. It uses the existing exact
+empty-car optimizer and independently checks its flow before assigning physical
+car identities. A car cannot fulfill two orders or depart after being consumed
+by an order. Order windows are half-open in milliseconds, even though the
+optimizer uses inclusive bucket indices. The output includes exact planned supply
+times, each car's route, movement manifests, closing inventory, and explicit
+shortfall reasons.
+
+Messages are replayed by `(at_ms, sequence)` and must be delivered by
+`planning_at_ms`. The supplied roster is the inventory available at that cut;
+all cars must belong to the declared interchangeable car-type pool. Yard storage,
+residual movement capacities, movement costs and shortfall costs are supplied by
+the scenario. The shortfall cost is a planning preference in USD cents, not a
+commercial liability. A low preference can make leaving an order unfilled cheaper
+than serving it, so `unfilled_by_minimum_cost_plan` does not by itself prove a
+physical shortage.
+
+Exit 0 means the commercial replay and optimal supply plan were produced,
+including any reported commercial refusals or unfilled orders. Exit 3 means
+physical supply or storage is infeasible; invalid input exits 2. These assignments
+are planned empty supply. Placement, loading, loaded-car movement and earned
+charges require their own committed execution evidence.
+
+
 ## Dispatch freight across scheduled trains
 
 ```sh
