@@ -639,6 +639,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-econ"
+version = "0.1.0"
+dependencies = [
+ "frr-core",
+ "frr-plan",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "frr-gen"
 version = "0.1.0"
 dependencies = [

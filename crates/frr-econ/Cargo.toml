@@ -1,0 +1,21 @@
+[package]
+name = "frr-econ"
+version = "0.1.0"
+description = "Shortline commercial commitments and car orders"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[package.metadata.frr]
+determinism = "D0"
+
+[dependencies]
+frr-core.workspace = true
+frr-plan.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -2,10 +2,25 @@
 
 use frr_core::{
     Digest,
-    key::{BlockId, EntityKey, InterchangeId, ShipmentId, YardId},
+    key::{BlockId, EntityKey, InterchangeId, ShipmentId, ShipperSiteId, YardId},
     service::{CustodyOn, PlanId, ServiceRun},
-    time::Tick,
+    time::{Tick, TickInterval},
 };
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OrderId(pub Digest);
+
+/// A commercially authorized order. The shipment record owns the price and
+/// payer, so a car desk cannot accidentally revise either in its trip plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CarOrder {
+    pub id: OrderId,
+    pub site: ShipperSiteId,
+    pub shipment: ShipmentId,
+    pub car_type: u32,
+    pub count: u16,
+    pub window: TickInterval,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlanVersionRef {
