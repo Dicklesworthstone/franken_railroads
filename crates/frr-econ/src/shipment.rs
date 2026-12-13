@@ -2,6 +2,7 @@
 //! shipment and order are a single transition behind one exclusive borrow.
 use crate::{
     Refusal, identity,
+    pricing::{RateCard, price_episode},
     quote::{Commitment, Lane, Quote, QuoteAcceptance, Rfq, Terms},
 };
 use frr_core::{
@@ -57,16 +58,19 @@ impl Book {
         }
     }
 
-    /// Admit an already priced simulation offer. Re-delivery of the same
+    /// Price and release a simulation offer. Re-delivery of the same
     /// instrument and terms cannot reset a commitment's remaining volume.
     pub fn release_sim(
         &mut self,
         rfq: Rfq,
         terms: Terms,
-        instrument: Digest,
-        per_car_cents: u64,
+        card: &RateCard,
         released_ms: Tick,
     ) -> Result<Quote, Refusal> {
+        let per_car_cents = price_episode(card, None)
+            .total_cents
+            .ok_or(Refusal::PricingGap)?;
+        let instrument = card.digest();
         let quote = Quote::issue(
             self.carrier,
             rfq,

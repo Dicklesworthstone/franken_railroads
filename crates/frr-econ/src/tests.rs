@@ -4,7 +4,6 @@ use super::{
     shipment::{Book, CarRequest},
 };
 use frr_core::{
-    Digest,
     key::{
         EntityKey, EntityKindRegistry, EventKey, PartyId, Phase, RailroadId, RfqId, ShipperSiteId,
     },
@@ -13,6 +12,11 @@ use frr_core::{
 
 fn window(start: i64, end: i64) -> TickInterval {
     TickInterval::new(Tick::new(start), Tick::new(end)).unwrap()
+}
+
+fn tariff(cents: u64) -> crate::pricing::RateCard {
+    serde_json::from_value(serde_json::json!({"linehaul":{"basis":"per_car","cents":cents}}))
+        .unwrap()
 }
 
 fn offer() -> (Book, Quote, CarRequest) {
@@ -37,7 +41,7 @@ fn offer() -> (Book, Quote, CarRequest) {
         service_window: window(15, 30),
     };
     let q = book
-        .release_sim(rfq, terms, Digest::hash(b"rate/v1"), 125_000, Tick::new(3))
+        .release_sim(rfq, terms, &tariff(125_000), Tick::new(3))
         .unwrap();
     let request = CarRequest {
         id: 9,
@@ -164,19 +168,46 @@ fn failed_requests_leave_the_order_and_quantity_available() {
     assert_eq!(book.remaining(q.id), Some(1));
     book.order(party, req, event(12, 1)).unwrap();
     let reissued = book
-        .release_sim(q.rfq, q.terms, q.instrument, q.per_car_cents, q.released_ms)
+        .release_sim(q.rfq, q.terms, &tariff(q.per_car_cents), q.released_ms)
         .unwrap();
     assert_eq!(reissued, q);
     assert_eq!(book.remaining(q.id), Some(0));
     let changed = book
-        .release_sim(
-            q.rfq,
-            q.terms,
-            Digest::hash(b"rate/v2"),
-            q.per_car_cents,
-            q.released_ms,
-        )
+        .release_sim(q.rfq, q.terms, &tariff(124_999), q.released_ms)
         .unwrap();
     assert_ne!(changed.id, q.id);
     assert_eq!(book.remaining(changed.id), None);
+}
+
+#[test]
+fn rfq_to_quote_priced() {
+    let (mut book, q, _) = offer();
+    let mut card = tariff(110_000);
+    card.escalator = Some(crate::pricing::IndexEscalator {
+        base: 1000,
+        current: 1032,
+        excludes_fuel: true,
+    });
+    let offer = book
+        .release_sim(q.rfq, q.terms, &card, q.released_ms)
+        .unwrap();
+    assert_eq!(offer.per_car_cents, 113_520);
+    assert_eq!(offer.instrument, card.digest());
+    card.linehaul = None;
+    assert_eq!(
+        book.release_sim(q.rfq, q.terms, &card, q.released_ms),
+        Err(Refusal::PricingGap)
+    );
+    let expired = Terms {
+        valid: window(3, 20),
+        service_window: window(7, 10),
+        ..q.terms
+    };
+    let offer = book
+        .release_sim(q.rfq, expired, &tariff(100), q.released_ms)
+        .unwrap();
+    assert_eq!(
+        book.accept(offer.id, q.rfq.shipper, Tick::new(10), 1),
+        Err(Refusal::OutOfScope)
+    );
 }

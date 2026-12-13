@@ -83,7 +83,11 @@ impl Commitment {
         if !q.terms.valid.contains(at) {
             return Err(Refusal::QuoteExpired);
         }
-        if cars == 0 || cars > q.rfq.cars || at >= q.terms.order_window.end {
+        if cars == 0
+            || cars > q.rfq.cars
+            || at >= q.terms.order_window.end
+            || at >= q.terms.service_window.end
+        {
             return Err(Refusal::OutOfScope);
         }
         let acceptance = QuoteAcceptance {

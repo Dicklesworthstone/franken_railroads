@@ -1,6 +1,7 @@
 //! Deterministic, synthetic Shortline commercial commitments (§22.8.1).
 //! The simulation supplies authenticated parties and ordered decision events.
 //! Financial terms stay outside the movement kernel.
+pub mod pricing;
 pub mod quote;
 pub mod shipment;
 
@@ -20,6 +21,7 @@ fn identity(domain: &str, record: impl Serialize) -> Digest {
 #[serde(rename_all = "snake_case")]
 pub enum Refusal {
     NoAuthority,
+    PricingGap,
     QuoteExpired,
     OutOfScope,
     CapacityDeclined,
