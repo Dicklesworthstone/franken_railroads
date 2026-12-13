@@ -29,6 +29,11 @@ mut-reg-stored-lane = []
 mut-reg-empty-basis-ok = []
 # BD-0025.3 test 4 potency mutant (taint over the values used, not the read set).
 mut-taint-by-values-used = []
+# BD-0025.4 tests 1 and 6 potency mutants.
+mut-roleplan-dual-role = []
+mut-alpha-uncorrected = []
+# BD-0025.5 test 2 potency mutant (compare the head, ignore the roster).
+mut-cas-head-only = []
 
 [lints]
 workspace = true

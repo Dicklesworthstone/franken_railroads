@@ -11,7 +11,8 @@ use frr_core::key::SnapshotId;
 use frr_core::time::CivilDate;
 use serde::{Deserialize, Serialize};
 
-use crate::types::{Cadence, SliceSelector};
+use crate::holdout::SliceSelector;
+use crate::types::Cadence;
 
 /// One §11.4 drift row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

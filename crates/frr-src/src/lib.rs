@@ -13,17 +13,29 @@ pub mod custody;
 pub mod cut;
 #[cfg(feature = "fetch")]
 pub mod fetch;
+pub mod holdout;
 pub mod layout;
 pub mod parse;
 pub mod registry;
+pub mod release;
+pub mod roles;
 pub mod taint;
 pub mod types;
 
 pub use frr_core::key::{Sha256, SnapshotId};
 pub use frr_core::lane::{LicenceLane, PrivateScope, SrcId};
 pub use frr_core::refusal::RefusalBasis;
+pub use holdout::{
+    AlphaSchedule, BufferRule, CommitRef, ExposureLedger, GroupId, GroupKey, HoldoutError,
+    HoldoutId, HoldoutManifest, HoldoutPurpose, NegControl, SealedUseError, SliceSelector,
+    SliceSnapshots, SourceSlice,
+};
 pub use registry::{
     DenyList, DenyRule, EntryDraft, RegisterError, RegistrationContext, ValidationError, compute,
     licence_floor, parse_source_file, private_scope, register, validate,
+};
+pub use roles::{
+    AccessLog, AccessRecord, RoleAssignment, RoleError, RolePlan, RolePlanId, RoleRegistry,
+    SourceBaselineRule,
 };
 pub use types::*;

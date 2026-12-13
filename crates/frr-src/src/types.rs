@@ -349,6 +349,9 @@ pub struct SchemaContract {
 
 // ---------- roles (read from RolePlans, never stored on the entry) ----------
 
+use crate::holdout::SliceSelector;
+use crate::roles::RoleRegistry;
+
 macro_rules! hash_newtype {
     ($($name:ident),*) => {$(
         #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -356,47 +359,15 @@ macro_rules! hash_newtype {
         pub struct $name(pub ContentHash);
     )*};
 }
-hash_newtype!(MethodVersion, RolePlanId);
+hash_newtype!(MethodVersion);
 
 /// A regime identifier (HYPOTHESIS: a string until the regime registry declares one).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct RegimeId(pub String);
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct GroupKey(pub String);
-
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SliceSelector {
-    pub states: Vec<String>,
-    pub years: Vec<u16>,
-    pub groups: Vec<GroupKey>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RoleAssignment {
-    pub source: SrcId,
-    pub slice: SliceSelector,
-    pub regime: RegimeId,
-    pub role: Role,
-}
-
-/// The part of a RolePlan that `SourceEntry::roles` reads: its method version and assignments.
-/// BD-0025.4 declares the rest (holdouts, baseline rule, alpha schedule) and the uniqueness rule.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RolePlan {
-    pub method: MethodVersion,
-    pub assignments: Vec<RoleAssignment>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RoleRegistry {
-    pub plans: BTreeMap<RolePlanId, RolePlan>,
-}
+// `RolePlan`, `RoleAssignment`, `RolePlanId` and `RoleRegistry` live in `crate::roles`;
+// `SliceSelector`, `GroupId` and the holdout types in `crate::holdout` (BD-0025.4).
 
 // ---------- the registry entry ----------
 

@@ -1,0 +1,343 @@
+//! Holdout manifests and sealed use (BD-0025.4; plan §11.3 roles and holdouts, sealed use; §11.11
+//! GB-SRC-3; C-B4-03 amended).
+//!
+//! Holdouts are pre-registered: a manifest is committed before any model reads a Validate-role
+//! byte, and its `HoldoutId` is the sha256 of its canonical body, so an edit is a new identity.
+//! Exposure is charged per outcome group, never per manifest, so a rotated manifest (a new
+//! `HoldoutId`) keeps the exposure history of every group it shares with the old one (PO-SRC-7).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use frr_core::key::{Sha256, SnapshotId};
+use frr_core::lane::SrcId;
+use frr_core::quantity::{QuantityFault, Rational};
+use frr_core::time::CivilDate;
+use serde::{Deserialize, Serialize};
+use sha2::Digest as _;
+
+/// sha256 of a canonical body: its TOML serialization in declaration order (HYPOTHESIS encoding).
+pub(crate) fn body_sha256<T: Serialize>(body: &T) -> Sha256 {
+    let text = toml::to_string(body).expect("canonical bodies serialize to TOML");
+    Sha256(sha2::Sha256::digest(text.as_bytes()).into())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct HoldoutId(pub Sha256);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum HoldoutPurpose {
+    SealedValidate,
+    ProspectiveMonitor,
+    NegativeControl,
+}
+
+/// One outcome group (a county, corridor, subdivision or state, per the manifest's `GroupKey`).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct GroupId(pub String);
+
+/// The grouping a manifest audits by (grouped audits, C-B4-03).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum GroupKey {
+    County,
+    Corridor,
+    Subdivision,
+    State,
+}
+
+/// Which observations of a source a role or holdout covers. An empty list leaves that dimension
+/// unrestricted.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SliceSelector {
+    pub states: Vec<String>,
+    pub years: Vec<u16>,
+    pub groups: Vec<GroupId>,
+}
+
+fn dims_meet<T: PartialEq>(a: &[T], b: &[T]) -> bool {
+    a.is_empty() || b.is_empty() || a.iter().any(|x| b.contains(x))
+}
+
+impl SliceSelector {
+    /// The two selectors can select a common observation.
+    pub fn overlaps(&self, other: &SliceSelector) -> bool {
+        dims_meet(&self.states, &other.states)
+            && dims_meet(&self.years, &other.years)
+            && dims_meet(&self.groups, &other.groups)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SliceSnapshots {
+    Pinned(Vec<SnapshotId>),
+    /// Prospective: snapshots taken on or after `from`.
+    Future {
+        from: CivilDate,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceSlice {
+    pub source: SrcId,
+    pub snapshots: SliceSnapshots,
+    pub selector: SliceSelector,
+}
+
+/// The spatial buffer kept between held-out and training groups (B4 §9.6; shape HYPOTHESIS).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BufferRule {
+    None,
+    /// Neighbouring segments within this many hops are excluded from training.
+    Segments(u8),
+    Metres(u32),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum NegControl {
+    PlantedStaleBatch,
+    ShuffledCounties,
+    OneWeekLate,
+}
+
+/// The owning campaign's alpha-spending schedule: alpha_i = alpha / [i (i + 1)], so the total over
+/// any number of looks stays below alpha (GB-SRC-3). `alpha` is the exact fraction num/den.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AlphaSchedule {
+    pub num: u32,
+    pub den: u32,
+}
+
+impl AlphaSchedule {
+    pub fn alpha(&self) -> Result<Rational, QuantityFault> {
+        Rational::new(i128::from(self.num), u128::from(self.den))
+    }
+
+    /// The level of look `i` (1-based).
+    pub fn level(&self, i: u32) -> Result<Rational, QuantityFault> {
+        let i = i128::from(i.max(1));
+        #[cfg(not(feature = "mut-alpha-uncorrected"))]
+        let divisor = i * (i + 1);
+        #[cfg(feature = "mut-alpha-uncorrected")]
+        let divisor = {
+            // BD-0025.4 test 6 potency mutant: a flat alpha/5 per look, no correction.
+            eprintln!("MUTANT_ACTIVATED: mut-alpha-uncorrected (every alpha_k = alpha/5)");
+            let _ = i;
+            5
+        };
+        self.alpha()?.checked_div(Rational::from_integer(divisor))
+    }
+
+    /// The total level spent over looks 1..=k.
+    pub fn spent(&self, k: u32) -> Result<Rational, QuantityFault> {
+        (1..=k).try_fold(Rational::from_integer(0), |acc, i| {
+            acc.checked_add(self.level(i)?)
+        })
+    }
+}
+
+/// The commit that fixed a manifest: git commit plus registry log sequence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CommitRef {
+    pub git: String,
+    pub log_seq: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HoldoutManifest {
+    pub id: HoldoutId,
+    pub purpose: HoldoutPurpose,
+    pub slices: Vec<SourceSlice>,
+    pub group_key: GroupKey,
+    pub buffer: BufferRule,
+    /// Declared common upstreams (NEI and Form 54 are both railroad-reported density).
+    pub shared_upstream: Vec<SrcId>,
+    pub negative_controls: Vec<NegControl>,
+    /// SealedValidate only: the TARGET is 5, then that sealed support retires.
+    pub max_uses: Option<u8>,
+    pub alpha: AlphaSchedule,
+    pub committed: CommitRef,
+}
+
+/// Every field but `id`, in declaration order.
+#[derive(Serialize)]
+struct HoldoutBody<'a> {
+    purpose: &'a HoldoutPurpose,
+    slices: &'a [SourceSlice],
+    group_key: &'a GroupKey,
+    buffer: &'a BufferRule,
+    shared_upstream: &'a [SrcId],
+    negative_controls: &'a [NegControl],
+    max_uses: &'a Option<u8>,
+    alpha: &'a AlphaSchedule,
+    committed: &'a CommitRef,
+}
+
+impl HoldoutManifest {
+    /// The sha256 of the canonical body: the identity the manifest must carry.
+    pub fn body_id(&self) -> HoldoutId {
+        HoldoutId(body_sha256(&HoldoutBody {
+            purpose: &self.purpose,
+            slices: &self.slices,
+            group_key: &self.group_key,
+            buffer: &self.buffer,
+            shared_upstream: &self.shared_upstream,
+            negative_controls: &self.negative_controls,
+            max_uses: &self.max_uses,
+            alpha: &self.alpha,
+            committed: &self.committed,
+        }))
+    }
+
+    /// Set `id` to the body hash (the commit step).
+    pub fn sealed(mut self) -> Self {
+        self.id = self.body_id();
+        self
+    }
+
+    /// The outcome groups the manifest enrolls.
+    pub fn groups(&self) -> BTreeSet<GroupId> {
+        self.slices
+            .iter()
+            .flat_map(|s| s.selector.groups.iter().cloned())
+            .collect()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HoldoutError {
+    /// `id` is not the sha256 of the canonical body (tampering, or an edit kept the old identity).
+    IdMismatch {
+        carried: HoldoutId,
+        body: HoldoutId,
+    },
+    /// `max_uses` set on a manifest that is not SealedValidate, or set to zero.
+    MaxUses {
+        purpose: HoldoutPurpose,
+        max_uses: u8,
+    },
+    NoSlices,
+    /// A sealed manifest must name the groups it enrolls, or exposure cannot be charged.
+    SealedWithoutGroups,
+    /// alpha must lie strictly between 0 and 1.
+    Alpha {
+        num: u32,
+        den: u32,
+    },
+    /// Two slices of one source overlap.
+    OverlappingSlices {
+        source: SrcId,
+    },
+}
+
+pub fn validate(m: &HoldoutManifest) -> Result<(), Vec<HoldoutError>> {
+    let mut e = Vec::new();
+    let body = m.body_id();
+    if body != m.id {
+        e.push(HoldoutError::IdMismatch {
+            carried: m.id,
+            body,
+        });
+    }
+    match (m.purpose, m.max_uses) {
+        (HoldoutPurpose::SealedValidate, Some(n)) if n > 0 => {}
+        (_, None) => {}
+        (purpose, Some(max_uses)) => e.push(HoldoutError::MaxUses { purpose, max_uses }),
+    }
+    if m.slices.is_empty() {
+        e.push(HoldoutError::NoSlices);
+    }
+    if m.purpose == HoldoutPurpose::SealedValidate
+        && m.slices.iter().any(|s| s.selector.groups.is_empty())
+    {
+        e.push(HoldoutError::SealedWithoutGroups);
+    }
+    if m.alpha.num == 0 || m.alpha.num >= m.alpha.den {
+        e.push(HoldoutError::Alpha {
+            num: m.alpha.num,
+            den: m.alpha.den,
+        });
+    }
+    for (i, a) in m.slices.iter().enumerate() {
+        if m.slices[i + 1..]
+            .iter()
+            .any(|b| b.source == a.source && b.selector.overlaps(&a.selector))
+        {
+            e.push(HoldoutError::OverlappingSlices {
+                source: a.source.clone(),
+            });
+        }
+    }
+    if e.is_empty() { Ok(()) } else { Err(e) }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SealedUseError {
+    NotSealed(HoldoutPurpose),
+    /// Every enrolled group's next look would exceed `max_uses`.
+    Exhausted {
+        group: GroupId,
+        uses: u32,
+        max_uses: u8,
+    },
+}
+
+/// Sealed-use exposure, charged per outcome group. A request index is charged once: an exact
+/// resume of the same request is no extra look, and a request that later fails or is
+/// inconclusive stays charged. A new parser, revision, mirror or `HoldoutId` never refreshes a
+/// group's history.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ExposureLedger {
+    uses: BTreeMap<GroupId, u32>,
+    charged: BTreeMap<u64, u32>,
+}
+
+impl ExposureLedger {
+    /// Uses so far of each group `m` enrolls.
+    pub fn exposure(&self, m: &HoldoutManifest) -> BTreeMap<GroupId, u32> {
+        m.groups()
+            .into_iter()
+            .map(|g| {
+                let n = self.uses.get(&g).copied().unwrap_or(0);
+                (g, n)
+            })
+            .collect()
+    }
+
+    /// Charge scoring request `request` against `m` before any protected read; returns the look
+    /// number (the alpha schedule's `i`).
+    pub fn charge(&mut self, m: &HoldoutManifest, request: u64) -> Result<u32, SealedUseError> {
+        if m.purpose != HoldoutPurpose::SealedValidate {
+            return Err(SealedUseError::NotSealed(m.purpose));
+        }
+        if let Some(look) = self.charged.get(&request) {
+            return Ok(*look);
+        }
+        let exposure = self.exposure(m);
+        let (group, uses) = exposure
+            .iter()
+            .max_by_key(|(_, n)| **n)
+            .map(|(g, n)| (g.clone(), *n))
+            .unwrap_or((GroupId(String::new()), 0));
+        if let Some(max_uses) = m.max_uses
+            && uses >= u32::from(max_uses)
+        {
+            return Err(SealedUseError::Exhausted {
+                group,
+                uses,
+                max_uses,
+            });
+        }
+        let look = uses + 1;
+        for g in exposure.keys() {
+            *self.uses.entry(g.clone()).or_default() += 1;
+        }
+        self.charged.insert(request, look);
+        Ok(look)
+    }
+}

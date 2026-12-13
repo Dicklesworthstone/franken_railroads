@@ -596,19 +596,21 @@ fn roles_not_stored() {
             regime: RegimeId("r1".into()),
             role,
         }],
+        holdouts: vec![],
+        baseline_rule: SourceBaselineRule::LowestErrorOnCommonCases,
     };
     let roles = RoleRegistry {
         plans: BTreeMap::from([
             (
-                RolePlanId(Blake3::from_bytes([1; 32])),
+                RolePlanId(Sha256([1; 32])),
                 plan(1, Role::Calibrate, "SRC-US-041"),
             ),
             (
-                RolePlanId(Blake3::from_bytes([2; 32])),
+                RolePlanId(Sha256([2; 32])),
                 plan(2, Role::Validate, "SRC-US-041"),
             ),
             (
-                RolePlanId(Blake3::from_bytes([3; 32])),
+                RolePlanId(Sha256([3; 32])),
                 plan(3, Role::Monitor, "SRC-US-042"),
             ),
         ]),

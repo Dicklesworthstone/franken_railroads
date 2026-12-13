@@ -1174,3 +1174,24 @@ package = "frr-src"
 test = "taint"
 kills = ["unused_capability_taints"]
 bead = "BD-0025.3"
+
+[[mutant]]
+id = "mut-roleplan-dual-role"
+package = "frr-src"
+test = "roles"
+kills = ["roleplan_two_roles_rejected"]
+bead = "BD-0025.4"
+
+[[mutant]]
+id = "mut-alpha-uncorrected"
+package = "frr-src"
+test = "roles"
+kills = ["alpha_schedule_known_answer"]
+bead = "BD-0025.4"
+
+[[mutant]]
+id = "mut-cas-head-only"
+package = "frr-src"
+test = "release"
+kills = ["cas_superseded_roster"]
+bead = "BD-0025.5"
