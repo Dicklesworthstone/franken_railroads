@@ -3,6 +3,8 @@
 //! cars at either end of its window. Each move's capacity is the residual
 //! allotment for this pool, after shared train and block commitments.
 
+pub mod orders;
+pub mod roster;
 mod shortest_path;
 
 use frr_core::{Digest, key::YardId, money::Currency};
