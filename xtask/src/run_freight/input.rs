@@ -121,11 +121,16 @@ impl Scenario {
         physical: Option<&super::physical::Prepared>,
     ) -> Result<Prepared, String> {
         let mut batches = BTreeMap::<Tick, Vec<BookingRequest>>::new();
+        let mut release_times = BTreeMap::new();
         let mut promises = BTreeMap::new();
         let mut promise_bindings = BTreeMap::new();
         for batch in &self.batches {
             for request in &batch.requests {
                 let release = request.release.car_facts()?;
+                release_times.insert(
+                    release.car.serial(),
+                    (Tick::new(batch.at_ms), release.ready),
+                );
                 let promise = Promise {
                     shipment: release.shipment.get(),
                     id: release.promise.0,
@@ -156,9 +161,16 @@ impl Scenario {
             .into_iter()
             .map(|(at, requests)| ReleaseBatch { at, requests })
             .collect();
-        let initial = releases
-            .first()
-            .ok_or("at least one release batch is required")?;
+        // Compile only through the last observed release. A later batch
+        // cannot compete retroactively with an earlier booking. Reports
+        // delivered between batches are checked against the live replay.
+        let last = self
+            .boardings
+            .iter()
+            .filter_map(|e| release_times.get(&e.car))
+            .map(|&(at, _)| at)
+            .max()
+            .ok_or("at least one observed connection needs a released car")?;
         let input = FreightInput {
             plan,
             cut: EvidenceCutId::from_digest(digest),
@@ -174,9 +186,11 @@ impl Scenario {
             input.capacities.clone(),
         )
         .map_err(|e| format!("booking inputs: {e:?}"))?;
-        preview
-            .dispatch(&initial.requests, initial.at)
-            .map_err(|e| format!("initial dispatch: {e:?}"))?;
+        for batch in releases.iter().take_while(|b| b.at <= last) {
+            preview
+                .dispatch(&batch.requests, batch.at)
+                .map_err(|e| format!("dispatch at {:?}: {e:?}", batch.at))?;
+        }
         let kind = EntityKindRegistry::built_in()
             .and_then(|r| r.kind(3))
             .map_err(|e| e.to_string())?;
@@ -197,7 +211,7 @@ impl Scenario {
                 .active(car)
                 .ok_or_else(|| {
                     format!(
-                        "car {} must have a booked itinerary in the first release batch",
+                        "car {} must have a booked itinerary in its release batch",
                         event.car
                     )
                 })?
@@ -252,12 +266,8 @@ impl Scenario {
             let ready = available
                 .map(|mut ready| -> Result<Tick, String> {
                     if event.leg == 0 {
-                        let release = initial
-                            .requests
-                            .iter()
-                            .find(|r| r.release.car == car)
-                            .expect("preview contains only initial releases");
-                        ready = ready.max(release.release.ready).max(initial.at);
+                        let (at, available) = release_times[&event.car];
+                        ready = ready.max(available).max(at);
                     }
                     if let Some(index) = witness.transfer {
                         let transfer = &dated.transfers[index];
@@ -323,9 +333,6 @@ impl Scenario {
                 report_lag: DurationMs::new(event.report_lag_ms),
             });
         }
-        if attempts.is_empty() {
-            return Err("at least one observed connection is required".into());
-        }
         attempts.sort_by_key(|a| a.car);
         Ok(Prepared {
             input,
@@ -341,4 +348,41 @@ impl Scenario {
             },
         })
     }
+}
+
+/// Compare original bookings, even after a car has been rebooked. Current
+/// active trips alone cannot establish which connection was first attempted.
+pub(super) fn check_observed_bookings(
+    attempts: &[Attempt],
+    session: &FreightSession,
+    until: Tick,
+) -> Result<(), String> {
+    let mut expected: BTreeMap<_, _> = attempts
+        .iter()
+        .filter(|a| a.trip.trip.built_at <= until)
+        .map(|a| (a.car, &a.trip))
+        .collect();
+    for decision in session.decisions() {
+        let SessionDecision::Release { plan, .. } = decision else {
+            continue;
+        };
+        for row in &plan.bookings {
+            let car = row.request.release.car;
+            let Some(original) = expected.remove(&car) else {
+                continue;
+            };
+            if !matches!(&row.outcome, BookingOutcome::Booked(t)
+                if t.trip == original.trip && t.receipt == original.receipt)
+            {
+                return Err(format!(
+                    "car {} observed connection no longer matches its release booking",
+                    car.serial()
+                ));
+            }
+        }
+    }
+    if !expected.is_empty() {
+        return Err("observed connection is missing a release decision".into());
+    }
+    Ok(())
 }

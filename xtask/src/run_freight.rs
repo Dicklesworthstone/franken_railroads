@@ -272,6 +272,9 @@ fn execute_scenario(
     session
         .advance_until(options.until)
         .map_err(|e| format!("delivered recovery: {e:?}"))?;
+    // A prior recovery can consume a later car's reservation. Never
+    // execute a boarding compiled against a different original itinerary.
+    input::check_observed_bookings(&prepared.attempts, &session, options.until)?;
     let physical_view = physical
         .as_ref()
         .map(|source| source.advance(options.until, physical_saved.as_ref()))

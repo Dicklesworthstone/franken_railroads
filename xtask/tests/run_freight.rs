@@ -239,3 +239,60 @@ fn changed_inputs_corrupt_snapshots_and_bad_execution_facts_refuse() {
         "an observation cannot silently attach to an unissued itinerary"
     );
 }
+
+#[test]
+fn staggered_loads_share_capacity_and_resume_between_releases() {
+    let mut v: Value = serde_json::from_slice(FIXTURE).unwrap();
+    let before_second = 24_899_999;
+    let mut other = v["batches"][0].clone();
+    other["at_ms"] = json!(before_second + 1);
+    other["requests"][0]["release"]["car"] = json!(23);
+    other["requests"][0]["release"]["ready_ms"] = json!(before_second + 1);
+    v["batches"].as_array_mut().unwrap().push(other);
+    v["capacities"][0]["cars"] = json!(2);
+    v["capacities"][1]["cars"] = json!(2);
+    let mut event = v["boardings"][0].clone();
+    event["car"] = json!(23);
+    event["available_ms"] = json!(29_990_000);
+    v["boardings"].as_array_mut().unwrap().push(event);
+    let p = input("staggered", &v);
+    let cp = path("staggered-checkpoint");
+    let snapshot = cp.to_str().unwrap();
+    let first = parsed(run(&p, before_second, &["--checkpoint", snapshot]));
+    assert_eq!(first["active"].as_array().unwrap().len(), 1);
+    assert_eq!(usage(&first, "mill-local"), 1);
+    let final_report = parsed(run(&p, 40_000_000, &["--resume", snapshot]));
+    assert_eq!(final_report, parsed(run(&p, 40_000_000, &[])));
+    assert_eq!(usage(&final_report, "mill-local"), 2);
+    assert_eq!(
+        active(&final_report, "23")["built_at_ms"],
+        before_second + 1
+    );
+    assert_eq!(final_report["eligible_at_cutoff"], 1);
+    assert_eq!(final_report["missed"], 1);
+    assert_eq!(final_report["replacements"], 1);
+}
+
+#[test]
+fn earlier_recovery_cannot_lend_a_stale_reservation_to_a_later_observation() {
+    let mut v: Value = serde_json::from_slice(FIXTURE).unwrap();
+    // Car 20 takes the remaining recovery slot at 31,140,000, before
+    // car 22 is released. Without the report, 22 would have booked it.
+    v["boardings"].as_array_mut().unwrap().push(json!({
+        "car":22,"leg":0,"arrived_ms":31500000,"available_ms":31500000,
+        "same_tick":"before_close","report_lag_ms":0
+    }));
+    let p = input("stale-reservation", &v);
+    let cp = path("stale-snapshot");
+    let name = cp.to_str().unwrap();
+    parsed(run(&p, 31_200_000, &["--checkpoint", name]));
+    let prior = fs::read(&cp).unwrap();
+    let out = run(&p, 40_000_000, &["--resume", name, "--checkpoint", name]);
+    assert!(!out.status.success());
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        error.contains("no longer matches its release booking"),
+        "{error}"
+    );
+    assert_eq!(fs::read(cp).unwrap(), prior);
+}

@@ -387,8 +387,11 @@ match uninterrupted execution. Restore binds the full dated graph, capacities,
 pending releases and report schedule, then reconstructs the committed prefix.
 It refuses changed scenario inputs, corrupted state and backward horizons.
 
-Each `boardings` row selects one leg of an itinerary booked in the first release
-batch. In this authored example it supplies the car's synthetic arrival,
+Each `boardings` row selects one leg booked when that car is released. Cars can
+finish loading in different batches and still share a connection. Reservations
+carry forward across batches. If a delivered miss changes the booking a later
+observation depends on, replay refuses the stale observation before publishing
+a checkpoint. In this authored example each row supplies the car's synthetic arrival,
 additional work completion and report lag. Effective readiness also includes the checked connection standard
 and carrier handoff. When readiness equals the cutoff, `same_tick` must select
 `before_close` or `after_close`; the scheduler commits that order and preserves
