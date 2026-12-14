@@ -302,10 +302,10 @@ impl Prepared {
                 .releases()
                 .iter()
                 .find(|row| row.completion.placement.start.arrival.car == car);
-            if let Some(start) = start {
-                if active != binding.itinerary || arrival != Some(start.arrival.committed_by) {
-                    return Err("unloading work has no observed final-leg delivery".into());
-                }
+            if let Some(start) = start
+                && (active != binding.itinerary || arrival != Some(start.arrival.committed_by))
+            {
+                return Err("unloading work has no observed final-leg delivery".into());
             }
             if let Some(completion) = completion {
                 detention.insert(

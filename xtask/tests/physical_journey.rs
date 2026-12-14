@@ -701,6 +701,90 @@ fn rehashed_onward_snapshots_and_changed_sources_are_rejected() {
 }
 
 #[test]
+fn a_waiting_onward_formation_departs_only_with_its_committed_customer_pickup() {
+    let mut scenario = fixture();
+    scenario["physical"]["onward"][0]["cars"] = json!([]);
+    let p = input("customer-formed-journey", &scenario);
+    let whole = parsed(run(&p, FINISH, &[]));
+    assert_eq!(whole["connections_made"], 2);
+    assert_eq!(whole["missed"], 1);
+    assert_eq!(whole["replacements"], 1);
+    assert_eq!(execution(&whole, "1", 0)["train"], "3");
+    assert_eq!(execution(&whole, "1", 0)["status"], "arrived");
+    assert_eq!(execution(&whole, "2", 1)["train"], "4");
+    assert_eq!(execution(&whole, "2", 1)["status"], "arrived");
+
+    let departures = whole["onward"]["car_departures"].as_array().unwrap();
+    let members: BTreeSet<_> = departures
+        .iter()
+        .map(|row| (row["car"].as_str().unwrap(), row["train"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        departures.len(),
+        3,
+        "no duplicate departure or invented seed car"
+    );
+    assert_eq!(
+        members,
+        BTreeSet::from([("1", "3"), ("2", "4"), ("21", "4")])
+    );
+
+    let transfers = whole["onward"]["committed_transfers"].as_array().unwrap();
+    let pickup: Vec<_> = transfers
+        .iter()
+        .filter(|row| row["train"] == "3" && contains_car(&row["pick_up"], "1"))
+        .collect();
+    assert_eq!(pickup.len(), 1);
+    assert_eq!(pickup[0]["pick_up"], json!(["1"]));
+    let setout: Vec<_> = transfers
+        .iter()
+        .filter(|row| contains_car(&row["set_out"], "1"))
+        .collect();
+    assert_eq!(setout.len(), 1);
+    assert_eq!(setout[0]["train"], "1");
+    let picked_up = pickup[0]["at_ms"].as_i64().unwrap();
+    let departure = tick(&execution(&whole, "1", 0)["departure_event"]);
+    assert!(setout[0]["at_ms"].as_i64().unwrap() < picked_up);
+    assert!(picked_up < departure);
+    assert!(tick(&execution(&whole, "1", 0)["arrival_event"]) > departure);
+
+    let checkpoint = path("customer-formation-before-pickup");
+    let before = parsed(run(
+        &p,
+        picked_up - 1,
+        &["--checkpoint", checkpoint.to_str().unwrap()],
+    ));
+    assert_eq!(location(&before, "1")["external_custodian"], 1);
+    assert!(
+        before["onward"]["car_departures"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["train"] != "3"),
+        "a waiting formation cannot depart before its pickup"
+    );
+    no_future_facts(&before, picked_up - 1);
+    let picked = parsed(run(&p, picked_up, &[]));
+    assert_eq!(location(&picked, "1")["train"], "3");
+    assert!(
+        picked["onward"]["car_departures"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["train"] != "3"),
+        "pickup alone is not an actual departure"
+    );
+    assert_eq!(
+        parsed(run(&p, FINISH, &["--resume", checkpoint.to_str().unwrap()],)),
+        whole,
+        "restoring a waiting formation changed its actual members or recovery"
+    );
+    eprintln!(
+        "an initially empty onward service forms from its conserved customer car without a seed, early departure or replay drift"
+    );
+}
+
+#[test]
 fn invalid_custody_duplicates_carrier_and_destination_are_refused() {
     let original = fixture();
     for (name, pointer, value) in [
@@ -711,7 +795,6 @@ fn invalid_custody_duplicates_carrier_and_destination_are_refused() {
         ),
         ("double-parked-car", "/physical/onward/1/cars", json!([30])),
         ("duplicate-train", "/physical/onward/1/train", json!(3)),
-        ("empty-parked-train", "/physical/onward/0/cars", json!([])),
         (
             "wrong-service-date",
             "/physical/onward/0/service_day",

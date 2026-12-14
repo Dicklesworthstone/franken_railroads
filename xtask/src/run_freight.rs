@@ -404,9 +404,9 @@ fn execute_scenario(
             program,
             &session,
             &dated,
-            physical.as_ref(),
-            Some(&final_legs),
             commercial::Actual {
+                physical: physical.as_ref(),
+                final_legs: Some(&final_legs),
                 crews: actual_crews,
                 detention: unloading_view.as_ref().map(|view| &view.detention),
             },

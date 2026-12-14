@@ -95,6 +95,8 @@ pub(super) struct Resolved {
 }
 
 pub(super) struct Actual<'a> {
+    pub(super) physical: Option<&'a physical::Prepared>,
+    pub(super) final_legs: Option<&'a BTreeMap<Digest, Option<EventKey>>>,
     pub(super) crews: Option<crew_pay::Actual<'a>>,
     // Every configured customer-work car has a key, even before its release.
     // None means unloading has not committed at this observation horizon.
@@ -351,8 +353,6 @@ impl Resolved {
         program: &Program,
         session: &FreightSession,
         dated: &DatedGraph,
-        physical: Option<&physical::Prepared>,
-        final_legs: Option<&BTreeMap<Digest, Option<EventKey>>>,
         actual: Actual<'_>,
         until: Tick,
     ) -> Result<Value, String> {
@@ -417,7 +417,7 @@ impl Resolved {
             } else {
                 load.detention
             };
-            if let Some(source) = physical {
+            if let Some(source) = actual.physical {
                 let weight = source.source.script.roster.car(car).map(|c| c.load.get());
                 let Some(kg) = weight.filter(|&kg| kg > 0) else {
                     return Err(format!("commercial car {} is missing or empty", load.car));
@@ -449,7 +449,7 @@ impl Resolved {
                 );
             }
             let itinerary = active.map(|trip| trip.receipt.itinerary);
-            let event = itinerary.and_then(|id| final_legs?.get(&id).copied().flatten());
+            let event = itinerary.and_then(|id| actual.final_legs?.get(&id).copied().flatten());
             let mut row = json!({"car":load.car.to_string(),"shipment":record.order.shipment.get().to_string(),
                 "order":record.ack.order,"request":load.request,"promise":load.promise.to_string(),
                 "quote":record.quote.id,"itinerary":itinerary,"arrival":event,"released_ms":load.released_ms,

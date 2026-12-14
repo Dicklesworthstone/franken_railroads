@@ -354,11 +354,9 @@ fn prepare(
                 train: request.inbound,
             })?;
     let transfer = if carrier_change {
-        let supplied = handoff.ok_or_else(|| {
-            DispatchError::Handoff(super::interchange::HandoffError::MissingDeclaration(
-                request.car,
-            ))
-        })?;
+        let supplied = handoff.ok_or(DispatchError::Handoff(
+            super::interchange::HandoffError::MissingDeclaration(request.car),
+        ))?;
         if supplied.inbound != request.inbound
             || supplied.handoff.from != carrier
             || supplied.handoff.to != request.movement.carrier
