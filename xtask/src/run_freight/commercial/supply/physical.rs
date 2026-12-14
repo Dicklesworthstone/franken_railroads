@@ -8,7 +8,7 @@
 
 use super::*;
 use crate::run_freight::{
-    onward,
+    crews, onward,
     physical::{self as loaded, NamedTerminal, Terminal},
     power,
     resources::EmptyPhase,
@@ -26,8 +26,9 @@ use frr_gen::{
 use frr_kernel::{
     entity::{Car, CarLocation, Consist, EntityRoster, SwitchWork},
     movement::{
-        DepartureConsist, MovementReplay, MovementScript, ReplayGuards, ReplayOptions, RunStep,
-        ScheduledSwitch, TrackResource, TrainRun, connection::YardAnchorBinding,
+        CrewDutyProgram, DepartureConsist, MovementReplay, MovementScript, ReplayGuards,
+        ReplayOptions, RunStep, ScheduledSwitch, TrackResource, TrainRun,
+        connection::YardAnchorBinding,
     },
     terminal::{TerminalCalendar, TerminalCompletion, TerminalJob, TerminalReplay, TerminalSpec},
 };
@@ -313,8 +314,11 @@ impl Program {
                     .map_err(|e| e.to_string())?;
             }
         }
-        let (power_card, _) = physical.resource_cards();
-        if queue.is_empty() && power_card.is_none() {
+        let (power_card, crew_card) = physical.resource_cards();
+        if crew_card.is_some() && !crews::execute_duties(crew_card)? {
+            return Err("physical empty crew continuity requires execute_duties:true".into());
+        }
+        if queue.is_empty() && power_card.is_none() && crew_card.is_none() {
             return Ok(Executed {
                 reports: Vec::new(),
                 events: Vec::new(),
@@ -352,6 +356,8 @@ impl Program {
         let mut departures = Vec::new();
         let mut switches = Vec::new();
         let mut results = Vec::new();
+        let mut requested = BTreeMap::new();
+        let mut departure_holds = BTreeMap::new();
         let mut binding = b"frr.run-freight/physical-empty-supply/v2\0".to_vec();
         binding.extend_from_slice(bound.binding_digest().as_bytes());
         binding.extend_from_slice(named.receipt.model.as_bytes());
@@ -420,6 +426,17 @@ impl Program {
             .map(|(movement, _, train)| (*train, (movement.locomotives, movement.powered)))
             .collect::<BTreeMap<_, _>>();
         let selected_trains = selected_complements.keys().copied().collect();
+        let declared_trains = declared_complements.keys().copied().collect();
+        let crew_scenario = crew_card
+            .map(|card| {
+                serde_json::to_vec(card)
+                    .map(|bytes| Digest::hash(&bytes))
+                    .map_err(|e| format!("empty crew source identity: {e}"))
+            })
+            .transpose()?;
+        let crew_cards = crew_card
+            .map(|card| crews::phase::partition(card, &declared_trains, &loaded_trains))
+            .transpose()?;
         let power_cards = power_card
             .map(|card| {
                 power::split_empty_card(
@@ -442,6 +459,20 @@ impl Program {
                     &BTreeMap::new(),
                     &selected_complements,
                     &yards,
+                )
+            })
+            .transpose()?
+            .flatten();
+        let mut crew_dispatch = crew_cards
+            .as_ref()
+            .map(|(card, _)| {
+                crews::Dispatch::new(
+                    card,
+                    &empty_script,
+                    &yards,
+                    &BTreeMap::new(),
+                    &declared_trains,
+                    crew_scenario.ok_or("missing empty crew source identity")?,
                 )
             })
             .transpose()?
@@ -616,7 +647,7 @@ impl Program {
             let (admitted, holds) = onward::admit_departure(
                 &mut calendar,
                 power_dispatch.as_mut(),
-                None,
+                crew_dispatch.as_mut(),
                 train,
                 owner,
                 &route.passages,
@@ -624,7 +655,8 @@ impl Program {
             )?;
             let mut traffic_hold = 0_u64;
             let mut power_hold = 0_u64;
-            for hold in holds {
+            let mut crew_hold = 0_u64;
+            for hold in &holds {
                 let duration = u64::try_from(
                     i128::from(hold.to.get()) - i128::from(hold.from.get()),
                 )
@@ -632,9 +664,7 @@ impl Program {
                 let total = match hold.cause {
                     onward::HoldCause::Traffic => &mut traffic_hold,
                     onward::HoldCause::Power => &mut power_hold,
-                    onward::HoldCause::Crew => {
-                        return Err("unexpected empty crew wait without a crew dispatcher".into());
-                    }
+                    onward::HoldCause::Crew => &mut crew_hold,
                 };
                 *total = total.checked_add(duration).ok_or("empty resource wait overflow")?;
             }
@@ -742,8 +772,11 @@ impl Program {
                 ready,
                 traffic_hold,
                 power_hold,
+                crew_hold,
                 cars,
             ));
+            requested.insert(train, ready);
+            departure_holds.insert(train, holds);
             full = Some(current);
         }
         let (script, options) = compile(&runs, &departures, &switches, &binding)?;
@@ -764,14 +797,58 @@ impl Program {
             )?),
             (None, None) => None,
         };
+        let crew_binding = if let Some(dispatch) = crew_dispatch {
+            let (plan, assignments) = dispatch.finish(&script)?;
+            Some(crews::CrewBinding {
+                plan,
+                assignments: Some(assignments),
+                reliefs: Vec::new(),
+                transports: Vec::new(),
+                release_transports: Vec::new(),
+            })
+        } else {
+            crew_cards
+                .as_ref()
+                .map(|(card, _)| {
+                    crews::bind_with_reliefs(
+                        card,
+                        &script,
+                        &yards,
+                        &requested,
+                        crew_scenario.ok_or("missing empty crew source identity")?,
+                    )
+                })
+                .transpose()?
+        };
+        let (crew_plan, crew_program, named_crews) = crew_binding.map_or(
+            (None, CrewDutyProgram::default(), None),
+            |binding| {
+                (
+                    Some(binding.plan),
+                    CrewDutyProgram {
+                        reliefs: binding.reliefs,
+                        transports: binding.transports,
+                        release_transports: binding.release_transports,
+                    },
+                    binding.assignments,
+                )
+            },
+        );
         let mut phase = EmptyPhase {
             script,
             options,
             guards: ReplayGuards {
                 power,
+                crews: crew_plan,
                 ..ReplayGuards::default()
             },
             completed: None,
+            requested,
+            holds: departure_holds,
+            crew_program,
+            named_crews,
+            loaded_crew: crew_cards.as_ref().map(|(_, loaded)| loaded.clone()),
+            crew_released_at: None,
             loaded_power: power_cards.as_ref().map(|cards| cards.loaded.clone()),
             power_prior: None,
         };
@@ -794,6 +871,11 @@ impl Program {
                 &yards,
             )?);
         }
+        if let (Some((_, loaded)), Some(plan)) = (&crew_cards, &phase.guards.crews) {
+            let continuation = crews::phase::continue_after(loaded, plan, &replay)?;
+            phase.loaded_crew = Some(continuation.card);
+            phase.crew_released_at = continuation.released_at;
+        }
         if let Some(calendar) = work_calendar {
             let mut work =
                 TerminalReplay::with_calendar(&replay, calendar).map_err(|e| e.to_string())?;
@@ -810,7 +892,7 @@ impl Program {
             replay.arrivals().map(|a| ((a.train, a.car), a)).collect();
         let mut reports = Vec::new();
         let mut events = Vec::new();
-        for (id, train, from, to, requested, ready, delay, power_hold, consist) in results {
+        for (id, train, from, to, requested, ready, delay, power_hold, crew_hold, consist) in results {
             let manifest = &named.movements[&id];
             let cut = replay
                 .committed_switches()
@@ -867,7 +949,7 @@ impl Program {
                     "movement":id, "train":train.serial().to_string(), "cars":cars,
                     "from":from.get(), "to":to.get(), "source":replay.script_digest(),
                     "committed_by":departure, "requested_ms":requested, "traffic_hold_ms":delay,
-                    "transfer_ready_ms":ready, "power_hold_ms":power_hold,
+                    "transfer_ready_ms":ready, "power_hold_ms":power_hold, "crew_hold_ms":crew_hold,
                     "transfer_hold_ms":u64::try_from(i128::from(ready.get())-i128::from(requested.get())).map_err(|_|"empty transfer wait overflow")?,
                     "consist":consist.iter().map(|car|car.serial().to_string()).collect::<Vec<_>>(),
                 }),
@@ -928,14 +1010,22 @@ impl Program {
         }
         reports.sort_by_key(|report| report.movement);
         events.sort_by_key(|(at, _)| *at);
-        let cleared = events.last().map(|(at, _)| *at);
+        let cleared = events
+            .last()
+            .map(|(at, _)| *at)
+            .into_iter()
+            .chain(phase.crew_released_at)
+            .max();
+        if cleared.is_some_and(|at| at >= before) {
+            return Err("physical empty resources must release before the loaded phase begins".into());
+        }
         phase.completed = cleared;
         Ok(Executed {
             reports,
             events,
             cleared,
             source: Some(replay.script_digest()),
-            resources: power_card.is_some().then_some(phase),
+            resources: (power_card.is_some() || crew_card.is_some()).then_some(phase),
         })
     }
 }

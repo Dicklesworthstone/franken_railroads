@@ -449,9 +449,34 @@ used again.
 The physical supply program currently uses carrier 1 custody. Every empty move
 must clear and set out before the initial loaded script and all onward or
 locomotive-positioning departures. This explicit phase boundary keeps the
-separate empty and loaded track calendars from overlapping. Named crew
-circulation across these phases remains separate work. Destination unloading
-can follow the loaded journey below.
+separate empty and loaded track calendars from overlapping. Destination
+unloading can follow the loaded journey below.
+
+### Carry named crews through the same journey
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/empty-crew-journey.json --until-ms 100000000
+```
+
+A shared `physical.crew` card declares calls for the empty and loaded trains.
+Set `execute_duties: true`: continuation requires actual duty journals through
+securement, handover and any declared release transport. Fixed calls retain
+the existing relief and transport support; `wait_for_crew` uses the same finite
+retry policy and joint crew/power/track admission as onward dispatch.
+
+The next roster retains qualifications, authored rest windows, mark-offs and
+the original duty-history basis. Proposed and actual histories advance
+separately; returning employees join the board behind untouched turns in
+release order. Loaded calls cannot precede the final empty crew release.
+A crew that reaches the loading yard on an empty train can serve the later
+loaded train only when the complete duty and rest checks admit that reuse.
+
+`empty_resources.crews` reports the committed calls, work and releases for
+empty movements. Its checkpoints reconstruct the same actual prefix. When
+`commercial.crew_pay` is configured, empty duties and one complete loaded/onward
+view enter the existing payroll calculation together; incoming duties are
+not added a second time. Only committed final release recognizes each duty's
+payable, using the authored rates and actual activity intervals.
 
 ## Unload delivered cars and return reported empty inventory
 

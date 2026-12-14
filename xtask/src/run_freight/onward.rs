@@ -1007,7 +1007,7 @@ pub(super) fn prepare(
                         &script,
                         &physical.yards,
                         &requested_departures,
-                        digest,
+                        physical.empty_crew_scenario.unwrap_or(digest),
                     )
                 })
                 .transpose()?
@@ -1024,6 +1024,9 @@ pub(super) fn prepare(
                     },
                 )
         };
+    if let (Some(plan), Some(released_at)) = (&crews, physical.empty_crew_release) {
+        super::crews::phase::validate_continuation(plan, released_at)?;
+    }
     let guards = ReplayGuards {
         crews,
         power,
@@ -1540,6 +1543,7 @@ impl Prepared {
             .guards
             .crews
             .as_ref()
+            .filter(|_| self.empty_resource_boundary.is_none_or(|at| at <= until))
             .map(|plan| super::crews::report(&movement, plan, &self.requested_departures, until))
             .transpose()?;
         if let Some(coverage) = crews

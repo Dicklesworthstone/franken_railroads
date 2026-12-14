@@ -2,6 +2,7 @@
 //! requested departure basis when track occupation or finite power delays the
 //! actual movement.
 mod automatic;
+pub(super) mod phase;
 mod relief;
 mod schedule;
 mod transport;

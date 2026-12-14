@@ -1,13 +1,22 @@
 //! Actual mobile-resource execution before the loaded freight phase.
 //! Car rosters remain phase-specific because loading changes their mass.
 use super::*;
-use frr_kernel::movement::{MovementReplay, MovementScript, ReplayGuards, ReplayOptions};
+use frr_kernel::movement::{
+    CrewCoverage, CrewDutyJournal, CrewDutyProgram, MovementReplay, MovementScript, ReplayGuards,
+    ReplayOptions, TrainCrewAssignment,
+};
 
 pub(super) struct EmptyPhase {
     pub(super) script: MovementScript,
     pub(super) options: ReplayOptions,
     pub(super) guards: ReplayGuards,
     pub(super) completed: Option<Tick>,
+    pub(super) requested: BTreeMap<EntityKey, Tick>,
+    pub(super) holds: BTreeMap<EntityKey, Vec<onward::DepartureHold>>,
+    pub(super) crew_program: CrewDutyProgram,
+    pub(super) named_crews: Option<Vec<TrainCrewAssignment>>,
+    pub(super) loaded_crew: Option<Value>,
+    pub(super) crew_released_at: Option<Tick>,
     pub(super) loaded_power: Option<Value>,
     pub(super) power_prior: Option<power::Continuation>,
 }
@@ -23,16 +32,28 @@ pub(super) struct View {
     pub(super) saved: Saved,
     pub(super) report: Value,
     pub(super) pending: usize,
+    pub(super) crew_duties: Option<Vec<CrewDutyJournal>>,
+    pub(super) crew_coverage: Vec<CrewCoverage>,
 }
 
 impl EmptyPhase {
     pub(super) fn replay(&self) -> Result<MovementReplay, String> {
-        MovementReplay::with_guards(
-            self.script.clone(),
-            self.options.clone(),
-            self.guards.clone(),
-        )
-        .map_err(|e| format!("empty resource admission: {e}"))
+        let replay = if self.guards.crews.is_some() {
+            MovementReplay::with_crew_program(
+                self.script.clone(),
+                self.options.clone(),
+                self.guards.clone(),
+                self.crew_program.clone(),
+                self.named_crews.clone(),
+            )
+        } else {
+            MovementReplay::with_guards(
+                self.script.clone(),
+                self.options.clone(),
+                self.guards.clone(),
+            )
+        };
+        replay.map_err(|e| format!("empty resource admission: {e}"))
     }
 
     pub(super) fn advance(&self, until: Tick) -> Result<View, String> {
@@ -53,6 +74,36 @@ impl EmptyPhase {
         if let Some(at) = self.completed.filter(|at| *at <= until) {
             report["completed_ms"] = json!(at);
         }
+        if let Some(plan) = &self.guards.crews {
+            let mut crews = crews::report(&movement, plan, &self.requested, until)?;
+            if let Some(coverage) = crews["coverage"].as_array_mut() {
+                for row in coverage {
+                    if row["first_step"].as_u64().is_some_and(|step| step > 0) {
+                        continue;
+                    }
+                    let Some((_, holds)) = self.holds.iter().find(|(train, _)| {
+                        row["train"].as_str() == Some(train.serial().to_string().as_str())
+                    }) else {
+                        continue;
+                    };
+                    let (mut power, mut traffic, mut crew) = (0_i128, 0_i128, 0_i128);
+                    for hold in holds {
+                        let elapsed = (i128::from(until.min(hold.to).get())
+                            - i128::from(hold.from.get()))
+                        .max(0);
+                        match hold.cause {
+                            onward::HoldCause::Power => power += elapsed,
+                            onward::HoldCause::Traffic => traffic += elapsed,
+                            onward::HoldCause::Crew => crew += elapsed,
+                        }
+                    }
+                    row["power_wait_ms"] = json!(power.to_string());
+                    row["traffic_wait_ms"] = json!(traffic.to_string());
+                    row["crew_wait_ms"] = json!(crew.to_string());
+                }
+            }
+            report["crews"] = crews;
+        }
         if let Some(plan) = &self.guards.power {
             report["power"] = power::report(&movement, plan, until)?;
         }
@@ -63,6 +114,10 @@ impl EmptyPhase {
             },
             report,
             pending: observed.pending,
+            crew_duties: movement
+                .crew_duty_journals()
+                .map_err(|e| format!("empty crew journals: {e}"))?,
+            crew_coverage: movement.crew_coverage().to_vec(),
         })
     }
 

@@ -61,7 +61,7 @@ impl<'a> Builder<'a> {
                     &physical.yards,
                     &physical.source.requested_departures,
                     &complements.keys().copied().collect(),
-                    digest,
+                    physical.empty_crew_scenario.unwrap_or(digest),
                 )
             })
             .transpose()?

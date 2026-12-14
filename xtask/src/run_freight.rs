@@ -401,7 +401,7 @@ fn execute_scenario(
     // same scenario and horizon reconstructs the same commercial prefix.
     // The onward replay includes the incoming trains. Pick one complete
     // physical prefix; adding both would charge those employees twice.
-    let actual_crews = if let Some(view) = &onward_view {
+    let loaded_crews = if let Some(view) = &onward_view {
         view.crew_duties
             .as_deref()
             .map(|journals| commercial::crew_pay::Actual {
@@ -418,6 +418,25 @@ fn execute_scenario(
                 })
         })
     };
+    let mut journals = Vec::new();
+    let mut coverage = Vec::new();
+    let mut has_crews = false;
+    if let Some(view) = &empty_view
+        && let Some(empty) = &view.crew_duties
+    {
+        has_crews = true;
+        journals.extend_from_slice(empty);
+        coverage.extend_from_slice(&view.crew_coverage);
+    }
+    if let Some(actual) = loaded_crews {
+        has_crews = true;
+        journals.extend_from_slice(actual.journals);
+        coverage.extend_from_slice(actual.coverage);
+    }
+    let actual_crews = has_crews.then_some(commercial::crew_pay::Actual {
+        journals: &journals,
+        coverage: &coverage,
+    });
     // The onward journal already includes incoming work. Use its complete
     // terminal prefix once, including when its legacy terminal report is empty.
     let actual_terminal_handling = if let Some(view) = &onward_view {

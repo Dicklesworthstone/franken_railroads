@@ -41,6 +41,10 @@ pub(super) struct Scenario {
     power_prior: Option<super::power::Continuation>,
     #[serde(skip)]
     empty_resource_boundary: Option<Tick>,
+    #[serde(skip)]
+    empty_crew_release: Option<Tick>,
+    #[serde(skip)]
+    empty_crew_scenario: Option<Digest>,
     #[serde(default)]
     equipment: Option<Value>,
     #[serde(default)]
@@ -137,6 +141,8 @@ pub(super) struct Prepared {
     pub(super) power: Option<Value>,
     pub(super) power_prior: Option<super::power::Continuation>,
     pub(super) empty_resource_boundary: Option<Tick>,
+    pub(super) empty_crew_release: Option<Tick>,
+    pub(super) empty_crew_scenario: Option<Digest>,
     pub(super) equipment: Option<Value>,
     pub(super) handoffs: Vec<frr_kernel::movement::interchange::HandoffAttempt>,
     pub(super) admitted_handoffs: BTreeSet<frr_core::key::HandoffAttemptId>,
@@ -326,6 +332,14 @@ impl Scenario {
 
     pub(super) fn continue_empty_resources(&mut self, empty: &super::resources::EmptyPhase) {
         self.power = empty.loaded_power.clone();
+        self.crew = empty.loaded_crew.clone();
+        self.empty_crew_release = empty.crew_released_at;
+        self.empty_crew_scenario = empty
+            .guards
+            .crews
+            .as_ref()
+            .and_then(|plan| plan.regimes.first())
+            .map(|regime| regime.scenario);
         self.power_prior = empty.power_prior.clone();
         self.empty_resource_boundary = empty.completed;
     }
@@ -598,7 +612,7 @@ impl Scenario {
                             &source.script,
                             &yards,
                             &source.requested_departures,
-                            digest,
+                            self.empty_crew_scenario.unwrap_or(digest),
                         )
                     })
                     .transpose()?
@@ -617,6 +631,9 @@ impl Scenario {
             } else {
                 (None, Vec::new(), Vec::new(), Vec::new(), None)
             };
+        if let (Some(plan), Some(released_at)) = (&crews, self.empty_crew_release) {
+            super::crews::phase::validate_continuation(plan, released_at)?;
+        }
         let guards = ReplayGuards {
             crews,
             equipment: if self.onward.is_empty() {
@@ -691,6 +708,8 @@ impl Scenario {
             power: self.power.clone(),
             power_prior: self.power_prior.clone(),
             empty_resource_boundary: self.empty_resource_boundary,
+            empty_crew_release: self.empty_crew_release,
+            empty_crew_scenario: self.empty_crew_scenario,
             equipment: self.equipment.clone(),
             handoffs,
             admitted_handoffs,
@@ -926,7 +945,9 @@ impl Prepared {
                 "queue_ms": c.queued_ms.to_string(), "work_ms": c.work_ms.to_string(),
             })).collect::<Vec<_>>(),
         });
-        if let Some(plan) = &self.guards.crews {
+        if let Some(plan) = &self.guards.crews
+            && self.empty_resource_boundary.is_none_or(|at| at <= until)
+        {
             report["crews"] =
                 super::crews::report(&movement, plan, &self.source.requested_departures, until)?;
         }
