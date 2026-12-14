@@ -23,9 +23,19 @@ pub enum RouteResource {
     Turnout(AnchorId),
 }
 
+/// One complete track and its protected turnout boundaries. Protection shares
+/// the train calendar's geometry and half-open occupation intervals.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProtectedTrack {
+    pub span: SpanRef,
+    pub from: AnchorId,
+    pub to: AnchorId,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AdmissionError {
     EmptyRoute,
+    InvalidProtection,
     InvalidPassage {
         passage: usize,
     },
@@ -108,11 +118,65 @@ pub struct RouteCalendar {
 }
 
 impl RouteCalendar {
+    /// Reserve every named track and both endpoint turnouts for fixed work.
+    /// All geometry and conflicts are checked before any resource changes.
+    /// This is a scheduling commitment; the kernel must independently grant
+    /// the work against actual live protection before execution.
+    pub fn protect(
+        &mut self,
+        tracks: &[ProtectedTrack],
+        start: Tick,
+        end: Tick,
+    ) -> Result<(), AdmissionError> {
+        if tracks.is_empty() || start >= end {
+            return Err(AdmissionError::InvalidProtection);
+        }
+        let mut keys = BTreeSet::new();
+        let mut versions = BTreeMap::new();
+        let mut anchors = BTreeSet::new();
+        let mut uses = RouteUse {
+            tracks: Vec::new(),
+            turnouts: Vec::new(),
+        };
+        let window = Window { start, end };
+        for &track in tracks {
+            if track.from == track.to
+                || !matches!(track.span.start(), Measure::Linear { s } if s == Mm::ZERO)
+                || !matches!(track.span.end(), Measure::Linear { s } if s > Mm::ZERO)
+                || !keys.insert((track.span.link().link, track.span.track()))
+            {
+                return Err(AdmissionError::InvalidProtection);
+            }
+            let link = track.span.link();
+            if versions
+                .insert(link.link, link.geometry_version)
+                .is_some_and(|known| known != link.geometry_version)
+            {
+                return Err(AdmissionError::GeometryMismatch(link.link));
+            }
+            uses.tracks.push((
+                (link.link, track.span.track()),
+                TrackGeometry {
+                    span: track.span,
+                    endpoints: (track.from.min(track.to), track.from.max(track.to)),
+                },
+                window,
+            ));
+            anchors.extend([track.from, track.to]);
+        }
+        uses.turnouts = anchors.into_iter().map(|anchor| (anchor, window)).collect();
+        self.reserve_uses(uses)
+    }
+
     /// Reserve a fixed, already motion-checked path without retiming it.
     /// A conflict, changed network geometry or malformed path leaves the
     /// complete calendar unchanged, including previously unseen resources.
     pub fn reserve(&mut self, passages: &[Passage]) -> Result<(), AdmissionError> {
         let uses = route_use(passages)?;
+        self.reserve_uses(uses)
+    }
+
+    fn reserve_uses(&mut self, uses: RouteUse) -> Result<(), AdmissionError> {
         self.check_geometry(&uses)?;
         for &(key, _, proposed) in &uses.tracks {
             if let Some(track) = self.tracks.get(&key) {

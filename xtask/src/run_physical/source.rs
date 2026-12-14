@@ -48,6 +48,7 @@ pub(crate) fn meet(card: &str, seed: u64) -> Result<Source, String> {
         topology,
         script,
         options: ReplayOptions {
+            possessions: Vec::new(),
             handoffs: Vec::new(),
             switches: Vec::new(),
             departures: None,
@@ -106,6 +107,7 @@ pub(crate) fn freight(
             (key(2, 2)?, admission.requested_departures[1]),
         ]),
         options: ReplayOptions {
+            possessions: Vec::new(),
             handoffs: Vec::new(),
             switches: admission.switches,
             departures: Some(admission.departures),

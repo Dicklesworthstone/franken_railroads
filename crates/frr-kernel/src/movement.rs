@@ -56,6 +56,9 @@ pub use operating::{OperatingAssignment, OperatingPlan};
 mod power;
 pub use power::LocomotiveState;
 use power::{BoundPower, PowerState};
+mod possession;
+use possession::BoundPossessions;
+pub use possession::{PossessionEvent, PossessionStage, ScheduledPossession};
 mod switches;
 use switches::ReplayEvent;
 pub use switches::{CommittedSwitch, ScheduledSwitch};
@@ -103,6 +106,7 @@ pub struct MovementScript {
 pub struct ReplayOptions {
     pub switches: Vec<ScheduledSwitch>,
     pub handoffs: Vec<AdmittedHandoff>,
+    pub possessions: Vec<ScheduledPossession>,
     pub departures: Option<Vec<DepartureConsist>>,
     pub operating_plan: Option<OperatingPlan>,
 }
@@ -333,6 +337,8 @@ pub struct MovementReplay {
     /// The validated scheduler frontier distinguishes actual commits from
     /// future work; restore reconstructs and verifies the same keys.
     switch_keys: Vec<EventKey>,
+    possession_plan: BoundPossessions,
+    possession_keys: Vec<EventKey>,
     interchange: BoundInterchange,
     interchange_key: EntityKey,
     movement_observations: Vec<usize>,
@@ -367,6 +373,7 @@ impl MovementReplay {
             script,
             switch_plan,
             Vec::new(),
+            Vec::new(),
             None,
             None,
             ReplayGuards::default(),
@@ -383,6 +390,7 @@ impl MovementReplay {
         Self::assemble(
             script,
             switch_plan,
+            Vec::new(),
             Vec::new(),
             Some(departures),
             None,
@@ -401,6 +409,7 @@ impl MovementReplay {
             script,
             switch_plan,
             Vec::new(),
+            Vec::new(),
             None,
             Some(plan),
             ReplayGuards::default(),
@@ -415,6 +424,7 @@ impl MovementReplay {
             script,
             options.switches,
             options.handoffs,
+            options.possessions,
             options.departures,
             options.operating_plan,
             ReplayGuards::default(),
@@ -457,6 +467,7 @@ impl MovementReplay {
             script,
             options.switches,
             options.handoffs,
+            options.possessions,
             options.departures,
             options.operating_plan,
             guards,
@@ -487,6 +498,7 @@ impl MovementReplay {
             script,
             options.switches,
             options.handoffs,
+            options.possessions,
             options.departures,
             options.operating_plan,
             guards,
@@ -549,6 +561,7 @@ impl MovementReplay {
         script: MovementScript,
         switch_plan: Vec<ScheduledSwitch>,
         handoffs: Vec<AdmittedHandoff>,
+        possessions: Vec<ScheduledPossession>,
         departures: Option<Vec<DepartureConsist>>,
         operating_plan: Option<OperatingPlan>,
         guards: ReplayGuards,
@@ -557,6 +570,7 @@ impl MovementReplay {
             script,
             switch_plan,
             handoffs,
+            possessions,
             departures,
             operating_plan,
             guards,
@@ -570,6 +584,7 @@ impl MovementReplay {
         mut script: MovementScript,
         mut switch_plan: Vec<ScheduledSwitch>,
         handoffs: Vec<AdmittedHandoff>,
+        possessions: Vec<ScheduledPossession>,
         mut departures: Option<Vec<DepartureConsist>>,
         mut operating_plan: Option<OperatingPlan>,
         guards: ReplayGuards,
@@ -587,6 +602,7 @@ impl MovementReplay {
             .sort_unstable_by_key(|resource| resource.unit);
         script.runs.sort_unstable_by_key(|run| run.train);
         validate_script(&script)?;
+        let possession_plan = BoundPossessions::new(&script, possessions)?;
         for run in &script.runs {
             if script.roster.is_locomotive_only(run.train) {
                 let departure = departures
@@ -678,6 +694,7 @@ impl MovementReplay {
         let input_digest = crew_duties
             .as_ref()
             .map_or(input_digest, |plan| plan.binding(input_digest));
+        let input_digest = possession_plan.binding(input_digest);
         let config = SchedulerConfig::new(input_digest, script.epoch, FrontierLimits::DEFAULT, [])?;
         let registry =
             EntityKindRegistry::built_in().map_err(|_| MovementError::Script("entity registry"))?;
@@ -753,6 +770,7 @@ impl MovementReplay {
         interchange
             .enqueue(&mut scheduler)
             .map_err(MovementError::Interchange)?;
+        let possession_keys = possession_plan.enqueue(&mut scheduler)?;
         if let Some(plan) = &crew_duties {
             plan.enqueue(&mut scheduler)?;
         }
@@ -770,6 +788,8 @@ impl MovementReplay {
             state_key,
             switch_plan,
             switch_keys,
+            possession_plan,
+            possession_keys,
             interchange,
             interchange_key,
             movement_observations: Vec::new(),
@@ -802,6 +822,7 @@ impl MovementReplay {
             ReplayEvent::CrewDue(assignment, activity) => {
                 return self.commit_crew_due(key, assignment, activity);
             }
+            ReplayEvent::Possession(index) => return self.commit_possession(key, index),
         };
         let (next, progress, usage, power) = self.prepare(event, key.t)?;
         let mut writes = BTreeMap::from([
@@ -910,6 +931,7 @@ impl MovementReplay {
         let mut usage = None;
         match (event.stage, before) {
             (MovementStage::Enter, Progress::Pending) => {
+                self.check_possession_entry(event.run as usize, event.step as usize, at)?;
                 if let Some(crews) = &self.crews {
                     crews.check_entry(event.run as usize, event.step as usize, run, step, at)?;
                     self.check_committed_relief(event.run as usize, event.step as usize)?;

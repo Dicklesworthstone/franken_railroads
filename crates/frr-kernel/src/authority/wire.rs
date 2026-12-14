@@ -2,6 +2,7 @@ use super::*;
 use frr_core::key::EntityKindRegistry;
 
 const TAG: &[u8] = b"frr.kernel.physical-authority.v1\0";
+const POSSESSION_TAG: &[u8] = b"frr.kernel.physical-authority.v2\0";
 
 pub(super) fn spec_digest(
     units: &BTreeMap<UnitId, UnitSpec>,
@@ -39,7 +40,14 @@ fn count(bytes: &mut Vec<u8>, n: usize) {
 }
 
 pub(super) fn encode(state: &PhysicalAuthority) -> Vec<u8> {
-    let mut out = TAG.to_vec();
+    // Keep existing states and movement traces byte-identical when no work
+    // holds are active. Version two adds only actual possession ownership.
+    let mut out = if state.possessions.is_empty() {
+        TAG
+    } else {
+        POSSESSION_TAG
+    }
+    .to_vec();
     out.extend_from_slice(state.binding.as_bytes());
     out.extend_from_slice(&state.next_grant.to_be_bytes());
     count(&mut out, state.grants.len());
@@ -63,6 +71,16 @@ pub(super) fn encode(state: &PhysicalAuthority) -> Vec<u8> {
             });
         }
     }
+    if !state.possessions.is_empty() {
+        count(&mut out, state.possessions.len());
+        for (id, units) in &state.possessions {
+            out.extend_from_slice(&id.to_bytes());
+            count(&mut out, units.len());
+            for unit in units {
+                out.extend_from_slice(&unit.to_bytes());
+            }
+        }
+    }
     out
 }
 
@@ -70,11 +88,14 @@ pub(super) fn decode(
     bytes: &[u8],
     mut state: PhysicalAuthority,
 ) -> Result<PhysicalAuthority, AuthorityError> {
-    let mut r = Reader(
-        bytes
-            .strip_prefix(TAG)
-            .ok_or(AuthorityError::InvalidSnapshot)?,
-    );
+    let (body, possessions) = if let Some(body) = bytes.strip_prefix(TAG) {
+        (body, false)
+    } else if let Some(body) = bytes.strip_prefix(POSSESSION_TAG) {
+        (body, true)
+    } else {
+        return Err(AuthorityError::InvalidSnapshot);
+    };
+    let mut r = Reader(body);
     if r.array::<32>()? != state.binding.to_bytes() {
         return Err(AuthorityError::SpecMismatch);
     }
@@ -149,6 +170,33 @@ pub(super) fn decode(
             .map_err(|_| AuthorityError::InvalidSnapshot)?;
         state.acquire(id, &grant);
         state.grants.insert(id, grant);
+    }
+    if possessions {
+        let count = r.count(20)?;
+        if count == 0 {
+            return Err(AuthorityError::InvalidSnapshot);
+        }
+        let mut previous = None;
+        for _ in 0..count {
+            let id = EntityKey::from_raw(r.u64()?, registry)
+                .map_err(|_| AuthorityError::InvalidSnapshot)?;
+            if previous.is_some_and(|prior| prior >= id) {
+                return Err(AuthorityError::InvalidSnapshot);
+            }
+            previous = Some(id);
+            let n = r.count(4)?;
+            let mut units = Vec::with_capacity(n);
+            for _ in 0..n {
+                let unit = UnitId::new_checked(r.u32()?);
+                if units.last().is_some_and(|prior| *prior >= unit) {
+                    return Err(AuthorityError::InvalidSnapshot);
+                }
+                units.push(unit);
+            }
+            state
+                .grant_possession(id, &units)
+                .map_err(|_| AuthorityError::InvalidSnapshot)?;
+        }
     }
     if !r.0.is_empty() {
         return Err(AuthorityError::InvalidSnapshot);

@@ -403,6 +403,7 @@ impl Program {
                 runs,
             },
             ReplayOptions {
+                possessions: Vec::new(),
                 switches,
                 handoffs: Vec::new(),
                 departures: Some(departures),

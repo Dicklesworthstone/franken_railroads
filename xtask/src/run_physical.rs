@@ -338,6 +338,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
     let (switches, departures) =
         admission.map_or((Vec::new(), None), |a| (a.switches, Some(a.departures)));
     let replay_options = ReplayOptions {
+        possessions: Vec::new(),
         handoffs: Vec::new(),
         switches,
         departures,

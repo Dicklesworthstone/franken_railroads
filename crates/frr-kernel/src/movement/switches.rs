@@ -58,6 +58,7 @@ pub(super) enum ReplayEvent {
     CrewDuty(u32),
     CrewRelief(u32),
     CrewDue(u32, u32),
+    Possession(u32),
 }
 
 impl Payload for ReplayEvent {
@@ -66,6 +67,7 @@ impl Payload for ReplayEvent {
             Self::Movement(event) => event.kind(),
             Self::Switch(_) | Self::Handoff(_, _) => 4, // EventKind::Yard
             Self::CrewDuty(_) | Self::CrewRelief(_) | Self::CrewDue(_, _) => 5, // EventKind::Crew
+            Self::Possession(_) => 0,                   // EventKind::Net, physical work protection
         }
     }
 
@@ -99,6 +101,11 @@ impl Payload for ReplayEvent {
                 bytes.extend(activity.to_be_bytes());
                 bytes
             }
+            Self::Possession(index) => {
+                let mut bytes = vec![0, b'P'];
+                bytes.extend(index.to_be_bytes());
+                bytes
+            }
         }
     }
 
@@ -111,6 +118,7 @@ impl Payload for ReplayEvent {
             return Ok(Self::Handoff(attempt, index));
         }
         match bytes {
+            [0, b'P', a, b, c, d] => Ok(Self::Possession(u32::from_be_bytes([*a, *b, *c, *d]))),
             [4, a, b, c, d] => Ok(Self::Switch(u32::from_be_bytes([*a, *b, *c, *d]))),
             [5, a, b, c, d] => Ok(Self::CrewDuty(u32::from_be_bytes([*a, *b, *c, *d]))),
             [5, b'R', a, b, c, d] => Ok(Self::CrewRelief(u32::from_be_bytes([*a, *b, *c, *d]))),

@@ -77,6 +77,11 @@ pub enum AuthorityError {
     TailOrder(UnitId),
     HeadNotBeyond(UnitId),
     AlreadyEntered,
+    InvalidPossession,
+    DuplicatePossession(EntityKey),
+    UnknownPossession(EntityKey),
+    PossessionOccupied(UnitId),
+    PossessionConflict { unit: UnitId, possession: EntityKey },
     CounterExhausted,
     InvalidSnapshot,
     SpecMismatch,
@@ -125,6 +130,10 @@ pub struct PhysicalAuthority {
     grants: BTreeMap<GrantId, Grant>,
     holds: BTreeMap<UnitId, BTreeMap<GrantId, Hold>>,
     directions: BTreeMap<SegId, DirectionHolders>,
+    // Work occupies every claimed unit exclusively, regardless of its train
+    // capacity. These are real possession identities, never synthetic trains.
+    possessions: BTreeMap<EntityKey, Vec<UnitId>>,
+    possession_holds: BTreeMap<UnitId, EntityKey>,
 }
 
 impl PhysicalAuthority {
@@ -176,11 +185,93 @@ impl PhysicalAuthority {
             grants: BTreeMap::new(),
             holds: BTreeMap::new(),
             directions: BTreeMap::new(),
+            possessions: BTreeMap::new(),
+            possession_holds: BTreeMap::new(),
         })
     }
 
     pub fn specification_digest(&self) -> ContentHash {
         self.binding
+    }
+
+    /// Claim a complete protected work scope against the live train and work
+    /// reservations. Either every unit is clear or nothing changes. A caller
+    /// using additional approach locks must check those in the same transaction.
+    /// The built-in Intervention kind identifies this synthetic possession;
+    /// the replay adapter prevents reuse anywhere in its admitted program.
+    pub fn grant_possession(
+        &mut self,
+        possession: EntityKey,
+        units: &[UnitId],
+    ) -> Result<(), AuthorityError> {
+        if possession.kind().code() != 4 || units.is_empty() {
+            return Err(AuthorityError::InvalidPossession);
+        }
+        if self.possessions.contains_key(&possession) {
+            return Err(AuthorityError::DuplicatePossession(possession));
+        }
+        let mut units = units.to_vec();
+        units.sort_unstable();
+        if units.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err(AuthorityError::InvalidPossession);
+        }
+        for &unit in &units {
+            let spec = self
+                .specs
+                .get(&unit)
+                .ok_or(AuthorityError::UnknownUnit(unit))?;
+            for protected in std::iter::once(unit).chain(spec.conflicts.iter().copied()) {
+                if self
+                    .holds
+                    .get(&protected)
+                    .is_some_and(|holds| !holds.is_empty())
+                {
+                    return Err(AuthorityError::PossessionOccupied(protected));
+                }
+                if let Some(&possession) = self.possession_holds.get(&protected) {
+                    return Err(AuthorityError::PossessionConflict {
+                        unit: protected,
+                        possession,
+                    });
+                }
+            }
+        }
+        for &unit in &units {
+            self.possession_holds.insert(unit, possession);
+        }
+        self.possessions.insert(possession, units);
+        Ok(())
+    }
+
+    /// Only this possession's own release removes its protection. A requested
+    /// window ending, or another possession's release, has no effect here.
+    pub fn release_possession(&mut self, possession: EntityKey) -> Result<(), AuthorityError> {
+        let units = self
+            .possessions
+            .get(&possession)
+            .ok_or(AuthorityError::UnknownPossession(possession))?;
+        if units
+            .iter()
+            .any(|unit| self.possession_holds.get(unit) != Some(&possession))
+        {
+            return Err(AuthorityError::InvalidSnapshot);
+        }
+        let units = self
+            .possessions
+            .remove(&possession)
+            .expect("checked possession");
+        for unit in units {
+            self.possession_holds.remove(&unit);
+        }
+        Ok(())
+    }
+
+    pub fn possession_units(&self, possession: EntityKey) -> Option<&[UnitId]> {
+        self.possessions.get(&possession).map(Vec::as_slice)
+    }
+
+    pub fn possession_holder(&self, unit: UnitId) -> Option<EntityKey> {
+        self.possession_holds.get(&unit).copied()
     }
 
     /// Admit the whole route, direction claims and receiving capacity together.
@@ -382,6 +473,11 @@ impl PhysicalAuthority {
     fn check_resources(&self, grant: &Grant, own: Option<GrantId>) -> Result<(), AuthorityError> {
         for claim in &grant.request.route[grant.cleared..] {
             let spec = &self.specs[&claim.unit];
+            for unit in std::iter::once(claim.unit).chain(spec.conflicts.iter().copied()) {
+                if let Some(&possession) = self.possession_holds.get(&unit) {
+                    return Err(AuthorityError::PossessionConflict { unit, possession });
+                }
+            }
             let held = self.holds.get(&claim.unit);
             if let Some(id) = own
                 && !held.is_some_and(|h| h.contains_key(&id))

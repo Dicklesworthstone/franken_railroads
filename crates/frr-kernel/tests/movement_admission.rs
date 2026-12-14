@@ -655,6 +655,7 @@ fn retimed_departures_switches_and_rights_share_one_replay_and_restore_binding()
     let options = ReplayOptions {
         switches,
         handoffs: Vec::new(),
+        possessions: Vec::new(),
         departures: Some(vec![departure]),
         operating_plan: Some(plan),
     };
