@@ -296,6 +296,11 @@ role = "decode"
 note = "bind the serving carrier and checked topology track-resource identities for physical empty positioning (BD-0169.2)"
 
 [[site]]
+site = "xtask::run_freight::maintenance::bind"
+role = "decode"
+note = "resolve declared track unit identities for synthetic maintenance protection"
+
+[[site]]
 site = "xtask::assign_car_orders::facts"
 role = "decode"
 note = "decode reported empty cars and eligible shipper sites"

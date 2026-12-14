@@ -1474,7 +1474,7 @@ impl Prepared {
             .equipment
             .as_ref()
             .map(|plan| super::equipment::report(&movement, plan, until));
-        Ok(View {
+        let mut view = View {
             saved,
             crew_duties: movement
                 .crew_duty_journals()
@@ -1498,6 +1498,11 @@ impl Prepared {
             "interchange": super::interchange::report(&movement),
             "terminal_completions": terminal_completions, "pending_terminal_events": pending_terminal,
             "crews": crews, "power": power, "equipment": equipment }),
-        })
+        };
+        if !self.options.possessions.is_empty() {
+            view.report["maintenance"] =
+                super::maintenance::report(&self.script.resources, &movement);
+        }
+        Ok(view)
     }
 }

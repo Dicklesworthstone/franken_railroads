@@ -70,7 +70,8 @@ impl<'a> Builder<'a> {
             .iter()
             .map(|resource| (resource.unit, resource.span))
             .collect();
-        let mut calendar = RouteCalendar::default();
+        let mut calendar =
+            super::super::maintenance::calendar(&script.resources, &options.possessions)?;
         for run in &script.runs {
             let passages = run
                 .steps

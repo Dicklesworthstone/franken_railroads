@@ -14,10 +14,7 @@ use frr_core::{
 };
 use frr_gen::{
     generate_topology,
-    movement::{
-        admission::RouteCalendar,
-        freight::{FreightTrain, schedule_freight_route},
-    },
+    movement::freight::{FreightTrain, schedule_freight_route},
     performance::{Makeup, RailCondition},
 };
 use frr_kernel::{
@@ -271,7 +268,8 @@ impl Program {
                 to,
             });
         }
-        let mut calendar = RouteCalendar::default();
+        let possessions = physical.possession_plan(&resources)?;
+        let mut calendar = crate::run_freight::maintenance::calendar(&resources, &possessions)?;
         let mut runs = Vec::new();
         let mut departures = Vec::new();
         let mut switches = Vec::new();
@@ -403,7 +401,7 @@ impl Program {
                 runs,
             },
             ReplayOptions {
-                possessions: Vec::new(),
+                possessions,
                 switches,
                 handoffs: Vec::new(),
                 departures: Some(departures),

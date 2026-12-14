@@ -168,6 +168,58 @@ real collective agreements, overtime, minimum guarantees, taxes or labor
 law from duty limits, and it does not accrue an unfinished duty into a
 previously closed period.
 
+## Protect freight routes during maintenance
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/possession-journey.json --until-ms 100000000
+```
+
+This example adds a track possession to the actual crew-pay journey. Configure
+`physical.possessions` with entries such as:
+
+```json
+{
+  "id": 1,
+  "tracks": "all",
+  "window": { "start": 25000000, "end": 26200000 },
+  "setup_ms": 100000,
+  "work_ms": 1000000,
+  "clearance_ms": 300000
+}
+```
+
+Each positive `id` identifies one work program. `tracks: "all"` protects every
+generated track unit; an explicit list such as `[1, 3]` selects the scenario
+`UnitId` values shown in `maintenance.resources`. These IDs belong to that
+generated network, rather than a global track registry. Protection includes
+the selected tracks' endpoint turnouts. Unknown units and incompatible
+overlapping possessions are rejected.
+
+Times and durations use scenario milliseconds. Protection starts at
+`window.start`; setup and clearance default to zero, and `work_ms` must be
+positive. Actual release follows setup, work and clearance. `window.end`
+records the planned deadline: exceeding it produces an `overrun` event and
+keeps protection in force until actual release. Here, work completes at
+26,100,000 ms and protection releases at 26,400,000 ms, after the planned
+26,200,000 ms deadline.
+
+The same protection applies to incoming freight, onward trains, locomotive
+positioning and physical empty supply. Delayed empties can delay loading.
+Crews already reported retain their original report time; the resulting
+mandatory-service wait enters actual duty and can increase crew pay at final
+release. Cash still changes only through an explicit settlement.
+
+`physical.maintenance` and the composed `onward.maintenance` report resource
+mappings and committed `proposed`, `granted`, `work_started`,
+`work_completed`, `overrun` and `released` events. Each event's
+`committed_by` identifies its observed boundary; accompanying authored
+milestone times describe the program. Horizon reports and checkpoint resume
+preserve active protection without publishing future stages.
+
+The scope is synthetic track protection and fixed-duration work. Regulatory
+inspections, slow orders, asset-condition changes and maintenance material
+costs are not modeled.
+
 ## From the empty pool to physical delivery
 
 ```sh

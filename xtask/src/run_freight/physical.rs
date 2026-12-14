@@ -39,6 +39,8 @@ pub(super) struct Scenario {
     equipment: Option<Value>,
     #[serde(default)]
     handoffs: Vec<super::interchange::Agreement>,
+    #[serde(default)]
+    possessions: Vec<super::maintenance::Work>,
 }
 
 #[derive(Deserialize)]
@@ -155,6 +157,13 @@ pub(super) struct View {
 }
 
 impl Scenario {
+    pub(in crate::run_freight) fn possession_plan(
+        &self,
+        resources: &[frr_kernel::movement::TrackResource],
+    ) -> Result<Vec<frr_kernel::movement::ScheduledPossession>, String> {
+        super::maintenance::bind(&self.possessions, resources)
+    }
+
     pub(super) fn executes_crew_duties(&self) -> Result<bool, String> {
         super::crews::execute_duties(self.crew.as_ref())
     }
@@ -259,6 +268,7 @@ impl Scenario {
         }
         let bytes = serde_json::to_vec(&self.freight).map_err(|e| e.to_string())?;
         let mut source = source::freight(&self.card, self.seed, &bytes, epoch)?;
+        super::maintenance::prepare(&mut source, &self.possessions)?;
         super::onward::park(&mut source, &self.onward, dated)?;
         let mut yards = Vec::new();
         let mut terminals = Vec::new();
@@ -713,6 +723,10 @@ impl Prepared {
         }
         if let Some(plan) = &self.guards.equipment {
             report["equipment"] = super::equipment::report(&movement, plan, until);
+        }
+        if !self.source.options.possessions.is_empty() {
+            report["maintenance"] =
+                super::maintenance::report(&self.source.script.resources, &movement);
         }
         Ok(View {
             saved,
