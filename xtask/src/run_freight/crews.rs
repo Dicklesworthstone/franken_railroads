@@ -187,7 +187,10 @@ fn bind_program(
             if script.roster.is_forming(train) {
                 continue;
             }
-            return Err(format!("unknown physical train {} in crew call", call.train));
+            return Err(format!(
+                "unknown physical train {} in crew call",
+                call.train
+            ));
         };
         admitted += 1;
         let first = run.steps.first().ok_or("empty freight crew route")?;

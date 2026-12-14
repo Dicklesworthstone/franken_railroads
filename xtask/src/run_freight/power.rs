@@ -202,9 +202,7 @@ fn bind_card(
         );
     }
     for request in requested.values() {
-        if request.locomotives == 0
-            || request.powered == 0
-            || request.powered > request.locomotives
+        if request.locomotives == 0 || request.powered == 0 || request.powered > request.locomotives
         {
             return Err("freight power duty requires a positive powered complement".into());
         }

@@ -294,7 +294,10 @@ fn an_unused_formation_never_calls_crew_reserves_power_or_earns_pay() {
         let mut invalid = v.clone();
         invalid["physical"]["crew"]["calls"][3]["terms"]["securement_ms"] = json!(0);
         let r = command(&input(&invalid), FINISH, &[]);
-        assert!(!r.status.success(), "invalid dormant call terms were ignored");
+        assert!(
+            !r.status.success(),
+            "invalid dormant call terms were ignored"
+        );
         assert!(r.stdout.is_empty());
         let mut invalid = v;
         invalid["physical"]["power"]["assignments"] = json!([
@@ -307,7 +310,10 @@ fn an_unused_formation_never_calls_crew_reserves_power_or_earns_pay() {
         assert!(departures(&named, "4").is_empty());
         invalid["physical"]["power"]["assignments"][3]["units"][0]["locomotive"] = json!(999);
         let r = command(&input(&invalid), FINISH, &[]);
-        assert!(!r.status.success(), "unknown dormant locomotive was ignored");
+        assert!(
+            !r.status.success(),
+            "unknown dormant locomotive was ignored"
+        );
         assert!(r.stdout.is_empty());
         assert!(String::from_utf8_lossy(&r.stderr).contains("unknown or repeated locomotive"));
     }
