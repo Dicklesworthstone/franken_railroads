@@ -191,6 +191,11 @@ role = "mint"
 note = "fixed terminal handling server pool targets"
 
 [[site]]
+site = "frr_kernel::unloading::new"
+role = "mint"
+note = "fixed customer unloading spot pool targets after authenticated physical setouts"
+
+[[site]]
 site = "frr_kernel::movement::interchange::runtime::new"
 role = "mint"
 note = "stable per-attempt origins for committed interchange workflow events"

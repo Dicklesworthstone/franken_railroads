@@ -118,6 +118,11 @@ pub enum EntityError {
     InvalidSplit,
     EmptySwitchWork,
     CutMismatch(EntityKey),
+    LoadMismatch {
+        car: EntityKey,
+        expected: Kg,
+        actual: Kg,
+    },
     Overflow,
     InvalidWire,
 }
@@ -167,6 +172,41 @@ pub struct EntityRoster {
 }
 
 impl EntityRoster {
+    /// Inspect the only payload change admitted by the unloading adapter. A
+    /// train must have set the car out first; no identity, tare, dimensions or
+    /// custody changes with the payload. The expected load makes stale work a
+    /// refusal instead of silently unloading different freight.
+    pub(crate) fn checked_unload(
+        &self,
+        car: EntityKey,
+        custodian: RailroadId,
+        expected: Kg,
+    ) -> Result<Car, EntityError> {
+        let mut record = *self.cars.get(&car).ok_or(EntityError::UnknownCar(car))?;
+        self.require_external(car, custodian)?;
+        if expected == Kg::ZERO || record.load != expected {
+            return Err(EntityError::LoadMismatch {
+                car,
+                expected,
+                actual: record.load,
+            });
+        }
+        record.load = Kg::ZERO;
+        Ok(record)
+    }
+
+    /// Called only after an unloading completion's transaction commits.
+    pub(crate) fn unload(
+        &mut self,
+        car: EntityKey,
+        custodian: RailroadId,
+        expected: Kg,
+    ) -> Result<(), EntityError> {
+        let record = self.checked_unload(car, custodian, expected)?;
+        self.cars.insert(car, record);
+        Ok(())
+    }
+
     /// Only a kernel adapter that has authenticated the qualifying handoff may
     /// change this field. Car identity, lading and physical membership survive.
     pub(crate) fn transfer_custody(
@@ -720,5 +760,71 @@ impl<'a> Reader<'a> {
     fn key(&mut self) -> Result<EntityKey, EntityError> {
         let bytes = self.take(8)?;
         EntityKey::from_bytes(bytes, self.registry).map_err(|_| EntityError::InvalidWire)
+    }
+}
+
+#[cfg(test)]
+mod unloading_tests {
+    use super::*;
+
+    fn key(kind: u8, serial: u64) -> EntityKey {
+        let registry = EntityKindRegistry::built_in().unwrap();
+        EntityKey::new_checked(registry.kind(kind).unwrap(), serial).unwrap()
+    }
+
+    #[test]
+    fn unloading_refuses_stale_mass_wrong_custody_and_on_train_work_atomically() {
+        let car = Car {
+            key: key(3, 1),
+            tare: Kg::new(100),
+            load: Kg::new(200),
+            length: Mm::new(1_000),
+        };
+        let owner = RailroadId::new_checked(7);
+        let mut roster = EntityRoster::new([car], [], [(car.key, owner)]).unwrap();
+        let before = roster.encode();
+        for (custodian, expected) in [
+            (RailroadId::new_checked(8), car.load),
+            (owner, Kg::new(199)),
+            (owner, Kg::ZERO),
+        ] {
+            assert!(roster.unload(car.key, custodian, expected).is_err());
+            assert_eq!(
+                roster.encode(),
+                before,
+                "a refused transition must preserve all car facts"
+            );
+        }
+        let mut moving = EntityRoster::new(
+            [car],
+            [Consist {
+                train: key(2, 1),
+                cars: vec![car.key],
+            }],
+            [],
+        )
+        .unwrap();
+        let moving_before = moving.encode();
+        assert!(moving.unload(car.key, owner, car.load).is_err());
+        assert_eq!(moving.encode(), moving_before);
+        roster.unload(car.key, owner, car.load).unwrap();
+        assert_eq!(
+            roster.car(car.key),
+            Some(&Car {
+                load: Kg::ZERO,
+                ..car
+            })
+        );
+        assert_eq!(roster.location(car.key), Some(CarLocation::External(owner)));
+        let unloaded = roster.encode();
+        assert!(roster.unload(car.key, owner, car.load).is_err());
+        assert_eq!(
+            roster.encode(),
+            unloaded,
+            "a duplicate finish cannot remove payload twice"
+        );
+        eprintln!(
+            "checked immutable identity/tare/length/custody, exact payload removal and atomic refusal of stale/duplicate/on-train work"
+        );
     }
 }
