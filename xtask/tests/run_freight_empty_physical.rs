@@ -334,7 +334,7 @@ fn physical_empty_supply_rejects_forged_and_disconnected_execution() {
         .as_array_mut()
         .unwrap()
         .push(onward);
-    refusal(&value, "requires direct car journeys");
+    refusal(&value, "requires a declared transfer pool");
     eprintln!("physical empty source, identity, payload, scope and timing mutations rejected");
 }
 

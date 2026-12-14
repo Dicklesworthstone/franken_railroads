@@ -330,13 +330,35 @@ mode and say `authored_report`; identical authored timestamps do not acquire
 physical evidence. Reports before a setout cannot use that future availability,
 and checkpoint resume reconstructs the same admitted source.
 
-The current physical supply program supports direct empty trips in carrier 1
-custody. Every empty move must clear and set out before the initial loaded
-script and all onward or locomotive-positioning departures. This explicit
-phase boundary keeps the separate empty and loaded calendars from overlapping.
-Multiple-leg empty transfers and named crew and locomotive circulation for empty
-trains remain separate capabilities. Locomotive complements for this phase are
-scenario declarations. Destination work can follow the loaded journey below.
+Empty cars can also change trains at intermediate yards:
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/physical-empty-transfer.json --until-ms 100000000
+```
+
+This example joins two feeder trains into a third train at yard 5 before
+carrying both empty cars to the mill. Declare finite pools in
+`commercial.supply.physical_moves.transfer_yards`, with `yard`, `servers`, and
+`handling_ms`. Actual arrivals enter the shared FIFO handling queue. A receiving
+train waits for all its allocated cars to arrive, finish handling, and be set
+out before committing its pickup. It can start with local stock or form entirely
+from the arriving cars. The roster retains the actual pickup order while each
+report also gives the allocation's canonical car membership.
+
+`empty_transfer_started`, `empty_transfer_completed`, and `empty_transfer_pickup`
+events expose the server, handling interval, incoming movement, and committed
+pickup. Departure reports separate `transfer_hold_ms` from `traffic_hold_ms`.
+Changing feeder readiness or handling capacity changes the physical loading
+availability without silently replacing the previously checked allocation.
+Checkpoint prefixes expose only work committed by their requested time.
+
+The physical supply program currently uses carrier 1 custody. Every empty move
+must clear and set out before the initial loaded script and all onward or
+locomotive-positioning departures. This explicit phase boundary keeps the
+separate empty and loaded calendars from overlapping. Named crew and locomotive
+circulation for empty trains remains separate work. Locomotive complements for
+this phase are scenario declarations. Destination unloading can follow the
+loaded journey below.
 
 ## Unload delivered cars and return reported empty inventory
 
