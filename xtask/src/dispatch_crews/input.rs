@@ -145,6 +145,14 @@ pub(crate) struct CallTerms {
 }
 
 impl CallTerms {
+    /// Validate authored terms even when a declared service never receives cars.
+    pub(crate) fn validate(&self) -> Result<(), String> {
+        if self.securement_ms == 0 {
+            return Err("crew job needs positive operating and securement times".into());
+        }
+        Ok(())
+    }
+
     /// Bind crew duty to the full occurrence, including the terminal ends outside a block.
     pub(crate) fn job(
         &self,
@@ -176,7 +184,8 @@ impl CallTerms {
         if requested_depart > actual_depart {
             return Err("crew job cannot depart before its requested departure".into());
         }
-        if actual_depart >= finish || self.securement_ms == 0 {
+        self.validate()?;
+        if actual_depart >= finish {
             return Err("crew job needs positive operating and securement times".into());
         }
         let report = shift(requested_depart, -i128::from(self.prepare_ms))?;

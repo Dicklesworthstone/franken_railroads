@@ -190,18 +190,36 @@ fn bind_card(
             turnaround: DurationMs::new(request.turnaround_ms),
         });
     }
-    if !requested.is_empty() || manifests.len() != seen.len() || complements.len() != seen.len() {
+    if requested
+        .keys()
+        .any(|train| !script.roster.is_forming(*train))
+        || manifests.len() != seen.len()
+        || complements.len() != seen.len()
+    {
         return Err(
             "freight power duties, manifests and complements must match every physical train"
                 .into(),
         );
     }
+    for request in requested.values() {
+        if request.locomotives == 0
+            || request.powered == 0
+            || request.powered > request.locomotives
+        {
+            return Err("freight power duty requires a positive powered complement".into());
+        }
+    }
     let assignments = match card.assignments {
-        Some(rows) => rows
-            .into_iter()
-            .map(|row| {
-                Ok(PowerAssignment {
-                    train: key(2, row.train)?,
+        Some(rows) => {
+            let mut assigned = BTreeSet::new();
+            let mut assignments = Vec::new();
+            for row in rows {
+                let train = key(2, row.train)?;
+                if !assigned.insert(train) {
+                    return Err("freight power has duplicate train assignments".into());
+                }
+                let assignment = PowerAssignment {
+                    train,
                     units: row
                         .units
                         .into_iter()
@@ -212,9 +230,15 @@ fn bind_card(
                             })
                         })
                         .collect::<Result<_, String>>()?,
-                })
-            })
-            .collect::<Result<Vec<_>, String>>()?,
+                };
+                if let Some(request) = requested.get(&train) {
+                    validate_unissued_assignment(request, &assignment, &fleet)?;
+                    continue;
+                }
+                assignments.push(assignment);
+            }
+            assignments
+        }
         None => {
             let allocation =
                 assign_fifo(&fleet, &duties).map_err(|e| format!("freight power pool: {e}"))?;
@@ -247,6 +271,34 @@ fn bind_card(
         }
     }
     Ok(checked.plan().clone())
+}
+
+/// Check authored identities without reserving a duty for a service that has
+/// no physical run. Actual eligibility remains the issued duty check's job.
+fn validate_unissued_assignment(
+    duty: &Duty,
+    assignment: &PowerAssignment,
+    fleet: &[PowerUnit],
+) -> Result<(), String> {
+    if duty.locomotives == 0
+        || duty.powered == 0
+        || duty.powered > duty.locomotives
+        || assignment.units.len() != duty.locomotives as usize
+        || assignment.units.iter().filter(|unit| unit.powered).count() != duty.powered as usize
+    {
+        return Err("freight power assignment differs from the declared complement".into());
+    }
+    let mut seen = BTreeSet::new();
+    for unit in &assignment.units {
+        if !seen.insert(unit.locomotive)
+            || !fleet
+                .iter()
+                .any(|entry| entry.locomotive == unit.locomotive)
+        {
+            return Err("freight power assignment names an unknown or repeated locomotive".into());
+        }
+    }
+    Ok(())
 }
 
 /// Publish only custody at the replay's committed frontier. Planned future

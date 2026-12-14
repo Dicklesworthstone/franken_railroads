@@ -826,6 +826,32 @@ handoff protocol; a timetable eligibility value alone cannot transfer a car.
 Receiving-track geometry, classification maneuvers and brake work remain
 separate capabilities.
 
+### Form a service from its arriving customer cars
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/formed-freight-journey.json --until-ms 100000000
+```
+
+An onward freight service may declare `cars: []`. This creates a waiting
+formation under its operating carrier. Its first committed pickup supplies the
+actual consist; its departure still requires the checked car identities, mass,
+length, route, and movement authority. A locomotive-positioning service remains
+a separate, explicitly car-free service kind.
+
+The example declares both the express and the recovery as waiting formations.
+Customer cars released by the loading program supply their freight. Changing
+loading or terminal handling can put both cars on one service, or move both
+onto the recovery after the original cutoff closes.
+
+A formation that receives no eligible cars remains at its terminal. It has no
+physical departure, route occupation, crew call, locomotive reservation,
+equipment entry, or crew-pay charge. Its issued missed boarding attempts remain
+observable. Invalid train references, duplicate resource rows, and unknown
+named locomotives still fail validation even when a service is unused.
+
+Checkpoint restoration preserves the forming state and its carrier. The report
+does not expose a pickup or departure before the corresponding event commits.
+
 ### Compare promised and actual terminal arrival
 
 The `terminal_service` section of `run-freight` accounts for every car whose

@@ -305,6 +305,16 @@ impl Span {
 }
 
 impl SpanSupport {
+    /// Validate authored evidence without inventing a passage for an unused train.
+    pub(crate) fn validate_intervals(&self) -> Result<(), String> {
+        interval(self.rating.valid_ms)?;
+        interval(self.restrictions_valid_ms)?;
+        for restriction in &self.restrictions {
+            interval(restriction.valid_ms)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn at(
         &self,
         reference: SpanRef,

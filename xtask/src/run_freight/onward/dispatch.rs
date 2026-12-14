@@ -204,6 +204,11 @@ impl<'a> Builder<'a> {
             .onward
             .iter()
             .filter(|service| services.contains(&service.train().expect("validated train")))
+            .filter(|service| {
+                !dispatch
+                    .roster()
+                    .is_forming(service.train().expect("validated train"))
+            })
             .map(|service| {
                 let movement = service.movement(self.dated)?;
                 let binding = service.binding(self.dated)?;
@@ -374,7 +379,10 @@ impl<'a> Builder<'a> {
             .physical
             .onward
             .iter()
-            .filter(|service| services.contains(&service.train().expect("validated train")))
+            .filter(|service| {
+                runs.iter()
+                    .any(|run| run.train == service.train().expect("validated train"))
+            })
             .map(|service| Ok((service.train()?, service.operation(self.dated)?)))
             .collect::<Result<Vec<_>, String>>()?;
         let mut operating = source::declared_plan(

@@ -95,6 +95,11 @@ impl Dispatch {
             });
         }
         let fixed = bind_card(fixed, incoming, departures, incoming_complements, yards)?;
+        if let Some(assignments) = &assignments {
+            for (train, assignment) in assignments {
+                validate_unissued_assignment(&duties[train], assignment, &fixed.fleet)?;
+            }
+        }
         let scheduler =
             PowerScheduler::new(fixed).map_err(|e| format!("freight power calendar: {e}"))?;
         Ok(Some(Self {

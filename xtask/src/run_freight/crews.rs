@@ -163,6 +163,7 @@ fn bind_program(
     let mut calls = Vec::new();
     let mut reliefs = Vec::new();
     let mut seen = BTreeSet::new();
+    let mut admitted = 0;
     for call in &card.calls {
         let train = super::physical::key(2, call.train)?;
         if !seen.insert(train) {
@@ -171,11 +172,24 @@ fn bind_program(
                 call.train
             ));
         }
-        let run = script
-            .runs
-            .iter()
-            .find(|run| run.train == train)
-            .ok_or_else(|| format!("unknown physical train {} in crew call", call.train))?;
+        call.terms.validate()?;
+        u32::try_from(call.train)
+            .map_err(|_| "freight crew train identity exceeds assignment ID range")?;
+        if let Some(transport) = &call.release_transport
+            && (transport.to_terminal == 0 || transport.duration_ms == 0)
+        {
+            return Err(
+                "crew release transport requires a nonzero destination and positive duration_ms"
+                    .into(),
+            );
+        }
+        let Some(run) = script.runs.iter().find(|run| run.train == train) else {
+            if script.roster.is_forming(train) {
+                continue;
+            }
+            return Err(format!("unknown physical train {} in crew call", call.train));
+        };
+        admitted += 1;
         let first = run.steps.first().ok_or("empty freight crew route")?;
         let last = run.steps.last().ok_or("empty freight crew route")?;
         let origin = *terminals
@@ -208,7 +222,7 @@ fn bind_program(
             reliefs.extend(handovers);
         }
     }
-    if seen.len() != script.runs.len() {
+    if admitted != script.runs.len() {
         return Err("freight crew card requires one call for every physical train".into());
     }
     let plan = CrewMovementPlan {

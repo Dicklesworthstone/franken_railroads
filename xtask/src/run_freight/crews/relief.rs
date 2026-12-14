@@ -40,12 +40,34 @@ pub(super) fn bind_terminals(
         if relief.terminal == 0 || !stops.insert((relief.train, relief.after_step)) {
             return Err("crew relief needs a distinct internal stop and nonzero terminal".into());
         }
+        relief.terms.validate()?;
+        if let Some(transport) = &relief.transport
+            && (transport.from_terminal == 0
+                || transport.from_terminal == relief.terminal
+                || transport.duration_ms == 0)
+        {
+            return Err(
+                "crew transport requires a distinct nonzero report terminal and positive duration_ms"
+                    .into(),
+            );
+        }
+        if let Some(transport) = &relief.outgoing_transport
+            && (transport.to_terminal == 0
+                || transport.to_terminal == relief.terminal
+                || transport.duration_ms == 0)
+        {
+            return Err(
+                "crew release transport requires a distinct nonzero destination and positive duration_ms"
+                    .into(),
+            );
+        }
         let train = super::super::physical::key(2, relief.train)?;
-        let run = script
-            .runs
-            .iter()
-            .find(|run| run.train == train)
-            .ok_or("crew relief names an unknown physical train")?;
+        let Some(run) = script.runs.iter().find(|run| run.train == train) else {
+            if script.roster.is_forming(train) {
+                continue;
+            }
+            return Err("crew relief names an unknown physical train".into());
+        };
         let index = usize::try_from(relief.after_step)
             .map_err(|_| "crew relief step exceeds physical route")?;
         if index

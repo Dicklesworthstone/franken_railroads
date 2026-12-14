@@ -1,0 +1,575 @@
+{
+  "timetable": {
+    "plan": 7,
+    "version": 2,
+    "services": [
+      {
+        "name": "mill-local",
+        "symbol": 10,
+        "section": 1,
+        "carrier": 1,
+        "block": 31,
+        "from": 1,
+        "to": 2,
+        "cutoff_ms": 25200000,
+        "depart_ms": 25800000,
+        "arrive_ms": 29400000
+      },
+      {
+        "name": "junction-express",
+        "symbol": 11,
+        "section": 1,
+        "carrier": 1,
+        "block": 52,
+        "from": 2,
+        "to": 3,
+        "cutoff_ms": 30000000,
+        "depart_ms": 30600000,
+        "arrive_ms": 34800000
+      },
+      {
+        "name": "junction-recovery",
+        "symbol": 12,
+        "section": 1,
+        "carrier": 1,
+        "block": 53,
+        "from": 2,
+        "to": 3,
+        "cutoff_ms": 33600000,
+        "depart_ms": 34200000,
+        "arrive_ms": 38400000
+      }
+    ],
+    "connections": [
+      {
+        "inbound": "mill-local",
+        "outbound": "junction-express",
+        "standard_ms": 480000
+      },
+      {
+        "inbound": "mill-local",
+        "outbound": "junction-recovery",
+        "standard_ms": 480000
+      }
+    ]
+  },
+  "capacities": [
+    {
+      "service": "mill-local",
+      "cars": 2
+    },
+    {
+      "service": "junction-express",
+      "cars": 2
+    },
+    {
+      "service": "junction-recovery",
+      "cars": 2
+    }
+  ],
+  "commercial": {
+    "carrier": 1,
+    "offers": [
+      {
+        "rfq": {
+          "id": 71,
+          "shipper": 17,
+          "lane": {
+            "site": 9,
+            "origin": 1,
+            "destination": 3,
+            "car_type": 1
+          },
+          "cars": 2,
+          "delivered_ms": 1000,
+          "reply_by_ms": 5000
+        },
+        "terms": {
+          "valid": {
+            "start": 2000,
+            "end": 5000
+          },
+          "order_window": {
+            "start": 3000,
+            "end": 10000
+          },
+          "service_window": {
+            "start": 10000,
+            "end": 40000000
+          }
+        },
+        "released_ms": 2000,
+        "rate": {
+          "linehaul": {
+            "basis": "per_ton",
+            "weight_kg": 90000,
+            "minimum_tons": 80,
+            "cents": 1500
+          },
+          "fuel": {
+            "applicability": "regulated",
+            "weekly_mills": [
+              3249,
+              3250,
+              3249,
+              3250
+            ],
+            "strike_mills": 3000,
+            "step_mills": 50,
+            "basis": {
+              "kind": "per_mile",
+              "miles": 200,
+              "cents_per_step": 1
+            }
+          }
+        },
+        "response": {
+          "shipper": 17,
+          "at_ms": 3000,
+          "cars": 2
+        },
+        "change": {
+          "kind": "rate_increase",
+          "effective_ms": 0,
+          "contacts": [
+            {
+              "party": 17,
+              "kind": "request",
+              "at_ms": -2500000000
+            },
+            {
+              "party": 18,
+              "kind": "shipment",
+              "at_ms": -35000000000
+            }
+          ],
+          "deliveries": [
+            {
+              "party": 17,
+              "method": "electronic",
+              "delivered_ms": -1728000000
+            }
+          ]
+        }
+      }
+    ],
+    "orders": [
+      {
+        "request": 8,
+        "rfq": 71,
+        "shipper": 17,
+        "at_ms": 6000,
+        "sequence": 1,
+        "window": {
+          "start": 10000000,
+          "end": 30000000
+        },
+        "count": 2
+      },
+      {
+        "request": 8,
+        "rfq": 71,
+        "shipper": 17,
+        "at_ms": 7000,
+        "sequence": 2,
+        "window": {
+          "start": 10000000,
+          "end": 30000000
+        },
+        "count": 2
+      },
+      {
+        "request": 9,
+        "rfq": 71,
+        "shipper": 17,
+        "at_ms": 8000,
+        "sequence": 3,
+        "window": {
+          "start": 10000000,
+          "end": 30000000
+        },
+        "count": 1
+      }
+    ],
+    "management": {
+      "opening_cash_cents": 10000,
+      "close_ms": [
+        50000000,
+        100000000
+      ],
+      "settlements": [
+        {
+          "kind": "cash_moved",
+          "transfer": "mill-receipt",
+          "party": "17",
+          "at_ms": 45000000,
+          "cents": 80000
+        },
+        {
+          "kind": "cash_applied",
+          "id": "apply-1",
+          "transfer": "mill-receipt",
+          "leg": "1:17:8:1:linehaul",
+          "at_ms": 46000000,
+          "cents": 60000
+        },
+        {
+          "kind": "cash_applied",
+          "id": "apply-2",
+          "transfer": "mill-receipt",
+          "leg": "1:17:8:1:linehaul",
+          "at_ms": 60000000,
+          "cents": 20000
+        }
+      ]
+    },
+    "supply": {
+      "pool": {
+        "planning_at_ms": 1000000,
+        "pool_id": 42,
+        "car_type": 1,
+        "horizon_buckets": 5,
+        "bucket_ms": 3000000,
+        "yards": [
+          {
+            "id": 1,
+            "storage_capacity_cars": 3,
+            "holding_cents_per_car_bucket": 10
+          },
+          {
+            "id": 4,
+            "storage_capacity_cars": 3,
+            "holding_cents_per_car_bucket": 10
+          }
+        ],
+        "cars": [
+          {
+            "car": 2,
+            "yard": 4
+          },
+          {
+            "car": 1,
+            "yard": 1
+          },
+          {
+            "car": 24,
+            "yard": 4
+          }
+        ],
+        "sites": [
+          {
+            "site": 9,
+            "yard": 1
+          }
+        ],
+        "moves": [
+          {
+            "id": 51,
+            "from": 4,
+            "to": 1,
+            "depart_bucket": 1,
+            "arrive_bucket": 3,
+            "capacity_cars": 1,
+            "move_cents_per_car": 2500
+          }
+        ]
+      },
+      "move_reports": [
+        {
+          "movement": 51,
+          "departed_ms": 4100000,
+          "arrived_ms": 11800000
+        }
+      ],
+      "loading_sites": [
+        {
+          "site": 9,
+          "spots": 1,
+          "spot_ms": 300000,
+          "load_ms": 6600000
+        }
+      ],
+      "instructions": [
+        {
+          "shipper": 17,
+          "request": 8,
+          "payer": 17,
+          "destination": 3,
+          "unfilled_penalty_cents": 50000,
+          "instruction_delay_ms": 120000,
+          "priority": 0,
+          "promise": 4,
+          "promised_delivery_ms": 34800000,
+          "load_kg": 90000
+        }
+      ],
+      "train": "east",
+      "handling_ms": 900000,
+      "report_lag_ms": 900000,
+      "inventory": [
+        {
+          "car": 2,
+          "yard": 4,
+          "car_type": 1,
+          "reported_ms": 900000,
+          "available_ms": 900000,
+          "stock": "empty_available",
+          "mechanical": "in_service",
+          "may_serve": [
+            9
+          ]
+        },
+        {
+          "car": 1,
+          "yard": 1,
+          "car_type": 1,
+          "reported_ms": 900000,
+          "available_ms": 900000,
+          "stock": "empty_available",
+          "mechanical": "in_service",
+          "may_serve": [
+            9
+          ]
+        },
+        {
+          "car": 24,
+          "yard": 4,
+          "car_type": 1,
+          "reported_ms": 900000,
+          "available_ms": 900000,
+          "stock": "empty_available",
+          "mechanical": "in_service",
+          "may_serve": [
+            9
+          ]
+        }
+      ]
+    }
+  },
+  "batches": [],
+  "boardings": [],
+  "physical": {
+    "card": "shortline-mini/v1",
+    "seed": 42,
+    "freight": {
+      "cars": [
+        {
+          "id": 1,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 2,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 3,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 4,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 5,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 6,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 7,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 8,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 9,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 10,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 11,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 12,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 13,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 14,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 15,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 16,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 17,
+          "loaded": false,
+          "length_mm": 21000
+        },
+        {
+          "id": 18,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 19,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 21,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 30,
+          "loaded": true,
+          "length_mm": 21000
+        },
+        {
+          "id": 24,
+          "loaded": false,
+          "length_mm": 21000
+        }
+      ],
+      "east": {
+        "cars": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "locomotives": 1,
+        "powered": 1,
+        "locomotive_length_mm": 22000,
+        "ready_ms": 25800000,
+        "speed_limit_mm_s": 16000,
+        "notch": 8,
+        "rail": "dry",
+        "ruling_grade_ppm": 12000
+      },
+      "west": {
+        "cars": [
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17
+        ],
+        "locomotives": 1,
+        "powered": 1,
+        "locomotive_length_mm": 22000,
+        "ready_ms": 25800000,
+        "speed_limit_mm_s": 16000,
+        "notch": 8,
+        "rail": "dry",
+        "ruling_grade_ppm": 0
+      },
+      "switches": [
+        {
+          "train": "east",
+          "at_ms": 25799999,
+          "after": 8,
+          "set_out": [],
+          "pick_up": [
+            18,
+            19
+          ]
+        }
+      ]
+    },
+    "yards": [
+      {
+        "yard": 1,
+        "terminal": "yard",
+        "servers": 1
+      },
+      {
+        "yard": 2,
+        "terminal": "interchange",
+        "servers": 1
+      },
+      {
+        "yard": 3,
+        "terminal": {
+          "customer": 1
+        },
+        "servers": 1
+      }
+    ],
+    "bindings": [
+      {
+        "train": "east",
+        "movement": "mill-local",
+        "service_day": 0
+      }
+    ],
+    "jobs": [],
+    "onward": [
+      {
+        "train": 3,
+        "movement": "junction-express",
+        "service_day": 0,
+        "cars": [],
+        "locomotives": 1,
+        "powered": 1,
+        "locomotive_length_mm": 22000,
+        "speed_limit_mm_s": 16000,
+        "notch": 8,
+        "rail": "dry",
+        "ruling_grade_ppm": 0
+      },
+      {
+        "train": 4,
+        "movement": "junction-recovery",
+        "service_day": 0,
+        "cars": [],
+        "locomotives": 1,
+        "powered": 1,
+        "locomotive_length_mm": 22000,
+        "speed_limit_mm_s": 16000,
+        "notch": 8,
+        "rail": "dry",
+        "ruling_grade_ppm": 0
+      }
+    ]
+  }
+}

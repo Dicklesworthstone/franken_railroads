@@ -248,8 +248,22 @@ pub(super) fn bind(
             "freight equipment manifests and complements must match all physical trains".into(),
         );
     }
-    if !entry.is_empty() {
-        return Err("freight equipment entry facts name an unknown physical train".into());
+    for (train, facts) in entry {
+        if !script.roster.is_forming(train) {
+            return Err("freight equipment entry facts name an unknown physical train".into());
+        }
+        for &serial in facts.lading_revisions.keys() {
+            let car = super::physical::key(3, serial)?;
+            if script.roster.car(car).is_none() {
+                return Err("entry lading observation names an unknown physical car".into());
+            }
+        }
+        if let Some(route) = &facts.route {
+            route.validate_intervals()?;
+        }
+        if let Some(siding) = &facts.siding {
+            siding.validate_intervals()?;
+        }
     }
     if global_observed.len() != card.entry_lading_revisions.len() {
         return Err("entry lading observation names a car outside every departure consist".into());

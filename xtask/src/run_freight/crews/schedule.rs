@@ -90,6 +90,7 @@ impl Dispatch {
         let version = card.version;
         let mut terms = BTreeMap::new();
         for call in card.calls {
+            call.terms.validate()?;
             let train = super::super::physical::key(2, call.train)?;
             if !all_trains.contains(&train) || terms.insert(train, call.terms).is_some() {
                 return Err("freight crew has an unknown or repeated train call".into());
@@ -210,8 +211,19 @@ impl Dispatch {
         Ok(())
     }
 
-    pub(crate) fn finish(self) -> Result<(CrewMovementPlan, Vec<TrainCrewAssignment>), String> {
-        if self.plan.calls.len() != self.terms.len() {
+    pub(crate) fn finish(
+        self,
+        script: &MovementScript,
+    ) -> Result<(CrewMovementPlan, Vec<TrainCrewAssignment>), String> {
+        let admitted: BTreeSet<_> = script.runs.iter().map(|run| run.train).collect();
+        let called: BTreeSet<_> = self.plan.calls.iter().map(|call| call.train).collect();
+        if called != admitted
+            || called.len() != self.plan.calls.len()
+            || self
+                .terms
+                .keys()
+                .any(|train| !admitted.contains(train) && !script.roster.is_forming(*train))
+        {
             return Err("freight crew dispatch omitted a physical train".into());
         }
         let assignments = self

@@ -47,7 +47,8 @@ pub(super) struct Service {
     service_day: i32,
     #[serde(default)]
     kind: ServiceKind,
-    /// Genuine cars already in the initial parked consist, before transfers.
+    /// Cars initially on the train. An empty list declares a freight formation
+    /// that can depart only after a real terminal pickup.
     pub(super) cars: Vec<u64>,
     locomotives: u32,
     powered: u32,
@@ -166,8 +167,8 @@ impl Service {
     }
 }
 
-/// Establish parked freight from conserved cars and separately identify
-/// explicit locomotive-only services. Ordinary empty freight is still invalid.
+/// Establish parked freight and awaiting formations from conserved cars, and
+/// separately identify explicit locomotive-only services.
 pub(super) fn park(
     source: &mut source::Source,
     services: &[Service],
@@ -194,6 +195,12 @@ pub(super) fn park(
             continue;
         }
         let custodian = service.movement(dated)?.carrier;
+        if service.cars.is_empty() {
+            roster
+                .begin_formation(binding.train, custodian)
+                .map_err(|e| format!("initial onward freight formation: {e}"))?;
+            continue;
+        }
         roster
             .assemble(
                 Consist {
@@ -885,13 +892,16 @@ pub(super) fn prepare(
         options,
         power_dispatch,
         crew_dispatch,
-        complements,
+        mut complements,
         route_inputs,
         departure_timings,
         mut moves,
         dispatch_bindings,
         ..
     } = builder;
+    // A freight formation with no eligible cars has no physical duty. Keep
+    // its declared service and missed boardings, without reserving resources.
+    complements.retain(|train, _| script.runs.iter().any(|run| run.train == *train));
     moves.sort_unstable_by_key(|row| (row.at, row.work.train));
     let dispatch_binding = if let [only] = dispatch_bindings.as_slice() {
         *only
@@ -980,7 +990,7 @@ pub(super) fn prepare(
         .transpose()?;
     let (crews, named_crews, crew_reliefs, crew_transports, crew_release_transports) =
         if let Some(dispatch) = crew_dispatch {
-            let (plan, names) = dispatch.finish()?;
+            let (plan, names) = dispatch.finish(&script)?;
             (Some(plan), Some(names), Vec::new(), Vec::new(), Vec::new())
         } else {
             physical
