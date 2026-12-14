@@ -137,8 +137,12 @@ each acknowledged order. The reporter supplies departure and arrival times
 for remote empties. Each movement carries its checked allocation manifest.
 The loading model schedules placement and loading by actual availability,
 breaking ties by order ID and car ID. A spot becomes free when loading finishes.
-After the instruction delay, the shipper releases the car on its original
-shipment and promise. Planning costs stay outside cash and earnings.
+After the loading report is delivered and the instruction delay elapses, the
+shipper releases the car on its original shipment and promise. Set the optional
+`commercial.supply.loading_report_lag_ms` to model delayed loading reports; it
+defaults to zero and is separate from the downstream boarding-miss report lag.
+Actual loading completion stays unchanged when its report is delayed. Planning
+costs stay outside cash and earnings.
 
 The optional `inventory` table uses the same dated reports as
 `assign-car-orders`. With reports enabled, a car must be known, available,
@@ -152,6 +156,23 @@ example declares 90,000 kg. Omitting `load_kg` uses the loaded mass minus
 tare from the Shortline vehicle model. The report records the loading
 evidence and original release ID so later recovery can be traced back to
 the same car and shipment.
+
+`frr_econ::shipment::instructions::InstructionBook` checks each named assignment
+against the full acknowledged order and loading evidence before reserving loaded
+trip capacity. Its opaque `LoadedCar` provides the planning release. The complete
+binding appears as `instruction` on both the shipping-instruction message and
+`commercial.released_cars`. Its source digest joins the checked empty allocation,
+named stock, observed movements, loading resources, actual completion and report
+delivery. Reordering supply tables preserves that identity. A `loaded` message
+appears at report delivery and keeps actual readiness in `completed_ms`; the
+instruction binding appears only when the shipper releases the car.
+
+An exact instruction retry returns the original release, including after the
+original window expires. Changed lading, destination, payer or evidence cannot
+silently rewrite the shipment or reserve another car. The simulated caller
+supplies authenticated shipper and committed source facts. Real-carrier
+authentication, consignee changes and Rule 11 billing amendments remain outside
+this interface.
 
 This scenario uses one pickup train (`east` or `west`). List pool cars as empty and unassigned in the
 physical roster. The replay derives pickups, terminal jobs and boarding rows

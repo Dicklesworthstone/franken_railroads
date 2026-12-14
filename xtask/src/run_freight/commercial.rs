@@ -410,7 +410,8 @@ impl Resolved {
             let event = itinerary.and_then(|id| final_legs?.get(&id).copied().flatten());
             cars.push(json!({"car":load.car.to_string(),"shipment":record.order.shipment.get().to_string(),
                 "order":record.ack.order,"request":load.request,"promise":load.promise.to_string(),
-                "quote":record.quote.id,"itinerary":itinerary,"arrival":event,"released_ms":load.released_ms}));
+                "quote":record.quote.id,"itinerary":itinerary,"arrival":event,"released_ms":load.released_ms,
+                "instruction":self.loaded.get(&load.car)}));
             let Some(arrival) = event else { continue };
             let trip = active.expect("arrival is joined through the active itinerary");
             let delivery = Delivery {

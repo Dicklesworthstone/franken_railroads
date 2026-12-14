@@ -27,6 +27,10 @@ pub(in crate::run_freight) struct Supply {
     pub(in crate::run_freight) train: String,
     pub(in crate::run_freight) handling_ms: u64,
     pub(in crate::run_freight) report_lag_ms: u64,
+    /// Delivery delay for loading-completion reports, separate from the
+    /// boarding-miss report lag used during downstream service recovery.
+    #[serde(default)]
+    loading_report_lag_ms: u64,
 }
 
 #[derive(Deserialize, PartialEq, Eq)]
@@ -193,6 +197,33 @@ impl Supply {
             .collect::<Vec<_>>();
         reports.sort_unstable_by_key(|r| r.movement);
         let jobs = execute(&bound, &allocation, &stations, &reports).map_err(|e| e.to_string())?;
+        let mut site_keys: Vec<_> = stations
+            .iter()
+            .map(|s| (s.site, s.spots, s.spot_ms, s.load_ms))
+            .collect();
+        site_keys.sort_unstable();
+        let move_keys: Vec<_> = reports
+            .iter()
+            .map(|r| (r.movement, r.departed, r.arrived))
+            .collect();
+        let mut named_stock: Vec<_> = stock.iter().map(|c| (c.car, c.yard)).collect();
+        named_stock.sort_unstable();
+        let mut source_prefix = b"frr.run-freight/loading/v2\0".to_vec();
+        serde_json::to_writer(
+            &mut source_prefix,
+            &(
+                bound.binding_digest(),
+                plan.receipt.model,
+                plan.receipt.witness,
+                site_keys,
+                move_keys,
+                named_stock,
+                &allocation.named().movements,
+                self.loading_report_lag_ms,
+            ),
+        )
+        .map_err(|e| format!("loading source inputs: {e}"))?;
+        source_prefix.push(0);
         for report in &reports {
             let manifest = allocation.named().movements[&report.movement]
                 .iter()
@@ -219,14 +250,17 @@ impl Supply {
         for job in jobs {
             let (row, record) = requests[&job.order.id.0];
             let car = job.car.serial();
-            let released = job
+            let reported = job
                 .ready
+                .checked_add(DurationMs::new(self.loading_report_lag_ms))
+                .map_err(|e| e.to_string())?;
+            let released = reported
                 .checked_add(DurationMs::new(row.instruction_delay_ms))
                 .map_err(|e| e.to_string())?;
             // A car has one loading cycle in this pool. Its two local
             // events have distinct sequences even for a zero-delay reply.
             let recorded_by = EventKey {
-                t: job.ready,
+                t: reported,
                 round: 0,
                 phase: Phase::Yard,
                 origin: job.car,
@@ -239,15 +273,30 @@ impl Supply {
                 oseq: 1,
                 ..recorded_by
             };
-            let mut source = b"frr.run-freight/loading/v1\0".to_vec();
-            source.extend_from_slice(plan.receipt.witness.as_bytes());
-            source.extend_from_slice(record.ack.order.as_bytes());
-            source.extend(job.car.to_bytes());
-            source.extend(job.spot.to_be_bytes());
-            for tick in [job.planned, job.available, job.start, job.placed, job.ready] {
-                source.extend(tick.to_bytes());
-            }
-            source.extend(kg.to_be_bytes());
+            let mut source = source_prefix.clone();
+            serde_json::to_writer(
+                &mut source,
+                &(
+                    (
+                        job.order.id.0,
+                        job.order.shipment,
+                        job.order.site,
+                        job.order.car_type,
+                        job.order.count,
+                        job.order.window,
+                    ),
+                    job.car,
+                    job.planned,
+                    job.available,
+                    job.spot,
+                    job.start,
+                    job.placed,
+                    job.ready,
+                    reported,
+                    kg,
+                ),
+            )
+            .map_err(|e| format!("loading source job: {e}"))?;
             let loading = LoadingEvidence {
                 shipment: job.order.shipment,
                 order: job.order.id.0,
@@ -276,11 +325,7 @@ impl Supply {
             if out.loaded.insert(car, loaded).is_some() {
                 return Err("one car cannot serve two shipment instructions".into());
             }
-            for (at, kind) in [
-                (job.start, "spot_started"),
-                (job.placed, "placed"),
-                (job.ready, "loaded"),
-            ] {
+            for (at, kind) in [(job.start, "spot_started"), (job.placed, "placed")] {
                 out.events.push((
                     at,
                     json!({"kind":kind,"car":car.to_string(),"order":record.ack.order,
@@ -288,12 +333,18 @@ impl Supply {
                 ));
             }
             out.events.push((
+                reported,
+                json!({"kind":"loaded","car":car.to_string(),"order":record.ack.order,
+                    "site":job.order.site,"spot":job.spot,"available_ms":job.available,
+                    "completed_ms":job.ready,"recorded_by":recorded_by,"source":loading.source}),
+            ));
+            out.events.push((
                 released,
                 json!({"kind":"shipping_instructions","car":car.to_string(),
                 "shipment":job.order.shipment.get().to_string(),"order":record.ack.order,
                 "destination":loaded.destination(),"payer":loaded.payer(),"promise":row.promise.to_string(),
                 "load_kg":loaded.load_kg(),"release_id":loaded.identity(),"loading":loaded.loading(),
-                "instructions_by":loaded.instructions_by()}),
+                "instructions_by":loaded.instructions_by(),"instruction":loaded}),
             ));
             loads.push(Load {
                 shipper: row.shipper,
