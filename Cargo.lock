@@ -688,6 +688,7 @@ dependencies = [
 name = "frr-ledger"
 version = "0.1.0"
 dependencies = [
+ "frr-core",
  "serde",
  "serde_json",
 ]

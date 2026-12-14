@@ -8,6 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod crew;
 pub mod projection;
 pub use projection::project;
 

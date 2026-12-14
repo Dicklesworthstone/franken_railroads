@@ -12,6 +12,7 @@ publish = false
 determinism = "D0"
 
 [dependencies]
+frr-core.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
