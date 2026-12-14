@@ -92,6 +92,7 @@ pub(super) struct Resolved {
     pub(super) pool: BTreeSet<u64>,
     pub(super) releases: BTreeMap<u64, Tick>,
     pub(super) empty_supply_until: Option<Tick>,
+    pub(super) empty_resources: Option<super::resources::EmptyPhase>,
 }
 
 pub(super) struct Actual<'a> {

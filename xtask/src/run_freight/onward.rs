@@ -354,16 +354,16 @@ struct DepartureTiming {
 }
 
 #[derive(Clone, Copy)]
-enum HoldCause {
+pub(super) enum HoldCause {
     Power,
     Traffic,
     Crew,
 }
 
-struct DepartureHold {
-    from: Tick,
-    to: Tick,
-    cause: HoldCause,
+pub(super) struct DepartureHold {
+    pub(super) from: Tick,
+    pub(super) to: Tick,
+    pub(super) cause: HoldCause,
 }
 
 impl DepartureTiming {
@@ -403,6 +403,8 @@ pub(super) struct Prepared {
     script: MovementScript,
     options: ReplayOptions,
     guards: ReplayGuards,
+    power_prior: Option<super::power::Continuation>,
+    empty_resource_boundary: Option<Tick>,
     named_crews: Option<Vec<TrainCrewAssignment>>,
     execute_crew_duties: bool,
     crew_reliefs: Vec<CrewRelief>,
@@ -593,7 +595,7 @@ fn preview_departure(
 /// resolves the complete power/traffic timing, then checks the whole crew duty
 /// from that trial's call basis through securement and handover. Failed trials
 /// consume no track, locomotive or employee reservations.
-fn admit_departure(
+pub(super) fn admit_departure(
     calendar: &mut RouteCalendar,
     mut power: Option<&mut super::power::Dispatch>,
     mut crews: Option<&mut super::crews::Dispatch>,
@@ -957,7 +959,7 @@ pub(super) fn prepare(
             .power
             .as_ref()
             .map(|card| {
-                super::power::bind(
+                super::power::bind_with_prior(
                     card,
                     &script,
                     options
@@ -967,6 +969,7 @@ pub(super) fn prepare(
                     &complements,
                     &physical.yards,
                     digest,
+                    physical.power_prior.as_ref(),
                 )
             })
             .transpose()?
@@ -1079,6 +1082,8 @@ pub(super) fn prepare(
         script,
         options,
         guards,
+        power_prior: physical.power_prior.clone(),
+        empty_resource_boundary: physical.empty_resource_boundary,
         named_crews,
         execute_crew_duties: physical.execute_crew_duties,
         crew_reliefs,
@@ -1541,7 +1546,10 @@ impl Prepared {
             .guards
             .power
             .as_ref()
-            .map(|plan| super::power::report(&movement, plan, until))
+            .filter(|_| self.empty_resource_boundary.is_none_or(|at| at <= until))
+            .map(|plan| {
+                super::power::report_with_prior(&movement, plan, until, self.power_prior.as_ref())
+            })
             .transpose()?;
         let equipment = self
             .guards
@@ -1614,6 +1622,8 @@ mod destination_setout_tests {
             script: physical.source.script.clone(),
             options: physical.source.options.clone(),
             guards: ReplayGuards::default(),
+            power_prior: None,
+            empty_resource_boundary: None,
             named_crews: None,
             execute_crew_duties: false,
             crew_reliefs: Vec::new(),

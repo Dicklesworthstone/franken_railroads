@@ -352,13 +352,35 @@ Changing feeder readiness or handling capacity changes the physical loading
 availability without silently replacing the previously checked allocation.
 Checkpoint prefixes expose only work committed by their requested time.
 
+Named locomotives can serve the empty feeders, their connecting empty train,
+and the later loaded services from one finite fleet:
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/empty-power-journey.json --until-ms 100000000
+```
+
+Supply one `physical.power` card with duties and any explicit assignments for
+every declared empty and loaded train. Empty trains use the same named-power
+checker and physical entry guards as loaded freight. With `wait_for_power: true`,
+dispatch finds a complete locomotive window and a clear route before reserving
+either; departure reports separate `power_hold_ms` from traffic and transfer
+waits. Actual locomotive release and turnaround can therefore delay empty
+delivery and loading.
+
+The loaded phase inherits each locomotive's actual location and availability.
+An independent check joins the empty and loaded duties against the original
+fleet, so a phase change cannot reset a unit or omit its previous work.
+`empty_resources.power` exposes the committed empty prefix and is included in
+checkpoint verification. Loaded power reports become visible only after the
+empty phase finishes and retain previous-duty provenance for engines not yet
+used again.
+
 The physical supply program currently uses carrier 1 custody. Every empty move
 must clear and set out before the initial loaded script and all onward or
 locomotive-positioning departures. This explicit phase boundary keeps the
-separate empty and loaded calendars from overlapping. Named crew and locomotive
-circulation for empty trains remains separate work. Locomotive complements for
-this phase are scenario declarations. Destination unloading can follow the
-loaded journey below.
+separate empty and loaded track calendars from overlapping. Named crew
+circulation across these phases remains separate work. Destination unloading
+can follow the loaded journey below.
 
 ## Unload delivered cars and return reported empty inventory
 

@@ -208,6 +208,9 @@ impl Scenario {
                     &supply.train,
                     supply.handling_ms,
                 )?;
+                if let Some(empty) = &resolved.empty_resources {
+                    physical.continue_empty_resources(empty);
+                }
                 for car in booked {
                     input.boardings.push(Execution {
                         car,

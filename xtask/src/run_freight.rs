@@ -13,6 +13,7 @@ mod output;
 mod performance;
 mod physical;
 mod power;
+mod resources;
 mod unloading;
 
 use crate::{
@@ -100,6 +101,8 @@ struct Saved {
     onward: Option<onward::Saved>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     unloading: Option<unloading::Saved>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    empty_resources: Option<resources::Saved>,
 }
 
 /// Reports require both a committed close and actual committed readiness.
@@ -273,6 +276,16 @@ fn execute_scenario(
             (None, None) => (),
             _ => return Err("checkpoint physical source disagrees with the scenario".into()),
         }
+        match (
+            scenario.resolved.as_ref().and_then(|source| source.empty_resources.as_ref()),
+            &saved.empty_resources,
+        ) {
+            (Some(source), Some(snapshot)) => {
+                source.verify_saved(snapshot, Tick::new(saved.until_ms))?
+            }
+            (None, None) => (),
+            _ => return Err("checkpoint empty resources disagree with the scenario".into()),
+        }
         physical_saved = saved.physical;
         match (&onward, &saved.onward) {
             (Some(source), Some(snapshot)) => {
@@ -310,6 +323,12 @@ fn execute_scenario(
         &session,
         options.until,
     )?;
+    let empty_view = scenario
+        .resolved
+        .as_ref()
+        .and_then(|source| source.empty_resources.as_ref())
+        .map(|source| source.advance(options.until))
+        .transpose()?;
     let physical_view = physical
         .as_ref()
         .map(|source| source.advance(options.until, physical_saved.as_ref()))
@@ -425,6 +444,7 @@ fn execute_scenario(
         physical: physical_view.as_ref().map(|view| view.saved.clone()),
         onward: onward_view.as_ref().map(|view| view.saved.clone()),
         unloading: unloading_view.as_ref().map(|view| view.saved.clone()),
+        empty_resources: empty_view.as_ref().map(|view| view.saved.clone()),
     };
     let saved_bytes = serde_json::to_vec(&saved).map_err(|e| e.to_string())?;
     if let Some(path) = options.checkpoint {
@@ -456,6 +476,12 @@ fn execute_scenario(
             report["status"] = json!("paused");
         }
         report["commercial"] = value;
+    }
+    if let Some(view) = empty_view {
+        if view.pending != 0 {
+            report["status"] = json!("paused");
+        }
+        report["empty_resources"] = view.report;
     }
     if let Some(view) = physical_view {
         report["scope"] =

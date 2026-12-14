@@ -37,6 +37,10 @@ pub(super) struct Scenario {
     crew: Option<Value>,
     #[serde(default)]
     power: Option<Value>,
+    #[serde(skip)]
+    power_prior: Option<super::power::Continuation>,
+    #[serde(skip)]
+    empty_resource_boundary: Option<Tick>,
     #[serde(default)]
     equipment: Option<Value>,
     #[serde(default)]
@@ -131,6 +135,8 @@ pub(super) struct Prepared {
     pub(super) crew: Option<Value>,
     pub(super) execute_crew_duties: bool,
     pub(super) power: Option<Value>,
+    pub(super) power_prior: Option<super::power::Continuation>,
+    pub(super) empty_resource_boundary: Option<Tick>,
     pub(super) equipment: Option<Value>,
     pub(super) handoffs: Vec<frr_kernel::movement::interchange::HandoffAttempt>,
     pub(super) admitted_handoffs: BTreeSet<frr_core::key::HandoffAttemptId>,
@@ -287,6 +293,16 @@ impl Scenario {
         resources: &[frr_kernel::movement::TrackResource],
     ) -> Result<Vec<frr_kernel::movement::ScheduledPossession>, String> {
         super::maintenance::bind(&self.possessions, resources)
+    }
+
+    pub(super) fn resource_cards(&self) -> (Option<&Value>, Option<&Value>) {
+        (self.power.as_ref(), self.crew.as_ref())
+    }
+
+    pub(super) fn continue_empty_resources(&mut self, empty: &super::resources::EmptyPhase) {
+        self.power = empty.loaded_power.clone();
+        self.power_prior = empty.power_prior.clone();
+        self.empty_resource_boundary = empty.completed;
     }
 
     pub(super) fn executes_crew_duties(&self) -> Result<bool, String> {
@@ -529,7 +545,7 @@ impl Scenario {
             self.power
                 .as_ref()
                 .map(|card| {
-                    super::power::bind(
+                    super::power::bind_with_prior(
                         card,
                         &source.script,
                         source
@@ -540,6 +556,7 @@ impl Scenario {
                         &source.complements,
                         &yards,
                         digest,
+                        self.power_prior.as_ref(),
                     )
                 })
                 .transpose()?
@@ -647,6 +664,8 @@ impl Scenario {
             crew: self.crew.clone(),
             execute_crew_duties: super::crews::execute_duties(self.crew.as_ref())?,
             power: self.power.clone(),
+            power_prior: self.power_prior.clone(),
+            empty_resource_boundary: self.empty_resource_boundary,
             equipment: self.equipment.clone(),
             handoffs,
             admitted_handoffs,
@@ -884,8 +903,15 @@ impl Prepared {
             report["crews"] =
                 super::crews::report(&movement, plan, &self.source.requested_departures, until)?;
         }
-        if let Some(plan) = &self.guards.power {
-            report["power"] = super::power::report(&movement, plan, until)?;
+        if let Some(plan) = &self.guards.power
+            && self.empty_resource_boundary.is_none_or(|at| at <= until)
+        {
+            report["power"] = super::power::report_with_prior(
+                &movement,
+                plan,
+                until,
+                self.power_prior.as_ref(),
+            )?;
         }
         if let Some(plan) = &self.guards.equipment {
             report["equipment"] = super::equipment::report(&movement, plan, until);

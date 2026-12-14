@@ -13,6 +13,7 @@ pub(crate) struct Dispatch {
     scheduler: PowerScheduler,
     duties: BTreeMap<EntityKey, Duty>,
     assignments: Option<BTreeMap<EntityKey, PowerAssignment>>,
+    prior: Option<Continuation>,
 }
 
 impl Dispatch {
@@ -23,6 +24,26 @@ impl Dispatch {
         incoming_complements: &BTreeMap<EntityKey, (u32, u32)>,
         all_complements: &BTreeMap<EntityKey, (u32, u32)>,
         yards: &[YardAnchorBinding],
+    ) -> Result<Option<Self>, String> {
+        Self::new_with_prior(
+            value,
+            incoming,
+            departures,
+            incoming_complements,
+            all_complements,
+            yards,
+            None,
+        )
+    }
+
+    pub(crate) fn new_with_prior(
+        value: &Value,
+        incoming: &MovementScript,
+        departures: &[DepartureConsist],
+        incoming_complements: &BTreeMap<EntityKey, (u32, u32)>,
+        all_complements: &BTreeMap<EntityKey, (u32, u32)>,
+        yards: &[YardAnchorBinding],
+        prior: Option<&Continuation>,
     ) -> Result<Option<Self>, String> {
         let card: Card = serde_json::from_value(value.clone())
             .map_err(|e| format!("freight power card: {e}"))?;
@@ -94,7 +115,7 @@ impl Dispatch {
                     .any(|train| train.serial() == row.train)
             });
         }
-        let fixed = bind_card(fixed, incoming, departures, incoming_complements, yards)?;
+        let fixed = bind_card(fixed, incoming, departures, incoming_complements, yards, prior)?;
         if let Some(assignments) = &assignments {
             for (train, assignment) in assignments {
                 validate_unissued_assignment(&duties[train], assignment, &fixed.fleet)?;
@@ -107,6 +128,7 @@ impl Dispatch {
             scheduler,
             duties,
             assignments,
+            prior: prior.cloned(),
         }))
     }
 
@@ -188,6 +210,13 @@ impl Dispatch {
                 })
                 .collect(),
         );
-        bind_card(self.card, script, departures, complements, yards)
+        bind_card(
+            self.card,
+            script,
+            departures,
+            complements,
+            yards,
+            self.prior.as_ref(),
+        )
     }
 }

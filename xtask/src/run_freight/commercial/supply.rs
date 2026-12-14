@@ -209,6 +209,7 @@ impl Supply {
                 epoch,
             )?;
             out.empty_supply_until = executed.cleared;
+            out.empty_resources = executed.resources;
             out.events.extend(executed.events);
             (executed.reports, executed.source)
         } else {

@@ -2,12 +2,17 @@
 //!
 //! All empty routes share track/turnout reservations and one conserved kernel
 //! roster. Loading consumes committed terminal setouts, never a planned arrival.
-//! This bounded phase uses scenario-declared locomotive complements; named
-//! crew and power circulation remains separate work. Changing trains requires
+//! Named power is shared with the later loaded phase, including actual
+//! location and turnaround. Changing trains requires
 //! committed arrival, setout and finite terminal work before a real pickup.
 
 use super::*;
-use crate::run_freight::physical::{self as loaded, NamedTerminal, Terminal};
+use crate::run_freight::{
+    onward,
+    physical::{self as loaded, NamedTerminal, Terminal},
+    power,
+    resources::EmptyPhase,
+};
 use crate::run_physical::source;
 use frr_core::{
     key::{EventKey, UnitId, YardId},
@@ -21,8 +26,8 @@ use frr_gen::{
 use frr_kernel::{
     entity::{Car, CarLocation, Consist, EntityRoster, SwitchWork},
     movement::{
-        DepartureConsist, MovementReplay, MovementScript, ReplayOptions, RunStep, ScheduledSwitch,
-        TrackResource, TrainRun,
+        DepartureConsist, MovementReplay, MovementScript, ReplayGuards, ReplayOptions, RunStep,
+        ScheduledSwitch, TrackResource, TrainRun, connection::YardAnchorBinding,
     },
     terminal::{TerminalCalendar, TerminalCompletion, TerminalJob, TerminalReplay, TerminalSpec},
 };
@@ -96,6 +101,7 @@ pub(super) struct Executed {
     pub events: Vec<(Tick, Value)>,
     pub cleared: Option<Tick>,
     pub source: Option<Digest>,
+    pub resources: Option<EmptyPhase>,
 }
 
 impl Program {
@@ -114,6 +120,7 @@ impl Program {
             .map_err(|e| format!("physical empty allocation: {e:?}"))?;
         let (card, seed, mut yards) = physical.geography();
         let (car_rows, before, mut trains) = physical.empty_supply_input()?;
+        let loaded_trains = trains.clone();
         let topology = generate_topology(card, seed).map_err(|e| e.to_string())?;
         for row in &self.yards {
             if yards.insert(row.yard, row.terminal).is_some() {
@@ -299,19 +306,21 @@ impl Program {
             .collect::<Vec<_>>();
         let mut roster = EntityRoster::new(fleet.into_values(), consists, external)
             .map_err(|e| e.to_string())?;
-        for (&id, &(_, _, train)) in &queue {
-            if initial[&id].is_empty() {
+        for (&id, movement) in &cards {
+            if initial.get(&id).is_none_or(Vec::is_empty) {
                 roster
-                    .begin_formation(train, owner)
+                    .begin_formation(loaded::key(2, movement.train)?, owner)
                     .map_err(|e| e.to_string())?;
             }
         }
-        if queue.is_empty() {
+        let (power_card, _) = physical.resource_cards();
+        if queue.is_empty() && power_card.is_none() {
             return Ok(Executed {
                 reports: Vec::new(),
                 events: Vec::new(),
                 cleared: None,
                 source: None,
+                resources: None,
             });
         }
         let edges: BTreeMap<_, _> = topology
@@ -353,10 +362,10 @@ impl Program {
             binding.extend(pool.servers.to_be_bytes());
             binding.extend(pool.handling_ms.to_be_bytes());
         }
-        let replay = |runs: &[TrainRun],
-                      departures: &[DepartureConsist],
-                      switches: &[ScheduledSwitch],
-                      binding: &[u8]| {
+        let compile = |runs: &[TrainRun],
+                       departures: &[DepartureConsist],
+                       switches: &[ScheduledSwitch],
+                       binding: &[u8]| {
             let mut runs = runs.to_vec();
             let declarations = runs
                 .iter()
@@ -364,7 +373,7 @@ impl Program {
                 .collect::<Vec<_>>();
             let operating =
                 source::declared_plan(&topology, epoch, &resources, &mut runs, &declarations)?;
-            let mut replay = MovementReplay::with_options(
+            Ok::<_, String>((
                 MovementScript {
                     input: Digest::hash(binding),
                     epoch,
@@ -379,13 +388,64 @@ impl Program {
                     departures: Some(departures.to_vec()),
                     operating_plan: Some(operating),
                 },
-            )
-            .map_err(|e| format!("physical empty replay admission: {e}"))?;
+            ))
+        };
+        let replay = |runs: &[TrainRun],
+                      departures: &[DepartureConsist],
+                      switches: &[ScheduledSwitch],
+                      binding: &[u8]| {
+            let (script, options) = compile(runs, departures, switches, binding)?;
+            let mut replay = MovementReplay::with_options(script, options)
+                .map_err(|e| format!("physical empty replay admission: {e}"))?;
             replay
                 .run(u64::MAX)
                 .map_err(|e| format!("physical empty replay: {e}"))?;
             Ok::<_, String>(replay)
         };
+        let yards = anchors
+            .iter()
+            .map(|(&yard, &anchor)| YardAnchorBinding { yard, anchor })
+            .collect::<Vec<_>>();
+        let declared_complements = cards
+            .values()
+            .map(|movement| {
+                Ok((
+                    loaded::key(2, movement.train)?,
+                    (movement.locomotives, movement.powered),
+                ))
+            })
+            .collect::<Result<BTreeMap<_, _>, String>>()?;
+        let selected_complements = queue
+            .values()
+            .map(|(movement, _, train)| (*train, (movement.locomotives, movement.powered)))
+            .collect::<BTreeMap<_, _>>();
+        let selected_trains = selected_complements.keys().copied().collect();
+        let power_cards = power_card
+            .map(|card| {
+                power::split_empty_card(
+                    card,
+                    &declared_complements,
+                    &selected_trains,
+                    &loaded_trains,
+                    &yards,
+                )
+            })
+            .transpose()?;
+        let (empty_script, _) = compile(&[], &[], &[], &binding)?;
+        let mut power_dispatch = power_cards
+            .as_ref()
+            .map(|cards| {
+                power::Dispatch::new(
+                    &cards.empty,
+                    &empty_script,
+                    &[],
+                    &BTreeMap::new(),
+                    &selected_complements,
+                    &yards,
+                )
+            })
+            .transpose()?
+            .flatten();
         let after = |at: Tick| {
             at.checked_add(DurationMs::new(1))
                 .map_err(|e| e.to_string())
@@ -553,9 +613,31 @@ impl Program {
             {
                 return Err("empty force-model mass differs from the conserved manifest".into());
             }
-            let admitted = calendar
-                .admit(&route.passages, ready)
-                .map_err(|e| e.to_string())?;
+            let (admitted, holds) = onward::admit_departure(
+                &mut calendar,
+                power_dispatch.as_mut(),
+                None,
+                train,
+                owner,
+                &route.passages,
+                ready,
+            )?;
+            let mut traffic_hold = 0_u64;
+            let mut power_hold = 0_u64;
+            for hold in holds {
+                let duration = u64::try_from(
+                    i128::from(hold.to.get()) - i128::from(hold.from.get()),
+                )
+                .map_err(|_| "empty resource wait overflow")?;
+                let total = match hold.cause {
+                    onward::HoldCause::Traffic => &mut traffic_hold,
+                    onward::HoldCause::Power => &mut power_hold,
+                    onward::HoldCause::Crew => {
+                        return Err("unexpected empty crew wait without a crew dispatcher".into());
+                    }
+                };
+                *total = total.checked_add(duration).ok_or("empty resource wait overflow")?;
+            }
             let setout = after(
                 admitted
                     .passages
@@ -658,12 +740,60 @@ impl Program {
                 slot.to,
                 movement.ready_ms,
                 ready,
-                admitted.delay_ms,
+                traffic_hold,
+                power_hold,
                 cars,
             ));
             full = Some(current);
         }
-        let replay = full.ok_or("physical empty movements were not executed")?;
+        let (script, options) = compile(&runs, &departures, &switches, &binding)?;
+        let power = match (&power_cards, power_dispatch) {
+            (_, Some(dispatch)) => Some(dispatch.finish(
+                &script,
+                &departures,
+                &selected_complements,
+                &yards,
+            )?),
+            (Some(cards), None) => Some(power::bind(
+                &cards.empty,
+                &script,
+                &departures,
+                &selected_complements,
+                &yards,
+                script.input,
+            )?),
+            (None, None) => None,
+        };
+        let mut phase = EmptyPhase {
+            script,
+            options,
+            guards: ReplayGuards {
+                power,
+                ..ReplayGuards::default()
+            },
+            completed: None,
+            loaded_power: power_cards.as_ref().map(|cards| cards.loaded.clone()),
+            power_prior: None,
+        };
+        let mut replay = phase.replay()?;
+        replay
+            .run(u64::MAX)
+            .map_err(|e| format!("physical empty guarded execution: {e}"))?;
+        if let Some(previous) = full
+            && (previous.arrivals().collect::<Vec<_>>() != replay.arrivals().collect::<Vec<_>>()
+                || previous.committed_switches().collect::<Vec<_>>()
+                    != replay.committed_switches().collect::<Vec<_>>())
+        {
+            return Err("empty resource guards changed committed movement or roster work".into());
+        }
+        if let (Some(cards), Some(plan)) = (&power_cards, &phase.guards.power) {
+            phase.power_prior = Some(power::Continuation::from_replay(
+                &cards.empty,
+                plan,
+                &replay,
+                &yards,
+            )?);
+        }
         if let Some(calendar) = work_calendar {
             let mut work =
                 TerminalReplay::with_calendar(&replay, calendar).map_err(|e| e.to_string())?;
@@ -680,7 +810,7 @@ impl Program {
             replay.arrivals().map(|a| ((a.train, a.car), a)).collect();
         let mut reports = Vec::new();
         let mut events = Vec::new();
-        for (id, train, from, to, requested, ready, delay, consist) in results {
+        for (id, train, from, to, requested, ready, delay, power_hold, consist) in results {
             let manifest = &named.movements[&id];
             let cut = replay
                 .committed_switches()
@@ -737,7 +867,7 @@ impl Program {
                     "movement":id, "train":train.serial().to_string(), "cars":cars,
                     "from":from.get(), "to":to.get(), "source":replay.script_digest(),
                     "committed_by":departure, "requested_ms":requested, "traffic_hold_ms":delay,
-                    "transfer_ready_ms":ready,
+                    "transfer_ready_ms":ready, "power_hold_ms":power_hold,
                     "transfer_hold_ms":u64::try_from(i128::from(ready.get())-i128::from(requested.get())).map_err(|_|"empty transfer wait overflow")?,
                     "consist":consist.iter().map(|car|car.serial().to_string()).collect::<Vec<_>>(),
                 }),
@@ -799,11 +929,13 @@ impl Program {
         reports.sort_by_key(|report| report.movement);
         events.sort_by_key(|(at, _)| *at);
         let cleared = events.last().map(|(at, _)| *at);
+        phase.completed = cleared;
         Ok(Executed {
             reports,
             events,
             cleared,
             source: Some(replay.script_digest()),
+            resources: power_card.is_some().then_some(phase),
         })
     }
 }

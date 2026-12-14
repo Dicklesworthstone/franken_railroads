@@ -36,7 +36,7 @@ impl<'a> Builder<'a> {
             .power
             .as_ref()
             .map(|card| {
-                super::super::power::Dispatch::new(
+                super::super::power::Dispatch::new_with_prior(
                     card,
                     &script,
                     options
@@ -46,6 +46,7 @@ impl<'a> Builder<'a> {
                     &physical.source.complements,
                     &complements,
                     &physical.yards,
+                    physical.power_prior.as_ref(),
                 )
             })
             .transpose()?

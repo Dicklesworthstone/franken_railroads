@@ -4,7 +4,9 @@
 //! onward trains wait for a complete named complement before track admission.
 //! Entry and rear-clearance commits own actual custody in both modes.
 
+mod phase;
 mod schedule;
+pub(super) use phase::{Continuation, split_empty_card};
 pub(super) use schedule::Dispatch;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,12 +23,12 @@ use frr_kernel::movement::{
 };
 use frr_plan::power::{PowerAssignment, PowerDuty, PowerPlan, PowerUnit, PowerUse, check_power};
 use frr_plan_solve::power::assign_fifo;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::physical::key;
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Card {
     units: Vec<Unit>,
@@ -38,7 +40,7 @@ struct Card {
     wait_for_power: bool,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Unit {
     id: u64,
@@ -50,7 +52,7 @@ struct Unit {
     length_mm: u64,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Duty {
     train: u64,
@@ -59,14 +61,14 @@ struct Duty {
     turnaround_ms: u64,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Assignment {
     train: u64,
     units: Vec<Use>,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Use {
     locomotive: u64,
@@ -82,11 +84,24 @@ pub(super) fn bind(
     departures: &[DepartureConsist],
     complements: &BTreeMap<EntityKey, (u32, u32)>,
     yards: &[YardAnchorBinding],
+    digest: Digest,
+) -> Result<PowerPlan, String> {
+    bind_with_prior(value, script, departures, complements, yards, digest, None)
+}
+
+/// Continue the same named fleet from a completed physical empty phase.
+pub(super) fn bind_with_prior(
+    value: &Value,
+    script: &MovementScript,
+    departures: &[DepartureConsist],
+    complements: &BTreeMap<EntityKey, (u32, u32)>,
+    yards: &[YardAnchorBinding],
     _digest: Digest,
+    prior: Option<&Continuation>,
 ) -> Result<PowerPlan, String> {
     let card: Card =
         serde_json::from_value(value.clone()).map_err(|e| format!("freight power card: {e}"))?;
-    bind_card(card, script, departures, complements, yards)
+    bind_card(card, script, departures, complements, yards, prior)
 }
 
 fn bind_card(
@@ -95,6 +110,7 @@ fn bind_card(
     departures: &[DepartureConsist],
     complements: &BTreeMap<EntityKey, (u32, u32)>,
     yards: &[YardAnchorBinding],
+    prior: Option<&Continuation>,
 ) -> Result<PowerPlan, String> {
     let unit_mass = ShortlinePerformance::load()
         .map_err(|e| format!("freight power force model: {e}"))?
@@ -108,32 +124,35 @@ fn bind_card(
             return Err("freight power yard mappings must be one-to-one".into());
         }
     }
-    let fleet = card
-        .units
-        .into_iter()
-        .map(|unit| {
-            if unit.mass_kg != unit_mass.get() {
-                return Err(format!(
-                    "freight power unit mass differs from the pinned locomotive class: {}",
-                    unit.id
-                ));
-            }
-            Ok(PowerUnit {
-                locomotive: key(7, unit.id)?,
-                carrier: RailroadId::new_checked(unit.carrier),
-                at: *anchors.get(&unit.yard).ok_or_else(|| {
-                    format!(
-                        "freight power locomotive {} has unknown yard {}",
-                        unit.id, unit.yard
-                    )
-                })?,
-                available_at: Tick::new(unit.available_ms),
-                serviceable: unit.serviceable,
-                mass: Kg::new(unit.mass_kg),
-                length: Mm::new(unit.length_mm),
+    let fleet = if let Some(prior) = prior {
+        prior.rebase(&card.units, yards)?
+    } else {
+        card.units
+            .into_iter()
+            .map(|unit| {
+                if unit.mass_kg != unit_mass.get() {
+                    return Err(format!(
+                        "freight power unit mass differs from the pinned locomotive class: {}",
+                        unit.id
+                    ));
+                }
+                Ok(PowerUnit {
+                    locomotive: key(7, unit.id)?,
+                    carrier: RailroadId::new_checked(unit.carrier),
+                    at: *anchors.get(&unit.yard).ok_or_else(|| {
+                        format!(
+                            "freight power locomotive {} has unknown yard {}",
+                            unit.id, unit.yard
+                        )
+                    })?,
+                    available_at: Tick::new(unit.available_ms),
+                    serviceable: unit.serviceable,
+                    mass: Kg::new(unit.mass_kg),
+                    length: Mm::new(unit.length_mm),
+                })
             })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
+            .collect::<Result<Vec<_>, String>>()?
+    };
 
     let mut manifests = BTreeMap::new();
     for departure in departures {
@@ -268,6 +287,9 @@ fn bind_card(
             ));
         }
     }
+    if let Some(prior) = prior {
+        prior.check(checked.plan())?;
+    }
     Ok(checked.plan().clone())
 }
 
@@ -306,6 +328,18 @@ pub(super) fn report(
     plan: &PowerPlan,
     until: Tick,
 ) -> Result<Value, String> {
+    report_with_prior(replay, plan, until, None)
+}
+
+pub(super) fn report_with_prior(
+    replay: &MovementReplay,
+    plan: &PowerPlan,
+    until: Tick,
+    prior: Option<&Continuation>,
+) -> Result<Value, String> {
+    if let Some(prior) = prior {
+        prior.observe_at(until)?;
+    }
     if replay
         .report()
         .frontier
@@ -332,7 +366,9 @@ pub(super) fn report(
                 "at_anchor": format!("{:032x}", unit.at.get()),
                 "available_ms": unit.available_at.get(),
                 "train": unit.train.map(|train| train.serial().to_string()),
-                "last_train": unit.last_train.map(|train| train.serial().to_string()),
+                "last_train": unit.last_train
+                    .or_else(|| prior.and_then(|prior| prior.last_train(unit.locomotive)))
+                    .map(|train| train.serial().to_string()),
                 "status": if unit.train.is_some() { "on_train" }
                     else if !supplied.serviceable { "unserviceable" }
                     else if unit.available_at > until { "unavailable" }
@@ -340,9 +376,13 @@ pub(super) fn report(
             }))
         })
         .collect::<Result<Vec<_>, String>>()?;
-    Ok(json!({
+    let mut view = json!({
         "basis": "declared_synthetic_named_locomotive_fleet",
         "as_of_ms": until.get(),
         "fleet": fleet,
-    }))
+    });
+    if let Some(prior) = prior {
+        view["previous_phase_source"] = json!(prior.source());
+    }
+    Ok(view)
 }
