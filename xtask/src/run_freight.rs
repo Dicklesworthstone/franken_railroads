@@ -339,6 +339,25 @@ fn execute_scenario(
     }
     // A failed allocation must not publish a new checkpoint. Replaying the
     // same scenario and horizon reconstructs the same commercial prefix.
+    // The onward replay includes the incoming trains. Pick one complete
+    // physical prefix; adding both would charge those employees twice.
+    let actual_crews = if let Some(view) = &onward_view {
+        view.crew_duties
+            .as_deref()
+            .map(|journals| commercial::crew_pay::Actual {
+                journals,
+                coverage: &view.crew_coverage,
+            })
+    } else {
+        physical_view.as_ref().and_then(|view| {
+            view.crew_duties
+                .as_deref()
+                .map(|journals| commercial::crew_pay::Actual {
+                    journals,
+                    coverage: &view.crew_coverage,
+                })
+        })
+    };
     let commercial = match (&scenario.resolved, &scenario.commercial) {
         (Some(resolved), Some(program)) => Some(resolved.report(
             program,
@@ -346,6 +365,7 @@ fn execute_scenario(
             &dated,
             physical.as_ref(),
             Some(&final_legs),
+            actual_crews,
             options.until,
         )?),
         _ => None,

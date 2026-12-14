@@ -1,5 +1,6 @@
 //! Resolve the synthetic shipper channel before planning. Only successful
 //! orders can supply loaded releases. Each visible transcript is a prefix.
+pub(super) mod crew_pay;
 mod supply;
 
 use super::{
@@ -31,6 +32,7 @@ pub(super) struct Program {
     pub(super) supply: Option<supply::Supply>,
     #[serde(default)]
     management: Management,
+    crew_pay: Option<crew_pay::Terms>,
 }
 
 #[derive(Deserialize, PartialEq, Eq)]
@@ -99,6 +101,14 @@ impl Program {
         batches: &mut Vec<Batch>,
         physical: Option<&super::physical::Scenario>,
     ) -> Result<Resolved, String> {
+        if self.crew_pay.is_some()
+            && !physical
+                .map(super::physical::Scenario::executes_crew_duties)
+                .transpose()?
+                .unwrap_or(false)
+        {
+            return Err("crew pay requires executed physical crew duties".into());
+        }
         let mut out = Resolved::default();
         let mut book = Book::new(self.carrier);
         let mut released = BTreeMap::new();
@@ -336,6 +346,7 @@ impl Resolved {
         dated: &DatedGraph,
         physical: Option<&physical::Prepared>,
         final_legs: Option<&BTreeMap<Digest, Option<EventKey>>>,
+        actual_crews: Option<crew_pay::Actual<'_>>,
         until: Tick,
     ) -> Result<Value, String> {
         let events: Vec<_> = self
@@ -448,8 +459,14 @@ impl Resolved {
                 charges.push(charge);
             }
         }
+        let payroll = program
+            .crew_pay
+            .as_ref()
+            .map(|terms| terms.recognize(program.carrier, actual_crews, until, &mut recognized))
+            .transpose()?;
         let management = project(&program.management, &recognized, until.get())?;
-        let pending = self.events.last().is_some_and(|(t, _)| *t > until)
+        let pending = payroll.as_ref().is_some_and(|pay| pay.pending)
+            || self.events.last().is_some_and(|(t, _)| *t > until)
             || program.loads.iter().any(|l| {
                 l.released_ms > until
                     || l.detention.is_some_and(|d| d.released_ms > until)
@@ -466,10 +483,19 @@ impl Resolved {
                 .close_ms
                 .last()
                 .is_some_and(|&ms| ms > until.get());
-        Ok(
-            json!({"scope":"synthetic_through_rate_at_destination_terminal","currency":"USD",
+        let freight_priced = gaps.is_empty();
+        let mut report = json!({"scope":"synthetic_through_rate_at_destination_terminal","currency":"USD",
             "pending":pending,"events":events,"released_cars":cars,"charges":charges,"pricing_gaps":gaps,
-            "recognized_cents":total,"management":management}),
-        )
+            "recognized_cents":total,"management":management});
+        if let Some(payroll) = payroll {
+            report["recognized_crew_cost_cents"] = json!(payroll.cost_cents);
+            report["revenue_less_crew_cost_cents"] = if payroll.complete && freight_priced {
+                json!(total.checked_sub(payroll.cost_cents).ok_or("margin overflow")?)
+            } else {
+                Value::Null
+            };
+            report["crew_pay"] = payroll.report;
+        }
+        Ok(report)
     }
 }

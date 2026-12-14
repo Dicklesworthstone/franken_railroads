@@ -118,6 +118,56 @@ transfer from the matching party. Late allocations keep the receipt's
 original date. This is a single-railroad management projection in simulated
 USD. It supplies no real tariff determination or accounting certification.
 
+## Price actual crew work and settle the payable
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/crew-pay-journey.json --until-ms 100000000
+```
+
+With `physical.crew.execute_duties: true` and `commercial.crew_pay`, the
+freight journey prices the commercial carrier's actual employee duties.
+The fixture reuses employees on later assignments and combines incoming
+and onward movement. Each current duty is charged once; prior duty history
+and the overlapping incoming replay do not create additional charges.
+
+Each `crew_pay.rates` row names an `employee`, a versioned `id`,
+`start_cents`, an hourly rate for each supported activity, and a `rounding`
+rule (`floor`, `ceiling` or `half_even`). Rates are authored synthetic USD
+cents. The complete example lists all activities, including an explicit
+zero rate for rest. Missing employee or activity rates remain visible in
+`pricing_gaps`; they are different from an authored unpaid activity.
+
+The pricer totals each activity's actual milliseconds within the assignment
+and rounds its amount once using exact integer arithmetic. It recognizes
+the start amount and completed activities at the committed final release.
+An employee still on duty appears in `pending_duties` and earns no final
+payable yet. The output retains the employee, train, assignment, rate
+version, quantity and release event for every charge. Declared staffing
+without executed duties cannot produce payroll.
+
+Charges enter `commercial.management` as negative open items with family
+`crew_pay` and party `crew:<employee>`. Their stable `leg` values can be
+used by the existing dated settlement inputs. A negative `cash_moved`
+transfer records a payment; a subsequent positive-magnitude `cash_applied`
+entry links that transfer to the matching wage leg. Recognizing or applying
+a payable does not itself move cash. Later settlements preserve earlier
+period closes, and checkpoint resume keeps the same duty and price history.
+
+`commercial.recognized_cents` continues to mean earned freight revenue.
+The optional payroll report adds `recognized_crew_cost_cents` and
+`revenue_less_crew_cost_cents`. The latter is null while reported duties
+or rates are incomplete, or delivered freight has unresolved pricing gaps.
+It subtracts crew pay only: fuel consumption, equipment hire, maintenance
+and other costs still need their own actual-cost producers. It is not a
+company-profit calculation. `complete_for_reported_duties` applies only
+to the commercial carrier's observed duties; another operating carrier's
+employees are outside that payroll.
+
+This is an explicit synthetic compensation instrument. It does not infer
+real collective agreements, overtime, minimum guarantees, taxes or labor
+law from duty limits, and it does not accrue an unfinished duty into a
+previously closed period.
+
 ## From the empty pool to physical delivery
 
 ```sh

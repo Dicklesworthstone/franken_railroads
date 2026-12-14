@@ -441,6 +441,8 @@ struct SavedTerminal {
 pub(super) struct View {
     pub saved: Saved,
     pub report: Value,
+    pub crew_duties: Option<Vec<frr_kernel::movement::CrewDutyJournal>>,
+    pub crew_coverage: Vec<frr_kernel::movement::CrewCoverage>,
     pub pending: usize,
     pub made: usize,
     pub missed: usize,
@@ -1474,6 +1476,10 @@ impl Prepared {
             .map(|plan| super::equipment::report(&movement, plan, until));
         Ok(View {
             saved,
+            crew_duties: movement
+                .crew_duty_journals()
+                .map_err(|e| format!("freight crew cost journals: {e}"))?,
+            crew_coverage: movement.crew_coverage().to_vec(),
             pending,
             made,
             missed,

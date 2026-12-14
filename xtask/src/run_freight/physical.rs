@@ -150,9 +150,15 @@ pub(super) struct View {
     pub report: Value,
     pub pending: usize,
     pub arrivals: BTreeMap<(EntityKey, EntityKey), frr_kernel::movement::CarArrival>,
+    pub crew_duties: Option<Vec<frr_kernel::movement::CrewDutyJournal>>,
+    pub crew_coverage: Vec<frr_kernel::movement::CrewCoverage>,
 }
 
 impl Scenario {
+    pub(super) fn executes_crew_duties(&self) -> Result<bool, String> {
+        super::crews::execute_duties(self.crew.as_ref())
+    }
+
     pub(super) fn check_positioning_capacity(
         &self,
         dated: &DatedGraph,
@@ -713,6 +719,10 @@ impl Prepared {
             report,
             pending: movement_report.pending + terminal_report.pending,
             arrivals: movement.arrivals().map(|a| ((a.train, a.car), a)).collect(),
+            crew_duties: movement
+                .crew_duty_journals()
+                .map_err(|e| format!("physical crew journals: {e:?}"))?,
+            crew_coverage: movement.crew_coverage().to_vec(),
         })
     }
 }
