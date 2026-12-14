@@ -290,8 +290,18 @@ mod tests {
             let scenario = input::Scenario::parse(&bytes).unwrap();
             let (_, dated) = scenario.timetable.expand().unwrap();
             let physical = scenario.physical.as_ref().unwrap();
+            let period_ends = scenario
+                .commercial
+                .as_ref()
+                .map(|program| program.fuel_period_ends())
+                .unwrap_or_default();
             let prepared = physical
-                .prepare(scenario.timetable.epoch(), &dated, Digest::hash(&bytes))
+                .prepare(
+                    scenario.timetable.epoch(),
+                    &dated,
+                    Digest::hash(&bytes),
+                    &period_ends,
+                )
                 .unwrap();
             for id in [1, 2] {
                 let car = key(3, id).unwrap();
