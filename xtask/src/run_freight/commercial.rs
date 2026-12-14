@@ -89,6 +89,7 @@ pub(super) struct Resolved {
     loaded: BTreeMap<u64, frr_econ::shipment::instructions::LoadedCar>,
     pub(super) pool: BTreeSet<u64>,
     pub(super) releases: BTreeMap<u64, Tick>,
+    pub(super) empty_supply_until: Option<Tick>,
 }
 
 impl Program {
@@ -96,6 +97,7 @@ impl Program {
         &mut self,
         epoch: ScenarioEpoch,
         batches: &mut Vec<Batch>,
+        physical: Option<&super::physical::Scenario>,
     ) -> Result<Resolved, String> {
         let mut out = Resolved::default();
         let mut book = Book::new(self.carrier);
@@ -224,7 +226,7 @@ impl Program {
                     "optimized supply cannot be mixed with authored commercial loads".into(),
                 );
             }
-            self.loads = supply.compile(&mut out)?;
+            self.loads = supply.compile(&mut out, epoch, physical)?;
         }
         out.events.sort_by_key(|(at, _)| *at);
         let mut unfilled = out

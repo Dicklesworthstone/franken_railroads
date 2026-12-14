@@ -1,7 +1,8 @@
 //! Compile one reported pool into shipper work and loaded releases.
-//! The optimizer chooses the cars. Authored empty movement observations
-//! constrain actual availability, independently of the planning buckets.
+//! The optimizer chooses the cars. Empty supply is either physically executed
+//! or supplied as authored observations, independently of the planning buckets.
 mod eligibility;
+mod physical;
 
 use super::*;
 use crate::assign_car_orders::Inventory;
@@ -22,7 +23,9 @@ pub(in crate::run_freight) struct Supply {
     pool: Pool,
     inventory: Option<Vec<Inventory>>,
     loading_sites: Vec<Site>,
+    #[serde(default)]
     move_reports: Vec<Movement>,
+    physical_moves: Option<physical::Program>,
     instructions: Vec<Instructions>,
     pub(in crate::run_freight) train: String,
     pub(in crate::run_freight) handling_ms: u64,
@@ -69,7 +72,17 @@ struct Instructions {
 }
 
 impl Supply {
-    pub(super) fn compile(&self, out: &mut Resolved) -> Result<Vec<Load>, String> {
+    pub(super) fn compile(
+        &self,
+        out: &mut Resolved,
+        epoch: ScenarioEpoch,
+        source: Option<&super::super::physical::Scenario>,
+    ) -> Result<Vec<Load>, String> {
+        if self.physical_moves.is_some() && !self.move_reports.is_empty() {
+            return Err(
+                "physical empty supply cannot override arrivals with authored move reports".into(),
+            );
+        }
         let cut = self.pool.planning_at_ms;
         let (mut graph, mut stock, sites) = self.pool.supply()?;
         out.pool = stock.iter().map(|c| c.car.serial()).collect();
@@ -173,7 +186,8 @@ impl Supply {
         out.events.push((cut,json!({
             "kind":"empty_allocation","pool":graph.pool.to_string(),
             "binding":bound.binding_digest(),"model":plan.receipt.model,"flow":plan.receipt.witness,
-            "planning_cost_cents":objective.to_string(),"orders":orders,"unfilled":unfilled
+            "planning_cost_cents":objective.to_string(),"orders":orders,"unfilled":unfilled,
+            "movement_basis":if self.physical_moves.is_some(){"physical_replay"}else{"authored_reports"}
         })));
 
         let stations = self
@@ -186,15 +200,27 @@ impl Supply {
                 load_ms: s.load_ms,
             })
             .collect::<Vec<_>>();
-        let mut reports = self
-            .move_reports
-            .iter()
-            .map(|m| MoveReport {
-                movement: m.movement,
-                departed: m.departed_ms,
-                arrived: m.arrived_ms,
-            })
-            .collect::<Vec<_>>();
+        let (mut reports, movement_source) = if let Some(program) = &self.physical_moves {
+            let executed = program.execute(
+                &bound,
+                &allocation,
+                &graph,
+                source.ok_or("physical empty supply needs the loaded physical scenario")?,
+                epoch,
+            )?;
+            out.empty_supply_until = executed.cleared;
+            out.events.extend(executed.events);
+            (executed.reports, executed.source)
+        } else {
+            (self.move_reports
+                .iter()
+                .map(|m| MoveReport {
+                    movement: m.movement,
+                    departed: m.departed_ms,
+                    arrived: m.arrived_ms,
+                })
+                .collect::<Vec<_>>(), None)
+        };
         reports.sort_unstable_by_key(|r| r.movement);
         let jobs = execute(&bound, &allocation, &stations, &reports).map_err(|e| e.to_string())?;
         let mut site_keys: Vec<_> = stations
@@ -220,11 +246,15 @@ impl Supply {
                 named_stock,
                 &allocation.named().movements,
                 self.loading_report_lag_ms,
+                (self.physical_moves.is_some(), movement_source),
             ),
         )
         .map_err(|e| format!("loading source inputs: {e}"))?;
         source_prefix.push(0);
         for report in &reports {
+            if self.physical_moves.is_some() {
+                continue;
+            }
             let manifest = allocation.named().movements[&report.movement]
                 .iter()
                 .map(|car| car.serial().to_string())
@@ -235,7 +265,8 @@ impl Supply {
             ] {
                 out.events.push((
                     at,
-                    json!({"kind":kind,"movement":report.movement,"cars":manifest}),
+                    json!({"kind":kind,"movement":report.movement,"cars":manifest,
+                        "basis":"authored_report"}),
                 ));
             }
         }

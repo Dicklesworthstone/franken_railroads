@@ -189,6 +189,43 @@ For a connecting order, the first arrival starts terminal work and only
 the final destination arrival earns the rate. Both kinds of orders appear
 in `terminal_service`. Only cars with a transfer generate connection closes.
 
+## Execute empty positioning before loading
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/physical-empty-supply.json --until-ms 100000000
+```
+
+This example runs the selected remote empty car through the physical kernel
+before admitting it to the mill's loading queue. Car 1 is already local.
+The empty optimizer selects car 2 for movement 51; physical train 51 takes
+that exact manifest from customer terminal 2 to the mill's yard. The loaded
+journey then uses the existing placement, instructions, booking, recovery
+and destination-billing path.
+
+Use `commercial.supply.physical_moves` to supply train performance cards and
+any additional pool-yard mappings. The named car manifests come from the
+checked allocation. This mode refuses authored `move_reports`. All empty trains
+share a track and turnout calendar, use the loaded scenario's generated
+network and car dimensions, and pass force, consist, operating-rights and
+kernel reservation checks. Slower movement or competing empty trains can
+delay loading; the earlier allocation remains unchanged.
+
+Departure reports carry the committed departure key. Arrival reports appear
+only after actual rear clearance and the committed terminal setout, with both
+keys and the exact car list. Their `basis` is `physical_replay`, and the loading
+source binds that replay. Authored reports remain available in the original
+mode and say `authored_report`; identical authored timestamps do not acquire
+physical evidence. Reports before a setout cannot use that future availability,
+and checkpoint resume reconstructs the same admitted source.
+
+The current physical supply program supports direct empty trips in carrier 1
+custody. Every empty move must clear and set out before the initial loaded
+script and all onward or locomotive-positioning departures. This explicit
+phase boundary keeps the separate empty and loaded calendars from overlapping.
+Multiple-leg empty transfers, named crew and locomotive circulation for empty
+trains, and destination unloading remain separate capabilities. Locomotive
+complements for this phase are scenario declarations.
+
 ## Fulfill accepted quotes with named empty cars
 
 ```sh

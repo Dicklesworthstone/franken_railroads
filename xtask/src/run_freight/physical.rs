@@ -176,6 +176,54 @@ impl Scenario {
         )
     }
 
+    /// The empty-supply phase must finish before the authored loaded script
+    /// begins. Reuse its exact car dimensions and reserve its train identities.
+    pub(super) fn empty_supply_input(
+        &self,
+    ) -> Result<(&[Value], Tick, BTreeSet<EntityKey>), String> {
+        let cars = self.freight["cars"]
+            .as_array()
+            .ok_or("empty supply requires the physical car roster")?;
+        let mut before = [self.freight["east"]["ready_ms"].as_i64(),
+            self.freight["west"]["ready_ms"].as_i64()]
+            .into_iter()
+            .collect::<Option<Vec<_>>>()
+            .ok_or("empty supply requires both loaded train ready times")?
+            .into_iter()
+            .min()
+            .expect("two incoming trains");
+        if let Some(switches) = self.freight.get("switches") {
+            for row in switches.as_array().ok_or("expected physical switch list")? {
+                before = before.min(row["at_ms"].as_i64().ok_or("invalid physical switch tick")?);
+            }
+        }
+        let mut trains = BTreeSet::from([key(2, 1)?, key(2, 2)?]);
+        for service in &self.onward {
+            if !trains.insert(service.train()?) {
+                return Err("duplicate loaded physical train".into());
+            }
+        }
+        Ok((cars.as_slice(), Tick::new(before), trains))
+    }
+
+    /// Onward and light-engine services can precede incoming freight.
+    /// The empty and loaded calendars therefore need this explicit boundary.
+    pub(super) fn check_empty_supply_boundary(
+        &self,
+        cleared: Tick,
+        dated: &DatedGraph,
+    ) -> Result<(), String> {
+        for service in &self.onward {
+            if service.movement(dated)?.board.departure() <= cleared {
+                return Err(
+                    "physical empty supply must clear before every onward or positioning departure"
+                        .into(),
+                );
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn prepare(
         &self,
         epoch: ScenarioEpoch,

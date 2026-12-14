@@ -84,7 +84,11 @@ impl Scenario {
     pub(super) fn parse(bytes: &[u8]) -> Result<Self, String> {
         let mut input: Self = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         if let Some(program) = &mut input.commercial {
-            let resolved = program.resolve(input.timetable.epoch(), &mut input.batches)?;
+            let resolved = program.resolve(
+                input.timetable.epoch(),
+                &mut input.batches,
+                input.physical.as_ref(),
+            )?;
             if let Some(supply) = &program.supply {
                 let physical = input
                     .physical
@@ -153,6 +157,12 @@ impl Scenario {
         capacities: &CapacityTable<'_>,
         physical: Option<&super::physical::Prepared>,
     ) -> Result<Prepared, String> {
+        if let Some(cleared) = self.resolved.as_ref().and_then(|r| r.empty_supply_until) {
+            self.physical
+                .as_ref()
+                .ok_or("physical empty supply has no loaded phase")?
+                .check_empty_supply_boundary(cleared, dated)?;
+        }
         let mut batches = BTreeMap::<Tick, Vec<BookingRequest>>::new();
         let mut release_times = BTreeMap::new();
         let mut promises = BTreeMap::new();
