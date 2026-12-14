@@ -30,6 +30,7 @@ fn positioning() -> (MovementScript, ReplayOptions, ReplayGuards) {
             equipment: Some(equipment),
             crews: Some(crews),
             power: Some(power),
+            fuel: None,
         },
     )
 }

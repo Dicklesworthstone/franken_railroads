@@ -53,6 +53,12 @@ use equipment::BoundEquipment;
 pub use equipment::{EquipmentAssignment, EquipmentFacts, EquipmentPlan};
 mod operating;
 pub use operating::{OperatingAssignment, OperatingPlan};
+pub mod fuel;
+use fuel::BoundFuel;
+pub use fuel::{
+    FUEL_DENOMINATOR, FuelError, FuelEvent, FuelEventKind, FuelNotch, FuelPad, FuelPadState,
+    FuelPlan, FuelRateCard, FuelRefuel, FuelState, FuelSupply, FuelTank, FuelTankState,
+};
 mod power;
 pub use power::LocomotiveState;
 use power::{BoundPower, PowerState};
@@ -117,6 +123,7 @@ pub struct ReplayGuards {
     pub equipment: Option<EquipmentPlan>,
     pub crews: Option<CrewMovementPlan>,
     pub power: Option<PowerPlan>,
+    pub fuel: Option<FuelPlan>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -197,6 +204,7 @@ pub enum MovementError {
         locomotive: EntityKey,
         reason: &'static str,
     },
+    Fuel(FuelError),
     Interchange(interchange::HandoffError),
     /// Fixed-timetable admission found two internal route transitions using
     /// the same turnout before rear release. No replay has been constructed.
@@ -351,6 +359,9 @@ pub struct MovementReplay {
     crew_duty_key: EntityKey,
     power: Option<BoundPower>,
     power_key: EntityKey,
+    fuel: Option<BoundFuel>,
+    fuel_key: EntityKey,
+    fuel_events: Vec<FuelEvent>,
     roster_key: EntityKey,
     input_digest: ContentHash,
     resources: BTreeMap<UnitId, TrackResource>,
@@ -542,6 +553,7 @@ impl MovementReplay {
                 equipment,
                 crews: None,
                 power,
+                fuel: None,
             },
         )
     }
@@ -664,6 +676,10 @@ impl MovementReplay {
                 )
             })
             .transpose()?;
+        let fuel = guards
+            .fuel
+            .map(|plan| BoundFuel::bind(plan, &script, power.as_ref()))
+            .transpose()?;
         let equipment = guards
             .equipment
             .map(|plan| plan.bind(&script, departures.as_deref(), input_digest))
@@ -700,6 +716,9 @@ impl MovementReplay {
             .as_ref()
             .map_or(input_digest, |plan| plan.binding(input_digest));
         let input_digest = possession_plan.binding(input_digest);
+        let input_digest = fuel
+            .as_ref()
+            .map_or(input_digest, |plan| plan.binding(input_digest));
         let config = SchedulerConfig::new(input_digest, script.epoch, FrontierLimits::DEFAULT, [])?;
         let registry =
             EntityKindRegistry::built_in().map_err(|_| MovementError::Script("entity registry"))?;
@@ -715,6 +734,8 @@ impl MovementReplay {
             .map_err(|_| MovementError::Script("interchange key"))?;
         let crew_duty_key =
             EntityKey::new_checked(kind, 4).map_err(|_| MovementError::Script("crew duty key"))?;
+        let fuel_key =
+            EntityKey::new_checked(kind, 5).map_err(|_| MovementError::Script("fuel key"))?;
         let state = ReplayState::new(authority);
         let mut records = vec![(state_key, state.encode())];
         if let Some(plan) = &crew_duties {
@@ -722,6 +743,9 @@ impl MovementReplay {
         }
         if let Some(plan) = &power {
             records.push((power_key, plan.initial().encode()));
+        }
+        if let Some(plan) = &fuel {
+            records.push((fuel_key, plan.initial().encode()));
         }
         if !switch_plan.is_empty() || !interchange.is_empty() {
             records.push((roster_key, script.roster.encode()));
@@ -779,6 +803,9 @@ impl MovementReplay {
         if let Some(plan) = &crew_duties {
             plan.enqueue(&mut scheduler)?;
         }
+        if let Some(plan) = &fuel {
+            plan.enqueue(&mut scheduler, fuel_key)?;
+        }
         let resources = script
             .resources
             .iter()
@@ -807,6 +834,9 @@ impl MovementReplay {
             crew_duty_key,
             power,
             power_key,
+            fuel,
+            fuel_key,
+            fuel_events: Vec::new(),
             roster_key,
             input_digest,
         })
@@ -828,8 +858,10 @@ impl MovementReplay {
                 return self.commit_crew_due(key, assignment, activity);
             }
             ReplayEvent::Possession(index) => return self.commit_possession(key, index),
+            ReplayEvent::Fuel(index) => return self.commit_fuel(key, index),
         };
         let (next, progress, usage, power) = self.prepare(event, key.t)?;
+        let (fuel, fuel_events) = self.prepare_fuel_movement(event, key, power.as_ref())?;
         let mut writes = BTreeMap::from([
             (self.state_key, next.encode()),
             (key.target, progress.encode()),
@@ -837,8 +869,16 @@ impl MovementReplay {
         if let Some(power) = power {
             writes.insert(self.power_key, power.encode());
         }
+        if let Some(fuel) = fuel {
+            writes.insert(self.fuel_key, fuel.encode());
+        }
         let observation = arrivals::encode(&self.script, event)?;
-        let usage = usage.map(|usage| usage.encode());
+        let movement_usage = usage.is_some();
+        let usage: Vec<_> = usage
+            .into_iter()
+            .map(|usage| usage.encode())
+            .chain(fuel_events.iter().map(FuelEvent::usage_bytes))
+            .collect();
         let observation_index = self.scheduler.observations().len();
         let usage_index = self.scheduler.usage().len();
         let committed = self.scheduler.dispatch(
@@ -850,7 +890,7 @@ impl MovementReplay {
                     txn.write(target, record.clone());
                 }
                 txn.observe(observation.clone());
-                if let Some(usage) = &usage {
+                for usage in &usage {
                     txn.record_usage(usage.clone());
                 }
                 Ok(())
@@ -871,9 +911,10 @@ impl MovementReplay {
         )?;
         if committed.is_some() {
             self.movement_observations.push(observation_index);
-            if usage.is_some() {
+            if movement_usage {
                 self.movement_usage.push(usage_index);
             }
+            self.fuel_events.extend(fuel_events);
         }
         Ok(committed)
     }

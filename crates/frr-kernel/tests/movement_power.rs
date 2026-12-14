@@ -643,6 +643,7 @@ fn combined_guards_preserve_named_crew_coverage_and_power_across_restore() {
         equipment: Some(equipment(&script, &power)),
         crews: Some(crew_plan(&script)),
         power: Some(power),
+        fuel: None,
     };
     let mut replay =
         MovementReplay::with_guards(script.clone(), options.clone(), guards.clone()).unwrap();
@@ -682,6 +683,7 @@ fn combined_guards_keep_actual_crew_refusal_and_do_not_acquire_power() {
         equipment: Some(equipment(&script, &power)),
         crews: Some(crew),
         power: Some(power),
+        fuel: None,
     };
     let mut replay = MovementReplay::with_guards(script, options, guards).unwrap();
     assert_eq!(replay.crew_coverage()[0].engineer, key(8, 1));

@@ -1029,6 +1029,7 @@ pub(super) fn prepare(
     }
     let guards = ReplayGuards {
         crews,
+        fuel: None,
         power,
         equipment,
     };

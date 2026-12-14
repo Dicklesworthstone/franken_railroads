@@ -636,6 +636,7 @@ impl Scenario {
         }
         let guards = ReplayGuards {
             crews,
+            fuel: None,
             equipment: if self.onward.is_empty() {
                 self.equipment
                     .as_ref()

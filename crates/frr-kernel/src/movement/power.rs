@@ -32,6 +32,11 @@ fn binding(train: EntityKey, reason: &'static str) -> MovementError {
 }
 
 impl BoundPower {
+    /// Read-only named allocation shared with physical fuel admission.
+    pub(super) fn checked(&self) -> &CheckedPower {
+        &self.checked
+    }
+
     pub(super) fn bind(
         plan: PowerPlan,
         script: &MovementScript,

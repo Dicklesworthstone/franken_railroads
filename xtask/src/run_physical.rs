@@ -325,6 +325,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         equipment,
         crews,
         power,
+        fuel: None,
     };
     let saved = options
         .resume
