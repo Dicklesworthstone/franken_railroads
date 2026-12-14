@@ -1,0 +1,322 @@
+//! Bind synthetic fuel quantities to the same named power and traction inputs
+//! as the physical journey. Pricing is a separate ledger adapter.
+
+use super::*;
+use frr_core::key::RailroadId;
+use frr_kernel::movement::{
+    MovementReplay, MovementScript,
+    connection::YardAnchorBinding,
+    fuel::{
+        FuelEvent, FuelEventKind, FuelNotch, FuelPad, FuelPlan, FuelRateCard, FuelRefuel,
+        FuelState, FuelSupply, FuelTank,
+    },
+};
+use frr_plan::power::PowerPlan;
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Card {
+    rates: Rate,
+    tanks: Vec<Tank>,
+    pads: Vec<Pad>,
+    #[serde(default)]
+    supplies: Vec<Supply>,
+    #[serde(default)]
+    refuels: Vec<Refuel>,
+    #[serde(default)]
+    meter_at_ms: Vec<i64>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Rate {
+    id: String,
+    version: u32,
+    ml_per_hour: [u64; 9],
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Tank {
+    locomotive: u64,
+    capacity_ml: u64,
+    opening_ml: u64,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Pad {
+    id: u32,
+    yard: u32,
+    capacity_ml: u64,
+    opening_ml: u64,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Supply {
+    id: u64,
+    pad: u32,
+    at_ms: i64,
+    millilitres: u64,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Refuel {
+    id: u64,
+    pad: u32,
+    locomotive: u64,
+    at_ms: i64,
+    millilitres: u64,
+}
+
+pub(super) struct Prepared {
+    card: Card,
+    notches: BTreeMap<EntityKey, u8>,
+    meter_at: Vec<Tick>,
+}
+
+pub(super) struct View {
+    pub report: Value,
+    pub plan: FuelPlan,
+    pub events: Vec<FuelEvent>,
+    pub state: FuelState,
+    pub carriers: BTreeSet<RailroadId>,
+    pub pending: bool,
+}
+
+impl Card {
+    pub(super) fn prepare(
+        &self,
+        freight: &Value,
+        onward: &[super::onward::Service],
+        period_ends: &[Tick],
+    ) -> Result<Prepared, String> {
+        // freight has already passed the force model's strict schema. Read
+        // those very inputs; a fuel card cannot override the traction notch.
+        let mut notches = BTreeMap::new();
+        for (serial, direction) in [(1, "east"), (2, "west")] {
+            let notch = freight[direction]["notch"]
+                .as_u64()
+                .and_then(|value| u8::try_from(value).ok())
+                .filter(|&value| value <= 8)
+                .ok_or("fuel needs the admitted freight traction notch")?;
+            notches.insert(physical::key(2, serial)?, notch);
+        }
+        for service in onward {
+            let (train, notch) = service.fuel_notch()?;
+            if notches.insert(train, notch).is_some() {
+                return Err("fuel traction inputs repeat a train".into());
+            }
+        }
+        let mut meter_at: Vec<_> = self.meter_at_ms.iter().copied().map(Tick::new).collect();
+        meter_at.extend_from_slice(period_ends);
+        meter_at.sort_unstable();
+        meter_at.dedup();
+        if meter_at.iter().any(|at| *at < Tick::new(0))
+            || self.supplies.iter().any(|row| row.at_ms < 0)
+            || self.refuels.iter().any(|row| row.at_ms < 0)
+        {
+            return Err("fuel events cannot precede the scenario opening at tick zero".into());
+        }
+        Ok(Prepared {
+            card: self.clone(),
+            notches,
+            meter_at,
+        })
+    }
+}
+
+impl Prepared {
+    pub(super) fn bind(
+        &self,
+        script: &MovementScript,
+        yards: &[YardAnchorBinding],
+        power: Option<&PowerPlan>,
+    ) -> Result<FuelPlan, String> {
+        let power = power.ok_or("fuel requires the journey's named physical locomotive fleet")?;
+        if script
+            .runs
+            .iter()
+            .any(|run| run.steps.iter().any(|step| step.enter < Tick::new(0)))
+        {
+            return Err("fuel movement cannot precede the scenario opening at tick zero".into());
+        }
+        let tanks = self
+            .card
+            .tanks
+            .iter()
+            .map(|row| {
+                Ok(FuelTank {
+                    locomotive: physical::key(7, row.locomotive)?,
+                    capacity_ml: row.capacity_ml,
+                    opening_ml: row.opening_ml,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let fleet: BTreeSet<_> = power.fleet.iter().map(|unit| unit.locomotive).collect();
+        let tank_units: BTreeSet<_> = tanks.iter().map(|row| row.locomotive).collect();
+        if fleet != tank_units || tanks.len() != tank_units.len() {
+            return Err("fuel tanks must cover the exact named locomotive fleet once".into());
+        }
+        let pads = self
+            .card
+            .pads
+            .iter()
+            .map(|row| {
+                let at = yards
+                    .iter()
+                    .find(|yard| yard.yard.get() == row.yard)
+                    .map(|yard| yard.anchor)
+                    .ok_or_else(|| format!("fuel pad {} has unknown yard {}", row.id, row.yard))?;
+                Ok(FuelPad {
+                    id: row.id,
+                    at,
+                    capacity_ml: row.capacity_ml,
+                    opening_ml: row.opening_ml,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let notches = script
+            .runs
+            .iter()
+            .map(|run| {
+                Ok(FuelNotch {
+                    train: run.train,
+                    notch: *self
+                        .notches
+                        .get(&run.train)
+                        .ok_or("fuel run has no force-checked traction input")?,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let refuels = self
+            .card
+            .refuels
+            .iter()
+            .map(|row| {
+                Ok(FuelRefuel {
+                    id: row.id,
+                    pad: row.pad,
+                    locomotive: physical::key(7, row.locomotive)?,
+                    at: Tick::new(row.at_ms),
+                    millilitres: row.millilitres,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        Ok(FuelPlan {
+            rates: FuelRateCard {
+                id: self.card.rates.id.clone(),
+                version: self.card.rates.version,
+                ml_per_hour: self.card.rates.ml_per_hour,
+            },
+            tanks,
+            pads,
+            supplies: self
+                .card
+                .supplies
+                .iter()
+                .map(|row| FuelSupply {
+                    id: row.id,
+                    pad: row.pad,
+                    at: Tick::new(row.at_ms),
+                    millilitres: row.millilitres,
+                })
+                .collect(),
+            refuels,
+            notches,
+            meter_at: self.meter_at.clone(),
+        })
+    }
+}
+
+pub(super) fn observe(
+    movement: &MovementReplay,
+    plan: &FuelPlan,
+    power: &PowerPlan,
+    until: Tick,
+) -> Result<View, String> {
+    let state = movement
+        .fuel_state()
+        .map_err(|error| format!("physical fuel state: {error}"))?
+        .ok_or("physical fuel state is missing")?;
+    let events = movement.fuel_events().to_vec();
+    let mut consumed_ml = 0_u64;
+    let mut rows = Vec::with_capacity(events.len());
+    for event in &events {
+        let mut row = match &event.kind {
+            FuelEventKind::Acquired {
+                supply,
+                pad,
+                millilitres,
+            } => json!({
+                "kind":"acquired", "supply":supply.to_string(), "pad":pad,
+                "millilitres":millilitres.to_string(),
+            }),
+            FuelEventKind::Refuelled {
+                refuel,
+                pad,
+                locomotive,
+                millilitres,
+            } => json!({
+                "kind":"refuelled", "refuel":refuel.to_string(), "pad":pad,
+                "locomotive":locomotive.serial().to_string(), "millilitres":millilitres.to_string(),
+            }),
+            FuelEventKind::Consumed {
+                locomotive,
+                train,
+                unit,
+                interval,
+                millilitres,
+                notch,
+                rate_id,
+                rate_version,
+                ml_per_hour,
+                light_engine,
+            } => {
+                consumed_ml = consumed_ml
+                    .checked_add(*millilitres)
+                    .ok_or("physical fuel consumption overflow")?;
+                json!({
+                    "kind":"consumed", "locomotive":locomotive.serial().to_string(),
+                    "train":train.serial().to_string(), "unit":unit.get(),
+                    "from_ms":interval.start, "to_ms":interval.end,
+                    "millilitres":millilitres.to_string(), "notch":notch,
+                    "rate_id":rate_id, "rate_version":rate_version,
+                    "ml_per_hour":ml_per_hour.to_string(), "light_engine":light_engine,
+                })
+            }
+        };
+        row["committed_by"] = json!(event.committed_by);
+        rows.push(row);
+    }
+    let pending = plan.supplies.iter().any(|row| row.at > until)
+        || plan.refuels.iter().any(|row| row.at > until)
+        || power.duties.iter().any(|duty| duty.occupied.end > until);
+    let report = json!({
+        "scope":"powered_head_traversal",
+        "movement_scope":"composed_incoming_onward_and_positioning",
+        "basis":"authored_synthetic_notch_rates",
+        "unmodeled_activity":["idling", "yard_work", "empty_supply_movement"],
+        "as_of_ms":until, "pending":pending,
+        "consumed_ml":consumed_ml.to_string(), "events":rows,
+        "tanks":state.tanks.iter().map(|row| json!({
+            "locomotive":row.locomotive.serial().to_string(),
+            "capacity_ml":row.capacity_ml.to_string(), "millilitres":row.millilitres.to_string(),
+            "remainder":row.remainder.to_string(), "remainder_denominator":3_600_000,
+        })).collect::<Vec<_>>(),
+        "pads":state.pads.iter().map(|row| json!({
+            "id":row.id, "terminal_anchor":format!("{:032x}",row.at.get()),
+            "capacity_ml":row.capacity_ml.to_string(), "millilitres":row.millilitres.to_string(),
+        })).collect::<Vec<_>>(),
+    });
+    Ok(View {
+        report,
+        plan: plan.clone(),
+        events,
+        state,
+        carriers: power.fleet.iter().map(|unit| unit.carrier).collect(),
+        pending,
+    })
+}

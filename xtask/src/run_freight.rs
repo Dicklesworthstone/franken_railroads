@@ -5,6 +5,7 @@ mod commercial;
 pub(crate) mod compare;
 mod crews;
 mod equipment;
+mod fuel;
 mod input;
 mod interchange;
 mod maintenance;
@@ -178,7 +179,18 @@ fn execute_scenario(
     let mut physical = scenario
         .physical
         .as_ref()
-        .map(|source| source.prepare(table.epoch(), &dated, digest))
+        .map(|source| {
+            source.prepare(
+                table.epoch(),
+                &dated,
+                digest,
+                &scenario
+                    .commercial
+                    .as_ref()
+                    .map(commercial::Program::fuel_period_ends)
+                    .unwrap_or_default(),
+            )
+        })
         .transpose()?;
     let prepared = scenario.prepare(digest, plan, &dated, &capacities, physical.as_ref())?;
 
@@ -456,19 +468,25 @@ fn execute_scenario(
             })
     };
     let commercial = match (&scenario.resolved, &scenario.commercial) {
-        (Some(resolved), Some(program)) => Some(resolved.report(
-            program,
-            &session,
-            &dated,
-            commercial::Actual {
-                physical: physical.as_ref(),
-                final_legs: Some(&final_legs),
-                crews: actual_crews,
-                terminal_handling: actual_terminal_handling,
-                detention: unloading_view.as_ref().map(|view| &view.detention),
-            },
-            options.until,
-        )?),
+        (Some(resolved), Some(program)) => Some(
+            resolved.report(
+                program,
+                &session,
+                &dated,
+                commercial::Actual {
+                    physical: physical.as_ref(),
+                    final_legs: Some(&final_legs),
+                    crews: actual_crews,
+                    terminal_handling: actual_terminal_handling,
+                    fuel: onward_view
+                        .as_ref()
+                        .and_then(|view| view.fuel.as_ref())
+                        .or_else(|| physical_view.as_ref().and_then(|view| view.fuel.as_ref())),
+                    detention: unloading_view.as_ref().map(|view| &view.detention),
+                },
+                options.until,
+            )?,
+        ),
         _ => None,
     };
     let checkpoint = boarding.checkpoint();

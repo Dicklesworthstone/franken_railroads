@@ -157,8 +157,9 @@ period closes, and checkpoint resume keeps the same duty and price history.
 The optional payroll report adds `recognized_crew_cost_cents` and
 `revenue_less_crew_cost_cents`. The latter is null while reported duties
 or rates are incomplete, or delivered freight has unresolved pricing gaps.
-It subtracts crew pay only: fuel consumption, equipment hire, maintenance
-and other costs still need their own actual-cost producers. It is not a
+It subtracts crew pay only. The optional fuel lifecycle below adds its own
+consumption expense; equipment hire, maintenance and other costs still need
+their own actual-cost producers. It is not a
 company-profit calculation. `complete_for_reported_duties` applies only
 to the commercial carrier's observed duties; another operating carrier's
 employees are outside that payroll.
@@ -167,6 +168,76 @@ This is an explicit synthetic compensation instrument. It does not infer
 real collective agreements, overtime, minimum guarantees, taxes or labor
 law from duty limits, and it does not accrue an unfinished duty into a
 previously closed period.
+
+## Consume, replenish and value locomotive fuel
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/fuel-journey.json --until-ms 100000000
+```
+
+`physical.fuel` adds finite fuel tanks to the journey's named locomotive
+fleet. It declares a versioned synthetic `rates` card with nine integer
+`ml_per_hour` entries, `tanks` with opening stock and capacity, `pads` at
+mapped yards, external `supplies`, and internal `refuels`. Every locomotive
+needs a tank, including isolated units. Each movement uses the same notch
+that passed its force check; fuel inputs cannot override that notch.
+
+Fuel is consumed by powered locomotives during each actual head traversal.
+The replay checks enough stock at entry, commits consumption at head exit,
+and retains fractional millilitres across tracks and later duties of the
+same locomotive. Overlapping tail-clearance intervals do not burn fuel
+twice. An isolated locomotive contributes no powered consumption. A supply
+must fit its pad; a refuel must fit the tank, draw real pad stock, and find
+the locomotive physically at that pad and released from its train. A future
+arrival or a refuel scheduled after the entry phase cannot supply an earlier
+departure. A failed event changes neither stock nor the committed prefix.
+
+The physical report's `fuel.events`, `tanks` and `pads` show the committed
+quantity evidence. Combined onward execution includes incoming movement, so
+commercial pricing uses that one replay instead of adding both reports.
+Authored `meter_at_ms` and commercial `management.close_ms` split active
+traversals without changing total fuel or rounding. Observation horizons
+never add new meter events: an unfinished interval enters the report only
+when its next configured meter or head exit commits. Checkpoint resume
+preserves stock, fractional carry and the exact event history.
+
+`commercial.fuel.opening_values` supplies an optional whole-stock
+`total_cents` for each opening location, such as
+`{"location":{"kind":"locomotive","id":102},"total_cents":100000}`.
+`commercial.fuel.supplies` prices whole external receipts by their physical
+`id`, `supplier`, and optional `total_cents`. These are synthetic USD inputs.
+The inventory fold keeps each lot's original acquisition order and offset
+range through refuelling. Its cumulative floor allocation preserves every
+cent: splitting or transferring a one-cent, three-unit lot still expenses
+one cent when all three units are consumed. Missing basis retains physical
+quantities and a typed pricing gap; it never becomes free fuel.
+
+An external acquisition opens one `fuel_purchase` payable with the stable
+leg `fuel:supply:<id>`. Opening stock, refuelling and consumption create no
+supplier obligations. Consumption reduces stock value and creates operating
+expense; only an explicit negative `cash_moved` settlement pays a supplier,
+and `cash_applied` links it to the purchase. The example buys 100 litres,
+refuells locomotive 101, reuses that tank on trains 1 and 3, and pays the
+supplier later. `commercial.fuel` reports acquisitions, transfers, priced
+issues, groups by attribution and period, closing stock, and gaps. Its
+quantities must reconcile exactly with the physical tanks and pads.
+
+`recognized_modeled_fuel_cost_cents` and
+`revenue_less_modeled_fuel_cost_cents` expose the priced consumption result;
+the latter is null when relevant pricing is incomplete. With crew pricing,
+`revenue_less_crew_and_modeled_fuel_cost_cents` includes both expenses. The
+fuel card represents inventory of the commercial carrier's named operating
+pool. Light-engine fuel needs an explicit
+`commercial.fuel.cost_centres` row `{ "unit": 1, "cost_centre": "yard" }`
+for each traversed authority unit; an absent mapping leaves an attribution
+gap instead of assigning positioning fuel to a freight train.
+
+This is a synthetic powered-head model, not calibrated engine telemetry or
+a total-profit calculation. Idling, yard-work fuel, and the separate empty
+supply phase are explicitly unmodeled. A fuel card combined with that separate
+resource phase is refused: it cannot reset a reused engine's tank or refuel
+it at a future inherited location. The rate card's provenance and these
+coverage limits remain visible in the reports.
 
 ## Pay for contracted terminal handling
 
@@ -231,12 +302,13 @@ checkpoint resume retain earlier accounting closes.
 crew-only fields retain their meaning. Configured terminal contracts add
 `recognized_terminal_handling_cost_cents`, `recognized_operating_cost_cents`,
 `operating_cost_scope` and `revenue_less_recorded_operating_cost_cents`.
-The combined cost includes configured crew pay and terminal service charges.
+The combined cost includes configured crew pay, terminal service charges,
+and modeled fuel consumption when its pricing card is present.
 The revenue-minus-cost field is null while observed contracted jobs or
 configured payroll are incomplete, or freight pricing has gaps.
 `complete_for_started_work` covers only this carrier's observed contracted
 jobs. The scope excludes uncontracted service and costs without their own
-actual producers, including fuel, equipment hire and maintenance; this
+actual producers, including unmodeled fuel activity, equipment hire and maintenance; this
 remains a partial operating-cost comparison.
 
 ## Protect freight routes during maintenance

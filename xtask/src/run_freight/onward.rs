@@ -136,6 +136,9 @@ impl Service {
     pub(super) fn train(&self) -> Result<EntityKey, String> {
         physical::key(2, self.train)
     }
+    pub(super) fn fuel_notch(&self) -> Result<(EntityKey, u8), String> {
+        Ok((self.train()?, self.notch))
+    }
     pub(super) fn movement<'a>(&self, dated: &'a DatedGraph) -> Result<&'a CarryingLeg, String> {
         dated
             .labels
@@ -455,6 +458,7 @@ pub(super) struct View {
     pub report: Value,
     pub crew_duties: Option<Vec<frr_kernel::movement::CrewDutyJournal>>,
     pub crew_coverage: Vec<frr_kernel::movement::CrewCoverage>,
+    pub fuel: Option<super::fuel::View>,
     pub terminal_starts: Vec<TerminalStart>,
     pub terminal_completions: Vec<TerminalCompletion>,
     pub pending: usize,
@@ -1029,7 +1033,11 @@ pub(super) fn prepare(
     }
     let guards = ReplayGuards {
         crews,
-        fuel: None,
+        fuel: physical
+            .fuel
+            .as_ref()
+            .map(|card| card.bind(&script, &physical.yards, power.as_ref()))
+            .transpose()?,
         power,
         equipment,
     };
@@ -1579,12 +1587,29 @@ impl Prepared {
             .equipment
             .as_ref()
             .map(|plan| super::equipment::report(&movement, plan, until));
+        let fuel = self
+            .guards
+            .fuel
+            .as_ref()
+            .map(|plan| {
+                super::fuel::observe(
+                    &movement,
+                    plan,
+                    self.guards
+                        .power
+                        .as_ref()
+                        .ok_or("onward fuel has no named power binding")?,
+                    until,
+                )
+            })
+            .transpose()?;
         let mut view = View {
             saved,
             crew_duties: movement
                 .crew_duty_journals()
                 .map_err(|e| format!("freight crew cost journals: {e}"))?,
             crew_coverage: movement.crew_coverage().to_vec(),
+            fuel,
             terminal_starts,
             terminal_completions: observed_completions,
             pending,
@@ -1610,6 +1635,9 @@ impl Prepared {
             view.report["maintenance"] =
                 super::maintenance::report(&self.script.resources, &movement);
         }
+        if let Some(fuel) = &view.fuel {
+            view.report["fuel"] = fuel.report.clone();
+        }
         Ok(view)
     }
 }
@@ -1630,7 +1658,9 @@ mod destination_setout_tests {
         let scenario: physical::Scenario =
             serde_json::from_value(input["physical"].clone()).unwrap();
         let digest = Digest::hash(b"onward-destination-setout-test");
-        let physical = scenario.prepare(timetable.epoch(), &dated, digest).unwrap();
+        let physical = scenario
+            .prepare(timetable.epoch(), &dated, digest, &[])
+            .unwrap();
         let calendar = TerminalCalendar::new(
             &physical.full,
             physical.terminals.clone(),

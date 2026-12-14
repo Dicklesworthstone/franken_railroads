@@ -46,6 +46,8 @@ pub(super) struct Scenario {
     #[serde(skip)]
     empty_crew_scenario: Option<Digest>,
     #[serde(default)]
+    fuel: Option<super::fuel::Card>,
+    #[serde(default)]
     equipment: Option<Value>,
     #[serde(default)]
     handoffs: Vec<super::interchange::Agreement>,
@@ -139,6 +141,7 @@ pub(super) struct Prepared {
     pub(super) crew: Option<Value>,
     pub(super) execute_crew_duties: bool,
     pub(super) power: Option<Value>,
+    pub(super) fuel: Option<super::fuel::Prepared>,
     pub(super) power_prior: Option<super::power::Continuation>,
     pub(super) empty_resource_boundary: Option<Tick>,
     pub(super) empty_crew_release: Option<Tick>,
@@ -170,6 +173,7 @@ pub(super) struct View {
     pub terminal_completions: Vec<TerminalCompletion>,
     pub crew_duties: Option<Vec<frr_kernel::movement::CrewDutyJournal>>,
     pub crew_coverage: Vec<frr_kernel::movement::CrewCoverage>,
+    pub fuel: Option<super::fuel::View>,
 }
 
 /// Hand typed terminal work to observers only after its physical
@@ -319,6 +323,10 @@ pub(super) fn compile_destination_setouts(
 }
 
 impl Scenario {
+    pub(super) fn has_fuel(&self) -> bool {
+        self.fuel.is_some()
+    }
+
     pub(in crate::run_freight) fn possession_plan(
         &self,
         resources: &[frr_kernel::movement::TrackResource],
@@ -430,7 +438,14 @@ impl Scenario {
         epoch: ScenarioEpoch,
         dated: &DatedGraph,
         digest: Digest,
+        fuel_period_ends: &[Tick],
     ) -> Result<Prepared, String> {
+        if self.fuel.is_some() && self.empty_resource_boundary.is_some() {
+            return Err(
+                "fuel stock continuation from the separate empty-supply phase is not yet supported"
+                    .into(),
+            );
+        }
         for service in &self.onward {
             if service.is_positioning() && (self.crew.is_none() || self.power.is_none()) {
                 return Err(
@@ -448,6 +463,11 @@ impl Scenario {
         }
         let bytes = serde_json::to_vec(&self.freight).map_err(|e| e.to_string())?;
         let mut source = source::freight(&self.card, self.seed, &bytes, epoch)?;
+        let fuel = self
+            .fuel
+            .as_ref()
+            .map(|card| card.prepare(&self.freight, &self.onward, fuel_period_ends))
+            .transpose()?;
         super::maintenance::prepare(&mut source, &self.possessions)?;
         super::onward::park(&mut source, &self.onward, dated)?;
         let mut yards = Vec::new();
@@ -636,7 +656,13 @@ impl Scenario {
         }
         let guards = ReplayGuards {
             crews,
-            fuel: None,
+            fuel: if self.onward.is_empty() {
+                fuel.as_ref()
+                    .map(|card| card.bind(&source.script, &yards, power.as_ref()))
+                    .transpose()?
+            } else {
+                None
+            },
             equipment: if self.onward.is_empty() {
                 self.equipment
                     .as_ref()
@@ -707,6 +733,7 @@ impl Scenario {
             crew: self.crew.clone(),
             execute_crew_duties: super::crews::execute_duties(self.crew.as_ref())?,
             power: self.power.clone(),
+            fuel,
             power_prior: self.power_prior.clone(),
             empty_resource_boundary: self.empty_resource_boundary,
             empty_crew_release: self.empty_crew_release,
@@ -965,6 +992,25 @@ impl Prepared {
             report["maintenance"] =
                 super::maintenance::report(&self.source.script.resources, &movement);
         }
+        let fuel = self
+            .guards
+            .fuel
+            .as_ref()
+            .map(|plan| {
+                super::fuel::observe(
+                    &movement,
+                    plan,
+                    self.guards
+                        .power
+                        .as_ref()
+                        .ok_or("fuel has no named power binding")?,
+                    until,
+                )
+            })
+            .transpose()?;
+        if let Some(fuel) = &fuel {
+            report["fuel"] = fuel.report.clone();
+        }
         Ok(View {
             saved,
             report,
@@ -976,6 +1022,7 @@ impl Prepared {
                 .crew_duty_journals()
                 .map_err(|e| format!("physical crew journals: {e:?}"))?,
             crew_coverage: movement.crew_coverage().to_vec(),
+            fuel,
         })
     }
 }
@@ -999,6 +1046,7 @@ mod destination_setout_tests {
                 timetable.epoch(),
                 &dated,
                 Digest::hash(b"destination-setout-test"),
+                &[],
             )
             .unwrap()
     }

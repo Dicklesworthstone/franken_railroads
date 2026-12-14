@@ -1,6 +1,7 @@
 //! Resolve the synthetic shipper channel before planning. Only successful
 //! orders can supply loaded releases. Each visible transcript is a prefix.
 pub(super) mod crew_pay;
+mod fuel;
 mod supply;
 pub(super) mod terminal_handling;
 
@@ -34,6 +35,7 @@ pub(super) struct Program {
     #[serde(default)]
     management: Management,
     crew_pay: Option<crew_pay::Terms>,
+    fuel: Option<fuel::Terms>,
     terminal_handling: Option<terminal_handling::Terms>,
 }
 
@@ -101,6 +103,7 @@ pub(super) struct Actual<'a> {
     pub(super) physical: Option<&'a physical::Prepared>,
     pub(super) final_legs: Option<&'a BTreeMap<Digest, Option<EventKey>>>,
     pub(super) crews: Option<crew_pay::Actual<'a>>,
+    pub(super) fuel: Option<&'a super::fuel::View>,
     pub(super) terminal_handling: Option<terminal_handling::Actual<'a>>,
     // Every configured customer-work car has a key, even before its release.
     // None means unloading has not committed at this observation horizon.
@@ -108,12 +111,24 @@ pub(super) struct Actual<'a> {
 }
 
 impl Program {
+    pub(super) fn fuel_period_ends(&self) -> Vec<Tick> {
+        self.management
+            .close_ms
+            .iter()
+            .copied()
+            .map(Tick::new)
+            .collect()
+    }
+
     pub(super) fn resolve(
         &mut self,
         epoch: ScenarioEpoch,
         batches: &mut Vec<Batch>,
         physical: Option<&super::physical::Scenario>,
     ) -> Result<Resolved, String> {
+        if self.fuel.is_some() && !physical.is_some_and(super::physical::Scenario::has_fuel) {
+            return Err("commercial fuel pricing requires physical fuel execution".into());
+        }
         if self.terminal_handling.is_some() && physical.is_none() {
             return Err("terminal handling requires physical execution".into());
         }
@@ -507,6 +522,19 @@ impl Resolved {
             .as_ref()
             .map(|terms| terms.recognize(program.carrier, actual.crews, until, &mut recognized))
             .transpose()?;
+        let fuel = program
+            .fuel
+            .as_ref()
+            .map(|terms| {
+                terms.recognize(
+                    program.carrier,
+                    actual.fuel,
+                    &program.fuel_period_ends(),
+                    until,
+                    &mut recognized,
+                )
+            })
+            .transpose()?;
         let handling = program
             .terminal_handling
             .as_ref()
@@ -523,6 +551,7 @@ impl Resolved {
         let management = project(&program.management, &recognized, until.get())?;
         let pending = detention_pending
             || payroll.as_ref().is_some_and(|pay| pay.pending)
+            || fuel.as_ref().is_some_and(|fuel| fuel.pending)
             || handling.as_ref().is_some_and(|expense| expense.pending)
             || self.events.last().is_some_and(|(t, _)| *t > until)
             || program.loads.iter().any(|l| {
@@ -545,27 +574,79 @@ impl Resolved {
         let mut report = json!({"scope":"synthetic_through_rate_at_destination_terminal","currency":"USD",
             "pending":pending,"events":events,"released_cars":cars,"charges":charges,"pricing_gaps":gaps,
             "recognized_cents":total,"management":management});
-        if let Some(handling) = handling {
-            let operating_cost = handling
-                .cost_cents
+        if let Some(fuel) = &fuel {
+            report["recognized_modeled_fuel_cost_cents"] = json!(fuel.cost_cents);
+            report["revenue_less_modeled_fuel_cost_cents"] = if fuel.complete && freight_priced {
+                fuel.cost_cents
+                    .map(|cost| total.checked_sub(cost).ok_or("fuel margin overflow"))
+                    .transpose()?
+                    .map_or(Value::Null, |amount| json!(amount))
+            } else {
+                Value::Null
+            };
+            if let Some(payroll) = &payroll {
+                report["revenue_less_crew_and_modeled_fuel_cost_cents"] =
+                    if fuel.complete && payroll.complete && freight_priced {
+                        fuel.cost_cents
+                            .map(|cost| {
+                                total
+                                    .checked_sub(payroll.cost_cents)
+                                    .and_then(|margin| margin.checked_sub(cost))
+                                    .ok_or("crew and fuel margin overflow")
+                            })
+                            .transpose()?
+                            .map_or(Value::Null, |amount| json!(amount))
+                    } else {
+                        Value::Null
+                    };
+            }
+            report["fuel"] = fuel.report.clone();
+        }
+        if handling.is_some() || fuel.is_some() {
+            let other_cost = handling
+                .as_ref()
+                .map_or(0, |expense| expense.cost_cents)
                 .checked_add(payroll.as_ref().map_or(0, |pay| pay.cost_cents))
                 .ok_or("recorded operating costs overflow")?;
+            let operating_cost = match &fuel {
+                Some(fuel) => fuel
+                    .cost_cents
+                    .map(|cost| {
+                        other_cost
+                            .checked_add(cost)
+                            .ok_or("recorded operating costs overflow")
+                    })
+                    .transpose()?,
+                None => Some(other_cost),
+            };
             let mut scope = Vec::new();
             if program.crew_pay.is_some() {
                 scope.push("actual_crew_pay");
             }
-            scope.push("contracted_terminal_handling");
-            report["recognized_terminal_handling_cost_cents"] = json!(handling.cost_cents);
+            if handling.is_some() {
+                scope.push("contracted_terminal_handling");
+            }
+            if fuel.is_some() {
+                scope.push("modeled_powered_head_fuel");
+            }
             report["recognized_operating_cost_cents"] = json!(operating_cost);
             report["operating_cost_scope"] = json!(scope);
-            report["revenue_less_recorded_operating_cost_cents"] = if handling.complete
-                && payroll.as_ref().is_none_or(|pay| pay.complete)
-                && freight_priced
-            {
-                json!(total.checked_sub(operating_cost).ok_or("margin overflow")?)
-            } else {
-                Value::Null
-            };
+            report["revenue_less_recorded_operating_cost_cents"] =
+                if handling.as_ref().is_none_or(|expense| expense.complete)
+                    && payroll.as_ref().is_none_or(|pay| pay.complete)
+                    && fuel.as_ref().is_none_or(|fuel| fuel.complete)
+                    && freight_priced
+                {
+                    operating_cost
+                        .map(|cost| total.checked_sub(cost).ok_or("margin overflow"))
+                        .transpose()?
+                        .map_or(Value::Null, |margin| json!(margin))
+                } else {
+                    Value::Null
+                };
+        }
+        if let Some(handling) = handling {
+            report["recognized_terminal_handling_cost_cents"] = json!(handling.cost_cents);
             report["terminal_handling"] = handling.report;
         }
         if let Some(payroll) = payroll {
