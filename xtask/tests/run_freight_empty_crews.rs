@@ -147,7 +147,11 @@ fn assert_exact_pay(report: &Value) {
         line("start".into(), 0, 100);
         for (activity, quantity_ms) in quantities {
             if activity != "rest" {
-                line(format!("activity:{activity}"), quantity_ms, fixture_cents(quantity_ms));
+                line(
+                    format!("activity:{activity}"),
+                    quantity_ms,
+                    fixture_cents(quantity_ms),
+                );
             }
         }
     }
@@ -155,12 +159,22 @@ fn assert_exact_pay(report: &Value) {
     let pay = &report["commercial"]["crew_pay"];
     let mut actual = pay["charges"].as_array().unwrap().clone();
     actual.sort_by(|a, b| a["leg"].as_str().cmp(&b["leg"].as_str()));
-    assert_eq!(actual, expected, "empty and loaded actual work must be paid exactly once");
+    assert_eq!(
+        actual, expected,
+        "empty and loaded actual work must be paid exactly once"
+    );
     let total: i64 = actual.iter().map(|charge| integer(&charge["cents"])).sum();
     assert_eq!(pay["recognized_cents"], total);
     assert_eq!(report["commercial"]["recognized_crew_cost_cents"], total);
-    let identities: BTreeSet<_> = actual.iter().map(|charge| charge["leg"].as_str().unwrap()).collect();
-    assert_eq!(identities.len(), actual.len(), "a carried duty was charged twice");
+    let identities: BTreeSet<_> = actual
+        .iter()
+        .map(|charge| charge["leg"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        identities.len(),
+        actual.len(),
+        "a carried duty was charged twice"
+    );
 }
 
 #[test]
@@ -169,12 +183,28 @@ fn empty_crews_continue_into_loaded_work_without_erasing_history_or_double_pay()
     let file = input("whole-crew-chain", &scenario);
     let whole = parsed(run(&file, FINISH, &[]));
     assert_eq!(whole["status"], "completed");
-    assert_eq!(empty_crews(&whole)["actual_duties"].as_array().unwrap().len(), 6);
-    assert_eq!(loaded_crews(&whole)["actual_duties"].as_array().unwrap().len(), 8);
+    assert_eq!(
+        empty_crews(&whole)["actual_duties"]
+            .as_array()
+            .unwrap()
+            .len(),
+        6
+    );
+    assert_eq!(
+        loaded_crews(&whole)["actual_duties"]
+            .as_array()
+            .unwrap()
+            .len(),
+        8
+    );
     assert_eq!(duties(&whole).len(), 14);
     assert_exact_pay(&whole);
     let start_charges = whole["commercial"]["crew_pay"]["charges"]
-        .as_array().unwrap().iter().filter(|row| row["kind"] == "start").count();
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["kind"] == "start")
+        .count();
     assert_eq!(start_charges, 14);
     assert_eq!(whole["commercial"]["crew_pay"]["pricing_gaps"], json!([]));
     assert_eq!(whole["commercial"]["crew_pay"]["pending_duties"], json!([]));
@@ -185,29 +215,62 @@ fn empty_crews_continue_into_loaded_work_without_erasing_history_or_double_pay()
         assert_eq!(loaded["report_terminal"], 1);
         assert_eq!(loaded["history"]["basis"], empty["history"]["basis"]);
         let release = integer(&empty["released_by"]["t"]);
-        let call = loaded_crews(&whole)["coverage"].as_array().unwrap().iter()
-            .find(|row| row["train"] == "1").unwrap();
+        let call = loaded_crews(&whole)["coverage"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["train"] == "1")
+            .unwrap();
         assert!(integer(&call["called_ms"]) - release >= 7_200_000);
         let mut history = empty["history"]["records"].as_array().unwrap().clone();
-        history.extend(empty["closed"].as_array().unwrap().iter().map(|row| row["record"].clone()));
+        history.extend(
+            empty["closed"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| row["record"].clone()),
+        );
         let carried = loaded["history"]["records"].as_array().unwrap();
-        assert!(carried.starts_with(&history), "empty duty history disappeared on loaded call");
-        assert!(carried.iter().any(|row| {
-            row["activity"] == "rest" && integer(&row["from"]) == release
-        }));
+        assert!(
+            carried.starts_with(&history),
+            "empty duty history disappeared on loaded call"
+        );
+        assert!(
+            carried
+                .iter()
+                .any(|row| { row["activity"] == "rest" && integer(&row["from"]) == release })
+        );
     }
-    let first_release = empty_crews(&whole)["actual_duties"].as_array().unwrap().iter()
-        .map(|row| integer(&row["released_by"]["t"])).min().unwrap();
-    let last_release = empty_crews(&whole)["actual_duties"].as_array().unwrap().iter()
-        .map(|row| integer(&row["released_by"]["t"])).max().unwrap();
+    let first_release = empty_crews(&whole)["actual_duties"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| integer(&row["released_by"]["t"]))
+        .min()
+        .unwrap();
+    let last_release = empty_crews(&whole)["actual_duties"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| integer(&row["released_by"]["t"]))
+        .max()
+        .unwrap();
     let before = parsed(run(&file, first_release - 1, &[]));
     assert_eq!(before["commercial"]["crew_pay"]["charges"], json!([]));
-    assert!(!duties(&before).is_empty(), "early work should be open, not absent");
-    assert!(loaded_crews(&before).is_null(), "future rebased crew state leaked before release");
+    assert!(
+        !duties(&before).is_empty(),
+        "early work should be open, not absent"
+    );
+    assert!(
+        loaded_crews(&before).is_null(),
+        "future rebased crew state leaked before release"
+    );
     assert_exact_pay(&before);
     let checkpoint = path("before-crew-handoff");
     let prefix = parsed(run(
-        &file, last_release - 1, &["--checkpoint", checkpoint.to_str().unwrap()],
+        &file,
+        last_release - 1,
+        &["--checkpoint", checkpoint.to_str().unwrap()],
     ));
     assert!(loaded_crews(&prefix).is_null());
     assert_exact_pay(&prefix);
@@ -216,8 +279,15 @@ fn empty_crews_continue_into_loaded_work_without_erasing_history_or_double_pay()
             assert!(integer(&row["released_by"]["t"]) < last_release);
         }
     }
-    let resumed = parsed(run(&file, FINISH, &["--resume", checkpoint.to_str().unwrap()]));
-    assert_eq!(resumed, whole, "crew handoff changed across checkpoint resume");
+    let resumed = parsed(run(
+        &file,
+        FINISH,
+        &["--resume", checkpoint.to_str().unwrap()],
+    ));
+    assert_eq!(
+        resumed, whole,
+        "crew handoff changed across checkpoint resume"
+    );
     eprintln!(
         "six empty and eight loaded duties retain actual history and rest, recognize each wage once at release, hide future crew state, and resume exactly"
     );
@@ -238,54 +308,102 @@ fn empty_crew_waiting_transport_and_independent_evidence_use_the_same_board() {
     assert_exact_pay(&waiting);
 
     let mut transported = fixture();
-    transported["physical"]["crew"]["calls"].as_array_mut().unwrap().iter_mut()
-        .find(|call| call["train"] == 50).unwrap()["release_transport"] =
+    transported["physical"]["crew"]["calls"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|call| call["train"] == 50)
+        .unwrap()["release_transport"] =
         json!({"to_terminal": 2, "wait_ms": 600_000, "duration_ms": 300_000});
-    let journey = parsed(run(&input("empty-crew-return-road", &transported), FINISH, &[]));
+    let journey = parsed(run(
+        &input("empty-crew-return-road", &transported),
+        FINISH,
+        &[],
+    ));
     for employee in [501, 502] {
         let returned = duty(&journey, 50, employee);
         assert_eq!(returned["release_terminal"], 2);
-        assert_eq!(returned["closed"].as_array().unwrap().last().unwrap()["record"]["activity"],
-            "deadhead_toward_release");
-        assert!(integer(&returned["released_by"]["t"]) >
-            integer(&duty(&control, 50, employee)["released_by"]["t"]));
+        assert_eq!(
+            returned["closed"].as_array().unwrap().last().unwrap()["record"]["activity"],
+            "deadhead_toward_release"
+        );
+        assert!(
+            integer(&returned["released_by"]["t"])
+                > integer(&duty(&control, 50, employee)["released_by"]["t"])
+        );
     }
-    let west = loaded_crews(&journey)["coverage"].as_array().unwrap().iter()
-        .find(|row| row["train"] == "2").unwrap();
-    assert_eq!(west["engineer"], "201", "a returning crew jumped an untouched board turn");
+    let west = loaded_crews(&journey)["coverage"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["train"] == "2")
+        .unwrap();
+    assert_eq!(
+        west["engineer"], "201",
+        "a returning crew jumped an untouched board turn"
+    );
     assert_eq!(west["conductor"], "202");
     assert_exact_pay(&journey);
 
     let mut no_rest = fixture();
     no_rest["physical"]["crew"]["roster"]["regimes"][0]["minimum_rest_ms"] = json!(72_000_000);
-    refused(run(&input("empty-history-cannot-reset", &no_rest), FINISH, &[]), "crew");
+    refused(
+        run(&input("empty-history-cannot-reset", &no_rest), FINISH, &[]),
+        "crew",
+    );
 
     let release = integer(&duty(&control, 52, 701)["released_by"]["t"]);
     let mut unauthored = fixture();
-    for employee in unauthored["physical"]["crew"]["roster"]["employees"].as_array_mut().unwrap() {
+    for employee in unauthored["physical"]["crew"]["roster"]["employees"]
+        .as_array_mut()
+        .unwrap()
+    {
         if [Some(701), Some(702)].contains(&employee["employee"].as_u64()) {
             employee["rest_windows"] = json!([{"start": -86_400_000, "end": release}]);
         }
     }
-    refused(run(&input("empty-unproved-rest", &unauthored), FINISH, &[]), "crew");
+    refused(
+        run(&input("empty-unproved-rest", &unauthored), FINISH, &[]),
+        "crew",
+    );
 
     let mut changed_truth = fixture();
     changed_truth["physical"]["crew"]["actual_roster"] =
         changed_truth["physical"]["crew"]["roster"].clone();
     let loaded_report = integer(&duty(&control, 1, 701)["reported_by"]["t"]);
     for employee in changed_truth["physical"]["crew"]["actual_roster"]["employees"]
-        .as_array_mut().unwrap()
+        .as_array_mut()
+        .unwrap()
     {
         if [Some(701), Some(702)].contains(&employee["employee"].as_u64()) {
             employee["certificates"][0]["valid"]["end"] = json!(loaded_report);
         }
     }
-    refused(run(&input("crew-truth-stays-independent", &changed_truth), FINISH, &[]), "crew");
+    refused(
+        run(
+            &input("crew-truth-stays-independent", &changed_truth),
+            FINISH,
+            &[],
+        ),
+        "crew",
+    );
 
     for (name, pointer, value) in [
-        ("duplicate-empty-call", "/physical/crew/calls/1/train", json!(50)),
-        ("unknown-loaded-call", "/physical/crew/calls/6/train", json!(99)),
-        ("unexecuted-empty-duty", "/physical/crew/execute_duties", json!(false)),
+        (
+            "duplicate-empty-call",
+            "/physical/crew/calls/1/train",
+            json!(50),
+        ),
+        (
+            "unknown-loaded-call",
+            "/physical/crew/calls/6/train",
+            json!(99),
+        ),
+        (
+            "unexecuted-empty-duty",
+            "/physical/crew/execute_duties",
+            json!(false),
+        ),
     ] {
         let mut invalid = fixture();
         *invalid.pointer_mut(pointer).unwrap() = value;

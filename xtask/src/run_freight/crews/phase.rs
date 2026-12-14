@@ -154,9 +154,7 @@ pub(in crate::run_freight) fn continue_after(
             if journal.report_terminal != employee.terminal
                 || !extends(&journal.history, &employee.history)
             {
-                return Err(
-                    "empty crew journal resets employee location or prior history".into(),
-                );
+                return Err("empty crew journal resets employee location or prior history".into());
             }
             let mut history = journal.history.clone();
             let records: Vec<_> = journal.closed.iter().map(|row| row.record).collect();
@@ -477,8 +475,7 @@ mod tests {
             "proposal rest split at call time must not replace the actual journal history"
         );
         let depart = released.checked_add(DurationMs::new(7_200_100)).unwrap();
-        let terms: CallTerms =
-            serde_json::from_value(card["calls"][0]["terms"].clone()).unwrap();
+        let terms: CallTerms = serde_json::from_value(card["calls"][0]["terms"].clone()).unwrap();
         let job = terms
             .job(
                 AssignmentRef {
@@ -569,10 +566,7 @@ mod tests {
                 employee.history.records[1].activity,
                 ActivityKind::OtherMandatoryService
             );
-            let proposal = projected
-                .iter()
-                .find(|row| row.id == employee.id)
-                .unwrap();
+            let proposal = projected.iter().find(|row| row.id == employee.id).unwrap();
             assert!(matches!(
                 proposal.history.basis,
                 HistoryBasis::DeclaredRested { .. }

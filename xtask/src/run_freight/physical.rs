@@ -955,12 +955,8 @@ impl Prepared {
         if let Some(plan) = &self.guards.power
             && self.empty_resource_boundary.is_none_or(|at| at <= until)
         {
-            report["power"] = super::power::report_with_prior(
-                &movement,
-                plan,
-                until,
-                self.power_prior.as_ref(),
-            )?;
+            report["power"] =
+                super::power::report_with_prior(&movement, plan, until, self.power_prior.as_ref())?;
         }
         if let Some(plan) = &self.guards.equipment {
             report["equipment"] = super::equipment::report(&movement, plan, until);

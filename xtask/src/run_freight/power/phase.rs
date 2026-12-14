@@ -139,13 +139,15 @@ impl Continuation {
         replay: &MovementReplay,
         yards: &[YardAnchorBinding],
     ) -> Result<Self, String> {
-        let card: Card =
-            serde_json::from_value(value.clone()).map_err(|e| format!("freight power card: {e}"))?;
+        let card: Card = serde_json::from_value(value.clone())
+            .map_err(|e| format!("freight power card: {e}"))?;
         let anchors = validate_units(&card.units, yards)?;
         let checked =
             check_power(plan).map_err(|e| format!("freight power empty allocation: {e}"))?;
         if replay.report().pending != 0 || card.units.len() != checked.plan().fleet.len() {
-            return Err("freight power continuation needs the complete guarded empty replay".into());
+            return Err(
+                "freight power continuation needs the complete guarded empty replay".into(),
+            );
         }
         for declared in &card.units {
             let unit = checked
@@ -457,10 +459,8 @@ mod tests {
         supplied["assignments"].as_array_mut().unwrap().push(json!({
             "train":51,"units":[{"locomotive":3,"powered":true}]
         }));
-        let declared = BTreeMap::from([
-            (key(2, 50).unwrap(), (1, 1)),
-            (key(2, 51).unwrap(), (1, 1)),
-        ]);
+        let declared =
+            BTreeMap::from([(key(2, 50).unwrap(), (1, 1)), (key(2, 51).unwrap(), (1, 1))]);
         let selected = BTreeSet::from([key(2, 50).unwrap()]);
         let loaded = BTreeSet::from([key(2, 1).unwrap()]);
         let split = split_empty_card(&supplied, &declared, &selected, &loaded, &yards()).unwrap();

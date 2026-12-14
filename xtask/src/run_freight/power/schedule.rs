@@ -115,7 +115,14 @@ impl Dispatch {
                     .any(|train| train.serial() == row.train)
             });
         }
-        let fixed = bind_card(fixed, incoming, departures, incoming_complements, yards, prior)?;
+        let fixed = bind_card(
+            fixed,
+            incoming,
+            departures,
+            incoming_complements,
+            yards,
+            prior,
+        )?;
         if let Some(assignments) = &assignments {
             for (train, assignment) in assignments {
                 validate_unissued_assignment(&duties[train], assignment, &fixed.fleet)?;

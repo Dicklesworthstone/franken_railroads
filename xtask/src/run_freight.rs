@@ -277,7 +277,10 @@ fn execute_scenario(
             _ => return Err("checkpoint physical source disagrees with the scenario".into()),
         }
         match (
-            scenario.resolved.as_ref().and_then(|source| source.empty_resources.as_ref()),
+            scenario
+                .resolved
+                .as_ref()
+                .and_then(|source| source.empty_resources.as_ref()),
             &saved.empty_resources,
         ) {
             (Some(source), Some(snapshot)) => {

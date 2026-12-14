@@ -123,7 +123,9 @@ impl EmptyPhase {
 
     pub(super) fn verify_saved(&self, saved: &Saved, until: Tick) -> Result<(), String> {
         if &self.advance(until)?.saved != saved {
-            return Err("empty resource checkpoint is not the committed prefix at its horizon".into());
+            return Err(
+                "empty resource checkpoint is not the committed prefix at its horizon".into(),
+            );
         }
         Ok(())
     }

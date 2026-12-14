@@ -657,16 +657,17 @@ impl Program {
             let mut power_hold = 0_u64;
             let mut crew_hold = 0_u64;
             for hold in &holds {
-                let duration = u64::try_from(
-                    i128::from(hold.to.get()) - i128::from(hold.from.get()),
-                )
-                .map_err(|_| "empty resource wait overflow")?;
+                let duration =
+                    u64::try_from(i128::from(hold.to.get()) - i128::from(hold.from.get()))
+                        .map_err(|_| "empty resource wait overflow")?;
                 let total = match hold.cause {
                     onward::HoldCause::Traffic => &mut traffic_hold,
                     onward::HoldCause::Power => &mut power_hold,
                     onward::HoldCause::Crew => &mut crew_hold,
                 };
-                *total = total.checked_add(duration).ok_or("empty resource wait overflow")?;
+                *total = total
+                    .checked_add(duration)
+                    .ok_or("empty resource wait overflow")?;
             }
             let setout = after(
                 admitted
@@ -781,12 +782,9 @@ impl Program {
         }
         let (script, options) = compile(&runs, &departures, &switches, &binding)?;
         let power = match (&power_cards, power_dispatch) {
-            (_, Some(dispatch)) => Some(dispatch.finish(
-                &script,
-                &departures,
-                &selected_complements,
-                &yards,
-            )?),
+            (_, Some(dispatch)) => {
+                Some(dispatch.finish(&script, &departures, &selected_complements, &yards)?)
+            }
             (Some(cards), None) => Some(power::bind(
                 &cards.empty,
                 &script,
@@ -820,9 +818,8 @@ impl Program {
                 })
                 .transpose()?
         };
-        let (crew_plan, crew_program, named_crews) = crew_binding.map_or(
-            (None, CrewDutyProgram::default(), None),
-            |binding| {
+        let (crew_plan, crew_program, named_crews) =
+            crew_binding.map_or((None, CrewDutyProgram::default(), None), |binding| {
                 (
                     Some(binding.plan),
                     CrewDutyProgram {
@@ -832,8 +829,7 @@ impl Program {
                     },
                     binding.assignments,
                 )
-            },
-        );
+            });
         let mut phase = EmptyPhase {
             script,
             options,
@@ -892,7 +888,9 @@ impl Program {
             replay.arrivals().map(|a| ((a.train, a.car), a)).collect();
         let mut reports = Vec::new();
         let mut events = Vec::new();
-        for (id, train, from, to, requested, ready, delay, power_hold, crew_hold, consist) in results {
+        for (id, train, from, to, requested, ready, delay, power_hold, crew_hold, consist) in
+            results
+        {
             let manifest = &named.movements[&id];
             let cut = replay
                 .committed_switches()
@@ -1017,7 +1015,9 @@ impl Program {
             .chain(phase.crew_released_at)
             .max();
         if cleared.is_some_and(|at| at >= before) {
-            return Err("physical empty resources must release before the loaded phase begins".into());
+            return Err(
+                "physical empty resources must release before the loaded phase begins".into(),
+            );
         }
         phase.completed = cleared;
         Ok(Executed {
