@@ -411,6 +411,9 @@ pub(super) struct Prepared {
     dispatch_binding: Digest,
     departure_timings: Vec<DepartureTiming>,
     covered_itineraries: Vec<(Digest, Tick)>,
+    /// The complete incoming/onward handling calendar also authenticates
+    /// destination setouts when no deferred jobs need a separate report.
+    destination_calendar: TerminalCalendar,
     terminal: Option<TerminalWork>,
 }
 
@@ -451,7 +454,10 @@ pub(super) struct View {
     pub final_legs: BTreeMap<Digest, Option<frr_kernel::EventKey>>,
 }
 
-fn preserve_work(previous: &TerminalReplay, next: &TerminalReplay) -> Result<(), String> {
+pub(super) fn preserve_work(
+    previous: &TerminalReplay,
+    next: &TerminalReplay,
+) -> Result<(), String> {
     for completion in previous.completions() {
         if next.completion(completion.arrival.car, completion.arrival.train) != Some(completion) {
             return Err("onward stage changed an earlier terminal work completion".into());
@@ -460,7 +466,10 @@ fn preserve_work(previous: &TerminalReplay, next: &TerminalReplay) -> Result<(),
     Ok(())
 }
 
-fn preserve_movement(previous: &MovementReplay, next: &MovementReplay) -> Result<(), String> {
+pub(super) fn preserve_movement(
+    previous: &MovementReplay,
+    next: &MovementReplay,
+) -> Result<(), String> {
     for arrival in previous.arrivals() {
         if !next.arrivals().any(|actual| actual == arrival) {
             return Err("onward stage changed a committed source arrival".into());
@@ -1051,7 +1060,7 @@ pub(super) fn prepare(
         // the physical source already reports its own initial jobs.
         Some(TerminalWork {
             source: full,
-            calendar,
+            calendar: calendar.clone(),
             onward_jobs,
         })
     };
@@ -1079,11 +1088,66 @@ pub(super) fn prepare(
         dispatch_binding,
         departure_timings,
         covered_itineraries: journey.covered,
+        destination_calendar: calendar,
         terminal,
     }))
 }
 
 impl Prepared {
+    /// Complete private movement facts, without evaluating future guarded
+    /// entry failures before states() reaches their observation horizon.
+    pub(super) fn destination_source(&self) -> Result<MovementReplay, String> {
+        let mut full = MovementReplay::with_options(self.script.clone(), self.options.clone())
+            .map_err(|e| format!("destination onward inputs: {e}"))?;
+        full.run(u64::MAX)
+            .map_err(|e| format!("destination onward execution: {e}"))?;
+        Ok(full)
+    }
+
+    pub(super) fn append_destination_setouts(
+        &mut self,
+        requests: &[physical::DestinationSetout],
+    ) -> Result<MovementReplay, String> {
+        let previous = self.destination_source()?;
+        let mut previous_work =
+            TerminalReplay::with_calendar(&previous, self.destination_calendar.clone())
+                .map_err(|e| format!("destination onward terminal inputs: {e:?}"))?;
+        previous_work
+            .run(u64::MAX)
+            .map_err(|e| format!("destination onward terminal execution: {e:?}"))?;
+        let (options, full) = physical::compile_destination_setouts(
+            &self.script,
+            &self.options,
+            &previous,
+            &previous_work,
+            requests,
+        )?;
+        let mut work = TerminalReplay::with_calendar(&full, self.destination_calendar.clone())
+            .map_err(|e| format!("destination onward terminal binding: {e:?}"))?;
+        work.run(u64::MAX)
+            .map_err(|e| format!("destination onward terminal execution: {e:?}"))?;
+        preserve_work(&previous_work, &work)?;
+        let terminal_source = self
+            .terminal
+            .as_ref()
+            .map(|_| {
+                let checkpoint = full.checkpoint();
+                MovementReplay::restore_with_options(
+                    self.script.clone(),
+                    options.clone(),
+                    checkpoint.bytes(),
+                    checkpoint.digest(),
+                )
+                .map_err(|e| format!("destination onward source: {e}"))
+            })
+            .transpose()?;
+        if let (Some(terminal), Some(source)) = (&mut self.terminal, terminal_source) {
+            terminal.source = source;
+        }
+        self.options = options;
+        Ok(full)
+    }
+
     fn states(
         &self,
         until: Tick,
@@ -1504,5 +1568,128 @@ impl Prepared {
                 super::maintenance::report(&self.script.resources, &movement);
         }
         Ok(view)
+    }
+}
+
+#[cfg(test)]
+mod destination_setout_tests {
+    use super::*;
+
+    fn prepared(report_terminal: bool) -> Prepared {
+        let mut input: Value = serde_json::from_slice(include_bytes!(
+            "../../../fixtures/shortline/physical-journey.json"
+        ))
+        .unwrap();
+        input["physical"]["onward"] = json!([]);
+        let timetable: crate::plan_trip::Timetable =
+            serde_json::from_value(input["timetable"].clone()).unwrap();
+        let (_, dated) = timetable.expand().unwrap();
+        let scenario: physical::Scenario =
+            serde_json::from_value(input["physical"].clone()).unwrap();
+        let digest = Digest::hash(b"onward-destination-setout-test");
+        let physical = scenario.prepare(timetable.epoch(), &dated, digest).unwrap();
+        let calendar = TerminalCalendar::new(
+            &physical.full,
+            physical.terminals.clone(),
+            physical.jobs.clone(),
+        )
+        .unwrap();
+        let terminal = report_terminal.then(|| TerminalWork {
+            source: physical.destination_source().unwrap(),
+            calendar: calendar.clone(),
+            onward_jobs: 0,
+        });
+        Prepared {
+            reports: Vec::new(),
+            script: physical.source.script.clone(),
+            options: physical.source.options.clone(),
+            guards: ReplayGuards::default(),
+            named_crews: None,
+            execute_crew_duties: false,
+            crew_reliefs: Vec::new(),
+            crew_transports: Vec::new(),
+            crew_release_transports: Vec::new(),
+            requested_departures: physical.source.requested_departures.clone(),
+            recovery_input: BoardingInput {
+                input: digest,
+                epoch: physical.full.epoch(),
+                rows: Vec::new(),
+                readiness: Vec::new(),
+            },
+            recovery_causes: Vec::new(),
+            selections: Vec::new(),
+            yards: physical.yards.clone(),
+            onward_trains: BTreeSet::new(),
+            moves: Vec::new(),
+            dispatch_binding: digest,
+            departure_timings: Vec::new(),
+            covered_itineraries: Vec::new(),
+            destination_calendar: calendar,
+            terminal,
+        }
+    }
+
+    #[test]
+    fn destination_setout_keeps_incoming_handling_with_or_without_onward_work_report() {
+        for report_terminal in [false, true] {
+            let mut prepared = prepared(report_terminal);
+            let source = prepared.destination_source().unwrap();
+            let car = physical::key(3, 1).unwrap();
+            let arrival = source.arrivals().find(|row| row.car == car).unwrap();
+            let mut work =
+                TerminalReplay::with_calendar(&source, prepared.destination_calendar.clone())
+                    .unwrap();
+            work.run(u64::MAX).unwrap();
+            let handling = *work.completion(car, arrival.train).unwrap();
+            let request = physical::DestinationSetout {
+                car,
+                train: arrival.train,
+                at: arrival.at,
+                delay: DurationMs::new(23),
+                custodian: prepared
+                    .script
+                    .runs
+                    .iter()
+                    .find(|run| run.train == arrival.train)
+                    .unwrap()
+                    .railroad,
+            };
+            let full = prepared.append_destination_setouts(&[request]).unwrap();
+            preserve_movement(&source, &full).unwrap();
+            let cut = full
+                .committed_switches()
+                .find(|cut| cut.work.set_out.contains(&car))
+                .unwrap();
+            assert_eq!(
+                cut.committed_by.t,
+                handling.ready_at().checked_add(request.delay).unwrap()
+            );
+            if let Some(terminal) = &prepared.terminal {
+                assert_eq!(terminal.source.script_digest(), full.script_digest());
+            }
+            let (prefix, _, _, saved) = prepared
+                .states(Tick::new(cut.committed_by.t.get() - 1), None)
+                .unwrap();
+            assert_eq!(
+                prefix.roster().location(car),
+                Some(CarLocation::Train(arrival.train))
+            );
+            let (resumed, _, terminal, resumed_saved) =
+                prepared.states(cut.committed_by.t, Some(&saved)).unwrap();
+            let (direct, _, _, direct_saved) = prepared.states(cut.committed_by.t, None).unwrap();
+            assert_eq!(
+                resumed.roster().location(car),
+                Some(CarLocation::External(request.custodian))
+            );
+            assert_eq!(resumed.report(), direct.report());
+            assert!(resumed_saved == direct_saved);
+            match terminal {
+                Some(work) => assert_eq!(work.completion(car, arrival.train), Some(&handling)),
+                None => assert!(!report_terminal),
+            }
+        }
+        eprintln!(
+            "onward destination setout: incoming handling remains binding without deferred reports; updated terminal source and movement resume are prefix-exact"
+        );
     }
 }

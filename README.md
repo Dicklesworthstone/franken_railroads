@@ -334,9 +334,63 @@ The current physical supply program supports direct empty trips in carrier 1
 custody. Every empty move must clear and set out before the initial loaded
 script and all onward or locomotive-positioning departures. This explicit
 phase boundary keeps the separate empty and loaded calendars from overlapping.
-Multiple-leg empty transfers, named crew and locomotive circulation for empty
-trains, and destination unloading remain separate capabilities. Locomotive
-complements for this phase are scenario declarations.
+Multiple-leg empty transfers and named crew and locomotive circulation for empty
+trains remain separate capabilities. Locomotive complements for this phase are
+scenario declarations. Destination work can follow the loaded journey below.
+
+## Unload delivered cars and return reported empty inventory
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/customer-cycle-journey.json --until-ms 100000000
+```
+
+This example follows two named cars from the empty pool, through physical empty
+positioning, loading and loaded carriage, into a customer facility with one
+unloading spot. The final checked itinerary selects each car's train and
+destination, including an accepted recovery. Actual terminal arrival and any
+required terminal handling determine when the car can be set out. The kernel
+executes that cut before customer spotting starts; a planned delivery cannot
+create customer work. Cars held at the origin retain `awaiting_destination`
+status and produce no empty inventory.
+
+The optional top-level `unloading` object declares `sites` and `jobs`. Each site
+maps a `site` identity to an existing physical `yard` and a positive `spots`
+count. A job names its `car` and `site`, plus positive `setout_ms`, `spot_ms` and
+`unload_ms` durations. `report_lag_ms` defaults to zero. The example uses
+60,000 ms for setout, 300,000 ms for spotting, 1,200,000 ms for unloading and
+600,000 ms for reporting. Jobs use deterministic FIFO spot assignments; the
+spot is occupied through spotting and unloading and becomes free at completion.
+Destination setouts are appended after existing physical cuts to preserve their
+committed identities, so an existing later cut can delay this work.
+
+The `unloading.cars` report distinguishes arrival, waiting for a customer spot,
+spotting, unloading, `empty_unreported` and `released_empty`. Every admitted job
+retains its car, shipment, promise, final itinerary, actual train, custodian and
+arrival/setout/placement/completion/report event keys. Payload remains aboard
+until the completion transaction, then becomes zero while tare, dimensions,
+identity and custody remain unchanged. `release_to_empty_ms` uses the declared
+cycle definition of loaded release to physical empty release; report latency
+does not add physical unloading time. Existing terminal-arrival billing keeps
+its original earning event.
+
+Supply an optional `unloading.inventory` table in the `assign-car-orders`
+input format to carry equipment facts frozen by the loaded release into the
+return inventory. A later inventory report is refused so this cycle cannot
+erase a newer assignment or load.
+The output's `unloading.inventory` is directly usable by that allocator.
+Rows appear only after both the empty-release report and the supplied equipment
+facts are delivered. Their location and stock reflect the completed unloading;
+car type, mechanical disposition and permitted sites are preserved. Availability
+also retains any later restriction in the supplied row. An unloaded repair-only
+car stays repair-only and cannot fill a new revenue order.
+
+The unloading snapshot is included in the regular `--checkpoint` / `--resume`
+path. Resume authenticates the physical source, facility configuration, committed
+work and observation horizon, including prefixes between physical completion
+and report delivery. The customer facility is a finite synthetic work pool with
+off-network staging; detailed customer-track geometry, switching crew and power
+circulation, conditioning, and a second physical shipment using the returned
+empty require their own execution models.
 
 ## Fulfill accepted quotes with named empty cars
 

@@ -5,20 +5,22 @@ mod loading;
 use super::*;
 use crate::run_physical::source;
 use frr_core::{
-    key::{EntityKindRegistry, EventKey, YardId},
+    key::{EntityKindRegistry, EventKey, RailroadId, YardId},
     quantity::DurationMs,
     service::ServiceRun,
     time::ScenarioEpoch,
 };
 use frr_kernel::{
     boarding::ReadinessOrder,
+    entity::{CarLocation, SwitchWork},
     movement::{
         CrewDutyProgram, CrewReleaseTransport, CrewRelief, CrewTransport, MovementReplay,
-        ReplayGuards, TrainCrewAssignment,
+        MovementScript, ReplayGuards, ReplayOptions, ScheduledSwitch, TrainCrewAssignment,
         connection::{ConnectionInput, TrainServiceBinding, YardAnchorBinding, bind_connection},
     },
     terminal::{TerminalJob, TerminalReplay, TerminalSpec},
 };
+use frr_net_schema::AnchorId;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -154,6 +156,129 @@ pub(super) struct View {
     pub arrivals: BTreeMap<(EntityKey, EntityKey), frr_kernel::movement::CarArrival>,
     pub crew_duties: Option<Vec<frr_kernel::movement::CrewDutyJournal>>,
     pub crew_coverage: Vec<frr_kernel::movement::CrewCoverage>,
+}
+
+/// A destination already joined to its active final carrying leg by the caller.
+/// Physical admission still authenticates the car, arrival, handling and cut.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct DestinationSetout {
+    pub car: EntityKey,
+    pub train: EntityKey,
+    pub at: AnchorId,
+    pub delay: DurationMs,
+    pub custodian: RailroadId,
+}
+
+/// Append terminal cuts without renumbering any earlier switch payload or key.
+/// All changes remain private until the whole movement replay has succeeded.
+pub(super) fn compile_destination_setouts(
+    script: &MovementScript,
+    options: &ReplayOptions,
+    previous: &MovementReplay,
+    work: &TerminalReplay,
+    requests: &[DestinationSetout],
+) -> Result<(ReplayOptions, MovementReplay), String> {
+    let mut seen = BTreeSet::new();
+    let mut pending = Vec::new();
+    for request in requests {
+        if request.delay == DurationMs::ZERO {
+            return Err("destination setout delay must be positive".into());
+        }
+        if !seen.insert(request.car) {
+            return Err("destination setout repeats a car".into());
+        }
+        let arrival = previous
+            .arrivals()
+            .filter(|arrival| arrival.car == request.car)
+            .max_by_key(|arrival| arrival.committed_by)
+            .ok_or("destination setout has no committed car arrival")?;
+        if arrival.train != request.train || arrival.at != request.at {
+            return Err("destination setout does not match the car's final arrival".into());
+        }
+        let ready = match work.completion(request.car, request.train) {
+            Some(completion) if completion.arrival != arrival => {
+                return Err("destination handling names a different physical arrival".into());
+            }
+            Some(completion) => completion.ready_at().max(arrival.committed_by.t),
+            None => arrival.committed_by.t,
+        };
+        match previous.roster().location(request.car) {
+            Some(CarLocation::External(custodian)) => {
+                let setout = previous
+                    .committed_switches()
+                    .filter(|cut| {
+                        cut.work.set_out.contains(&request.car)
+                            || cut.work.pick_up.contains(&request.car)
+                    })
+                    .max_by_key(|cut| cut.committed_by)
+                    .ok_or("destination car has no committed terminal setout")?;
+                if custodian != request.custodian
+                    || setout.work.custodian != request.custodian
+                    || setout.work.train != request.train
+                    || !setout.work.set_out.contains(&request.car)
+                    || setout.at != request.at
+                    || setout.committed_by.t <= ready
+                {
+                    return Err(
+                        "existing destination setout precedes handling or has different physical custody"
+                            .into(),
+                    );
+                }
+            }
+            Some(CarLocation::Train(train)) if train == request.train => {
+                let at = ready
+                    .checked_add(request.delay)
+                    .map_err(|e| format!("destination setout timing: {e}"))?;
+                pending.push((at, *request));
+            }
+            _ => {
+                return Err("destination car is not on its final train or at its setout".into());
+            }
+        }
+    }
+    pending.sort_unstable_by_key(|(at, request)| (*at, request.train, request.car));
+    let mut next_options = options.clone();
+    let mut roster = previous.roster().clone();
+    let mut last_switch = options.switches.iter().map(|cut| cut.at).max();
+    for (earliest, request) in pending {
+        let at = match last_switch {
+            Some(last) => earliest.max(
+                last.checked_add(DurationMs::new(1))
+                    .map_err(|e| format!("destination setout ordering: {e}"))?,
+            ),
+            None => earliest,
+        };
+        let cars = &roster
+            .consist(request.train)
+            .ok_or("destination train has no remaining consist")?
+            .cars;
+        let position = cars
+            .iter()
+            .position(|&car| car == request.car)
+            .ok_or("destination car is absent from its final consist")?;
+        let cut = SwitchWork {
+            train: request.train,
+            after: position.checked_sub(1).map(|index| cars[index]),
+            set_out: vec![request.car],
+            pick_up: Vec::new(),
+            custodian: request.custodian,
+        };
+        roster
+            .switch(&cut)
+            .map_err(|e| format!("destination setout cut: {e}"))?;
+        next_options
+            .switches
+            .push(ScheduledSwitch { at, work: cut });
+        last_switch = Some(at);
+    }
+    // The observed replay retains the original guards. Future equipment or
+    // crew findings must not become refusals before their observed horizon.
+    let mut full = MovementReplay::with_options(script.clone(), next_options.clone())
+        .map_err(|e| format!("destination setout inputs: {e}"))?;
+    full.run(u64::MAX)
+        .map_err(|e| format!("destination setout execution: {e}"))?;
+    super::onward::preserve_movement(previous, &full)?;
+    Ok((next_options, full))
 }
 
 impl Scenario {
@@ -535,6 +660,47 @@ impl Scenario {
 }
 
 impl Prepared {
+    pub(super) fn destination_source(&self) -> Result<MovementReplay, String> {
+        let checkpoint = self.full.checkpoint();
+        MovementReplay::restore_with_options(
+            self.source.script.clone(),
+            self.source.options.clone(),
+            checkpoint.bytes(),
+            checkpoint.digest(),
+        )
+        .map_err(|e| format!("destination physical source: {e}"))
+    }
+
+    pub(super) fn append_destination_setouts(
+        &mut self,
+        requests: &[DestinationSetout],
+    ) -> Result<MovementReplay, String> {
+        let (options, full) = compile_destination_setouts(
+            &self.source.script,
+            &self.source.options,
+            &self.full,
+            &self.work,
+            requests,
+        )?;
+        let mut work = TerminalReplay::new(&full, self.terminals.clone(), self.jobs.clone())
+            .map_err(|e| format!("destination terminal inputs: {e:?}"))?;
+        work.run(u64::MAX)
+            .map_err(|e| format!("destination terminal execution: {e:?}"))?;
+        super::onward::preserve_work(&self.work, &work)?;
+        let checkpoint = full.checkpoint();
+        let stored = MovementReplay::restore_with_options(
+            self.source.script.clone(),
+            options.clone(),
+            checkpoint.bytes(),
+            checkpoint.digest(),
+        )
+        .map_err(|e| format!("destination physical source: {e}"))?;
+        self.source.options = options;
+        self.full = stored;
+        self.work = work;
+        Ok(full)
+    }
+
     pub(super) fn readiness(
         &self,
         trip: &CheckedTrip,
@@ -738,5 +904,212 @@ impl Prepared {
                 .map_err(|e| format!("physical crew journals: {e:?}"))?,
             crew_coverage: movement.crew_coverage().to_vec(),
         })
+    }
+}
+
+#[cfg(test)]
+mod destination_setout_tests {
+    use super::*;
+
+    fn prepared() -> Prepared {
+        let mut input: Value = serde_json::from_slice(include_bytes!(
+            "../../../fixtures/shortline/physical-journey.json"
+        ))
+        .unwrap();
+        input["physical"]["onward"] = json!([]);
+        let timetable: crate::plan_trip::Timetable =
+            serde_json::from_value(input["timetable"].clone()).unwrap();
+        let (_, dated) = timetable.expand().unwrap();
+        let scenario: Scenario = serde_json::from_value(input["physical"].clone()).unwrap();
+        scenario
+            .prepare(
+                timetable.epoch(),
+                &dated,
+                Digest::hash(b"destination-setout-test"),
+            )
+            .unwrap()
+    }
+
+    fn request(prepared: &Prepared, car: u64) -> DestinationSetout {
+        let car = key(3, car).unwrap();
+        let arrival = prepared.full.arrivals().find(|row| row.car == car).unwrap();
+        let custodian = prepared
+            .source
+            .script
+            .runs
+            .iter()
+            .find(|run| run.train == arrival.train)
+            .unwrap()
+            .railroad;
+        DestinationSetout {
+            car,
+            train: arrival.train,
+            at: arrival.at,
+            delay: DurationMs::new(17),
+            custodian,
+        }
+    }
+
+    #[test]
+    fn destination_setouts_preserve_handling_keys_and_resume_from_before_the_cut() {
+        let mut prepared = prepared();
+        let requests = [request(&prepared, 2), request(&prepared, 1)];
+        let arrivals = prepared.full.arrivals().collect::<Vec<_>>();
+        let switches = prepared
+            .full
+            .committed_switches()
+            .map(|cut| (cut.committed_by, cut.at, cut.work.clone()))
+            .collect::<Vec<_>>();
+        let completions = prepared.work.completions().to_vec();
+        let car_count = prepared.full.roster().cars().len();
+        let full = prepared.append_destination_setouts(&requests).unwrap();
+        assert_eq!(full.arrivals().collect::<Vec<_>>(), arrivals);
+        assert_eq!(prepared.work.completions(), completions);
+        assert_eq!(full.roster().cars().len(), car_count);
+        for (event, at, work) in switches {
+            assert!(
+                full.committed_switches()
+                    .any(|cut| { cut.committed_by == event && cut.at == at && cut.work == &work })
+            );
+        }
+        for request in requests {
+            let completion = prepared
+                .work
+                .completion(request.car, request.train)
+                .unwrap();
+            let cut = full
+                .committed_switches()
+                .find(|cut| cut.work.set_out.contains(&request.car))
+                .unwrap();
+            assert!(
+                cut.committed_by.t >= completion.ready_at().checked_add(request.delay).unwrap()
+            );
+            assert_eq!(cut.at, request.at);
+            assert_eq!(
+                full.roster().location(request.car),
+                Some(CarLocation::External(request.custodian))
+            );
+            assert!(full.roster().car(request.car).unwrap().load.get() > 0);
+        }
+        let first_cut = full
+            .committed_switches()
+            .filter(|cut| !cut.work.set_out.is_empty())
+            .map(|cut| cut.committed_by.t)
+            .min()
+            .unwrap();
+        let prefix = prepared
+            .advance(Tick::new(first_cut.get() - 1), None)
+            .unwrap();
+        let until = Tick::new(200_000_000);
+        let resumed = prepared.advance(until, Some(&prefix.saved)).unwrap();
+        let complete = prepared.advance(until, None).unwrap();
+        assert!(resumed.saved == complete.saved);
+        assert_eq!(resumed.report, complete.report);
+        let mut reordered = self::prepared();
+        let reordered_full = reordered
+            .append_destination_setouts(&[requests[1], requests[0]])
+            .unwrap();
+        assert_eq!(full.script_digest(), reordered_full.script_digest());
+        assert_eq!(full.roster().digest(), reordered_full.roster().digest());
+        eprintln!(
+            "destination setouts: exact arrival/handling and old switch keys retained; loaded cars conserved; reordered requests and checkpoint resume agree"
+        );
+    }
+
+    #[test]
+    fn destination_setouts_append_after_late_existing_work_and_reuse_atomically() {
+        let mut prepared = prepared();
+        let mut late = request(&prepared, 9);
+        late.delay = DurationMs::new(100_000_000);
+        prepared.append_destination_setouts(&[late]).unwrap();
+        let last = prepared
+            .source
+            .options
+            .switches
+            .iter()
+            .map(|cut| cut.at)
+            .max()
+            .unwrap();
+        let one = request(&prepared, 1);
+        let two = request(&prepared, 2);
+        let before = prepared.full.script_digest();
+        let mut invalid = two;
+        invalid.at = prepared.source.topology.yard;
+        assert!(
+            prepared
+                .append_destination_setouts(&[one, invalid])
+                .is_err()
+        );
+        assert_eq!(prepared.full.script_digest(), before);
+        assert!(prepared.append_destination_setouts(&[one, one]).is_err());
+        assert_eq!(prepared.full.script_digest(), before);
+        let full = prepared.append_destination_setouts(&[one]).unwrap();
+        let cut = full
+            .committed_switches()
+            .find(|cut| cut.work.set_out.contains(&one.car))
+            .unwrap();
+        assert_eq!(
+            cut.committed_by.t,
+            last.checked_add(DurationMs::new(1)).unwrap()
+        );
+        let count = prepared.source.options.switches.len();
+        let reused = prepared.append_destination_setouts(&[one]).unwrap();
+        assert_eq!(reused.script_digest(), full.script_digest());
+        assert_eq!(prepared.source.options.switches.len(), count);
+        let mut zero = two;
+        zero.delay = DurationMs::ZERO;
+        assert!(prepared.append_destination_setouts(&[zero]).is_err());
+        let mut foreign = one;
+        foreign.custodian = RailroadId::new_checked(one.custodian.get() + 1);
+        assert!(prepared.append_destination_setouts(&[foreign]).is_err());
+        assert_eq!(prepared.full.script_digest(), full.script_digest());
+        eprintln!(
+            "destination setouts: late existing cut causes a truthful one-tick append delay; failed batches are atomic; matching existing setout reused; zero delay and foreign custody refused"
+        );
+    }
+
+    #[test]
+    fn destination_setout_cannot_reuse_a_cut_before_required_handling() {
+        let mut prepared = prepared();
+        let request = request(&prepared, 1);
+        let arrival = prepared
+            .full
+            .arrivals()
+            .find(|row| row.car == request.car)
+            .unwrap();
+        let mut options = prepared.source.options.clone();
+        options.switches.push(ScheduledSwitch {
+            at: arrival
+                .committed_by
+                .t
+                .checked_add(DurationMs::new(1))
+                .unwrap(),
+            work: SwitchWork {
+                train: request.train,
+                after: None,
+                set_out: vec![request.car],
+                pick_up: Vec::new(),
+                custodian: request.custodian,
+            },
+        });
+        let mut full =
+            MovementReplay::with_options(prepared.source.script.clone(), options.clone()).unwrap();
+        full.run(u64::MAX).unwrap();
+        let mut work =
+            TerminalReplay::new(&full, prepared.terminals.clone(), prepared.jobs.clone()).unwrap();
+        work.run(u64::MAX).unwrap();
+        prepared.source.options = options;
+        prepared.full = full;
+        prepared.work = work;
+        let before = prepared.full.script_digest();
+        let error = prepared
+            .append_destination_setouts(&[request])
+            .err()
+            .unwrap();
+        assert!(error.contains("precedes handling"), "{error}");
+        assert_eq!(prepared.full.script_digest(), before);
+        eprintln!(
+            "destination setout: a real but premature source setout cannot bypass required terminal handling"
+        );
     }
 }

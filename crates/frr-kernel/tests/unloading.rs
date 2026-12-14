@@ -461,3 +461,37 @@ fn malformed_customer_work_is_refused_before_any_unload_commits() {
         "checked capacity, duplicate, wrong source/site, zero duration and overflow refusals leave source unchanged"
     );
 }
+
+#[test]
+fn final_setout_after_terminal_rehandling_supplies_actual_empty_release() {
+    let mut pickup = setout(140);
+    pickup.work.set_out.clear();
+    pickup.work.pick_up = vec![key(3, 1)];
+    let mut final_setout = setout(145);
+    final_setout.work.set_out = vec![key(3, 1)];
+    let physical = source(200, vec![setout(136), pickup, final_setout]);
+    let mut replay = UnloadingReplay::new(&physical, sites(1), jobs()).unwrap();
+    replay.run(100).unwrap();
+    assert_eq!(
+        replay
+            .starts()
+            .iter()
+            .map(|start| (
+                start.arrival.car.serial(),
+                start.set_out.t.get(),
+                start.started.t.get()
+            ))
+            .collect::<Vec<_>>(),
+        vec![(2, 136, 137), (1, 145, 177)],
+        "the car must join the customer queue at its final real setout, after rehandling"
+    );
+    assert_eq!(replay.report().unloaded_kg, 400);
+    assert_eq!(replay.releases().len(), 2);
+    assert_eq!(
+        replay.releases()[1].completion.placement.start.set_out.t,
+        Tick::new(145)
+    );
+    eprintln!(
+        "checked final authentic setout after pickup/rehandling; no early customer slot or duplicated payload removal"
+    );
+}

@@ -13,6 +13,7 @@ mod output;
 mod performance;
 mod physical;
 mod power;
+mod unloading;
 
 use crate::{
     dispatch_freight::{Capacity, CapacityTable, capacity_table},
@@ -97,6 +98,8 @@ struct Saved {
     planning: Vec<u8>,
     physical: Option<physical::Saved>,
     onward: Option<onward::Saved>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unloading: Option<unloading::Saved>,
 }
 
 /// Reports require both a committed close and actual committed readiness.
@@ -169,7 +172,7 @@ fn execute_scenario(
     if let Some(physical) = &scenario.physical {
         physical.check_positioning_capacity(&dated, &capacities)?;
     }
-    let physical = scenario
+    let mut physical = scenario
         .physical
         .as_ref()
         .map(|source| source.prepare(table.epoch(), &dated, digest))
@@ -185,7 +188,7 @@ fn execute_scenario(
         .run(u64::MAX)
         .map_err(|e| format!("boarding execution: {e:?}"))?;
     let mut reports = generated_reports(&source, &prepared.attempts)?;
-    let onward = if let Some(physical) = &physical {
+    let mut onward = if let Some(physical) = &physical {
         if physical.onward.is_empty() {
             None
         } else {
@@ -200,6 +203,23 @@ fn execute_scenario(
     if let Some(source) = &onward {
         reports = source.reports.clone();
     }
+    let unloading = scenario
+        .unloading
+        .as_ref()
+        .map(|program| {
+            unloading::prepare(
+                program,
+                scenario.demand()?,
+                &prepared,
+                &reports,
+                &dated,
+                physical
+                    .as_mut()
+                    .ok_or("unloading requires physical execution")?,
+                onward.as_mut(),
+            )
+        })
+        .transpose()?;
     let pending_releases = prepared
         .releases
         .iter()
@@ -208,6 +228,7 @@ fn execute_scenario(
     let (mut boarding, mut session);
     let mut physical_saved = None;
     let mut onward_saved = None;
+    let mut unloading_saved = None;
     if let Some(path) = options.resume {
         let saved: Saved = serde_json::from_slice(
             &std::fs::read(path).map_err(|e| format!("read checkpoint {path}: {e}"))?,
@@ -261,6 +282,14 @@ fn execute_scenario(
             _ => return Err("checkpoint onward execution disagrees with the scenario".into()),
         }
         onward_saved = saved.onward;
+        match (&unloading, &saved.unloading) {
+            (Some(source), Some(snapshot)) => {
+                source.verify_saved(snapshot, Tick::new(saved.until_ms))?
+            }
+            (None, None) => (),
+            _ => return Err("checkpoint unloading disagrees with the scenario".into()),
+        }
+        unloading_saved = saved.unloading;
     } else {
         boarding = BoardingReplay::with_causes(prepared.boarding, prepared.causes)
             .map_err(|e| format!("boarding inputs: {e:?}"))?;
@@ -338,6 +367,17 @@ fn execute_scenario(
             return Err("duplicate physical coverage of direct itinerary".into());
         }
     }
+    let unloading_view = unloading
+        .as_ref()
+        .map(|source| {
+            source.advance(
+                options.until,
+                unloading_saved.as_ref(),
+                &session,
+                &final_legs,
+            )
+        })
+        .transpose()?;
     // A failed allocation must not publish a new checkpoint. Replaying the
     // same scenario and horizon reconstructs the same commercial prefix.
     // The onward replay includes the incoming trains. Pick one complete
@@ -381,6 +421,7 @@ fn execute_scenario(
         planning: session.checkpoint(),
         physical: physical_view.as_ref().map(|view| view.saved.clone()),
         onward: onward_view.as_ref().map(|view| view.saved.clone()),
+        unloading: unloading_view.as_ref().map(|view| view.saved.clone()),
     };
     let saved_bytes = serde_json::to_vec(&saved).map_err(|e| e.to_string())?;
     if let Some(path) = options.checkpoint {
@@ -430,6 +471,12 @@ fn execute_scenario(
             report["status"] = json!("paused");
         }
         report["onward"] = view.report;
+    }
+    if let Some(view) = unloading_view {
+        if view.pending {
+            report["status"] = json!("paused");
+        }
+        report["unloading"] = view.report;
     }
     Ok(report)
 }

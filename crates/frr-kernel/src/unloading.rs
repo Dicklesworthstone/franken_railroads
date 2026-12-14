@@ -240,12 +240,13 @@ impl UnloadingReplay {
             }
             let set_out = switches
                 .iter()
-                .find(|visit| {
+                .filter(|visit| {
                     visit.work.train == job.train
                         && visit.at == arrival.at
                         && visit.committed_by > arrival.committed_by
                         && visit.work.set_out.contains(&job.car)
                 })
+                .max_by_key(|visit| visit.committed_by)
                 .ok_or(UnloadingError::MissingSetout(job.car))?;
             if switches.iter().any(|visit| {
                 visit.committed_by > set_out.committed_by

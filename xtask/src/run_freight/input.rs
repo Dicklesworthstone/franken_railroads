@@ -16,6 +16,7 @@ pub(super) struct Scenario {
     pub commercial: Option<super::commercial::Program>,
     #[serde(skip)]
     pub resolved: Option<super::commercial::Resolved>,
+    pub unloading: Option<super::unloading::Program>,
     pub boardings: Vec<Execution>,
     #[serde(default)]
     pub physical: Option<super::physical::Scenario>,
