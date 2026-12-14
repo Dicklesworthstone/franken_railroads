@@ -34,9 +34,9 @@ struct Scenario {
     batches: Vec<Batch>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-struct Inventory {
+pub(crate) struct Inventory {
     car: u64,
     car_type: u32,
     yard: u32,
@@ -47,7 +47,7 @@ struct Inventory {
     may_serve: Vec<u64>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 enum Stock {
     EmptyAvailable,
@@ -55,7 +55,7 @@ enum Stock {
     Assigned,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 enum Mechanical {
     InService,
@@ -90,7 +90,7 @@ struct Order {
 }
 
 impl Inventory {
-    fn facts(&self) -> Result<EmptyCar, String> {
+    pub(crate) fn facts(&self) -> Result<EmptyCar, String> {
         let kind = EntityKindRegistry::built_in()
             .and_then(|registry| registry.kind(3))
             .map_err(|error| error.to_string())?;

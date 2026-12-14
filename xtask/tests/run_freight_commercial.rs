@@ -421,6 +421,7 @@ fn supply_cannot_be_forged_or_used_twice() {
 fn no_suitable_supply_leaves_the_entire_order_open() {
     let mut v = mill();
     v["commercial"]["supply"]["pool"]["cars"][1]["yard"] = json!(4);
+    v["commercial"]["supply"]["inventory"][1]["yard"] = json!(4);
     v["commercial"]["supply"]["pool"]["moves"] = json!([]);
     v["commercial"]["supply"]["move_reports"] = json!([]);
     v["commercial"]["management"]["settlements"] = json!([]);
@@ -437,4 +438,59 @@ fn no_suitable_supply_leaves_the_entire_order_open() {
         report["commercial"]["management"]["periods"][0]["closing_cash_cents"],
         10_000
     );
+}
+
+#[test]
+fn eligibility_is_checked_before_assigning_a_replacement_empty() {
+    for (field, value, reason) in [
+        ("mechanical", json!("held"), "mechanical"),
+        ("mechanical", json!("repair_only"), "mechanical"),
+        ("reported_ms", json!(1000001), "unreported"),
+        ("available_ms", json!(1000001), "not_available"),
+        ("stock", json!("assigned"), "not_free_empty"),
+        ("may_serve", json!([41]), "site_permission"),
+        ("car_type", json!(99), "car_type"),
+    ] {
+        let mut v = mill();
+        v["commercial"]["supply"]["inventory"][0][field] = value;
+        let report = parsed(run("eligibility", &v, 100_000_000, &[]));
+        let excluded = &messages(&report, "empty_excluded")[0]["message"];
+        assert_eq!(excluded["reason"], reason);
+        assert_eq!(excluded["car"], "2");
+        assert_eq!(
+            messages(&report, "empty_arrival_report")[0]["message"]["cars"],
+            json!(["24"])
+        );
+        let cars = &report["commercial"]["released_cars"];
+        assert_eq!(cars[1]["car"], "24");
+        assert_eq!(report["commercial"]["recognized_cents"], 272_000);
+        assert!(cars[1]["arrival"].is_object());
+    }
+}
+
+#[test]
+fn instructions_bind_the_actual_lading_and_canonical_loading_record() {
+    let mut v = mill();
+    let prefix = parsed(run("lading", &v, 24_000_000, &[]));
+    let whole = parsed(run("lading", &v, 100_000_000, &[]));
+    let issued = messages(&whole, "shipping_instructions");
+    assert_eq!(issued, messages(&prefix, "shipping_instructions"));
+    assert_eq!(issued.len(), 2);
+    assert_ne!(
+        issued[0]["message"]["release_id"],
+        issued[1]["message"]["release_id"]
+    );
+    for (index, row) in issued.into_iter().enumerate() {
+        let msg = &row["message"];
+        let car = &whole["commercial"]["released_cars"][index];
+        assert_eq!(msg["loading"]["order"], car["order"]);
+        assert_eq!(msg["loading"]["load_kg"], 90_000);
+        assert_eq!(msg["instructions_by"]["t"], car["released_ms"]);
+        assert_eq!(
+            msg["loading"]["completed_ms"],
+            messages(&whole, "loaded")[index]["at_ms"]
+        );
+    }
+    v["commercial"]["supply"]["instructions"][0]["load_kg"] = json!(90001);
+    refused(run("lading", &v, 100_000_000, &[]), "WeightMismatch");
 }

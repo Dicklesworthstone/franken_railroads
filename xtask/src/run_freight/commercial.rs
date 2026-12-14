@@ -86,6 +86,7 @@ pub(super) struct Resolved {
     records: BTreeMap<(PartyId, u64), ShipmentRecord>,
     rates: BTreeMap<RfqId, usize>,
     cars: BTreeMap<EntityKey, usize>,
+    loaded: BTreeMap<u64, frr_econ::shipment::instructions::LoadedCar>,
     pub(super) pool: BTreeSet<u64>,
     pub(super) releases: BTreeMap<u64, Tick>,
 }
@@ -280,17 +281,37 @@ impl Program {
                     load.car
                 ));
             }
-            if self.supply.is_some() {
-                out.releases.insert(load.car, load.released_ms);
-            }
-            let lane = record.quote.rfq.lane;
-            let release = Release {
-                car: load.car,
-                shipment: record.order.shipment.get(),
-                promise: load.promise,
-                origin: lane.origin,
-                destination: lane.destination,
-                ready_ms: load.ready_ms.get(),
+            let release = if self.supply.is_some() {
+                let loaded = out
+                    .loaded
+                    .get(&load.car)
+                    .ok_or("missing admitted instructions")?;
+                let checked = loaded.released(frr_plan::schema::ServicePromiseId(load.promise));
+                if loaded.order() != record.ack.order
+                    || checked.car != car
+                    || checked.shipment != record.order.shipment
+                {
+                    return Err("loaded release differs from assigned shipment".into());
+                }
+                out.releases.insert(load.car, loaded.released_ms());
+                Release {
+                    car: checked.car.serial(),
+                    shipment: checked.shipment.get(),
+                    promise: checked.promise.0,
+                    origin: checked.origin.get(),
+                    destination: checked.destination.get(),
+                    ready_ms: checked.ready.get(),
+                }
+            } else {
+                let lane = record.quote.rfq.lane;
+                Release {
+                    car: load.car,
+                    shipment: record.order.shipment.get(),
+                    promise: load.promise,
+                    origin: lane.origin,
+                    destination: lane.destination,
+                    ready_ms: load.ready_ms.get(),
+                }
             };
             batches.push(Batch {
                 at_ms: load.released_ms.get(),
@@ -359,6 +380,15 @@ impl Resolved {
                 let Some(kg) = weight.filter(|&kg| kg > 0) else {
                     return Err(format!("commercial car {} is missing or empty", load.car));
                 };
+                if self
+                    .loaded
+                    .get(&load.car)
+                    .is_some_and(|l| l.load_kg() != kg)
+                {
+                    return Err(
+                        "physical payload differs from accepted shipping instructions".into(),
+                    );
+                }
                 if let Some(RateBasis::PerTon { weight_kg, .. }) = card.linehaul
                     && u64::from(weight_kg) != kg
                 {

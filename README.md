@@ -140,6 +140,19 @@ breaking ties by order ID and car ID. A spot becomes free when loading finishes.
 After the instruction delay, the shipper releases the car on its original
 shipment and promise. Planning costs stay outside cash and earnings.
 
+The optional `inventory` table uses the same dated reports as
+`assign-car-orders`. With reports enabled, a car must be known, available,
+in service, empty, of the pool's type and permitted at every requested site
+when planning begins. Excluded cars still occupy storage. Without this table,
+the scenario declares the entire pool eligible. In the example, changing
+car 2 to `repair_only` sends car 24 in its place.
+
+The shipping instruction fixes the payer, destination and payload. The
+example declares 90,000 kg. Omitting `load_kg` uses the loaded mass minus
+tare from the Shortline vehicle model. The report records the loading
+evidence and original release ID so later recovery can be traced back to
+the same car and shipment.
+
 This scenario uses one pickup train (`east` or `west`) and observes the
 connection to the next leg. List pool cars as empty and unassigned in the
 physical roster. The replay derives pickups, terminal jobs and boarding rows

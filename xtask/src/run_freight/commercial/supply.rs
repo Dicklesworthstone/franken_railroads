@@ -1,9 +1,16 @@
 //! Compile one reported pool into shipper work and loaded releases.
 //! The optimizer chooses the cars. Authored empty movement observations
 //! constrain actual availability, independently of the planning buckets.
+mod eligibility;
+
 use super::*;
+use crate::assign_car_orders::Inventory;
 use crate::fulfill_orders::Pool;
 use frr_core::{key::ShipperSiteId, quantity::DurationMs};
+use frr_econ::shipment::instructions::{
+    AssignedCar, InstructionBook, LoadingEvidence, ShippingInstructions,
+};
+use frr_gen::performance::{ShortlinePerformance, VehicleClass};
 use frr_plan_solve::empty::{
     loading::{LoadingSite, MoveReport, execute},
     orders::{CarOrderDemand, ShortfallReason, bind_orders},
@@ -13,6 +20,7 @@ use frr_plan_solve::empty::{
 #[serde(deny_unknown_fields)]
 pub(in crate::run_freight) struct Supply {
     pool: Pool,
+    inventory: Option<Vec<Inventory>>,
     loading_sites: Vec<Site>,
     move_reports: Vec<Movement>,
     instructions: Vec<Instructions>,
@@ -53,13 +61,24 @@ struct Instructions {
     promise: u64,
     priority: u32,
     promised_delivery_ms: Tick,
+    load_kg: Option<u64>,
 }
 
 impl Supply {
     pub(super) fn compile(&self, out: &mut Resolved) -> Result<Vec<Load>, String> {
         let cut = self.pool.planning_at_ms;
-        let (graph, stock, sites) = self.pool.supply()?;
+        let (mut graph, mut stock, sites) = self.pool.supply()?;
         out.pool = stock.iter().map(|c| c.car.serial()).collect();
+        if let Some(reports) = &self.inventory {
+            eligibility::screen(
+                reports,
+                &mut graph,
+                &mut stock,
+                out,
+                cut,
+                self.pool.car_type,
+            )?;
+        }
         let mut requests = BTreeMap::new();
         let mut demands = Vec::new();
         for row in &self.instructions {
@@ -112,12 +131,24 @@ impl Supply {
             .allocate(&graph, &stock)
             .map_err(|e| format!("supply allocation: {e:?}"))?;
         let plan = allocation.plan();
+        let mut books = BTreeMap::new();
         let mut orders = Vec::new();
         let mut unfilled = 0_u64;
         for row in bound
             .resolve(&allocation)
             .map_err(|e| format!("supply resolution: {e:?}"))?
         {
+            let assigned: Vec<_> = row
+                .cars
+                .iter()
+                .map(|c| AssignedCar {
+                    car: c.car,
+                    planned_supply_ms: c.at,
+                })
+                .collect();
+            let record = requests[&row.order.id.0].1;
+            let book = InstructionBook::new(*record, &assigned).map_err(|e| e.to_string())?;
+            books.insert(row.order.id.0, book);
             unfilled += u64::from(row.unfilled);
             orders.push(json!({
                 "order":row.order.id.0, "shipment":row.order.shipment.get().to_string(),
@@ -177,6 +208,13 @@ impl Supply {
                 ));
             }
         }
+        // Use the same fixed lading as the synthetic physical roster.
+        let model = ShortlinePerformance::load().map_err(|e| e.to_string())?;
+        let kg = model
+            .vehicle_mass_kg(VehicleClass::LoadedCar)
+            .get()
+            .checked_sub(model.vehicle_mass_kg(VehicleClass::EmptyCar).get())
+            .ok_or("loaded mass below tare")?;
         let mut loads = Vec::with_capacity(jobs.len());
         for job in jobs {
             let (row, record) = requests[&job.order.id.0];
@@ -185,6 +223,59 @@ impl Supply {
                 .ready
                 .checked_add(DurationMs::new(row.instruction_delay_ms))
                 .map_err(|e| e.to_string())?;
+            // A car has one loading cycle in this pool. Its two local
+            // events have distinct sequences even for a zero-delay reply.
+            let recorded_by = EventKey {
+                t: job.ready,
+                round: 0,
+                phase: Phase::Yard,
+                origin: job.car,
+                target: record.ack.committed_by.origin,
+                oseq: 0,
+            };
+            let issued = EventKey {
+                t: released,
+                phase: Phase::Decision,
+                oseq: 1,
+                ..recorded_by
+            };
+            let mut source = b"frr.run-freight/loading/v1\0".to_vec();
+            source.extend_from_slice(plan.receipt.witness.as_bytes());
+            source.extend_from_slice(record.ack.order.as_bytes());
+            source.extend(job.car.to_bytes());
+            source.extend(job.spot.to_be_bytes());
+            for tick in [job.planned, job.available, job.start, job.placed, job.ready] {
+                source.extend(tick.to_bytes());
+            }
+            source.extend(kg.to_be_bytes());
+            let loading = LoadingEvidence {
+                shipment: job.order.shipment,
+                order: job.order.id.0,
+                car: job.car,
+                site: job.order.site,
+                origin: record.quote.rfq.lane.origin,
+                placed_ms: job.placed,
+                completed_ms: job.ready,
+                load_kg: kg,
+                recorded_by,
+                source: Digest::hash(&source),
+            };
+            let instructions = ShippingInstructions {
+                shipment: job.order.shipment,
+                order: job.order.id.0,
+                car: job.car,
+                destination: row.destination,
+                payer: row.payer,
+                load_kg: row.load_kg.unwrap_or(kg),
+            };
+            let loaded = books
+                .get_mut(&job.order.id.0)
+                .ok_or("missing shipment instruction book")?
+                .instruct(row.shipper, instructions, loading, issued, released)
+                .map_err(|e| e.to_string())?;
+            if out.loaded.insert(car, loaded).is_some() {
+                return Err("one car cannot serve two shipment instructions".into());
+            }
             for (at, kind) in [
                 (job.start, "spot_started"),
                 (job.placed, "placed"),
@@ -200,7 +291,9 @@ impl Supply {
                 released,
                 json!({"kind":"shipping_instructions","car":car.to_string(),
                 "shipment":job.order.shipment.get().to_string(),"order":record.ack.order,
-                "destination":row.destination,"payer":row.payer,"promise":row.promise.to_string()}),
+                "destination":loaded.destination(),"payer":loaded.payer(),"promise":row.promise.to_string(),
+                "load_kg":loaded.load_kg(),"release_id":loaded.identity(),"loading":loaded.loading(),
+                "instructions_by":loaded.instructions_by()}),
             ));
             loads.push(Load {
                 shipper: row.shipper,
@@ -208,8 +301,8 @@ impl Supply {
                 car,
                 promise: row.promise,
                 priority: row.priority,
-                ready_ms: job.ready,
-                released_ms: released,
+                ready_ms: loaded.ready_ms(),
+                released_ms: loaded.released_ms(),
                 promised_delivery_ms: row.promised_delivery_ms,
                 work: Vec::new(),
                 detention: None,

@@ -299,12 +299,51 @@
           "instruction_delay_ms": 120000,
           "priority": 0,
           "promise": 4,
-          "promised_delivery_ms": 34800000
+          "promised_delivery_ms": 34800000,
+          "load_kg": 90000
         }
       ],
       "train": "east",
       "handling_ms": 900000,
-      "report_lag_ms": 900000
+      "report_lag_ms": 900000,
+      "inventory": [
+        {
+          "car": 2,
+          "yard": 4,
+          "car_type": 1,
+          "reported_ms": 900000,
+          "available_ms": 900000,
+          "stock": "empty_available",
+          "mechanical": "in_service",
+          "may_serve": [
+            9
+          ]
+        },
+        {
+          "car": 1,
+          "yard": 1,
+          "car_type": 1,
+          "reported_ms": 900000,
+          "available_ms": 900000,
+          "stock": "empty_available",
+          "mechanical": "in_service",
+          "may_serve": [
+            9
+          ]
+        },
+        {
+          "car": 24,
+          "yard": 4,
+          "car_type": 1,
+          "reported_ms": 900000,
+          "available_ms": 900000,
+          "stock": "empty_available",
+          "mechanical": "in_service",
+          "may_serve": [
+            9
+          ]
+        }
+      ]
     }
   },
   "batches": [
