@@ -5,6 +5,7 @@ use super::{
     CheckedTrip, DatedGraph, Direction, EntityKey, Job, JobTrain, NamedTerminal, Prepared,
     Scenario, Terminal, Tick,
 };
+use frr_kernel::movement::CarArrival;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -159,7 +160,7 @@ impl Prepared {
         released: Tick,
         trip: &CheckedTrip,
         dated: &DatedGraph,
-    ) -> Result<(), String> {
+    ) -> Result<Option<CarArrival>, String> {
         let leg = trip.trip.legs.first().ok_or("pool car has no booked leg")?;
         let movement = trip
             .witnesses
@@ -218,18 +219,47 @@ impl Prepared {
             ));
         }
         let earliest = movement.board.departure().max(trip.trip.built_at);
-        if !self.full.departures().any(|d| {
-            d.train == train
-                && d.car == car
-                && d.at == origin
-                && d.committed_by.t > released
-                && d.committed_by.t >= earliest
-        }) {
-            return Err(format!(
-                "pool car {} has no matching physical departure",
-                car.serial()
-            ));
+        let departure = self
+            .full
+            .departures()
+            .find(|d| {
+                d.train == train
+                    && d.car == car
+                    && d.at == origin
+                    && d.committed_by.t > released
+                    && d.committed_by.t >= earliest
+            })
+            .ok_or_else(|| {
+                format!(
+                    "pool car {} has no matching physical departure",
+                    car.serial()
+                )
+            })?;
+        if trip.trip.legs.len() != 1 {
+            // The transfer replay checks the next yard and subsequent legs.
+            return Ok(None);
         }
-        Ok(())
+        let terminal = self
+            .yards
+            .iter()
+            .find(|y| y.yard == movement.to)
+            .ok_or("direct pool service has no mapped destination yard")?
+            .anchor;
+        let arrival = self
+            .full
+            .arrivals()
+            .find(|a| {
+                a.train == train
+                    && a.car == car
+                    && a.at == terminal
+                    && a.committed_by > departure.committed_by
+            })
+            .ok_or_else(|| {
+                format!(
+                    "pool car {} has no arrival at the booked destination",
+                    car.serial()
+                )
+            })?;
+        Ok(Some(arrival))
     }
 }

@@ -149,6 +149,7 @@ pub(super) struct View {
     pub saved: Saved,
     pub report: Value,
     pub pending: usize,
+    pub arrivals: BTreeMap<(EntityKey, EntityKey), frr_kernel::movement::CarArrival>,
 }
 
 impl Scenario {
@@ -657,6 +658,7 @@ impl Prepared {
             saved,
             report,
             pending: movement_report.pending + terminal_report.pending,
+            arrivals: movement.arrivals().map(|a| ((a.train, a.car), a)).collect(),
         })
     }
 }

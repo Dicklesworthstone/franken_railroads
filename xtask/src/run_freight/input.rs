@@ -74,6 +74,9 @@ pub(super) struct Prepared {
     pub promises: BTreeMap<EntityKey, Promise>,
     pub boarding: BoardingInput,
     pub attempts: Vec<Attempt>,
+    /// Origin pickup and destination share a train. No transfer close or
+    /// recovery report is generated for this trip.
+    pub direct: Vec<(CheckedTrip, frr_kernel::movement::CarArrival)>,
     pub causes: Vec<ReadinessCause>,
 }
 
@@ -235,6 +238,7 @@ impl Scenario {
         let mut rows: Vec<BoardingRow> = Vec::new();
         let mut readiness = Vec::new();
         let mut attempts = Vec::new();
+        let mut direct = Vec::new();
         let mut causes = Vec::new();
         for event in &self.boardings {
             let car = EntityKey::new_checked(kind, event.car).map_err(|e| e.to_string())?;
@@ -258,9 +262,13 @@ impl Scenario {
                 .as_ref()
                 .and_then(|r| r.releases.get(&event.car))
             {
-                physical
+                if let Some(arrival) = physical
                     .ok_or("pool car has no physical source")?
-                    .check_loaded_departure(car, *at, &trip, dated)?;
+                    .check_loaded_departure(car, *at, &trip, dated)?
+                {
+                    direct.push((trip, arrival));
+                    continue;
+                }
             }
             let leg = trip
                 .trip
@@ -385,6 +393,7 @@ impl Scenario {
             releases,
             promises,
             attempts,
+            direct,
             causes,
             boarding: BoardingInput {
                 input: digest,
@@ -400,13 +409,16 @@ impl Scenario {
 /// active trips alone cannot establish which connection was first attempted.
 pub(super) fn check_observed_bookings(
     attempts: &[Attempt],
+    direct: &[(CheckedTrip, frr_kernel::movement::CarArrival)],
     session: &FreightSession,
     until: Tick,
 ) -> Result<(), String> {
     let mut expected: BTreeMap<_, _> = attempts
         .iter()
-        .filter(|a| a.trip.trip.built_at <= until)
-        .map(|a| (a.car, &a.trip))
+        .map(|a| &a.trip)
+        .chain(direct.iter().map(|(trip, _)| trip))
+        .filter(|trip| trip.trip.built_at <= until)
+        .map(|trip| (trip.trip.car, trip))
         .collect();
     for decision in session.decisions() {
         let SessionDecision::Release { plan, .. } = decision else {

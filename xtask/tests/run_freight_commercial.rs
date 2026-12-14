@@ -494,3 +494,131 @@ fn instructions_bind_the_actual_lading_and_canonical_loading_record() {
     v["commercial"]["supply"]["instructions"][0]["load_kg"] = json!(90001);
     refused(run("lading", &v, 100_000_000, &[]), "WeightMismatch");
 }
+
+fn direct_mill() -> Value {
+    let mut v = mill();
+    v["commercial"]["offers"][0]["rfq"]["lane"]["destination"] = json!(2);
+    v["commercial"]["supply"]["instructions"][0]["destination"] = json!(2);
+    v["batches"] = json!([]);
+    v["physical"]["onward"] = json!([]);
+    v["timetable"]["connections"] = json!([]);
+    v["timetable"]["services"]
+        .as_array_mut()
+        .unwrap()
+        .truncate(1);
+    v["capacities"].as_array_mut().unwrap().truncate(1);
+    v
+}
+
+#[test]
+fn direct_terminal_arrival_earns_once_at_rear_clearance_without_a_transfer() {
+    let v = direct_mill();
+    let observe = |t| parsed(run("direct", &v, t, &[]));
+    let whole = observe(100_000_000);
+    let arrival = |car: &str| {
+        &whole["physical"]["car_arrivals"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["car"] == car && a["train"] == "1")
+            .unwrap()["committed_by"]
+    };
+    let at = arrival("1")["t"].as_i64().unwrap();
+    assert_ne!(at, 29_400_000, "the timetable is not an observed arrival");
+    let cp = path("direct-before-arrival");
+    let name = cp.to_str().unwrap();
+    let before = parsed(run("direct", &v, at - 1, &["--checkpoint", name]));
+    assert_eq!(before["terminal_service"]["counts"]["awaiting_arrival"], 2);
+    assert_eq!(before["commercial"]["recognized_cents"], 0);
+    assert_eq!(
+        before["commercial"]["released_cars"][0]["arrival"],
+        Value::Null
+    );
+    let exact = parsed(run("direct", &v, at, &["--resume", name]));
+    assert_eq!(exact, observe(at));
+    assert_eq!(exact["physical"]["terminal_completions"], json!([]));
+    assert_eq!(exact["terminal_service"]["counts"]["arrived_on_time"], 2);
+    assert_eq!(exact["boarding_outcomes"], json!([]));
+    assert_eq!(exact["replacements"], 0);
+    for (index, id) in ["1", "2"].into_iter().enumerate() {
+        assert_eq!(
+            &exact["commercial"]["released_cars"][index]["arrival"],
+            arrival(id)
+        );
+        assert_eq!(
+            &exact["terminal_service"]["cars"][index]["arrival_event"],
+            arrival(id)
+        );
+    }
+    assert_eq!(exact["commercial"]["recognized_cents"], 272_000);
+    assert_eq!(
+        exact["commercial"]["charges"],
+        whole["commercial"]["charges"]
+    );
+    assert_eq!(
+        whole["commercial"]["management"]["periods"][1]["closing_cash_cents"],
+        90_000
+    );
+}
+
+#[test]
+fn a_direct_booking_cannot_earn_at_a_different_terminal() {
+    let mut v = direct_mill();
+    v["timetable"]["services"][0]["to"] = json!(3);
+    v["commercial"]["offers"][0]["rfq"]["lane"]["destination"] = json!(3);
+    v["commercial"]["supply"]["instructions"][0]["destination"] = json!(3);
+    refused(
+        run("wrong-direct", &v, 100_000_000, &[]),
+        "no arrival at the booked destination",
+    );
+}
+
+#[test]
+fn direct_and_through_orders_share_the_local_and_earn_on_different_trains() {
+    let mut v = mill();
+    let p = &mut v["commercial"];
+    p["management"]["settlements"] = json!([]);
+    p["offers"][0]["rfq"]["cars"] = json!(1);
+    p["offers"][0]["response"]["cars"] = json!(1);
+    p["orders"][0]["count"] = json!(1);
+    p["orders"].as_array_mut().unwrap().truncate(1);
+    let mut other = p["offers"][0].clone();
+    other["rfq"]["id"] = json!(72);
+    other["rfq"]["lane"]["destination"] = json!(2);
+    p["offers"].as_array_mut().unwrap().push(other);
+    let mut order = p["orders"][0].clone();
+    order["rfq"] = json!(72);
+    order["request"] = json!(10);
+    order["sequence"] = json!(2);
+    order["at_ms"] = json!(7000);
+    p["orders"].as_array_mut().unwrap().push(order);
+    let instructions = p["supply"]["instructions"].as_array_mut().unwrap();
+    let mut local = instructions[0].clone();
+    local["request"] = json!(10);
+    local["destination"] = json!(2);
+    local["promise"] = json!(7);
+    instructions.push(local);
+    let observe = |t| parsed(run("mixed-terminal", &v, t, &[]));
+    let first = observe(17_020_000);
+    let locations = first["onward"]["car_locations"].as_array().unwrap();
+    assert_eq!(locations.len(), 1, "future assignments stay private");
+    assert_eq!(
+        locations[0]["car"],
+        first["commercial"]["released_cars"][0]["car"]
+    );
+    let at_local = observe(29_000_000);
+    assert_eq!(at_local["commercial"]["recognized_cents"], 136_000);
+    assert_eq!(at_local["terminal_service"]["counts"]["arrived_on_time"], 1);
+    assert_eq!(
+        at_local["terminal_service"]["counts"]["awaiting_arrival"],
+        1
+    );
+    let whole = observe(100_000_000);
+    assert_eq!(whole["commercial"]["recognized_cents"], 272_000);
+    let loads = whole["commercial"]["released_cars"].as_array().unwrap();
+    let direct = loads.iter().find(|c| c["request"] == 10).unwrap();
+    let through = loads.iter().find(|c| c["request"] == 8).unwrap();
+    assert_eq!(direct["arrival"]["target"], "0200000000000001");
+    assert_ne!(direct["arrival"]["target"], through["arrival"]["target"]);
+    assert!(through["arrival"]["t"].as_i64().unwrap() > direct["arrival"]["t"].as_i64().unwrap());
+}

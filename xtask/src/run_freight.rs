@@ -274,23 +274,69 @@ fn execute_scenario(
         .map_err(|e| format!("delivered recovery: {e:?}"))?;
     // A prior recovery can consume a later car's reservation. Never
     // execute a boarding compiled against a different original itinerary.
-    input::check_observed_bookings(&prepared.attempts, &session, options.until)?;
+    input::check_observed_bookings(
+        &prepared.attempts,
+        &prepared.direct,
+        &session,
+        options.until,
+    )?;
     let physical_view = physical
         .as_ref()
         .map(|source| source.advance(options.until, physical_saved.as_ref()))
         .transpose()?;
-    let onward_view = onward
+    let mut onward_view = onward
         .as_ref()
         .map(|source| {
+            // Future requests must not disclose which physical cars will be
+            // assigned, even in an otherwise empty location report.
+            let visible = session
+                .decisions()
+                .iter()
+                .filter_map(|decision| match decision {
+                    SessionDecision::Release { plan, .. } => Some(&plan.bookings),
+                    _ => None,
+                })
+                .flatten()
+                .map(|b| {
+                    let car = b.request.release.car;
+                    (car, prepared.promises[&car])
+                })
+                .collect();
             source.advance(
                 options.until,
                 onward_saved.as_ref(),
                 &boarding,
                 &dated,
-                &prepared.promises,
+                &visible,
             )
         })
         .transpose()?;
+    // A direct load shares the terminal and handling queue with connecting
+    // freight. Its terminal arrival is observed on the pickup train itself.
+    // Never earn on the private full replay or on an itinerary forecast.
+    let mut final_legs = onward_view
+        .as_mut()
+        .map(|v| std::mem::take(&mut v.final_legs))
+        .unwrap_or_default();
+    for (trip, expected) in &prepared.direct {
+        if trip.trip.built_at > options.until {
+            continue;
+        }
+        let observed = physical_view
+            .as_ref()
+            .ok_or("direct freight needs a physical replay")?
+            .arrivals
+            .get(&(expected.train, expected.car));
+        if observed != (expected.committed_by.t <= options.until).then_some(expected) {
+            return Err("direct terminal arrival disagrees with physical replay".into());
+        }
+        if final_legs
+            .insert(trip.receipt.itinerary, observed.map(|a| a.committed_by))
+            .is_some()
+        {
+            return Err("duplicate physical coverage of direct itinerary".into());
+        }
+    }
     // A failed allocation must not publish a new checkpoint. Replaying the
     // same scenario and horizon reconstructs the same commercial prefix.
     let commercial = match (&scenario.resolved, &scenario.commercial) {
@@ -299,7 +345,7 @@ fn execute_scenario(
             &session,
             &dated,
             physical.as_ref(),
-            onward_view.as_ref().map(|v| &v.final_legs),
+            Some(&final_legs),
             options.until,
         )?),
         _ => None,
@@ -337,7 +383,7 @@ fn execute_scenario(
     report["terminal_service"] = performance::report(
         &session,
         &prepared.promises,
-        onward_view.as_ref().map(|view| &view.final_legs),
+        Some(&final_legs),
         options.until,
     );
     if let Some(value) = commercial {

@@ -153,13 +153,20 @@ tare from the Shortline vehicle model. The report records the loading
 evidence and original release ID so later recovery can be traced back to
 the same car and shipment.
 
-This scenario uses one pickup train (`east` or `west`) and observes the
-connection to the next leg. List pool cars as empty and unassigned in the
+This scenario uses one pickup train (`east` or `west`). List pool cars as empty and unassigned in the
 physical roster. The replay derives pickups, terminal jobs and boarding rows
 from filled orders. It checks the loaded consist in the force model and
 requires a committed switch and physical departure at the booked origin.
 A supply shortfall creates no load or revenue. The empty moves are reported
 inputs, while the loaded train runs in the physical simulator.
+
+The pickup train can carry direct and connecting orders together. For a
+direct order, set the RFQ and instruction destination to the pickup train's
+final yard. Its cars earn the through rate when the rear of the train clears
+that terminal. They still use the same handling queue as transferring cars.
+For a connecting order, the first arrival starts terminal work and only
+the final destination arrival earns the rate. Both kinds of orders appear
+in `terminal_service`. Only cars with a transfer generate connection closes.
 
 ## Fulfill accepted quotes with named empty cars
 
