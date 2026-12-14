@@ -12,6 +12,8 @@ use frr_kernel::movement::{
     },
 };
 use frr_plan::power::PowerPlan;
+mod phase;
+pub(super) use phase::{Continuation, combine};
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -75,8 +77,10 @@ pub(super) struct Prepared {
     card: Card,
     notches: BTreeMap<EntityKey, u8>,
     meter_at: Vec<Tick>,
+    prior: Option<Continuation>,
 }
 
+#[derive(Clone)]
 pub(super) struct View {
     pub report: Value,
     pub plan: FuelPlan,
@@ -124,12 +128,69 @@ impl Card {
             card: self.clone(),
             notches,
             meter_at,
+            prior: None,
         })
+    }
+
+    /// Empty movements use their own force-checked notch inputs and the same
+    /// authored fleet, pad inventory and fixed book boundaries as loaded work.
+    pub(super) fn bind_empty(
+        &self,
+        script: &MovementScript,
+        yards: &[YardAnchorBinding],
+        power: Option<&PowerPlan>,
+        notches: BTreeMap<EntityKey, u8>,
+        period_ends: &[Tick],
+    ) -> Result<FuelPlan, String> {
+        let mut meter_at: Vec<_> = self.meter_at_ms.iter().copied().map(Tick::new).collect();
+        meter_at.extend_from_slice(period_ends);
+        meter_at.sort_unstable();
+        meter_at.dedup();
+        if meter_at.iter().any(|at| *at < Tick::new(0))
+            || self.supplies.iter().any(|row| row.at_ms < 0)
+            || self.refuels.iter().any(|row| row.at_ms < 0)
+        {
+            return Err("fuel events cannot precede the scenario opening at tick zero".into());
+        }
+        Prepared {
+            card: self.clone(),
+            notches,
+            meter_at,
+            prior: None,
+        }
+        .bind_plan(script, yards, power)
     }
 }
 
 impl Prepared {
+    pub(super) fn continue_after(mut self, prior: Option<Continuation>) -> Self {
+        self.prior = prior;
+        self
+    }
+
     pub(super) fn bind(
+        &self,
+        script: &MovementScript,
+        yards: &[YardAnchorBinding],
+        power: Option<&PowerPlan>,
+    ) -> Result<Option<FuelPlan>, String> {
+        if self.prior.as_ref().is_some_and(|prior| prior.seed.is_err()) {
+            // The real empty replay still executes first at the requested
+            // horizon. Its future shortage must not invalidate an earlier
+            // prefix, and the failed handoff cannot admit loaded observation.
+            return Ok(None);
+        }
+        let mut plan = self.bind_plan(script, yards, power)?;
+        if let Some(prior) = &self.prior {
+            plan.supplies.retain(|row| row.at > prior.through);
+            plan.refuels.retain(|row| row.at > prior.through);
+            plan.meter_at.retain(|at| *at > prior.through);
+            plan.continuation = Some(prior.seed.as_ref().map_err(Clone::clone)?.clone());
+        }
+        Ok(Some(plan))
+    }
+
+    fn bind_plan(
         &self,
         script: &MovementScript,
         yards: &[YardAnchorBinding],
@@ -160,24 +221,31 @@ impl Prepared {
         if fleet != tank_units || tanks.len() != tank_units.len() {
             return Err("fuel tanks must cover the exact named locomotive fleet once".into());
         }
-        let pads = self
-            .card
-            .pads
-            .iter()
-            .map(|row| {
-                let at = yards
-                    .iter()
-                    .find(|yard| yard.yard.get() == row.yard)
-                    .map(|yard| yard.anchor)
-                    .ok_or_else(|| format!("fuel pad {} has unknown yard {}", row.id, row.yard))?;
-                Ok(FuelPad {
-                    id: row.id,
-                    at,
-                    capacity_ml: row.capacity_ml,
-                    opening_ml: row.opening_ml,
+        let pads = if let Some(prior) = &self.prior {
+            // Empty-only yards remain real inventory locations even when the
+            // loaded car roster has no terminal job or service there.
+            prior.original.pads.clone()
+        } else {
+            self.card
+                .pads
+                .iter()
+                .map(|row| {
+                    let at = yards
+                        .iter()
+                        .find(|yard| yard.yard.get() == row.yard)
+                        .map(|yard| yard.anchor)
+                        .ok_or_else(|| {
+                            format!("fuel pad {} has unknown yard {}", row.id, row.yard)
+                        })?;
+                    Ok(FuelPad {
+                        id: row.id,
+                        at,
+                        capacity_ml: row.capacity_ml,
+                        opening_ml: row.opening_ml,
+                    })
                 })
-            })
-            .collect::<Result<Vec<_>, String>>()?;
+                .collect::<Result<Vec<_>, String>>()?
+        };
         let notches = script
             .runs
             .iter()
@@ -243,6 +311,27 @@ pub(super) fn observe(
         .map_err(|error| format!("physical fuel state: {error}"))?
         .ok_or("physical fuel state is missing")?;
     let events = movement.fuel_events().to_vec();
+    let pending = plan.supplies.iter().any(|row| row.at > until)
+        || plan.refuels.iter().any(|row| row.at > until)
+        || power.duties.iter().any(|duty| duty.occupied.end > until);
+    render(
+        plan.clone(),
+        events,
+        state,
+        power.fleet.iter().map(|unit| unit.carrier).collect(),
+        pending,
+        until,
+    )
+}
+
+fn render(
+    plan: FuelPlan,
+    events: Vec<FuelEvent>,
+    state: FuelState,
+    carriers: BTreeSet<RailroadId>,
+    pending: bool,
+    until: Tick,
+) -> Result<View, String> {
     let mut consumed_ml = 0_u64;
     let mut rows = Vec::with_capacity(events.len());
     for event in &events {
@@ -292,9 +381,6 @@ pub(super) fn observe(
         row["committed_by"] = json!(event.committed_by);
         rows.push(row);
     }
-    let pending = plan.supplies.iter().any(|row| row.at > until)
-        || plan.refuels.iter().any(|row| row.at > until)
-        || power.duties.iter().any(|duty| duty.occupied.end > until);
     let report = json!({
         "scope":"powered_head_traversal",
         "movement_scope":"composed_incoming_onward_and_positioning",
@@ -314,10 +400,10 @@ pub(super) fn observe(
     });
     Ok(View {
         report,
-        plan: plan.clone(),
+        plan,
         events,
         state,
-        carriers: power.fleet.iter().map(|unit| unit.carrier).collect(),
+        carriers,
         pending,
     })
 }

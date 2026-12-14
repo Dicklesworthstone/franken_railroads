@@ -1037,7 +1037,8 @@ pub(super) fn prepare(
             .fuel
             .as_ref()
             .map(|card| card.bind(&script, &physical.yards, power.as_ref()))
-            .transpose()?,
+            .transpose()?
+            .flatten(),
         power,
         equipment,
     };
@@ -1591,6 +1592,11 @@ impl Prepared {
             .guards
             .fuel
             .as_ref()
+            .filter(|plan| {
+                plan.continuation
+                    .as_ref()
+                    .is_none_or(|prior| prior.through() <= until)
+            })
             .map(|plan| {
                 super::fuel::observe(
                     &movement,

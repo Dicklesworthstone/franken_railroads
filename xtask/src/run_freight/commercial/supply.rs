@@ -77,6 +77,7 @@ impl Supply {
         out: &mut Resolved,
         epoch: ScenarioEpoch,
         source: Option<&super::super::physical::Scenario>,
+        fuel_period_ends: &[Tick],
     ) -> Result<Vec<Load>, String> {
         if self.physical_moves.is_some() && !self.move_reports.is_empty() {
             return Err(
@@ -207,6 +208,7 @@ impl Supply {
                 &graph,
                 source.ok_or("physical empty supply needs the loaded physical scenario")?,
                 epoch,
+                fuel_period_ends,
             )?;
             out.empty_supply_until = executed.cleared;
             out.empty_resources = executed.resources;

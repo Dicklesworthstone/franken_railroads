@@ -267,7 +267,7 @@ impl Program {
                     "optimized supply cannot be mixed with authored commercial loads".into(),
                 );
             }
-            self.loads = supply.compile(&mut out, epoch, physical)?;
+            self.loads = supply.compile(&mut out, epoch, physical, &self.fuel_period_ends())?;
         }
         out.events.sort_by_key(|(at, _)| *at);
         let mut unfilled = out

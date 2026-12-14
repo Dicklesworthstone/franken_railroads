@@ -19,6 +19,7 @@ pub(super) struct EmptyPhase {
     pub(super) crew_released_at: Option<Tick>,
     pub(super) loaded_power: Option<Value>,
     pub(super) power_prior: Option<power::Continuation>,
+    pub(super) fuel_prior: Option<fuel::Continuation>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,6 +35,7 @@ pub(super) struct View {
     pub(super) pending: usize,
     pub(super) crew_duties: Option<Vec<CrewDutyJournal>>,
     pub(super) crew_coverage: Vec<CrewCoverage>,
+    pub(super) fuel: Option<fuel::View>,
 }
 
 impl EmptyPhase {
@@ -61,6 +63,9 @@ impl EmptyPhase {
         movement
             .run_until(until, u64::MAX)
             .map_err(|e| format!("empty resource execution: {e}"))?;
+        if let Some(prior) = &self.fuel_prior {
+            prior.check_handoff(until)?;
+        }
         let observed = movement.report();
         let checkpoint = movement.checkpoint();
         let mut report = json!({
@@ -107,6 +112,31 @@ impl EmptyPhase {
         if let Some(plan) = &self.guards.power {
             report["power"] = power::report(&movement, plan, until)?;
         }
+        let fuel = self
+            .guards
+            .fuel
+            .as_ref()
+            .map(|plan| {
+                let view = fuel::observe(
+                    &movement,
+                    plan,
+                    self.guards
+                        .power
+                        .as_ref()
+                        .ok_or("empty fuel has no named power")?,
+                    until,
+                )?;
+                Ok::<_, String>(
+                    self.fuel_prior
+                        .as_ref()
+                        .ok_or("empty fuel has no inventory handoff")?
+                        .observe_empty(view, until),
+                )
+            })
+            .transpose()?;
+        if let Some(view) = &fuel {
+            report["fuel"] = view.report.clone();
+        }
         Ok(View {
             saved: Saved {
                 movement: checkpoint.bytes().to_vec(),
@@ -118,6 +148,7 @@ impl EmptyPhase {
                 .crew_duty_journals()
                 .map_err(|e| format!("empty crew journals: {e}"))?,
             crew_coverage: movement.crew_coverage().to_vec(),
+            fuel,
         })
     }
 

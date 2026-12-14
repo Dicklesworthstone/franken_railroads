@@ -47,6 +47,8 @@ pub(super) struct Scenario {
     empty_crew_scenario: Option<Digest>,
     #[serde(default)]
     fuel: Option<super::fuel::Card>,
+    #[serde(skip)]
+    fuel_prior: Option<super::fuel::Continuation>,
     #[serde(default)]
     equipment: Option<Value>,
     #[serde(default)]
@@ -327,6 +329,10 @@ impl Scenario {
         self.fuel.is_some()
     }
 
+    pub(super) fn fuel_card(&self) -> Option<&super::fuel::Card> {
+        self.fuel.as_ref()
+    }
+
     pub(in crate::run_freight) fn possession_plan(
         &self,
         resources: &[frr_kernel::movement::TrackResource],
@@ -349,6 +355,7 @@ impl Scenario {
             .and_then(|plan| plan.regimes.first())
             .map(|regime| regime.scenario);
         self.power_prior = empty.power_prior.clone();
+        self.fuel_prior = empty.fuel_prior.clone();
         self.empty_resource_boundary = empty.completed;
     }
 
@@ -440,12 +447,6 @@ impl Scenario {
         digest: Digest,
         fuel_period_ends: &[Tick],
     ) -> Result<Prepared, String> {
-        if self.fuel.is_some() && self.empty_resource_boundary.is_some() {
-            return Err(
-                "fuel stock continuation from the separate empty-supply phase is not yet supported"
-                    .into(),
-            );
-        }
         for service in &self.onward {
             if service.is_positioning() && (self.crew.is_none() || self.power.is_none()) {
                 return Err(
@@ -466,7 +467,10 @@ impl Scenario {
         let fuel = self
             .fuel
             .as_ref()
-            .map(|card| card.prepare(&self.freight, &self.onward, fuel_period_ends))
+            .map(|card| {
+                card.prepare(&self.freight, &self.onward, fuel_period_ends)
+                    .map(|prepared| prepared.continue_after(self.fuel_prior.clone()))
+            })
             .transpose()?;
         super::maintenance::prepare(&mut source, &self.possessions)?;
         super::onward::park(&mut source, &self.onward, dated)?;
@@ -660,6 +664,7 @@ impl Scenario {
                 fuel.as_ref()
                     .map(|card| card.bind(&source.script, &yards, power.as_ref()))
                     .transpose()?
+                    .flatten()
             } else {
                 None
             },
@@ -996,6 +1001,11 @@ impl Prepared {
             .guards
             .fuel
             .as_ref()
+            .filter(|plan| {
+                plan.continuation
+                    .as_ref()
+                    .is_none_or(|prior| prior.through() <= until)
+            })
             .map(|plan| {
                 super::fuel::observe(
                     &movement,

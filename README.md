@@ -217,7 +217,7 @@ leg `fuel:supply:<id>`. Opening stock, refuelling and consumption create no
 supplier obligations. Consumption reduces stock value and creates operating
 expense; only an explicit negative `cash_moved` settlement pays a supplier,
 and `cash_applied` links it to the purchase. The example buys 100 litres,
-refuells locomotive 101, reuses that tank on trains 1 and 3, and pays the
+refuels locomotive 101, reuses that tank on trains 1 and 3, and pays the
 supplier later. `commercial.fuel` reports acquisitions, transfers, priced
 issues, groups by attribution and period, closing stock, and gaps. Its
 quantities must reconcile exactly with the physical tanks and pads.
@@ -232,12 +232,30 @@ pool. Light-engine fuel needs an explicit
 for each traversed authority unit; an absent mapping leaves an attribution
 gap instead of assigning positioning fuel to a freight train.
 
+Named empty supply shares this inventory with loaded service:
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/empty-fuel-journey.json --until-ms 100000000
+```
+
+Locomotive 501 works empty trains 50 and 52 before loaded trains 1 and 3.
+Its remaining stock and fractional consumption pass through the actual
+empty-resource handoff; neither is reset when the car roster changes for
+loading. Empty moves use their own authored traction notch. Pads at yards
+used only by empty movements remain in the same inventory, and refuelling
+requires the locomotive's actual location and release.
+
+The top-level `fuel` report covers the visible journey prefix. Before handoff
+it contains only executed empty work; afterward it joins empty and loaded
+journals against the original purchase lots. `empty_resources.fuel` retains
+the empty prefix, while the final `onward.fuel` includes the whole journey.
+An empty movement's later shortage does not prevent observing or saving an
+earlier valid prefix. The actual offending event refuses execution before a
+success report or checkpoint is published.
+
 This is a synthetic powered-head model, not calibrated engine telemetry or
-a total-profit calculation. Idling, yard-work fuel, and the separate empty
-supply phase are explicitly unmodeled. A fuel card combined with that separate
-resource phase is refused: it cannot reset a reused engine's tank or refuel
-it at a future inherited location. The rate card's provenance and these
-coverage limits remain visible in the reports.
+a total-profit calculation. Idling and yard-work fuel remain unmodeled.
+The rate card's provenance and coverage limits remain visible in the reports.
 
 ## Pay for contracted terminal handling
 

@@ -467,26 +467,34 @@ fn execute_scenario(
                 completions: &view.terminal_completions,
             })
     };
+    let actual_fuel = fuel::combine(
+        empty_view.as_ref().and_then(|view| view.fuel.as_ref()),
+        onward_view
+            .as_ref()
+            .and_then(|view| view.fuel.as_ref())
+            .or_else(|| physical_view.as_ref().and_then(|view| view.fuel.as_ref())),
+        scenario
+            .resolved
+            .as_ref()
+            .and_then(|source| source.empty_resources.as_ref())
+            .and_then(|source| source.fuel_prior.as_ref()),
+        options.until,
+    )?;
     let commercial = match (&scenario.resolved, &scenario.commercial) {
-        (Some(resolved), Some(program)) => Some(
-            resolved.report(
-                program,
-                &session,
-                &dated,
-                commercial::Actual {
-                    physical: physical.as_ref(),
-                    final_legs: Some(&final_legs),
-                    crews: actual_crews,
-                    terminal_handling: actual_terminal_handling,
-                    fuel: onward_view
-                        .as_ref()
-                        .and_then(|view| view.fuel.as_ref())
-                        .or_else(|| physical_view.as_ref().and_then(|view| view.fuel.as_ref())),
-                    detention: unloading_view.as_ref().map(|view| &view.detention),
-                },
-                options.until,
-            )?,
-        ),
+        (Some(resolved), Some(program)) => Some(resolved.report(
+            program,
+            &session,
+            &dated,
+            commercial::Actual {
+                physical: physical.as_ref(),
+                final_legs: Some(&final_legs),
+                crews: actual_crews,
+                terminal_handling: actual_terminal_handling,
+                fuel: actual_fuel.as_ref(),
+                detention: unloading_view.as_ref().map(|view| &view.detention),
+            },
+            options.until,
+        )?),
         _ => None,
     };
     let checkpoint = boarding.checkpoint();
@@ -562,6 +570,20 @@ fn execute_scenario(
             report["status"] = json!("paused");
         }
         report["unloading"] = view.report;
+    }
+    if let Some(view) = actual_fuel {
+        if view.pending {
+            report["status"] = json!("paused");
+        }
+        // One journey inventory is available at every horizon. At and after
+        // handoff the loaded report also carries the complete actual history;
+        // the empty report retains its own prefix for resource attribution.
+        if report["onward"].get("fuel").is_some() {
+            report["onward"]["fuel"] = view.report.clone();
+        } else if report["physical"].get("fuel").is_some() {
+            report["physical"]["fuel"] = view.report.clone();
+        }
+        report["fuel"] = view.report;
     }
     Ok(report)
 }

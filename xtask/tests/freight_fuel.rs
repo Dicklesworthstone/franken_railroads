@@ -126,7 +126,9 @@ fn integer(value: &Value) -> i64 {
 }
 
 fn fuel(report: &Value) -> &Value {
-    if report["onward"]["fuel"].is_null() {
+    if !report["fuel"].is_null() {
+        &report["fuel"]
+    } else if report["onward"]["fuel"].is_null() {
         &report["physical"]["fuel"]
     } else {
         &report["onward"]["fuel"]
@@ -609,27 +611,35 @@ fn fuel_crew_and_contracted_handling_share_one_operating_cost_projection() {
 }
 
 #[test]
-fn a_separate_empty_phase_cannot_reset_or_prefuel_the_loaded_tank() {
+fn empty_engine_cannot_refuel_at_its_future_loaded_origin() {
     let mut value: Value = serde_json::from_str(include_str!(
-        "../../fixtures/shortline/empty-power-journey.json"
+        "../../fixtures/shortline/empty-fuel-journey.json"
     ))
     .unwrap();
-    value["physical"]["fuel"] = fixture()["physical"]["fuel"].clone();
-    let file = input("unsupported-fuel-phase-handoff", &value);
+    let refuel = value["physical"]["fuel"]["refuels"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["id"] == 82)
+        .unwrap();
+    refuel["at_ms"] = json!(2_000_000);
+    let file = input("future-loaded-pad", &value);
+    let earlier = parsed(run(&file, 1_999_999, &[]));
+    assert!(events(&earlier, "refuelled").is_empty());
     let checkpoint = path("fuel-phase.snapshot");
     let output = run(
         &file,
-        FINISH,
+        2_000_000,
         &["--checkpoint", checkpoint.to_str().unwrap()],
     );
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains("fuel stock continuation"),
+        String::from_utf8_lossy(&output.stderr).contains("RefuelLocation"),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
     refused(
         output,
-        "fuel state cannot be silently reset at the empty/loaded boundary",
+        "an empty engine cannot refuel at the location it will reach later",
     );
     assert!(!checkpoint.exists());
 }

@@ -8,7 +8,7 @@
 
 use super::*;
 use crate::run_freight::{
-    crews, onward,
+    crews, fuel, onward,
     physical::{self as loaded, NamedTerminal, Terminal},
     power,
     resources::EmptyPhase,
@@ -113,6 +113,7 @@ impl Program {
         graph: &EmptyInput,
         physical: &loaded::Scenario,
         epoch: ScenarioEpoch,
+        fuel_period_ends: &[Tick],
     ) -> Result<Executed, String> {
         // This independently checks the order/allocation join before consuming
         // any movement manifest. The named plan has already passed flow checks.
@@ -847,6 +848,7 @@ impl Program {
             crew_released_at: None,
             loaded_power: power_cards.as_ref().map(|cards| cards.loaded.clone()),
             power_prior: None,
+            fuel_prior: None,
         };
         let mut replay = phase.replay()?;
         replay
@@ -859,6 +861,76 @@ impl Program {
         {
             return Err("empty resource guards changed committed movement or roster work".into());
         }
+        if let (Some((_, loaded)), Some(plan)) = (&crew_cards, &phase.guards.crews) {
+            let continuation = crews::phase::continue_after(loaded, plan, &replay)?;
+            phase.loaded_crew = Some(continuation.card);
+            phase.crew_released_at = continuation.released_at;
+        }
+        // Establish the handoff from actual empty operations and crew release,
+        // excluding unrelated future infrastructure events in this source.
+        // With no issued empty work, an initial prefix before tick zero leaves
+        // every authored fuel action in the loaded phase.
+        if let Some(card) = physical.fuel_card() {
+            let through = phase
+                .script
+                .runs
+                .iter()
+                .flat_map(|run| run.steps.iter().map(|step| step.clear))
+                .chain(phase.options.switches.iter().map(|row| row.at))
+                .chain(phase.crew_released_at)
+                .chain(completed.values().map(|row| row.completed.t))
+                .max()
+                .unwrap_or(Tick::new(-1));
+            if through >= before {
+                return Err("empty fuel handoff must precede the loaded phase".into());
+            }
+            let notches = cards
+                .values()
+                .map(|row| Ok((loaded::key(2, row.train)?, row.notch)))
+                .collect::<Result<BTreeMap<_, _>, String>>()?;
+            let original = card.bind_empty(
+                &phase.script,
+                &yards,
+                phase.guards.power.as_ref(),
+                notches,
+                fuel_period_ends,
+            )?;
+            // Admit the complete card once before partitioning schedules, so
+            // duplicate receipt/refuel identities across phases cannot escape.
+            phase.guards.fuel = Some(original.clone());
+            phase.replay()?;
+            let mut plan = original.clone();
+            plan.supplies.retain(|row| row.at <= through);
+            plan.refuels.retain(|row| row.at <= through);
+            plan.meter_at.retain(|at| *at <= through);
+            phase.guards.fuel = Some(plan);
+            let mut actual = phase.replay()?;
+            let prior = fuel::Continuation::probe(original, through, &mut actual);
+            if prior.seed.is_ok() {
+                // Existing resource continuation requires a completed source;
+                // only unrelated future infrastructure can remain after this
+                // fuel prefix. No future fuel action belongs to this replay.
+                actual.run(u64::MAX).map_err(|error| {
+                    format!("physical empty guarded execution after fuel handoff: {error}")
+                })?;
+                if replay.arrivals().collect::<Vec<_>>() != actual.arrivals().collect::<Vec<_>>()
+                    || replay.committed_switches().collect::<Vec<_>>()
+                        != actual.committed_switches().collect::<Vec<_>>()
+                {
+                    return Err("empty fuel guards changed actual movement or roster work".into());
+                }
+                replay = actual;
+                if let (Some((_, loaded)), Some(plan)) = (&crew_cards, &phase.guards.crews) {
+                    let continuation = crews::phase::continue_after(loaded, plan, &replay)?;
+                    phase.loaded_crew = Some(continuation.card);
+                    phase.crew_released_at = continuation.released_at;
+                }
+            }
+            // An unsuccessful future probe is retained privately. The real
+            // guarded empty replay refuses only when the requested horizon
+            // reaches the offending event, preserving valid earlier prefixes.
+            phase.fuel_prior = Some(prior);
+        }
         if let (Some(cards), Some(plan)) = (&power_cards, &phase.guards.power) {
             phase.power_prior = Some(power::Continuation::from_replay(
                 &cards.empty,
@@ -867,11 +939,7 @@ impl Program {
                 &yards,
             )?);
         }
-        if let (Some((_, loaded)), Some(plan)) = (&crew_cards, &phase.guards.crews) {
-            let continuation = crews::phase::continue_after(loaded, plan, &replay)?;
-            phase.loaded_crew = Some(continuation.card);
-            phase.crew_released_at = continuation.released_at;
-        }
+        let resource_source = phase.replay()?.script_digest();
         if let Some(calendar) = work_calendar {
             let mut work =
                 TerminalReplay::with_calendar(&replay, calendar).map_err(|e| e.to_string())?;
@@ -945,7 +1013,7 @@ impl Program {
                 json!({
                     "kind":"empty_departure_report", "basis":"physical_replay",
                     "movement":id, "train":train.serial().to_string(), "cars":cars,
-                    "from":from.get(), "to":to.get(), "source":replay.script_digest(),
+                    "from":from.get(), "to":to.get(), "source":resource_source,
                     "committed_by":departure, "requested_ms":requested, "traffic_hold_ms":delay,
                     "transfer_ready_ms":ready, "power_hold_ms":power_hold, "crew_hold_ms":crew_hold,
                     "transfer_hold_ms":u64::try_from(i128::from(ready.get())-i128::from(requested.get())).map_err(|_|"empty transfer wait overflow")?,
@@ -957,7 +1025,7 @@ impl Program {
                 json!({
                     "kind":"empty_arrival_report", "basis":"physical_replay",
                     "movement":id, "train":train.serial().to_string(), "cars":cars,
-                    "from":from.get(), "to":to.get(), "source":replay.script_digest(),
+                    "from":from.get(), "to":to.get(), "source":resource_source,
                     "arrival_by":arrival, "setout_by":cut.committed_by,
                 }),
             ));
@@ -979,7 +1047,7 @@ impl Program {
                 }
                 events.push((picked.committed_by.t, json!({
                     "kind":"empty_transfer_pickup", "basis":"physical_replay", "movement":id,
-                    "train":train.serial().to_string(), "yard":from.get(), "source":replay.script_digest(),
+                    "train":train.serial().to_string(), "yard":from.get(), "source":resource_source,
                     "cars":picked.work.pick_up.iter().map(|car|car.serial().to_string()).collect::<Vec<_>>(),
                     "committed_by":picked.committed_by,
                 })));
@@ -997,13 +1065,13 @@ impl Program {
             events.push((done.started.t, json!({
                 "kind":"empty_transfer_started", "basis":"physical_replay", "car":car.serial().to_string(),
                 "inbound":inbound, "outbound":outbound, "yard":done.yard.get(), "server":done.server,
-                "arrival_by":done.arrival.committed_by, "committed_by":done.started, "source":replay.script_digest(),
+                "arrival_by":done.arrival.committed_by, "committed_by":done.started, "source":resource_source,
             })));
             events.push((done.completed.t, json!({
                 "kind":"empty_transfer_completed", "basis":"physical_replay", "car":car.serial().to_string(),
                 "inbound":inbound, "outbound":outbound, "yard":done.yard.get(), "server":done.server,
                 "arrival_by":done.arrival.committed_by, "started_by":done.started, "committed_by":done.completed,
-                "queue_ms":done.queued_ms, "work_ms":done.work_ms, "source":replay.script_digest(),
+                "queue_ms":done.queued_ms, "work_ms":done.work_ms, "source":resource_source,
             })));
         }
         reports.sort_by_key(|report| report.movement);
@@ -1024,7 +1092,7 @@ impl Program {
             reports,
             events,
             cleared,
-            source: Some(replay.script_digest()),
+            source: Some(resource_source),
             resources: (power_card.is_some() || crew_card.is_some()).then_some(phase),
         })
     }
