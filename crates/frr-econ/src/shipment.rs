@@ -1,5 +1,7 @@
 //! One carrier's authoritative order book. An acknowledgement, allocation,
 //! shipment and order are a single transition behind one exclusive borrow.
+pub mod instructions;
+
 use crate::{
     Refusal, identity,
     pricing::{RateCard, price_episode},
