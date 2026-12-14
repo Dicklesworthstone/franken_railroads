@@ -238,9 +238,12 @@ pub(super) fn report(resources: &[TrackResource], replay: &MovementReplay) -> Va
         .map(|row| {
             json!({
                 "unit": row.unit.get(),
-                "span": row.span,
-                "from": row.from,
-                "to": row.to,
+                "span": row.span.canonical_bytes(),
+                "start_mm": row.span.start().offset().get(),
+                "end_mm": row.span.end().offset().get(),
+                "length_mm": row.span.length().get(),
+                "from": format!("{:032x}", row.from.get()),
+                "to": format!("{:032x}", row.to.get()),
             })
         })
         .collect::<Vec<_>>();

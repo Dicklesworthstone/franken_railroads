@@ -169,6 +169,25 @@ fn maintenance_holds_freight_and_pays_the_original_waiting_crew() {
     unobstructed["physical"]["possessions"] = json!([]);
     let control = parsed(run(&input("control", &unobstructed), FINISH, &[]));
     let held = parsed(run(&input("protected", &scenario), FINISH, &[]));
+    let resources = maintenance(&held)["resources"].as_array().unwrap();
+    assert!(!resources.is_empty());
+    assert_eq!(
+        maintenance(&held)["resources"],
+        maintenance(&control)["resources"]
+    );
+    for row in resources {
+        let bytes: Vec<u8> = serde_json::from_value(row["span"].clone()).unwrap();
+        let span = frr_net_schema::SpanRef::from_bytes(&bytes).unwrap();
+        assert_eq!(span.canonical_bytes(), bytes);
+        assert_eq!(row["start_mm"].as_u64(), Some(span.start().offset().get()));
+        assert_eq!(row["end_mm"].as_u64(), Some(span.end().offset().get()));
+        assert_eq!(row["length_mm"].as_u64(), Some(span.length().get()));
+        for field in ["from", "to"] {
+            let encoded = row[field].as_str().unwrap();
+            let value = u128::from_str_radix(encoded, 16).unwrap();
+            assert_eq!(encoded, format!("{value:032x}"));
+        }
+    }
     let stages: Vec<_> = events(&held)
         .iter()
         .map(|row| row["stage"].as_str().unwrap())
