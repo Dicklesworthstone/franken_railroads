@@ -21,11 +21,13 @@ fn check_disjoint(rows: &Value, pool: &BTreeSet<u64>, context: &str) -> Result<(
 
 impl Scenario {
     /// Compile the post-loading departure inputs before the force model and
-    /// roster are built. A supplied but unreleased car stays empty and external.
+    /// roster are built. A supplied but unreleased car stays empty and external;
+    /// a released car without a checked booking stays loaded and external.
     pub(in crate::run_freight) fn load_from_pool(
         &mut self,
         pool: &BTreeSet<u64>,
         released: &BTreeMap<u64, Tick>,
+        booked: &BTreeSet<u64>,
         train: &str,
         handling_ms: u64,
     ) -> Result<(), String> {
@@ -47,10 +49,15 @@ impl Scenario {
             .as_i64()
             .ok_or("pool pickup train has no ready_ms")?;
         let mut pickups = BTreeMap::<Tick, Vec<u64>>::new();
-        for (&car, &at) in released {
+        for &car in released.keys() {
             if !pool.contains(&car) {
                 return Err(format!("released car {car} is outside the empty pool"));
             }
+        }
+        for &car in booked {
+            let at = *released
+                .get(&car)
+                .ok_or_else(|| format!("booked pool car {car} has no loaded release"))?;
             if at.get() >= ready {
                 return Err(format!(
                     "pool car {car} must be released before {train} is ready"
@@ -261,5 +268,75 @@ impl Prepared {
                 )
             })?;
         Ok(Some(arrival))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::run_freight::{input, physical::key};
+    use frr_core::Digest;
+    use frr_kernel::entity::CarLocation;
+
+    #[test]
+    fn unbooked_pool_loads_remain_external_without_pickup_departure_or_terminal_work() {
+        for capacity in [0, 1] {
+            let mut value: Value = serde_json::from_str(include_str!(
+                "../../../../fixtures/shortline/mill-supply-journey.json"
+            ))
+            .unwrap();
+            value["capacities"][0]["cars"] = json!(capacity);
+            let bytes = serde_json::to_vec(&value).unwrap();
+            let scenario = input::Scenario::parse(&bytes).unwrap();
+            let (_, dated) = scenario.timetable.expand().unwrap();
+            let physical = scenario.physical.as_ref().unwrap();
+            let prepared = physical
+                .prepare(scenario.timetable.epoch(), &dated, Digest::hash(&bytes))
+                .unwrap();
+            for id in [1, 2] {
+                let car = key(3, id).unwrap();
+                let expected_pickup = capacity == 1 && id == 1;
+                assert_eq!(
+                    prepared.full.roster().car(car).unwrap().load.get(),
+                    90_000,
+                    "released car {id} remains loaded even when it cannot be booked"
+                );
+                assert_eq!(
+                    prepared
+                        .full
+                        .committed_switches()
+                        .any(|s| s.work.pick_up.contains(&car)),
+                    expected_pickup,
+                    "only checked bookings may generate a committed pickup"
+                );
+                assert_eq!(
+                    prepared.full.departures().any(|d| d.car == car),
+                    expected_pickup,
+                    "denied car {id} cannot silently ride the local"
+                );
+                assert_eq!(
+                    prepared.full.arrivals().any(|a| a.car == car),
+                    expected_pickup,
+                    "an unbooked load has no physical arrival"
+                );
+                assert_eq!(
+                    prepared.jobs.iter().any(|job| job.car == car),
+                    expected_pickup,
+                    "terminal handling belongs only to physically carried cars"
+                );
+                if expected_pickup {
+                    assert_eq!(
+                        prepared.full.roster().location(car),
+                        Some(CarLocation::Train(key(2, 1).unwrap()))
+                    );
+                } else {
+                    assert!(
+                        matches!(prepared.full.roster().location(car),
+                            Some(CarLocation::External(owner)) if owner.get() == 1),
+                        "unbooked car {id} must remain in external origin custody"
+                    );
+                }
+            }
+        }
     }
 }

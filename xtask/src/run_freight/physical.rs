@@ -184,17 +184,23 @@ impl Scenario {
         let cars = self.freight["cars"]
             .as_array()
             .ok_or("empty supply requires the physical car roster")?;
-        let mut before = [self.freight["east"]["ready_ms"].as_i64(),
-            self.freight["west"]["ready_ms"].as_i64()]
-            .into_iter()
-            .collect::<Option<Vec<_>>>()
-            .ok_or("empty supply requires both loaded train ready times")?
-            .into_iter()
-            .min()
-            .expect("two incoming trains");
+        let mut before = [
+            self.freight["east"]["ready_ms"].as_i64(),
+            self.freight["west"]["ready_ms"].as_i64(),
+        ]
+        .into_iter()
+        .collect::<Option<Vec<_>>>()
+        .ok_or("empty supply requires both loaded train ready times")?
+        .into_iter()
+        .min()
+        .expect("two incoming trains");
         if let Some(switches) = self.freight.get("switches") {
             for row in switches.as_array().ok_or("expected physical switch list")? {
-                before = before.min(row["at_ms"].as_i64().ok_or("invalid physical switch tick")?);
+                before = before.min(
+                    row["at_ms"]
+                        .as_i64()
+                        .ok_or("invalid physical switch tick")?,
+                );
             }
         }
         let mut trains = BTreeSet::from([key(2, 1)?, key(2, 2)?]);

@@ -212,14 +212,17 @@ impl Supply {
             out.events.extend(executed.events);
             (executed.reports, executed.source)
         } else {
-            (self.move_reports
-                .iter()
-                .map(|m| MoveReport {
-                    movement: m.movement,
-                    departed: m.departed_ms,
-                    arrived: m.arrived_ms,
-                })
-                .collect::<Vec<_>>(), None)
+            (
+                self.move_reports
+                    .iter()
+                    .map(|m| MoveReport {
+                        movement: m.movement,
+                        departed: m.departed_ms,
+                        arrived: m.arrived_ms,
+                    })
+                    .collect::<Vec<_>>(),
+                None,
+            )
         };
         reports.sort_unstable_by_key(|r| r.movement);
         let jobs = execute(&bound, &allocation, &stations, &reports).map_err(|e| e.to_string())?;

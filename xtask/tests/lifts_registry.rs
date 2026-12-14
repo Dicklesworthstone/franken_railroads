@@ -196,6 +196,35 @@ fn reg_run(ws: &Path) -> registry::Report {
     r
 }
 
+/// The real licence registry validates source definitions outside registries/.
+/// Copy its declared inputs, including the complete Open-schema scan roots,
+/// so a planted gate defect is not mixed with missing-fixture violations.
+fn copy_registry_source_inputs(ws: &Path) {
+    let map: xtask::lic::LicMap =
+        toml::from_str(&fs::read_to_string(ws.join("registries/lic_enforcement.toml")).unwrap())
+            .unwrap();
+    let sources: BTreeSet<_> = map
+        .lic2
+        .open_schema
+        .into_iter()
+        .chain(
+            map.rule
+                .into_iter()
+                .flat_map(|rule| rule.points.into_iter().map(|point| point.file)),
+        )
+        .collect();
+    for rel in sources {
+        let from = root().join(&rel);
+        let to = ws.join(&rel);
+        if from.is_dir() {
+            copy_dir(&from, &to);
+        } else {
+            fs::create_dir_all(to.parent().unwrap()).unwrap();
+            fs::copy(&from, &to).unwrap();
+        }
+    }
+}
+
 const REFUSALS: &str = "registries/refusals.toml";
 
 /// Regenerate the fixture's three artifacts from its refusal registry, so a
@@ -378,6 +407,8 @@ fn registry_w0_files_checked() {
     let ws =
         Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lr-w0-{}-{n}", std::process::id()));
     copy_dir(&root().join("registries"), &ws.join("registries"));
+    copy_registry_source_inputs(&ws);
+    assert_eq!(reg_run(&ws).exit(), registry::EXIT_OK);
     put(
         &ws,
         "registries/gate_keys/GATE-HARN-1.toml",

@@ -80,6 +80,98 @@ pub(super) struct Prepared {
     pub causes: Vec<ReadinessCause>,
 }
 
+struct ReleaseInputs {
+    batches: Vec<ReleaseBatch>,
+    times: BTreeMap<u64, (Tick, Tick)>,
+    promises: BTreeMap<EntityKey, Promise>,
+}
+
+/// Both pickup admission and the live replay must dispatch exactly the same
+/// release batches. In particular, same-tick requests compete together even
+/// when they came from different authored or commercial rows.
+fn release_inputs(rows: &[Batch]) -> Result<ReleaseInputs, String> {
+    let mut batches = BTreeMap::<Tick, Vec<BookingRequest>>::new();
+    let mut times = BTreeMap::new();
+    let mut promises = BTreeMap::new();
+    let mut promise_bindings = BTreeMap::new();
+    for batch in rows {
+        for request in &batch.requests {
+            let release = request.release.car_facts()?;
+            times.insert(
+                release.car.serial(),
+                (Tick::new(batch.at_ms), release.ready),
+            );
+            let promise = Promise {
+                shipment: release.shipment.get(),
+                id: release.promise.0,
+                due: request.promised_delivery_ms,
+            };
+            if promises.insert(release.car, promise).is_some() {
+                return Err(format!(
+                    "car {} has multiple releases",
+                    release.car.serial()
+                ));
+            }
+            if let Some(old) = promise_bindings.insert(promise.id, (promise.shipment, promise.due))
+                && old != (promise.shipment, promise.due)
+            {
+                return Err(format!("promise {} has conflicting terms", promise.id));
+            }
+            batches
+                .entry(Tick::new(batch.at_ms))
+                .or_default()
+                .push(BookingRequest {
+                    priority: request.priority,
+                    release,
+                });
+        }
+    }
+    Ok(ReleaseInputs {
+        batches: batches
+            .into_iter()
+            .map(|(at, requests)| ReleaseBatch { at, requests })
+            .collect(),
+        times,
+        promises,
+    })
+}
+
+/// Select pickup work from checked original bookings before building the
+/// physical roster. Loaded cars denied space remain released at the shipper;
+/// an empty allocation or loading completion alone cannot put them on a train.
+fn booked_pool_cars(
+    timetable: &Timetable,
+    capacities: &[Capacity],
+    batches: &[Batch],
+    released: &BTreeMap<u64, Tick>,
+    digest: Digest,
+) -> Result<BTreeSet<u64>, String> {
+    let (plan, dated) = timetable.expand()?;
+    let capacities = capacity_table(timetable, &dated, capacities)?;
+    let mut preview = FreightBook::new(
+        plan,
+        EvidenceCutId::from_digest(digest),
+        dated.movements,
+        dated.transfers,
+        capacities.issued,
+    )
+    .map_err(|e| format!("booking inputs: {e:?}"))?;
+    let mut booked = BTreeSet::new();
+    for batch in release_inputs(batches)?.batches {
+        let decisions = preview
+            .dispatch(&batch.requests, batch.at)
+            .map_err(|e| format!("dispatch at {:?}: {e:?}", batch.at))?;
+        for decision in decisions.bookings {
+            let car = decision.request.release.car.serial();
+            if released.contains_key(&car) && matches!(decision.outcome, BookingOutcome::Booked(_))
+            {
+                booked.insert(car);
+            }
+        }
+    }
+    Ok(booked)
+}
+
 impl Scenario {
     pub(super) fn parse(bytes: &[u8]) -> Result<Self, String> {
         let mut input: Self = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
@@ -101,13 +193,21 @@ impl Scenario {
                 {
                     return Err("authored boarding reuses a reserved pool car".into());
                 }
+                let booked = booked_pool_cars(
+                    &input.timetable,
+                    &input.capacities,
+                    &input.batches,
+                    &resolved.releases,
+                    Digest::hash(bytes),
+                )?;
                 physical.load_from_pool(
                     &resolved.pool,
                     &resolved.releases,
+                    &booked,
                     &supply.train,
                     supply.handling_ms,
                 )?;
-                for &car in resolved.releases.keys() {
+                for car in booked {
                     input.boardings.push(Execution {
                         car,
                         leg: 1,
@@ -163,47 +263,11 @@ impl Scenario {
                 .ok_or("physical empty supply has no loaded phase")?
                 .check_empty_supply_boundary(cleared, dated)?;
         }
-        let mut batches = BTreeMap::<Tick, Vec<BookingRequest>>::new();
-        let mut release_times = BTreeMap::new();
-        let mut promises = BTreeMap::new();
-        let mut promise_bindings = BTreeMap::new();
-        for batch in &self.batches {
-            for request in &batch.requests {
-                let release = request.release.car_facts()?;
-                release_times.insert(
-                    release.car.serial(),
-                    (Tick::new(batch.at_ms), release.ready),
-                );
-                let promise = Promise {
-                    shipment: release.shipment.get(),
-                    id: release.promise.0,
-                    due: request.promised_delivery_ms,
-                };
-                if promises.insert(release.car, promise).is_some() {
-                    return Err(format!(
-                        "car {} has multiple releases",
-                        release.car.serial()
-                    ));
-                }
-                if let Some(old) =
-                    promise_bindings.insert(promise.id, (promise.shipment, promise.due))
-                    && old != (promise.shipment, promise.due)
-                {
-                    return Err(format!("promise {} has conflicting terms", promise.id));
-                }
-                batches
-                    .entry(Tick::new(batch.at_ms))
-                    .or_default()
-                    .push(BookingRequest {
-                        priority: request.priority,
-                        release,
-                    });
-            }
-        }
-        let releases: Vec<_> = batches
-            .into_iter()
-            .map(|(at, requests)| ReleaseBatch { at, requests })
-            .collect();
+        let ReleaseInputs {
+            batches: releases,
+            times: release_times,
+            promises,
+        } = release_inputs(&self.batches)?;
         // Compile only through the last observed release. A later batch
         // cannot compete retroactively with an earlier booking. Reports
         // delivered between batches are checked against the live replay.
@@ -213,8 +277,8 @@ impl Scenario {
             .filter_map(|e| release_times.get(&e.car))
             .map(|&(at, _)| at)
             .max();
-        // A complete supply shortfall is a valid commercial outcome.
-        // No empty car can manufacture a loaded boarding to start the replay.
+        // A complete supply shortfall or loaded stock awaiting train space is
+        // a valid commercial outcome, without manufacturing a boarding.
         if last.is_none()
             && !(self.boardings.is_empty()
                 && self.commercial.as_ref().is_some_and(|p| p.supply.is_some()))

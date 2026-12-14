@@ -170,7 +170,9 @@ fn duty_key(duty: &ActualDuty) -> DutyKey {
 
 fn activity_name(value: &str) -> bool {
     !value.is_empty()
-        && value.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 fn normalize_rates(
@@ -191,13 +193,17 @@ fn normalize_rates(
             || row.id.chars().any(char::is_control)
             || row.version == 0
         {
-            return Err(invalid("rate needs a nonempty identity and positive version"));
+            return Err(invalid(
+                "rate needs a nonempty identity and positive version",
+            ));
         }
         let mut row = row.clone();
         row.activities.sort_by(|a, b| a.activity.cmp(&b.activity));
         for (index, rate) in row.activities.iter().enumerate() {
             if !activity_name(&rate.activity) {
-                return Err(invalid("activity names use lowercase ASCII, digits and underscores"));
+                return Err(invalid(
+                    "activity names use lowercase ASCII, digits and underscores",
+                ));
             }
             if index > 0 && row.activities[index - 1].activity == rate.activity {
                 return Err(invalid("activity rate is repeated"));
@@ -242,14 +248,18 @@ fn normalize_duties(
         let in_scope = |event: EventKey| event.phase == Phase::Crew && event.target == duty.train;
         if !in_scope(duty.reported_by)
             || duty.released_by.is_some_and(|event| !in_scope(event))
-            || duty.activities.iter().any(|row| {
-                !in_scope(row.opened_by) || !in_scope(row.closed_by)
-            })
+            || duty
+                .activities
+                .iter()
+                .any(|row| !in_scope(row.opened_by) || !in_scope(row.closed_by))
         {
-            return Err(invalid("duty events must name this train in the Crew phase"));
+            return Err(invalid(
+                "duty events must name this train in the Crew phase",
+            ));
         }
         let mut duty = duty.clone();
-        duty.activities.sort_by_key(|row| (row.from, row.to, row.opened_by, row.closed_by));
+        duty.activities
+            .sort_by_key(|row| (row.from, row.to, row.opened_by, row.closed_by));
         let mut through = duty.reported_by.t;
         let mut previous = duty.reported_by;
         for row in &duty.activities {
@@ -261,7 +271,9 @@ fn normalize_duties(
                 || row.opened_by < previous
                 || row.opened_by >= row.closed_by
             {
-                return Err(invalid("activities must be contiguous, positive and match their events"));
+                return Err(invalid(
+                    "activities must be contiguous, positive and match their events",
+                ));
             }
             through = row.to;
             previous = row.closed_by;
@@ -272,7 +284,9 @@ fn normalize_duties(
                 || released < previous
                 || released.t != through)
         {
-            return Err(invalid("final release must close the complete factual duty"));
+            return Err(invalid(
+                "final release must close the complete factual duty",
+            ));
         }
         let key = duty_key(&duty);
         if let Some(known) = unique.get(&key) {
@@ -289,7 +303,8 @@ fn normalize_duties(
     for pair in chronological.windows(2) {
         let (a, b) = (pair[0], pair[1]);
         if a.employee == b.employee
-            && a.released_by.is_none_or(|released| released > b.reported_by)
+            && a.released_by
+                .is_none_or(|released| released > b.reported_by)
         {
             return Err(CrewPricingError::OverlappingDuties {
                 first: a.id(),
@@ -308,9 +323,7 @@ fn hourly_cents(ms: u64, rate: u64, rounding: PayRounding) -> Option<i64> {
     let up = match rounding {
         PayRounding::Floor => false,
         PayRounding::Ceiling => remainder != 0,
-        PayRounding::HalfEven => {
-            remainder * 2 > HOUR || (remainder * 2 == HOUR && whole % 2 == 1)
-        }
+        PayRounding::HalfEven => remainder * 2 > HOUR || (remainder * 2 == HOUR && whole % 2 == 1),
     };
     i64::try_from(whole.checked_add(u128::from(up))?).ok()
 }
@@ -331,7 +344,10 @@ fn component(
             rate_version: rate.version,
             leg: format!(
                 "crew:{}:{}:{}:{}",
-                duty.employee.serial(), duty.assignment, duty.assignment_version, kind
+                duty.employee.serial(),
+                duty.assignment,
+                duty.assignment_version,
+                kind
             ),
             kind,
             quantity_ms,
@@ -397,16 +413,17 @@ pub fn price_crew(
                     reason: "activity duration is outside unsigned milliseconds",
                 })?;
             let quantity = quantities.entry(&row.activity).or_default();
-            *quantity = quantity.checked_add(elapsed).ok_or(
-                CrewPricingError::InvalidDuty {
+            *quantity = quantity
+                .checked_add(elapsed)
+                .ok_or(CrewPricingError::InvalidDuty {
                     duty: duty.id(),
                     reason: "activity duration sum overflow",
-                },
-            )?;
+                })?;
         }
         for (activity, quantity) in quantities {
             let kind = format!("activity:{activity}");
-            let Some(activity_rate) = rate.activities.iter().find(|row| row.activity == activity) else {
+            let Some(activity_rate) = rate.activities.iter().find(|row| row.activity == activity)
+            else {
                 result.gaps.push(CrewPricingGap {
                     duty: duty.id(),
                     kind,

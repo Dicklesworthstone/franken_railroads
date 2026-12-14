@@ -189,6 +189,16 @@ For a connecting order, the first arrival starts terminal work and only
 the final destination arrival earns the rate. Both kinds of orders appear
 in `terminal_service`. Only cars with a transfer generate connection closes.
 
+Loaded releases compete for dated train space before pickup work is created.
+When only part of an order can be booked, those cars proceed and the remaining
+cars stay loaded at the origin. Their release decisions report
+`capacity_exhausted` or `no_itinerary`, and they earn no destination charge.
+The same behavior applies when no cars can be booked: the report keeps the
+commercial acknowledgements, loading evidence and unmet demand without
+creating pickup switches, destination handling or arrivals for the held cars.
+Same-tick requests compete by priority and car identity; later releases cannot
+take space already committed to an earlier batch.
+
 ## Execute empty positioning before loading
 
 ```sh

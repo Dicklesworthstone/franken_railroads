@@ -5,7 +5,7 @@ use frr_core::{
 use frr_ledger::{
     Management, Recognition, Settlement,
     crew::{
-        ActualActivity, ActualDuty, ActivityRate, CrewGapReason, CrewPayRate, CrewPricingError,
+        ActivityRate, ActualActivity, ActualDuty, CrewGapReason, CrewPayRate, CrewPricingError,
         PayRounding, price_crew,
     },
 };
@@ -104,20 +104,11 @@ fn crew_prices_start_and_authored_actual_activity_rates() {
 fn unfinished_and_future_duties_never_create_payables() {
     let actual = duty(1, 10, 100, &[("operating", HOUR)]);
     let rates = [rate(1, 1800, PayRounding::Floor)];
-    let before_report = price_crew(
-        std::slice::from_ref(&actual),
-        &rates,
-        Tick::new(99),
-    )
-    .unwrap();
+    let before_report = price_crew(std::slice::from_ref(&actual), &rates, Tick::new(99)).unwrap();
     assert!(before_report.charges.is_empty());
     assert!(before_report.pending.is_empty());
-    let before_release = price_crew(
-        std::slice::from_ref(&actual),
-        &rates,
-        Tick::new(HOUR + 99),
-    )
-    .unwrap();
+    let before_release =
+        price_crew(std::slice::from_ref(&actual), &rates, Tick::new(HOUR + 99)).unwrap();
     assert!(before_release.charges.is_empty());
     assert_eq!(before_release.pending, vec![actual.id()]);
     let mut unfinished = actual.clone();
@@ -149,7 +140,9 @@ fn missing_rates_are_scoped_gaps_not_zero_pay() {
     assert_eq!(missing.gaps.len(), 1);
     assert_eq!(missing.gaps[0].reason, CrewGapReason::MissingRate);
     let mut instrument = rate(1, 1800, PayRounding::Floor);
-    instrument.activities.retain(|r| r.activity != "awaiting_transport");
+    instrument
+        .activities
+        .retain(|r| r.activity != "awaiting_transport");
     let partial = price_crew(
         std::slice::from_ref(&actual),
         &[instrument.clone()],
@@ -167,7 +160,9 @@ fn missing_rates_are_scoped_gaps_not_zero_pay() {
     let explicit_unpaid = price_crew(&[actual], &[instrument], Tick::new(2 * HOUR)).unwrap();
     assert!(explicit_unpaid.gaps.is_empty());
     assert_eq!(explicit_unpaid.charges, partial.charges);
-    eprintln!("missing payroll rows remain gaps; explicit unpaid time differs from a missing basis");
+    eprintln!(
+        "missing payroll rows remain gaps; explicit unpaid time differs from a missing basis"
+    );
 }
 
 #[test]
@@ -192,7 +187,10 @@ fn hourly_partitioning_does_not_change_rounding_and_ties_are_even() {
             let b = price_crew(&[split], &[instrument], Tick::new(2 * HOUR)).unwrap();
             assert_eq!(a.charges.iter().map(|c| c.cents).sum::<i64>(), expected);
             assert_eq!(b.charges.iter().map(|c| c.cents).sum::<i64>(), expected);
-            assert_eq!(a.charges.first().map(|c| &c.leg), b.charges.first().map(|c| &c.leg));
+            assert_eq!(
+                a.charges.first().map(|c| &c.leg),
+                b.charges.first().map(|c| &c.leg)
+            );
         }
     }
     eprintln!("0.5/1.5-cent ties and split intervals obey the declared single rounding law");
@@ -207,7 +205,12 @@ fn repeated_employee_duties_and_exact_retries_price_once_each() {
         rate(1, 1800, PayRounding::HalfEven),
         rate(2, 1800, PayRounding::HalfEven),
     ];
-    let original = price_crew(&[a.clone(), b.clone(), c.clone()], &rates, Tick::new(4 * HOUR)).unwrap();
+    let original = price_crew(
+        &[a.clone(), b.clone(), c.clone()],
+        &rates,
+        Tick::new(4 * HOUR),
+    )
+    .unwrap();
     let mut reordered = a.clone();
     reordered.activities.reverse();
     let retry = price_crew(
@@ -221,7 +224,9 @@ fn repeated_employee_duties_and_exact_retries_price_once_each() {
     assert_eq!(original.charges.iter().map(|c| c.cents).sum::<i64>(), 5700);
     let ids: std::collections::BTreeSet<_> = original.charges.iter().map(|c| &c.leg).collect();
     assert_eq!(ids.len(), 6);
-    eprintln!("separate employees and repeated assignments cost independently; retries and input order do not");
+    eprintln!(
+        "separate employees and repeated assignments cost independently; retries and input order do not"
+    );
 }
 
 #[test]
@@ -246,7 +251,9 @@ fn changed_duty_or_rate_under_the_same_identity_is_rejected() {
         price_crew(&[], &[r, changed], Tick::new(0)),
         Err(CrewPricingError::ConflictingRate(_))
     ));
-    eprintln!("one duty identity cannot bind two trains and one employee cannot silently select between rates");
+    eprintln!(
+        "one duty identity cannot bind two trains and one employee cannot silently select between rates"
+    );
 }
 
 #[test]
@@ -260,7 +267,9 @@ fn shared_rate_identity_pins_terms_across_employees() {
         price_crew(&[], &[a, b], Tick::new(0)),
         Err(CrewPricingError::ConflictingRateIdentity { .. })
     ));
-    eprintln!("the same versioned tariff identity must describe identical pay terms for every employee");
+    eprintln!(
+        "the same versioned tariff identity must describe identical pay terms for every employee"
+    );
 }
 
 #[test]
@@ -283,7 +292,9 @@ fn overlapping_or_unreleased_employee_duties_are_rejected() {
         ),
         Err(CrewPricingError::OverlappingDuties { .. })
     ));
-    eprintln!("an employee cannot earn on overlapping assignments or begin another before actual release");
+    eprintln!(
+        "an employee cannot earn on overlapping assignments or begin another before actual release"
+    );
 }
 
 #[test]
@@ -309,8 +320,15 @@ fn malformed_out_of_scope_or_negative_activity_is_rejected() {
     let mut wrong_release = valid.clone();
     wrong_release.released_by.as_mut().unwrap().phase = Phase::Decision;
     for invalid in [
-        wrong_kind, negative, false_event, gap, release_gap, overlap,
-        wrong_phase, wrong_target, wrong_release,
+        wrong_kind,
+        negative,
+        false_event,
+        gap,
+        release_gap,
+        overlap,
+        wrong_phase,
+        wrong_target,
+        wrong_release,
     ] {
         assert!(
             matches!(
@@ -320,7 +338,9 @@ fn malformed_out_of_scope_or_negative_activity_is_rejected() {
             "malformed factual journal must not become a payable"
         );
     }
-    eprintln!("entity kinds, positive intervals, contiguous report-to-release coverage and causal event times are checked");
+    eprintln!(
+        "entity kinds, positive intervals, contiguous report-to-release coverage and causal event times are checked"
+    );
 }
 
 #[test]
@@ -328,12 +348,7 @@ fn zero_rates_emit_no_open_item_and_overflow_keeps_known_components() {
     let actual = duty(1, 10, 0, &[("operating", HOUR)]);
     let mut free = rate(1, 0, PayRounding::Floor);
     free.start_cents = 0;
-    let no_charge = price_crew(
-        std::slice::from_ref(&actual),
-        &[free],
-        Tick::new(HOUR),
-    )
-    .unwrap();
+    let no_charge = price_crew(std::slice::from_ref(&actual), &[free], Tick::new(HOUR)).unwrap();
     assert!(no_charge.charges.is_empty());
     assert!(no_charge.gaps.is_empty());
     let huge = rate(1, u64::MAX, PayRounding::Ceiling);
@@ -343,7 +358,9 @@ fn zero_rates_emit_no_open_item_and_overflow_keeps_known_components() {
     assert_eq!(partial.charges[0].cents, 100);
     assert_eq!(partial.gaps.len(), 1);
     assert_eq!(partial.gaps[0].reason, CrewGapReason::Overflow);
-    eprintln!("explicit free work has no open item; an unrepresentable hourly amount never wraps or erases the valid start amount");
+    eprintln!(
+        "explicit free work has no open item; an unrepresentable hourly amount never wraps or erases the valid start amount"
+    );
 }
 
 #[test]
@@ -386,5 +403,7 @@ fn accrued_payable_and_actual_cash_remain_separate_in_management() {
     assert_eq!(after.periods[0], before.periods[0]);
     assert_eq!(after.periods[1].closing_cash_cents, 9900);
     assert_eq!(after.periods[1].open_items[0].closing_cents, 0);
-    eprintln!("actual duty release recognizes 100-cent payable; only the later transfer changes cash and prior close is immutable");
+    eprintln!(
+        "actual duty release recognizes 100-cent payable; only the later transfer changes cash and prior close is immutable"
+    );
 }
