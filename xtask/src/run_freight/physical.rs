@@ -18,7 +18,7 @@ use frr_kernel::{
         MovementScript, ReplayGuards, ReplayOptions, ScheduledSwitch, TrainCrewAssignment,
         connection::{ConnectionInput, TrainServiceBinding, YardAnchorBinding, bind_connection},
     },
-    terminal::{TerminalJob, TerminalReplay, TerminalSpec},
+    terminal::{TerminalCompletion, TerminalJob, TerminalReplay, TerminalSpec, TerminalStart},
 };
 use frr_net_schema::AnchorId;
 
@@ -160,8 +160,33 @@ pub(super) struct View {
     pub report: Value,
     pub pending: usize,
     pub arrivals: BTreeMap<(EntityKey, EntityKey), frr_kernel::movement::CarArrival>,
+    pub terminal_starts: Vec<TerminalStart>,
+    pub terminal_completions: Vec<TerminalCompletion>,
     pub crew_duties: Option<Vec<frr_kernel::movement::CrewDutyJournal>>,
     pub crew_coverage: Vec<frr_kernel::movement::CrewCoverage>,
+}
+
+/// Hand typed terminal work to observers only after its physical
+/// arrival and work commits belong to the currently executed prefix.
+pub(super) fn observed_terminal_work(
+    movement: &MovementReplay,
+    terminal: &TerminalReplay,
+    until: Tick,
+) -> Result<(Vec<TerminalStart>, Vec<TerminalCompletion>), String> {
+    let arrivals = movement
+        .arrivals()
+        .map(|row| ((row.train, row.car), row))
+        .collect::<BTreeMap<_, _>>();
+    if terminal.starts().iter().any(|row| {
+        row.event.t > until
+            || arrivals.get(&(row.arrival.train, row.arrival.car)) != Some(&row.arrival)
+    }) || terminal.completions().iter().any(|row| {
+        row.completed.t > until
+            || arrivals.get(&(row.arrival.train, row.arrival.car)) != Some(&row.arrival)
+    }) {
+        return Err("terminal work does not belong to the observed physical prefix".into());
+    }
+    Ok((terminal.starts().to_vec(), terminal.completions().to_vec()))
 }
 
 /// A destination already joined to its active final carrying leg by the caller.
@@ -871,6 +896,8 @@ impl Prepared {
         let terminal_report = terminal
             .run_until(until, u64::MAX)
             .map_err(|e| format!("terminal execution: {e:?}"))?;
+        let (terminal_starts, terminal_completions) =
+            observed_terminal_work(&movement, &terminal, until)?;
         let movement_checkpoint = movement.checkpoint();
         let terminal_checkpoint = terminal.checkpoint();
         let saved = Saved {
@@ -925,6 +952,8 @@ impl Prepared {
             report,
             pending: movement_report.pending + terminal_report.pending,
             arrivals: movement.arrivals().map(|a| ((a.train, a.car), a)).collect(),
+            terminal_starts,
+            terminal_completions,
             crew_duties: movement
                 .crew_duty_journals()
                 .map_err(|e| format!("physical crew journals: {e:?}"))?,
@@ -954,6 +983,51 @@ mod destination_setout_tests {
                 Digest::hash(b"destination-setout-test"),
             )
             .unwrap()
+    }
+
+    #[test]
+    fn terminal_observer_requires_committed_arrivals_and_exact_work_horizons() {
+        let prepared = prepared();
+        let started = *prepared.work.starts().first().unwrap();
+        let completed = *prepared
+            .work
+            .completion(started.arrival.car, started.arrival.train)
+            .unwrap();
+        let before_start = Tick::new(started.event.t.get() - 1);
+        let before = prepared.advance(before_start, None).unwrap();
+        assert!(before.terminal_starts.is_empty());
+        assert!(before.terminal_completions.is_empty());
+        let active = prepared
+            .advance(started.event.t, Some(&before.saved))
+            .unwrap();
+        assert!(active.terminal_starts.contains(&started));
+        assert!(!active.terminal_completions.contains(&completed));
+        let done = prepared
+            .advance(completed.completed.t, Some(&active.saved))
+            .unwrap();
+        assert!(done.terminal_completions.contains(&completed));
+        let direct = prepared.advance(completed.completed.t, None).unwrap();
+        assert_eq!(done.terminal_starts, direct.terminal_starts);
+        assert_eq!(done.terminal_completions, direct.terminal_completions);
+        assert_eq!(done.report, direct.report);
+        assert!(done.saved == direct.saved);
+
+        assert!(
+            observed_terminal_work(&prepared.full, &prepared.work, before_start).is_err(),
+            "a completed private work replay cannot publish future work"
+        );
+        let unexecuted = MovementReplay::with_options(
+            prepared.source.script.clone(),
+            prepared.source.options.clone(),
+        )
+        .unwrap();
+        assert!(
+            observed_terminal_work(&unexecuted, &prepared.work, Tick::new(i64::MAX)).is_err(),
+            "unobserved physical arrivals cannot supply financial work"
+        );
+        eprintln!(
+            "typed terminal observations require exact committed arrivals and work horizons; restored prefixes match direct execution"
+        );
     }
 
     fn request(prepared: &Prepared, car: u64) -> DestinationSetout {

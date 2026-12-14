@@ -418,6 +418,21 @@ fn execute_scenario(
                 })
         })
     };
+    // The onward journal already includes incoming work. Use its complete
+    // terminal prefix once, including when its legacy terminal report is empty.
+    let actual_terminal_handling = if let Some(view) = &onward_view {
+        Some(commercial::terminal_handling::Actual {
+            starts: &view.terminal_starts,
+            completions: &view.terminal_completions,
+        })
+    } else {
+        physical_view
+            .as_ref()
+            .map(|view| commercial::terminal_handling::Actual {
+                starts: &view.terminal_starts,
+                completions: &view.terminal_completions,
+            })
+    };
     let commercial = match (&scenario.resolved, &scenario.commercial) {
         (Some(resolved), Some(program)) => Some(resolved.report(
             program,
@@ -427,6 +442,7 @@ fn execute_scenario(
                 physical: physical.as_ref(),
                 final_legs: Some(&final_legs),
                 crews: actual_crews,
+                terminal_handling: actual_terminal_handling,
                 detention: unloading_view.as_ref().map(|view| &view.detention),
             },
             options.until,

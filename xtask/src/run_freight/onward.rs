@@ -32,7 +32,7 @@ use frr_kernel::{
         dispatch::{DispatchHandoff, DispatchRequest, ParkedTrain, compile_dispatch_with_handoffs},
         execution::{ExecutionInput, ExecutionStatus, observe_execution},
     },
-    terminal::{TerminalCalendar, TerminalReplay},
+    terminal::{TerminalCalendar, TerminalCompletion, TerminalReplay, TerminalStart},
 };
 use frr_plan::check::{
     connections::Boarding,
@@ -455,6 +455,8 @@ pub(super) struct View {
     pub report: Value,
     pub crew_duties: Option<Vec<frr_kernel::movement::CrewDutyJournal>>,
     pub crew_coverage: Vec<frr_kernel::movement::CrewCoverage>,
+    pub terminal_starts: Vec<TerminalStart>,
+    pub terminal_completions: Vec<TerminalCompletion>,
     pub pending: usize,
     pub made: usize,
     pub missed: usize,
@@ -1345,6 +1347,22 @@ impl Prepared {
         promises: &BTreeMap<EntityKey, Promise>,
     ) -> Result<View, String> {
         let (movement, recovery, terminal, saved) = self.states(until, saved)?;
+        let (terminal_starts, observed_completions) = if let Some(work) = &terminal {
+            // TerminalWork carries the full calendar; only its legacy JSON
+            // view is filtered to onward trains.
+            physical::observed_terminal_work(&movement, work, until)?
+        } else {
+            // Incoming handling still occurs when no deferred jobs require
+            // their own checkpoint. Reconstruct its exact observed prefix.
+            let mut work = TerminalReplay::with_calendar(
+                &self.destination_source()?,
+                self.destination_calendar.clone(),
+            )
+            .map_err(|e| format!("observed terminal inputs: {e:?}"))?;
+            work.run_until(until, u64::MAX)
+                .map_err(|e| format!("observed terminal execution: {e:?}"))?;
+            physical::observed_terminal_work(&movement, &work, until)?
+        };
         let mut executions = Vec::new();
         let mut made = 0;
         let mut missed = 0;
@@ -1562,6 +1580,8 @@ impl Prepared {
                 .crew_duty_journals()
                 .map_err(|e| format!("freight crew cost journals: {e}"))?,
             crew_coverage: movement.crew_coverage().to_vec(),
+            terminal_starts,
+            terminal_completions: observed_completions,
             pending,
             made,
             missed,
@@ -1647,6 +1667,79 @@ mod destination_setout_tests {
             destination_calendar: calendar,
             terminal,
         }
+    }
+
+    #[test]
+    fn terminal_observer_keeps_incoming_work_without_deferred_terminal_reports() {
+        let input: Value = serde_json::from_slice(include_bytes!(
+            "../../../fixtures/shortline/physical-journey.json"
+        ))
+        .unwrap();
+        let timetable: crate::plan_trip::Timetable =
+            serde_json::from_value(input["timetable"].clone()).unwrap();
+        let (_, dated) = timetable.expand().unwrap();
+        let mut expected = None;
+        for report_terminal in [false, true] {
+            let prepared = prepared(report_terminal);
+            let source = prepared.destination_source().unwrap();
+            let mut work =
+                TerminalReplay::with_calendar(&source, prepared.destination_calendar.clone())
+                    .unwrap();
+            work.run(u64::MAX).unwrap();
+            let started = *work.starts().first().unwrap();
+            let completed = *work
+                .completion(started.arrival.car, started.arrival.train)
+                .unwrap();
+            let original = BoardingReplay::with_causes(
+                prepared.recovery_input.clone(),
+                prepared.recovery_causes.clone(),
+            )
+            .unwrap();
+            let promises = BTreeMap::new();
+            let before = prepared
+                .advance(
+                    Tick::new(started.event.t.get() - 1),
+                    None,
+                    &original,
+                    &dated,
+                    &promises,
+                )
+                .unwrap();
+            assert!(before.terminal_starts.is_empty());
+            assert!(before.terminal_completions.is_empty());
+            let active = prepared
+                .advance(
+                    started.event.t,
+                    Some(&before.saved),
+                    &original,
+                    &dated,
+                    &promises,
+                )
+                .unwrap();
+            assert!(active.terminal_starts.contains(&started));
+            assert!(!active.terminal_completions.contains(&completed));
+            let done = prepared
+                .advance(
+                    completed.completed.t,
+                    Some(&active.saved),
+                    &original,
+                    &dated,
+                    &promises,
+                )
+                .unwrap();
+            assert!(done.terminal_completions.contains(&completed));
+            assert_eq!(done.report["terminal_completions"], json!([]));
+            assert_eq!(done.saved.terminal.is_some(), report_terminal);
+            let observed = (done.terminal_starts, done.terminal_completions);
+            if let Some(prior) = &expected {
+                assert_eq!(prior, &observed);
+            } else {
+                expected = Some(observed);
+            }
+        }
+        eprintln!(
+            "one canonical incoming work journal survives with or without deferred reports, while legacy JSON and snapshots retain their shape"
+        );
     }
 
     #[test]

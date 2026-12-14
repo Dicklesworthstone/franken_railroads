@@ -168,6 +168,77 @@ real collective agreements, overtime, minimum guarantees, taxes or labor
 law from duty limits, and it does not accrue an unfinished duty into a
 previously closed period.
 
+## Pay for contracted terminal handling
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/terminal-handling-journey.json --until-ms 100000000
+```
+
+This journey adds a purchased terminal service to the crew-pay example. The
+two incoming handling jobs each perform 900,000 ms of actual work. Under
+the authored contract below, each completed job earns 1,000 cents plus
+900 cents for work, for 3,800 cents in total. The supplier performs the
+terminal service; the existing employee rates pay the train crews.
+
+Configure the optional `commercial.terminal_handling` section:
+
+```json
+{
+  "contracts": [{
+    "yard": 2,
+    "payer": 1,
+    "payee": "junction-terminal-services",
+    "id": "synthetic-junction-handling",
+    "version": 1,
+    "per_job_cents": 1000,
+    "cents_per_hour": 3600,
+    "rounding": "half_even"
+  }]
+}
+```
+
+Every contract names a mapped physical yard, the railroad responsible for
+payment, the supplier, and a pinned identity and version. The two rates are
+synthetic USD cents; hourly pricing uses actual work milliseconds and rounds
+once per completed job using `floor`, `ceiling` or `half_even`. An explicit
+zero rate opens no item. Repeated identical terms fold once; contradictory
+terms for the same yard or pinned contract identity are rejected.
+
+The report uses committed terminal starts and completions authenticated
+against the car's actual arrival. It includes incoming work and any actual
+onward handling without counting the overlapping replays twice. Queue time
+does not increase the work charge. A job still in progress appears in
+`pending_jobs` with no forecast amount, and completion at the exact
+`--until-ms` boundary earns the payable. Each charge retains its supplier,
+contract version, complete physical source and stable economic `leg`.
+
+Handling at a yard without a contract remains in `uncontracted_jobs` as
+statistics. A contract naming a different payer appears in `excluded_jobs`.
+The model does not infer a contract or a payer from the train's operator.
+Arithmetic overflow remains a scoped `pricing_gaps` entry instead of
+silently saturating or suppressing the affected component. These terms
+describe a separately purchased service; authors must not also pay the
+same terminal work through employee rates.
+
+Recognized charges enter `commercial.management` as negative open items
+with family `terminal_handling` and the contract's `payee`. Use each charge's
+`leg` for an explicit later `cash_applied` allocation from a matching
+negative `cash_moved` supplier payment. Completing handling creates expense
+and a payable; only the dated transfer moves cash. Later settlements and
+checkpoint resume retain earlier accounting closes.
+
+`commercial.recognized_cents` remains freight revenue, and the existing
+crew-only fields retain their meaning. Configured terminal contracts add
+`recognized_terminal_handling_cost_cents`, `recognized_operating_cost_cents`,
+`operating_cost_scope` and `revenue_less_recorded_operating_cost_cents`.
+The combined cost includes configured crew pay and terminal service charges.
+The revenue-minus-cost field is null while observed contracted jobs or
+configured payroll are incomplete, or freight pricing has gaps.
+`complete_for_started_work` covers only this carrier's observed contracted
+jobs. The scope excludes uncontracted service and costs without their own
+actual producers, including fuel, equipment hire and maintenance; this
+remains a partial operating-cost comparison.
+
 ## Protect freight routes during maintenance
 
 ```sh
