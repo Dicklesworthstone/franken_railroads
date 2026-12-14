@@ -490,7 +490,11 @@ impl Resolved {
         if let Some(payroll) = payroll {
             report["recognized_crew_cost_cents"] = json!(payroll.cost_cents);
             report["revenue_less_crew_cost_cents"] = if payroll.complete && freight_priced {
-                json!(total.checked_sub(payroll.cost_cents).ok_or("margin overflow")?)
+                json!(
+                    total
+                        .checked_sub(payroll.cost_cents)
+                        .ok_or("margin overflow")?
+                )
             } else {
                 Value::Null
             };

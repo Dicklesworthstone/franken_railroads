@@ -197,8 +197,9 @@ fn reg_run(ws: &Path) -> registry::Report {
 }
 
 /// The real licence registry validates source definitions outside registries/.
-/// Copy its declared inputs, including the complete Open-schema scan roots,
-/// so a planted gate defect is not mixed with missing-fixture violations.
+/// Adding those sources also activates refusal-artifact parity checks, so copy
+/// their committed inputs together with the complete Open-schema scan roots.
+/// A planted gate defect must not be mixed with missing-fixture violations.
 fn copy_registry_source_inputs(ws: &Path) {
     let map: xtask::lic::LicMap =
         toml::from_str(&fs::read_to_string(ws.join("registries/lic_enforcement.toml")).unwrap())
@@ -211,6 +212,17 @@ fn copy_registry_source_inputs(ws: &Path) {
             map.rule
                 .into_iter()
                 .flat_map(|rule| rule.points.into_iter().map(|point| point.file)),
+        )
+        .chain(
+            [
+                xtask::refusals::CATALOGUE_GEN_REL,
+                xtask::refusals::EXIT_TABLE_REL,
+                xtask::refusals::FAMILY_TABLE_REL,
+                xtask::refusals::DOC_PAGE_REL,
+                xtask::refusals::SURFACES_REL,
+            ]
+            .into_iter()
+            .map(str::to_owned),
         )
         .collect();
     for rel in sources {
@@ -408,7 +420,8 @@ fn registry_w0_files_checked() {
         Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lr-w0-{}-{n}", std::process::id()));
     copy_dir(&root().join("registries"), &ws.join("registries"));
     copy_registry_source_inputs(&ws);
-    assert_eq!(reg_run(&ws).exit(), registry::EXIT_OK);
+    let clean = reg_run(&ws);
+    assert_eq!(clean.exit(), registry::EXIT_OK, "{:?}", clean.violations);
     put(
         &ws,
         "registries/gate_keys/GATE-HARN-1.toml",

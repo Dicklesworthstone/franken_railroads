@@ -206,10 +206,7 @@ fn released_work_is_priced_once_despite_prior_history_and_composed_replay() {
             .filter(|row| serial(&row["employee"]) == employee)
             .collect::<Vec<_>>();
         assert_eq!(tours.len(), 2, "fixture must actually reuse the employee");
-        let recovery = tours
-            .iter()
-            .find(|row| serial(&row["train"]) == 4)
-            .unwrap();
+        let recovery = tours.iter().find(|row| serial(&row["train"]) == 4).unwrap();
         let history = recovery["history"]["records"].as_array().unwrap();
         assert!(history.iter().any(|row| row["activity"] == "operating"));
         assert!(history.iter().any(|row| row["activity"] == "rest"));
@@ -227,7 +224,10 @@ fn released_work_is_priced_once_despite_prior_history_and_composed_replay() {
         "the composed replay must price both inbound and onward work"
     );
     let cost = assert_exact_cost(&report);
-    assert!(cost > 800, "actual time must add to the eight start payments");
+    assert!(
+        cost > 800,
+        "actual time must add to the eight start payments"
+    );
     let legs: BTreeSet<_> = charges(&report)
         .iter()
         .map(|row| row["leg"].as_str().unwrap())
@@ -368,8 +368,9 @@ fn missing_rates_remain_visible_and_explicit_unpaid_activity_is_distinct() {
     let gaps = payroll(&missing)["pricing_gaps"].as_array().unwrap();
     assert_eq!(gaps.len(), 8);
     assert!(
-        gaps.iter().all(|row| row["reason"] == "missing_activity_rate"
-            && row["kind"] == "activity:operating")
+        gaps.iter()
+            .all(|row| row["reason"] == "missing_activity_rate"
+                && row["kind"] == "activity:operating")
     );
     assert_eq!(charges(&missing).len(), 32);
     assert!(missing["commercial"]["revenue_less_crew_cost_cents"].is_null());
@@ -448,7 +449,10 @@ fn wage_payment_moves_cash_only_on_transfer_and_application_clears_the_payable()
     let periods = paid["commercial"]["management"]["periods"]
         .as_array()
         .unwrap();
-    assert_eq!(periods[0], control["commercial"]["management"]["periods"][0]);
+    assert_eq!(
+        periods[0],
+        control["commercial"]["management"]["periods"][0]
+    );
     let last = periods.last().unwrap();
     assert_eq!(last["closing_cash_cents"], 10_000 - amount);
     assert_eq!(last["payments_cents"], amount);

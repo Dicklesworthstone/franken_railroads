@@ -286,6 +286,11 @@ role = "decode"
 note = "read the commercial desk and loaded car identities from a Shortline scenario (BD-0169.2)"
 
 [[site]]
+site = "xtask::run_freight::commercial::supply::physical::execute"
+role = "decode"
+note = "bind the serving carrier and checked topology track-resource identities for physical empty positioning (BD-0169.2)"
+
+[[site]]
 site = "xtask::assign_car_orders::facts"
 role = "decode"
 note = "decode reported empty cars and eligible shipper sites"
