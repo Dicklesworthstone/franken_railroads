@@ -227,6 +227,7 @@ impl Prepared {
             refuels,
             notches,
             meter_at: self.meter_at.clone(),
+            continuation: None,
         })
     }
 }

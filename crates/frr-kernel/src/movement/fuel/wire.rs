@@ -54,6 +54,30 @@ pub(super) fn write_plan(out: &mut Vec<u8>, plan: &FuelPlan) {
     for at in &plan.meter_at {
         out.extend_from_slice(&at.to_bytes());
     }
+    // Keep legacy no-continuation input bytes unchanged. The tagged suffix
+    // binds the exact prior checkpoint, rather than only equal stock totals.
+    if let Some(prior) = &plan.continuation {
+        out.extend_from_slice(b"frr-kernel/physical-fuel-continuation/v1\0");
+        out.extend_from_slice(&prior.through.to_bytes());
+        out.extend_from_slice(prior.epoch.as_bytes());
+        out.extend_from_slice(prior.source.as_bytes());
+        out.extend_from_slice(prior.checkpoint.as_bytes());
+        let state = encode(&prior.initial());
+        count(out, state.len());
+        out.extend_from_slice(&state);
+        count(out, prior.positions.len());
+        for (locomotive, at, available) in &prior.positions {
+            out.extend_from_slice(&locomotive.to_bytes());
+            out.extend_from_slice(&at.to_bytes());
+            out.extend_from_slice(&available.to_bytes());
+        }
+        for identities in [&prior.supplies, &prior.refuels] {
+            count(out, identities.len());
+            for id in identities {
+                out.extend_from_slice(&id.to_be_bytes());
+            }
+        }
+    }
 }
 
 pub(super) fn encode(state: &FuelRuntime) -> Vec<u8> {

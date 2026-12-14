@@ -194,6 +194,7 @@ fn fuel(script: &MovementScript, power: &PowerPlan, opening: u64) -> FuelPlan {
             })
             .collect(),
         meter_at: vec![],
+        continuation: None,
     }
 }
 fn guards(power: PowerPlan, fuel: FuelPlan) -> ReplayGuards {
@@ -788,4 +789,305 @@ fn authored_row_order_does_not_change_fuel_replay_identity() {
     second.run(100).unwrap();
     assert_eq!(first.checkpoint().bytes(), second.checkpoint().bytes());
     assert_eq!(first.fuel_events(), second.fuel_events());
+}
+
+fn fuel_phase_case(extra_meter: bool) -> (MovementReplay, FuelPlan) {
+    let (mut script, mut options, mut power) = fixture();
+    script.resources.push(resource(2, 3, 4));
+    let mut plan = fuel(&script, &power, 10);
+    plan.rates.ml_per_hour[1] = 137;
+    plan.rates.ml_per_hour[8] = 257;
+    plan.notches[1].notch = 8;
+    plan.pads[1].opening_ml = 20;
+    plan.pads.push(FuelPad {
+        id: 3,
+        at: AnchorId::new(3),
+        capacity_ml: 100,
+        opening_ml: 7,
+    });
+    plan.supplies.push(FuelSupply {
+        id: 1,
+        pad: 2,
+        at: Tick::new(12_500),
+        millilitres: 10,
+    });
+    plan.refuels.push(FuelRefuel {
+        id: 1,
+        pad: 2,
+        locomotive: key(7, 1),
+        at: Tick::new(13_000),
+        millilitres: 5,
+    });
+    plan.meter_at = vec![Tick::new(2_500)];
+    if extra_meter {
+        plan.meter_at.push(Tick::new(5_000));
+    }
+    let original = plan.clone();
+    script.runs.truncate(1);
+    options.departures.as_mut().unwrap().truncate(1);
+    power.duties.truncate(1);
+    power.assignments.truncate(1);
+    plan.notches.truncate(1);
+    (
+        MovementReplay::with_guards(script, options, guards(power, plan)).unwrap(),
+        original,
+    )
+}
+
+fn loaded_fuel_phase(mut plan: FuelPlan) -> (MovementScript, ReplayOptions, ReplayGuards) {
+    let (mut script, mut options, mut power) = fixture();
+    script.runs.retain(|run| run.train == key(2, 2));
+    options
+        .departures
+        .as_mut()
+        .unwrap()
+        .retain(|row| row.train == key(2, 2));
+    power.duties.retain(|row| row.train == key(2, 2));
+    power.assignments.retain(|row| row.train == key(2, 2));
+    power.fleet[0].at = AnchorId::new(2);
+    power.fleet[0].available_at = Tick::new(18_000);
+    plan.notches.retain(|row| row.train == key(2, 2));
+    plan.supplies.retain(|row| row.at > Tick::new(13_000));
+    plan.refuels.retain(|row| row.at > Tick::new(13_000));
+    plan.meter_at.retain(|at| *at > Tick::new(13_000));
+    (script, options, guards(power, plan))
+}
+
+#[test]
+fn continuation_keeps_actual_stocks_fractional_carry_and_original_opening_basis() {
+    let (mut empty, mut original) = fuel_phase_case(false);
+    empty.run_until(Tick::new(13_000), 100).unwrap();
+    let seed = empty.fuel_continuation(Tick::new(13_000)).unwrap();
+    assert_eq!(seed.through(), Tick::new(13_000));
+    assert_eq!(tank(&empty).millilitres, 15);
+    assert_eq!(tank(&empty).remainder, 1_370_000);
+    assert_eq!(
+        original.tanks[0].opening_ml, 10,
+        "carried stock must not replace the monetary lot's opening quantity"
+    );
+    let (mut control_script, control_options, control_power) = fixture();
+    control_script.resources.push(resource(2, 3, 4));
+    let mut control = MovementReplay::with_guards(
+        control_script,
+        control_options,
+        guards(control_power, original.clone()),
+    )
+    .unwrap();
+    control.run(100).unwrap();
+    original.continuation = Some(seed);
+    let (script, options, guarded) = loaded_fuel_phase(original);
+    let make =
+        || MovementReplay::with_guards(script.clone(), options.clone(), guarded.clone()).unwrap();
+    let mut full = make();
+    assert_eq!(full.fuel_state().unwrap(), empty.fuel_state().unwrap());
+    assert!(
+        full.fuel_events().is_empty(),
+        "a handoff must not fabricate purchases, transfers or prior burn"
+    );
+    full.run(100).unwrap();
+    assert_eq!(full.fuel_state().unwrap(), control.fuel_state().unwrap());
+    assert_eq!(consumed(&empty) + consumed(&full), consumed(&control));
+    assert_eq!(tank(&full).millilitres, 14);
+    assert_eq!(tank(&full).remainder, 340_000);
+    assert_eq!(
+        full.fuel_state().unwrap().unwrap().pads[2].millilitres,
+        7,
+        "unvisited empty-only yard inventory survives the next phase"
+    );
+    let mut prefix = make();
+    loop {
+        let saved = prefix.checkpoint();
+        let mut resumed = MovementReplay::restore_with_guards(
+            script.clone(),
+            options.clone(),
+            guarded.clone(),
+            saved.bytes(),
+            saved.digest(),
+        )
+        .unwrap();
+        assert_eq!(resumed.fuel_state().unwrap(), prefix.fuel_state().unwrap());
+        resumed.run(100).unwrap();
+        assert_eq!(resumed.checkpoint().bytes(), full.checkpoint().bytes());
+        assert_eq!(resumed.fuel_events(), full.fuel_events());
+        if prefix.step().unwrap().is_none() {
+            break;
+        }
+    }
+}
+
+#[test]
+fn continuation_requires_committed_release_and_never_skips_boundary_events() {
+    let (mut replay, _) = fuel_phase_case(false);
+    for until in [-1, 0, 10_000, 12_999] {
+        replay.run_until(Tick::new(until), 100).unwrap();
+        let before = replay.checkpoint();
+        assert!(
+            replay.fuel_continuation(Tick::new(until)).is_err(),
+            "unreleased prefix {until}"
+        );
+        assert!(
+            replay.fuel_continuation(Tick::new(13_000)).is_err(),
+            "pending work cannot be skipped by declaring a later handoff"
+        );
+        assert_eq!(replay.checkpoint().bytes(), before.bytes());
+    }
+    replay.run_until(Tick::new(13_000), 100).unwrap();
+    assert!(replay.fuel_continuation(Tick::new(12_999)).is_err());
+    assert!(replay.fuel_continuation(Tick::new(13_000)).is_ok());
+
+    let (mut script, mut options, mut power) = fixture();
+    script.runs.truncate(1);
+    options.departures.as_mut().unwrap().truncate(1);
+    power.duties.truncate(1);
+    power.assignments.truncate(1);
+    options.possessions.push(ScheduledPossession {
+        id: key(4, 50),
+        units: vec![UnitId::new_checked(1)],
+        requested: window(40_000, 50_000),
+        grant_at: Tick::new(40_000),
+        work_start: Tick::new(40_000),
+        work_complete: Tick::new(50_000),
+        release_at: Tick::new(50_000),
+    });
+    let plan = fuel(&script, &power, 100);
+    let mut with_future_work =
+        MovementReplay::with_guards(script, options, guards(power, plan)).unwrap();
+    with_future_work.run_until(Tick::new(13_000), 100).unwrap();
+    assert!(with_future_work.report().pending > 0);
+    assert!(
+        with_future_work
+            .fuel_continuation(Tick::new(13_000))
+            .is_ok(),
+        "unrelated future infrastructure work must not prevent a completed fuel handoff"
+    );
+    assert!(
+        with_future_work
+            .fuel_continuation(Tick::new(40_000))
+            .is_err(),
+        "a pending infrastructure event at the declared boundary still must commit"
+    );
+}
+
+#[test]
+fn an_empty_source_can_hand_off_before_tick_zero_without_a_time_shift() {
+    let (script, options, power) = fixture();
+    let plan = fuel(&script, &power, 100);
+    let mut empty_script = script.clone();
+    let mut empty_options = options.clone();
+    let mut empty_power = power.clone();
+    let mut empty_plan = plan.clone();
+    empty_script.runs.clear();
+    empty_options.departures = Some(vec![]);
+    empty_power.duties.clear();
+    empty_power.assignments.clear();
+    empty_plan.notches.clear();
+    let empty =
+        MovementReplay::with_guards(empty_script, empty_options, guards(empty_power, empty_plan))
+            .unwrap();
+    let seed = empty.fuel_continuation(Tick::new(-1)).unwrap();
+    let mut plan = plan;
+    plan.continuation = Some(seed);
+    let mut next = MovementReplay::with_guards(script, options, guards(power, plan)).unwrap();
+    assert_eq!(next.step().unwrap().unwrap().t, Tick::ZERO);
+    next.run(100).unwrap();
+    assert_eq!(consumed(&next), 20);
+}
+
+#[test]
+fn continuation_rejects_inventory_resets_clock_resets_and_replayed_receipts() {
+    let (mut empty, mut original) = fuel_phase_case(false);
+    empty.run_until(Tick::new(13_000), 100).unwrap();
+    original.continuation = Some(empty.fuel_continuation(Tick::new(13_000)).unwrap());
+    let (script, options, guarded) = loaded_fuel_phase(original);
+    for plant in 0..11 {
+        let mut candidate = guarded.clone();
+        let mut script = script.clone();
+        let plan = candidate.fuel.as_mut().unwrap();
+        match plant {
+            0 => plan.tanks[0].opening_ml = 15,
+            1 => plan.tanks[0].capacity_ml = 101,
+            2 => plan.pads[2].at = AnchorId::new(2),
+            3 => plan.rates.version += 1,
+            4 => plan.supplies.push(FuelSupply {
+                id: 2,
+                pad: 2,
+                at: Tick::new(13_000),
+                millilitres: 1,
+            }),
+            5 => plan.refuels.push(FuelRefuel {
+                id: 2,
+                pad: 2,
+                locomotive: key(7, 1),
+                at: Tick::new(12_999),
+                millilitres: 1,
+            }),
+            6 => plan.meter_at.push(Tick::new(13_000)),
+            7 => plan.supplies.push(FuelSupply {
+                id: 1,
+                pad: 2,
+                at: Tick::new(13_001),
+                millilitres: 1,
+            }),
+            8 => plan.refuels.push(FuelRefuel {
+                id: 1,
+                pad: 2,
+                locomotive: key(7, 1),
+                at: Tick::new(13_001),
+                millilitres: 1,
+            }),
+            9 => candidate.power.as_mut().unwrap().fleet[0].available_at = Tick::new(17_999),
+            _ => script.epoch = ScenarioEpoch::new(UtcMillis::new(1), script.input),
+        }
+        assert!(
+            matches!(
+                MovementReplay::with_guards(script, options.clone(), candidate),
+                Err(MovementError::Fuel(FuelError::InvalidPlan(_)))
+            ),
+            "continuation plant {plant} escaped its physical boundary"
+        );
+    }
+    let mut at_departure = guarded;
+    at_departure.fuel.as_mut().unwrap().continuation =
+        Some(empty.fuel_continuation(Tick::new(18_000)).unwrap());
+    assert!(
+        matches!(
+            MovementReplay::with_guards(script, options, at_departure),
+            Err(MovementError::Fuel(FuelError::InvalidPlan(_)))
+        ),
+        "a new departure at the completed-prefix boundary is not a later event"
+    );
+}
+
+#[test]
+fn equal_closing_stocks_from_different_actual_prefixes_cannot_substitute_in_restore() {
+    let (mut first, mut original) = fuel_phase_case(false);
+    let (mut other, _) = fuel_phase_case(true);
+    first.run_until(Tick::new(13_000), 100).unwrap();
+    other.run_until(Tick::new(13_000), 100).unwrap();
+    assert_eq!(first.fuel_state().unwrap(), other.fuel_state().unwrap());
+    assert_ne!(first.checkpoint().digest(), other.checkpoint().digest());
+    original.continuation = Some(first.fuel_continuation(Tick::new(13_000)).unwrap());
+    let (script, options, guarded) = loaded_fuel_phase(original);
+    let mut loaded =
+        MovementReplay::with_guards(script.clone(), options.clone(), guarded.clone()).unwrap();
+    loaded.run_until(Tick::new(18_000), 100).unwrap();
+    let checkpoint = loaded.checkpoint();
+    for replacement in [
+        Some(other.fuel_continuation(Tick::new(13_000)).unwrap()),
+        None,
+    ] {
+        let mut changed = guarded.clone();
+        changed.fuel.as_mut().unwrap().continuation = replacement;
+        assert!(
+            MovementReplay::restore_with_guards(
+                script.clone(),
+                options.clone(),
+                changed,
+                checkpoint.bytes(),
+                checkpoint.digest()
+            )
+            .is_err(),
+            "equal quantities alone cannot authenticate prior replay history"
+        );
+    }
 }

@@ -75,6 +75,60 @@ pub struct FuelPlan {
     pub notches: Vec<FuelNotch>,
     /// Fixed book/observation boundaries split only actually entered travel.
     pub meter_at: Vec<Tick>,
+    /// Actual stock carried from a completed physical prefix. Opening fields
+    /// retain their original scenario basis; the seed never creates a purchase.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub continuation: Option<FuelContinuation>,
+}
+
+/// A checked, immutable stock handoff produced only by an actual replay.
+/// Its journal remains with that replay; the next phase emits only new facts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FuelContinuation {
+    through: Tick,
+    epoch: ContentHash,
+    source: ContentHash,
+    checkpoint: ContentHash,
+    rates: FuelRateCard,
+    tanks: Vec<FuelTank>,
+    pads: Vec<FuelPad>,
+    state: FuelState,
+    #[serde(serialize_with = "serialize_positions")]
+    positions: Vec<(EntityKey, AnchorId, Tick)>,
+    supplies: BTreeSet<u64>,
+    refuels: BTreeSet<u64>,
+}
+
+fn serialize_positions<S: serde::Serializer>(
+    positions: &[(EntityKey, AnchorId, Tick)],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(
+        positions.iter().map(|(locomotive, at, available)| {
+            (locomotive, format!("{:032x}", at.get()), available)
+        }),
+    )
+}
+
+impl FuelContinuation {
+    pub fn through(&self) -> Tick {
+        self.through
+    }
+
+    fn initial(&self) -> FuelRuntime {
+        FuelRuntime {
+            tanks: self
+                .state
+                .tanks
+                .iter()
+                .map(|&stock| Tank {
+                    stock,
+                    active: None,
+                })
+                .collect(),
+            pads: self.state.pads.clone(),
+        }
+    }
 }
 /// Consumption identity is (committed_by, locomotive); several powered units
 /// can share one actual head-exit or meter transaction.
@@ -299,6 +353,13 @@ impl BoundFuel {
             .iter()
             .flat_map(|row| [row.from, row.to])
             .chain(power.fleet().map(|unit| unit.at))
+            // A conserved pad can remain at a prior-phase-only yard even
+            // when no loaded route or locomotive currently visits it.
+            .chain(
+                plan.continuation
+                    .iter()
+                    .flat_map(|prior| prior.pads.iter().map(|pad| pad.at)),
+            )
             .collect();
         plan.pads.sort_unstable_by_key(|row| row.id);
         let mut pads = BTreeSet::new();
@@ -346,6 +407,44 @@ impl BoundFuel {
         if plan.meter_at.windows(2).any(|pair| pair[0] == pair[1]) {
             return Err(invalid("fuel meter tick is repeated"));
         }
+        if let Some(prior) = &plan.continuation {
+            if prior.epoch != script.epoch.digest()
+                || prior.rates != plan.rates
+                || prior.tanks != plan.tanks
+                || prior.pads != plan.pads
+            {
+                return Err(invalid(
+                    "fuel continuation changes the epoch, rates or original inventory identity",
+                ));
+            }
+            let positions: Vec<_> = power
+                .fleet()
+                .map(|unit| (unit.locomotive, unit.at, unit.available_at))
+                .collect();
+            if positions != prior.positions {
+                return Err(invalid(
+                    "fuel continuation does not follow actual locomotive releases",
+                ));
+            }
+            if script
+                .runs
+                .iter()
+                .any(|run| run.steps.iter().any(|step| step.enter <= prior.through))
+                || plan
+                    .supplies
+                    .iter()
+                    .any(|row| row.at <= prior.through || prior.supplies.contains(&row.id))
+                || plan
+                    .refuels
+                    .iter()
+                    .any(|row| row.at <= prior.through || prior.refuels.contains(&row.id))
+                || plan.meter_at.iter().any(|at| *at <= prior.through)
+            {
+                return Err(invalid(
+                    "fuel continuation repeats prior work or precedes its completed prefix",
+                ));
+            }
+        }
         let count = plan
             .supplies
             .len()
@@ -380,6 +479,9 @@ impl BoundFuel {
     }
 
     pub(super) fn initial(&self) -> FuelRuntime {
+        if let Some(prior) = &self.plan.continuation {
+            return prior.initial();
+        }
         FuelRuntime {
             tanks: self
                 .plan
@@ -752,6 +854,100 @@ impl FuelEvent {
 }
 
 impl MovementReplay {
+    /// Export only a committed prefix after every source train has actually
+    /// rear-cleared and released its power. Future unrelated events may remain
+    /// queued, but none at or before `through` may be skipped. An empty source
+    /// can hand off its initial stock at -1 before tick-zero operations.
+    pub fn fuel_continuation(&self, through: Tick) -> Result<FuelContinuation, MovementError> {
+        let plan = self
+            .fuel
+            .as_ref()
+            .ok_or_else(|| invalid("fuel continuation requires a fuel replay"))?;
+        if self
+            .scheduler
+            .frontier()
+            .last()
+            .is_some_and(|key| key.t > through)
+            || self
+                .scheduler
+                .next()
+                .is_some_and(|(key, _)| key.t <= through)
+            || plan
+                .plan
+                .continuation
+                .as_ref()
+                .is_some_and(|prior| through < prior.through)
+        {
+            return Err(invalid(
+                "fuel continuation is not the complete committed prefix at its boundary",
+            ));
+        }
+        for run in &self.script.runs {
+            let last = run.steps.last().ok_or(MovementError::Snapshot)?;
+            if last.clear > through
+                || !self.observations().any(|(key, observation)| {
+                    observation.train == run.train
+                        && observation.step as usize + 1 == run.steps.len()
+                        && observation.stage == MovementStage::RearClear
+                        && key.t == last.clear
+                })
+            {
+                return Err(invalid(
+                    "fuel continuation requires actual rear clearance of every source train",
+                ));
+            }
+        }
+        let state = self.fuel_record()?.ok_or(MovementError::Snapshot)?;
+        let power = self.power_record()?.ok_or(MovementError::Snapshot)?;
+        if state.tanks.iter().any(|tank| tank.active.is_some())
+            || power.0.iter().any(|unit| unit.train.is_some())
+        {
+            return Err(invalid(
+                "fuel continuation cannot hand off active travel or held locomotives",
+            ));
+        }
+        let mut supplies = plan
+            .plan
+            .continuation
+            .as_ref()
+            .map(|prior| prior.supplies.clone())
+            .unwrap_or_default();
+        let mut refuels = plan
+            .plan
+            .continuation
+            .as_ref()
+            .map(|prior| prior.refuels.clone())
+            .unwrap_or_default();
+        for event in &self.fuel_events {
+            match event.kind {
+                FuelEventKind::Acquired { supply, .. } => {
+                    supplies.insert(supply);
+                }
+                FuelEventKind::Refuelled { refuel, .. } => {
+                    refuels.insert(refuel);
+                }
+                FuelEventKind::Consumed { .. } => {}
+            }
+        }
+        Ok(FuelContinuation {
+            through,
+            epoch: self.script.epoch.digest(),
+            source: self.script_digest(),
+            checkpoint: self.checkpoint().digest(),
+            rates: plan.plan.rates.clone(),
+            tanks: plan.plan.tanks.clone(),
+            pads: plan.plan.pads.clone(),
+            state: state.view(),
+            positions: power
+                .0
+                .iter()
+                .map(|unit| (unit.locomotive, unit.at, unit.available_at))
+                .collect(),
+            supplies,
+            refuels,
+        })
+    }
+
     /// Committed stock changes only. Forecast deliveries and unentered travel
     /// supply no fuel facts. Opening quantities remain scenario inputs.
     pub fn fuel_events(&self) -> &[FuelEvent] {
