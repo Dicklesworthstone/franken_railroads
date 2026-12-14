@@ -319,3 +319,8 @@ note = "read the carrier desk identity for accepted-order supply decisions (BD-0
 site = "xtask::fulfill_orders::input::supply"
 role = "decode"
 note = "decode named empty cars and shipper sites for the dated supply plan (BD-0169.2)"
+
+[[site]]
+site = "xtask::run_freight::commercial::crew_pay::recognize"
+role = "decode"
+note = "decode employee identities from authored crew pay rate rows for actual duty pricing (BD-0169.4)"

@@ -94,6 +94,13 @@ pub(super) struct Resolved {
     pub(super) empty_supply_until: Option<Tick>,
 }
 
+pub(super) struct Actual<'a> {
+    pub(super) crews: Option<crew_pay::Actual<'a>>,
+    // Every configured customer-work car has a key, even before its release.
+    // None means unloading has not committed at this observation horizon.
+    pub(super) detention: Option<&'a BTreeMap<EntityKey, Option<Detention>>>,
+}
+
 impl Program {
     pub(super) fn resolve(
         &mut self,
@@ -346,7 +353,7 @@ impl Resolved {
         dated: &DatedGraph,
         physical: Option<&physical::Prepared>,
         final_legs: Option<&BTreeMap<Digest, Option<EventKey>>>,
-        actual_crews: Option<crew_pay::Actual<'_>>,
+        actual: Actual<'_>,
         until: Tick,
     ) -> Result<Value, String> {
         let events: Vec<_> = self
@@ -381,13 +388,35 @@ impl Resolved {
         let mut recognized = Vec::new();
         let mut total = 0_i64;
         let mut ids = BTreeSet::new();
+        let mut detention_pending = false;
         for (&car, &index) in &self.cars {
             let load = &program.loads[index];
+            let physical_detention = actual.detention.and_then(|rows| rows.get(&car));
+            if physical_detention.is_some() && load.detention.is_some() {
+                return Err(format!(
+                    "car {} authored detention conflicts with physical unloading",
+                    load.car
+                ));
+            }
             if load.released_ms > until {
                 continue;
             }
             let record = &self.records[&(load.shipper, load.request)];
             let card = &program.offers[self.rates[&record.quote.rfq.id]].rate;
+            let completed_detention = physical_detention
+                .copied()
+                .flatten()
+                .filter(|d| d.released_ms <= until);
+            let detention = if physical_detention.is_some() {
+                if card.demurrage.is_some() {
+                    detention_pending |= completed_detention.is_none();
+                    completed_detention
+                } else {
+                    None
+                }
+            } else {
+                load.detention
+            };
             if let Some(source) = physical {
                 let weight = source.source.script.roster.car(car).map(|c| c.load.get());
                 let Some(kg) = weight.filter(|&kg| kg > 0) else {
@@ -421,10 +450,17 @@ impl Resolved {
             }
             let itinerary = active.map(|trip| trip.receipt.itinerary);
             let event = itinerary.and_then(|id| final_legs?.get(&id).copied().flatten());
-            cars.push(json!({"car":load.car.to_string(),"shipment":record.order.shipment.get().to_string(),
+            let mut row = json!({"car":load.car.to_string(),"shipment":record.order.shipment.get().to_string(),
                 "order":record.ack.order,"request":load.request,"promise":load.promise.to_string(),
                 "quote":record.quote.id,"itinerary":itinerary,"arrival":event,"released_ms":load.released_ms,
-                "instruction":self.loaded.get(&load.car)}));
+                "instruction":self.loaded.get(&load.car)});
+            if physical_detention.is_some() {
+                row["detention"] = json!({
+                    "basis":"committed_physical_placement_and_unloading_completion",
+                    "episode":completed_detention
+                });
+            }
+            cars.push(row);
             let Some(arrival) = event else { continue };
             let trip = active.expect("arrival is joined through the active itinerary");
             let delivery = Delivery {
@@ -434,7 +470,7 @@ impl Resolved {
                 itinerary: trip.receipt.itinerary,
                 arrival,
             };
-            let bill = invoice(record, card, delivery, &load.work, load.detention, until)?;
+            let bill = invoice(record, card, delivery, &load.work, detention, until)?;
             for gap in bill.gaps {
                 gaps.push(json!({"car":load.car,"shipment":record.order.shipment.get().to_string(),"gap":gap}));
             }
@@ -462,10 +498,11 @@ impl Resolved {
         let payroll = program
             .crew_pay
             .as_ref()
-            .map(|terms| terms.recognize(program.carrier, actual_crews, until, &mut recognized))
+            .map(|terms| terms.recognize(program.carrier, actual.crews, until, &mut recognized))
             .transpose()?;
         let management = project(&program.management, &recognized, until.get())?;
-        let pending = payroll.as_ref().is_some_and(|pay| pay.pending)
+        let pending = detention_pending
+            || payroll.as_ref().is_some_and(|pay| pay.pending)
             || self.events.last().is_some_and(|(t, _)| *t > until)
             || program.loads.iter().any(|l| {
                 l.released_ms > until

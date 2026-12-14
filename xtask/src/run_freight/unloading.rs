@@ -8,6 +8,7 @@ use frr_core::{
     quantity::DurationMs,
     service::MechanicalDisposition,
 };
+use frr_econ::billing::Detention;
 use frr_kernel::{
     movement::MovementReplay,
     unloading::{UnloadingJob, UnloadingReplay, UnloadingSite},
@@ -71,6 +72,7 @@ pub(super) struct View {
     pub saved: Saved,
     pub report: Value,
     pub pending: bool,
+    pub detention: BTreeMap<EntityKey, Option<Detention>>,
 }
 
 /// Compile privately after all connection recovery has settled. The updated
@@ -276,6 +278,7 @@ impl Prepared {
         let mut cars = Vec::new();
         let mut inventory = Vec::new();
         let mut pending = false;
+        let mut detention: BTreeMap<_, _> = self.bindings.keys().map(|&car| (car, None)).collect();
         for (&car, binding) in &self.bindings {
             if binding.demand.released > until.get() {
                 pending = true;
@@ -303,6 +306,15 @@ impl Prepared {
                 if active != binding.itinerary || arrival != Some(start.arrival.committed_by) {
                     return Err("unloading work has no observed final-leg delivery".into());
                 }
+            }
+            if let Some(completion) = completion {
+                detention.insert(
+                    car,
+                    Some(Detention {
+                        placed_ms: completion.placement.placed.t,
+                        released_ms: completion.completed.t,
+                    }),
+                );
             }
             let status = if release.is_some() {
                 "released_empty"
@@ -363,6 +375,7 @@ impl Prepared {
         Ok(View {
             saved,
             pending,
+            detention,
             report: json!({
                 "scope":"synthetic_customer_spotting_unloading_and_reported_empty_inventory",
                 "cycle_definition":"released_loaded_to_released_empty",

@@ -121,6 +121,14 @@
               "miles": 200,
               "cents_per_step": 1
             }
+          },
+          "demurrage": {
+            "serving_class": "class_iii",
+            "notice_ms": 0,
+            "free_hours": 0,
+            "first_days": 1,
+            "first_cents": 2500,
+            "later_cents": 5000
           }
         },
         "response": {

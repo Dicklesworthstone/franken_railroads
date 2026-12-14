@@ -392,8 +392,29 @@ arrival/setout/placement/completion/report event keys. Payload remains aboard
 until the completion transaction, then becomes zero while tare, dimensions,
 identity and custody remain unchanged. `release_to_empty_ms` uses the declared
 cycle definition of loaded release to physical empty release; report latency
-does not add physical unloading time. Existing terminal-arrival billing keeps
-its original earning event.
+does not add physical unloading time. Existing linehaul and fuel charges keep
+their terminal-arrival earning event.
+
+For cars with physical customer work and a quoted `demurrage` term, commercial
+billing derives detention from the committed customer placement and unloading
+completion. The charge is earned at physical completion, including a horizon
+where the empty-release report is still pending. Waiting for a customer spot,
+the spotting move, and report latency do not extend this interval. The original
+rate card's free time, daily tiers, serving-class and notice requirements still
+apply; missing pricing evidence remains an explicit pricing gap. Without a
+quoted term, unloading creates no detention charge. The example quotes USD 25
+for the first billed day and USD 50 for later days, with zero free hours and
+prior notice. These are synthetic terms, not a claim about an applicable
+real-world tariff.
+
+The released car's commercial `detention` field names the physical basis and
+contains an `episode` only after completion is observed. A configured car
+cannot also carry authored `commercial.loads[].detention` timestamps, even
+before its loaded release becomes visible. The commercial view remains pending
+for contracted detention until that car completes unloading. Completion
+recognizes the receivable in the corresponding management period; cash still
+changes only through explicit settlements. Checkpoint resume preserves the
+same episode, charge identity, earning time and management balances.
 
 Supply an optional `unloading.inventory` table in the `assign-car-orders`
 input format to carry equipment facts frozen by the loaded release into the

@@ -406,7 +406,10 @@ fn execute_scenario(
             &dated,
             physical.as_ref(),
             Some(&final_legs),
-            actual_crews,
+            commercial::Actual {
+                crews: actual_crews,
+                detention: unloading_view.as_ref().map(|view| &view.detention),
+            },
             options.until,
         )?),
         _ => None,
