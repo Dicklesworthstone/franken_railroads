@@ -241,18 +241,37 @@ fn bind(
     let terminal = *yards
         .get(&movement.to)
         .ok_or(ConnectionError::MissingYard(movement.to))?;
-    let run = replay
-        .script
-        .runs
-        .iter()
-        .find(|run| run.train == input.service.train)
-        .ok_or(ConnectionError::UnknownTrain(input.service.train))?;
     if input.service.run != movement.board.run()
         || input.service.board_at_stop != movement.board.stop()
         || input.service.set_out_at_stop != movement.set_out.stop()
     {
         return Err(ConnectionError::WrongService.into());
     }
+    if replay.roster().car(input.trip.car).is_none() {
+        return Err(ConnectionError::UnknownCar(input.trip.car).into());
+    }
+    let run = replay
+        .script
+        .runs
+        .iter()
+        .find(|run| run.train == input.service.train);
+    let Some(run) = run else {
+        // A declared freight formation may remain at the terminal when every
+        // offered car misses its cutoff. The boarding is still observable,
+        // while absence of a run supplies no departure or arrival evidence.
+        let carrier = replay
+            .roster()
+            .formation_custodian(input.service.train)
+            .ok_or(ConnectionError::UnknownTrain(input.service.train))?;
+        if carrier != movement.carrier {
+            return Err(ConnectionError::WrongCarrier {
+                expected: movement.carrier,
+                actual: carrier,
+            }
+            .into());
+        }
+        return Ok(yards);
+    };
     let first = run.steps.first().expect("admitted nonempty physical run");
     let last = run.steps.last().expect("admitted nonempty physical run");
     if first.from != origin {
@@ -296,9 +315,6 @@ fn bind(
             actual: first.enter,
         }
         .into());
-    }
-    if replay.roster().car(input.trip.car).is_none() {
-        return Err(ConnectionError::UnknownCar(input.trip.car).into());
     }
     Ok(yards)
 }

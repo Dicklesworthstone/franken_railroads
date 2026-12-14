@@ -3,8 +3,9 @@
 //! Cars retain their identities through train assembly, split, coupling and
 //! release. A car belongs to exactly one train or one declared external
 //! custodian. Train length and gross mass are derived from the cars.
-//! Explicit locomotive-only train identities contain no cars; their movement
-//! adapter supplies and checks the locomotive complement independently.
+//! A freight formation may wait without cars until a committed pickup. Its
+//! first departure requires the assembled manifest. Explicit locomotive-only
+//! identities remain car-free and cannot receive freight cars.
 //!
 //! Mutations validate before changing state and return their explicit change
 //! record. Kernel adapters stage that record in the committing transaction.
@@ -26,6 +27,7 @@ const CAR_KIND: u8 = 3;
 const TRAIN_KIND: u8 = 2;
 const WIRE_TAG: &[u8] = b"frr-kernel/entity-roster/v1\0";
 const LOCOMOTIVE_WIRE_TAG: &[u8] = b"frr-kernel/entity-roster/v2\0";
+const FORMATION_WIRE_TAG: &[u8] = b"frr-kernel/entity-roster/v3\0";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Car {
@@ -83,6 +85,10 @@ pub enum RosterChange {
     LocomotiveOnlyAssembled {
         train: EntityKey,
     },
+    FormationStarted {
+        train: EntityKey,
+        custodian: RailroadId,
+    },
     Released {
         consist: Consist,
         custodian: RailroadId,
@@ -112,6 +118,12 @@ pub enum EntityError {
     EmptyConsist(EntityKey),
     /// A locomotive-only identity cannot participate in freight-car work.
     LocomotiveOnly(EntityKey),
+    UnformedTrain(EntityKey),
+    FormationCustodian {
+        train: EntityKey,
+        expected: RailroadId,
+        actual: RailroadId,
+    },
     DuplicateLocation(EntityKey),
     MissingLocation(EntityKey),
     LocationMismatch(EntityKey),
@@ -155,11 +167,18 @@ impl Totals {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TrainKind {
+    Freight,
+    LocomotiveOnly,
+    Forming(RailroadId),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Train {
     consist: Consist,
     totals: Totals,
-    locomotive_only: bool,
+    kind: TrainKind,
 }
 
 /// Read-only accessors keep the roster's membership and totals consistent.
@@ -258,7 +277,7 @@ impl EntityRoster {
                 Train {
                     consist,
                     totals,
-                    locomotive_only: false,
+                    kind: TrainKind::Freight,
                 },
             );
         }
@@ -303,7 +322,21 @@ impl EntityRoster {
     pub fn is_locomotive_only(&self, train: EntityKey) -> bool {
         self.trains
             .get(&train)
-            .is_some_and(|train| train.locomotive_only)
+            .is_some_and(|train| train.kind == TrainKind::LocomotiveOnly)
+    }
+
+    /// A declared freight train with no received cars. It cannot depart until
+    /// a successful pickup forms its first real consist.
+    pub fn is_forming(&self, train: EntityKey) -> bool {
+        self.formation_custodian(train).is_some()
+    }
+
+    /// The declared custodian until actual cars have formed the train.
+    pub fn formation_custodian(&self, train: EntityKey) -> Option<RailroadId> {
+        self.trains.get(&train).and_then(|train| match train.kind {
+            TrainKind::Forming(custodian) => Some(custodian),
+            TrainKind::Freight | TrainKind::LocomotiveOnly => None,
+        })
     }
 
     pub fn location(&self, car: EntityKey) -> Option<CarLocation> {
@@ -372,10 +405,41 @@ impl EntityRoster {
             Train {
                 consist: consist.clone(),
                 totals,
-                locomotive_only: false,
+                kind: TrainKind::Freight,
             },
         );
         Ok(RosterChange::Assembled { consist, custodian })
+    }
+
+    /// Declare a freight formation without borrowing a car from another train.
+    /// The first pickup must draw actual cars from this external custodian.
+    /// Its location and movement authority are checked by the kernel adapter
+    /// that commits the switch. A formation has no freight mass or length and
+    /// supplies no evidence that a train is ready to move.
+    pub fn begin_formation(
+        &mut self,
+        train: EntityKey,
+        custodian: RailroadId,
+    ) -> Result<RosterChange, EntityError> {
+        require_kind(train, TRAIN_KIND)?;
+        if self.trains.contains_key(&train) {
+            return Err(EntityError::DuplicateTrain(train));
+        }
+        self.trains.insert(
+            train,
+            Train {
+                consist: Consist {
+                    train,
+                    cars: Vec::new(),
+                },
+                totals: Totals {
+                    mass: Kg::ZERO,
+                    length: Mm::ZERO,
+                },
+                kind: TrainKind::Forming(custodian),
+            },
+        );
+        Ok(RosterChange::FormationStarted { train, custodian })
     }
 
     /// Register a locomotive-only service without inventing a freight car.
@@ -400,7 +464,7 @@ impl EntityRoster {
                     mass: Kg::ZERO,
                     length: Mm::ZERO,
                 },
-                locomotive_only: true,
+                kind: TrainKind::LocomotiveOnly,
             },
         );
         Ok(RosterChange::LocomotiveOnlyAssembled { train })
@@ -437,8 +501,10 @@ impl EntityRoster {
             return Err(EntityError::DuplicateTrain(rear));
         }
         let existing = self.train(train)?;
-        if existing.locomotive_only {
-            return Err(EntityError::LocomotiveOnly(train));
+        match existing.kind {
+            TrainKind::LocomotiveOnly => return Err(EntityError::LocomotiveOnly(train)),
+            TrainKind::Forming(_) => return Err(EntityError::UnformedTrain(train)),
+            TrainKind::Freight => {}
         }
         if at == 0 || at >= existing.consist.cars.len() {
             return Err(EntityError::InvalidSplit);
@@ -461,7 +527,7 @@ impl EntityRoster {
             Train {
                 consist: front,
                 totals: front_totals,
-                locomotive_only: false,
+                kind: TrainKind::Freight,
             },
         );
         self.trains.insert(
@@ -469,7 +535,7 @@ impl EntityRoster {
             Train {
                 consist: back,
                 totals: rear_totals,
-                locomotive_only: false,
+                kind: TrainKind::Freight,
             },
         );
         Ok(RosterChange::Split {
@@ -489,8 +555,10 @@ impl EntityRoster {
             return Err(EntityError::DuplicateTrain(front));
         }
         for train in [front, rear] {
-            if self.train(train)?.locomotive_only {
-                return Err(EntityError::LocomotiveOnly(train));
+            match self.train(train)?.kind {
+                TrainKind::LocomotiveOnly => return Err(EntityError::LocomotiveOnly(train)),
+                TrainKind::Forming(_) => return Err(EntityError::UnformedTrain(train)),
+                TrainKind::Freight => {}
             }
         }
         let totals = self
@@ -512,16 +580,20 @@ impl EntityRoster {
         let mut seen = BTreeSet::new();
         for (&key, train) in &self.trains {
             require_kind(key, TRAIN_KIND)?;
-            let totals = if train.locomotive_only {
-                if !train.consist.cars.is_empty() {
-                    return Err(EntityError::LocomotiveOnly(key));
+            let totals = match train.kind {
+                TrainKind::LocomotiveOnly | TrainKind::Forming(_) => {
+                    if !train.consist.cars.is_empty() {
+                        return Err(match train.kind {
+                            TrainKind::LocomotiveOnly => EntityError::LocomotiveOnly(key),
+                            _ => EntityError::UnformedTrain(key),
+                        });
+                    }
+                    Totals {
+                        mass: Kg::ZERO,
+                        length: Mm::ZERO,
+                    }
                 }
-                Totals {
-                    mass: Kg::ZERO,
-                    length: Mm::ZERO,
-                }
-            } else {
-                self.sum_consist(&train.consist)?
+                TrainKind::Freight => self.sum_consist(&train.consist)?,
             };
             if train.consist.train != key || totals != train.totals {
                 return Err(EntityError::InvalidWire);
@@ -589,8 +661,18 @@ impl EntityRoster {
     }
 
     pub fn encode(&self) -> Vec<u8> {
-        let has_locomotive_only = self.trains.values().any(|train| train.locomotive_only);
-        let mut bytes = if has_locomotive_only {
+        let has_formations = self
+            .trains
+            .values()
+            .any(|train| matches!(train.kind, TrainKind::Forming(_)));
+        let has_kinds = has_formations
+            || self
+                .trains
+                .values()
+                .any(|train| train.kind == TrainKind::LocomotiveOnly);
+        let mut bytes = if has_formations {
+            FORMATION_WIRE_TAG.to_vec()
+        } else if has_kinds {
             LOCOMOTIVE_WIRE_TAG.to_vec()
         } else {
             WIRE_TAG.to_vec()
@@ -615,8 +697,15 @@ impl EntityRoster {
         write_u64(&mut bytes, self.trains.len() as u64);
         for train in self.trains.values() {
             bytes.extend_from_slice(&train.consist.train.to_bytes());
-            if has_locomotive_only {
-                bytes.push(u8::from(train.locomotive_only));
+            if has_kinds {
+                match train.kind {
+                    TrainKind::Freight => bytes.push(0),
+                    TrainKind::LocomotiveOnly => bytes.push(1),
+                    TrainKind::Forming(custodian) => {
+                        bytes.push(2);
+                        bytes.extend_from_slice(&custodian.to_bytes());
+                    }
+                }
             }
             write_u64(&mut bytes, train.consist.cars.len() as u64);
             for car in &train.consist.cars {
@@ -639,10 +728,12 @@ impl EntityRoster {
             registry,
         };
         let tag = input.take(WIRE_TAG.len())?;
-        let has_locomotive_only = if tag == WIRE_TAG {
-            false
+        let version = if tag == WIRE_TAG {
+            1
         } else if tag == LOCOMOTIVE_WIRE_TAG {
-            true
+            2
+        } else if tag == FORMATION_WIRE_TAG {
+            3
         } else {
             return Err(EntityError::InvalidWire);
         };
@@ -670,40 +761,59 @@ impl EntityRoster {
             };
             locations.push((key, location));
         }
-        let count = input.count(if has_locomotive_only { 17 } else { 16 })?;
+        let count = input.count(if version >= 2 { 17 } else { 16 })?;
         let mut consists = Vec::new();
-        let mut locomotive_only = Vec::new();
+        let mut declared = Vec::new();
         for _ in 0..count {
             let train = input.key()?;
-            let light = if has_locomotive_only {
+            let kind = if version >= 2 {
                 match input.take(1)?[0] {
-                    0 => false,
-                    1 => true,
+                    0 => TrainKind::Freight,
+                    1 => TrainKind::LocomotiveOnly,
+                    2 if version == 3 => TrainKind::Forming(
+                        RailroadId::from_bytes(input.take(4)?)
+                            .map_err(|_| EntityError::InvalidWire)?,
+                    ),
                     _ => return Err(EntityError::InvalidWire),
                 }
             } else {
-                false
+                TrainKind::Freight
             };
             let count = input.count(8)?;
             let mut cars = Vec::new();
             for _ in 0..count {
                 cars.push(input.key()?);
             }
-            if light {
-                if !cars.is_empty() {
-                    return Err(EntityError::LocomotiveOnly(train));
+            match kind {
+                TrainKind::Freight => consists.push(Consist { train, cars }),
+                TrainKind::LocomotiveOnly => {
+                    if !cars.is_empty() {
+                        return Err(EntityError::LocomotiveOnly(train));
+                    }
+                    declared.push((train, kind));
                 }
-                locomotive_only.push(train);
-            } else {
-                consists.push(Consist { train, cars });
+                TrainKind::Forming(_) => {
+                    if !cars.is_empty() {
+                        return Err(EntityError::UnformedTrain(train));
+                    }
+                    declared.push((train, kind));
+                }
             }
         }
         if !input.remaining.is_empty() {
             return Err(EntityError::InvalidWire);
         }
         let mut roster = Self::new(cars, consists, external)?;
-        for train in locomotive_only {
-            roster.assemble_locomotive_only(train)?;
+        for (train, kind) in declared {
+            match kind {
+                TrainKind::LocomotiveOnly => {
+                    roster.assemble_locomotive_only(train)?;
+                }
+                TrainKind::Forming(custodian) => {
+                    roster.begin_formation(train, custodian)?;
+                }
+                TrainKind::Freight => unreachable!("ordinary consists were restored above"),
+            }
         }
         for (car, location) in locations {
             if roster.location(car) != Some(location) {

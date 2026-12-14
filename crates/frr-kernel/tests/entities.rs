@@ -505,6 +505,175 @@ fn locomotive_only_wire_marker_is_explicit_canonical_and_not_legacy_empty_freigh
 }
 
 #[test]
+fn freight_formation_waits_for_real_cars_under_its_declared_custodian() {
+    use frr_kernel::entity::SwitchWork;
+    let mut roster = roster();
+    let before = roster.encode();
+    let train = key(2, 8);
+    assert_eq!(
+        roster.begin_formation(train, carrier()),
+        Ok(RosterChange::FormationStarted {
+            train,
+            custodian: carrier(),
+        })
+    );
+    assert!(roster.is_forming(train));
+    assert!(!roster.is_locomotive_only(train));
+    assert_eq!(roster.formation_custodian(train), Some(carrier()));
+    assert_eq!(roster.train_mass(train), Ok(Kg::ZERO));
+    assert_eq!(roster.train_length(train), Ok(Mm::ZERO));
+    assert_eq!(roster.cars().count(), 3);
+    assert_eq!(roster.verify(), Ok(()));
+    let pending = roster.encode();
+    assert_eq!(
+        roster.begin_formation(train, carrier()),
+        Err(EntityError::DuplicateTrain(train))
+    );
+    assert_eq!(
+        roster.split(train, 0, key(2, 9)),
+        Err(EntityError::UnformedTrain(train))
+    );
+    assert_eq!(
+        roster.couple(train, key(2, 1)),
+        Err(EntityError::UnformedTrain(train))
+    );
+    assert_eq!(
+        roster.couple(key(2, 1), train),
+        Err(EntityError::UnformedTrain(train))
+    );
+    assert_eq!(roster.encode(), pending);
+
+    let pickup = SwitchWork {
+        train,
+        after: None,
+        set_out: vec![],
+        pick_up: vec![car(2).key],
+        custodian: carrier(),
+    };
+    for (cars, expected) in [
+        (vec![car(1).key], EntityError::LocationMismatch(car(1).key)),
+        (
+            vec![car(2).key, car(2).key],
+            EntityError::DuplicateLocation(car(2).key),
+        ),
+        (vec![car(99).key], EntityError::UnknownCar(car(99).key)),
+    ] {
+        assert_eq!(
+            roster.switch(&SwitchWork {
+                pick_up: cars,
+                ..pickup.clone()
+            }),
+            Err(expected)
+        );
+        assert_eq!(
+            roster.encode(),
+            pending,
+            "failed formation must retain every car and its original custody"
+        );
+    }
+    let foreign = RailroadId::new_checked(9);
+    assert_eq!(
+        roster.switch(&SwitchWork {
+            custodian: foreign,
+            ..pickup.clone()
+        }),
+        Err(EntityError::FormationCustodian {
+            train,
+            expected: carrier(),
+            actual: foreign
+        })
+    );
+    assert_eq!(roster.encode(), pending);
+    roster.switch(&pickup).unwrap();
+    assert!(!roster.is_forming(train));
+    assert_eq!(roster.formation_custodian(train), None);
+    assert_eq!(roster.consist(train).unwrap().cars, [car(2).key]);
+    assert_eq!(
+        roster.train_mass(train).unwrap(),
+        car(2).gross_mass().unwrap()
+    );
+    assert_eq!(roster.train_length(train).unwrap(), car(2).length);
+    assert_eq!(roster.cars().count(), 3);
+    assert_eq!(roster.verify(), Ok(()));
+    roster
+        .switch(&SwitchWork {
+            set_out: pickup.pick_up.clone(),
+            pick_up: vec![],
+            ..pickup
+        })
+        .unwrap();
+    assert!(
+        roster.consist(train).is_none(),
+        "the completed freight train retires at its final setout"
+    );
+    assert_eq!(roster.encode(), before);
+    eprintln!(
+        "formation creates no car, refuses duplicate or foreign stock atomically, and ends only on an actual pickup"
+    );
+}
+
+#[test]
+fn forming_train_snapshots_preserve_custodian_without_changing_legacy_rosters() {
+    let mut formation = EntityRoster::new([], [], []).unwrap();
+    let train = key(2, 8);
+    formation.begin_formation(train, carrier()).unwrap();
+    let bytes = formation.encode();
+    let v3 = b"frr-kernel/entity-roster/v3\0";
+    assert!(bytes.starts_with(v3));
+    assert_eq!(EntityRoster::restore(&bytes).unwrap(), formation);
+    for end in 0..bytes.len() {
+        assert!(
+            EntityRoster::restore(&bytes[..end]).is_err(),
+            "truncated formation at {end}"
+        );
+    }
+    let marker = v3.len() + 8 + 8 + 8;
+    for tag in [0, 1, 3, 255] {
+        let mut altered = bytes.clone();
+        altered[marker] = tag;
+        assert!(
+            EntityRoster::restore(&altered).is_err(),
+            "formation cannot acquire train kind {tag}"
+        );
+    }
+    let mut with_car = bytes.clone();
+    let count = marker + 1 + 4;
+    with_car[count..count + 8].copy_from_slice(&1_u64.to_be_bytes());
+    with_car.extend(car(1).key.to_bytes());
+    assert_eq!(
+        EntityRoster::restore(&with_car),
+        Err(EntityError::UnformedTrain(train))
+    );
+    let mut old_tag = bytes.clone();
+    old_tag[..v3.len()].copy_from_slice(b"frr-kernel/entity-roster/v2\0");
+    assert_eq!(
+        EntityRoster::restore(&old_tag),
+        Err(EntityError::InvalidWire)
+    );
+
+    let mut mixed = roster();
+    mixed.assemble_locomotive_only(key(2, 9)).unwrap();
+    let old = mixed.encode();
+    mixed.begin_formation(train, carrier()).unwrap();
+    assert_eq!(EntityRoster::restore(&mixed.encode()).unwrap(), mixed);
+    mixed.release(train, carrier()).unwrap();
+    assert_eq!(
+        mixed.encode(),
+        old,
+        "a cancelled formation leaves exact preexisting v2 bytes"
+    );
+    let mut noncanonical = old;
+    noncanonical[..v3.len()].copy_from_slice(v3);
+    assert_eq!(
+        EntityRoster::restore(&noncanonical),
+        Err(EntityError::InvalidWire)
+    );
+    eprintln!(
+        "v3 preserves pending formation custody, rejects nonempty and malformed formation records, and keeps v1/v2 canonical bytes"
+    );
+}
+
+#[test]
 fn intermediate_stop_exchanges_the_named_cut_and_final_setout_retires_train() {
     use frr_kernel::entity::SwitchWork;
     let mut roster = roster();

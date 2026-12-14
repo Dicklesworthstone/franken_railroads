@@ -330,6 +330,59 @@ fn exchange(at: i64, set_out: u64, pick_up: u64) -> ScheduledSwitch {
 }
 
 #[test]
+fn unformed_freight_keeps_its_boarding_result_without_inventing_carriage() {
+    let mut f = fixture();
+    let owner = RailroadId::new_checked(1);
+    f.script.roster.release(key(2, 1), owner).unwrap();
+    f.script.roster.begin_formation(key(2, 1), owner).unwrap();
+    f.script.runs.clear();
+    let mut physical = MovementReplay::new(f.script.clone()).unwrap();
+    physical.run(100).unwrap();
+    let mut boarding = BoardingReplay::new(f.boarding_input(1_501)).unwrap();
+    boarding.run_until(Tick::new(1_499), 100).unwrap();
+    let pending = observe_execution(&physical, &boarding, f.input()).unwrap();
+    assert_eq!(pending.status, ExecutionStatus::AwaitingBoarding);
+    assert!(
+        pending.connection.is_none() && pending.departure.is_none() && pending.arrival.is_none()
+    );
+    boarding.run(100).unwrap();
+    let missed = observe_execution(&physical, &boarding, f.input()).unwrap();
+    assert_eq!(missed.status, ExecutionStatus::Missed);
+    assert!(missed.connection.is_none() && missed.departure.is_none() && missed.arrival.is_none());
+    let ready = f.boarded(1_400);
+    assert_eq!(
+        observe_execution(&physical, &ready, f.input())
+            .unwrap()
+            .status,
+        ExecutionStatus::EligibleAwaitingDeparture
+    );
+    let mut wrong = f.input();
+    wrong.service.train = key(2, 99);
+    assert!(matches!(
+        observe_execution(&physical, &ready, wrong),
+        Err(ExecutionError::Connection(ConnectionError::UnknownTrain(_)))
+    ));
+    let mut foreign = f.script.clone();
+    foreign.roster = EntityRoster::new(
+        foreign.roster.cars().copied(),
+        [],
+        (1..=3).map(|id| (key(3, id), owner)),
+    )
+    .unwrap();
+    foreign
+        .roster
+        .begin_formation(key(2, 1), RailroadId::new_checked(2))
+        .unwrap();
+    let foreign = MovementReplay::new(foreign).unwrap();
+    assert!(matches!(
+        observe_execution(&foreign, &ready, f.input()),
+        Err(ExecutionError::Connection(
+            ConnectionError::WrongCarrier { .. }
+        ))
+    ));
+}
+
+#[test]
 fn eligibility_waits_for_actual_departure_and_arrival_waits_for_terminal_tail() {
     let f = fixture();
     f.checked();

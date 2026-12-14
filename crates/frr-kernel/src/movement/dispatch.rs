@@ -30,8 +30,9 @@ use frr_plan::check::{
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Explicit initial location and operator of a genuine parked freight train.
-/// Its nonempty consist must already exist in the source roster, with no
-/// physical run or switch in that source. New routes are admitted separately.
+/// Its consist or empty formation must already exist in the source roster,
+/// with no physical run or switch in that source. New routes are admitted
+/// separately, after real freight cars have joined the formation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ParkedTrain {
     pub train: EntityKey,
@@ -583,6 +584,7 @@ fn compile(
             return Err(DispatchError::MissingYard(row.yard));
         }
         if source.roster().consist(row.train).is_none()
+            || source.roster().is_locomotive_only(row.train)
             || source.script.runs.iter().any(|run| run.train == row.train)
             || source
                 .switch_plan
@@ -590,6 +592,13 @@ fn compile(
                 .any(|visit| visit.work.train == row.train)
         {
             return Err(DispatchError::TargetNotParked(row.train));
+        }
+        if source
+            .roster()
+            .formation_custodian(row.train)
+            .is_some_and(|custodian| custodian != row.custodian)
+        {
+            return Err(DispatchError::WrongCustodian(row.train));
         }
     }
     let mut arrivals = BTreeMap::new();
@@ -756,6 +765,11 @@ fn compile(
     roster.verify()?;
     let mut departures = Vec::new();
     for (&train, &index) in &targets {
+        if roster.is_forming(train) {
+            // A missed connection leaves this declared formation waiting.
+            // It has no freight cars and contributes no physical departure.
+            continue;
+        }
         let row = &prepared[index];
         let mut earliest = row.movement.board.departure();
         for candidate in prepared.iter().filter(|row| row.target.train == train) {

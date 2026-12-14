@@ -604,6 +604,11 @@ impl MovementReplay {
         validate_script(&script)?;
         let possession_plan = BoundPossessions::new(&script, possessions)?;
         for run in &script.runs {
+            if script.roster.is_forming(run.train) && departures.is_none() {
+                return Err(MovementError::Script(
+                    "forming freight movement requires an admitted departure consist",
+                ));
+            }
             if script.roster.is_locomotive_only(run.train) {
                 let departure = departures
                     .as_ref()

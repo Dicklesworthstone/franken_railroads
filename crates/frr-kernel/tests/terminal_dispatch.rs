@@ -331,6 +331,106 @@ impl Fixture {
     }
 }
 
+fn forming_fixture() -> Fixture {
+    let mut fixture = Fixture::new(1);
+    let owner = RailroadId::new_checked(1);
+    for train in [2, 3] {
+        fixture.script.roster.release(key(2, train), owner).unwrap();
+        fixture
+            .script
+            .roster
+            .begin_formation(key(2, train), owner)
+            .unwrap();
+    }
+    fixture.source = MovementReplay::new(fixture.script.clone()).unwrap();
+    fixture.source.run(u64::MAX).unwrap();
+    fixture.work = TerminalReplay::new(&fixture.source, terminals(1), jobs()).unwrap();
+    fixture.work.run(u64::MAX).unwrap();
+    (
+        fixture.original,
+        fixture.original_input,
+        fixture.original_causes,
+    ) = boarding(
+        &fixture.source,
+        &fixture.work,
+        &fixture.express,
+        &[1, 2],
+        Tick::new(0),
+    );
+    (fixture.recovery, _, _) = boarding(
+        &fixture.source,
+        &fixture.work,
+        &fixture.replacement,
+        &[2],
+        Tick::new(14500),
+    );
+    fixture
+}
+
+#[test]
+fn eligible_transfer_forms_a_real_outbound_train_without_initial_freight() {
+    let fixture = forming_fixture();
+    let before = fixture.source.checkpoint();
+    let plan = fixture.compile(false);
+    assert_eq!(fixture.source.checkpoint(), before);
+    assert_eq!(plan.departures().len(), 1);
+    assert_eq!(plan.departures()[0].cars, [key(3, 1)]);
+    assert_eq!(plan.departures()[0].car_mass, Kg::new(300));
+    assert_eq!(plan.departures()[0].car_length, Mm::new(1000));
+    assert!(!plan.roster().is_forming(key(2, 2)));
+    assert!(plan.roster().is_forming(key(2, 3)));
+    assert_eq!(plan.roster().cars().len(), 4);
+    for car in [2, 3, 4] {
+        assert_eq!(
+            plan.roster().location(key(3, car)),
+            Some(CarLocation::External(RailroadId::new_checked(1)))
+        );
+    }
+    let (script, departures) = combined_inputs(&fixture, &plan);
+    let mut actual =
+        MovementReplay::with_departures(script, plan.switches().to_vec(), departures).unwrap();
+    actual.run(u64::MAX).unwrap();
+    let delivered = actual
+        .arrivals()
+        .filter(|a| a.train == key(2, 2))
+        .collect::<Vec<_>>();
+    assert_eq!(delivered.len(), 1);
+    assert_eq!(delivered[0].car, key(3, 1));
+    assert!(actual.roster().is_forming(key(2, 3)));
+    eprintln!(
+        "one eligible transfer supplies the entire outbound consist; missed and unused cars remain conserved outside it"
+    );
+}
+
+#[test]
+fn a_missed_transfer_keeps_its_empty_formation_parked_without_a_departure() {
+    let fixture = forming_fixture();
+    let compile = |parked: &[ParkedTrain]| {
+        compile_dispatch(
+            &fixture.source,
+            &fixture.work,
+            &fixture.yards,
+            parked,
+            &[fixture.request(2, false)],
+        )
+    };
+    let plan = compile(&fixture.parked).unwrap();
+    assert_eq!(plan.dispositions()[0].status, DispatchStatus::Missed);
+    assert!(plan.departures().is_empty());
+    assert!(plan.roster().is_forming(key(2, 2)));
+    assert_eq!(plan.switches().len(), 1);
+    assert!(plan.switches()[0].work.pick_up.is_empty());
+    let mut parked = fixture.parked.clone();
+    parked[0].custodian = RailroadId::new_checked(2);
+    assert_eq!(
+        compile(&parked).unwrap_err(),
+        DispatchError::WrongCustodian(key(2, 2))
+    );
+    eprintln!(
+        "no eligible transfer leaves no freight departure, and a parked formation cannot be claimed by a different carrier"
+    );
+}
+
 fn combined_inputs(
     fixture: &Fixture,
     plan: &DispatchPlan,

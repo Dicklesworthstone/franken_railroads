@@ -1,6 +1,6 @@
 //! Ordered setouts and pickups on a live freight consist.
 
-use super::{CarLocation, EntityError, EntityRoster, Totals};
+use super::{CarLocation, EntityError, EntityRoster, Totals, TrainKind};
 use frr_core::{
     key::{EntityKey, RailroadId},
     quantity::{Kg, Mm},
@@ -31,8 +31,16 @@ impl EntityRoster {
             return Err(EntityError::EmptySwitchWork);
         }
         let train = self.train(work.train)?;
-        if train.locomotive_only {
-            return Err(EntityError::LocomotiveOnly(work.train));
+        match train.kind {
+            TrainKind::LocomotiveOnly => return Err(EntityError::LocomotiveOnly(work.train)),
+            TrainKind::Forming(expected) if work.custodian != expected => {
+                return Err(EntityError::FormationCustodian {
+                    train: work.train,
+                    expected,
+                    actual: work.custodian,
+                });
+            }
+            TrainKind::Freight | TrainKind::Forming(_) => {}
         }
         let offset = match work.after {
             None => 0,
@@ -80,6 +88,7 @@ impl EntityRoster {
             .cars
             .splice(offset..end, work.pick_up.iter().copied());
         train.totals = totals;
+        train.kind = TrainKind::Freight;
         if train.consist.cars.is_empty() {
             self.trains.remove(&work.train);
         }

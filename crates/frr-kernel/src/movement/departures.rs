@@ -28,6 +28,11 @@ pub struct DepartureConsist {
 
 impl DepartureConsist {
     pub(super) fn verify(&self, roster: &EntityRoster) -> Result<(), MovementError> {
+        if roster.is_forming(self.train) {
+            return Err(MovementError::Script(
+                "freight formation has no committed pickup",
+            ));
+        }
         let train = roster
             .consist(self.train)
             .ok_or(MovementError::Script("missing departure consist"))?;
