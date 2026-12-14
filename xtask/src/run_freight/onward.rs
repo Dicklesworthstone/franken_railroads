@@ -48,7 +48,7 @@ pub(super) struct Service {
     #[serde(default)]
     kind: ServiceKind,
     /// Genuine cars already in the initial parked consist, before transfers.
-    cars: Vec<u64>,
+    pub(super) cars: Vec<u64>,
     locomotives: u32,
     powered: u32,
     locomotive_length_mm: u64,

@@ -1,5 +1,5 @@
 //! Explicit planned supply, with commercial identity preserved at every join.
-use super::{commercial::Prepared, input::Scenario};
+use super::{commercial::Prepared, input::Pool};
 use frr_core::Digest;
 use frr_plan_solve::empty::{
     orders::{BoundOrders, OrderAllocation, OrderSupply, ShortfallReason},
@@ -8,7 +8,7 @@ use frr_plan_solve::empty::{
 use serde_json::{Value, json};
 
 pub(super) fn report(
-    scenario: &Scenario,
+    scenario: &Pool,
     commercial: &Prepared,
     bound: &BoundOrders,
     allocation: &OrderAllocation,

@@ -16,40 +16,48 @@ use std::{collections::BTreeMap, num::NonZeroU64};
 #[serde(deny_unknown_fields)]
 pub(super) struct Scenario {
     pub carrier: RailroadId,
+    #[serde(flatten)]
+    pub pool: Pool,
+    pub messages: Vec<Message>,
+}
+
+/// Same homogeneous stock, grid and yard bindings for planning and execution.
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Pool {
     pub planning_at_ms: Tick,
     pub pool_id: u64,
     pub car_type: u32,
     pub horizon_buckets: u32,
     pub bucket_ms: NonZeroU64,
-    pub yards: Vec<Yard>,
-    pub cars: Vec<Car>,
-    pub sites: Vec<Site>,
-    pub moves: Vec<Move>,
-    pub messages: Vec<Message>,
+    yards: Vec<Yard>,
+    cars: Vec<Car>,
+    sites: Vec<Site>,
+    moves: Vec<Move>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Yard {
+struct Yard {
     id: u32,
     storage_capacity_cars: u32,
     holding_cents_per_car_bucket: u32,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Car {
+struct Car {
     car: u64,
     yard: u32,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Site {
+struct Site {
     site: u64,
     yard: u32,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Move {
+struct Move {
     id: u64,
     from: u32,
     to: u32,
@@ -59,7 +67,7 @@ pub(super) struct Move {
     move_cents_per_car: u64,
 }
 
-impl Scenario {
+impl Pool {
     pub fn policy(&self) -> EmptyDistributionPolicy {
         EmptyDistributionPolicy {
             horizon_buckets: self.horizon_buckets,

@@ -80,8 +80,38 @@ pub(super) struct Prepared {
 impl Scenario {
     pub(super) fn parse(bytes: &[u8]) -> Result<Self, String> {
         let mut input: Self = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-        if let Some(program) = &input.commercial {
-            input.resolved = Some(program.resolve(input.timetable.epoch(), &mut input.batches)?);
+        if let Some(program) = &mut input.commercial {
+            let resolved = program.resolve(input.timetable.epoch(), &mut input.batches)?;
+            if let Some(supply) = &program.supply {
+                let physical = input
+                    .physical
+                    .as_mut()
+                    .ok_or("optimized supply requires a physical freight scenario")?;
+                if input
+                    .boardings
+                    .iter()
+                    .any(|row| resolved.pool.contains(&row.car))
+                {
+                    return Err("authored boarding reuses a reserved pool car".into());
+                }
+                physical.load_from_pool(
+                    &resolved.pool,
+                    &resolved.releases,
+                    &supply.train,
+                    supply.handling_ms,
+                )?;
+                for &car in resolved.releases.keys() {
+                    input.boardings.push(Execution {
+                        car,
+                        leg: 1,
+                        arrived_ms: None,
+                        available_ms: None,
+                        same_tick: EqualOrder::BeforeClose,
+                        report_lag_ms: supply.report_lag_ms,
+                    });
+                }
+            }
+            input.resolved = Some(resolved);
         }
         Ok(input)
     }
@@ -169,8 +199,15 @@ impl Scenario {
             .iter()
             .filter_map(|e| release_times.get(&e.car))
             .map(|&(at, _)| at)
-            .max()
-            .ok_or("at least one observed connection needs a released car")?;
+            .max();
+        // A complete supply shortfall is a valid commercial outcome.
+        // No empty car can manufacture a loaded boarding to start the replay.
+        if last.is_none()
+            && !(self.boardings.is_empty()
+                && self.commercial.as_ref().is_some_and(|p| p.supply.is_some()))
+        {
+            return Err("at least one observed connection needs a released car".into());
+        }
         let input = FreightInput {
             plan,
             cut: EvidenceCutId::from_digest(digest),
@@ -186,7 +223,7 @@ impl Scenario {
             input.capacities.clone(),
         )
         .map_err(|e| format!("booking inputs: {e:?}"))?;
-        for batch in releases.iter().take_while(|b| b.at <= last) {
+        for batch in releases.iter().take_while(|b| Some(b.at) <= last) {
             preview
                 .dispatch(&batch.requests, batch.at)
                 .map_err(|e| format!("dispatch at {:?}: {e:?}", batch.at))?;
@@ -216,6 +253,15 @@ impl Scenario {
                     )
                 })?
                 .clone();
+            if let Some(at) = self
+                .resolved
+                .as_ref()
+                .and_then(|r| r.releases.get(&event.car))
+            {
+                physical
+                    .ok_or("pool car has no physical source")?
+                    .check_loaded_departure(car, *at, &trip, dated)?;
+            }
             let leg = trip
                 .trip
                 .legs

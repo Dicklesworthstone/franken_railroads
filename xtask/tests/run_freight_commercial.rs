@@ -242,3 +242,199 @@ fn commercial_terms_must_match_the_physical_movement() {
         "origin carrier differs from quote",
     );
 }
+
+const MILL: &str = include_str!("../../fixtures/shortline/mill-supply-journey.json");
+
+fn mill() -> Value {
+    serde_json::from_str(MILL).unwrap()
+}
+
+fn messages<'a>(report: &'a Value, kind: &str) -> Vec<&'a Value> {
+    report["commercial"]["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["message"]["kind"] == kind)
+        .collect()
+}
+
+#[test]
+fn supplied_cars_progress_from_an_empty_cut_through_loading_and_delivery() {
+    let input = mill();
+    let observe = |t| parsed(run("mill", &input, t, &[]));
+    let prior = observe(999_999);
+    assert!(messages(&prior, "empty_allocation").is_empty());
+    let early = observe(10_300_000);
+    let alloc = &messages(&early, "empty_allocation")[0]["message"];
+    assert_eq!(
+        alloc["orders"].as_array().unwrap().len(),
+        1,
+        "retry collapsed"
+    );
+    assert_eq!(
+        alloc["orders"][0]["assignments"],
+        json!([
+            {"car":"1","planned_ms":10000000},{"car":"2","planned_ms":10000000}
+        ])
+    );
+    assert_eq!(alloc["unfilled"], 0);
+    assert_eq!(messages(&early, "placed").len(), 1);
+    assert_eq!(messages(&early, "empty_departure_report").len(), 1);
+    assert!(messages(&early, "empty_arrival_report").is_empty());
+    assert!(messages(&early, "loaded").is_empty());
+    assert_eq!(early["commercial"]["released_cars"], json!([]));
+    let cp = path("mill-first-loaded");
+    let name = cp.to_str().unwrap();
+    let first = parsed(run("mill", &input, 17_020_000, &["--checkpoint", name]));
+    assert_eq!(messages(&first, "loaded")[0]["at_ms"], 16_900_000);
+    assert_eq!(messages(&first, "spot_started")[1]["at_ms"], 16_900_000);
+    assert_eq!(messages(&first, "shipping_instructions").len(), 1);
+    assert_eq!(
+        first["commercial"]["released_cars"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(first["commercial"]["recognized_cents"], 0);
+    let final_report = parsed(run("mill", &input, 100_000_000, &["--resume", name]));
+    assert_eq!(final_report, observe(100_000_000));
+    let cars = &final_report["commercial"]["released_cars"];
+    assert_eq!(cars.as_array().unwrap().len(), 2);
+    for (index, at) in [17_020_000, 23_920_000].into_iter().enumerate() {
+        assert_eq!(cars[index]["shipment"], alloc["orders"][0]["shipment"]);
+        assert_eq!(cars[index]["order"], alloc["orders"][0]["order"]);
+        assert_eq!(cars[index]["released_ms"], at);
+        assert_eq!(cars[index]["promise"], "4");
+        assert!(cars[index]["arrival"].is_object());
+    }
+    assert_eq!(final_report["replacements"], 1);
+    assert_eq!(final_report["commercial"]["recognized_cents"], 272_000);
+    assert_eq!(
+        final_report["commercial"]["management"]["periods"][1]["closing_cash_cents"],
+        90_000
+    );
+}
+
+#[test]
+fn moving_the_supply_bottleneck_changes_releases_and_earned_revenue() {
+    let mut v = mill();
+    let run_mill = |v: &Value| parsed(run("bottleneck", v, 100_000_000, &[]));
+    v["commercial"]["supply"]["loading_sites"][0]["spots"] = json!(2);
+    let parallel = run_mill(&v);
+    assert_eq!(
+        parallel["commercial"]["released_cars"][1]["released_ms"],
+        18_820_000
+    );
+    v["commercial"]["supply"]["move_reports"][0]["arrived_ms"] = json!(14_000_000);
+    let delayed = run_mill(&v);
+    assert_eq!(
+        delayed["commercial"]["released_cars"][1]["released_ms"],
+        21_020_000
+    );
+    assert_eq!(
+        messages(&delayed, "empty_allocation"),
+        messages(&parallel, "empty_allocation"),
+        "late movement evidence must not rewrite the earlier allocation"
+    );
+    v["commercial"]["supply"]["pool"]["moves"] = json!([]);
+    v["commercial"]["supply"]["move_reports"] = json!([]);
+    let short = run_mill(&v);
+    assert_eq!(
+        messages(&short, "empty_allocation")[0]["message"]["unfilled"],
+        1
+    );
+    assert_eq!(
+        short["commercial"]["released_cars"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(short["commercial"]["recognized_cents"], 136_000);
+    assert_eq!(short["replacements"], 0);
+}
+
+#[test]
+fn supply_cannot_be_forged_or_used_twice() {
+    for (field, value, reason) in [
+        (
+            "/commercial/supply/move_reports",
+            json!([]),
+            "MissingReport",
+        ),
+        (
+            "/commercial/supply/pool/planning_at_ms",
+            json!(5000),
+            "precedes the order",
+        ),
+        (
+            "/commercial/supply/instructions/0/payer",
+            json!(43),
+            "accepted payer",
+        ),
+        (
+            "/commercial/supply/instructions/0/destination",
+            json!(4),
+            "accepted payer",
+        ),
+        (
+            "/commercial/supply/pool/sites/0/yard",
+            json!(4),
+            "accepted origin",
+        ),
+        (
+            "/commercial/supply/loading_sites/0/load_ms",
+            json!(10_000_000),
+            "OutsideWindow",
+        ),
+        (
+            "/physical/freight/cars/0/loaded",
+            json!(true),
+            "must start empty",
+        ),
+        (
+            "/physical/freight/east/cars/0",
+            json!(24),
+            "already assigned",
+        ),
+        (
+            "/physical/freight/switches/0/pick_up/0",
+            json!(2),
+            "manual pickup",
+        ),
+        ("/physical/onward/0/cars/0", json!(24), "already parked"),
+        (
+            "/batches/0/requests/0/release/car",
+            json!(24),
+            "reserved pool car",
+        ),
+        ("/commercial/supply/train", json!("west"), "pool car"),
+    ] {
+        let mut v = mill();
+        *v.pointer_mut(field).unwrap() = value;
+        refused(run("forge-supply", &v, 100_000_000, &[]), reason);
+    }
+}
+
+#[test]
+fn no_suitable_supply_leaves_the_entire_order_open() {
+    let mut v = mill();
+    v["commercial"]["supply"]["pool"]["cars"][1]["yard"] = json!(4);
+    v["commercial"]["supply"]["pool"]["moves"] = json!([]);
+    v["commercial"]["supply"]["move_reports"] = json!([]);
+    v["commercial"]["management"]["settlements"] = json!([]);
+    let report = parsed(run("no-supply", &v, 100_000_000, &[]));
+    assert_eq!(
+        messages(&report, "empty_allocation")[0]["message"]["unfilled"],
+        2
+    );
+    assert!(messages(&report, "shipping_instructions").is_empty());
+    assert_eq!(report["commercial"]["released_cars"], json!([]));
+    assert_eq!(report["commercial"]["charges"], json!([]));
+    assert_eq!(report["commercial"]["recognized_cents"], 0);
+    assert_eq!(
+        report["commercial"]["management"]["periods"][0]["closing_cash_cents"],
+        10_000
+    );
+}

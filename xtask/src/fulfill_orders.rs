@@ -8,6 +8,7 @@ use frr_plan_solve::empty::{
     SolveFault,
     orders::{OrderFault, bind_orders},
 };
+pub(crate) use input::Pool;
 use input::Scenario;
 use serde_json::json;
 use std::{
@@ -19,18 +20,18 @@ const USAGE: &str = "cargo xtask fulfill-orders --scenario <scenario.json>";
 
 fn fulfill(bytes: &[u8]) -> Result<(serde_json::Value, ExitCode), String> {
     let scenario: Scenario = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    let (supply, cars, sites) = scenario.supply()?;
+    let (supply, cars, sites) = scenario.pool.supply()?;
     let commercial = commercial::prepare(
         scenario.carrier,
-        scenario.planning_at_ms,
+        scenario.pool.planning_at_ms,
         &scenario.messages,
     )?;
     let bound = bind_orders(
         &commercial.demands,
         &sites,
-        scenario.car_type,
-        scenario.planning_at_ms,
-        &scenario.policy(),
+        scenario.pool.car_type,
+        scenario.pool.planning_at_ms,
+        &scenario.pool.policy(),
     )
     .map_err(|e| format!("commercial order binding: {e:?}"))?;
     let allocation = match bound.allocate(&supply, &cars) {
@@ -62,7 +63,7 @@ fn fulfill(bytes: &[u8]) -> Result<(serde_json::Value, ExitCode), String> {
         .resolve(&allocation)
         .map_err(|e| format!("named order supply: {e:?}"))?;
     report::report(
-        &scenario,
+        &scenario.pool,
         &commercial,
         &bound,
         &allocation,

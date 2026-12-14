@@ -1,5 +1,7 @@
 //! Resolve the synthetic shipper channel before planning. Only successful
 //! orders can supply loaded releases. Each visible transcript is a prefix.
+mod supply;
+
 use super::{
     input::{Batch, Request},
     *,
@@ -24,7 +26,9 @@ pub(super) struct Program {
     carrier: RailroadId,
     offers: Vec<Offer>,
     orders: Vec<Order>,
+    #[serde(default)]
     loads: Vec<Load>,
+    pub(super) supply: Option<supply::Supply>,
     #[serde(default)]
     management: Management,
 }
@@ -82,11 +86,13 @@ pub(super) struct Resolved {
     records: BTreeMap<(PartyId, u64), ShipmentRecord>,
     rates: BTreeMap<RfqId, usize>,
     cars: BTreeMap<EntityKey, usize>,
+    pub(super) pool: BTreeSet<u64>,
+    pub(super) releases: BTreeMap<u64, Tick>,
 }
 
 impl Program {
     pub(super) fn resolve(
-        &self,
+        &mut self,
         epoch: ScenarioEpoch,
         batches: &mut Vec<Batch>,
     ) -> Result<Resolved, String> {
@@ -211,6 +217,14 @@ impl Program {
             };
             out.events.push((o.at_ms, reply));
         }
+        if let Some(supply) = &self.supply {
+            if !self.loads.is_empty() {
+                return Err(
+                    "optimized supply cannot be mixed with authored commercial loads".into(),
+                );
+            }
+            self.loads = supply.compile(&mut out)?;
+        }
         out.events.sort_by_key(|(at, _)| *at);
         let mut unfilled = out
             .records
@@ -223,6 +237,9 @@ impl Program {
             .map(|r| r.order.shipment)
             .collect::<BTreeSet<_>>();
         for row in batches.iter().flat_map(|b| &b.requests) {
+            if out.pool.contains(&row.release.car) {
+                return Err("authored release reuses a reserved pool car".into());
+            }
             if minted.contains(&row.release.car_facts()?.shipment) {
                 return Err("authored release reuses a commercial shipment".into());
             }
@@ -262,6 +279,9 @@ impl Program {
                     "car {} assigned to multiple commercial loads",
                     load.car
                 ));
+            }
+            if self.supply.is_some() {
+                out.releases.insert(load.car, load.released_ms);
             }
             let lane = record.quote.rfq.lane;
             let release = Release {

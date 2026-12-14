@@ -1,5 +1,7 @@
 //! Execute the physical source and finite terminal handling model in the
 //! timetable's clock. Only committed prefixes enter the observer report.
+mod loading;
+
 use super::*;
 use crate::run_physical::source;
 use frr_core::{

@@ -118,6 +118,36 @@ transfer from the matching party. Late allocations keep the receipt's
 original date. This is a single-railroad management projection in simulated
 USD. It supplies no real tariff determination or accounting certification.
 
+## From the empty pool to physical delivery
+
+```sh
+rch exec -- cargo xtask run-freight --scenario fixtures/shortline/mill-supply-journey.json --until-ms 100000000
+```
+
+The mill orders two cars. The optimizer assigns car 1 from the local yard and
+car 2 from the remote yard. Car 24 stays in reserve. The remote car arrives
+1,800,000 ms later than planned and joins the queue for the mill's single
+loading spot. Stop at 17,020,000 ms to see the first release while the second
+car is still being prepared. Both releases feed the same local train. One car
+misses the express and takes the recovery train.
+
+With `commercial.supply`, the inputs are a homogeneous pool of eligible empty
+cars, dated movement reports, loading resources and standing instructions for
+each acknowledged order. The reporter supplies departure and arrival times
+for remote empties. Each movement carries its checked allocation manifest.
+The loading model schedules placement and loading by actual availability,
+breaking ties by order ID and car ID. A spot becomes free when loading finishes.
+After the instruction delay, the shipper releases the car on its original
+shipment and promise. Planning costs stay outside cash and earnings.
+
+This scenario uses one pickup train (`east` or `west`) and observes the
+connection to the next leg. List pool cars as empty and unassigned in the
+physical roster. The replay derives pickups, terminal jobs and boarding rows
+from filled orders. It checks the loaded consist in the force model and
+requires a committed switch and physical departure at the booked origin.
+A supply shortfall creates no load or revenue. The empty moves are reported
+inputs, while the loaded train runs in the physical simulator.
+
 ## Fulfill accepted quotes with named empty cars
 
 ```sh

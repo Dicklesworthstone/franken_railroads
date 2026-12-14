@@ -253,6 +253,7 @@ fn staggered_loads_share_capacity_and_resume_between_releases() {
     v["capacities"][1]["cars"] = json!(2);
     let mut event = v["boardings"][0].clone();
     event["car"] = json!(23);
+    event["arrived_ms"] = json!(29_400_000);
     event["available_ms"] = json!(29_990_000);
     v["boardings"].as_array_mut().unwrap().push(event);
     let p = input("staggered", &v);
