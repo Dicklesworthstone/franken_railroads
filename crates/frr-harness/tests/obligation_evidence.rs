@@ -5,8 +5,9 @@ use frr_harness::{
     fixtures::{VerificationReport, default_fixtures_root, verify_permanent_fixtures},
     obligations::{ObligationRegistry, PlanObligationIndex, evidence::*},
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
     sync::{
@@ -38,7 +39,29 @@ fn root() -> PathBuf {
     dir
 }
 
+fn input_hashes(dir: &Path) -> BTreeMap<PathBuf, String> {
+    let mut files = BTreeMap::new();
+    let mut dirs = vec![dir.to_owned()];
+    while let Some(parent) = dirs.pop() {
+        for entry in fs::read_dir(parent).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            if entry.file_type().unwrap().is_dir() {
+                dirs.push(path);
+            } else {
+                assert!(entry.file_type().unwrap().is_file(), "{path:?}");
+                files.insert(
+                    path.strip_prefix(dir).unwrap().to_owned(),
+                    hash(&fs::read(path).unwrap()),
+                );
+            }
+        }
+    }
+    files
+}
+
 fn check(dir: &Path) -> EvidenceReport {
+    let original = input_hashes(dir);
     let historical = historical(WEEK_ONE).unwrap();
     let plan = PlanObligationIndex {
         po_def: historical
@@ -60,7 +83,22 @@ fn check(dir: &Path) -> EvidenceReport {
         old_po_ids: Default::default(),
         tombstoned_po_ids: Default::default(),
     };
-    evaluate(dir, &plan, Some(fixtures()), Some(CANDIDATE.into()))
+    let result = evaluate(dir, &plan, Some(fixtures()), Some(CANDIDATE.into()));
+    assert_eq!(
+        input_hashes(dir),
+        original,
+        "evaluation changed isolated inputs"
+    );
+    if result.valid() {
+        for (path, digest) in original {
+            assert_eq!(
+                result.inputs.get(path.to_str().unwrap()),
+                Some(&digest),
+                "{path:?}"
+            );
+        }
+    }
+    result
 }
 
 fn hash(bytes: &[u8]) -> String {
@@ -90,7 +128,7 @@ fn write_fixture(plant: &str) -> PathBuf {
     };
     let registry = historical(WEEK_ONE).unwrap();
     let row = &registry.get(PO).unwrap().row;
-    let manifest: std::collections::BTreeMap<_, _> = fixtures()
+    let manifest: BTreeMap<_, _> = fixtures()
         .fixtures
         .iter()
         .filter(|f| row.fixtures.iter().any(|id| id.as_str() == f.id))
@@ -129,9 +167,19 @@ fn write_fixture(plant: &str) -> PathBuf {
                 &["case14_compile_fail"][..],
             ),
         ] {
+            let mut names = names.to_vec();
+            if defect == "extra-case" && suite == "amount_result" {
+                names.push("unreviewed_case");
+            }
             let mut list = String::new();
             let mut stdout = format!("running {} tests\n", names.len());
-            for name in names {
+            if defect == "conflicting-case" {
+                stdout.push_str(&format!("test {} ... FAILED\n", names[0]));
+            }
+            if defect == "extra-run" {
+                stdout.push_str("running 0 tests\n");
+            }
+            for name in &names {
                 tests.push(json!({"name":format!("{suite}::{name}"),"verdict":"pass"}));
                 list.push_str(&format!("{name}: test\n"));
                 stdout.push_str(&format!("test {name} ... ok\n"));
@@ -268,6 +316,25 @@ fn proof_counts_coverage() {
     ] {
         reject(plant, reason);
     }
+}
+
+#[test]
+fn proof_rejects_conflicting_case_streams() {
+    let control = check(&write_fixture(""));
+    assert!(control.valid(), "{:?}", control.errors);
+    assert_eq!(control.results.len(), 309);
+    for (id, outcome) in control.results {
+        assert_eq!(
+            outcome,
+            if id == PO { "substantiated" } else { "pending" },
+            "{id}"
+        );
+    }
+    // Rehash the planted outputs and receipts. A digest mismatch cannot
+    // accidentally satisfy any of these assertions.
+    reject("conflicting-case", "incomplete run");
+    reject("extra-run", "incomplete run");
+    reject("extra-case", "reviewed PO-DET-8 inventory");
 }
 #[test]
 fn historical_replay_is_pinned() {

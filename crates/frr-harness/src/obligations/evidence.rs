@@ -550,13 +550,25 @@ fn check_runs(
             .collect();
         let unique: BTreeSet<_> = names.iter().copied().collect();
         let count = names.len();
+        // A green summary cannot erase an earlier failed/ignored case or a
+        // second run pasted into this capture. Check the entire case stream.
+        let mut headers = out.lines().filter(|l| l.starts_with("running "));
+        let header = if count == 1 {
+            "running 1 test".to_owned()
+        } else {
+            format!("running {count} tests")
+        };
+        let cases = out
+            .lines()
+            .filter(|l| l.starts_with("test ") && !l.starts_with("test result:"))
+            .count();
         if count == 0
             || count != unique.len()
+            || cases != count
             || passed.len() != count
             || passed.iter().copied().collect::<BTreeSet<_>>() != unique
-            || !out.lines().any(|l| {
-                l == format!("running {count} tests") || (count == 1 && l == "running 1 test")
-            })
+            || headers.next() != Some(header.as_str())
+            || headers.next().is_some()
             || out
                 .lines()
                 .filter(|l| l.starts_with("test result:"))
@@ -594,6 +606,9 @@ fn check_runs(
             "typed_eq::case14_control".to_string(),
             "typed_eq::case14_compile_fail".to_string(),
         ]);
+        if observed != required {
+            return Err("test selection differs from reviewed PO-DET-8 inventory".into());
+        }
     } else {
         for name in row
             .tests
