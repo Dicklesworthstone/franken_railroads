@@ -98,9 +98,11 @@ frr-harness e2e — FrankenRailroads §45.2 e2e runner (BD-0049)
 
 USAGE:
   frr-harness e2e plan <run_dir> --spec <spec.json | -> [--script <name>] [--run-id <id>]
+  frr-harness e2e setup-fault <run_dir> <step> <cause>
   frr-harness e2e cab-step <run_dir> <step> -- <cmd> [args...]
   frr-harness e2e cab-digests  (stdin: 1-14 captured NDJSON lines, stdout: one BLAKE3 digest per line)
-  frr-harness e2e artifact-step <run_dir> <step> <object> <expected-digest|predicate> [-- <producer> [args...]]
+  frr-harness e2e artifact-step <run_dir> <step> <object> <expected-digest|predicate|sha256> [-- <producer> [args...]]
+    sha256 records a computed digest for a planned predicate with no pinned digest.
   frr-harness e2e skip <run_dir> <step> <reason>
   frr-harness e2e interrupt <run_dir> <cause> [--step <step>] [--signal <sig>]
   frr-harness e2e finish <run_dir>
@@ -1412,11 +1414,18 @@ pub fn run_artifact_step(
             .is_none()
             .then(|| expectation_arg.to_owned())
     });
+    // Dynamic artifacts can declare their predicate ahead of the run but
+    // have no known digest. A pinned digest always selects its own algorithm.
+    let default_algo = if expectation_arg == "sha256" && ctx.planned.predicate.is_some() {
+        DigestAlgorithm::Sha256
+    } else {
+        DigestAlgorithm::Blake3
+    };
     let algo = expected_digest
         .as_deref()
         .and_then(|raw| Digest::parse(raw).ok())
         .map(|d| d.algorithm())
-        .unwrap_or(DigestAlgorithm::Blake3);
+        .unwrap_or(default_algo);
     let actual_digest = match algo {
         DigestAlgorithm::Blake3 => Digest::blake3_bytes(&raw_bytes),
         DigestAlgorithm::Sha256 => Digest::sha256_bytes(&raw_bytes),
@@ -2126,6 +2135,15 @@ pub fn run_cli_args(args: &[String]) -> (i32, String, String) {
     let res = |r: StepResult| (r.exit_code, String::new(), r.stderr);
     match sub {
         "plan" => cli_plan(rest),
+        // A script can discover a failed prerequisite before a child exists.
+        // Keep faults, unexecuted rows and the summary under runner ownership.
+        "setup-fault" if rest.len() == 3 && !rest[2].trim().is_empty() => {
+            match prepare_step(Path::new(&rest[0]), &rest[1], "skipped", None) {
+                Ok(mut ctx) => res(ctx.fault(FaultPhase::Setup, &rest[2])),
+                Err(fault) => res(fault),
+            }
+        }
+        "setup-fault" => use_err("frr-harness e2e setup-fault <run_dir> <step> <cause>"),
         "cab-digests" if rest.is_empty() => match cab_digests(io::stdin().lock()) {
             Ok(output) => (EXIT_OK, output, String::new()),
             Err(e) => (

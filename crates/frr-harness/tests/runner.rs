@@ -52,6 +52,39 @@ fn harness_bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_frr-harness"))
 }
 
+#[test]
+fn setup_failure_before_launch_keeps_the_denominator() {
+    let dir = fresh_run_dir("setup-fault");
+    let spec = self_test_spec(
+        "setup_failure",
+        vec![
+            cab_planned("robot_docs", 0, None, None),
+            cab_planned("later", 0, None, None),
+        ],
+    );
+    assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+    let output = Command::new(harness_bin())
+        .args(["e2e", "setup-fault"])
+        .arg(&dir)
+        .args(["robot_docs", "nonempty HOME"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(EXIT_FAULT));
+    assert_eq!(finish_run(&dir).exit_code, EXIT_FAULT);
+    let records = read_jsonl_values(&dir);
+    assert_eq!(records.len(), 3);
+    assert_eq!(records[0]["phase"], "setup");
+    assert_eq!(records[0]["cause"], "nonempty HOME");
+    assert_eq!(records[1]["verdict"], "unexecuted");
+    assert_eq!(records[2]["first_failing"], "robot_docs");
+    assert_eq!(records[2]["passed"], 0);
+    assert!(matches!(
+        validate_run_dir(&dir).verdict,
+        ValidationVerdict::Valid { met: false, .. }
+    ));
+    eprintln!("setup fault before first Cab launch, one unexecuted, zero passes");
+}
+
 fn stub_frr_path() -> PathBuf {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/e2e/bin/frr");
     assert!(p.is_file(), "fixture stub must exist at `{}`", p.display());
@@ -1154,6 +1187,35 @@ fn runner_summary_not_script_writable() {
             );
         }
         other => panic!("expected Invalid(V3 SummaryCount), got {other:?}"),
+    }
+}
+
+#[test]
+fn dynamic_artifact_sha256_still_checks_planned_predicate() {
+    for (ok, expected) in [(true, EXIT_OK), (false, EXIT_UNMET)] {
+        let dir = fresh_run_dir("dynamic-sha256");
+        let spec = self_test_spec(
+            "dynamic",
+            vec![artifact_planned(
+                "envelopes",
+                "envelopes.json",
+                None,
+                Some("child_exit == null && ok == true"),
+            )],
+        );
+        assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+        let payload = json!({"ok": ok}).to_string();
+        fs::write(dir.join("envelopes.json"), &payload).unwrap();
+        let step = run_artifact_step(&dir, "envelopes", "envelopes.json", "sha256", &[]);
+        assert_eq!(step.exit_code, expected, "{}", step.stderr);
+        assert_eq!(finish_run(&dir).exit_code, expected);
+        let records = read_jsonl_values(&dir);
+        assert_eq!(
+            records[0]["digest"],
+            Digest::sha256_bytes(payload.as_bytes()).as_str()
+        );
+        assert_eq!(records[0]["child_exit"], Value::Null);
+        eprintln!("dynamic SHA-256 artifact ok={ok}, expected exit {expected}");
     }
 }
 

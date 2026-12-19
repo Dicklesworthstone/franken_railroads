@@ -418,6 +418,39 @@ fn walk(
     }
 }
 
+#[test]
+fn fixture_examples_bind_argv_capability_and_golden() {
+    let seed = std::fs::read_to_string(repo().join("registries/verbs.toml")).unwrap();
+    let digest = Digest::hash(b"parser test only\n");
+    let row = format!(
+        r#"{{fixture="shortline",request=["world","new","--seed","42"],golden="{digest}"}}"#
+    );
+    let parse = |rows: &str| {
+        Registry::parse(&seed.replacen("[[verb]]", &format!("[[verb]]\nexamples = [{rows}]"), 1))
+    };
+    let reg = parse(&row).unwrap();
+    let examples = &reg
+        .verbs
+        .iter()
+        .find(|v| v.verb.name.0 == "world.new")
+        .unwrap()
+        .verb
+        .examples;
+    assert_eq!(examples.len(), 1);
+    assert_eq!(examples[0].fixture.0, "shortline");
+    assert_eq!(examples[0].request, br#"["world","new","--seed","42"]"#);
+    assert_eq!(examples[0].golden, digest);
+    for invalid in [
+        row.replace("shortline", "../escape"),
+        row.replace("new", "list"),
+        row.replace(&digest.to_string(), "missing"),
+        format!("{row},{row}"),
+    ] {
+        assert!(parse(&invalid).is_err(), "accepted {invalid}");
+    }
+    eprintln!("fixture argv, digest and duplicate identity checked");
+}
+
 /// Test 13.
 #[test]
 fn schema_regeneration_empty_diff() {

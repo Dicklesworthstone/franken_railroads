@@ -631,6 +631,31 @@ fn robot_docs_complete() {
     );
 }
 
+#[test]
+fn fresh_agent_discovers_dp_batch_schema() {
+    let output = run(&["robot", "schema", "frr.dp.batch/1"]);
+    let env = envelope(&output);
+    assert_eq!(output.exit, 0, "{env}");
+    assert_read_only(&env);
+    let schema = &env["data"]["schema"];
+    let checked: Value = serde_json::from_str(include_str!(
+        "../../../schemas/envelope/frr.dp.batch.v1.json"
+    ))
+    .unwrap();
+    assert_eq!(schema, &checked);
+    let props = &schema["properties"];
+    assert_eq!(props["event"]["const"], "frr.dp.batch/1");
+    for flag in frr_verbs::envelope::HARD_FALSE_FLAGS {
+        assert_eq!(props["flags"]["properties"][flag]["const"], false);
+    }
+    assert_eq!(
+        props["effect"]["properties"]["execution_authorized"]["const"],
+        false
+    );
+    assert_eq!(props["data"]["properties"]["pending"]["type"], "array");
+    eprintln!("discovered frr.dp.batch/1 with four false authority flags and no execution grant");
+}
+
 /// Test 12: `--max-tokens 2000` truncates, stays within budget, and lists every omitted section with a
 /// fetch intent that actually returns it.
 #[test]

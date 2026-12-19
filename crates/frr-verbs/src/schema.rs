@@ -114,19 +114,30 @@ pub fn output_schema(e: &VerbEntry) -> Value {
 /// The envelope schema for one event: the four flags and `effect.execution_authorized` are
 /// `const: false`, and `data` refers to the event's output schema.
 pub fn envelope_schema(e: &VerbEntry) -> Value {
+    event_schema(
+        e,
+        &e.event.to_string(),
+        &e.verb.name.0,
+        json!({"$ref":e.verb.output.to_string()}),
+    )
+}
+
+// A single verb can emit several event types. They share its modes and
+// the same authority boundary, but each event has its own data contract.
+fn event_schema(e: &VerbEntry, event: &str, name: &str, data: Value) -> Value {
     let flags: serde_json::Map<String, Value> = HARD_FALSE_FLAGS
         .iter()
         .map(|f| ((*f).to_owned(), json!({"const": false})))
         .collect();
     json!({
         "$schema": DRAFT,
-        "$id": e.event.to_string(),
-        "title": format!("{} envelope", e.verb.name.0),
+        "$id": event,
+        "title": format!("{name} envelope"),
         "type": "object",
         "required": ["v", "event", "req", "mode", "anchor", "reality", "data", "flags", "effect", "budget", "page", "warnings", "next_actions", "replayed"],
         "properties": {
             "v": {"const": 1},
-            "event": {"const": e.event.to_string()},
+            "event": {"const": event},
             "req": {"type": "string"},
             "world": {"type": ["string", "null"]},
             "mode": {"enum": e.verb.modes.iter().map(|m| crate::envelope::mode_wire(*m)).collect::<Vec<_>>()},
@@ -134,7 +145,7 @@ pub fn envelope_schema(e: &VerbEntry) -> Value {
             "anchor": {"type": "object", "required": ["belief_rev", "snapshot"]},
             "reality": {"oneOf": [{"const": "no-claim"}, {"type": "object", "required": ["calibrated"]}]},
             "provider_lane": {"type": ["string", "integer", "null"]},
-            "data": {"$ref": e.verb.output.to_string()},
+            "data": data,
             "certificate": {"type": ["string", "null"]},
             "flags": {"type": "object", "additionalProperties": false, "required": HARD_FALSE_FLAGS, "properties": flags},
             "effect": {
@@ -171,6 +182,25 @@ pub fn generate(reg: &Registry) -> BTreeMap<String, String> {
             format!("envelope/{}", file_name(&e.event)),
             pretty(&envelope_schema(e)),
         );
+        if e.verb.name.0 == "run.until" {
+            // §31.5 and §31.9: the next-decision event is discoverable
+            // before a live world or a registry of DP kinds is available.
+            let data = json!({
+                "type":"object", "required":["pending"],
+                "properties":{"pending":{"type":"array","items":{
+                    "type":"object",
+                    "required":["dp","kind","desk","answer_by","default","brief","rev"],
+                    "properties":{
+                        "dp":{"type":"string"}, "kind":{"type":"string"},
+                        "desk":{"type":"string"}, "answer_by":{"type":"string"},
+                        "default":{"type":"string"}, "brief":{"type":"string"},
+                        "rev":{"type":"integer","minimum":0}
+                    }
+                }}}
+            });
+            let schema = event_schema(e, "frr.dp.batch/1", "decision point batch", data);
+            out.insert("envelope/frr.dp.batch.v1.json".into(), pretty(&schema));
+        }
     }
     out
 }

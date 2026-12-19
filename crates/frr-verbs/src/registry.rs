@@ -335,6 +335,8 @@ struct FileRow {
 #[serde(deny_unknown_fields)]
 struct Row {
     name: String,
+    #[serde(default)]
+    examples: Vec<ExampleRow>,
     cluster: String,
     kind: String,
     #[serde(default)]
@@ -375,6 +377,16 @@ struct Row {
 
 fn yes() -> bool {
     true
+}
+
+/// BD-0056: argv excludes the executable and is never passed through a shell.
+/// The golden is BLAKE3 over the exact stdout envelope including its newline.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExampleRow {
+    fixture: String,
+    request: Vec<String>,
+    golden: Digest,
 }
 
 #[derive(Deserialize)]
@@ -522,6 +534,37 @@ fn convert(r: Row) -> Result<VerbEntry, RegistryError> {
         refusals.push(code);
         refusal_exits.push((code, x.exit));
     }
+    let mut seen = BTreeSet::new();
+    let mut examples = Vec::new();
+    for example in r.examples {
+        let fixture = example.fixture;
+        let argv = example.request;
+        if fixture.is_empty()
+            || !fixture
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+            || !argv
+                .iter()
+                .map(String::as_str)
+                .take(r.name.split('.').count())
+                .eq(r.name.split('.'))
+            || argv.iter().any(|s| s.is_empty() || s.contains('\0'))
+            || r.capability.is_none()
+        {
+            return Err(bad(
+                "example needs a fixture, a capability and matching argv".into(),
+            ));
+        }
+        let request = serde_json::to_vec(&argv).map_err(|e| bad(e.to_string()))?;
+        if !seen.insert((fixture.clone(), request.clone())) {
+            return Err(bad("duplicate fixture request".into()));
+        }
+        examples.push(Example {
+            fixture: WorldFamilyRef(fixture),
+            request,
+            golden: example.golden,
+        });
+    }
     let verb = Verb {
         cluster: ClusterId(r.cluster.clone()),
         kind,
@@ -539,7 +582,7 @@ fn convert(r: Row) -> Result<VerbEntry, RegistryError> {
             max_tokens,
             estimator: estimator(),
         }),
-        examples: Vec::new(),
+        examples,
         surfaces: SurfaceSet {
             cli: r.surfaces.cli,
             mcp: r.surfaces.mcp,
