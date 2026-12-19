@@ -40,7 +40,7 @@ use crate::criteria::{
     CriterionKind, ExpectedFailure, MarkerId, MarkerRow, Milestone, Subject, sha256_hex,
 };
 use crate::fixtures::verify_permanent_fixtures;
-use crate::obligations::{ObligationRegistry, extract_plan_obligations};
+use crate::obligations::{evidence, extract_plan_obligations};
 
 /// Report schema version (HYPOTHESIS).
 pub const REPORT_SCHEMA_VERSION: u32 = 1;
@@ -578,6 +578,9 @@ pub struct IntegrityChecksSummary {
     pub obligations_ok: bool,
     pub obligations_count: usize,
     pub obligations_all_pending: bool,
+    /// Historical reports predate the live lane and convey no live evidence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_obligations: Option<evidence::EvidenceReport>,
     pub fixtures_ok: bool,
     pub fixtures_count: usize,
     pub fixtures_manifest_digest: String,
@@ -694,22 +697,24 @@ pub fn run_integrity_checks(
         }
     };
 
-    let (obligations_ok, obligations_count, obligations_all_pending) =
-        match ObligationRegistry::load_from_path(&cfg.repo_root.join(OBLIGATIONS_REL_PATH)) {
+    let plan =
+        fs::read_to_string(&cfg.plan_check.plan_path).map(|md| extract_plan_obligations(&md));
+    let (historical_ok, obligations_count, obligations_all_pending) =
+        match evidence::historical(evidence::WEEK_ONE) {
             Ok(reg) => {
                 let (count, all_pending) = (reg.entries().len(), reg.all_pending());
                 rec.record_assert(
                     count > 0,
                     "OBLIGATIONS-EMPTY",
-                    "registries/obligations.toml contains 0 obligations",
+                    "pinned week-one registry contains 0 obligations",
                 );
                 rec.record_assert(
                     all_pending,
                     "OBLIGATIONS-NOT-PENDING",
                     "week-one registries/obligations.toml must keep all POs at pending",
                 );
-                let plan_ok = match fs::read_to_string(&cfg.plan_check.plan_path) {
-                    Ok(md) => match reg.validate_against_plan(&extract_plan_obligations(&md)) {
+                let plan_ok = match &plan {
+                    Ok(index) => match reg.validate_against_plan(index) {
                         Ok(()) => {
                             rec.record_pass(format!(
                                 "obligation registry validated against plan ({count} live POs)"
@@ -737,26 +742,37 @@ pub fn run_integrity_checks(
             }
         };
 
-    let (fixtures_ok, fixtures_count, fixtures_manifest_digest) =
-        match verify_permanent_fixtures(&cfg.repo_root.join(PERMANENT_FIXTURES_REL_PATH)) {
-            Ok(rep) => {
-                let ok = rep.assertions_executed > 0 && rep.fixture_count > 0;
-                rec.record_assert(
-                    ok,
-                    "FIXTURES-EMPTY",
-                    "permanent fixtures verifier executed 0 assertions or found 0 fixtures",
-                );
-                rec.record_pass(format!(
-                    "permanent fixtures verified: {} fixtures, {} assertions",
-                    rep.fixture_count, rep.assertions_executed
-                ));
-                (ok, rep.fixture_count, rep.manifest_digest)
-            }
-            Err(err) => {
-                rec.record_failure("FIXTURES-VERIFY-FAILED", err.to_string());
-                (false, 0, String::new())
-            }
-        };
+    let fixtures = verify_permanent_fixtures(&cfg.repo_root.join(PERMANENT_FIXTURES_REL_PATH));
+    let live_obligations = plan.as_ref().ok().map(|index| {
+        let revision = std::env::var("FRR_PROOF_REVISION")
+            .or_else(|_| std::env::var("GITHUB_SHA"))
+            .ok();
+        evidence::evaluate(&cfg.repo_root, index, fixtures.as_ref().ok(), revision)
+    });
+    let live_ok = live_obligations.as_ref().is_some_and(|live| {
+        rec.record_assert(live.valid(), "OBLIGATIONS-LIVE", live.errors.join("\n"));
+        live.valid()
+    });
+    let obligations_ok = historical_ok && live_ok;
+    let (fixtures_ok, fixtures_count, fixtures_manifest_digest) = match fixtures {
+        Ok(rep) => {
+            let ok = rep.assertions_executed > 0 && rep.fixture_count > 0;
+            rec.record_assert(
+                ok,
+                "FIXTURES-EMPTY",
+                "permanent fixtures verifier executed 0 assertions or found 0 fixtures",
+            );
+            rec.record_pass(format!(
+                "permanent fixtures verified: {} fixtures, {} assertions",
+                rep.fixture_count, rep.assertions_executed
+            ));
+            (ok, rep.fixture_count, rep.manifest_digest)
+        }
+        Err(err) => {
+            rec.record_failure("FIXTURES-VERIFY-FAILED", err.to_string());
+            (false, 0, String::new())
+        }
+    };
 
     let plan_res = run_plan_check(&cfg.plan_check);
     if plan_res.passed {
@@ -775,6 +791,7 @@ pub fn run_integrity_checks(
         obligations_ok,
         obligations_count,
         obligations_all_pending,
+        live_obligations,
         fixtures_ok,
         fixtures_count,
         fixtures_manifest_digest,

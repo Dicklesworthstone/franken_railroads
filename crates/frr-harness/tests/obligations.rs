@@ -234,8 +234,9 @@ fn obligations_load_all() {
 
 #[test]
 fn obligations_all_pending() {
-    let registry =
-        ObligationRegistry::load_built_in().expect("registries/obligations.toml must load cleanly");
+    let historical = frr_harness::obligations::evidence::WEEK_ONE;
+    let registry = frr_harness::obligations::evidence::historical(historical)
+        .expect("the pinned week-one registry must load cleanly");
     assert!(
         registry.all_pending(),
         "every PO in week one must have status = pending"
@@ -251,7 +252,7 @@ fn obligations_all_pending() {
 
     // Negative control: advancing one row with an evidence receipt makes all_pending() false.
     let advanced = patch_obligation_line(
-        OBLIGATIONS_TOML,
+        historical,
         "PO-DET-1",
         "status = \"pending\"",
         "status = \"evidenced\"\nreceipts = [\"docs/delivery/receipts/BD-0016/2026-12-01-core.json\"]",

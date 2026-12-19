@@ -28,6 +28,8 @@ use std::sync::atomic::Ordering;
 /// Checked-in obligation registry text (`registries/obligations.toml`).
 pub const OBLIGATIONS_TOML: &str = include_str!("../../../registries/obligations.toml");
 
+pub mod evidence;
+
 /// Current supported schema version of `registries/obligations.toml`.
 pub const SCHEMA_VERSION: u32 = 1;
 
