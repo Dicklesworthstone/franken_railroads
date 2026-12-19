@@ -1,5 +1,7 @@
 """BDX-0055 unit tests for the BD-0053 capture inventory. Run with python3 -I."""
 
+import io
+import json
 import runpy
 import unittest
 from pathlib import Path
@@ -48,6 +50,57 @@ class CaptureInventory(unittest.TestCase):
         self.assertEqual(len(errors), 2)
         self.assertIn("unexpected Cab plan", errors[0])
         self.assertIn("unexpected Cab log", errors[1])
+
+    def test_extra_optional_command(self):
+        self.plan["steps"].insert(1, {"step": "extra", "kind": "cab_step", "required": False})
+        errors = capture_errors(self.plan, self.rows, self.files)
+        self.assertIn("unexpected Cab plan", errors[0])
+
+
+class CaptureWire(unittest.TestCase):
+    def setUp(self):
+        # Minimal shape control, independent of the recorded real-session replay.
+        self.envelope = {
+            "v": 1, "req": "request", "mode": "sim", "event": "frr.version/1",
+            "world": None, "target": None, "provider_lane": None, "certificate": None,
+            "data": {}, "reality": "no-claim", "data_digest": "a" * 64,
+            "effect": {"execution_authorized": False, "release": None},
+            "flags": dict.fromkeys(helper["FLAGS"], False),
+            "anchor": {}, "budget": {}, "page": {}, "warnings": [],
+            "next_actions": [], "replayed": False,
+        }
+        self.body = json.dumps(self.envelope).encode()
+
+    def test_capture_byte_boundary(self):
+        cap = helper["MAX_ENVELOPE_BYTES"]
+        for size in (cap - 1, cap, cap + 1):
+            with self.subTest(size=size):
+                stream = io.BytesIO(self.body.ljust(size - 1) + b"\n")
+                if size <= cap:
+                    self.assertEqual(helper["read_envelope"](stream), self.envelope)
+                else:
+                    with self.assertRaises(ValueError):
+                        helper["read_envelope"](stream)
+
+    def test_incomplete_or_ambiguous_capture(self):
+        for name, body in {
+            "missing newline": self.body,
+            "second line": self.body + b"\n{}\n",
+            "flags only": b'{"flags":{},"effect":{"execution_authorized":false}}\n',
+            "bad utf8": b'{"x":"\xff",' + self.body[1:] + b"\n",
+            "duplicate": b'{"flags":null,' + self.body[1:] + b"\n",
+            "nested duplicate": b'{"x":{"n":1,"n":2},' + self.body[1:] + b"\n",
+            "nonfinite": b'{"x":NaN,' + self.body[1:] + b"\n",
+        }.items():
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                helper["read_envelope"](io.BytesIO(body))
+
+    def test_wrong_field_types(self):
+        for key, value in (("v", True), ("event", None), ("effect", True), ("data_digest", "x"),
+                           ("replayed", 1), ("next_actions", {}), ("flags", [])):
+            body = json.dumps({**self.envelope, key: value}).encode() + b"\n"
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                helper["read_envelope"](io.BytesIO(body))
 
 
 if __name__ == "__main__":

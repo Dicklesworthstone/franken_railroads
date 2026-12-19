@@ -14,6 +14,7 @@ Reads `<run_dir>/steps/<step>/envelope.json` (stdout) and `stderr.diag` (stderr)
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -27,13 +28,56 @@ CAB_STEPS = (
     "consolidated", "doctor", "doctor_plan", "doctor_apply_other",
 )
 CAPTURE_FILES = ("envelope.json", "stderr.diag")
+MAX_ENVELOPE_BYTES = 4 << 20  # Same inclusive stdout limit as frr-harness.
+
+
+def unique_fields(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError("duplicate JSON field")
+        obj[key] = value
+    return obj
+
+
+def reject_nonfinite(_):
+    raise ValueError("non-finite JSON constant")
+
+
+def read_envelope(stream):
+    """Validate the M0 wire shape before relying on flags or comparing digests."""
+    raw = stream.read(MAX_ENVELOPE_BYTES + 1)
+    if len(raw) > MAX_ENVELOPE_BYTES or not raw.endswith(b"\n") or len(raw.splitlines()) != 1:
+        raise ValueError("expected one bounded envelope")
+    env = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields,
+                     parse_constant=reject_nonfinite)
+    # The M0 CLI adds data_digest to the fields from frr-verbs::Envelope.
+    if not isinstance(env, dict) or type(env.get("v")) is not int or env["v"] != 1:
+        raise ValueError("invalid envelope version")
+    if not all(isinstance(env.get(k), str) and env[k].strip() for k in ("event", "req")):
+        raise ValueError("missing envelope identity")
+    if env.get("mode") not in ("sim", "shadow") or env.get("reality") != "no-claim":
+        raise ValueError("unexpected M0 mode or claim")
+    if not all(k in env for k in ("world", "target", "provider_lane", "data", "certificate")):
+        raise ValueError("incomplete envelope")
+    if not all(isinstance(env.get(k), dict) for k in ("flags", "effect", "anchor", "budget", "page")):
+        raise ValueError("invalid envelope objects")
+    if not all(isinstance(env.get(k), list) for k in ("warnings", "next_actions")):
+        raise ValueError("invalid envelope lists")
+    digest = env.get("data_digest")
+    if not isinstance(env.get("replayed"), bool):
+        raise ValueError("invalid replay flag")
+    if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+        raise ValueError("invalid data digest")
+    return env
 
 
 def capture_errors(plan, records, captures):
     errors = []
-    planned = [s["step"] for s in plan["steps"] if s["kind"] == "cab_step" and s["required"]]
+    commands = [s for s in plan["steps"] if s["kind"] == "cab_step"]
+    planned = [s["step"] for s in commands]
     logged = [r for r in records if r["tag"] == "cab_step"]
-    if planned != list(CAB_STEPS):
+    if planned != list(CAB_STEPS) or any(s.get("required") is not True for s in commands):
         errors.append(f"unexpected Cab plan: {planned}")
     actual = [r["step"] for r in logged]
     if actual != list(CAB_STEPS):
@@ -61,21 +105,15 @@ def envelopes(run_dir, state_dir, out):
     bad = flags_true = stderr_env = 0
     digests = {}
     for s in steps:
-        lines = (s / "envelope.json").read_text(errors="replace").splitlines()
-        if len(lines) != 1:
-            bad += max(1, len(lines))
-        for line in lines:
-            try:
-                env = json.loads(line)
-            except ValueError:
-                bad += 1
-                continue
-            if not isinstance(env, dict) or not isinstance(env.get("flags"), dict):
-                bad += 1
-                continue
+        try:
+            with (s / "envelope.json").open("rb") as stream:
+                env = read_envelope(stream)
+        except (ValueError, RecursionError):
+            bad += 1
+        else:
             flags_true += sum(1 for f in FLAGS if env["flags"].get(f) is not False)
-            flags_true += 1 if (env.get("effect") or {}).get("execution_authorized") is not False else 0
-            digests[s.name] = env.get("data_digest")
+            flags_true += env["effect"].get("execution_authorized") is not False
+            digests[s.name] = env["data_digest"]
         diag = s / "stderr.diag"
         if (s.name, "stderr.diag") not in captures:
             continue
