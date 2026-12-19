@@ -1300,3 +1300,24 @@ package = "frr-cli"
 test = "fuzz"
 kills = ["exit_table_matches_registry"]
 bead = "BD-0055"
+
+[[mutant]]
+id = "mut-spike-unstable-tie"
+package = "frr-bench"
+test = "spike"
+kills = ["spike_key_order", "spike_heap_matches_btree"]
+bead = "BD-0057"
+
+[[mutant]]
+id = "mut-spike-time-seed"
+package = "frr-bench"
+test = "spike"
+kills = ["workload_digest_stable"]
+bead = "BD-0057"
+
+[[mutant]]
+id = "mut-spike-spin-elided"
+package = "frr-bench"
+test = "spike"
+kills = ["spin_handler_potency"]
+bead = "BD-0057"

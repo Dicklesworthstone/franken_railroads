@@ -67,9 +67,10 @@ fn validate(args: &[String]) -> Result<u8, (u8, String)> {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let res = match args.first().map(String::as_str) {
+        Some("spike") => frr_bench::workloads::command(&args[1..]),
         Some("run") => run(&args[1..]),
         Some("validate") => validate(&args[1..]),
-        _ => Err((2, "usage: frr-bench run --workload <name> --allocation <spec> --out <dir> | frr-bench validate <receipt>".into())),
+        _ => Err((2, "usage: frr-bench run --workload <name> --allocation <spec> --out <dir> | frr-bench validate <receipt> | frr-bench spike <allocation> host|cards|calibrate|run <world> <variant>".into())),
     };
     match res {
         Ok(code) => ExitCode::from(code),

@@ -10,6 +10,7 @@ pub mod host;
 pub mod receipt;
 pub mod run;
 pub mod workload;
+pub mod workloads;
 
 pub use host::{Allocation, Pinning, host_contended};
 pub use receipt::{BenchReceipt, validate};

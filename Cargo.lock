@@ -597,11 +597,14 @@ dependencies = [
 name = "frr-bench"
 version = "0.1.0"
 dependencies = [
+ "asupersync",
  "blake3",
  "frr-core",
  "frr-harness",
+ "frr-kernel",
  "frr-runtime",
  "frr-store",
+ "rustix",
  "serde",
  "serde_json",
 ]

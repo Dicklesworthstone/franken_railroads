@@ -2232,6 +2232,33 @@ The generic `scheduler::Scheduler<P>` is a kernel assembly component. An adapter
 
 This component does not yet implement railroad event adapters, resource authority, car or crew conservation, actor acceptance/idempotency, integrated world forks, or throughput qualification. Opaque adapter records acquire their domain semantics in the adapter's validator. The static zero-delay cycle/variant registry and cross-ISA evidence also remain outstanding; dynamic bounds do not certify those obligations.
 
+### Compare kernel dispatch costs on synthetic trains
+
+The T-KERN-1 experiment gives independent trains a seeded timetable and
+counts a day only when every train finishes its events. The four-ary queue
+uses the kernel's real child-insertion and frontier rules. The other methods
+use a task with a mailbox per train, a fiber per train, or a one-second
+time step over active trains. They compare costs on the same inputs.
+Only the queue enforces global causal order.
+
+```sh
+rch exec -- cargo run --release --locked -p frr-bench -- spike unpinned cards
+```
+
+The cards declare 3,800 subdivision events, 1,000,000 regional events and
+5,900,000 continental events. Each includes the seed, phase weights,
+generated counts and a BLAKE3 digest. Unpinned runs count as contended.
+
+For the full comparison, run `e2e/kernel_spike_throughput.sh` inside a
+scheduled Linux allocation with `BENCH_ALLOCATION` matching the applied
+affinity (for example `cores=3` on CPU 3) and `FRR_HARNESS_BIN` pointing to
+the built harness. The script builds the release benchmark, checks a
+one-microsecond spin against the null handler and compares final train
+states. The report under `target/bench/t_kern_1_spike/<run_id>/receipt.json`
+separates charged CPU time from elapsed time and records peak process
+memory and host load. These synthetic results cannot qualify integrated
+railroad throughput.
+
 ## Run bounded world ensembles
 
 Run generated physical worlds through the runtime's shared admission and slice
