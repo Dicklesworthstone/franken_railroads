@@ -511,6 +511,90 @@ fn runner_cab_stdout_cannot_pass_on_a_valid_truncated_prefix() {
 }
 
 #[test]
+fn runner_masks_declared_values_in_diagnostics() {
+    // Synthetic values only. Both streams pass through real child pipes and
+    // files. Splitting a value across producer stdout/stderr must also work.
+    let dir = fresh_run_dir("masked_diagnostics");
+    let mut spec = self_test_spec(
+        "test_diag_mask",
+        vec![
+            cab_planned("request", 0, None, None),
+            artifact_planned("report", "out.json", None, Some("ready == true")),
+        ],
+    );
+    spec.secret_values = vec!["MASKME".into(), "ME_TOO".into()];
+    assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+    let result = run_cab_step(
+        &dir,
+        "request",
+        &[
+            "/bin/sh".into(),
+            "-c".into(),
+            r#"printf '\377:MASKME_TOO:ok' >&2; exec "$1" flags"#.into(),
+            "diagnostic".into(),
+            stub_frr_str(),
+        ],
+    );
+    assert_eq!(result.exit_code, EXIT_OK, "{}", result.stderr);
+    let result = run_artifact_step(
+        &dir,
+        "report",
+        "out.json",
+        "ready == true",
+        &[
+            "/bin/sh".into(),
+            "-c".into(),
+            r#"printf 'before:MAS'; printf 'KME:after' >&2; printf '{"ready":true}' > out.json"#
+                .into(),
+        ],
+    );
+    assert_eq!(result.exit_code, EXIT_OK, "{}", result.stderr);
+    assert_eq!(finish_run(&dir).exit_code, EXIT_OK);
+    let cab = fs::read(dir.join("steps/request/stderr.diag")).unwrap();
+    let producer = fs::read(dir.join("steps/report/producer.diag")).unwrap();
+    assert_eq!(cab, b"\xff:**********:ok");
+    assert_eq!(producer, b"before:******:after");
+    let records = read_jsonl_values(&dir);
+    assert_eq!(records[0]["verb"], "[REDACTED]");
+    assert_eq!(
+        records.last().unwrap()["budget"]["sampled_bytes_admitted"],
+        (cab.len() + producer.len()) as u64
+    );
+    eprintln!("both diagnostic streams masked, admitted bytes unchanged");
+
+    // A short diagnostic sample can cut through the middle of a value.
+    let dir = fresh_run_dir("masked_prefix");
+    let mut spec = self_test_spec("test_diag_cut", vec![cab_planned("short", 0, None, None)]);
+    spec.secret_values = vec!["MASKME".into()];
+    spec.byte_budget = Some(8196);
+    spec.summary_reserve_bytes = Some(4096);
+    spec.interruption_reserve_bytes = Some(4096);
+    assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+    let result = run_cab_step(
+        &dir,
+        "short",
+        &[
+            "/bin/sh".into(),
+            "-c".into(),
+            r#"printf ':MASKME' >&2; exec "$1" flags"#.into(),
+            "diagnostic".into(),
+            stub_frr_str(),
+        ],
+    );
+    assert_eq!(result.exit_code, EXIT_OK, "{}", result.stderr);
+    assert_eq!(finish_run(&dir).exit_code, EXIT_OK);
+    assert_eq!(
+        fs::read(dir.join("steps/short/stderr.diag")).unwrap(),
+        b":***"
+    );
+    assert_eq!(
+        read_jsonl_values(&dir).last().unwrap()["budget"]["truncated"],
+        true
+    );
+    eprintln!("four-byte diagnostic cap masks a cut value, preserves summary");
+}
+
+#[test]
 fn runner_short_diagnostic_budget_preserves_the_reserves() {
     for room in [0, 1, TRUNCATION_MARKER.len() - 1, TRUNCATION_MARKER.len()] {
         let dir = fresh_run_dir("short_diagnostics");

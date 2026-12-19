@@ -609,6 +609,7 @@ fn run_child_bounded(
     diag_path: &Path,
     diag_budget: u64,
     capture_stdout_for_envelope: bool,
+    secrets: &[String],
 ) -> Result<ChildCapture, io::Error> {
     let mut child = Command::new(program)
         .args(args)
@@ -653,6 +654,7 @@ fn run_child_bounded(
             (trunc && cap >= TRUNCATION_MARKER.len()).then_some(TRUNCATION_MARKER.as_bytes());
         let marker_len = marker.map_or(0, <[u8]>::len);
         diag.truncate(cap - marker_len);
+        mask_diagnostics(&mut diag, trunc, secrets);
         write_capture(diag_path, &diag, marker)?;
         diag_admitted = (diag.len() + marker_len) as u64;
         // A complete JSON prefix followed by discarded bytes can parse and
@@ -690,6 +692,28 @@ fn drain_bounded(pipe: Option<impl Read>, cap: usize) -> io::Result<(Vec<u8>, bo
         }
     }
     Ok((buf, truncated))
+}
+
+/// Preserve the byte budget and non-UTF-8 context. Check the original suffix
+/// before masking each byte so overlapping matches are independent of order.
+/// A sample may end partway through a declared value.
+fn mask_diagnostics(bytes: &mut [u8], truncated: bool, secrets: &[String]) {
+    if secrets.is_empty() {
+        return;
+    }
+    let mut mask_until = 0;
+    for i in 0..bytes.len() {
+        let tail = &bytes[i..];
+        for secret in secrets {
+            let value = secret.as_bytes();
+            if tail.starts_with(value) || (truncated && value.starts_with(tail)) {
+                mask_until = mask_until.max(i + value.len().min(tail.len()));
+            }
+        }
+        if i < mask_until {
+            bytes[i] = b'*';
+        }
+    }
 }
 
 fn write_capture(path: &Path, body: &[u8], marker: Option<&[u8]>) -> io::Result<()> {
@@ -779,13 +803,21 @@ impl PreparedStep<'_> {
         role: &str,
     ) -> Result<(i32, Vec<u8>), StepResult> {
         let budget = remaining_diag_budget(&self.plan, self.run_dir, &self.state);
-        let cap =
-            run_child_bounded(prog, args, self.run_dir, diag, budget, cap_stdout).map_err(|e| {
-                self.fault(
-                    FaultPhase::Launch,
-                    &format!("failed to launch {role}`{prog}`: {e}"),
-                )
-            })?;
+        let cap = run_child_bounded(
+            prog,
+            args,
+            self.run_dir,
+            diag,
+            budget,
+            cap_stdout,
+            &self.plan.secret_values,
+        )
+        .map_err(|e| {
+            self.fault(
+                FaultPhase::Launch,
+                &format!("failed to launch {role}`{prog}`: {e}"),
+            )
+        })?;
         self.state.sampled_bytes_admitted = self
             .state
             .sampled_bytes_admitted
@@ -1086,7 +1118,18 @@ pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResul
         Ok(dir) => dir,
         Err(res) => return res,
     };
-    let verb = extract_cab_verb(argv);
+    let mut verb = extract_cab_verb(argv);
+    // A wrapper's first positional argument can be a whole command. Do not
+    // copy it into the public verb field if it contains a declared value.
+    // argv_digest below still identifies the original invocation.
+    if ctx
+        .plan
+        .secret_values
+        .iter()
+        .any(|s| !s.is_empty() && verb.contains(s.as_str()))
+    {
+        verb = "[REDACTED]".into();
+    }
     let arg_dig = argv_digest(argv);
     let req_payload = json!({ "step": step_id, "verb": verb, "argv_digest": arg_dig });
     let input_dig = Digest::blake3_bytes(req_payload.to_string().as_bytes())
