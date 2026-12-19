@@ -117,6 +117,24 @@ pub const FA_ADMISSION_ENVELOPE: FaAdmissionEnvelope = FaAdmissionEnvelope {
 impl FaAdmissionEnvelope {
     const TAG: &'static [u8] = b"frr.core.fa_admission_envelope.v1\0";
 
+    /// BD-0347. A consuming record may narrow the compiled adapter, never
+    /// authorize an additional method or move allocation into the base build.
+    pub fn require_capability(&self, operation: &'static str) -> Result<(), FaAdapterError> {
+        let compiled = &FA_ADMISSION_ENVELOPE;
+        let base =
+            compiled.capabilities.contains(&operation) && self.capabilities.contains(&operation);
+        let allocation = cfg!(feature = "fa-money-alloc")
+            && compiled.alloc_capabilities.contains(&operation)
+            && self.alloc_capabilities.contains(&operation);
+        if base || allocation {
+            Ok(())
+        } else {
+            Err(FaAdapterError::OutsideAdmission(
+                AdmissionBreach::CapabilityOutsideEnvelope(operation),
+            ))
+        }
+    }
+
     /// Platform-independent canonical wire bytes of this admission envelope.
     pub fn canonical_bytes(&self) -> Vec<u8> {
         let mut out = Self::TAG.to_vec();
@@ -719,6 +737,7 @@ pub fn convert_quote(
     };
 
     let fa_in = Amount::new(UnitId(a.binding.unit()), a.minor);
+    FA_ADMISSION_ENVELOPE.require_capability("Amount::convert_signed_rate")?;
     record_convert_probe();
     let fa_out = fa_in
         .convert_signed_rate(
@@ -866,6 +885,7 @@ pub fn allocate(total: BoundAmount, weights: &[u128]) -> Result<Vec<BoundAmount>
         return Err(FaAdapterError::ZeroWeights);
     }
     let fa_total = Amount::new(UnitId(total.binding.unit()), total.minor);
+    FA_ADMISSION_ENVELOPE.require_capability("largest_remainder")?;
     record_allocate_probe();
     let shares =
         fa_money_core::largest_remainder(fa_total, weights).map_err(map_fa_amount_error)?;

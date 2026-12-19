@@ -1,0 +1,8 @@
+gate = "GATE-SUITE-1"
+owner_row = "§34.4 GATE-SUITE-1"
+
+[keys.fa-money-core]
+filer = "BD-0347"
+kind = "Integrity"
+criterion = "Pin, feature, provenance and admission manifest, with one ConsumerAdmission per reused capability (r7, DR §4)."
+since = "2026-12-19"

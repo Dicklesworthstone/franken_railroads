@@ -36,3 +36,96 @@
 #   section = "§16"                        # owning plan section
 
 schema_version = 1
+
+# BD-0347. Test-only dependency records. Each hash covers one complete
+# case as compact JSON with recursively sorted keys, in battery order.
+
+[[admission]]
+fixture = true
+capability = "fa_money_core::Amount::convert_signed_rate"
+problem_class = 6
+arithmetic = "ExactInteger"
+determinism = 0
+supported_size = "mantissa=i128 scales=0..38 numerator=i128 denominator=NonZeroU128 product=U256"
+closure = "blake3:aefe83261faf506fa3c6a40463ec33d081f04bef3acec97872070d6f19e54d84"
+fixtures = [
+    "blake3:71ff1c8086a635443c17692a2f9345d5fa1898e5cd0a458bb1fb742b107f5532", # half_ties_each_law
+    "blake3:2f72e046aa84cd8af05bd99c5f477ac3588c30970f2f363b0bcb2a771a159d45", # min_negation_overflow
+    "blake3:49f52d422a3580b1abf9d5117a4a810b38b5f67106d91c90c9ecaa7842a4dffc", # multiplication_overflow
+    "blake3:276a06784ae35c80a6950956cb77d49e0cb0374333c5e963dcda008b711b86d9", # mixed_currency_refused
+    "blake3:007faecbeb92a76bfdbaa3bba305622e0cab2108637f1cf32902a6a14c4e0d8d", # unequal_scales_residual
+    "blake3:866d0ff701c7669aacff6a946dc85d2a80904e400cc0404a7e849b78795e43f1", # zero_rate_ordinary
+    "blake3:366856a9e15ad2a3351f39f8f7d7ce916a5da88bc7674e12a7415a92ed9195a7", # zero_rate_admitted
+    "blake3:7bde9ed375d2a71eeded50cccdef5d3b8c4844c48b65a9e211775b654f74eadd", # one_cent_three_uses
+    "blake3:30e3d1d6e7dd1a837646255c65c97bc5010c00308e4f658abfd545f985ef667d", # partition_replay_conservation
+    "blake3:5887daeb475e66ac77a24a6d4b8169f98fce9bae148d89788715f4e0b56681ee", # registry_alias_refused
+    "blake3:d185618db366d4b0466c5931332e3b51dda89eee072d57c2eaa9ecde57ce2a8b", # exact_required_before_fa
+    "blake3:6d76cdf327295dd89867051a913a97afe8faa6743b7b6daad37a6fa20e4ca160", # scale_from_binding_only
+]
+limitations = [
+    "BD-0346 fixture only. Battery SHA-256 6454476aa73f745ad66d7de8fb73e005c77b93e6a7665e719fe91305d7cd1343",
+    "Source dependency only (publish = false). The pinned origin/main revision was absent from local main at inspection.",
+    "UnitId is registry-local. Bind MoneyRegistryBinding before crossing the adapter.",
+    "ExactRequired must be checked in frr-core before calling FA.",
+    "Cross-book consolidation, translation and CTA remain outside this evaluation.",
+    "Licence review pending for the MIT rider. No production admission or §35.2 exemption.",
+]
+[admission.pin]
+project = "franken_accounting"
+posture = "Depend"
+features = []
+gate = "GATE-SUITE-1"
+fallback = "frr-core in-repo money arithmetic"
+[admission.pin.artifact]
+kind = "SourceRevision"
+package = "fa-money-core"
+repo = "https://github.com/Dicklesworthstone/franken_accounting"
+rev = "f32c64a610fc1a3ab19f950d4f98057927ee29f9"
+[admission.pin.owner]
+crate_name = "frr-core"
+section = "§32.3"
+
+[[admission]]
+fixture = true
+capability = "fa_money_core::largest_remainder"
+problem_class = 6
+arithmetic = "ExactInteger"
+determinism = 0
+supported_size = "mantissa=i128 scales=0..38 numerator=i128 denominator=NonZeroU128 product=U256"
+closure = "blake3:aefe83261faf506fa3c6a40463ec33d081f04bef3acec97872070d6f19e54d84"
+fixtures = [
+    "blake3:71ff1c8086a635443c17692a2f9345d5fa1898e5cd0a458bb1fb742b107f5532", # half_ties_each_law
+    "blake3:2f72e046aa84cd8af05bd99c5f477ac3588c30970f2f363b0bcb2a771a159d45", # min_negation_overflow
+    "blake3:49f52d422a3580b1abf9d5117a4a810b38b5f67106d91c90c9ecaa7842a4dffc", # multiplication_overflow
+    "blake3:276a06784ae35c80a6950956cb77d49e0cb0374333c5e963dcda008b711b86d9", # mixed_currency_refused
+    "blake3:007faecbeb92a76bfdbaa3bba305622e0cab2108637f1cf32902a6a14c4e0d8d", # unequal_scales_residual
+    "blake3:866d0ff701c7669aacff6a946dc85d2a80904e400cc0404a7e849b78795e43f1", # zero_rate_ordinary
+    "blake3:366856a9e15ad2a3351f39f8f7d7ce916a5da88bc7674e12a7415a92ed9195a7", # zero_rate_admitted
+    "blake3:7bde9ed375d2a71eeded50cccdef5d3b8c4844c48b65a9e211775b654f74eadd", # one_cent_three_uses
+    "blake3:30e3d1d6e7dd1a837646255c65c97bc5010c00308e4f658abfd545f985ef667d", # partition_replay_conservation
+    "blake3:5887daeb475e66ac77a24a6d4b8169f98fce9bae148d89788715f4e0b56681ee", # registry_alias_refused
+    "blake3:d185618db366d4b0466c5931332e3b51dda89eee072d57c2eaa9ecde57ce2a8b", # exact_required_before_fa
+    "blake3:6d76cdf327295dd89867051a913a97afe8faa6743b7b6daad37a6fa20e4ca160", # scale_from_binding_only
+]
+limitations = [
+    "BD-0346 fixture only. Battery SHA-256 6454476aa73f745ad66d7de8fb73e005c77b93e6a7665e719fe91305d7cd1343",
+    "Source dependency only (publish = false). The pinned origin/main revision was absent from local main at inspection.",
+    "UnitId is registry-local. Bind MoneyRegistryBinding before crossing the adapter.",
+    "ExactRequired must be checked in frr-core before calling FA.",
+    "Cross-book consolidation, translation and CTA remain outside this evaluation.",
+    "Licence review pending for the MIT rider. No production admission or §35.2 exemption.",
+]
+[admission.pin]
+project = "franken_accounting"
+posture = "Depend"
+features = ["alloc"]
+gate = "GATE-SUITE-1"
+fallback = "frr-core in-repo money arithmetic"
+[admission.pin.artifact]
+kind = "SourceRevision"
+package = "fa-money-core"
+repo = "https://github.com/Dicklesworthstone/franken_accounting"
+rev = "f32c64a610fc1a3ab19f950d4f98057927ee29f9"
+[admission.pin.owner]
+crate_name = "frr-core"
+section = "§32.3"

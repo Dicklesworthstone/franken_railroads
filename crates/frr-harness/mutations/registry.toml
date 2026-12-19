@@ -891,6 +891,26 @@ kills = ["smear_declared", "smear_undeclared", "undeclared_rc530"]
 bead = "BD-0345"
 
 # ==============================================================================
+# frr-core money consumer admission — BD-0347
+# ==============================================================================
+
+[[mutant]]
+id = "mut-adm-envelope-skip"
+package = "frr-core"
+test = "fa_admission"
+features = ["fa-money-core", "fa-money-alloc", "fa-money-probe"]
+kills = ["envelope_digest_equal"]
+bead = "BD-0347"
+
+[[mutant]]
+id = "mut-adm-verdict-any"
+package = "frr-core"
+test = "fa_admission"
+features = ["fa-money-core", "fa-money-alloc", "fa-money-probe"]
+kills = ["verdict_matches_battery"]
+bead = "BD-0347"
+
+# ==============================================================================
 # frr-core fa-money-core adapter — BDX-0001 (6 mutants)
 # ==============================================================================
 

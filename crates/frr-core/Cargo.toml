@@ -99,6 +99,9 @@ mut-adp-zero-rate-passthrough = []
 mut-adp-wildcard-code = []
 # §39.6 planted potency mutant (BD-0346 test 10; DR EX-03): the adapter forwards a bare UnitId.
 mut-dr-ex03-bare-unit = []
+# BD-0347. Activated only by the consumer-admission tests.
+mut-adm-envelope-skip = []
+mut-adm-verdict-any = []
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -110,6 +110,7 @@ admissible_arithmetic = ["ExactInteger", "ExactRational"]
 implemented_by = [
   "fa_money_core",
   "fa_money_core::convert_signed_rate",
+  "fa_money_core::Amount::convert_signed_rate",
   "fa_money_core::largest_remainder",
 ]
 plan_ref = "§34.2 lines 19255, 19286-19290"
