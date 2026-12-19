@@ -122,3 +122,20 @@ statement = "Sparse presolved dual-simplex / IPM linear programming backed by Hi
 admissible_arithmetic = ["FloatPerIsa", "FloatPortable"]
 implemented_by = []
 plan_ref = "§34.2 line 19259; §34.4 line 19349"
+
+# BD-0062. Registering a problem class does not admit a build or a licence.
+[[problem_class]]
+id = 8
+name = "scoped_runtime"
+statement = "Structured task ownership, cancellation and supervision under integer task and permit ceilings."
+admissible_arithmetic = ["ExactInteger"]
+implemented_by = ["asupersync::Cx", "asupersync::supervision", "asupersync::runtime::RuntimeBuilder"]
+plan_ref = "§33.1–§33.4 and §34.4 GATE-SUITE-1"
+
+[[problem_class]]
+id = 9
+name = "native_store_transactions"
+statement = "Synchronous transactional publication of exact object bytes and integer generation fences in Ballast's native store driver."
+admissible_arithmetic = ["ExactInteger"]
+implemented_by = ["fsqlite::blocking::Connection"]
+plan_ref = "§34.2 and §35.1 native-store boundary, §34.4 GATE-SUITE-1"

@@ -15,6 +15,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+pub mod suite;
+
 pub const EXIT_USAGE: u8 = 2;
 pub const EXIT_IO: u8 = 5;
 pub const TOOL: &str = "tools/plan-check/plan_check.py";
@@ -56,6 +58,22 @@ pub fn check(args: &[String]) -> ExitCode {
             }
             _ => rest.push(a.clone()),
         }
+    }
+    // Check consumer evidence without invoking Cargo or parsing the plan.
+    if rest.iter().any(|a| a == "--admissions") {
+        return match rest.as_slice() {
+            [flag, path, extra @ ..]
+                if flag == "--admissions"
+                    && plan.is_none()
+                    && (extra.is_empty() || extra == ["--gates"]) =>
+            {
+                suite::check(&repo, path, !extra.is_empty())
+            }
+            _ => {
+                eprintln!("plan-check [--repo DIR] --admissions REGISTRY [--gates]");
+                ExitCode::from(EXIT_USAGE)
+            }
+        };
     }
     #[cfg(feature = "mut-claim-dup-claimtype")]
     if !rest.iter().any(|a| a == "--workspace") {

@@ -533,11 +533,12 @@ plan_ref = "§34.4 planted duplicate"
     );
     assert_eq!(
         rep_real.files.get(PROBLEM_CLASSES_PATH),
-        Some(&("problem-classes".to_owned(), 7))
+        Some(&("problem-classes".to_owned(), 9))
     );
     assert_eq!(
         rep_real.files.get(CONSUMER_ADMISSIONS_PATH),
-        Some(&("consumer-admissions".to_owned(), 0))
+        Some(&("consumer-admissions".to_owned(), 2)),
+        "both BD-0347 fixture-only records must be counted"
     );
 }
 

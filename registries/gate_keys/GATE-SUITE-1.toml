@@ -6,3 +6,33 @@ filer = "BD-0347"
 kind = "Integrity"
 criterion = "Pin, feature, provenance and admission manifest, with one ConsumerAdmission per reused capability (r7, DR §4)."
 since = "2026-12-19"
+
+[keys.m0-asupersync-runtime]
+filer = "BD-0062"
+kind = "Integrity"
+criterion = "Pin, feature, provenance and admission manifest, with one ConsumerAdmission per reused capability (r7, DR §4)."
+since = "2026-12-19"
+
+[keys.m0-fsqlite-store-driver]
+filer = "BD-0062"
+kind = "Integrity"
+criterion = "Pin, feature, provenance and admission manifest, with one ConsumerAdmission per reused capability (r7, DR §4)."
+since = "2026-12-19"
+
+[keys.m0-fsci-opt]
+filer = "BD-0062"
+kind = "Integrity"
+criterion = "Pin, feature, provenance and admission manifest, with one ConsumerAdmission per reused capability (r7, DR §4)."
+since = "2026-12-19"
+
+[keys.m0-planted-mutants]
+filer = "BD-0062"
+kind = "Integrity"
+criterion = "Pin, feature, provenance and admission manifest, with one ConsumerAdmission per reused capability (r7, DR §4)."
+since = "2026-12-19"
+
+[keys.m0-lift-headers]
+filer = "BD-0062"
+kind = "Integrity"
+criterion = "Pin, feature, provenance and admission manifest, with one ConsumerAdmission per reused capability (r7, DR §4)."
+since = "2026-12-19"

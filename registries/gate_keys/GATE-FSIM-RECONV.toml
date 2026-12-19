@@ -1,0 +1,8 @@
+gate = "GATE-FSIM-RECONV"
+owner_row = "§19.11 GATE-FSIM-RECONV"
+
+[keys.m0-week4-first-evaluation]
+filer = "BD-0062"
+kind = "Integrity"
+criterion = "Exact one-asupersync consumer closure, matching toolchain, green focused build and oracle receipts, before any Cargo dependency."
+since = "2026-12-19"

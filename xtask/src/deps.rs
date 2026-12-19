@@ -835,7 +835,7 @@ impl FsimBan {
 
 /// Name and source from a Cargo package ID spec (`path+file:///x/fs-material#0.1.0`,
 /// `git+file:///x/frankensim#rail-mats@0.1.0`).
-fn package_from_id(id: &str) -> PackageInfo {
+pub(crate) fn package_from_id(id: &str) -> PackageInfo {
     let (source, frag) = id.split_once('#').unwrap_or((id, ""));
     let (name, version) = match frag.split_once('@') {
         Some((n, v)) => (n.to_string(), v.to_string()),
