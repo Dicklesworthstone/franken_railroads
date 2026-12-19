@@ -1,5 +1,7 @@
 //! Fill named car orders with checked empty and loaded train reservations.
 //! These are plans over supplied reports, never evidence of physical loading.
+pub(crate) mod interventions;
+
 use crate::{
     dispatch_freight::{Capacity, CapacityTable, capacity_table, run_scenario_command},
     plan_trip::{DatedGraph, Timetable, gap_report, occurrence},
@@ -12,7 +14,7 @@ use frr_core::{
     service::MechanicalDisposition,
     time::Tick,
 };
-use frr_plan::schema::ServicePromiseId;
+use frr_plan::schema::{PlanVersionRef, ServicePromiseId};
 use frr_plan_solve::{
     booking::{Section, SectionUse},
     car_order::{
@@ -313,20 +315,19 @@ impl Reporter<'_> {
     }
 }
 
-fn assign(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
-    let scenario: Scenario = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
-    if scenario.batches.is_empty() {
-        return Err("at least one order batch is required".into());
-    }
-    let (plan, dated) = scenario.timetable.expand()?;
-    let capacities = capacity_table(&scenario.timetable, &dated, &scenario.capacities)?;
+fn open_book(
+    scenario: &Scenario,
+    plan: PlanVersionRef,
+    dated: &DatedGraph,
+    capacities: &CapacityTable<'_>,
+    cut: EvidenceCutId,
+) -> Result<CarOrderBook, String> {
     let inventory = scenario
         .inventory
         .iter()
         .map(Inventory::facts)
         .collect::<Result<Vec<_>, _>>()?;
-    let cut = EvidenceCutId::from_digest(Digest::hash(bytes));
-    let mut book = CarOrderBook::new(
+    CarOrderBook::new(
         plan,
         cut,
         dated.movements.clone(),
@@ -334,7 +335,18 @@ fn assign(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
         capacities.issued.clone(),
         inventory,
     )
-    .map_err(|error| format!("car orders: {error:?}"))?;
+    .map_err(|error| format!("car orders: {error:?}"))
+}
+
+fn assign(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
+    let scenario: Scenario = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+    if scenario.batches.is_empty() {
+        return Err("at least one order batch is required".into());
+    }
+    let (plan, dated) = scenario.timetable.expand()?;
+    let capacities = capacity_table(&scenario.timetable, &dated, &scenario.capacities)?;
+    let cut = EvidenceCutId::from_digest(Digest::hash(bytes));
+    let mut book = open_book(&scenario, plan, &dated, &capacities, cut)?;
     let reporter = Reporter {
         timetable: &scenario.timetable,
         dated: &dated,

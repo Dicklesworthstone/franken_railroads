@@ -75,6 +75,12 @@ pub const CHECKS: &[Check] = &[
         run: Some(assign_car_orders::run),
     },
     Check {
+        name: "compare-car-orders",
+        owner: "BDX-0058",
+        about: "replay the 96 Shortline capacity, staging, report lag and submission cases",
+        run: Some(assign_car_orders::interventions::run),
+    },
+    Check {
         name: "compare-freight",
         owner: "BD-0175.2",
         about: "compare actual destination arrivals under two operating scenarios with the same demand",
@@ -423,6 +429,7 @@ mod tests {
                     | "dispatch-crews"
                     | "dispatch-freight"
                     | "assign-car-orders"
+                    | "compare-car-orders"
                     | "recover-freight"
                     | "run-freight"
                     | "compare-freight"
