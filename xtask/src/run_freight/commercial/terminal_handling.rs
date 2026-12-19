@@ -2,13 +2,66 @@
 //! Queueing is not billable work, and unfinished work carries no forecast cost.
 
 use super::*;
+use frr_core::key::YardId;
 use frr_kernel::terminal::{TerminalCompletion, TerminalStart};
+use frr_ledger::crew::PayRounding;
 use frr_ledger::handling::{ActualHandling, TerminalHandlingContract, price_terminal_handling};
 
 #[derive(Deserialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[serde(from = "ScenarioTerms")]
 pub(super) struct Terms {
     contracts: Vec<TerminalHandlingContract>,
+}
+
+// Physical scenario rows name a yard by number. Ledger rows retain their
+// kind tag. Only this input boundary accepts the two representations.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ScenarioYard {
+    Number(u32),
+    Tagged(YardId),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ScenarioTerms {
+    contracts: Vec<ScenarioContract>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ScenarioContract {
+    yard: ScenarioYard,
+    payer: RailroadId,
+    payee: String,
+    id: String,
+    version: u32,
+    per_job_cents: u64,
+    cents_per_hour: u64,
+    rounding: PayRounding,
+}
+
+impl From<ScenarioTerms> for Terms {
+    fn from(input: ScenarioTerms) -> Self {
+        let contracts = input
+            .contracts
+            .into_iter()
+            .map(|row| TerminalHandlingContract {
+                yard: match row.yard {
+                    ScenarioYard::Number(number) => YardId::new(number),
+                    ScenarioYard::Tagged(yard) => yard,
+                },
+                payer: row.payer,
+                payee: row.payee,
+                id: row.id,
+                version: row.version,
+                per_job_cents: row.per_job_cents,
+                cents_per_hour: row.cents_per_hour,
+                rounding: row.rounding,
+            })
+            .collect();
+        Self { contracts }
+    }
 }
 
 pub(in crate::run_freight) struct Actual<'a> {
@@ -150,9 +203,34 @@ impl Terms {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use frr_core::key::YardId;
     use frr_kernel::movement::CarArrival;
     use frr_net_schema::AnchorId;
+
+    #[test]
+    fn numeric_contract_round_trip() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../fixtures/shortline/terminal-handling-journey.json"
+        ))
+        .unwrap();
+        let input = &fixture["commercial"]["terminal_handling"];
+        assert_eq!(input["contracts"][0]["yard"], 2);
+        let terms: Terms = serde_json::from_value(input.clone()).unwrap();
+        let canonical = json!({"contracts": terms.contracts});
+        assert_eq!(canonical["contracts"][0]["yard"], "0d00000002");
+        assert_eq!(
+            serde_json::from_value::<Terms>(canonical)
+                .unwrap()
+                .contracts,
+            terms.contracts
+        );
+        assert!(
+            serde_json::from_value::<TerminalHandlingContract>(input["contracts"][0].clone())
+                .is_err()
+        );
+        eprintln!(
+            "numeric yard 2 accepted at scenario boundary and preserved as tagged ledger yard"
+        );
+    }
 
     fn evidence() -> (TerminalStart, TerminalCompletion) {
         let train = physical::key(2, 1).unwrap();

@@ -348,6 +348,56 @@ fn malformed_evidence_and_overlapping_server_work_are_not_billable() {
 }
 
 #[test]
+fn round_at_each_job() {
+    // At 3600 cents/hour the three jobs cost 0.499, 0.5 and 0.501 cents.
+    // Rounding their sum instead would charge two cents under half-even.
+    let actual = [
+        work(1, 10, 2, 1000, 499, 100),
+        work(2, 10, 2, 2000, 500, 200),
+        work(3, 10, 2, 3000, 501, 300),
+    ];
+    for (mode, expected) in [
+        (PayRounding::Floor, [0, 0, 0]),
+        (PayRounding::Ceiling, [1, 1, 1]),
+        (PayRounding::HalfEven, [0, 0, 1]),
+    ] {
+        let terms = contract(2, 7, 3600, mode);
+        let priced = price_terminal_handling(
+            &actual,
+            &[terms.clone(), terms],
+            RailroadId::new_checked(7),
+            Tick::new(3501),
+        )
+        .unwrap();
+        assert!(priced.gaps.is_empty() && priced.pending.is_empty());
+        for (job, cents) in actual.iter().zip(expected) {
+            let charges = priced
+                .charges
+                .iter()
+                .filter(|line| line.source == *job)
+                .collect::<Vec<_>>();
+            assert_eq!(charges.len(), if cents == 0 { 1 } else { 2 });
+            assert_eq!((charges[0].kind.as_str(), charges[0].cents), ("job", 100));
+            if cents != 0 {
+                assert_eq!(
+                    (
+                        charges[1].kind.as_str(),
+                        charges[1].quantity_ms,
+                        charges[1].cents
+                    ),
+                    ("work", job.work_ms, cents)
+                );
+            }
+            eprintln!(
+                "{mode:?} job={:?} actual_ms={} hourly_cents={cents}",
+                job.id(),
+                job.work_ms
+            );
+        }
+    }
+}
+
+#[test]
 fn rounding_free_components_and_overflow_are_explicit_and_scoped() {
     let half_hour = work(1, 10, 2, 0, HOUR / 2, 0);
     let carrier = RailroadId::new_checked(7);

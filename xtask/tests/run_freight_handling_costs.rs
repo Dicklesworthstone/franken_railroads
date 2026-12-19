@@ -1,6 +1,7 @@
 //! Contracted terminal services earn payables from actual completed work.
 //! Exercise the public command across physical queueing, composed replay,
 //! period closes, cash settlement and checkpoint continuation.
+use frr_core::ids::{YardId, ZoneId};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
@@ -22,8 +23,12 @@ fn path(label: &str) -> PathBuf {
 }
 
 fn run(label: &str, scenario: &Value, until: i64, extra: &[&str]) -> Output {
+    run_bytes(label, &serde_json::to_vec(scenario).unwrap(), until, extra)
+}
+
+fn run_bytes(label: &str, bytes: &[u8], until: i64, extra: &[&str]) -> Output {
     let input = path(label);
-    fs::write(&input, serde_json::to_vec(scenario).unwrap()).unwrap();
+    fs::write(&input, bytes).unwrap();
     Command::new(env!("CARGO_BIN_EXE_xtask"))
         .args(["run-freight", "--scenario"])
         .arg(input)
@@ -129,7 +134,10 @@ fn assert_completed_source(actual: &Value, physical: &Value) {
         serial(&actual["train"]).to_string(),
         physical["train"].as_str().unwrap()
     );
-    assert_eq!(actual["yard"], physical["yard"]);
+    // The physical view uses the scenario number. The ledger must also
+    // authenticate the kind tag, not merely the low bits of the ID.
+    let number = serde_json::from_value::<u32>(physical["yard"].clone()).unwrap();
+    assert_eq!(actual["yard"], json!(YardId::new(number)));
     assert_eq!(actual["server"], physical["server"]);
     assert_eq!(actual["arrival"], physical["arrived_by"]);
     assert_eq!(actual["started"], physical["started_by"]);
@@ -180,6 +188,144 @@ fn open_item<'a>(period: &'a Value, leg: &str) -> &'a Value {
         .iter()
         .find(|row| row["leg"] == leg)
         .unwrap_or_else(|| panic!("missing payable {leg}: {period}"))
+}
+
+#[test]
+fn actual_completion_only() {
+    let input = include_bytes!("../../fixtures/shortline/terminal-handling-journey.json");
+    let full = parsed(run_bytes("readme", input, FINISH, &[]));
+    assert_eq!(jobs(&full).len(), 2);
+    assert_eq!(charges(&full).len(), 4);
+    let mut legs = BTreeSet::new();
+    let mut total = 0;
+    for car in [1, 2] {
+        let actual = job(&full, car, 1);
+        let completion = tick(actual, "completed");
+        assert_eq!(completion - tick(actual, "started"), 900_000);
+        let physical = full["physical"]["terminal_completions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["car"] == car.to_string())
+            .unwrap();
+        assert_completed_source(actual, physical);
+        assert_earned_from_job(&full, car, 1);
+        let checkpoint = path("published-prefix");
+        let saved = checkpoint.to_str().unwrap();
+        let before = parsed(run_bytes(
+            "before",
+            input,
+            completion - 1,
+            &["--checkpoint", saved],
+        ));
+        assert_eq!(terminal(&before)["recognized_cents"], total);
+        assert!(job(&before, car, 1)["completed"].is_null());
+        let at = parsed(run_bytes("at", input, completion, &["--resume", saved]));
+        assert_eq!(at, parsed(run_bytes("direct", input, completion, &[])));
+        assert_eq!(
+            parsed(run_bytes("end", input, FINISH, &["--resume", saved])),
+            full
+        );
+        for (kind, expected) in [("job", 1000), ("work", 900)] {
+            let line = charge(&at, car, 1, kind);
+            assert_eq!(line, charge(&full, car, 1, kind));
+            assert_eq!(line["cents"], expected);
+            let leg = line["leg"].as_str().unwrap();
+            assert!(legs.insert(leg.to_owned()));
+            let item = open_item(period(&full, FINISH), leg);
+            assert_eq!(item["party"], "junction-terminal-services");
+            assert_eq!(item["closing_cents"], -expected);
+            eprintln!(
+                "completed={} kind={kind} leg={leg} expected_cents=-{expected} observed={}",
+                actual["completed"], item["closing_cents"]
+            );
+            total -= integer(&item["closing_cents"]);
+        }
+        assert_eq!(terminal(&at)["recognized_cents"], total);
+    }
+    assert_eq!(total, 3800);
+    let commercial = &full["commercial"];
+    assert_eq!(
+        commercial["recognized_operating_cost_cents"],
+        total + integer(&commercial["recognized_crew_cost_cents"])
+    );
+    let mut tagged: Value = serde_json::from_slice(input).unwrap();
+    let rows = tagged["commercial"]["terminal_handling"]["contracts"]
+        .as_array_mut()
+        .unwrap();
+    rows[0]["yard"] = json!(YardId::new(2));
+    assert_eq!(
+        terminal(&parsed(run("tagged", &tagged, FINISH, &[]))),
+        terminal(&full)
+    );
+    let mut duplicate = tagged["commercial"]["terminal_handling"]["contracts"][0].clone();
+    duplicate["yard"] = json!(2);
+    tagged["commercial"]["terminal_handling"]["contracts"]
+        .as_array_mut()
+        .unwrap()
+        .push(duplicate);
+    assert_eq!(
+        terminal(&parsed(run("both", &tagged, FINISH, &[]))),
+        terminal(&full)
+    );
+}
+
+#[test]
+fn reject_bad_contract_identity() {
+    let cases = [
+        ("negative", json!(-1)),
+        ("overflow", json!(4_294_967_296_u64)),
+        ("float", json!(2.0)),
+        ("fraction", json!(2.5)),
+        ("wrong-kind", json!(ZoneId::new(2))),
+        ("short-tag", json!("0d02")),
+        ("quoted", json!("2")),
+        ("null", Value::Null),
+        ("unmapped-tag", json!(YardId::new(999))),
+    ];
+    eprintln!(
+        "checking {} invalid yard inputs plus unknown contract field",
+        cases.len()
+    );
+    for (label, yard) in cases {
+        let mut scenario = fixture();
+        scenario["commercial"]["terminal_handling"]["contracts"][0]["yard"] = yard;
+        let checkpoint = path(label);
+        let result = run(
+            label,
+            &scenario,
+            FINISH,
+            &["--checkpoint", checkpoint.to_str().unwrap()],
+        );
+        eprintln!(
+            "{label} exit={:?} stderr={}",
+            result.status.code(),
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert_eq!(result.status.code(), Some(2));
+        refused(
+            result,
+            if label == "unmapped-tag" {
+                "no physical yard mapping"
+            } else {
+                "ScenarioYard"
+            },
+        );
+        assert!(!checkpoint.exists(), "{label}");
+    }
+    let mut unknown = fixture();
+    unknown["commercial"]["terminal_handling"]["contracts"][0]["yard_id"] = json!(2);
+    let checkpoint = path("unknown-field");
+    refused(
+        run(
+            "unknown",
+            &unknown,
+            FINISH,
+            &["--checkpoint", checkpoint.to_str().unwrap()],
+        ),
+        "unknown field",
+    );
+    assert!(!checkpoint.exists());
 }
 
 #[test]
@@ -529,6 +675,34 @@ fn recorded_operating_costs_add_terminal_payables_to_actual_crew_pay() {
     eprintln!(
         "purchased terminal services add to actual crew costs without repricing duties or moving cash"
     );
+}
+
+#[test]
+fn cash_is_separate() {
+    let mut scenario = fixture();
+    let whole = parsed(run("partial-basis", &scenario, FINISH, &[]));
+    let last = tick(job(&whole, 2, 1), "completed");
+    let leg = charge(&whole, 1, 1, "job")["leg"].as_str().unwrap();
+    let paid = last + 1;
+    scenario["commercial"]["management"]["close_ms"] = json!([last, paid]);
+    scenario["commercial"]["management"]["settlements"] = json!([
+        {"kind":"cash_moved","transfer":"partial","party":"terminal:2","at_ms":paid,"cents":-800},
+        {"kind":"cash_applied","id":"allocate","transfer":"partial","leg":leg,"at_ms":paid+1,"cents":600}
+    ]);
+    let after = parsed(run("partial-settlement", &scenario, FINISH, &[]));
+    let at = parsed(run("partial-paid", &scenario, paid, &[]));
+    for t in [last, paid] {
+        assert_eq!(period(&at, t), period(&after, t));
+    }
+    assert_eq!(period(&after, last)["closing_cash_cents"], 10_000);
+    assert_eq!(period(&after, paid)["closing_cash_cents"], 9_200);
+    assert_eq!(open_item(period(&after, paid), leg)["closing_cents"], -1000);
+    let close = period(&after, FINISH);
+    assert_eq!(close["closing_cash_cents"], 9_200);
+    assert_eq!(open_item(close, leg)["closing_cents"], -400);
+    assert_eq!(close["unapplied"][0]["remaining_cents"], -200);
+    assert_eq!(charges(&after), charges(&whole));
+    eprintln!("supplier leg={leg} paid=-800 applied=-600 payable=-400 unapplied=-200 cash=9200");
 }
 
 #[test]
