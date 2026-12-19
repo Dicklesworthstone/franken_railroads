@@ -2,7 +2,7 @@
 
 **A pure-Rust, deterministic simulation system, gym and agent-management platform for the freight railroads of the United States, Canada and Mexico.**
 
-> **Status: early, partial implementation.** `frr-archive` provides inventory commands, `capture`, `adopt` and `manifest verify`; `frr-core` provides deterministic identities, licence lanes, checked quantities, typed clocks and event keys, pinned operating calendars, and exact money/FX arithmetic. `frr-kernel` provides causal event scheduling, atomic physical reservations, conserved car rosters, and a physical movement replay with exact usage and canonical checkpoint/restore. The integrated simulation, gym and agent-management capabilities described below remain **DESIGN** or **TARGET**. The comprehensive plan, its research and review record, and the dependency-mapped graph of 1,144 implementation beads define the remaining work.
+> **Status: early, partial implementation.** `frr-archive` provides inventory commands, `capture`, `adopt` and `manifest verify`; `frr-core` provides deterministic identities, licence lanes, checked quantities, typed clocks and event keys, pinned operating calendars, and exact money/FX arithmetic. `frr-kernel` provides causal event scheduling, atomic physical reservations, conserved car rosters, and a physical movement replay with exact usage and canonical checkpoint/restore. The integrated simulation, gym and agent-management capabilities described below remain **DESIGN** or **TARGET**. The comprehensive plan, its research and review record, and the dependency-mapped [graph of implementation beads](#checking-tracker-integrity) define the remaining work.
 
 FrankenRailroads models a railroad from the track up through operating rights, service, traffic and money. AI agents, operations-research solvers and humans can run whole simulated railroad companies end to end inside it and be scored.
 
@@ -2338,25 +2338,9 @@ interactive drain-latency qualification remain separate work.
 
 The plan is converted into a self-contained graph of beads for the [`br`](https://github.com/Dicklesworthstone/beads_rust) tracker. Each bead carries a 13-heading template: background, scope, design detail, unit tests, an e2e script with detailed logging, acceptance criteria, risks and so on. An implementing agent should never need to open the plan.
 
-**By type**
-
-| Type | Count |
-|---|---|
-| Tasks | 543 |
-| Tests | 265 |
-| Epics (67 of them are work-package epics) | 239 |
-| Gates | 89 |
-| Docs | 5 |
-| Spikes | 3 |
-| **Total** | **1,144** |
-
-**By milestone**
-
-| W0 | M0 | M1 | M2 | M3 | M4 | M5 | M6 | MP |
-|---|---|---|---|---|---|---|---|---|
-| 16 | 173 | 318 | 293 | 127 | 85 | 74 | 43 | 15 |
-
-The graph has **3,742 blocking edges** and no cycles. Milestone order is enforced (an earlier rung never waits on a later one), and so are the plan's §44.4 isolation and cutoff rules.
+Use the live checker below to count issues, closures and blocking edges from a single snapshot. The
+`selected` result includes counts by type and milestone, the source and the SHA-256 of the checked
+fields. The checker also tests for cycles, milestone reversals and §44.4 parser isolation breaches.
 
 **Polish rounds.** Polish continues until the beads reach a steady state.
 
@@ -2377,14 +2361,42 @@ br show <id> --json             # one bead, in full
 br dep tree <id>                # what it waits on
 bv --robot-triage               # graph-aware triage (never run bare `bv`; it opens a TUI)
 
-# Tracker integrity checks, run from the repo root
 br dep cycles
-python3 planning/beads/check_tracker.py . --from-db
-python3 planning/beads/verify_seed.py .
-python3 planning/beads/coverage_check.py .
 ```
 
-The SQLite database is local and git-ignored. After cloning, `br` imports `.beads/issues.jsonl` on first use.
+### Checking tracker integrity
+
+Run these read-only commands from the repository root on a fresh clone. They use the checked-in
+`.beads/issues.jsonl` export and need only Python 3.9 or later. They run independently of the product build.
+
+```bash
+python3 -IB planning/beads/check_tracker.py . --epoch live --json
+python3 -IB planning/beads/verify_seed.py . --epoch live --json
+```
+
+Once `br` has imported the export locally, add `--from-db` to select a read-only transaction on the
+git-ignored `.beads/beads.db`. The result also identifies the export and reports `diverged` when the
+checked fields differ, even at equal counts. Local edits may be ahead of the export. Neither checker
+imports, writes or synchronizes issues.
+
+```bash
+python3 -IB planning/beads/check_tracker.py . --epoch live --json --from-db
+python3 -IB planning/beads/verify_seed.py . --epoch live --json --from-db
+```
+
+`check_tracker.py` checks graph structure and runs the seed comparison. Pass `--baseline <snapshot.jsonl>`
+to detect deletions beyond the seed. `verify_seed.py` runs just the seed comparison. Both accept
+`--epoch planning` (the default) for strict historical replay. On the implementation graph, expect
+planning checks to reject the later research edge and the structural checker to reject closures.
+Live mode requires a date and reason for each closed bead. It accepts the
+[reviewed indicator dependency](REVISIONS_TO_COMPREHENSIVE_PLAN_FROM_GEMINI_DEEP_RESEARCH.md)
+from BD-0203 (`frr-bf5.1`) to BDX-0033 (`frr-880.8`) only with its December 3, 2026 origin,
+CV-13 direct use and indicator rendering purpose. The bids confer no tariff or operating authority.
+
+Exit 0 means the selected checks passed, 1 reports violations and 2 indicates a usage or input fault.
+Omit `--json` for text. Run `python3 -IB planning/beads/test_tracker_modes.py -v` for the in-memory
+negative cases. With both sources and a built `FRR_HARNESS_BIN`, `e2e/m0_tracker_modes.sh` replays both
+epochs through the shared runner and validates its log. Tracker integrity alone cannot certify a gate.
 
 ## How the plan was produced
 
