@@ -1369,3 +1369,31 @@ package = "frr-bench"
 test = "spike"
 kills = ["spin_handler_potency"]
 bead = "BD-0057"
+
+[[mutant]]
+id = "mut-promote-skip-role"
+package = "frr-claim"
+test = "promote"
+kills = ["scope_mutation_role"]
+bead = "BD-0069"
+
+[[mutant]]
+id = "mut-promote-join-any-run"
+package = "frr-claim"
+test = "promote"
+kills = ["gate_use_runs"]
+bead = "BD-0069"
+
+[[mutant]]
+id = "mut-promote-newest-head"
+package = "frr-claim"
+test = "promote"
+kills = ["gate_use_ledger_position"]
+bead = "BD-0069"
+
+[[mutant]]
+id = "mut-promote-skip-binding"
+package = "frr-claim"
+test = "promote"
+kills = ["integrated_result_noclaim"]
+bead = "BD-0069"

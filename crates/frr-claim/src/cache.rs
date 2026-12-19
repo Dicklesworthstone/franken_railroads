@@ -27,8 +27,7 @@ use frr_core::time::{Bound, Bounds, DeliveryCursor, UtcMillis};
 
 use crate::claim::{
     ROW_ACCESS_BOUNDARY_CODE, ROW_CROSS_COMPANY_WALL_CODE, ROW_INVALID_SUPPORT_OPERATION,
-    ROW_LICENCE_LANE_BLOCKED_CODE, ROW_STALE_ANCHOR_CODE, registered_refusal_by_code,
-    registered_refusal_by_name,
+    ROW_LICENCE_LANE_BLOCKED_CODE, registered_refusal_by_code, registered_refusal_by_name,
 };
 use crate::cut::ROW_INFORMATION_CUT_INELIGIBLE;
 use crate::guard::{
@@ -281,7 +280,7 @@ impl UseService {
         }
     }
 
-    fn builtin_guards() -> Vec<Box<dyn ClaimGuard>> {
+    pub(crate) fn builtin_guards() -> Vec<Box<dyn ClaimGuard>> {
         vec![
             Box::new(AnchorDeliveryVintageGuard),
             Box::new(SupportArithmeticGuard),
@@ -400,48 +399,8 @@ impl UseService {
                 Ok(recorded)
             }
             UseContext::Current { view, evaluated_at } => {
-                // Resolve current view up front so the cache key binds every
-                // trusted revision (permissions, delivery, dependency heads,
-                // qualification ledger, capabilities).
-                let current_view = evidence.current_view(*view)?;
-
-                // Validate trusted current view binding & freshness BEFORE
-                // consulting the cache so a caller replaying a superseded
-                // CurrentUseViewRef or older dependency_heads anchor can NEVER
-                // receive a warm cache hit (BD-0019.4 test 8).
-                if current_view.principal() != use_at.principal()
-                    || current_view.purpose() != use_at.purpose()
-                {
-                    return Err(registered_refusal_by_code(
-                        ROW_ACCESS_BOUNDARY_CODE,
-                        "CurrentUseView principal or purpose disagrees with ClaimUse",
-                        "frr-claim::use_service::view_binding",
-                    ));
-                }
-                if let Some(trusted_ref) =
-                    evidence.trusted_current_view(use_at.principal(), use_at.purpose())
-                    && trusted_ref != *view
-                {
-                    return Err(registered_refusal_by_code(
-                        ROW_STALE_ANCHOR_CODE,
-                        "superseded CurrentUseViewRef rejected before cache lookup",
-                        "frr-claim::use_service::caller_view",
-                    ));
-                }
-                if let Some(trusted_head) =
-                    evidence.trusted_dependency_head(use_at.principal(), use_at.purpose())
-                    && let (Some(supplied_ts), Some(trusted_ts)) = (
-                        evidence.anchor_time(current_view.dependency_heads()),
-                        evidence.anchor_time(trusted_head),
-                    )
-                    && supplied_ts < trusted_ts
-                {
-                    return Err(registered_refusal_by_code(
-                        ROW_STALE_ANCHOR_CODE,
-                        "supplied dependency_heads anchor is older than trusted current anchor",
-                        "frr-claim::use_service::caller_anchor",
-                    ));
-                }
+                // Validate the trusted anchor before any cache hit.
+                let current_view = crate::guard::checked_view(*view, use_at, evidence)?;
 
                 // MF-2 (BD-0020 test 11): a scoped grant the visibility relation has withdrawn is
                 // refused before the cache lookup, so a warm hit cannot outlive the withdrawal.
@@ -456,7 +415,17 @@ impl UseService {
                 let cache_key =
                     CurrentUseCacheKey::new(claim, use_at, &current_view, self.guard_set_revision);
 
-                if let Some(cache) = self.cache.as_mut()
+                // A qualified use must re-open the selected receipts and all
+                // binding inputs. A cached ordinary read cannot authorize it.
+                let qualify = use_at.purpose() == UsePurpose::EffectReference
+                    || evidence
+                        .qualification_at(claim, current_view.qualification_ledger())
+                        .is_some_and(|r| {
+                            r.purpose == use_at.purpose()
+                                || use_at.purpose() == UsePurpose::DecisionInput
+                        });
+                if !qualify
+                    && let Some(cache) = self.cache.as_mut()
                     && let Some(hit) = cache.lookup(&cache_key, *evaluated_at, use_at)
                 {
                     return Ok(hit);
@@ -468,6 +437,9 @@ impl UseService {
                 for guard in &self.guards {
                     let witness = guard.check(claim, use_at, evidence)?;
                     witnesses.push(witness);
+                }
+                if qualify {
+                    witnesses.push(crate::QualificationGuard.check(claim, use_at, evidence)?);
                 }
 
                 let meta = evidence.claim_guard_meta(claim);

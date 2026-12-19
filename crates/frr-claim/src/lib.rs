@@ -18,6 +18,7 @@ pub mod guard;
 pub mod lint;
 pub mod nl;
 pub mod proj;
+pub mod promote;
 pub mod provenance;
 pub mod reduce;
 pub mod scope;
@@ -55,6 +56,7 @@ pub use guard::{
 pub use proj::{
     FixedShape, IntervalTag, KnowledgeTag, PresenceMask, RegionTag, RegisteredSummary, ValueTag,
 };
+pub use promote::{PromotionRequest, QualificationGuard, promote, reality_of};
 pub use provenance::{
     EvidenceRead, GuardReceiptSet, GuardWitness, ProducerAccessProof, Provenance,
 };

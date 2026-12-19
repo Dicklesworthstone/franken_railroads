@@ -376,6 +376,25 @@ pub trait EvidenceRead {
         ))
     }
 
+    /// Registered qualification and binding inputs as of this committed position.
+    /// Absence never admits promotion, even for an otherwise readable Claim.
+    fn qualification_at(
+        &self,
+        _claim: ClaimId,
+        _ledger: LedgerPositionRef,
+    ) -> Option<crate::promote::QualificationRecord> {
+        None
+    }
+
+    /// Execution and scope facts from the verified manifest of this exact receipt.
+    fn verified_manifest(&self, _check: CheckReceiptRef) -> Option<crate::promote::CheckManifest> {
+        None
+    }
+
+    fn recorded_ledger(&self, _assessment: AssessmentRef) -> Option<LedgerPositionRef> {
+        None
+    }
+
     /// Verify a §40.2 `GateUseDecision` against `expected_use`, `subject`, and
     /// `use_at` custody/visibility, returning its selected check receipts (§8.6).
     fn verify_gate_use(

@@ -76,6 +76,7 @@ use crate::cut::{
     AsOf, AvailabilityWitnessRecord, CutInputManifest, ROW_INFORMATION_CUT_INELIGIBLE, ResolvedCut,
     verify_resolved_cut,
 };
+use crate::promote::{CheckManifest, QualificationRecord, committed_by, use_ledger};
 use crate::provenance::{EvidenceRead, GuardWitness, ProducerAccessProof};
 use crate::scope::{
     About, AccessScopeRef, AssessmentRef, Availability, CalibrationStatus, CurrentUseViewRef,
@@ -518,6 +519,49 @@ pub(crate) fn principal_safe_wall_refusal(code: u16, restricted_count: usize) ->
     )
 }
 
+/// Bind the view before a cache lookup and in standalone guard/port calls.
+pub(crate) fn checked_view(
+    view: CurrentUseViewRef,
+    use_at: &ClaimUse,
+    evidence: &dyn EvidenceRead,
+) -> Result<CurrentUseView, Box<Refusal>> {
+    let current_view = evidence.current_view(view)?;
+    if current_view.principal() != use_at.principal() || current_view.purpose() != use_at.purpose()
+    {
+        return Err(registered_refusal_by_code(
+            ROW_ACCESS_BOUNDARY_CODE,
+            "CurrentUseView principal or purpose disagrees with ClaimUse",
+            "frr-claim::guard::row1::view_binding",
+        ));
+    }
+
+    // Reject caller-selected older view or older dependency-heads anchor (test 8).
+    if let Some(trusted_ref) = evidence.trusted_current_view(use_at.principal(), use_at.purpose())
+        && trusted_ref != view
+    {
+        return Err(registered_refusal_by_code(
+            ROW_STALE_ANCHOR_CODE,
+            "superseded CurrentUseViewRef rejected for current use",
+            "frr-claim::guard::row1::caller_view",
+        ));
+    }
+    if let Some(trusted_head) =
+        evidence.trusted_dependency_head(use_at.principal(), use_at.purpose())
+        && let (Some(supplied_ts), Some(trusted_ts)) = (
+            evidence.anchor_time(current_view.dependency_heads()),
+            evidence.anchor_time(trusted_head),
+        )
+        && supplied_ts < trusted_ts
+    {
+        return Err(registered_refusal_by_code(
+            ROW_STALE_ANCHOR_CODE,
+            "supplied dependency_heads anchor is older than trusted current anchor",
+            "frr-claim::guard::row1::caller_anchor",
+        ));
+    }
+    Ok(current_view)
+}
+
 /// Built-in §8.3 Guard Row (1): Anchor, delivery, vintage, freshness,
 /// dependency-head staleness, and qualification suspension.
 #[derive(Debug, Default, Clone, Copy)]
@@ -567,42 +611,7 @@ impl ClaimGuard for AnchorDeliveryVintageGuard {
                 None
             }
             UseContext::Current { view, evaluated_at } => {
-                let current_view = evidence.current_view(*view)?;
-                if current_view.principal() != use_at.principal()
-                    || current_view.purpose() != use_at.purpose()
-                {
-                    return Err(registered_refusal_by_code(
-                        ROW_ACCESS_BOUNDARY_CODE,
-                        "CurrentUseView principal or purpose disagrees with ClaimUse",
-                        "frr-claim::guard::row1::view_binding",
-                    ));
-                }
-
-                // Reject caller-selected older view or older dependency-heads anchor (test 8).
-                if let Some(trusted_ref) =
-                    evidence.trusted_current_view(use_at.principal(), use_at.purpose())
-                    && trusted_ref != *view
-                {
-                    return Err(registered_refusal_by_code(
-                        ROW_STALE_ANCHOR_CODE,
-                        "superseded CurrentUseViewRef rejected for current use",
-                        "frr-claim::guard::row1::caller_view",
-                    ));
-                }
-                if let Some(trusted_head) =
-                    evidence.trusted_dependency_head(use_at.principal(), use_at.purpose())
-                    && let (Some(supplied_ts), Some(trusted_ts)) = (
-                        evidence.anchor_time(current_view.dependency_heads()),
-                        evidence.anchor_time(trusted_head),
-                    )
-                    && supplied_ts < trusted_ts
-                {
-                    return Err(registered_refusal_by_code(
-                        ROW_STALE_ANCHOR_CODE,
-                        "supplied dependency_heads anchor is older than trusted current anchor",
-                        "frr-claim::guard::row1::caller_anchor",
-                    ));
-                }
+                let current_view = checked_view(*view, use_at, evidence)?;
 
                 // Check dependency heads for applicable replacement/supersession (test 9).
                 match evidence.dependency_head_status(
@@ -892,6 +901,9 @@ pub struct FixtureEvidence {
     withdrawn_grants: BTreeSet<(PrincipalRef, EvidenceCutId)>,
     source_releases: BTreeMap<ContentHash, ReadSetRef>,
     checks: BTreeMap<CheckReceiptRef, ResolvedCheck>,
+    manifests: BTreeMap<CheckReceiptRef, CheckManifest>,
+    qualifications: BTreeMap<(ClaimId, LedgerPositionRef), QualificationRecord>,
+    exercised_fallbacks: BTreeSet<(ContentHash, ContentHash)>,
     gate_uses: BTreeMap<ContentHash, FixtureGateUse>,
     current_views: BTreeMap<CurrentUseViewRef, CurrentUseView>,
     trusted_views: BTreeMap<(PrincipalRef, UsePurpose), CurrentUseViewRef>,
@@ -1001,7 +1013,29 @@ impl FixtureEvidence {
     }
 
     pub fn insert_check(&mut self, check_ref: CheckReceiptRef, resolved: ResolvedCheck) {
+        self.manifests.remove(&check_ref);
         self.checks.insert(check_ref, resolved);
+    }
+
+    /// Supply both immutable receipt and verified execution evidence. A raw
+    /// receipt alone is intentionally not resolvable (§40.1 rule 1).
+    pub fn insert_verified_check(&mut self, check: ResolvedCheck, manifest: CheckManifest) {
+        let key = CheckReceiptRef::new(check.receipt());
+        self.insert_check(key, check);
+        self.manifests.insert(key, manifest);
+    }
+
+    pub fn insert_qualification(
+        &mut self,
+        claim: ClaimId,
+        ledger: LedgerPositionRef,
+        record: QualificationRecord,
+    ) {
+        self.qualifications.insert((claim, ledger), record);
+    }
+
+    pub fn register_exercised_fallback(&mut self, use_spec: ContentHash, decision: ContentHash) {
+        self.exercised_fallbacks.insert((use_spec, decision));
     }
 
     pub fn insert_gate_use(&mut self, gate_use: FixtureGateUse) {
@@ -1036,6 +1070,19 @@ impl FixtureEvidence {
         assessment: UseAssessment,
         ledger_pos: LedgerPositionRef,
     ) {
+        // The recorded view wins over a conflicting position supplied by a
+        // fixture loader. Retain the pin even after the current view advances.
+        let ledger_pos = match assessment.use_at().context() {
+            UseContext::Current { view, .. } => self
+                .current_views
+                .get(view)
+                .map_or(ledger_pos, CurrentUseView::qualification_ledger),
+            UseContext::Historical { assessment } => self
+                .historical_ledger_positions
+                .get(assessment)
+                .copied()
+                .unwrap_or(ledger_pos),
+        };
         self.assessments.insert(id, assessment);
         self.historical_ledger_positions.insert(id, ledger_pos);
     }
@@ -1118,14 +1165,37 @@ impl EvidenceRead for FixtureEvidence {
         })
     }
 
+    fn qualification_at(
+        &self,
+        claim: ClaimId,
+        ledger: LedgerPositionRef,
+    ) -> Option<QualificationRecord> {
+        self.qualifications.get(&(claim, ledger)).cloned()
+    }
+
+    fn recorded_ledger(&self, assessment: AssessmentRef) -> Option<LedgerPositionRef> {
+        self.historical_ledger_positions.get(&assessment).copied()
+    }
+
+    fn verified_manifest(&self, check: CheckReceiptRef) -> Option<CheckManifest> {
+        self.manifests.get(&check).cloned()
+    }
+
     fn resolve_check(&self, check: &CheckReceiptRef) -> Result<ResolvedCheck, Box<Refusal>> {
-        self.checks.get(check).cloned().ok_or_else(|| {
-            registered_refusal_by_code(
-                ROW_QUALIFICATION_MISSING_CODE,
-                "CheckReceiptRef not found in FixtureEvidence",
-                "frr-claim::fixture::resolve_check",
-            )
-        })
+        self.checks
+            .get(check)
+            .filter(|c| {
+                c.receipt() == check.receipt()
+                    && self.manifests.get(check).is_some_and(|m| m.binds(c))
+            })
+            .cloned()
+            .ok_or_else(|| {
+                registered_refusal_by_code(
+                    ROW_QUALIFICATION_MISSING_CODE,
+                    "check or verified execution manifest unavailable",
+                    "frr-claim::fixture::resolve_check",
+                )
+            })
     }
 
     fn verify_gate_use(
@@ -1135,35 +1205,17 @@ impl EvidenceRead for FixtureEvidence {
         subject: ContentHash,
         use_at: &ClaimUse,
     ) -> Result<Vec<CheckReceiptRef>, Box<Refusal>> {
-        let gate_use = self.gate_uses.get(&decision).ok_or_else(|| {
-            registered_refusal_by_code(
-                ROW_QUALIFICATION_MISSING_CODE,
-                "GateUseDecision not found in FixtureEvidence",
-                "frr-claim::fixture::verify_gate_use",
-            )
-        })?;
-
-        // 1. Visibility check before disclosing receipt metadata (custody / wall).
-        if !gate_use.visible_to.contains(&use_at.principal()) {
-            return Err(principal_safe_wall_refusal(ROW_CROSS_COMPANY_WALL_CODE, 1));
-        }
+        // The actor cannot distinguish an absent decision from an undelivered one.
+        let gate_use = self
+            .gate_uses
+            .get(&decision)
+            .filter(|decision| decision.visible_to.contains(&use_at.principal()))
+            .ok_or_else(|| principal_safe_wall_refusal(ROW_CROSS_COMPANY_WALL_CODE, 1))?;
 
         // 2. Ledger-position custody check: decision must be committed by the
         //    requested ledger position.
-        let requested_ledger = match use_at.context() {
-            UseContext::Current { view, .. } => self.current_view(*view)?.qualification_ledger(),
-            UseContext::Historical { assessment } => *self
-                .historical_ledger_positions
-                .get(assessment)
-                .ok_or_else(|| {
-                    registered_refusal_by_code(
-                        ROW_STALE_ANCHOR_CODE,
-                        "historical assessment lacks a recorded ledger position",
-                        "frr-claim::fixture::gate_use_ledger",
-                    )
-                })?,
-        };
-        if gate_use.committed_at.version() > requested_ledger.version() {
+        let requested_ledger = use_ledger(use_at, self)?;
+        if !committed_by(gate_use.committed_at, requested_ledger) {
             return Err(registered_refusal_by_code(
                 ROW_STALE_ANCHOR_CODE,
                 "GateUseDecision was not committed by the requested qualification ledger position",
@@ -1183,6 +1235,11 @@ impl EvidenceRead for FixtureEvidence {
         // 4. Verdict check.
         match gate_use.verdict {
             FixtureVerdict::Pass => Ok(gate_use.selected.clone()),
+            FixtureVerdict::FallbackExercised
+                if self.exercised_fallbacks.contains(&(expected_use, decision)) =>
+            {
+                Ok(gate_use.selected.clone())
+            }
             FixtureVerdict::KillFired => Err(registered_refusal_by_code(
                 ROW_WITHDRAWN_BY_KILL_CODE,
                 "GateUseDecision verdict is KillFired",

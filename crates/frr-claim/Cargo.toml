@@ -20,6 +20,11 @@ serde_json.workspace = true
 toml.workspace = true
 
 [features]
+# BD-0069 qualification and effect-reference guard.
+mut-promote-skip-role = []
+mut-promote-join-any-run = []
+mut-promote-newest-head = []
+mut-promote-skip-binding = []
 # PO-EPI-13, BD-0022.1 forecast slot admission.
 mut-epi13-caller-stamp = []
 mut-epi13-pre-write-sample = []

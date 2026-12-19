@@ -4,8 +4,7 @@
 //! wording in a receipt, renderer template or generated doc; ID-40 bookkeeping uses pass an
 //! allowlist that names their exact location and required check kind. A renderer's claim type comes
 //! from the verified resolution, never from a display copy. Guarantee wording follows the
-//! `GuaranteeKind` table carried here at M0 (BD-0069's `permitted_wording` replaces it at M1, and
-//! BD-0334 checks the two agree). Findings are CI findings, not Cab refusals: they carry no RC code,
+//! shared `promote::permitted_wording` rules. Findings are CI findings, not Cab refusals: they carry no RC code,
 //! and each names its relabel target.
 //!
 //! Pure (frr-core and serde only): the CI driver reads files and the allowlist TOML and passes
@@ -245,8 +244,7 @@ pub fn lint_text(ctx: &TextContext, text: &str, allow: &Allowlist) -> Vec<LintFi
 
 // ---------- guarantee wording (rule 5) ----------
 
-/// The permitted phrases per guarantee kind (§39.2, r7), carried at M0 until BD-0069's
-/// `permitted_wording` exists.
+/// Shared §39.2 vocabulary used by `promote::permitted_wording`.
 pub const GUARANTEE_WORDING: [(GuaranteeKind, &[&str]); 6] = [
     (GuaranteeKind::ExactIdentity, &[" is "]),
     (GuaranteeKind::DeterministicEnclosure, &["lies within"]),
@@ -313,17 +311,10 @@ fn g_finding(r: &GuaranteeRendering, relabel: &str, detail: &str) -> LintFinding
     }
 }
 
-fn permitted_for(k: GuaranteeKind) -> &'static [&'static str] {
-    GUARANTEE_WORDING
-        .iter()
-        .find(|(g, _)| *g == k)
-        .map_or(&[], |(_, p)| p)
-}
-
 /// Rule 5 over one rendered guarantee.
 pub fn lint_guarantee(r: &GuaranteeRendering) -> Vec<LintFinding> {
     let text = r.text.to_lowercase();
-    let allowed = permitted_for(r.kind);
+    let rule = crate::promote::permitted_wording(r.kind);
     let mut out = Vec::new();
     if text.contains(FORBIDDEN_POLICY_WORDING) {
         out.push(g_finding(
@@ -331,10 +322,10 @@ pub fn lint_guarantee(r: &GuaranteeRendering) -> Vec<LintFinding> {
             "is capped at / is reserved up to",
             "policy bounds never say \"cannot lose more than\"",
         ));
-    } else if !allowed.iter().any(|p| text.contains(p)) {
+    } else if !rule.allows(&text) {
         out.push(g_finding(
             r,
-            allowed.first().copied().unwrap_or(""),
+            rule.phrases.first().copied().unwrap_or(""),
             "the wording is not permitted for this guarantee kind",
         ));
     }
