@@ -72,6 +72,239 @@ fn refusal_code(env: &Value) -> Option<String> {
         .map(str::to_owned)
 }
 
+fn assert_read_only(env: &Value) {
+    assert_eq!(env["flags"].as_object().unwrap().len(), 4);
+    for name in frr_verbs::envelope::HARD_FALSE_FLAGS {
+        assert_eq!(env["flags"][name], false, "{name}");
+    }
+    assert_eq!(env["effect"]["execution_authorized"], false);
+}
+
+fn assert_usage(args: &[&str]) {
+    let output = run(args);
+    let env = envelope(&output);
+    assert_eq!(output.exit, 2, "{args:?} => {env}");
+    assert_eq!(env["event"], "frr.usage/1", "{args:?}");
+    assert_eq!(refusal_code(&env), None, "{args:?}");
+    assert_read_only(&env);
+}
+
+#[test]
+fn bad_op_is_usage() {
+    for args in [
+        &["net", "rights", "typo"][..],
+        &["net", "rights"],
+        &["net", "rights", "query", "parity"],
+        &["net", "rights", "--op", "query"],
+        &["net rights", "parity"],
+        &["src", "candidate", "typo", "--key", "k"],
+        &["decide", "atlas", "inspect", "again"],
+        &["world", "show", "unregistered"],
+    ] {
+        assert_usage(args);
+    }
+    let parity = run(&["net", "rights", "parity"]);
+    assert_eq!(parity.exit, 0);
+    let env = envelope(&parity);
+    assert_eq!(env["data"]["op"], "parity");
+    assert_eq!(env["data"]["served"], false);
+    assert!(env["data"]["result"].is_null());
+    assert_read_only(&env);
+    eprintln!("eight malformed requests rejected, parity remains an unserved read");
+}
+
+#[test]
+fn flag_values_are_not_verbs() {
+    for args in [
+        &["net", "rights", "--r1", "query"][..],
+        &["net", "rights", "query", "--unknown", "v"],
+        &["net", "rights", "query", "--r1"],
+        &["net", "rights", "query", "--r1", "--robot"],
+        &["net", "rights", "query", "--r1", "a", "--r1", "b"],
+        &["net", "rights", "query", "--section", "verbs"],
+        &["net", "rights", "query", "--at", "v"],
+        &["net", "rights", "query", "--key", "k"],
+        &["net", "rights", "query", "--version"],
+        &["world", "list", "--limit", "0"],
+        &["world", "list", "--limit", "501"],
+        &["world", "list", "--limit", "1.5"],
+        &["world", "list", "--max-tokens", "8001"],
+        &["world", "list", "--max_tokens", "10"],
+        &["world", "list", "--cursor"],
+        &["src", "candidate", "register", "--key", ""],
+        &["src", "candidate", "register", "--key", "a", "--key", "b"],
+        &["decide", "commit", "dp:x", "--expect-rev", "-1"],
+        &["decide", "commit", "dp:x", "--expect-rev"],
+        &["decide", "commit", "dp:x", "extra"],
+        &["verbs", "--cluster", "decide", "--cluster", "net"],
+        &["--typo", "world"],
+        &["robot-docs", "--max-tokens", "0"],
+        &["doctor", "apply", "irrelevant", "--unknown"],
+        &["retry", "irrelevant", "--unknown"],
+    ] {
+        assert_usage(args);
+    }
+    for args in [
+        &["net", "rights", "query", "--r1", "parity"][..],
+        &["net", "--r1", "parity", "rights", "query"],
+        &["--r1", "", "net", "rights", "--robot", "query"],
+    ] {
+        let out = run(args);
+        assert_eq!(out.exit, 0, "{args:?}");
+        assert_eq!(envelope(&out)["data"]["op"], "query");
+    }
+    for args in [
+        &["world", "list", "--limit", "1", "--cursor", "abc"][..],
+        &["world", "list", "--max-tokens", "8000", "--limit", "500"],
+        &["op", "status", "--key", "request-7"],
+        &["net", "rights", "--help"],
+        &["robot", "schema", "frr.net.rights.input/1"],
+    ] {
+        assert_eq!(run(args).exit, 0, "{args:?}");
+    }
+    eprintln!(
+        "checked scoped flags, arity, duplicate keys, paging bounds, explicit empty string and discovery"
+    );
+}
+
+#[test]
+fn registry_walk_keeps_refusals() {
+    let c = ctx(false, None);
+    let registry = seed_registry();
+    let mut operation_count = 0;
+    let mut reserved = 0;
+    for entry in &registry.verbs {
+        let base = words_of(&entry.verb.name.0);
+        let release = entry.verb.refusals.iter().any(|code| code.raw() == 312);
+        let (exit, rc) = if release {
+            reserved += 1;
+            (7, Some("RC-312"))
+        } else if entry.verb.kind == VerbKind::Read {
+            (0, None)
+        } else {
+            (4, Some("RC-612"))
+        };
+        let mut variants = entry
+            .ops
+            .iter()
+            .map(|op| Some(op.name.as_str()))
+            .collect::<Vec<_>>();
+        operation_count += variants.len();
+        if variants.is_empty() {
+            variants.push(None);
+        }
+        for op in variants {
+            let mut args = base.iter().map(String::as_str).collect::<Vec<_>>();
+            args.extend(op);
+            let out = run_in(&args, &c);
+            let env = envelope(&out);
+            assert_eq!(
+                (out.exit, refusal_code(&env).as_deref()),
+                (exit, rc),
+                "{args:?}"
+            );
+            assert_eq!(env["data"]["op"], json!(op), "{args:?}");
+            assert_read_only(&env);
+            args.push("unregistered-suffix");
+            let bad = run_in(&args, &c);
+            let expected = if release {
+                (7, Some("RC-312"))
+            } else {
+                (2, None)
+            };
+            assert_eq!(
+                (bad.exit, refusal_code(&envelope(&bad)).as_deref()),
+                expected,
+                "{args:?}"
+            );
+            assert_read_only(&envelope(&bad));
+        }
+    }
+    assert_eq!((operation_count, reserved), (8, 7));
+    assert!(
+        std::fs::read_dir(c.state_home.unwrap())
+            .unwrap()
+            .next()
+            .is_none()
+    );
+    eprintln!(
+        "{} verbs, {operation_count} operations, {reserved} human-only paths, one extra-token plant per invocation",
+        registry.verbs.len()
+    );
+}
+
+#[test]
+fn cab_dispatch_binary_pair() {
+    let state = fresh_dir("dispatch");
+    let cases = [
+        (&["net", "rights", "parity"][..], 0, None),
+        (&["net", "rights", "typo"], 2, None),
+        (&["net", "rights"], 2, None),
+        (&["net", "rights", "--r1", "query", "parity"], 0, None),
+        (&["net", "rights", "query", "--r1"], 2, None),
+        (
+            &["src", "candidate", "register", "--key", "fixed"],
+            4,
+            Some("RC-612"),
+        ),
+        (
+            &["src", "candidate", "register", "--key", "fixed", "extra"],
+            2,
+            None,
+        ),
+        (&["decide", "atlas", "inspect", "--at", "0"], 0, None),
+        (&["decide", "atlas", "inspect", "--typo", "x"], 2, None),
+        (
+            &["decide", "commit", "dp:x", "--expect-rev", "1"],
+            4,
+            Some("RC-612"),
+        ),
+        (&["world", "list", "--limit", "500"], 0, None),
+        (&["world", "list", "--limit", "501"], 2, None),
+        (&["src", "promote"], 2, None),
+        (&["release", "approve", "d:x"], 7, Some("RC-312")),
+        (&["authority", "mint"], 7, Some("RC-312")),
+    ];
+    eprintln!("enrolled {} requests in two renderings", cases.len());
+    for (args, exit, rc) in cases {
+        let invoke = |robot: &str| {
+            let child = std::process::Command::new(env!("CARGO_BIN_EXE_frr"))
+                .args(args)
+                .env("FRR_ROBOT", robot)
+                .env("XDG_STATE_HOME", &state)
+                .current_dir(&state)
+                .output()
+                .unwrap();
+            let stderr = String::from_utf8(child.stderr).unwrap();
+            let stdout = String::from_utf8(child.stdout).unwrap();
+            eprintln!(
+                "{args:?} robot={robot} status={} stderr={stderr} stdout={stdout}",
+                child.status
+            );
+            assert!(stderr.contains(DEGRADED_DIAGNOSTIC));
+            assert_eq!(child.status.code(), Some(exit));
+            assert!(
+                std::fs::read_dir(&state).unwrap().next().is_none(),
+                "{args:?} wrote state"
+            );
+            stdout
+        };
+        let stdout = invoke("1");
+        let env: Value = serde_json::from_str(&stdout).unwrap();
+        assert_read_only(&env);
+        assert_eq!(refusal_code(&env).as_deref(), rc);
+        if exit == 0 {
+            assert_eq!(env["data"]["served"], false);
+        } else if exit == 2 {
+            assert_eq!(env["event"], "frr.usage/1");
+        }
+        let digest = data_digest(&env["data"]);
+        assert_eq!(env["data_digest"], digest);
+        let human = invoke("0");
+        assert!(human.contains(&format!("data_digest {digest}")));
+    }
+}
+
 fn words_of(verb: &str) -> Vec<String> {
     frr_verbs::cli_name(verb)
         .trim_start_matches("frr ")
@@ -184,7 +417,14 @@ fn mutating_verb_rc612_exit4() {
     // Every non-read, non-release verb is refused the same way.
     for e in &registry().verbs {
         if e.verb.kind != VerbKind::Read && !e.verb.refusals.iter().any(|c| c.raw() == 312) {
-            let w = words_of(&e.verb.name.0);
+            let mut w = words_of(&e.verb.name.0);
+            if !e.ops.is_empty() {
+                // A bare family is no longer a valid mutation. Retain the
+                // actual RC-612 check with an operation from this row.
+                let bare = run(&w.iter().map(String::as_str).collect::<Vec<_>>());
+                assert_eq!((bare.exit, refusal_code(&envelope(&bare))), (2, None));
+                w.push(e.ops[0].name.clone());
+            }
             let o = run(&w.iter().map(String::as_str).collect::<Vec<_>>());
             assert_eq!(
                 (o.exit, refusal_code(&envelope(&o))),

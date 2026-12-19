@@ -66,61 +66,70 @@ impl Context {
     }
 }
 
-/// A parsed command line: leading words, global flags and verb flags.
+/// Keep the argv offsets until the command's own schema is known. An absent
+/// value and an explicitly supplied empty string are different inputs.
+#[derive(Debug, Clone)]
+pub(crate) struct OptionArg {
+    pub position: usize,
+    pub name: String,
+    pub value: Option<String>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Req {
     pub words: Vec<String>,
+    pub positions: Vec<usize>,
+    pub options: Vec<OptionArg>,
     pub robot_flag: bool,
     pub help: bool,
     pub version: bool,
-    pub max_tokens: Option<u32>,
-    pub cluster: Option<String>,
-    pub section: Option<String>,
-    /// `--key`: the client-supplied idempotency key (checked before anything is sent).
-    pub key: Option<String>,
     pub bad_flag: Option<String>,
+}
+
+impl Req {
+    fn value(&self, name: &str) -> Option<&str> {
+        self.options
+            .iter()
+            .find(|o| o.name == name)?
+            .value
+            .as_deref()
+    }
 }
 
 fn parse(argv: &[String]) -> Req {
     let mut r = Req::default();
-    let mut i = 0;
-    while i < argv.len() {
-        let a = argv[i].as_str();
-        let value = argv.get(i + 1).filter(|v| !v.starts_with("--")).cloned();
-        match a {
-            "--robot" | "--json" => r.robot_flag = true,
-            "--help" | "-h" => r.help = true,
-            "--version" => r.version = true,
-            "--max-tokens" | "--cluster" | "--section" => {
-                let Some(v) = value else {
-                    r.bad_flag = Some(format!("{a} needs a value"));
-                    i += 1;
-                    continue;
-                };
-                match a {
-                    "--max-tokens" => match v.parse() {
-                        Ok(n) => r.max_tokens = Some(n),
-                        Err(_) => r.bad_flag = Some(format!("--max-tokens `{v}` is not a count")),
-                    },
-                    "--cluster" => r.cluster = Some(v),
-                    _ => r.section = Some(v),
-                }
-                i += 2;
-                continue;
-            }
-            "--key" => {
-                r.key = Some(argv.get(i + 1).cloned().unwrap_or_default());
-                i += 2;
-                continue;
-            }
-            _ if a.starts_with("--") => {
-                // A verb flag: it takes the next token as its value unless that is another flag.
-                i += if value.is_some() { 2 } else { 1 };
-                continue;
-            }
-            _ => r.words.push(a.to_owned()),
+    let mut args = argv.iter().enumerate().peekable();
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some((i, arg)) = args.next() {
+        let name = match arg.as_str() {
+            "--json" => "--robot",
+            "-h" => "--help",
+            other => other,
+        };
+        if !name.starts_with('-') {
+            r.words.push(arg.clone());
+            r.positions.push(i + 1);
+            continue;
         }
-        i += 1;
+        if !seen.insert(name) {
+            r.bad_flag
+                .get_or_insert_with(|| format!("argument {} repeats {name}", i + 1));
+        }
+        match name {
+            "--robot" => r.robot_flag = true,
+            "--help" => r.help = true,
+            "--version" => r.version = true,
+            _ => {
+                let value = args
+                    .next_if(|(_, v)| !v.starts_with("--") && *v != "-h")
+                    .map(|(_, value)| value.clone());
+                r.options.push(OptionArg {
+                    position: i + 1,
+                    name: name.to_owned(),
+                    value,
+                });
+            }
+        }
     }
     r
 }

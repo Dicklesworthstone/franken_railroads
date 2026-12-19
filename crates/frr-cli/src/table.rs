@@ -52,7 +52,7 @@ fn by_words() -> &'static BTreeMap<String, usize> {
 pub(crate) enum Resolved {
     Verb {
         entry: &'static VerbEntry,
-        op: Option<String>,
+        consumed: usize,
     },
     Consolidated {
         spelling: String,
@@ -67,13 +67,15 @@ pub(crate) enum Resolved {
 pub(crate) fn resolve(words: &[String]) -> Resolved {
     let reg = registry();
     for k in (1..=words.len().min(3)).rev() {
+        if words[..k]
+            .iter()
+            .any(|word| word.contains(char::is_whitespace))
+        {
+            continue;
+        }
         if let Some(&i) = by_words().get(&words[..k].join(" ")) {
             let entry = &reg.verbs[i];
-            let op = words
-                .get(k)
-                .filter(|w| entry.ops.iter().any(|o| &o.name == *w))
-                .cloned();
-            return Resolved::Verb { entry, op };
+            return Resolved::Verb { entry, consumed: k };
         }
     }
     for k in (1..=words.len().min(3)).rev() {
@@ -103,10 +105,48 @@ pub(crate) fn verb_mode(e: &VerbEntry) -> Mode {
 }
 
 pub(crate) fn dispatch(req: &Req, ctx: &Context, out: &mut Out) {
+    let w: Vec<&str> = req.words.iter().map(String::as_str).collect();
+    let resolved = resolve(&req.words);
+    // Reserved paths always reach the human-only refusal, even if someone
+    // appends flags that would be invalid on an ordinary request.
+    if let Resolved::Verb { entry, .. } = &resolved
+        && is_release_only(entry)
+    {
+        return run_verb(req, entry, None, out);
+    }
     if let Some(msg) = &req.bad_flag {
         return usage(out, "bad_flag", msg, None);
     }
-    let w: Vec<&str> = req.words.iter().map(String::as_str).collect();
+    if req.version && (!w.is_empty() || req.help || !req.options.is_empty()) {
+        return usage(
+            out,
+            "bad_flag",
+            "--version takes no command or options",
+            None,
+        );
+    }
+    if !matches!(resolved, Resolved::Verb { .. }) {
+        for option in &req.options {
+            let valid = match (w.as_slice(), option.name.as_str(), option.value.as_deref()) {
+                (["verbs"], "--cluster", Some(v)) | (["robot-docs"], "--section", Some(v)) => {
+                    !v.is_empty()
+                }
+                (["robot-docs"], "--max-tokens", Some(v)) => v.parse::<u32>().is_ok_and(|n| n > 0),
+                _ => false,
+            };
+            if !valid {
+                return usage(
+                    out,
+                    "bad_flag",
+                    &format!(
+                        "invalid option {} at argument {}",
+                        option.name, option.position
+                    ),
+                    None,
+                );
+            }
+        }
+    }
     match w.as_slice() {
         [] if req.version => out.emit(Emit::ok(
             "frr.version",
@@ -114,16 +154,16 @@ pub(crate) fn dispatch(req: &Req, ctx: &Context, out: &mut Out) {
         )),
         [] if req.help => out.emit(meta::verbs(None)),
         [] => out.emit(meta::triage(ctx)),
-        ["verbs"] => match &req.cluster {
+        ["verbs"] => match req.value("--cluster") {
             Some(c) if !registry().cluster_counts().contains_key(c) => {
                 usage(out, "unknown_cluster", &format!("no cluster `{c}`"), None);
             }
-            c => out.emit(meta::verbs(c.as_deref())),
+            c => out.emit(meta::verbs(c)),
         },
         ["robot-docs"] => out.emit(meta::robot_docs(
             ctx,
-            req.max_tokens,
-            req.section.as_deref(),
+            req.value("--max-tokens").and_then(|n| n.parse().ok()),
+            req.value("--section"),
         )),
         ["robot", "schema", id] => match meta::robot_schema(id) {
             Some(e) => out.emit(e),
@@ -134,13 +174,13 @@ pub(crate) fn dispatch(req: &Req, ctx: &Context, out: &mut Out) {
         ["doctor", "apply", digest] => out.emit(doctor::apply(ctx, digest)),
         ["next"] => out.emit(meta::next(ctx)),
         ["retry", request_ref] => retry(ctx, request_ref, out),
-        _ => verb(req, out),
+        _ => verb(req, resolved, out),
     }
 }
 
-fn verb(req: &Req, out: &mut Out) {
-    let (entry, op) = match resolve(&req.words) {
-        Resolved::Verb { entry, op } => (entry, op),
+fn verb(req: &Req, resolved: Resolved, out: &mut Out) {
+    let (entry, consumed) = match resolved {
+        Resolved::Verb { entry, consumed } => (entry, consumed),
         Resolved::Consolidated { spelling } => {
             let form = registry()
                 .consolidated(&spelling)
@@ -187,7 +227,78 @@ fn verb(req: &Req, out: &mut Out) {
             );
         }
     };
-    run_verb(req, entry, op.as_deref(), out);
+    match validate_input(req, entry, consumed) {
+        Ok(op) => run_verb(req, entry, op, out),
+        Err(detail) => usage(out, "bad_input", &detail, None),
+    }
+}
+
+/// Operation names are positional. Paging and budget options come from
+/// the same generated schema exposed by `robot schema`. The wire key for
+/// a fresh mutation is supplied by the journal at submission (BD-0054).
+/// M0 validates a supplied key but never mints one on the refusal path.
+fn validate_input<'a>(
+    req: &'a Req,
+    entry: &VerbEntry,
+    consumed: usize,
+) -> Result<Option<&'a str>, String> {
+    let name = entry.verb.name.0.as_str();
+    let suffix = &req.words[consumed..];
+    let op = match suffix {
+        [] if entry.ops.is_empty() || req.help => None,
+        [] => return Err(format!("{name} requires an operation")),
+        [word] if entry.ops.iter().any(|op| op.name == *word) => Some(word.as_str()),
+        // The Cab commit command names a proposal and optionally supplies
+        // its revision in addition to the generic idempotency envelope.
+        [dp] if name == "decide.commit"
+            && dp
+                .strip_prefix("dp:")
+                .is_some_and(|s| !s.is_empty() && !s.contains(char::is_whitespace)) =>
+        {
+            None
+        }
+        _ => {
+            let recognized = entry.ops.iter().any(|op| op.name == suffix[0]);
+            let at = consumed + usize::from(recognized);
+            return Err(format!(
+                "unexpected argument {} for {name}",
+                req.positions[at]
+            ));
+        }
+    };
+    let schema = frr_verbs::schema::input_schema(entry);
+    for option in &req.options {
+        let flag = option.name.as_str();
+        let bad = || format!("invalid {flag} at argument {} for {name}", option.position);
+        let value = option
+            .value
+            .as_deref()
+            .ok_or_else(|| format!("{flag} needs a value at argument {}", option.position))?;
+        if name == "decide.commit" && flag == "--expect-rev" && !suffix.is_empty() {
+            value.parse::<u64>().map_err(|_| bad())?;
+            continue;
+        }
+        let field = flag
+            .strip_prefix("--")
+            .filter(|f| !f.contains('_') && *f != "op")
+            .ok_or_else(bad)?
+            .replace('-', "_");
+        let spec = &schema["properties"][&field];
+        match spec["type"].as_str() {
+            Some("string")
+                if value.chars().count() as u64 >= spec["minLength"].as_u64().unwrap_or(0) => {}
+            Some("integer") => {
+                let n = value.parse::<u64>().map_err(|_| bad())?;
+                if n < spec["minimum"].as_u64().unwrap_or(0)
+                    || n > spec["maximum"].as_u64().unwrap_or(u64::MAX)
+                {
+                    return Err(bad());
+                }
+            }
+            _ => return Err(bad()),
+        }
+    }
+    Ok(op)
 }
 
 fn run_verb(req: &Req, entry: &'static VerbEntry, op: Option<&str>, out: &mut Out) {
@@ -215,7 +326,7 @@ fn run_verb(req: &Req, entry: &'static VerbEntry, op: Option<&str>, out: &mut Ou
         ));
     }
     if entry.verb.kind != VerbKind::Read {
-        if let Some(k) = &req.key
+        if let Some(k) = req.value("--key")
             && let Err(e) = journal::check_key(k)
         {
             return usage(

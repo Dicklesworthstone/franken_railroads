@@ -124,7 +124,11 @@ fn placeholder(flag: &str) -> String {
 /// (CI-checked by `help_has_two_examples_and_refusals`). Registry `Example` rows (fixture plus
 /// golden, PO-CAB-10) replace these once BD-0056's fixtures exist.
 pub(crate) fn examples(e: &VerbEntry) -> Vec<Value> {
-    let base = format!("frr {}", cli_words(&e.verb.name.0));
+    let mut base = format!("frr {}", cli_words(&e.verb.name.0));
+    if let Some(op) = e.ops.first() {
+        base.push(' ');
+        base.push_str(&op.name);
+    }
     let first = e
         .flags
         .first()
