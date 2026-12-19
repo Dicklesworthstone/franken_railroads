@@ -159,6 +159,86 @@ fn finding_roots(r: &Report, rule: &str) -> BTreeSet<Option<String>> {
         .collect()
 }
 
+/// BD-0044. Capture the two actual target closures once, even when both
+/// assertions run in the same process. A package in Cargo.lock alone
+/// is insufficient to show whether it linked into the selected root.
+fn store_closures() -> &'static Report {
+    static REPORT: std::sync::OnceLock<Report> = std::sync::OnceLock::new();
+    REPORT.get_or_init(|| {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let mut config = opts(repo, &["frr-store", "frr-runtime-native-store"]);
+        config.fixture = None;
+        config.topology = repo.join("registries/topology.toml");
+        config.rules = repo.join("registries/closure_rules.toml");
+        config.cargo.locked = true;
+        config.out =
+            Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("bd0044-{}", std::process::id()));
+        run_with(&config)
+    })
+}
+
+#[test]
+fn one_asupersync_with_native_store() {
+    let c = closure(store_closures(), "frr-runtime-native-store");
+    assert!(c.eligible);
+    for (name, version) in [("asupersync", "0.7.0"), ("fsqlite", "0.5.1")] {
+        let ids: Vec<_> = c
+            .resolved_packages
+            .iter()
+            .filter(|id| c.name(id) == name)
+            .collect();
+        assert_eq!(ids.len(), 1, "{name}: {ids:?}");
+        let package = &c.packages[ids[0]];
+        assert_eq!(package.version, version);
+        if name == "fsqlite" {
+            assert!(
+                package
+                    .source
+                    .contains("b6586d7a50645dbda4e94afb06d4a3a2c789a2ab")
+            );
+        }
+        eprintln!("native {package:?}");
+    }
+}
+
+#[test]
+fn store_closure_zero_asupersync() {
+    let c = closure(store_closures(), "frr-store");
+    assert!(c.eligible);
+    for p in &c.resolved_packages {
+        assert!(
+            c.name(p) != "asupersync" && !c.name(p).starts_with("fsqlite"),
+            "{p:?}"
+        );
+    }
+    // The mutant alone uses a scratch workspace. Its deliberately misplaced
+    // direct dependency also pulls the runtime into the pure closure.
+    let ws = fixture("mut-store-links-fsqlite");
+    for name in ["frr-store", "fsqlite"] {
+        let dir = ws.join("crates").join(name);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("Cargo.toml"),format!("[package]\nname = \"{name}\"\nversion.workspace = true\nedition.workspace = true\n[dependencies]\n")).unwrap();
+        fs::write(
+            dir.join("src/lib.rs"),
+            format!("pub const ID: &str = \"{name}\";\n"),
+        )
+        .unwrap();
+    }
+    plant_edge(&ws, "fsqlite", "asupersync");
+    add_root(
+        &ws,
+        "[[root]]\nid = \"store\"\npackage = \"frr-store\"\ntarget = \"lib\"\nlane = \"open\"\nasupersync = \"none\"\n",
+    );
+    assert!(hits(&run(&ws, &["store"])).is_empty());
+    add_dep(&ws, "frr-store", "fsqlite");
+    let mutant = run(&ws, &["store"]);
+    let failures = hits(&mutant);
+    assert!(
+        failures.contains("asup/count") && failures.contains("topology/undeclared-edge"),
+        "{failures:?}"
+    );
+}
+
 /// Case 1.
 #[test]
 fn planted_kernel_runtime_edge() {

@@ -18,6 +18,8 @@
 pub mod admission;
 pub mod clock;
 pub mod job;
+#[cfg(feature = "native-store")]
+pub mod native_store;
 pub mod region;
 pub mod supervise;
 pub mod sweep;

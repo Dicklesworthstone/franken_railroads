@@ -16,6 +16,9 @@ asupersync = { version = "=0.7.0", default-features = false, features = ["slim-r
 blake3 = { version = "1", features = ["pure"] }
 fa-money-core = { git = "https://github.com/Dicklesworthstone/franken_accounting", rev = "f32c64a610fc1a3ab19f950d4f98057927ee29f9", default-features = false }
 flate2 = "1"
+# BD-0044. The registry release of 0.5.1 links asupersync 0.6.x.
+# Pin the reviewed workspace with the same runtime as Ballast.
+fsqlite = { git = "https://github.com/Dicklesworthstone/frankensqlite", rev = "b6586d7a50645dbda4e94afb06d4a3a2c789a2ab", version = "=0.5.1", default-features = false, features = ["native"] }
 frr-claim = { path = "crates/frr-claim" }
 frr-core = { path = "crates/frr-core" }
 frr-crew = { path = "crates/frr-crew" }

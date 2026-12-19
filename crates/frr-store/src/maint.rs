@@ -67,6 +67,8 @@ impl RetentionPolicy {
 pub enum ReclaimClosedReason {
     PartialCensus,
     ActiveWriters,
+    /// An unreadable or uncommittable generation cannot establish a safe census.
+    Durability,
 }
 
 /// Deterministic summary returned by [`Maintenance::reclaim`].

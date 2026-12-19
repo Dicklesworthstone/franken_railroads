@@ -4,6 +4,8 @@
 //! Pure deterministic (`D0`): uses only ordered maps (`BTreeMap`/`BTreeSet`) and integer arithmetic
 //! with zero ambient time, entropy, or I/O.
 
+pub mod transaction;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 

@@ -192,6 +192,14 @@ lane = "open"
 asupersync = "0.7.0"
 
 [[root]]
+id = "frr-runtime-native-store"
+package = "frr-runtime"
+target = "lib"
+features = ["native-store"]
+lane = "open"
+asupersync = "0.7.0"
+
+[[root]]
 id = "frr-bench"
 package = "frr-bench"
 target = "bin:frr-bench"
