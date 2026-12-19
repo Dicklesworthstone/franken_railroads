@@ -154,6 +154,10 @@ struct RunnerState {
     last_completed_step: Option<String>,
     sampled_bytes_admitted: u64,
     truncated: bool,
+    // Hash only the bytes actually retained after masking. A null entry
+    // records a sample, which cannot establish purity of the whole stream.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    cab_stderr_sha256: BTreeMap<String, Option<String>>,
     replay_refs: Vec<ReplayRef>,
 }
 
@@ -601,6 +605,7 @@ struct ChildCapture {
     stdout: io::Result<Vec<u8>>,
     diag_admitted: u64,
     diag_truncated: bool,
+    cab_stderr_sha256: Option<String>,
 }
 
 fn run_child_bounded(
@@ -622,6 +627,7 @@ fn run_child_bounded(
     let (stdout_pipe, stderr_pipe) = (child.stdout.take(), child.stderr.take());
 
     let (mut diag_admitted, mut diag_truncated) = (0u64, false);
+    let mut cab_stderr_sha256 = None;
     let cap = diag_budget.min(usize::MAX as u64) as usize;
     let out_cap = if capture_stdout_for_envelope {
         MAX_ENVELOPE_BYTES
@@ -658,6 +664,9 @@ fn run_child_bounded(
         mask_diagnostics(&mut diag, trunc, secrets);
         write_capture(diag_path, &diag, marker)?;
         diag_admitted = (diag.len() + marker_len) as u64;
+        if capture_stdout_for_envelope && !trunc {
+            cab_stderr_sha256 = Some(Digest::sha256_bytes(&diag).as_str().to_owned());
+        }
         // A complete JSON prefix followed by discarded bytes can parse and
         // match its own recorded digest. Cab stdout is never a sample.
         if capture_stdout_for_envelope && out_trunc {
@@ -671,6 +680,7 @@ fn run_child_bounded(
         stdout,
         diag_admitted,
         diag_truncated,
+        cab_stderr_sha256,
     })
 }
 
@@ -825,6 +835,11 @@ impl PreparedStep<'_> {
             .saturating_add(cap.diag_admitted);
         if cap.diag_truncated {
             self.state.truncated = true;
+        }
+        if cap_stdout {
+            self.state
+                .cab_stderr_sha256
+                .insert(self.step_id.to_owned(), cap.cab_stderr_sha256);
         }
         let Some(code) = cap.status.code() else {
             let sig = termination_signal(cap.status)

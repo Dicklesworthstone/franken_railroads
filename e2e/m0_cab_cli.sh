@@ -26,7 +26,7 @@
 #   14. doctor_apply_other  `frr doctor apply <zeros>`: exit 6, RC-632, nothing executed
 #   15. envelopes           every captured stdout is one envelope with the four flags and
 #                           effect.execution_authorized false; 14 byte-exact output digests;
-#                           no envelope on stderr; no exit 1; steps 2
+#                           14 complete, byte-verified diagnostics; no envelope on stderr; no exit 1; steps 2
 #                           and 4 carry the same data_digest; the refused apply created nothing
 #
 # Inputs (the script never invokes cargo):
@@ -97,7 +97,7 @@ P11='data.error == "consolidated_spelling" && data.hint_verb == "src.admit" && d
 P12='data.summary.parity_mcp == "missing-capability" && data.summary.parity_tui == "missing-capability" && data.summary.parity_annex == "missing-capability" && data.summary.asupersync_packages == 1'
 P13='len(data.plan) == 1'
 P14='len(data.executed) == 0'
-P15='envelopes == 14 && verified_digests == 14 && len(capture_errors) == 0 && bad_lines == 0 && flags_true == 0 && exit_one == 0 && stderr_envelopes == 0 && help_digest_equal == true && apply_executed == false'
+P15='envelopes == 14 && verified_digests == 14 && verified_stderr == 14 && len(capture_errors) == 0 && bad_lines == 0 && flags_true == 0 && exit_one == 0 && stderr_envelopes == 0 && help_digest_equal == true && apply_executed == false'
 
 cab() { # step expected_exit expected_refusal|- predicate
   local r=""

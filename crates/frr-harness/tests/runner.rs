@@ -548,6 +548,59 @@ fn runner_cab_digest_audit() {
         assert!(bad.stdout.is_empty(), "partial digest list for {name}");
     }
 
+    // Generate complete, empty and sampled diagnostics through real child
+    // pipes. The Python audit below consumes these retained bytes and digests.
+    let inputs = dir.join("diagnostics");
+    let mut spec = self_test_spec(
+        "test_stderr",
+        vec![
+            cab_planned("verbs", 0, None, None),
+            cab_planned("help", 0, None, None),
+            cab_planned("noisy", 0, None, None),
+        ],
+    );
+    spec.secret_values = vec!["MASKME".into()];
+    spec.byte_budget = Some(16384);
+    assert_eq!(init_plan(&inputs, spec, None, None).exit_code, EXIT_OK);
+    let masked = run_cab_step(
+        &inputs,
+        "verbs",
+        &[
+            "/bin/sh".into(),
+            "-c".into(),
+            r#"printf '\377:MASKME\r\n' >&2; exec "$1" flags"#.into(),
+            "diagnostic".into(),
+            stub_frr_str(),
+        ],
+    );
+    assert_eq!(masked.exit_code, EXIT_OK, "{}", masked.stderr);
+    for (step, verb) in [("help", "flags"), ("noisy", "flood")] {
+        let result = run_cab_step(&inputs, step, &[stub_frr_str(), verb.into()]);
+        assert_eq!(result.exit_code, EXIT_OK, "{}", result.stderr);
+    }
+    // An ordinary bounded harness run may finish with a diagnostic sample.
+    assert_eq!(finish_run(&inputs).exit_code, EXIT_OK);
+    assert_eq!(
+        fs::read(inputs.join("steps/verbs/stderr.diag")).unwrap(),
+        b"\xff:******\r\n"
+    );
+    assert!(
+        fs::read(inputs.join("steps/help/stderr.diag"))
+            .unwrap()
+            .is_empty()
+    );
+    let state: Value =
+        serde_json::from_slice(&fs::read(inputs.join("runner_state.json")).unwrap()).unwrap();
+    assert_eq!(
+        state["cab_stderr_sha256"]["verbs"],
+        Digest::sha256_bytes(b"\xff:******\r\n").as_str()
+    );
+    assert_eq!(
+        state["cab_stderr_sha256"]["help"],
+        Digest::sha256_bytes(b"").as_str()
+    );
+    assert_eq!(state["cab_stderr_sha256"].get("noisy"), Some(&Value::Null));
+
     // Exercise the production Python-to-Rust subprocess and evaluate the actual
     // shell predicate on synthetic wire controls, without running the Cab itself.
     let e2e = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../e2e");
@@ -575,6 +628,10 @@ fn runner_cab_digest_audit() {
     let damaged = summary("damaged");
     eprintln!("Cab capture self-test: intact={intact} damaged={damaged}");
     assert!(frr_harness::runner::evaluate_predicate(&intact, p15).unwrap());
+    assert_eq!(intact["verified_stderr"], 14);
+    intact["verified_stderr"] = json!(13);
+    assert!(!frr_harness::runner::evaluate_predicate(&intact, p15).unwrap());
+    intact["verified_stderr"] = json!(14);
     assert_eq!(intact["verified_digests"], 14);
     intact["verified_digests"] = json!(13);
     assert!(!frr_harness::runner::evaluate_predicate(&intact, p15).unwrap());
@@ -587,6 +644,18 @@ fn runner_cab_digest_audit() {
         ])
     );
     assert!(!frr_harness::runner::evaluate_predicate(&damaged, p15).unwrap());
+    for (case, error) in [
+        ("cleared", "stderr digest mismatch: verbs"),
+        ("changed", "stderr digest mismatch: verbs"),
+        ("sampled", "truncated stderr: verbs"),
+    ] {
+        let result = summary(case);
+        eprintln!("Cab diagnostic self-test: {case}={result}");
+        assert_eq!(result["verified_digests"], 14);
+        assert_eq!(result["verified_stderr"], 13);
+        assert_eq!(result["capture_errors"], json!([error]));
+        assert!(!frr_harness::runner::evaluate_predicate(&result, p15).unwrap());
+    }
 }
 
 #[test]

@@ -1,5 +1,6 @@
 """BDX-0055 unit tests for the BD-0053 capture inventory. Run with python3 -I."""
 
+import hashlib
 import io
 import itertools
 import json
@@ -180,6 +181,38 @@ class CaptureDigest(unittest.TestCase):
         self.assertEqual(check([], {}, []), (0, ["invalid Cab digest response"]))
 
 
+class DiagnosticEvidence(unittest.TestCase):
+    def setUp(self):
+        self.digests = {s: "sha256:" + hashlib.sha256(s.encode()).hexdigest()
+                        for s in helper["CAB_STEPS"]}
+        self.check = helper["match_stderr"]
+
+    def test_complete_empty_and_sampled_are_distinct(self):
+        empty = dict.fromkeys(self.digests, "sha256:" + hashlib.sha256(b"").hexdigest())
+        self.assertEqual(self.check(empty, empty), (14, []))
+        for step in empty:
+            with self.subTest(step=step):
+                self.assertEqual(self.check({**empty, step: None}, empty),
+                                 (13, ["truncated stderr: " + step]))
+                self.assertEqual(self.check(self.digests, {**self.digests, step: empty[step]}),
+                                 (13, ["stderr digest mismatch: " + step]))
+
+    def test_diagnostic_roster_and_swaps(self):
+        for step in self.digests:
+            missing = self.digests.copy()
+            del missing[step]
+            with self.subTest(step=step):
+                self.assertEqual(self.check(self.digests, missing), (13, []))
+                for invalid in (missing, dict(missing, unknown=""), dict(self.digests, extra=None)):
+                    self.assertEqual(self.check(invalid, self.digests), (0, ["invalid Cab diagnostic evidence"]))
+        for a, b in itertools.combinations(self.digests, 2):
+            changed = self.digests.copy()
+            changed[a], changed[b] = changed[b], changed[a]
+            with self.subTest(a=a, b=b):
+                self.assertEqual(self.check(self.digests, changed),
+                                 (12, ["stderr digest mismatch: " + s for s in (a, b)]))
+
+
 class CommandIdentity(unittest.TestCase):
     def setUp(self):
         # Isolated identity controls. The saved-session replay exercises the real wire payloads.
@@ -236,7 +269,7 @@ class CommandIdentity(unittest.TestCase):
 def exercise_native_audit(scratch):
     """Called by runner_cab_digest_audit with the just-built harness and fresh test directories."""
     identity = {"run_id": "byte-control", "script": "m0_cab_cli"}
-    plan = dict(identity, steps=[])
+    plan = dict(identity, steps=[], budget={"byte_budget": 16384})
     rows, frames = [], {}
     refusals = {"mutating_refused": (4, "RC-612"), "release_approve": (7, "RC-312"),
                 "authority_mint": (7, "RC-312"), "doctor_apply_other": (6, "RC-632")}
@@ -255,8 +288,18 @@ def exercise_native_audit(scratch):
     # Freeze the log once. Never recompute a logged digest from a damaged capture.
     for row, digest in zip(rows, helper["capture_digests"](b"".join(frames.values()))):
         row["output_digest"] = digest
-    for case in ("intact", "damaged"):
+    inputs = Path(scratch) / "diagnostics"
+    recorded = json.loads((inputs / "runner_state.json").read_bytes())["cab_stderr_sha256"]
+    # Retain the exact bytes of the masked and empty streams. The other
+    # synthetic steps use independently hashed empty-file controls.
+    expected = dict.fromkeys(frames, "sha256:" + hashlib.sha256(b"").hexdigest())
+    diagnostics = dict.fromkeys(frames, b"")
+    for name in ("verbs", "help"):
+        expected[name] = recorded[name]
+        diagnostics[name] = (inputs / "steps" / name / "stderr.diag").read_bytes()
+    for case in ("intact", "damaged", "cleared", "changed", "sampled"):
         run = Path(scratch) / case
+        digests = expected.copy()
         for step, raw in frames.items():
             folder = run / "steps" / step
             folder.mkdir(parents=True)
@@ -266,8 +309,18 @@ def exercise_native_audit(scratch):
                 if step == "help":
                     raw = raw[:-1] + b" \n"
             (folder / "envelope.json").write_bytes(raw)
-            (folder / "stderr.diag").write_bytes(b"")
+            diag = diagnostics[step]
+            if step == "verbs":
+                if case == "cleared":
+                    diag = b""
+                elif case == "changed":
+                    diag = b"\xfe" + diag[1:]  # Same length and same lossy Unicode rendering.
+                elif case == "sampled":
+                    diag = (inputs / "steps/noisy/stderr.diag").read_bytes()
+                    digests[step] = recorded["noisy"]
+            (folder / "stderr.diag").write_bytes(diag)
         (run / "plan.json").write_text(json.dumps(plan))
+        (run / "runner_state.json").write_text(json.dumps({"cab_stderr_sha256": digests}))
         (run / "log.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
         helper["envelopes"](run, run / "absent", run / "envelopes.json")
 

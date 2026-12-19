@@ -14,9 +14,11 @@ Reads `<run_dir>/steps/<step>/envelope.json` (stdout) and `stderr.diag` (stderr)
   help_digest_equal `frr --help` and `frr verbs` carry the same data_digest
   apply_executed    the refused `doctor apply` executed a repair (its state directory now exists)
   verified_digests  captured stdout lines matching their exact logged BLAKE3 output_digest
+  verified_stderr   complete diagnostic files matching the runner's per-step SHA-256 digests
   capture_errors    file inventory, run identity, sequence or planned outcome mismatches
 """
 
+import hashlib
 import json
 import os
 import re
@@ -174,6 +176,46 @@ def count_stderr_envelopes(lines):
     return count
 
 
+def match_stderr(expected, observed):
+    """A masked, complete stream can be empty. A sample cannot prove stream purity."""
+    if not isinstance(expected, dict) or set(expected) != set(CAB_STEPS):
+        return 0, ["invalid Cab diagnostic evidence"]
+    errors = []
+    for step, digest in observed.items():
+        if expected[step] is None:
+            errors.append(f"truncated stderr: {step}")
+        elif expected[step] != digest:
+            errors.append(f"stderr digest mismatch: {step}")
+    return len(observed) - len(errors), errors
+
+
+def verify_stderr(run, plan, records, observed, size):
+    try:
+        state = decode_json((run / "runner_state.json").read_text(encoding="utf-8"))
+        if not isinstance(state, dict):
+            raise ValueError("invalid runner state")
+        if "cab_stderr_sha256" not in state:
+            # Historical completed runs only recorded a total including the
+            # final producer. Check that total, never grant per-step credit.
+            summaries = [r for r in records if r["tag"] == "summary"]
+            if (len(summaries) != 1 or summaries[0]["run_id"] != plan["run_id"]
+                    or summaries[0]["script"] != plan["script"] or state["finished"] is not True):
+                raise ValueError("missing stderr digests")
+            budget = summaries[0]["budget"]
+            total = budget["sampled_bytes_admitted"]
+            producer = run / "steps" / "envelopes" / "producer.diag"
+            if (type(total) is not int or type(state["sampled_bytes_admitted"]) is not int
+                    or total != state["sampled_bytes_admitted"]
+                    or budget["truncated"] is not False or state["truncated"] is not False
+                    or producer.is_symlink() or not producer.is_file()
+                    or size + producer.stat().st_size != total):
+                return 0, ["incomplete historical diagnostics"]
+            return 0, []
+        return match_stderr(state["cab_stderr_sha256"], observed)
+    except (KeyError, TypeError, ValueError, RecursionError, OSError):
+        return 0, ["invalid Cab diagnostic evidence"]
+
+
 def capture_errors(plan, records, captures):
     errors = []
     if plan["script"] != "m0_cab_cli" or not isinstance(plan["run_id"], str) or not plan["run_id"].strip():
@@ -216,9 +258,12 @@ def envelopes(run_dir, state_dir, out):
         records = [decode_json(x) for x in (run / "log.jsonl").read_text(encoding="utf-8").split("\n")
                    if x.strip()]
         errors = capture_errors(plan, records, captures)
+        byte_budget = plan["budget"]["byte_budget"]
+        if type(byte_budget) is not int or byte_budget < 0:
+            raise ValueError("invalid run budget")
     except (KeyError, TypeError, ValueError, RecursionError, OSError):
         errors = ["invalid Cab plan or log"]
-        records = []
+        plan, records, byte_budget = {}, [], 0
     by_step = {r["step"]: r for r in records
                if r["tag"] == "cab_step" and isinstance(r["step"], str)}
     steps = [run / "steps" / step for step in CAB_STEPS if (step, "envelope.json") in captures]
@@ -243,14 +288,27 @@ def envelopes(run_dir, state_dir, out):
             flags_true += sum(1 for f in FLAGS if env["flags"].get(f) is not False)
             flags_true += env["effect"].get("execution_authorized") is not False
             digests[s.name] = env["data_digest"]
-        diag = s / "stderr.diag"
-        if (s.name, "stderr.diag") not in captures:
+    diagnostics = {}
+    diag_size = 0
+    for step in CAB_STEPS:
+        if (step, "stderr.diag") not in captures:
             continue
         try:
-            with diag.open(encoding="utf-8", errors="replace") as stream:
-                stderr_env += count_stderr_envelopes(stream)
-        except (OSError, RecursionError):
-            errors.append(f"unreadable {s.name}/stderr.diag")
+            with (run / "steps" / step / "stderr.diag").open("rb") as stream:
+                raw = stream.read(byte_budget - diag_size + 1)
+            if len(raw) > byte_budget - diag_size:
+                errors.append(f"diagnostic budget exceeded: {step}")
+                continue
+            diag_size += len(raw)
+            diagnostics[step] = "sha256:" + hashlib.sha256(raw).hexdigest()
+            # Split raw bytes before decoding. Unicode separators in a JSON
+            # string must not obscure the enclosing event.
+            stderr_env += count_stderr_envelopes(line.decode("utf-8", errors="replace")
+                                                 for line in raw.splitlines())
+        except (OSError, OverflowError, RecursionError):
+            errors.append(f"unreadable {step}/stderr.diag")
+    verified_stderr, failures = verify_stderr(run, plan, records, diagnostics, diag_size)
+    errors.extend(failures)
     if names:
         try:
             verified, failures = verify_digests(names, by_step, capture_digests(payload))
@@ -262,6 +320,7 @@ def envelopes(run_dir, state_dir, out):
         "capture_errors": errors,
         "envelopes": len(steps),
         "verified_digests": verified,
+        "verified_stderr": verified_stderr,
         "bad_lines": bad,
         "flags_true": flags_true,
         "exit_one": exit_one,
