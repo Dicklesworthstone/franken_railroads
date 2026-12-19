@@ -56,12 +56,23 @@ const REC: ClaimType = ClaimType::Reconciliation {
 /// Test 1: a public parity Claim whose check resolves to `Reconciliation` -> finding; relabel parity.
 #[test]
 fn public_reconciliation_kind_fails() {
-    let f = lint_claim(&public(Some(REC)), &resolved(Some(REC)));
+    let view = public(Some(REC));
+    let receipt = resolved(Some(REC));
+    let f = lint_claim(&view, &receipt);
     assert_eq!(f.len(), 1);
     assert_eq!(
         (f[0].rule, f[0].relabel.as_str()),
         (LintRule::ClaimType, "parity")
     );
+    let wording = lint_text(
+        &ctx(&view.location, receipt.kind),
+        "Reconciled with R-1",
+        &allowlist(),
+    );
+    eprintln!("public receipt {f:?}, rendered label {wording:?}");
+    assert_eq!(wording.len(), 1);
+    assert_eq!(wording[0].rule, LintRule::Wording);
+    assert_eq!(wording[0].relabel, "parity");
     assert!(
         lint_claim(
             &public(Some(ClaimType::Parity)),
@@ -69,6 +80,19 @@ fn public_reconciliation_kind_fails() {
         )
         .is_empty()
     );
+}
+
+#[test]
+fn public_parity_rendering() {
+    let kind = Some(ClaimType::Parity);
+    let template = ctx("templates/traffic.md#comparison", kind);
+    assert!(lint_claim(&public(kind), &resolved(kind)).is_empty());
+    let bad = lint_text(&template, "Form 55 reconciled with R-1", &allowlist());
+    eprintln!("valid parity receipt with invalid template {bad:?}");
+    assert_eq!(bad.len(), 1);
+    assert_eq!(bad[0].rule, LintRule::Wording);
+    assert_eq!(bad[0].relabel, "parity");
+    assert!(lint_text(&template, "Form 55 compared with R-1", &allowlist()).is_empty());
 }
 
 /// Test 2: "holdout reconciled within 3%" for a public holdout -> finding; relabel validated (scoped).
@@ -139,6 +163,16 @@ fn partner_binding_must_verify() {
         ..resolved(Some(REC))
     };
     assert!(lint_claim(&view, &ok).is_empty());
+    let other = ResolvedView {
+        population: pop(2),
+        ..ok.clone()
+    };
+    assert!(!reconciliation_resolves(&view, &other));
+    assert!(
+        lint_claim(&view, &other)
+            .iter()
+            .any(|f| f.rule == LintRule::ReceiptResolution)
+    );
     let partner_text = TextContext {
         public_support: false,
         verified_partner: reconciliation_resolves(&view, &ok),
@@ -164,6 +198,44 @@ fn partner_binding_must_verify() {
         lint_claim(&view, &wrong)
             .iter()
             .any(|f| f.rule == LintRule::ClaimType)
+    );
+}
+
+#[test]
+fn partner_flag_cannot_override_scope_or_kind() {
+    let mut context = TextContext {
+        verified_partner: true,
+        public_support: false,
+        ..ctx("receipts/partner.json#summary", Some(REC))
+    };
+    let mut allow = Allowlist {
+        row: vec![AllowRow {
+            case: "a_partner".into(),
+            context: "operating records".into(),
+            location: context.location.clone(),
+            check_kind: AllowedKind::Reconciliation,
+        }],
+    };
+    let word = "reconciliation";
+    let none = Allowlist::default();
+    for rows in [&allow, &none] {
+        assert!(lint_text(&context, word, rows).is_empty());
+        let public = TextContext {
+            public_support: true,
+            ..context.clone()
+        };
+        assert_eq!(lint_text(&public, word, rows).len(), 1);
+        let parity = TextContext {
+            resolved: Some(ClaimType::Parity),
+            ..context.clone()
+        };
+        assert_eq!(lint_text(&parity, word, rows).len(), 1);
+    }
+    allow.row[0].check_kind = AllowedKind::Integrity;
+    context.resolved = None;
+    assert_eq!(lint_text(&context, word, &allow).len(), 1);
+    eprintln!(
+        "verified partner, contradictory public scope, parity and mismatched allowlist case checked"
     );
 }
 

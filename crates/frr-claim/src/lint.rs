@@ -77,7 +77,7 @@ pub struct ClaimLintView {
 pub fn reconciliation_resolves(view: &ClaimLintView, resolved: &ResolvedView) -> bool {
     match (resolved.kind, &resolved.binding, &view.partner_scope) {
         (Some(ClaimType::Reconciliation { partner }), Some(b), Some(scope)) => {
-            b.partner == partner && b == scope
+            b.partner == partner && b == scope && view.population == resolved.population
         }
         _ => false,
     }
@@ -110,7 +110,7 @@ pub fn lint_claim(view: &ClaimLintView, resolved: &ResolvedView) -> Vec<LintFind
         out.push(finding(
             LintRule::ClaimType,
             "parity",
-            "Reconciliation needs a verified partner binding matching the admitted scope; this Claim has none",
+            "Reconciliation needs a verified partner binding matching the admitted scope and population",
         ));
     }
     let shown = if cfg!(feature = "mut-lint-trust-display-kind") {
@@ -205,7 +205,14 @@ pub struct TextContext {
 pub fn reconcile_stems(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
-        .filter(|w| w.to_lowercase().starts_with("reconcil"))
+        .filter(|w| {
+            let word = w.to_lowercase();
+            if cfg!(feature = "mut-lint-reconciled-allow") && word == "reconciled" {
+                eprintln!("MUTANT_ACTIVATED: mut-lint-reconciled-allow (drop reconciled)");
+                return false;
+            }
+            word.starts_with("reconcil")
+        })
         .map(str::to_owned)
         .collect()
 }
@@ -217,15 +224,16 @@ pub fn lint_text(ctx: &TextContext, text: &str, allow: &Allowlist) -> Vec<LintFi
     if words.is_empty() || !ctx.attached_to_claim {
         return Vec::new();
     }
+    let partner = !ctx.public_support
+        && ctx.verified_partner
+        && matches!(ctx.resolved, Some(ClaimType::Reconciliation { .. }));
     let permitted = match allow.covers(&ctx.location) {
-        Some(row) => match row.check_kind {
-            AllowedKind::Integrity => ctx.resolved.is_none(),
-            AllowedKind::Reconciliation => {
-                ctx.verified_partner
-                    && matches!(ctx.resolved, Some(ClaimType::Reconciliation { .. }))
-            }
+        Some(row) => match (row.case.as_str(), row.check_kind) {
+            ("b_bookkeeping", AllowedKind::Integrity) => ctx.resolved.is_none(),
+            ("a_partner", AllowedKind::Reconciliation) => partner,
+            _ => false,
         },
-        None => !ctx.public_support && ctx.verified_partner,
+        None => partner,
     };
     if permitted {
         return Vec::new();

@@ -1168,6 +1168,13 @@ kills = ["allowlist_exactness"]
 bead = "BD-0021.2"
 
 [[mutant]]
+id = "mut-lint-reconciled-allow"
+package = "frr-claim"
+test = "lint"
+kills = ["case_and_inflection", "holdout_reconciled_wording_fails", "public_parity_rendering", "public_reconciliation_kind_fails"]
+bead = "BD-0021"
+
+[[mutant]]
 id = "mut-lint-trust-display-kind"
 package = "frr-claim"
 test = "lint"

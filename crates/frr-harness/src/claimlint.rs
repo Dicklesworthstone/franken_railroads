@@ -8,6 +8,7 @@
 //! occurrence's location is `path#anchor` (anchor scheme in the allowlist's ADR). `case` evaluates one
 //! case of the planted fixture bundle `fixtures/claim_lint/cases.json`.
 
+use std::borrow::Cow;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -91,6 +92,32 @@ fn slug(heading: &str) -> String {
         .collect()
 }
 
+/// JSON escapes can split a word or encode the whitespace preceding it.
+/// Decode each string once, keeping the original line boundaries and keys
+/// (including duplicate keys) for the scan and its occurrence count.
+fn json_wording(line: &str) -> Cow<'_, str> {
+    if !line.contains('\\') {
+        return Cow::Borrowed(line);
+    }
+    let mut text = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(start) = rest.find('"') {
+        text.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let mut strings = serde_json::Deserializer::from_str(rest).into_iter::<String>();
+        let Some(Ok(value)) = strings.next() else {
+            // Keep scanning the raw remainder for malformed input.
+            break;
+        };
+        text.push('"');
+        text.push_str(&value);
+        text.push('"');
+        rest = &rest[strings.byte_offset()..];
+    }
+    text.push_str(rest);
+    Cow::Owned(text)
+}
+
 /// Each line of `text` that carries a reconcile-stem word, with its anchor.
 pub fn occurrences(path: &str, text: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
@@ -99,8 +126,12 @@ pub fn occurrences(path: &str, text: &str) -> Vec<(String, String)> {
             .ok()
             .and_then(|v| v["$id"].as_str().map(str::to_owned))
             .unwrap_or_default();
-        for line in text.lines().filter(|l| !reconcile_stems(l).is_empty()) {
-            out.push((format!("{path}#{id}"), line.to_owned()));
+        for line in text
+            .lines()
+            .map(json_wording)
+            .filter(|l| !reconcile_stems(l).is_empty())
+        {
+            out.push((format!("{path}#{id}"), line.into_owned()));
         }
         return out;
     }

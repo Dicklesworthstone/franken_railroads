@@ -39,6 +39,8 @@ mut-score-float-round = []
 # §39.6 planted potency mutants (BD-0021.2 tests 16 and 17); never enabled outside `xtask mutants`.
 mut-lint-allowlist-prefix = []
 mut-lint-trust-display-kind = []
+# BD-0021 parent, rendered public comparison.
+mut-lint-reconciled-allow = []
 # §39.6 planted potency mutants (BD-0020 test 13): the rejected single-availability alternatives.
 mut-mf2-admit-at-publication = []
 mut-mf2-equal-ts-beyond-cursor = []
