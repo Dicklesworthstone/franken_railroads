@@ -91,13 +91,16 @@ pub fn replay_closure(repo: &Path, row: &Value, build: &[u8]) -> Result<(), Stri
         }
         "fsqlite" => version == "0.5.1" && root.id == "frr-runtime-native-store",
         "fsci-opt" => {
-            version == "0.5.2"
-                && matches!(root.package.as_str(), "frr-plan-solve" | "frr-recon")
+            version == "0.5.2" && matches!(root.package.as_str(), "frr-plan-solve" | "frr-recon")
         }
         _ => false,
     };
     if !allowed
         || pin["owner"]["crate_name"] != root.package
+        || receipt.target.0.is_empty()
+        || receipt.binary.is_empty()
+        || !receipt.binary_sha256.starts_with("sha256:")
+        || !admissions::is_content_hash(&receipt.binary_sha256)
         || receipt
             .units
             .iter()
@@ -135,6 +138,17 @@ pub fn replay_closure(repo: &Path, row: &Value, build: &[u8]) -> Result<(), Stri
     );
     if !faults.is_empty() {
         return Err(format!("incomplete build: {faults:?}"));
+    }
+    if !closure
+        .package_features
+        .get(&closure.root)
+        .is_some_and(|observed| {
+            root.features
+                .iter()
+                .all(|feature| observed.contains(feature))
+        })
+    {
+        return Err("root did not enable the registered features".into());
     }
     let linked = |pkg: &str| {
         closure
@@ -184,17 +198,28 @@ pub fn replay_closure(repo: &Path, row: &Value, build: &[u8]) -> Result<(), Stri
         || !locked("asupersync", "0.7.0", &ws.packages[&runtime[0]].source)
     {
         return Err("consumer requires one locked asupersync 0.7.0".into());
+    } else if name == "fsqlite" && !closure.links_from(id, "asupersync") {
+        return Err("store branch does not link asupersync".into());
     }
     Ok(())
 }
 
 /// Check the consumer's declared size cap before selecting a sibling call.
 /// M0 size probes name the quantity in the callee's units, e.g. tasks <= 64.
-pub fn size_check(support: &str, quantity: &str, count: u64) -> Result<(),frr_core::refusal::RefusalCode> {
-    if support.split_once("<=").is_some_and(|(unit,limit)| {
-        !quantity.is_empty() && unit.trim()==quantity &&
-            limit.trim().parse::<u64>().is_ok_and(|max| count<=max)
-    }) { Ok(()) } else { Err(frr_core::refusal::RefusalCode::RC_533) }
+pub fn size_check(
+    support: &str,
+    quantity: &str,
+    count: u64,
+) -> Result<(), frr_core::refusal::RefusalCode> {
+    if support.split_once("<=").is_some_and(|(unit, limit)| {
+        !quantity.is_empty()
+            && unit.trim() == quantity
+            && limit.trim().parse::<u64>().is_ok_and(|max| count <= max)
+    }) {
+        Ok(())
+    } else {
+        Err(frr_core::refusal::RefusalCode::RC_533)
+    }
 }
 
 /// A green summary cannot replace a skipped input, failed baseline, or a
@@ -217,19 +242,27 @@ pub fn battery(row: &Value, cv: &Value) -> Result<(), String> {
     let valid_revision = match field(&row["pin"]["artifact"], "id")? {
         "asupersync" => revision == "d4e24e82e22d0d87efab0534d2de9dc39d4cb282",
         "fsqlite" => revision == "b6586d7a50645dbda4e94afb06d4a3a2c789a2ab",
-        "fsci-opt" => revision=="620d9a77e501480ed9461d721a89bf34aefc43bc",
+        "fsci-opt" => revision == "620d9a77e501480ed9461d721a89bf34aefc43bc",
         _ => false,
     };
     if !valid_revision {
         return Err("battery revision differs from inspection".into());
     }
-    let probe=&cv["summary"]["size_probe"];
-    let units=field(probe,"units")?;
-    let limit=probe["limit"].as_u64().ok_or("missing size probe")?;
-    let support=field(row,"supported_size")?;
-    if size_check(support,units,limit).is_err()
-        || size_check(support,units,limit.checked_add(1).ok_or("no above-cap probe")?).is_ok()
-        || probe["code"]!="RC-533" || probe["exit"]!=8 || probe["sibling_calls"]!=0 {
+    let probe = &cv["summary"]["size_probe"];
+    let units = field(probe, "units")?;
+    let limit = probe["limit"].as_u64().ok_or("missing size probe")?;
+    let support = field(row, "supported_size")?;
+    if size_check(support, units, limit).is_err()
+        || size_check(
+            support,
+            units,
+            limit.checked_add(1).ok_or("no above-cap probe")?,
+        )
+        .is_ok()
+        || probe["code"] != "RC-533"
+        || probe["exit"] != 8
+        || probe["sibling_calls"] != 0
+    {
         return Err("unverified size refusal at the admitted boundary".into());
     }
     let mut names = BTreeSet::new();
@@ -255,8 +288,8 @@ pub fn battery(row: &Value, cv: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn battery_path(repo: &Path, row: &Value) -> Result<String, String> {
-    let hashes = hashes(row)?;
+fn battery_path(repo: &Path, row: &Value, key: &str) -> Result<String, String> {
+    let declared = hashes(row)?;
     let mut found = None;
     let dir = "docs/delivery/receipts/BD-0062";
     for path in files(repo, dir)?
@@ -264,11 +297,24 @@ fn battery_path(repo: &Path, row: &Value) -> Result<String, String> {
         .filter(|p| p.ends_with(".json"))
     {
         let bytes = read(repo, &path)?;
-        if !hashes.contains(digest(&bytes).as_str()) {
+        let receipt = digest(&bytes);
+        if !declared.contains(receipt.as_str()) {
             continue;
         }
         let cv: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
         battery(row, &cv)?;
+        // Only the battery and its optional CV-1 filing can supplement
+        // the measured inputs. No extra, unexercised fixture may ride along.
+        let mut expected = hashes(&cv["summary"]["admission"])?;
+        if !expected.insert(&receipt) {
+            return Err("receipt used as its own input".into());
+        }
+        if expected != declared {
+            let (_, filing) = gate(repo, SUITE, key)?;
+            if !expected.insert(&filing) || expected != declared {
+                return Err("fixture without consumer and fallback runs".into());
+            }
+        }
         let artifact = cv["artifacts"]
             .as_array()
             .and_then(|a| a.iter().find(|a| a["sha256"] == row["closure"]))
@@ -294,7 +340,8 @@ pub fn licence(repo: &Path, record: &Value) -> Result<(), String> {
     }
     // The LICENSE bytes are identical at all three inspected revisions.
     // The fsci manifest's short identifier alone misses the rider.
-    if decision["source_file_digest"]!="sha256:32a82e0a5754e72e51fae44b65a936c831c07376f21c90f5fb9e76897fcc3509"
+    if decision["source_file_digest"]
+        != "sha256:32a82e0a5754e72e51fae44b65a936c831c07376f21c90f5fb9e76897fcc3509"
         || !ledger::is_date(field(decision, "date")?)
         || !matches!(
             field(decision, "decision")?,
@@ -315,7 +362,15 @@ pub fn licence(repo: &Path, record: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn gate(repo: &Path, gate: &str, key: &str) -> Result<(Value, String), String> {
+/// Read exactly one CV-1 filing for a declared BD-0062 key.
+pub fn gate(repo: &Path, gate: &str, key: &str) -> Result<(Value, String), String> {
+    if !(gate == SUITE
+        && (REQUIRED.iter().any(|(_, k)| key == *k)
+            || matches!(key, "m0-planted-mutants" | "m0-lift-headers"))
+        || gate == RECONV && key == "m0-week4-first-evaluation")
+    {
+        return Err(format!("undeclared foundation key: {gate}/{key}"));
+    }
     let dir = format!("docs/delivery/gates/{gate}");
     let mut found = None;
     for path in files(repo, &dir)?
@@ -433,6 +488,7 @@ fn filed_controls(repo: &Path) -> Result<(), String> {
 
 pub fn inspect(repo: &Path, rel: &str, gates: bool) -> Result<Value, String> {
     let mut violations = Vec::new();
+    admissions::check_problem_classes(repo, admissions::PROBLEM_CLASSES_PATH, &mut violations);
     admissions::check_consumer_admissions(repo, rel, &mut violations);
     let mut errors: Vec<_> = violations
         .iter()
@@ -463,7 +519,7 @@ pub fn inspect(repo: &Path, rel: &str, gates: bool) -> Result<Value, String> {
                     {
                         return Err("duplicate or incorrect foundation binding".into());
                     }
-                    let path = battery_path(repo, row)?;
+                    let path = battery_path(repo, row, key)?;
                     if gates {
                         let (record, sha) = gate(repo, SUITE, key)?;
                         if record["verdict"] != "Pass"

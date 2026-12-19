@@ -72,7 +72,12 @@ impl DriverFactory for Factory {
 
 #[test]
 fn native_suite_binding() {
-    let report = exercise(|| suite::run_all(&Factory, &SuitePlan::full(44)));
+    // BD-0062. Change one boundary at a time. A direct in-memory run is
+    // the owned semantic baseline, never evidence of durable publication.
+    const SEED: u64 = 44;
+    let fallback = suite::memory::run_full(SEED);
+    let dispatched = exercise(|| suite::memory::run_full(SEED));
+    let report = exercise(|| suite::run_all(&Factory, &SuitePlan::full(SEED)));
     let expected: usize = suite::SuiteCase::ALL
         .iter()
         .map(|c| c.applicable_crash_points().len())
@@ -83,6 +88,30 @@ fn native_suite_binding() {
     );
     assert_eq!(report.results.len(), expected);
     assert!(report.all_passed(), "{:?}", report.failures());
+    for control in [&fallback, &dispatched] {
+        assert_eq!(control.seed, SEED);
+        assert_eq!(control.results.len(), expected);
+        assert!(control.all_passed(), "{:?}", control.failures());
+        assert_eq!(control.backlog_samples, report.backlog_samples);
+    }
+    let mut inputs = std::collections::BTreeSet::new();
+    for ((direct, worker), native) in fallback
+        .results
+        .iter()
+        .zip(&dispatched.results)
+        .zip(&report.results)
+    {
+        let input = json!({"case":direct.case,"crash_point":direct.crash_point,"seed":SEED});
+        let hash = Digest::hash(&serde_json::to_vec(&input).unwrap());
+        assert!(inputs.insert(hash), "repeated store fixture {input}");
+        assert_eq!(worker, direct, "drained dispatch changed {input}");
+        assert_eq!(native, worker, "native store changed {input}");
+        eprintln!(
+            "{}",
+            json!({"input":input,"fixture":format!("blake3:{hash}"),
+            "memory":direct.verdict, "drained_memory":worker.verdict,"native":native.verdict})
+        );
+    }
 }
 
 #[test]

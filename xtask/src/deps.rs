@@ -123,6 +123,13 @@ pub struct BuildClosure {
 }
 
 impl BuildClosure {
+    /// Does this consumer itself link the named target dependency, even
+    /// when another branch of the same binary also links it?
+    pub(crate) fn links_from(&self, consumer: &PackageId, package: &str) -> bool {
+        let target = Matcher::new(&[package.to_owned()], &[], &Layers::default());
+        path_to(self, &adjacency(&self.resolved_edges), consumer, &target).is_some()
+    }
+
     /// The same root seen through its host path: build scripts, build
     /// dependencies and proc macros, for `scope = "host"` rules.
     pub fn host_view(&self) -> BuildClosure {
