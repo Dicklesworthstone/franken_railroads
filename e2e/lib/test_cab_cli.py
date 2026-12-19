@@ -17,9 +17,11 @@ class CaptureInventory(unittest.TestCase):
         self.assertEqual(len(set(steps)), 14)
         identity = {"run_id": "case-1", "script": "m0_cab_cli"}
         self.plan = dict(identity, steps=[
-            {"step": s, "kind": "cab_step", "required": True} for s in steps
+            {"step": s, "kind": "cab_step", "required": True, "expected_exit": 0} for s in steps
         ] + [{"step": "envelopes", "kind": "artifact_step", "required": True}])
-        self.rows = [dict(identity, tag="cab_step", step=s, verdict="pass") for s in steps]
+        self.rows = [dict(identity, tag="cab_step", step=s, verdict="pass", exit_code=0) for s in steps]
+        self.plan["steps"][7].update(expected_exit=7, expected_refusal="RC-312")
+        self.rows[7].update(exit_code=7, refusal_code="RC-312")
         self.files = {(s, f) for s in steps for f in ("envelope.json", "stderr.diag")}
 
     def test_complete_capture(self):
@@ -43,6 +45,22 @@ class CaptureInventory(unittest.TestCase):
     def test_wrong_run(self):
         self.rows[0]["run_id"] = "case-2"
         self.assertEqual(capture_errors(self.plan, self.rows, self.files), ["wrong run: runner_setup"])
+
+    def test_pass_verdict_cannot_hide_an_outcome_mismatch(self):
+        for index, changes in ((7, {"exit_code": 0}), (7, {"refusal_code": "RC-617"}),
+                               (7, {"refusal_code": None}), (0, {"refusal_code": "RC-612"}),
+                               (0, {"exit_code": False}), (0, {"exit_code": 0.0})):
+            with self.subTest(step=index, changes=changes):
+                rows = self.rows.copy()
+                rows[index] = dict(rows[index], **changes)
+                self.assertEqual(capture_errors(self.plan, rows, self.files),
+                                 ["unexpected Cab outcome: " + rows[index]["step"]])
+
+    def test_other_script_cannot_replace_the_run(self):
+        self.plan["script"] = "other"
+        for row in self.rows:
+            row["script"] = "other"
+        self.assertEqual(capture_errors(self.plan, self.rows, self.files), ["invalid Cab run identity"])
 
     def test_truncated_plan_and_log(self):
         self.plan["steps"].pop(0)
