@@ -450,6 +450,28 @@ pub fn evaluate_milestone_at(
     report_path: Option<&Path>,
     max_position: Option<u64>,
 ) -> Result<ExitEvalReport, String> {
+    let rep = evaluate_with(milestone, ledger_dir, max_position, eval_use)?;
+    let def_out = ledger_dir
+        .join("reports")
+        .join(format!("exit-eval-{milestone}.json"));
+    crate::write_pretty_json(report_path.unwrap_or(&def_out), &rep)?;
+    Ok(rep)
+}
+
+// The read-only verifier shares selection, ledger cutoff, digest and verdict
+// aggregation with the writer. Only the writer passes eval_use here.
+fn evaluate_with(
+    milestone: &str,
+    ledger_dir: &Path,
+    max_position: Option<u64>,
+    mut outcome: impl FnMut(
+        &RegUse,
+        &[LoadedReceipt],
+        &[ReceiptDefect],
+        Option<&GateKeyTable>,
+        u64,
+    ) -> Result<UseOutcome, String>,
+) -> Result<ExitEvalReport, String> {
     if milestone.trim().is_empty() {
         return Err("milestone name must be non-empty".into());
     }
@@ -481,7 +503,7 @@ pub fn evaluate_milestone_at(
             );
         }
         let (recs, defs) = &gates[bg];
-        let out = eval_use(u, recs, defs, kt, eval_pos)?;
+        let out = outcome(u, recs, defs, kt, eval_pos)?;
         all_met &= u.optional || out.met;
         outcomes.push(out);
     }
@@ -491,18 +513,119 @@ pub fn evaluate_milestone_at(
     } else {
         ExitVerdict::Unmet
     };
-    let rep = ExitEvalReport {
+    Ok(ExitEvalReport {
         milestone: milestone.into(),
         ledger_digest,
         position: eval_pos,
         uses: outcomes,
         verdict,
-    };
-    let def_out = ledger_dir
+    })
+}
+
+/// BDX-0036. Bind the reply to the exact bytes Cab inspected. No report
+/// supplied by the caller can specify a ledger, a use path or a cutoff.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct VerifiedExit {
+    pub report_digest: Digest,
+    pub optional_uses: BTreeSet<String>,
+}
+
+pub fn verify_current(milestone: &str, ledger: &Path) -> Result<VerifiedExit, String> {
+    let path = ledger
         .join("reports")
         .join(format!("exit-eval-{milestone}.json"));
-    crate::write_pretty_json(report_path.unwrap_or(&def_out), &rep)?;
-    Ok(rep)
+    let read = || fs::read(&path).map_err(|e| io_err("read", &path, e));
+    let bytes = read()?;
+    // Typed decoding rejects duplicate fields. Check the exact wire shape
+    // too, including explicit nulls and fields serde would otherwise ignore.
+    let report: ExitEvalReport = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let wire: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    if report.milestone != milestone
+        || report.uses.is_empty()
+        || serde_json::to_value(&report).map_err(|e| e.to_string())? != wire
+    {
+        return Err("wrong milestone, empty roster or invalid exit report shape".into());
+    }
+    let mut optional_uses = BTreeSet::new();
+    // Re-read both the ledger and the decisions. The ledger digest deliberately
+    // excludes decisions for the active milestone, so digest equality alone
+    // cannot detect a use file being replaced during verification.
+    for _ in 0..2 {
+        let mut seen = BTreeSet::new();
+        let replay = evaluate_with(milestone, ledger, None, |u, recs, defs, kt, pos| {
+            if report.position < pos {
+                return Err(format!(
+                    "historical exit report at {}, current ledger head is {pos}",
+                    report.position
+                ));
+            }
+            if report.position != pos {
+                return Err("exit report is ahead of the ledger".into());
+            }
+            let consumer = u
+                .path
+                .parent()
+                .and_then(Path::file_name)
+                .and_then(|c| c.to_str());
+            if consumer != Some(u.consumer.as_str()) || !seen.insert(u.rel.clone()) {
+                return Err(format!("wrong consumer or duplicate use at {}", u.rel));
+            }
+            if u.optional {
+                optional_uses.insert(u.rel.clone());
+            }
+            let ev = eval_fresh(u, recs, kt, pos, false);
+            // Compare the full recorded decision, including selected paths,
+            // their digests, the request position and the unmet predicate.
+            // An immutable earlier decision can remain valid historically
+            // without establishing a result at the current head.
+            let stored: Table = crate::front_matter_body(&u.raw)?
+                .parse()
+                .map_err(|e: toml::de::Error| e.to_string())?;
+            let expected: Table = decision_block(u, &ev, pos)
+                .parse()
+                .map_err(|e: toml::de::Error| e.to_string())?;
+            let mut matches = u
+                .existing
+                .iter()
+                .enumerate()
+                .filter(|(_, d)| d.dec.use_spec == u.spec_digest);
+            let Some((i, decision)) = matches.next() else {
+                return Err(format!("missing current decision at {}", u.rel));
+            };
+            if matches.next().is_some()
+                || decision.dec != ev.dec
+                || stored["decision"].as_array().and_then(|a| a.get(i))
+                    != expected["decision"].as_array().and_then(|a| a.first())
+            {
+                return Err(format!(
+                    "stale, duplicate or contradictory decision at {}",
+                    u.rel
+                ));
+            }
+            Ok(UseOutcome {
+                use_path: u.rel.clone(),
+                consumer: u.consumer.clone(),
+                gate: u.gate.clone(),
+                decision: ev.dec,
+                met: ev.met,
+                unsatisfied: ev.unsat,
+                receipt_defects: defs.to_vec(),
+            })
+        })?;
+        if report != replay {
+            return Err(
+                "exit report differs from current ledger digest, use roster, outcomes or verdict"
+                    .into(),
+            );
+        }
+    }
+    if read()? != bytes {
+        return Err("exit report changed during verification".into());
+    }
+    Ok(VerifiedExit {
+        report_digest: Digest::hash(&bytes),
+        optional_uses,
+    })
 }
 
 fn eval_use(
@@ -1074,7 +1197,13 @@ fn rel_slash(base: &Path, path: &Path) -> String {
 fn md_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut files: Vec<PathBuf> = fs::read_dir(dir)
         .map_err(|e| io_err("read", dir, e))?
-        .filter_map(|e| e.ok().map(|e| e.path()))
+        .map(|entry| {
+            entry
+                .map(|e| e.path())
+                .map_err(|e| io_err("read entry", dir, e))
+        })
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
         .filter(|p| p.is_file() && p.extension().and_then(|s| s.to_str()) == Some("md"))
         .collect();
     files.sort();
@@ -1401,6 +1530,12 @@ fn write_decision(u: &RegUse, ev: &EvalRes, pos: u64, replace: bool) -> Result<(
     } else {
         fm.to_owned()
     };
+    let block = decision_block(u, ev, pos);
+    fs::write(&u.path, format!("+++\n{}\n{block}{rest}", base.trim_end()))
+        .map_err(|e| io_err("write", &u.path, e))
+}
+
+fn decision_block(u: &RegUse, ev: &EvalRes, pos: u64) -> String {
     let sel: Vec<_> = ev.paths.iter().map(|p| tq(p)).collect();
     let digs: Vec<_> = ev
         .dec
@@ -1423,7 +1558,7 @@ fn write_decision(u: &RegUse, ev: &EvalRes, pos: u64, replace: bool) -> Result<(
         "{} evaluation of {} at ledger position {pos}",
         u.consumer, u.gate
     );
-    let block = format!(
+    format!(
         "\n[[decision]]\nuse_spec = {}\nrequest_subject = {}\nrequest_subject_digest = {}\nselected = [{}]\nselected_digests = [{}]\nlinkage = {}\n{l_dig}{u_line}verdict = {}\n",
         tq(&format!("blake3:{}", ev.dec.use_spec)),
         tq(&lbl),
@@ -1432,9 +1567,7 @@ fn write_decision(u: &RegUse, ev: &EvalRes, pos: u64, replace: bool) -> Result<(
         digs.join(", "),
         tq(&ev.note),
         fmt_verdict(&ev.dec.verdict),
-    );
-    fs::write(&u.path, format!("+++\n{}\n{block}{rest}", base.trim_end()))
-        .map_err(|e| io_err("write", &u.path, e))
+    )
 }
 
 fn evidence_ledger_digest(ledger_dir: &Path, uses: &[RegUse]) -> Result<Digest, String> {
@@ -1704,8 +1837,9 @@ fn parse_date(s: &str) -> Result<CivilDate, String> {
 
 pub const EXIT_EVAL_CLI_HELP: &str = "\
 frr-harness exit-eval — Milestone exit evaluator (BD-0320, §40.1–§40.2)
-USAGE: frr-harness exit-eval <milestone> [--ledger <dir>] [--report <path>]
-EXIT CODES (CV-8): 0 report written | 3 fault | 4 usage
+USAGE: frr-harness exit-eval <milestone> [--ledger <dir>] [--report <path> | --verify]
+--verify checks the default report against current evidence without writing.
+EXIT CODES (CV-8): 0 report written or verified | 3 fault | 4 usage
 ";
 
 pub fn run_cli_args(args: &[String]) -> (i32, String, String) {
@@ -1719,9 +1853,15 @@ pub fn run_cli_args(args: &[String]) -> (i32, String, String) {
         return (c, EXIT_EVAL_CLI_HELP.into(), String::new());
     }
     let ms = args[0].as_str();
+    let mut verify = false;
     let (mut ledger, mut report, mut i) = (PathBuf::from(DEFAULT_LEDGER_DIR), None, 1);
     while i < args.len() {
         let flag = args[i].as_str();
+        if flag == "--verify" && !verify {
+            verify = true;
+            i += 1;
+            continue;
+        }
         if !matches!(flag, "--ledger" | "--report") {
             return err(
                 EXIT_USAGE,
@@ -1737,6 +1877,20 @@ pub fn run_cli_args(args: &[String]) -> (i32, String, String) {
             report = Some(PathBuf::from(v));
         }
         i += 2;
+    }
+    if verify {
+        if report.is_some() {
+            return err(
+                EXIT_USAGE,
+                "exit-eval: --verify and --report are mutually exclusive\n".into(),
+            );
+        }
+        return match verify_current(ms, &ledger)
+            .and_then(|v| serde_json::to_string(&v).map_err(|e| e.to_string()))
+        {
+            Ok(json) => (0, format!("{json}\n"), String::new()),
+            Err(e) => err(EXIT_FAULT, format!("exit-eval verification failed: {e}\n")),
+        };
     }
     match evaluate_milestone(ms, &ledger, report.as_deref()) {
         Ok(rep) => {

@@ -17,6 +17,10 @@ use crate::Context;
 use crate::out::{Emit, intent, meta_event};
 use crate::table::{Resolved, cli_words, registry, resolve};
 
+mod exit;
+pub use exit::VerifiedExit;
+pub(crate) use exit::{attention, exit_action};
+
 /// Where doctor reads BD-0320's milestone exit report (the evaluator's default output path;
 /// HYPOTHESIS, as BD-0320 states). Doctor takes no crate dependency on the evaluator.
 pub const EXIT_REPORT_REL: &str = "docs/delivery/reports/exit-eval-M0.json";
@@ -139,6 +143,8 @@ pub struct DoctorEnv {
     pub licence_positions: Option<Result<String, String>>,
     pub policy_matrix: Option<Result<String, String>>,
     pub exit_report: Option<Result<Value, String>>,
+    /// Only an independently verified report can establish current M0 uses.
+    pub exit_verification: Option<Result<VerifiedExit, String>>,
     pub state_dir: Option<PathBuf>,
     pub state_dir_kind: DirKind,
 }
@@ -149,16 +155,19 @@ fn read_rel(repo: Option<&PathBuf>, rel: &str) -> Option<Result<String, String>>
         .then(|| std::fs::read_to_string(&p).map_err(|e| format!("{rel}: {e}")))
 }
 
-/// BD-0320's report for M0, when the repository holds one.
+/// BD-0320's verified report for M0, when the repository holds one.
 pub fn exit_report(ctx: &Context) -> Option<Result<Value, String>> {
-    read_rel(ctx.repo_root().as_ref(), EXIT_REPORT_REL).map(|r| {
-        r.and_then(|t| serde_json::from_str(&t).map_err(|e| format!("{EXIT_REPORT_REL}: {e}")))
-    })
+    exit::inspect(ctx.repo_root().as_deref()).map(|r| r.and_then(|(v, proof)| proof.map(|_| v)))
 }
 
 impl DoctorEnv {
     pub fn gather(ctx: &Context) -> Self {
         let repo = ctx.repo_root();
+        let (exit_report, exit_verification) = match exit::inspect(repo.as_deref()) {
+            None => (None, None),
+            Some(Err(e)) => (Some(Err(e)), None),
+            Some(Ok((v, proof))) => (Some(Ok(v)), Some(proof)),
+        };
         let state_dir = ctx.state_home.as_ref().map(|h| h.join("frr"));
         let state_dir_kind = match &state_dir {
             None => DirKind::NoStateHome,
@@ -170,7 +179,8 @@ impl DoctorEnv {
             lockfile: read_rel(repo.as_ref(), "Cargo.lock"),
             licence_positions: read_rel(repo.as_ref(), LICENCE_POSITIONS_REL),
             policy_matrix: read_rel(repo.as_ref(), POLICY_MATRIX_REL),
-            exit_report: exit_report(ctx),
+            exit_report,
+            exit_verification,
             repo,
             state_dir,
             state_dir_kind,
@@ -308,7 +318,7 @@ fn missing(id: &str, class: Class, detail: &str) -> Check {
 
 /// Every doctor check over `env`.
 pub fn checks(env: &DoctorEnv) -> Vec<Check> {
-    use Class::{Environment, Gate, Integrity, Parity};
+    use Class::{Environment, Integrity, Parity};
     let mut out = Vec::new();
 
     // PO-CAB-11: one asupersync package id per binary (proved in BD-0214).
@@ -511,45 +521,7 @@ pub fn checks(env: &DoctorEnv) -> Vec<Check> {
         ),
     });
 
-    // BD-0320: each unmet exit use, rendered from its typed unsatisfied predicate.
-    match &env.exit_report {
-        None => out.push(missing(
-            "milestone.M0.exit_uses",
-            Gate,
-            &format!("no evaluator report at {EXIT_REPORT_REL} (run frr-harness exit-eval M0)"),
-        )),
-        Some(Err(e)) => out.push(Check::new(
-            "milestone.M0.exit_uses",
-            Gate,
-            Status::Fail,
-            e.clone(),
-        )),
-        Some(Ok(rep)) => {
-            let unmet = unmet_uses(rep);
-            if unmet.is_empty() {
-                out.push(Check::new(
-                    "milestone.M0.exit_uses",
-                    Gate,
-                    Status::Pass,
-                    "every registered M0 use is met",
-                ));
-            }
-            for u in unmet {
-                let use_path = u["use"].as_str().unwrap_or("?").to_owned();
-                let mut c = Check::new(
-                    &format!("milestone.M0.use:{use_path}"),
-                    Gate,
-                    Status::Fail,
-                    format!(
-                        "{} is unmet for {use_path}",
-                        u["gate"].as_str().unwrap_or("?")
-                    ),
-                );
-                c.extra = json!({"predicate": {"missing": u["missing"], "would_meet": u["would_meet"]}, "gate": u["gate"], "use": use_path});
-                out.push(c);
-            }
-        }
-    }
+    out.extend(exit::gate_checks(env));
     out
 }
 
@@ -597,19 +569,12 @@ pub(crate) fn doctor(ctx: &Context) -> Emit {
             "review the repairs for the failing checks",
         ));
     }
-    for c in cs
+    if let Some(c) = cs
         .iter()
-        .filter(|c| c.class == Class::Gate && c.status == Status::Fail)
+        .find(|c| c.class == Class::Gate && c.status != Status::Pass)
     {
-        e.next.push(intent(
-            "exit-eval",
-            meta_event("frr.exit.eval.input"),
-            "frr-harness exit-eval M0".into(),
-            &format!(
-                "file the evidence that would meet {}, then re-evaluate",
-                c.id
-            ),
-        ));
+        e.next
+            .push(exit_action(c.status, c.extra["current"] == true));
     }
     e
 }

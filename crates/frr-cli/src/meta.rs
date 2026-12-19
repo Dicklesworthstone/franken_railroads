@@ -353,19 +353,7 @@ pub(crate) fn robot_docs(ctx: &Context, max_tokens: Option<u32>, section: Option
 /// Bare `frr`: what needs attention and which capabilities are present or missing.
 pub(crate) fn triage(ctx: &Context) -> Emit {
     let missing = |source: &str, owner: &str| json!({"source": source, "status": "missing-capability", "owner": owner, "items": []});
-    let gates = match doctor::exit_report(ctx) {
-        Some(Ok(rep)) => {
-            let unmet = doctor::unmet_uses(&rep);
-            json!({"source": "gates_near_threshold", "status": "present", "items": unmet, "report": doctor::EXIT_REPORT_REL})
-        }
-        Some(Err(e)) => {
-            json!({"source": "gates_near_threshold", "status": "fail", "detail": e, "items": []})
-        }
-        None => missing(
-            "gates_near_threshold",
-            "BD-0320 report (frr-harness exit-eval)",
-        ),
-    };
+    let (gates, gate_action) = doctor::attention(ctx);
     let caps = capabilities();
     let mut e = Emit::ok(
         "frr.triage",
@@ -407,6 +395,7 @@ pub(crate) fn triage(ctx: &Context) -> Emit {
             "list the registered verbs",
         ),
     ];
+    e.next.extend(gate_action);
     e
 }
 

@@ -14,6 +14,7 @@ use frr_core::lane::PartnerId;
 use frr_harness::exit::{
     CheckKind, EXIT_REPORT_WRITTEN, ExitEvalReport, ExitVerdict, GateCheckKey, MissingItem,
     ReceiptDefectKind, ScopeAxis, Verdict, evaluate_milestone, evaluate_milestone_at, run_cli_args,
+    verify_current,
 };
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -242,6 +243,151 @@ fn copy_dir_recursive(src: &Path, dst: &Path) {
         } else {
             fs::copy(&p, &target).unwrap();
         }
+    }
+}
+
+// BDX-0036. Make independent M0 consumers over the permanent fixture receipts.
+// A and C have evidence, B has none. Leave the original fixture untouched.
+fn cab_ledger(gates: &str, optional_b: bool) -> (PathBuf, ExitEvalReport) {
+    let dir = fresh_ledger("cab");
+    copy_dir_recursive(&repo_root().join("fixtures/exit_eval/m0_fixture"), &dir);
+    for gate in gates.chars() {
+        let name = format!("GATE-FIX-{gate}.md");
+        let raw = fs::read_to_string(dir.join("uses/M0-fixture").join(&name)).unwrap();
+        let mut body = raw.replace("M0-fixture", "M0");
+        if gate == 'B' && optional_b {
+            body = body.replace("[scope_selector]", "optional = true\n[scope_selector]");
+        }
+        write_indexed(&dir, &format!("uses/M0/{name}"), &body);
+    }
+    let report = evaluate_milestone("M0", &dir, None).unwrap();
+    (dir, report)
+}
+
+#[test]
+fn required_use_parity() {
+    for (gates, optional, verdict) in [
+        ("AC", false, ExitVerdict::Met),
+        ("ABC", false, ExitVerdict::Unmet),
+        ("ABC", true, ExitVerdict::Met),
+    ] {
+        let (dir, report) = cab_ledger(gates, optional);
+        eprintln!("current {gates}, optional B={optional}, expected {verdict:?}");
+        assert_eq!(report.verdict, verdict);
+        let checked = verify_current("M0", &dir).unwrap();
+        assert_eq!(
+            checked.optional_uses.contains("uses/M0/GATE-FIX-B.md"),
+            optional
+        );
+        let unmet: Vec<_> = report.uses.iter().filter(|u| !u.met).collect();
+        assert_eq!(unmet.len(), usize::from(gates.contains('B')));
+        for u in unmet {
+            let p = u.unsatisfied.as_ref().unwrap();
+            assert_eq!(
+                p.missing,
+                [MissingItem::CheckKey(GateCheckKey("check-b".into()))]
+            );
+            assert!(p.would_meet[0].contains("check-b"));
+        }
+    }
+}
+
+#[test]
+fn scope_and_roster_match() {
+    let (dir, report) = cab_ledger("AC", false);
+    let path = dir.join("reports/exit-eval-M0.json");
+    verify_current("M0", &dir).unwrap();
+    let good = serde_json::to_value(&report).unwrap();
+    for case in [
+        "scope",
+        "old",
+        "future",
+        "digest",
+        "truncate",
+        "duplicate",
+        "consumer",
+        "decision",
+        "contradiction",
+        "verdict",
+        "absent-null",
+        "extra",
+    ] {
+        let mut bad = good.clone();
+        match case {
+            "scope" => bad["milestone"] = "M0-fixture".into(),
+            "old" => bad["position"] = (report.position - 1).into(),
+            "future" => bad["position"] = (report.position + 1).into(),
+            "digest" => bad["ledger_digest"] = "0".repeat(64).into(),
+            "truncate" => {
+                bad["uses"].as_array_mut().unwrap().pop();
+            }
+            "duplicate" => bad["uses"][1] = good["uses"][0].clone(),
+            "consumer" => bad["uses"][0]["consumer"] = "M0-exit".into(),
+            "decision" => bad["uses"][0]["decision"] = good["uses"][1]["decision"].clone(),
+            "contradiction" => bad["uses"][0]["met"] = false.into(),
+            "verdict" => bad["verdict"] = "Unmet".into(),
+            "absent-null" => {
+                bad["uses"][0]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("unsatisfied");
+            }
+            "extra" => bad["optional"] = true.into(),
+            _ => unreachable!(),
+        }
+        assert_ne!(bad, good, "plant {case}");
+        fs::write(&path, bad.to_string()).unwrap();
+        let failure = verify_current("M0", &dir).expect_err(case);
+        eprintln!("rejected {case}: {failure}");
+    }
+    fs::write(&path, good.to_string()).unwrap();
+    verify_current("M0", &dir).unwrap();
+    let file = dir.join(&report.uses[0].use_path);
+    let original = fs::read_to_string(&file).unwrap();
+    let altered = original.replace("selected = [", "selected = [\"other.md\", ");
+    assert_ne!(altered, original);
+    fs::write(&file, altered).unwrap();
+    assert!(verify_current("M0", &dir).unwrap_err().contains("decision"));
+    fs::write(file, original).unwrap();
+    write_indexed(&dir, "receipts/BD-1001/later.json", "{}");
+    assert!(
+        verify_current("M0", &dir)
+            .unwrap_err()
+            .contains("historical")
+    );
+    // An updated report header cannot make an old immutable decision current.
+    evaluate_milestone("M0", &dir, None).unwrap();
+    assert!(verify_current("M0", &dir).unwrap_err().contains("decision"));
+}
+
+#[test]
+fn no_diagnosis_writes() {
+    let (dir, report) = cab_ledger("AC", false);
+    let args = [
+        "M0".into(),
+        "--verify".into(),
+        "--ledger".into(),
+        dir.to_string_lossy().into_owned(),
+    ];
+    let before = recursive_dir_digest(&dir);
+    let first = run_cli_args(&args);
+    assert_eq!(first.0, 0, "{first:?}");
+    assert_eq!(run_cli_args(&args), first);
+    assert_eq!(before, recursive_dir_digest(&dir));
+    let file = dir.join(&report.uses[0].use_path);
+    let body = fs::read_to_string(&file).unwrap();
+    let (spec, _) = body.split_once("[[decision]]").unwrap();
+    fs::write(&file, format!("{spec}+++\n")).unwrap();
+    for case in ["missing decision", "torn report"] {
+        if case == "torn report" {
+            fs::write(&file, &body).unwrap();
+            fs::write(dir.join("reports/exit-eval-M0.json"), "{\"milestone\":").unwrap();
+        }
+        let snapshot = recursive_dir_digest(&dir);
+        let result = run_cli_args(&args);
+        eprintln!("read-only failure {case}: {result:?}");
+        assert_eq!(result.0, 3);
+        assert_eq!(snapshot, recursive_dir_digest(&dir), "{case}");
     }
 }
 
