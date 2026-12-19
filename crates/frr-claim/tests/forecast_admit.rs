@@ -3,13 +3,18 @@
 mod common;
 use common::{MemoryEvidenceReader, base_leaf_request, h};
 use frr_claim::{
-    AsOf, Claim, ClaimRefusal, ClaimValue, CutDependency, CutInputManifest, DependencyKind,
-    FixtureEvidence, InformationCut, forecast::*, resolve, scope::*,
+    AsOf, Claim, ClaimRefusal, ClaimValue, CoverageLevel, CutDependency, CutInputManifest,
+    DependencyKind, FixtureEvidence, InformationCut, Probability,
+    forecast::*,
+    resolve,
+    scope::*,
+    score::{IssuedForm, Outcome, QuantityRule, RpsNormalization, ScoreRule, WeightedEnsemble},
 };
 use frr_core::{
     Digest,
     ids::{AnchorRef, CellCommitRef, CellId},
     lane::LicenceLane,
+    quantity::Rational,
     time::{ConversionPolicy, Tick, TimeScale, UtcMillis, witness::*},
 };
 use std::collections::BTreeSet;
@@ -17,7 +22,6 @@ use std::collections::BTreeSet;
 const START: i64 = 1_767_225_601_000;
 const KNOWN: i64 = 1_700_000_000_000;
 const MODEL: &[u8] = b"frozen fitted artifact";
-const LAW: &[u8] = b"frozen distribution";
 type Ledger = ForecastLedger<MemorySlots, Script>;
 
 fn at(t: i64) -> UtcMillis {
@@ -106,6 +110,8 @@ impl ClockWitnessPort for Script {
 struct Case {
     ev: FixtureEvidence,
     claim: Claim<i64>,
+    law: Option<IssuedForm<i64>>,
+    rule: ScoreRule,
     req: ForecastRequest,
     item: RosterItem,
     baseline: RosterItem,
@@ -114,6 +120,16 @@ struct Case {
 
 impl Case {
     fn new() -> Self {
+        Self::distribution(IssuedForm::Normal { mean: 5, sigma: 2 }, ScoreRule::Crps)
+    }
+
+    fn distribution(law: IssuedForm<i64>, rule: ScoreRule) -> Self {
+        let digest = Digest::hash(&law.law_bytes().unwrap());
+        let value = ClaimValue::Distribution(DistributionRef::from_digest(digest));
+        Self::with_value(value, Some(law), rule)
+    }
+
+    fn with_value(value: ClaimValue<i64>, law: Option<IssuedForm<i64>>, rule: ScoreRule) -> Self {
         let (reader, _, used, prod, src) = MemoryEvidenceReader::standard();
         let mut ev = FixtureEvidence::new();
         let anchor = AnchorRef::from_digest(h(50));
@@ -150,7 +166,7 @@ impl Case {
         ev.insert_resolved_cut(cut, resolved, eligible, at(KNOWN));
         let mut leaf = base_leaf_request(cut, used, prod, src);
         ev.insert_estimand(leaf.scope.estimand(), About::Record);
-        leaf.value = ClaimValue::Distribution(DistributionRef::from_digest(Digest::hash(LAW)));
+        leaf.value = value;
         let claim = Claim::source_leaf(leaf, &ev).unwrap();
         ev.insert_canonical_claim(claim.canonical());
         let terms = ForecastTerms {
@@ -164,7 +180,7 @@ impl Case {
             family: ForecastFamilyRef::from_digest(h(9)),
             baseline: None,
             resolution: ResolutionContractRef::from_digest(h(10)),
-            score: ScorePlanRef::from_digest(h(11)),
+            score: rule.plan_ref(),
             monitoring: MonitorPlanRef::from_digest(h(12)),
         };
         let baseline = RosterItem {
@@ -196,6 +212,8 @@ impl Case {
         Self {
             ev,
             claim,
+            law,
+            rule,
             req,
             item,
             baseline,
@@ -207,7 +225,8 @@ impl Case {
         ForecastInputs {
             claim: &self.claim,
             artifact: MODEL,
-            law: Some(LAW),
+            law: self.law.as_ref(),
+            rule: &self.rule,
             evidence: &self.ev,
         }
     }
@@ -263,7 +282,12 @@ fn admit_eligible() {
         entry.record.digest(),
         Digest::hash(&f.req.canonical_bytes())
     );
-    assert!(entry.record.prediction().ends_with(LAW));
+    assert!(
+        entry
+            .record
+            .prediction()
+            .ends_with(&f.law.as_ref().unwrap().law_bytes().unwrap())
+    );
     assert_eq!(l.eligibility(r), Eligibility::Eligible);
     l.require_prospective(r).unwrap();
     let base = ForecastRequest {
@@ -567,7 +591,8 @@ fn digest_mismatch() {
 fn deferred_prediction_bytes() {
     let f = Case::new();
     let mut l = f.sim();
-    for law in [None, Some(b"other".as_slice())] {
+    let changed = IssuedForm::Normal { mean: 5, sigma: 3 };
+    for law in [None, Some(&changed)] {
         rc(
             l.admit(f.req, &ForecastInputs { law, ..f.inputs() })
                 .unwrap_err(),
@@ -659,4 +684,351 @@ fn determinism() {
         Digest::hash(&a)
     );
     assert_eq!(a, run());
+}
+
+fn level(ppm: u32) -> CoverageLevel {
+    CoverageLevel::from_ppm(ppm).unwrap()
+}
+
+fn grid(lo: i64, hi: i64) -> ClaimValue<i64> {
+    ClaimValue::Quantiles(vec![(level(100_000), lo), (level(900_000), hi)])
+}
+
+fn unscorable(f: Case, reason: &str) {
+    let mut ledger = f.sim();
+    let error = ledger.admit(f.req, &f.inputs()).unwrap_err();
+    eprintln!("{reason} before publication {error:?}");
+    assert!(
+        matches!(error,ClaimRefusal::PendingRegistryReview{detail,..} if detail.contains(reason))
+    );
+    assert!(ledger.registration(f.req.slot).is_none());
+    assert!(ledger.into_parts().1.calls.is_empty());
+}
+
+#[test]
+fn issued_grid_at_the_ledger() {
+    let rule = ScoreRule::Quantity(QuantityRule::Interval(level(800_000)));
+    unscorable(
+        Case::with_value(grid(8, 2), None, rule.clone()),
+        "InvalidQuantileGrid",
+    );
+    unscorable(
+        Case::with_value(grid(2, 8), None, ScoreRule::Crps),
+        "IncompatibleForm",
+    );
+    unscorable(
+        Case::with_value(
+            grid(2, 8),
+            None,
+            ScoreRule::Quantity(QuantityRule::Interval(level(600_000))),
+        ),
+        "MissingQuantile",
+    );
+    let f = Case::with_value(grid(2, 8), None, rule);
+    let mut ledger = f.sim();
+    let anchor = ledger.admit(f.req, &f.inputs()).unwrap();
+    let (slots, port) = ledger.into_parts();
+    let recovered =
+        ForecastLedger::new([f.item, f.baseline], slots, profile("sim-sealed-v1"), port);
+    let issued = recovered.issued(anchor, &f.claim, None, &f.rule).unwrap();
+    let loss = issued.score(Outcome::Quantity(10)).unwrap();
+    eprintln!("recovered {:?}, 80% [2,8] at y=10: {loss:?}", anchor.anchor);
+    assert_eq!(loss.loss, Rational::from_integer(26));
+    assert_eq!(loss.intervals[0].upper_miss, Rational::from_integer(2));
+    rc(
+        recovered
+            .issued(anchor, &f.claim, None, &ScoreRule::Crps)
+            .unwrap_err(),
+        525,
+    );
+    let different = Case::with_value(grid(2, 9), None, f.rule.clone());
+    rc(
+        recovered
+            .issued(anchor, &different.claim, None, &f.rule)
+            .unwrap_err(),
+        525,
+    );
+}
+
+#[test]
+fn issued_laws_are_content_addressed() {
+    let event = IssuedForm::Event(Probability::ZERO);
+    let floor = Probability::from_ppm(100_000).unwrap();
+    let f = Case::distribution(event, ScoreRule::Log { floor });
+    let other = ScoreRule::Log {
+        floor: Probability::from_ppm(200_000).unwrap(),
+    };
+    let mut ledger = f.sim();
+    rc(
+        ledger
+            .admit(
+                f.req,
+                &ForecastInputs {
+                    rule: &other,
+                    ..f.inputs()
+                },
+            )
+            .unwrap_err(),
+        525,
+    );
+    assert!(ledger.registration(f.req.slot).is_none());
+    let r = ledger.admit(f.req, &f.inputs()).unwrap();
+    let issued = ledger.issued(r, &f.claim, f.inputs().law, &f.rule).unwrap();
+    let loss = issued.score(Outcome::Event(true)).unwrap();
+    assert_eq!(loss.log_probability, Some(floor));
+    rc(
+        ledger
+            .issued(r, &f.claim, f.inputs().law, &other)
+            .unwrap_err(),
+        525,
+    );
+    rc(
+        ledger
+            .issued(
+                r,
+                &f.claim,
+                Some(&IssuedForm::Event(Probability::ONE)),
+                &f.rule,
+            )
+            .unwrap_err(),
+        525,
+    );
+    assert_eq!(ledger.into_parts().1.calls.len(), 1);
+
+    let half = Rational::new(1, 2).unwrap();
+    let law = IssuedForm::Ensemble(WeightedEnsemble::admit(vec![(8, half), (2, half)]).unwrap());
+    let artifact = Digest::hash(&law.law_bytes().unwrap());
+    let f = Case::with_value(
+        ClaimValue::Ensemble {
+            index: RealizationSpaceRef::from_digest(h(68)),
+            artifact,
+        },
+        Some(law),
+        ScoreRule::Crps,
+    );
+    let mut ledger = f.sim();
+    let r = ledger.admit(f.req, &f.inputs()).unwrap();
+    let loss = ledger
+        .issued(r, &f.claim, f.inputs().law, &f.rule)
+        .unwrap()
+        .score(Outcome::Quantity(5))
+        .unwrap();
+    assert_eq!(loss.loss, Rational::new(3, 2).unwrap());
+    eprintln!(
+        "verified log floor {floor:?} and two-member CRPS {:?}",
+        loss.loss
+    );
+    unscorable(
+        Case::distribution(IssuedForm::Normal { mean: 5, sigma: 0 }, ScoreRule::Crps),
+        "InvalidScale",
+    );
+    unscorable(
+        Case::distribution(
+            IssuedForm::Classes(vec![Probability::ONE, Probability::ONE]),
+            ScoreRule::Rps(RpsNormalization::Sum),
+        ),
+        "InvalidWeights",
+    );
+}
+
+#[test]
+fn score_plan_identity() {
+    let weighted = |ppm, weight, scale| {
+        ScoreRule::Quantity(QuantityRule::WeightedInterval {
+            median_weight: Rational::ONE,
+            intervals: vec![(level(ppm), weight)],
+            normalization: scale,
+        })
+    };
+    let one = Rational::ONE;
+    let half = Rational::new(1, 2).unwrap();
+    let plans = [
+        ScoreRule::Quantity(QuantityRule::MedianAbsoluteError),
+        ScoreRule::Quantity(QuantityRule::MeanSquaredError),
+        ScoreRule::Quantity(QuantityRule::Interval(level(800_000))),
+        weighted(800_000, one, one),
+        weighted(600_000, one, one),
+        weighted(800_000, half, one),
+        weighted(800_000, one, half),
+        ScoreRule::Crps,
+        ScoreRule::Brier,
+        ScoreRule::Log {
+            floor: Probability::ONE,
+        },
+        ScoreRule::Rps(RpsNormalization::Sum),
+        ScoreRule::Rps(RpsNormalization::MeanOverThresholds),
+    ];
+    let ids = plans
+        .iter()
+        .map(ScoreRule::plan_ref)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(ids.len(), plans.len());
+    assert_eq!(
+        weighted(800_000, half, one).plan_ref(),
+        weighted(
+            800_000,
+            Rational {
+                num: 2,
+                den: 4u128.try_into().unwrap()
+            },
+            one
+        )
+        .plan_ref()
+    );
+    eprintln!(
+        "{} distinct score plans, unreduced half canonicalized",
+        ids.len()
+    );
+}
+
+fn point(value: i64) -> Case {
+    Case::with_value(
+        ClaimValue::Exact(value),
+        None,
+        ScoreRule::Quantity(QuantityRule::MedianAbsoluteError),
+    )
+}
+
+fn submit(ledger: &mut Ledger, case: &Case, item: RosterItem) -> ForecastRef {
+    let req = ForecastRequest {
+        slot: item.slot(),
+        terms: item.terms,
+        ..case.req
+    };
+    ledger.admit(req, &case.inputs()).unwrap()
+}
+
+fn point_loss(ledger: &Ledger, forecast: ForecastRef, case: &Case) -> Rational {
+    ledger
+        .issued(forecast, &case.claim, None, &case.rule)
+        .unwrap()
+        .score(Outcome::Quantity(10))
+        .unwrap()
+        .loss
+}
+
+#[test]
+fn registered_pair_in_either_order() {
+    use frr_claim::score::{Skill, paired_skill};
+    use std::collections::BTreeMap;
+    let f = point(8);
+    let b = point(6);
+    let run = |candidate_first| {
+        let mut ledger = f.sim();
+        let (candidate, baseline) = if candidate_first {
+            let r = submit(&mut ledger, &f, f.item);
+            assert_eq!(
+                ledger.comparator(r).unwrap(),
+                ComparatorStatus::Unfilled(b.baseline.slot())
+            );
+            (r, submit(&mut ledger, &b, b.baseline))
+        } else {
+            let other = submit(&mut ledger, &b, b.baseline);
+            (submit(&mut ledger, &f, f.item), other)
+        };
+        assert_ne!(candidate.anchor, baseline.anchor);
+        assert_eq!(
+            ledger.comparator(candidate).unwrap(),
+            ComparatorStatus::Eligible(baseline)
+        );
+        assert_eq!(
+            ledger.comparator(baseline).unwrap(),
+            ComparatorStatus::Standalone
+        );
+        let key = (candidate.slot, baseline.slot);
+        let result = paired_skill(
+            &BTreeMap::from([(key, point_loss(&ledger, candidate, &f))]),
+            &BTreeMap::from([(key, point_loss(&ledger, baseline, &b))]),
+        )
+        .unwrap();
+        eprintln!(
+            "candidate first {candidate_first}, anchors {:?}, {:?}, scores {result:?}",
+            candidate.anchor, baseline.anchor
+        );
+        assert_eq!(result.skill, Skill::Ratio(Rational::new(1, 2).unwrap()));
+        assert_eq!(
+            result.pairs,
+            [(key, Rational::from_integer(2), Rational::from_integer(4))]
+        );
+        assert_eq!(ledger.into_parts().1.calls.len(), 2);
+        result
+    };
+    assert_eq!(run(true), run(false));
+}
+
+#[test]
+fn absent_and_late_keep_fallback_separate() {
+    let f = point(8);
+    let b = point(6);
+    let alternative = point(9);
+    let fallback = RosterItem {
+        track: h(89),
+        ..b.baseline
+    };
+    let roster = [f.item, b.baseline, fallback];
+    let (slots, clock) = f.sim().into_parts();
+    let mut ledger = ForecastLedger::new(roster, slots, profile("sim-sealed-v1"), clock);
+    let candidate = submit(&mut ledger, &f, f.item);
+    let separate = submit(&mut ledger, &alternative, fallback);
+    assert_eq!(
+        ledger.comparator(candidate).unwrap(),
+        ComparatorStatus::Unfilled(b.baseline.slot())
+    );
+    assert_eq!(
+        ledger.comparator(separate).unwrap(),
+        ComparatorStatus::Standalone
+    );
+    assert_eq!(
+        point_loss(&ledger, candidate, &f),
+        Rational::from_integer(2)
+    );
+    assert_eq!(point_loss(&ledger, separate, &alternative), Rational::ONE);
+
+    let (slots, mut clock) = ledger.into_parts();
+    clock.sample = Sample::Sim(1001);
+    let mut ledger = ForecastLedger::new(roster, slots, profile("sim-sealed-v1"), clock);
+    let late = submit(&mut ledger, &b, b.baseline);
+    let linked = ledger.comparator(candidate).unwrap();
+    eprintln!("separate track {separate:?}, absent slot filled late {linked:?}");
+    assert_eq!(
+        linked,
+        ComparatorStatus::Ineligible(late, Eligibility::Late)
+    );
+    rc(
+        ledger.issued(late, &b.claim, None, &b.rule).unwrap_err(),
+        861,
+    );
+    assert_eq!(submit(&mut ledger, &f, f.item), candidate);
+    assert_eq!(
+        point_loss(&ledger, candidate, &f),
+        Rational::from_integer(2)
+    );
+    assert_eq!(point_loss(&ledger, separate, &alternative), Rational::ONE);
+    assert_eq!(ledger.into_parts().1.calls.len(), 3);
+}
+
+#[test]
+fn incompatible_comparator_is_not_an_absence() {
+    let f = point(8);
+    let base = f.baseline;
+    let mut segment = base;
+    segment.terms.target.series_segment = SeriesSegmentRef::from_digest(h(72));
+    let mut horizon = base;
+    horizon.terms.horizon = HorizonRef::from_digest(h(73));
+    let mut rule = base;
+    rule.terms.score = ScoreRule::Crps.plan_ref();
+    for other in [segment, horizon, rule] {
+        let mut item = f.item;
+        item.terms.baseline = Some(other.slot());
+        let (slots, clock) = f.sim().into_parts();
+        let mut ledger = ForecastLedger::new([item, other], slots, profile("sim-sealed-v1"), clock);
+        let candidate = submit(&mut ledger, &f, item);
+        let fault = ledger.comparator(candidate).unwrap_err();
+        eprintln!("mismatched comparator {:?} refused {fault:?}", other.slot());
+        assert!(fault.cv6_note().is_some());
+        assert_eq!(
+            point_loss(&ledger, candidate, &f),
+            Rational::from_integer(2)
+        );
+    }
 }

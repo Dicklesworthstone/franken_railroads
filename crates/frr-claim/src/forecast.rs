@@ -1,17 +1,19 @@
 //! BD-0022.1. Admission of an immutable forecast, followed by a separate
 //! clock attachment to the exact durable anchor. No host clock or store I/O.
 mod clock;
+mod issuance;
 mod slot;
 pub use clock::*;
 pub use slot::*;
 
 use crate::{
-    CanonicalQuantity, Claim, ClaimRefusal, ClaimValue, EvidenceRead,
-    encode::{put_bytes, put_claim_id, put_cut_id, put_hash, put_option, put_utc_millis},
+    CanonicalQuantity, Claim, ClaimRefusal, EvidenceRead,
+    encode::{put_claim_id, put_cut_id, put_hash, put_option, put_utc_millis},
     scope::{
         ArtifactOrPrincipalRef, EstimandRef, ForecastFamilyRef, HorizonRef, MonitorPlanRef,
         ReadSetRef, ResolutionContractRef, RolePlanRef, ScorePlanRef, SeriesSegmentRef, Support,
     },
+    score::{IssuedForm, ScoreRule},
 };
 use frr_core::{
     digest::ContentHash,
@@ -164,11 +166,13 @@ impl ForecastRequest {
 }
 
 /// Read from the pinned evidence snapshot, never from caller timestamps.
-/// Inline values live in the claim. Referenced laws require their bytes now.
+/// Inline values live in the claim. A referenced law must already be
+/// resolved, and the rule must hash to the plan frozen in the roster.
 pub struct ForecastInputs<'a, Q> {
     pub claim: &'a Claim<Q>,
     pub artifact: &'a [u8],
-    pub law: Option<&'a [u8]>,
+    pub law: Option<&'a IssuedForm<Q>>,
+    pub rule: &'a ScoreRule,
     pub evidence: &'a dyn EvidenceRead,
 }
 
@@ -216,22 +220,7 @@ impl<Q: CanonicalQuantity> ForecastInputs<'_, Q> {
         {
             return Err(bad_cut());
         }
-        let mut prediction = Vec::new();
-        c.value().encode_canonical(&mut prediction);
-        let required = match c.value() {
-            ClaimValue::Distribution(d) => Some(d.digest()),
-            ClaimValue::Ensemble { artifact, .. } => Some(*artifact),
-            ClaimValue::StateOnly | ClaimValue::Refused(_) => return Err(integrity()),
-            _ => None,
-        };
-        if let Some(digest) = required {
-            let bytes = self
-                .law
-                .filter(|v| !v.is_empty() && ContentHash::hash(v) == digest)
-                .ok_or_else(integrity)?;
-            put_bytes(&mut prediction, bytes);
-        }
-        Ok(prediction)
+        issuance::bind(r, c, self.law, self.rule).map(|(prediction, _)| prediction)
     }
 }
 
@@ -240,6 +229,16 @@ pub struct ForecastLedger<S, C> {
     clock: C,
     profile: ClockWitness,
     roster: BTreeMap<ForecastSlotRef, RosterItem>,
+}
+
+/// Snapshot of the linked registration. Only the resolution service can
+/// decide whether two eligible registrations have the same realized outcome.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ComparatorStatus {
+    Standalone,
+    Unfilled(ForecastSlotRef),
+    Ineligible(ForecastRef, Eligibility),
+    Eligible(ForecastRef),
 }
 
 impl<S: SlotAppend, C: ClockWitnessPort> ForecastLedger<S, C> {
@@ -319,11 +318,53 @@ impl<S: SlotAppend, C: ClockWitnessPort> ForecastLedger<S, C> {
         let Some(item) = self.roster.get(&forecast.slot) else {
             return Eligibility::NoWitness;
         };
-        if entry.forecast != forecast || entry.record.profile != self.profile.revision() {
+        let request = entry.record.request();
+        if entry.forecast != forecast
+            || request.slot != forecast.slot
+            || request.terms != item.terms
+            || request.role_plan != item.role_plan
+            || entry.record.profile != self.profile.revision()
+        {
             return Eligibility::NoWitness;
         }
         entry.witness.as_ref().map_or(Eligibility::NoWitness, |w| {
             w.eligibility(forecast, item.period_start)
+        })
+    }
+
+    /// Look up only the comparator named before issuance, even if a fallback
+    /// has already arrived. Each registration needs its own clock evidence.
+    pub fn comparator(&self, candidate: ForecastRef) -> Result<ComparatorStatus, ClaimRefusal> {
+        self.require_prospective(candidate)?;
+        let item = self.roster.get(&candidate.slot).ok_or_else(integrity)?;
+        let Some(slot) = item.terms.baseline else {
+            return Ok(ComparatorStatus::Standalone);
+        };
+        let other = self.roster.get(&slot).ok_or_else(|| {
+            ClaimRefusal::pending_cv6("linked comparator missing from frozen roster")
+        })?;
+        if other.campaign != item.campaign
+            || other.origin != item.origin
+            || other.period_start != item.period_start
+            || other.terms.target != item.terms.target
+            || other.terms.horizon != item.terms.horizon
+            || other.terms.resolution != item.terms.resolution
+            || other.terms.score != item.terms.score
+            || other.terms.baseline.is_some()
+        {
+            return Err(ClaimRefusal::pending_cv6(
+                "incompatible comparator roster terms",
+            ));
+        }
+        let Some(entry) = self.registration(slot) else {
+            return Ok(ComparatorStatus::Unfilled(slot));
+        };
+        if entry.forecast.slot != slot {
+            return Err(integrity());
+        }
+        Ok(match self.eligibility(entry.forecast) {
+            Eligibility::Eligible => ComparatorStatus::Eligible(entry.forecast),
+            reason => ComparatorStatus::Ineligible(entry.forecast, reason),
         })
     }
 

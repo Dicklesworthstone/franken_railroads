@@ -11,6 +11,11 @@ pub struct WeightedEnsemble<Q> {
 }
 
 impl<Q: CanonicalQuantity> WeightedEnsemble<Q> {
+    /// The admitted order and exact masses are part of the forecast commitment.
+    pub(crate) fn members(&self) -> &[(Q, Rational)] {
+        &self.members
+    }
+
     pub fn admit(mut members: Vec<(Q, Rational)>) -> Result<Self, ScoreError> {
         let mut total = Rational::ZERO;
         for (_, weight) in &members {
