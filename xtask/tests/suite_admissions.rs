@@ -235,6 +235,17 @@ fn closure_reproducible() {
     let mut build = store_build();
     let digest = sha(&serde_json::to_vec(&build).unwrap());
     replay(&build, &digest).unwrap();
+    for (ptr, value) in [
+        ("/binary", "unrelated.rlib"),
+        ("/units/0/kind", "custom-build"),
+        ("/units/0/crate_name", "other"),
+        ("/units/0/outputs/0", "libother.rlib"),
+    ] {
+        let mut plant = build.clone();
+        *plant.pointer_mut(ptr).unwrap() = json!(value);
+        let err = replay(&plant, &sha(&serde_json::to_vec(&plant).unwrap())).unwrap_err();
+        assert!(err.contains("root target"), "{ptr} {err}");
+    }
     build["units"][1]["features"] = json!(["default"]);
     assert!(replay(&build, &digest).unwrap_err().contains("digest"));
     let changed = sha(&serde_json::to_vec(&build).unwrap());
@@ -340,14 +351,42 @@ fn reconv_record_states_verdict() {
     eprintln!("historical locks {:?}", report.verdict);
     let mut record =
         json!({"verdict":"Fail","evidence":{"kills":["KILL-KERN-FSDEP","KILL-MAT-2"]}});
-    suite::reconvergence(&record, report.clone()).unwrap();
+    suite::reconvergence(root(), &record, report.clone()).unwrap();
     let mut bad = report.clone();
     bad.working.count += 1;
-    assert!(suite::reconvergence(&record, bad).is_err());
+    assert!(suite::reconvergence(root(), &record, bad).is_err());
     record["evidence"]["kills"] = json!(["KILL-MAT-2"]);
-    assert!(suite::reconvergence(&record, report.clone()).is_err());
+    assert!(suite::reconvergence(root(), &record, report.clone()).is_err());
     record["verdict"] = json!("Pass");
-    assert!(suite::reconvergence(&record, report).is_err());
+    assert!(suite::reconvergence(root(), &record, report.clone()).is_err());
+
+    let dir = scratch("reconv");
+    let aligned = spike::evaluate_reconv(
+        report.working.clone(),
+        report.working,
+        "1.100.0",
+        "1.100.0",
+        "0.7.0",
+    );
+    let rel = "docs/delivery/receipts/BD-0062/2026-12-19-unit_tests.json";
+    fs::create_dir_all(dir.join(rel).parent().unwrap()).unwrap();
+    let mut receipt = cv(&solver());
+    receipt["summary"] = json!({"fixture":true});
+    receipt["tests"] = json!([{"name":"focused_build","verdict":"pass"},
+        {"name":"oracle","verdict":"pass"}]);
+    let mut gate = json!({"verdict":"Pass","commit":receipt["commit"],"evidence_links":[rel],
+        "evidence":{"focused_build":sha(b"unlinked"),"oracle":sha(b"unlinked")}});
+    for outcome in ["pass", "skip", "fail"] {
+        receipt["tests"][1]["verdict"] = json!(outcome);
+        let bytes = serde_json::to_vec(&receipt).unwrap();
+        fs::write(dir.join(rel), &bytes).unwrap();
+        if outcome == "pass" {
+            assert!(suite::reconvergence(&dir, &gate, aligned.clone()).is_err());
+        }
+        gate["evidence"] = json!({"focused_build":sha(&bytes),"oracle":sha(&bytes)});
+        let checked = suite::reconvergence(&dir, &gate, aligned.clone());
+        assert_eq!(checked.is_ok(), outcome == "pass", "{outcome} {checked:?}");
+    }
 }
 
 #[test]

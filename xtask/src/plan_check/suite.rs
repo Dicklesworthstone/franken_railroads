@@ -118,6 +118,28 @@ pub fn replay_closure(repo: &Path, row: &Value, build: &[u8]) -> Result<(), Stri
             && unit.id == receipt.root_unit
             && info.source.starts_with("path+")
         {
+            // Cargo's artifact list stores basenames, while the receipt
+            // identifies the selected output relative to the target dir.
+            let file = Path::new(&receipt.binary)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or("invalid target output")?;
+            let target = match root.target.strip_prefix("bin:") {
+                Some(name) => {
+                    unit.kind == "bin"
+                        && unit.crate_name == name.replace('-', "_")
+                        && file.strip_suffix(".exe").unwrap_or(file) == name
+                }
+                None => {
+                    root.target == "lib"
+                        && matches!(unit.kind.as_str(), "lib" | "rlib")
+                        && unit.crate_name == root.package.replace('-', "_")
+                        && file.ends_with(".rlib")
+                }
+            };
+            if !target || !unit.outputs.iter().any(|output| output == file) {
+                return Err("root target or emitted artifact differs".into());
+            }
             ws.members
                 .insert(root.package.clone(), unit.package.clone());
         }
@@ -225,11 +247,7 @@ pub fn size_check(
 /// A green summary cannot replace a skipped input, failed baseline, or a
 /// battery measured on a different revision.
 pub fn battery(row: &Value, cv: &Value) -> Result<(), String> {
-    let schema: Value = serde_json::from_str(include_str!(
-        "../../../docs/delivery/_template/receipt.schema.json"
-    ))
-    .map_err(|e| e.to_string())?;
-    let errors = ledger::schema_errors(&schema, cv);
+    let errors = receipt_errors(cv)?;
     if !errors.is_empty() || cv["bead"] != "BD-0062" || cv["kind"] != "unit_tests" {
         return Err(format!("invalid CV-7 unit receipt {errors:?}"));
     }
@@ -399,12 +417,57 @@ pub fn gate(repo: &Path, gate: &str, key: &str) -> Result<(Value, String), Strin
     found.ok_or_else(|| format!("missing {key}"))
 }
 
+fn receipt_errors(cv: &Value) -> Result<Vec<String>, String> {
+    let schema: Value = serde_json::from_str(include_str!(
+        "../../../docs/delivery/_template/receipt.schema.json"
+    ))
+    .map_err(|e| e.to_string())?;
+    Ok(ledger::schema_errors(&schema, cv))
+}
+
+/// The surrounding ledger check verifies indexing. Bind the content and
+/// the named test to this build, rather than trusting an arbitrary digest.
+fn passing_run(repo: &Path, record: &Value, name: &str) -> Result<(), String> {
+    let expected = field(&record["evidence"], name)?;
+    for link in record["evidence_links"]
+        .as_array()
+        .ok_or("missing evidence links")?
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|s| s.starts_with("docs/delivery/receipts/") && s.ends_with(".json"))
+    {
+        let bytes = read(repo, link)?;
+        if digest(&bytes) != expected {
+            continue;
+        }
+        let cv: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        if receipt_errors(&cv)?.is_empty()
+            && cv["commit"] == record["commit"]
+            && matches!(cv["kind"].as_str(), Some("unit_tests" | "e2e"))
+            && cv["tests"].as_array().is_some_and(|tests| {
+                tests.iter().any(|t| t["name"] == name)
+                    && tests.iter().all(|t| t["verdict"] == "pass")
+            })
+        {
+            return Ok(());
+        }
+    }
+    Err(format!(
+        "missing linked passing {name} receipt for this commit"
+    ))
+}
+
 /// Week-4 is an evaluation, not a requirement that frankensim pass.
 /// Replay the measured identities instead of accepting a free verdict.
-pub fn reconvergence(v: &Value, measured: frankensim_spike::ReconvReport) -> Result<(), String> {
+pub fn reconvergence(
+    repo: &Path,
+    v: &Value,
+    measured: frankensim_spike::ReconvReport,
+) -> Result<(), String> {
     for lock in [&measured.committed, &measured.working] {
         if lock.asupersync_ids.len() != lock.count
             || lock.count == 0
+            || !lock.asupersync_ids.windows(2).all(|pair| pair[0] < pair[1])
             || !admissions::is_content_hash(&lock.lock_digest)
             || lock
                 .asupersync_ids
@@ -428,15 +491,9 @@ pub fn reconvergence(v: &Value, measured: frankensim_spike::ReconvReport) -> Res
         return Err("reconvergence report differs from replay".into());
     }
     match measured.verdict {
-        frankensim_spike::ReconvVerdict::Pass
-            if v["verdict"] == "Pass"
-                && ["focused_build", "oracle"].iter().all(|k| {
-                    v["evidence"][*k]
-                        .as_str()
-                        .is_some_and(admissions::is_content_hash)
-                }) =>
-        {
-            Ok(())
+        frankensim_spike::ReconvVerdict::Pass if v["verdict"] == "Pass" => {
+            passing_run(repo, v, "focused_build")?;
+            passing_run(repo, v, "oracle")
         }
         frankensim_spike::ReconvVerdict::Fail { .. }
             if v["verdict"] == "Fail"
@@ -481,6 +538,7 @@ fn filed_controls(repo: &Path) -> Result<(), String> {
         return Err("unbound reconvergence report".into());
     }
     reconvergence(
+        repo,
         &v,
         serde_json::from_slice(&bytes).map_err(|e| e.to_string())?,
     )
