@@ -4,6 +4,7 @@
 //! minor bump only adds nullable columns; endpoints are Appendix J's text verbatim; roles are read from
 //! the RolePlans, never stored on an entry.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::time::Duration;
 
@@ -54,13 +55,13 @@ pub enum ValidationError {
     LegalSilentlyResolved { id: String, version: u32 },
     /// The schema version names another source.
     SchemaSourceMismatch { id: String, version: u32 },
-    /// A minor bump removed, renamed or retyped a column, or added a non-nullable one.
+    /// A minor bump did more than add nullable columns.
     SchemaNotAdditive {
         id: String,
         version: u32,
         detail: String,
     },
-    /// The contract changed without a schema bump, or the schema went backwards.
+    /// The schema is ambiguous or its version does not follow its predecessor.
     SchemaVersionMisuse {
         id: String,
         version: u32,
@@ -222,13 +223,15 @@ pub fn register(
         Some(p) if p.status == SourceStatus::Retired => errs.push(ValidationError::IdTombstoned {
             id: entry.id.as_str().into(),
         }),
-        Some(p) if entry.version != p.version + 1 => errs.push(ValidationError::NotAppendOnly {
-            id: entry.id.as_str().into(),
-            detail: format!(
-                "version {} after {} (an edit mints n+1)",
-                entry.version, p.version
-            ),
-        }),
+        Some(p) if p.version.checked_add(1) != Some(entry.version) => {
+            errs.push(ValidationError::NotAppendOnly {
+                id: entry.id.as_str().into(),
+                detail: format!(
+                    "version {} after {} (an edit mints n+1)",
+                    entry.version, p.version
+                ),
+            })
+        }
         None if entry.version != 1 => errs.push(ValidationError::NotAppendOnly {
             id: entry.id.as_str().into(),
             detail: format!("a new source starts at version 1, not {}", entry.version),
@@ -246,8 +249,11 @@ pub fn register(
     } else {
         entry.admissibility = computed;
     }
-    let errs = entry_rules(&entry, prev.as_ref(), reg);
+    let mut errs = entry_rules(&entry, prev.as_ref(), reg);
     if !errs.is_empty() {
+        // Use the same order as replay when one edit breaks several rules.
+        errs.sort();
+        errs.dedup();
         return Err(RegisterError::Invalid(errs));
     }
     let id = entry.id.clone();
@@ -400,16 +406,24 @@ fn entry_rules(
             version,
         });
     }
+    // Every version needs an unambiguous name lookup. Otherwise a duplicate
+    // can keep the old type in the first occurrence and retype it in the last.
+    let misuse = |detail: &str| ValidationError::SchemaVersionMisuse {
+        id: id.clone(),
+        version,
+        detail: detail.into(),
+    };
+    let mut columns = BTreeMap::new();
+    for column in &e.contract.columns {
+        if columns.insert(column.name.as_str(), column).is_some() {
+            out.push(misuse(&format!("duplicate column `{}`", column.name)));
+        }
+    }
     if let Some(p) = prev {
         let (a, b) = (
             (p.schema.major, p.schema.minor),
             (e.schema.major, e.schema.minor),
         );
-        let misuse = |detail: &str| ValidationError::SchemaVersionMisuse {
-            id: id.clone(),
-            version,
-            detail: detail.into(),
-        };
         if b < a {
             out.push(misuse("schema version went backwards"));
         } else if b == a && e.contract != p.contract {
@@ -418,7 +432,7 @@ fn entry_rules(
             if b.1 != a.1 + 1 {
                 out.push(misuse("minor version skipped"));
             }
-            if let Some(detail) = not_additive(&p.contract, &e.contract) {
+            if let Some(detail) = not_additive(&p.contract, &e.contract, columns) {
                 out.push(ValidationError::SchemaNotAdditive {
                     id: id.clone(),
                     version,
@@ -442,18 +456,37 @@ fn entry_rules(
     out
 }
 
-/// `None` when `new` keeps every column of `old` unchanged and adds only nullable ones.
-fn not_additive(old: &SchemaContract, new: &SchemaContract) -> Option<String> {
+/// Minor versions preserve the interpretation of existing rows, including
+/// their keys, population, units, discriminators and completeness checks.
+fn not_additive(
+    old: &SchemaContract,
+    new: &SchemaContract,
+    mut columns: BTreeMap<&str, &crate::types::ColumnSpec>,
+) -> Option<String> {
+    for (field, changed) in [
+        ("keys", old.keys != new.keys),
+        ("granularity", old.granularity != new.granularity),
+        (
+            "unit invariants",
+            old.unit_invariants != new.unit_invariants,
+        ),
+        ("row kinds", old.row_kinds != new.row_kinds),
+        ("extent", old.extent != new.extent),
+    ] {
+        if changed {
+            return Some(format!("{field} changed in minor schema version"));
+        }
+    }
     for c in &old.columns {
-        match new.columns.iter().find(|n| n.name == c.name) {
+        match columns.remove(c.name.as_str()) {
             None => return Some(format!("column `{}` removed or renamed", c.name)),
             Some(n) if n != c => return Some(format!("column `{}` retyped", c.name)),
             Some(_) => {}
         }
     }
-    new.columns
-        .iter()
-        .find(|n| !n.nullable && !old.columns.iter().any(|c| c.name == n.name))
+    columns
+        .into_values()
+        .find(|n| !n.nullable)
         .map(|n| format!("added column `{}` is not nullable", n.name))
 }
 

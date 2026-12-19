@@ -715,3 +715,185 @@ freshness = "ArcGisEditDate"
 mark = "V"
 probes = []
 "#;
+
+/// BD-0025 case 17. A minor version may add nullable columns. An older
+/// reader must still see the same reporting population and row identity.
+#[test]
+fn minor_schema_preserves_registered_contract() {
+    use frr_src::check::{
+        ExpectedExtentRule, GranularityContract, InvariantExpr, RelTolerance, RowKindSpec,
+        UnitInvariant,
+    };
+    let mut stored = registry(&["SRC-US-200"]);
+    let mut first = entry("SRC-US-200", 1, Licence::CcBy4, Some(snap(1)));
+    first.admissibility = compute(&first, &ctx()).unwrap();
+    first.contract.keys.push(KeySpec {
+        fields: vec!["a".into()],
+        unique_within: "release".into(),
+    });
+    first.contract.granularity.push(GranularityContract {
+        field: "a".into(),
+        support: "system x month".into(),
+    });
+    first.contract.unit_invariants.push(UnitInvariant {
+        id: "total".into(),
+        identity: InvariantExpr {
+            lhs: "a".into(),
+            rhs: "sum(a)".into(),
+            population: "system".into(),
+        },
+        support: SliceSelector {
+            states: vec![],
+            years: vec![],
+            groups: vec![],
+        },
+        tolerance: RelTolerance::PublishedRounding,
+    });
+    first.contract.row_kinds.push(RowKindSpec {
+        kind: "total".into(),
+        discriminator: "b".into(),
+    });
+    stored.entries.insert(first.id.clone(), vec![first.clone()]);
+    validate(&stored).unwrap();
+
+    let mut next = first.clone();
+    next.version += 1;
+    next.schema.minor += 1;
+    next.contract
+        .columns
+        .extend(contract(&[("c", "text", true)]).columns);
+    let mut valid = stored.clone();
+    register(&mut valid, next.clone(), &ctx()).unwrap();
+    validate(&valid).unwrap();
+    assert_eq!(valid.get(&first.id, 1), Some(&first));
+    assert_eq!(valid.get(&first.id, 2), Some(&next));
+    check_interpretation_versions(&valid, &first.id);
+
+    let reject = |bad: SourceEntry, expected: &str| {
+        let mut live = stored.clone();
+        let faults = errors(register(&mut live, bad.clone(), &ctx()));
+        assert_eq!(live, stored, "failed append rewrote history");
+        live.entries.get_mut(&first.id).unwrap().push(bad);
+        assert_eq!(validate(&live).unwrap_err(), faults);
+        eprintln!("{expected} rejected on append and replay: {faults:?}");
+        assert!(faults.iter().any(|fault| match fault {
+            ValidationError::SchemaNotAdditive { detail, .. }
+            | ValidationError::SchemaVersionMisuse { detail, .. } => detail.contains(expected),
+            _ => false,
+        }));
+    };
+    type Edit = fn(&mut SchemaContract);
+    let changes: [(&str, Edit); 7] = [
+        ("keys", |c| c.keys[0].unique_within = "county".into()),
+        ("granularity", |c| {
+            c.granularity[0].support = "county x month".into()
+        }),
+        ("unit invariants", |c| c.unit_invariants.clear()),
+        ("row kinds", |c| c.row_kinds.clear()),
+        ("extent", |c| {
+            c.extent = ExpectedExtentRule::Pages { per_page: 10 }
+        }),
+        ("retyped", |c| c.columns[0].unit = Some("km".into())),
+        ("retyped", |c| {
+            c.columns[1].null_tokens.push("missing".into())
+        }),
+    ];
+    for (field, change) in changes {
+        let mut bad = next.clone();
+        change(&mut bad.contract);
+        reject(bad.clone(), field);
+        bad.schema.major += 1;
+        bad.schema.minor = 0;
+        let mut major = stored.clone();
+        register(&mut major, bad, &ctx()).unwrap();
+        validate(&major).unwrap();
+    }
+
+    for duplicate in [
+        ("a", "text", false),
+        ("b", "int", true),
+        ("c", "text", true),
+    ] {
+        let mut bad = next.clone();
+        bad.contract.columns.extend(contract(&[duplicate]).columns);
+        reject(bad, "duplicate column");
+    }
+    let mut ambiguous = first;
+    ambiguous.contract.columns.reverse();
+    ambiguous
+        .contract
+        .columns
+        .extend(contract(&[("a", "int", false)]).columns);
+    let mut empty = registry(&["SRC-US-200"]);
+    let faults = errors(register(&mut empty, ambiguous, &ctx()));
+    assert!(
+        matches!(faults.as_slice(), [ValidationError::SchemaVersionMisuse{detail, ..}] if detail.contains("duplicate column"))
+    );
+    assert!(empty.entries.is_empty());
+}
+
+/// Isolate the schema contribution to identity. The nullable extension
+/// leaves the fixture's sparse canonical row and parser unchanged.
+fn check_interpretation_versions(registry: &Registry, source: &SrcId) {
+    use frr_core::time::UtcMillis;
+    use frr_src::custody::*;
+    use frr_store::object::BlobRef;
+
+    let original = registry.get(source, 1).unwrap();
+    let row = br#"{"a":42,"b":"total"}"#;
+    let blob = BlobRef::for_bytes(row);
+    let snapshot = Snapshot::seal(AcquisitionManifest {
+        source: source.clone(),
+        entry_version: original.version,
+        schema: original.schema.clone(),
+        retrieved_at: UtcMillis::new(1_796_464_800_000),
+        retrieval: Retrieval::Archive {
+            origin: "registry-test".into(),
+        },
+        raw: vec![blob],
+        upstream: UpstreamMeta::Absent,
+        published: Some(day(3)),
+        data_period: DataPeriod {
+            from: day(1),
+            to: day(2),
+        },
+        licence_evidence: LicenceEvidenceRef::Captured(original.licence_evidence.unwrap()),
+        lane: LicenceLane::Open,
+        acquisition: AcquisitionDisposition::CompleteUnpinned,
+    });
+    let reading = |version| Interpretation {
+        snapshot: snapshot.id(),
+        parser: ParserVersion(Blake3::hash(b"sparse-row-fixture/v1")),
+        schema: registry.get(source, version).unwrap().schema.clone(),
+        canonical: table_digest(&[(b"42".to_vec(), Blake3::hash(row))]),
+    };
+    let (before, after) = (reading(1), reading(2));
+    assert_ne!(before.id(), after.id());
+    assert_eq!(before.snapshot, after.snapshot);
+    assert_eq!(snapshot.manifest().schema, before.schema);
+    assert_eq!(snapshot.manifest().raw, [blob]);
+    assert!(snapshot.verify());
+    eprintln!(
+        "one sealed snapshot {:?}, two registered readings {:?} and {:?}",
+        before.snapshot,
+        before.id(),
+        after.id()
+    );
+}
+
+#[test]
+fn last_entry_version_cannot_wrap() {
+    let mut reg = registry(&["SRC-US-200"]);
+    let last = entry("SRC-US-200", u32::MAX, Licence::CcBy4, Some(snap(1)));
+    reg.entries.insert(last.id.clone(), vec![last.clone()]);
+    let before = reg.clone();
+    let mut wrapped = last;
+    wrapped.version = 0;
+    let faults = errors(register(&mut reg, wrapped, &ctx()));
+    eprintln!("exhausted entry version rejected: {faults:?}");
+    assert!(matches!(
+        faults.as_slice(),
+        [ValidationError::NotAppendOnly { .. }]
+    ));
+    assert_eq!(reg, before);
+}
