@@ -162,6 +162,17 @@ def command_matches(step, env, row):
             and type(refusal.get("exit")) is int and refusal["exit"] == row.get("exit_code"))
 
 
+def read_diagnostic(stream, remaining):
+    """Read up to the first excess byte without allocating the whole u64 budget."""
+    data = bytearray()
+    while len(data) <= remaining:
+        chunk = stream.read(min(64 * 1024, remaining - len(data) + 1))
+        if not chunk:
+            break
+        data.extend(chunk)
+    return data
+
+
 def count_stderr_envelopes(lines):
     # Iterate physical lines. str.splitlines() can split a single valid JSON
     # string at an embedded Unicode line separator and hide an envelope.
@@ -189,29 +200,65 @@ def match_stderr(expected, observed):
     return len(observed) - len(errors), errors
 
 
+def diagnostic_total(state, plan, records, producer):
+    """Return the admitted Cab bytes at step 15 or after a completed replay."""
+    if (any(state[k] is not False for k in ("stopped", "interrupted", "has_runner_fault"))
+            or state["first_failing"] is not None or type(state["finished"]) is not bool
+            or type(state["truncated"]) is not bool):
+        raise ValueError("unsuccessful runner state")
+    total = state["sampled_bytes_admitted"]
+    if type(total) is not int or not 0 <= total <= plan["budget"]["byte_budget"]:
+        raise ValueError("invalid diagnostic count")
+    tags = [r["tag"] for r in records]
+    cab = ["cab_step"] * len(CAB_STEPS)
+    if not state["finished"]:
+        # The producer is still running. Its own diagnostics cannot enter
+        # the byte count until after this check returns.
+        if (tags != cab or state["last_completed_step"] != CAB_STEPS[-1]
+                or state["truncated"] or "cab_stderr_sha256" not in state):
+            raise ValueError("incomplete Cab steps")
+        return total
+
+    if tags != cab + ["artifact_step", "summary"] or state["last_completed_step"] != "envelopes":
+        raise ValueError("incomplete terminal log")
+    artifact, summary = records[-2:]
+    if any(row[key] != plan[key] for row in (artifact, summary) for key in ("script", "run_id")):
+        raise ValueError("mixed terminal log")
+    if (artifact["step"] != "envelopes" or artifact["object"] != "envelopes.json"
+            or artifact["verdict"] != "pass" or type(artifact["child_exit"]) is not int
+            or artifact["child_exit"] != 0):
+        raise ValueError("unsuccessful final producer")
+    counts = {"denominator": len(cab) + 1, "passed": len(cab) + 1,
+              "failed": 0, "skipped": 0, "faults": 0, "unexecuted": 0}
+    if (summary["first_failing"] is not None
+            or any(type(summary[k]) is not int or summary[k] != v for k, v in counts.items())):
+        raise ValueError("unsuccessful terminal summary")
+    budget = summary["budget"]
+    if (type(budget["byte_budget"]) is not int or budget["byte_budget"] != plan["budget"]["byte_budget"]
+            or type(budget["sampled_bytes_admitted"]) is not int or budget["sampled_bytes_admitted"] != total
+            or budget["truncated"] is not state["truncated"]
+            or (state["truncated"] and "cab_stderr_sha256" not in state)
+            or producer.is_symlink() or not producer.is_file()):
+        raise ValueError("inconsistent terminal budget")
+    # With all Cab digests present, a later truncation can belong to the
+    # artifact producer alone. Its retained bytes are outside the Cab roster.
+    return total - producer.stat().st_size
+
+
 def verify_stderr(run, plan, records, observed, size):
     try:
         state = decode_json((run / "runner_state.json").read_text(encoding="utf-8"))
         if not isinstance(state, dict):
             raise ValueError("invalid runner state")
-        if "cab_stderr_sha256" not in state:
-            # Historical completed runs only recorded a total including the
-            # final producer. Check that total, never grant per-step credit.
-            summaries = [r for r in records if r["tag"] == "summary"]
-            if (len(summaries) != 1 or summaries[0]["run_id"] != plan["run_id"]
-                    or summaries[0]["script"] != plan["script"] or state["finished"] is not True):
-                raise ValueError("missing stderr digests")
-            budget = summaries[0]["budget"]
-            total = budget["sampled_bytes_admitted"]
-            producer = run / "steps" / "envelopes" / "producer.diag"
-            if (type(total) is not int or type(state["sampled_bytes_admitted"]) is not int
-                    or total != state["sampled_bytes_admitted"]
-                    or budget["truncated"] is not False or state["truncated"] is not False
-                    or producer.is_symlink() or not producer.is_file()
-                    or size + producer.stat().st_size != total):
-                return 0, ["incomplete historical diagnostics"]
-            return 0, []
-        return match_stderr(state["cab_stderr_sha256"], observed)
+        verified = 0
+        if "cab_stderr_sha256" in state:
+            verified, errors = match_stderr(state["cab_stderr_sha256"], observed)
+            if errors:
+                return verified, errors  # Preserve exact step attribution.
+        producer = run / "steps" / "envelopes" / "producer.diag"
+        if diagnostic_total(state, plan, records, producer) != size:
+            return 0, ["diagnostic byte count mismatch" if verified else "incomplete historical diagnostics"]
+        return verified, []  # Historical totals never grant per-step credit.
     except (KeyError, TypeError, ValueError, RecursionError, OSError):
         return 0, ["invalid Cab diagnostic evidence"]
 
@@ -225,6 +272,11 @@ def capture_errors(plan, records, captures):
     logged = [r for r in records if r["tag"] == "cab_step"]
     if planned != list(CAB_STEPS) or any(s.get("required") is not True for s in commands):
         errors.append(f"unexpected Cab plan: {planned}")
+    artifacts = [s for s in plan["steps"] if s["kind"] != "cab_step"]
+    if (len(artifacts) != 1 or plan["steps"][-1] != artifacts[0]
+            or artifacts[0]["kind"] != "artifact_step" or artifacts[0]["step"] != "envelopes"
+            or artifacts[0].get("object") != "envelopes.json" or artifacts[0].get("required") is not True):
+        errors.append("unexpected final Cab audit step")
     actual = [r["step"] for r in logged]
     if actual != list(CAB_STEPS):
         errors.append(f"unexpected Cab log: {actual}")
@@ -259,7 +311,7 @@ def envelopes(run_dir, state_dir, out):
                    if x.strip()]
         errors = capture_errors(plan, records, captures)
         byte_budget = plan["budget"]["byte_budget"]
-        if type(byte_budget) is not int or byte_budget < 0:
+        if type(byte_budget) is not int or not 0 <= byte_budget < 2**64:
             raise ValueError("invalid run budget")
     except (KeyError, TypeError, ValueError, RecursionError, OSError):
         errors = ["invalid Cab plan or log"]
@@ -295,7 +347,7 @@ def envelopes(run_dir, state_dir, out):
             continue
         try:
             with (run / "steps" / step / "stderr.diag").open("rb") as stream:
-                raw = stream.read(byte_budget - diag_size + 1)
+                raw = read_diagnostic(stream, byte_budget - diag_size)
             if len(raw) > byte_budget - diag_size:
                 errors.append(f"diagnostic budget exceeded: {step}")
                 continue

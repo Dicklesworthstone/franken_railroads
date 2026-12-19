@@ -289,11 +289,19 @@ fn load_plan(run_dir: &Path) -> Result<Plan, String> {
     serde_json::from_str(&raw).map_err(|e| format!("malformed `{}`: {e}", path.display()))
 }
 
-fn load_state(run_dir: &Path) -> RunnerState {
-    fs::read_to_string(state_path(run_dir))
-        .ok()
-        .and_then(|raw| serde_json::from_str(&raw).ok())
-        .unwrap_or_default()
+fn load_state(run_dir: &Path) -> Result<RunnerState, StepResult> {
+    // Only init_plan may start with an empty state. Losing a stop flag,
+    // diagnostic budget, or digest must never restart an existing run.
+    let raw = fs::read(state_path(run_dir)).map_err(|err| {
+        StepResult::fault(format!("[e2e] cannot read runner_state.json: {err}\n"))
+    })?;
+    serde_json::from_slice(&raw).map_err(|err| {
+        StepResult::fault(format!(
+            "[e2e] invalid runner_state.json at {}:{}\n",
+            err.line(),
+            err.column()
+        ))
+    })
 }
 
 fn save_state(run_dir: &Path, state: &RunnerState) -> Result<(), String> {
@@ -565,7 +573,10 @@ pub fn record_interruption(
         Ok(p) => p,
         Err(err) => return StepResult::fault(format!("[e2e] interrupt setup fault: {err}\n")),
     };
-    let mut state = load_state(run_dir);
+    let mut state = match load_state(run_dir) {
+        Ok(state) => state,
+        Err(err) => return err,
+    };
     if state.finished || state.interrupted {
         return StepResult::fault("[e2e] run already terminated\n");
     }
@@ -875,7 +886,7 @@ fn prepare_step<'a>(
 ) -> Result<PreparedStep<'a>, StepResult> {
     let plan =
         load_plan(run_dir).map_err(|e| StepResult::fault(format!("[e2e] setup fault: {e}\n")))?;
-    let mut state = load_state(run_dir);
+    let mut state = load_state(run_dir)?;
     if state.stopped || state.interrupted || state.finished {
         return Err(StepResult::unmet(format!(
             "[e2e] step `{step_id}` {stopped_verb} because run already stopped\n"
@@ -1067,18 +1078,32 @@ fn finalize_step_record(
     fail_reasons: &[String],
     fail_exit: i32,
 ) -> StepResult {
+    // The log cannot retract a pass. Persist the diagnostic evidence before
+    // appending that step's one record, so a write error can still be a fault.
+    state.last_completed_step = Some(ctx.step_id.to_owned());
+    if verdict == StepVerdict::Fail {
+        state
+            .first_failing
+            .get_or_insert_with(|| ctx.step_id.to_owned());
+        state.stopped = !cfg!(feature = "mut-run-continue-after-fail");
+    }
+    if let Err(err) = save_state(ctx.run_dir, state) {
+        return record_fault(
+            ctx.run_dir,
+            ctx.plan,
+            state,
+            ctx.step_id,
+            FaultPhase::Output,
+            &format!("writing runner_state.json: {err}"),
+        );
+    }
     if let Err(err) = append_record(ctx.run_dir, rec) {
         return StepResult::fault(format!(
             "[e2e] failed to append {}: {err}\n",
             ctx.kind_label
         ));
     }
-    state.last_completed_step = Some(ctx.step_id.to_owned());
-
     if verdict == StepVerdict::Fail {
-        state
-            .first_failing
-            .get_or_insert_with(|| ctx.step_id.to_owned());
         let _ = write_crash_pack(ctx.run_dir, ctx.plan, ctx.step_id, rec);
         let msg = redact_secrets(fail_reasons.join("; "), &ctx.plan.secret_values);
 
@@ -1089,7 +1114,6 @@ fn finalize_step_record(
                 "MUTANT_ACTIVATED: mut-run-continue-after-fail (continuing past failed {} `{}`: {msg})",
                 ctx.kind_label, ctx.step_id
             );
-            let _ = save_state(ctx.run_dir, state);
             return StepResult::ok(format!(
                 "[e2e] step `{}` FAILED ({msg}) [mut-run-continue-after-fail]\n",
                 ctx.step_id
@@ -1098,8 +1122,6 @@ fn finalize_step_record(
 
         #[cfg(not(feature = "mut-run-continue-after-fail"))]
         {
-            state.stopped = true;
-            let _ = save_state(ctx.run_dir, state);
             return StepResult {
                 exit_code: fail_exit,
                 stderr: format!("[e2e] step `{}` FAILED: {msg}\n", ctx.step_id),
@@ -1107,7 +1129,6 @@ fn finalize_step_record(
         }
     }
 
-    let _ = save_state(ctx.run_dir, state);
     StepResult::ok(format!("[e2e] step `{}` PASS\n", ctx.step_id))
 }
 
@@ -1556,11 +1577,20 @@ pub fn run_skip_step(run_dir: &Path, step_id: &str, reason: &str) -> StepResult 
         a.reason = Some(reason.into());
         LogRecord::ArtifactStep(a)
     };
+    ctx.state.last_completed_step = Some(step_id.into());
+    if let Err(err) = save_state(run_dir, &ctx.state) {
+        return record_fault(
+            run_dir,
+            &ctx.plan,
+            &mut ctx.state,
+            step_id,
+            FaultPhase::Output,
+            &format!("writing runner_state.json: {err}"),
+        );
+    }
     if let Err(err) = append_record(run_dir, &rec) {
         return StepResult::fault(format!("[e2e] failed to append skip record: {err}\n"));
     }
-    ctx.state.last_completed_step = Some(step_id.into());
-    let _ = save_state(run_dir, &ctx.state);
     StepResult::ok(format!("[e2e] step `{step_id}` SKIP ({reason})\n"))
 }
 
@@ -1572,7 +1602,10 @@ pub fn finish_run(run_dir: &Path) -> StepResult {
         Ok(p) => p,
         Err(err) => return StepResult::fault(format!("[e2e] finish setup fault: {err}\n")),
     };
-    let mut state = load_state(run_dir);
+    let mut state = match load_state(run_dir) {
+        Ok(state) => state,
+        Err(err) => return err,
+    };
     if state.interrupted {
         let report = validate_run_dir(run_dir);
         return StepResult {
@@ -1645,8 +1678,16 @@ pub fn finish_run(run_dir: &Path) -> StepResult {
             "run_id": plan.run_id, "script": plan.script, "bead": plan.bead,
             "runner": plan.runner, "plan": "plan.json", "plant": plan.plant, "self_test": plan.self_test,
         });
-        let _ = crate::write_pretty_json(&run_dir.join(manifest_name), &manifest_body);
+        if let Err(err) = crate::write_pretty_json(&run_dir.join(manifest_name), &manifest_body) {
+            return StepResult::fault(format!("[e2e] finish: writing run_manifest.json: {err}\n"));
+        }
 
+        // A valid summary is terminal evidence. Do not emit one while a
+        // required state write can still fail.
+        state.finished = true;
+        if let Err(err) = save_state(run_dir, &state) {
+            return StepResult::fault(format!("[e2e] finish: writing runner_state.json: {err}\n"));
+        }
         if !should_skip_runner_summary(pre_summaries) {
             let (mut passed, mut failed, mut skipped, mut unexecuted, mut faults) = (0, 0, 0, 0, 0);
             let mut first_failing: Option<String> = None;
@@ -1691,9 +1732,6 @@ pub fn finish_run(run_dir: &Path) -> StepResult {
                 return StepResult::fault(format!("[e2e] finish: append summary failed: {err}\n"));
             }
         }
-
-        state.finished = true;
-        let _ = save_state(run_dir, &state);
     }
 
     let report = validate_run_dir(run_dir);

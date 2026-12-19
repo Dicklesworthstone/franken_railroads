@@ -11,6 +11,13 @@ from pathlib import Path
 
 helper = runpy.run_path(str(Path(__file__).with_name("cab_cli.py")))
 capture_errors = helper["capture_errors"]
+AUDIT = {"step": "envelopes", "kind": "artifact_step", "object": "envelopes.json", "required": True}
+
+
+def live_state(total, digests):
+    return dict(finished=False, stopped=False, interrupted=False, has_runner_fault=False,
+                first_failing=None, last_completed_step=helper["CAB_STEPS"][-1],
+                truncated=False, sampled_bytes_admitted=total, cab_stderr_sha256=digests)
 
 
 class CaptureInventory(unittest.TestCase):
@@ -21,7 +28,7 @@ class CaptureInventory(unittest.TestCase):
         identity = {"run_id": "case-1", "script": "m0_cab_cli"}
         self.plan = dict(identity, steps=[
             {"step": s, "kind": "cab_step", "required": True, "expected_exit": 0} for s in steps
-        ] + [{"step": "envelopes", "kind": "artifact_step", "required": True}])
+        ] + [AUDIT.copy()])
         self.rows = [dict(identity, tag="cab_step", step=s, verdict="pass", exit_code=0) for s in steps]
         self.plan["steps"][7].update(expected_exit=7, expected_refusal="RC-312")
         self.rows[7].update(exit_code=7, refusal_code="RC-312")
@@ -29,6 +36,13 @@ class CaptureInventory(unittest.TestCase):
 
     def test_complete_capture(self):
         self.assertEqual(capture_errors(self.plan, self.rows, self.files), [])
+
+    def test_final_audit_cannot_be_removed_reordered_or_made_optional(self):
+        steps = self.plan["steps"][:-1]
+        for case in (steps, [AUDIT] + steps, steps + [AUDIT, AUDIT],
+                     steps + [dict(AUDIT, required=False)], steps + [dict(AUDIT, object="elsewhere")]):
+            self.assertIn("unexpected final Cab audit step",
+                          capture_errors(dict(self.plan, steps=case), self.rows, self.files))
 
     def test_each_missing_capture(self):
         for step, name in sorted(self.files):
@@ -187,6 +201,59 @@ class DiagnosticEvidence(unittest.TestCase):
                         for s in helper["CAB_STEPS"]}
         self.check = helper["match_stderr"]
 
+    def test_budget_is_a_limit_not_a_read_size(self):
+        data = b"x" * (64 * 1024 - 1) + b"\r\nnext\n"
+        for limit in (0, 1, 65535, 65536, len(data) - 1, len(data), 2**64 - 1):
+            with self.subTest(limit=limit):
+                stream = io.BytesIO(data)
+                actual = helper["read_diagnostic"](stream, limit)
+                self.assertEqual(actual, data[:limit + 1])
+                self.assertEqual(stream.tell(), min(len(data), limit + 1))
+
+    def test_only_complete_cab_prefix_may_start_the_audit(self):
+        records = [{"tag": "cab_step"} for _ in self.digests]
+        state = live_state(321, self.digests)
+        plan = {"budget": {"byte_budget": 1024}}
+        total = helper["diagnostic_total"]
+        # Passing None catches any premature read of the in-flight producer.
+        self.assertEqual(total(state, plan, records, None), 321)
+        for key, value in (("stopped", True), ("interrupted", True), ("has_runner_fault", True),
+                           ("first_failing", "verbs"), ("finished", True), ("finished", 0),
+                           ("last_completed_step", "help"), ("truncated", True),
+                           ("sampled_bytes_admitted", False), ("sampled_bytes_admitted", 1025),
+                           ("sampled_bytes_admitted", -1)):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                total({**state, key: value}, plan, records, None)
+        for tag in ("runner_fault", "interruption", "artifact_step", "summary"):
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                total(state, plan, records + [{"tag": tag}], None)
+
+    def test_completed_run_reconciles_terminal_rows_and_producer_bytes(self):
+        identity = dict(script="m0_cab_cli", run_id="case-1")
+        producer = Path(__file__).resolve()
+        length = producer.stat().st_size + 321
+        state = dict(live_state(length, self.digests), finished=True, last_completed_step="envelopes")
+        plan = dict(identity, budget={"byte_budget": length + 100})
+        artifact = dict(identity, tag="artifact_step", object="envelopes.json", step="envelopes",
+                        child_exit=0, verdict="pass")
+        summary = dict(identity, tag="summary", first_failing=None, denominator=15, passed=15,
+                       skipped=0, failed=0, unexecuted=0, faults=0,
+                       budget=dict(plan["budget"], sampled_bytes_admitted=length, truncated=False))
+        prefix = [{"tag": "cab_step"} for _ in self.digests]
+        total = helper["diagnostic_total"]
+        self.assertEqual(total(state, plan, prefix + [artifact, summary], producer), 321)
+        for key, value in (("passed", 14), ("passed", 15.0), ("failed", False),
+                           ("faults", 1), ("skipped", 1), ("first_failing", "help"),
+                           ("run_id", "other"), ("budget", dict(summary["budget"], truncated=True)),
+                           ("budget", dict(summary["budget"], byte_budget=length + 101)),
+                           ("budget", dict(summary["budget"], sampled_bytes_admitted=length - 1))):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                total(state, plan, prefix + [artifact, {**summary, key: value}], producer)
+        for key, value in (("child_exit", False), ("child_exit", 3), ("step", "other"),
+                           ("script", "other"), ("verdict", "fail"), ("object", "other.json")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                total(state, plan, prefix + [{**artifact, key: value}, summary], producer)
+
     def test_complete_empty_and_sampled_are_distinct(self):
         empty = dict.fromkeys(self.digests, "sha256:" + hashlib.sha256(b"").hexdigest())
         self.assertEqual(self.check(empty, empty), (14, []))
@@ -285,6 +352,7 @@ def exercise_native_audit(scratch):
         frames[step] = (json.dumps(env) + "\n").encode()
         rows.append(dict(identity, tag="cab_step", step=step, verb=verb, flags=env["flags"],
                          verdict="pass", reality=env["reality"], exit_code=status, refusal_code=code))
+    plan["steps"].append(AUDIT.copy())
     # Freeze the log once. Never recompute a logged digest from a damaged capture.
     for row, digest in zip(rows, helper["capture_digests"](b"".join(frames.values()))):
         row["output_digest"] = digest
@@ -320,7 +388,11 @@ def exercise_native_audit(scratch):
                     digests[step] = recorded["noisy"]
             (folder / "stderr.diag").write_bytes(diag)
         (run / "plan.json").write_text(json.dumps(plan))
-        (run / "runner_state.json").write_text(json.dumps({"cab_stderr_sha256": digests}))
+        state = live_state(sum(map(len, diagnostics.values())), digests)
+        if case == "sampled":
+            state["truncated"] = True
+            state["sampled_bytes_admitted"] = (inputs / "steps/noisy/stderr.diag").stat().st_size
+        (run / "runner_state.json").write_text(json.dumps(state))
         (run / "log.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
         helper["envelopes"](run, run / "absent", run / "envelopes.json")
 

@@ -511,6 +511,85 @@ fn runner_cab_stdout_cannot_pass_on_a_valid_truncated_prefix() {
 }
 
 #[test]
+fn runner_capture_state_integrity() {
+    let start = |label: &str| {
+        let dir = fresh_run_dir(label);
+        let spec = self_test_spec(label, vec![cab_planned("flags", 0, None, None)]);
+        assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+        dir
+    };
+    let run = |path: &Path| run_cab_step(path, "flags", &[stub_frr_str(), "flags".into()]);
+
+    let clean = start("test_complete_state");
+    assert_eq!(run(&clean).exit_code, EXIT_OK);
+    assert_eq!(finish_run(&clean).exit_code, EXIT_OK);
+    assert_eq!(finish_run(&clean).exit_code, EXIT_OK);
+    assert_eq!(read_jsonl_values(&clean).len(), 2, "only one summary");
+
+    // Losing the state after a failure must not permit another launch.
+    let dir = fresh_run_dir("test_broken_stop");
+    let spec = self_test_spec(
+        "test_broken_stop",
+        vec![
+            cab_planned("fail", 4, Some("RC-617"), None),
+            cab_planned("flags", 0, None, None),
+        ],
+    );
+    assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+    assert_eq!(
+        run_cab_step(&dir, "fail", &[stub_frr_str(), "flags".into()]).exit_code,
+        EXIT_UNMET
+    );
+    OpenOptions::new()
+        .append(true)
+        .open(dir.join("runner_state.json"))
+        .unwrap()
+        .write_all(b"broken state")
+        .unwrap();
+    let blocked = run(&dir);
+    assert_eq!(blocked.exit_code, EXIT_FAULT);
+    assert!(blocked.stderr.contains("runner_state.json"));
+    assert!(!dir.join("steps/flags").exists());
+    assert_eq!(finish_run(&dir).exit_code, EXIT_FAULT);
+    assert_eq!(read_jsonl_values(&dir).len(), 1);
+
+    // Preserve the original state in this fresh fixture. The child blocks the
+    // next write *after* launch and still emits a valid Cab envelope.
+    let dir = start("test_state_collision");
+    let result = run_cab_step(&dir, "flags", &[
+        "/bin/sh".into(), "-c".into(),
+        r#"mv runner_state.json initial-state.json && mkdir runner_state.json && exec "$1" flags"#.into(),
+        "state_fixture".into(), stub_frr_str(),
+    ]);
+    assert_eq!(result.exit_code, EXIT_FAULT, "{}", result.stderr);
+    assert!(dir.join("initial-state.json").is_file());
+    assert!(dir.join("steps/flags/envelope.json").is_file());
+    let records = read_jsonl_values(&dir);
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0]["tag"], "runner_fault");
+    assert_eq!(records[0]["phase"], "output");
+    assert!(
+        records[0]["cause"]
+            .as_str()
+            .unwrap()
+            .contains("runner_state.json")
+    );
+    assert_eq!(finish_run(&dir).exit_code, EXIT_FAULT);
+
+    // A summary must not claim a manifest that failed to materialize.
+    let dir = start("test_manifest_collision");
+    assert_eq!(run(&dir).exit_code, EXIT_OK);
+    fs::create_dir(dir.join("run_manifest.json")).unwrap();
+    let result = finish_run(&dir);
+    assert_eq!(result.exit_code, EXIT_FAULT);
+    assert!(result.stderr.contains("run_manifest.json"));
+    assert_eq!(read_jsonl_values(&dir).len(), 1, "no successful summary");
+    eprintln!(
+        "state control finished twice with one summary; corrupt stop, blocked state write and blocked manifest refused"
+    );
+}
+
+#[test]
 fn runner_cab_digest_audit() {
     let dir = fresh_run_dir("cab_digests");
     let run = |name: &str, bytes: &[u8]| {
