@@ -93,21 +93,9 @@ fn parsed(output: Output) -> Value {
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
-fn refused(output: Output, reason: &str) {
-    assert!(
-        !output.status.success(),
-        "{reason}: invalid fuel was accepted"
-    );
-    assert!(
-        output.stdout.is_empty(),
-        "{reason}: refusal published a report"
-    );
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains("fuel"),
-        "{reason}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
+#[path = "support/fuel_refusal.rs"]
+mod fuel_refusal;
+use fuel_refusal::refusal_prefix;
 
 fn quantity(value: &Value) -> u64 {
     value.as_u64().unwrap_or_else(|| {
@@ -306,20 +294,53 @@ fn fuel_shortage_refuses_the_actual_entry_without_poisoning_an_earlier_prefix() 
     let mut value = fixture();
     value["physical"]["fuel"]["refuels"] = json!([]);
     let file = input("shortage", &value);
-    let early = parsed(run(&file, DEPARTURE - 1, &[]));
+    let control: Value =
+        serde_json::from_str(include_str!("../../fixtures/shortline/fuel-journey.json")).unwrap();
+    let full = parsed(run(&input("published-fuel", &control), FINISH, &[]));
+    let entry = events(&full, "consumed")
+        .into_iter()
+        .find(|e| e["locomotive"] == "101")
+        .unwrap();
+    assert_eq!(entry["from_ms"], DEPARTURE);
+    // The fixture burns 1 ml/s with no meter interrupting the first passage.
+    let duration = u64::try_from(integer(&entry["to_ms"]) - DEPARTURE).unwrap();
+    let required = format!("required_ml={}", duration.div_ceil(1000));
+    let unit = format!("unit={}", entry["unit"]);
+    let fields = [
+        "locomotive=101",
+        "train=1",
+        "available_ml=0",
+        &required,
+        &unit,
+    ];
+    let early = refusal_prefix(
+        &file,
+        DEPARTURE,
+        "onward physical",
+        "TankShortage",
+        "Movement",
+        &fields,
+    );
     assert_eq!(assert_balance(&early, DEPARTURE - 1), 0);
     assert_eq!(quantity(&tank(&early, "101")["millilitres"]), 0);
     assert_eq!(quantity(&fuel(&early)["pads"][0]["millilitres"]), 100_000);
-    let checkpoint = path("shortage.snapshot");
-    refused(
-        run(
-            &file,
-            DEPARTURE,
-            &["--checkpoint", checkpoint.to_str().unwrap()],
-        ),
-        "unfuelled named locomotive",
+    // With onward services removed the incoming replay owns the same guard.
+    value["physical"]["onward"] = json!([]);
+    for key in ["duties", "assignments"] {
+        value["physical"]["power"][key]
+            .as_array_mut()
+            .unwrap()
+            .retain(|r| r["train"].as_u64().unwrap() <= 2);
+    }
+    let incoming = refusal_prefix(
+        &input("incoming-shortage", &value),
+        DEPARTURE,
+        "physical",
+        "TankShortage",
+        "Movement",
+        &fields,
     );
-    assert!(!checkpoint.exists(), "failed entry published a checkpoint");
+    assert_eq!(quantity(&tank(&incoming, "101")["millilitres"]), 0);
     assert_eq!(payable(&early)["closing_cents"], -PURCHASE_CENTS);
     assert_eq!(closing_period(&early)["closing_cash_cents"], OPENING_CASH);
 }
@@ -328,9 +349,13 @@ fn fuel_shortage_refuses_the_actual_entry_without_poisoning_an_earlier_prefix() 
 fn refuelling_requires_the_actual_pad_and_an_unheld_locomotive() {
     let mut remote = fixture();
     remote["physical"]["fuel"]["pads"][0]["yard"] = json!(2);
-    refused(
-        run(&input("remote-pad", &remote), REFUELLED, &[]),
-        "wrong terminal",
+    refusal_prefix(
+        &input("remote-pad", &remote),
+        REFUELLED,
+        "onward physical",
+        "RefuelLocation",
+        "Grant",
+        &["locomotive=101", "pad=1"],
     );
 
     let mut held = fixture();
@@ -340,17 +365,43 @@ fn refuelling_requires_the_actual_pad_and_an_unheld_locomotive() {
         .as_array_mut()
         .unwrap()
         .push(json!({"location":{"kind":"locomotive","id":101},"total_cents":100_000}));
-    refused(
-        run(&input("held-unit", &held), DEPARTURE + 1, &[]),
-        "unit on a train",
+    refusal_prefix(
+        &input("held-unit", &held),
+        DEPARTURE + 1,
+        "onward physical",
+        "LocomotiveHeld",
+        "Grant",
+        &["locomotive=101", "train=1"],
     );
 
     let mut same_tick = fixture();
     same_tick["physical"]["fuel"]["refuels"][0]["at_ms"] = json!(DEPARTURE);
-    refused(
-        run(&input("same-tick-refuel", &same_tick), DEPARTURE, &[]),
-        "entry cannot borrow a later phase's refuel",
+    refusal_prefix(
+        &input("same-tick-refuel", &same_tick),
+        DEPARTURE,
+        "onward physical",
+        "TankShortage",
+        "Movement",
+        &["locomotive=101", "train=1", "available_ml=0"],
     );
+
+    let mut late = fixture();
+    late["physical"]["fuel"]["supplies"][0]["at_ms"] = json!(REFUELLED + 1);
+    let prior = refusal_prefix(
+        &input("late-pad", &late),
+        REFUELLED,
+        "onward physical",
+        "PadShortage",
+        "Grant",
+        &["pad=1", "available_ml=0", "requested_ml=100000"],
+    );
+    assert!(events(&prior, "acquired").is_empty());
+    late["physical"]["fuel"]["supplies"][0]["at_ms"] = json!(REFUELLED);
+    let supplied = parsed(run(&input("just-in-time-pad", &late), REFUELLED, &[]));
+    assert_eq!(events(&supplied, "acquired").len(), 1);
+    assert_eq!(events(&supplied, "refuelled").len(), 1);
+    assert_eq!(quantity(&tank(&supplied, "101")["millilitres"]), 100_000);
+    assert_eq!(quantity(&fuel(&supplied)["pads"][0]["millilitres"]), 0);
 }
 
 #[test]
@@ -624,22 +675,13 @@ fn empty_engine_cannot_refuel_at_its_future_loaded_origin() {
         .unwrap();
     refuel["at_ms"] = json!(2_000_000);
     let file = input("future-loaded-pad", &value);
-    let earlier = parsed(run(&file, 1_999_999, &[]));
-    assert!(events(&earlier, "refuelled").is_empty());
-    let checkpoint = path("fuel-phase.snapshot");
-    let output = run(
+    let earlier = refusal_prefix(
         &file,
         2_000_000,
-        &["--checkpoint", checkpoint.to_str().unwrap()],
+        "empty resource",
+        "RefuelLocation",
+        "Grant",
+        &["locomotive=501", "pad=1"],
     );
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains("RefuelLocation"),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    refused(
-        output,
-        "an empty engine cannot refuel at the location it will reach later",
-    );
-    assert!(!checkpoint.exists());
+    assert!(events(&earlier, "refuelled").is_empty());
 }

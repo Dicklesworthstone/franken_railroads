@@ -61,7 +61,7 @@ impl EmptyPhase {
     pub(super) fn advance(&self, until: Tick) -> Result<View, String> {
         let mut movement = self.replay()?;
         movement
-            .run_until(until, u64::MAX)
+            .run_until_with_context(until, u64::MAX)
             .map_err(|e| format!("empty resource execution: {e}"))?;
         if let Some(prior) = &self.fuel_prior {
             prior.check_handoff(until)?;

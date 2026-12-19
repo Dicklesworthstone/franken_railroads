@@ -264,11 +264,50 @@ impl std::fmt::Display for MovementError {
             } => write!(f, "crew entry refused for {train:?}: {reason:?}"),
             Self::EquipmentProposal(fault) => write!(f, "RC-410 equipment proposal: {fault:?}"),
             Self::EquipmentEntry(fault) => write!(f, "RC-731 equipment entry: {fault:?}"),
+            Self::Fuel(fault) => fault.fmt(f),
             _ => write!(f, "physical movement replay: {self:?}"),
         }
     }
 }
-impl std::error::Error for MovementError {}
+impl std::error::Error for MovementError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Fuel(fault) => Some(fault),
+            _ => None,
+        }
+    }
+}
+
+/// An attempted event, distinct from the last committed frontier. Only a
+/// refusal exposes this key, never a successful pause before a future event.
+#[derive(Debug)]
+pub struct MovementRefusal {
+    pub event: EventKey,
+    pub cause: MovementError,
+}
+
+impl std::fmt::Display for MovementRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let key = self.event;
+        write!(
+            f,
+            "{} at_ms={} round={} phase={:?} target={:016x} origin={:016x} oseq={}",
+            self.cause,
+            key.t.get(),
+            key.round,
+            key.phase,
+            key.target.raw(),
+            key.origin.raw(),
+            key.oseq
+        )
+    }
+}
+
+impl std::error::Error for MovementRefusal {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.cause)
+    }
+}
 impl From<KernelFault> for MovementError {
     fn from(value: KernelFault) -> Self {
         Self::Kernel(value)
@@ -846,6 +885,14 @@ impl MovementReplay {
         let Some((key, event)) = self.scheduler.next().map(|(key, event)| (key, *event)) else {
             return Ok(None);
         };
+        self.step_event(key, event)
+    }
+
+    fn step_event(
+        &mut self,
+        key: EventKey,
+        event: ReplayEvent,
+    ) -> Result<Option<EventKey>, MovementError> {
         let event = match event {
             ReplayEvent::Movement(event) => event,
             ReplayEvent::Switch(index) => return self.commit_switch(key, index),
@@ -1107,6 +1154,7 @@ impl MovementReplay {
 
     pub fn run(&mut self, max_events: u64) -> Result<MovementReport, MovementError> {
         self.run_to(None, max_events)
+            .map_err(|failure| failure.cause)
     }
 
     /// Commit at most `max_events` events through the inclusive tick horizon.
@@ -1116,6 +1164,16 @@ impl MovementReplay {
         until: Tick,
         max_events: u64,
     ) -> Result<MovementReport, MovementError> {
+        self.run_until_with_context(until, max_events)
+            .map_err(|failure| failure.cause)
+    }
+
+    /// Like `run_until`, retaining the precise attempted key on refusal.
+    pub fn run_until_with_context(
+        &mut self,
+        until: Tick,
+        max_events: u64,
+    ) -> Result<MovementReport, MovementRefusal> {
         self.run_to(Some(until), max_events)
     }
 
@@ -1123,18 +1181,16 @@ impl MovementReplay {
         &mut self,
         until: Option<Tick>,
         max_events: u64,
-    ) -> Result<MovementReport, MovementError> {
+    ) -> Result<MovementReport, MovementRefusal> {
         for _ in 0..max_events {
-            if until.is_some_and(|until| {
-                self.scheduler
-                    .next()
-                    .is_some_and(|(next, _)| next.t > until)
-            }) {
+            let Some((event, &payload)) = self.scheduler.next() else {
+                break;
+            };
+            if until.is_some_and(|until| event.t > until) {
                 break;
             }
-            if self.step()?.is_none() {
-                break;
-            }
+            self.step_event(event, payload)
+                .map_err(|cause| MovementRefusal { event, cause })?;
         }
         Ok(self.report())
     }

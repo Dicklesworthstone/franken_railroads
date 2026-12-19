@@ -57,21 +57,9 @@ fn parsed(output: Output) -> Value {
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
-fn refused(output: Output, reason: &str) {
-    assert!(
-        !output.status.success(),
-        "{reason}: invalid fuel execution succeeded"
-    );
-    assert!(
-        output.stdout.is_empty(),
-        "{reason}: refusal published a report"
-    );
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains("fuel"),
-        "{reason}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
+#[path = "support/fuel_refusal.rs"]
+mod fuel_refusal;
+use fuel_refusal::refusal_prefix;
 
 fn quantity(value: &Value) -> u64 {
     value.as_u64().unwrap_or_else(|| {
@@ -428,7 +416,19 @@ fn future_empty_fuel_shortage_preserves_earlier_prefix_and_refuses_actual_entry(
     value["physical"]["fuel"]["tanks"][0]["opening_ml"] = json!(0);
     value["commercial"]["fuel"]["opening_values"][0]["total_cents"] = json!(0);
     let file = input("empty-shortage", &value);
-    let early = parsed(run(&file, departure - 1, &[]));
+    let early = refusal_prefix(
+        &file,
+        departure,
+        "empty resource",
+        "TankShortage",
+        "Movement",
+        &[
+            "locomotive=501",
+            "train=50",
+            "available_ml=0",
+            "required_ml=25",
+        ],
+    );
     assert_eq!(quantity(&tank(fuel(&early), "501")["millilitres"]), 0);
     assert!(rows(fuel(&early), "consumed").is_empty());
     assert_eq!(rows(fuel(&early), "acquired").len(), 1);
@@ -438,19 +438,6 @@ fn future_empty_fuel_shortage_preserves_earlier_prefix_and_refuses_actual_entry(
     );
     assert_eq!(closing_period(&early)["closing_cash_cents"], OPENING_CASH);
     assert!(early["onward"]["fuel"].is_null());
-    let failed_checkpoint = path("failed-entry.snapshot");
-    refused(
-        run(
-            &file,
-            departure,
-            &["--checkpoint", failed_checkpoint.to_str().unwrap()],
-        ),
-        "first empty train has no physical fuel",
-    );
-    assert!(
-        !failed_checkpoint.exists(),
-        "fuel refusal published a checkpoint"
-    );
     eprintln!(
         "a failed private handoff probe preserves earlier prefixes; actual empty entry enforces stock before publication"
     );
@@ -490,10 +477,13 @@ fn refuel_between_phases_uses_actual_carried_location_and_empty_only_pad_is_real
     let mut wrong_loaded_pad = value.clone();
     wrong_loaded_pad["physical"]["fuel"]["pads"][0]["yard"] = json!(2);
     let wrong = input("wrong-carried-pad", &wrong_loaded_pad);
-    parsed(run(&wrong, LOADED_REFUEL - 1, &[]));
-    refused(
-        run(&wrong, LOADED_REFUEL, &[]),
-        "refuel at obsolete starting yard",
+    refusal_prefix(
+        &wrong,
+        LOADED_REFUEL,
+        "onward physical",
+        "RefuelLocation",
+        "Grant",
+        &["locomotive=501", "pad=1"],
     );
 
     // Yard 4 exists only in the empty program. It remains a physical pad,
@@ -501,10 +491,13 @@ fn refuel_between_phases_uses_actual_carried_location_and_empty_only_pad_is_real
     let mut wrong_empty_pad = value;
     wrong_empty_pad["physical"]["fuel"]["pads"][1]["yard"] = json!(1);
     let wrong = input("wrong-empty-pad", &wrong_empty_pad);
-    parsed(run(&wrong, EMPTY_REFUEL - 1, &[]));
-    refused(
-        run(&wrong, EMPTY_REFUEL, &[]),
-        "empty refuel at wrong physical pad",
+    refusal_prefix(
+        &wrong,
+        EMPTY_REFUEL,
+        "empty resource",
+        "RefuelLocation",
+        "Grant",
+        &["locomotive=502", "pad=2"],
     );
     eprintln!(
         "between-phase refill moves stock once at actual custody; empty-only and carried-location pad refusals occur at their real events"

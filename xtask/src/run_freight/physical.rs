@@ -943,7 +943,7 @@ impl Prepared {
         }
         .map_err(|e| format!("terminal checkpoint: {e:?}"))?;
         let movement_report = movement
-            .run_until(until, u64::MAX)
+            .run_until_with_context(until, u64::MAX)
             .map_err(|e| format!("physical execution: {e}"))?;
         let terminal_report = terminal
             .run_until(until, u64::MAX)

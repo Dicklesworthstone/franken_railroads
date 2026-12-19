@@ -20,8 +20,8 @@ impl Continuation {
         replay: &mut MovementReplay,
     ) -> Self {
         let seed = replay
-            .run_until(through, u64::MAX)
-            .map_err(|error| format!("empty fuel execution: {error}"))
+            .run_until_with_context(through, u64::MAX)
+            .map_err(|error| format!("empty resource execution: {error}"))
             .and_then(|_| {
                 replay
                     .fuel_continuation(through)

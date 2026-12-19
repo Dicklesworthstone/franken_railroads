@@ -226,7 +226,67 @@ pub enum FuelError {
 }
 impl std::fmt::Display for FuelError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "physical fuel: {self:?}")
+        f.write_str("physical fuel: ")?;
+        match self {
+            Self::TankShortage {
+                locomotive,
+                train,
+                unit,
+                available_ml,
+                required_ml,
+            } => write!(
+                f,
+                "TankShortage locomotive={} train={} unit={} available_ml={available_ml} required_ml={required_ml}",
+                locomotive.serial(),
+                train.serial(),
+                unit.get()
+            ),
+            Self::PadShortage {
+                pad,
+                available_ml,
+                requested_ml,
+            } => write!(
+                f,
+                "PadShortage pad={pad} available_ml={available_ml} requested_ml={requested_ml}"
+            ),
+            Self::LocomotiveHeld { locomotive, train } => write!(
+                f,
+                "LocomotiveHeld locomotive={} train={}",
+                locomotive.serial(),
+                train.serial()
+            ),
+            Self::RefuelLocation {
+                locomotive,
+                pad,
+                actual,
+                required,
+            } => write!(
+                f,
+                "RefuelLocation locomotive={} pad={pad} actual={} required={}",
+                locomotive.serial(),
+                actual.get(),
+                required.get()
+            ),
+            Self::TankCapacity {
+                locomotive,
+                capacity_ml,
+                attempted_ml,
+            } => write!(
+                f,
+                "TankCapacity locomotive={} capacity_ml={capacity_ml} attempted_ml={attempted_ml}",
+                locomotive.serial()
+            ),
+            Self::PadCapacity {
+                pad,
+                capacity_ml,
+                attempted_ml,
+            } => write!(
+                f,
+                "PadCapacity pad={pad} capacity_ml={capacity_ml} attempted_ml={attempted_ml}"
+            ),
+            Self::NamedPowerRequired => f.write_str("NamedPowerRequired"),
+            Self::InvalidPlan(reason) => write!(f, "InvalidPlan {reason}"),
+        }
     }
 }
 impl std::error::Error for FuelError {}

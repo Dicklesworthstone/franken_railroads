@@ -1313,7 +1313,7 @@ impl Prepared {
             }
         };
         movement
-            .run_until(until, u64::MAX)
+            .run_until_with_context(until, u64::MAX)
             .map_err(|e| format!("onward physical execution: {e}"))?;
         recovery
             .run_until(until, u64::MAX)

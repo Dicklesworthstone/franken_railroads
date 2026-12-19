@@ -253,6 +253,112 @@ fn assert_atomic_refusal(replay: &mut MovementReplay) -> MovementError {
 }
 
 #[test]
+fn fuel_context_roundtrip() {
+    use std::error::Error;
+    let locomotive = key(7, 17);
+    let train = key(2, 8);
+    for (cause, expected) in [
+        (
+            FuelError::TankShortage {
+                locomotive,
+                train,
+                unit: UnitId::new_checked(42),
+                available_ml: 7,
+                required_ml: 25,
+            },
+            "TankShortage locomotive=17 train=8 unit=42 available_ml=7 required_ml=25",
+        ),
+        (
+            FuelError::PadShortage {
+                pad: 3,
+                available_ml: 4,
+                requested_ml: 12,
+            },
+            "PadShortage pad=3 available_ml=4 requested_ml=12",
+        ),
+        (
+            FuelError::RefuelLocation {
+                locomotive,
+                pad: 5,
+                actual: AnchorId::new(2),
+                required: AnchorId::new(6),
+            },
+            "RefuelLocation locomotive=17 pad=5 actual=2 required=6",
+        ),
+        (
+            FuelError::LocomotiveHeld { locomotive, train },
+            "LocomotiveHeld locomotive=17 train=8",
+        ),
+    ] {
+        let error = MovementError::from(cause.clone());
+        eprintln!("checking typed source and exact figures in {error}");
+        assert_eq!(
+            error.source().unwrap().downcast_ref::<FuelError>(),
+            Some(&cause)
+        );
+        assert_eq!(error.to_string(), format!("physical fuel: {expected}"));
+    }
+}
+
+#[test]
+fn nonfuel_is_not_fuel() {
+    for error in [
+        MovementError::CrewHold {
+            train: key(2, 1),
+            candidates: vec![],
+        },
+        MovementError::TurnoutConflict {
+            anchor: AnchorId::new(9),
+            first_train: key(2, 1),
+            first_step: 3,
+            second_train: key(2, 2),
+            second_step: 4,
+        },
+    ] {
+        eprintln!("checking unrelated refusal {error}");
+        assert!(!error.to_string().to_lowercase().contains("fuel"));
+    }
+}
+
+#[test]
+fn shortage_is_atomic() {
+    let (script, options, power) = fixture();
+    let plan = fuel(&script, &power, 0);
+    let guards = guards(power, plan);
+    let mut replay =
+        MovementReplay::with_guards(script.clone(), options.clone(), guards.clone()).unwrap();
+    replay.run_until_with_context(Tick::new(-1), 100).unwrap();
+    let saved = replay.checkpoint();
+    let mut restored =
+        MovementReplay::restore_with_guards(script, options, guards, saved.bytes(), saved.digest())
+            .unwrap();
+    let mut attempted = None;
+    for source in [&mut replay, &mut restored] {
+        let failure = source.run_until_with_context(Tick::ZERO, 100).unwrap_err();
+        eprintln!("failed movement at unchanged prefix: {failure}");
+        assert_eq!(failure.event.t, Tick::ZERO);
+        assert_eq!(failure.event.phase, Phase::Movement);
+        if let Some(prior) = attempted.replace(failure.event) {
+            assert_eq!(prior, failure.event);
+        }
+        assert!(
+            matches!(failure.cause, MovementError::Fuel(FuelError::TankShortage {
+            locomotive, train, available_ml: 0, required_ml: 10, ..
+        }) if locomotive == key(7, 1) && train == key(2, 1))
+        );
+        assert_eq!(source.checkpoint().bytes(), saved.bytes());
+        assert_eq!(tank(source).millilitres, 0);
+        assert_eq!(consumed(source), 0);
+        assert!(source.fuel_events().is_empty());
+        assert_eq!(source.power_state().unwrap().unwrap()[0].train, None);
+        assert!(matches!(
+            assert_atomic_refusal(source),
+            MovementError::Fuel(FuelError::TankShortage { .. })
+        ));
+    }
+}
+
+#[test]
 fn burns_only_entered_head_travel_without_overlapping_tail_or_waiting() {
     let (mut script, mut options, mut power) = fixture();
     let onward = resource(2, 2, 3);
