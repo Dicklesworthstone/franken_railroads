@@ -511,6 +511,85 @@ fn runner_cab_stdout_cannot_pass_on_a_valid_truncated_prefix() {
 }
 
 #[test]
+fn runner_cab_digest_audit() {
+    let dir = fresh_run_dir("cab_digests");
+    let run = |name: &str, bytes: &[u8]| {
+        let path = dir.join(name);
+        fs::write(&path, bytes).unwrap();
+        Command::new(harness_bin())
+            .args(["e2e", "cab-digests"])
+            .stdin(fs::File::open(path).unwrap())
+            .output()
+            .unwrap()
+    };
+    const CAP: usize = 4 << 20;
+    let mut frames = b"{}\n{} \n{}\r\n".to_vec();
+    frames.extend(b"{}\n".repeat(10));
+    frames.extend_from_slice(b"{}");
+    frames.resize(frames.len() + CAP - 3, b' ');
+    frames.push(b'\n');
+    let good = run("full", &frames);
+    assert_eq!(good.status.code(), Some(EXIT_OK), "{good:?}");
+    let expected: String = frames
+        .split_inclusive(|b| *b == b'\n')
+        .map(|line| format!("{}\n", Digest::blake3_bytes(line).as_str()))
+        .collect();
+    assert_eq!(good.stdout, expected.as_bytes());
+    frames.insert(frames.len() - 1, b' ');
+    for (name, bytes) in [
+        ("empty", Vec::new()),
+        ("short", b"{}\n{}".to_vec()),
+        ("blank", b"{}\n \n".to_vec()),
+        ("extra", b"{}\n".repeat(15)),
+        ("oversize", frames),
+    ] {
+        let bad = run(name, &bytes);
+        assert_eq!(bad.status.code(), Some(EXIT_FAULT), "{name}: {bad:?}");
+        assert!(bad.stdout.is_empty(), "partial digest list for {name}");
+    }
+
+    // Exercise the production Python-to-Rust subprocess and evaluate the actual
+    // shell predicate on synthetic wire controls, without running the Cab itself.
+    let e2e = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../e2e");
+    let result = Command::new("python3")
+        .args([
+            "-IB",
+            "-c",
+            "import runpy, sys; runpy.run_path(sys.argv[1])['exercise_native_audit'](sys.argv[2])",
+        ])
+        .arg(e2e.join("lib/test_cab_cli.py"))
+        .arg(&dir)
+        .env("FRR_HARNESS_BIN", harness_bin())
+        .output()
+        .expect("run the Cab audit with python3");
+    assert!(result.status.success(), "{result:?}");
+    let shell = fs::read_to_string(e2e.join("m0_cab_cli.sh")).unwrap();
+    let p15 = shell
+        .lines()
+        .find_map(|line| line.strip_prefix("P15='")?.strip_suffix('\''))
+        .unwrap();
+    let summary = |case: &str| -> Value {
+        serde_json::from_slice(&fs::read(dir.join(case).join("envelopes.json")).unwrap()).unwrap()
+    };
+    let mut intact = summary("intact");
+    let damaged = summary("damaged");
+    eprintln!("Cab capture self-test: intact={intact} damaged={damaged}");
+    assert!(frr_harness::runner::evaluate_predicate(&intact, p15).unwrap());
+    assert_eq!(intact["verified_digests"], 14);
+    intact["verified_digests"] = json!(13);
+    assert!(!frr_harness::runner::evaluate_predicate(&intact, p15).unwrap());
+    assert_eq!(damaged["verified_digests"], 12);
+    assert_eq!(
+        damaged["capture_errors"],
+        json!([
+            "output digest mismatch: verbs",
+            "output digest mismatch: help"
+        ])
+    );
+    assert!(!frr_harness::runner::evaluate_predicate(&damaged, p15).unwrap());
+}
+
+#[test]
 fn runner_masks_declared_values_in_diagnostics() {
     // Synthetic values only. Both streams pass through real child pipes and
     // files. Splitting a value across producer stdout/stderr must also work.

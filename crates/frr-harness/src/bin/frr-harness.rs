@@ -2,7 +2,7 @@
 //!
 //! Usage:
 //! - `frr-harness validate-log <run_dir>`
-//! - `frr-harness e2e <plan|cab-step|artifact-step|skip|interrupt|finish|check-manifest> ...`
+//! - `frr-harness e2e <plan|cab-step|cab-digests|artifact-step|skip|interrupt|finish|check-manifest> ...`
 //! - `frr-harness harn1 <verify-report|verify-record|verify-use> ...`
 //! - `frr-harness exit-eval <milestone> [--ledger <dir>] [--report <path>]`
 //! - `frr-harness tier <fixture|qualify|mutate|receipt> ... [--out <path>]` (BD-0051)

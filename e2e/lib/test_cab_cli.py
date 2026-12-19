@@ -3,6 +3,7 @@
 import io
 import itertools
 import json
+import os
 import runpy
 import unittest
 from pathlib import Path
@@ -77,9 +78,10 @@ class CaptureInventory(unittest.TestCase):
 
 
 class CaptureWire(unittest.TestCase):
-    def setUp(self):
+    @staticmethod
+    def control():
         # Minimal shape control, independent of the recorded real-session replay.
-        self.envelope = {
+        return {
             "v": 1, "req": "req-fa0d448e0f9a0df5", "mode": "sim", "event": "frr.version/1",
             "world": None, "target": None, "provider_lane": None, "certificate": None,
             "data": {}, "reality": "no-claim", "data_digest": "a" * 64,
@@ -91,6 +93,9 @@ class CaptureWire(unittest.TestCase):
             "page": {"next_cursor": None}, "warnings": [{"code": "degraded.read_only"}],
             "next_actions": [], "replayed": False,
         }
+
+    def setUp(self):
+        self.envelope = self.control()
         self.body = json.dumps(self.envelope).encode()
 
     def test_capture_byte_boundary(self):
@@ -99,7 +104,9 @@ class CaptureWire(unittest.TestCase):
             with self.subTest(size=size):
                 stream = io.BytesIO(self.body.ljust(size - 1) + b"\n")
                 if size <= cap:
-                    self.assertEqual(helper["read_envelope"](stream), self.envelope)
+                    env, raw = helper["read_envelope"](stream)
+                    self.assertEqual(env, self.envelope)
+                    self.assertEqual(raw, stream.getvalue())
                 else:
                     with self.assertRaises(ValueError):
                         helper["read_envelope"](stream)
@@ -133,6 +140,44 @@ class CaptureWire(unittest.TestCase):
             body = json.dumps({**self.envelope, key: value}).encode() + b"\n"
             with self.subTest(key=key), self.assertRaises(ValueError):
                 helper["read_envelope"](io.BytesIO(body))
+
+
+class CaptureDigest(unittest.TestCase):
+    def setUp(self):
+        self.names = ["verbs", "help", "release_approve"]
+        self.values = ["blake3:" + digit * 64 for digit in "abc"]
+        self.rows = {s: {"output_digest": d} for s, d in zip(self.names, self.values)}
+
+    def test_harness_cannot_be_chosen_relative_to_the_run(self):
+        saved = os.environ.pop("FRR_HARNESS_BIN", None)
+        try:
+            for path in (None, "", "frr-harness", "./frr-harness", "../frr-harness"):
+                if path is not None:
+                    os.environ["FRR_HARNESS_BIN"] = path
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, "absolute FRR_HARNESS_BIN"):
+                    helper["capture_digests"](b"{}\n")
+        finally:
+            os.environ.pop("FRR_HARNESS_BIN", None)
+            if saved is not None:
+                os.environ["FRR_HARNESS_BIN"] = saved
+
+    def test_cannot_shift_or_replace_digests(self):
+        check = helper["verify_digests"]
+        self.assertEqual(check(self.names, self.rows, self.values), (3, []))
+        swapped = self.values[::-1]
+        self.assertEqual(check(self.names, self.rows, swapped),
+                         (1, ["output digest mismatch: verbs", "output digest mismatch: release_approve"]))
+        self.assertEqual(check(self.names[1:], self.rows, self.values[1:]), (2, []))
+        del self.rows["help"]
+        self.assertEqual(check(self.names, self.rows, self.values), (2, ["output digest mismatch: help"]))
+
+    def test_invalid_digest_reply_is_never_partial_credit(self):
+        check = helper["verify_digests"]
+        for observed in ([], self.values[:-1], self.values * 2, self.values[:2] + ["blake3:xx"]):
+            with self.subTest(count=len(observed)):
+                self.assertEqual(check(self.names, self.rows, observed), (0, ["invalid Cab digest response"]))
+        self.assertEqual(check(["verbs"] * 3, self.rows, self.values), (0, ["invalid Cab digest response"]))
+        self.assertEqual(check([], {}, []), (0, ["invalid Cab digest response"]))
 
 
 class CommandIdentity(unittest.TestCase):
@@ -186,6 +231,45 @@ class CommandIdentity(unittest.TestCase):
             with self.subTest(step=step, other=other):
                 self.assertTrue(self.matches(step, env, row))
                 self.assertFalse(self.matches(step, dict(env, req=commands[other][2]), row))
+
+
+def exercise_native_audit(scratch):
+    """Called by runner_cab_digest_audit with the just-built harness and fresh test directories."""
+    identity = {"run_id": "byte-control", "script": "m0_cab_cli"}
+    plan = dict(identity, steps=[])
+    rows, frames = [], {}
+    refusals = {"mutating_refused": (4, "RC-612"), "release_approve": (7, "RC-312"),
+                "authority_mint": (7, "RC-312"), "doctor_apply_other": (6, "RC-632")}
+    other_exits = {"unknown_verb": 2, "consolidated": 2, "doctor": 4}
+    for step, (verb, event, req) in helper["CAB_COMMANDS"].items():
+        mode = "shadow" if step in ("release_approve", "authority_mint") else "sim"
+        status, code = refusals.get(step, (other_exits.get(step, 0), None))
+        plan["steps"].append(dict(step=step, required=True, kind="cab_step",
+                                  expected_exit=status, expected_refusal=code))
+        env = dict(CaptureWire.control(), event=event, req=req, mode=mode, data={"count": 1})
+        if code:
+            env["refusal"] = {"exit": status, "code": code}
+        frames[step] = (json.dumps(env) + "\n").encode()
+        rows.append(dict(identity, tag="cab_step", step=step, verb=verb, flags=env["flags"],
+                         verdict="pass", reality=env["reality"], exit_code=status, refusal_code=code))
+    # Freeze the log once. Never recompute a logged digest from a damaged capture.
+    for row, digest in zip(rows, helper["capture_digests"](b"".join(frames.values()))):
+        row["output_digest"] = digest
+    for case in ("intact", "damaged"):
+        run = Path(scratch) / case
+        for step, raw in frames.items():
+            folder = run / "steps" / step
+            folder.mkdir(parents=True)
+            if case == "damaged":
+                if step == "verbs":
+                    raw = raw.replace(b'{"count": 1}', b'{}')
+                if step == "help":
+                    raw = raw[:-1] + b" \n"
+            (folder / "envelope.json").write_bytes(raw)
+            (folder / "stderr.diag").write_bytes(b"")
+        (run / "plan.json").write_text(json.dumps(plan))
+        (run / "log.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+        helper["envelopes"](run, run / "absent", run / "envelopes.json")
 
 
 if __name__ == "__main__":

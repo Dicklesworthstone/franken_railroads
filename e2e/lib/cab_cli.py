@@ -2,6 +2,9 @@
 
 Usage: cab_cli.py envelopes <run_dir> <state_dir> <out.json>
 
+FRR_HARNESS_BIN must be the absolute path to the trusted frr-harness selected
+by e2e/lib/runner.sh. Set it explicitly for standalone replay.
+
 Reads `<run_dir>/steps/<step>/envelope.json` (stdout) and `stderr.diag` (stderr) for each cab step, and
 `<run_dir>/log.jsonl` for the logged exit codes, then writes one object:
   bad_lines         captures without exactly one bounded M0 envelope
@@ -10,11 +13,14 @@ Reads `<run_dir>/steps/<step>/envelope.json` (stdout) and `stderr.diag` (stderr)
   stderr_envelopes  stderr lines that parse as an envelope
   help_digest_equal `frr --help` and `frr verbs` carry the same data_digest
   apply_executed    the refused `doctor apply` executed a repair (its state directory now exists)
+  verified_digests  captured stdout lines matching their exact logged BLAKE3 output_digest
   capture_errors    file inventory, run identity, sequence or planned outcome mismatches
 """
 
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -100,7 +106,32 @@ def read_envelope(stream):
         raise ValueError("expected an original M0 response")
     if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
         raise ValueError("invalid data digest")
-    return env
+    return env, raw
+
+
+def capture_digests(payload):
+    """Use the same native implementation as the recorder, in one bounded batch."""
+    # The producer runs in the capture directory. Never search it or PATH for
+    # an executable. Only the operator's runner selection may name the binary.
+    harness = Path(os.environ.get("FRR_HARNESS_BIN", ""))
+    if not harness.is_absolute() or not harness.is_file():
+        raise ValueError("expected an absolute FRR_HARNESS_BIN")
+    result = subprocess.run([harness, "e2e", "cab-digests"], input=payload,
+                            stdout=subprocess.PIPE, check=True)
+    if not result.stdout.endswith(b"\n"):
+        raise ValueError("incomplete Cab digest response")
+    return result.stdout[:-1].decode("ascii").split("\n")
+
+
+def verify_digests(names, records, observed):
+    """Never zip a short reply against the original roster or count a partial result."""
+    if (not names or len(names) > len(CAB_STEPS) or len(observed) != len(names)
+            or len(set(names)) != len(names)
+            or any(not re.fullmatch("blake3:[0-9a-f]{64}", digest) for digest in observed)):
+        return 0, ["invalid Cab digest response"]
+    failures = [f"output digest mismatch: {name}" for name, digest in zip(names, observed)
+                if records.get(name, {}).get("output_digest") != digest]
+    return len(names) - len(failures), failures
 
 
 def command_matches(step, env, row):
@@ -191,16 +222,22 @@ def envelopes(run_dir, state_dir, out):
     by_step = {r["step"]: r for r in records
                if r["tag"] == "cab_step" and isinstance(r["step"], str)}
     steps = [run / "steps" / step for step in CAB_STEPS if (step, "envelope.json") in captures]
-    bad = flags_true = stderr_env = 0
+    bad = flags_true = stderr_env = verified = 0
     digests = {}
+    # Only complete, single-line captures enter this buffer. Keep their names
+    # alongside them so one omitted or malformed record cannot shift the rest.
+    payload = bytearray()
+    names = []
     for s in steps:
         try:
             with (s / "envelope.json").open("rb") as stream:
-                env = read_envelope(stream)
+                env, raw = read_envelope(stream)
         except (ValueError, RecursionError, OSError):
             bad += 1
             errors.append(f"invalid {s.name}/envelope.json")
         else:
+            payload.extend(raw)
+            names.append(s.name)
             if s.name in by_step and not command_matches(s.name, env, by_step[s.name]):
                 errors.append(f"mismatched Cab capture: {s.name}")
             flags_true += sum(1 for f in FLAGS if env["flags"].get(f) is not False)
@@ -214,10 +251,17 @@ def envelopes(run_dir, state_dir, out):
                 stderr_env += count_stderr_envelopes(stream)
         except (OSError, RecursionError):
             errors.append(f"unreadable {s.name}/stderr.diag")
+    if names:
+        try:
+            verified, failures = verify_digests(names, by_step, capture_digests(payload))
+            errors.extend(failures)
+        except (OSError, subprocess.CalledProcessError, ValueError):
+            errors.append("Cab digest computation failed")
     exit_one = sum(1 for r in records if r.get("tag") == "cab_step" and r.get("exit_code") == 1)
     obj = {
         "capture_errors": errors,
         "envelopes": len(steps),
+        "verified_digests": verified,
         "bad_lines": bad,
         "flags_true": flags_true,
         "exit_one": exit_one,

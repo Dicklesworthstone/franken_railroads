@@ -29,7 +29,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 #[cfg(any(
@@ -99,6 +99,7 @@ frr-harness e2e — FrankenRailroads §45.2 e2e runner (BD-0049)
 USAGE:
   frr-harness e2e plan <run_dir> --spec <spec.json | -> [--script <name>] [--run-id <id>]
   frr-harness e2e cab-step <run_dir> <step> -- <cmd> [args...]
+  frr-harness e2e cab-digests  (stdin: 1-14 captured NDJSON lines, stdout: one BLAKE3 digest per line)
   frr-harness e2e artifact-step <run_dir> <step> <object> <expected-digest|predicate> [-- <producer> [args...]]
   frr-harness e2e skip <run_dir> <step> <reason>
   frr-harness e2e interrupt <run_dir> <cause> [--step <step>] [--signal <sig>]
@@ -2021,6 +2022,41 @@ pub fn evaluate_predicate(ctx: &Value, predicate: &str) -> Result<bool, String> 
     Ok(true)
 }
 
+/// Hash the exact lines already read by the BD-0053 audit. Never reopen a path
+/// or reserialize the JSON. Emit no partial list if a later frame is invalid.
+fn cab_digests(mut input: impl BufRead) -> io::Result<String> {
+    const MAX_COMMANDS: usize = 14;
+    let mut line = Vec::new();
+    let mut output = String::new();
+    for _ in 0..MAX_COMMANDS {
+        line.clear();
+        let n = (&mut input)
+            .take(MAX_ENVELOPE_BYTES as u64 + 1)
+            .read_until(b'\n', &mut line)?;
+        if n == 0 {
+            break;
+        }
+        if n > MAX_ENVELOPE_BYTES
+            || line.last() != Some(&b'\n')
+            || line.iter().all(u8::is_ascii_whitespace)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "expected one bounded Cab line",
+            ));
+        }
+        output.push_str(Digest::blake3_bytes(&line).as_str());
+        output.push('\n');
+    }
+    if output.is_empty() || !input.fill_buf()?.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "expected 1-14 Cab lines",
+        ));
+    }
+    Ok(output)
+}
+
 // ---------------------------------------------------------------- CLI dispatcher
 
 /// Dispatch `frr-harness e2e <subcommand> ...` arguments. Returns `(exit_code, stdout, stderr)`.
@@ -2037,6 +2073,15 @@ pub fn run_cli_args(args: &[String]) -> (i32, String, String) {
     let res = |r: StepResult| (r.exit_code, String::new(), r.stderr);
     match sub {
         "plan" => cli_plan(rest),
+        "cab-digests" if rest.is_empty() => match cab_digests(io::stdin().lock()) {
+            Ok(output) => (EXIT_OK, output, String::new()),
+            Err(e) => (
+                EXIT_FAULT,
+                String::new(),
+                format!("[e2e] cab-digests: {e}\n"),
+            ),
+        },
+        "cab-digests" => use_err("frr-harness e2e cab-digests < envelopes.ndjson"),
         "cab-step" if rest.len() >= 4 && rest[2] == "--" => {
             res(run_cab_step(Path::new(&rest[0]), &rest[1], &rest[3..]))
         }
