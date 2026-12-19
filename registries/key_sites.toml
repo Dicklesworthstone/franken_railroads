@@ -324,3 +324,8 @@ note = "decode named empty cars and shipper sites for the dated supply plan (BD-
 site = "xtask::run_freight::commercial::crew_pay::recognize"
 role = "decode"
 note = "decode employee identities from authored crew pay rate rows for actual duty pricing (BD-0169.4)"
+
+[[site]]
+site = "frr_claim::forecast::slot::registration_stamp"
+role = "mint"
+note = "BD-0022.1 slot writer binds first knowledge to the assigned durable forecast anchor"

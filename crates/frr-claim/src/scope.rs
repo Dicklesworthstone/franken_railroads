@@ -138,6 +138,14 @@ versioned_ref!(
     CertificateRef,
     /// Registered role-plan reference (§8.2).
     RolePlanRef,
+    /// Frozen forecast references (§10.2, BD-0022.1).
+    ArtifactOrPrincipalRef,
+    SeriesSegmentRef,
+    HorizonRef,
+    ForecastFamilyRef,
+    ResolutionContractRef,
+    ScorePlanRef,
+    MonitorPlanRef,
     /// Registered source-slice reference (§8.2).
     SourceSliceRef,
     /// Registered §8.3 / `G-<AREA>-n` guard identifier (§8.6).

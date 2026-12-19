@@ -1244,3 +1244,31 @@ package = "frr-claim"
 test = "issued_scores"
 kills = ["brier_known"]
 bead = "BD-0022.3"
+
+[[mutant]]
+id = "mut-epi13-caller-stamp"
+package = "frr-claim"
+test = "forecast_admit"
+kills = ["caller_stamp_refused"]
+bead = "BD-0022.1"
+
+[[mutant]]
+id = "mut-epi13-pre-write-sample"
+package = "frr-claim"
+test = "forecast_admit"
+kills = ["ack_after_start"]
+bead = "BD-0022.1"
+
+[[mutant]]
+id = "mut-epi13-borrow-reading"
+package = "frr-claim"
+test = "forecast_admit"
+kills = ["no_borrowed_reading"]
+bead = "BD-0022.1"
+
+[[mutant]]
+id = "mut-epi13-last-write-wins"
+package = "frr-claim"
+test = "forecast_admit"
+kills = ["slot_conflict"]
+bead = "BD-0022.1"

@@ -13,6 +13,7 @@ pub mod cache;
 pub mod claim;
 pub mod clock;
 pub mod cut;
+pub mod forecast;
 pub mod guard;
 pub mod lint;
 pub mod nl;
