@@ -543,11 +543,90 @@ struct ForbidEdge {
     name: String,
     from: Matcher,
     to: Matcher,
+    rust_paths: bool,
+}
+
+impl ForbidEdge {
+    // The linked graph cannot see an import behind an inactive cfg. Use the
+    // same literal/comment masker and Rust tokens as the determinism checks.
+    fn source_paths(&self, w: &Workspace, id: &PackageId) -> Result<Vec<String>, String> {
+        use crate::{det, loc};
+        let dir = w
+            .packages
+            .get(id)
+            .and_then(|p| p.source.strip_prefix("path:"))
+            .ok_or_else(|| format!("missing member source for {}", id.0))?;
+        let mut files = Vec::new();
+        loc::walk(&w.root.join(dir).join("src"), &BTreeSet::new(), &mut files)?;
+        let mut hits = Vec::new();
+        for file in files
+            .into_iter()
+            .filter(|p| p.extension().is_some_and(|x| x == "rs"))
+        {
+            let src = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let tokens = det::tokens(&loc::mask(&src));
+            let mut imports = BTreeSet::new();
+            let mut record = |line: usize, name: &str| {
+                if self.to.hit(&name.replace('_', "-")) {
+                    imports.insert((line, name.to_owned()));
+                }
+            };
+            // A bare import can be nested in a use tree or renamed.
+            for path in det::paths(&tokens) {
+                if path.in_use
+                    && let [name] = path.segs.as_slice()
+                {
+                    record(path.line, name);
+                }
+            }
+            // Include absolute paths in signatures, nested generic arguments
+            // and extern crate aliases, even when there is no use item.
+            for (i, token) in tokens.iter().enumerate() {
+                let Some(name) = token.ident() else { continue };
+                let external = matches!(&tokens[..i], [.., a, b]
+                    if a.ident() == Some("extern") && b.ident() == Some("crate"));
+                if external
+                    || tokens
+                        .get(i + 1)
+                        .is_some_and(|t| t.tok == det::Tok::PathSep)
+                {
+                    record(token.line, name);
+                }
+            }
+            for (line, name) in imports {
+                hits.push(format!(
+                    "{}:{line}: forbidden Rust path {name}",
+                    loc::rel(&w.root, &file)
+                ));
+            }
+        }
+        Ok(hits)
+    }
 }
 
 impl ClosureRule for ForbidEdge {
     fn name(&self) -> &str {
         &self.name
+    }
+    fn check_workspace(&self, w: &Workspace) -> Vec<ClosureViolation> {
+        if !self.rust_paths {
+            return Vec::new();
+        }
+        let mut violations = Vec::new();
+        for (name, id) in &w.members {
+            if self.from.hit(name) {
+                let details = self
+                    .source_paths(w, id)
+                    .unwrap_or_else(|e| vec![format!("cannot check Rust paths in {name}: {e}")]);
+                violations.extend(details.into_iter().map(|detail| ClosureViolation {
+                    rule: RuleRef(self.name.clone()),
+                    edge: None,
+                    package: Some(id.clone()),
+                    detail,
+                }));
+            }
+        }
+        violations
     }
     fn check(&self, c: &BuildClosure) -> Result<(), ClosureViolation> {
         let mut edges = c.resolved_edges.clone();
@@ -1211,11 +1290,16 @@ pub fn rules(file: &RuleFile) -> Result<Vec<Registered>, String> {
                 from,
                 to,
             }),
-            "forbid-edge" if !from.is_empty() => Box::new(ForbidEdge {
-                name: r.name.clone(),
-                from,
-                to,
-            }),
+            "forbid-edge" | "forbid-rust-edge"
+                if !from.is_empty() && (r.kind == "forbid-edge" || scope == Scope::Target) =>
+            {
+                Box::new(ForbidEdge {
+                    name: r.name.clone(),
+                    from,
+                    to,
+                    rust_paths: r.kind == "forbid-rust-edge",
+                })
+            }
             "forbid-inbound" if from.is_empty() => Box::new(ForbidInbound {
                 name: r.name.clone(),
                 to,
@@ -1242,7 +1326,7 @@ pub fn rules(file: &RuleFile) -> Result<Vec<Registered>, String> {
             }
             k => {
                 return Err(format!(
-                    "rule {}: kind {k:?} with these fields is not one of forbid-path / forbid-edge / fa-confinement (from, to), forbid-inbound / forbid-link (to; forbid-link takes an optional lane), fsim-ban (to, sources, kill; optional lift_gate)",
+                    "rule {}: kind {k:?} with these fields is not one of forbid-path / forbid-edge / forbid-rust-edge (target only) / fa-confinement (from, to), forbid-inbound / forbid-link (to; forbid-link takes an optional lane), fsim-ban (to, sources, kill; optional lift_gate)",
                     r.name
                 ));
             }

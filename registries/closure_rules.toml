@@ -13,6 +13,7 @@
 # and proc macros), note. Kinds:
 #   forbid-path     no path in the closure from `from` to `to`
 #   forbid-edge     no direct edge from `from` to `to`, linked or declared
+#   forbid-rust-edge  forbid-edge plus imports and qualified paths in src/
 #   forbid-inbound  no edge into `to` from outside it, linked or declared
 #   forbid-link     the closure (of a root in `lane`, if given) links no `to`
 #
@@ -62,6 +63,13 @@ kind = "forbid-path"
 from = ["frr-gen", "frr-net-schema"]
 to = ["frr-net", "frr-ingest", "frr-infer", "frr-src"]
 note = "BD-0327/0328: generated topology must build from schema and card data alone"
+
+[[rule]]
+name = "ban/section-gang-kernel"
+kind = "forbid-rust-edge"
+from = ["frr-assets", "frr-degrade"]
+to = ["frr-kernel"]
+note = "BD-0102: the kernel constructs passage deltas using the leaves' input types"
 
 [[rule]]
 name = "ban/kernel-runtime"

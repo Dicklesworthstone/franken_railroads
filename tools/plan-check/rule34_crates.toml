@@ -65,6 +65,22 @@ features = []
 no_default_features = false
 needs_schema = false
 
+# BD-0102. Section Gang consumes Roadbed span identity in the synthetic
+# company. Check each leaf separately, including its build dependencies.
+[[entry]]
+root = "BD-0331"
+package = "frr-assets"
+features = []
+no_default_features = false
+needs_schema = true
+
+[[entry]]
+root = "BD-0331"
+package = "frr-degrade"
+features = []
+no_default_features = false
+needs_schema = true
+
 [[entry]]
 root = "BD-0331"
 package = "frr-harness"

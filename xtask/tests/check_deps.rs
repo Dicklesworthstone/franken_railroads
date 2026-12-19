@@ -980,3 +980,89 @@ asupersync = "none"
         "closure_rule_plants: verified clean minimal/alloc builds pass and all 4 FA confinement plants fail with ban/fa-outside-money-core"
     );
 }
+
+/// BD-0102. The registered edge ban applies even when the selected binary
+/// does not build the leaf or the signature is behind an inactive feature.
+#[test]
+fn no_kernel_type_in_section_gang() {
+    const RULE: &str = "ban/section-gang-kernel";
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let config = repo.join("registries/closure_rules.toml");
+    let rules = deps::rules(&deps::load_rules(&config).unwrap()).unwrap();
+    let registered = rules.iter().find(|r| r.rule.name() == RULE).unwrap();
+    let live = deps::metadata(
+        repo,
+        &CargoEnv {
+            locked: true,
+            ..CargoEnv::default()
+        },
+    )
+    .unwrap();
+    assert!(live.members.contains_key("frr-assets"));
+    for name in ["frr-assets", "frr-degrade"] {
+        eprintln!("{RULE} live member {name}: {:?}", live.members.get(name));
+    }
+    let mut hits = registered
+        .rule
+        .check_declared(&live.declared, &live.packages);
+    hits.extend(registered.rule.check_workspace(&live));
+    assert!(hits.is_empty(), "{hits:?}");
+
+    let ws = fixture("section-gang");
+    for name in ["frr-assets", "frr-degrade"] {
+        let dir = ws.join("crates").join(name);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("Cargo.toml"), format!(
+            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\n"
+        )).unwrap();
+        fs::write(
+            dir.join("src/lib.rs"),
+            r##"
+            //! use frr_kernel::ID;
+            pub const NOTE: &str = r#"frr_kernel::not_an_import"#;
+            /* nested /* use frr_kernel::ID; */ */
+            pub fn frr_kernel() {}
+        "##,
+        )
+        .unwrap();
+    }
+    let control = deps::metadata(&ws, &CargoEnv::default()).unwrap();
+    assert!(registered.rule.check_workspace(&control).is_empty());
+    edit(&ws, "crates/frr-assets/Cargo.toml", |s| {
+        s + r#"
+train = { package = "frr-kernel", path = "../frr-kernel", optional = true }
+"#
+    });
+    edit(&ws, "crates/frr-assets/src/lib.rs", |s| {
+        s + "\n#[cfg(any())]\nuse frr_kernel::{ID as Other};\n#[cfg(any())]\nuse {frr_kernel as train};\n"
+    });
+    edit(&ws, "crates/frr-degrade/src/lib.rs", |s| {
+        s + "\n#[cfg(any())]\npub type Bad = Option<::frr_kernel::Event>;\n#[cfg(any())]\nextern crate frr_kernel as train;\n"
+    });
+    let mut options = opts(&ws, &["kernel"]);
+    options.rules = config;
+    let report = run_with(&options);
+    assert_eq!(report.exit(), deps::EXIT_VIOLATIONS);
+    let found = report
+        .findings
+        .iter()
+        .filter(|f| f.rule == RULE)
+        .collect::<Vec<_>>();
+    eprintln!("{RULE} declarations and source locations {found:?}");
+    assert!(
+        found
+            .iter()
+            .any(|f| f.detail == "declared edge frr-assets -> frr-kernel")
+    );
+    for name in ["frr-assets", "frr-degrade"] {
+        assert_eq!(
+            found
+                .iter()
+                .filter(|f| f.detail.contains(&format!("{name}/src/lib.rs:"))
+                    && f.detail.contains("forbidden Rust path frr_kernel"))
+                .count(),
+            2,
+            "{name}: {found:?}"
+        );
+    }
+}

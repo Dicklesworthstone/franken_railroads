@@ -905,3 +905,93 @@ fn rule34_crate_dev_dependency_excluded() {
         "no dev-dependency edge or spurious rule-34 report expected: {rep34:?}"
     );
 }
+
+/// BD-0102. Exercise the shipped selections. An unbuilt leaf cannot count
+/// as passing, and a parser hidden behind another leaf is still upstream.
+#[test]
+fn closure_rule34_parser_free() {
+    let (code, _, lines) = run_plan_check(&[]);
+    let crates = &summary(&lines)["facts"]["r7"]["rule34"]["crates"];
+    assert_eq!(
+        code,
+        Some(0),
+        "workspace violations: {:?}",
+        violations_of(&lines, "plan-check/rule-34")
+    );
+    assert_eq!(crates["workspace_checked"], true);
+    for name in ["frr-assets", "frr-degrade"] {
+        let present: Vec<_> = crates["present_checked"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["package"] == name)
+            .collect();
+        let absent = crates["absent_reported"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["package"] == name)
+            .count();
+        eprintln!("{name}: checked {present:?}, absent {absent}");
+        if name == "frr-degrade" && !root().join("crates/frr-degrade/Cargo.toml").exists() {
+            assert!(present.is_empty());
+            assert_eq!(absent, 1);
+            continue;
+        }
+        assert_eq!(absent, 0);
+        assert!(!present.is_empty());
+        for row in present {
+            assert_eq!(row["passed"], true);
+            let closure = row["workspace_closure"].as_array().unwrap();
+            assert!(closure.iter().any(|x| x == "frr-net-schema"));
+            assert!(!closure.iter().any(|x| x == "frr-net" || x == "frr-ingest"));
+        }
+    }
+
+    let ws = write_workspace(
+        "section-gang-parser",
+        &[
+            ("frr-net-schema", "", false),
+            ("frr-ingest", "", false),
+            ("frr-net", "", false),
+            (
+                "frr-assets",
+                r#"[dependencies]
+frr-net-schema = { path = "../frr-net-schema" }
+[build-dependencies]
+parser = { package = "frr-ingest", path = "../frr-ingest" }
+"#,
+                true,
+            ),
+            (
+                "frr-degrade",
+                r#"[dependencies]
+frr-assets = { path = "../frr-assets" }
+frr-net = { path = "../frr-net" }
+"#,
+                false,
+            ),
+        ],
+    );
+    let (code, _, lines) = run_plan_check(&["--workspace", s(&ws)]);
+    let hits = violations_of(&lines, "plan-check/rule-34");
+    eprintln!("Section Gang parser and ledger plants: {hits:?}");
+    assert_eq!(code, Some(3));
+    for (name, bad) in [
+        ("frr-assets", "frr-ingest"),
+        ("frr-degrade", "frr-ingest"),
+        ("frr-degrade", "frr-net"),
+    ] {
+        assert!(
+            hits.iter().any(|v| {
+                let detail = v["detail"].as_str().unwrap();
+                v["subject"] == format!("BD-0331 ({name})")
+                    && detail.contains(&format!("forbidden crate {bad} "))
+                    && (bad != "frr-ingest"
+                        || (detail.contains("via build dependency")
+                            && detail.contains("frr-assets")))
+            }),
+            "missing {name} -> {bad} in {hits:?}"
+        );
+    }
+}
