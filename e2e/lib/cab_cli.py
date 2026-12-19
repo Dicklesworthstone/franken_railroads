@@ -20,13 +20,28 @@ from pathlib import Path
 
 FLAGS = ["movement_authority_issued", "track_safety_signoff", "regulatory_compliance_claim", "real_carrier_forecast"]
 
-# BD-0053 requires these commands even if the same step disappears from both
-# plan and log. The final artifact producer is still running during this audit.
-CAB_STEPS = (
-    "runner_setup", "verbs", "verbs_decide", "help", "verb_help", "robot_docs_budget",
-    "mutating_refused", "release_approve", "authority_mint", "unknown_verb",
-    "consolidated", "doctor", "doctor_plan", "doctor_apply_other",
-)
+# BD-0053 inputs in script order, even if a step disappears from both plan and log.
+# Each tuple gives the runner verb, event schema and M0 request ID. Derive the ID
+# from the script arguments, never from the output under test (frr-cli/out.rs
+# req_id: "req-" + first 16 hex digits of BLAKE3 of NUL-joined argv after the
+# executable, no trailing NUL). Even --help and verbs have distinct request IDs.
+CAB_COMMANDS = {
+    "runner_setup": ("bare", "frr.version/1", "req-fa0d448e0f9a0df5"),
+    "verbs": ("verbs", "frr.verbs/1", "req-400e09c3c35b4e94"),
+    "verbs_decide": ("verbs", "frr.verbs/1", "req-c3a38dbbbd53f1a1"),
+    "help": ("bare", "frr.verbs/1", "req-b4404157a43721f0"),
+    "verb_help": ("decide", "frr.help/1", "req-0691dd69c9f1f4f7"),
+    "robot_docs_budget": ("robot-docs", "frr.robot.docs/1", "req-304b740d50fc23b0"),
+    "mutating_refused": ("decide", "frr.decide.commit/1", "req-ec5d4de0806b015b"),
+    "release_approve": ("release", "frr.release.approve/1", "req-44be2bcfb3ac637b"),
+    "authority_mint": ("authority", "frr.authority.mint/1", "req-b57d65f21bf2d5a4"),
+    "unknown_verb": ("no-such-verb", "frr.usage/1", "req-03a6fc76631b6fc9"),
+    "consolidated": ("src", "frr.usage/1", "req-1ae29eb30e76536f"),
+    "doctor": ("doctor", "frr.doctor/1", "req-c93a58a77d99b75c"),
+    "doctor_plan": ("doctor", "frr.doctor.plan/1", "req-3d28ed300a33b230"),
+    "doctor_apply_other": ("doctor", "frr.doctor.apply/1", "req-a6faa4fcb357eb84"),
+}
+CAB_STEPS = tuple(CAB_COMMANDS)
 CAPTURE_FILES = ("envelope.json", "stderr.diag")
 MAX_ENVELOPE_BYTES = 4 << 20  # Same inclusive stdout limit as frr-harness.
 
@@ -61,18 +76,71 @@ def read_envelope(stream):
         raise ValueError("missing envelope identity")
     if env.get("mode") not in ("sim", "shadow") or env.get("reality") != "no-claim":
         raise ValueError("unexpected M0 mode or claim")
-    if not all(k in env for k in ("world", "target", "provider_lane", "data", "certificate")):
-        raise ValueError("incomplete envelope")
-    if not all(isinstance(env.get(k), dict) for k in ("flags", "effect", "anchor", "budget", "page")):
+    if not all(k in env and env[k] is None for k in ("world", "target", "provider_lane", "certificate")):
+        raise ValueError("unexpected M0 context")
+    if not all(isinstance(env.get(k), dict) for k in ("flags", "effect", "anchor", "budget", "page", "data")):
         raise ValueError("invalid envelope objects")
-    if not all(isinstance(env.get(k), list) for k in ("warnings", "next_actions")):
-        raise ValueError("invalid envelope lists")
+    if (env["anchor"].get("belief_rev") != "0000000000000000"
+            or env["anchor"].get("snapshot", False) is not None
+            or env["effect"].get("release", False) is not None
+            or env["page"].get("next_cursor", False) is not None):
+        raise ValueError("unexpected M0 state or release")
+    budget = env["budget"]
+    if (type(budget.get("est_tokens")) is not int or budget["est_tokens"] <= 0
+            or budget.get("estimator") != "frr.tokens.utf8div4/1"
+            or type(budget.get("truncated")) is not bool):
+        raise ValueError("invalid token budget")
+    for items in (budget.get("omitted"), env.get("warnings"), env.get("next_actions")):
+        if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+            raise ValueError("invalid envelope lists")
+    if not any(w.get("code") == "degraded.read_only" for w in env["warnings"]):
+        raise ValueError("missing M0 degraded warning")
     digest = env.get("data_digest")
-    if not isinstance(env.get("replayed"), bool):
-        raise ValueError("invalid replay flag")
+    if env.get("replayed") is not False:
+        raise ValueError("expected an original M0 response")
     if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
         raise ValueError("invalid data digest")
     return env
+
+
+def command_matches(step, env, row):
+    """Bind command identity and typed refusal. This does not recompute output_digest."""
+    verb, event, request = CAB_COMMANDS[step]
+    mode = "shadow" if step in ("release_approve", "authority_mint") else "sim"
+    if (row.get("verb") != verb or env["event"] != event or env["req"] != request
+            or env["mode"] != mode or env["reality"] != row.get("reality")):
+        return False
+    flags = row.get("flags")
+    if not isinstance(flags, dict) or any(flags.get(f) is not False for f in FLAGS):
+        return False
+    digest = row.get("output_digest")
+    if not isinstance(digest, str) or not re.fullmatch("blake3:[0-9a-f]{64}", digest):
+        return False
+    # The runner also understands a flat refusal_code. It must never mask a
+    # missing or contradictory nested refusal in the actual M0 wire format.
+    code = row.get("refusal_code")
+    if "refusal_code" not in row or env.get("refusal_code", code) != code:
+        return False
+    if code is None:
+        return "refusal" not in env
+    refusal = env.get("refusal")
+    return (isinstance(code, str) and re.fullmatch("RC-[0-9]{3}", code) is not None
+            and isinstance(refusal, dict) and refusal.get("code") == code
+            and type(refusal.get("exit")) is int and refusal["exit"] == row.get("exit_code"))
+
+
+def count_stderr_envelopes(lines):
+    # Iterate physical lines. str.splitlines() can split a single valid JSON
+    # string at an embedded Unicode line separator and hide an envelope.
+    count = 0
+    for line in lines:
+        try:
+            value = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(value, dict) and "event" in value:
+            count += 1
+    return count
 
 
 def capture_errors(plan, records, captures):
@@ -120,6 +188,8 @@ def envelopes(run_dir, state_dir, out):
     except (KeyError, TypeError, ValueError, RecursionError, OSError):
         errors = ["invalid Cab plan or log"]
         records = []
+    by_step = {r["step"]: r for r in records
+               if r["tag"] == "cab_step" and isinstance(r["step"], str)}
     steps = [run / "steps" / step for step in CAB_STEPS if (step, "envelope.json") in captures]
     bad = flags_true = stderr_env = 0
     digests = {}
@@ -127,21 +197,23 @@ def envelopes(run_dir, state_dir, out):
         try:
             with (s / "envelope.json").open("rb") as stream:
                 env = read_envelope(stream)
-        except (ValueError, RecursionError):
+        except (ValueError, RecursionError, OSError):
             bad += 1
+            errors.append(f"invalid {s.name}/envelope.json")
         else:
+            if s.name in by_step and not command_matches(s.name, env, by_step[s.name]):
+                errors.append(f"mismatched Cab capture: {s.name}")
             flags_true += sum(1 for f in FLAGS if env["flags"].get(f) is not False)
             flags_true += env["effect"].get("execution_authorized") is not False
             digests[s.name] = env["data_digest"]
         diag = s / "stderr.diag"
         if (s.name, "stderr.diag") not in captures:
             continue
-        for line in diag.read_text(errors="replace").splitlines():
-            try:
-                v = json.loads(line)
-            except ValueError:
-                continue
-            stderr_env += 1 if isinstance(v, dict) and "event" in v else 0
+        try:
+            with diag.open(encoding="utf-8", errors="replace") as stream:
+                stderr_env += count_stderr_envelopes(stream)
+        except (OSError, RecursionError):
+            errors.append(f"unreadable {s.name}/stderr.diag")
     exit_one = sum(1 for r in records if r.get("tag") == "cab_step" and r.get("exit_code") == 1)
     obj = {
         "capture_errors": errors,

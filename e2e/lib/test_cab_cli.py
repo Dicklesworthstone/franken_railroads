@@ -1,6 +1,7 @@
 """BDX-0055 unit tests for the BD-0053 capture inventory. Run with python3 -I."""
 
 import io
+import itertools
 import json
 import runpy
 import unittest
@@ -79,12 +80,15 @@ class CaptureWire(unittest.TestCase):
     def setUp(self):
         # Minimal shape control, independent of the recorded real-session replay.
         self.envelope = {
-            "v": 1, "req": "request", "mode": "sim", "event": "frr.version/1",
+            "v": 1, "req": "req-fa0d448e0f9a0df5", "mode": "sim", "event": "frr.version/1",
             "world": None, "target": None, "provider_lane": None, "certificate": None,
             "data": {}, "reality": "no-claim", "data_digest": "a" * 64,
             "effect": {"execution_authorized": False, "release": None},
             "flags": dict.fromkeys(helper["FLAGS"], False),
-            "anchor": {}, "budget": {}, "page": {}, "warnings": [],
+            "anchor": {"belief_rev": "0000000000000000", "snapshot": None},
+            "budget": {"est_tokens": 127, "estimator": "frr.tokens.utf8div4/1",
+                       "truncated": False, "omitted": []},
+            "page": {"next_cursor": None}, "warnings": [{"code": "degraded.read_only"}],
             "next_actions": [], "replayed": False,
         }
         self.body = json.dumps(self.envelope).encode()
@@ -113,12 +117,75 @@ class CaptureWire(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 helper["read_envelope"](io.BytesIO(body))
 
+    def test_stderr_uses_physical_lines(self):
+        stream = io.StringIO('plain text\n{"detail":"no event"}\n')
+        self.assertEqual(helper["count_stderr_envelopes"](stream), 0)
+        lines = [json.dumps(dict(self.envelope, note="a" + sep + "b"), ensure_ascii=False)
+                 for sep in ("\u0085", "\u2028", "\u2029")]
+        self.assertEqual(helper["count_stderr_envelopes"](io.StringIO("\n".join(lines))), 3)
+
     def test_wrong_field_types(self):
         for key, value in (("v", True), ("event", None), ("effect", True), ("data_digest", "x"),
-                           ("replayed", 1), ("next_actions", {}), ("flags", [])):
+                           ("replayed", 1), ("replayed", True), ("next_actions", {}), ("flags", []), ("data", None),
+                           ("anchor", {}), ("budget", {}), ("page", {}), ("warnings", []),
+                           ("budget", dict(self.envelope["budget"], est_tokens=True)),
+                           ("effect", dict(self.envelope["effect"], release="issued"))):
             body = json.dumps({**self.envelope, key: value}).encode() + b"\n"
             with self.subTest(key=key), self.assertRaises(ValueError):
                 helper["read_envelope"](io.BytesIO(body))
+
+
+class CommandIdentity(unittest.TestCase):
+    def setUp(self):
+        # Isolated identity controls. The saved-session replay exercises the real wire payloads.
+        self.row = {"verb": "release", "exit_code": 7, "refusal_code": "RC-312",
+                    "flags": dict.fromkeys(helper["FLAGS"], False), "reality": "no-claim",
+                    "output_digest": "blake3:" + "a" * 64}
+        self.env = {"event": "frr.release.approve/1", "req": "req-44be2bcfb3ac637b",
+                    "mode": "shadow", "reality": "no-claim", "refusal": {"code": "RC-312", "exit": 7}}
+        self.matches = helper["command_matches"]
+
+    def test_refusal_must_agree_with_capture(self):
+        self.assertTrue(self.matches("release_approve", self.env, self.row))
+        for change in ({"refusal": None}, {"refusal": {"code": "RC-312", "exit": 0}},
+                       {"refusal": {"code": "RC-613", "exit": 7}}, {"refusal_code": "RC-617"},
+                       {"event": "frr.version/1"}, {"mode": "sim"}, {"req": "req-b57d65f21bf2d5a4"}):
+            with self.subTest(change=change):
+                self.assertFalse(self.matches("release_approve", dict(self.env, **change), self.row))
+        del self.env["refusal"]
+        self.assertFalse(self.matches("release_approve", self.env, self.row))
+
+    def test_wrong_logged_identity(self):
+        for change in ({"verb": "doctor"}, {"flags": None}, {"reality": "different"},
+                       {"flags": dict.fromkeys(helper["FLAGS"], True)}, {"output_digest": None}):
+            with self.subTest(change=change):
+                self.assertFalse(self.matches("release_approve", self.env, dict(self.row, **change)))
+
+    def test_no_refusal_requires_a_logged_null(self):
+        env = dict(event="frr.verbs/1", req="req-b4404157a43721f0", mode="sim", reality="no-claim")
+        row = dict(self.row, verb="bare", exit_code=0, refusal_code=None)
+        self.assertTrue(self.matches("help", env, row))
+        self.assertFalse(self.matches("help", dict(env, refusal=self.env["refusal"]), row))
+        del row["refusal_code"]
+        self.assertFalse(self.matches("help", env, row))
+
+    def test_each_distinct_request_is_bound_to_one_step(self):
+        # Hold all other fields fixed, including the event for aliases such as --help / verbs.
+        commands = helper["CAB_COMMANDS"]
+        self.assertEqual(len({req for _, _, req in commands.values()}), 14)
+        refusals = {"mutating_refused": (4, "RC-612"), "release_approve": (7, "RC-312"),
+                    "authority_mint": (7, "RC-312"), "doctor_apply_other": (6, "RC-632")}
+        for step, other in itertools.permutations(commands, 2):
+            verb, event, req = commands[step]
+            mode = "shadow" if step in ("release_approve", "authority_mint") else "sim"
+            exit_code, code = refusals.get(step, (0, None))
+            row = dict(self.row, verb=verb, exit_code=exit_code, refusal_code=code)
+            env = dict(event=event, req=req, mode=mode, reality="no-claim")
+            if code:
+                env["refusal"] = {"code": code, "exit": exit_code}
+            with self.subTest(step=step, other=other):
+                self.assertTrue(self.matches(step, env, row))
+                self.assertFalse(self.matches(step, dict(env, req=commands[other][2]), row))
 
 
 if __name__ == "__main__":
