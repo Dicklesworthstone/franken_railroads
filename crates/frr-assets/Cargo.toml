@@ -1,0 +1,25 @@
+[package]
+name = "frr-assets"
+version = "0.1.0"
+description = "Dated physical asset, installation and span registry for Section Gang"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[package.metadata.frr]
+determinism = "D0"
+
+[dependencies]
+frr-claim.workspace = true
+frr-core.workspace = true
+frr-net-schema.workspace = true
+
+[features]
+default = []
+mut-po-asset-6 = []
+mut-asset-owner-as-maintainer = []
+
+[lints]
+workspace = true

@@ -1195,3 +1195,17 @@ package = "frr-src"
 test = "release"
 kills = ["cas_superseded_roster"]
 bead = "BD-0025.5"
+
+[[mutant]]
+id = "mut-po-asset-6"
+package = "frr-assets"
+test = "registry"
+kills = ["half_open_endpoint_one_side"]
+bead = "BD-0102.1"
+
+[[mutant]]
+id = "mut-asset-owner-as-maintainer"
+package = "frr-assets"
+test = "registry"
+kills = ["responsibility_parties_independent"]
+bead = "BD-0102.1"

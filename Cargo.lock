@@ -585,6 +585,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-assets"
+version = "0.1.0"
+dependencies = [
+ "frr-claim",
+ "frr-core",
+ "frr-net-schema",
+]
+
+[[package]]
 name = "frr-bench"
 version = "0.1.0"
 dependencies = [
