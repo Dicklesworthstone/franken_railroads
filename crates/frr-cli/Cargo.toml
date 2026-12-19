@@ -17,6 +17,12 @@ toml.workspace = true
 
 [features]
 default = []
+# Scheduled CI selects a longer prefix of the same seeded sequence.
+nightly-cab-fuzz = []
+# BD-0055 process and refusal routing defects, only for the mutation lane.
+mut-anyhow-main-exit-1 = []
+mut-panic-default-101 = []
+mut-wrong-exit-for-609 = []
 # §39.6 potency mutants (BD-0053's five), registered in crates/frr-harness/mutations/registry.toml.
 mut-cli-alias-consolidated = []
 mut-cli-stdout-diagnostic = []

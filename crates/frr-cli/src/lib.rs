@@ -21,7 +21,7 @@ mod table;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 
-pub use out::{Outcome, data_digest};
+pub use out::{Outcome, data_digest, refusal_exit};
 pub use table::{criteria, registry};
 
 /// The diagnostic every invocation writes to stderr while no `frrd` exists.
@@ -158,6 +158,10 @@ pub fn run(argv: &[String], ctx: &Context) -> Outcome {
 /// Run `f` under the top-level handler: a panic becomes RC-543 "internal fault" (exit 8), and an
 /// exit of 1 that escaped anyway is converted the same way, so `frr` never exits 1 (PO-CAB-4).
 pub fn run_guarded_with(argv: &[String], ctx: &Context, f: impl FnOnce() -> Outcome) -> Outcome {
+    if cfg!(feature = "mut-panic-default-101") {
+        eprintln!("MUTANT_ACTIVATED: mut-panic-default-101 (unhandled panic)");
+        return f();
+    }
     let robot = robot_mode(&parse(argv), ctx);
     match catch_unwind(AssertUnwindSafe(f)) {
         Ok(o) if o.exit != 1 => o,

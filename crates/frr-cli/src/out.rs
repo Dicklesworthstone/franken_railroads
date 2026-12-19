@@ -75,12 +75,21 @@ pub(crate) fn retry_json(r: RetryClass) -> Value {
     }
 }
 
+/// One exit mapping for the process, wire refusal and transport diagnostics.
+pub fn refusal_exit(r: &RcRow) -> Option<u8> {
+    if cfg!(feature = "mut-wrong-exit-for-609") && r.code.raw() == 609 {
+        eprintln!("MUTANT_ACTIVATED: mut-wrong-exit-for-609 (idempotency mismatch exits 3)");
+        return Some(3);
+    }
+    r.exit.map(|e| e.0)
+}
+
 pub(crate) fn refusal_json(r: &RcRow) -> Value {
     json!({
         "code": format!("RC-{}", r.code.raw()),
         "family": format!("{:?}", r.family),
         "meaning": r.meaning,
-        "exit": r.exit.map(|e| e.0),
+        "exit": refusal_exit(r),
         "retry": retry_json(r.retry),
         "repair": r.repair_schema,
     })
@@ -192,9 +201,7 @@ pub(crate) fn build(argv: &[String], e: Emit) -> (Value, u8) {
         Some(code) => {
             let r = refusal_row(code);
             v["refusal"] = refusal_json(r);
-            r.exit
-                .unwrap_or_else(|| panic!("RC-{code} has no exit in the catalogue"))
-                .0
+            refusal_exit(r).unwrap_or_else(|| panic!("RC-{code} has no exit in the catalogue"))
         }
         None => e.exit,
     };
@@ -216,7 +223,9 @@ pub(crate) fn internal_fault(
     if let Some(s) = prior_stderr {
         out.stderr.push_str(&s);
     }
-    out.diag(&format!("frr: internal fault: {msg}"));
+    out.diag(&format!(
+        "frr: internal fault: {msg}. Please file a bug report with this envelope."
+    ));
     let mut e = Emit::ok(
         "frr.fault",
         json!({"fault": msg, "report": "file a bug report with this envelope"}),

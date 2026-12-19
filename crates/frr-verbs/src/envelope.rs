@@ -135,7 +135,17 @@ pub fn estimator_digest() -> EstimatorDigest {
 /// The four hard-false flags. Zero-sized and private to this module: nothing outside can build,
 /// name or set it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg(not(feature = "mut-flag-setter"))]
 struct HardFalseFlags;
+
+#[cfg(feature = "mut-flag-setter")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct HardFalseFlags {
+    movement: bool,
+}
+
+#[cfg(feature = "mut-flag-setter")]
+mod flag_setter;
 
 /// The four flag names in wire order.
 pub const HARD_FALSE_FLAGS: [&str; 4] = [
@@ -153,6 +163,8 @@ impl HardFalseFlags {
                 "MUTANT_ACTIVATED: mut-verbs-const-true-flag (serializer writes a true flag)"
             );
         }
+        #[cfg(feature = "mut-flag-setter")]
+        let value = value || self.movement;
         let mut m = Map::new();
         for (i, name) in HARD_FALSE_FLAGS.iter().enumerate() {
             m.insert((*name).to_owned(), Value::Bool(value && i == 0));
@@ -206,7 +218,7 @@ impl<T> Envelope<T> {
             provider_lane: None,
             data,
             certificate: None,
-            flags: HardFalseFlags,
+            flags: HardFalseFlags::default(),
             effect: EffectField::default(),
             budget: BudgetReport {
                 est_tokens: 0,

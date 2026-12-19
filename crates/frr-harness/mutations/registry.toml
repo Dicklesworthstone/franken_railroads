@@ -1272,3 +1272,31 @@ package = "frr-claim"
 test = "forecast_admit"
 kills = ["slot_conflict"]
 bead = "BD-0022.1"
+
+[[mutant]]
+id = "mut-flag-setter"
+package = "frr-verbs"
+test = "flags"
+kills = ["golden_flags_all_schemas"]
+bead = "BD-0055"
+
+[[mutant]]
+id = "mut-anyhow-main-exit-1"
+package = "frr-cli"
+test = "fuzz"
+kills = ["fuzz_no_exit_one", "fuzz_seed_replay"]
+bead = "BD-0055"
+
+[[mutant]]
+id = "mut-panic-default-101"
+package = "frr-cli"
+test = "fuzz"
+kills = ["fuzz_no_exit_one", "panic_maps_to_543"]
+bead = "BD-0055"
+
+[[mutant]]
+id = "mut-wrong-exit-for-609"
+package = "frr-cli"
+test = "fuzz"
+kills = ["exit_table_matches_registry"]
+bead = "BD-0055"
