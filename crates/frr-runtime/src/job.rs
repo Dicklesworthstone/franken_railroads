@@ -227,6 +227,17 @@ impl WorldSliceOutcome {
 /// The shell strips `WorldWork`'s grant before calling `run_slice` and passes ONLY
 /// `event_limit` and a polled cancellation closure `stop` — never an `asupersync::Cx`.
 pub trait WorldRunner {
+    /// A tool which cannot poll for cancellation needs explicit offline admission.
+    fn requires_offline(&self) -> bool {
+        false
+    }
+
+    /// Tighten the next reservation at a decision boundary or before an
+    /// expensive handler. The shell still enforces the smaller run remainder.
+    fn slice_limit(&self, _world: WorldAddr, _resume: Option<SnapshotRef>) -> u64 {
+        u64::MAX
+    }
+
     fn run_slice(
         &self,
         work: WorldWork,

@@ -799,6 +799,34 @@ kills = [
 bead = "BD-0043"
 
 [[mutant]]
+id = "mut-rt1-per-slice-cap-reset"
+package = "frr-runtime"
+test = "lib:sweep::tests"
+kills = ["sweep::tests::two_plus_two_plus_one", "sweep::tests::two_plus_two_plus_one_with_reconnect"]
+bead = "BD-0080"
+
+[[mutant]]
+id = "mut-sweep-publish-partial"
+package = "frr-runtime"
+test = "lib:sweep::tests"
+kills = ["sweep::tests::cancel_partial_not_published"]
+bead = "BD-0080"
+
+[[mutant]]
+id = "mut-sweep-inline-on-deny"
+package = "frr-runtime"
+test = "lib:sweep::tests"
+kills = ["sweep::tests::no_inline_on_cap_denial"]
+bead = "BD-0080"
+
+[[mutant]]
+id = "mut-sweep-finalizer-shares-workers"
+package = "frr-runtime"
+test = "lib:sweep::tests"
+kills = ["sweep::tests::finalizer_capacity_independent"]
+bead = "BD-0080"
+
+[[mutant]]
 id = "mut-derived-ord-claim-kind"
 package = "frr-core"
 test = "decision_exposure"

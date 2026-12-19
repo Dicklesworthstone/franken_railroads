@@ -433,6 +433,7 @@ fn prepared_job<S: SweepStore>(
         state.reserved_results += count;
         state.reserved_result_bytes += projected_results;
         let shared = Arc::new(Shared {
+            mode: SweepMode::Drained,
             plan: scenario,
             binding,
             expiry_ms,
@@ -442,6 +443,7 @@ fn prepared_job<S: SweepStore>(
             owner_dropped: AtomicBool::new(false),
             state: Mutex::new(JobState {
                 progress: SweepProgress {
+                    measurements: SweepMeasurements::default(),
                     phase: SweepPhase::Queued,
                     enrolled: count,
                     admitted: 0,

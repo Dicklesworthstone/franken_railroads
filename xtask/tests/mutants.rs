@@ -96,7 +96,7 @@ MUTANT_ACTIVATED: mut-adm-prefix-capability (matched `fsci_opt::linprog::Highs` 
 ";
 
 /// Committed `crates/frr-harness/mutations/registry.toml` validates cleanly against the real
-/// workspace with all 149 rows, zero unregistered `mut-*` features, and every kill function present.
+/// workspace with all 171 rows, zero unregistered `mut-*` features, and every kill function present.
 #[test]
 fn mutants_registry_complete() {
     let repo = repo_root();
@@ -104,13 +104,53 @@ fn mutants_registry_complete() {
         .unwrap_or_else(|errs| panic!("committed mutation registry failed validation: {errs:#?}"));
     assert_eq!(
         reg.mutant.len(),
-        149,
-        "committed registry must register all 149 workspace mutants"
+        171,
+        "committed registry must register all 171 workspace mutants"
     );
     eprintln!(
         "mutants_registry_complete: validated {} registered mutants across workspace",
         reg.mutant.len()
     );
+}
+
+#[test]
+fn library_mutants_validate_wiring_and_qualified_kills() {
+    let repo = repo_root();
+    let raw = fs::read_to_string(repo.join(DEFAULT_REGISTRY)).unwrap();
+    for (label, original, replacement, expected) in [
+        (
+            "traversal",
+            "lib:sweep::tests",
+            "../src/sweep_tests",
+            "invalid integration test name",
+        ),
+        (
+            "unwired",
+            "lib:sweep::tests",
+            "lib:unknown::tests",
+            "not wired",
+        ),
+        (
+            "wrong-suite",
+            "sweep::tests::no_inline_on_cap_denial",
+            "job::tests::no_inline_on_cap_denial",
+            "outside sweep::tests",
+        ),
+        (
+            "missing-unit",
+            "sweep::tests::cancel_partial_not_published",
+            "sweep::tests::missing_partial_case",
+            "src/sweep_tests.rs",
+        ),
+    ] {
+        let path = scratch_dir(label).join("registry.toml");
+        let changed = raw.replacen(original, replacement, 1);
+        assert_ne!(raw, changed);
+        fs::write(&path, changed).unwrap();
+        let errors = validate_registry(&repo, &path).unwrap_err();
+        eprintln!("{label}: {errors:?}");
+        assert!(errors.iter().any(|e| e.contains(expected)));
+    }
 }
 
 /// Removing any row from the registry must fail validation with exit 2 naming the unregistered feature.

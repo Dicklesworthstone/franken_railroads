@@ -2278,6 +2278,13 @@ slice accounting. Input order and worker count do not change a world's
 physical result. The successful aggregate is present only when every enrolled
 world completes; cancelled or failed batches have no successful aggregate.
 
+To measure the default path, add `--compute drained`. Repeat with
+`--compute scoped-cpu` to try a lending team on the same seeds and worker
+budget. The joining thread runs one of the worlds and counts toward
+`--workers`. Both flags write timing and occupancy measurements to stderr
+separately from the physical report. Compare completed world counts, traces
+and aggregate digests before comparing elapsed time.
+
 `--max-events` is one allowance per world across all slices, and
 `--wall-limit-ms` supplies a fixed wall limit. `--queued-worlds`,
 `--working-bytes`, `--retained-bytes` and `--checkpoint-bytes` bound enrollment

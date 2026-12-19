@@ -1,7 +1,7 @@
 //! `cargo xtask mutants` — §39.6 mutation lane runner (BD-0047).
 //!
 //! Validates `crates/frr-harness/mutations/registry.toml` against the workspace
-//! manifests and integration-test files, runs an unmutated baseline once per
+//! manifests and test files, runs an unmutated baseline once per
 //! distinct `(package, test)` pair, runs each selected feature-gated mutant with
 //! `--nocapture`, verifies activation evidence (`MUTANT_ACTIVATED: <id>`) and
 //! exact discriminating failure set (parsed from libtest's final `failures:`
@@ -334,14 +334,43 @@ pub fn validate_registry(repo: &Path, registry_path: &Path) -> Result<Registry, 
             .insert(row.id.clone());
 
         if !row.test.trim().is_empty() {
-            let test_file = pkg.dir.join("tests").join(format!("{}.rs", row.test));
+            // Library suites follow the workspace's src/<module>_tests.rs
+            // convention. Require the actual module wiring as well as the file.
+            let suite = row.test.strip_prefix("lib:");
+            let relative = if let Some(suite) = suite {
+                let Some(module) = suite.strip_suffix("::tests").filter(|s| {
+                    !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                }) else {
+                    problems.push(format!("{label}: invalid library test suite {suite}"));
+                    continue;
+                };
+                let lib = fs::read_to_string(pkg.dir.join("src/lib.rs")).unwrap_or_default();
+                let parent = fs::read_to_string(pkg.dir.join(format!("src/{module}.rs")))
+                    .unwrap_or_default();
+                let wiring = format!("#[path = \"{module}_tests.rs\"]\nmod tests;");
+                if !lib.contains(&format!("mod {module};")) || !parent.contains(&wiring) {
+                    problems.push(format!("{label}: library test suite {suite} is not wired"));
+                }
+                format!("src/{module}_tests.rs")
+            } else {
+                if !row
+                    .test
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+                {
+                    problems.push(format!("{label}: invalid integration test name"));
+                    continue;
+                }
+                format!("tests/{}.rs", row.test)
+            };
+            let test_file = pkg.dir.join(&relative);
             let content = test_src_cache
                 .entry(test_file.clone())
                 .or_insert_with(|| fs::read_to_string(&test_file).ok());
             match content {
                 None => problems.push(format!(
-                    "{label}: integration test file `tests/{}.rs` not found in package `{}`",
-                    row.test, pkg.name
+                    "{label}: test file `{relative}` not found in package `{}`",
+                    pkg.name
                 )),
                 Some(src) => {
                     let mut seen_kills = BTreeSet::new();
@@ -353,22 +382,31 @@ pub fn validate_registry(repo: &Path, registry_path: &Path) -> Result<Registry, 
                         if !seen_kills.insert(kill.as_str()) {
                             problems.push(format!("{label}: duplicate kill test `{kill}`"));
                         }
-                        let segs: Vec<&str> = kill.split("::").collect();
+                        let local = if let Some(suite) = suite {
+                            let Some(name) = kill.strip_prefix(&format!("{suite}::")) else {
+                                problems.push(format!("{label}: kill {kill} outside {suite}"));
+                                continue;
+                            };
+                            name
+                        } else {
+                            kill.as_str()
+                        };
+                        let segs: Vec<&str> = local.split("::").collect();
                         let fn_name = segs.last().copied().unwrap_or(kill.as_str());
                         let missing_mod = segs[..segs.len().saturating_sub(1)]
                             .iter()
                             .find(|m| !src.contains(&format!("mod {m}")));
                         if let Some(m) = missing_mod {
                             problems.push(format!(
-                                "{label}: kill test module `mod {m}` for `{kill}` not found in package `{}` `tests/{}.rs`",
-                                pkg.name, row.test
+                                "{label}: kill test module `mod {m}` for `{kill}` not found in package `{}` `{relative}`",
+                                pkg.name
                             ));
                         }
                         let needle = format!("fn {fn_name}(");
                         if !src.contains(&needle) {
                             problems.push(format!(
-                                "{label}: kill test `{needle}` not found in package `{}` `tests/{}.rs`",
-                                pkg.name, row.test
+                                "{label}: kill test `{needle}` not found in package `{}` `{relative}`",
+                                pkg.name
                             ));
                         }
                     }
@@ -597,17 +635,31 @@ fn resolve_commit(repo: &Path) -> String {
         .unwrap_or_else(|| "unknown".to_owned())
 }
 
-fn run_baseline(repo: &Path, package: &str, test: &str, features: &[String]) -> BaselineReport {
+// Use the entire registered target for baseline and mutant alike. Filtering
+// down to expected kills would conceal unrelated discriminating failures.
+fn test_target(cmd: &mut Command, test: &str) {
+    if let Some(suite) = test.strip_prefix("lib:") {
+        cmd.args(["--lib", "--no-fail-fast", "--", &format!("{suite}::")]);
+    } else {
+        cmd.args(["--test", test, "--no-fail-fast", "--"]);
+    }
+}
+
+fn run_baseline(
+    repo: &Path,
+    package: &str,
+    test: &str,
+    features: &[String],
+    required: &[&str],
+) -> BaselineReport {
     let started = Instant::now();
     let mut cmd = Command::new(cargo_bin());
     cmd.args(["test", "-p", package, "--locked"]);
     if !features.is_empty() {
         cmd.args(["--features", &features.join(",")]);
     }
-    let out = cmd
-        .args(["--test", test, "--no-fail-fast"])
-        .current_dir(repo)
-        .output();
+    test_target(&mut cmd, test);
+    let out = cmd.current_dir(repo).output();
     let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
 
     let out = match out {
@@ -629,7 +681,12 @@ fn run_baseline(repo: &Path, package: &str, test: &str, features: &[String]) -> 
     let stderr = String::from_utf8_lossy(&out.stderr);
     let parsed = parse_libtest_output(&stdout, &stderr, None);
 
-    let ok = exit_code == Some(0)
+    let missing = required.iter().find(|name| {
+        let expected = format!("test {name} ... ok");
+        !stdout.lines().any(|line| line.trim() == expected)
+    });
+    let ok = missing.is_none()
+        && exit_code == Some(0)
         && parsed.has_test_result
         && parsed.test_result_ok
         && parsed.reported_failed_count == Some(0)
@@ -640,6 +697,8 @@ fn run_baseline(repo: &Path, package: &str, test: &str, features: &[String]) -> 
         Some("no test result".to_owned())
     } else if exit_code != Some(0) {
         Some(format!("baseline exited {exit_code:?}"))
+    } else if let Some(name) = missing {
+        Some(format!("baseline did not pass {name}"))
     } else {
         Some("baseline did not report 0 failed".to_owned())
     };
@@ -659,22 +718,17 @@ fn run_one_mutant(repo: &Path, entry: &MutantEntry) -> MutantReport {
     let mut feature_list = entry.features.clone();
     feature_list.push(entry.id.clone());
     let features_arg = feature_list.join(",");
-    let out = Command::new(cargo_bin())
-        .args([
-            "test",
-            "-p",
-            &entry.package,
-            "--locked",
-            "--features",
-            &features_arg,
-            "--test",
-            &entry.test,
-            "--no-fail-fast",
-            "--",
-            "--nocapture",
-        ])
-        .current_dir(repo)
-        .output();
+    let mut cmd = Command::new(cargo_bin());
+    cmd.args([
+        "test",
+        "-p",
+        &entry.package,
+        "--locked",
+        "--features",
+        &features_arg,
+    ]);
+    test_target(&mut cmd, &entry.test);
+    let out = cmd.arg("--nocapture").current_dir(repo).output();
     let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
 
     let out = match out {
@@ -762,7 +816,17 @@ pub fn run(opt: &Options) -> Result<(u8, MutationReport), (u8, Vec<String>)> {
     let mut baselines = Vec::with_capacity(pair_order.len());
     let mut baseline_ok: BTreeMap<(String, String, Vec<String>), bool> = BTreeMap::new();
     for (pkg, test, features) in pair_order {
-        let b = run_baseline(&repo, &pkg, &test, &features);
+        let required: Vec<_> = selected
+            .iter()
+            .filter(|e| {
+                test.starts_with("lib:")
+                    && e.package == pkg
+                    && e.test == test
+                    && e.features == features
+            })
+            .flat_map(|e| e.kills.iter().map(String::as_str))
+            .collect();
+        let b = run_baseline(&repo, &pkg, &test, &features, &required);
         baseline_ok.insert((pkg, test, features), b.ok);
         baselines.push(b);
     }

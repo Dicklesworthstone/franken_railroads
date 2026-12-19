@@ -12,7 +12,9 @@ use frr_runtime::{
     admission::{AdmissionConfig, AdmissionRequest, RequestClass, SessionId, SessionSurface},
     job::{JobReceipt, SweepLimits, WorldAddr},
     region::DaemonRegion,
-    sweep::{MAX_SLICE_EVENTS, SweepCells, SweepError, SweepPlan, SweepPool, SweepWorld},
+    sweep::{
+        MAX_SLICE_EVENTS, SweepCells, SweepError, SweepMode, SweepPlan, SweepPool, SweepWorld,
+    },
 };
 use frr_store::{CellRead, GENESIS_COMMIT_REF, memory::MemoryStore};
 use runner::PhysicalRunner;
@@ -36,12 +38,13 @@ const MAX_EVENTS: u64 = 1_000_000;
 const MAX_WALL_MS: u64 = 86_400_000;
 const RESULT_BYTES: u64 = 8_192;
 const METADATA_BYTES: u64 = 65_536;
-const USAGE: &str = "cargo xtask run-physical-batch --card <shortline-mini/v1|shortline/v1> --seeds <u64,u64,...> [--workers <1..64>] [--max-events <1..1000000>] [--slice-events <1..4096>] [--wall-limit-ms <1..86400000>] [--queued-worlds <0..1024>] [--working-bytes <u64>] [--retained-bytes <u64>] [--checkpoint-bytes <1..67108864>] [--freight <scenario.json>] [--checkpoint-dir <directory>] [--report <file>]";
+const USAGE: &str = "cargo xtask run-physical-batch --card <shortline-mini/v1|shortline/v1> --seeds <u64,u64,...> [--workers <1..64>] [--compute <drained|scoped-cpu>] [--max-events <1..1000000>] [--slice-events <1..4096>] [--wall-limit-ms <1..86400000>] [--queued-worlds <0..1024>] [--working-bytes <u64>] [--retained-bytes <u64>] [--checkpoint-bytes <1..67108864>] [--freight <scenario.json>] [--checkpoint-dir <directory>] [--report <file>]";
 
 struct Options {
     card: String,
     seeds: Vec<u64>,
     workers: usize,
+    compute: Option<&'static str>,
     queued_worlds: usize,
     max_events: u64,
     slice_events: u64,
@@ -86,6 +89,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         card: String::new(),
         seeds: Vec::new(),
         workers: 2,
+        compute: None,
         queued_worlds: 64,
         max_events: 10_000,
         slice_events: 256,
@@ -125,6 +129,13 @@ fn parse(args: &[String]) -> Result<Options, String> {
                 seeds = Some(unique.into_iter().collect());
             }
             "--workers" => options.workers = number(flag, value, 1, MAX_WORKERS as u64)? as usize,
+            "--compute" => {
+                options.compute = Some(match value.as_str() {
+                    "drained" => "drained",
+                    "scoped-cpu" => "scoped-cpu",
+                    _ => return Err("--compute must be drained or scoped-cpu".into()),
+                })
+            }
             "--queued-worlds" => {
                 options.queued_worlds = number(flag, value, 0, MAX_WORLDS as u64)? as usize
             }
@@ -421,6 +432,7 @@ fn execute(options: &Options) -> Result<u8, String> {
     )?);
     let rt = asupersync::runtime::RuntimeBuilder::current_thread()
         .blocking_threads(1, options.workers)
+        .scoped_cpu_worker_limit(options.workers)
         .build()
         .map_err(|error| error.to_string())?;
     let daemon = DaemonRegion::new(
@@ -436,11 +448,15 @@ fn execute(options: &Options) -> Result<u8, String> {
         options.retained_bytes - projection.caller_retained,
     )
     .map_err(|error| error.to_string())?;
-    let handle = match pool.start(
-        &daemon,
-        plan(options, &descriptors, projection)?,
-        Arc::clone(&runner),
-    ) {
+    let plan = plan(options, &descriptors, projection)?;
+    let mode = if options.compute == Some("scoped-cpu") {
+        SweepMode::ScopedCpu(plan.limits.active_worlds)
+    } else {
+        SweepMode::Drained
+    };
+    let clock = frr_runtime::clock::MonotonicDeadlineClock::system();
+    let start = clock.mark();
+    let handle = match pool.start_in(&daemon, plan, Arc::clone(&runner), mode) {
         Ok(handle) => handle,
         Err(error @ (SweepError::Admission(_) | SweepError::Invalid(_))) => {
             return refused(options, error.to_string());
@@ -448,6 +464,21 @@ fn execute(options: &Options) -> Result<u8, String> {
         Err(error) => return Err(error.to_string()),
     };
     let report = rt.block_on(handle.wait());
+    if let Some(compute) = options.compute {
+        let elapsed = clock.elapsed_since(start).as_std().as_nanos();
+        let progress = handle.progress();
+        let m = progress.measurements;
+        eprintln!(
+            "{}",
+            json!({
+                "compute":compute, "elapsed_ns":elapsed, "workers":options.workers,
+                "enrolled":progress.enrolled, "finished":progress.finished,
+                "peak_active":m.peak_active, "peak_retained_maps":m.peak_retained_maps,
+                "teams":m.teams, "largest_team":m.largest_team, "team_time_ns":m.team_time_ns,
+                "longest_poll_gap_ns":m.longest_poll_gap_ns, "slices_without_poll":m.slices_without_poll,
+            })
+        );
+    }
     runner.retire_and_export(options.checkpoint_dir.as_deref())?;
     let report = match report {
         Ok(report) => report,

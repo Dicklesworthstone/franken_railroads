@@ -180,6 +180,62 @@ fn bounded_worlds_match_serial_replays_across_seed_order_and_worker_count() {
 }
 
 #[test]
+fn scoped_team_matches_drained_manifest_and_preserves_caps() {
+    let mut reports = vec![];
+    for compute in ["drained", "scoped-cpu"] {
+        let out = invoke(batch("42,0,7").args([
+            "--workers",
+            "2",
+            "--slice-events",
+            "7",
+            "--compute",
+            compute,
+        ]));
+        assert!(
+            out.status.success(),
+            "{compute}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let value: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let metrics: Value = serde_json::from_slice(&out.stderr).unwrap();
+        eprintln!("three worlds, two workers, {metrics}");
+        assert_complete(&value, &["0", "7", "42"]);
+        assert_eq!(metrics["compute"], compute);
+        assert_eq!(metrics["finished"], 3);
+        assert_eq!(metrics["teams"], if compute == "drained" { 0 } else { 2 });
+        assert!(metrics["peak_active"].as_u64().unwrap() <= 2);
+        assert!(metrics["elapsed_ns"].as_u64().unwrap() > 0);
+        reports.push(value);
+    }
+    for field in [
+        "worlds",
+        "receipt",
+        "aggregate",
+        "runner_calls",
+        "byte_accounts",
+    ] {
+        assert_eq!(reports[0][field], reports[1][field], "{field}");
+    }
+    let capped = report(
+        batch("42").args([
+            "--compute",
+            "scoped-cpu",
+            "--max-events",
+            "5",
+            "--slice-events",
+            "2",
+        ]),
+        4,
+    );
+    assert_eq!(capped["checkpoints"][0]["slice_limits"], json!([2, 2, 1]));
+    assert_eq!(capped["successful_manifest"], false);
+    assert!(capped["aggregate"].is_null());
+    let invalid = invoke(batch("42").args(["--compute", "inline"]));
+    assert_eq!(invalid.status.code(), Some(2));
+    assert!(invalid.stdout.is_empty());
+}
+
+#[test]
 fn event_cap_survives_yields_and_exports_a_resumable_safe_checkpoint() {
     let directory = scratch("event-cap");
     let snapshots = directory.join("safe");

@@ -1082,3 +1082,655 @@ fn cancelled_before_first_slice_cannot_reclaim_old_finalizer_identity() {
         assert_eq!(store.head(cells().results), GENESIS_COMMIT_REF);
     });
 }
+
+#[test]
+fn scoped_cpu_cap_is_core_allocation() {
+    let rt = asupersync::runtime::RuntimeBuilder::current_thread()
+        .blocking_threads(1, 4)
+        .scoped_cpu_worker_limit(4)
+        .build()
+        .unwrap();
+    let owner = daemon(&rt);
+    let team_pool = pool(4);
+    let mut batch = plan(80, 8);
+    let cores = NonZeroUsize::new(4).unwrap();
+    batch.limits.active_worlds = cores;
+    let (runner, gate) = gated(&batch.worlds);
+    let release = ReleaseGate(Arc::clone(&gate));
+    let mode = SweepMode::ScopedCpu(cores);
+    assert!(matches!(
+        team_pool.start_in(
+            &owner,
+            batch.clone(),
+            Arc::clone(&runner),
+            SweepMode::ScopedCpu(NonZeroUsize::new(5).unwrap())
+        ),
+        Err(SweepError::Invalid(_))
+    ));
+    let handle = team_pool
+        .start_in(&owner, batch.clone(), Arc::clone(&runner), mode)
+        .unwrap();
+    let report = rt.block_on(async {
+        gate.entered(&handle).await;
+        assert_eq!(team_pool.admission_metrics().occupancy.sweep_workers, 4);
+        assert_eq!(team_pool.byte_accounts().working_bytes, 4 * 4096);
+        assert_eq!(handle.progress().active, 4);
+        assert!(matches!(
+            team_pool.start(&owner, batch.clone(), Arc::clone(&runner)),
+            Err(SweepError::BindingMismatch)
+        ));
+        gate.release();
+        handle.wait().await.unwrap()
+    });
+    drop(release);
+    let metrics = report.progress.measurements;
+    eprintln!("eight real worlds, four cores including the joining worker: {metrics:?}");
+    assert_eq!(metrics.mode, mode);
+    assert_eq!(
+        (metrics.largest_team, metrics.teams, metrics.peak_active),
+        (4, 2, 4)
+    );
+    assert!(metrics.team_time_ns > 0);
+    assert_eq!(team_pool.admission_metrics().occupancy.sweep_workers, 0);
+    assert_eq!(report.worlds().len(), 8);
+    let serial = pool(4)
+        .start(&owner, batch.clone(), movement_runner(&batch.worlds))
+        .unwrap();
+    let control = rt.block_on(serial.wait()).unwrap();
+    assert_eq!(report.worlds(), control.worlds());
+    assert_eq!(report.receipt, control.receipt);
+    // Probe the native structured refusal separately, after all worlds drain.
+    let cx = owner.cx().restrict::<SweepRegionCaps>();
+    let counted = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                cx.scoped_cpu(metrics.largest_team, |team| {
+                    for _ in 0..4 {
+                        team.spawn(|child| {
+                            child.checkpoint().unwrap();
+                            counted.fetch_add(1, Ordering::SeqCst);
+                        })
+                        .unwrap();
+                    }
+                    assert!(matches!(
+                        team.spawn(|_| panic!("fifth child ran")),
+                        Err(asupersync::cx::ScopedCpuError::WorkerCapExceeded { cap: 4 })
+                    ));
+                    assert_eq!(team.spawned(), 4);
+                })
+            })
+            .join()
+            .unwrap()
+            .unwrap();
+    });
+    assert_eq!(counted.load(Ordering::SeqCst), 4);
+}
+
+#[test]
+fn cancel_quantum_bounded() {
+    struct Decisions(Arc<MovementRunner>);
+    impl WorldRunner for Decisions {
+        fn slice_limit(&self, world: WorldAddr, resume: Option<SnapshotRef>) -> u64 {
+            match resume.map(|s| self.0.checkpoint_events(world, s)) {
+                None => 2,    // next decision after entering and exiting the first section
+                Some(2) => 1, // expensive clearing event
+                _ => u64::MAX,
+            }
+        }
+        fn run_slice(
+            &self,
+            work: WorldWork,
+            limit: u64,
+            stop: &mut dyn FnMut() -> bool,
+        ) -> WorldSliceOutcome {
+            self.0.run_slice(work, limit, stop)
+        }
+    }
+    let rt = runtime();
+    let owner = daemon(&rt);
+    let mut batch = plan(81, 1);
+    let address = batch.worlds[0].address;
+    batch.slice_quantum = MAX_SLICE_EVENTS + 1;
+    batch.limits.events_per_world = 10_000;
+    let cheap = movement_runner(&batch.worlds);
+    assert!(matches!(
+        pool(1).start(&owner, batch.clone(), Arc::clone(&cheap)),
+        Err(SweepError::Invalid(_))
+    ));
+    batch.slice_quantum = MAX_SLICE_EVENTS;
+    let handle = pool(1)
+        .start(&owner, batch.clone(), Arc::clone(&cheap))
+        .unwrap();
+    let first = rt.block_on(handle.wait()).unwrap();
+    let inner = movement_runner(&batch.worlds);
+    let bounded = pool(1)
+        .start(&owner, batch, Arc::new(Decisions(Arc::clone(&inner))))
+        .unwrap();
+    let second = rt.block_on(bounded.wait()).unwrap();
+    assert_eq!(locked(&cheap.offered)[&address], [4096]);
+    assert_eq!(locked(&inner.offered)[&address], [2, 1, 4096]);
+    assert_eq!(first.receipt, second.receipt);
+    assert_eq!(second.worlds()[0].attempts, 6);
+    eprintln!("4097 refused, offers 4096 vs 2/1/4096, same six-event trace and root");
+}
+
+#[test]
+fn planted_non_cooperative_handler() {
+    struct Unresponsive(Arc<MovementRunner>);
+    impl WorldRunner for Unresponsive {
+        fn requires_offline(&self) -> bool {
+            true
+        }
+        fn run_slice(
+            &self,
+            work: WorldWork,
+            limit: u64,
+            _: &mut dyn FnMut() -> bool,
+        ) -> WorldSliceOutcome {
+            std::thread::sleep(std::time::Duration::from_millis(3));
+            self.0.run_slice(work, limit, &mut || false)
+        }
+    }
+    let rt = runtime();
+    let owner = daemon(&rt);
+    let pool = pool(2);
+    let batch = plan(82, 1);
+    let runner = Arc::new(Unresponsive(movement_runner(&batch.worlds)));
+    for mode in [
+        SweepMode::Drained,
+        SweepMode::ScopedCpu(NonZeroUsize::new(2).unwrap()),
+    ] {
+        assert!(matches!(
+            pool.start_in(&owner, batch.clone(), Arc::clone(&runner), mode),
+            Err(SweepError::Invalid(
+                "non-cooperative runner requires offline admission"
+            ))
+        ));
+    }
+    assert_eq!(runner.0.calls.load(Ordering::SeqCst), 0);
+    let handle = pool
+        .start_in(&owner, batch, runner, SweepMode::Offline)
+        .unwrap();
+    let report = rt.block_on(handle.wait()).unwrap();
+    assert!(matches!(report.receipt, JobReceipt::Complete { .. }));
+    let m = report.progress.measurements;
+    eprintln!("offline unpolled callback: {m:?}");
+    assert_eq!(m.mode, SweepMode::Offline);
+    assert_eq!(m.slices_without_poll, 3);
+    assert!(m.longest_poll_gap_ns >= 3_000_000);
+}
+
+#[test]
+fn saturating_sweep_preserves_interactive() {
+    let rt = runtime();
+    let owner = daemon(&rt);
+    let pool = pool(1);
+    let mut batch = plan(83, 8);
+    batch.limits.active_worlds = NonZeroUsize::MIN;
+    let (runner, gate) = gated(&batch.worlds);
+    let release = ReleaseGate(Arc::clone(&gate));
+    let handle = pool.start(&owner, batch, runner).unwrap();
+    rt.block_on(async {
+        gate.entered(&handle).await;
+        let mut interactive = plan(84, 1).request;
+        interactive.class = RequestClass::Interactive;
+        let mut cancel = plan(85, 1).request;
+        cancel.class = RequestClass::Cancel;
+        let tickets = {
+            let mut state = locked(&pool.inner.state);
+            let PoolState {
+                admitter, store, ..
+            } = &mut *state;
+            [interactive, cancel].map(|req| admitter.admit(&req, pool.inner.now(), store).unwrap())
+        };
+        let live = pool.admission_metrics().occupancy;
+        eprintln!("saturated same pool, interactive read and cancel admitted: {live:?}");
+        assert_eq!(
+            (live.sweep_workers, live.interactive, live.finalizer),
+            (1, 2, 1)
+        );
+        let progress = handle.progress();
+        assert_eq!((progress.active, progress.enrolled), (1, 8));
+        assert!(handle.cancel().unwrap());
+        for ticket in tickets {
+            settle_admission(
+                &mut locked(&pool.inner.state),
+                handle.id(),
+                ticket,
+                ReservationDisposition::Aborted {
+                    reason: "read-only control probe".into(),
+                },
+            )
+            .unwrap();
+        }
+        gate.release();
+        let report = handle.wait().await.unwrap();
+        assert!(matches!(report.receipt, JobReceipt::Cancelled { .. }));
+        assert_eq!(report.progress.admitted, 1);
+        assert_eq!(pool.admission_metrics().occupancy.interactive, 0);
+    });
+    drop(release);
+}
+
+#[test]
+fn cancel_partial_not_published() {
+    struct InEvent(Arc<MovementRunner>, WorldAddr, Arc<Gate>);
+    impl WorldRunner for InEvent {
+        fn run_slice(
+            &self,
+            work: WorldWork,
+            limit: u64,
+            stop: &mut dyn FnMut() -> bool,
+        ) -> WorldSliceOutcome {
+            let mut at_entry = work.address == self.1;
+            self.0.run_slice(work, limit, &mut || {
+                let cancelled = stop();
+                // The event passed its poll. Cancellation can only take effect
+                // after this event completes and before the next one starts.
+                if std::mem::take(&mut at_entry) {
+                    self.2.hold();
+                }
+                cancelled
+            })
+        }
+    }
+    let rt = runtime();
+    let owner = daemon(&rt);
+    let pool = pool(1);
+    let mut batch = plan(86, 8);
+    batch.limits.active_worlds = NonZeroUsize::MIN;
+    let gate = Arc::new(Gate::default());
+    let release = ReleaseGate(Arc::clone(&gate));
+    let fourth = batch.worlds[3].address;
+    let inner = movement_runner(&batch.worlds);
+    let runner = Arc::new(InEvent(Arc::clone(&inner), fourth, Arc::clone(&gate)));
+    let handle = pool.start(&owner, batch, runner).unwrap();
+    let report = rt.block_on(async {
+        gate.entered(&handle).await;
+        let p = handle.progress();
+        assert_eq!((p.finished, p.active, p.enrolled), (3, 1, 8));
+        assert!(handle.cancel().unwrap());
+        gate.release();
+        handle.wait().await.unwrap()
+    });
+    drop(release);
+    eprintln!("cancel after three completions: {:?}", report.progress);
+    assert_eq!(
+        pool.inspect(|s| s.head(cells().results)),
+        GENESIS_COMMIT_REF,
+        "a partial aggregate became a successful run root"
+    );
+    assert_ne!(
+        pool.inspect(|s| s.head(cells().diagnostics)),
+        GENESIS_COMMIT_REF
+    );
+    assert!(report.audit.is_some());
+    assert_eq!(
+        inner.checkpoint_events(fourth, report.checkpoints()[&fourth]),
+        1
+    );
+    assert!(matches!(report.receipt, JobReceipt::Cancelled { .. }));
+    assert_eq!((report.progress.admitted, report.progress.finished), (4, 3));
+    assert!(report.worlds().is_empty());
+    assert_eq!(pool.byte_accounts().retained_result_bytes, 0);
+}
+
+#[test]
+fn finalizer_capacity_independent() {
+    let rt = runtime();
+    let owner = daemon(&rt);
+    let pool = pool(1);
+    let batch = plan(87, 1);
+    let (runner, gate) = gated(&batch.worlds);
+    let release = ReleaseGate(Arc::clone(&gate));
+    let handle = pool.start(&owner, batch, runner).unwrap();
+    rt.block_on(async {
+        gate.entered(&handle).await;
+        let queued = plan(88, 1);
+        let spare = pool.start(&owner, queued.clone(), movement_runner(&queued.worlds)).unwrap();
+        assert_eq!(pool.admission_metrics().occupancy.finalizer, 2);
+        assert!(spare.cancel().unwrap());
+        let retired = spare.wait().await.unwrap();
+        assert!(matches!(retired.receipt, JobReceipt::Cancelled { .. }));
+        assert_eq!(retired.progress.admitted, 0);
+        assert!(retired.audit.is_some());
+        assert!(handle.cancel().unwrap());
+        let live = pool.admission_metrics().occupancy;
+        assert_eq!((live.finalizer, live.sweep_workers), (1, 1));
+        assert!(matches!(handle.progress().receipt, Some(JobReceipt::Draining { .. })));
+        gate.release();
+        assert!(matches!(handle.wait().await.unwrap().receipt, JobReceipt::Cancelled { .. }));
+        let done = pool.admission_metrics().occupancy;
+        eprintln!("queued finalizer retired under full load, live owner held until join: {live:?} -> {done:?}");
+        assert_eq!((done.finalizer, done.sweep_workers), (0, 0));
+    });
+    drop(release);
+}
+
+#[test]
+fn two_cancel_clocks() {
+    struct LongEvent(Arc<MovementRunner>, Arc<Gate>);
+    impl WorldRunner for LongEvent {
+        fn run_slice(
+            &self,
+            work: WorldWork,
+            limit: u64,
+            stop: &mut dyn FnMut() -> bool,
+        ) -> WorldSliceOutcome {
+            let mut starting = true;
+            self.0.run_slice(work, limit, &mut || {
+                let cancelled = stop();
+                if std::mem::take(&mut starting) {
+                    self.1.hold();
+                    // Keep the event in flight across several clock ticks
+                    // after admission has stopped, on the compute worker.
+                    std::thread::sleep(std::time::Duration::from_millis(4));
+                }
+                cancelled
+            })
+        }
+    }
+    let rt = runtime();
+    let owner = daemon(&rt);
+    let pool = pool(1);
+    let batch = plan(89, 1);
+    let gate = Arc::new(Gate::default());
+    let runner = Arc::new(LongEvent(movement_runner(&batch.worlds), Arc::clone(&gate)));
+    let release = ReleaseGate(Arc::clone(&gate));
+    let handle = pool.start(&owner, batch, runner).unwrap();
+    rt.block_on(async {
+        gate.entered(&handle).await;
+        handle.cancel().unwrap();
+        let stopped = handle.progress().stop_scheduling_ms.unwrap();
+        assert_eq!(handle.progress().drain_ms, None);
+        handle.cancel().unwrap();
+        gate.release();
+        let report = handle.wait().await.unwrap();
+        let drained = report.progress.drain_ms.unwrap();
+        eprintln!("first cancel to scheduling stop {stopped}ms, to retirement {drained}ms");
+        assert_eq!(report.progress.stop_scheduling_ms, Some(stopped));
+        assert!(drained > stopped);
+    });
+    drop(release);
+}
+
+#[test]
+fn draining_readable_after_timeout() {
+    let rt = runtime();
+    let owner = daemon(&rt);
+    let pool = pool(1);
+    let batch = plan(90, 1);
+    let (runner, gate) = gated(&batch.worlds);
+    let release = ReleaseGate(Arc::clone(&gate));
+    let handle = pool.start(&owner, batch.clone(), runner).unwrap();
+    rt.block_on(async {
+        gate.entered(&handle).await;
+        let id = handle.id();
+        handle.cancel().unwrap();
+        let draining = handle.progress().receipt;
+        assert!(matches!(draining, Some(JobReceipt::Draining { .. })));
+        // A zero-deadline observer gets one poll, then closes the connection.
+        let mut wait = Box::pin(handle.wait());
+        assert!(
+            wait.as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+        drop(wait);
+        drop(handle);
+        assert!(matches!(
+            pool.connect(id, batch.request.principal, CompartmentId::new_checked(4)),
+            Err(SweepError::WrongScope)
+        ));
+        let other = pool
+            .connect(id, batch.request.principal, batch.compartment)
+            .unwrap();
+        assert_eq!(other.progress().receipt, draining);
+        eprintln!("second authorized observer recovered the same draining audit: {draining:?}");
+        gate.release();
+        assert!(matches!(
+            other.wait().await.unwrap().receipt,
+            JobReceipt::Cancelled { .. }
+        ));
+    });
+    drop(release);
+}
+
+#[test]
+fn partial_team_admission_failure_retires_every_ticket() {
+    let rt = runtime();
+    let owner = daemon(&rt);
+    let mut limits = config(2);
+    // The finalizer and first world exhaust the principal's rate window.
+    limits.principal_quota.rate_tokens_per_window = 2;
+    limits.principal_quota.rate_window_ms = 100_000;
+    let pool = SweepPool::new(MemoryStore::new(), limits, cells(), 1024 * 1024).unwrap();
+    let batch = plan(97, 2);
+    let runner = movement_runner(&batch.worlds);
+    let handle = pool
+        .start_in(
+            &owner,
+            batch,
+            Arc::clone(&runner),
+            SweepMode::ScopedCpu(NonZeroUsize::new(2).unwrap()),
+        )
+        .unwrap();
+    let report = rt.block_on(handle.wait()).unwrap();
+    eprintln!(
+        "second ticket denied, first retired without dispatch: {:?}",
+        report.progress
+    );
+    assert!(matches!(report.receipt, JobReceipt::Failed { .. }));
+    assert_eq!((report.progress.admitted, report.progress.active), (1, 0));
+    assert_eq!(runner.calls.load(Ordering::SeqCst), 0);
+    let occupancy = pool.admission_metrics().occupancy;
+    assert_eq!((occupancy.sweep_workers, occupancy.finalizer), (0, 0));
+    assert_eq!(pool.byte_accounts().working_bytes, 0);
+    assert_eq!(
+        pool.inspect(|store| store.head(cells().results)),
+        GENESIS_COMMIT_REF
+    );
+    let state = locked(&pool.inner.state);
+    let records = state.admitter.ledger().load_all(&state.store);
+    assert_eq!(records.len(), 2);
+    assert!(
+        records
+            .values()
+            .all(|r| matches!(r.disposition, ReservationDisposition::Aborted { .. }))
+    );
+}
+
+#[test]
+fn one_pool_budget_across_sweeps() {
+    let rt = runtime();
+    let owner = daemon(&rt);
+    let pool = pool(2);
+    let first_plan = plan(91, 1);
+    let (first_runner, first_gate) = gated(&first_plan.worlds);
+    let first = pool.start(&owner, first_plan, first_runner).unwrap();
+    let second_plan = plan(92, 2);
+    let (second_runner, second_gate) = gated(&second_plan.worlds);
+    let release = (
+        ReleaseGate(Arc::clone(&first_gate)),
+        ReleaseGate(Arc::clone(&second_gate)),
+    );
+    rt.block_on(async {
+        first_gate.entered(&first).await;
+        let second = pool
+            .start_in(
+                &owner,
+                second_plan,
+                second_runner,
+                SweepMode::ScopedCpu(NonZeroUsize::new(2).unwrap()),
+            )
+            .unwrap();
+        second_gate.entered(&second).await;
+        assert_eq!((first.progress().active, second.progress().active), (1, 1));
+        assert_eq!(pool.admission_metrics().occupancy.sweep_workers, 2);
+        assert_eq!(pool.byte_accounts().working_bytes, 8192);
+        second_gate.release();
+        let report = second.wait().await.unwrap();
+        let m = report.progress.measurements;
+        eprintln!("one worker retained by another sweep, two-world team split: {m:?}");
+        assert_eq!((m.teams, m.largest_team, report.worlds().len()), (2, 1, 2));
+        assert_eq!(pool.admission_metrics().occupancy.sweep_workers, 1);
+        first_gate.release();
+        assert_eq!(first.wait().await.unwrap().worlds().len(), 1);
+        assert_eq!(pool.admission_metrics().occupancy.sweep_workers, 0);
+    });
+    drop(release);
+}
+
+#[test]
+fn no_inline_on_cap_denial() {
+    let rt = runtime();
+    let owner = daemon(&rt);
+    let pool = pool(1);
+    let a = plan(93, 1);
+    let (runner, gate) = gated(&a.worlds);
+    let release = ReleaseGate(Arc::clone(&gate));
+    let first = pool.start(&owner, a, runner).unwrap();
+    rt.block_on(async {
+        gate.entered(&first).await;
+        let b = plan(94, 1);
+        let inner = movement_runner(&b.worlds);
+        let queued = pool.start(&owner, b.clone(), Arc::clone(&inner)).unwrap();
+        // Poll the actual mapper once under full load. The runtime thread
+        // cannot concurrently poll the queued driver's copy during this probe.
+        let cx = rt
+            .handle()
+            .request_cx_with_budget(asupersync::Budget::INFINITE);
+        let mut probe = Box::pin(Arc::clone(&pool.inner).map_world(
+            cx,
+            Arc::clone(&queued.shared),
+            b.worlds[0].clone(),
+            Arc::clone(&inner),
+        ));
+        let before = pool.admission_metrics().total_refusals;
+        assert!(
+            probe
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+        drop(probe);
+        assert!(pool.admission_metrics().total_refusals > before);
+        assert_eq!(queued.progress().phase, SweepPhase::Queued);
+        assert_eq!(
+            inner.calls.load(Ordering::SeqCst),
+            0,
+            "denied world ran inline"
+        );
+        assert_eq!(queued.progress().admitted, 0);
+        gate.release();
+        assert_eq!(first.wait().await.unwrap().worlds().len(), 1);
+        assert_eq!(queued.wait().await.unwrap().worlds().len(), 1);
+        assert_eq!(inner.calls.load(Ordering::SeqCst), 3);
+        eprintln!(
+            "denied mapper pending, zero callbacks until retirement, three slices after admission"
+        );
+    });
+    drop(release);
+}
+
+struct Skew {
+    inner: Arc<MovementRunner>,
+    early: WorldAddr,
+    gate: Gate,
+    clock: MonotonicDeadlineClock,
+    first_later_finish: Mutex<Option<crate::clock::MonotonicMark>>,
+    blocked_ns: Mutex<Option<u128>>,
+}
+
+impl WorldRunner for Skew {
+    fn run_slice(
+        &self,
+        work: WorldWork,
+        limit: u64,
+        stop: &mut dyn FnMut() -> bool,
+    ) -> WorldSliceOutcome {
+        let early = work.address == self.early;
+        if early && work.resume.is_none() {
+            self.gate.hold();
+        }
+        let outcome = self.inner.run_slice(work, limit, stop);
+        if matches!(outcome, WorldSliceOutcome::Finished { .. }) {
+            let mut later = locked(&self.first_later_finish);
+            if early {
+                let elapsed = self
+                    .clock
+                    .elapsed_since(later.expect("later world finished first"));
+                *locked(&self.blocked_ns) = Some(elapsed.as_std().as_nanos());
+            } else if later.is_none() {
+                *later = Some(self.clock.mark());
+                self.gate.release();
+            }
+        }
+        outcome
+    }
+}
+
+fn skewed_run(tag: u64) -> (SweepPlan, SweepReport<MemoryStore>, Arc<Skew>) {
+    let rt = runtime();
+    let owner = daemon(&rt);
+    let mut batch = plan(tag, 8);
+    let runner = Arc::new(Skew {
+        inner: movement_runner(&batch.worlds),
+        early: batch.worlds[0].address,
+        gate: Gate::default(),
+        clock: MonotonicDeadlineClock::system(),
+        first_later_finish: Mutex::new(None),
+        blocked_ns: Mutex::new(None),
+    });
+    let canonical = batch.clone();
+    batch.worlds.reverse();
+    let handle = pool(2).start(&owner, batch, Arc::clone(&runner)).unwrap();
+    let report = rt.block_on(handle.wait()).unwrap();
+    assert!(matches!(report.receipt, JobReceipt::Complete { .. }));
+    assert_eq!(report.worlds().len(), 8);
+    assert_ne!(locked(&runner.inner.completed)[0], runner.early);
+    (canonical, report, runner)
+}
+
+#[test]
+fn ordered_reduction() {
+    let (batch, report, runner) = skewed_run(95);
+    for (world, row) in batch.worlds.iter().zip(report.worlds()) {
+        assert_eq!(
+            (world.address, world.input_root),
+            (row.address, row.input_root)
+        );
+        assert_eq!(runner.inner.expected(world.address), row.output_root);
+        assert_eq!(row.attempts, 6);
+    }
+    eprintln!(
+        "8/8 in address order, physical traces match serial replay, completion order {:?}",
+        locked(&runner.inner.completed)
+    );
+}
+
+#[test]
+fn skewed_batch_measured() {
+    let (batch, report, runner) = skewed_run(96);
+    let m = report.progress.measurements;
+    let wait = locked(&runner.blocked_ns).expect("missing head-of-line delay");
+    let retained_bytes: u64 = batch.worlds.iter().map(|w| w.result_bytes).sum();
+    eprintln!(
+        "ordered only, data {:?}, cores {}, working cap {}, retained projection {retained_bytes}, 8/8, later result waiting for first world {wait}ns, {m:?}",
+        batch.binding(),
+        batch.limits.active_worlds,
+        batch.limits.working_bytes
+    );
+    assert!(wait > 0);
+    assert_eq!(m.mode, SweepMode::Drained);
+    assert_eq!(m.peak_active, 2);
+    assert!((2..=8).contains(&m.peak_retained_maps));
+    assert!(
+        report
+            .worlds()
+            .windows(2)
+            .all(|w| w[0].address < w[1].address)
+    );
+    assert_eq!(report.worlds().len(), report.progress.enrolled);
+}
