@@ -1209,3 +1209,38 @@ package = "frr-assets"
 test = "registry"
 kills = ["responsibility_parties_independent"]
 bead = "BD-0102.1"
+
+[[mutant]]
+id = "mut-score-is-half-penalty"
+package = "frr-claim"
+test = "issued_scores"
+kills = ["interval_score_known", "wis_known"]
+bead = "BD-0022.3"
+
+[[mutant]]
+id = "mut-score-skill-zero-baseline"
+package = "frr-claim"
+test = "issued_scores"
+kills = ["skill_ratio"]
+bead = "BD-0022.3"
+
+[[mutant]]
+id = "mut-score-grid-as-distribution"
+package = "frr-claim"
+test = "issued_scores"
+kills = ["crps_on_grid_refused"]
+bead = "BD-0022.3"
+
+[[mutant]]
+id = "mut-score-late-floor"
+package = "frr-claim"
+test = "issued_scores"
+kills = ["log_score_floor"]
+bead = "BD-0022.3"
+
+[[mutant]]
+id = "mut-score-float-round"
+package = "frr-claim"
+test = "issued_scores"
+kills = ["brier_known"]
+bead = "BD-0022.3"

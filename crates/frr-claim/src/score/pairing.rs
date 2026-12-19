@@ -45,7 +45,12 @@ pub fn paired_skill<K: Ord + Clone>(
     let skill = if pairs.is_empty() {
         Skill::NoPairs
     } else if baseline_total == Rational::ZERO {
-        Skill::ZeroBaseline
+        if cfg!(feature = "mut-score-skill-zero-baseline") {
+            eprintln!("MUTANT_ACTIVATED: mut-score-skill-zero-baseline (divide by zero)");
+            Skill::Ratio(Rational::ONE.checked_sub(model_total.checked_div(baseline_total)?)?)
+        } else {
+            Skill::ZeroBaseline
+        }
     } else {
         Skill::Ratio(Rational::ONE.checked_sub(model_total.checked_div(baseline_total)?)?)
     };

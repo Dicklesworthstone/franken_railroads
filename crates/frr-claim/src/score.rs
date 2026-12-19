@@ -1,12 +1,16 @@
-//! Exact forecast losses under a rule fixed at issuance (§10.3, BD-0022.3).
+//! Forecast losses under a rule fixed at issuance (§10.3, BD-0022.3).
 //! An admitted forecast retains its quantity type and accepts only an outcome
 //! of that type. Register the same functional, unit and case keys for both arms.
 
 mod distribution;
+mod issued;
 mod pairing;
+mod transcendental;
 
 pub use distribution::{ClassForecast, RpsNormalization, WeightedEnsemble, brier};
+pub use issued::{IssuedForecast, IssuedForm, Outcome, Score, ScoreRule, admit_form};
 pub use pairing::{PairedScore, Skill, paired_skill};
+pub use transcendental::{LOG_ULPS, NORMAL_ULPS};
 
 use frr_core::quantity::{QuantityFault, Rational};
 use frr_core::time::Bound;
@@ -22,6 +26,9 @@ pub enum ScoreError {
     InvalidWeights,
     DuplicateLevel,
     InvalidClass,
+    InvalidScale,
+    InvalidFloor,
+    LateFloor,
     NegativeLoss,
     Arithmetic(QuantityFault),
 }
@@ -71,7 +78,7 @@ enum Prediction<Q> {
 #[derive(Clone, Debug)]
 pub struct QuantityForecast<Q>(Prediction<Q>);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct IntervalLoss {
     pub coverage: CoverageLevel,
     pub width: Rational,
@@ -233,8 +240,14 @@ impl<Q: CanonicalQuantity> Interval<Q> {
         let width = hi.checked_sub(lo)?;
         let lower_miss = lo.checked_sub(y.min(lo))?;
         let upper_miss = y.max(hi).checked_sub(hi)?;
+        let factor = if cfg!(feature = "mut-score-is-half-penalty") {
+            eprintln!("MUTANT_ACTIVATED: mut-score-is-half-penalty (one over alpha)");
+            1
+        } else {
+            2
+        };
         let penalty = Rational::new(
-            2 * i128::from(LEVEL_SCALE_PPM),
+            factor * i128::from(LEVEL_SCALE_PPM),
             u128::from(LEVEL_SCALE_PPM - self.coverage.ppm()),
         )?;
         let loss = width.checked_add(penalty.checked_mul(lower_miss.checked_add(upper_miss)?)?)?;
