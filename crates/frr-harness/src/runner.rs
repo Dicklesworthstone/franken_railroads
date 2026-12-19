@@ -597,8 +597,7 @@ fn argv_digest(argv: &[String]) -> String {
 
 struct ChildCapture {
     status: std::process::ExitStatus,
-    stdout: Vec<u8>,
-    diag_result: io::Result<()>,
+    stdout: io::Result<Vec<u8>>,
     diag_admitted: u64,
     diag_truncated: bool,
 }
@@ -618,9 +617,9 @@ fn run_child_bounded(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    let (mut stdout_pipe, mut stderr_pipe) = (child.stdout.take(), child.stderr.take());
+    let (stdout_pipe, stderr_pipe) = (child.stdout.take(), child.stderr.take());
 
-    let (mut captured_stdout, mut diag_admitted, mut diag_truncated) = (Vec::new(), 0u64, false);
+    let (mut diag_admitted, mut diag_truncated) = (0u64, false);
     let cap = diag_budget.min(usize::MAX as u64) as usize;
     let out_cap = if capture_stdout_for_envelope {
         MAX_ENVELOPE_BYTES
@@ -630,57 +629,58 @@ fn run_child_bounded(
 
     // Even if the diagnostic file cannot be written, reap the child before
     // reporting the output fault. It did launch and may have performed work.
-    let diag_result = std::thread::scope(|scope| {
-        let oh = scope.spawn(|| drain_bounded(stdout_pipe.take(), out_cap));
-        let eh = scope.spawn(|| drain_bounded(stderr_pipe.take(), cap));
-        let (out_buf, out_trunc) = oh.join().unwrap_or_default();
-        let (err_buf, err_trunc) = eh.join().unwrap_or_default();
+    let stdout = std::thread::scope(|scope| {
+        let oh = scope.spawn(move || drain_bounded(stdout_pipe, out_cap));
+        let eh = scope.spawn(move || drain_bounded(stderr_pipe, cap));
+        let (out, err) = (oh.join(), eh.join());
+        let (out_buf, out_trunc) = out.map_err(|_| io::Error::other("stdout drain panicked"))??;
+        let (err_buf, err_trunc) = err.map_err(|_| io::Error::other("stderr drain panicked"))??;
 
-        let (mut diag, mut trunc) = if capture_stdout_for_envelope {
-            captured_stdout = out_buf;
-            diag_truncated = err_trunc || out_trunc;
-            (err_buf, err_trunc)
+        let (mut diag, trunc, envelope) = if capture_stdout_for_envelope {
+            (err_buf, err_trunc, out_buf)
         } else {
             let take_out = cap.min(out_buf.len());
             let mut combined = out_buf[..take_out].to_vec();
             let take_err = cap.saturating_sub(combined.len()).min(err_buf.len());
             combined.extend_from_slice(&err_buf[..take_err]);
             let t = out_trunc || err_trunc || take_out < out_buf.len() || take_err < err_buf.len();
-            diag_truncated = t;
-            (combined, t)
+            (combined, t, Vec::new())
         };
-        let marker = TRUNCATION_MARKER.as_bytes();
-        let max_body = if trunc && cap >= marker.len() {
-            cap - marker.len()
-        } else {
-            cap
-        };
-        if diag.len() > max_body {
-            diag.truncate(max_body);
-            trunc = true;
+        // When no marker fits, the summary still records truncation. Never
+        // spend the summary or interruption reserve on a diagnostic marker.
+        diag_truncated = trunc;
+        let marker =
+            (trunc && cap >= TRUNCATION_MARKER.len()).then_some(TRUNCATION_MARKER.as_bytes());
+        let marker_len = marker.map_or(0, <[u8]>::len);
+        diag.truncate(cap - marker_len);
+        write_capture(diag_path, &diag, marker)?;
+        diag_admitted = (diag.len() + marker_len) as u64;
+        // A complete JSON prefix followed by discarded bytes can parse and
+        // match its own recorded digest. Cab stdout is never a sample.
+        if capture_stdout_for_envelope && out_trunc {
+            return Err(io::Error::other("envelope.json exceeds 4 MiB"));
         }
-        diag_admitted = (diag.len() + if trunc { marker.len() } else { 0 }) as u64;
-        write_capture(diag_path, &diag, trunc.then_some(marker))
+        Ok(envelope)
     });
 
     Ok(ChildCapture {
         status: child.wait()?,
-        stdout: captured_stdout,
-        diag_result,
+        stdout,
         diag_admitted,
         diag_truncated,
     })
 }
 
-fn drain_bounded(pipe: Option<impl Read>, cap: usize) -> (Vec<u8>, bool) {
-    let Some(mut reader) = pipe else {
-        return (Vec::new(), false);
-    };
+fn drain_bounded(pipe: Option<impl Read>, cap: usize) -> io::Result<(Vec<u8>, bool)> {
+    let mut reader = pipe.ok_or_else(|| io::Error::other("missing child output pipe"))?;
     let (mut buf, mut chunk, mut truncated) = (Vec::new(), [0u8; 8192], false);
-    while let Ok(n) = reader.read(&mut chunk) {
-        if n == 0 {
-            break;
-        }
+    loop {
+        let n = match reader.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+            Err(err) => return Err(err),
+        };
         let room = cap.saturating_sub(buf.len());
         if room > 0 {
             buf.extend_from_slice(&chunk[..room.min(n)]);
@@ -689,7 +689,7 @@ fn drain_bounded(pipe: Option<impl Read>, cap: usize) -> (Vec<u8>, bool) {
             truncated = true;
         }
     }
-    (buf, truncated)
+    Ok((buf, truncated))
 }
 
 fn write_capture(path: &Path, body: &[u8], marker: Option<&[u8]>) -> io::Result<()> {
@@ -808,11 +808,14 @@ impl PreparedStep<'_> {
             );
             return Err(self.interrupt(Some(sig), &msg));
         };
-        if let Err(err) = cap.diag_result {
+        let stdout = cap.stdout.map_err(|err| {
             let name = diag.file_name().unwrap_or_default().to_string_lossy();
-            return Err(self.fault(FaultPhase::Output, &format!("writing {name}: {err}")));
-        }
-        Ok((code, cap.stdout))
+            self.fault(
+                FaultPhase::Output,
+                &format!("capturing child output ({name}): {err}"),
+            )
+        })?;
+        Ok((code, stdout))
     }
 }
 
@@ -2118,4 +2121,38 @@ fn cli_plan(args: &[String]) -> (i32, String, String) {
         flags.get("--run-id").copied(),
     );
     (r.exit_code, String::new(), r.stderr)
+}
+
+#[cfg(test)]
+mod capture_tests {
+    use super::*;
+
+    #[test]
+    fn drain_retries_interrupts_but_rejects_incomplete_reads() {
+        struct InterruptedOnce(bool);
+        impl Read for InterruptedOnce {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                if std::mem::take(&mut self.0) {
+                    Err(io::ErrorKind::Interrupted.into())
+                } else {
+                    Ok(0)
+                }
+            }
+        }
+        struct Fault;
+        impl Read for Fault {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::other("capture fault"))
+            }
+        }
+        let input = InterruptedOnce(true).chain(&b"ok"[..]);
+        assert_eq!(
+            drain_bounded(Some(input), 2).unwrap(),
+            (b"ok".to_vec(), false)
+        );
+        let partial = (&b"ok"[..]).chain(Fault);
+        let err = drain_bounded(Some(partial), 2).unwrap_err();
+        eprintln!("error after a full prefix: {err}");
+        assert_eq!(err.to_string(), "capture fault");
+    }
 }

@@ -471,6 +471,71 @@ fn runner_producer_diag_fault() {
 }
 
 #[test]
+fn runner_cab_stdout_cannot_pass_on_a_valid_truncated_prefix() {
+    // The runner fixture emits a valid envelope. Pad it to the limit, then
+    // cross the boundary with one additional byte in the negative case.
+    for extra in [0, 1] {
+        let dir = fresh_run_dir("cab_stdout_limit");
+        let mut steps = vec![cab_planned("boundary", 0, None, None)];
+        if extra == 1 {
+            steps.push(cab_planned("later", 0, None, None));
+        }
+        let spec = self_test_spec("test_stdout_limit", steps);
+        assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+        let result = run_cab_step(
+            &dir,
+            "boundary",
+            &[
+                "/bin/sh".into(),
+                "-c".into(),
+                r#"line=$("$1" flags) || exit 2
+                   printf '%s%*s\n' "$line" "$((4194304 - ${#line} - 1 + $2))" ''"#
+                    .into(),
+                "pad".into(),
+                stub_frr_str(),
+                extra.to_string(),
+            ],
+        );
+        eprintln!("Cab stdout 4 MiB + {extra}: {}", result.stderr);
+        let path = dir.join("steps/boundary/envelope.json");
+        if extra == 0 {
+            assert_eq!(result.exit_code, EXIT_OK);
+            assert_eq!(fs::metadata(path).unwrap().len(), 4 << 20);
+            assert_eq!(finish_run(&dir).exit_code, EXIT_OK);
+        } else {
+            assert_eq!(result.exit_code, EXIT_FAULT);
+            assert!(!path.exists());
+            assert_capture_fault(&dir, "boundary", "envelope.json");
+        }
+    }
+}
+
+#[test]
+fn runner_short_diagnostic_budget_preserves_the_reserves() {
+    for room in [0, 1, TRUNCATION_MARKER.len() - 1, TRUNCATION_MARKER.len()] {
+        let dir = fresh_run_dir("short_diagnostics");
+        let mut spec = self_test_spec("test_diag_limit", vec![cab_planned("noisy", 0, None, None)]);
+        spec.byte_budget = Some(8192 + room as u64);
+        spec.summary_reserve_bytes = Some(4096);
+        spec.interruption_reserve_bytes = Some(4096);
+        assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+        let result = run_cab_step(&dir, "noisy", &[stub_frr_str(), "flood".into()]);
+        assert_eq!(result.exit_code, EXIT_OK, "{}", result.stderr);
+        assert_eq!(finish_run(&dir).exit_code, EXIT_OK);
+        let diag = fs::read(dir.join("steps/noisy/stderr.diag")).unwrap();
+        let records = read_jsonl_values(&dir);
+        let budget = &records.last().unwrap()["budget"];
+        eprintln!("diagnostic budget {room}, admitted {} bytes", diag.len());
+        assert_eq!(diag.len(), room);
+        assert_eq!(budget["truncated"], true);
+        assert_eq!(budget["sampled_bytes_admitted"], room as u64);
+        if room == TRUNCATION_MARKER.len() {
+            assert_eq!(diag, TRUNCATION_MARKER.as_bytes());
+        }
+    }
+}
+
+#[test]
 fn runner_wrong_refusal_fails() {
     let dir = fresh_run_dir("wrong_refusal_fails");
     let frr = stub_frr_str();
