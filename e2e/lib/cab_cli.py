@@ -10,6 +10,7 @@ Reads `<run_dir>/steps/<step>/envelope.json` (stdout) and `stderr.diag` (stderr)
   stderr_envelopes  stderr lines that parse as an envelope
   help_digest_equal `frr --help` and `frr verbs` carry the same data_digest
   apply_executed    the refused `doctor apply` executed a repair (its state directory now exists)
+  capture_errors    missing or unexpected files, inconsistent step sequence or mixed run
 """
 
 import json
@@ -18,10 +19,45 @@ from pathlib import Path
 
 FLAGS = ["movement_authority_issued", "track_safety_signoff", "regulatory_compliance_claim", "real_carrier_forecast"]
 
+# BD-0053 requires these commands even if the same step disappears from both
+# plan and log. The final artifact producer is still running during this audit.
+CAB_STEPS = (
+    "runner_setup", "verbs", "verbs_decide", "help", "verb_help", "robot_docs_budget",
+    "mutating_refused", "release_approve", "authority_mint", "unknown_verb",
+    "consolidated", "doctor", "doctor_plan", "doctor_apply_other",
+)
+CAPTURE_FILES = ("envelope.json", "stderr.diag")
+
+
+def capture_errors(plan, records, captures):
+    errors = []
+    planned = [s["step"] for s in plan["steps"] if s["kind"] == "cab_step" and s["required"]]
+    logged = [r for r in records if r["tag"] == "cab_step"]
+    if planned != list(CAB_STEPS):
+        errors.append(f"unexpected Cab plan: {planned}")
+    actual = [r["step"] for r in logged]
+    if actual != list(CAB_STEPS):
+        errors.append(f"unexpected Cab log: {actual}")
+    for row in logged:
+        if row["run_id"] != plan["run_id"] or row["script"] != plan["script"]:
+            errors.append(f"wrong run: {row['step']}")
+        if row["verdict"] != "pass":
+            errors.append(f"unsuccessful command: {row['step']}")
+    expected = {(step, name) for step in CAB_STEPS for name in CAPTURE_FILES}
+    errors.extend(f"missing {step}/{name}" for step, name in sorted(expected - captures))
+    errors.extend(f"unexpected {step}/{name}" for step, name in sorted(captures - expected))
+    return errors
+
 
 def envelopes(run_dir, state_dir, out):
     run = Path(run_dir)
-    steps = sorted(p for p in (run / "steps").iterdir() if (p / "envelope.json").exists())
+    plan = json.loads((run / "plan.json").read_text())
+    records = [json.loads(x) for x in (run / "log.jsonl").read_text().splitlines() if x.strip()]
+    captures = {
+        (p.name, name) for p in (run / "steps").iterdir() for name in CAPTURE_FILES
+        if not p.is_symlink() and (p / name).is_file() and not (p / name).is_symlink()
+    }
+    steps = [run / "steps" / step for step in CAB_STEPS if (step, "envelope.json") in captures]
     bad = flags_true = stderr_env = 0
     digests = {}
     for s in steps:
@@ -41,15 +77,17 @@ def envelopes(run_dir, state_dir, out):
             flags_true += 1 if (env.get("effect") or {}).get("execution_authorized") is not False else 0
             digests[s.name] = env.get("data_digest")
         diag = s / "stderr.diag"
-        for line in (diag.read_text(errors="replace").splitlines() if diag.exists() else []):
+        if (s.name, "stderr.diag") not in captures:
+            continue
+        for line in diag.read_text(errors="replace").splitlines():
             try:
                 v = json.loads(line)
             except ValueError:
                 continue
             stderr_env += 1 if isinstance(v, dict) and "event" in v else 0
-    records = [json.loads(x) for x in (run / "log.jsonl").read_text().splitlines() if x.strip()]
     exit_one = sum(1 for r in records if r.get("tag") == "cab_step" and r.get("exit_code") == 1)
     obj = {
+        "capture_errors": capture_errors(plan, records, captures),
         "envelopes": len(steps),
         "bad_lines": bad,
         "flags_true": flags_true,

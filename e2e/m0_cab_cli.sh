@@ -89,7 +89,7 @@ P11='data.error == "consolidated_spelling" && data.hint_verb == "src.admit" && d
 P12='data.summary.parity_mcp == "missing-capability" && data.summary.parity_tui == "missing-capability" && data.summary.parity_annex == "missing-capability" && data.summary.asupersync_packages == 1'
 P13='len(data.plan) == 1'
 P14='len(data.executed) == 0'
-P15='bad_lines == 0 && flags_true == 0 && exit_one == 0 && stderr_envelopes == 0 && help_digest_equal == true && apply_executed == false'
+P15='envelopes == 14 && len(capture_errors) == 0 && bad_lines == 0 && flags_true == 0 && exit_one == 0 && stderr_envelopes == 0 && help_digest_equal == true && apply_executed == false'
 
 cab() { # step expected_exit expected_refusal|- predicate
   local r=""

@@ -391,6 +391,85 @@ fn runner_missing_executable_fails() {
     assert!(saw_unexecuted, "remaining step must be unexecuted");
 }
 
+// BDX-0055: force a real filesystem error while leaving the log writable.
+// This exercises the harness self-test contract, not a live Cab session.
+fn assert_capture_fault(dir: &Path, step: &str, object: &str) {
+    assert_eq!(finish_run(dir).exit_code, EXIT_FAULT, "{object}");
+    let report = validate_run_dir(dir);
+    eprintln!("capture {step}/{object}: {:?}", report.verdict);
+    assert!(matches!(
+        report.verdict,
+        ValidationVerdict::Valid { met: false, .. }
+    ));
+    let records = read_jsonl_values(dir);
+    assert_eq!(records.len(), 3, "{records:?}");
+    assert_eq!(records[0]["tag"], "runner_fault");
+    assert_eq!(records[0]["step"], step);
+    assert_eq!(records[0]["phase"], "output");
+    assert!(records[0]["cause"].as_str().unwrap().contains(object));
+    assert_eq!(records[1]["step"], "later");
+    assert_eq!(records[1]["verdict"], "unexecuted");
+    assert_eq!(records[2]["tag"], "summary");
+    assert_eq!(records[2]["first_failing"], step);
+    assert_eq!(records[2]["faults"], 1);
+    assert_eq!(records[2]["passed"], 0);
+    assert_eq!(records[2]["unexecuted"], 1);
+}
+
+#[test]
+fn runner_capture_write_fault() {
+    for object in ["envelope.json", "stderr.diag"] {
+        let dir = fresh_run_dir("cab_capture");
+        let spec = self_test_spec(
+            "test_capture",
+            vec![
+                cab_planned("accepted_refusal", 4, Some("RC-617"), None),
+                cab_planned("later", 0, None, None),
+            ],
+        );
+        assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+        fs::create_dir_all(dir.join("steps/accepted_refusal").join(object)).unwrap();
+        let result = run_cab_step(
+            &dir,
+            "accepted_refusal",
+            &[stub_frr_str(), "check-refusal".to_owned()],
+        );
+        assert_eq!(result.exit_code, EXIT_FAULT, "{object}: {}", result.stderr);
+        assert_capture_fault(&dir, "accepted_refusal", object);
+    }
+}
+
+#[test]
+fn runner_producer_diag_fault() {
+    let dir = fresh_run_dir("producer_capture");
+    let spec = self_test_spec(
+        "test_producer_capture",
+        vec![
+            artifact_planned("produce", "out.json", None, Some("ready == true")),
+            cab_planned("later", 0, None, None),
+        ],
+    );
+    assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+    fs::create_dir_all(dir.join("steps/produce/producer.diag")).unwrap();
+    let result = run_artifact_step(
+        &dir,
+        "produce",
+        "out.json",
+        "ready == true",
+        &[
+            "/bin/sh".to_owned(),
+            "-c".to_owned(),
+            r#"printf '{"ready":true}' > out.json"#.to_owned(),
+        ],
+    );
+    assert_eq!(result.exit_code, EXIT_FAULT, "{}", result.stderr);
+    assert_eq!(
+        fs::read_to_string(dir.join("out.json")).unwrap(),
+        r#"{"ready":true}"#
+    );
+    assert_capture_fault(&dir, "produce", "producer.diag");
+}
+
 #[test]
 fn runner_wrong_refusal_fails() {
     let dir = fresh_run_dir("wrong_refusal_fails");

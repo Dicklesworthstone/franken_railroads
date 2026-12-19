@@ -598,6 +598,7 @@ fn argv_digest(argv: &[String]) -> String {
 struct ChildCapture {
     status: std::process::ExitStatus,
     stdout: Vec<u8>,
+    diag_result: io::Result<()>,
     diag_admitted: u64,
     diag_truncated: bool,
 }
@@ -618,9 +619,6 @@ fn run_child_bounded(
         .stderr(Stdio::piped())
         .spawn()?;
     let (mut stdout_pipe, mut stderr_pipe) = (child.stdout.take(), child.stderr.take());
-    if let Some(parent) = diag_path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
 
     let (mut captured_stdout, mut diag_admitted, mut diag_truncated) = (Vec::new(), 0u64, false);
     let cap = diag_budget.min(usize::MAX as u64) as usize;
@@ -630,7 +628,9 @@ fn run_child_bounded(
         cap
     };
 
-    std::thread::scope(|scope| {
+    // Even if the diagnostic file cannot be written, reap the child before
+    // reporting the output fault. It did launch and may have performed work.
+    let diag_result = std::thread::scope(|scope| {
         let oh = scope.spawn(|| drain_bounded(stdout_pipe.take(), out_cap));
         let eh = scope.spawn(|| drain_bounded(stderr_pipe.take(), cap));
         let (out_buf, out_trunc) = oh.join().unwrap_or_default();
@@ -660,12 +660,13 @@ fn run_child_bounded(
             trunc = true;
         }
         diag_admitted = (diag.len() + if trunc { marker.len() } else { 0 }) as u64;
-        write_diag(diag_path, &diag, trunc.then_some(marker));
+        write_capture(diag_path, &diag, trunc.then_some(marker))
     });
 
     Ok(ChildCapture {
         status: child.wait()?,
         stdout: captured_stdout,
+        diag_result,
         diag_admitted,
         diag_truncated,
     })
@@ -691,13 +692,13 @@ fn drain_bounded(pipe: Option<impl Read>, cap: usize) -> (Vec<u8>, bool) {
     (buf, truncated)
 }
 
-fn write_diag(path: &Path, body: &[u8], marker: Option<&[u8]>) {
-    if let Ok(mut f) = File::create(path) {
-        let _ = f.write_all(body);
-        if let Some(m) = marker {
-            let _ = f.write_all(m);
-        }
+fn write_capture(path: &Path, body: &[u8], marker: Option<&[u8]>) -> io::Result<()> {
+    let mut file = File::create_new(path)?;
+    file.write_all(body)?;
+    if let Some(m) = marker {
+        file.write_all(m)?;
     }
+    file.flush()
 }
 
 fn termination_signal(status: std::process::ExitStatus) -> Option<i32> {
@@ -722,6 +723,17 @@ struct PreparedStep<'a> {
 }
 
 impl PreparedStep<'_> {
+    fn capture_dir(&mut self) -> Result<PathBuf, StepResult> {
+        let dir = self.run_dir.join("steps").join(self.step_id);
+        fs::create_dir_all(&dir).map_err(|err| {
+            self.fault(
+                FaultPhase::Output,
+                &format!("creating step directory: {err}"),
+            )
+        })?;
+        Ok(dir)
+    }
+
     fn fault(&mut self, phase: FaultPhase, cause: &str) -> StepResult {
         record_fault(
             self.run_dir,
@@ -796,6 +808,10 @@ impl PreparedStep<'_> {
             );
             return Err(self.interrupt(Some(sig), &msg));
         };
+        if let Err(err) = cap.diag_result {
+            let name = diag.file_name().unwrap_or_default().to_string_lossy();
+            return Err(self.fault(FaultPhase::Output, &format!("writing {name}: {err}")));
+        }
         Ok((code, cap.stdout))
     }
 }
@@ -1063,8 +1079,10 @@ pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResul
         );
     }
 
-    let step_dir = run_dir.join("steps").join(step_id);
-    let _ = fs::create_dir_all(&step_dir);
+    let step_dir = match ctx.capture_dir() {
+        Ok(dir) => dir,
+        Err(res) => return res,
+    };
     let verb = extract_cab_verb(argv);
     let arg_dig = argv_digest(argv);
     let req_payload = json!({ "step": step_id, "verb": verb, "argv_digest": arg_dig });
@@ -1085,7 +1103,9 @@ pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResul
     };
     let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
 
-    let _ = fs::write(step_dir.join("envelope.json"), &stdout);
+    if let Err(err) = write_capture(&step_dir.join("envelope.json"), &stdout, None) {
+        return ctx.fault(FaultPhase::Output, &format!("writing envelope.json: {err}"));
+    }
     let output_dig = Digest::blake3_bytes(&stdout).as_str().to_owned();
     let env = match parse_cab_envelope(&stdout, ctx.planned.stateful) {
         Ok(parsed) => parsed,
@@ -1245,8 +1265,10 @@ pub fn run_artifact_step(
         Err(res) => return res,
     };
 
-    let step_dir = run_dir.join("steps").join(step_id);
-    let _ = fs::create_dir_all(&step_dir);
+    let step_dir = match ctx.capture_dir() {
+        Ok(dir) => dir,
+        Err(res) => return res,
+    };
     let obj_path = if Path::new(object_arg).is_absolute() {
         PathBuf::from(object_arg)
     } else {
