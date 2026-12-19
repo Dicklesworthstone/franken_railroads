@@ -236,6 +236,9 @@ impl std::fmt::Display for MovementError {
             );
         }
         match self {
+            Self::CrewHold { .. } | Self::CrewRoster(_) => {
+                write!(f, "physical movement replay: crew dispatch: {self:?}")
+            }
             Self::CrewProposal {
                 train,
                 member: Some((role, id)),

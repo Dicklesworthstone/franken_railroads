@@ -53,7 +53,7 @@ pub struct CrewMovementPlan {
     pub calls: Vec<TrainCrewJob>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CrewCoverage {
     pub train: EntityKey,
     pub operating_carrier: RailroadId,

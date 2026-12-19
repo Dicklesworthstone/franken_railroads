@@ -5,25 +5,36 @@ use std::{
     fs,
     path::PathBuf,
     process::{Command, Output},
+    sync::atomic::{AtomicU64, Ordering},
 };
 
 const INPUT: &str = include_str!("../../fixtures/shortline/empty-power-journey.json");
 const FINISH: i64 = 100_000_000;
 
 fn path(tag: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("empty-power-{tag}-{}.json", std::process::id()))
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "empty-power-{tag}-{}-{}.json",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ))
 }
 fn run(tag: &str, value: &Value, until: i64, extra: &[&str]) -> Output {
     let scenario = path(tag);
     fs::write(&scenario, serde_json::to_vec(value).unwrap()).unwrap();
-    Command::new(env!("CARGO_BIN_EXE_xtask"))
+    let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
         .args(["run-freight", "--scenario"])
         .arg(scenario)
         .args(["--until-ms", &until.to_string()])
         .args(extra)
         .output()
-        .unwrap()
+        .unwrap();
+    eprintln!(
+        "case={tag} until={until} exit={:?} stderr={}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output
 }
 fn parsed(output: Output) -> Value {
     assert!(
@@ -34,6 +45,7 @@ fn parsed(output: Output) -> Value {
     serde_json::from_slice(&output.stdout).unwrap()
 }
 fn refused(output: Output, reason: &str) {
+    assert_eq!(output.status.code(), Some(2), "{reason}");
     assert!(
         !output.status.success(),
         "{reason}: invalid locomotive chain was accepted"
@@ -47,6 +59,29 @@ fn refused(output: Output, reason: &str) {
         "{reason}: expected a power refusal, got {}",
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+#[test]
+fn checkpoint_cannot_replace_power_scenario() {
+    // The original prefix test reused this tag for its input and output.
+    let original = path("before-first-departure");
+    let saved = path("before-first-departure");
+    assert_ne!(original, saved);
+    fs::write(&original, INPUT).unwrap();
+    let refused = Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .args(["run-freight", "--scenario"])
+        .arg(&original)
+        .args(["--until-ms", "4099999", "--checkpoint"])
+        .arg(&original)
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&refused.stderr);
+    eprintln!("same-path checkpoint refused: {error}");
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(refused.stdout.is_empty());
+    assert!(error.contains("checkpoint must not overwrite the scenario"));
+    assert_eq!(fs::read(&original).unwrap(), INPUT.as_bytes());
+    assert!(!saved.exists());
 }
 fn unit<'a>(power: &'a Value, locomotive: &str) -> &'a Value {
     power["fleet"]
@@ -88,6 +123,85 @@ fn turnaround(value: &mut Value, train: u64, duration: u64) {
         .iter_mut()
         .find(|row| row["train"] == train)
         .unwrap()["turnaround_ms"] = json!(duration);
+}
+
+#[test]
+fn turnaround_is_binding() {
+    let mut input: Value = serde_json::from_str(INPUT).unwrap();
+    let control = parsed(run("turn-control", &input, FINISH, &[]));
+    let clear = movement(&control, "empty_arrival_report", 50)["message"]["arrival_by"]["t"]
+        .as_i64()
+        .unwrap();
+    let first = at(movement(&control, "empty_departure_report", 52));
+    let eligible = first + 1_000_000;
+    turnaround(&mut input, 50, u64::try_from(eligible - clear).unwrap());
+    let checkpoint = path("turn-prefix");
+    let before = parsed(run(
+        "turn-before",
+        &input,
+        eligible - 1,
+        &["--checkpoint", checkpoint.to_str().unwrap()],
+    ));
+    let free = unit(&before["empty_resources"]["power"], "501");
+    assert_eq!(free["last_train"], "50");
+    assert_eq!(free["available_ms"], eligible);
+    assert_eq!(free["status"], "unavailable");
+    assert!(free["train"].is_null());
+    assert_eq!(messages(&before, "empty_departure_report").len(), 2);
+    let entered = parsed(run("turn-enter", &input, eligible, &[]));
+    let held = unit(&entered["empty_resources"]["power"], "501");
+    assert_eq!(held["at_anchor"], free["at_anchor"]);
+    assert_eq!(held["train"], "52");
+    let admitted = movement(&entered, "empty_departure_report", 52);
+    let msg = &admitted["message"];
+    let ms = |field: &str| msg[field].as_i64().unwrap();
+    assert_eq!(at(admitted), eligible);
+    assert_eq!(
+        ms("requested_ms") + ms("transfer_hold_ms"),
+        ms("transfer_ready_ms")
+    );
+    assert_eq!(
+        ms("transfer_ready_ms") + ms("traffic_hold_ms") + ms("power_hold_ms") + ms("crew_hold_ms"),
+        eligible
+    );
+    assert!(ms("power_hold_ms") >= 1_000_000);
+    eprintln!(
+        "501 rear_clear={clear} earliest={eligible} entry={} transfer={} power={} traffic={}",
+        msg["committed_by"],
+        ms("transfer_hold_ms"),
+        ms("power_hold_ms"),
+        ms("traffic_hold_ms")
+    );
+    let later = parsed(run(
+        "turn-after",
+        &input,
+        FINISH,
+        &["--resume", checkpoint.to_str().unwrap()],
+    ));
+    assert_eq!(later, parsed(run("turn-direct", &input, FINISH, &[])));
+    for train in [50, 51] {
+        for (kind, key) in [
+            ("empty_departure_report", "committed_by"),
+            ("empty_arrival_report", "arrival_by"),
+        ] {
+            assert_eq!(
+                movement(&later, kind, train)["message"][key],
+                movement(&control, kind, train)["message"][key],
+                "prior {kind} train {train} moved"
+            );
+        }
+    }
+    for car in ["1", "2"] {
+        let old = release(&control, car)["released_ms"].as_i64().unwrap();
+        let new = release(&later, car)["released_ms"].as_i64().unwrap();
+        eprintln!("car={car} control_release={old} waited_release={new}");
+        assert!(new > old);
+    }
+    assert_eq!(unit(&later["onward"]["power"], "501")["last_train"], "3");
+    assert_eq!(
+        unit(&later["onward"]["power"], "502"),
+        unit(&control["empty_resources"]["power"], "502")
+    );
 }
 
 #[test]

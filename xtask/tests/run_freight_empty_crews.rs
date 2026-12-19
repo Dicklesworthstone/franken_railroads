@@ -32,13 +32,20 @@ fn input(name: &str, scenario: &Value) -> PathBuf {
 }
 
 fn run(file: &Path, until: i64, extra: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_xtask"))
+    let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
         .args(["run-freight", "--scenario"])
         .arg(file)
         .args(["--until-ms", &until.to_string()])
         .args(extra)
         .output()
-        .unwrap()
+        .unwrap();
+    eprintln!(
+        "scenario={} until={until} exit={:?} stderr={}",
+        file.display(),
+        output.status.code(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output
 }
 
 fn parsed(output: Output) -> Value {
@@ -52,6 +59,7 @@ fn parsed(output: Output) -> Value {
 
 fn refused(output: Output, reason: &str) {
     assert!(!output.status.success(), "invalid crew pay was accepted");
+    assert_eq!(output.status.code(), Some(2));
     assert!(
         output.stdout.is_empty(),
         "refusal published a successful report"
@@ -293,6 +301,125 @@ fn empty_crews_continue_into_loaded_work_without_erasing_history_or_double_pay()
     );
 }
 
+fn returning_pair() -> Value {
+    let mut scenario = fixture();
+    scenario["physical"]["crew"]["calls"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|call| call["train"] == 50)
+        .unwrap()["release_transport"] =
+        json!({"to_terminal": 2, "wait_ms": 600_000, "duration_ms": 300_000});
+    scenario
+}
+
+fn coverage(phase: &Value, train: u64) -> &Value {
+    phase["coverage"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["train"] == train.to_string())
+        .unwrap()
+}
+
+#[test]
+fn first_eligible_return() {
+    let mut scenario = returning_pair();
+    let source = input("return-board", &scenario);
+    let full = parsed(run(&source, FINISH, &[]));
+    let control = parsed(run(&input("no-road", &fixture()), FINISH, &[]));
+    let release = integer(&duty(&control, 50, 501)["released_by"]["t"]) + 900_000;
+    let checkpoint = path("returning");
+    let before = parsed(run(
+        &source,
+        release - 1,
+        &["--checkpoint", checkpoint.to_str().unwrap()],
+    ));
+    let at = parsed(run(&source, release, &[]));
+    let resumed = parsed(run(
+        &source,
+        FINISH,
+        &["--resume", checkpoint.to_str().unwrap()],
+    ));
+    assert_eq!(resumed, full);
+    let call = coverage(empty_crews(&full), 50);
+    let next = coverage(loaded_crews(&full), 2);
+    assert_eq!(next["engineer"], "201");
+    assert_eq!(next["conductor"], "202");
+    for employee in [501, 502] {
+        let open = duty(&before, 50, employee);
+        assert!(open["released_by"].is_null());
+        assert_eq!(open["open"]["activity"], "deadhead_toward_release");
+        let done = duty(&at, 50, employee);
+        assert_eq!(done, duty(&full, 50, employee));
+        assert_eq!(done["release_terminal"], 2);
+        assert_eq!(done["released_by"]["t"], release);
+        assert_eq!(done["reported_by"]["t"], call["report_ms"]);
+        let handover = done["closed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["record"]["activity"] == "administrative_handover")
+            .unwrap();
+        assert_eq!(handover["record"]["to"], release - 900_000);
+        let rest = integer(&next["called_ms"]) - release;
+        assert!(
+            rest >= 7_200_000,
+            "returning employee {employee} was not an eligible competitor"
+        );
+        eprintln!(
+            "employee={employee} call={} report={} handover={} terminal=2 release={} rest_to_next_call_ms={rest} next_turn=201/202",
+            call["called_ms"], done["reported_by"], handover["closed_by"], done["released_by"]
+        );
+    }
+    for report in [&before, &at, &full] {
+        assert_exact_pay(report);
+    }
+    assert_eq!(duties(&full).len(), 14);
+    for pointer in ["/physical/crew/roster/employees", "/physical/crew/calls"] {
+        scenario
+            .pointer_mut(pointer)
+            .unwrap()
+            .as_array_mut()
+            .unwrap()
+            .reverse();
+    }
+    let permuted = parsed(run(&input("permuted-return", &scenario), FINISH, &[]));
+    for (a, b) in [
+        (empty_crews(&full), empty_crews(&permuted)),
+        (loaded_crews(&full), loaded_crews(&permuted)),
+    ] {
+        for row in a["coverage"].as_array().unwrap() {
+            let train = row["train"].as_str().unwrap().parse().unwrap();
+            assert_eq!(row, coverage(b, train), "changed committed call {train}");
+        }
+    }
+    assert_eq!(
+        permuted["commercial"]["crew_pay"]["charges"],
+        full["commercial"]["crew_pay"]["charges"]
+    );
+    assert_exact_pay(&permuted);
+}
+
+#[test]
+fn rest_hold_identifies_crew_and_candidate_reason() {
+    let mut scenario = fixture();
+    scenario["physical"]["crew"]["roster"]["regimes"][0]["minimum_rest_ms"] = json!(72_000_000);
+    let checkpoint = path("rest-hold");
+    let output = run(
+        &input("rest-hold", &scenario),
+        FINISH,
+        &["--checkpoint", checkpoint.to_str().unwrap()],
+    );
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        error.contains("CrewHold") && error.contains("Unavailable"),
+        "{error}"
+    );
+    refused(output, "crew");
+    assert!(!checkpoint.exists());
+}
+
 #[test]
 fn empty_crew_waiting_transport_and_independent_evidence_use_the_same_board() {
     let mut scenario = fixture();
@@ -307,14 +434,7 @@ fn empty_crew_waiting_transport_and_independent_evidence_use_the_same_board() {
     }
     assert_exact_pay(&waiting);
 
-    let mut transported = fixture();
-    transported["physical"]["crew"]["calls"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|call| call["train"] == 50)
-        .unwrap()["release_transport"] =
-        json!({"to_terminal": 2, "wait_ms": 600_000, "duration_ms": 300_000});
+    let transported = returning_pair();
     let journey = parsed(run(
         &input("empty-crew-return-road", &transported),
         FINISH,

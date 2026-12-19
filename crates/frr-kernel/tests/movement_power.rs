@@ -673,6 +673,92 @@ fn combined_guards_preserve_named_crew_coverage_and_power_across_restore() {
 }
 
 #[test]
+fn no_failed_reservations() {
+    let (script, options, power) = fixture();
+    let fuel = FuelPlan {
+        rates: FuelRateCard {
+            id: "guarded-turn".into(),
+            version: 1,
+            ml_per_hour: [3600; 9],
+        },
+        tanks: vec![FuelTank {
+            locomotive: power.fleet[0].locomotive,
+            capacity_ml: 100,
+            opening_ml: 100,
+        }],
+        pads: vec![],
+        supplies: vec![],
+        refuels: vec![],
+        notches: script
+            .runs
+            .iter()
+            .map(|run| FuelNotch {
+                train: run.train,
+                notch: 1,
+            })
+            .collect(),
+        meter_at: vec![],
+        continuation: None,
+    };
+    let mut guards = ReplayGuards {
+        equipment: Some(equipment(&script, &power)),
+        crews: Some(crew_plan(&script)),
+        power: Some(power),
+        fuel: Some(fuel),
+    };
+    let make =
+        |guards| MovementReplay::with_crew_duties(script.clone(), options.clone(), guards).unwrap();
+    let mut control = make(guards.clone());
+    control.run_until(Tick::new(-1), u64::MAX).unwrap();
+    let coverage = control.crew_coverage().to_vec();
+    let wages = control.crew_duty_journals().unwrap().unwrap();
+    assert_eq!(wages.len(), 4);
+    assert!(wages.iter().all(|duty| duty.released_by.is_none()));
+    control.run(u64::MAX).unwrap();
+    assert_eq!(control.usage().len(), 2);
+    assert_eq!(only_unit(&control).last_train, Some(key(2, 2)));
+    assert_eq!(
+        control.fuel_state().unwrap().unwrap().tanks[0].millilitres,
+        80
+    );
+    assert!(
+        control
+            .crew_duty_journals()
+            .unwrap()
+            .unwrap()
+            .iter()
+            .all(|duty| duty.released_by.is_some())
+    );
+
+    let crew = guards.crews.as_mut().unwrap();
+    let mut truth = crew.employees.clone();
+    truth[0].mark_off.push(window(0, 1));
+    crew.actual_employees = Some(truth);
+    let mut refused = make(guards);
+    refused.run_until(Tick::new(-1), u64::MAX).unwrap();
+    let before = refused.checkpoint();
+    let prefix = refused.report();
+    let tank = refused.fuel_state().unwrap().unwrap();
+    let engine = only_unit(&refused);
+    assert_eq!(refused.crew_coverage(), coverage);
+    assert_eq!(refused.crew_duty_journals().unwrap().unwrap(), wages);
+    for _ in 0..2 {
+        let error = refused.step().unwrap_err();
+        eprintln!("actual mark-off at entry: {error}");
+        assert!(matches!(error, MovementError::CrewEntry { train, .. } if train == key(2, 1)));
+        assert_eq!(refused.checkpoint().bytes(), before.bytes());
+        assert_eq!(refused.report(), prefix);
+        assert_eq!(refused.crew_coverage(), coverage);
+        assert_eq!(refused.crew_duty_journals().unwrap().unwrap(), wages);
+        assert_eq!(refused.fuel_state().unwrap().unwrap(), tank);
+        assert!(refused.fuel_events().is_empty());
+        assert_eq!(only_unit(&refused), engine);
+        assert_eq!(refused.usage().len(), 0);
+        assert_eq!(refused.observations().len(), 0);
+    }
+}
+
+#[test]
 fn combined_guards_keep_actual_crew_refusal_and_do_not_acquire_power() {
     let (script, options, power) = fixture();
     let mut crew = crew_plan(&script);
