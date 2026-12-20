@@ -1922,6 +1922,45 @@ amount or margin gives a null delta. The comparison excludes the cost of
 installing another server. Scenarios without commercial terms retain the
 service-only report.
 
+### Can the railroad cover a supplier payment before the next close?
+
+Set `commercial.cash_floor_cents` to the minimum cash balance you want
+to maintain. In this example the railroad starts with $100, needs to
+keep $20 on hand and pays a supplier $600 between the express and
+recovery receipts.
+
+```sh
+input=$(mktemp ./shortline-reserve.XXXXXXXX)
+jq '.commercial.cash_floor_cents = 2000 |
+    .commercial.collections = [{
+      leg: "1:17:8:2:linehaul", cents: 100000, pay_after_ms: 60000, apply_after_ms: 30000
+    }] |
+    .commercial.management.settlements += [{
+      kind: "cash_moved", transfer: "supplier", party: "vendor", at_ms: 33000000, cents: -60000
+    }]' fixtures/shortline/commercial-journey.json > "$input"
+rch exec -- cargo xtask compare-freight --baseline "$input" --add-server-at-yard 2 --until-ms 100000000
+```
+
+Both runs close at $1,300. At 33,000,000 ms the baseline drops to
+−$500, so it would need **$520 more at opening** to hold the reserve.
+It recovers when the shipper pays at 35,553,367 ms. With the extra
+server the receipt arrives before the supplier payment and the lowest
+balance is the opening $100.
+
+`run-freight` reports `commercial.liquidity`. In `compare-freight`, look
+under `commercial.baseline.liquidity` and `commercial.candidate.liquidity`.
+Each shows the first breach, the lowest balance and the first tick ending
+back at or above the floor. A null time on a cash point denotes opening.
+A null `first_recovery_ms` means no recovery was observed through the cut.
+Only recorded cash transfers change these balances.
+
+For transfers at the same millisecond, `payments_first` and
+`receipts_first` give the two extremes. The floor is `held` if every
+ordering holds it, `breached` if every ordering breaks it, and
+`order_unresolved` otherwise. The paired `commercial.extra_opening_cents`
+compares the extra cash needed to cover every ordering through the
+horizon. The calculation leaves the books and train movements unchanged.
+
 ### Does an earlier train return an empty car sooner?
 
 ```sh

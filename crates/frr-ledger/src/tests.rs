@@ -1,5 +1,6 @@
 use super::*;
 use Settlement::*;
+use liquidity::FloorStatus;
 
 fn item(leg: &str, cents: i64) -> Recognition {
     Recognition {
@@ -324,5 +325,172 @@ fn overflow_and_bad_calendar_fail_closed() {
     assert!(project(&scenario(vec![]), &[item("r", i64::MIN)], 1).is_err());
     assert!(
         serde_json::from_str::<Management>(r#"{"opening_cash_cents":0,"currency":"CAD"}"#).is_err()
+    );
+}
+
+#[test]
+fn same_close_different_order_changes_the_floor_decision() {
+    for (debit, credit, status, funding) in [
+        (9, 11, FloorStatus::Breached, 1000),
+        (11, 9, FloorStatus::Held, 0),
+        (9, 9, FloorStatus::OrderUnresolved, 1000),
+    ] {
+        let input = scenario(vec![
+            moved("a-receipt", credit, 4000),
+            moved("z-payment", debit, -9000),
+        ]);
+        let book = project(&input, &[], 12).unwrap();
+        let cash = book.liquidity(2000).unwrap();
+        eprintln!(
+            "debit {debit}, credit {credit}, close 5000, status {:?}",
+            cash.status
+        );
+        assert_eq!(book.periods.last().unwrap().closing_cash_cents, 5000);
+        assert_eq!(cash.status, status);
+        assert_eq!(cash.payments_first.extra_opening_cents, funding);
+        assert_eq!(
+            cash.receipts_first.extra_opening_cents,
+            if debit < credit { 1000 } else { 0 }
+        );
+        assert_eq!(
+            cash.payments_first.first_recovery_ms,
+            (debit <= credit).then_some(credit)
+        );
+    }
+}
+
+#[test]
+fn tied_minima_match_all_twenty_four_transfer_orders() {
+    // Enumerate individual prefixes independently of the grouped ledger scan.
+    let amounts = [-7000, 5000, 1000, -6000];
+    let mut lows = vec![];
+    for a in 0..4 {
+        for b in 0..4 {
+            for c in 0..4 {
+                if a == b || a == c || b == c {
+                    continue;
+                }
+                let d = 6 - a - b - c;
+                let (mut current, mut low) = (10_000_i64, 10_000_i64);
+                for i in [a, b, c, d] {
+                    current += amounts[i];
+                    low = low.min(current);
+                }
+                lows.push(low);
+            }
+        }
+    }
+    assert_eq!(lows.len(), 24);
+    let mut input = scenario(
+        amounts
+            .iter()
+            .enumerate()
+            .map(|(i, &v)| moved(&i.to_string(), 7, v))
+            .collect(),
+    );
+    let book = project(&input, &[], 20).unwrap();
+    input.settlements.reverse();
+    let reversed = project(&input, &[], 20).unwrap();
+    let cash = book.liquidity(1000).unwrap();
+    assert_eq!(cash, reversed.liquidity(1000).unwrap());
+    assert_eq!(
+        cash.payments_first.minimum.cash_cents,
+        i128::from(*lows.iter().min().unwrap())
+    );
+    assert_eq!(
+        cash.receipts_first.minimum.cash_cents,
+        i128::from(*lows.iter().max().unwrap())
+    );
+    for floor in [-3000, -2999, 1000, 3000, 3001] {
+        let below = lows.iter().filter(|&&v| v < floor).count();
+        let expected = match below {
+            0 => FloorStatus::Held,
+            24 => FloorStatus::Breached,
+            _ => FloorStatus::OrderUnresolved,
+        };
+        eprintln!("{below}/24 orders breach floor {floor}");
+        assert_eq!(book.liquidity(floor).unwrap().status, expected);
+    }
+}
+
+#[test]
+fn first_shortage_and_recovery_survive_a_deeper_later_dip() {
+    let mut input = scenario(vec![
+        moved("supplier", 3, -9000),
+        moved("supplier", 3, -9000),
+        moved("advance", 10, 1000),
+        moved("wages", 14, -5000),
+        moved("later", 24, 9000),
+    ]);
+    let split = project(&input, &[], 21).unwrap();
+    input.close_ms.clear();
+    let single = project(&input, &[], 21).unwrap();
+    let cash = split.liquidity(2000).unwrap();
+    assert_eq!(cash, single.liquidity(2000).unwrap());
+    let bound = &cash.payments_first;
+    let first = bound.first_breach.as_ref().unwrap();
+    eprintln!("first breach {first:?}, worst {:?}", bound.minimum);
+    assert_eq!((first.at_ms, first.cash_cents), (Some(3), 1000));
+    assert_eq!(first.transfers, ["supplier"]);
+    assert_eq!(bound.first_recovery_ms, Some(10));
+    assert_eq!(bound.minimum.at_ms, Some(14));
+    assert_eq!(bound.minimum.transfers, ["wages"]);
+    assert_eq!(bound.extra_opening_cents, 5000);
+    let partial = project(&input, &[], 9).unwrap();
+    assert_eq!(
+        partial
+            .liquidity(2000)
+            .unwrap()
+            .payments_first
+            .first_recovery_ms,
+        None
+    );
+}
+
+#[test]
+fn opening_counts_once_and_allocations_do_not_replenish_it() {
+    let no_moves = project(&scenario(vec![]), &[], 20).unwrap();
+    assert_eq!(no_moves.liquidity(10000).unwrap().status, FloorStatus::Held);
+    let shortage = no_moves.liquidity(10001).unwrap().payments_first;
+    assert_eq!(shortage.first_breach.unwrap().at_ms, None);
+    assert_eq!(shortage.extra_opening_cents, 1);
+    let input = scenario(vec![
+        moved("mill", 2, 3000),
+        apply("a", "r", "mill", 3, 2500),
+        write_off("w", "r", 5, 1000),
+        correct("c", "a", "r", 6, 1000),
+        moved("payroll", 7, -6000),
+    ]);
+    let book = project(&input, &[item("r", 5000)], 12).unwrap();
+    let cash = book.liquidity(8000).unwrap();
+    eprintln!("cash after allocation, write-off, reversal and payroll {cash:?}");
+    assert_eq!(cash.receipts_first.minimum.cash_cents, 7000);
+    assert_eq!(cash.receipts_first.extra_opening_cents, 1000);
+    assert_eq!(cash.receipts_first.minimum.transfers, ["payroll"]);
+}
+
+#[test]
+fn wide_intermediate_and_inconsistent_close() {
+    let mut input = scenario(vec![
+        moved("pay", 3, -i64::MAX),
+        moved("collect", 3, i64::MAX),
+    ]);
+    input.opening_cash_cents = i64::MIN;
+    let mut book = project(&input, &[], 10).unwrap();
+    let view = serde_json::to_value(book.liquidity(0).unwrap()).unwrap();
+    eprintln!("wide tie {view}");
+    assert_eq!(
+        view["payments_first"]["minimum"]["cash_cents"],
+        "-18446744073709551615"
+    );
+    assert_eq!(
+        view["payments_first"]["extra_opening_cents"],
+        "18446744073709551615"
+    );
+    book.periods[0].closing_cash_cents += 1;
+    assert!(
+        book.liquidity(0)
+            .unwrap_err()
+            .contains("disagree with close")
     );
 }

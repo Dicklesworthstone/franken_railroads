@@ -35,6 +35,7 @@ pub(super) struct Program {
     pub(super) supply: Option<supply::Supply>,
     #[serde(default)]
     management: Management,
+    cash_floor_cents: Option<i64>,
     #[serde(default)]
     collections: Vec<collections::Instruction>,
     crew_pay: Option<crew_pay::Terms>,
@@ -580,6 +581,9 @@ impl Resolved {
         let mut report = json!({"scope":"synthetic_through_rate_at_destination_terminal","currency":"USD",
             "pending":pending,"events":events,"released_cars":cars,"charges":charges,"pricing_gaps":gaps,
             "recognized_cents":total,"management":management});
+        if let Some(floor) = program.cash_floor_cents {
+            report["liquidity"] = json!(management.liquidity(floor)?);
+        }
         if !program.collections.is_empty() {
             report["collections"] = Value::Array(collections);
         }

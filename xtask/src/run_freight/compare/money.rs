@@ -178,6 +178,27 @@ pub(super) fn compare(
         "operating_cost_scope": expenses,
         "baseline": coverage(a), "candidate": coverage(b),
     });
+    if a.get("liquidity").is_some() || b.get("liquidity").is_some() {
+        let required = |r: &Value| {
+            let cash = &r["liquidity"];
+            if cash["through_ms"] != until.get() || cash["floor_cents"].as_i64().is_none() {
+                return Err("missing or mismatched liquidity horizon or floor");
+            }
+            // Opening funds sufficient even if every tied payment clears first.
+            cash["payments_first"]["extra_opening_cents"]
+                .as_str()
+                .and_then(|s| s.parse::<i128>().ok())
+                .filter(|n| *n >= 0)
+                .ok_or("invalid opening cash requirement")
+        };
+        let (left, right) = (required(a)?, required(b)?);
+        if a["liquidity"]["floor_cents"] != b["liquidity"]["floor_cents"] {
+            return Err("comparison needs identical cash floors".into());
+        }
+        out["baseline"]["liquidity"] = a["liquidity"].clone();
+        out["candidate"]["liquidity"] = b["liquidity"].clone();
+        out["extra_opening_cents"] = pair(Some(left), Some(right));
+    }
     let names = [
         "recognized_cents",
         "closing_cash_cents",

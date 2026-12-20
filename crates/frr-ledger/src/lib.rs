@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 pub mod crew;
 pub mod fuel;
 pub mod handling;
+pub mod liquidity;
 pub mod projection;
 pub use projection::project;
 
