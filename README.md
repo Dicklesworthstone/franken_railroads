@@ -1858,6 +1858,37 @@ mappings and demand, including readiness, release times, priorities and
 deadlines. You can vary the trains, timetable, terminal servers and resource
 constraints. Reordering demand rows leaves pairing unchanged.
 
+### Does faster delivery bring cash in sooner?
+
+```sh
+rch exec -- cargo xtask compare-freight --baseline fixtures/shortline/commercial-journey.json --add-server-at-yard 2 --until-ms 32000000
+```
+
+Use `--add-server-at-yard` in place of `--candidate` to give one physical
+yard one more handling server. Both runs start from the same input. The
+report records the yard, both server counts and the two input digests.
+
+At 32,000,000 ms the additional server lets car 2 make the express. Its
+arrival brings forward $1,360 in synthetic freight earnings and the same
+amount in receivables. Both runs still have $100 in cash. Set `--until-ms`
+to 50,000,000 to see the baseline catch up. Both runs have now earned
+$2,720 and received $800. Of that receipt, $600 has been applied, leaving
+$2,120 outstanding and $200 unapplied.
+
+With identical commercial terms, `commercial` compares the booked amounts
+from each execution. Each amount has `baseline`, `candidate` and
+`candidate_minus_baseline` in decimal strings of USD cents. Commercial
+cars carry their own recognized amounts and charge legs. The last ledger
+period supplies closing cash, receivables, payables and the unapplied
+balance in each direction. The settlement schedule stays fixed across
+arms. Only a recorded transfer changes cash.
+
+`operating_cost_scope` names the configured expenses. Check pending work
+and pricing gaps in each arm before interpreting a difference. An unknown
+amount or margin gives a null delta. The comparison excludes the cost of
+installing another server. Scenarios without commercial terms retain the
+service-only report.
+
 ## Distribute empty freight cars
 
 ```sh
