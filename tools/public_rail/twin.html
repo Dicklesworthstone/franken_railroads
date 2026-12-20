@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>American freight · Rail terrain</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--navy:#102e33;--mint:#a6ead3;--gold:#ffc15a;--line:#cfd9d3;--paper:#f5f4ed;color:var(--navy)}
+body{font:15px/1.45 system-ui,sans-serif;background:var(--paper);margin:0}
+header{color:white;background:var(--navy);border-bottom:3px solid var(--gold)}
+header>div,main{max-width:1710px;padding:15px 3.3%;margin:auto}
+h1,h2{font:normal 31px/1.1 Georgia,serif;letter-spacing:-.03em;margin:0}
+h2{font-size:24px}
+h3,p{margin:8px 0}
+h3{font-size:16px}
+header>div,nav,.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+nav{justify-content:start}
+a,summary{color:#12655d;font-weight:600;cursor:pointer}
+small,.note{font-size:13px;color:#486269}
+.kicker{font:bold 11px/2 system-ui;letter-spacing:.16em;text-transform:uppercase;color:#13665e}
+header .kicker{color:var(--gold)}
+button,input,select{border-radius:6px;border:1px solid #a3b4af;padding:8px;color:inherit;background:#fff;max-width:100%;min-width:0;font:inherit}
+button,select{cursor:pointer}
+button:hover{background:#e1eee9}
+nav button{font-weight:600;border-color:#567475;background:transparent}
+nav button:hover:not([aria-pressed=true]){background:#214749}
+button[aria-pressed=true]{background:var(--gold);border-color:transparent;color:var(--navy)}
+select,input[type=search]{width:100%}
+input[type=range]{width:100%;padding:0;accent-color:#146c64;cursor:pointer}
+label{display:block;margin:6px 0}
+.split{display:grid;grid-template-columns:minmax(0,2.65fr) minmax(327px,1fr);gap:16px;align-items:start}
+.panel{background:white;border-radius:9px;border:1px solid var(--line);padding:15px;min-width:0;overflow-wrap:anywhere}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+output{float:right;font-weight:650}
+#stage{height:clamp(420px,61vh,920px);position:relative;overflow:hidden;background:#cbdce0;border-radius:10px 10px 0 0;isolation:isolate;contain:strict}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#stage:fullscreen{height:100vh}
+#title{position:absolute;bottom:14px;left:14px;background:#102e33e6;color:white;border-left:4px solid var(--gold);pointer-events:none;padding:8px 14px;max-width:90%;border-radius:4px}
+#tools{position:absolute;right:10px;top:10px;display:flex;gap:4px}
+#tools button{font-size:13px;background:#f8faf9e8;color:var(--navy)}
+#metrics{background:var(--navy);color:white;border-radius:0 0 9px 9px;padding:16px;display:grid;gap:10px;grid-template-columns:repeat(4,1fr)}
+#metrics b{display:block;font-size:clamp(16px,1.65vw,24px);color:var(--gold);letter-spacing:-.02em}
+#metrics span{font-size:13px}
+#profile{width:100%;height:110px;display:block}
+#status{font-size:14px;background:#e3ede7;border-radius:5px;padding:8px}
+#status.warn{background:#fff0cb}
+#grid{min-width:0}
+summary{margin-top:10px}
+details{overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse}
+td,th{text-align:left;border-bottom:1px solid var(--line);padding:6px;vertical-align:top}
+#stock{display:grid;grid-template-columns:1fr 1.3fr;gap:14px}
+.list{max-height:52vh;overflow:auto;margin:10px 0}
+.list button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0}
+#evidence img{display:block;width:100%;border-radius:6px}
+footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
+#notice{background:#fed58e;border-radius:5px;padding:8px}
+@media(max-width:880px){.split,#stock{grid-template-columns:100%}#stage{height:51vh;min-height:330px}main,header>div{padding:10px}nav{gap:4px}nav button{font-size:14px;padding:7px}#metrics{grid-template-columns:1fr 1fr;padding:10px}#title{bottom:6px;left:6px;font-size:12px}.panel{padding:12px}.list{max-height:31vh}}
+</style>
+<header><div><div><div class="kicker">FrankenRailroads &nbsp; / &nbsp; Terrain lab</div><h1>American freight</h1></div>
+<nav aria-label="Views"><button id="loop">Tehachapi</button><button id="shop">Equipment</button><button id="map">US network</button><button id="history">Markings</button></nav>
+</div></header>
+<main>
+<p id="notice" hidden></p>
+<section id="studio" class="split">
+<div id="grid">
+<div id="stage">
+<div id="tools"><button id="reset">Fit view</button><button id="labels">Hide label</button><button id="full">Expand</button></div>
+<div id="title"></div>
+</div>
+<div id="metrics"></div>
+<div id="route">
+<div class="bar"><div><label for="station">Head of train · <b id="distance"></b></label></div>
+<div><button id="lower">Lower pass</button> <button id="upper">Upper pass</button> <button id="close">Follow cab</button></div></div>
+<input type="range" id="station" value="3600" min="500" max="5100" step="any" aria-label="Distance on route">
+<div class="bar"><div><button id="play">Run train</button> <select id="rate" style="width:auto" aria-label="Playback speed"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select></div><small id="trip"></small></div>
+<canvas id="profile" width="1400" height="180" aria-label="Measured terrain and model elevation along the route"></canvas>
+<div class="bar"><small>Green · USGS terrain &nbsp; / &nbsp; Gold · modeled rail &nbsp; / &nbsp; Dark · train</small>
+<label><input id="raw" type="checkbox"> Raw ground</label>
+<label><input id="xray" type="checkbox"> Hide terrain</label></div>
+<p id="geometry" class="note"></p>
+</div>
+<div id="shopNotes" hidden></div>
+<div id="mapInfo" hidden></div>
+<p class="note">Drag to orbit · Pinch or scroll to zoom · Two fingers or right drag to pan · Double tap to reset</p>
+</div>
+<aside id="power" class="panel">
+<div class="kicker">Constant-speed scenario</div>
+<h2 id="scenario">Tehachapi Loop</h2>
+<label>Freight car<select id="model"></select></label>
+<div id="inspect" hidden class="bar"><button id="car">Car model</button><button id="engine">ET44AC</button><label><input id="envelope" type="checkbox" checked> Dimensions</label></div>
+<div id="controls" class="pair"></div>
+<p id="status"></p>
+<div id="numbers"></div>
+<details><summary>How fuel use is estimated</summary><p id="method"></p></details>
+<details><summary>Published specifications</summary><div id="spec"></div></details>
+</aside>
+<aside id="network" hidden class="panel">
+<div class="kicker">US-coded NARN geometry</div><h2>Find a track or crossing</h2>
+<label>Region<select id="state"></select></label>
+<label>Layer<select id="layer"><option value="lines">Rail links · all NET codes</option><option value="sites">FRA crossings · all statuses</option></select></label>
+<input id="filter" type="search" placeholder="ID, railroad, subdivision or street" aria-label="Filter records">
+<p id="count"></p><div id="rows" class="list"></div>
+<button id="more">Next 100</button> <button id="wide">Regional view</button>
+<div id="selected"></div>
+</aside>
+</section>
+<section id="stock" hidden>
+<div class="panel"><span class="kicker">Federal reports · Historical</span><h2>Reporting mark and number</h2>
+<p id="stockStats"></p>
+<input id="mark" type="search" value="DTTX 726030" placeholder="Enter initials or mark and number" aria-label="Mark search">
+<p id="stockCount"></p><div id="matches" class="list"></div><button id="next">Next 100</button></div>
+<div id="evidence" class="panel"></div>
+</section>
+<section class="panel" style="margin-top:14px">
+<details id="fuel"><summary>Reported diesel use · 2025 STB Schedule 750</summary><div id="actual"></div></details>
+<details><summary>Coverage and source limits</summary><div id="scope"></div></details>
+</section>
+<footer class="bar"><a href="../../survey/american-freight/index.html">Video field guide</a><a href="../../atlas/map.html">National rail atlas</a><a href="layers.json" download>Source index</a><a href="corridor.json" download>3D corridor data</a></footer>
+</main>
+<script type="application/json" id="payload">__DATA__</script>
+<script src="studio.js"></script>
+</html>

@@ -1,0 +1,221 @@
+"""Generate the offline viewer after national.py. No server or CDN required.
+
+Set DATA to the mounted public-2026-12-20 directory and THREE to the installed
+three@0.185.1 package directory. Python 3.11+, scipy, numpy, Pillow, lxml and
+the esbuild CLI are required. From tools/public_rail:
+
+  python3 national.py "$DATA/terrain" --name us
+  python3 twin.py "$DATA/terrain/us" --three "$THREE"
+
+The immutable input folders are the previous field guide, atlas, STB workbooks
+and the successful relief.py groups (metadata, units, crossings, national, usgs).
+Never re-fetch refused sources. To rebuild choose another new directory name.
+"""
+import argparse
+from fractions import Fraction
+from io import BytesIO
+import math
+from pathlib import Path
+import re
+import subprocess
+
+import numpy as np
+from PIL import Image
+
+import capture
+import catalog
+import equipment
+import explore
+import national
+import relief
+
+# Nominal ET44AC geometry, metres. Keep distinct configurations explicit.
+LOCO = dict(
+    pulling_m=(73*12+8.26)*0.0254, truck_base_m=(13*12+2)*0.0254,
+    nominal_lb=427500,
+    pulling_source="https://www.bst.gc.ca/sites/default/files/rapports-reports/rail/R16E0102/eng/r16e0102.pdf#page=10",
+    height_m=193*.0254, width_m=122.8*.0254, wheel_m=43*.0254,
+    envelope_source="https://thedieselshop.us/Data%20ET44AC.HTML",
+    lhv_btu_per_gal=128488, lhv_source="https://afdc.energy.gov/fuels/equivalency-methodology")
+FUEL = {
+    "BNSF": ("750","I8","F","J",11), "CSX": ("750","I11","F","K",14),
+    "GTC": ("750-P74","H14","C","J",17), "NS": ("750","I19","F","J",22),
+    "SOO/KCSR": ("74 S750","K11","G","M",14), "UP": ("750","J6","G","J",9),
+}
+CENTER = (-118.538469321649,35.2001094636853)
+ARCS = [332326,344162,332533]
+RISE = 77*.3048
+HERE = Path(__file__).parent
+
+
+def inches(raw):
+    value = raw.replace("‘’","″").replace("’’","″").replace("’","′").replace("”","″")
+    for sign,part in [("¼","1/4"),("¾","3/4"),("½","1/2")]:
+        value = value.replace(sign,part)
+    found = re.fullmatch(r"(\d+)′(?:[- ](\d+(?:\.\d+)?(?:[- ]\d+/\d+)?|\d+/\d+)″)?",value)
+    if not found or not int(found[1]):
+        raise ValueError(f"unknown feet or inches {raw}")
+    parts = re.split("[- ]", found[2] or "0")
+    tail = sum(Fraction(v) for v in parts)
+    if tail >= 12:
+        raise ValueError(f"invalid inch part {raw}")
+    return float((12*int(found[1])+tail)*Fraction(254,10000))
+
+
+def fleet(guide):
+    models = []
+    loco, = (m for m in guide["models"] if m["id"]=="et44ac")
+    spec = loco["published"]
+    def rating(name,pattern):
+        m = re.search(pattern,spec[name])
+        if not m:
+            raise ValueError(f"ET44AC rating missing {name}")
+        return int(m[1].replace(",",""))
+    engine = dict(LOCO, source=loco["source"], ratings=spec,
+                  hp=rating("Horsepower (Tractive)",r"([\d,]+) HP"),
+                  kw=rating("Horsepower (Tractive)",r"([\d,]+) KW"),
+                  max_lb=rating("Weight [Max]",r"([\d,]+) lbs"),
+                  continuous_kn=rating("CTE (lbf /KN)",r"([\d,]+) KN"),
+                  brake_kn=rating("Max. Dyn. Braking",r"([\d,]+) KN"),
+                  usable_gal=rating("Useable Fuel",r"([\d,]+) Gal"),
+                  gauge_m=rating("Track Gauge",r"(\d+) mm")/1000)
+    for m in guide["models"]:
+        if not m["dimensions"]:
+            continue
+        spec = m["published"]
+        size = {k: inches(spec[name]) if name in spec else None for k,name in {
+            "width":"Width, Extreme", "height":"Height, Extreme", "centers":"Length, Over Truck Centers",
+            "diameter":"Tank, Outside Diameter", "barrel":"Tank, Outside Length"}.items()}
+        size["length"] = inches(spec[m["dimensions"]["length_basis"]])
+        if abs(size["length"]*1000-m["dimensions"]["length_mm"])>.500001:
+            raise ValueError(f"conflicting length {m['id']}")
+        models.append(dict(m, size=size))
+    return engine,models
+
+
+def fuel_rows(root):
+    rows = []
+    for name,(sheet,header,label,col,row) in FUEL.items():
+        file,digest,member,*_ = equipment.FILES[name]
+        member = "2025 Sch 750 Final.xlsx" if member else None
+        data = capture.verified(root.parent/"stb"/file,digest)
+        cells = dict(equipment.sheets(data,member,[sheet]))[sheet]
+        labels = [cells[f"{label}{i}"].strip().lower() for i in range(row,row+4)]
+        if (labels!=["freight","passenger","yard switching","total"]
+                or cells[header].strip().lower()!="diesel oil (gallons)"):
+            raise ValueError(f"Schedule 750 changed {name}")
+        refs = [f"{col}{i}" for i in range(row,row+4)]
+        values = [int(cells[key]) if key in cells else None for key in refs]
+        if values[0] is None or values[2] is None or sum(v for v in values[:3] if v is not None)!=values[3]:
+            raise ValueError(f"Schedule 750 does not reconcile {name}")
+        rows.append(dict(name=name,source=equipment.UPLOAD+file,sha256=digest,member=member,
+                         sheet=sheet,cells=refs,gallons=values))
+    return rows
+
+
+def local_scale(lat):
+    # GRS80 radii of curvature at the origin. Short local tangent approximation.
+    e2 = 0.00669438002290
+    d = 1-e2*math.sin(math.radians(lat))**2
+    k = 6378137*math.pi/180
+    return np.array([k*math.cos(math.radians(lat))/math.sqrt(d), k*(1-e2)/d**1.5])
+
+
+def terrain(root):
+    row = relief.ledger(root,"usgs")
+    data = national.raw(root,row,"n36w119.tif",relief.USGS)
+    if row["n36w119.tif"]["sha256"]!="196033e8792d35b5a25659ce9ce5dbb6378c706ccff2c776b544f6ee322d8905":
+        raise ValueError("unexpected 3DEP edition")
+    # This pinned one-degree tile has six pixels of overlap on each side.
+    Image.MAX_IMAGE_PIXELS = 130_000_000
+    with Image.open(BytesIO(data)) as img:
+        if (img.size!=(10812,10812) or img.mode!="F" or img.tag_v2[34737]!="NAD83|"
+                or tuple(img.tag_v2[34735][8:12])!=(1025,0,1,1)):
+            raise ValueError("expected NAD83 area pixels")
+        west,north = img.tag_v2[33922][3:5]
+        dx,dy = img.tag_v2[33550][:2]
+        surface = np.asarray(img)
+    def read(xy):
+        lon,lat = (np.array(CENTER)+xy/local_scale(CENTER[1])).T
+        x = (lon-west)/dx-.5
+        y = (north-lat)/dy-.5
+        return interpolate(surface,x,y)
+    return read
+
+
+def interpolate(surface,x,y):
+    if not np.all((x>=0)&(y>=0)&(x<surface.shape[1]-1)&(y<surface.shape[0]-1)):
+        raise ValueError("outside tile")
+    ix,iy = x.astype(int),y.astype(int)
+    result = np.zeros(x.shape)
+    for a in range(2):
+        for b in range(2):
+            cell = surface[iy+b,ix+a]
+            if not np.all(np.isfinite(cell)&(cell>-500)&(cell<9000)):
+                raise ValueError("void DEM")
+            result += cell*(1-abs(x-ix-a))*(1-abs(y-iy-b))
+    return result
+
+
+def corridor(root,guide):
+    lonlat = []
+    previous = None
+    for arc in ARCS:
+        feature = guide["tracks"][str(arc)]
+        p = feature["properties"]
+        line, = feature["geometry"]["coordinates"]
+        if p["NET"]!="M" or (lonlat and (previous!=p["FRFRANODE"] or line[0]!=lonlat[-1])):
+            raise ValueError("unconnected or non-main route")
+        previous = p["TOFRANODE"]
+        lonlat.extend(line[bool(lonlat):])
+    first,last = [i for i,p in enumerate(lonlat) if tuple(p)==CENTER]
+    xy = (np.array(lonlat)-CENTER)*local_scale(CENTER[1])
+    station = np.r_[0,np.linalg.norm(np.diff(xy,axis=0),axis=1).cumsum()]
+    if np.any(np.diff(station)<=0):
+        raise ValueError("duplicate station")
+    dem = terrain(root)
+    heights = dem(xy)
+    grade = RISE/(station[last]-station[first])
+    # A single terrain height at the repeated XY cannot represent two rail heights.
+    # Illustrative constant grade, anchored to ground at the upper traversal.
+    rail = heights[last]+(station-station[last])*grade
+    points = np.column_stack((station,xy[:,0],-xy[:,1],rail,heights))
+    axis = np.arange(-2100,2101,10)
+    mesh = np.column_stack((np.tile(axis,len(axis)),np.repeat(-axis,len(axis))))
+    grid = np.rint(dem(mesh)*10).astype(int)
+    return dict(center=CENTER, arcs=ARCS, path=points.round(4).tolist(), grade=grade,
+                cross=[first,last], rise=RISE, n=len(axis), step=10, dm=grid.tolist(),
+                source=relief.USGS, landmark="https://www.parks.ca.gov/ListedResources/Detail/508")
+
+
+def bundle(three):
+    if capture.decode((three/"package.json").read_bytes(),three)["version"] != "0.185.1":
+        raise ValueError("expected local Three.js 0.185.1")
+    built = subprocess.check_output([
+        "esbuild",str(HERE/"twin.js"),"--bundle","--format=iife","--minify",
+        "--alias:three="+str(three/"build/three.module.js"),
+        "--alias:rail-orbit="+str(three/"examples/jsm/controls/OrbitControls.js")], timeout=90)
+    return b"/*\n"+(three/"LICENSE").read_bytes()+b"\n*/\n"+built
+
+
+def render(folder, three):
+    root = folder.parent
+    layers = capture.decode((folder/"layers.json").read_bytes(),folder)
+    guide = relief.guide(root)
+    loco,models = fleet(guide)
+    route = corridor(root,guide)
+    payload = dict(route=route,engine=loco,models=models,fuel=fuel_rows(root),**layers)
+    page = (HERE/"twin.html").read_text().replace("__DATA__",explore.compact(payload).replace("<","\\u003c"))
+    script = bundle(three)
+    for name,data in [("corridor.json",explore.compact(route).encode()),("studio.js",script),("index.html",page.encode())]:
+        with (folder/name).open("xb") as f:
+            f.write(data)
+    print(folder/"index.html",len(models),"rated models",len(route["path"]),"vertices")
+
+
+if __name__=="__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder",type=capture.external)
+    parser.add_argument("--three",type=Path,required=True)
+    args = parser.parse_args()
+    render(args.folder,args.three.resolve())
