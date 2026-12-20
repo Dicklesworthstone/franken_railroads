@@ -23,21 +23,34 @@ SCOPE = ("Hypothetical car cycles on separately captured US NARN links. No activ
          "only. The consolidated edition can include later revisions.")
 
 
-def corridor(db):
+def corridor(db, policy):
     for node, name, state in (ORIGIN, DESTINATION):
         rows = db.execute("""SELECT attrs FROM lines WHERE (a=? OR b=?)
                              AND owner='BNSF' AND state=?""", (node, node, state))
         if not any(capture.decode(r[0], node)["YARDNAME"] == name for r in rows):
             raise ValueError(f"missing published yard endpoint {node} at {name}")
     start, end = ORIGIN[0], DESTINATION[0]
-    route = explore.route(db, start, end, ["M"], "BNSF")
-    unrestricted = explore.route(db, start, end, ["M"])
+    filters = {} if policy == "unrestricted" else {policy: "BNSF"}
+    route = explore.route(db, start, end, ["M"], **filters)
     links, states, parts = [], [], []
+    roles = {"primary": 0, "additional_owner": 0, "rights_only": 0, "unlisted": 0}
     nodes = route["franodeids"]
     for arc, a, b in zip(route["fraarcids"], nodes[:-1], nodes[1:], strict=True):
         row = explore.line(db, arc)
         props = row["properties"]
-        if (props["RROWNER1"] != "BNSF" or props["NET"] != "M" or
+        if props["RROWNER1"] == "BNSF":
+            role = "primary"
+        elif "BNSF" in (props["RROWNER2"], props["RROWNER3"]):
+            role = "additional_owner"
+        elif any(props[f"TRKRGHTS{i}"] == "BNSF" for i in range(1,10)):
+            role = "rights_only"
+        else:
+            role = "unlisted"
+        roles[role] += 1
+        if ((policy == "primary_owner" and role != "primary")
+                or (policy == "owner" and role in ("rights_only", "unlisted"))
+                or (policy == "listed_party" and role == "unlisted")
+                or props["NET"] != "M" or
                 {props["FRFRANODE"], props["TOFRANODE"]} != {a, b}):
             raise ValueError(f"broken owner or topology at {arc}")
         mm = round(Decimal(str(props["MILES"])) * 1_609_344)
@@ -46,8 +59,7 @@ def corridor(db):
             states.append(props["STATEAB"])
         parts.extend(row["geometry"]["coordinates"])
     return dict(links=links, states=states, mm=sum(l["mm"] for l in links),
-                origin=ORIGIN, destination=DESTINATION, unrestricted_miles=unrestricted["miles"],
-                unrestricted_links=unrestricted["links"], geometry=parts,
+                origin=ORIGIN, destination=DESTINATION, policy=policy, roles=roles, geometry=parts,
                 sources=[dict(r) for r in db.execute("SELECT * FROM sources ORDER BY target")])
 
 
@@ -94,7 +106,7 @@ def scenario(route, week, cars, dwell_cut):
     times = cycle(week, route["mm"], cars, dwell_cut)
     times.pop("leg_ms")
     ref = (f"STB EP724 Sheet1 {week['week']} {','.join(week['cells'].values())}, "
-           f"{dwell_cut}% assumed dwell reduction, BNSF M structural path")
+           f"{dwell_cut}% assumed dwell reduction, NET M filter {route['policy']}")
     return dict(schema="frr.structural-cycle/v1", reference=ref, links=route["links"],
                 cars=cars, milli_mph=week["milli_mph"], **CAR, **times)
 
@@ -158,7 +170,7 @@ def compare(route, weeks, cars=25, fleet=300, cut=20):
                 route={k: v for k, v in route.items() if k != "geometry"})
 
 
-def dashboard(db, route, result):
+def dashboard(db, geometries, result):
     # A compact rectangular matrix retains gaps and original sheet row IDs.
     metrics = []
     weeks = list(db.execute("SELECT week,col FROM weeks ORDER BY week"))
@@ -167,7 +179,7 @@ def dashboard(db, route, result):
         values = dict(db.execute("SELECT col,value FROM readings WHERE rownum=?", (row["rownum"],)))
         metrics.append(dict(row, values=[values[col] for col in order]))
     local = [dict(r) for r in db.execute("SELECT * FROM local_service ORDER BY end,pk")]
-    data = explore.compact(dict(result=result, geometry=route["geometry"], metrics=metrics,
+    data = explore.compact(dict(result=result, geometries=geometries, metrics=metrics,
                                 dates=[list(row) for row in weeks], local=local))
     encoded = base64.b64encode(gzip.compress(data.encode(), compresslevel=5, mtime=0)).decode()
     template = Path(__file__).with_name("service.html").read_text()
@@ -187,20 +199,31 @@ def export(folder, atlas, name, cars, fleet, cut):
     db, network = service.opened(folder), explore.opened(atlas)
     for connection, path in ((db,folder/"service.sqlite"), (network,atlas/"rail.sqlite")):
         connection.deserialize(path.read_bytes())
-    route = corridor(network)
     weeks = observations(db)
-    result = compare(route, weeks, cars, fleet, cut)
+    routes = {policy: corridor(network, policy)
+              for policy in ("primary_owner", "owner", "listed_party", "unrestricted")}
+    result = compare(routes["primary_owner"], weeks, cars, fleet, cut)
+    alternatives, geometries, files = {}, {}, {}
+    for name, route in routes.items():
+        geometries[name] = route["geometry"]
+        item = {k: v for k, v in route.items() if k != "geometry"}
+        for policy, reduction in (("baseline", 0), ("change", cut)):
+            run = simulate(weeks, route["mm"], cars, fleet, reduction)
+            item[policy] = {key: value for key, value in run.items() if key != "history"}
+            prefix = "" if name == "primary_owner" else name+"-"
+            files[prefix+policy+".json"] = explore.compact(scenario(route, weeks[-1], cars, reduction))
+        alternatives[name] = item
+    result["alternatives"] = alternatives
     result["service_sources"] = [dict(r) for r in db.execute("SELECT * FROM source ORDER BY name")]
-    files = {"cycles.json": explore.compact(result), "service.html": dashboard(db, route, result)}
-    for policy, reduction in (("baseline", 0), ("change", cut)):
-        files[policy+".json"] = explore.compact(scenario(route, weeks[-1], cars, reduction))
+    files["cycles.json"] = explore.compact(result)
+    files["service.html"] = dashboard(db, geometries, result)
     network.close()
     db.close()
     target.mkdir()
     for filename, data in files.items():
         with (target / filename).open("x", encoding="utf-8") as f:
             f.write(data)
-    print(explore.compact(dict(folder=str(target), weeks=len(weeks), links=len(route["links"]),
+    print(explore.compact(dict(folder=str(target), weeks=len(weeks), links=len(result["route"]["links"]),
                                extra_carloads=result["extra_carloads"],
                                fleet_difference=result["fleet_difference"])))
 

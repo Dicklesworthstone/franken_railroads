@@ -51,6 +51,8 @@ returns GeoJSON for links whose bounding boxes intersect the window. `route`
 minimizes source miles rounded to millionths per link. It includes every
 network code by default. Repeat `--net` to select codes and add `--geojson`
 for geometries in traversal order with their original vertex orientation.
+Filter with `--primary-owner BNSF`, `--owner BNSF` or `--listed-party BNSF` to
+match the first owner, any owner, or any owner or trackage-rights slot.
 The sample M-only path spans 1,049 links and about 2,115 miles. Connectivity
 alone establishes no freight service, dispatch authority or operating rights.
 
@@ -74,6 +76,74 @@ python3 -B tools/public_rail/explore.py --root "$data" --name replay build
 python3 -B tools/public_rail/map.py "$data/replay"
 FRR_RAIL_SNAPSHOT="$data/replay" python3 -B -m unittest discover -s tools/public_rail -v
 ```
+
+## Replay car supply with weekly public service observations
+
+Open `service/fleet/service.html` on the prepared USB drive. **Car cycles**
+compares a hypothetical Barstow–Galesburg round trip under four structural
+path filters. **Weekly reports** shows each of the 3,838 source series in the
+archived [STB rail service data](https://www.stb.gov/reports-data/rail-service-data/)
+with its worksheet coordinates, units, numeric coverage and previous four weeks.
+**Customer service** shows the separate Part 1251 reporting periods, regional
+and system results, and amendment indicators. The page runs offline.
+
+The EP 724 workbook spans 505 weekly columns from 2017-03-29 to 2026-11-25.
+The consolidated edition may contain later revisions. Missing, suppressed or
+unparseable entries retain their original cell values in SQLite. Individual
+railroad marks and Chicago terminal measures remain separate. Weekly cars
+on line and R-1 equipment in service describe different populations.
+
+The default experiment offers one 25-car lot per day from an initially
+available pool of 300 cars. Each car is assumed to be 20 m long with 30 t
+tare and 90 t payload. Each weekly observation supplies seven consecutive
+departure opportunities. A departing lot keeps that week's BNSF system
+manifest speed for both directions and the two terminal dwell means as
+turnaround proxies. Time includes rear clearance in each direction.
+The model assumes all handling fits inside dwell and ignores other trains,
+crew changes and power constraints. A missed lot expires. Cars that return
+by the departure instant can depart again. The final outstanding balance
+includes all lots away immediately after the last departure.
+
+Across 88,375 requested carloads the first-owner path misses 2,950, falling
+to 925 with a hypothetical 20% cut in both dwell times. Including seven links
+with BNSF in an additional owner slot shortens the path by about 490 miles
+and removes those misses in both arms. Both routes use the same assumed
+speed. This sensitivity illustrates the cost of treating a recorded owner
+field as an itinerary. Neither result measures actual carrier performance.
+
+```sh
+data=/Volumes/USBNVME16TB/franken_railroads/public-2026-12-20
+python3 -B tools/public_rail/service.py "$data/service" catalog BNSF
+python3 -B tools/public_rail/service.py "$data/service" series 8
+python3 -B tools/public_rail/service.py "$data/service" local UP
+python3 -B tools/public_rail/cycle.py "$data/service" "$data/atlas" --name replay --cars 25 --fleet 300 --cut 20
+```
+
+Use Python 3.11+ with SQLite serialization for the service tools. For a
+fresh build in a new empty directory under the mounted data root, run
+`service.py DIRECTORY mirror archive` and `service.py DIRECTORY build`
+before calling `cycle.py`. Keep the existing `atlas` as the second argument.
+Each export gets a fresh name. The source archive and the atlas are local
+prerequisites. The tools make no network requests.
+
+`cycles.json` records both weekly histories, exact release times, dispatch
+shortfalls, final outstanding lots, alternative paths and the fleet-size
+comparison. Eight smaller JSON scenarios describe one **latest-week** lot
+per path and dwell policy. With the paired workspace executable, the following
+commands replay one lot and check all eight scenarios.
+
+```sh
+target/debug/xtask replay-corridor --scenario "$data/service/fleet/owner-baseline.json"
+FRR_RAIL_SNAPSHOT="$data/atlas" FRR_SERVICE_RUN="$data/service/fleet" \
+  python3 -B -m unittest discover -s tools/public_rail -v
+```
+
+`replay-corridor` uses two linked `MovementReplay` runs with identical car
+IDs and different loads. It checks terminal arrivals, distance, chronology
+and cycle duration, returning the usage order and trace for each leg.
+It models a supplied path and a synthetic consist. The scenario does not
+grant rights or certify any physical timetable. The paired test skips when
+the checkout has no debug executable.
 
 ## Fill customer orders with named freight cars
 

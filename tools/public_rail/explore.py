@@ -217,17 +217,22 @@ def nearby(db, lon, lat):
     return {"nodes": [{"metres": round(distance(x, y), 1), "node": node(db, k)} for k, x, y in ranked]}
 
 
-def route(db, start, end, nets=(), primary_owner=None):
+def route(db, start, end, nets=(), primary_owner=None, owner=None, listed_party=None):
     """Deterministic shortest undirected paths. Edge weights are source miles
     rounded per link to a millionth, ties settled by node ID then FRAARCID."""
     graph = {}
-    sql = "SELECT id,a,b,miles,net FROM lines"
-    params = ()
-    if primary_owner is not None:
-        sql += " WHERE owner=?"
-        params = (primary_owner,)
-    for key, a, b, miles, net in db.execute(sql + " ORDER BY id", params):
-        if nets and net not in nets:
+    filters = {name: code for name, code in (("primary_owner", primary_owner), ("owner", owner),
+                                             ("listed_party", listed_party)) if code is not None}
+    if len(filters) > 1:
+        raise ValueError("choose one party filter")
+    allowed = None
+    if filters:
+        code = next(iter(filters.values()))
+        rows = db.execute("SELECT role,slot,arc FROM parties WHERE code=?", (code,))
+        allowed = {arc for role, slot, arc in rows if listed_party is not None
+                   or (role == "RROWNER" and (owner is not None or slot == 1))}
+    for key, a, b, miles, net in db.execute("SELECT id,a,b,miles,net FROM lines ORDER BY id"):
+        if (nets and net not in nets) or (allowed is not None and key not in allowed):
             continue
         weight = round(miles * 1_000_000)
         graph.setdefault(a, []).append((b, weight, key))
@@ -248,7 +253,7 @@ def route(db, start, end, nets=(), primary_owner=None):
                 nodes.append(here)
                 arcs.append(arc)
             return {"miles": cost / 1_000_000, "links": len(arcs), "net_filter": list(nets),
-                    **({"primary_owner": primary_owner} if primary_owner is not None else {}),
+                    **filters,
                     "franodeids": nodes[::-1], "fraarcids": arcs[::-1]}
         for there, weight, arc in graph[here]:
             updated = cost + weight
@@ -272,7 +277,7 @@ def query(db, args):
         case "near":
             return nearby(db, *args.point)
         case "route":
-            travel = route(db, args.start, args.end, args.net, args.primary_owner)
+            travel = route(db, args.start, args.end, args.net, args.primary_owner, args.owner, args.listed_party)
             if args.geojson:
                 travel.update(type="FeatureCollection",
                               features=[line(db, k) for k in travel["fraarcids"]])
@@ -300,7 +305,10 @@ def main():
     path.add_argument("start", type=int)
     path.add_argument("end", type=int)
     path.add_argument("--net", action="append", default=[], help="include NET code (repeatable)")
-    path.add_argument("--primary-owner", help="restrict RROWNER1, without inferring permission")
+    parties = path.add_mutually_exclusive_group()
+    parties.add_argument("--primary-owner", help="match RROWNER1")
+    parties.add_argument("--owner", help="match any recorded owner slot")
+    parties.add_argument("--listed-party", help="match any owner or TRKRGHTS slot, no access inference")
     path.add_argument("--geojson", action="store_true")
     commands.add_parser("fleet").add_argument("respondent", choices=equipment.FILES)
     args = parser.parse_args()

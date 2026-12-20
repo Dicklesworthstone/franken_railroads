@@ -48,10 +48,15 @@ summary{cursor:pointer;font-weight:600}
 <div class="scroll"><table id="grid"><caption>Rows reduce both terminal stays. Columns change the initial fleet. The two selected cases are outlined.</caption></table></div>
 <small>Each departure needs a complete lot. Unfilled requests expire that day. Cars return only after unloading, the reverse trip and origin dwell.</small>
 </article>
-<article><div class="spread"><h3>Recorded BNSF links</h3><strong id="miles"></strong></div>
-<canvas id="route" aria-label="Structural outbound path from Barstow to Galesburg"></canvas>
+<article><div class="spread"><select id="pathChoice" aria-label="Map filter"></select><strong id="miles"></strong></div>
+<canvas id="route" style="height:186px" aria-label="Structural outbound path from Barstow to Galesburg"></canvas>
 <small id="path"></small></article>
 </div>
+<article style="margin-top:16px">
+<h3>How much does the route assumption matter?</h3>
+<div class="scroll"><table id="alternatives"><caption>All four paths use NET M and identical BNSF speed and dwell proxies. Only the map changes with the selector. The fleet grid and weekly details use the first row.</caption></table></div>
+<small>These fields limit a structural search. They establish neither commercial access nor a train itinerary. The unrestricted path can use links with no BNSF listing.</small>
+</article>
 <article style="margin-top:16px">
 <div class="spread"><h3>Round-trip time and car availability</h3><strong id="label"></strong></div>
 <p id="proxy"></p><input id="cursor" type="range" class="sliding" aria-label="Reporting week">
@@ -109,14 +114,19 @@ function canvas(id){
 async function start(){
   const bytes=Uint8Array.from(atob(el("payload").textContent),c=>c.charCodeAt(0));
   const compressed=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-  const {result:r,geometry,metrics,dates,local}=await new Response(compressed).json();
+  const {result:r,geometries,metrics,dates,local}=await new Response(compressed).json();
   const a=r.baseline,b=r.change,d=r.route;
   set("assumptions",fmt(r.fleet)+" starting cars, "+r.cars_per_day+" requested each day. Compare reported dwell proxies with a "+b.cut_percent+"% reduction. Both cases use BNSF system manifest speed for the loaded and empty legs.");
   set("requests",fmt(a.requested)); set("period",dates.length+" weeks · "+dates[0][0]+" to "+dates.at(-1)[0]);
   set("lost",fmt(a.missed)+" → "+fmt(b.missed));set("gain",fmt(r.extra_carloads)+" additional carloads dispatched");
   set("peak",fmt(a.minimum_no_misses)+" → "+fmt(b.minimum_no_misses));
-  set("miles",fmt(Math.round(d.mm/1609344))+" miles");
-  set("path",fmt(d.links.length)+" NET M links with BNSF in the first owner field. The all-owner M path spans "+fmt(Math.round(d.unrestricted_miles))+" miles. Neither path establishes a commercial route.");
+  const filters={primary_owner:"BNSF first owner",owner:"BNSF any owner",listed_party:"BNSF owner or rights",unrestricted:"All owners"};
+  options("pathChoice",Object.entries(filters),"primary_owner");
+  row("alternatives",["Route filter","Links","Miles","Missed · base","Missed · cut","Cars needed · base → cut"],true);
+  for(const [name,item] of Object.entries(r.alternatives)){
+    row("alternatives",[filters[name],fmt(item.links.length),fmt(Math.round(item.mm/1609344)),
+      fmt(item.baseline.missed),fmt(item.change.missed),item.baseline.minimum_no_misses+" → "+item.change.minimum_no_misses]);
+  }
   set("limit",r.scope+" Cars still away at the last departure remain outstanding. The two dwell times stand in for terminal turnaround, including handling.");
   set("source",r.scope+"\n\nEach car is assumed to be "+r.car.length_mm/1000+" m long with tare "+fmt(r.car.tare_kg)+" kg and load "+fmt(r.car.payload_kg)+" kg. One dispatch slot per day. Times include tail clearance. No additional delays from other trains are modeled.\n\n"+[...r.service_sources,...d.sources].map(s=>(s.name||s.target)+"\n"+(s.url||s.endpoint)+"\nSHA-256 "+(s.sha256||s.manifest_row_sha256)+(s.target?" (manifest row)":"")).join("\n\n"));
   const sizes=unique(r.sensitivity.map(x=>x.fleet));
@@ -131,6 +141,9 @@ async function start(){
     });
   }
   function drawRoute(){
+    const key=el("pathChoice").value,geometry=geometries[key],d=r.alternatives[key];
+    set("miles",fmt(Math.round(d.mm/1609344))+" miles");
+    set("path",fmt(d.links.length)+" links · "+d.states.join(" → ")+". BNSF fields include "+fmt(d.roles.primary)+" first owner, "+fmt(d.roles.additional_owner)+" additional owner, "+d.roles.rights_only+" rights only and "+d.roles.unlisted+" unlisted.");
     const {ctx,w,h}=canvas("route");
     let west=180,east=-180,south=90,north=-90;
     for(const part of geometry) for(const [lon,lat] of part){
@@ -148,6 +161,7 @@ async function start(){
       ctx.textAlign=i?"right":"left";ctx.fillText(name,X(x),Y(y)+(i?-11:20));
     }
   }
+  el("pathChoice").onchange=drawRoute;
   for(const id of ["date","cursor"]){
     el(id).max=dates.length-1; el(id).value=dates.length-1;
   }

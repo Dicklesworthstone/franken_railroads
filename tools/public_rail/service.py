@@ -3,7 +3,9 @@ import argparse
 import csv
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
+from hashlib import sha256
 from io import BytesIO, StringIO
+from pathlib import Path
 import sqlite3
 import sys
 from xml.etree import ElementTree as ET
@@ -35,9 +37,29 @@ CREATE TABLE local_service(pk INTEGER PRIMARY KEY, reporter TEXT, area TEXT, mea
 """
 
 
+def mirror(folder, archive):
+    """Reproduce a captured input pair without a network request or a new edition."""
+    names = {pin: name for name, pin in PINS.items()}
+    with (archive / "week0_manifest.jsonl").open("rb") as manifest:
+        for line in manifest:
+            pin = sha256(line.rstrip(b"\n")).hexdigest()
+            if pin not in names:
+                continue
+            name = names.pop(pin)
+            blob, = decode(line, name)["blobs"]
+            payload = verified(archive/"store/open/raw"/blob["sha256"], blob["sha256"], blob["bytes"])
+            for path, data in ((folder/name, payload), (folder/(name+".source.json"), line)):
+                if not path.exists():
+                    with path.open("xb") as out:
+                        out.write(data)
+                if path.read_bytes() != data:
+                    raise ValueError(f"unexpected bytes at {path}")
+    if names:
+        raise ValueError(f"missing archived editions: {list(names.values())}")
+
+
 def source(folder, name, db):
     raw = (folder / (name + ".source.json")).read_bytes().rstrip(b"\n")
-    from hashlib import sha256
     if sha256(raw).hexdigest() != PINS[name]:
         raise ValueError(f"{name}: source row changed")
     row = decode(raw, name)
@@ -81,7 +103,7 @@ def numeric(raw):
 
 def calendar(header):
     keys = list(header)
-    if keys[:6] != list("ABCDEF") or keys[6:] == []:
+    if keys[:6] != list("ABCDEF") or len(keys) <= 6:
         raise ValueError("unexpected EP724 header")
     weeks = {}
     previous = None
@@ -164,11 +186,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=external)
     actions = parser.add_subparsers(dest="command", required=True)
+    actions.add_parser("mirror").add_argument("archive", type=Path)
     actions.add_parser("build")
     actions.add_parser("catalog").add_argument("reporter")
     actions.add_parser("series").add_argument("row", type=int)
     actions.add_parser("local").add_argument("reporter")
     args = parser.parse_args()
+    if args.command == "mirror":
+        mirror(args.folder, args.archive)
+        return
     if args.command == "build":
         print(compact(build(args.folder)))
         return

@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
 import unittest
 
 import capture
@@ -9,6 +10,9 @@ import cycle
 import explore
 import service
 from test_explore import nodes, link
+
+# The external run chooses data only. Execute the project's own debug target.
+XTASK = Path(__file__).resolve().parents[2] / "target/debug/xtask"
 
 
 def week(day="2026-01-07"):
@@ -73,7 +77,9 @@ class Readings(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no selected"):
             explore.route(db,1,3,["M"],"C")
         with self.assertRaisesRegex(ValueError, "endpoint"):
-            cycle.corridor(db)
+            cycle.corridor(db, "owner")
+        self.assertEqual(explore.route(db,1,3,["M"],listed_party="A")["fraarcids"], [1])
+        self.assertEqual(explore.route(db,1,3,["M"],owner="A")["fraarcids"], [2,3])
 
 
 class Returns(unittest.TestCase):
@@ -120,6 +126,18 @@ class External(unittest.TestCase):
                          ("Insufficient Data", None))
         self.assertEqual(db.execute("SELECT count(*) FROM local_service").fetchone()[0],1113)
         path = result["route"]
+        for mode, alt in result["alternatives"].items():
+            self.assertEqual(sum(alt["roles"].values()), len(alt["links"]))
+            self.assertEqual(alt["mm"], sum(l["mm"] for l in alt["links"]))
+            if mode != "unrestricted":
+                self.assertEqual(alt["roles"]["unlisted"], 0)
+            for policy in ("baseline", "change"):
+                name = policy if mode == "primary_owner" else mode+"-"+policy
+                original = (folder / (name+".json")).read_bytes()
+                replay = cycle.scenario(alt, weeks[-1], result["cars_per_day"], alt[policy]["cut_percent"])
+                self.assertEqual(original, explore.compact(replay).encode(), name)
+        self.assertEqual(len(result["alternatives"]["owner"]["links"]), 936)
+        self.assertEqual(len(result["alternatives"]["unrestricted"]["links"]), 831)
         for policy in ("baseline","change"):
             arm = result[policy]
             self.assertEqual(arm,cycle.simulate(weeks,path["mm"],result["cars_per_day"],result["fleet"],arm["cut_percent"]))
@@ -143,3 +161,31 @@ class External(unittest.TestCase):
             self.assertEqual(edge["mm"],round(attrs["MILES"]*1_609_344))
             at = edge["to"]
         self.assertEqual(at,393401)
+
+    @unittest.skipUnless(XTASK.is_file(), "project debug xtask is unavailable")
+    def test_native_round_trips(self):
+        folder = capture.external(os.environ["FRR_SERVICE_RUN"])
+        inputs = sorted(path for path in folder.glob("*.json")
+                        if path.name.endswith(("baseline.json","change.json")) and not path.name.startswith("."))
+        self.assertEqual(len(inputs), 8)
+        for path in inputs:
+            with self.subTest(scenario=path.name):
+                scenario = capture.decode(path.read_bytes(), path)
+                cmd = [XTASK, "replay-corridor", "--scenario", str(path)]
+                raw = subprocess.check_output(cmd, timeout=300)
+                result = capture.decode(raw, path)
+                self.assertEqual(result["cycle_ms"], scenario["expected_cycle_ms"])
+                self.assertEqual(result["reality"], "no-claim")
+                distance = sum(l["mm"] for l in scenario["links"])
+                for leg in ("loaded","empty"):
+                    observed = result[leg]
+                    arcs = [l["arc"] for l in scenario["links"]]
+                    self.assertEqual(observed["arcs"], arcs if leg == "loaded" else arcs[::-1])
+                    self.assertEqual(observed["cars_arrived"], scenario["cars"])
+                    self.assertEqual(observed["distance_mm"], distance)
+                    load = scenario["payload_kg"] if leg == "loaded" else 0
+                    gross = (scenario["tare_kg"]+load)*scenario["cars"]
+                    self.assertEqual(int(observed["gross_kg_mm"]), gross*distance)
+        invalid = subprocess.run([XTASK, "replay-corridor", "--scenario",
+                                  str(folder/"cycles.json")], stdout=subprocess.PIPE, timeout=30)
+        self.assertEqual((invalid.returncode, invalid.stdout), (2, b""))
