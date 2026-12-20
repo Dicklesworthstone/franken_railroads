@@ -30,6 +30,7 @@ pub mod mutants;
 pub mod owner_decisions;
 pub mod plan_check;
 mod plan_trip;
+mod public_corridor;
 mod recover_freight;
 pub mod refusals;
 pub mod registry;
@@ -151,6 +152,12 @@ pub const CHECKS: &[Check] = &[
         owner: "BD-0097.3",
         about: "plan and independently check a released car's earliest dated delivery",
         run: Some(plan_trip::run),
+    },
+    Check {
+        name: "replay-corridor",
+        owner: "BDX-0080",
+        about: "replay a structural corridor with assumed train and service inputs",
+        run: Some(public_corridor::run),
     },
     Check {
         name: "run-physical",
@@ -421,6 +428,7 @@ mod tests {
                     | "mutants"
                     | "gen-topology"
                     | "run-physical"
+                    | "replay-corridor"
                     | "run-physical-batch"
                     | "plan-trip"
                     | "distribute-empties"

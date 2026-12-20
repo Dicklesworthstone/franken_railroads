@@ -217,11 +217,16 @@ def nearby(db, lon, lat):
     return {"nodes": [{"metres": round(distance(x, y), 1), "node": node(db, k)} for k, x, y in ranked]}
 
 
-def route(db, start, end, nets=()):
+def route(db, start, end, nets=(), primary_owner=None):
     """Deterministic shortest undirected paths. Edge weights are source miles
     rounded per link to a millionth, ties settled by node ID then FRAARCID."""
     graph = {}
-    for key, a, b, miles, net in db.execute("SELECT id,a,b,miles,net FROM lines ORDER BY id"):
+    sql = "SELECT id,a,b,miles,net FROM lines"
+    params = ()
+    if primary_owner is not None:
+        sql += " WHERE owner=?"
+        params = (primary_owner,)
+    for key, a, b, miles, net in db.execute(sql + " ORDER BY id", params):
         if nets and net not in nets:
             continue
         weight = round(miles * 1_000_000)
@@ -243,6 +248,7 @@ def route(db, start, end, nets=()):
                 nodes.append(here)
                 arcs.append(arc)
             return {"miles": cost / 1_000_000, "links": len(arcs), "net_filter": list(nets),
+                    **({"primary_owner": primary_owner} if primary_owner is not None else {}),
                     "franodeids": nodes[::-1], "fraarcids": arcs[::-1]}
         for there, weight, arc in graph[here]:
             updated = cost + weight
@@ -266,7 +272,7 @@ def query(db, args):
         case "near":
             return nearby(db, *args.point)
         case "route":
-            travel = route(db, args.start, args.end, args.net)
+            travel = route(db, args.start, args.end, args.net, args.primary_owner)
             if args.geojson:
                 travel.update(type="FeatureCollection",
                               features=[line(db, k) for k in travel["fraarcids"]])
@@ -294,6 +300,7 @@ def main():
     path.add_argument("start", type=int)
     path.add_argument("end", type=int)
     path.add_argument("--net", action="append", default=[], help="include NET code (repeatable)")
+    path.add_argument("--primary-owner", help="restrict RROWNER1, without inferring permission")
     path.add_argument("--geojson", action="store_true")
     commands.add_parser("fleet").add_argument("respondent", choices=equipment.FILES)
     args = parser.parse_args()
