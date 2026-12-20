@@ -141,6 +141,62 @@ directions and independently compare net wheel work with the change in
 potential energy plus rolling work. These offline tools are separate
 from the Rust movement replay.
 
+### What does a stop at Tehachapi cost?
+
+Open the standalone motion page or append `#motion` to a newly built
+corridor page. Choose **Watch the stop · 20×**. The train approaches the
+upper crossing, brakes to rest, waits and starts climbing again. The clock
+starts 35 simulated seconds before arrival for this preview. Choose
+**Start** to travel from the beginning instead. Click either chart to
+move to a point in the trip at its planned speed.
+
+Use **Trip** to compare the through train and a train that stops at the
+crossing. Both start and finish at rest. Change **Time stopped** to isolate
+the delay spent stationary. **Constant speed** retains the original
+experiment. A train that cannot hold a selected speed uphill can still
+finish when that speed is a ceiling.
+
+With a 45 mph cap and the tank train, loading, efficiency and drag above,
+the eastbound through trip takes 115.2 minutes in the model. A two-minute
+stop brings it to 118.0 minutes. Slowing down and regaining speed add
+another 46.9 seconds beyond the stop itself and an estimated 2.62 US
+gallons for traction. Idle fuel and total fuel remain unknown. The stop
+location and duration are hypothetical.
+
+The planner works backward from stops under a constant brake force limit,
+then forward under the ET44AC continuous force and tractive power limits.
+It splits the path at each change of grade under any vehicle midpoint and
+uses steps of at most 20 m. Each step applies one wheel force, limited by
+power at the faster end. Braking uses an **assumed** 436 kN per locomotive
+down to rest, with a separate stationary hold. The published maximum
+does not describe performance across speeds. There is no model of brake
+heat, air propagation, adhesion, track speed, real stops or dispatch.
+These experiments cannot establish safe train handling.
+
+**Save experiment** includes both trip summaries, the selected speed
+trace, dwell and force per step, and any failure. The trace gives arrival
+time at each station. Apply its wheel force after the dwell until the next
+station. Positive work estimates traction fuel. Braking dissipates energy.
+An unavailable trip has no trace or trip totals.
+
+To rebuild without the national archive, point `FRR_MOJAVE_BASE` at the
+original BDX-0085 `mojave/index.html`. The builder verifies its SHA-256,
+reads the embedded JSON and bundles the current viewer. The standalone
+edition includes the corridor, Tehachapi and equipment. The national and
+markings views require the full archive build above.
+
+```sh
+export FRR_MOJAVE_BASE="$data/terrain/mojave/index.html"
+for name in motion-a motion-b; do
+  python3 -B tools/public_rail/mojave.py "$BUILD_SSD" --name "$name" \
+    --repack-from "$FRR_MOJAVE_BASE" --three "$THREE"
+done
+export FRR_TWIN="$BUILD_SSD/motion-a" FRR_TWIN_REPEAT="$BUILD_SSD/motion-b"
+python3 -B -m unittest discover -s tools/public_rail -p test_motion.py -v
+node tools/public_rail/test_motion.cjs --archive --extremes --browser
+node tools/public_rail/test_mojave.cjs --archive --browser
+```
+
 ## Replay car supply with weekly public service observations
 
 Open `service/fleet/service.html` on the prepared USB drive. **Car cycles**

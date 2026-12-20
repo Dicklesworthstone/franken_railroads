@@ -116,6 +116,10 @@ function evaluate(route,engine,model,params){
   const total=failure?null:{start_m:start,end_m:end,seconds:(end-start)/speed,
     traction_kWh:traction/3600000,brake_kWh:braking/3600000,
     traction_diesel_US_gal:traction>0?traction/joules:null,total_diesel_US_gal:null}
-  return {start,end,at,advance,total,failure,peak,peakBrake,brakeLimit}
+  // These are the exact stations where the net resistance can change.
+  // A variable-speed run uses the same train without inheriting the
+  // constant-speed power test or its work integral.
+  const loads=intervals.map(([s,f])=>[s,f.demand])
+  return {start,end,at,advance,total,failure,peak,peakBrake,brakeLimit,loads}
 }
 module.exports={orient,evaluate}

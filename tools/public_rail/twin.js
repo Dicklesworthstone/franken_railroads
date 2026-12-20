@@ -328,7 +328,9 @@ for(const [id,title,min,max,step,value] of sliders) {
   Object.assign(slider,{id,type:"range",min,max,step,value})
   slider.setAttribute("aria-label",title)
   slider.oninput=()=>update(true)
-  label.append(output,title,slider)
+  const caption=node("span",title)
+  caption.id=id+"Caption"
+  label.append(output,caption,slider)
   $("controls").append(label)
 }
 for(const m of models) $("model").add(new Option(m.model,m.id))
@@ -354,7 +356,9 @@ function parameters(){
 function station(){
   const slider=$("station")
   const value=slider.valueAsNumber
-  return value>=end?end:Math.max(Number(slider.min),value)
+  const stopAt=view==="pass"?passRun?.stop?.station_m:null
+  if(stopAt!=null&&Math.abs(value-stopAt)<1e-8)return stopAt
+  return value>=end-1e-8?end:Math.max(Number(slider.min),value)
 }
 let vehiclesOnRail=[], trip=null, animation=0, previous=null, finished=false
 function readout(){
@@ -366,7 +370,7 @@ function stop(reset) {
   cancelAnimationFrame(animation)
   animation=0
   previous=null
-  $("play").textContent=reset?"Run train":"Resume"
+  $("play").textContent=$("drive").textContent=reset?"Run train":"Resume"
   if(reset){
     trip=null
     finished=false
@@ -393,7 +397,7 @@ function step(ms){
       orbit.target.add(delta)
       camera.position.add(delta)
     }
-    trip.k=pass.refresh(station(),at(station()))
+    trip.k=pass.refresh(station(),at(station()),state.current)
     readings(trip.k,trip.p,true)
   }
   for(const g of vehiclesOnRail){
@@ -416,11 +420,11 @@ function step(ms){
   if(state.complete){
     stop(false)
     finished=true
-    $("play").textContent="Run again"
+    $("play").textContent=$("drive").textContent="Run again"
     trip=null
   }else animation=requestAnimationFrame(step)
 }
-$("play").onclick=()=>{
+$("drive").onclick=$("play").onclick=()=>{
   if(animation){stop(false);return}
   if(!trip){
     if(station()>=end||finished){
@@ -430,9 +434,10 @@ $("play").onclick=()=>{
     finished=false
     const p=parameters()
     if(view==="link")p.grade=route.grade
-    trip={p,k:calc.work(engine,model(),p),start:station(),seconds:0}
+    const start=station()
+    trip={p,k:view==="pass"?passRun.at(start):calc.work(engine,model(),p),start,seconds:0}
   }
-  $("play").textContent="Pause"
+  $("play").textContent=$("drive").textContent="Pause"
   animation=requestAnimationFrame(step)
 }
 function park(group,x,l) {
@@ -525,7 +530,8 @@ function seek(s){
   $("station").value=s
   update(true)
 }
-const pass=$("relief")?corridor({source:JSON.parse($("relief").textContent),engine,scene,colors,clear,track,num,$,seek}):null
+const relief=$("relief")?JSON.parse($("relief").textContent):null
+const pass=relief?corridor({source:relief,engine,scene,colors,clear,track,num,$,seek}):null
 function describeRun(m,run,grade){
   const {p,k,total,fits,start}=run
   const {id,net,a,b,source,length,miles}=selectedLink
@@ -547,10 +553,16 @@ function describeRun(m,run,grade){
   $("saveRun").href=runURL
   $("saveRun").download="experiment-"+id+".json"
 }
-function update(keep=false){
+function update(keep=false,approach=false){
   stop(true)
   const m=model(), settings=parameters(), national=view==="link"
   const mountain=view==="pass"
+  const moving=mountain&&$("mode").value!=="steady"
+  $("scenarioType").textContent=moving?"Variable-speed scenario":"Constant-speed scenario"
+  $("mphCaption").textContent=moving?"Speed cap":"Speed"
+  $("mph").setAttribute("aria-label",$("mphCaption").textContent)
+  $("motionMethod").hidden=!moving
+  $("steadyMethod").hidden=moving
   if(mountain){
     const configured=pass.configure(reversed,m,settings)
     route=configured.route
@@ -558,7 +570,9 @@ function update(keep=false){
     end=route.end
     $("station").min=passRun.start
     $("station").max=end
-    if(!keep)$("station").value=route.cross[1]
+    if(approach&&configured.preview!=null)$("station").value=configured.preview
+    else if(!keep)$("station").value=route.cross[1]
+    if(moving)$("trip").textContent=passRun.failure?"Trajectory unavailable":"Starts and ends at rest · seek resumes at planned speed"
   }
   const run=national?links.experiment(selectedLink,reversed,engine,m,settings):null
   const p=run?.p??settings, k=mountain?pass.refresh(station(),at(station())):run?.k??calc.work(engine,m,p)
@@ -578,6 +592,7 @@ function update(keep=false){
   if(national && (!keep || $("station").disabled)) $("station").value=$("station").min
   $("close").disabled=$("station").disabled=!fits
   $("play").disabled=!k.feasible||!fits||(mountain&&!!passRun.failure)
+  $("drive").hidden=!moving||$("play").disabled
   if(fits)readout()
   else $("distance").textContent="Train too long for this link"
   if(!mountain)$("title").textContent=national?"Arc "+selectedLink.id+" · "+num(100*p.grade,2)+"% assumed travel grade":
@@ -617,23 +632,27 @@ function update(keep=false){
 }
 function readings(k,p,fits){
   const mountain=view==="pass",failure=mountain&&passRun.failure
-  $("status").textContent=failure?"Full trip exceeds "+failure.limit+" limit at "+num(failure.station_m/1000,2)+" km. Local demand shown.":
+  const moving=mountain&&!!passRun.limits
+  $("status").textContent=failure?"Full trip exceeds "+failure.limit+" limit at "+num(failure.station_m/1000,2)+" km."+(moving?" Try fewer cars or more locomotives.":" Local demand shown."):
     !fits?"Train does not fit. Reduce cars or select a longer link.":
     !k.feasible?"Demand exceeds the force or power limit. Fuel estimate withheld.":
+    moving?(k.dwell?"Stopped at the upper crossing. Idle fuel unknown.":station()===end?"Arrived at rest.":
+      num(k.clock/60,2)+" min into trip · "+num(k.accel,3)+" m/s² · "+num(k.braking/3600000,1)+" kWh dissipated"):
     k.kw<0?"Braking required. Idle fuel and braking duration unknown.":k.kw===0?"Coasting. Idle fuel unknown.":"Within the simplified force and power limits. Fuel use is an estimate."
   $("status").className=k.feasible&&fits&&!failure?"":"warn"
   $("numbers").replaceChildren(table([
     ["Car payload",num(k.payload/1000,1)+" t"],["Wheel demand",num(k.kw,1)+" kW"],
     ["Grade force",num(k.gravity/1000,1)+" kN"],["Rolling force",num(k.resistance/1000,1)+" kN"],
+    ...(k.hold==null?[]:[["Assumed static hold",num(Math.abs(k.hold)/1000,1)+" kN"]]),
     ["Tractive ceiling",num(k.available/1000,1)+" kN"],["Usable diesel",num(p.engines*engine.usable_gal)+" US gal"],
     ["Estimated use",!fits||k.gph===null?"Unavailable":num(k.gph,1)+" US gal/h"],
     ["Per train mile",!fits||k.gph===null?"Unavailable":num(k.gallonsPerMile,2)+" US gal"]]))
   if(view!=="shop")metrics([["Consist mass",num(k.mass/1000)+" t"],["Train length",num(k.length,1)+" m"],
-    mountain?[k.kw<0?"Braking demand":"Wheel demand",num(Math.abs(k.kw))+" kW"]:["Rated tractive power",num(engine.kw*p.engines)+" kW"],
+    mountain?[k.kw<0?"Braking demand":"Wheel demand",k.kw==null?"—":num(Math.abs(k.kw))+" kW"]:["Rated tractive power",num(engine.kw*p.engines)+" kW"],
     [mountain?"Local traction diesel":"Estimated diesel",!fits||k.gph===null?"—":num(k.gph,1)+" gal/h"]])
 }
-$("method").append("The model uses 427,500 lb per diesel-electric ET44AC and 3,255 kW tractive power. Wabtec lists a 432,000 lb maximum. Required force = mass × gravity × (grade + rolling coefficient) / √(1 + grade²). Wheel power = force × speed. Diesel use = positive wheel work divided by efficiency and ",
-  link("128,488 BTU per US gallon",engine.lhv_source),". Assumed constant speed and efficiency. No acceleration, curves, adhesion, wind, idle or auxiliary consumption. Dynamic braking is checked only against maximum force.")
+$("method").append("The model uses 427,500 lb per diesel-electric ET44AC and 3,255 kW tractive power. Wabtec lists a 432,000 lb maximum. Resistance per vehicle = mass × gravity × (grade + rolling coefficient) / √(1 + grade²). Wheel power = applied force × speed. Traction diesel use = positive wheel work divided by assumed efficiency and ",
+  link("128,488 BTU per US gallon",engine.lhv_source),".")
 $("geometry").append("The rendered roadbed is a schematic cut and fill. Select Raw ground to see the original elevations. The profile always uses unmodified terrain. NARN arcs "+route.arcs.join(", ")+" · ",
   link("USGS 3DEP",route.source)," ground elevations sampled on a 10 m grid. The same XY occurs twice. ",
   link("California landmark 508",route.landmark)," reports 77 ft separation. We apply that rise over "+num(route.rise/route.grade,1)+" m, anchoring the upper pass to terrain. Constant slope is a hypothesis. Real cuts, structures and rail elevations can differ. Terrain and vehicle scale are 1:1. Select Hide terrain to see buried sections.")
@@ -830,7 +849,7 @@ async function marks(){
 }
 $("mark").oninput=()=>marks().catch(error)
 for(const mark of stock.overlaps)$("stockStats").after(button(mark,()=>{$("mark").value=mark;marks().catch(error)}))
-function switchView(next){
+function switchView(next,approach=false){
   stop(true)
   if((view==="link"||view==="pass")&&next!==view){
     route=data.route
@@ -842,11 +861,12 @@ function switchView(next){
     $("close").setAttribute("aria-pressed",false)
   }
   view=next
+  $("drive").hidden=true
   pass?.visible(next==="pass")
   if(next==="pass"){
     reversed=false
-    follow=false
-    $("close").setAttribute("aria-pressed",false)
+    follow=!!approach
+    $("close").setAttribute("aria-pressed",follow)
   }
   regionSeq++
   const map=next==="map", loop=next==="loop"
@@ -866,10 +886,20 @@ function switchView(next){
   scene.fog=next==="pass"?new T.Fog(0xc2d4d8,620,1350):null
   if(map)$("runReport").hidden=true
   if(map){wide=true;query()}
-  else update()
+  else update(false,approach)
 }
 for(const id of ["loop","shop","map","history"]) $(id).onclick=()=>switchView(id)
 if(pass)$("pass").onclick=()=>switchView("pass")
+$("mode").onchange=$("dwell").onchange=()=>update(true)
+$("approach").onclick=()=>{
+  $("mode").value="call"
+  $("rate").value="20"
+  follow=true
+  $("close").setAttribute("aria-pressed",true)
+  update(true,true)
+  stage.scrollIntoView({block:"nearest"})
+  $("play").click()
+}
 $("backMap").onclick=()=>switchView("map")
 $("reverse").onclick=()=>{
   reversed=!reversed
@@ -885,7 +915,7 @@ $("envelope").onchange=()=>update(true)
 $("station").oninput=()=>update(true)
 $("raw").onchange=()=>{
   groundMesh()
-  if(view==="pass")pass.refresh(station(),at(station()))
+  if(view==="pass")pass.refresh(station(),at(station()),trip?.k)
   draw()
 }
 $("xray").onchange=()=>{
@@ -936,4 +966,10 @@ window.addEventListener("pagehide",event=>{
   renderer.forceContextLoss()
 })
 resize()
-switchView(pass&&location.hash==="#mojave"?"pass":"loop")
+const preview=pass&&(location.hash==="#motion"||(relief.standalone&&!location.hash))
+if(preview){
+  $("mode").value="call"
+  $("mph").value=45
+  $("rate").value=20
+}
+switchView(pass&&(preview||location.hash==="#mojave")?"pass":"loop",preview)

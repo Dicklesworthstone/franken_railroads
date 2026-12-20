@@ -18,6 +18,7 @@ import twin
 
 CALIFORNIA = "3fc0e18f8c800db0cf088d239024c5e140de4916a0dcb8d9b381066d6538e385"
 VIEWER = "fd90c261bde0cad0952caef36167dfe58ec9297e9259442b484d6b4247b85380"
+MOJAVE = "3ab995d2aadd4c9a41896562a51f8632825797ec966a259e2b89b9d9e1b9a7d2"
 FIRST, LAST = 319653, 322751
 LIMIT = .024
 STEP, TILE = 10, 1000
@@ -180,18 +181,32 @@ def page(source, model, three):
     return html.encode()
 
 
-def render(root, name, three):
+def repack(path):
+    """Recover only the two JSON inputs from the byte-pinned BDX-0085 export."""
+    source = capture.verified(path, MOJAVE).decode()
+    packed = source.split('id="relief">', 1)[1].split("</script>", 1)[0]
+    model = capture.decode(packed.encode(), path)
+    model["standalone"] = True
+    return source, model
+
+
+def render(root, name, three, repack_from=None):
     if not re.fullmatch("[A-Za-z0-9_-]+", name):
         raise ValueError("bad export name")
     folder = root/name
-    folder.mkdir()
-    source = capture.verified(root/"us-runs/index.html", VIEWER).decode()
-    model = build(root)
+    if folder.exists():
+        raise FileExistsError(folder)
+    if repack_from is None:
+        source = capture.verified(root/"us-runs/index.html", VIEWER).decode()
+        model = build(root)
+    else:
+        source, model = repack(repack_from)
     route = model["route"]
     print(len(route["arcs"]), "links", len(route["path"]), "samples", route["path"][-1][0],
           "m", len(model["terrain"]["tiles"]), "tiles", route["raw_offset_max_m"], "m max residual",
           flush=True)
     content = page(source, model, three)
+    folder.mkdir()
     with (folder/"index.html").open("xb") as output:
         output.write(content)
     print(folder/"index.html", len(content), sha256(content).hexdigest(), flush=True)
@@ -199,8 +214,11 @@ def render(root, name, three):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", type=capture.external)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--repack-from", type=Path,
+                        help="build a standalone corridor from the original BDX-0085 index.html")
     parser.add_argument("--name", required=True)
     parser.add_argument("--three", type=Path, required=True)
     args = parser.parse_args()
-    render(args.root, args.name, args.three.resolve())
+    root = args.root.resolve(strict=True) if args.repack_from else capture.external(args.root)
+    render(root, args.name, args.three.resolve(), args.repack_from)
