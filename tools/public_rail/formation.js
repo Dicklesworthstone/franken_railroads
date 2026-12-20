@@ -2,7 +2,7 @@
 // Internal body, car and powered-unit indices start at zero. A locomotive
 // keeps its unit number when moved through a block of freight.
 const {pound}=require("./traction.js")
-const edition="BDX-0092"
+const edition="BDX-0093"
 function arrange(engine,car,p,input,field){
   const {engines,cars,load}=p
   const {power,dt_s,command,duration_s}=input

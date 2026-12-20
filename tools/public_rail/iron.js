@@ -4,6 +4,7 @@
 // Paint, identifiers and minor fittings are illustrative, never roster evidence.
 import * as T from "three"
 import planes from "./surfaces.js"
+import freight from "./freight_wheels.js"
 
 const red=0xad3925, wine=0x762119, ink=0x161d23, black=0x101214, gold=0xf5b740
 const frame=0x34393a, rust=0x634532, iron=0x555049, bright=0x96968c, ivory=0xf7edc9
@@ -485,7 +486,7 @@ function wheelset(gauge,r,loco){
   for(const s of sides){
     const z=s*(gauge/2+.037)
     function turned(points,metal){
-      const geo=new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),loco?72:48)
+      const geo=new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),loco?72:96)
       part(geo,metal,0,0,z,1,1,1,[s*Math.PI/2,0,0])
       geo.dispose()
     }
@@ -508,16 +509,68 @@ function wheelset(gauge,r,loco){
       tube(iron,.126,[0,0,z],[0,0,z+s*.216])
       continue
     }
-    turned([[.089,-.096],[r-.064,-.096],[r+.014,-.096],[r+.028,-.082],
-      [r+.02,-.067],[r+.002,-.048]],frame)
-    turned([[r+.002,-.048],[r,0],[r-.002,.048],[r-.009,.06]],bright)
-    turned([[r-.009,.06],[r-.036,.06],[r-.042,.072],[r-.086,.072],
-      [r-.105,.037],[.246,.056],[.21,.08]],iron)
-    turned([[.21,.08],[.194,.13],[.089,.13]],rust)
-    for(let i=0;i<5;i++){
-      const x=.295*Math.cos(i*1.25664),y=.295*Math.sin(i*1.25664)
-      tube(iron,.029,[x,y,z+.041*s],[x,y,z+.098*s])
+    // One continuous dished section. The rolling band and its fillet
+    // meet at shared rings. A painted index starts at the contact point.
+    const profile=[[.089,-.116],[.167,-.116],[.188,-.091],[.198,-.038],
+      [.219,-.018],[.282,-.039],[.337,-.067],[.355,-.091],[.372,-.096],
+      [r+.013,-.096],[r+.028,-.082],[r+.025,-.073],[r+.009,-.058],
+      [r+.002,-.044],[r,0],[r-.002,.05],[r-.006,.059],[r-.013,.064],
+      [r-.071,.064],[r-.084,.056],[r-.101,.02],[.328,-.006],[.294,-.009],
+      [.264,.002],[.225,.025],[.199,.052],[.186,.105],[.173,.117],[.089,.117]]
+    turned(profile.slice(0,14),0x584a40)
+    turned(profile.slice(13,17),0xc6c3b7)
+    turned(profile.slice(16,20),0x76675a)
+    turned(profile.slice(19,26),0x463d36)
+    turned(profile.slice(25),0x72675b)
+    box(gold,0,-(r-.042),z+.065*s,.046,.053,.0025)
+    box(ivory,.034,-(r-.042),z+.065*s,.008,.053,.0025)
+    // Bearing seal, stepped end cap and triangular bolt pattern.
+    turned([[.091,.107],[.114,.107],[.126,.126],[.126,.143],[.116,.149],
+      [.116,.18],[.107,.185],[.107,.22],[.095,.233],[.09,.233]],frame)
+    tube(iron,.097,[0,0,z+.222*s],[0,0,z+.253*s])
+    tube(0x373531,.082,[0,0,z+.252*s],[0,0,z+.26*s])
+    for(let i=0;i<3;i++){
+      const x=.053*Math.cos(i*2*Math.PI/3),y=.053*Math.sin(i*2*Math.PI/3)
+      tube(black,.023,[x,y,z+.259*s],[x,y,z+.265*s])
+      tube(bright,.018,[x,y,z+.264*s],[x,y,z+.28*s])
     }
+  }
+  return finish()
+}
+
+// Hypothetical single-sided tread brake. Concentric liner sections,
+// backing, keyed carrier, beam and retaining pins, dimensions in metres.
+function brakeBeam(gauge,r){
+  const {tube,casting,rounded,finish}=batch()
+  function section(inner,outer,from,to){
+    const shape=new T.Shape()
+    shape.moveTo(inner*Math.cos(from),inner*Math.sin(from))
+    for(let j=0;j<=24;j++){
+      const a=from+(to-from)*j/24
+      shape.lineTo(outer*Math.cos(a),outer*Math.sin(a))
+    }
+    for(let j=24;j>=0;j--){
+      const a=from+(to-from)*j/24
+      shape.lineTo(inner*Math.cos(a),inner*Math.sin(a))
+    }
+    return shape
+  }
+  const center=gauge/2+.037
+  tube(frame,.043,[r+.117,0,-center],[r+.117,0,center])
+  for(const s of sides){
+    const z=s*center
+    for(const a of [-.356,-.117,.122])
+      casting(0xb06e42,section(r+.003,r+.038,a,a+.231),.073,.002,[0,0,z])
+    casting(0x66564a,section(r+.041,r+.064,-.36,.36),.093,.003,[0,0,z])
+    casting(iron,section(r+.068,r+.09,-.294,.294),.071,.005,[0,0,z])
+    casting(frame,rounded(.119,.15,.022),.108,.006,[r+.107,0,z])
+    for(const y of [-.125,.125]){
+      const x=r+.064
+      tube(black,.023,[x,y,z-.055],[x,y,z+.055])
+      tube(bright,.013,[x,y,z-.063],[x,y,z+.063])
+    }
+    tube(0x9b835e,.03,[r+.116,0,z-.074],[r+.116,0,z+.074])
+    tube(iron,.019,[r+.116,0,z-.084],[r+.116,0,z+.084])
   }
   return finish()
 }
@@ -1128,8 +1181,8 @@ export function stock(m,d,loco,index){
   return body
 }
 export function trucks(g,engine,loco,spacing){
-  const r=loco?engine.wheel_m/2:.459
-  const span=loco?engine.truck_base_m:1.83
+  const r=loco?engine.wheel_m/2:freight.radius
+  const span=loco?engine.truck_base_m:freight.pitch
   g.trucks=sides.map(sign=>{
     const frame=kit("truck"+loco,()=>runningGear(span,loco,r))
     frame.position.x=sign*spacing/2
@@ -1141,6 +1194,20 @@ export function trucks(g,engine,loco,spacing){
       // The truck scene graph is tail first. The dynamics trace starts
       // with axle 1 behind the pilot and counts back through each unit.
       if(loco)wheel.axle=(sign===1?0:3)+1-Math.sign(x)
+      else{
+        wheel.freightAxle=(sign===1?0:2)+(x>0?0:1)
+        const shoe=kit("shoe",()=>brakeBeam(engine.gauge_m,r))
+        // Local +X points from the wheel to the bolster. Keep the
+        // brake beam on the truck, independent of wheel rotation.
+        if(x>0)shoe.rotation.y=Math.PI
+        wheel.shoe=shoe
+        wheel.setStroke=stroke=>{
+          const gap=.012*(1-Math.max(0,Math.min(1,stroke/.1)))
+          shoe.position.set(x-Math.sign(x)*gap,r,0)
+        }
+        wheel.setStroke(0)
+        frame.add(shoe)
+      }
       frame.add(wheel)
       return wheel
     })

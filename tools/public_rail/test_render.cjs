@@ -142,6 +142,34 @@ function exercise(){
   const freight=new T.Group()
   trucks(freight,engine,false,12)
   scan(freight)
+  const truckPoses=new Poses()
+  const wheelsets=freight.trucks.flatMap(t=>t.wheels).sort((a,b)=>b.parent.center+b.position.x-a.parent.center-a.position.x)
+  for(const [i,w] of wheelsets.entries()){
+    if(i!==w.freightAxle||w.radius!==.459||w.shoe.parent!==w.parent)throw Error("freight axle order "+i)
+    const side=Math.sign(w.position.x)
+    const mesh=w.shoe.children[0].geometry.attributes.position
+    let closest=Infinity
+    for(let k=0;k<mesh.count;k++){
+      const lateral=Math.abs(mesh.getZ(k))
+      if(Math.abs(lateral-z)<.043)closest=Math.min(closest,Math.hypot(mesh.getX(k),mesh.getY(k)))
+    }
+    if(!(closest>w.radius&&closest<w.radius+.002))throw Error("shoe clearance "+closest)
+    for(const stroke of [0,.05,.1,0]){
+      const phase=41*i+stroke*37
+      w.rotation.z=-phase
+      w.setStroke(stroke)
+      truckPoses.solve([freight])
+      const p=new T.Vector3(0,-w.radius,0).applyMatrix4(w.matrixWorld)
+      const a=new T.Vector3().applyMatrix4(w.matrixWorld)
+      const b=new T.Vector3().applyMatrix4(w.shoe.matrixWorld)
+      const d=new T.Vector3(.46,0,0).applyMatrix4(w.shoe.matrixWorld)
+      if(!(Math.abs(a.x-p.x-w.radius*Math.sin(phase))<1e-9&&Math.abs(a.y-p.y-w.radius*Math.cos(phase))<1e-9&&
+        Math.abs((a.x-b.x)*side-.012*(1-stroke/.1))<1e-9&&Math.abs((b.x-d.x)*side-.46)<1e-9))
+        throw Error("wheel witness or beam followed wheel rotation "+i)
+    }
+  }
+  if(wheelsets.length!==4)throw Error("freight wheel count")
+  truckPoses.dispose()
   for(const m of models){
     const {length:l,width:w,height:h,diameter,barrel}=m.size
     if(!w||!h||m.family==="tank"&&(!diameter||!barrel||diameter>w||diameter>h||barrel>l))continue

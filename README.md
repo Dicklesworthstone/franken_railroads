@@ -11,7 +11,7 @@ Agents act under an authority model with **no movement or safety-critical effect
 Every number the system emits says how it is known. An admitted filing can be reproduced exactly at its own scope. Every model claim about real carrier operations waits for measured error on its own functional.
 
 For the **[offline 3D freight simulator](#compare-distributed-power-on-the-mojave-corridor)**,
-open `franken_railroads/Start.html` on the prepared drive. Choose **[Air brakes](#follow-a-service-application-from-car-to-car)** to inspect a car's cylinder and pressure history.
+open `franken_railroads/Start.html` on the prepared drive. Choose **[Wheel slide](#when-does-a-wheel-stop-turning)** to inspect an axle through lock and recovery or **[Air brakes](#follow-a-service-application-from-car-to-car)** to follow pressure along the train.
 
 ---
 
@@ -84,7 +84,7 @@ FRR_RAIL_SNAPSHOT="$data/replay" python3 -B -m unittest discover -s tools/public
 
 Open **`franken_railroads/Start.html`** at the root of the prepared USB
 drive. Bookmark this file. The same launcher on the scratch SSD opens
-the standalone edition. Both start in the **BDX-0092** distributed-power
+the standalone edition. Both start in the **BDX-0093** distributed-power
 experiment. The full edition also has the national archive and markings.
 The 3D viewer is an offline research tool separate from the Rust kernel.
 It uses FrankenThreeD for rendering and poses and JavaScript reductions
@@ -424,7 +424,7 @@ event time below the plot comes from the 0.25 ms solver.
   restores the distributed-power experiment without service brakes.
 * For a direct bookmark open `current/index.html#brakes` in a new tab
   under the edition's output directory. The stable launcher defaults
-  to distributed power. Check the header for **BDX-0092**. Keep the
+  to distributed power. Check the header for **BDX-0093**. Keep the
   launcher as the entry point when replacing an edition.
 
 **What changed in the experiment?** At 18 mph, 80% load and a 15 psi
@@ -478,9 +478,9 @@ does not clamp the first cell to the target.
 * Solve `P × (0.005 + 0.05 x) = mRT` for cylinder pressure in Pa and
   stroke in metres. Travel rises linearly with gauge pressure to 0.1 m
   at 4 psi. Above take-up, multiply excess pressure by 0.05 m² piston
-  area, 8× leverage, 0.85 efficiency and 0.30 shoe friction. Cap the
-  force at 0.12 times car weight. Freight wheel slide and brake temperature
-  are unresolved. Apply the force at the start of each accepted step
+  area, 8× leverage, 0.85 efficiency and 0.30 shoe friction. In this
+  direct-force reference, cap force at 0.12 times car weight and omit
+  wheel slide. Apply the force at the start of each accepted step
   and integrate work over that body's midpoint displacement. Rejected
   steps advance neither the gas inventory nor the work.
 
@@ -601,6 +601,178 @@ python3 -B tools/public_rail/gear_reference.py --stage "$gear_dir/probe"
 ) 2>&1 | tee -a "$gear_dir/probe.log"
 python3 -B tools/public_rail/gear_reference.py --extract "$gear_dir/probe.log" | diff -u tools/public_rail/gear_reference.json -
 ```
+
+### When does a wheel stop turning?
+
+Open **`franken_railroads/Start.html` → Wheel slide**. The camera starts
+halfway through the leading wheelset's first lock. The car is moving at
+5.52 m/s and the rim speed is zero. Drag the time slider back to zero,
+choose 0.25× replay and press **Run train**. Watch the gold stripe stop
+while the track passes underneath. **Spin up** jumps to the first
+recorded frame after rotation resumes. Use **Enter patch**, **Lock**
+and **Peak slip** or click the chart to compare different events.
+
+The **Follow** menus in the wheel and air panels select the same
+freight car, skipping locomotives. Axle 1 leads and axle 4 trails.
+**Wheel cutaway** removes the selected truck frame to expose its two
+wheelsets. **Inspect cylinder** follows the corresponding actuating rod.
+In FrankenThreeD the wheel rotates about its journal. The shoe and beam
+translate on the truck independently of the wheel. The assumed liner
+clearance closes by 12 mm per 100 mm piston travel. The scene keeps a
+small rendering clearance between tread and liner. Forces come from
+the solver, independently of mesh intersections.
+
+**What the comparison measures.** The example starts eastbound at
+60.889 km on the modeled Mojave profile. One ET44AC coasts at an initial
+18 mph with six 28,600 gallon tank cars at 35% of rated payload, 12 mm
+total slack per connection and rolling resistance coefficient 0.002.
+The head starts a 15 psi reduction at 1 s and holds it. A hypothetical
+26 m section starting 18 m ahead of the initial head changes adhesion
+from μ = 0.34 to 0.004. This deliberately severe input has no measured
+location on the corridor. **Compare with uniform rail** removes the
+section for every axle while keeping the train, command and grade fixed.
+
+| 12 s trial | Uniform rail | With section |
+|---|---:|---:|
+| Freight wheelsets reaching zero speed out of 24 | 0 | 6 |
+| Longest travel under full lock, m | 0 | 17.199 |
+| Largest accumulated absolute slip path, m | 0.023 | 21.548 |
+| Peak absolute freight rim speed relative to rail, m/s | 0.0033 | 6.1134 |
+| Freight shoe work, MJ | 5.844 | 5.290 |
+| Freight sliding loss at rail, kJ | 0 | 100.271 |
+| Final head speed, m/s | 4.040 | 4.194 |
+| Peak draft / buff, kN | 46.41 / 0 | 73.31 / 0 |
+
+For car 1, axle 1, the section begins at 5.58825 s. Rotation stops
+at 7.044 s and resumes at 10.06175 s. Over the full trial the axle
+travels 76.473 m, its rim rolls through 55.236 m and the absolute slip
+path is 21.238 m. Only 16.680 m occur under full lock. During lock the
+shoe still holds torque, but its work stops. Sliding at the rail
+continues. The largest 5° sector accounts for 14.060 of this axle's
+28.541 kJ of rail sliding loss. The dial shows the **whole trial** in
+rotating material coordinates. The numeric work readout stops at the
+cursor. Its two channels exclude contact renewal and numerical loss.
+
+**How sensitive is that result?** The preselected sweep crosses three
+payload fractions (0, 0.35, 1), four section coefficients (0.004,
+0.012, 0.025, 0.09) and three reductions (6, 10, 15 psi). All 36 pairs
+completed 12 s. At least one axle locked in 12 of the section runs
+and none of the uniform controls. The counts were 5, 4 and 3 of 12
+at the respective loads. No 6 psi run reached lock. The largest
+locked travel was 17.911 m. Peak draft changed by −0.178 to +31.127 kN.
+These frequencies describe the chosen inputs only. On the example,
+changing assumed wheelset inertia from 100 to 500 kg m² changed
+leading axle locked travel from 21.51 to 6.23 m. Halving the integration
+step at 220 kg m² changed it by 0.00057 m. Solver convergence leaves
+substantial uncertainty about the hardware.
+
+The separate `--limits` check uses one car and one unit or 60 cars
+and six units, both inertia extremes and three entry speeds. At 2 mph
+it brakes loaded cars, at 18 mph it brakes empty cars and at 60 mph
+it powers loaded cars. Five runs completed, six reached the end of
+forward motion and one exceeded modeled draft-gear travel. For the
+60-car, 2 mph case at 100 kg m², the solver retained 14,014 valid
+steps. It checks wheel reversal after the vehicle velocities converge
+so a tentative estimate near zero cannot discard the preceding run.
+
+**Mechanics and limits.** Select **Individual cars and coupler slack**,
+**Freight air brakes** and **Resolve freight wheel rotation** to use
+the model on other arrangements. The reference **Air brakes** preset
+keeps its original direct-force calculation. The new option replaces
+that force path with the following **HYPOTHESIS**.
+
+* Four rigid wheelsets share each car's static normal load equally,
+  corrected for grade at each axle. Each has radius 0.459 m and
+  default inertia 220 kg m². Truck axle pitch is 1.83 m. Use catalog
+  truck centers when present, otherwise 74% of car length. The export
+  flags the estimate. Each wheelset samples the section using its
+  car's actual distance and its own offset from the initial train head.
+* Divide the previous cylinder's available tangential shoe force
+  equally and multiply by radius to get the torque bound. The 0.12
+  direct-force cap is inactive. With forward spin positive, solve
+  `I Δω = −Δt (T_shoe + r F_rail)` together with every vehicle's
+  midpoint impulse. The car receives the signed rail force once.
+  A free update that crosses zero is solved again at zero final
+  rotation speed. Accept only a holding torque within the bound.
+  Sufficient rail torque restarts rotation. There is no automatic
+  freight slide protection. A cutout isolates that car's brakes.
+* Feed `Δt (r ω_mid − v_mid)` to the same two-region FrankenSim
+  contact reduction as the powered axles. Sum its absolute value
+  for slip path. Count locked distance only when both step endpoints
+  have zero spin. Renew the patch from the rail side even at lock.
+  Integrate shoe work as torque times angular displacement. Split
+  sliding loss between adjacent material sectors at the midpoint
+  angle, wrapping at one revolution. Sector zero begins at the rail.
+* The 0.25 ms solver advances rotation, gas and work only on accepted
+  steps. The chart samples every 20 ms. Events and sectors cover all
+  accepted steps, including any final fraction of a sample. Compare
+  `integrated_s`, `last_sample_s` and `reason`. A truncated run has
+  no full-window difference.
+
+**Save trial · JSON** includes `freight.axles` in front-to-back order.
+Index `4 × car + axle` uses zero-based indices. `slot` locates the body
+including intervening locomotives. `frames[].freight` gives phase,
+angular speed, torque and its bound, rail loads, friction, work, slip
+path and locked distance. Forces describe the last accepted step.
+`frames[].air.brake_N` gives available shoe force for the next step.
+`air_brake_J` counts shoe work. Freight contact terms are
+`freight_heat_J`, `freight_stored_J`, `freight_renewal_J` and
+`freight_numerical_J`. The energy balance includes all wheel inertias.
+`wheel_comparison` appears after running the uniform control.
+
+**Check an independent record.** Under the observation file control,
+load synchronized tachometer and independent ground-speed readings
+for the same car. This is a **synthetic format example**.
+
+```json
+{
+  "schema": "frr.wheel-observations/v1",
+  "unit_id": "example",
+  "source": "synthetic",
+  "time_zero": "trial_start",
+  "cars": 6,
+  "powered_slots": [1],
+  "car": 1,
+  "axle": 1,
+  "rows": [
+    {"seconds": 8.01, "speed_mps": 5, "omega_rad_s": 2},
+    {"seconds": 9, "speed_mps": 6, "omega_rad_s": 4}
+  ]
+}
+```
+
+File positions start at one. Supply at least two strictly increasing
+in-window timestamps from trial start. The viewer interpolates
+the car and wheel channels without fitting a time shift. It reports
+model minus observation, bias, RMSE and maximum absolute error in
+car speed, spin and relative rim speed. The rolling baseline divides
+observed car speed by assumed radius. The local download includes
+readings and residuals in `comparison.traces`. Changing trial inputs
+clears the comparison. Direct opening in a new tab is supported at
+`current/index.html#slide` under each output directory.
+
+There are **no matched field wheel-speed records** here. Before
+drawing conclusions about an actual car, check its identity, wheel
+diameter and inertia, brake rig, loading, pressure, location, rail
+condition, speed reference and clock synchronization independently.
+The model omits lateral dynamics, independent left and right loads,
+suspension, temperature-dependent friction and heat partition.
+It cannot predict flats, wear, thermal damage or safe stopping distance.
+
+With `FRR_TWIN` and Chromium configured as above, reproduce the example,
+the paired sweep and the offline controls with these commands.
+
+```sh
+node tools/public_rail/test_wheels.cjs
+node tools/public_rail/test_wheels.cjs --limits
+export FRR_SHOTS="$(mktemp -d "$BUILD_SSD/scratch/wheels.XXXXXXXX")"
+node tools/public_rail/test_wheels.cjs --sweep
+node tools/public_rail/test_wheels.cjs --browser
+unset FRR_SHOTS
+```
+
+The sweep writes `wheel-sweep.json`. Set `FRR_SWEEP_COMPARE` to its
+absolute path when running the sweep against another edition.
 
 ### What does a stop at Tehachapi cost?
 

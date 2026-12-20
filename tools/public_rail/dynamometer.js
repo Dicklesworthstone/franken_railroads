@@ -4,6 +4,8 @@ import axles from "./axles.js"
 import physics from "./pass_run.js"
 import formation from "./formation.js"
 import airModel from "./brakes.js"
+import wheels from "./freight_wheels.js"
+import {wheelPanel,clearWheels} from "./wheel_panel.js"
 import {brakePanel,clearAir,airSettings} from "./brake_panel.js"
 
 const palette=["#f7b74e","#e89181","#e5d3a5","#75dcc2","#8cc1fb","#ad9afb"]
@@ -376,7 +378,7 @@ function fieldCheck(engine,{table,num,link}){
 
 export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
   const disposeField=fieldCheck(engine,{table,num,link})
-  let trial,plot,gearChart,dispatch,brakes,replay,url,comparison,reading=0
+  let trial,plot,gearChart,dispatch,brakes,tread,replay,url,comparison,reading=0
   const unit=()=>Number($("showUnit").value)
   const input=$("timeStep")
   const shape=axles.geometry(engine)
@@ -425,7 +427,8 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     " px. Equal pitch and symmetric overhang assumed.")
   function clear(){
     trial=null
-    gearChart=dispatch=brakes=replay=null
+    gearChart=dispatch=brakes=tread=replay=null
+    clearWheels()
     clearAir()
     $("delayTest").onclick=null
     $("placement").replaceChildren()
@@ -461,6 +464,15 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
       const contents=await file.text()
       if(seq!==reading)return
       const record=JSON.parse(contents)
+      if(record?.schema==="frr.wheel-observations/v1"){
+        comparison=wheels.compareWheel(trial,record)
+        $("residuals").replaceChildren(comparison.unit_id+" · car "+comparison.car+" · axle "+comparison.axle+
+          " · "+comparison.count+" samples. Model minus observation. Pure rolling RMSE "+
+          num(comparison.rolling_rmse_rad_s,3)+" rad/s using measured car speed. Unverified input.",
+          table([["Channel","Bias","RMSE","Max |error|"],...comparison.residuals.map(r=>
+            [r.name,num(r.bias,3),num(r.rmse,3),num(r.max_abs,3)])]))
+        return
+      }
       if(record?.schema==="frr.pressure-observations/v1"){
         comparison=airModel.comparePressure(trial,record)
         $("residuals").replaceChildren(comparison.unit_id+" · "+comparison.count+
@@ -487,7 +499,7 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     plot=chart(trial,unit())
     seek(Number(input.value))
   }
-  for(const id of ["friction","lowRail","effortStep","slipControl","individualCars","airEnabled","airDrop","airCut","airRelease","freePlay","stiffness","midUnits","rearUnits","afterCar","powerDelay","sequence","loading"])$(id).onchange=reset
+  for(const id of ["friction","lowRail","effortStep","slipControl","individualCars","airEnabled","resolveWheels","wheelInertia","airDrop","airCut","airRelease","freePlay","stiffness","midUnits","rearUnits","afterCar","powerDelay","sequence","loading"])$(id).onchange=reset
 
   function run(route,m,p,origin){
     const previous=unit()
@@ -496,19 +508,25 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     const mu=Number($("friction").value)
     const options={mu,overrides:{...overrides},patch_mu:$("lowRail").value==="none"?mu:Number($("lowRail").value),
       command:Number($("effortStep").value),control:$("slipControl").checked}
+    if($("lowRail").value==="none")options.patch_length_m=0
     const coupled=$("individualCars").checked
     $("powerInputs").hidden=$("formation").hidden=$("gearInputs").hidden=$("gearPanel").hidden=$("drawLens").hidden=!coupled
     if(coupled)options.power=powerSettings(p)
     const air=airSettings(coupled,p.cars)
     if(air)options.air=air
+    if(air&&$("resolveWheels").checked)options.freight={inertia_kg_m2:Number($("wheelInertia").value)}
+    $("inertiaRow").hidden=!options.freight
+    if(!options.freight&&$("lens").value==="tread")$("lens").value="cab"
     if(coupled)options.coupling={slack_m:Number($("freePlay").value)/1000,
       stiffness_factor:Number($("stiffness").value)}
     else if($("lens").value==="draw")$("lens").value="cab"
     replay=observe=>axles.simulate(route,base,engine,m,p,origin,options,observe)
     trial=replay()
-    if(air)brakes=brakePanel(trial,input=>axles.simulate(route,base,engine,m,p,origin,input),
+    const rerun=input=>axles.simulate(route,base,engine,m,p,origin,input)
+    if(air)brakes=brakePanel(trial,rerun,
       {num,link,table,seek,invalidate})
     if(coupled){
+      if(trial.freight)tread=wheelPanel(trial,rerun,{num,table,seek,invalidate})
       gearChart=drawbars(trial,num,seek)
       dispatch=powerPanel(trial,power=>axles.simulate(route,base,engine,m,p,origin,{...options,power}),
         {table,num,seek,unit,invalidate})
@@ -518,11 +536,11 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
       end_speed_mps:other.frames.at(-1).speed_mps,last_sample_s:other.last_sample_s,reason:other.reason}
     const [on,off]=options.control?[trial,other]:[other,trial]
     const line=document.createElement("strong")
-    line.textContent=(trial.reason?trial.reason+" at "+num(trial.integrated_s,3)+" s. ":"")+"Peak slip · "+num(trial.peak_slip_mps,3)+" m/s"
+    line.textContent=(trial.reason?trial.reason+" at "+num(trial.integrated_s,3)+" s. ":"")+"Peak powered slip · "+num(trial.peak_slip_mps,3)+" m/s"
     $("sensitivity").replaceChildren(line,"Control on / off · "+num(on.peak_slip_mps,3)+" / "+
-      num(off.peak_slip_mps,3)+" m/s. "+(on.last_sample_s===off.last_sample_s?
+      num(off.peak_slip_mps,3)+" m/s. "+(!on.reason&&!off.reason&&on.last_sample_s===off.last_sample_s?
       "End speed · "+num(on.frames.at(-1).speed_mps,2)+" / "+num(off.frames.at(-1).speed_mps,2)+" m/s.":
-      "Different trial durations."))
+      "Full comparison unavailable."))
     $("showUnit").replaceChildren(...Array.from({length:p.engines},(_,i)=>new Option("Unit "+(i+1),i)))
     $("showUnit").value=Math.min(previous,p.engines-1)
     input.max=trial.frames.length-1
@@ -537,6 +555,7 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     gearChart?.(i)
     dispatch?.(i)
     brakes?.(i)
+    tread?.(i)
     $("traceTime").textContent=num(f.seconds,2)+" / "+num(trial.last_sample_s,2)+" s · "+
       num(f.station_m-trial.origin_m,2)+" m traveled"
     $("velocity").textContent=num(f.speed_mps/.44704,2)+" mph"
@@ -548,14 +567,14 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
       ["Head acceleration",f.acceleration_mps2===null?"—":num(f.acceleration_mps2,3)+" m/s²"],
       ["Unit slip · absolute",num(slip,3)+" m/s"],["Axle contact heat",num(f.heat_J/1000,2)+" kJ"]])
     const t=table([["Axle","μ","Load kN","Rail kN","Motor rpm","Slip m/s","Heat kJ"],
-      ...rows.map((w,j)=>[String(j+1),num(w.mu,2),num(w.normal_N/1000,1),num(w.contact_N/1000,1),
+      ...rows.map((w,j)=>[String(j+1),num(w.mu,3),num(w.normal_N/1000,1),num(w.contact_N/1000,1),
         num(w.motor_rpm),num(w.slip_mps,3),num(w.heat_J/1000,2)])])
     rows.forEach((_,j)=>{t.rows[j+1].cells[0].style.color=palette[j]})
     $("wheelTable").replaceChildren(t)
     $("account").textContent=(trial.reason?trial.reason+" · trial truncated. ":"")+
       "FrankenSim two-region contact · 0.25 ms steps. Wheel work "+num((f.drive_J-f.brake_J)/1e6,3)+
-      " MJ · Elastic storage "+num(f.stored_J,1)+" J · Patch renewal "+num(f.renewal_J/1000,2)+
-      " kJ"+(f.air?" · Air brake work "+num(f.air_brake_J/1e6,3)+" MJ":"")+" · Numerical loss "+num(f.numerical_J/1000,2)+" kJ · Energy residual "+f.residual_J.toExponential(2)+" J"
+      " MJ · Elastic storage "+num(f.stored_J+(f.freight_stored_J??0),1)+" J · Patch renewal "+num((f.renewal_J+(f.freight_renewal_J??0))/1000,2)+
+      " kJ"+(f.air?" · Air brake work "+num(f.air_brake_J/1e6,3)+" MJ":"")+" · Numerical loss "+num((f.numerical_J+(f.freight_numerical_J??0))/1000,2)+" kJ · Energy residual "+f.residual_J.toExponential(2)+" J"
     return f
   }
   return {run,show,clear,resetAssumptions,disposeField}

@@ -32,7 +32,7 @@ function heatMap(frames,count){
   const w=canvas.width,h=canvas.height
   const peak=Math.max(1000,...frames.map(f=>Math.max(...f.air.brake_N)))
   const scale=Math.ceil(peak/5000)*5000
-  $("airScale").textContent="0 – "+scale/1000+" kN per car"
+  $("airScale").textContent="0 – "+scale/1000+" kN per car"+(frames[0].freight?" · shoe capacity":"")
   const colors=Array.from({length:257},(_,i)=>{
     const a=i<128?[25,45,64]:[36,137,133],b=i<128?[36,137,133]:[248,210,117]
     return "rgb("+a.map((x,j)=>Math.round(x+(b[j]-x)*(i<128?i:i-128)/128)).join(",")+")"
@@ -74,6 +74,7 @@ export function brakePanel(trial,simulate,{num,link,table,seek,invalidate}){
   pick.replaceChildren(...taps.map((a,j)=>new Option("Car "+(j+1),j)))
   pick.value=Math.min(count-1,previous)
   $("airPanel").hidden=$("brakeLens").hidden=false
+  $("airHeat").setAttribute("aria-label",(trial.freight?"Shoe capacity":"Brake force")+" by car and time")
   $("airEvidence").replaceChildren("The sealed equilibrium estimate for a 15 psi drop is "+
     num(b.sealed_equilibrium_psi,2)+" psi. A search excerpt of ",
     link("TSB R19C0015 · p. 67",b.source)," gives a 13-car mean of 21 psi and a theoretical 38 psi. "+
@@ -137,7 +138,7 @@ export function brakePanel(trial,simulate,{num,link,table,seek,invalidate}){
     }
     $("airMarker").style.left="min(calc(100% - 1px), "+100*i/Math.max(1,frames.length-1)+"%)"
     $("airNow").textContent="Car "+(j+1)+" · "+a.mode[j]+" · "+num(1000*a.stroke_m[j],1)+
-      " mm stroke · "+num(a.brake_N[j]/1000,2)+" kN · "+num(a.work_J[j]/1000,1)+" kJ"
+      " mm stroke · "+(f.freight?"shoe capacity ":"")+num(a.brake_N[j]/1000,2)+" kN · "+num(a.work_J[j]/1000,1)+" kJ"
     keys.forEach((el,k)=>{
       const [key,name]=channels[k]
       el.textContent=name+" "+num(gauge(a[key][j]),2)

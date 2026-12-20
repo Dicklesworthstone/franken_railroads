@@ -64,7 +64,7 @@ class AirLine{
       Math.max(0,drop_psi*psi-ramp*(t-release_s)):
       Math.min(drop_psi*psi,ramp*Math.max(0,t-design.request_s)))
   }
-  advance(t,bodies,ledger){
+  advance(t,bodies,ledger,viaWheels=false){
     const {dt,dx,p,q,volume}=this
     // Staggered acoustic momentum with semi-implicit Darcy loss. Only
     // the head exchanges mass with the exterior. The tail face stays shut.
@@ -83,7 +83,7 @@ class AirLine{
     }
     for(const a of this.cars){
       // The preceding interval used its left-edge cylinder force.
-      const work=a.force*dt*bodies[a.slot].mid
+      const work=viaWheels?0:a.force*dt*bodies[a.slot].mid
       a.work+=work
       ledger.air_brake_J+=work
       const pipe=p[a.j]
@@ -112,7 +112,8 @@ class AirLine{
         throw RangeError("Brake valve pressure outside model")
       a.cylinder=atm+y
       a.stroke=travel*Math.min(1,y/spring)
-      a.force=Math.min(adhesion*a.kg*9.80665,Math.max(0,y-spring)*piston*rigging*efficiency*shoe)
+      const demand=Math.max(0,y-spring)*piston*rigging*efficiency*shoe
+      a.force=viaWheels?demand:Math.min(adhesion*a.kg*9.80665,demand)
       if(a.contact_s===null&&a.force>0)a.contact_s=t
     }
   }
@@ -125,11 +126,12 @@ class AirLine{
       work_J:cars.map(a=>a.work),air_kg:held/rt,supplied_kg:this.supplied/rt,vented_kg:this.exhaust/rt,
       residual_kg:(held-this.initial-this.supplied+this.exhaust)/rt}
   }
-  report(){
+  report(viaWheels=false){
     return {design,command:this.command,cells:this.p.length,dx_m:this.dx,cfl:c*this.dt/this.dx,
       initial_kg:this.initial/rt,calibration:null,benchmark:benchmark(),
       convention:"Absolute Pa. Freight arrays ordered front to back. First 1 psi pipe drop and first positive shoe force in seconds from trial start. Instantaneous force acts over the next step. Cutout one-based, 0 means none.",
-      scope:"Hypothetical isothermal pipe, sealed tail, single head request, no leakage. Effective valves and shoe forces. No locomotive air cylinders, wheel slide, temperature or emergency model.",
+      scope:viaWheels?"Hypothetical isothermal pipe, sealed tail, single head request. brake_N is total tangential shoe capacity, before rail contact. The direct adhesion cap is inactive. No leakage, locomotive cylinders, temperature or emergency model.":
+        "Hypothetical isothermal pipe, sealed tail, single head request, no leakage. Effective valves and shoe forces. No locomotive air cylinders, wheel slide, temperature or emergency model.",
       taps:this.cars.map(({slot,at,j,drop_s,contact_s})=>({slot,station_from_head_m:at,cell:j,drop_s,contact_s}))}
   }
 }
