@@ -10,6 +10,9 @@ Agents act under an authority model with **no movement or safety-critical effect
 
 Every number the system emits says how it is known. An admitted filing can be reproduced exactly at its own scope. Every model claim about real carrier operations waits for measured error on its own functional.
 
+For the **[offline 3D freight simulator](#compare-distributed-power-on-the-mojave-corridor)**,
+open `franken_railroads/Start.html` on the prepared drive.
+
 ---
 
 ## Explore US rail geography and reported equipment offline
@@ -77,10 +80,130 @@ python3 -B tools/public_rail/map.py "$data/replay"
 FRR_RAIL_SNAPSHOT="$data/replay" python3 -B -m unittest discover -s tools/public_rail -v
 ```
 
+## Compare distributed power on the Mojave corridor
+
+Open **`franken_railroads/Start.html`** at the root of the prepared USB
+drive. Bookmark this file. The same launcher on the scratch SSD opens
+the standalone edition. Both start in the **BDX-0091** distributed-power
+experiment. The full edition also has the national archive and markings.
+The 3D viewer is an offline research tool separate from the Rust kernel.
+It uses FrankenThreeD for rendering and poses and JavaScript reductions
+of two FrankenSim laws for longitudinal dynamics.
+
+### Run the experiment
+
+1. Under **Power along the train**, select **U2 · middle**. The camera
+   follows the middle locomotive's front truck. The three labels give
+   wheel slip relative to that locomotive. Choose **Selected unit** in
+   the camera menu to see its position between the cars. The upper
+   readout follows the selected unit in these two views. Wheel power
+   and friction heat below the scene cover the entire train.
+2. Seek to zero and press **Run train**. The dashed lines show requested
+   effort scaled to the locomotive ratings. Solid lines give actual
+   modeled force at the rail. The dark freight blocks show car loading.
+   Select a car to inspect the coupler ahead of it.
+3. Choose **Compare with head power**. The first run moves all engines
+   to the head. The second keeps their positions and removes the delay.
+   The last uses your settings. Zero delay needs just two runs. All
+   start at the same head station and entry speed, with the same cars
+   in the same order and the same total mass.
+4. Choose **Try 4 s delay**. Watch the orange compression peak as the
+   lead engine starts braking. Click a force history to seek the selected
+   train. **Peak draft** and **Peak buff** locate the relevant coupler
+   and nearest 20 ms frame. The white diamonds mark the full-resolution
+   peaks, which may fall between frames.
+5. **Save trial · JSON** includes the comparison after you run it.
+   Changing an input clears the prior comparison. **Load example**
+   restores the original placement, rolling conditions and controls.
+
+Use **Middle units**, **After freight car** and **Rear units** to move
+power among up to six ET44ACs with one to sixty cars. One unit always
+leads. A middle block needs cars on both sides. **Car loading** moves
+payload toward one end with a linear ramp, keeping the mean load fixed.
+At 80% load, heaviest first runs from 100% to 60% of each car's rating.
+
+### What changes when a remote command arrives late?
+
+The example starts 60,889 m along the eastbound model at 18 mph with
+three ET44ACs, eighteen 28,600-gallon tank cars at 80% load and 12 mm
+of total slack at each connection. The locomotives occupy positions 1,
+11 and 21. Rolling resistance is 2‰. Friction falls from 0.34 to 0.09
+over a 26 m patch beginning 18 m ahead of the starting head position.
+Every unit begins with zero motor torque. The lead requests full
+continuous traction at 0 s, coasts at 4 s and requests half dynamic
+braking at 6 s. Each remote receives **every** edge after the same
+chosen delay. Motor torque responds over time.
+
+| 12-second model run | Peak draft kN | Peak buff kN | Head speed at 12 s, m/s | Drive MJ | Brake MJ |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All at head | 1,090.9 | 770.0 | 5.845 | 39.6 | 24.5 |
+| Distributed in sync | 377.3 | 377.3 | 5.867 | 39.8 | 26.2 |
+| Distributed, 1 s delay | 500.8 | 483.5 | 6.177 | 39.7 | 23.2 |
+| Distributed, 4 s delay | 425.2 | 929.2 | 6.433 | 39.6 | 14.2 |
+
+With a four-second delay the remotes first receive the brake command
+at 10 s. The comparison holds elapsed time fixed. The trains finish
+at different speeds and have done different amounts of braking work.
+Compression increases even though peak tension falls. Halving the step
+from 0.25 to 0.125 ms changes that compression peak from 929.19 to
+929.63 kN. This checks numerical sensitivity for one case.
+
+The `--sweep` experiment crosses two starting stations (60,200 and
+60,889 m), three slack values (0, 12 and 25 mm), three load orders,
+two command schedules and three delays (0.25, 1 and 4 s). The 108
+comparisons reuse the same head and synchronous controls across delays.
+These are deterministic scenarios. They have no statistical weights.
+
+* All 54 braking comparisons finished. Against all-head power, tension
+  fell in 54/54 and exit speed rose in 54/54. Compression fell in all
+  36 shorter-delay cases and rose by 55.2–242.8 kN in all 18 four-second
+  cases.
+* The other schedule coasts at 3 s and reapplies half traction at 6 s.
+  Its 18 all-head controls exceeded modeled gear travel at 7.8945–8.26 s.
+  All 54 affected comparisons retain the stop and omit the 12 s difference.
+  Exceeding the model's domain gives no evidence of physical breakage.
+
+These results support questions about timing and load distribution
+**within this model**. They cannot establish a safe placement or radio
+delay. No measured ET44AC remote timing, calibrated gear hysteresis,
+initial drawbar preload or surveyed rail profile is available here.
+The separate historical [field comparison](#how-does-force-travel-through-the-train)
+still misses recorded positions by more than the constant-speed baseline.
+To test the mechanism on real equipment, use synchronized command,
+wheel speed and calibrated coupler measurements with known vehicle
+positions, loading, initial state and track profile.
+
+### Reproduce a saved trial
+
+The launcher opens `current/index.html#distributed` under the edition's
+output directory. Other starting modes are `#coupled` (two leading units),
+`#axles` (rigid baseline), `#motion` (stop and restart) and `#mojave`
+(corridor). Append the mode to `Start.html` or open the corresponding
+current page directly in a new tab.
+
+The download records `edition`, `edition_mode`, `build_id`, profile
+digests, source identities, direction, origin, train and solver inputs.
+The build ID hashes the assembled page before insertion of the ID itself.
+The publication digest covers the final file. In `order`, unit and car
+indices start at zero. The UI counts from one. For the same inputs,
+`axles.simulate` in `tools/public_rail` reconstructs the trial using the
+oriented route and the result of `pass_run.evaluate`. See `run` in
+`test_formation.cjs` for the exact call.
+
+Each `command_edges` entry specifies seconds and signed target fraction.
+Commands act from that edge forward. At a later edge the saved frame
+describes the step just completed. The next step uses the new target.
+Each `frames[].units` entry gives commanded fraction, signed rail force,
+body speed and net drawbar load. `placement_comparison` gives the
+controls, sampled histories, all-step extrema and differences. Compare
+`integrated_s` with `last_sample_s` for a stopped run. A null
+`selected_minus_head` means the full window was unavailable.
+
 ## Drive a freight train across the Mojave corridor
 
-Open `terrain/mojave/index.html#mojave` on the prepared USB drive, or open
-the file and choose **Mojave corridor**. The page starts at the upper pass
+Open `Start.html#mojave` or choose **Mojave corridor** from the
+[current simulator](#compare-distributed-power-on-the-mojave-corridor).
+The direct corridor link starts at the upper pass
 of Tehachapi Loop. Use **Lower pass** and **Upper pass** to see the same
 map position at two heights. **Hide terrain** reveals the buried track.
 Choose **Start** to begin at the first position that fits the whole train.
@@ -149,11 +272,11 @@ from the Rust movement replay.
 
 ### How do the individual ET44AC axles respond?
 
-Open a new corridor export at `index.html#axles` or select **Axle dynamics**
+Open `Start.html#axles` or select **Axle dynamics**
 from **Mojave corridor** to try the current location. The direct link opens
 3.2 seconds into a 12-second trial at an entry speed of 18 mph. Drag the
 clock to zero to see the torque build up. **Inspect truck** labels the first
-three axles of the lead unit. The plot and table can inspect any unit.
+three axles of the selected unit. The plot and table follow the selection.
 Try **Power off**, **Full dynamic brake**, reversing the train, changing
 the load or removing the 26 m patch of lower adhesion.
 
@@ -195,7 +318,7 @@ It cannot establish stopping distance, derailment risk or safe operation.
 
 ### How does force travel through the train?
 
-Open `index.html#coupled` or enable **Individual cars and coupler slack**
+Open `Start.html#coupled` or enable **Individual cars and coupler slack**
 under **Axle dynamics**. Every locomotive and car now has its own speed
 and position. Select any point on **Coupler forces** to seek to a time
 and connection. The first row joins vehicles 1 and 2. Green means tension
@@ -262,7 +385,9 @@ command history independently. Changing the experiment clears the comparison.
 
 For a load cell, use `frr.coupler-observations/v1`, the same `unit_id`,
 `source` and `time_zero`, plus counts `engines` and `cars`, a one-based
-`link` from the front, and `positive` set to `draft`. Supply at least two
+`link` from the front, and `positive` set to `draft`. Distributed power
+also requires `powered_slots` in order, e.g. `[1, 11, 21]` for the
+example. Supply at least two
 ordered, nonoverlapping rows with `start_s`, `end_s` and `mean_force_N`.
 Each window must span at least one solver step within the integrated
 trial. Replay integrates the signed impulse over each window, including
@@ -278,7 +403,20 @@ node tools/public_rail/test_axles.cjs
 node tools/public_rail/test_axles.cjs --browser
 node tools/public_rail/test_coupling.cjs
 node tools/public_rail/test_coupling.cjs --browser
+node tools/public_rail/test_formation.cjs
+node tools/public_rail/test_formation.cjs --browser
+FRR_SHOTS="$(mktemp -d "$BUILD_SSD/scratch/placement.XXXXXXXX")"
+echo "$FRR_SHOTS/placement.csv"
+FRR_SHOTS="$FRR_SHOTS" node tools/public_rail/test_formation.cjs --sweep
+unset FRR_SHOTS
 ```
+
+The CSV contains one row per scenario with separate head, synchronous
+and selected columns. Filter by `matched` before comparing full-window
+peaks or final samples. `loading` is −1 for heaviest last, 0 for equal
+shares and 1 for heaviest first. `cycle` is the braking program.
+`reapply` is the return to traction. The browser test also accepts
+`FRR_SHOTS` to save the downloaded trace and views in a fresh folder.
 
 The browser uses the checked-in reduction. Reproduce it outside the
 railroad workspace with a local FrankenSim checkout containing revision
@@ -319,8 +457,7 @@ python3 -B tools/public_rail/gear_reference.py --extract "$gear_dir/probe.log" |
 
 ### What does a stop at Tehachapi cost?
 
-Open the standalone motion page or append `#motion` to a newly built
-corridor page. Choose **Watch the stop · 20×**. The train approaches the
+Open `Start.html#motion`. Choose **Watch the stop · 20×**. The train approaches the
 upper crossing, brakes to rest, waits and starts climbing again. The clock
 starts 35 simulated seconds before arrival for this preview. Choose
 **Start** to travel from the beginning instead. Click either chart to
@@ -357,7 +494,7 @@ An unavailable trip has no trace or trip totals.
 
 ### Inspect the train
 
-Open the standalone page, or open the archive edition with `#motion`.
+Open `Start.html#motion` in either edition.
 Choose **Rail level** to watch the wheelsets and running gear, **First car**
 to ride alongside the freight, or **Flyover** to see the consist on a bend.
 **Lead unit**, **Chase** and **Overview** give front, rear and wide views.
@@ -418,6 +555,42 @@ directory for the scenery test. It checks all 64 selections, renders both
 directions, checks the controls at narrow widths and compares idle frames
 before and after seeking across terrain tiles. Review the images for visual
 quality. The pixel checks catch missing detail, blank renders and drift.
+
+### Publish the current simulator
+
+Run the tests on two freshly built pages as above. The first publication
+command below previews the national installation. Review its paths and
+the edition ID before adding `--apply` to the same command. The publisher
+requires distinct byte-identical exports, checks the embedded build ID and
+checks the national source page and California layer. The standalone
+equivalent takes the standalone output root as its first argument and
+omits `--home`. Use `--previous` with the reviewed SHA-256 of the entire
+previous `current/index.html` to upgrade an existing installation.
+
+```sh
+python3 -B -m unittest discover -s tools/public_rail -p test_publish.py -v
+python3 -B tools/public_rail/publish.py "$data/terrain" \
+  "$FRR_TWIN/index.html" "$FRR_TWIN_REPEAT/index.html" --home "$(dirname "$data")"
+```
+
+Use the national `FRR_TWIN` and `FRR_TWIN_REPEAT` from the archive
+build for that command. After installation verify the real launcher
+and an earlier bookmark offline.
+
+```sh
+FRR_TWIN="$data/terrain/current" FRR_LAUNCH="$(dirname "$data")/Start.html" \
+  FRR_BOOKMARK="$data/terrain/mojave-coupled/index.html" \
+  node tools/public_rail/test_formation.cjs --browser
+```
+
+Known older `mojave-*` bookmarks forward to the current page and preserve
+the starting modes above. To redirect another supported build, supply
+`--retire mojave-NAME=SHA256` once per reviewed page on both preview and
+apply. Its original bytes remain in that directory as
+`archived-<sha256>.html` so relative source links keep working.
+The pinned `terrain/mojave/index.html` and `terrain/us-runs/index.html`
+are rebuild inputs and still open their historical versions. Keep them
+in place. Use the launcher for experiments.
 
 ## Replay car supply with weekly public service observations
 

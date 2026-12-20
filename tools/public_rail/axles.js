@@ -3,6 +3,7 @@
 const {work,forces,pound}=require("./traction.js")
 const reference=require("./contact.json")
 const {Chain}=require("./coupling.js")
+const {arrange,edition}=require("./formation.js")
 
 // CN 3048. Pixel X of five visible journal centres, rear to front, on
 // the original 4288 x 2848 image. The forwardmost journal is obscured.
@@ -134,10 +135,8 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
   if(![power,motorLimit,brakeLimit,locoMass].every(x=>Number.isFinite(x)&&x>0))
     throw RangeError("Incomplete locomotive limits")
   let v=p.mph*.44704,s=origin,accel=0,force=0,steps=0,peakSlip=0
-  const units=Array.from({length:p.engines},(_,i)=>({i,pull:0,
-    offset:i*engine.pulling_m+(formation&&i>=formation.head?model.size.length*p.cars:0)}))
-  const chain=input.coupling==null?null:new Chain(input.coupling,units,engine,model,p,mass,
-    formation?.head??p.engines,origin,route.grades)
+  const {order,units,target}=arrange(engine,model,p,input,formation)
+  const chain=input.coupling==null?null:new Chain(input.coupling,units,order,p,mass,origin,route.grades)
   const wheels=units.flatMap(unit=>geom.offsets_m.map(offset=>({
     unit,offset:unit.offset+offset,omega:v/r,angle:0,
     a:0,b:0,stored:0,heat:0,f:0,torque:0
@@ -155,12 +154,14 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
         angle_rad:w.angle,omega_rad_s:w.omega,motor_rpm:w.omega*gear*30/Math.PI,
         axle_Nm:w.torque,normal_N:w.normal,contact_N:w.f,mu:w.mu,
         slip_mps:w.omega*r-(w.unit.body?.v??v),heat_J:w.heat
-      })),...ledger,vehicles:chain?.sample()})
+      })),...ledger,vehicles:chain?.sample(),
+      units:units.map(u=>({command:u.command,rail_N:u.pull,speed_mps:u.body?.v??v,
+        draw_N:u.body?.draw??null}))})
   }
   function prepare(){
     for(const u of units){
       const x=(u.body?origin+u.body.distance:s)-u.offset-engine.pulling_m/2
-      u.command=formation?formation.command(u.i,steps*dt):command
+      u.command=target(u,steps)
       const grade=route.grades[index(route.grades,x)][1]
       const load=forces(locoMass,grade,p.rolling)
       u.normal=locoMass*9.80665/Math.hypot(1,grade)
@@ -246,7 +247,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       break
     }
     for(const u of units)u.pull=0
-    if(chain)chain.advance(dt,ledger)
+    if(chain)chain.advance(dt,ledger,(steps+1)*dt)
     else ledger.external_J+=drag*ds
     ledger.stored_J=0
     for(const w of wheels){
@@ -285,7 +286,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
   // On an early stop the last trial has uncommitted contact loads.
   // Publish only fully sampled states, flag the shorter time window.
   return {schema:"frr.axle-experiment/v1",scope:"uncalibrated longitudinal experiment",
-    calibrated_unit:null,measured_grade:null,contact_model:reference.model,
+    edition,order,calibrated_unit:null,measured_grade:null,contact_model:reference.model,
     frankensim_revision:reference.revision,contact_limits:limits,hard_fraction:hard,
     assumptions,input,geometry:geom,engine,car:model.id,car_source:model.source.url,
     dimensions:model.dimensions,car_length_m:model.size.length,train:p,origin_m:origin,
@@ -395,6 +396,11 @@ function compareForce(run,record,replay){
     !Array.isArray(record.rows)||record.rows.length<2)
     throw Error("Check coupled mode, source, consist, link, timing and sign")
   let previous=0
+  const slots=run.order.flatMap((b,i)=>b.unit===null?[]:[i+1])
+  if(slots.at(-1)>slots.length||record.powered_slots!=null){
+    if(!Array.isArray(record.powered_slots)||record.powered_slots.length!==slots.length||
+      slots.some((n,i)=>record.powered_slots[i]!==n))throw RangeError("Check one-based powered_slots in train order")
+  }
   const rows=record.rows.map(row=>{
     const {start_s:a,end_s:b,mean_force_N:observed_N}=row??{}
     if(![a,b,observed_N].every(Number.isFinite)||a<previous||b>run.integrated_s||

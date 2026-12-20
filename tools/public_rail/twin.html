@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>American freight · Rail terrain</title>
+<title>FrankenRailroads · Distributed power · BDX-0091</title>
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -149,6 +149,38 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 #gearPanel{margin-top:12px;padding:12px;background:#10171d;border-radius:8px}
 #gearPanel b{color:var(--mint)}
 #gearPanel .buff{color:#ffac70}
+#formation{background:#10191e;border:1px solid #2b3d45;border-radius:8px;padding:12px;margin-top:10px}
+#formation h3{margin:0}
+#formation .bar{justify-content:space-between}
+#formation button{padding:5px 9px}
+#consist{display:flex;align-items:stretch;gap:2px;min-height:32px;margin:12px 0 4px}
+#consist button{flex:1;padding:0;border-radius:3px;position:relative;overflow:hidden;background:#354652;border:0}
+#consist button:before{content:"";display:block;position:absolute;bottom:0;left:0;width:100%;height:var(--cargo);background:#738a96}
+#consist button.unit{background:#efb560;color:#192129;flex:1.7}
+#consist button.picked{box-shadow:inset 0 0 0 2px white;background:#88e0d1}
+#consist button:hover{outline:1px solid white}
+#groupNow,#loadSpan{color:var(--mint)}
+#powerTrace{display:block;background:#111b22;width:100%;height:96px;cursor:crosshair}
+#powerTicks{display:flex;justify-content:space-between;color:#c0cbd0;font-size:12px}
+#placement{font-size:13px;overflow-wrap:anywhere}
+#placement td{padding:5px 3px;text-align:right}
+#placement td:first-child{text-align:left}
+#placement tr:last-child{color:var(--mint)}
+#placement tr:first-child{color:#b2c0ca}
+#placement strong{color:var(--gold)}
+#placement .difference{font-variant-numeric:tabular-nums;line-height:1.6}
+#placement .signals{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;align-items:center;color:#bfcdd1;margin:9px 0}
+#placement .signals div{position:relative}
+#placement .signals canvas{display:block;width:100%;height:88px;background:#0a1116;border-radius:4px;cursor:crosshair}
+#placement .signals i{position:absolute;top:0;bottom:0;width:1px;background:#fff;pointer-events:none}
+#placement .signals b{position:absolute;width:7px;height:7px;background:white;border:1px solid #10191e;transform:translate(-50%,-50%) rotate(45deg);pointer-events:none}
+#formation label{margin:0}
+#powerInputs{padding:9px 0 2px}
+#powerInputs select{padding:7px 4px}
+#powerInputs p,#formation p{margin:4px 0}
+#formation .groupKey{color:var(--gold)}
+#unitKeys{display:flex;gap:5px;flex-wrap:wrap}
+@media(max-width:630px){#placement{font-size:11px}#consist{gap:1px}#consist button{font-size:10px}#formation{padding:8px}}
 #gearPanel p{margin:6px 0 0;font-size:13px}
 #wheelPlot{background:#10171d;width:100%;height:132px;display:block;cursor:crosshair;border-radius:6px}
 #wheelTable table{width:100%;font-size:13px}
@@ -173,7 +205,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 </style>
 <header><div><div class="brand">
 <svg viewBox="0 0 44 40" aria-hidden="true" fill="currentColor"><path d="M0 36 14 4h5L9 36zm35 0L25 4h5l14 32zM14 28h16l1 5H13zm2-9h12l1 4H15zm2-8h8l1 3H17z"/></svg>
-<div><div class="kicker">FrankenRailroads</div><h1>American freight</h1></div></div>
+<div><div class="kicker">FrankenRailroads · <span id="edition">BDX-0091</span></div><h1>American freight</h1></div></div>
 <nav aria-label="Views"><button id="loop">Tehachapi</button><button id="pass" hidden>Mojave corridor</button><button id="axles" hidden>Axle dynamics</button><button id="shop">Equipment</button><button id="map">US network</button><button id="history">Markings</button></nav>
 </div></header>
 <main>
@@ -184,7 +216,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div id="motionReadout" hidden><b id="velocity"></b><span id="effort"></span></div>
 <button id="drive" hidden>Run train</button>
 <div id="tools">
-<select id="lens" aria-label="Camera position"><option value="cab">Lead unit</option><option value="track">Rail level</option><option value="gear">Front truck</option><option id="drawLens" value="draw" hidden>Coupler</option><option value="freight">First car</option><option value="chase">Chase</option><option value="air">Flyover</option><option value="wide">Overview</option></select>
+<select id="lens" aria-label="Camera position"><option value="cab">Lead unit</option><option value="track">Rail level</option><option value="gear">Front truck</option><option id="unitLens" value="unit" hidden>Selected unit</option><option id="drawLens" value="draw" hidden>Coupler</option><option value="freight">First car</option><option value="chase">Chase</option><option value="air">Flyover</option><option value="wide">Overview</option></select>
 <button id="dusk" title="Switch to dusk" aria-label="Dusk lighting" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 17h20M5 21h14M6 15a6 6 0 0 1 12 0M12 2v4M3 6l3 3m15-3-3 3M2 12h2m16 0h2"/></svg></button>
 <button id="reset" title="Fit view" aria-label="Fit view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 6M4 4v7h7"/></svg></button>
 <button id="labels" title="Hide controls · Tap the scene or press H to restore" aria-label="Hide controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.6"/></svg></button>
@@ -197,6 +229,26 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div class="bar"><b id="traceTime"></b><label>Replay speed <select id="slow"><option value=".1">0.1×</option><option value=".25">0.25×</option><option selected value="1">1×</option></select></label>
 <a id="saveTrace" download="et44ac-axles.json">Save trial · JSON</a></div>
 <input type="range" id="timeStep" aria-label="Trial time" min="0" max="600" step="1">
+<section id="formation" hidden>
+<div class="bar"><h3>Power along the train</h3><small id="groupCaption"></small></div>
+<div id="consist" role="group" aria-label="Select a powered unit or the link in front of a car"></div>
+<div class="bar"><small><span class="groupKey">Locomotives</span> · Car shading shows payload</small><small>Head → Rear</small></div>
+<div id="unitKeys"></div>
+<p id="groupNow"></p>
+<canvas id="powerTrace" width="1600" height="192" aria-label="Command fraction and signed wheel force for each unit. Select a time or use the trial slider."></canvas>
+<div id="powerTicks"></div>
+<p class="note">Dashed · requested effort scaled to rated force. Solid · force at the rail. Zero runs through the center.</p>
+<div class="bar"><button id="findDraft">Peak draft</button><button id="findBuff">Peak buff</button>
+<button id="comparePower">Compare with head power</button>
+<button id="delayTest">Try 4 s delay</button></div>
+<div id="placement" role="status"></div>
+<details><summary>How to read this experiment</summary>
+<p>Choose the locomotive count and freight load, then assign remote units. One locomotive always leads. Click a locomotive to follow its truck, or a freight car to see the coupler ahead. The timeline uses the same clock as the force map below.</p>
+<p>Start from free rolling. Only the remote units wait for the selected delay. Every command then passes through the motor and wheel model. The delay is a timing experiment, independent of actual radio equipment. Freight gradients move the same payload toward one end.</p>
+<p>Compare keeps the route, commands, friction, car order, load and entry speed fixed. All at head removes the delay. In sync preserves placement and removes only the delay. The table shows extrema from every integration step. Peak buttons seek the nearest 20 ms frame. A stopped case has no full-window difference.</p>
+<p>Try 4 s delay changes only the remote timing and runs the comparison again. Watch compression during the transition to dynamic braking. Later braking leaves less time to slow the train before the trial ends. Compare speed and brake work alongside both force peaks.</p>
+<p>Uncalibrated. Slack, gear damping, adhesion and rail grade are assumptions. There is no air brake propagation, measured remote timing, curve resistance or lateral dynamics. The field comparison uses a separate historical train.</p>
+</details></section>
 <section id="gearPanel" hidden>
 <div class="bar"><strong>Coupler forces</strong><span><b>Draft +</b> · <b class="buff">Buff −</b></span></div>
 <small>Head to rear, top to bottom · Select a link and time</small>
@@ -216,7 +268,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <details><summary>Compare with recorded speeds or coupler forces</summary>
 <p>Use a local JSON file with synchronized head speed and every wheelset’s angular speed, leading axle first. Time zero is the command edge. Match the unit, consist, entry speed, track, input history and sensor locations yourself. No fitting or extrapolation.</p>
 <p class="note">Use schema “frr.axle-observations/v1”, unit_id, source, time_zero “command” and at least two rows in an array called rows. Each row needs seconds, speed_mps and an array called omega_rad_s.</p>
-<p>For an instrumented coupler, enable individual cars. Use “frr.coupler-observations/v1”, unit_id, source, engines, cars, link (1 is the first connection), time_zero “command” and positive “draft”. Supply at least two nonoverlapping windows in rows with start_s, end_s and mean_force_N. The comparison integrates every solver step over each window. Match the physical gear and initial slack independently.</p>
+<p>For an instrumented coupler, enable individual cars. Use “frr.coupler-observations/v1”, unit_id, source, engines, cars, link (1 is the first connection), time_zero “command” and positive “draft”. Supply at least two nonoverlapping windows in rows with start_s, end_s and mean_force_N. For distributed power, include powered_slots, the ordered one-based positions of the locomotives in the train. The comparison integrates every solver step over each window. Match the physical gear and initial slack independently.</p>
 <input id="readSensors" type="file" accept=".json,application/json" aria-label="Observation JSON"><div id="residuals" role="status"></div></details>
 </section>
 <div id="route">
@@ -269,6 +321,16 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div class="pair" id="gearInputs" hidden>
 <label>Total free play<select id="freePlay"><option value="0">0 mm</option><option value="12" selected>12 mm</option><option value="25">25 mm</option></select></label>
 <label>Stiffness scale<select id="stiffness"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+</div>
+<div id="powerInputs" hidden>
+<div class="bar"><strong>Distributed power</strong><button id="demoPower">Load example</button></div>
+<div class="pair">
+<label>Middle units<select id="midUnits"></select></label><label>Rear units<select id="rearUnits"></select></label>
+<label>After freight car<select id="afterCar"></select></label><label>Remote delay<select id="powerDelay"><option value="0">In sync</option><option value=".25">0.25 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="4">4 s</option></select></label>
+</div>
+<label>After initial command<select id="sequence"><option value="steady">Hold throughout</option><option value="cycle">Coast at 4 s · Half brake at 6 s</option><option value="reapply">Coast at 3 s · Half traction at 6 s</option><option value="release">4 s coast to end</option></select></label>
+<label>Car loading<select id="loading"><option value="0">Equal shares</option><option value="1">Heaviest first</option><option value="-1">Heaviest last</option></select></label>
+<p class="note" id="loadSpan"></p>
 </div>
 <details><summary>Vary mechanical assumptions</summary>
 <div id="assumptions"></div>

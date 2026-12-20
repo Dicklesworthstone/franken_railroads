@@ -130,6 +130,9 @@ function vehicle(m,loco,outline,index=0) {
   } else box(g,yellow,0,.15,0,l-.05,.18,.18)
   return g
 }
+function selectedUnit(){
+  return trialFrame?vehiclesOnRail.find(g=>g.userData.unit===Number($("showUnit").value)):vehiclesOnRail[0]
+}
 function draw() {
   if(!document.hidden && view!=="history"){
     const lead=vehiclesOnRail[0]
@@ -144,14 +147,15 @@ function draw() {
       if(!trialFrame||!lead||$("lens").value!=="gear"||view!=="pass")continue
       // Place the callout over the projected axle of the actual truck.
       // The mobile camera keeps the same three journals in view.
-      const wheel=lead.trucks[1].wheels[2-i]
+      const picked=selectedUnit()
+      const wheel=picked.trucks[1].wheels[2-i]
       const projected=new T.Vector3(0,0,1.23).applyMatrix4(wheel.matrixWorld).project(camera)
       if(Math.abs(projected.x)>.97||projected.z>1||projected.z< -1)continue
       const x=(1+projected.x)*stage.clientWidth/2,y=(1-projected.y)*stage.clientHeight/2
       if(y<95||y>stage.clientHeight-55)continue
       tag.style.left=Math.max(40,Math.min(stage.clientWidth-40,x))+"px"
       tag.style.top=y+"px"
-      const w=trialFrame.axles[i]
+      const w=trialFrame.axles[6*picked.userData.unit+i]
       tag.textContent="A"+(i+1)+"  "+w.slip_mps.toFixed(2)+" m/s"
       tag.hidden=false
     }
@@ -479,7 +483,7 @@ function park(group,x,l) {
     bogie.position.copy(at(s)).sub(group.position).applyQuaternion(inv)
     bogie.quaternion.copy(inv).multiply(alignment(centerOf(s)))
     for(const wheel of bogie.wheels){
-      const w=trialFrame&&wheel.axle!=null?trialFrame.axles[group.userData.index*6+wheel.axle]:null
+      const w=trialFrame&&wheel.axle!=null?trialFrame.axles[group.userData.unit*6+wheel.axle]:null
       wheel.rotation.z=w?-w.angle_rad:-s*group.userData.pitch/wheel.radius
     }
   }
@@ -494,12 +498,15 @@ function cameraFit(){
   } else if(view==="loop"||view==="link"||view==="pass"){
     const s=station()
     if(follow&&!$("station").disabled){
-      const firstCar=vehiclesOnRail[Number($("engines").value)]?.userData
+      const firstCar=vehiclesOnRail.find(g=>g.userData.unit===null)?.userData
+      const picked=selectedUnit()?.userData
+      const focus=picked?s-headAt(picked):0
       const behind=vehiclesOnRail[Number($("drawLink").value)+1]?.userData
       const [back,rise,along,across,h,zoom]={
         cab:[9.44,2.29,24.6,16.5,1.68,1.74],
         track:[6.3,2.38,35.4,8.15,-.72,3.44],
-        gear:[(trial?.geometry??locoGeometry).offsets_m[1],.83,3.2,8.1,.24,1.42],
+        unit:[focus+engine.pulling_m/2-1.2,2.26,12,23,3.6,1.06],
+        gear:[focus+(trial?.geometry??locoGeometry).offsets_m[1],.83,3.2,8.1,.24,1.42],
         chase:[9.6,2.74,-18.8,-9.3,5.63,1],
         draw:[behind?s-headAt(behind):9,.84,-.18,3.12,.57,1.42],
         freight:[firstCar?s-headAt(firstCar)+.5*firstCar.length:9,2.1,22.6,14.3,1.5,1.56],
@@ -507,7 +514,7 @@ function cameraFit(){
       }[lens.value]
       camera.zoom=zoom
       const p=at(Math.max(0,s-back))
-      const dir=lens.value==="draw"?centerOf(s-back):
+      const dir=lens.value==="draw"||lens.value==="unit"||(lens.value==="gear"&&focus>1)?centerOf(s-back):
         lens.value==="freight"?at(Math.min(end,s-back+8)).sub(at(Math.max(0,s-back-8))).normalize():
         at(s).sub(at(s-18)).normalize()
       p.y+=rise
@@ -553,10 +560,11 @@ function vehicles(m,p) {
   const list=[]
   let offset=0
   for(let i=0;i<p.engines+p.cars;i++){
-    const loco=i<p.engines, l=loco?engine.pulling_m:m.size.length
-    const g=vehicle(m,loco,false,i)
+    const unit=trial?trial.order[i].unit:(i<p.engines?i:null)
+    const loco=unit!==null, l=loco?engine.pulling_m:m.size.length
+    const g=vehicle(m,loco,false,unit??i)
     const horizontal=l/Math.hypot(1,p.grade)
-    g.userData={index:i,offset,length:horizontal,pitch:Math.hypot(1,p.grade)}
+    g.userData={index:i,unit,offset,length:horizontal,pitch:Math.hypot(1,p.grade)}
     vehiclesOnRail.push(g)
     g.traverse(o=>{if(o.isMesh)list.push(o)})
     for(const o of [...g.children]){
@@ -618,6 +626,15 @@ function displayTrial(i,build,refit=false){
   pass.refreshTerrain(s,at(s))
   const grade=route.grades.findLast(row=>row[0]<=s)[1]
   $("title").textContent=(reversed?"West":"East")+" · "+num(s/1000,3)+" km · "+num(100*grade,2)+"% modeled"
+  if(["gear","unit"].includes($("lens").value)){
+    const j=Number($("showUnit").value),i=trial.order.findIndex(b=>b.unit===j)
+    const power=trialFrame.units[j]
+    $("velocity").textContent=num(power.speed_mps/.44704,2)+" mph"
+    $("effort").textContent="U"+(j+1)+" · "+num(power.rail_N/1000,1)+" kN · "+num(trialFrame.seconds,2)+" s"
+    $("motionReadout").dataset.state=power.rail_N<0?"brake":"drive"
+    $("title").textContent="U"+(j+1)+" · "+trial.order[i].group+" · #"+(i+1)+" · "+
+      num(trialFrame.units[j].rail_N/1000,1)+" kN"
+  }
   if(trialFrame.vehicles&&$("lens").value==="draw"){
     const j=Number($("drawLink").value),force=trialFrame.vehicles.force_N[j]
     $("title").textContent="Link "+(j+1)+" · "+num(force/1000,1)+" kN · "+
@@ -660,6 +677,9 @@ function setupTrial(keep){
   const frame=keep?Number($("timeStep").value):Math.round(3.2/.02)
   trial=bench.run(route,m,p,origin)
   trial.requested_origin_m=requested
+  trial.build_id=$("edition").dataset.build
+  if(trial.edition!==$("edition").textContent)throw Error("Experiment and viewer editions differ")
+  trial.edition_mode=relief.standalone?"standalone":"archive"
   trial.profile_sha256={dem:relief.route.dem_sha256,layer:relief.route.layer_sha256}
   displayTrial(Math.min(frame,trial.frames.length-1),p)
 }
@@ -1010,7 +1030,8 @@ function switchView(next,approach=false){
   if(trialMode)bench.clear()
   trialMode=entering
   trial=trialFrame=null
-  if(!trialMode&&$("lens").value==="draw")$("lens").value="cab"
+  $("unitLens").hidden=!trialMode
+  if(!trialMode&&["draw","unit"].includes($("lens").value))$("lens").value="cab"
   for(const id of ["axleControls","tracePanel","trialEvidence"])$(id).hidden=!trialMode
   $("status").hidden=$("numbers").hidden=$("method").parentElement.hidden=
     $("efficiency").parentElement.hidden=trialMode
@@ -1167,7 +1188,27 @@ window.addEventListener("pagehide",event=>{
 })
 resize()
 const preview=pass&&(location.hash==="#motion"||(relief.standalone&&!location.hash))
+function distributedExample(){
+  for(const [id,val] of Object.entries({engines:3,cars:18,mph:18,load:80,rolling:2,
+    model:"28600-gallon-crude-oil-tank-car",effortStep:1,friction:.34,lowRail:.09,
+    freePlay:12,stiffness:1,loading:0,sequence:"cycle",powerDelay:1,lens:"cab"}))$(id).value=val
+  for(const [id,n] of [["midUnits",1],["rearUnits",1],["afterCar",9]]){
+    $(id).replaceChildren(new Option(String(n),n))
+  }
+  $("individualCars").checked=$("slipControl").checked=true
+  $("showUnit").replaceChildren(new Option("Unit 1",0))
+  reversed=false
+  origin=60889
+}
+$("demoPower").onclick=()=>{
+  distributedExample()
+  follow=true
+  $("close").setAttribute("aria-pressed",true)
+  bench.resetAssumptions()
+  setupTrial(false)
+}
 $("individualCars").checked=location.hash==="#coupled"
+if(pass&&location.hash==="#distributed")distributedExample()
 if(preview){
   $("mode").value="call"
   $("mph").value=45

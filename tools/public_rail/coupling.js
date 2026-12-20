@@ -45,23 +45,17 @@ function effort(g,x,dx,dt,out={}){
 }
 
 class Chain{
-  constructor(options,units,engine,car,p,mass,head,origin,grades){
+  constructor(options,units,order,p,mass,origin,grades){
     this.gear=settings(options)
     this.bodies=[]
     this.links=[]
     this.origin=origin
-    this.peak={draft_N:0,buff_N:0,stroke_m:0}
-    let offset=0
-    for(let i=0;i<p.engines+p.cars;i++){
-      const loco=i<head||i>=head+p.cars
-      const length=loco?engine.pulling_m:car.size.length
-      const kg=loco?engine.nominal_lb*pound:
-        (car.dimensions.light_lb+car.dimensions.limit_lb*p.load)*pound
+    this.peak={draft_N:0,buff_N:0,stroke_m:0,draft_link:null,buff_link:null,draft_s:null,buff_s:null}
+    for(const {unit,kg,length,offset} of order){
       const b={kg,offset,length,v:p.mph*.44704,distance:0,draw:0,section:0}
+      if(unit!==null)units[unit].body=b
+      if(this.bodies.length)this.links.push({x:0,force:0,stroke:0,stored:0,loss:0})
       this.bodies.push(b)
-      if(loco)units[i<head?i:i-p.cars].body=b
-      if(i)this.links.push({x:0,force:0,stroke:0,stored:0,loss:0})
-      offset+=length
     }
     const total=this.bodies.reduce((n,b)=>n+b.kg,0)
     if(Math.abs(total-mass)>1e-6)throw Error("Body mass mismatch")
@@ -114,7 +108,7 @@ class Chain{
     }
     throw Error("Unresolved coupled impulse")
   }
-  advance(dt,ledger){
+  advance(dt,ledger,seconds){
     ledger.gear_stored_J=0
     for(const b of this.bodies){
       b.v+=dt*b.accel
@@ -129,8 +123,16 @@ class Chain{
       this.bodies[i+1].draw-=l.force
       ledger.gear_stored_J+=l.stored
       ledger.gear_loss_J+=l.loss
-      this.peak.draft_N=Math.max(this.peak.draft_N,l.force)
-      this.peak.buff_N=Math.max(this.peak.buff_N,-l.force)
+      if(l.force>this.peak.draft_N){
+        this.peak.draft_N=l.force
+        this.peak.draft_link=i+1
+        this.peak.draft_s=seconds
+      }
+      if(-l.force>this.peak.buff_N){
+        this.peak.buff_N=-l.force
+        this.peak.buff_link=i+1
+        this.peak.buff_s=seconds
+      }
       this.peak.stroke_m=Math.max(this.peak.stroke_m,Math.abs(l.stroke))
     })
   }

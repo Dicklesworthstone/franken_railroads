@@ -178,7 +178,13 @@ def page(source, model, three):
     html = html.replace(tag, '<script type="application/json" id="relief">'+packed+'</script>\n<script>'+js+'</script>')
     html = html.replace('href="layers.json"', 'href="../us-runs/layers.json"').replace(
         'href="corridor.json"', 'href="../us-runs/corridor.json"')
-    return html.encode()
+    # Identify the entire unmarked offline page, including the embedded
+    # data, renderer and controls. Never use a build date as an identity.
+    marker = '<span id="edition">'
+    if html.count(marker) != 1:
+        raise ValueError("missing or duplicated edition marker")
+    identity = sha256(html.encode()).hexdigest()
+    return html.replace(marker, f'<span id="edition" data-build="{identity}">').encode()
 
 
 def repack(path):
