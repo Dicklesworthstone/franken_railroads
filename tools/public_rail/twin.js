@@ -1,6 +1,8 @@
 import * as T from "three"
 import { OrbitControls } from "rail-orbit"
 import calc from "./traction.js"
+import axles from "./axles.js"
+import {dynamometer} from "./dynamometer.js"
 import links from "./link_run.js"
 import {corridor} from "./mojave.js"
 import {stock as rollingStock,trucks,shared,disposeStock} from "./iron.js"
@@ -9,6 +11,8 @@ import {daylight,disposeCountry,footprint,landscapeMaterial,meadow,roadbed,studi
 const $=id=>document.getElementById(id)
 const data=JSON.parse($("payload").textContent)
 const {engine,models,rail,sites,stock}=data
+const locoGeometry=axles.geometry(engine)
+let trialMode=false, trial, origin, trialFrame
 let route=data.route, selectedLink, reversed=false, runURL
 const num=(v,n=0)=>v==null?"—":v.toLocaleString("en-US",{maximumFractionDigits:n})
 function node(tag,text) {
@@ -53,6 +57,13 @@ function error(e) {
 }
 
 const stage=$("stage")
+const tags=Array.from({length:3},()=>{
+  const tag=node("span","")
+  tag.className="axleTag"
+  tag.hidden=true
+  stage.append(tag)
+  return tag
+})
 const renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:"high-performance"})
 renderer.setPixelRatio(Math.min(1.65,Math.max(1.25,window.devicePixelRatio)))
 renderer.outputColorSpace=T.SRGBColorSpace
@@ -104,7 +115,7 @@ function vehicle(m,loco,outline,index=0) {
   const {l,w,h}=d
   // Missing section dimensions are never replaced with a generic car.
   if(w && h) {
-    const spacing=loco?l*.608:(m.size.centers??l*.74)
+    const spacing=loco?(trial?.geometry??locoGeometry).truck_centers_m:(m.size.centers??l*.74)
     trucks(g,engine,loco,spacing)
     const limited=!loco&&drawingLimit(m)
     if(!limited)g.add(rollingStock(m,d,loco,index))
@@ -126,6 +137,22 @@ function draw() {
     if(tail)footprint(station()-tail.offset-tail.length,station())
     else footprint(0,0)
     renderer.render(scene,camera)
+    for(const [i,tag] of tags.entries()){
+      tag.hidden=true
+      if(!trialFrame||!lead||$("lens").value!=="gear"||view!=="pass")continue
+      // Place the callout over the projected axle of the actual truck.
+      // The mobile camera keeps the same three journals in view.
+      const wheel=lead.trucks[1].wheels[2-i]
+      const projected=wheel.localToWorld(new T.Vector3(0,0,1.23)).project(camera)
+      if(Math.abs(projected.x)>.97||projected.z>1||projected.z< -1)continue
+      const x=(1+projected.x)*stage.clientWidth/2,y=(1-projected.y)*stage.clientHeight/2
+      if(y<95||y>stage.clientHeight-55)continue
+      tag.style.left=Math.max(40,Math.min(stage.clientWidth-40,x))+"px"
+      tag.style.top=y+"px"
+      const w=trialFrame.axles[i]
+      tag.textContent="A"+(i+1)+"  "+w.slip_mps.toFixed(2)+" m/s"
+      tag.hidden=false
+    }
   }
 }
 function fit(center,offset,range=16000) {
@@ -330,7 +357,18 @@ function step(ms){
   const delta=Math.min(250,Math.max(0,ms-previous))
   if(delta<1000/30){animation=requestAnimationFrame(step);return}
   previous=ms
-  trip.seconds+=delta*Number($("rate").value)/1000
+  trip.seconds+=delta*Number($(trialMode?"slow":"rate").value)/1000
+  if(trialMode){
+    const i=Math.min(trial.frames.length-1,Math.floor(trip.seconds/trial.frame_period_s))
+    displayTrial(i)
+    if(i===trial.frames.length-1){
+      stop(false)
+      trip=null
+      finished=true
+      $("drive").textContent="Replay"
+    }else animation=requestAnimationFrame(step)
+    return
+  }
   const state=view==="pass"?passRun.advance(trip.start,trip.seconds):
     calc.traverse(trip.p,trip.k,trip.start,end,trip.seconds)
   const previousHead=view==="pass"&&!follow?at(station()):null
@@ -348,6 +386,18 @@ function step(ms){
     trip.k=pass.refresh(station(),at(station()),state.current)
     readings(trip.k,trip.p,true)
   }
+  moveVehicles()
+  profile(trip.k)
+  if(follow)cameraFit()
+  else draw()
+  if(state.complete){
+    stop(false)
+    finished=true
+    $("play").textContent=$("drive").textContent="Run again"
+    trip=null
+  }else animation=requestAnimationFrame(step)
+}
+function moveVehicles(){
   for(const g of vehiclesOnRail){
     park(g,station()-g.userData.offset,g.userData.length)
     g.updateMatrixWorld()
@@ -362,28 +412,25 @@ function step(ms){
       group.quaternion.copy(group.userData.car.quaternion)
     }
   }
-  profile(trip.k)
-  if(follow)cameraFit()
-  else draw()
-  if(state.complete){
-    stop(false)
-    finished=true
-    $("play").textContent=$("drive").textContent="Run again"
-    trip=null
-  }else animation=requestAnimationFrame(step)
 }
 $("drive").onclick=$("play").onclick=()=>{
   if(animation){stop(false);return}
   if(!trip){
-    if(station()>=end||finished){
-      $("station").value=$("station").min
-      if(view==="pass")cameraFit()
+    if(trialMode){
+      const time=Number($("timeStep").value)
+      trip={seconds:finished||time===trial.frames.length-1?0:time*trial.frame_period_s}
+      finished=false
+    }else{
+      if(station()>=end||finished){
+        $("station").value=$("station").min
+        if(view==="pass")cameraFit()
+      }
+      finished=false
+      const p=parameters()
+      if(view==="link")p.grade=route.grade
+      const start=station()
+      trip={p,k:view==="pass"?passRun.at(start):calc.work(engine,model(),p),start,seconds:0}
     }
-    finished=false
-    const p=parameters()
-    if(view==="link")p.grade=route.grade
-    const start=station()
-    trip={p,k:view==="pass"?passRun.at(start):calc.work(engine,model(),p),start,seconds:0}
   }
   $("play").textContent=$("drive").textContent="Pause"
   $("drive").classList.add("playing")
@@ -401,7 +448,10 @@ function park(group,x,l) {
     const s=x-l/2+bogie.center/group.userData.pitch
     bogie.position.copy(at(s)).sub(group.position).applyQuaternion(inv)
     bogie.quaternion.copy(inv).multiply(alignment(centerOf(s)))
-    for(const wheel of bogie.wheels)wheel.rotation.z=-s*group.userData.pitch/wheel.radius
+    for(const wheel of bogie.wheels){
+      const w=trialFrame&&wheel.axle!=null?trialFrame.axles[group.userData.index*6+wheel.axle]:null
+      wheel.rotation.z=w?-w.angle_rad:-s*group.userData.pitch/wheel.radius
+    }
   }
 }
 function cameraFit(){
@@ -418,6 +468,7 @@ function cameraFit(){
       const [back,rise,along,across,h,zoom]={
         cab:[9.44,2.29,24.6,16.5,1.68,1.74],
         track:[6.3,2.38,35.4,8.15,-.72,3.44],
+        gear:[(trial?.geometry??locoGeometry).offsets_m[1],.83,3.2,8.1,.24,1.42],
         chase:[9.6,2.74,-18.8,-9.3,5.63,1],
         freight:[firstCar?firstCar.offset+.5*firstCar.length:9,2.1,22.6,14.3,1.5,1.56],
         air:[54,2.5,42,117,83,1]
@@ -466,7 +517,7 @@ function vehicles(m,p) {
     const loco=i<p.engines, l=loco?engine.pulling_m:m.size.length
     const g=vehicle(m,loco,false,i)
     const horizontal=l/Math.hypot(1,p.grade)
-    g.userData={offset,length:horizontal,pitch:Math.hypot(1,p.grade)}
+    g.userData={index:i,offset,length:horizontal,pitch:Math.hypot(1,p.grade)}
     vehiclesOnRail.push(g)
     park(g,station()-offset,horizontal)
     g.updateMatrixWorld()
@@ -517,6 +568,64 @@ function seek(s){
 }
 const relief=$("relief")?JSON.parse($("relief").textContent):null
 const pass=relief?corridor({source:relief,engine,scene,colors,clear,track,num,$,seek}):null
+const bench=pass?dynamometer(engine,{table,metrics,num,link,reset:()=>update(true),
+  seek:i=>{stop(true);displayTrial(i)}}):null
+
+function displayTrial(i,build){
+  trialFrame=bench.show(i)
+  $("station").value=trialFrame.station_m
+  const s=station()
+  pass.refreshTerrain(s,at(s))
+  const grade=route.grades.findLast(row=>row[0]<=s)[1]
+  $("title").textContent=(reversed?"West":"East")+" · "+num(s/1000,3)+" km · "+num(100*grade,2)+"% modeled"
+  if(build)vehicles(model(),build)
+  else moveVehicles()
+  if(follow||build)cameraFit()
+  else draw()
+}
+function setupTrial(keep){
+  stop(true)
+  const p=parameters(),m=model(),span=calc.work(engine,m,p).length
+  route=pass.alignment(reversed)
+  end=route.end
+  $("station").min=span
+  $("station").max=end
+  $("station").disabled=$("close").disabled=false
+  $("grade").parentElement.hidden=true
+  $("scenarioType").textContent="FrankenSim · longitudinal contact"
+  $("scenario").textContent="ET44AC · axle dynamics"
+  $("mphCaption").textContent="Entry speed"
+  $("mph").setAttribute("aria-label","Entry speed")
+  for(const id of ["route","itinerary","inspect","shopNotes"])$(id).hidden=true
+  $("lens").hidden=$("drive").hidden=$("motionReadout").hidden=false
+  $("spec").replaceChildren(link(m.model,m.source.url),table(Object.entries(m.published)),
+    link("Wabtec ET44AC",engine.source.url),table(Object.entries(engine.ratings)))
+  // Keep the initial footprint on the corridor. When entering from the
+  // arrival endpoint leave room in front for the rolling trial.
+  const requested=origin
+  origin=Math.min(end-500,Math.max(span,requested))
+  $("trialLocation").textContent="Starting head · "+num(origin/1000,3)+" km"+
+    (Math.abs(origin-requested)>.001?" · adjusted for train length and forward track":"")
+  const frame=keep?Number($("timeStep").value):Math.round(3.2/.02)
+  trial=bench.run(route,m,p,origin)
+  trial.requested_origin_m=requested
+  trial.profile_sha256={dem:relief.route.dem_sha256,layer:relief.route.layer_sha256}
+  displayTrial(Math.min(frame,trial.frames.length-1),p)
+}
+$("flipTrial").onclick=()=>{
+  origin=end-origin+Number($("station").min)
+  reversed=!reversed
+  setupTrial(true)
+}
+$("pickSite").onclick=()=>{
+  switchView("pass")
+  seek(origin)
+}
+$("inspectTruck").onclick=()=>{
+  $("lens").value="gear"
+  $("lens").onchange()
+  stage.scrollIntoView({block:"nearest"})
+}
 function describeRun(m,run,grade){
   const {p,k,total,fits,start}=run
   const {id,net,a,b,source,length,miles}=selectedLink
@@ -539,6 +648,7 @@ function describeRun(m,run,grade){
   $("saveRun").download="experiment-"+id+".json"
 }
 function update(keep=false,approach=false){
+  if(trialMode)return setupTrial(keep)
   stop(true)
   const m=model(), settings=parameters(), national=view==="link"
   const mountain=view==="pass"
@@ -601,7 +711,7 @@ function update(keep=false,approach=false){
       ["Height",dims.height?num(dims.height,3)+" m":"Unknown"],[isLoco?"Nominal mass":"Tare",num((isLoco?engine.nominal_lb:m.dimensions.light_lb)*.45359237/1000,2)+" t"]])
   }
   $("shopNotes").replaceChildren(node("p",isLoco?
-    "Nominal coupler span, three-axle truck wheelbase and weight from TSB R16E0102. Width, height and wheel diameter from The Diesel Shop. Configurations differ. Body panels and truck placement are illustrative.":
+    "Nominal coupler span, three-axle truck wheelbase and weight from TSB R16E0102. Width, height and wheel diameter from The Diesel Shop. Configurations differ. Body panels are illustrative. Truck centers are estimated at "+num(locoGeometry.truck_centers_m,2)+" m from the CN 3048 photograph.":
     "Length basis · "+m.dimensions.length_basis+". The outline uses published extreme dimensions. Body details, wheels and fittings are illustrative."))
   const msg=!isLoco&&drawingLimit(m)
   if(msg){
@@ -835,6 +945,19 @@ async function marks(){
 $("mark").oninput=()=>marks().catch(error)
 for(const mark of stock.overlaps)$("stockStats").after(button(mark,()=>{$("mark").value=mark;marks().catch(error)}))
 function switchView(next,approach=false){
+  const entering=next==="axles"
+  const inCorridor=view==="pass"
+  if(entering){
+    next="pass"
+    if(!trialMode)origin=inCorridor?station():60889
+  }
+  if(trialMode)bench.clear()
+  trialMode=entering
+  trial=trialFrame=null
+  for(const id of ["axleControls","tracePanel","trialEvidence"])$(id).hidden=!trialMode
+  $("status").hidden=$("numbers").hidden=$("method").parentElement.hidden=
+    $("efficiency").parentElement.hidden=trialMode
+  $("axles").setAttribute("aria-pressed",trialMode)
   stop(true)
   camera.zoom=1
   stage.classList.remove("clean")
@@ -853,13 +976,13 @@ function switchView(next,approach=false){
   $("drive").hidden=true
   pass?.visible(next==="pass")
   if(next==="pass"){
-    reversed=false
-    follow=!!approach
+    if(!inCorridor)reversed=false
+    follow=!!approach||trialMode
     $("close").setAttribute("aria-pressed",follow)
   }
   regionSeq++
   const map=next==="map", loop=next==="loop"
-  for(const id of ["loop","pass","shop","map","history"]) $(id).setAttribute("aria-pressed",id===next||(next==="link"&&id==="map"))
+  for(const id of ["loop","pass","shop","map","history"]) $(id).setAttribute("aria-pressed",(!trialMode&&id===next)||(next==="link"&&id==="map"))
   $("studio").hidden=next==="history"
   $("stock").hidden=next!=="history"
   if (next==="history"){marks().catch(error);return}
@@ -879,7 +1002,11 @@ function switchView(next,approach=false){
   else update(false,approach)
 }
 for(const id of ["loop","shop","map","history"]) $(id).onclick=()=>switchView(id)
-if(pass)$("pass").onclick=()=>switchView("pass")
+if(pass){
+  $("pass").onclick=()=>switchView("pass")
+  $("axles").hidden=false
+  $("axles").onclick=()=>switchView("axles")
+}
 $("mode").onchange=$("dwell").onchange=()=>update(true)
 $("approach").onclick=()=>{
   $("mode").value="call"
@@ -975,6 +1102,8 @@ window.addEventListener("pagehide",event=>{
   for(const m of materials.values())m.dispose()
   if(geoURL) URL.revokeObjectURL(geoURL)
   if(runURL) URL.revokeObjectURL(runURL)
+  bench?.clear()
+  bench?.disposeField()
   pass?.dispose()
   renderer.dispose()
   renderer.forceContextLoss()
@@ -986,4 +1115,4 @@ if(preview){
   $("mph").value=45
   $("rate").value=20
 }
-switchView(pass&&(preview||location.hash==="#mojave")?"pass":"loop",preview)
+switchView(pass&&location.hash==="#axles"?"axles":pass&&(preview||location.hash==="#mojave")?"pass":"loop",preview)

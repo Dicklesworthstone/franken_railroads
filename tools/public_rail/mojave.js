@@ -155,16 +155,20 @@ export function corridor({source,engine,scene,colors,clear,track,num,$,seek}){
     }
   }
   visible(false)
+  function alignment(reverse){
+    if(!route||reverse!==route.reverse){
+      route=physics.orient(original,reverse)
+      lastKey=windowCenter=null
+    }
+    return route
+  }
   function configure(reverse,m,settings){
     const {engines,cars,load,mph,efficiency,rolling}=settings
     const p={engines,cars,load,mph,efficiency,rolling}
     const mode=$("mode").value,dynamic=mode!=="steady"
     const key=JSON.stringify([reverse,m.id,p,mode,$("dwell").value])
     if(key===lastKey)return {route,run,preview}
-    if(!route||reverse!==route.reverse){
-      route=physics.orient(original,reverse)
-      windowCenter=null
-    }
+    alignment(reverse)
     const steady=physics.evaluate(route,engine,m,p)
     run=steady
     let comparison=null
@@ -221,7 +225,7 @@ export function corridor({source,engine,scene,colors,clear,track,num,$,seek}){
       whole_train_run:total,first_failure:failure})
     return {route,run,preview}
   }
-  function refresh(s,position,current){
+  function refreshTerrain(s,position){
     const {size}=source.terrain
     const i=Math.floor(position.x/size),j=Math.floor(position.z/size)
     const key=[i,j,$("raw").checked].join("/")
@@ -237,6 +241,9 @@ export function corridor({source,engine,scene,colors,clear,track,num,$,seek}){
       track(rails,Math.max(0,s-4200),Math.min(route.end,s+4200))
       windowCenter=s
     }
+  }
+  function refresh(s,position,current){
+    refreshTerrain(s,position)
     const k=current??run.at(s)
     if(cursor){
       cursor(s)
@@ -255,5 +262,5 @@ export function corridor({source,engine,scene,colors,clear,track,num,$,seek}){
   function dispose(){
     for(const id of ["saveProfile","savePass"])if($(id).href)URL.revokeObjectURL($(id).href)
   }
-  return {configure,visible,refresh,dispose}
+  return {configure,visible,refresh,dispose,alignment,refreshTerrain}
 }

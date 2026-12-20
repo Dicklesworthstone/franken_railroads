@@ -369,14 +369,26 @@ function kit(key,build){
   return cached.get(key).clone()
 }
 
-function runningGear(span,loco){
+function runningGear(span,loco,y){
   const {box,tube,pipe,part,rounded,casting,hose,finish}=batch()
   const axle=loco?[-span/2,0,span/2]:[-span/2,span/2]
-  const y=loco ? .546 : .459
+  // Journal and wheel axis share the same tread radius above rail.
   // Cast sideframes, bolster, journal caps and brake cylinders. The
   // spring packs are helices with a dark inner core, not stacked discs.
   box(black,0,.832,0,span+.18,.215,1.784)
   box(frame,0,1.012,0,.584,.231,2.071)
+  // Axle-hung traction motors, reduction housings and cable looms.
+  // Interior envelopes are illustrative. Their axes use the wheel datum.
+  if(loco)for(const x of axle){
+    tube(ink,.256,[x-.49,y,-.58],[x-.49,y,.39])
+    for(const z of [-.57,-.5,-.39,.17,.26,.35])
+      tube(iron,.269,[x-.49,y,z],[x-.49,y,z+.027])
+    tube(black,.379,[x,y,.388],[x,y,.628])
+    tube(iron,.39,[x,y,.504],[x,y,.527])
+    casting(iron,rounded(.612,.47,.115),.208,.017,[x-.414,y,.508])
+    for(const z of [-.25,-.18,-.11])
+      hose(black,.027,[x-.588,y-.153,z],[x-.928,.28,z],[x-.959,.874,z],[x-.72,1.11,z])
+  }
   const coil=new T.Curve()
   coil.getPoint=t=>V(.09*Math.cos(10*Math.PI*t),.366*t,.09*Math.sin(10*Math.PI*t))
   const spring=new T.TubeGeometry(coil,50,.019,5,false)
@@ -413,8 +425,36 @@ function runningGear(span,loco){
         box(iron,x+t*.431,.571,z-.137*s,.106,.317,.114,[0,0,t*.196])
       }
       if(loco){
+        for(const t of sides){
+          box(0x776959,x+t*.194,y+.04,z+.155*s,.036,.374,.026)
+          for(const h of [y-.109,y+.212])
+            tube(bright,.023,[x+t*.191,h,z+.145*s],[x+t*.191,h,z+.185*s])
+        }
+        casting(0x625c52,rounded(.321,.142,.026),.058,.008,[x,y+.266,z+.115*s])
+        box(frame,x,y+.262,z+.153*s,.211,.087,.017)
+        for(let j=0;j<4;j++)box(bright,x-.075+.046*j,y+.265,z+.163*s,.022,.042,.005)
         hose(black,.019,[x-.061,y,z+.215*s],[x-.12,.644,z+.247*s],[x-.33,.824,z+.211*s],[x-.49,.856,z+.136*s])
       }
+    }
+    if(loco){
+      // Outboard air cylinders, clevis pins and linkages to brake rigging.
+      for(const t of sides){
+        const x=t*(span/2-.075),z0=z+s*.246
+        tube(frame,.134,[x,.997,z0],[x-t*.41,.997,z0])
+        for(const a of [0,.09,.381]){
+          tube(0x807565,.143,[x-t*a,.997,z0],[x-t*(a+.022),.997,z0])
+        }
+        tube(black,.075,[x,.997,z0],[x+t*.14,.997,z0])
+        tube(bright,.038,[x+t*.14,.997,z0],[x+t*.417,.997,z0])
+        for(const d of [-1,1]){
+          box(iron,x+t*.453,.787,z0+d*.052,.075,.52,.034,[0,0,t*.214])
+        }
+        tube(rust,.052,[x+t*.408,.995,z0-.094],[x+t*.408,.995,z0+.094])
+        hose(black,.023,[x-t*.31,1.05,z0],[x-t*.472,1.16,z0],[x-t*.501,1.18,z])
+      }
+      pipe(0x8b735b,.015,[-1.59,1.091,z+s*.17],[1.54,1.091,z+s*.17],[1.72,1.04,z])
+      for(let j=-4;j<=4;j++)
+        tube(iron,.023,[j*.362,1.091,z+s*.091],[j*.362,1.091,z+s*.192])
     }
     for(let i=1;i<axle.length;i++){
       const mid=(axle[i]+axle[i-1])/2
@@ -436,11 +476,33 @@ function runningGear(span,loco){
   spring.dispose()
   return finish()
 }
-function wheelset(gauge,r){
-  const {tube,finish}=batch()
+function wheelset(gauge,r,loco){
+  const {tube,part,box,finish}=batch()
   tube(iron,.089,[0,0,-1],[0,0,1])
   for(const s of sides){
     const z=s*(gauge/2+.037)
+    if(loco){
+      // Revolve the tread, fillets, rim and dished web as a single wheel.
+      // Radius at rail centre is nominal. Flange and web are visual only.
+      const profile=[
+        [.095,-.119],[.176,-.119],[.194,-.095],[.207,-.043],
+        [.253,-.027],[r-.133,-.05],[r-.093,-.096],[r+.009,-.096],
+        [r+.026,-.087],[r+.029,-.077],[r+.024,-.066],[r+.006,-.051],
+        [r+.001,-.039],[r,0],[r-.002,.054],[r-.009,.066],
+        [r-.059,.066],[r-.078,.058],[r-.099,.014],[r-.136,.002],
+        [.266,.028],[.203,.064],[.191,.095],[.181,.112],[.095,.112]]
+      const geo=new T.LatheGeometry(profile.map(([radius,side])=>new T.Vector2(radius,side)),72)
+      part(geo,frame,0,0,z,1,1,1,[s*Math.PI/2,0,0])
+      geo.dispose()
+      const face=new T.LatheGeometry([[r+.0013,-.039],[r+.0003,0],[r-.0017,.054],
+        [r-.0087,.066],[r-.016,.0665]].map(([u,v])=>new T.Vector2(u,v)),72)
+      part(face,0xbdb6aa,0,0,z,1,1,1,[s*Math.PI/2,0,0])
+      face.dispose()
+      // Painted witness stripe for reading the wheel phase during replay.
+      box(ivory,0,r-.035,z+s*.067,.032,.048,.003)
+      tube(iron,.126,[0,0,z],[0,0,z+s*.216])
+      continue
+    }
     for(const [color,radius,start,end] of [[frame,r+.028,-.091,-.065],[bright,r,-.065,.06],[iron,r-.036,.06,.072],[black,r-.086,.072,.08],[rust,.21,.08,.13]]){
       tube(color,radius,[0,0,z+s*start],[0,0,z+s*end])
     }
@@ -910,13 +972,16 @@ export function trucks(g,engine,loco,spacing){
   const r=loco?engine.wheel_m/2:.459
   const span=loco?engine.truck_base_m:1.83
   g.trucks=sides.map(sign=>{
-    const frame=kit("truck"+loco,()=>runningGear(span,loco))
+    const frame=kit("truck"+loco,()=>runningGear(span,loco,r))
     frame.position.x=sign*spacing/2
     frame.center=frame.position.x
     frame.wheels=(loco?[-span/2,0,span/2]:[-span/2,span/2]).map(x=>{
-      const wheel=kit("axle"+loco,()=>wheelset(engine.gauge_m,r))
+      const wheel=kit("axle"+loco,()=>wheelset(engine.gauge_m,r,loco))
       wheel.position.set(x,r,0)
       wheel.radius=r
+      // The truck scene graph is tail first. The dynamics trace starts
+      // with axle 1 behind the pilot and counts back through each unit.
+      if(loco)wheel.axle=(sign===1?0:3)+1-Math.sign(x)
       frame.add(wheel)
       return wheel
     })

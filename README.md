@@ -141,6 +141,105 @@ directions and independently compare net wheel work with the change in
 potential energy plus rolling work. These offline tools are separate
 from the Rust movement replay.
 
+### How do the individual ET44AC axles respond?
+
+Open a new corridor export at `index.html#axles` or select **Axle dynamics**
+from **Mojave corridor** to try the current location. The direct link opens
+3.2 seconds into a 12-second trial at an entry speed of 18 mph. Drag the
+clock to zero to see the torque build up. **Inspect truck** labels the first
+three axles of the lead unit. The plot and table can inspect any unit.
+Try **Power off**, **Full dynamic brake**, reversing the train, changing
+the load or removing the 26 m patch of lower adhesion.
+
+This is a longitudinal research model. Each powered wheelset has its own
+angular velocity, phase, motor response and two elastic shear states.
+The train shares a translational velocity. Each 0.25 ms step solves the
+wheel and body impulses together. Positive rim overspeed produces forward
+contact force and opposing axle torque. The two wheels on an axle share
+the load equally. A quasi-static pitch balance transfers load between
+trucks using the previous step's forces. The 3D wheels turn through the
+integrated angles. The other trip modes retain their original calculations.
+
+The [Wabtec ratings](https://www.wabteccorp.com/locomotive/heavy-haul-locomotives/et44ac-locomotive)
+bound continuous effort, shaft power at the wheels and maximum dynamic
+braking. Nominal mass, coupler span and truck wheelbase come from
+[TSB R16E0102 §1.3](https://www.tsb.gc.ca/sites/default/files/rapports-reports/rail/R16E0102/eng/r16e0102.pdf#page=10).
+Wheel diameter and gearing use [a secondary configuration](https://thedieselshop.us/Data%20ET44AC.HTML).
+Four journal centers in [a photograph of CN 3048](https://commons.wikimedia.org/wiki/File:Brampton_ON_CN-3048_GE-ET44AC_2022-02-16.jpg)
+give a projective estimate of 14.37 m between truck centers under equal
+pitch and straight alignment. The held-out journal differs by 0.44 px.
+Perturbing the marks by ±3 px gives 13.84–14.95 m, a sensitivity range
+that excludes systematic errors such as foreshortening from truck yaw.
+The body and fittings remain illustrative. **Vary mechanical assumptions**
+changes truck spacing in both the model and the scene, wheelset inertia,
+torque response and the assumed brake power ceiling.
+
+The viewer uses a one-dimensional reduction of FrankenSim's two-region
+Iwan law. The external probe identifies both yield displacements and the
+hard-region stiffness fraction with equal static and sliding friction.
+This specialization requires fixed tangent axes, zero lateral motion and
+zero torsion. Retained shear decays exponentially with distance over an
+assumed 16 mm renewal length. The work balance separates friction heat,
+recoverable energy, patch exit energy and numerical loss. Neither heat
+nor brake work gives a temperature. The contact stiffness, friction,
+drive response, effective inertia, controller, brake fade and vertical
+alignment need independent measurements. The model omits pneumatic
+brakes, coupler slack, suspension motion, lateral forces and curve drag.
+It cannot establish stopping distance, derailment risk or safe operation.
+
+**Field comparison** runs the same solver on the five ET44ACs and 102
+loaded hoppers in [TSB Table 3](https://www.tsb.gc.ca/sites/default/files/rapports-reports/rail/R16E0102/eng/r16e0102.pdf#page=14).
+It scores all five post-entry locations from 19:52:36 through 19:53:22
+and the single reported exit speed. Four units have dynamic brakes enabled.
+The trial assumes simultaneous commands, a linear handle demand, zero
+initial torque and either local slope applied to the whole train.
+The reported tonnage equals the sum for the cars. The model adds the
+five locomotive masses. Position RMSE is 8.90 m on a −0.76% grade and
+5.66 m on −0.84%. Holding entry speed constant scores 5.36 m. The modeled
+exit speeds are 26.77 and 27.67 mph against 27 mph reported. The rounded
+locations, limited grade evidence and absence of wheel telemetry leave
+the axle response unvalidated. No parameters were fitted to that outcome.
+
+**Save trial** exports the inputs, source identities, solver settings and
+20 ms samples with the unit order starting at the front of the train.
+The model stops before rollback or running off the supplied track.
+**Compare with recorded speeds** accepts local JSON with schema
+`frr.axle-observations/v1`, strings `unit_id` and `source`, `time_zero`
+set to `command`, and a `rows` array. Each row needs increasing `seconds`
+within the sampled window, `speed_mps`, and `omega_rad_s` with one number
+per powered axle, leading axle first. Comparison interpolates the
+model at observation times and reports signed bias, RMSE and maximum
+absolute error. Confirm sensor units, configuration, initial state and
+command history independently. Changing the experiment clears the comparison.
+
+To check the solver and the actual offline browser, set `FRR_TWIN` as
+above and run both commands.
+
+```sh
+node tools/public_rail/test_axles.cjs
+node tools/public_rail/test_axles.cjs --browser
+```
+
+The browser uses the checked-in reduction. Reproduce it outside the
+railroad workspace with a local FrankenSim checkout containing revision
+`12ff9346957c8e31bee7763d2f09ff585e01c3c6`. The probe reads committed
+sources for `fs-tribo::partial_slip` and `fs-math` and leaves both
+working trees alone. The single design test emits 15 history samples,
+including changing normal load, pauses and reversals. Compare its
+results with the checked-in data before considering any model change.
+
+```sh
+set -o pipefail
+probe_dir=$(mktemp -d "$BUILD_SSD/scratch/contact.XXXXXXXX")
+python3 -B tools/public_rail/contact.py --stage "$probe_dir/probe"
+(
+  cd "$probe_dir/probe" || exit 1
+  rch exec -- cargo check -p rail-contact --all-targets --locked -j 1 &&
+  rch exec -- cargo test -p rail-contact resolve_longitudinal_memory --locked -j 1 -- --nocapture
+) 2>&1 | tee -a "$probe_dir/probe.log"
+python3 -B tools/public_rail/contact.py --extract "$probe_dir/probe.log" | diff -u tools/public_rail/contact.json -
+```
+
 ### What does a stop at Tehachapi cost?
 
 Open the standalone motion page or append `#motion` to a newly built

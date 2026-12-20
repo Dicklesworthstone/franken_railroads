@@ -140,11 +140,35 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
   #motionReadout{top:54px}
   #stage{min-height:390px}
 }
+#tracePanel{padding:9px 0}
+#tracePanel label{margin:0}
+#tracePanel select{width:auto;margin:0 4px}
+#tracePanel .bar{margin:5px 0}
+#wheelPlot{background:#10171d;width:100%;height:132px;display:block;cursor:crosshair;border-radius:6px}
+#wheelTable table{width:100%;font-size:13px}
+#wheelTable td{padding:3px 5px;text-align:right}
+#wheelTable tr:first-child{color:#aebec9}
+#wheelTable td:first-child{text-align:left}
+#axleControls{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:10px}
+#sensitivity{padding:10px 12px;margin:12px 0;background:#10171d;line-height:1.6;border-radius:6px}
+#sensitivity strong{color:var(--gold);display:block}
+#trialEvidence{margin-top:14px}
+#fieldReport td:first-child{padding-left:0}
+.axleTag{position:absolute;pointer-events:none;transform:translate(-50%,calc(-100% - 90px));white-space:pre;background:#10171de6;padding:6px 9px;border-radius:5px;color:#fff;font-weight:600;border-top:2px solid var(--gold)}
+.axleTag:after{content:"";position:absolute;height:86px;top:100%;left:50%;border-left:1px solid #ffeabb}
+@media(max-width:620px){.axleTag{font-size:10px;padding:4px;transform:translate(-50%,calc(-100% - 55px))}.axleTag:after{height:50px}}
+#fieldReport table{font-size:13px}
+#fieldReport td:last-child{text-align:right}
+#fieldReport a{margin-right:18px}
+#fieldReport p{max-width:85ch}
+#fieldCheck{border-block:1px solid var(--line);padding:12px 0;margin:10px 0}
+#readSensors{width:100%}
+@media(max-width:600px){#wheelTable table{font-size:11px}#wheelTable td{padding:4px 1px}#wheelTable td:nth-child(5){display:none}#wheelPlot{height:98px}}
 </style>
 <header><div><div class="brand">
 <svg viewBox="0 0 44 40" aria-hidden="true" fill="currentColor"><path d="M0 36 14 4h5L9 36zm35 0L25 4h5l14 32zM14 28h16l1 5H13zm2-9h12l1 4H15zm2-8h8l1 3H17z"/></svg>
 <div><div class="kicker">FrankenRailroads</div><h1>American freight</h1></div></div>
-<nav aria-label="Views"><button id="loop">Tehachapi</button><button id="pass" hidden>Mojave corridor</button><button id="shop">Equipment</button><button id="map">US network</button><button id="history">Markings</button></nav>
+<nav aria-label="Views"><button id="loop">Tehachapi</button><button id="pass" hidden>Mojave corridor</button><button id="axles" hidden>Axle dynamics</button><button id="shop">Equipment</button><button id="map">US network</button><button id="history">Markings</button></nav>
 </div></header>
 <main>
 <p id="notice" hidden></p>
@@ -154,7 +178,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div id="motionReadout" hidden><b id="velocity"></b><span id="effort"></span></div>
 <button id="drive" hidden>Run train</button>
 <div id="tools">
-<select id="lens" aria-label="Camera position"><option value="cab">Lead unit</option><option value="track">Rail level</option><option value="freight">First car</option><option value="chase">Chase</option><option value="air">Flyover</option><option value="wide">Overview</option></select>
+<select id="lens" aria-label="Camera position"><option value="cab">Lead unit</option><option value="track">Rail level</option><option value="gear">Front truck</option><option value="freight">First car</option><option value="chase">Chase</option><option value="air">Flyover</option><option value="wide">Overview</option></select>
 <button id="dusk" title="Switch to dusk" aria-label="Dusk lighting" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 17h20M5 21h14M6 15a6 6 0 0 1 12 0M12 2v4M3 6l3 3m15-3-3 3M2 12h2m16 0h2"/></svg></button>
 <button id="reset" title="Fit view" aria-label="Fit view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 6M4 4v7h7"/></svg></button>
 <button id="labels" title="Hide controls · Tap the scene or press H to restore" aria-label="Hide controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.6"/></svg></button>
@@ -163,6 +187,24 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div id="title"></div>
 </div>
 <div id="metrics"></div>
+<section id="tracePanel" hidden>
+<div class="bar"><b id="traceTime"></b><label>Replay speed <select id="slow"><option value=".1">0.1×</option><option value=".25">0.25×</option><option selected value="1">1×</option></select></label>
+<a id="saveTrace" download="et44ac-axles.json">Save trial · JSON</a></div>
+<input type="range" id="timeStep" aria-label="Trial time" min="0" max="600" step="1">
+<div class="bar"><label>Wheelsets <select id="showUnit"></select></label><small>Rim speed minus ground speed · m/s</small></div>
+<canvas id="wheelPlot" width="1600" height="238" aria-label="Signed wheel slip by axle over time. Select a time to inspect."></canvas>
+<div id="wheelTable"></div>
+<p id="account" class="note"></p>
+<details id="fieldCheck"><summary>Canadian field comparison · five ET44ACs</summary>
+<p>Independent of your Mojave settings. The TSB recorded a train with three units at the head, two at the rear and 102 loaded hoppers. CN 3094 had dynamic braking disabled. Test the published brake sequence through a 46-second window ending one second before emergency braking.</p>
+<button id="fieldRun">Run recorded sequence</button>
+<div id="fieldReport" role="status"></div>
+</details>
+<details><summary>Compare with recorded speeds</summary>
+<p>Use a local JSON file with synchronized ground speed and every wheelset’s angular speed, leading axle first. Time zero is the command edge. Match the unit, consist, entry speed, track, input history and sensor locations yourself. No fitting or extrapolation.</p>
+<p class="note">Use schema “frr.axle-observations/v1”, unit_id, source, time_zero “command” and at least two rows in an array called rows. Each row needs seconds, speed_mps and an array called omega_rad_s.</p>
+<input id="readSensors" type="file" accept=".json,application/json" aria-label="Observation JSON"><div id="residuals" role="status"></div></details>
+</section>
 <div id="route">
 <div id="passTools" class="bar" hidden>
 <select id="arc" aria-label="Jump to a source arc"></select>
@@ -202,6 +244,20 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <aside id="power" class="panel">
 <div class="kicker" id="scenarioType">Constant-speed scenario</div>
 <h2 id="scenario">Tehachapi Loop</h2>
+<div id="axleControls" hidden>
+<p class="note">Uncalibrated · 12 s rolling trial on the modeled profile. Starts with zero motor torque at the selected entry speed.</p>
+<label>Command<select id="effortStep"><option value="1">Full continuous traction</option><option value=".5">Half traction</option><option value="0">Power off</option><option value="-1">Full dynamic brake</option></select></label>
+<div class="pair">
+<label>Rail friction μ<select id="friction"><option>0.18</option><option selected>0.34</option><option>0.46</option></select></label>
+<label>26 m patch μ<select id="lowRail"><option>0.05</option><option selected>0.09</option><option>0.18</option><option value="none">No patch</option></select></label></div>
+<label><input type="checkbox" id="slipControl" checked> Individual axle torque reduction</label>
+<details><summary>Vary mechanical assumptions</summary>
+<div id="assumptions"></div>
+<button id="nominal">Restore nominal values</button></details>
+<div id="sensitivity"></div><small id="trialLocation"></small>
+<p><button id="inspectTruck">Inspect truck</button> <button id="seeRecord">Field comparison</button></p>
+<button id="flipTrial">Reverse trial</button> <button id="pickSite">Choose location</button>
+</div>
 <div id="itinerary" hidden>
 <label>Trip<select id="mode">
 <option value="steady">Constant speed</option>
@@ -220,6 +276,12 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <label>Freight car<select id="model"></select></label>
 <div id="inspect" hidden class="bar"><button id="car">Car model</button><button id="engine">ET44AC</button><label><input id="envelope" type="checkbox" checked> Dimensions</label></div>
 <div id="controls" class="pair"></div>
+<div id="trialEvidence" hidden>
+<details><summary>Geometry &amp; assumptions</summary>
+<p id="measured"></p>
+<p>Both wheels share an axle. Each has two elastic slip regions reduced from FrankenSim fs-tribo with equal static and sliding friction. The temporary patch begins 18 m beyond the initial head. Load transfer is quasi-static. Cars move as a rigid consist. Motor lag, inertias, contact stiffness, renewal, friction, controller and brake fade are assumptions. The export includes their values.</p>
+<p>Continuous traction only. No air brakes, suspension dynamics, draft gear, wheel wear or lateral contact. No prediction of stopping distance, equipment damage or safe operation.</p>
+</details></div>
 <p id="status"></p>
 <div id="numbers"></div>
 <details><summary>How motion and fuel are estimated</summary><p id="method"></p>
