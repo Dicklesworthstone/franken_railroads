@@ -7,73 +7,95 @@
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-:root{--navy:#102e33;--mint:#a6ead3;--gold:#ffc15a;--line:#cfd9d3;--paper:#f5f4ed;color:var(--navy)}
-body{font:15px/1.45 system-ui,sans-serif;background:var(--paper);margin:0}
-header{color:white;background:var(--navy);border-bottom:3px solid var(--gold)}
-header>div,main{max-width:1710px;padding:15px 3.3%;margin:auto}
-h1,h2{font:normal 31px/1.1 Georgia,serif;letter-spacing:-.03em;margin:0}
-h2{font-size:24px}
+:root{color-scheme:dark;--navy:#11171c;--mint:#8edbcc;--gold:#ffc065;--line:#303a43;--paper:#101519;--panel:#1a2127;color:#e9edf0}
+body{font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--paper);margin:0;font-variant-numeric:tabular-nums}
+header{background:#151c21;border-bottom:1px solid var(--line)}
+header>div,main{max-width:2100px;padding:16px clamp(14px,2vw,42px);margin:auto}
+header>div{padding-block:12px}
+h1,h2{font-weight:650;letter-spacing:-.03em;margin:0}
+h1{font-size:19px;line-height:1.25}
+h2{font-size:24px;line-height:1.35}
 h3,p{margin:8px 0}
 h3{font-size:16px}
-header>div,nav,.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-nav{justify-content:start}
-a,summary{color:#12655d;font-weight:600;cursor:pointer}
-small,.note{font-size:13px;color:#486269}
-.kicker{font:bold 11px/2 system-ui;letter-spacing:.16em;text-transform:uppercase;color:#13665e}
-header .kicker{color:var(--gold)}
-button,input,select{border-radius:6px;border:1px solid #a3b4af;padding:8px;color:inherit;background:#fff;max-width:100%;min-width:0;font:inherit}
+header>div,nav,.bar,.brand{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.brand{gap:14px}
+.brand svg{width:39px;color:var(--gold)}
+nav{justify-content:start;gap:3px}
+a,summary{color:var(--mint);font-weight:550;cursor:pointer}
+small,.note{font-size:13px;color:#adbbc3}
+.kicker{font:700 10px/1.8 system-ui;letter-spacing:.17em;text-transform:uppercase;color:var(--mint)}
+header .kicker{color:var(--gold);letter-spacing:.21em}
+button,input,select{border-radius:6px;border:1px solid #3c4953;padding:8px 11px;color:inherit;background:#222c34;max-width:100%;min-width:0;font:inherit}
 button,select{cursor:pointer}
-button:hover{background:#e1eee9}
-nav button{font-weight:600;border-color:#567475;background:transparent}
-nav button:hover:not([aria-pressed=true]){background:#214749}
-button[aria-pressed=true]{background:var(--gold);border-color:transparent;color:var(--navy)}
+button{font-size:13px;font-weight:550}
+button:hover,select:hover{background:#303d46;border-color:#667e8b}
+button:disabled{opacity:.54;cursor:default}
+nav button{font-weight:550;border-color:transparent;color:#c0cbd0;background:transparent;font-size:14px;padding:8px 15px}
+button[aria-pressed=true]{background:#38342c;color:var(--gold);border-color:#6f5737}
+nav button[aria-pressed=true]{border-color:transparent}
 select,input[type=search]{width:100%}
-input[type=range]{width:100%;padding:0;accent-color:#146c64;cursor:pointer}
-label{display:block;margin:6px 0}
-.split{display:grid;grid-template-columns:minmax(0,2.65fr) minmax(327px,1fr);gap:16px;align-items:start}
-.panel{background:white;border-radius:9px;border:1px solid var(--line);padding:15px;min-width:0;overflow-wrap:anywhere}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
-output{float:right;font-weight:650}
-#stage{height:clamp(420px,61vh,920px);position:relative;overflow:hidden;background:#cbdce0;border-radius:10px 10px 0 0;isolation:isolate;contain:strict}
+input[type=range]{width:100%;padding:0;margin:7px 0 3px;display:block;accent-color:var(--mint);cursor:pointer}
+label{display:block;margin:7px 0;font-size:13px;color:#c1ced6}
+label select{margin-top:4px;color:#f3f5f6}
+.split{display:grid;grid-template-columns:minmax(0,1fr) clamp(308px,23.5vw,390px);gap:16px;align-items:start}
+.panel{background:var(--panel);border-radius:10px;border:1px solid var(--line);padding:18px;min-width:0;overflow-wrap:anywhere}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:1px 17px}
+output{float:right;font-weight:650;color:var(--mint)}
+#stage{height:clamp(430px,min(67vh,44vw),1050px);position:relative;overflow:hidden;background:#17232a;border-radius:10px 10px 0 0;isolation:isolate;contain:strict}
 #stage canvas{display:block;width:100%;height:100%;touch-action:none}
-#stage:fullscreen{height:100vh}
-#title{position:absolute;bottom:14px;left:14px;background:#102e33e6;color:white;border-left:4px solid var(--gold);pointer-events:none;padding:8px 14px;max-width:90%;border-radius:4px}
-#tools{position:absolute;right:10px;top:10px;display:flex;gap:4px}
-#tools button{font-size:13px;background:#f8faf9e8;color:var(--navy)}
-#metrics{background:var(--navy);color:white;border-radius:0 0 9px 9px;padding:16px;display:grid;gap:10px;grid-template-columns:repeat(4,1fr)}
-#metrics b{display:block;font-size:clamp(16px,1.65vw,24px);color:var(--gold);letter-spacing:-.02em}
-#metrics span{font-size:13px}
-#profile{width:100%;height:110px;display:block}
-#profile.seek{cursor:crosshair;background:#fff;border-radius:6px;margin-top:8px}
-#passTools{margin-top:10px}
+#stage:fullscreen{height:100vh;border-radius:0}
+#title,#tools,#motionReadout{position:absolute;background:#0c151dd9;color:white;border:1px solid #ffffff24;border-radius:8px;backdrop-filter:blur(12px)}
+#title{bottom:16px;left:16px;pointer-events:none;padding:9px 13px;max-width:90%;font-size:13px}
+#tools{right:16px;top:16px;display:flex;align-items:center;padding:2px}
+#tools button,#tools select{border:0;background:transparent;padding:7px 9px;font-size:13px;width:auto}
+#tools select{border-radius:5px 0 0 5px;border-right:1px solid #ffffff30}
+#tools option{background:#192128}
+#tools button:hover,#tools select:hover{background:#ffffff1f}
+#tools button[aria-pressed=true]{color:var(--gold);background:#ffc06526}
+#tools svg{width:19px;height:19px;display:block;fill:none;stroke:currentColor;stroke-width:1.65}
+#stage.clean>:not(canvas){visibility:hidden}
+#stage.clean canvas{cursor:zoom-out}
+#metrics{background:var(--panel);border-radius:0 0 10px 10px;padding:15px 0;display:grid;grid-template-columns:repeat(4,1fr)}
+#metrics>span{padding:0 clamp(10px,1.35vw,24px);border-left:1px solid #354049}
+#metrics>span:first-child{border:0}
+#metrics b{display:block;color:#f5f6f7;font-size:clamp(16px,1.5vw,25px);font-weight:600;letter-spacing:-.025em}
+#metrics span{font-size:12px;color:#adbbc3}
+#profile{width:100%;height:110px;display:block;background:#dce2df;border-radius:6px;margin-top:8px}
+#profile.seek{cursor:crosshair}
+#passTools{margin:14px 0 7px}
 #passTools select{flex:1;min-width:180px}
-#passTotals{font-variant-numeric:tabular-nums}
-#passDetails{background:#e3ede7;padding:9px 12px;border-radius:6px}
+#passDetails{background:var(--panel);padding:10px 14px;border-radius:6px}
 #passDetails strong{display:block}
 #passDetails .bar{margin-top:6px}
-#motionReadout{position:absolute;left:12px;top:12px;color:#fff;background:#102e33ef;padding:9px 14px;
-  border-radius:7px;pointer-events:none;font-variant-numeric:tabular-nums;border-top:3px solid var(--mint)}
-#motionReadout b{font-size:24px;line-height:1.2}
-#motionReadout span{display:block;font-size:13px;color:var(--mint)}
-#motionReadout[data-state=brake]{border-color:var(--gold)}
+#motionReadout{left:16px;top:16px;padding:10px 15px;pointer-events:none}
+#motionReadout b{font-size:25px;line-height:1.16;font-weight:600;letter-spacing:-.025em}
+#motionReadout span{display:block;font-size:12px;color:var(--mint)}
 #motionReadout[data-state=brake] span{color:var(--gold)}
-#drive{position:absolute;bottom:12px;right:12px;background:var(--gold);color:var(--navy);border:1px solid var(--navy);font-weight:650}
-#drive:hover{background:#ffe4a3}
-#stage:has(#drive:not([hidden])) #title{max-width:calc(100% - 148px)}
-#speedChart{display:block;width:100%;height:70px;background:#f4f9f6;border-radius:5px;cursor:crosshair}
+#drive,#play{background:var(--gold);color:#251e17;border-color:transparent;font-weight:650;padding:9px 16px}
+#drive{position:absolute;bottom:16px;right:16px;min-width:112px;box-shadow:0 2px 9px #1d10042e}
+#drive:before{content:"▶";font-size:11px;margin-right:7px}
+#drive.playing:before{content:"Ⅱ"}
+#drive:hover,#play:hover{background:#ffd08b}
+#stage:has(#drive:not([hidden])) #title{max-width:calc(100% - 160px)}
+#speedChart{display:block;width:100%;height:70px;background:#dce2df;border-radius:5px;cursor:crosshair}
 #speedPanel{margin:12px 0 0}
 #speedPanel .bar{margin-bottom:5px}
-#itinerary{background:#edf5f0;border-radius:6px;margin:10px 0;padding:10px}
-#itinerary label{margin:0 0 4px}
-#itinerary select{margin:3px 0}
-#compare{font-variant-numeric:tabular-nums}
-#compare strong{display:block;margin:6px 0}
+#itinerary{border-bottom:1px solid var(--line);margin:12px 0;padding:0 0 16px}
+#itinerary label{margin:6px 0}
+#compare strong{display:block;margin:10px 0 3px;font-size:14px;color:#ffdca1}
 #compare small{display:block}
-#compare button{margin-top:6px;width:100%;background:var(--navy);color:white;font-weight:600}
-#compare button:hover{background:#195454}
+#compare button{margin-top:12px;width:100%;background:#27403f;color:#aaefdf;border-color:#3f625d;font-weight:600}
+#compare button:hover{background:#315955}
 #itinerary [disabled]{opacity:.65}
+#numbers{font-size:13px;color:#bac9d2}
+#numbers td:last-child{text-align:right;color:#eaeff3}
+#station{margin:8px 0 14px;accent-color:var(--gold)}
 @media(max-width:620px){
-  #motionReadout{left:6px;top:49px;padding:5px 10px}
+  #tools{right:8px;top:8px}
+  #motionReadout{left:8px;top:8px;padding:6px 9px}
+  #tools button,#tools select{padding:7px}
+  #drive{right:8px;bottom:8px;min-width:90px;padding:9px 10px}
+  #stage:has(#drive:not([hidden])) #title{max-width:calc(100% - 137px)}
   #motionReadout b{font-size:18px}
   #motionReadout span{font-size:12px}
 }
@@ -84,8 +106,8 @@ output{float:right;font-weight:650}
   #stationButtons button{flex:1;padding:6px;font-size:14px}
   #passTools+.bar{margin-top:6px}
 }
-#status{font-size:14px;background:#e3ede7;border-radius:5px;padding:8px}
-#status.warn{background:#fff0cb}
+#status{font-size:13px;background:#10191f;border-radius:6px;padding:9px 11px;color:#d0dce3}
+#status.warn,#notice{background:#553a23;color:#ffda95}
 #grid{min-width:0}
 summary{margin-top:10px}
 details{overflow-wrap:anywhere}
@@ -96,10 +118,32 @@ td,th{text-align:left;border-bottom:1px solid var(--line);padding:6px;vertical-a
 .list button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0}
 #evidence img{display:block;width:100%;border-radius:6px}
 footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
-#notice{background:#fed58e;border-radius:5px;padding:8px}
-@media(max-width:880px){.split,#stock{grid-template-columns:100%}#stage{height:51vh;min-height:330px}main,header>div{padding:10px}nav{gap:4px}nav button{font-size:14px;padding:7px}#metrics{grid-template-columns:1fr 1fr;padding:10px}#title{bottom:6px;left:6px;font-size:12px}.panel{padding:12px}.list{max-height:31vh}}
+#notice{border-radius:5px;padding:8px}
+@media(max-width:980px){
+  .split,#stock{grid-template-columns:100%}
+  #stage{height:min(59vh,68vw);min-height:355px}
+  main,header>div{padding:10px}
+  nav{gap:4px}nav button{font-size:14px;padding:7px}
+  #metrics{padding:10px 0}
+  #title{bottom:8px;left:8px;font-size:12px;padding:6px 9px}
+  .panel{padding:14px}.list{max-height:31vh}
+}
+@media(max-width:570px){
+  .brand{gap:9px}.brand svg{width:31px}
+  nav{width:100%;justify-content:space-between}
+  nav button{font-size:13px;padding:6px 8px}
+  #metrics{grid-template-columns:1fr 1fr;row-gap:10px}
+  #metrics>span:nth-child(odd){border:0}
+  #stage{height:52vh}
+}
+@media(max-width:407px){
+  #motionReadout{top:54px}
+  #stage{min-height:390px}
+}
 </style>
-<header><div><div><div class="kicker">FrankenRailroads &nbsp; / &nbsp; Terrain lab</div><h1>American freight</h1></div>
+<header><div><div class="brand">
+<svg viewBox="0 0 44 40" aria-hidden="true" fill="currentColor"><path d="M0 36 14 4h5L9 36zm35 0L25 4h5l14 32zM14 28h16l1 5H13zm2-9h12l1 4H15zm2-8h8l1 3H17z"/></svg>
+<div><div class="kicker">FrankenRailroads</div><h1>American freight</h1></div></div>
 <nav aria-label="Views"><button id="loop">Tehachapi</button><button id="pass" hidden>Mojave corridor</button><button id="shop">Equipment</button><button id="map">US network</button><button id="history">Markings</button></nav>
 </div></header>
 <main>
@@ -109,7 +153,13 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div id="stage">
 <div id="motionReadout" hidden><b id="velocity"></b><span id="effort"></span></div>
 <button id="drive" hidden>Run train</button>
-<div id="tools"><button id="reset">Fit view</button><button id="labels">Hide label</button><button id="full">Expand</button></div>
+<div id="tools">
+<select id="lens" aria-label="Camera position"><option value="cab">Lead unit</option><option value="track">Rail level</option><option value="freight">First car</option><option value="chase">Chase</option><option value="air">Flyover</option><option value="wide">Overview</option></select>
+<button id="dusk" title="Switch to dusk" aria-label="Dusk lighting" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 17h20M5 21h14M6 15a6 6 0 0 1 12 0M12 2v4M3 6l3 3m15-3-3 3M2 12h2m16 0h2"/></svg></button>
+<button id="reset" title="Fit view" aria-label="Fit view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 6M4 4v7h7"/></svg></button>
+<button id="labels" title="Hide controls · Tap the scene or press H to restore" aria-label="Hide controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.6"/></svg></button>
+<button id="full" title="Expand" aria-label="Expand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
+</div>
 <div id="title"></div>
 </div>
 <div id="metrics"></div>
@@ -146,7 +196,8 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 </div>
 <div id="shopNotes" hidden></div>
 <div id="mapInfo" hidden></div>
-<p class="note">Drag to orbit · Pinch or scroll to zoom · Two fingers or right drag to pan · Double tap to reset</p>
+<p class="note">Drag to orbit · Pinch or scroll to zoom · Right drag to pan · Double tap to reset · H to hide controls · Tap to restore</p>
+<p class="note">Illustrative vehicle details, paint, markings and vegetation. The scene does not identify real trains or surveyed structures.</p>
 </div>
 <aside id="power" class="panel">
 <div class="kicker" id="scenarioType">Constant-speed scenario</div>

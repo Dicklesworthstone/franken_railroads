@@ -179,6 +179,31 @@ time at each station. Apply its wheel force after the dwell until the next
 station. Positive work estimates traction fuel. Braking dissipates energy.
 An unavailable trip has no trace or trip totals.
 
+### Inspect the train
+
+Open the standalone page, or open the archive edition with `#motion`.
+Choose **Rail level** to watch the wheelsets and running gear, **First car**
+to ride alongside the freight, or **Flyover** to see the consist on a bend.
+**Lead unit**, **Chase** and **Overview** give front, rear and wide views.
+Use the sunset button for dusk. In **Chase**, the headlight follows the
+locomotive as it turns. The eye button or **H** hides the controls. Click
+the scene or press **H** again to restore them. Use **Equipment** for a
+stationary inspection and turn off **Dimensions** to hide the outline.
+
+The [ET44AC photograph](https://commons.wikimedia.org/wiki/File:Brampton_ON_CN-3048_GE-ET44AC_2022-02-16.jpg)
+and [Tehachapi landscape](https://commons.wikimedia.org/wiki/File:Tehachapi_Loop.jpg)
+informed the design. WebGL draws the meshes, paint, vegetation and light
+locally. The cab, running gear, car bodies and weathering are interpretations.
+The Sierra Pacific paint and identifiers are fictional. Vegetation, track
+hardware and light are illustrative. The camera and lighting controls leave
+the source data, motion calculations and exported trip unchanged.
+
+Of the 64 car records, 51 support a modeled body. Four lack extreme
+dimensions and show length only. Seven lack tank dimensions and two give
+outside diameters larger than their car widths. These nine show the
+envelope and running gear. See **Published specifications** for the
+original fields.
+
 To rebuild without the national archive, point `FRR_MOJAVE_BASE` at the
 original BDX-0085 `mojave/index.html`. The builder verifies its SHA-256,
 reads the embedded JSON and bundles the current viewer. The standalone
@@ -195,7 +220,14 @@ export FRR_TWIN="$BUILD_SSD/motion-a" FRR_TWIN_REPEAT="$BUILD_SSD/motion-b"
 python3 -B -m unittest discover -s tools/public_rail -p test_motion.py -v
 node tools/public_rail/test_motion.cjs --archive --extremes --browser
 node tools/public_rail/test_mojave.cjs --archive --browser
+node tools/public_rail/test_scenery.cjs
 ```
+
+To save the offline browser captures, point `FRR_SHOTS` at an empty
+directory for the scenery test. It checks all 64 selections, renders both
+directions, checks the controls at narrow widths and compares idle frames
+before and after seeking across terrain tiles. Review the images for visual
+quality. The pixel checks catch missing detail, blank renders and drift.
 
 ## Replay car supply with weekly public service observations
 

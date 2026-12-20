@@ -10,38 +10,93 @@ const sides=[-1,1], V=(...v)=>new T.Vector3(...v)
 const up=V(0,1,0)
 const unit=new T.BoxGeometry(), rod=new T.CylinderGeometry(1,1,1,8)
 const disc=new T.CylinderGeometry(1,1,1,24), dome=new T.SphereGeometry(1,32,16)
-const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.59,metalness:.16})
-const glass=new T.MeshStandardMaterial({vertexColors:true,metalness:.42,roughness:.17})
+const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.54,metalness:.22})
+const glass=new T.MeshStandardMaterial({vertexColors:true,metalness:.37,roughness:.14,
+  transparent:true,opacity:.56,depthWrite:false})
 const lamps=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false})
 const cached=new Map(), owned=new Set(), surfaces=new Set([paint,glass,lamps])
-// Keep reflected sky in world space as the cab turns. The dark band at
-// the base of the glazing suggests the distant ridgeline and cab interior.
+// Fresnel reflection over the solid seats and console. Keep the horizon
+// stable in world space as the locomotive turns.
 glass.onBeforeCompile=shader=>{
   shader.fragmentShader=shader.fragmentShader.replace("#include <opaque_fragment>",`
-    vec3 refl=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
-    float edge=-.073+.018*sin(refl.x*29.)+.011*cos(refl.z*49.);
-    float f=smoothstep(edge-.04,edge+.02,refl.y);
-    outgoingLight=outgoingLight*.43+mix(vec3(.018,.034,.039),vec3(.158,.24,.29),f)
-      *(.74+.26*sin(refl.x*8.+refl.y*14.));
+    vec3 ray=normalize(vViewPosition);
+    vec3 refl=inverseTransformDirection(reflect(-ray,normal),viewMatrix);
+    float edge=-.018+.031*sin(refl.x*29.)+.011*cos(refl.z*49.);
+    float f=smoothstep(edge-.01,edge+.02,refl.y);
+    float fresnel=pow(1.-abs(dot(normal,ray)),3.);
+    outgoingLight=outgoingLight*.16+mix(vec3(.022,.039,.045),vec3(.093,.165,.239),f)
+      *(.7+.31*sin(refl.x*8.+refl.y*14.)+fresnel);
+    diffuseColor.a+=.32*fresnel;
     #include <opaque_fragment>
   `)
 }
-// Paint wear must travel with the metal, including on instanced trucks.
-paint.onBeforeCompile=shader=>{
-  const field="varying vec3 localSteel;\n"
-  shader.vertexShader=field+shader.vertexShader.replace("#include <begin_vertex>",
-    "#include <begin_vertex>\nlocalSteel=position;")
-  shader.fragmentShader=field+shader.fragmentShader.replace("#include <color_fragment>",`
-    #include <color_fragment>
-    vec3 p=localSteel;
-    float ribs=(p.x+p.z)*113.;
-    float streak=.5+.5*cos(ribs+4.*sin(ribs*.077)+.17*sin(p.y*6.));
-    float dust=1.-smoothstep(.38,1.98,p.y);
-    float stain=pow(streak,6.)*(.58+.42*sin(p.x*18.+p.y*2.));
-    diffuseColor.rgb*=1.-stain*.22-.095*sin(p.y*2.67)-.17*dust;
-    diffuseColor.rgb+=vec3(.037,.026,.018)*dust*(stain+.22);
-  `)
+// Tileable octave noise. Red carries the broad patina, green the fine
+// surface roughness and blue the directional rain and rust streaks.
+function patina(){
+  const n=512,bytes=new Uint8Array(n*n*4)
+  let seed=765
+  const noise=Float32Array.from({length:n*n},()=>((seed=Math.imul(seed,48271)>>>0)/4294967296))
+  const f=(x,y)=>noise[(x&511)+n*(y&511)]
+  function blend(x,y,k,l=k){
+    const u=x/k,v=y/l,i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j
+    return (f(i*k,j*l)*(1-a)+f((i+1)*k,j*l)*a)*(1-b)+
+      (f(i*k,(j+1)*l)*(1-a)+f((i+1)*k,(j+1)*l)*a)*b
+  }
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const i=(x+y*n)*4
+    bytes[i]=blend(x,y,64)*81+blend(x,y,16)*77+blend(x,y,4)*59+f(x,y)*38
+    bytes[i+1]=f(x,y)*138+blend(x,y,4)*117
+    bytes[i+2]=blend(x,y,2,128)*116+blend(x,y,8,64)*81+blend(x,y,1,16)*58
+    bytes[i+3]=255
+  }
+  const t=new T.DataTexture(bytes,n,n)
+  t.wrapS=t.wrapT=T.RepeatWrapping
+  t.generateMipmaps=true
+  t.minFilter=T.LinearMipmapLinearFilter
+  t.magFilter=T.LinearFilter
+  t.needsUpdate=true
+  return t
 }
+const oxidation=patina()
+function weather(shader){
+  shader.uniforms.rustMap={value:oxidation}
+  const field="varying vec3 steel;varying float unitSeed;\n"
+  shader.vertexShader=field+shader.vertexShader.replace("#include <begin_vertex>",
+    `#include <begin_vertex>
+      steel=position;
+      unitSeed=0.;
+      #ifdef USE_INSTANCING
+        unitSeed=fract(float(gl_InstanceID)*.618034);
+      #endif
+    `)
+  shader.fragmentShader="uniform sampler2D rustMap;\n"+field+
+    shader.fragmentShader.replace("#include <color_fragment>",`
+    #include <color_fragment>
+    vec2 panel=vec2(steel.x+steel.z,steel.y+steel.z*.13)+unitSeed*3.11;
+    vec3 wash=texture2D(rustMap,panel*.267).rgb;
+    vec3 grit=texture2D(rustMap,panel*.87).rgb;
+    float rain=smoothstep(.52,.86,wash.b)*(.25+.75*grit.r);
+    float dust=(1.-smoothstep(.24,2.35,steel.y))*(.18+.68*wash.r+.14*grit.g);
+    float soot=smoothstep(.55,.81,wash.r)*(.4+.6*grit.r);
+    diffuseColor.rgb*=(.82+.38*grit.r-.47*rain-.44*soot)*mix(vec3(1.),vec3(1.26,1.08,.89),unitSeed);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.088,.069,.051),.41*dust);
+    diffuseColor.rgb+=vec3(.042,.025,.012)*rain*grit.g;
+    `).replace("#include <roughnessmap_fragment>",`
+    #include <roughnessmap_fragment>
+    roughnessFactor=clamp(roughnessFactor+.34*(grit.g-.5)+.26*dust,.27,.93);
+    `).replace("#include <opaque_fragment>",`
+    // Broad sky and ground reflections give curved tank shells and
+    // painted cab shoulders different responses at grazing incidence.
+    vec3 eye=normalize(vViewPosition);
+    vec3 r=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+    float horizon=smoothstep(-.08,.29,r.y);
+    vec3 env=mix(vec3(.038,.03,.02),vec3(.11,.149,.204),horizon);
+    float fres=pow(1.-clamp(dot(normal,eye),0.,1.),4.);
+    outgoingLight+=env*(.028+.23*fres+.19*pow(max(0.,r.y),8.))*(1.12-roughnessFactor);
+    #include <opaque_fragment>
+    `)
+}
+paint.onBeforeCompile=weather
 function halo(){
   const c=document.createElement("canvas")
   c.width=c.height=128
@@ -52,10 +107,63 @@ function halo(){
   const map=new T.CanvasTexture(c)
   map.colorSpace=T.SRGBColorSpace
   const m=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false})
+  m.onBeforeCompile=shader=>{
+    shader.vertexShader="varying float facing;\n"+shader.vertexShader.replace("#include <project_vertex>",`
+      #include <project_vertex>
+      vec3 dir=normal;
+      #ifdef USE_INSTANCING
+        dir=mat3(instanceMatrix)*dir;
+      #endif
+      facing=dot(normalize(normalMatrix*dir),normalize(-mvPosition.xyz));
+    `)
+    shader.fragmentShader="varying float facing;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
+      #include <map_fragment>
+      diffuseColor.a*=smoothstep(.23,.91,facing)*.79;
+    `)
+  }
   surfaces.add(m)
   return m
 }
 const glow=halo()
+
+// One draw per car body series. Select the painted serial in the vertex
+// shader so a long consist can retain individually lettered cars.
+function stencils(){
+  const c=document.createElement("canvas")
+  c.width=c.height=2048
+  const ctx=c.getContext("2d")
+  for(let i=0;i<64;i++){
+    ctx.save()
+    ctx.translate((i%4)*512,Math.floor(i/4)*128)
+    ctx.fillStyle="#f1ead8"
+    ctx.font="bold 61px Arial"
+    ctx.fillText("SPRX  "+(716128+i*7),7,58)
+    ctx.font="bold 20px monospace"
+    ctx.fillText("SIERRA PACIFIC    •    FREIGHT",8,91)
+    ctx.fillText("SERVICE   /   CAR DEPARTMENT",8,115)
+    ctx.fillRect(438,70,65,42)
+    ctx.fillStyle="#232629"
+    for(let j=0;j<12;j++)ctx.fillRect(442+j*5,74,j%3+1,34)
+    ctx.restore()
+  }
+  const map=new T.CanvasTexture(c)
+  map.colorSpace=T.SRGBColorSpace
+  map.anisotropy=8
+  const mat=new T.MeshStandardMaterial({map,alphaTest:.38,roughness:.78})
+  mat.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace("#include <uv_vertex>",`
+      #include <uv_vertex>
+      float id=0.;
+      #ifdef USE_INSTANCING
+        id=float(gl_InstanceID);
+      #endif
+      vMapUv=(vMapUv+vec2(mod(id,4.),15.-floor(id/4.)))/vec2(4.,16.);
+    `)
+  }
+  surfaces.add(mat)
+  return mat
+}
+const serial=stencils()
 function batch(){
   const parts=new Map()
   function buffer(mat){
@@ -76,9 +184,35 @@ function batch(){
       rgb.push(c.r*ao,c.g*ao,c.b*ao)
       uv.push(a.uv.getX(i),a.uv.getY(i))
     }
-    for(const k of geo.index.array)idx.push(index+k)
+    if(geo.index)for(const k of geo.index.array)idx.push(index+k)
+    else for(let i=0;i<a.position.count;i++)idx.push(index+i)
   }
   const box=(...a)=>part(unit,...a)
+  // XY outline extruded along local Z. Rounded steel edges catch light
+  // on cast housings, drawgear and thin rubber window seals.
+  function casting(color,outline,depth,bevel,position,rotation=[],mat=paint){
+    const geo=new T.ExtrudeGeometry(outline,{depth,bevelEnabled:bevel>0,bevelThickness:bevel,
+      bevelSize:bevel,bevelSegments:2,curveSegments:4})
+    geo.translate(0,0,-depth/2)
+    part(geo,color,...position,1,1,1,rotation,mat)
+    geo.dispose()
+  }
+  const rounded=(w,h,r)=>{
+    const a=w*.5,b=h*.5
+    const shape=new T.Shape()
+    shape.moveTo(-a+r,-b)
+    shape.lineTo(a-r,-b);shape.quadraticCurveTo(a,-b,a,-b+r)
+    shape.lineTo(a,b-r);shape.quadraticCurveTo(a,b,a-r,b)
+    shape.lineTo(-a+r,b);shape.quadraticCurveTo(-a,b,-a,b-r)
+    shape.lineTo(-a,-b+r);shape.quadraticCurveTo(-a,-b,-a+r,-b)
+    return shape
+  }
+  function hose(color,radius,...points){
+    const curve=new T.CatmullRomCurve3(points.map(p=>V(...p)))
+    const geo=new T.TubeGeometry(curve,4*(points.length-1),radius,7,false)
+    part(geo,color,0,0,0,1,1,1)
+    geo.dispose()
+  }
   function tube(c,r,a,b,mat=paint){
     const d=V(...b).sub(V(...a)),m=V(...a).addScaledVector(d,.5)
     part(r>.065?disc:rod,c,m.x,m.y,m.z,r,d.length(),r,new T.Quaternion().setFromUnitVectors(up,d.normalize()),mat)
@@ -130,13 +264,13 @@ function batch(){
       geo.setIndex(v.idx)
       geo.computeBoundingSphere()
       const mesh=new T.Mesh(geo,mat)
-      mesh.castShadow=mesh.receiveShadow=mat!==lamps&&mat!==glow
+      mesh.castShadow=mesh.receiveShadow=mat!==lamps&&mat!==glow&&mat!==glass
       root.add(mesh)
       owned.add(geo)
     }
     return root
   }
-  return {box,part,tube,pipe,panel,loft,finish}
+  return {box,part,tube,pipe,panel,loft,casting,rounded,hose,finish}
 }
 
 // One paint sheet per engine. The two sides have independent UV direction.
@@ -155,10 +289,12 @@ function markings(number){
     c.fillText(str,0,0)
     c.restore()
   }
-  const cream="#fff0c4",honey="#ffbd47",coal="#141c24"
+  const cream="#f6e9cd",honey="#ffbd47",coal="#141c24"
   // 10.6 m access doors with rebates, latches, inspection tags and vents.
   const base=c.createLinearGradient(0,0,0,512)
-  for(const [stop,color] of [[0,"#351d19"],[.12,"#94402c"],[.34,"#b43824"],[.74,"#af311c"],[1,"#5d1d17"]])base.addColorStop(stop,color)
+  const colors=Number(number)%2===0?["#351d19","#94402c","#b43824","#af311c","#5d1d17"]:
+    ["#131516","#283136","#363940","#2c3336","#201e1c"]
+  for(const [i,stop] of [0,.12,.34,.74,1].entries())base.addColorStop(stop,colors[i])
   fill(base,0,0,2048,512)
   for(const y of [68,363]){
     fill(coal,0,y-8,2048,44)
@@ -195,12 +331,6 @@ function markings(number){
     c.fillStyle=color;c.beginPath();c.arc(1612,742,r,0,Math.PI*2);c.fill()
   }
   lettering("SP",1516,793,192,100,cream,"italic 900","Georgia")
-  fill("#282825",0,776,1168,248)
-  for(let i=0;i<3;i++){
-    lettering("SPRX",14+i*380,872,222,58,"#e8e5cc")
-    lettering("SIERRA  PACIFIC",15+i*380,930,264,26,"#c7c8bc")
-    lettering("TANK  DIVISION",15+i*380,970,264,26,"#c7c8bc")
-  }
   // Deterministic oxide wash, streaks and worn paint.
   let seed=7305
   const sample=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
@@ -211,6 +341,15 @@ function markings(number){
   map.colorSpace=T.SRGBColorSpace
   map.anisotropy=8
   const mat=new T.MeshStandardMaterial({map,roughness:.56,metalness:.16})
+  mat.onBeforeCompile=shader=>{
+    weather(shader)
+    // Backlit number boards stay legible after sunset.
+    shader.fragmentShader=shader.fragmentShader.replace("#include <opaque_fragment>",`
+      if(vMapUv.x>.295&&vMapUv.x<.57&&vMapUv.y>.25&&vMapUv.y<.5)
+        outgoingLight+=.43*diffuseColor.rgb;
+      #include <opaque_fragment>
+    `)
+  }
   surfaces.add(mat)
   return mat
 }
@@ -231,30 +370,70 @@ function kit(key,build){
 }
 
 function runningGear(span,loco){
-  const {box,tube,finish}=batch()
+  const {box,tube,pipe,part,rounded,casting,hose,finish}=batch()
   const axle=loco?[-span/2,0,span/2]:[-span/2,span/2]
-  box(black,0,.86,0,span+.18,.25,1.8)
+  const y=loco ? .546 : .459
+  // Cast sideframes, bolster, journal caps and brake cylinders. The
+  // spring packs are helices with a dark inner core, not stacked discs.
+  box(black,0,.832,0,span+.18,.215,1.784)
+  box(frame,0,1.012,0,.584,.231,2.071)
+  const coil=new T.Curve()
+  coil.getPoint=t=>V(.09*Math.cos(10*Math.PI*t),.366*t,.09*Math.sin(10*Math.PI*t))
+  const spring=new T.TubeGeometry(coil,50,.019,5,false)
   for(const s of sides){
     const z=1.02*s
-    box(iron,0,.83,z,span+.58,.21,.21)
-    box(frame,0,.49,z,span+.32,.13,.18)
+    const outline=new T.Shape()
+    const a=span/2
+    outline.moveTo(-a-.279,.832)
+    for(const [u,h] of [[-a-.232,.924],[-a+.157,.972],[-a+.316,1.021],
+      [a-.316,1.021],[a-.157,.972],[a+.232,.924],[a+.279,.832],[a+.254,y-.107],
+      [a-.128,y-.107],[a-.39,.412],[a-.517,.311],[-a+.517,.311],
+      [-a+.39,.412],[-a+.128,y-.107],[-a-.254,y-.107]])outline.lineTo(u,h)
+    outline.closePath()
+    for(let i=1;i<axle.length;i++){
+      const mid=(axle[i]+axle[i-1])/2
+      const cut=rounded(.976,.454,.066)
+      const opening=new T.Path()
+      cut.getPoints(4).forEach((p,j)=>opening[j?"lineTo":"moveTo"](p.x+mid,p.y+.641))
+      outline.holes.push(opening)
+    }
+    casting(iron,outline,.186,.019,[0,0,z])
+    box(0x696152,0,.922,z+.111*s,span+.297,.041,.038)
     for(const x of axle){
-      box(iron,x,.63,z,.51,.48,.26)
-      box(black,x,.58,z,.41,.38,.28)
-      tube(iron,.16,[x,.56,z],[x,.56,z+.21*s])
-      tube(rust,.091,[x,.56,z+.21*s],[x,.56,z+.23*s])
-      for(const t of sides)box(black,x+t*.32,.63,z,.08,.45,.13)
+      casting(frame,rounded(.451,.453,.066),.054,.016,[x,y+.064,z+.103*s])
+      tube(0x746c5c,.164,[x,y,z+.119*s],[x,y,z+.182*s])
+      tube(iron,.134,[x,y,z+.183*s],[x,y,z+.207*s])
+      tube(rust,.102,[x,y,z+.207*s],[x,y,z+.225*s])
+      for(let j=0;j<6;j++){
+        const u=x+.114*Math.sin(j*Math.PI/3),v=y+.114*Math.cos(j*Math.PI/3)
+        tube(bright,.018,[u,v,z+.209*s],[u,v,z+.234*s])
+      }
+      for(const t of sides){
+        box(black,x+t*.218,y+.076,z+.11*s,.062,.376,.091)
+        box(iron,x+t*.431,.571,z-.137*s,.106,.317,.114,[0,0,t*.196])
+      }
+      if(loco){
+        hose(black,.019,[x-.061,y,z+.215*s],[x-.12,.644,z+.247*s],[x-.33,.824,z+.211*s],[x-.49,.856,z+.136*s])
+      }
     }
     for(let i=1;i<axle.length;i++){
       const mid=(axle[i]+axle[i-1])/2
       for(const sign of sides){
-        const x=mid+sign*.37
-        box(iron,x,.68,z,.22,.53,.22,[0,0,sign*.35])
-        for(let j=0;j<5;j++)tube(j%2?black:iron,.115,[x,.49+.06*j,z+.1*s],[x,.54+.06*j,z+.1*s])
+        box(iron,mid+sign*.521,.617,z+.085*s,.141,.566,.104,[0,0,-sign*.285])
+        for(const y0 of [.345,.912])box(0x786656,mid+sign*.391,y0,z+.133*s,.075,.053,.029)
       }
-      tube(frame,.108,[mid-.32,.75,z+.13*s],[mid+.32,.75,z+.13*s])
+      for(let j=-1;j<=1;j++){
+        const u=mid+j*.216
+        tube(black,.077,[u,.407,z+.024*s],[u,.776,z+.024*s])
+        part(spring,0x756756,u,.407,z+.033*s,1,1,1)
+      }
+      tube(frame,.111,[mid-.364,.793,z+.145*s],[mid+.277,.793,z+.145*s])
+      tube(iron,.128,[mid+.215,.793,z+.145*s],[mid+.258,.793,z+.145*s])
+      tube(bright,.046,[mid+.261,.793,z+.145*s],[mid+.472,.793,z+.145*s])
+      pipe(black,.022,[mid-.287,.817,z+.238*s],[mid-.397,.963,z+.241*s],[mid-.764,.991,z+.193*s])
     }
   }
+  spring.dispose()
   return finish()
 }
 function wheelset(gauge,r){
@@ -273,8 +452,117 @@ function wheelset(gauge,r){
   return finish()
 }
 
+// Offset jaw, guard arm, pin and release lever in the coupler pocket.
+function coupler(b,x,s){
+  const {tube,box,casting}=b
+  const jaw=new T.Shape()
+  jaw.moveTo(-.47,-.074)
+  for(const [a,z] of [[-.27,-.074],[-.18,-.155],[-.045,-.154],[-.012,-.079],
+    [-.046,-.041],[-.105,-.083],[-.147,-.049],[-.119,.04],[-.036,.065],
+    [-.011,.118],[-.052,.176],[-.19,.166],[-.279,.097],[-.47,.097]])jaw.lineTo(a,z)
+  jaw.closePath()
+  const q=new T.Quaternion().setFromAxisAngle(up,s<0?Math.PI:0)
+  q.multiply(new T.Quaternion().setFromAxisAngle(V(1,0,0),Math.PI/2))
+  casting(0x644338,jaw,.207,.012,[x,.894,0],q)
+  tube(0x827462,.05,[x-s*.11,.752,s*.09],[x-s*.11,1.041,s*.09])
+  box(0x4f3e34,x-s*.153,1.019,s*.09,.17,.027,.127)
+  box(black,x-s*.471,.89,0,.26,.41,.505)
+  box(iron,x-s*.443,.693,0,.25,.053,.483)
+}
+
+function cab(b,mat){
+  const {box,loft,rounded,casting,tube,pipe,hose}=b
+  const front=[0,Math.PI/2,0]
+  const frameWindow=(p,w,h,rotation)=>{
+    const seal=rounded(w,h,.105)
+    seal.holes.push(rounded(w-.103,h-.099,.079))
+    casting(black,seal,.047,.009,p,rotation)
+    casting(0x486575,rounded(w-.075,h-.071,.083),.007,0,p,rotation,glass)
+  }
+  // A hollow cab. Leave actual apertures for the glazing, with jambs,
+  // center post, headliner, control desk, displays and suspended seats.
+  loft(red,[[4.71,section(1.64,3.42,1.39,.07)],[5.12,section(1.64,3.42,1.506,.07)],
+    [7.745,section(1.64,3.42,1.506,.07)],[8.013,section(1.64,3.42,1.417,.07)]])
+  box(frame,4.956,3.814,0,.11,.978,2.96)
+  box(ink,6.5,4.255,0,3.1,.081,2.98)
+  box(red,8.016,3.817,0,.122,.936,.098)
+  box(ink,7.649,3.404,0,.65,.076,2.767)
+  loft(red,[[4.72,section(4.236,4.802,1.53,.343)],[7.887,section(4.236,4.802,1.53,.343)],
+    [8.097,section(4.236,4.749,1.467,.316)]])
+  box(iron,6.22,4.849,0,1.33,.077,1.06)
+  for(const x of [5.77,6.1,6.46])tube(bright,.074,[x,4.879,0],[x,4.893,0])
+  // Tall wide nose with clipped corners and an anti-glare top.
+  const snout=(w,h)=>[[1.63,-w],[h-.296,-w],[h,-.19],[h,.19],[h-.296,w],[1.63,w]]
+  loft(red,[[7.947,snout(1.438,3.51)],[9.465,snout(1.434,3.44)],[9.867,snout(1.27,3.384)]])
+  for(const s of sides){
+    const z=s*.703
+    box(red,5.18,3.817,s*1.468,.411,.936,.085)
+    box(red,7.563,3.817,s*1.468,.489,.936,.085)
+    box(red,7.906,3.817,s*1.417,.302,.936,.144,[0,s*.3,0])
+    box(red,8.012,3.817,s*1.385,.107,.932,.116)
+    box(red,6.329,3.395,s*1.482,2.014,.127,.075)
+    frameWindow([8.04,3.838,z],1.323,.836,front)
+    frameWindow([6.352,3.837,1.516*s],2.016,.854,[])
+    box(ink,6.487,3.833,s*1.556,.076,.81,.039)
+    box(bright,6.514,3.833,s*1.58,.013,.804,.009)
+    box(ink,6.317,4.267,s*1.61,2.113,.046,.454,[-s*.16,0,0])
+    box(iron,6.317,4.231,s*1.83,2.117,.033,.025)
+    box(ink,8.148,4.282,z,.318,.034,1.334,[0,0,-.082])
+    casting(black,rounded(.903,.307,.078),.092,.018,[8.103,4.516,s*.619],front)
+    face(b,mat,8.17,4.516,s*.619,.83,.258,[.3,.256,.265,.241])
+    // Console lamps, structural handholds, seat headrests and sun visors.
+    casting(0x594b40,rounded(.605,.612,.081),.131,.021,[6.064,3.56,z],front)
+    casting(0x4d4039,rounded(.368,.23,.062),.132,.024,[6.063,3.947,z],front)
+    box(iron,6.034,3.599,z,.12,.43,.041)
+    box(0x242e32,7.509,3.499,z,.336,.294,.783,[0,0,-.162])
+    box(0x395a62,7.322,3.532,z,.016,.155,.33,[0,0,-.162])
+    for(let j=0;j<5;j++)box(j===1?gold:bright,7.342,3.589,z-.319+j*.035,.018,.026,.018)
+    box(0x362f29,7.886,4.126,z,.04,.157,1.196,[0,0,.09])
+    tube(black,.021,[8.113,4.257,z-.22*s],[8.114,3.717,z+.143*s])
+    tube(black,.017,[8.116,3.717,z+.143*s],[8.116,3.491,z+.232*s])
+    tube(ink,.017,[8.13,3.994,z+.04*s],[8.13,3.497,z+.297*s])
+    tube(black,.031,[8.09,4.217,z-.22*s],[8.158,4.217,z-.22*s])
+    pipe(iron,.015,[8.148,3.409,z-.47*s],[8.266,3.408,z-.47*s],[8.266,3.408,z+.466*s],[8.148,3.409,z+.466*s])
+    skin(b,mat,s,6.328,2.823,1.515,1.496,.636,[.002,.254,.287,.242])
+    for(let j=0;j<3;j++){
+      box(wine,5.32+j*.83,2.035,1.514*s,.785,.631,.027)
+      for(let k=0;k<8;k++)box(red,5.32+j*.83,1.827+k*.058,1.54*s,.67,.031,.063,[-.28*s,0,0])
+      box(iron,5.64+j*.83,1.738,1.545*s,.06,.083,.022)
+    }
+    pipe(ink,.022,[7.04,4.02,s*1.51],[7.31,4.05,s*1.846],[7.31,3.4,s*1.846],[7.04,3.43,s*1.51])
+    casting(frame,rounded(.194,.435,.033),.046,.012,[7.31,3.764,s*1.819],[0,s*.49,0])
+    for(const x of [7.354,7.448])box(wine,x,2.963,s*1.516,.018,2.493,.012)
+    // Access hatches, grab irons with welded returns and latch plates.
+    for(const x of [8.06,8.952,9.413]){
+      box(wine,x,2.384,s*1.447,.015,1.388,.013)
+      for(const y of [1.823,2.225,2.846])box(red,x,y,s*1.46,.057,.108,.043)
+    }
+    for(let j=0;j<4;j++){
+      const y=2.394+j*.164
+      pipe(iron,.018,[8.219,y,1.44*s],[8.219,y,1.534*s],[8.694,y,1.534*s],[8.694,y,1.44*s])
+    }
+    box(gold,9.154,1.896,s*1.447,.164,.108,.012)
+    for(let i=0;i<3;i++)box(ink,9.154,1.872+.024*i,s*1.459,.127,.009,.014)
+  }
+  // Break up the face with an inset walk-through door and a chain gate.
+  face(b,mat,9.878,2.398,0,2.493,1.198,[.577,.006,.421,.49])
+  for(const z of [-.927,-.14]){
+    box(wine,9.897,2.49,z,.024,1.612,.026)
+    for(const y of [1.853,2.473,3.066]){
+      box(red,9.925,y,z,.041,.126,.136)
+      tube(iron,.018,[9.95,y-.093,z],[9.95,y+.093,z])
+    }
+  }
+  box(ink,9.934,3.015,0,.147,.508,.355)
+  box(red,9.937,3.056,.464,.115,.254,.268)
+  box(black,10.01,3.087,.464,.054,.159,.228)
+  pipe(iron,.019,[9.924,2.915,.465],[10.012,2.83,.465],[10.012,2.46,.465])
+  box(wine,9.925,2.358,.51,.051,.218,.114)
+  hose(black,.019,[9.969,2.73,-.145],[10.056,2.36,.036],[10.133,2.248,.305],[9.951,2.492,.52])
+}
+
 function engineBody(d,mat,lead){
-  const b=batch(),{box,tube,pipe,loft,part}=b
+  const b=batch(),{box,tube,pipe,loft,part,hose}=b
   const front=d.l/2-.55
   box(black,0,1.265,0,d.l-1.42,.34,2.57)
   box(ink,0,1.49,0,d.l-2.9,.19,d.w-.11)
@@ -301,6 +589,18 @@ function engineBody(d,mat,lead){
     [-1.44,section(4.03,4.71,1.07)],[3.87,section(4.03,4.71,1.07)],[4.47,section(4.03,4.42,1.07)]])
   const wing=[[3.14,-1.03],[4.09,-1.54],[4.47,-1.54],[4.54,-1.37],[4.54,1.37],[4.47,1.54],[4.09,1.54],[3.14,1.03]]
   loft(frame,[[-9.49,wing],[-4.24,wing]])
+  // Rear access door, radiator service ladder and light cluster.
+  box(red,-9.715,2.843,0,.056,2.302,.928)
+  box(wine,-9.752,2.864,0,.025,2.191,.813)
+  for(let j=0;j<10;j++)box(red,-9.771,2.124+.067*j,0,.036,.037,.707)
+  for(const s of sides){
+    pipe(iron,.019,[-9.77,1.774,s*.521],[-9.86,1.774,s*.521],[-9.86,3.849,s*.521],[-9.77,3.849,s*.521])
+    for(let j=0;j<7;j++)pipe(iron,.017,[-9.703,1.957+j*.314,s*.594],[-9.864,1.957+j*.314,s*.594],[-9.864,1.957+j*.314,s*.935],[-9.703,1.957+j*.314,s*.935])
+    box(black,-9.789,3.71,s*.224,.117,.285,.295)
+    tube(iron,.12,[-9.844,3.71,s*.224],[-9.889,3.71,s*.224])
+    tube(bright,.087,[-9.891,3.71,s*.224],[-9.909,3.71,s*.224])
+  }
+  b.panel(ivory,[[-9.803,2.913,-.388],[-9.803,2.913,.388],[-9.803,3.195,.388],[-9.803,3.195,-.388]],mat,[.3,.256,.265,.241])
   for(const s of sides){
     skin(b,mat,s,-.78,2.854,1.051,11.02,2.41,[.002,.502,.996,.496])
     for(let j=0;j<6;j++){
@@ -324,70 +624,86 @@ function engineBody(d,mat,lead){
   }
   for(const x of [-8.19,-5.58]){
     tube(black,1.02,[x,4.54,0],[x,4.61,0])
+    for(let i=0;i<9;i++){
+      const a=i*2*Math.PI/9
+      box(iron,x+.576*Math.cos(a),4.618,.576*Math.sin(a),.694,.022,.171,[0,-a,.026])
+    }
+    tube(frame,.245,[x,4.607,0],[x,4.693,0])
     for(let j=-7;j<=7;j++){
       const z=j*.125,span=Math.sqrt(1-z*z)
-      tube(iron,.021,[x-span,4.62,z],[x+span,4.62,z])
+      tube(iron,.014,[x-span,4.703,z],[x+span,4.703,z])
+      tube(ink,.013,[x+z,4.724,-span],[x+z,4.724,span])
     }
   }
+  for(const s of sides){
+    for(let j=0;j<15;j++){
+      const x=-5.994+j*.688
+      const z=s*1.067
+      for(const y of [1.917,2.578,3.23,3.818])box(frame,x,y,z,.042,.108,.036)
+      tube(iron,.013,[x+.507,2.394,z],[x+.507,2.563,z])
+    }
+    for(let j=0;j<4;j++){
+      box(0x262e36,1.429+j*.672,4.369,s*1.076,.62,.47,.029)
+      for(let n=0;n<7;n++)box(iron,1.429+j*.672,4.221+n*.051,s*1.101,.551,.016,.024)
+    }
+    for(const x of [-3.517,-2.42,1.182,3.019]){
+      box(iron,x,.741,s*1.243,.086,.841,.054)
+      box(frame,x,.688,s*1.287,.157,.193,.032)
+      for(const y of [.64,.74])tube(bright,.024,[x,y,s*1.309],[x,y,s*1.345])
+    }
+    hose(black,.043,[-3.479,1,s*1.393],[-3.756,.862,s*1.361],[-3.593,.568,s*1.306],[-3.146,.472,s*1.281])
+    pipe(iron,.033,[-3.707,1.28,s*1.453],[-3.454,1.143,s*1.473],[3.077,1.143,s*1.473],[3.42,.804,s*1.379])
+  }
+  // Cluster of flared air horns on the lowered rear hood section.
+  const bell=new T.CylinderGeometry(.126,.043,.296,14)
+  for(const [z,s] of [[-.566,1],[-.281,-1],[0,1],[.281,-1],[.566,1]]){
+    box(iron,-2.71,4.539,z,.104,.224,.121)
+    tube(black,.071,[-2.89,4.679,z],[-2.515,4.679,z])
+    part(bell,iron,-2.71+s*.307,4.679,z,1,1,1,[0,0,-s*Math.PI/2])
+    tube(black,.106,[-2.71+s*.455,4.679,z],[-2.71+s*.464,4.679,z])
+  }
+  bell.dispose()
   box(iron,.1,4.75,0,1.79,.09,1.53)
   box(black,.1,4.827,0,1.37,.068,1.1)
   for(let j=0;j<6;j++)box(iron,-.47+j*.22,4.87,0,.044,.04,1.12)
-  // Compound cab roof, tapered nose, windshield gaskets, wipers and mirrors.
-  loft(red,[[4.76,section(1.64,4.66,1.43,.33)],[5.11,section(1.64,4.71,1.506,.36)],
-    [7.642,section(1.64,4.71,1.506,.36)],[7.96,section(1.64,4.64,1.39,.32)]])
-  loft(ink,[[4.71,section(4.29,4.83,1.538,.38)],[8.05,section(4.29,4.83,1.538,.38)]])
-  box(iron,6.22,4.863,0,1.33,.071,1.06)
-  const snout=(w,h)=>[[1.63,-w],[h-.37,-w],[h,-.22],[h,.22],[h-.37,w],[1.63,w]]
-  loft(red,[[7.89,snout(1.43,3.43)],[9.31,snout(1.394,3.36)],[9.867,snout(1.005,3.28)]])
-  for(const s of sides){
-    const z=s*.693
-    box(black,7.984,3.828,z,.085,.9,1.319)
-    box(0x405967,8.034,3.828,z,.034,.796,1.204,[],glass)
-    box(ink,8.143,4.26,z,.47,.049,1.347,[0,0,-.121])
-    box(black,8.078,4.545,s*.591,.071,.363,1.068)
-    face(b,mat,8.117,4.545,s*.591,.965,.316,[.3,.256,.265,.241])
-    tube(black,.017,[8.08,4.189,z-.23*s],[8.085,3.68,z+.034*s])
-    tube(black,.021,[8.09,3.75,z-.27*s],[8.092,3.588,z+.319*s])
-    box(black,6.274,3.767,s*1.519,1.825,.942,.063)
-    box(0x47616b,6.274,3.767,s*1.555,1.693,.826,.019,[],glass)
-    box(ink,6.34,3.77,s*1.57,.075,.85,.033)
-    box(ink,6.31,4.26,s*1.61,2.046,.057,.426,[-s*.16,0,0])
-    skin(b,mat,s,6.32,2.823,1.514,1.68,.74,[.002,.254,.287,.242])
-    for(let j=0;j<3;j++){
-      box(wine,5.32+j*.83,2.035,1.514*s,.785,.631,.027)
-      for(let k=0;k<6;k++)box(red,5.32+j*.83,1.86+k*.064,1.54*s,.67,.032,.058)
-    }
-    pipe(ink,.022,[7.04,4.02,s*1.51],[7.31,4.05,s*1.867],[7.31,3.4,s*1.867],[7.04,3.43,s*1.51])
-    box(frame,7.34,3.764,s*1.835,.096,.424,.218,[0,s*.49,0])
-    for(const x of [7.37,7.47])box(wine,x,2.963,s*1.516,.018,2.493,.012)
-    for(let j=0;j<4;j++)tube(iron,.022,[8.37,2.45+j*.144,1.446*s],[8.84,2.45+j*.144,1.446*s])
-  }
-  face(b,mat,9.88,2.298,0,1.97,1.14,[.577,.006,.421,.49])
-  box(ink,9.93,3.005,0,.147,.51,.346)
+  cab(b,mat)
   for(const s of sides){
     const x=s*front
     box(ink,x-s*.43,1.44,0,.985,.307,2.34)
     box(gold,x+s*.065,1.45,0,.028,.102,2.31)
     box(black,x-s*.116,.984,0,.29,.748,2.48)
-    box(iron,x+s*.124,.382,0,.142,.467,2.596,[0,0,s*.25])
-    box(black,x+s*.168,.194,0,.153,.082,2.666)
+    for(const t of sides){
+      box(0x373633,x+s*.127,.392,.644*t,.097,.488,1.35,[0,s*t*.153,s*.25])
+      box(black,x+s*.163,.184,.642*t,.117,.057,1.336,[0,s*t*.153,0])
+      box(0x45413b,x+s*.086,.609,1.116*t,.175,.347,.33,[0,s*t*.154,s*.16])
+      tube(0x573f37,.062,[x+s*.077,1.103,t*.477],[x+s*.179,1.103,t*.477])
+      box(ink,x+s*.169,1.114,.919*t,.129,.084,.561,[0,t*.136,-s*.079])
+      pipe(iron,.019,[x+s*.226,.985,t*.331],[x+s*.232,1.123,t*.566],[x+s*.223,1.185,t*1.247],[x+s*.234,1.043,t*1.252])
+      for(let j=0;j<6;j++)box(bright,x+s*(.28-.025*j),.25,t*(.32+j*.164),.038,.043,.038)
+    }
     box(black,x+s*.038,.88,0,.131,.531,.706)
-    box(rust,x+s*.28,.883,0,.472,.259,.276)
-    box(iron,x+s*.491,.884,.044,.099,.318,.352)
+    coupler(b,x+s*.55,s)
+    box(ivory,x+s*.047,1.186,0,.021,.099,.217)
+    for(let i=0;i<3;i++)box(ink,x+s*.059,1.156+.021*i,0,.01,.009,.177)
+    hose(black,.036,[x+s*.157,.737,-.308],[x+s*.322,.383,-.389],[x+s*.419,.223,-.12],[x+s*.438,.258,.066])
+    tube(iron,.055,[x+s*.438,.258,.066],[x+s*.424,.287,.154])
+    for(let i=0;i<=22;i++){
+      const z=-.434+i*.0394,y=2.5-.204*(1-(z/.436)**2)
+      tube(i%2?iron:bright,.014,[x-s*.048,y,z-.024],[x-s*.048,y,z+.022])
+    }
     for(const t of sides){
       for(let j=0;j<5;j++){
         const a=x-s*(.134+j*.18),y=.32+j*.259
         box(frame,a,y,t*1.311,.363,.071,.519)
         box(gold,a+s*.18,y,t*1.311,.032,.042,.509)
       }
-      for(const z of [1.093,1.53])pipe(ivory,.024,[x-s*.04,.39,t*z],[x-s*.04,1.656,t*z],[x-s*.93,2.396,t*z],[x-s*1.34,2.396,t*z])
+      for(const z of [1.093,1.53])pipe(ivory,.024,[x-s*.04,.39,t*z],[x-s*.04,1.656,t*z],[x-s*.93,2.461,t*z],[x-s*1.548,2.461,t*z],[x-s*1.548,2.461,t*.99])
       pipe(ivory,.026,[x-s*.045,1.6,t*1.076],[x-s*.045,2.363,t*1.076],[x-s*.045,2.505,t*.91],[x-s*.045,2.505,t*.448],[x-s*.045,1.614,t*.448])
       for(let j=0;j<3;j++){
         const z=t*(.53+j*.165)
-        pipe(black,.032,[x+s*.063,1.128,z],[x+s*.293,.659,z-.061*t],[x+s*.25,.526,z-.098*t])
-        box(bright,x+s*.25,.531,z-.098*t,.073,.1,.087)
+        hose(0x1b1a19,.034,[x+s*.127,1.124,z],[x+s*.26,.978,z+.081*t],[x+s*.244,.615,z+.119*t],[x+s*.225,.479,z+.072*t])
+        box(iron,x+s*.225,.474,z+.072*t,.073,.097,.087)
       }
-      for(let j=0;j<5;j++)box(bright,x+s*.216,.297,t*(.441+j*.176),.041,.036,.035)
     }
   }
   for(const [x,y,z] of [[10.02,3.104,0],[10.02,2.905,0],[front+.072,1.76,.852],[front+.072,1.76,-.852]]){
@@ -402,26 +718,82 @@ function engineBody(d,mat,lead){
   return b.finish()
 }
 
-function tankBody(d,m,mat){
+// Brake rig, handwheel, draft pocket, end platforms and train line.
+function underframe(b,d){
+  const {box,tube,pipe,part}=b
+  const reach=d.l/2-.587
+  box(ink,0,1.056,0,d.l-1.01,.232,.394)
+  for(const s of sides){
+    const x=reach*s
+    coupler(b,s*d.l/2,s)
+    box(frame,x-s*.377,1.162,0,1.17,.078,d.w-.296)
+    for(const t of sides){
+      const z=(d.w/2-.193)*t
+      box(iron,x-s*.396,1.092,z,.91,.137,.082)
+      pipe(frame,.026,[x,1.16,z],[x,2.093,z],[x-s*.09,2.176,z],[x-s*.09,2.176,0])
+      pipe(iron,.023,[x,1.704,z],[x,1.704,t*.289],[x,1.173,t*.289])
+      pipe(iron,.026,[x,1.179,z],[x,.45,z],[x-s*.421,.45,z],[x-s*.421,1.179,z])
+      tube(iron,.019,[x,.82,z],[x-s*.421,.82,z])
+      tube(0x37312f,.039,[x,.944,.32*t],[x+s*.369,.524,t*.249])
+      tube(iron,.046,[x+s*.369,.524,t*.249],[x+s*.367,.44,t*.207])
+    }
+  }
+  for(const s of sides)tube(iron,.035,[-reach,.997,.303*s],[reach,.997,.303*s])
+  tube(iron,.18,[-1.71,.849,-.65],[-.754,.849,-.65])
+  tube(frame,.099,[1.45,.914,.659],[.533,.914,.659])
+  for(const x of [-1.58,-.879,.655,1.34]){
+    const z=x<0?-.65:.659
+    box(frame,x,1.035,z*.51,.086,.127,.888)
+    pipe(iron,.023,[x,1.058,z-.182],[x,.681,z-.142],[x,.645,z+.113],[x,1.052,z+.19])
+  }
+  box(rust,reach,1.869,.687,.137,.356,.198)
+  const torus=new T.TorusGeometry(.223,.023,6,24)
+  part(torus,0x895032,reach+.181,1.916,.687,1,1,1,[0,Math.PI/2,0])
+  torus.dispose()
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3
+    tube(iron,.015,[reach+.181,1.916,.687],[reach+.181,1.916+.221*Math.cos(a),.687+.221*Math.sin(a)])
+  }
+}
+
+function tankBody(d,m){
   const b=batch(),{box,tube,part,pipe}=b
   const r=m.size.diameter/2,half=(m.size.barrel-.95)/2,y=Math.min(1.13+r,d.h-.49-r)
-  const barrel=0x303339
-  tube(barrel,r,[-half,y,0],[half,y,0])
-  box(ink,0,1.052,0,d.l-.56,.226,.61)
+  const barrel=/stainless/i.test(m.model)?0xa5a399:0x313438
+  const shell=new T.CylinderGeometry(1,1,1,64)
+  part(shell,barrel,0,y,0,r,2*half,r,[0,0,Math.PI/2])
+  shell.dispose()
+  underframe(b,d)
   for(const s of sides){
     part(dome,barrel,s*half,y,0,.48,r,r)
-    box(frame,s*(d.l/2-.96),1.143,0,1.379,.125,d.w-.24)
-    box(iron,s*(d.l/2-.213),.896,0,.426,.22,.22)
+    const truck=(m.size.centers??d.l*.74)*s/2
+    box(frame,truck,1.127,0,1.193,.193,2.371)
+    box(ink,truck,1.268,0,1.227,.186,1.482)
     for(const t of sides){
-      const x=(d.l/2-.425)*s
-      pipe(frame,.027,[x,1.16,t*1.278],[x,2.115,t*1.278],[x,2.115,0])
-      box(frame,s*(half-.47),1.366,t*.61,1.27,.477,.274)
+      box(frame,s*(half-.47),1.366,t*.61,1.27,.477,.274,[t*.24,0,0])
+      box(iron,s*(half-.47),1.529,t*.692,1.384,.075,.432,[-t*.54,0,0])
     }
+    tube(frame,.026,[-half-.19,1.208,s*(r-.17)],[half+.19,1.208,s*(r-.17)])
+    for(let i=-3;i<=3;i++)tube(iron,.02,[i*half/3.33,1.208,s*(r-.17)],[i*half/3.33,y-.56,s*(r-.23)])
+    const strap=s*(half-1.417)
+    tube(frame,r+.02,[strap-.037,y,0],[strap+.037,y,0])
     for(let i=-5;i<=5;i++){
       const x=i*(half-.43)/5
       box(gold,x,y-.53,s*(Math.sqrt(r*r-.53**2)+.01),.38,.088,.022,[s*.358,0,0])
     }
-    skin(b,mat,s,-half*.612*s,y+.084,r+.005,2.58,.673,[.002,.003,.179,.235])
+    skin(b,serial,s,-half*.612*s,y+.027,r+.006,2.41,.602,[0,0,1,1])
+    const stencil=half*.653*s
+    box(ink,stencil,y+.04,s*(r+.007),1.427,.584,.023)
+    for(let j=0;j<3;j++){
+      const x=stencil+(j-1)*.438
+      box(ivory,x,y+.203,s*(r+.026),.373,.062,.012)
+      for(let k=0;k<6;k++)box(bright,x,y+.123-k*.053,s*(r+.026),.253+.044*(k%3),.017,.011)
+    }
+    for(const [x,y0] of [[half-.313,y],[-half+.313,y]]){
+      box(bright,x,y0,s*(r+.024),.304,.304,.021,[0,0,Math.PI/4])
+      box(wine,x,y0,s*(r+.04),.273,.273,.018,[0,0,Math.PI/4])
+      box(ivory,x,y0,s*(r+.057),.314,.068,.014)
+    }
     for(const x of [-.285,.285])pipe(iron,.026,[x,1.197,s*(r+.022)],[x,y+r-.256,s*(r+.07)],[x,y+r+.106,s*.82])
     for(let i=0;i<11;i++)tube(bright,.016,[-.27,1.225+i*.268,s*(r+.075)],[.27,1.225+i*.268,s*(r+.075)])
     pipe(iron,.026,[-1.183,y+r,s*.803],[-1.183,d.h-.04,s*.803],[1.183,d.h-.04,s*.803],[1.183,y+r,s*.803])
@@ -434,16 +806,105 @@ function tankBody(d,m,mat){
   box(frame,0,y+r,0,2.51,.085,1.739)
   tube(iron,.519,[0,y+r,0],[0,y+r+.24,0])
   tube(ink,.57,[0,y+r+.24,0],[0,y+r+.289,0])
+  tube(frame,.418,[0,y+r+.289,0],[0,y+r+.318,0])
+  for(let j=0;j<16;j++){
+    const a=j*Math.PI/8,x=Math.cos(a)*.49,z=Math.sin(a)*.49
+    tube(bright,.026,[x,y+r+.277,z],[x,y+r+.32,z])
+  }
+  for(const s of sides){
+    tube(iron,.115,[s*.838,y+r,0],[s*.838,y+r+.317,0])
+    tube(frame,.145,[s*.838,y+r+.317,0],[s*.838,y+r+.362,0])
+    tube(frame,.017,[-1.17,y+r+.187,s*.8],[1.17,y+r+.187,s*.8])
+  }
   return b.finish()
 }
 
+function freightBody(d,m){
+  const b=batch(),{box,tube,loft,pipe}=b
+  const {l,w,h}=d,half=l/2-1.008,z=w/2-.084
+  const hopper=m.family.includes("hopper"),covered=m.family==="covered hopper",van=m.family==="boxcar"
+  const color=van?0x98462c:covered?0xafa999:hopper?0x504a42:0x673831
+  const trim=covered?0x817e73:van?0x71311d:0x443430
+  const floor=hopper?1.684:1.193,top=h-(covered ? .38 : van ? .19 : .065)
+  const count=Math.round(half*2/(van ? .59 : 1.02))
+  underframe(b,d)
+  box(frame,0,floor,0,half*2,.13,w-.18)
+  for(const s of sides){
+    const x=s*half
+    box(color,x,(top+floor)/2,0,.084,top-floor,2*z)
+    box(color,0,(top+floor)/2,z*s,half*2,top-floor,.091)
+    box(trim,0,top,s*z,half*2+.117,.125,.161)
+    box(trim,0,floor,s*z,half*2+.109,.159,.162)
+    for(let j=0;j<=count;j++){
+      const u=half*(2*j/count-1)
+      if(van&&Math.abs(u)<2.58)continue
+      box(trim,u,(top+floor)/2,s*(z+.052),.115,top-floor,.063)
+      box(color,u,(top+floor)/2,s*(z+.081),.083,top-floor,.025)
+    }
+    for(let j=0;j<=8;j++)box(gold,half*(j/4-1),floor,s*(z+.093),.32,.074,.018)
+    for(let y=floor+.16;y<top-.15;y+=.287){
+      tube(iron,.019,[x+.141*s,y,-.629],[x+.141*s,y,-1.142])
+      if(van)box(trim,x+.043*s,y,.337,.069,.084,w-.91)
+    }
+    for(const v of [-.629,-1.142])tube(iron,.024,[x+.14*s,floor,v],[x+.14*s,top,v])
+    for(const y of [top,floor])tube(iron,.025,[x,y,-.624],[x+s*.16,y,-.624])
+    const name=-s*(half-1.9)
+    box(ink,name,floor+.636,s*(z+.096),2.533,.692,.031)
+    skin(b,serial,s,name,floor+.636,z+.117,2.397,.589,[0,0,1,1])
+    if(van){
+      for(const j of sides){
+        box(trim,j*1.214,(floor+top)/2,s*(z+.063),2.412,top-floor-.164,.064)
+        for(let k=0;k<10;k++)box(color,j*1.214,floor+.228+k*(top-floor-.365)/10,s*(z+.104),2.25,.153,.068)
+        tube(iron,.041,[j*.265,floor+.136,s*(z+.159)],[j*.265,top-.134,s*(z+.159)])
+        tube(0xa38969,.033,[j*.265,floor+1,s*(z+.186)],[j*.749,floor+1.16,s*(z+.186)])
+      }
+      for(const y of [floor+.077,top-.084])box(iron,0,y,s*(z+.118),8.76,.059,.147)
+    }
+  }
+  if(hopper){
+    for(const s of sides){
+      const x=(half-1.07)*s
+      box(trim,x,1.41,0,1.973,.482,.675)
+      for(const t of sides){
+        const v=t*(z-.233)
+        box(color,x,1.433,v,2.029,.41,.089)
+        pipe(iron,.044,[x-.813,1.224,v],[x,1.61,v],[x+.813,1.224,v])
+        tube(trim,.057,[x,1.199,t*.26],[x,1.58,v])
+      }
+    }
+    const n=half<7?3:4,length=(2*half-4.2)/n
+    for(let j=0;j<n;j++){
+      const x=(j-(n-1)/2)*length
+      const large=[[1.53,-z],[floor,-z],[floor,z],[1.53,z]]
+      const small=[[.564,-.735],[floor,-z],[floor,z],[.564,.735]]
+      loft(color,[[x-length*.491,large],[x-length*.166,small],[x+length*.166,small],[x+length*.491,large]])
+      box(iron,x,.538,0,length*.371,.104,1.554)
+      tube(rust,.047,[x-.21,.611,-1.133],[x-.21,.611,1.133])
+      for(const sign of sides)tube(iron,.098,[x-.21,.611,sign*1.055],[x-.21,.611,sign*1.168])
+    }
+  }
+  if(covered||van){
+    const peak=h-(covered ? .164 : .048)
+    const roof=[[top-.021,-z],[top+.028,-z],[peak,-.519],[peak,.519],[top+.028,z],[top-.021,z]]
+    loft(covered?color:bright,[[-half,roof],[half,roof]])
+    if(covered){
+      box(trim,0,peak+.052,0,half*1.93,.112,.755)
+      for(const sign of sides)box(iron,0,peak+.104,sign*.676,half*1.99,.042,.302)
+    }
+    for(let j=-Math.floor(half);j<=half;j++){
+      box(covered?iron:bright,j,peak+.036,0,.079,.069,covered ? .862 : 1.304)
+    }
+  }
+  return b.finish()
+}
+
+
+
 const schemes=new Map()
 export function stock(m,d,loco,index){
-  const id=loco?index:0
-  if(!schemes.has(id))schemes.set(id,markings(String(6712+id)))
-  const mat=schemes.get(id)
-  return loco?kit("engine"+id,()=>engineBody(d,mat,id===0)):
-    kit(m.id,()=>tankBody(d,m,mat))
+  if(!loco)return kit(m.id,()=>m.family==="tank"?tankBody(d,m):freightBody(d,m))
+  if(!schemes.has(index))schemes.set(index,markings(String(6712+index)))
+  return kit("engine"+index,()=>engineBody(d,schemes.get(index),index===0))
 }
 export function trucks(g,engine,loco,spacing){
   const r=loco?engine.wheel_m/2:.459
@@ -465,6 +926,7 @@ export function trucks(g,engine,loco,spacing){
 }
 export function shared(item){return owned.has(item)||surfaces.has(item)}
 export function disposeStock(){
+  oxidation.dispose()
   for(const g of owned)g.dispose()
   for(const m of surfaces){m.map?.dispose();m.dispose()}
   for(const g of [unit,rod,disc,dome])g.dispose()

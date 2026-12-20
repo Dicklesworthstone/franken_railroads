@@ -86,15 +86,22 @@ function gravel(){
   return texture(c)
 }
 const stones=gravel()
+// Continuous ambient occlusion beneath the cars, including those beyond
+// the high-resolution shadow frustum. Station is measured along the roadbed.
+const occupied={value:new T.Vector2()}
+export function footprint(tail,head){occupied.value.set(tail,head)}
 const ballast=shared(new T.MeshStandardMaterial({map:stones,vertexColors:true,roughness:1,side:T.DoubleSide}))
 ballast.onBeforeCompile=s=>{
-  s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>",`
+  s.uniforms.occupied=occupied
+  s.fragmentShader="uniform vec2 occupied;\n"+s.fragmentShader.replace("#include <map_fragment>",`
     #include <map_fragment>
     float gravel=diffuseColor.r;
     float outer=abs(vMapUv.x);
     float margin=.69+texture2D(map,vMapUv*.24).g*.34+gravel*.27;
     if(outer>margin)discard;
     diffuseColor.rgb*=mix(vec3(.92),vec3(1.71,1.36,.84),smoothstep(.41,margin,outer));
+    float distanceToEnd=min(occupied.y-4.*vMapUv.y,4.*vMapUv.y-occupied.x);
+    diffuseColor.rgb*=1.-.78*smoothstep(0.,1.5,distanceToEnd)*(1.-smoothstep(.21,.64,outer));
   `)
 }
 function timber(){
@@ -108,8 +115,61 @@ function timber(){
 }
 export const timbering=shared(new T.MeshStandardMaterial({map:timber(),roughness:.91}))
 export const railhead=shared(new T.MeshStandardMaterial({color:0xc2b9aa,roughness:.32,metalness:.42}))
-export function roadbed(parent,path,start,finish,at,centerOf){
+// Matte floor and a soft pool of light for inspection. The underside
+// remains visible from below as the stage is only front-facing.
+const concrete=shared(new T.MeshStandardMaterial({map:earth,roughness:.83}))
+concrete.onBeforeCompile=s=>{
+  s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>",`
+    vec2 p=(vMapUv-.5)*260.;
+    float grit=texture2D(map,p*.034).r;
+    float pool=exp(-dot(p*vec2(.047,.082),p*vec2(.047,.082)));
+    float center=1.-.57*exp(-p.y*p.y*.4)*exp(-p.x*p.x*.006);
+    vec2 edge=abs(fract(p*.25)-.5);
+    float seam=1.-.19*smoothstep(.494,.5,max(edge.x,edge.y));
+    diffuseColor.rgb=vec3(.36,.414,.482)*(.058+pool*(.5+.15*grit))*center*seam;
+  `)
+}
+export function studioFloor(parent){
+  const deck=new T.Mesh(new T.PlaneGeometry(260,260),concrete)
+  deck.rotation.x=-Math.PI/2
+  deck.position.y=-.324
+  deck.receiveShadow=true
+  parent.add(deck)
+}
+const oxidized=shared(new T.MeshStandardMaterial({color:0x744733,roughness:.8,side:T.DoubleSide}))
+// Sweep one section through the same cross-sections as the bed. Offset
+// boxes per segment used to leave daylight through the outside of bends.
+function rails(parent,stations,gauge){
+  const side=[[-.076,-.149],[-.076,-.136],[-.012,-.114],[-.012,-.056],[-.037,-.045],[-.037,-.012]]
+  const web=side.concat(side.map(([x,y])=>[-x,y]).reverse())
+  web.push(web[0])
+  for(const [metal,section] of [[oxidized,web],[railhead,[[-.037,-.012],[-.029,-.002],[0,0],[.029,-.002],[.037,-.012]]]]){
+    const positions=[],indices=[],n=section.length
+    for(const sign of [-1,1]){
+      const center=sign*(gauge+.074)/2
+      for(let i=0;i<stations.length;i++){
+        const [p,d]=stations[i],base=positions.length/3
+        for(const [z,h] of section){
+          positions.push(p.x-d.z*(center+z),p.y+h,p.z+d.x*(center+z))
+        }
+        if(i)for(let j=0;j<n-1;j++){
+          const k=base+j
+          indices.push(k-n,k-n+1,k,k,k-n+1,k+1)
+        }
+      }
+    }
+    const geo=new T.BufferGeometry()
+    geo.setAttribute("position",new T.Float32BufferAttribute(positions,3))
+    geo.setIndex(indices)
+    geo.computeVertexNormals()
+    const mesh=new T.Mesh(geo,metal)
+    mesh.receiveShadow=true
+    parent.add(mesh)
+  }
+}
+export function roadbed(parent,path,start,finish,at,centerOf,gauge){
   const xyz=[],uv=[],rgb=[],indices=[]
+  const stations=[]
   // Packed bed, drainage shoulders, deep shadow below the two running rails.
   const section=[[-4.1,-.844,.96],[-2.73,-.739,.7],[-1.7,-.303,1.14],[-1,-.286,.97],[-.75,-.285,.5],
     [-.56,-.285,.94],[0,-.278,.8],[.56,-.285,.94],[.75,-.285,.5],[1,-.286,.97],[1.7,-.303,1.14],[2.73,-.739,.7],[4.1,-.844,.96]]
@@ -118,6 +178,8 @@ export function roadbed(parent,path,start,finish,at,centerOf){
     const s=path[i][0]
     if((i+1<path.length&&path[i+1][0]<start)||(i&&path[i-1][0]>finish))continue
     const p=at(s),d=centerOf(s),base=xyz.length/3
+    d.setY(0).normalize()
+    stations.push([p,d])
     for(const [offset,h,shade] of section){
       const width=offset*(1+Math.max(0,Math.abs(offset)-1.3)*.038*Math.sin(s*2.55+offset))
       xyz.push(p.x-d.z*width,p.y+h,p.z+d.x*width)
@@ -138,11 +200,12 @@ export function roadbed(parent,path,start,finish,at,centerOf){
   const mesh=new T.Mesh(g,ballast)
   mesh.receiveShadow=true
   parent.add(mesh)
+  rails(parent,stations,gauge)
 }
 
 // Crossed foliage planes with hand-built branching silhouettes. Each clump
 // has a shaded interior, lit leaves on the margins, and an irregular crown.
-function oak(seed){
+function oak(seed,canopy=false){
   const c=canvas(512),r=dice(seed)
   const branch=(x,y,u,v,width)=>{
     c.lineCap="round";c.strokeStyle="#382d21"
@@ -151,14 +214,18 @@ function oak(seed){
     c.strokeStyle="#796448";c.lineWidth=width*.24
     c.stroke()
   }
-  branch(255,511,246,379,24)
-  branch(246,379,255,300,19)
+  if(!canopy){
+    branch(255,511,246,379,24)
+    branch(246,379,255,300,19)
+  }
   const nodes=[]
   for(let i=0;i<28;i++){
     const a=r()*Math.PI*2,rad=Math.sqrt(r())
-    const x=251+rad*179*Math.cos(a),y=214+rad*129*Math.sin(a)
-    branch(248,384-i*2,190+x*.26,278+y*.21,10)
-    branch(190+x*.26,278+y*.21,x,y,6)
+    const x=251+rad*179*Math.cos(a),y=canopy?260+rad*178*Math.sin(a):214+rad*129*Math.sin(a)
+    if(!canopy){
+      branch(248,384-i*2,190+x*.26,278+y*.21,10)
+      branch(190+x*.26,278+y*.21,x,y,6)
+    }
     nodes.push([x,y])
   }
   nodes.sort((a,b)=>b[1]-a[1])
@@ -197,7 +264,8 @@ function cards(t){
   return shared(new T.MeshBasicMaterial({map:t,side:T.DoubleSide,alphaTest:.31,toneMapped:false}))
 }
 const trees=[cards(oak(3333)),cards(oak(25147)),cards(oak(911))]
-const tufts=[cards(grass(583)),cards(grass(91))]
+const leaves=cards(oak(4402,true))
+const tuftsFar=cards(grass(583))
 function shadow(){
   const c=canvas(128),g=c.createRadialGradient(64,64,8,64,64,64)
   g.addColorStop(0,"rgba(28,19,13,.61)");g.addColorStop(.54,"rgba(37,23,12,.29)");g.addColorStop(1,"rgba(40,24,13,0)")
@@ -205,6 +273,65 @@ function shadow(){
   return shared(new T.MeshBasicMaterial({map:texture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}))
 }
 const occlusion=shadow()
+// Individual arching stems near the lens. Reuse one clump and one
+// scree fragment per terrain window, culling in 48 metre patches.
+function steppe(parent,items){
+  const r=dice(517),pos=[],rgb=[],idx=[],groups=new Map()
+  for(let j=0;j<66;j++){
+    const a=r()*Math.PI*2,d=Math.sqrt(r())*.365,x=Math.cos(a),z=Math.sin(a)
+    const h=(1-d)*(.51+.64*r()),w=.005+.013*r()
+    const k=pos.length/3
+    const f=.45+.65*r()
+    for(const [u,y,v] of [[d*.74,-.14,w],[d*.74,-.14,-w],[d*.99,h*.57,w*.54],[d*.99,h*.57,-w*.54],[d*1.46,h,0]]){
+      pos.push(x*u-z*v,y,z*u+x*v)
+      const t=f*Math.max(.06,y/h)
+      rgb.push(.073+t*.94,.046+t*.644,.014+t*.23)
+    }
+    idx.push(k,k+1,k+2,k+1,k+3,k+2,k+2,k+3,k+4)
+  }
+  const stems=new T.BufferGeometry()
+  stems.setAttribute("position",new T.Float32BufferAttribute(pos,3))
+  stems.setAttribute("color",new T.Float32BufferAttribute(rgb,3))
+  stems.setIndex(idx)
+  const chaff=grassMaterial
+  const rock=new T.DodecahedronGeometry(.5)
+  const stone=new T.MeshStandardMaterial({color:0x776653,roughness:1,flatShading:true})
+  for(const row of items){
+    const key=Math.floor(row[0]/48)+","+Math.floor(row[2]/48)
+    if(!groups.has(key))groups.set(key,[])
+    groups.get(key).push(row)
+  }
+  for(const rows of groups.values()){
+    const x=rows[0][0],y=rows[0][1],z=rows[0][2]
+    const group=new T.LOD(),near=new T.Group(),far=new T.Group()
+    group.position.set(x,y,z)
+    const tufts=new T.InstancedMesh(stems,chaff,rows.length)
+    const stones=new T.InstancedMesh(rock,stone,rows.length)
+    const obj=new T.Object3D(),c=new T.Color()
+    rows.forEach(([u,v,t,w,h,a,f],i)=>{
+      obj.position.set(u-x,v-y,t-z)
+      obj.rotation.set(0,a,0)
+      obj.scale.set(w,h,w)
+      obj.updateMatrix()
+      tufts.setMatrixAt(i,obj.matrix)
+      tufts.setColorAt(i,c.setScalar(f))
+      obj.position.x+=Math.sin(a)*w*.46
+      obj.position.z+=Math.cos(a)*w*.46
+      obj.rotation.set(.19,a,.27)
+      const size=.032+Math.abs(Math.sin(a*3))**9*.36
+      obj.scale.set(size,size*.55,size*.8)
+      obj.updateMatrix()
+      stones.setMatrixAt(i,obj.matrix)
+      stones.setColorAt(i,c.setScalar(f))
+    })
+    stones.receiveShadow=true
+    near.add(tufts,stones)
+    placeCards(far,rows.map(([u,v,t,...args])=>[u-x,v-y,t-z,...args]),tuftsFar)
+    group.addLevel(near,0)
+    group.addLevel(far,154)
+    parent.add(group)
+  }
+}
 function placeCards(parent,items,mat){
   if(!items.length)return
   const plane=new T.PlaneGeometry(1,1)
@@ -215,7 +342,7 @@ function placeCards(parent,items,mat){
   for(const [x,y,z,w,h,a,f] of items){
     obj.position.set(x,y,z);obj.scale.set(w,h,1)
     for(const dir of [a,a+Math.PI*.5]){
-      obj.rotation.y=dir;obj.updateMatrix()
+      obj.rotation.set(0,dir,0);obj.updateMatrix()
       group.setMatrixAt(k,obj.matrix)
       group.setColorAt(k++,color.setRGB(f,f,f))
     }
@@ -249,7 +376,7 @@ function exclusion(path,step,side,west,north){
 }
 export function meadow(parent,height,distance,step,side,west,north,path){
   const width=(side-1)*step
-  const layers=[[],[],[]],bushes=[[],[]]
+  const layers=[[],[],[]],bushes=[]
   const inside=exclusion(path,step,side,west,north)
   const value=(x,z)=>{
     const u=(x-west)/step,v=(z-north)/step,i=Math.floor(u),j=Math.floor(v)
@@ -276,24 +403,38 @@ export function meadow(parent,height,distance,step,side,west,north,path){
   // Dry grass and sage only along the railway, in world-stable cells.
   for(let j=0;j<side-1;j++)for(let i=0;i<side-1;i++){
     const k=i+j*side
-    if(distance[k]>36)continue
+    if(distance[k]>=32)continue
     const a=west+i*step,b=north+j*step
     const r=dice(Math.imul(a,1412471)^Math.imul(b,541379))
-    const count=9+Math.floor(r()**2*55)
+    const count=16+Math.floor(r()**2*85)
     for(let n=0;n<count;n++){
       const x=a+r()*step,z=b+r()*step,p=value(x,z)
       if(!p||inside(x,z,4.55))continue
-      const shrub=r()<.085
+      const shrub=r()<.043
       const w=shrub?1+r()**2*3:.31+r()**2*.99
-      const row=[x,p[0]-(shrub?.31:.035),z,w,w*(.36+r()*.43),r()*6,.82+r()*.66]
+      const row=[x,p[0]-(shrub ? .31 : .013),z,w,w*(.31+r()*.42),r()*6,.73+r()*.58]
       if(shrub){
-        if(!inside(x,z,6))layers[n%3].push(row)
-      }else bushes[n%2].push(row)
+        if(!inside(x,z,8))layers[n%3].push(row)
+      }else bushes.push(row)
     }
   }
   layers.forEach((items,i)=>placeCards(parent,items,trees[i]))
-  bushes.forEach((items,i)=>placeCards(parent,items,tufts[i]))
-  const items=layers.flat().concat(...bushes)
+  const crowns=layers.flat()
+  if(crowns.length){
+    const top=new T.InstancedMesh(new T.PlaneGeometry(),leaves,crowns.length)
+    const o=new T.Object3D()
+    crowns.forEach(([x,y,z,w,h,a,f],i)=>{
+      o.position.set(x,y+h*.646,z)
+      o.scale.set(w*.773,w*.791,1)
+      o.rotation.set(-1.15,a,.29,"YXZ")
+      o.updateMatrix()
+      top.setMatrixAt(i,o.matrix)
+      top.setColorAt(i,new T.Color().setRGB(f*1.22,f*1.19,f))
+    })
+    parent.add(top)
+  }
+  steppe(parent,bushes)
+  const items=crowns.concat(bushes)
   if(!items.length)return
   const geo=new T.PlaneGeometry().rotateX(-Math.PI/2)
   const shadows=new T.InstancedMesh(geo,occlusion,items.length)
@@ -309,6 +450,7 @@ export function meadow(parent,height,distance,step,side,west,north,path){
   parent.add(shadows)
 }
 
+const grassMaterial=shared(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
 // Sky at infinity with warm atmospheric extinction near the horizon.
 export function daylight(renderer,scene,sun,sky){
   renderer.shadowMap.enabled=true
@@ -320,17 +462,14 @@ export function daylight(renderer,scene,sun,sky){
   sun.shadow.bias=-.00018
   sun.shadow.normalBias=.022
   sun.shadow.radius=1.45
-  sky.color.setHex(0xe3ecff)
-  sky.groundColor.setHex(0xe1c4a7)
-  sky.intensity=1.55
-  sun.intensity=3.96
-  sun.color.setHex(0xffdfb1)
   scene.add(sun.target)
-  const rim=new T.DirectionalLight(0xcadfff,1.52)
+  const rim=new T.DirectionalLight(0xcadfff,1.44)
   rim.position.set(14,32,-59)
-  scene.add(rim)
+  const beam=new T.SpotLight(0xffe1a2,0,105,.319,.83,1.62)
+  const direction=new T.Vector3()
+  scene.add(rim,beam,beam.target)
   const dome=new T.Mesh(new T.SphereGeometry(1,32,24),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{grain:{value:earth}},
+    side:T.BackSide,depthWrite:false,uniforms:{grain:{value:earth},late:{value:0},sunDir:{value:direction}},
     vertexShader:`
       varying vec3 vRay;
       void main(){
@@ -341,6 +480,8 @@ export function daylight(renderer,scene,sun,sky){
     fragmentShader:`
       varying vec3 vRay;
       uniform sampler2D grain;
+      uniform vec3 sunDir;
+      uniform float late;
       void main(){
         vec3 ray=normalize(vRay);
         float zenith=clamp(ray.y,0.,1.);
@@ -348,16 +489,41 @@ export function daylight(renderer,scene,sun,sky){
         vec2 u=ray.xz/(.08+zenith)*.13;
         float mist=texture2D(grain,u*.34).g*.55+texture2D(grain,u).g*.3+texture2D(grain,u*3.).r*.15;
         sky=mix(sky,vec3(1.,.97,.91),smoothstep(.38,.64,mist)*smoothstep(0.,.16,zenith)*.79);
-        float sun=pow(max(0.,dot(ray,normalize(vec3(-.67,.56,.86)))),9.);
-        gl_FragColor=vec4(sky+sun*vec3(.45,.33,.17),1.);
+        float angle=length(ray-normalize(sunDir));
+        float sun=pow(max(0.,dot(ray,normalize(sunDir))),9.);
+        sky+=sun*vec3(.45,.33,.17);
+        vec3 dusk=mix(vec3(.935,.465,.264),vec3(.077,.143,.283),1.-exp(-zenith*8.));
+        dusk=mix(dusk,vec3(.94,.547,.37),smoothstep(.33,.62,mist)*.72*smoothstep(0.,.05,zenith));
+        dusk+=vec3(.73,.465,.213)*exp(-angle*4.1);
+        dusk+=vec3(.94,.86,.52)*(exp(-angle*31.)+1.-smoothstep(.011,.012,angle));
+        gl_FragColor=vec4(mix(sky,dusk,late),1.);
       }`
   }))
   dome.frustumCulled=false
   dome.renderOrder=-100
   scene.add(dome)
-  return (view,target)=>{
+  return (view,target,lead,evening,focus)=>{
     dome.visible=view==="loop"||view==="pass"||view==="link"
-    sun.target.position.copy(target)
-    sun.position.copy(target).add(new T.Vector3(-67,56,86))
+    const late=dome.visible&&evening
+    dome.material.uniforms.late.value=late?1:0
+    if(view==="pass")scene.fog.color.setHex(late?0x945d54:0xc1c9cb)
+    sky.color.setHex(late?0xa7b6f4:0xe3ecff)
+    sky.groundColor.setHex(late?0xbe8465:0xe1c4a7)
+    sky.intensity=late ? .873 : 1.15
+    rim.intensity=late ? .729 : 1.44
+    sun.color.setHex(late?0xffab58:0xffdfb1)
+    sun.intensity=late?3.11:3.96
+    for(const m of [...trees,leaves,tuftsFar,grassMaterial])m.color.setHex(late?0x866c77:0xffffff)
+    if(view==="shop")direction.set(43,65,83)
+    else if(late)direction.set(104,8,-1)
+    else direction.set(-43,51,94)
+    const center=focus.distanceToSquared(target)<90000?focus:target
+    sun.target.position.copy(center)
+    sun.position.copy(center).add(direction)
+    beam.intensity=late&&lead?885:0
+    if(beam.intensity){
+      beam.position.set(11.5,2.72,0).applyQuaternion(lead.quaternion).add(target)
+      beam.target.position.set(43,-1.2,0).applyQuaternion(lead.quaternion).add(target)
+    }
   }
 }

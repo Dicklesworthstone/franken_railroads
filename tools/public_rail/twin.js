@@ -4,7 +4,7 @@ import calc from "./traction.js"
 import links from "./link_run.js"
 import {corridor} from "./mojave.js"
 import {stock as rollingStock,trucks,shared,disposeStock} from "./iron.js"
-import {daylight,disposeCountry,landscapeMaterial,roadbed,timbering,railhead,turf} from "./country.js"
+import {daylight,disposeCountry,footprint,landscapeMaterial,meadow,roadbed,studioFloor,timbering,railhead,turf} from "./country.js"
 
 const $=id=>document.getElementById(id)
 const data=JSON.parse($("payload").textContent)
@@ -54,7 +54,7 @@ function error(e) {
 
 const stage=$("stage")
 const renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:"high-performance"})
-renderer.setPixelRatio(Math.min(1.6,window.devicePixelRatio))
+renderer.setPixelRatio(Math.min(1.65,Math.max(1.25,window.devicePixelRatio)))
 renderer.outputColorSpace=T.SRGBColorSpace
 renderer.toneMapping=T.ACESFilmicToneMapping
 renderer.toneMappingExposure=1.08
@@ -72,7 +72,7 @@ const ground=new T.Group(), train=new T.Group(), area=new T.Group(), nationalTra
 scene.add(ground,train,area,nationalTrack)
 let view="loop",follow=false,inspectEngine=false,wide=false
 const materials=new Map()
-const cube=new T.BoxGeometry(), drum=new T.CylinderGeometry(.5,.5,1,24), ball=new T.SphereGeometry(.5,24,12)
+const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(.5,24,12)
 function material(color) {
   if (!materials.has(color)) materials.set(color,new T.MeshStandardMaterial({color,roughness:.76}))
   return materials.get(color)
@@ -86,28 +86,16 @@ function shape(parent,geo,color,x,y,z,l,h,w) {
 }
 const box=(p,...args)=>shape(p,cube,...args)
 const steel=0x303837,rim=0x9fa39a,dark=0x1a2228,yellow=0xffc44e
-function carbody(g,m,d) {
-  const {l,w,h}=d
-  const span=l-1.02
-  box(g,steel,0,1.08,0,span,.27,w*.88)
-  if(m.family==="boxcar") {
-    box(g,0x96482f,0,(h+1.2)/2,0,span,h-1.2,w-.12)
-    for(const s of [-1,1]) {
-      for(let i=1;i<20;i++) box(g,0x693427,span*(i/20-.5),(h+1.2)/2,s*(w/2-.04),.08,h-1.2,.08)
-      box(g,0x81412f,0,(h+1.22)/2,s*w/2,3.6,h-1.38,.08)
-    }
-  } else if(m.family!=="tank") {
-    const color=m.family==="covered hopper"?0xc3c3b4:0x794539
-    for(const s of [-1,1]) {
-      box(g,color,0,(h+1.24)/2,s*(w/2-.12),span,h-1.24,.12)
-      box(g,color,s*(span-.12)/2,(h+1.24)/2,0,.12,h-1.24,w-.12)
-      for(let i=0;i<=12;i++) box(g,color,span*(i/12-.5),(h+1.24)/2,s*(w/2-.04),.1,h-1.24,.08)
-    }
-    if(m.family==="covered hopper"){
-      box(g,color,0,h-.16,0,span,.18,w)
-      box(g,steel,0,h-.05,0,span-.9,.1,.45)
-    }
-  }
+function drawingLimit(m){
+  const {width,height,length,diameter,barrel}=m.size
+  if(!width||!height)return "Missing extreme dimensions. Only the rated length is drawn."
+  if(m.family!=="tank")return ""
+  // The raw catalog includes outside diameters of 50 and 60 feet on
+  // cars less than 11 feet wide. Never infer a swap with another field.
+  if(diameter>width||diameter>height||barrel>length)
+    return "Conflicting tank dimensions. Showing the envelope and running gear."
+  if(!barrel||!diameter)return "Missing outside tank dimensions. Showing the envelope and running gear."
+  return ""
 }
 function vehicle(m,loco,outline,index=0) {
   const g=new T.Group()
@@ -118,12 +106,10 @@ function vehicle(m,loco,outline,index=0) {
   if(w && h) {
     const spacing=loco?l*.608:(m.size.centers??l*.74)
     trucks(g,engine,loco,spacing)
-    if(loco||(m.family==="tank"&&m.size.diameter&&m.size.barrel))g.add(rollingStock(m,d,loco,index))
-    else{
-      box(g,dark,0,.89,0,l,.22,.23)
-      carbody(g,m,d)
-    }
-    if(outline || (!loco && m.family==="tank" && (!m.size.barrel||!m.size.diameter))) {
+    const limited=!loco&&drawingLimit(m)
+    if(!limited)g.add(rollingStock(m,d,loco,index))
+    else box(g,dark,0,.89,0,l,.22,.23)
+    if(outline||limited) {
       const wire=new T.LineSegments(new T.EdgesGeometry(cube),new T.LineBasicMaterial({color:0x0c766e}))
       wire.scale.set(l,h,w)
       wire.position.y=h/2
@@ -134,7 +120,11 @@ function vehicle(m,loco,outline,index=0) {
 }
 function draw() {
   if(!document.hidden && view!=="history"){
-    light(view,vehiclesOnRail?.[0]?.position??orbit.target)
+    const lead=vehiclesOnRail[0]
+    light(view,lead?.position??orbit.target,lead,$("dusk").getAttribute("aria-pressed")==="true",orbit.target)
+    const tail=vehiclesOnRail.at(-1)?.userData
+    if(tail)footprint(station()-tail.offset-tail.length,station())
+    else footprint(0,0)
     renderer.render(scene,camera)
   }
 }
@@ -188,9 +178,9 @@ function gradedGround(){
       modified[i]=heights[i]*(1-t)+(p.y+900-.81)*t
     }
   }
-  return modified
+  return {modified,nearest}
 }
-const graded=gradedGround()
+const {modified:graded,nearest}=gradedGround()
 function groundMesh(){
   const mesh=$("raw").checked?heights:graded
   mesh.forEach((y,i)=>terrainGeo.attributes.position.setY(i,y-900))
@@ -202,13 +192,18 @@ groundMesh()
 const terrain=new T.Mesh(terrainGeo,null)
 turf(terrain,-side/2,-side/2,route.n,route.step)
 ground.add(terrain)
+const grove=new T.Group()
+ground.add(grove)
+function plantLoop(){
+  if(!grove.children.length)meadow(grove,graded.map(h=>h-900),nearest,route.step,route.n,-side/2,-side/2,route.path)
+}
 let end=route.path.at(-1)[0]
 function alignment(dir){
   const right=new T.Vector3(-dir.z,0,dir.x).normalize()
   const up=new T.Vector3().crossVectors(right,dir)
   return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(dir,up,right))
 }
-function instances(items,parent,moving=false) {
+function instances(items,parent) {
   const groups=new Map()
   for(const mesh of items) {
     const name=mesh.geometry.id+"-"+mesh.material.id
@@ -218,42 +213,23 @@ function instances(items,parent,moving=false) {
   for(const set of groups.values()) {
     const group=new T.InstancedMesh(set[0].geometry,set[0].material,set.length)
     group.receiveShadow=true
-    group.castShadow=moving&&set[0].castShadow
+    group.castShadow=set[0].castShadow
     set.forEach((mesh,i)=>group.setMatrixAt(i,mesh.matrixWorld))
-    if(moving){
-      group.frustumCulled=false
-      group.instanceMatrix.setUsage(T.DynamicDrawUsage)
-      group.userData.parts=set
-    }
+    group.frustumCulled=false
+    group.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    group.userData.parts=set
     parent.add(group)
   }
 }
 function track(parent,start=0,finish=end) {
-  const pieces=new T.Group()
-  roadbed(parent,route.path,start,finish,at,centerOf)
-  for(let i=1;i<route.path.length;i++){
-    if(route.path[i][0]<start||route.path[i-1][0]>finish)continue
-    const a=at(route.path[i-1][0]), b=at(route.path[i][0])
-    const length=a.distanceTo(b), mid=a.clone().lerp(b,.5)
-    const dir=b.sub(a).normalize(), q=alignment(dir)
-    function beam(color,offset,h,w,y) {
-      const p=mid.clone().addScaledVector(new T.Vector3(-dir.z,0,dir.x),offset)
-      const mesh=box(pieces,color,p.x,p.y+y,p.z,length+.03,h,w)
-      if(color===rim)mesh.material=railhead
-      mesh.quaternion.copy(q)
-    }
-    for(const sign of [-1,1]){
-      const z=sign*(engine.gauge_m+.074)/2
-      beam(0x633d27,z,.161,.05,-.092)
-      beam(0x583123,z,.033,.156,-.156)
-      beam(rim,z,.044,.074,-.022)
-    }
-  }
-  pieces.updateMatrixWorld()
-  instances(pieces.children,parent)
+  roadbed(parent,route.path,start,finish,at,centerOf,engine.gauge_m)
   // Long links can have over 100,000 ties. Use one reusable transform.
   const first=Math.ceil(start/.62)
   const ties=new T.InstancedMesh(cube,timbering,Math.ceil(finish/.62)-first)
+  const plates=new T.InstancedMesh(cube,material(0x473629),ties.count*2)
+  const foot=new T.Object3D()
+  foot.scale.set(.185,.028,.34)
+  plates.receiveShadow=true
   ties.receiveShadow=true
   const tie=new T.Object3D()
   tie.scale.set(.2,.15,2.62)
@@ -264,15 +240,21 @@ function track(parent,start=0,finish=end) {
     tie.quaternion.copy(alignment(centerOf(s)))
     tie.updateMatrix()
     ties.setMatrixAt(i,tie.matrix)
-    ties.setColorAt(i,new T.Color().setScalar(.72+.52*(.5+.5*Math.sin(i*783.31))))
+    ties.setColorAt(i,new T.Color().setScalar(.54+.68*(.5+.5*Math.sin((first+i)*783.31))))
+    for(const side of [-1,1]){
+      foot.position.set(0,.079,side*(engine.gauge_m+.074)/2).applyQuaternion(tie.quaternion).add(tie.position)
+      foot.quaternion.copy(tie.quaternion)
+      foot.updateMatrix()
+      plates.setMatrixAt(2*i+(side+1)/2,foot.matrix)
+    }
   }
-  parent.add(ties)
+  parent.add(ties,plates)
 }
 track(ground)
 function clear(group) {
   group.traverse(m=>{
     if(m.isInstancedMesh) m.dispose()
-    if(m.geometry && !shared(m.geometry)&&![cube,ball,drum,terrainGeo].includes(m.geometry)) m.geometry.dispose()
+    if(m.geometry && !shared(m.geometry)&&![cube,ball,terrainGeo].includes(m.geometry)) m.geometry.dispose()
     if(m.material && !shared(m.material)&&!landscapeMaterial(m.material)&&![...materials.values()].includes(m.material)) m.material.dispose()
   })
   group.clear()
@@ -333,6 +315,7 @@ function readout(){
 }
 function stop(reset) {
   cancelAnimationFrame(animation)
+  $("drive").classList.remove("playing")
   animation=0
   previous=null
   $("play").textContent=$("drive").textContent=reset?"Run train":"Resume"
@@ -403,6 +386,7 @@ $("drive").onclick=$("play").onclick=()=>{
     trip={p,k:view==="pass"?passRun.at(start):calc.work(engine,model(),p),start,seconds:0}
   }
   $("play").textContent=$("drive").textContent="Pause"
+  $("drive").classList.add("playing")
   animation=requestAnimationFrame(step)
 }
 function park(group,x,l) {
@@ -421,14 +405,29 @@ function park(group,x,l) {
   }
 }
 function cameraFit(){
+  const lens=$("lens")
+  camera.zoom=1
+  if(!follow)lens.value="wide"
+  else if(lens.value==="wide")lens.value="cab"
   if(view==="shop"){
-    fit(new T.Vector3(0,2,0),[10,5,Math.max(24,(inspectEngine?engine.pulling_m:model().size.length)*1.08)],800)
+    fit(new T.Vector3(0,2,0),[11,4,Math.max(18,(inspectEngine?engine.pulling_m:model().size.length)*.89)],800)
   } else if(view==="loop"||view==="link"||view==="pass"){
     const s=station()
     if(follow&&!$("station").disabled){
-      const p=at(s-8.5), dir=at(s).sub(at(s-18)).normalize()
-      p.y+=2.27
-      fit(p,[dir.x*15.6-dir.z*12.3,2.69,dir.z*15.6+dir.x*12.3],7500)
+      const firstCar=vehiclesOnRail[Number($("engines").value)]?.userData
+      const [back,rise,along,across,h,zoom]={
+        cab:[9.44,2.29,24.6,16.5,1.68,1.74],
+        track:[6.3,2.38,35.4,8.15,-.72,3.44],
+        chase:[9.6,2.74,-18.8,-9.3,5.63,1],
+        freight:[firstCar?firstCar.offset+.5*firstCar.length:9,2.1,22.6,14.3,1.5,1.56],
+        air:[54,2.5,42,117,83,1]
+      }[lens.value]
+      camera.zoom=zoom
+      const p=at(Math.max(0,s-back))
+      const dir=lens.value==="freight"?at(Math.min(end,s-back+8)).sub(at(Math.max(0,s-back-8))).normalize():
+        at(s).sub(at(s-18)).normalize()
+      p.y+=rise
+      fit(p,[dir.x*along-dir.z*across,h,dir.z*along+dir.x*across],7500)
     }else if(view==="pass"){
       const p=at(s),dir=centerOf(s)
       fit(p,[dir.x*145-dir.z*320,230,dir.z*145+dir.x*320],5000)
@@ -445,8 +444,20 @@ function vehicles(m,p) {
   if(view==="shop"){
     train.add(vehicle(m,inspectEngine,$("envelope").checked))
     const length=(inspectEngine?engine.pulling_m:m.size.length)+3
-    for(const s of [-1,1]) box(train,rim,0,-.085,s*(engine.gauge_m+.074)/2,length,.17,.074)
-    for(let x=-length/2;x<length/2;x+=.62) box(train,0x6a5241,x,-.25,0,.23,.16,2.6)
+    studioFloor(train)
+    for(const s of [-1,1]){
+      const z=s*(engine.gauge_m+.074)/2
+      box(train,steel,0,-.085,z,length,.17,.047).receiveShadow=true
+      box(train,steel,0,-.152,z,length,.028,.158).receiveShadow=true
+      const top=box(train,rim,0,-.022,z,length,.044,.074)
+      top.material=railhead
+      top.receiveShadow=true
+    }
+    for(let x=-length/2+.15;x<length/2;x+=.62){
+      const tie=box(train,steel,x,-.25,0,.23,.16,2.6)
+      tie.material=timbering
+      tie.receiveShadow=tie.castShadow=true
+    }
     return
   }
   const list=[]
@@ -471,7 +482,7 @@ function vehicles(m,p) {
     }
     offset+=horizontal
   }
-  instances(list,train,true)
+  instances(list,train)
 }
 function profile(result) {
   const c=$("profile").getContext("2d")
@@ -565,6 +576,7 @@ function update(keep=false,approach=false){
   $("station").max=end
   if(national && (!keep || $("station").disabled)) $("station").value=$("station").min
   $("close").disabled=$("station").disabled=!fits
+  $("lens").hidden=!loop||!fits
   $("play").disabled=!k.feasible||!fits||(mountain&&!!passRun.failure)
   $("drive").hidden=!moving||$("play").disabled
   if(fits)readout()
@@ -591,16 +603,15 @@ function update(keep=false,approach=false){
   $("shopNotes").replaceChildren(node("p",isLoco?
     "Nominal coupler span, three-axle truck wheelbase and weight from TSB R16E0102. Width, height and wheel diameter from The Diesel Shop. Configurations differ. Body panels and truck placement are illustrative.":
     "Length basis · "+m.dimensions.length_basis+". The outline uses published extreme dimensions. Body details, wheels and fittings are illustrative."))
-  const partial=!dims.width||!dims.height
-  if(!isLoco && (partial || (m.family==="tank" && (!dims.diameter||!dims.barrel)))){
-    const msg=partial?"Missing extreme dimensions. Only the rated length is drawn.":"Missing outside tank dimensions. Showing the envelope and running gear."
+  const msg=!isLoco&&drawingLimit(m)
+  if(msg){
     $("shopNotes").append(node("p",msg))
     if(loop) $("title").textContent=msg
   }
   $("spec").replaceChildren(link(m.model,m.source.url),table(Object.entries(m.published)),link("Wabtec ET44AC",engine.source.url),
     table(Object.entries(engine.ratings)),link("TSB dimensions",engine.pulling_source)," · ",link("Secondary dimensions",engine.envelope_source))
   if(fits) vehicles(m,p)
-  else clear(train)
+  else {clear(train);vehiclesOnRail=[]}
   if(!keep || rebuild || (loop && follow)||mountain) cameraFit()
   else draw()
 }
@@ -825,6 +836,10 @@ $("mark").oninput=()=>marks().catch(error)
 for(const mark of stock.overlaps)$("stockStats").after(button(mark,()=>{$("mark").value=mark;marks().catch(error)}))
 function switchView(next,approach=false){
   stop(true)
+  camera.zoom=1
+  stage.classList.remove("clean")
+  $("lens").hidden=true
+  $("dusk").hidden=!["loop","pass","link"].includes(next)
   if((view==="link"||view==="pass")&&next!==view){
     route=data.route
     end=route.path.at(-1)[0]
@@ -853,11 +868,12 @@ function switchView(next,approach=false){
   $("shopNotes").hidden=next!=="shop"
   $("route").hidden=!loop
   ground.visible=loop
+  if(loop)plantLoop()
   nationalTrack.visible=next==="link"
   area.visible=map
   train.visible=!map
-  scene.background=new T.Color(map?0x102e33:loop||next==="pass"?0xc2d4d8:0xd3deda)
-  scene.fog=next==="pass"?new T.FogExp2(0xc1c9cb,.00108):null
+  scene.background=new T.Color(map?0x102e33:next==="shop"?0x202831:0xc2d4d8)
+  scene.fog=next==="pass"?new T.FogExp2(0xc1c9cb,.00108):next==="shop"?new T.Fog(0x202831,26,65):null
   if(map)$("runReport").hidden=true
   if(map){wide=true;query()}
   else update(false,approach)
@@ -889,11 +905,13 @@ $("envelope").onchange=()=>update(true)
 $("station").oninput=()=>update(true)
 $("raw").onchange=()=>{
   groundMesh()
+  grove.visible=!$("raw").checked&&!$("xray").checked
   if(view==="pass")pass.refresh(station(),at(station()),trip?.k)
   draw()
 }
 $("xray").onchange=()=>{
   terrain.visible=!$("xray").checked
+  grove.visible=!$("raw").checked&&!$("xray").checked
   if(view==="pass")pass.visible(true)
   draw()
 }
@@ -901,10 +919,29 @@ for(const [i,id] of ["lower","upper"].entries()) $(id).onclick=()=>{
   seek(view==="pass"?route.cross[i]:route.path[route.cross[i]][0])
 }
 $("close").onclick=()=>{follow=!follow;$("close").setAttribute("aria-pressed",follow);cameraFit()}
+$("lens").onchange=()=>{
+  follow=$("lens").value!=="wide"
+  $("close").setAttribute("aria-pressed",follow)
+  cameraFit()
+}
 $("reset").onclick=()=>{follow=false;$("close").setAttribute("aria-pressed",false);cameraFit()}
-$("labels").onclick=()=>{$("title").hidden=!$("title").hidden;$("labels").textContent=$("title").hidden?"Show label":"Hide label"}
+$("labels").onclick=()=>stage.classList.toggle("clean")
+$("dusk").onclick=()=>{
+  const late=$("dusk").getAttribute("aria-pressed")!=="true"
+  $("dusk").setAttribute("aria-pressed",late)
+  $("dusk").title=late?"Switch to daylight":"Switch to dusk"
+  draw()
+}
+document.addEventListener("keydown",e=>{
+  if(!e.repeat&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&e.key.toLowerCase()==="h"&&
+     !e.target.matches("input,textarea,select")&&view!=="history")$("labels").click()
+})
+renderer.domElement.addEventListener("click",()=>stage.classList.remove("clean"))
 $("full").onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(stage.requestFullscreen) stage.requestFullscreen();else stage.style.height=stage.style.height?"":"85vh"}
-document.onfullscreenchange=()=>{$("full").textContent=document.fullscreenElement?"Exit":"Expand"}
+document.onfullscreenchange=()=>{
+  $("full").title=document.fullscreenElement?"Exit fullscreen":"Expand"
+  $("full").setAttribute("aria-label",$("full").title)
+}
 let lastTap=-1000
 renderer.domElement.addEventListener("pointerup",event=>{
   if(event.timeStamp-lastTap<300 && event.isPrimary)$("reset").click()
@@ -916,7 +953,8 @@ function resize(){
   renderer.setSize(w,h,false)
   camera.aspect=w/h
   camera.updateProjectionMatrix()
-  draw()
+  if(follow&&vehiclesOnRail.length&&view!=="shop"&&view!=="map")cameraFit()
+  else draw()
 }
 orbit.addEventListener("change",draw)
 const observer=new ResizeObserver(resize)
@@ -933,7 +971,7 @@ window.addEventListener("pagehide",event=>{
   clear(scene)
   disposeStock()
   disposeCountry()
-  for(const g of [terrainGeo,cube,drum,ball])g.dispose()
+  for(const g of [terrainGeo,cube,ball])g.dispose()
   for(const m of materials.values())m.dispose()
   if(geoURL) URL.revokeObjectURL(geoURL)
   if(runURL) URL.revokeObjectURL(runURL)
