@@ -83,7 +83,7 @@ pub const CHECKS: &[Check] = &[
     Check {
         name: "compare-freight",
         owner: "BD-0175.2",
-        about: "compare arrivals, charges and cash under matched demand or add one terminal server",
+        about: "compare arrivals, empty returns and cash with matched demand or extra terminal or customer capacity",
         run: Some(run_freight::compare::run),
     },
     Check {

@@ -1889,6 +1889,41 @@ amount or margin gives a null delta. The comparison excludes the cost of
 installing another server. Scenarios without commercial terms retain the
 service-only report.
 
+### Does an earlier train return an empty car sooner?
+
+```sh
+rch exec -- cargo xtask compare-freight --baseline fixtures/shortline/customer-cycle-journey.json --add-server-at-yard 2 --until-ms 100000000
+rch exec -- cargo xtask compare-freight --baseline fixtures/shortline/customer-cycle-journey.json --add-spot-at-site 19 --until-ms 100000000
+```
+
+The first command adds handling capacity at the interchange. The second
+adds one unloading spot at customer site 19. Each starts from the original
+scenario. Use `--candidate` for a scenario with several changes.
+
+To see the unloading queue in isolation, set `servers` to 2 for yard 2 in
+a copy of the fixture. Use that copy as the baseline for the second
+command. Both cars now make the same express. In the
+`extra_spot_returns_a_car_earlier_without_advancing_its_train` test, car 2
+finishes unloading at 33,454,682 ms with two spots, 1,499,999 ms sooner
+than with one. Its release report arrives at 34,054,682 ms. The test
+also marks the returning car as repair-only and checks that the earlier
+release preserves that restriction.
+
+For each car with customer work, compare its terminal arrival with
+`unloading.candidate_minus_baseline_ms`. The three entries measure when
+the customer received the car at the spot (`placement`), when unloading
+finished (`physical_empty`), and when the railroad received the release
+report (`empty_report`). A negative value means the candidate was earlier.
+Each arm retains the underlying events. The inventory row appears only
+when the release report and equipment facts have arrived. Its mechanical
+restrictions, allowed sites and availability time still apply.
+
+The top-level `unloading` section counts cars with a released job in
+either run. Each stage has its own pair count. A missing event, a job in
+only one run or a different site leaves the time difference null. With
+no pairs the total is null too. A measured zero means the times matched
+for that car, or the differences cancelled in the total.
+
 ## Distribute empty freight cars
 
 ```sh

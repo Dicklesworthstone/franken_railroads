@@ -56,6 +56,7 @@ fn extra_handling_server_advances_the_recovered_car_and_preserves_unknowns() {
     assert_eq!(whole["both_arrived"], 2);
     assert_eq!(whole["without_paired_arrival"], 2);
     assert!(whole.get("commercial").is_none());
+    assert!(whole.get("unloading").is_none());
     assert!(whole.get("intervention").is_none());
     let car = &whole["cars"][1];
     assert_eq!(car["car"], "2");
@@ -81,7 +82,7 @@ fn extra_handling_server_advances_the_recovered_car_and_preserves_unknowns() {
     assert_eq!(same["paired_total_delta_ms"], "0");
 }
 
-fn extra_server(source: &Path, until: i64, flags: &[&str]) -> Output {
+fn with_capacity(source: &Path, until: i64, flags: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_xtask"))
         .args(["compare-freight", "--baseline"])
         .arg(source)
@@ -103,6 +104,198 @@ fn direct(source: &Path, until: i64) -> Value {
 }
 
 const ADD_SERVER: &[&str] = &["--add-server-at-yard", "2"];
+const ADD_SPOT: &[&str] = &["--add-spot-at-site", "19"];
+
+#[test]
+fn extra_spot_returns_a_car_earlier_without_advancing_its_train() {
+    let source = fixture().with_file_name("customer-cycle-journey.json");
+    // Parallel terminal work gets both cars onto the same express. Constrain
+    // the second car's future use independently of its actual unloading.
+    let one = modified(&source, "one-spot", |v| {
+        v["physical"]["yards"][1]["servers"] = json!(2);
+        let stock = &mut v["unloading"]["inventory"][0];
+        assert_eq!(stock["car"], 2);
+        stock["mechanical"] = json!("repair_only");
+        stock["available_ms"] = json!(105_000_000);
+        stock["may_serve"] = json!([19]);
+    });
+    let two = modified(&one, "two-spots", |v| {
+        v["unloading"]["sites"][0]["spots"] = json!(2)
+    });
+    let end = 100_000_000;
+    let mut result = parsed(with_capacity(&one, end, ADD_SPOT));
+    assert_eq!(
+        result
+            .as_object_mut()
+            .unwrap()
+            .remove("intervention")
+            .unwrap(),
+        json!({"kind":"add_unloading_spot","site":19,"baseline_spots":1,"candidate_spots":2})
+    );
+    assert_eq!(result, report(&one, &two, end));
+    assert_eq!(result["unchanged_arrival"], 2);
+    let summary = &result["unloading"];
+    assert_eq!(summary["cars_with_jobs"], 2);
+    assert_eq!(summary["same_site"], 2);
+    let car = &result["cars"][1];
+    assert_eq!(car["car"], "2");
+    assert_eq!(car["candidate_minus_baseline_ms"], "0");
+    let job = &car["unloading"];
+    for (side, input) in [("baseline", &one), ("candidate", &two)] {
+        let full = direct(input, end);
+        assert_eq!(result[side]["input_digest"], full["input_digest"]);
+        let mut expected = full["unloading"]["cars"][1].clone();
+        expected["inventory"] = full["unloading"]["inventory"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["car"] == 2)
+            .unwrap()
+            .clone();
+        assert_eq!(job[side], expected);
+        assert_eq!(summary[side]["unloaded_kg"], "180000");
+    }
+    let tick = |arm: &str, field: &str| job[arm][field]["t"].as_i64().unwrap();
+    let completed = tick("candidate", "completed_event");
+    let delivered = tick("candidate", "reported_event");
+    let difference = completed - tick("baseline", "completed_event");
+    eprintln!(
+        "unchanged train, car 2 completed {completed}, reported {delivered}, completion delta {difference} ms"
+    );
+    assert!(difference < -600_000);
+    assert_eq!(delivered - completed, 600_000);
+    for stage in ["placement", "physical_empty", "empty_report"] {
+        assert_eq!(
+            job["candidate_minus_baseline_ms"][stage],
+            difference.to_string()
+        );
+        assert_eq!(
+            summary[stage],
+            json!({"paired":2,"without_pair":0,"paired_total_delta_ms":difference.to_string()})
+        );
+    }
+    for until in [completed - 1, completed, delivered - 1, delivered] {
+        let run = parsed(with_capacity(&one, until, ADD_SPOT));
+        let row = &run["cars"][1]["unloading"];
+        let right = &row["candidate"];
+        assert_eq!(right["completed_event"].is_object(), until >= completed);
+        assert_eq!(right["reported_event"].is_object(), until >= delivered);
+        assert!(row["baseline"]["completed_event"].is_null());
+        assert!(row["candidate_minus_baseline_ms"]["physical_empty"].is_null());
+        assert!(row["candidate_minus_baseline_ms"]["empty_report"].is_null());
+        assert_eq!(run["unloading"]["physical_empty"]["paired"], 1);
+        assert_eq!(run["unloading"]["physical_empty"]["without_pair"], 1);
+        assert_eq!(
+            run["commercial"]["recognized_cents"]["candidate_minus_baseline"],
+            if until >= completed { "2500" } else { "0" }
+        );
+        if until < delivered {
+            assert!(right.get("inventory").is_none());
+        } else {
+            let stock = &right["inventory"];
+            assert_eq!(stock["reported_ms"], delivered);
+            assert_eq!(stock["available_ms"], 105_000_000);
+            assert_eq!(stock["mechanical"], "repair_only");
+            assert_eq!(stock["may_serve"], json!([19]));
+        }
+        eprintln!(
+            "t={until} status={} physical pairs={} report pairs={}",
+            right["status"],
+            run["unloading"]["physical_empty"]["paired"],
+            run["unloading"]["empty_report"]["paired"]
+        );
+    }
+}
+
+#[test]
+fn missing_inventory_or_a_different_facility_is_not_a_timing_tie() {
+    let base = fixture().with_file_name("customer-cycle-journey.json");
+    let other = modified(&base, "changed-site", |v| {
+        v["unloading"]["sites"][0]["site"] = json!(37);
+        for row in v["unloading"]["jobs"].as_array_mut().unwrap() {
+            row["site"] = json!(37);
+        }
+        v["unloading"]["inventory"] = json!([]);
+    });
+    let absent = modified(&base, "without-unloading", |v| {
+        v.as_object_mut().unwrap().remove("unloading");
+    });
+    for (file, reason) in [(&other, "different_sites"), (&absent, "baseline_only")] {
+        let result = report(&base, file, 100_000_000);
+        let work = &result["unloading"];
+        eprintln!(
+            "{reason} reports compared over {} distinct jobs",
+            work["cars_with_jobs"]
+        );
+        assert_eq!(work["cars_with_jobs"], 2);
+        assert_eq!(work["same_site"], 0);
+        for stage in ["placement", "physical_empty", "empty_report"] {
+            assert_eq!(
+                work[stage],
+                json!({"paired":0,"without_pair":2,"paired_total_delta_ms":null})
+            );
+        }
+        if file == &other {
+            assert_eq!(work["candidate"]["reported_empty_cars"], 2);
+            assert_eq!(work["candidate"]["inventory_rows"], 0);
+        } else {
+            assert!(work["candidate"].is_null());
+        }
+        let jobs: Vec<_> = result["cars"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|r| r.get("unloading"))
+            .collect();
+        assert_eq!(jobs.len(), 2);
+        for job in jobs {
+            assert_eq!(job["pairing"], reason);
+            assert!(job["candidate"].get("inventory").is_none());
+            assert_eq!(
+                job["candidate_minus_baseline_ms"],
+                json!({
+                    "placement":null,"physical_empty":null,"empty_report":null
+                })
+            );
+        }
+    }
+}
+
+#[test]
+fn invalid_spot_changes_publish_no_comparison() {
+    let source = fixture().with_file_name("customer-cycle-journey.json");
+    let full = modified(&source, "full-site", |v| {
+        v["unloading"]["sites"][0]["spots"] = json!(u16::MAX)
+    });
+    for (out, reason) in [
+        (
+            with_capacity(&source, 0, &["--add-spot-at-site", "91"]),
+            "unknown unloading site 91",
+        ),
+        (
+            with_capacity(&full, 0, ADD_SPOT),
+            "unloading spot count overflow",
+        ),
+        (
+            with_capacity(
+                &source,
+                0,
+                &["--add-spot-at-site", "19", "--add-server-at-yard", "2"],
+            ),
+            "unknown or repeated option",
+        ),
+        (
+            with_capacity(&fixture(), 0, ADD_SPOT),
+            "unknown unloading site 19",
+        ),
+    ] {
+        let err = String::from_utf8_lossy(&out.stderr);
+        eprintln!("invalid capacity intervention {reason} returned {err}");
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty());
+        assert!(err.contains(reason), "{err}");
+    }
+}
 
 #[test]
 fn earlier_delivery_advances_receivables_before_cash() {
@@ -119,7 +312,7 @@ fn earlier_delivery_advances_receivables_before_cash() {
         (50_000_000, 272_000, 0, 90_000, 212_000, 20_000),
         (60_000_000, 272_000, 0, 90_000, 192_000, 0),
     ] {
-        let mut change = parsed(extra_server(&base, until, ADD_SERVER));
+        let mut change = parsed(with_capacity(&base, until, ADD_SERVER));
         assert_eq!(
             change
                 .as_object_mut()
@@ -321,7 +514,7 @@ fn a_faster_terminal_can_owe_more_before_the_second_serial_job_finishes() {
         .map(|j| j["completed"]["t"].as_i64().unwrap())
         .min()
         .unwrap();
-    let comparison = parsed(extra_server(&input, first, ADD_SERVER));
+    let comparison = parsed(with_capacity(&input, first, ADD_SERVER));
     let c = &comparison["commercial"];
     let cost = &c["recognized_terminal_handling_cost_cents"];
     eprintln!(
@@ -402,16 +595,16 @@ fn invalid_server_changes_and_changed_terms_publish_nothing() {
     ];
     for (out, reason) in [
         (
-            extra_server(&base, 0, &["--add-server-at-yard", "99"]),
+            with_capacity(&base, 0, &["--add-server-at-yard", "99"]),
             "unknown physical yard 99",
         ),
         (
-            extra_server(&base, 0, &["--add-server-at-yard", "-1"]),
+            with_capacity(&base, 0, &["--add-server-at-yard", "-1"]),
             "invalid --add-server-at-yard",
         ),
-        (extra_server(&full, 0, ADD_SERVER), "server count overflow"),
+        (with_capacity(&full, 0, ADD_SERVER), "server count overflow"),
         (
-            extra_server(&base, 0, &repeated),
+            with_capacity(&base, 0, &repeated),
             "unknown or repeated option",
         ),
         (

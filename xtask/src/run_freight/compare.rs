@@ -1,15 +1,21 @@
-//! Paired terminal arrivals and booked amounts from two freight executions.
+//! Paired terminal arrivals, customer work and booked amounts.
+mod customer;
 mod money;
 
 use super::*;
 use frr_core::key::EventKey;
 use std::fs;
 
-const USAGE: &str = "cargo xtask compare-freight --baseline <scenario.json> (--candidate <scenario.json> | --add-server-at-yard <yard>) --until-ms <tick>";
+const USAGE: &str = "cargo xtask compare-freight --baseline <scenario.json> (--candidate <scenario.json> | --add-server-at-yard <yard> | --add-spot-at-site <site>) --until-ms <tick>";
 
 enum Candidate<'a> {
     File(&'a str),
-    AddServer(u32),
+    Expand(CapacityChange),
+}
+
+enum CapacityChange {
+    HandlingServer(u32),
+    UnloadingSpot(u64),
 }
 
 /// Invariant customer demand for a single released car in either arm.
@@ -52,29 +58,51 @@ impl Arm {
 
 // Apply the change to the authored input, before commercial resolution or
 // physical preparation. Both runs get their own normal scenario digest.
-fn add_server(bytes: &[u8], yard: u32) -> Result<(Vec<u8>, Value), String> {
+fn expand(bytes: &[u8], change: CapacityChange) -> Result<(Vec<u8>, Value), String> {
+    let (path, key, id, count, location, resource) = match change {
+        CapacityChange::HandlingServer(yard) => (
+            "/physical/yards",
+            "yard",
+            u64::from(yard),
+            "servers",
+            "physical yard",
+            "handling server",
+        ),
+        CapacityChange::UnloadingSpot(site) => (
+            "/unloading/sites",
+            "site",
+            site,
+            "spots",
+            "unloading site",
+            "unloading spot",
+        ),
+    };
     let mut source: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     let row = source
-        .pointer_mut("/physical/yards")
+        .pointer_mut(path)
         .and_then(Value::as_array_mut)
-        .and_then(|rows| rows.iter_mut().find(|row| row["yard"] == yard))
-        .ok_or_else(|| format!("unknown physical yard {yard}"))?;
-    let before = row["servers"]
+        .and_then(|rows| rows.iter_mut().find(|row| row[key] == id))
+        .ok_or_else(|| format!("unknown {location} {id}"))?;
+    let before = row[count]
         .as_u64()
         .and_then(|n| u16::try_from(n).ok())
-        .ok_or("invalid handling server count")?;
+        .ok_or_else(|| format!("invalid {resource} count"))?;
     let after = before
         .checked_add(1)
-        .ok_or("handling server count overflow")?;
-    row["servers"] = json!(after);
+        .ok_or_else(|| format!("{resource} count overflow"))?;
+    row[count] = json!(after);
     let bytes = serde_json::to_vec(&source).map_err(|e| e.to_string())?;
-    Ok((
-        bytes,
-        json!({
+    let intervention = match change {
+        CapacityChange::HandlingServer(yard) => json!({
             "kind": "add_handling_server", "yard": yard,
             "baseline_servers": before, "candidate_servers": after,
         }),
-    ))
+        CapacityChange::UnloadingSpot(site) => json!({
+            "kind": "add_unloading_spot", "site": site,
+            "baseline_spots": before, "candidate_spots": after,
+        }),
+    };
+    Ok((bytes, intervention))
 }
 
 fn compare(baseline: &str, candidate: Candidate<'_>, until: Tick) -> Result<Value, String> {
@@ -83,9 +111,9 @@ fn compare(baseline: &str, candidate: Candidate<'_>, until: Tick) -> Result<Valu
     let left = Arm::parse(baseline, &bytes)?;
     let (right, path, intervention) = match candidate {
         Candidate::File(path) => (Arm::parse(path, &read(path)?)?, path, None),
-        Candidate::AddServer(yard) => {
-            let (input, change) = add_server(&bytes, yard)?;
-            let label = "added handling server";
+        Candidate::Expand(capacity) => {
+            let (input, change) = expand(&bytes, capacity)?;
+            let label = "expanded capacity";
             (Arm::parse(label, &input)?, label, Some(change))
         }
     };
@@ -200,6 +228,13 @@ fn compare(baseline: &str, candidate: Candidate<'_>, until: Tick) -> Result<Valu
         (None, None) => (),
         _ => return Err("comparison missing one commercial report".into()),
     }
+    if baseline.get("unloading").is_some() || candidate.get("unloading").is_some() {
+        comparison["unloading"] = customer::compare(
+            baseline.get("unloading"),
+            candidate.get("unloading"),
+            &mut cars,
+        )?;
+    }
     comparison["cars"] = Value::Array(cars);
     Ok(comparison)
 }
@@ -221,9 +256,14 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
                 "--baseline" if baseline.is_none() => baseline = Some(value),
                 "--candidate" if candidate.is_none() => candidate = Some(Candidate::File(value)),
                 "--add-server-at-yard" if candidate.is_none() => {
-                    candidate = Some(Candidate::AddServer(
+                    candidate = Some(Candidate::Expand(CapacityChange::HandlingServer(
                         value.parse().map_err(|_| "invalid --add-server-at-yard")?,
-                    ))
+                    )))
+                }
+                "--add-spot-at-site" if candidate.is_none() => {
+                    candidate = Some(Candidate::Expand(CapacityChange::UnloadingSpot(
+                        value.parse().map_err(|_| "invalid --add-spot-at-site")?,
+                    )))
                 }
                 "--until-ms" if until.is_none() => {
                     until = Some(Tick::new(value.parse().map_err(|_| "invalid --until-ms")?))
@@ -233,7 +273,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         }
         compare(
             baseline.ok_or("missing --baseline")?,
-            candidate.ok_or("missing --candidate or --add-server-at-yard")?,
+            candidate.ok_or("missing --candidate, --add-server-at-yard or --add-spot-at-site")?,
             until.ok_or("missing --until-ms")?,
         )
     })();
