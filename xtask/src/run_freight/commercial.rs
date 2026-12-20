@@ -1,5 +1,6 @@
 //! Resolve the synthetic shipper channel before planning. Only successful
 //! orders can supply loaded releases. Each visible transcript is a prefix.
+mod collections;
 pub(super) mod crew_pay;
 mod fuel;
 mod supply;
@@ -34,6 +35,8 @@ pub(super) struct Program {
     pub(super) supply: Option<supply::Supply>,
     #[serde(default)]
     management: Management,
+    #[serde(default)]
+    collections: Vec<collections::Instruction>,
     crew_pay: Option<crew_pay::Terms>,
     fuel: Option<fuel::Terms>,
     terminal_handling: Option<terminal_handling::Terms>,
@@ -365,6 +368,7 @@ impl Program {
                 }],
             });
         }
+        collections::validate(self, &out)?;
         Ok(out)
     }
 }
@@ -548,7 +552,9 @@ impl Resolved {
                 )
             })
             .transpose()?;
-        let management = project(&program.management, &recognized, until.get())?;
+        let mut ledger = std::borrow::Cow::Borrowed(&program.management);
+        let collections = collections::realize(&program.collections, &charges, until, &mut ledger)?;
+        let management = project(&ledger, &recognized, until.get())?;
         let pending = detention_pending
             || payroll.as_ref().is_some_and(|pay| pay.pending)
             || fuel.as_ref().is_some_and(|fuel| fuel.pending)
@@ -559,7 +565,7 @@ impl Resolved {
                     || l.detention.is_some_and(|d| d.released_ms > until)
                     || l.work.iter().any(|w| w.at_ms > until)
             })
-            || program.management.settlements.iter().any(|row| match row {
+            || ledger.settlements.iter().any(|row| match row {
                 frr_ledger::Settlement::CashMoved { at_ms, .. }
                 | frr_ledger::Settlement::CashApplied { at_ms, .. }
                 | frr_ledger::Settlement::WriteOff { at_ms, .. }
@@ -574,6 +580,9 @@ impl Resolved {
         let mut report = json!({"scope":"synthetic_through_rate_at_destination_terminal","currency":"USD",
             "pending":pending,"events":events,"released_cars":cars,"charges":charges,"pricing_gaps":gaps,
             "recognized_cents":total,"management":management});
+        if !program.collections.is_empty() {
+            report["collections"] = Value::Array(collections);
+        }
         if let Some(fuel) = &fuel {
             report["recognized_modeled_fuel_cost_cents"] = json!(fuel.cost_cents);
             report["revenue_less_modeled_fuel_cost_cents"] = if fuel.complete && freight_priced {

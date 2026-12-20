@@ -118,6 +118,20 @@ transfer from the matching party. Late allocations keep the receipt's
 original date. This is a single-railroad management projection in simulated
 USD. It supplies no real tariff determination or accounting certification.
 
+For a simulated shipper who pays after service, add an instruction to
+`commercial.collections` for the exact quoted leg. The shipper sends
+`cents` after `pay_after_ms` has elapsed from the charge's earning time.
+The railroad applies the receipt `apply_after_ms` later. Both delays can
+be zero. A charge for switching needs completed work, and demurrage needs
+a release. A missing charge triggers no payment.
+
+Use one positive amount per instructed leg, up to the amount earned.
+The instruction reserves transfer `receipt:<leg>` and application
+`apply:<leg>`. Keep manual allocations on other legs. For several payments,
+write-offs or corrections on one leg, use dated settlements for that leg.
+The report adds a collection row when the charge is earned. Its
+`received_ms` and `applied_ms` stay null until each event occurs.
+
 ## Price actual crew work and settle the payable
 
 ```sh
@@ -1880,8 +1894,27 @@ from each execution. Each amount has `baseline`, `candidate` and
 `candidate_minus_baseline` in decimal strings of USD cents. Commercial
 cars carry their own recognized amounts and charge legs. The last ledger
 period supplies closing cash, receivables, payables and the unapplied
-balance in each direction. The settlement schedule stays fixed across
-arms. Only a recorded transfer changes cash.
+balance in each direction. Both arms use identical payment instructions
+and dated settlements. Only a recorded transfer changes cash.
+
+To see a receipt follow delivery, keep the mill's existing payments for
+car 1 and instruct the shipper to send $1,000 one minute after car 2 earns
+its linehaul. The railroad applies it 30 seconds later.
+
+```sh
+input=$(mktemp ./shortline-collections.XXXXXXXX)
+jq '.commercial.collections = [{
+  leg: "1:17:8:2:linehaul", cents: 100000, pay_after_ms: 60000, apply_after_ms: 30000
+}]' fixtures/shortline/commercial-journey.json > "$input"
+rch exec -- cargo xtask compare-freight --baseline "$input" --add-server-at-yard 2 --until-ms 31984680
+```
+
+Check `commercial.candidate.collections` for the three timestamps. Car 2
+earns its linehaul at 31,894,680 ms. At 31,954,680 ms the extra $1,000
+appears in cash and unapplied receipts. At 31,984,680 ms the application
+leaves $350 of car 2's linehaul and its $10 fuel charge outstanding.
+The baseline receives the same payment at 35,553,367 ms. At 100,000,000 ms
+both arms have $1,900 in cash and $920 in receivables.
 
 `operating_cost_scope` names the configured expenses. Check pending work
 and pricing gaps in each arm before interpreting a difference. An unknown

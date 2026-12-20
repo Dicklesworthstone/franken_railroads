@@ -139,7 +139,7 @@ fn balances(report: &Value, until: Tick) -> Result<[i128; 6], String> {
 }
 
 fn coverage(r: &Value) -> Value {
-    json!({
+    let mut summary = json!({
         "pending": r["pending"], "pricing_gaps": r["pricing_gaps"],
         "crew_pricing_gaps": r["crew_pay"]["pricing_gaps"],
         "pending_duties": r["crew_pay"]["pending_duties"],
@@ -148,7 +148,11 @@ fn coverage(r: &Value) -> Value {
         "uncontracted_jobs": r["terminal_handling"]["uncontracted_jobs"],
         "excluded_jobs": r["terminal_handling"]["excluded_jobs"],
         "fuel_gaps": r["fuel"]["gaps"], "fuel_pending": r["fuel"]["pending"],
-    })
+    });
+    if let Some(collections) = r.get("collections") {
+        summary["collections"] = collections.clone();
+    }
+    summary
 }
 
 pub(super) fn compare(

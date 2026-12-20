@@ -70,6 +70,19 @@ pub(super) fn charge_id(
     ChargeId::new_checked(crate::short_id(hash))
 }
 
+/// Stable open-item reference for a quoted service. Naming the leg does
+/// not establish that the service was performed or a charge was earned.
+pub fn charge_leg(record: &ShipmentRecord, car: u64, code: ChargeCode) -> String {
+    format!(
+        "{}:{}:{}:{}:{}",
+        record.quote.carrier.get(),
+        record.quote.rfq.shipper.get(),
+        record.ack.request,
+        car,
+        code.as_str()
+    )
+}
+
 /// Price one car on the active itinerary. Work and release evidence beyond
 /// the horizon must have no effect on this invoice. Repricing a longer
 /// prefix retains the charge identity of every previously earned component.
@@ -141,14 +154,7 @@ pub fn invoice(
         // One obligation per shipment, car and code. Neither a reroute nor a
         // delay creates another liability for the same service.
         let charge = charge_id(delivery.shipment, q.id, delivery.car, line.code);
-        let leg = format!(
-            "{}:{}:{}:{}:{}",
-            q.carrier.get(),
-            q.rfq.shipper.get(),
-            record.ack.request,
-            delivery.car,
-            line.code.as_str()
-        );
+        let leg = charge_leg(record, delivery.car, line.code);
         invoice.charges.push(CommercialTrigger {
             charge,
             shipment: delivery.shipment,
