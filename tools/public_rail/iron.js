@@ -523,21 +523,57 @@ function wheelset(gauge,r,loco){
 }
 
 // Offset jaw, guard arm, pin and release lever in the coupler pocket.
+function knuckle(){
+  const b=batch(),{tube,box,casting,rounded,hose}=b
+  // Coordinates relative to the common pulling plane. Opposed hooks
+  // reach across it on opposite sides. Fine casting details are illustrative.
+  const top=[Math.PI/2,0,0],metal=0x805d42
+  function steel(c,points,depth,y,r){
+    const section=new T.Shape(points.map(p=>new T.Vector2(...p)))
+    casting(c,section,depth,r,[0,y,0],top)
+  }
+  box(0x50473d,-.376,0,0,.408,.174,.188)
+  const guard=[[-.336,-.078],[-.196,-.155],[-.073,-.213],[.042,-.221],[.091,-.184],
+    [.051,-.161],[-.047,-.161],[-.143,-.093],[-.168,.045],[-.211,.122],[-.336,.089]]
+  steel(metal,guard,.194,0,.014)
+  const cheek=[[-.321,-.065],[-.202,-.123],[-.139,-.108],[-.091,.052],[-.024,.105],
+    [-.029,.147],[-.072,.182],[-.163,.17],[-.226,.095],[-.321,.083]]
+  for(const sign of sides){
+    steel(0x926445,cheek,.031,.112*sign,.009)
+    tube(0x635348,.057,[-.092,.107*sign,.116],[-.092,.142*sign,.116])
+    tube(0xb49972,.033,[-.092,.14*sign,.116],[-.092,.158*sign,.116])
+    casting(0x3c3028,rounded(.111,.051,.023),.003,.001,[-.22,.138*sign,.008],top)
+  }
+  steel(0x694932,[[-.145,.058],[-.122,.14],[-.062,.151],[.045,.126],[.122,.065],
+    [.114,.022],[.069,.012],[.023,.061],[-.037,.076],[-.105,.031]],.167,.001,.008)
+  tube(0x846244,.058,[-.093,-.096,.117],[-.093,.096,.117])
+  tube(iron,.013,[-.093,.153,.05],[-.093,.153,.181])
+  tube(black,.022,[-.24,-.151,0],[-.24,-.2,0])
+  for(let j=0;j<3;j++){
+    const ring=new T.TorusGeometry(.027,.006,6,16)
+    b.part(ring,iron,-.24,-.208-.043*j,0,.76,1,1,[0,j%2*Math.PI/2,0])
+    ring.dispose()
+  }
+  // Sagging hose halves move with the connection. No air flow model.
+  tube(frame,.033,[-.55,-.068,.286],[-.393,-.068,.286])
+  tube(metal,.042,[-.406,-.068,.286],[-.349,-.101,.265])
+  box(wine,-.39,-.015,.286,.128,.015,.024)
+  hose(0x151619,.028,[-.351,-.1,.265],[-.29,-.233,.192],
+    [-.225,-.354,.117],[-.141,-.412,.058],[-.04,-.438,.008])
+  tube(0x937451,.037,[-.082,-.429,.027],[-.025,-.441,.004])
+  tube(iron,.055,[-.027,-.441,.004],[0,-.441,0])
+  return b.finish()
+}
 function coupler(b,x,s){
-  const {tube,box,casting}=b
-  const jaw=new T.Shape()
-  jaw.moveTo(-.47,-.074)
-  for(const [a,z] of [[-.27,-.074],[-.18,-.155],[-.045,-.154],[-.012,-.079],
-    [-.046,-.041],[-.105,-.083],[-.147,-.049],[-.119,.04],[-.036,.065],
-    [-.011,.118],[-.052,.176],[-.19,.166],[-.279,.097],[-.47,.097]])jaw.lineTo(a,z)
-  jaw.closePath()
-  const q=new T.Quaternion().setFromAxisAngle(up,s<0?Math.PI:0)
-  q.multiply(new T.Quaternion().setFromAxisAngle(V(1,0,0),Math.PI/2))
-  casting(0x644338,jaw,.207,.012,[x,.894,0],q)
-  tube(0x827462,.05,[x-s*.11,.752,s*.09],[x-s*.11,1.041,s*.09])
-  box(0x4f3e34,x-s*.153,1.019,s*.09,.17,.027,.127)
+  const {box,tube}=b
   box(black,x-s*.471,.89,0,.26,.41,.505)
   box(iron,x-s*.443,.693,0,.25,.053,.483)
+  for(const t of sides){
+    box(0x64574a,x-s*.356,.889,t*.204,.076,.372,.053)
+    for(const y of [.755,1.022]){
+      tube(iron,.022,[x-s*.322,y,t*.204],[x-s*.295,y,t*.204])
+    }
+  }
 }
 
 function cab(b,mat){
@@ -812,8 +848,7 @@ function underframe(b,d){
       pipe(iron,.023,[x,1.704,z],[x,1.704,t*.289],[x,1.173,t*.289])
       pipe(iron,.026,[x,1.179,z],[x,.45,z],[x-s*.421,.45,z],[x-s*.421,1.179,z])
       tube(iron,.019,[x,.82,z],[x-s*.421,.82,z])
-      tube(0x37312f,.039,[x,.944,.32*t],[x+s*.369,.524,t*.249])
-      tube(iron,.046,[x+s*.369,.524,t*.249],[x+s*.367,.44,t*.207])
+      tube(0x37312f,.027,[x-.04*s,.944,.32*t],[x-.04*s,.826,t*.286])
     }
   }
   for(const s of sides)tube(iron,.035,[-reach,.997,.303*s],[reach,.997,.303*s])
@@ -997,9 +1032,17 @@ function freightBody(d,m){
 
 const schemes=new Map()
 export function stock(m,d,loco,index){
-  if(!loco)return kit(m.id,()=>m.family==="tank"?tankBody(d,m):freightBody(d,m))
-  if(!schemes.has(index))schemes.set(index,markings(String(6712+index)))
-  return kit("engine"+index,()=>engineBody(d,schemes.get(index),index===0))
+  if(loco&&!schemes.has(index))schemes.set(index,markings(String(6712+index)))
+  const body=loco?kit("engine"+index,()=>engineBody(d,schemes.get(index),index===0)):
+    kit(m.id,()=>m.family==="tank"?tankBody(d,m):freightBody(d,m))
+  body.jaws=sides.map(sign=>{
+    const jaw=kit("knuckle",knuckle)
+    jaw.position.set(sign*d.l/2,.894,0)
+    jaw.rotation.y=sign<0?Math.PI:0
+    body.add(jaw)
+    return jaw
+  })
+  return body
 }
 export function trucks(g,engine,loco,spacing){
   const r=loco?engine.wheel_m/2:.459

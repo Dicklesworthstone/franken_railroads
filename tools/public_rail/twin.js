@@ -115,7 +115,11 @@ function vehicle(m,loco,outline,index=0) {
     const spacing=loco?(trial?.geometry??locoGeometry).truck_centers_m:(m.size.centers??l*.74)
     trucks(g,engine,loco,spacing)
     const limited=!loco&&drawingLimit(m)
-    if(!limited)g.add(rollingStock(m,d,loco,index))
+    if(!limited){
+      const body=rollingStock(m,d,loco,index)
+      g.jaws=body.jaws
+      g.add(body)
+    }
     else box(g,dark,0,.89,0,l,.22,.23)
     if(outline||limited) {
       const wire=new T.LineSegments(new T.EdgesGeometry(cube),new T.LineBasicMaterial({color:0x0c766e}))
@@ -131,7 +135,7 @@ function draw() {
     const lead=vehiclesOnRail[0]
     light(view,lead?.position??orbit.target,lead,$("dusk").getAttribute("aria-pressed")==="true",orbit.target)
     const tail=vehiclesOnRail.at(-1)?.userData
-    if(tail)footprint(station()-tail.offset-tail.length,station())
+    if(tail)footprint(headAt(tail)-tail.length,station())
     else footprint(0,0)
     camera.updateMatrixWorld()
     screen3d.present()
@@ -395,11 +399,39 @@ function step(ms){
     trip=null
   }else animation=requestAnimationFrame(step)
 }
-function moveVehicles(){
+function headAt({index,offset}){
+  const motion=trialFrame?.vehicles
+  return motion?origin+motion.distance_m[index]-offset:station()-offset
+}
+function placeStock(){
   for(const g of vehiclesOnRail){
-    park(g,station()-g.userData.offset,g.userData.length)
+    g.userData.station=headAt(g.userData)
+    park(g,g.userData.station,g.userData.length)
+  }
+  // Meet half way between nominal pulling faces. Pivot each shank in
+  // its pocket. This is a presentation constraint, not a force input.
+  for(let j=1;j<vehiclesOnRail.length;j++){
+    const a=vehiclesOnRail[j-1],b=vehiclesOnRail[j]
+    if(!a.jaws||!b.jaws)continue
+    function face(g,sign){
+      return new T.Vector3(sign*g.userData.length/2,.894,0).applyQuaternion(g.quaternion).add(g.position)
+    }
+    const point=face(a,-1).lerp(face(b,1),.5)
+    for(const [g,sign,k] of [[a,-1,0],[b,1,1]]){
+      const jaw=g.jaws[k]
+      jaw.position.copy(point).sub(g.position).applyQuaternion(g.quaternion.clone().invert())
+      const pocket=new T.Vector3(sign*(g.userData.length/2-.46),.894,0)
+      const shaft=jaw.position.clone().sub(pocket).normalize()
+      // Align the already rear-facing shank by the small angle of yaw
+      // and pitch. A near-180° shortest rotation can roll the casting.
+      jaw.quaternion.setFromUnitVectors(new T.Vector3(sign,0,0),shaft)
+      if(sign<0)jaw.rotateY(Math.PI)
+    }
   }
   stockPoses.solve(vehiclesOnRail)
+}
+function moveVehicles(){
+  placeStock()
   for(const group of train.children){
     const parts=group.userData.parts
     if(parts){
@@ -463,17 +495,20 @@ function cameraFit(){
     const s=station()
     if(follow&&!$("station").disabled){
       const firstCar=vehiclesOnRail[Number($("engines").value)]?.userData
+      const behind=vehiclesOnRail[Number($("drawLink").value)+1]?.userData
       const [back,rise,along,across,h,zoom]={
         cab:[9.44,2.29,24.6,16.5,1.68,1.74],
         track:[6.3,2.38,35.4,8.15,-.72,3.44],
         gear:[(trial?.geometry??locoGeometry).offsets_m[1],.83,3.2,8.1,.24,1.42],
         chase:[9.6,2.74,-18.8,-9.3,5.63,1],
-        freight:[firstCar?firstCar.offset+.5*firstCar.length:9,2.1,22.6,14.3,1.5,1.56],
+        draw:[behind?s-headAt(behind):9,.84,-.18,3.12,.57,1.42],
+        freight:[firstCar?s-headAt(firstCar)+.5*firstCar.length:9,2.1,22.6,14.3,1.5,1.56],
         air:[54,2.5,42,117,83,1]
       }[lens.value]
       camera.zoom=zoom
       const p=at(Math.max(0,s-back))
-      const dir=lens.value==="freight"?at(Math.min(end,s-back+8)).sub(at(Math.max(0,s-back-8))).normalize():
+      const dir=lens.value==="draw"?centerOf(s-back):
+        lens.value==="freight"?at(Math.min(end,s-back+8)).sub(at(Math.max(0,s-back-8))).normalize():
         at(s).sub(at(s-18)).normalize()
       p.y+=rise
       fit(p,[dir.x*along-dir.z*across,h,dir.z*along+dir.x*across],7500)
@@ -523,20 +558,21 @@ function vehicles(m,p) {
     const horizontal=l/Math.hypot(1,p.grade)
     g.userData={index:i,offset,length:horizontal,pitch:Math.hypot(1,p.grade)}
     vehiclesOnRail.push(g)
-    park(g,station()-offset,horizontal)
     g.traverse(o=>{if(o.isMesh)list.push(o)})
     for(const o of [...g.children]){
       if(!o.isLineSegments)continue
       const holder=new T.Group()
       holder.userData.car=g
-      holder.position.copy(g.position)
-      holder.quaternion.copy(g.quaternion)
       holder.add(o)
       train.add(holder)
     }
     offset+=horizontal
   }
-  stockPoses.solve(vehiclesOnRail)
+  placeStock()
+  for(const holder of train.children){
+    holder.position.copy(holder.userData.car.position)
+    holder.quaternion.copy(holder.userData.car.quaternion)
+  }
   instances(list,train)
 }
 function profile(result) {
@@ -575,16 +611,27 @@ const pass=relief?corridor({source:relief,engine,scene,colors,clear,track,num,$,
 const bench=pass?dynamometer(engine,{table,metrics,num,link,reset:()=>update(true),
   seek:i=>{stop(true);displayTrial(i)}}):null
 
-function displayTrial(i,build){
+function displayTrial(i,build,refit=false){
   trialFrame=bench.show(i)
   $("station").value=trialFrame.station_m
   const s=station()
   pass.refreshTerrain(s,at(s))
   const grade=route.grades.findLast(row=>row[0]<=s)[1]
   $("title").textContent=(reversed?"West":"East")+" · "+num(s/1000,3)+" km · "+num(100*grade,2)+"% modeled"
+  if(trialFrame.vehicles&&$("lens").value==="draw"){
+    const j=Number($("drawLink").value),force=trialFrame.vehicles.force_N[j]
+    $("title").textContent="Link "+(j+1)+" · "+num(force/1000,1)+" kN · "+
+      num(trialFrame.vehicles.stroke_m[j]*1000,1)+" mm"
+  }
   if(build)vehicles(model(),build)
   else moveVehicles()
-  if(follow||build)cameraFit()
+  if(trialFrame.vehicles){
+    const j=Number($("drawLink").value)
+    const front=vehiclesOnRail[j].userData,rear=vehiclesOnRail[j+1].userData
+    $("gearPositions").textContent="Nominal pulling faces along track · "+
+      num(front.station-front.length,3)+" / "+num(rear.station,3)+" m"
+  }
+  if(follow||build||refit)cameraFit()
   else draw()
 }
 function setupTrial(keep){
@@ -627,6 +674,11 @@ $("pickSite").onclick=()=>{
 }
 $("inspectTruck").onclick=()=>{
   $("lens").value="gear"
+  $("lens").onchange()
+  stage.scrollIntoView({block:"nearest"})
+}
+$("inspectLink").onclick=()=>{
+  $("lens").value="draw"
   $("lens").onchange()
   stage.scrollIntoView({block:"nearest"})
 }
@@ -958,6 +1010,7 @@ function switchView(next,approach=false){
   if(trialMode)bench.clear()
   trialMode=entering
   trial=trialFrame=null
+  if(!trialMode&&$("lens").value==="draw")$("lens").value="cab"
   for(const id of ["axleControls","tracePanel","trialEvidence"])$(id).hidden=!trialMode
   $("status").hidden=$("numbers").hidden=$("method").parentElement.hidden=
     $("efficiency").parentElement.hidden=trialMode
@@ -1053,9 +1106,10 @@ $("close").onclick=()=>{follow=!follow;$("close").setAttribute("aria-pressed",fo
 $("lens").onchange=()=>{
   follow=$("lens").value!=="wide"
   $("close").setAttribute("aria-pressed",follow)
-  cameraFit()
+  if(trialMode)displayTrial(Number($("timeStep").value),null,true)
+  else cameraFit()
 }
-$("reset").onclick=()=>{follow=false;$("close").setAttribute("aria-pressed",false);cameraFit()}
+$("reset").onclick=()=>{$("lens").value="wide";$("lens").onchange()}
 $("labels").onclick=()=>stage.classList.toggle("clean")
 $("dusk").onclick=()=>{
   const late=$("dusk").getAttribute("aria-pressed")!=="true"
@@ -1113,9 +1167,10 @@ window.addEventListener("pagehide",event=>{
 })
 resize()
 const preview=pass&&(location.hash==="#motion"||(relief.standalone&&!location.hash))
+$("individualCars").checked=location.hash==="#coupled"
 if(preview){
   $("mode").value="call"
   $("mph").value=45
   $("rate").value=20
 }
-switchView(pass&&location.hash==="#axles"?"axles":pass&&(preview||location.hash==="#mojave")?"pass":"loop",preview)
+switchView(pass&&(location.hash==="#axles"||$("individualCars").checked)?"axles":pass&&(preview||location.hash==="#mojave")?"pass":"loop",preview)

@@ -145,6 +145,11 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 #tracePanel label{margin:0}
 #tracePanel select{width:auto;margin:0 4px}
 #tracePanel .bar{margin:5px 0}
+#gearPlot{width:100%;height:164px;display:block;cursor:crosshair;border-radius:4px}
+#gearPanel{margin-top:12px;padding:12px;background:#10171d;border-radius:8px}
+#gearPanel b{color:var(--mint)}
+#gearPanel .buff{color:#ffac70}
+#gearPanel p{margin:6px 0 0;font-size:13px}
 #wheelPlot{background:#10171d;width:100%;height:132px;display:block;cursor:crosshair;border-radius:6px}
 #wheelTable table{width:100%;font-size:13px}
 #wheelTable td{padding:3px 5px;text-align:right}
@@ -179,7 +184,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div id="motionReadout" hidden><b id="velocity"></b><span id="effort"></span></div>
 <button id="drive" hidden>Run train</button>
 <div id="tools">
-<select id="lens" aria-label="Camera position"><option value="cab">Lead unit</option><option value="track">Rail level</option><option value="gear">Front truck</option><option value="freight">First car</option><option value="chase">Chase</option><option value="air">Flyover</option><option value="wide">Overview</option></select>
+<select id="lens" aria-label="Camera position"><option value="cab">Lead unit</option><option value="track">Rail level</option><option value="gear">Front truck</option><option id="drawLens" value="draw" hidden>Coupler</option><option value="freight">First car</option><option value="chase">Chase</option><option value="air">Flyover</option><option value="wide">Overview</option></select>
 <button id="dusk" title="Switch to dusk" aria-label="Dusk lighting" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 17h20M5 21h14M6 15a6 6 0 0 1 12 0M12 2v4M3 6l3 3m15-3-3 3M2 12h2m16 0h2"/></svg></button>
 <button id="reset" title="Fit view" aria-label="Fit view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 6M4 4v7h7"/></svg></button>
 <button id="labels" title="Hide controls · Tap the scene or press H to restore" aria-label="Hide controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.6"/></svg></button>
@@ -192,18 +197,26 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div class="bar"><b id="traceTime"></b><label>Replay speed <select id="slow"><option value=".1">0.1×</option><option value=".25">0.25×</option><option selected value="1">1×</option></select></label>
 <a id="saveTrace" download="et44ac-axles.json">Save trial · JSON</a></div>
 <input type="range" id="timeStep" aria-label="Trial time" min="0" max="600" step="1">
+<section id="gearPanel" hidden>
+<div class="bar"><strong>Coupler forces</strong><span><b>Draft +</b> · <b class="buff">Buff −</b></span></div>
+<small>Head to rear, top to bottom · Select a link and time</small>
+<canvas id="gearPlot" width="1440" height="360" aria-label="Coupler force history in train order. Use link and trial time controls for keyboard access."></canvas>
+<div class="bar"><label>Link <select id="drawLink"></select></label><button id="inspectLink">Inspect coupler</button></div>
+<p id="gearNow"></p><p id="gearPositions"></p><p class="note" id="gearRange"></p>
+</section>
 <div class="bar"><label>Wheelsets <select id="showUnit"></select></label><small>Rim speed minus ground speed · m/s</small></div>
 <canvas id="wheelPlot" width="1600" height="238" aria-label="Signed wheel slip by axle over time. Select a time to inspect."></canvas>
 <div id="wheelTable"></div>
 <p id="account" class="note"></p>
 <details id="fieldCheck"><summary>Canadian field comparison · five ET44ACs</summary>
-<p>Independent of your Mojave settings. The TSB recorded a train with three units at the head, two at the rear and 102 loaded hoppers. CN 3094 had dynamic braking disabled. Test the published brake sequence through a 46-second window ending one second before emergency braking.</p>
+<p>Uses the selected rigid or individual-car model at its nominal settings. The TSB recorded a train with three units at the head, two at the rear and 102 loaded hoppers. CN 3094 had dynamic braking disabled. Test the published brake sequence through a 46-second window ending one second before emergency braking.</p>
 <button id="fieldRun">Run recorded sequence</button>
 <div id="fieldReport" role="status"></div>
 </details>
-<details><summary>Compare with recorded speeds</summary>
-<p>Use a local JSON file with synchronized ground speed and every wheelset’s angular speed, leading axle first. Time zero is the command edge. Match the unit, consist, entry speed, track, input history and sensor locations yourself. No fitting or extrapolation.</p>
+<details><summary>Compare with recorded speeds or coupler forces</summary>
+<p>Use a local JSON file with synchronized head speed and every wheelset’s angular speed, leading axle first. Time zero is the command edge. Match the unit, consist, entry speed, track, input history and sensor locations yourself. No fitting or extrapolation.</p>
 <p class="note">Use schema “frr.axle-observations/v1”, unit_id, source, time_zero “command” and at least two rows in an array called rows. Each row needs seconds, speed_mps and an array called omega_rad_s.</p>
+<p>For an instrumented coupler, enable individual cars. Use “frr.coupler-observations/v1”, unit_id, source, engines, cars, link (1 is the first connection), time_zero “command” and positive “draft”. Supply at least two nonoverlapping windows in rows with start_s, end_s and mean_force_N. The comparison integrates every solver step over each window. Match the physical gear and initial slack independently.</p>
 <input id="readSensors" type="file" accept=".json,application/json" aria-label="Observation JSON"><div id="residuals" role="status"></div></details>
 </section>
 <div id="route">
@@ -252,6 +265,11 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <label>Rail friction μ<select id="friction"><option>0.18</option><option selected>0.34</option><option>0.46</option></select></label>
 <label>26 m patch μ<select id="lowRail"><option>0.05</option><option selected>0.09</option><option>0.18</option><option value="none">No patch</option></select></label></div>
 <label><input type="checkbox" id="slipControl" checked> Individual axle torque reduction</label>
+<label><input type="checkbox" id="individualCars"> Individual cars and coupler slack</label>
+<div class="pair" id="gearInputs" hidden>
+<label>Total free play<select id="freePlay"><option value="0">0 mm</option><option value="12" selected>12 mm</option><option value="25">25 mm</option></select></label>
+<label>Stiffness scale<select id="stiffness"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+</div>
 <details><summary>Vary mechanical assumptions</summary>
 <div id="assumptions"></div>
 <button id="nominal">Restore nominal values</button></details>
@@ -280,8 +298,9 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div id="trialEvidence" hidden>
 <details><summary>Geometry &amp; assumptions</summary>
 <p id="measured"></p>
-<p>Both wheels share an axle. Each has two elastic slip regions reduced from FrankenSim fs-tribo with equal static and sliding friction. The temporary patch begins 18 m beyond the initial head. Load transfer is quasi-static. Cars move as a rigid consist. Motor lag, inertias, contact stiffness, renewal, friction, controller and brake fade are assumptions. The export includes their values.</p>
-<p>Continuous traction only. No air brakes, suspension dynamics, draft gear, wheel wear or lateral contact. No prediction of stopping distance, equipment damage or safe operation.</p>
+<p>Both wheels share an axle. Each has two elastic slip regions reduced from FrankenSim fs-tribo with equal static and sliding friction. The temporary patch begins 18 m beyond the initial head. Load transfer is quasi-static. The default train is rigid. Individual motion uses the previous drawbar reaction at each unit. Motor lag, inertias, contact stiffness, renewal, friction, controller and brake fade are assumptions. The export includes their values.</p>
+<p>Individual motion starts with centered slack and zero drawbar force. Two identical ends are assumed at every connection. <a href="https://www.wabteccorp.com/freight-car/end-of-car-systems/draft-gears/mark-50" target="_blank" rel="noopener">Mark 50</a> travel and rated capacity set a scale. A spring and a loading damper approximate each link. Actual installed gear, stiffness, damping and slack are unknown. Travel beyond the assumed stroke ends the trial.</p>
+<p>Continuous traction only. No air brakes, suspension dynamics, hard stops, wheel wear or lateral contact. No prediction of stopping distance, equipment damage or safe operation.</p>
 </details></div>
 <p id="status"></p>
 <div id="numbers"></div>

@@ -2,6 +2,7 @@
 // Geometry and effective properties belong to a composite configuration.
 const {work,forces,pound}=require("./traction.js")
 const reference=require("./contact.json")
+const {Chain}=require("./coupling.js")
 
 // CN 3048. Pixel X of five visible journal centres, rear to front, on
 // the original 4288 x 2848 image. The forwardmost journal is obscured.
@@ -135,14 +136,17 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
   let v=p.mph*.44704,s=origin,accel=0,force=0,steps=0,peakSlip=0
   const units=Array.from({length:p.engines},(_,i)=>({i,pull:0,
     offset:i*engine.pulling_m+(formation&&i>=formation.head?model.size.length*p.cars:0)}))
+  const chain=input.coupling==null?null:new Chain(input.coupling,units,engine,model,p,mass,
+    formation?.head??p.engines,origin,route.grades)
   const wheels=units.flatMap(unit=>geom.offsets_m.map(offset=>({
     unit,offset:unit.offset+offset,omega:v/r,angle:0,
     a:0,b:0,stored:0,heat:0,f:0,torque:0
   })))
   const ledger={drive_J:0,brake_J:0,external_J:0,heat_J:0,numerical_J:0,
     renewal_J:0,stored_J:0,kinetic_change_J:0,residual_J:0}
+  if(chain)Object.assign(ledger,{gear_stored_J:0,gear_loss_J:0})
   function kinetic(speed){
-    return .5*mass*speed**2+wheels.reduce((e,w)=>e+.5*inertia*w.omega**2,0)
+    return (chain?chain.kinetic():.5*mass*speed**2)+wheels.reduce((e,w)=>e+.5*inertia*w.omega**2,0)
   }
   const initial=kinetic(v),frames=[],stride=Math.round(.02/dt)
   function sample(){
@@ -150,32 +154,33 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       acceleration_mps2:steps?accel:null,axles:wheels.map(w=>({
         angle_rad:w.angle,omega_rad_s:w.omega,motor_rpm:w.omega*gear*30/Math.PI,
         axle_Nm:w.torque,normal_N:w.normal,contact_N:w.f,mu:w.mu,
-        slip_mps:w.omega*r-v,heat_J:w.heat
-      })),...ledger})
+        slip_mps:w.omega*r-(w.unit.body?.v??v),heat_J:w.heat
+      })),...ledger,vehicles:chain?.sample()})
   }
   function prepare(){
     for(const u of units){
-      const x=s-u.offset-engine.pulling_m/2
+      const x=(u.body?origin+u.body.distance:s)-u.offset-engine.pulling_m/2
       u.command=formation?formation.command(u.i,steps*dt):command
       const grade=route.grades[index(route.grades,x)][1]
       const load=forces(locoMass,grade,p.rolling)
       u.normal=locoMass*9.80665/Math.hypot(1,grade)
       // Previous-interval quasi-static pitch moment around the CG. The
       // rearward force transmitted through couplers acts at drawbar height.
-      const draw=u.pull-load.gravity-load.resistance-locoMass*accel
+      const draw=u.body?.draw??(u.pull-load.gravity-load.resistance-locoMass*accel)
       u.transfer=(u.pull*cg_height_m-draw*(cg_height_m-drawbar_height_m))/geom.truck_centers_m
     }
     for(const w of wheels){
       w.normal=(w.unit.normal/2+(w.offset-w.unit.offset<engine.pulling_m/2?-1:1)*w.unit.transfer)/3
       if(!(w.normal>0))throw RangeError("Unloaded truck")
-      const relative=s-origin-w.offset
+      const relative=(w.unit.body?.distance??(s-origin))-w.offset
+      const speed=w.unit.body?.v??v
       w.mu=relative>=patch_start_m&&relative<patch_start_m+patch_length_m?patch_mu:mu
       const cap=w.normal*w.mu
       w.lo=limits[0]*cap/k
       w.hi=limits[1]*cap/k
       // Rolling continually replaces material in a patch. Its exit energy
       // is tracked separately. No claim that all of it becomes heat.
-      const retain=Math.exp(-v*dt/design.patch_length_m)
+      const retain=Math.exp(-speed*dt/design.patch_length_m)
       w.oldA=w.a*retain
       w.oldB=w.b*retain
       w.release=w.stored*(1-retain**2)
@@ -183,7 +188,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       const command=w.unit.command
       const braking=command<0
       const target=command*(braking?brakeLimit*Math.min(1,Math.max(0,rim/brake_fade_mps)):motorLimit)
-      const over=control?Math.max(0,Math.sign(command)*(rim-v)-slip_target_mps):0
+      const over=control?Math.max(0,Math.sign(command)*(rim-speed)-slip_target_mps):0
       const requested=target/(1+over*12)
       const lag=over>0?release_s:drive_lag_s
       const motor=w.torque+(requested-w.torque)*(-Math.expm1(-dt/lag))
@@ -197,11 +202,16 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     }
   }
 
-  let reason=null
-  for(let n=0;n<Math.round(duration_s/dt);n++){
-    prepare()
-    if(!n)sample()
-    const drag=base.loads[index(base.loads,s)][1]
+  function coupledContact(){
+    force=0
+    for(const w of wheels){
+      const body=w.unit.body
+      reaction(w,body.mid,dt,beta,k)
+      body.net+=w.f
+      force+=w.f
+    }
+  }
+  function rigid(drag){
     let mid=v
     for(let j=0;;j++){
       force=0
@@ -216,13 +226,28 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       if(j===7)throw Error("Unresolved train impulse")
       mid-=diff/(1+.5*dt*stiffness/mass)
     }
+    return mid
+  }
+  let reason=null
+  for(let n=0;n<Math.round(duration_s/dt);n++){
+    prepare()
+    if(!n)sample()
+    const drag=chain?null:base.loads[index(base.loads,s)][1]
+    let mid
+    if(chain){
+      reason=chain.solve(dt,coupledContact)
+      if(reason)break
+      accel=chain.bodies[0].accel
+      mid=chain.bodies[0].mid
+    }else mid=rigid(drag)
     const next=v+dt*accel,ds=mid*dt
     if(next<=0||s+ds>route.end){
       reason=next<=0?"End of forward motion":"End of track"
       break
     }
     for(const u of units)u.pull=0
-    ledger.external_J+=drag*ds
+    if(chain)chain.advance(dt,ledger)
+    else ledger.external_J+=drag*ds
     ledger.stored_J=0
     for(const w of wheels){
       w.unit.pull+=w.f
@@ -243,7 +268,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       w.stored=step.stored
       w.angle+=turn
       w.omega+=domega
-      peakSlip=Math.max(peakSlip,Math.abs(w.omega*r-next))
+      peakSlip=Math.max(peakSlip,Math.abs(w.omega*r-(w.unit.body?.v??next)))
     }
     s+=ds
     v=next
@@ -251,8 +276,9 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     ledger.kinetic_change_J=kinetic(v)-initial
     ledger.residual_J=ledger.drive_J-ledger.brake_J-ledger.external_J-ledger.kinetic_change_J-
       ledger.heat_J-ledger.numerical_J-ledger.renewal_J-ledger.stored_J
+    if(chain)ledger.residual_J-=ledger.gear_stored_J+ledger.gear_loss_J
     if(!Number.isFinite(ledger.residual_J))throw RangeError("Nonfinite axle state")
-    if(audit)audit({wheels,units,force,accel,drag,mass,v,ledger,inertia,r,dt})
+    if(audit)audit({wheels,units,force,accel,drag,mass,v,ledger,inertia,r,dt,chain})
     if(steps%stride===0)sample()
   }
   if(!steps)throw RangeError(reason)
@@ -266,6 +292,8 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     mass_kg:mass,reflected_kg_m2:inertia,reverse:route.reverse,steps,reason,peak_slip_mps:peakSlip,
     integrated_s:steps*dt,last_sample_s:frames.at(-1).seconds,
     grade_sections_m:route.grades,arcs:route.arcs.filter(a=>a.end>origin-length&&a.start<s),
+    coupling:chain&&{...chain.gear,peak:chain.peak,masses_kg:chain.bodies.map(b=>b.kg),
+      convention:"Head first. Signed mean link forces over preceding step, positive draft. Distance since entry. Signed stroke excludes free play."},
     frame_period_s:stride*dt,frames}
 }
 
@@ -310,7 +338,7 @@ function compare(run,record){
 // tests transfer to another train. Keep both reported local grades, use
 // all timed mileposts and end before the emergency application. The
 // measured endpoint and intermediate locations never drive the solver.
-function challenge(engine){
+function challenge(engine,coupled=false){
   const source={url:"https://www.tsb.gc.ca/sites/default/files/rapports-reports/rail/R16E0102/eng/r16e0102.pdf",
     train:"A45851-29",head:["3057","3066","3094"],tail:["3103","3045"],
     disabled:"3094",start:"19:52:36",date:"2016-10-29",reported_tons:14586,reported_ft:4652,
@@ -326,6 +354,7 @@ function challenge(engine){
   const formation={head:source.head.length,
     command:(i,t)=>ids[i]===source.disabled?0:-changes[index(changes,t)][2]/8}
   const options={duration_s:46,command:0,patch_length_m:0}
+  if(coupled)options.coupling={}
   const scores=[-.0076,-.0084].map(grade=>{
     const load=forces(mass,grade,p.rolling)
     const base={start:length,loads:[[length,load.gravity+load.resistance]],at:()=>({mass})}
@@ -339,7 +368,7 @@ function challenge(engine){
       return {seconds,observed_m,modeled_m,error_m:modeled_m-observed_m,
         modeled_mph:f.speed_mps/.44704,error_mph:mph==null?null:f.speed_mps/.44704-mph}
     })
-    return {grade,residuals,steps:result.steps,
+    return {grade,residuals,steps:result.steps,coupling:result.coupling,
       position_rmse_m:Math.sqrt(residuals.reduce((a,r)=>a+r.error_m**2,0)/residuals.length),
       position_max_m:Math.max(...residuals.map(r=>Math.abs(r.error_m))),
       final_error_mph:residuals.at(-1).error_mph,brake_J:result.frames.at(-1).brake_J,
@@ -350,8 +379,56 @@ function challenge(engine){
     position_max_m:Math.max(...errors.map(Math.abs)),final_error_mph:p.mph-source.events.at(-1)[3]}
   return {source,train:p,engine,hopper:hopper.dimensions,mass_kg:mass,length_m:length,constant_speed,
     assumptions:design,dt_s:defaults.dt_s,mu:defaults.mu,frankensim_revision:reference.revision,
-    scope:"Uncalibrated transfer check. Local slope on entire rigid train, DB/8 command, zero initial torque, simultaneous response, no curve resistance or adhesion patch.",
+    scope:"Uncalibrated transfer check. Local slope on entire "+(coupled?"coupled":"rigid")+" train, DB/8 command, zero initial torque, simultaneous response, no curve resistance or adhesion patch.",
     scores,axle_validation:null}
 }
 
-module.exports={geometry,simulate,compare,contact,design,defaults,adjustable,rectify,challenge}
+// A load cell often reports averages over windows which do not align with
+// video frames. Accumulate signed impulse from every accepted solver step.
+// The sample is constant in each step. Never extrapolate beyond a stop.
+function compareForce(run,record,replay){
+  if(!run.coupling||record?.schema!=="frr.coupler-observations/v1"||
+    ![record.unit_id,record.source].every(v=>typeof v==="string"&&v.trim())||
+    record.time_zero!=="command"||record.positive!=="draft"||
+    record.cars!==run.train.cars||record.engines!==run.train.engines||
+    !Number.isSafeInteger(record.link)||record.link<1||record.link>=record.cars+record.engines||
+    !Array.isArray(record.rows)||record.rows.length<2)
+    throw Error("Check coupled mode, source, consist, link, timing and sign")
+  let previous=0
+  const rows=record.rows.map(row=>{
+    const {start_s:a,end_s:b,mean_force_N:observed_N}=row??{}
+    if(![a,b,observed_N].every(Number.isFinite)||a<previous||b>run.integrated_s||
+      b-a<run.input.dt_s-1e-14)throw RangeError("Check ordered, disjoint force windows and units")
+    previous=b
+    return {start_s:a,end_s:b,observed_N,impulse_Ns:0}
+  })
+  let step=0,i=0
+  replay(({chain,dt})=>{
+    const left=step*dt,right=++step*dt
+    while(i<rows.length&&rows[i].start_s<right){
+      const row=rows[i]
+      const overlap=Math.min(right,row.end_s)-Math.max(left,row.start_s)
+      row.impulse_Ns+=chain.links[record.link-1].force*overlap
+      if(right<row.end_s)break
+      i++
+    }
+  })
+  if(step!==run.steps||i!==rows.length)throw Error("Incomplete force replay")
+  let duration=0,sum=0,sq=0,peak=0
+  for(const row of rows){
+    const width=row.end_s-row.start_s
+    row.modeled_N=row.impulse_Ns/width
+    const e=row.error_N=row.modeled_N-row.observed_N
+    duration+=width
+    sum+=width*e
+    sq+=width*e**2
+    peak=Math.max(peak,Math.abs(e))
+  }
+  if(!Number.isFinite(sq/duration))throw RangeError("Nonfinite force residual")
+  return {unit_id:record.unit_id,source:record.source,link:record.link,count:rows.length,
+    duration_s:duration,rows,convention:"Draft positive, model minus observation, duration weighted",
+    residuals:[{name:"Link "+record.link+" · N",bias:sum/duration,rmse:Math.sqrt(sq/duration),max_abs:peak}],
+    independent_validation:null}
+}
+
+module.exports={geometry,simulate,compare,compareForce,contact,design,defaults,adjustable,rectify,challenge}

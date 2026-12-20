@@ -159,7 +159,7 @@ the load or removing the 26 m patch of lower adhesion.
 
 This is a longitudinal research model. Each powered wheelset has its own
 angular velocity, phase, motor response and two elastic shear states.
-The train shares a translational velocity. Each 0.25 ms step solves the
+The rigid reference shares a translational velocity. Each 0.25 ms step solves the
 wheel and body impulses together. Positive rim overspeed produces forward
 contact force and opposing axle torque. The two wheels on an axle share
 the load equally. A quasi-static pitch balance transfers load between
@@ -190,8 +190,42 @@ recoverable energy, patch exit energy and numerical loss. Neither heat
 nor brake work gives a temperature. The contact stiffness, friction,
 drive response, effective inertia, controller, brake fade and vertical
 alignment need independent measurements. The model omits pneumatic
-brakes, coupler slack, suspension motion, lateral forces and curve drag.
+brakes, suspension motion, lateral forces and curve drag.
 It cannot establish stopping distance, derailment risk or safe operation.
+
+### How does force travel through the train?
+
+Open `index.html#coupled` or enable **Individual cars and coupler slack**
+under **Axle dynamics**. Every locomotive and car now has its own speed
+and position. Select any point on **Coupler forces** to seek to a time
+and connection. The first row joins vehicles 1 and 2. Green means tension
+(draft), orange means compression (buff). Each plot scales to the largest
+absolute force in that trial. **Inspect coupler** follows the chosen link.
+The two nominal pulling faces give positions along the track. The visual
+knuckles pivot to meet between them. This constraint does not model the
+contact geometry or local stresses of the castings.
+
+The solver iterates body momentum, wheel reactions and opposing coupler
+impulses together. Each body samples grade at its center. Load transfer
+uses the previous step's net drawbar reaction. A translational reduction
+of FrankenSim's `fs-time` backlash law allows motion in a centered gap.
+Past either end, a spring stores energy and a damper resists further
+loading. Stroke excludes the free play. The assumed damping coefficient
+is 640 kN·s/m. Two identical ends in series use the
+[Wabtec Mark 50](https://www.wabteccorp.com/freight-car/end-of-car-systems/draft-gears/mark-50)
+travel of 3.25 inches and rated capacity of 38,940 ft·lbf per end as
+scales. At 1× stiffness, the spring energy at 165.1 mm of combined stroke
+equals twice that capacity. The trial stops before exceeding this stroke.
+Installed gear, slack, preload and the actual loading and unloading curves
+are unknown. The spring law and forces are unvalidated hypotheses.
+
+Try 12 mm of total free play with the default two engines and 18 tank
+cars. The first 20 ms sample with rear draft above 10 kN occurs at
+2.10 s. Doubling stiffness moves it to 1.72 s. Keeping nominal stiffness
+and increasing play to 25 mm moves it to 2.34 s. These differences describe
+the model's sensitivity. The export includes every vehicle's travel and
+speed, signed stroke and mean force over the last solver step at each
+frame, gear energy and dissipation. Peak forces cover all accepted steps.
 
 **Field comparison** runs the same solver on the five ET44ACs and 102
 loaded hoppers in [TSB Table 3](https://www.tsb.gc.ca/sites/default/files/rapports-reports/rail/R16E0102/eng/r16e0102.pdf#page=14).
@@ -200,16 +234,24 @@ and the single reported exit speed. Four units have dynamic brakes enabled.
 The trial assumes simultaneous commands, a linear handle demand, zero
 initial torque and either local slope applied to the whole train.
 The reported tonnage equals the sum for the cars. The model adds the
-five locomotive masses. Position RMSE is 8.90 m on a −0.76% grade and
-5.66 m on −0.84%. Holding entry speed constant scores 5.36 m. The modeled
-exit speeds are 26.77 and 27.67 mph against 27 mph reported. The rounded
-locations, limited grade evidence and absence of wheel telemetry leave
-the axle response unvalidated. No parameters were fitted to that outcome.
+five locomotive masses. The coupled comparison uses 12 mm of slack and
+nominal stiffness regardless of the experimental sliders.
+
+| Model | Position RMSE at −0.76% | At −0.84% | Exit mph at −0.76% | At −0.84% |
+| --- | ---: | ---: | ---: | ---: |
+| Constant 28 mph | 5.36 m | 5.36 m | 28 | 28 |
+| Rigid | 8.90 m | 5.66 m | 26.77 | 27.67 |
+| Individual vehicles | 9.59 m | 6.16 m | 26.17 | 27.08 |
+
+Both models improve on constant speed for the reported 27 mph exit.
+Both do worse on position. The rounded locations, limited grade evidence
+and absence of wheel and drawbar telemetry leave the internal response
+unvalidated. No parameters were fitted to that outcome.
 
 **Save trial** exports the inputs, source identities, solver settings and
 20 ms samples with the unit order starting at the front of the train.
 The model stops before rollback or running off the supplied track.
-**Compare with recorded speeds** accepts local JSON with schema
+**Compare with recorded speeds or coupler forces** accepts local JSON with schema
 `frr.axle-observations/v1`, strings `unit_id` and `source`, `time_zero`
 set to `command`, and a `rows` array. Each row needs increasing `seconds`
 within the sampled window, `speed_mps`, and `omega_rad_s` with one number
@@ -218,12 +260,24 @@ model at observation times and reports signed bias, RMSE and maximum
 absolute error. Confirm sensor units, configuration, initial state and
 command history independently. Changing the experiment clears the comparison.
 
+For a load cell, use `frr.coupler-observations/v1`, the same `unit_id`,
+`source` and `time_zero`, plus counts `engines` and `cars`, a one-based
+`link` from the front, and `positive` set to `draft`. Supply at least two
+ordered, nonoverlapping rows with `start_s`, `end_s` and `mean_force_N`.
+Each window must span at least one solver step within the integrated
+trial. Replay integrates the signed impulse over each window, including
+fractional steps, and reports duration-weighted bias and RMSE. The saved
+comparison includes per-window observations and residuals. Check sensor
+calibration, gear and initial slack independently before interpreting them.
+
 To check the solver and the actual offline browser, set `FRR_TWIN` as
-above and run both commands.
+above and run the following commands.
 
 ```sh
 node tools/public_rail/test_axles.cjs
 node tools/public_rail/test_axles.cjs --browser
+node tools/public_rail/test_coupling.cjs
+node tools/public_rail/test_coupling.cjs --browser
 ```
 
 The browser uses the checked-in reduction. Reproduce it outside the
@@ -244,6 +298,23 @@ python3 -B tools/public_rail/contact.py --stage "$probe_dir/probe"
   rch exec -- cargo test -p rail-contact resolve_longitudinal_memory --locked -j 1 -- --nocapture
 ) 2>&1 | tee -a "$probe_dir/probe.log"
 python3 -B tools/public_rail/contact.py --extract "$probe_dir/probe.log" | diff -u tools/public_rail/contact.json -
+```
+
+For the coupler comparison, the probe extracts the scalar effort and
+potential methods from the same revision of `fs-time` and exercises them
+against `fs-math` at ratio one. The 16 samples check the numerical law.
+The browser runs the longitudinal reduction in JavaScript.
+
+```sh
+set -o pipefail
+gear_dir=$(mktemp -d "$BUILD_SSD/scratch/gear.XXXXXXXX")
+python3 -B tools/public_rail/gear_reference.py --stage "$gear_dir/probe"
+(
+  cd "$gear_dir/probe" || exit 1
+  rch exec -- cargo check -p rail-contact --all-targets --locked -j 1 &&
+  rch exec -- cargo test -p rail-contact resolve_gap_effort --test gap --locked -j 1 -- --nocapture
+) 2>&1 | tee -a "$gear_dir/probe.log"
+python3 -B tools/public_rail/gear_reference.py --extract "$gear_dir/probe.log" | diff -u tools/public_rail/gear_reference.json -
 ```
 
 ### What does a stop at Tehachapi cost?

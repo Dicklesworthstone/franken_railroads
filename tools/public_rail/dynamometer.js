@@ -11,7 +11,7 @@ function chart(trial,unit){
   const buffer=document.createElement("canvas")
   const w=buffer.width=canvas.width,h=buffer.height=canvas.height
   const c=buffer.getContext("2d")
-  const x=i=>i/(trial.frames.length-1)*(w-136)+103
+  const x=i=>i/Math.max(1,trial.frames.length-1)*(w-136)+103
   const scale=Math.max(.01,trial.peak_slip_mps)
   const y=v=>h/2-v/scale*(h/2-28)
   c.font="23px system-ui"
@@ -41,15 +41,81 @@ function chart(trial,unit){
   }
 }
 
+// One row per physical connection, ordered from the leading unit. Fixed
+// symmetric color scale for all links and times in this experiment.
+function drawbars(trial,num,seek){
+  const canvas=$("gearPlot"),pick=$("drawLink"),{frames,coupling:g}=trial
+  const n=g.masses_kg.length-1
+  const previous=Number(pick.value||trial.train.engines-1)
+  pick.replaceChildren(...Array.from({length:n},(_,j)=>new Option((j+1)+" ↔ "+(j+2),j)))
+  pick.value=Math.min(previous,n-1)
+  const image=document.createElement("canvas")
+  const w=image.width=canvas.width,h=image.height=canvas.height
+  const c=image.getContext("2d"),plot=canvas.getContext("2d")
+  const end=frames.length-1,step=(h-48)/n,x=i=>i*(w-2)/Math.max(1,end)
+  const scale=Math.max(g.peak.buff_N,g.peak.draft_N,1)
+  c.fillStyle="#15232b"
+  c.fillRect(0,0,w,h)
+  frames.forEach((f,i)=>{
+    f.vehicles.force_N.forEach((v,j)=>{
+      c.globalAlpha=Math.sqrt(Math.min(1,Math.abs(v)/scale))
+      c.fillStyle=v<0?"#ff914c":"#41debd"
+      const y=Math.round(j*step)
+      c.fillRect(Math.round(x(i)),y,Math.round(x(i+1))-Math.round(x(i)),Math.round((j+1)*step)-y)
+    })
+  })
+  c.globalAlpha=1
+  c.fillStyle="#dae4eb"
+  c.font="32px system-ui"
+  for(let i=0;i<=4;i++){
+    c.textAlign=i===4?"right":i?"center":"left"
+    c.fillText(num(trial.last_sample_s*i/4,2)+" s",i*(w-12)/4+6,h-10)
+  }
+  function show(i){
+    const j=Number(pick.value),f=frames[i],v=f.vehicles
+    plot.drawImage(image,0,0)
+    plot.strokeStyle="#ffffffad"
+    plot.lineWidth=2
+    plot.strokeRect(1,j*step+1,w-2,step-2)
+    plot.fillStyle="#fff"
+    plot.fillRect(x(i),0,3,h-48)
+    $("gearNow").textContent=num(v.force_N[j]/1000,1)+" kN · "+num(v.stroke_m[j]*1000,2)+
+      " mm stroke · Vehicles "+(j+1)+" / "+(j+2)+" at "+num(v.speed_mps[j],3)+" / "+
+      num(v.speed_mps[j+1],3)+" m/s"
+    $("gearRange").textContent="Head / rear · "+num(f.speed_mps,3)+" / "+num(v.speed_mps[n],3)+
+      " m/s. Trial peaks · "+num(g.peak.draft_N/1000,1)+" kN draft and "+num(g.peak.buff_N/1000,1)+
+      " kN buff. Gear energy · "+num(f.gear_stored_J/1000,2)+" kJ stored, "+
+      num(f.gear_loss_J/1000,2)+" kJ dissipated. Assumed gear, unvalidated forces."
+  }
+  pick.onchange=()=>seek(Number($("timeStep").value))
+  canvas.onclick=e=>{
+    const b=canvas.getBoundingClientRect()
+    pick.value=Math.min(n-1,Math.floor((e.clientY-b.top)*h/b.height/step))
+    seek(Math.max(0,Math.min(end,Math.round((e.clientX-b.left)/b.width*end))))
+  }
+  return show
+}
+
 function fieldCheck(engine,{table,num,link}){
   const report=$("fieldReport")
   let url
+  let generation=0
+  function clear(){
+    generation++
+    if(url)URL.revokeObjectURL(url)
+    url=null
+    report.replaceChildren()
+    $("fieldRun").hidden=$("fieldRun").disabled=false
+  }
+  $("individualCars").addEventListener("change",clear)
   function run(){
+    const seq=++generation,coupled=$("individualCars").checked
     $("fieldRun").disabled=true
     report.textContent="Integrating 30 wheelsets over both slope cases…"
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
       try{
-        const result=axles.challenge(engine)
+        if(seq!==generation)return
+        const result=axles.challenge(engine,coupled)
         const row=(name,r)=>[name,num(r.position_rmse_m,2),num(r.position_max_m,2),num(r.final_error_mph,2)]
         const data=table([["Profile","RMSE · m","Max · m","End error · mph"],
           ...result.scores.map(r=>row(num(100*r.grade,2)+"%",r)),row("Constant speed",result.constant_speed)])
@@ -64,7 +130,7 @@ function fieldCheck(engine,{table,num,link}){
         url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:"application/json"}))
         const save=link("Download comparisons",url)
         save.download="r16e0102-comparison.json"
-        report.replaceChildren(summary,data,caveat,link("TSB R16E0102 · Table 3",result.source.url+"#page=14"),save)
+        report.replaceChildren(coupled?"Individual motion · 12 mm centered slack, nominal scale. No force measurements.":"Rigid train.",summary,data,caveat,link("TSB R16E0102 · Table 3",result.source.url+"#page=14"),save)
         $("fieldRun").hidden=true
       }catch(e){
         report.textContent=e.message
@@ -78,12 +144,12 @@ function fieldCheck(engine,{table,num,link}){
     $("fieldCheck").scrollIntoView({block:"center"})
     if(!$("fieldRun").disabled)run()
   }
-  return ()=>{if(url)URL.revokeObjectURL(url)}
+  return clear
 }
 
 export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
   const disposeField=fieldCheck(engine,{table,num,link})
-  let trial,plot,url,comparison,reading=0
+  let trial,plot,gearChart,replay,url,comparison,reading=0
   const unit=()=>Number($("showUnit").value)
   const input=$("timeStep")
   const shape=axles.geometry(engine)
@@ -131,6 +197,9 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     " px. Equal pitch and symmetric overhang assumed.")
   function clear(){
     trial=null
+    gearChart=replay=null
+    $("drawLink").onchange=$("gearPlot").onclick=null
+    $("drawLens").hidden=true
     reading++
     $("readSensors").value=""
     $("residuals").replaceChildren()
@@ -157,9 +226,11 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
       if(file.size>16000000)throw RangeError("Observation file exceeds 16 MB")
       const contents=await file.text()
       if(seq!==reading)return
-      comparison=axles.compare(trial,JSON.parse(contents))
+      const record=JSON.parse(contents)
+      comparison=record?.schema==="frr.coupler-observations/v1"?
+        axles.compareForce(trial,record,replay):axles.compare(trial,record)
       $("residuals").replaceChildren(comparison.unit_id+" · "+comparison.count+
-        " samples · model minus recorded. Unverified input.",
+        (comparison.link?" force windows · duration weighted":" samples")+" · model minus recorded. Unverified input.",
         table([["Channel","Bias","RMSE","Max |error|"],...comparison.residuals.map(r=>
           [r.name,num(r.bias,5),num(r.rmse,5),num(r.max_abs,5)])]))
     }catch(e){$("residuals").textContent="Comparison refused. "+e.message}
@@ -174,7 +245,7 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     plot=chart(trial,unit())
     show(Number(input.value))
   }
-  for(const id of ["friction","lowRail","effortStep","slipControl"])$(id).onchange=reset
+  for(const id of ["friction","lowRail","effortStep","slipControl","individualCars","freePlay","stiffness"])$(id).onchange=reset
 
   function run(route,m,p,origin){
     const previous=unit()
@@ -183,13 +254,20 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     const mu=Number($("friction").value)
     const options={mu,overrides:{...overrides},patch_mu:$("lowRail").value==="none"?mu:Number($("lowRail").value),
       command:Number($("effortStep").value),control:$("slipControl").checked}
-    trial=axles.simulate(route,base,engine,m,p,origin,options)
+    const coupled=$("individualCars").checked
+    $("gearInputs").hidden=$("gearPanel").hidden=$("drawLens").hidden=!coupled
+    if(coupled)options.coupling={slack_m:Number($("freePlay").value)/1000,
+      stiffness_factor:Number($("stiffness").value)}
+    else if($("lens").value==="draw")$("lens").value="cab"
+    replay=observe=>axles.simulate(route,base,engine,m,p,origin,options,observe)
+    trial=replay()
+    if(coupled)gearChart=drawbars(trial,num,seek)
     const other=axles.simulate(route,base,engine,m,p,origin,{...options,control:!options.control})
     trial.paired_trial={control:other.input.control,peak_slip_mps:other.peak_slip_mps,
       end_speed_mps:other.frames.at(-1).speed_mps,last_sample_s:other.last_sample_s,reason:other.reason}
     const [on,off]=options.control?[trial,other]:[other,trial]
     const line=document.createElement("strong")
-    line.textContent="Peak slip · "+num(trial.peak_slip_mps,3)+" m/s"
+    line.textContent=(trial.reason?trial.reason+" at "+num(trial.integrated_s,3)+" s. ":"")+"Peak slip · "+num(trial.peak_slip_mps,3)+" m/s"
     $("sensitivity").replaceChildren(line,"Control on / off · "+num(on.peak_slip_mps,3)+" / "+
       num(off.peak_slip_mps,3)+" m/s. "+(on.last_sample_s===off.last_sample_s?
       "End speed · "+num(on.frames.at(-1).speed_mps,2)+" / "+num(off.frames.at(-1).speed_mps,2)+" m/s.":
@@ -205,6 +283,7 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     input.value=i
     const f=trial.frames[i]
     plot(i)
+    gearChart?.(i)
     $("traceTime").textContent=num(f.seconds,2)+" / "+num(trial.last_sample_s,2)+" s · "+
       num(f.station_m-trial.origin_m,2)+" m traveled"
     $("velocity").textContent=num(f.speed_mps/.44704,2)+" mph"
