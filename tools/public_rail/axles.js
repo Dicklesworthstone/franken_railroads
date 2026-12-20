@@ -3,6 +3,7 @@
 const {work,forces,pound}=require("./traction.js")
 const reference=require("./contact.json")
 const {Chain}=require("./coupling.js")
+const {AirLine}=require("./brakes.js")
 const {arrange,edition}=require("./formation.js")
 
 // CN 3048. Pixel X of five visible journal centres, rear to front, on
@@ -137,6 +138,8 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
   let v=p.mph*.44704,s=origin,accel=0,force=0,steps=0,peakSlip=0
   const {order,units,target}=arrange(engine,model,p,input,formation)
   const chain=input.coupling==null?null:new Chain(input.coupling,units,order,p,mass,origin,route.grades)
+  if(input.air!=null&&(!chain||formation))throw RangeError("Service brakes require individual motion and a design trial")
+  const air=input.air==null?null:new AirLine(order,input.air,dt)
   const wheels=units.flatMap(unit=>geom.offsets_m.map(offset=>({
     unit,offset:unit.offset+offset,omega:v/r,angle:0,
     a:0,b:0,stored:0,heat:0,f:0,torque:0
@@ -144,6 +147,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
   const ledger={drive_J:0,brake_J:0,external_J:0,heat_J:0,numerical_J:0,
     renewal_J:0,stored_J:0,kinetic_change_J:0,residual_J:0}
   if(chain)Object.assign(ledger,{gear_stored_J:0,gear_loss_J:0})
+  if(air)ledger.air_brake_J=0
   function kinetic(speed){
     return (chain?chain.kinetic():.5*mass*speed**2)+wheels.reduce((e,w)=>e+.5*inertia*w.omega**2,0)
   }
@@ -154,7 +158,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
         angle_rad:w.angle,omega_rad_s:w.omega,motor_rpm:w.omega*gear*30/Math.PI,
         axle_Nm:w.torque,normal_N:w.normal,contact_N:w.f,mu:w.mu,
         slip_mps:w.omega*r-(w.unit.body?.v??v),heat_J:w.heat
-      })),...ledger,vehicles:chain?.sample(),
+      })),...ledger,vehicles:chain?.sample(),air:air?.sample(steps*dt),
       units:units.map(u=>({command:u.command,rail_N:u.pull,speed_mps:u.body?.v??v,
         draw_N:u.body?.draw??null}))})
   }
@@ -249,6 +253,10 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     for(const u of units)u.pull=0
     if(chain)chain.advance(dt,ledger,(steps+1)*dt)
     else ledger.external_J+=drag*ds
+    if(air){
+      air.advance((steps+1)*dt,chain.bodies,ledger)
+      for(const a of air.cars)chain.bodies[a.slot].air_N=a.force
+    }
     ledger.stored_J=0
     for(const w of wheels){
       w.unit.pull+=w.f
@@ -278,6 +286,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     ledger.residual_J=ledger.drive_J-ledger.brake_J-ledger.external_J-ledger.kinetic_change_J-
       ledger.heat_J-ledger.numerical_J-ledger.renewal_J-ledger.stored_J
     if(chain)ledger.residual_J-=ledger.gear_stored_J+ledger.gear_loss_J
+    if(air)ledger.residual_J-=ledger.air_brake_J
     if(!Number.isFinite(ledger.residual_J))throw RangeError("Nonfinite axle state")
     if(audit)audit({wheels,units,force,accel,drag,mass,v,ledger,inertia,r,dt,chain})
     if(steps%stride===0)sample()
@@ -295,7 +304,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     grade_sections_m:route.grades,arcs:route.arcs.filter(a=>a.end>origin-length&&a.start<s),
     coupling:chain&&{...chain.gear,peak:chain.peak,masses_kg:chain.bodies.map(b=>b.kg),
       convention:"Head first. Signed mean link forces over preceding step, positive draft. Distance since entry. Signed stroke excludes free play."},
-    frame_period_s:stride*dt,frames}
+    air:air?.report(),frame_period_s:stride*dt,frames}
 }
 
 // Time zero is the command edge, not the first convenient observation.

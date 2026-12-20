@@ -832,6 +832,80 @@ function engineBody(d,mat,lead){
   return b.finish()
 }
 
+// BDX-0092. Illustrative horizontal cylinder. The .05 m² piston acts
+// toward -X. Use a slotted lever so the pin can translate on a straight
+// line while the lever turns around its fixed pivot at z=.39.
+function serviceCylinder({box,tube,pipe,hose,part}){
+  const y=.88,z=.69
+  const axial=(color,r,a,b)=>tube(color,r,[a,y,z],[b,y,z])
+  axial(0x49545a,.138,.563,1.277)
+  axial(ink,.163,1.268,1.289)
+  axial(iron,.166,1.292,1.316)
+  axial(black,.144,1.286,1.299)
+  axial(ink,.167,.529,.557)
+  axial(iron,.163,.561,.585)
+  axial(rust,.149,.553,.572)
+  part(dome,frame,1.313,y,z,.102,.139,.139)
+  part(dome,frame,.533,y,z,.084,.137,.137)
+  for(let i=0;i<12;i++){
+    const a=Math.PI/6*(i+.5),h=y+.149*Math.sin(a),w=z+.149*Math.cos(a)
+    for(const x of [.52,1.26]){
+      tube(iron,.009,[x,h,w],[x+.077,h,w])
+      tube(bright,.013,[x-.006,h,w],[x+.012,h,w])
+      tube(rust,.014,[x+.062,h,w],[x+.081,h,w])
+    }
+  }
+  axial(iron,.068,.419,.479)
+  axial(0xa87b47,.053,.399,.426)
+  axial(black,.039,.384,.405)
+  for(const x of [.732,1.138]){
+    axial(ink,.146,x-.025,x+.025)
+    box(frame,x,1.032,.432,.096,.089,.594)
+    tube(iron,.019,[x,1.029,.839],[x,.85,.839])
+    tube(bright,.028,[x,.995,.839],[x,1.028,.839])
+  }
+  // Inlet, hose ferrules, distribution block and branch to the tank.
+  box(0x614738,1.699,.899,.592,.32,.251,.241)
+  for(let i=0;i<4;i++)box(iron,1.61+i*.061,.897,.711,.025,.194,.033)
+  tube(0xa8774e,.035,[1.366,y,z],[1.462,y,z])
+  hose(black,.021,[1.45,y,z],[1.496,.802,.783],[1.604,.783,.809],[1.636,.85,.72])
+  pipe(iron,.018,[1.82,.85,.586],[1.933,.793,.597],[1.933,.802,-.414],[-1.243,.802,-.49])
+  pipe(0x8c6840,.018,[1.713,.819,.561],[1.697,.733,.304],[1.697,.995,.303])
+  box(frame,.155,.983,.328,.125,.077,.316)
+  tube(iron,.034,[.155,.811,.39],[.155,1.006,.39])
+  // A fixed stroke scale with 10 mm graduations.
+  for(const x of [.009,.201]){
+    box(iron,x,.731,.572,.027,.029,.469)
+    box(frame,x,.847,.345,.032,.241,.029)
+    tube(bright,.007,[x,.737,.797],[x,.737,.818])
+  }
+  box(frame,.105,.737,.803,.212,.052,.013)
+  for(let i=0;i<=10;i++)
+    box(i%5?bright:gold,.155-.01*i,.743,.811,.003,i%5?.016:.034,.006)
+}
+function pushrod(){
+  const {box,tube,finish}=batch()
+  tube(0xc0c7c8,.027,[.208,.88,.69],[.627,.88,.69])
+  tube(0x926335,.041,[.201,.88,.69],[.263,.88,.69])
+  box(iron,.217,.88,.69,.044,.126,.082)
+  for(const h of [.834,.926]){
+    box(iron,.156,h,.69,.135,.031,.083)
+    tube(iron,.042,[.098,h-.016,.69],[.098,h+.016,.69])
+  }
+  tube(bright,.022,[.155,.796,.69],[.155,.962,.69])
+  tube(rust,.033,[.155,.946,.69],[.155,.974,.69])
+  box(gold,.155,.81,.742,.014,.073,.117)
+  return finish()
+}
+function brakeLever(){
+  const {box,tube,finish}=batch()
+  tube(rust,.052,[0,-.032,0],[0,.032,0])
+  box(0x926136,0,0,.116,.064,.05,.239)
+  for(const x of sides)box(iron,.034*x,0,.296,.023,.046,.161)
+  box(iron,0,0,.375,.083,.044,.025)
+  return finish()
+}
+
 // Brake rig, handwheel, draft pocket, end platforms and train line.
 function underframe(b,d){
   const {box,tube,pipe,part}=b
@@ -853,9 +927,9 @@ function underframe(b,d){
   }
   for(const s of sides)tube(iron,.035,[-reach,.997,.303*s],[reach,.997,.303*s])
   tube(iron,.18,[-1.71,.849,-.65],[-.754,.849,-.65])
-  tube(frame,.099,[1.45,.914,.659],[.533,.914,.659])
-  for(const x of [-1.58,-.879,.655,1.34]){
-    const z=x<0?-.65:.659
+  serviceCylinder(b)
+  for(const x of [-1.58,-.879]){
+    const z=-.65
     box(frame,x,1.035,z*.51,.086,.127,.888)
     pipe(iron,.023,[x,1.058,z-.182],[x,.681,z-.142],[x,.645,z+.113],[x,1.052,z+.19])
   }
@@ -1035,6 +1109,15 @@ export function stock(m,d,loco,index){
   if(loco&&!schemes.has(index))schemes.set(index,markings(String(6712+index)))
   const body=loco?kit("engine"+index,()=>engineBody(d,schemes.get(index),index===0)):
     kit(m.id,()=>m.family==="tank"?tankBody(d,m):freightBody(d,m))
+  if(!loco){
+    const rod=kit("serviceRod",pushrod),lever=kit("brakeLever",brakeLever)
+    lever.position.set(.155,.88,.39)
+    body.add(rod,lever)
+    body.brakeRig={rod,lever,setStroke(x){
+      rod.position.x=-x
+      lever.rotation.y=-Math.atan2(x,.30)
+    }}
+  }
   body.jaws=sides.map(sign=>{
     const jaw=kit("knuckle",knuckle)
     jaw.position.set(sign*d.l/2,.894,0)

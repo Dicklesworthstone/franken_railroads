@@ -3,6 +3,7 @@ import {display,Poses} from "./render.js"
 import { OrbitControls } from "rail-orbit"
 import calc from "./traction.js"
 import axles from "./axles.js"
+import brakes from "./brakes.js"
 import {dynamometer} from "./dynamometer.js"
 import links from "./link_run.js"
 import {corridor} from "./mojave.js"
@@ -74,7 +75,8 @@ orbit.zoomToCursor=true
 const sky=new T.HemisphereLight(0xeaf6ff,0xd2b792,1.3)
 const sun=new T.DirectionalLight(0xfff3d9,2.65)
 sun.position.set(-550,365,315)
-scene.add(sky,sun)
+const inspectionLamp=new T.PointLight(0xfff1d8,0,4)
+scene.add(sky,sun,inspectionLamp)
 const light=daylight(scene,sun,sky)
 const ground=new T.Group(), train=new T.Group(), area=new T.Group(), nationalTrack=new T.Group()
 scene.add(ground,train,area,nationalTrack)
@@ -118,6 +120,7 @@ function vehicle(m,loco,outline,index=0) {
     if(!limited){
       const body=rollingStock(m,d,loco,index)
       g.jaws=body.jaws
+      g.brakeRig=body.brakeRig
       g.add(body)
     }
     else box(g,dark,0,.89,0,l,.22,.23)
@@ -141,6 +144,13 @@ function draw() {
     if(tail)footprint(headAt(tail)-tail.length,station())
     else footprint(0,0)
     camera.updateMatrixWorld()
+    inspectionLamp.intensity=0
+    if(trialFrame?.air&&$("lens").value==="brake"){
+      const tap=trial.air.taps[Number($("airCar").value)]
+      const g=vehiclesOnRail[tap.slot]
+      inspectionLamp.position.set(.17,.96,2.32).applyMatrix4(g.matrixWorld)
+      inspectionLamp.intensity=5
+    }
     screen3d.present()
     for(const [i,tag] of tags.entries()){
       tag.hidden=true
@@ -410,6 +420,7 @@ function headAt({index,offset}){
 function placeStock(){
   for(const g of vehiclesOnRail){
     g.userData.station=headAt(g.userData)
+    if(g.brakeRig)g.brakeRig.setStroke(trialFrame?.air?.stroke_m[trial.order[g.userData.index].car]??0)
     park(g,g.userData.station,g.userData.length)
   }
   // Meet half way between nominal pulling faces. Pivot each shank in
@@ -501,6 +512,16 @@ function cameraFit(){
       const firstCar=vehiclesOnRail.find(g=>g.userData.unit===null)?.userData
       const picked=selectedUnit()?.userData
       const focus=picked?s-headAt(picked):0
+      const tap=trial?.air?.taps[Number($("airCar").value)]
+      if(tap&&lens.value==="brake"){
+        // Stay on the articulated body even when it chords a sharp curve.
+        const g=vehiclesOnRail[tap.slot]
+        const p=new T.Vector3(.867,.855,.69).applyMatrix4(g.matrixWorld)
+        const offset=new T.Vector3(-1.17,.056,2.735).applyQuaternion(g.quaternion)
+        camera.zoom=1.33
+        fit(p,offset.toArray(),7500)
+        return
+      }
       const behind=vehiclesOnRail[Number($("drawLink").value)+1]?.userData
       const [back,rise,along,across,h,zoom]={
         cab:[9.44,2.29,24.6,16.5,1.68,1.74],
@@ -640,6 +661,14 @@ function displayTrial(i,build,refit=false){
     $("title").textContent="Link "+(j+1)+" · "+num(force/1000,1)+" kN · "+
       num(trialFrame.vehicles.stroke_m[j]*1000,1)+" mm"
   }
+  if(trialFrame.air&&$("lens").value==="brake"){
+    const j=Number($("airCar").value),a=trialFrame.air
+    const psi=(a.cylinder_Pa[j]-brakes.design.atmosphere_Pa)/brakes.psi
+    $("title").textContent="Car "+(j+1)+" · "+a.mode[j]+" · "+num(psi,2)+" psi · "+num(a.stroke_m[j]*1000,1)+" mm"
+    $("velocity").textContent=num(trialFrame.vehicles.speed_mps[trial.air.taps[j].slot]/.44704,2)+" mph"
+    $("effort").textContent=num(a.brake_N[j]/1000,2)+" kN · "+num(trialFrame.seconds,2)+" s"
+    $("motionReadout").dataset.state="brake"
+  }
   if(build)vehicles(model(),build)
   else moveVehicles()
   if(trialFrame.vehicles){
@@ -676,6 +705,10 @@ function setupTrial(keep){
     (Math.abs(origin-requested)>.001?" · adjusted for train length and forward track":"")
   const frame=keep?Number($("timeStep").value):Math.round(3.2/.02)
   trial=bench.run(route,m,p,origin)
+  const limit=drawingLimit(m)
+  $("brakeLens").hidden=$("inspectBrake").disabled=!trial.air||!!limit
+  $("inspectBrake").title=limit||"Follow this car’s piston and lever"
+  if(limit&&$("lens").value==="brake")$("lens").value="freight"
   trial.requested_origin_m=requested
   trial.build_id=$("edition").dataset.build
   if(trial.edition!==$("edition").textContent)throw Error("Experiment and viewer editions differ")
@@ -694,6 +727,11 @@ $("pickSite").onclick=()=>{
 }
 $("inspectTruck").onclick=()=>{
   $("lens").value="gear"
+  $("lens").onchange()
+  stage.scrollIntoView({block:"nearest"})
+}
+$("inspectBrake").onclick=()=>{
+  $("lens").value="brake"
   $("lens").onchange()
   stage.scrollIntoView({block:"nearest"})
 }
@@ -1031,7 +1069,7 @@ function switchView(next,approach=false){
   trialMode=entering
   trial=trialFrame=null
   $("unitLens").hidden=!trialMode
-  if(!trialMode&&["draw","unit"].includes($("lens").value))$("lens").value="cab"
+  if(!trialMode&&["draw","unit","brake"].includes($("lens").value))$("lens").value="cab"
   for(const id of ["axleControls","tracePanel","trialEvidence"])$(id).hidden=!trialMode
   $("status").hidden=$("numbers").hidden=$("method").parentElement.hidden=
     $("efficiency").parentElement.hidden=trialMode
@@ -1189,6 +1227,7 @@ window.addEventListener("pagehide",event=>{
 resize()
 const preview=pass&&(location.hash==="#motion"||(relief.standalone&&!location.hash))
 function distributedExample(){
+  $("airEnabled").checked=false
   for(const [id,val] of Object.entries({engines:3,cars:18,mph:18,load:80,rolling:2,
     model:"28600-gallon-crude-oil-tank-car",effortStep:1,friction:.34,lowRail:.09,
     freePlay:12,stiffness:1,loading:0,sequence:"cycle",powerDelay:1,lens:"cab"}))$(id).value=val
@@ -1200,6 +1239,21 @@ function distributedExample(){
   reversed=false
   origin=60889
 }
+function airExample(){
+  distributedExample()
+  $("airEnabled").checked=true
+  $("airRelease").checked=false
+  $("airCut").replaceChildren(new Option("None",0))
+  $("airCar").replaceChildren(new Option("Car 1",0))
+  for(const [id,val] of Object.entries({airDrop:15,effortStep:0,sequence:"steady",powerDelay:0,lens:"brake"}))$(id).value=val
+}
+$("demoAir").onclick=()=>{
+  airExample()
+  follow=true
+  $("close").setAttribute("aria-pressed",true)
+  bench.resetAssumptions()
+  setupTrial(false)
+}
 $("demoPower").onclick=()=>{
   distributedExample()
   follow=true
@@ -1209,6 +1263,7 @@ $("demoPower").onclick=()=>{
 }
 $("individualCars").checked=location.hash==="#coupled"
 if(pass&&location.hash==="#distributed")distributedExample()
+if(pass&&location.hash==="#brakes")airExample()
 if(preview){
   $("mode").value="call"
   $("mph").value=45

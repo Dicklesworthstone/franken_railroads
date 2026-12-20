@@ -145,7 +145,21 @@ function exercise(){
   for(const m of models){
     const {length:l,width:w,height:h,diameter,barrel}=m.size
     if(!w||!h||m.family==="tank"&&(!diameter||!barrel||diameter>w||diameter>h||barrel>l))continue
-    scan(stock(m,{l,w,h},false,0))
+    const body=stock(m,{l,w,h},false,0)
+    scan(body)
+    const {rod,lever,setStroke}=body.brakeRig
+    body.position.set(32555,904,117)
+    body.rotation.set(.02,2.08,-.02)
+    const rig=new Poses()
+    for(const x of [0,.05,.1,0]){
+      setStroke(x)
+      rig.solve([body])
+      const pin=new T.Vector3(.155,.88,.69).applyMatrix4(rod.matrixWorld)
+      const joint=new T.Vector3(0,0,Math.hypot(.3,x)).applyMatrix4(lever.matrixWorld)
+      const expected=new T.Vector3(.155-x,.88,.69).applyMatrix4(body.matrixWorld)
+      if(!(pin.distanceTo(expected)<1e-9&&joint.distanceTo(pin)<1e-9))throw Error("clevis out of slot "+m.id)
+    }
+    rig.dispose()
     bodies++
   }
   return {checks,knots,bodies,tested,meshes:seen.size,overlaps,interfaces,triangles}

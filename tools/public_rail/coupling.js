@@ -52,7 +52,7 @@ class Chain{
     this.origin=origin
     this.peak={draft_N:0,buff_N:0,stroke_m:0,draft_link:null,buff_link:null,draft_s:null,buff_s:null}
     for(const {unit,kg,length,offset} of order){
-      const b={kg,offset,length,v:p.mph*.44704,distance:0,draw:0,section:0}
+      const b={kg,offset,length,v:p.mph*.44704,distance:0,draw:0,section:0,air_N:0}
       if(unit!==null)units[unit].body=b
       if(this.bodies.length)this.links.push({x:0,force:0,stroke:0,stored:0,loss:0})
       this.bodies.push(b)
@@ -84,7 +84,7 @@ class Chain{
       b.mid=b.v
     }
     for(let pass=0;pass<24;pass++){
-      for(const b of bodies)b.net=-b.drag
+      for(const b of bodies)b.net=-b.drag-b.air_N
       contact()
       for(let j=0;j<links.length;j++){
         const a=bodies[j],b=bodies[j+1],link=links[j]

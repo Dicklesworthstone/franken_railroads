@@ -2,7 +2,7 @@
 // Internal body, car and powered-unit indices start at zero. A locomotive
 // keeps its unit number when moved through a block of freight.
 const {pound}=require("./traction.js")
-const edition="BDX-0091"
+const edition="BDX-0092"
 function arrange(engine,car,p,input,field){
   const {engines,cars,load}=p
   const {power,dt_s,command,duration_s}=input
@@ -74,7 +74,7 @@ function comparison(active,simulate){
       integrated_s:run.integrated_s,last_sample_s:run.last_sample_s,
       peak:run.coupling.peak,peak_slip_mps:run.peak_slip_mps,
       speed_mps:f.speed_mps,tail_mps:f.vehicles.speed_mps.at(-1),
-      drive_J:f.drive_J,brake_J:f.brake_J,loss_J:f.gear_loss_J,residual_J:f.residual_J,
+      drive_J:f.drive_J,brake_J:f.brake_J,air_brake_J:f.air_brake_J,loss_J:f.gear_loss_J,residual_J:f.residual_J,
       history:run.frames.map(v=>[v.seconds,v.speed_mps,v.vehicles.speed_mps.at(-1),
         Math.max(0,...v.vehicles.force_N),-Math.min(0,...v.vehicles.force_N)])})
   }

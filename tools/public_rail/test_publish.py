@@ -55,6 +55,33 @@ class Publication(unittest.TestCase):
         self.assertEqual(self.live.read_bytes(), specimen("0092"))
         print("Dry run, bookmark, exact archived pages, idempotent re-run and next promotion.")
 
+    def test_verification_bookmarks(self):
+        self.install()
+        old = write(self.root/"verification-0091-final-a/index.html", self.a.read_bytes())
+        digest = sha256(self.a.read_bytes()).hexdigest()
+        retire = ["verification-0091-final-a="+digest]
+        a = write(self.root/"c.html", specimen("0092"))
+        b = write(self.root/"d.html", specimen("0092"))
+        def upgrade(**kw):
+            return promote(self.root, self.root, a, b, previous=digest, apply=True, **kw)
+        self.assertRaises(ValueError, upgrade, retire=["verification-0091-final-a="+self.old_digest])
+        write(self.root/"verification-0090-final-a/index.html", self.a.read_bytes())
+        self.assertRaises(ValueError, upgrade, retire=["verification-0090-final-a="+digest])
+        self.assertEqual(self.live.read_bytes(), specimen("0091"))
+        self.assertEqual(upgrade(retire=retire), 2)
+        self.assertEqual(upgrade(retire=retire), 0)
+        self.assertEqual(old.read_bytes(), launcher("../current/index.html"))
+        self.assertEqual(old.with_name("archived-"+digest+".html").read_bytes(), specimen("0091"))
+        self.assertRaises(ValueError, self.install, previous=sha256(a.read_bytes()).hexdigest())
+        self.assertEqual(self.live.read_bytes(), specimen("0092"))
+        print("Verified previous repeats, preserved originals, refused mismatched names and downgrade.")
+
+    def test_missing_current_archive(self):
+        self.install()
+        self.assertRaises(ValueError, self.install, previous=self.old_digest)
+        self.assertRaises(ValueError, self.install, previous="../wrong")
+        self.assertEqual(self.live.read_bytes(), specimen("0091"))
+
     def test_refusals(self):
         self.assertRaises(ValueError, identity, self.a.read_bytes()+b"changed")
         self.assertRaises(ValueError, promote, self.root, self.root, self.a, self.a, apply=True)

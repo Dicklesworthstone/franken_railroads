@@ -12,6 +12,7 @@ import subprocess
 
 STAMP = re.compile(rb'<span id="edition" data-build="([a-f0-9]{64})">(BDX-[0-9]+)</span>')
 OLD = re.compile(r"mojave-(?:axles|coupled|f3d|motion|pass|preview|sierra)(?:-repeat)?|mojave-repeat")
+REPEAT = re.compile(r"verification-([0-9]{4})-final-[ab]")
 
 
 def launcher(target):
@@ -71,6 +72,8 @@ def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False
     if candidate.samefile(repeat) or regular(repeat) != page:
         raise ValueError("need distinct matching exports")
     edition, build = identity(page)
+    if previous is not None and not re.fullmatch("[a-f0-9]{64}", previous):
+        raise ValueError("expected a previous whole-page SHA-256")
     standalone = b'"standalone":true' in page
     if standalone != (home == root):
         raise ValueError("wrong edition for target")
@@ -92,7 +95,7 @@ def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False
             raise ValueError(f"unsafe output folder {folder}")
         old = regular(path) if exists(path) else None
         if old == new:
-            if folder != live:
+            if folder != live or (expected and expected != sha256(new).hexdigest()):
                 saved = folder/f"archived-{expected}.html"
                 if sha256(regular(saved)).hexdigest() != expected:
                     raise ValueError(f"unexpected archived viewer at {saved}")
@@ -101,6 +104,10 @@ def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False
         if digest != expected or (old is not None and
                                   (b'FrankenRailroads' not in old or b'id="payload">' not in old)):
             raise ValueError(f"unexpected earlier viewer at {path}")
+        if folder == live and old and STAMP.search(old):
+            prior, _ = identity(old)
+            if int(prior[4:]) > int(edition[4:]):
+                raise ValueError("refusing to make an older edition current")
         archive = folder/f"archived-{digest}.html" if old is not None else None
         incoming = folder/f"incoming-{build}.html"
         if exists(incoming) or (archive and exists(archive)):
@@ -111,8 +118,21 @@ def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False
     seen = set()
     for token in retire:
         name, _, digest = token.partition("=")
-        if name in seen or not OLD.fullmatch(name) or not re.fullmatch("[a-f0-9]{64}", digest):
+        repeat_match = REPEAT.fullmatch(name)
+        if name in seen or not (OLD.fullmatch(name) or repeat_match) or not re.fullmatch("[a-f0-9]{64}", digest):
             raise ValueError(f"invalid historical edition {name}")
+        if repeat_match:
+            # Only retire a reviewed build of the edition being replaced.
+            # Validate the archived bytes on subsequent runs as well.
+            folder = root/name
+            if folder.is_symlink() or digest != previous or not exists(live/"index.html"):
+                raise ValueError("expected an exact repeat of the previous edition")
+            old = regular(folder/"index.html")
+            if old == redirects:
+                old = regular(folder/f"archived-{digest}.html")
+            prior, _ = identity(old)
+            if prior != "BDX-"+repeat_match[1] or int(prior[4:]) >= int(edition[4:]):
+                raise ValueError("wrong verification edition")
         seen.add(name)
         schedule(root/name, redirects, digest)
     print(edition, build, "standalone" if standalone else "national", start, flush=True)
@@ -150,7 +170,7 @@ if __name__ == "__main__":
     parser.add_argument("repeat", type=Path)
     parser.add_argument("--home", type=Path, help="ancestor for Start.html in the national edition")
     parser.add_argument("--previous", help="required SHA-256 when replacing an existing current page")
-    parser.add_argument("--retire", action="append", default=[], help="explicit mojave-NAME=SHA256")
+    parser.add_argument("--retire", action="append", default=[], help="explicit older bookmark NAME=SHA256")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
     promote(args.root, args.home or args.root, args.candidate, args.repeat,

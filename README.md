@@ -11,7 +11,7 @@ Agents act under an authority model with **no movement or safety-critical effect
 Every number the system emits says how it is known. An admitted filing can be reproduced exactly at its own scope. Every model claim about real carrier operations waits for measured error on its own functional.
 
 For the **[offline 3D freight simulator](#compare-distributed-power-on-the-mojave-corridor)**,
-open `franken_railroads/Start.html` on the prepared drive.
+open `franken_railroads/Start.html` on the prepared drive. Choose **[Air brakes](#follow-a-service-application-from-car-to-car)** to inspect a car's cylinder and pressure history.
 
 ---
 
@@ -84,7 +84,7 @@ FRR_RAIL_SNAPSHOT="$data/replay" python3 -B -m unittest discover -s tools/public
 
 Open **`franken_railroads/Start.html`** at the root of the prepared USB
 drive. Bookmark this file. The same launcher on the scratch SSD opens
-the standalone edition. Both start in the **BDX-0091** distributed-power
+the standalone edition. Both start in the **BDX-0092** distributed-power
 experiment. The full edition also has the national archive and markings.
 The 3D viewer is an offline research tool separate from the Rust kernel.
 It uses FrankenThreeD for rendering and poses and JavaScript reductions
@@ -312,8 +312,8 @@ assumed 16 mm renewal length. The work balance separates friction heat,
 recoverable energy, patch exit energy and numerical loss. Neither heat
 nor brake work gives a temperature. The contact stiffness, friction,
 drive response, effective inertia, controller, brake fade and vertical
-alignment need independent measurements. The model omits pneumatic
-brakes, suspension motion, lateral forces and curve drag.
+alignment need independent measurements. Only the individual-car experiment
+offers freight air brakes. Suspension motion, lateral forces and curve drag are omitted.
 It cannot establish stopping distance, derailment risk or safe operation.
 
 ### How does force travel through the train?
@@ -374,7 +374,7 @@ unvalidated. No parameters were fitted to that outcome.
 **Save trial** exports the inputs, source identities, solver settings and
 20 ms samples with the unit order starting at the front of the train.
 The model stops before rollback or running off the supplied track.
-**Compare with recorded speeds or coupler forces** accepts local JSON with schema
+**Compare with recorded speeds, coupler forces or brake pressures** accepts local JSON with schema
 `frr.axle-observations/v1`, strings `unit_id` and `source`, `time_zero`
 set to `command`, and a `rows` array. Each row needs increasing `seconds`
 within the sampled window, `speed_mps`, and `omega_rad_s` with one number
@@ -395,6 +395,150 @@ fractional steps, and reports duration-weighted bias and RMSE. The saved
 comparison includes per-window observations and residuals. Check sensor
 calibration, gear and initial slack independently before interpreting them.
 
+### Follow a service application from car to car
+
+Open **`franken_railroads/Start.html` → Air brakes**. This loads three
+coasting locomotives with nine tank cars between each pair on the same
+eastbound grade as the distributed-power example. Set replay to **0.25×**,
+seek to zero and press **Run train**. Watch the brass pointer travel over
+the 10 mm graduations before force develops. **First contact** seeks the
+first sampled frame at or after the selected car begins braking. The exact
+event time below the plot comes from the 0.25 ms solver.
+
+* Choose a row and time in the force map, or use **Follow** and the
+  time slider. Freight car 10 is vehicle 12, just behind the middle
+  locomotive. **Inspect cylinder** follows that car through curves.
+  FrankenThreeD transforms the piston and slotted lever with the body.
+  The lamp, linkage and scale illustrate assumed motion. The 13 catalog
+  entries without usable body dimensions have no cylinder view.
+* Read pipe, auxiliary reservoir and cylinder **gauge** pressures on the
+  same clock. Yellow on the map means higher shoe force. The legend gives
+  the scale for this run. The map omits locomotives. The pipe continues
+  through them. A sealed tail reflects the pressure wave, so the last car
+  can cross a pressure threshold before its neighbor.
+* Choose **Compare with air off** to retain the grade, vehicle order,
+  motor commands, delay, slack and initial conditions while removing
+  car braking. **Isolated car** shuts one valve but leaves the through
+  pipe connected. **Release at 7 seconds** starts restoring the head
+  target. Changing an input clears stale comparisons. **Load example**
+  restores the distributed-power experiment without service brakes.
+* For a direct bookmark open `current/index.html#brakes` in a new tab
+  under the edition's output directory. The stable launcher defaults
+  to distributed power. Check the header for **BDX-0092**. Keep the
+  launcher as the entry point when replacing an edition.
+
+**What changed in the experiment?** At 18 mph, 80% load and a 15 psi
+request, the first and last of 18 cars developed force at 3.409 and
+4.717 s from trial start. All four cases below completed 12 s. The
+head traveled 78.97 m in the held application and 81.25 m with air off.
+The exit speeds are still positive.
+
+| Car brakes | Work (MJ) | Head speed (m/s) | Peak draft (kN) | Peak buff (kN) |
+| --- | ---: | ---: | ---: | ---: |
+| Off | 0 | 5.489 | 11.37 | 11.37 |
+| Hold | 12.123 | 4.702 | 43.19 | 56.33 |
+| Release at 7 s | 8.119 | 4.961 | 81.14 | 56.14 |
+| Hold, car 10 isolated | 11.528 | 4.741 | 43.47 | 63.97 |
+
+Isolating car 10 reduced brake work and increased peak compression in
+this example. The `test_brakes.cjs --sweep` command tests the 12 s window
+across 6, 18, 36 and 60 cars with 6, 10 and 15 psi reductions,
+each held, released or held with the first car after the middle unit
+isolated. Both editions produced identical CSVs. All 36 runs finished,
+but only 916 of 1,068 enabled car applications reached positive force
+within 12 s. At 60 cars and 6 psi, 21 cars developed force under hold
+and seven under release. With a 15 psi hold the last car reached force
+at 10.850 s. Unreached events remain null. Treat all timings and forces
+as **HYPOTHESIS**. This experiment cannot establish a stopping distance,
+a safe consist or a real brake's performance.
+
+**Physical assumptions.** The air model in `brakes.js` is a separate
+isothermal approximation coupled to the FrankenSim contact and draft
+gear reductions. It uses absolute pressure internally. The initial pipe
+and auxiliaries are at 90 psi above 101,325 Pa. At 1 s the head target
+falls by 4 psi/s until the chosen reduction. Release uses the same rate
+in reverse. The head exchanges gas through an acoustic impedance. It
+does not clamp the first cell to the target.
+
+* Pipe length equals the initial consist length, with one tap at each
+  freight car midpoint. Use a 32 mm bore, Darcy factor 0.023 and
+  `c² = RT = 287.05 × 293.15` in SI. Stagger mass flow at cell faces and
+  pressure at centers. Advance flow from the pressure gradient with
+  semi-implicit friction, then update each cell's gas mass by net flow.
+  Cells are at most 2 m. Reject `c Δt / Δx ≥ 0.7`. Halving both step
+  and maximum cell length changed first force by at most 8.5 ms and
+  final cylinder pressure by under 0.008 psi across the 18 example cars.
+* A 1.5 psi excess of auxiliary over pipe opens feed. Transfer from the
+  30 L auxiliary toward balance with the pipe over a 0.65 s time constant,
+  bounded by cylinder equalization. Close feed when pipe catches up.
+  Pipe exceeding auxiliary by 1.75 psi triggers release. Vent the cylinder
+  over 1.5 s and recharge from the local pipe over 18 s. These are
+  effective time constants. There is no leak, temperature evolution,
+  emergency valve or locomotive pneumatic circuit.
+* Solve `P × (0.005 + 0.05 x) = mRT` for cylinder pressure in Pa and
+  stroke in metres. Travel rises linearly with gauge pressure to 0.1 m
+  at 4 psi. Above take-up, multiply excess pressure by 0.05 m² piston
+  area, 8× leverage, 0.85 efficiency and 0.30 shoe friction. Cap the
+  force at 0.12 times car weight. Freight wheel slide and brake temperature
+  are unresolved. Apply the force at the start of each accepted step
+  and integrate work over that body's midpoint displacement. Rejected
+  steps advance neither the gas inventory nor the work.
+
+**How far is this from measured pressure?** A provisional search extract
+of [TSB R19C0015, p. 67, step 6](https://www.tsb.gc.ca/sites/default/files/rapports-reports/rail/R19C0015/eng/r19c0015.pdf#page=67)
+reports a mean cylinder pressure of 21 psi across 13 cars after staged
+reductions totaling 15 psi from 90 psi, with a theoretical 38 psi
+without leakage. Our sealed equilibrium calculation yields 37.65 psi,
+**16.65 psi above the mean** and 0.35 psi below the theoretical value.
+In a numerical check with one continuous 15 psi request, all 13 simulated
+cylinders were within 0.001 psi of the sealed limit at 18 s. This checks
+convergence only. The report extract supplies one aggregate and zero
+timing histories. The original stages, hardware and leakage remain
+unresolved. Direct requests for the
+[TSB report](https://www.tsb.gc.ca/eng/rapports-reports/rail/2019/r19c0015/r19c0015.html)
+and [FRA rack report](https://railroads.dot.gov/elibrary/very-long-trains-phase-ii-rack-tests)
+returned HTTP 403. Neither response supplied a calibration dataset.
+The separate 102-car field comparison above retains its original dynamic
+brake commands and omits service air.
+
+**Bring a recording.** Use the same local observation input as for speed.
+The following is a format example with invented numbers for arithmetic
+testing. The pressure clock starts at the service request, 1 s into
+the trial. Count freight cars from one. Count powered slots among all
+vehicles, also from one. Channels are `pipe`, `aux` and `cylinder`.
+
+```json
+{
+  "schema": "frr.pressure-observations/v1",
+  "unit_id": "example-only",
+  "source": "format example",
+  "time_zero": "service_request",
+  "cars": 18,
+  "powered_slots": [1, 11, 21],
+  "sensors": [
+    {"car": 10, "channel": "cylinder", "rows": [
+      {"seconds": 0, "gauge_psi": 0},
+      {"seconds": 5.01, "gauge_psi": 1}
+    ]}
+  ]
+}
+```
+
+Use at least two increasing timestamps per distinct gauge. The comparison
+interpolates 20 ms samples, rejects out-of-window readings, and reports
+model minus observation, bias, RMSE, maximum absolute error and RMSE
+from holding the initial pressure fixed. Each reading counts once per
+gauge. Verify the clock, instruments, car identities, command sequence
+and initial state independently. The file stays local. **Save trial**
+includes the uploaded readings and residuals in `comparison`.
+
+In that download, `air.design` holds parameters, `air.taps` maps freight
+cars to zero-based slots and records 1 psi drop and contact times.
+`frames[].air` contains absolute Pa, metres, newtons, joules and the gas
+balance in kg. `air_brake_J` is separate from electric `brake_J`.
+`air_comparison` includes both runs after comparison. It reports no
+full-window difference after an early stop.
+
 To check the solver and the actual offline browser, set `FRR_TWIN` as
 above and run the following commands.
 
@@ -405,6 +549,9 @@ node tools/public_rail/test_coupling.cjs
 node tools/public_rail/test_coupling.cjs --browser
 node tools/public_rail/test_formation.cjs
 node tools/public_rail/test_formation.cjs --browser
+node tools/public_rail/test_brakes.cjs
+node tools/public_rail/test_brakes.cjs --browser
+node tools/public_rail/test_brakes.cjs --sweep
 FRR_SHOTS="$(mktemp -d "$BUILD_SSD/scratch/placement.XXXXXXXX")"
 echo "$FRR_SHOTS/placement.csv"
 FRR_SHOTS="$FRR_SHOTS" node tools/public_rail/test_formation.cjs --sweep
@@ -588,6 +735,10 @@ the starting modes above. To redirect another supported build, supply
 `--retire mojave-NAME=SHA256` once per reviewed page on both preview and
 apply. Its original bytes remain in that directory as
 `archived-<sha256>.html` so relative source links keep working.
+The same option accepts `verification-0091-final-a=SHA256` and the
+corresponding `b` copy when they exactly match the prior edition named
+by `--previous`. Substitute the four digits of the edition being replaced.
+The publisher checks preserved bytes on repeat and refuses a downgrade.
 The pinned `terrain/mojave/index.html` and `terrain/us-runs/index.html`
 are rebuild inputs and still open their historical versions. Keep them
 in place. Use the launcher for experiments.
