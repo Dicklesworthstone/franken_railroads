@@ -3,6 +3,8 @@ import { OrbitControls } from "rail-orbit"
 import calc from "./traction.js"
 import links from "./link_run.js"
 import {corridor} from "./mojave.js"
+import {stock as rollingStock,trucks,shared,disposeStock} from "./iron.js"
+import {daylight,disposeCountry,landscapeMaterial,roadbed,timbering,railhead,turf} from "./country.js"
 
 const $=id=>document.getElementById(id)
 const data=JSON.parse($("payload").textContent)
@@ -65,6 +67,7 @@ const sky=new T.HemisphereLight(0xeaf6ff,0xd2b792,1.3)
 const sun=new T.DirectionalLight(0xfff3d9,2.65)
 sun.position.set(-550,365,315)
 scene.add(sky,sun)
+const light=daylight(renderer,scene,sun,sky)
 const ground=new T.Group(), train=new T.Group(), area=new T.Group(), nationalTrack=new T.Group()
 scene.add(ground,train,area,nationalTrack)
 let view="loop",follow=false,inspectEngine=false,wide=false
@@ -82,66 +85,12 @@ function shape(parent,geo,color,x,y,z,l,h,w) {
   return mesh
 }
 const box=(p,...args)=>shape(p,cube,...args)
-const steel=0x303837, rim=0x9fa39a, dark=0x1a2228, orange=0xe07424, yellow=0xffc44e
-function truck(g,x,loco) {
-  const radius=loco?engine.wheel_m/2:.459
-  const span=loco?engine.truck_base_m:1.83
-  const offsets=loco?[-span/2,0,span/2]:[-span/2,span/2]
-  for (const t of offsets) {
-    for (const side of [-1,1]) {
-      const z=side*engine.gauge_m/2
-      shape(g,drum,steel,x+t,radius,z,2*radius,.155,2*radius).rotation.x=Math.PI/2
-      shape(g,drum,rim,x+t,radius,z+.23*side,.29,.16,.29).rotation.x=Math.PI/2
-    }
-  }
-  for (const sign of [-1,1]) box(g,steel,x,.66,.995*sign,span+.55,.32,.19)
-  box(g,dark,x,.86,0,span+.25,.32,1.75)
-}
-function locomotive(g,d) {
-  const {l,h,w}=d
-  const end=l/2
-  box(g,steel,0,1.37,0,l-.85,.53,w)
-  box(g,dark,0,.84,0,7.5,1,2.45)
-  box(g,orange,-1,2.85,0,l-6.4,2.7,w*.67)
-  box(g,steel,-1,4.27,0,l-6.35,.24,w*.7)
-  box(g,orange, end-4.8,3,0,3.3,2.94,w-.15)
-  box(g,steel, end-4.8,4.56,0,3.47,.23,w)
-  box(g,orange,end-1.98,2.28,0,2.46,1.32,w*.87)
-  box(g,steel,end-.74,1,0,.18,1.14,w-.19)
-  box(g,steel,-end+4.05,3.89,0,5.24,1.14,w*.94)
-  box(g,steel,0,4.6,0,1.45,.52,1.3)
-  box(g,rim,end-4.8,h-.13,0,.08,.26,.08)
-  for (const side of [-1,1]) {
-    box(g,0x19333c,end-3.135,3.78,.69*side,.065,.83,1.21)
-    box(g,0x19333c,end-4.32,3.78,side*(w/2-.06),1.55,.83,.05)
-    box(g,yellow,0,1.59,w*.5*side,l-.78,.135,.05)
-    box(g,yellow,-1,2.38,w*.34*side,l-6.32,.155,.04)
-    box(g,0xf8efc9,end-.73,2.64,.74*side,.12,.19,.19)
-    for(let i=0;i<13;i++) box(g,dark,-end+1.9+i*.347,3.9,w*.475*side,.18,.92,.08)
-    for(let i=0;i<15;i++) box(g,steel,-end+1+i*1.02,2.1,w*.47*side,.055,1.05,.055)
-    box(g,steel,-3.04,2.6,w*.47*side,l-7,.062,.067)
-  }
-}
+const steel=0x303837,rim=0x9fa39a,dark=0x1a2228,yellow=0xffc44e
 function carbody(g,m,d) {
   const {l,w,h}=d
   const span=l-1.02
   box(g,steel,0,1.08,0,span,.27,w*.88)
-  if(m.family==="tank" && m.size.diameter && m.size.barrel) {
-    const diameter=m.size.diameter, barrel=m.size.barrel
-    const y=1.13+diameter/2, barrelColor=0x41494b
-    const body=barrel-.95
-    shape(g,drum,barrelColor,0,y,0,diameter,body,diameter).rotation.z=Math.PI/2
-    for(const sign of [-1,1]) {
-      shape(g,ball,barrelColor,sign*body/2,y,0,.95,diameter,diameter)
-      for(let i=0;i<7;i++) box(g,yellow,(i-3)*body/7,y-.65,sign*(diameter*.45),.43,.095,.04)
-      for(let i=0;i<2;i++) box(g,rim,(i-.5)*.48,y,sign*(diameter/2+.03),.045,diameter,.045)
-      for(let i=0;i<10;i++) box(g,rim,0,1.23+i*.3,sign*(diameter/2+.03),.54,.028,.028)
-      box(g,steel,0,h-.06,sign*.78,2.45,.08,.08)
-      for(const s of [-1,1]) box(g,steel,s*1.18,h-.34,sign*.78,.06,.65,.06)
-    }
-    box(g,steel,0,y+diameter/2,0,2.5,.12,1.74)
-    shape(g,drum,dark,0,y+diameter/2+.16,0,.92,.36,.92)
-  } else if(m.family==="boxcar") {
+  if(m.family==="boxcar") {
     box(g,0x96482f,0,(h+1.2)/2,0,span,h-1.2,w-.12)
     for(const s of [-1,1]) {
       for(let i=1;i<20;i++) box(g,0x693427,span*(i/20-.5),(h+1.2)/2,s*(w/2-.04),.08,h-1.2,.08)
@@ -160,7 +109,7 @@ function carbody(g,m,d) {
     }
   }
 }
-function vehicle(m,loco,outline) {
+function vehicle(m,loco,outline,index=0) {
   const g=new T.Group()
   const d=loco?{l:engine.pulling_m,w:engine.width_m,h:engine.height_m}:
     {l:m.size.length,w:m.size.width,h:m.size.height}
@@ -168,11 +117,12 @@ function vehicle(m,loco,outline) {
   // Missing section dimensions are never replaced with a generic car.
   if(w && h) {
     const spacing=loco?l*.608:(m.size.centers??l*.74)
-    truck(g,spacing/2,loco)
-    truck(g,-spacing/2,loco)
-    box(g,dark,0,.89,0,l,.22,.23)
-    if(loco) locomotive(g,d)
-    else carbody(g,m,d)
+    trucks(g,engine,loco,spacing)
+    if(loco||(m.family==="tank"&&m.size.diameter&&m.size.barrel))g.add(rollingStock(m,d,loco,index))
+    else{
+      box(g,dark,0,.89,0,l,.22,.23)
+      carbody(g,m,d)
+    }
     if(outline || (!loco && m.family==="tank" && (!m.size.barrel||!m.size.diameter))) {
       const wire=new T.LineSegments(new T.EdgesGeometry(cube),new T.LineBasicMaterial({color:0x0c766e}))
       wire.scale.set(l,h,w)
@@ -183,7 +133,10 @@ function vehicle(m,loco,outline) {
   return g
 }
 function draw() {
-  if(!document.hidden && view!=="history") renderer.render(scene,camera)
+  if(!document.hidden && view!=="history"){
+    light(view,vehiclesOnRail?.[0]?.position??orbit.target)
+    renderer.render(scene,camera)
+  }
 }
 function fit(center,offset,range=16000) {
   const aspect=stage.clientWidth/stage.clientHeight
@@ -194,8 +147,8 @@ function fit(center,offset,range=16000) {
   orbit.target.copy(center)
   camera.position.copy(center).add(new T.Vector3(...offset).multiplyScalar(scale))
   orbit.maxDistance=range*.55
-  orbit.update()
-  draw()
+  // OrbitControls dispatches change synchronously when the pose moves.
+  if(!orbit.update())draw()
 }
 function at(s) {
   const [x,y,z]=calc.pose(route.path,s)
@@ -221,7 +174,7 @@ terrainGeo.rotateX(-Math.PI/2)
 const heights=route.dm.map(v=>v/10)
 // Illustrative roadbed apron for the 3D mesh only. Preserve the original
 // survey, profile and energy calculation. Skip the lower tunnel traversal.
-function roadbed(){
+function gradedGround(){
   const modified=heights.slice(), nearest=new Float32Array(heights.length).fill(32)
   const below=route.path[route.cross[0]][0]
   for(let s=0;s<route.path.at(-1)[0];s+=3){
@@ -237,7 +190,7 @@ function roadbed(){
   }
   return modified
 }
-const graded=roadbed()
+const graded=gradedGround()
 function groundMesh(){
   const mesh=$("raw").checked?heights:graded
   mesh.forEach((y,i)=>terrainGeo.attributes.position.setY(i,y-900))
@@ -246,7 +199,8 @@ function groundMesh(){
   terrainGeo.computeVertexNormals()
 }
 groundMesh()
-const terrain=new T.Mesh(terrainGeo,new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}))
+const terrain=new T.Mesh(terrainGeo,null)
+turf(terrain,-side/2,-side/2,route.n,route.step)
 ground.add(terrain)
 let end=route.path.at(-1)[0]
 function alignment(dir){
@@ -263,6 +217,8 @@ function instances(items,parent,moving=false) {
   }
   for(const set of groups.values()) {
     const group=new T.InstancedMesh(set[0].geometry,set[0].material,set.length)
+    group.receiveShadow=true
+    group.castShadow=moving&&set[0].castShadow
     set.forEach((mesh,i)=>group.setMatrixAt(i,mesh.matrixWorld))
     if(moving){
       group.frustumCulled=false
@@ -274,6 +230,7 @@ function instances(items,parent,moving=false) {
 }
 function track(parent,start=0,finish=end) {
   const pieces=new T.Group()
+  roadbed(parent,route.path,start,finish,at,centerOf)
   for(let i=1;i<route.path.length;i++){
     if(route.path[i][0]<start||route.path[i-1][0]>finish)continue
     const a=at(route.path[i-1][0]), b=at(route.path[i][0])
@@ -281,16 +238,23 @@ function track(parent,start=0,finish=end) {
     const dir=b.sub(a).normalize(), q=alignment(dir)
     function beam(color,offset,h,w,y) {
       const p=mid.clone().addScaledVector(new T.Vector3(-dir.z,0,dir.x),offset)
-      box(pieces,color,p.x,p.y+y,p.z,length+.03,h,w).quaternion.copy(q)
+      const mesh=box(pieces,color,p.x,p.y+y,p.z,length+.03,h,w)
+      if(color===rim)mesh.material=railhead
+      mesh.quaternion.copy(q)
     }
-    beam(0x58534a,0,1.05,5.1,-.82)
-    for(const sign of [-1,1]) beam(rim,sign*(engine.gauge_m+.074)/2,.17,.074,-.085)
+    for(const sign of [-1,1]){
+      const z=sign*(engine.gauge_m+.074)/2
+      beam(0x633d27,z,.161,.05,-.092)
+      beam(0x583123,z,.033,.156,-.156)
+      beam(rim,z,.044,.074,-.022)
+    }
   }
   pieces.updateMatrixWorld()
   instances(pieces.children,parent)
   // Long links can have over 100,000 ties. Use one reusable transform.
   const first=Math.ceil(start/.62)
-  const ties=new T.InstancedMesh(cube,material(0x4a382b),Math.ceil(finish/.62)-first)
+  const ties=new T.InstancedMesh(cube,timbering,Math.ceil(finish/.62)-first)
+  ties.receiveShadow=true
   const tie=new T.Object3D()
   tie.scale.set(.2,.15,2.62)
   for(let i=0;i<ties.count;i++){
@@ -300,6 +264,7 @@ function track(parent,start=0,finish=end) {
     tie.quaternion.copy(alignment(centerOf(s)))
     tie.updateMatrix()
     ties.setMatrixAt(i,tie.matrix)
+    ties.setColorAt(i,new T.Color().setScalar(.72+.52*(.5+.5*Math.sin(i*783.31))))
   }
   parent.add(ties)
 }
@@ -307,8 +272,8 @@ track(ground)
 function clear(group) {
   group.traverse(m=>{
     if(m.isInstancedMesh) m.dispose()
-    if(m.geometry && ![cube,ball,drum,terrainGeo].includes(m.geometry)) m.geometry.dispose()
-    if(m.material && ![...materials.values()].includes(m.material)) m.material.dispose()
+    if(m.geometry && !shared(m.geometry)&&![cube,ball,drum,terrainGeo].includes(m.geometry)) m.geometry.dispose()
+    if(m.material && !shared(m.material)&&!landscapeMaterial(m.material)&&![...materials.values()].includes(m.material)) m.material.dispose()
   })
   group.clear()
 }
@@ -442,9 +407,18 @@ $("drive").onclick=$("play").onclick=()=>{
 }
 function park(group,x,l) {
   // Per-car accumulated offsets can differ from the consist length by ulps.
-  const nose=at(x), tail=at(x-l<0 && x-l>-1e-8?0:x-l)
+  const half=group.trucks?group.trucks[1].center/group.userData.pitch:l/2
+  const nose=at(Math.min(x,x-l/2+half)), tail=at(Math.max(0,x-l/2-half))
   group.position.copy(nose).lerp(tail,.5)
   group.quaternion.copy(alignment(nose.sub(tail).normalize()))
+  if(!group.trucks)return
+  const inv=group.quaternion.clone().invert()
+  for(const bogie of group.trucks){
+    const s=x-l/2+bogie.center/group.userData.pitch
+    bogie.position.copy(at(s)).sub(group.position).applyQuaternion(inv)
+    bogie.quaternion.copy(inv).multiply(alignment(centerOf(s)))
+    for(const wheel of bogie.wheels)wheel.rotation.z=-s*group.userData.pitch/wheel.radius
+  }
 }
 function cameraFit(){
   if(view==="shop"){
@@ -452,8 +426,9 @@ function cameraFit(){
   } else if(view==="loop"||view==="link"||view==="pass"){
     const s=station()
     if(follow&&!$("station").disabled){
-      const p=at(s-12), dir=centerOf(s-12)
-      fit(p,[dir.x*26-dir.z*28,12,dir.z*26+dir.x*28],7500)
+      const p=at(s-8.5), dir=at(s).sub(at(s-18)).normalize()
+      p.y+=2.27
+      fit(p,[dir.x*15.6-dir.z*12.3,2.69,dir.z*15.6+dir.x*12.3],7500)
     }else if(view==="pass"){
       const p=at(s),dir=centerOf(s)
       fit(p,[dir.x*145-dir.z*320,230,dir.z*145+dir.x*320],5000)
@@ -478,22 +453,21 @@ function vehicles(m,p) {
   let offset=0
   for(let i=0;i<p.engines+p.cars;i++){
     const loco=i<p.engines, l=loco?engine.pulling_m:m.size.length
-    const g=vehicle(m,loco,false)
+    const g=vehicle(m,loco,false,i)
     const horizontal=l/Math.hypot(1,p.grade)
-    g.userData={offset,length:horizontal}
+    g.userData={offset,length:horizontal,pitch:Math.hypot(1,p.grade)}
     vehiclesOnRail.push(g)
     park(g,station()-offset,horizontal)
     g.updateMatrixWorld()
-    for(const o of [...g.children]) {
-      if(o.isMesh) list.push(o)
-      else {
-        const holder=new T.Group()
-        holder.userData.car=g
-        holder.position.copy(g.position)
-        holder.quaternion.copy(g.quaternion)
-        holder.add(o)
-        train.add(holder)
-      }
+    g.traverse(o=>{if(o.isMesh)list.push(o)})
+    for(const o of [...g.children]){
+      if(!o.isLineSegments)continue
+      const holder=new T.Group()
+      holder.userData.car=g
+      holder.position.copy(g.position)
+      holder.quaternion.copy(g.quaternion)
+      holder.add(o)
+      train.add(holder)
     }
     offset+=horizontal
   }
@@ -628,7 +602,7 @@ function update(keep=false,approach=false){
   if(fits) vehicles(m,p)
   else clear(train)
   if(!keep || rebuild || (loop && follow)||mountain) cameraFit()
-  draw()
+  else draw()
 }
 function readings(k,p,fits){
   const mountain=view==="pass",failure=mountain&&passRun.failure
@@ -883,7 +857,7 @@ function switchView(next,approach=false){
   area.visible=map
   train.visible=!map
   scene.background=new T.Color(map?0x102e33:loop||next==="pass"?0xc2d4d8:0xd3deda)
-  scene.fog=next==="pass"?new T.Fog(0xc2d4d8,620,1350):null
+  scene.fog=next==="pass"?new T.FogExp2(0xc1c9cb,.00108):null
   if(map)$("runReport").hidden=true
   if(map){wide=true;query()}
   else update(false,approach)
@@ -957,6 +931,8 @@ window.addEventListener("pagehide",event=>{
   observer.disconnect()
   orbit.dispose()
   clear(scene)
+  disposeStock()
+  disposeCountry()
   for(const g of [terrainGeo,cube,drum,ball])g.dispose()
   for(const m of materials.values())m.dispose()
   if(geoURL) URL.revokeObjectURL(geoURL)

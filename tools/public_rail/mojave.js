@@ -2,6 +2,7 @@
 import * as T from "three"
 import physics from "./pass_run.js"
 import motion from "./motion.js"
+import {meadow,turf} from "./country.js"
 
 function surface(data,i,j,path,below,raw,colors){
   const {size,step,tiles}=data
@@ -23,8 +24,8 @@ function surface(data,i,j,path,below,raw,colors){
   }
   // Illustrative cut/fill apron only. Exclude the lower crossing, leave
   // raw ground untouched in the profile and don't invent boundary triangles.
+  const dist=new Float32Array(height.length).fill(55)
   if(!raw){
-    const dist=new Float32Array(height.length).fill(55)
     const natural=height.slice()
     for(const [s,x,z,h] of path){
       if(Math.abs(s-below)<75)continue
@@ -62,9 +63,13 @@ function surface(data,i,j,path,below,raw,colors){
     rgb.setXYZ(k,rgb.getX(k)*shade,rgb.getY(k)*shade,rgb.getZ(k)*shade)
   }
   geometry.setAttribute("color",rgb)
-  const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}))
+  const mesh=new T.Mesh(geometry,null)
+  turf(mesh,west,north,side,step)
   mesh.position.set(west+size*1.5,0,north+size*1.5)
-  return mesh
+  const group=new T.Group()
+  group.add(mesh)
+  if(!raw)meadow(group,height,dist,step,side,west,north,path)
+  return group
 }
 
 function download(id,name,object){
