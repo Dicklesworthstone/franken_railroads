@@ -91,10 +91,10 @@ def observations(db):
     return list(weeks.values())
 
 
-def cycle(week, mm, cars, dwell_cut):
+def cycle(week, mm, cars, dwell_cut, car=CAR):
     if not 0 <= dwell_cut <= 100 or mm <= 0 or not 1 <= cars <= 500:
         raise ValueError("invalid cut, distance or cars")
-    duration = (mm + cars * CAR["length_mm"]) * 3_600_000_000
+    duration = (mm + cars * car["length_mm"]) * 3_600_000_000
     leg = -(-duration // (week["milli_mph"] * 1_609_344))
     origin = week["origin_ms"] * (100-dwell_cut) // 100
     destination = week["destination_ms"] * (100-dwell_cut) // 100
@@ -102,16 +102,16 @@ def cycle(week, mm, cars, dwell_cut):
                 expected_cycle_ms=leg*2 + origin + destination)
 
 
-def scenario(route, week, cars, dwell_cut):
-    times = cycle(week, route["mm"], cars, dwell_cut)
+def scenario(route, week, cars, dwell_cut, car=CAR):
+    times = cycle(week, route["mm"], cars, dwell_cut, car)
     times.pop("leg_ms")
     ref = (f"STB EP724 Sheet1 {week['week']} {','.join(week['cells'].values())}, "
            f"{dwell_cut}% assumed dwell reduction, NET M filter {route['policy']}")
     return dict(schema="frr.structural-cycle/v1", reference=ref, links=route["links"],
-                cars=cars, milli_mph=week["milli_mph"], **CAR, **times)
+                cars=cars, milli_mph=week["milli_mph"], **car, **times)
 
 
-def simulate(weeks, mm, cars, fleet, cut):
+def simulate(weeks, mm, cars, fleet, cut, car=CAR):
     """One fixed-size departure opportunity per day. A missed lot is lost.
     Units become available after both clearances and both terminal intervals.
     A second queue with unlimited cars measures minimum starting supply.
@@ -124,7 +124,7 @@ def simulate(weeks, mm, cars, fleet, cut):
     for i, w in enumerate(weeks):
         if date.fromisoformat(w["week"]) != first + timedelta(weeks=i):
             raise ValueError("require consecutive weekly observations")
-        times = cycle(w, mm, cars, cut)
+        times = cycle(w, mm, cars, cut, car)
         duration = times["expected_cycle_ms"]
         trips, refused, released = [], [], 0
         for day in range(i*7, i*7+7):

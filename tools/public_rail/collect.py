@@ -20,6 +20,13 @@ EXTRA = """5202-grain-covered-hopper 6352-ddg-covered-hopper 4250-corn-covered-h
 maxi-stack-i-car maxi-stack-iv-car 52-4014-mill-gondola""".split()
 FILMS = {"tehachapi": "Tehachapi_Loop_1.webm",
          "greenhorn": "BNSF_westbound_oil_train_crosses_Greenhorn_Trestle,_Mullan_Pass_MT.webm"}
+LOCOS = {
+    "et44ac": "https://www.wabteccorp.com/locomotive/heavy-haul-locomotives/et44ac-locomotive",
+    "es44ac": "https://www.wabteccorp.com/locomotive/heavy-haul-locomotives/es44ac-locomotive",
+    "sd70-a-ce": "https://www.progressrail.com/en/segments/locomotive/locomotives/freight-locomotives/sd70-a-ce",
+    "sd70-a-ce-t4": "https://www.progressrail.com/en/segments/locomotive/locomotives/freight-locomotives/sd70-a-ce-t4",
+}
+BLOCKS = {"401", "403", "429"}
 
 
 def detail_urls(data):
@@ -37,9 +44,9 @@ def collect(root, group):
     log = folder / "sources.jsonl"
     if log.exists():
         for line in log.read_text().splitlines():
-            row = json.loads(line)
+            row = capture.decode(line, log)
             existing[row["file"]] = row
-            if row["status"] in {"401", "403", "429"}:
+            if row["status"] in BLOCKS:
                 blocked.add(urlsplit(row["url"]).hostname)
 
     def get(name, url):
@@ -66,14 +73,14 @@ def collect(root, group):
                                "--silent", "--show-error", "--max-time", "1200" if video else "60",
                                "--max-filesize", str(limit), "--dump-header", str(path)+".headers",
                                "--write-out", "%{http_code}", "--output", str(path), "--", url],
-                              stdout=subprocess.PIPE, text=True)
+                              stdout=subprocess.PIPE, text=True, timeout=1260 if video else 90)
         size, digest = 0, None
         if path.exists():
             size = path.stat().st_size
             with path.open("rb") as f:
                 digest = hashlib.file_digest(f, "sha256").hexdigest()
         accepted = proc.returncode == 0 and proc.stdout == "200" and size > 0
-        if proc.stdout in {"401", "403", "429"}:
+        if proc.stdout in BLOCKS:
             blocked.add(host)
         row = dict(file=name, url=url, fetched=start, status=proc.stdout, exit=proc.returncode,
                    bytes=size, sha256=digest, accepted=accepted)
@@ -95,6 +102,8 @@ def collect(root, group):
                             and unquote(link.split("/")[-1]) == filename):
                         get(key+".webm", link)
                         break
+                else:
+                    raise ValueError(f"no original file link for {filename}")
     elif group == "railcars":
         index = get("index.html", INDEX)
         urls = set(detail_urls(index.read_bytes())) if index else set()
@@ -103,10 +112,8 @@ def collect(root, group):
         for url in sorted(urls):
             get(url.split("/")[-2]+".html", url)
     else:
-        for slug in ("et44ac", "es44ac"):
-            get(slug+".html", "https://www.wabteccorp.com/locomotive/heavy-haul-locomotives/"+slug+"-locomotive")
-        for slug in ("sd70-a-ce", "sd70-a-ce-t4"):
-            get(slug+".html", "https://www.progressrail.com/en/segments/locomotive/locomotives/freight-locomotives/"+slug)
+        for slug, url in LOCOS.items():
+            get(slug+".html", url)
 
 
 if __name__ == "__main__":

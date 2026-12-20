@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Field recordings · FrankenRailroads</title>
+<style>
+:root{color-scheme:light;--ink:#152f30;--ochre:#ffbd62;--edge:#c9d4ce;--deep:#0d292b}
+*{box-sizing:border-box}
+body{margin:0;background:#f2f3ec;color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+header{background:var(--deep);color:#f4f5eb;border-bottom:4px solid var(--ochre)}
+main,header>div{max-width:1480px;margin:auto;padding:22px 4vw}
+nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+nav{justify-content:space-between}
+h1,h2,h3,p{margin:0 0 12px}h1,h2{font-family:Georgia,serif;font-weight:400;line-height:1.1}
+h1{font-size:clamp(32px,4vw,54px);margin:22px 0 5px}h2{font-size:32px}
+small,.small{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.05em;text-transform:uppercase}
+header small,#place{color:var(--ochre)}
+button,select,input,.action{font:inherit;cursor:pointer;color:inherit;background:white;border:1px solid var(--edge);padding:9px 13px;border-radius:6px}
+input{cursor:text;width:min(100%,310px)}
+button:hover,.action:hover{border-color:#a45416}
+button[aria-pressed=true],.action{background:var(--ochre);color:var(--deep);border-color:transparent}
+header button{background:#234244;border-color:#426263}
+a{color:#05615e;text-underline-offset:3px}
+section{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:24px;margin:18px 0 26px}
+article,aside{min-width:0}
+#still,video{width:100%;aspect-ratio:16/9;background:#0c2327;object-fit:contain;border-radius:8px}
+#zoom img{width:100%;max-height:300px;object-fit:contain;background:#0c2327;border-radius:6px}
+#cues button,#products button{display:flex;gap:14px;width:100%;text-align:left;justify-content:space-between;margin-bottom:6px;align-items:center}
+#cues span,#products span{flex:1}
+#cues time,.num,td:last-child{font:14px/1.4 ui-monospace,monospace;font-variant-numeric:tabular-nums}
+#products{max-height:515px;overflow:auto;margin-top:12px}
+#note{font-size:18px;margin:12px 0}
+#strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:6px;max-height:430px;overflow:auto;margin:10px 0}
+#strip button{position:relative;padding:0;border:0;overflow:hidden;aspect-ratio:16/9;background:#173437}
+#strip img{display:block;width:100%}
+#strip time{position:absolute;bottom:3px;left:3px;color:white;font:13px ui-monospace,monospace;padding:3px;background:#071919dd}
+#strip .reviewed time{background:var(--ochre);color:var(--deep)}
+#strip button:hover img{opacity:.75}
+#jog[hidden]{display:none}#jog{margin:8px 0}#jog button{padding:5px 9px}
+#map{display:block;background:var(--deep);width:100%;border-radius:8px;margin:10px 0}
+#arc{max-width:100%}
+#mark{background:#f3f7f5;color:var(--ink);width:min(100%,230px)}
+#locate{margin:0;display:grid;grid-template-columns:minmax(110px,200px) auto}
+#lookupResult{grid-column:1/-1;color:var(--ochre)}#lookupResult:empty{display:none}
+@media(max-width:500px){#sites{display:grid;grid-template-columns:1fr 1fr;width:100%}
+#sites button{font-size:14px;padding:8px 4px}#locate{width:100%;grid-template-columns:1fr auto}}
+hr{margin:26px 0;border:0;border-top:1px solid #bac7be}
+.info{background:white;border:1px solid var(--edge);padding:18px;border-radius:9px;overflow-wrap:anywhere}
+details{margin:12px 0}summary{cursor:pointer;font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:6px;text-align:left;border-bottom:1px solid var(--edge)}
+td:last-child{text-align:right}.scroll{overflow:auto}.muted{color:#50665f;font-size:14px}
+#related button{font-size:14px;padding:6px 10px}.warn{color:#8c4411}
+@media(max-width:840px){section{grid-template-columns:minmax(0,1fr);gap:18px}main,header>div{padding:15px}#products{max-height:240px}}
+</style>
+<header><div><nav><small>FrankenRailroads &nbsp; / &nbsp; Field recordings</small>
+<form class="row" id="locate"><input type="search" id="mark" aria-label="Find a visible car or locomotive" placeholder="Number or letters" list="marks"><datalist id="marks"></datalist><button>Find frame</button><output id="lookupResult"></output></form>
+<div class="row" id="sites"></div></nav>
+<h1 id="area"></h1><div id="place"></div></div></header>
+<main>
+<section>
+<article>
+<a id="full" target="_blank" rel="noopener"><img id="still" alt="Selected observation"></a>
+<video id="film" controls muted playsinline preload="none" hidden></video>
+<div class="row"><button id="play">Watch from frame</button><a id="original" target="_blank" rel="noopener">Original WebM</a><a id="detailLink" href="#zoom">Read detail ↓</a></div>
+<div class="row" id="jog" hidden><output id="clock" class="num"></output>
+<button data-step="-1">−1 s</button><button data-step="-0.1">−0.1 s</button>
+<button data-step="0.1">+0.1 s</button><button data-step="1">+1 s</button>
+<a id="offset">Open at playhead ↗</a></div>
+<details id="timeline"><summary id="scanTitle">Browse recording</summary>
+<p class="muted">Select a five-second sample to play. Gold timestamps mark intervals that contain a reviewed frame. All sample tiles are automatic previews.</p>
+<div id="strip"></div></details>
+<div id="review">
+<p id="note"></p><div id="zoom"></div>
+<p id="weight"></p>
+<div class="row" id="related"></div>
+</div>
+<p id="credit" class="muted"></p>
+</article>
+<aside><small>Reviewed frames · playback time</small>
+<div id="cues"></div><p id="limit" class="muted"></p>
+<div class="info">
+<small id="count"></small>
+<svg id="map" viewBox="-165 -100 330 200" role="img" aria-label="Local NARN links near the landmark, north up"></svg>
+<select id="arc" aria-label="Nearby FRA links"></select>
+<p id="props"></p><p id="match" class="muted"></p><a id="anchor"></a><br>
+<a id="geo">Save candidate links as GeoJSON</a>
+</div></aside>
+</section>
+<hr>
+<div id="equipment"><small>North America &nbsp; / &nbsp; manufacturer tables</small><h2>Rolling stock</h2></div>
+<p id="coverage"></p>
+<p class="muted">Browse by broad family. A shared family or weight does not identify a photographed model. The weekly experiment uses a separate Barstow–Galesburg corridor.</p>
+<details class="info" open>
+<summary>Compare the generic car payload with published and photographed limits</summary>
+<label>Payload per car in kg <input id="payload" style="width:140px" type="number" min="1" max="1000000" step="1" value="90000"></label>
+<p id="fit"></p>
+<div id="limits" class="scroll"></div>
+<p class="muted">Weight comparison only. The default is the generic simulator assumption. The replay files below use a percentage of each model's own limit. The photographed markings give no cargo or fill level.</p>
+</details>
+<div class="row">
+<select id="family" aria-label="Equipment family"></select>
+<input type="search" id="find" placeholder="Find a design or maker" aria-label="Search designs">
+<label><input style="width:auto" id="ready" type="checkbox"> Replay inputs only</label>
+</div>
+<section style="grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))">
+<aside id="products"></aside>
+<article class="info" id="spec"></article>
+</section>
+<details><summary>Method and scope</summary>
+<p id="scope"></p><p><a href="../../atlas/map.html">Explore the US network</a> · <a href="../../service/fleet/service.html">Open the fleet experiment</a></p>
+<p>Each replay uses the selected model's coupled length rounded to the nearest millimeter, and light weight rounded to the nearest kilogram. Payload is rounded down and capped at the gross rating minus tare. This is a mass experiment with no commodity, volume, clearance or traction feasibility test. Under the fixed-speed assumption, length affects time and weight affects tons moved.</p>
+<p id="method"></p>
+<p>From the repository, run the existing <code>xtask replay-corridor --scenario &lt;file&gt;</code> binary on a linked input. <a href="guide.json">Open all observations, source references and model results as JSON</a>.</p>
+</details>
+</main>
+<script id="data" type="application/json">__GUIDE__</script>
+<script>
+const $=id=>document.getElementById(id), data=JSON.parse($("data").textContent), run=data.run
+const n=x=>x==null?"—":x.toLocaleString("en-US"), put=(id,value)=>$(id).textContent=value
+function el(tag,text){const node=document.createElement(tag);node.textContent=text;return node}
+function link(title,url){const a=el("a",title);a.href=url;a.target="_blank";a.rel="noopener";return a}
+function button(title,fn){const b=el("button",title);b.onclick=fn;return b}
+function pressed(id,i){Array.from($(id).children).forEach((b,j)=>b.setAttribute("aria-pressed",i===j))}
+function table(pairs){const t=el("table","");for(const pair of pairs){const tr=t.insertRow();for(const v of pair)tr.insertCell().textContent=v}return t}
+function stamp(ms){return Math.floor(ms/60000)+":"+String(Math.floor(ms/1000)%60).padStart(2,"0")+(ms%1000?"."+String(ms%1000).padStart(3,"0"):"")}
+let current, cue
+const film=$("film")
+function stop(){
+ film.pause();film.hidden=$("jog").hidden=true;$("full").hidden=$("review").hidden=false
+ $("detailLink").hidden=!cue?.detail;put("play","Watch from frame")
+}
+function progress(){
+ put("clock",stamp(Math.round(film.currentTime*1000)))
+ $("offset").href="../films/"+current.video.file+"#t="+film.currentTime.toFixed(3)
+}
+film.ontimeupdate=progress
+film.onseeked=progress
+for(const b of $("jog").querySelectorAll("button"))b.onclick=()=>{
+ film.pause();film.currentTime=Math.max(0,Math.min(current.duration_ms/1000,film.currentTime+Number(b.dataset.step)))
+}
+function watch(ms){
+ $("full").hidden=$("review").hidden=$("detailLink").hidden=true
+ film.hidden=$("jog").hidden=false;put("play","Back to reviewed still")
+ const url=new URL("../films/"+current.video.file,location.href).href
+ if(film.src!==url)film.src=url
+ film.currentTime=ms/1000
+ film.play().catch(err=>{if(err.name!=="AbortError"){stop();put("play","Use the original WebM link")}})
+}
+$("play").onclick=()=>film.hidden?watch(cue.at_ms):stop()
+function focusCue(i){
+ stop();cue=current.cues[i];pressed("cues",i)
+ $("still").src=cue.still;$("full").href=cue.still;$("still").alt=cue.note
+ $("original").href="../films/"+current.video.file+"#t="+cue.at_ms/1000
+ put("note",cue.note);$("zoom").replaceChildren();$("detailLink").hidden=!cue.detail
+ if(cue.detail){const a=link("",cue.detail),img=new Image();img.src=cue.detail;img.alt="Full resolution crop at "+stamp(cue.at_ms);a.append(img);$("zoom").append(a)}
+ put("weight",cue.stencil?"Stenciled light weight "+n(cue.stencil.light_lb)+" lb + load limit "+n(cue.stencil.limit_lb)+" lb = "+n(cue.sum_lb)+" lb. Exact weight pairs in the tank catalog: "+cue.same_weight_pair.length+".":"")
+ $("related").replaceChildren()
+ for(const [family,count] of Object.entries(cue.visible)){
+  $("related").append(button("≥ "+count+" "+family+" · browse ↓",()=>{
+   $("family").value=family;$("find").value="";$("ready").checked=false;filter()
+   $("equipment").scrollIntoView()
+  }))
+ }
+}
+function map(v){
+ const s=$("map"),sel=$("arc"),rows=v.alternatives
+ const geo=$("geo")
+ if(geo.hasAttribute("href"))URL.revokeObjectURL(geo.href)
+ const features=rows.map(f=>({...f,properties:{...f.properties,scope:"landmark search only",
+  anchor:v.anchor,anchor_lat:v.lat,anchor_lon:v.lon,radius_m:v.radius_m,video_sha256:v.sha256,
+  source:v.page.url,author:v.author,license:v.license}}))
+ geo.download=v.key+"-candidates.geojson"
+ geo.href=URL.createObjectURL(new Blob([JSON.stringify({type:"FeatureCollection",features})],{type:"application/geo+json"}))
+ const codes=[...new Set(v.cues.flatMap(c=>c.marks).map(m=>m.split(" ")[0]).filter(m=>/^[A-Z]{2,4}$/.test(m)))]
+ const slots=(p,k,n)=>Array.from({length:n},(_,i)=>p[k+(i+1)]).filter(Boolean)
+ const owners=p=>slots(p,"RROWNER",3),rights=p=>slots(p,"TRKRGHTS",9)
+ const counts=codes.map(code=>{
+  const count=fn=>rows.filter(f=>fn(f.properties).includes(code)).length
+  return code+" · "+count(owners)+" owner entries, "+count(rights)+" rights entries"
+ })
+ put("match","Visible letter prefixes across "+rows.length+" local links. "+counts.join(". ")+". A code match alone establishes neither a route nor permission.")
+ s.replaceChildren();sel.replaceChildren()
+ const k=95/v.radius_m*6371000*Math.PI/180
+ function draw(tag,attrs){const p=document.createElementNS(s.namespaceURI,tag);for(const key in attrs)p.setAttribute(key,attrs[key]);s.append(p);return p}
+ draw("circle",{cx:0,cy:0,r:95,stroke:"#57787a",fill:"none","stroke-dasharray":"3 3"})
+ const paths=rows.map(({id,geometry,properties:p},i)=>{
+  sel.add(new Option("FRA "+id+" · "+n(p.anchor_distance_m)+" m from anchor",i))
+  const points=geometry.coordinates.map(path=>path.map(([x,y],j)=>(j?"L":"M")+((x-v.lon)*k*Math.cos(v.lat*Math.PI/180)).toFixed(2)+","+((v.lat-y)*k).toFixed(2)).join(" ")).join(" ")
+  const node=draw("path",{d:points,fill:"none",stroke:"#a4c9c1","stroke-width":2.5})
+  node.style.cursor="pointer";node.onclick=()=>{sel.selectedIndex=i;sel.onchange()};return node
+ })
+ draw("circle",{cx:0,cy:0,r:3,fill:"#fff"})
+ put("count",rows.length+" nearby links · "+n(v.radius_m)+" m search radius")
+ sel.onchange=()=>{
+  const i=sel.selectedIndex;paths.forEach((p,j)=>p.setAttribute("stroke",j===i?"#ffbd62":"#a4c9c1"))
+  if(i<0){put("props","No links in the search area.");return}
+  s.append(paths[i])
+  const p=rows[i].properties
+  put("props",[p.STATEAB,p.SUBDIV||"Subdivision unknown","NET "+p.NET,p.FRFRANODE+" → "+p.TOFRANODE,
+   "Owners "+(owners(p).join(", ")||"unlisted"),"Rights "+(rights(p).join(", ")||"unlisted")].join(" · "))
+ };sel.onchange()
+ $("anchor").href=v.location_source;put("anchor",v.anchor)
+}
+function site(i){
+ current=data.videos[i];const v=current
+ put("lookupResult","")
+ pressed("sites",i);put("area",v.area);put("place",[v.author,v.source_date,"4K",stamp(v.duration_ms)].join("   /   "))
+ $("credit").replaceChildren("Still and crop from ",link(v.title,"https://www.youtube.com/watch?v="+v.youtube)," by "+v.author+" · ",link("CC BY "+v.license.split("/").at(-2),v.license)," · ",link("Wikimedia Commons",v.page.url))
+ $("cues").replaceChildren()
+ v.cues.forEach((c,i)=>{const b=button("",()=>focusCue(i));b.append(el("time",stamp(c.at_ms)),el("span",c.marks.join(" · ")||Object.keys(c.visible).join(" / ")||"Loop overview"));$("cues").append(b)})
+ $("timeline").open=false;put("scanTitle","Browse recording · "+v.scan.length+" samples")
+ $("strip").replaceChildren()
+ for(const r of v.scan){
+  const b=button("",()=>{watch(r.at_ms);film.scrollIntoView({block:"center"})})
+  const im=new Image();im.alt="";im.loading="lazy";im.src=r.file
+  if(v.cues.some(c=>c.at_ms>=r.at_ms&&c.at_ms<r.at_ms+5000))b.className="reviewed"
+  b.append(im,el("time",stamp(r.at_ms)));$("strip").append(b)
+ }
+ put("limit",data.scope);map(v);focusCue(0)
+}
+function spec(p,i){
+ pressed("products",i)
+ const box=$("spec");box.replaceChildren(el("small",p.maker+" / "+p.family),el("h2",p.model))
+ if(p.experiment){
+  const r=p.experiment, delta=(r.last_cycle_ms-run.generic_ms)/1000
+  box.append(el("p",run.cars+" cars · "+run.percent+"% of rated load by mass · "+run.week.week),
+   table([["Coupled length",n(r.car.length_mm)+" mm"],["Empty mass",n(r.car.tare_kg)+" kg"],["Assumed payload",n(r.car.payload_kg)+" kg"],["Loaded cut",n(r.train_kg/1000)+" t · "+n(r.train_mm/1000)+" m"],
+    ["Cycle change vs generic car",n(delta)+" s"],[n(run.weeks)+" weeks · missed / requested",n(r.missed)+" / "+n(r.requested)],["Hypothetical payload moved",n(r.payload_kg/1000)+" t"]]))
+  const a=link("Open replay input ↗",p.scenario);a.className="action";a.style.display="inline-block";a.style.margin="12px 0";box.append(a)
+ }else{const msg=el("p",p.excluded);msg.className="warn";box.append(msg)}
+ box.append(el("h3","Published specifications"),table(Object.entries(p.published)),link("View manufacturer page ↗",p.source.url))
+ const d=el("details","");d.className="scroll";d.append(el("summary","2025 R-1 · related reporting classes"),el("p","Respondents report aggregate in-service units. Dashes are missing values. No model-level allocations."))
+ d.append(table(data.schedule.filter(r=>data.schedule_lines[p.family].includes(r.line)).map(r=>[r.respondent,r.line,r.class,n(r.in_service)])));box.append(d)
+}
+function filter(){
+ const rows=data.products.filter(p=>(!$("family").value||p.family===$("family").value)&&(!$("ready").checked||p.scenario)&&[p.model,p.maker,p.id].join(" ").toLowerCase().includes($("find").value.toLowerCase()))
+ $("products").replaceChildren()
+ rows.forEach((p,i)=>{const b=button("",()=>spec(p,i));b.append(el("span",p.model),el("small",p.scenario?"Replay":"Reference"));$("products").append(b)})
+ if(rows.length)spec(rows[0],0);else put("spec","No matching designs. Try another family or clear the search.")
+}
+function limits(){
+ const kg=$("payload").valueAsNumber
+ const box=$("limits");box.replaceChildren()
+ if(!Number.isInteger(kg)||kg<1||kg>1000000){put("fit","Enter 1 to 1,000,000 whole kilograms.");return}
+ const maxKg=lb=>Math.floor(lb*45359237/100000000)
+ const designs=data.products.filter(p=>p.dimensions)
+ const photos=data.videos.flatMap(v=>v.cues.filter(c=>c.stencil))
+ const exceed=designs.filter(p=>kg>maxKg(p.dimensions.limit_lb))
+ const over=photos.filter(c=>kg>maxKg(c.stencil.limit_lb))
+ put("fit",n(kg)+" kg exceeds the weight limit for "+exceed.length+" of "+designs.length+" replay designs and "+over.length+" of "+photos.length+" photographed weight pairs.")
+ const show=(label,lb)=>[label,n(maxKg(lb))+" kg",n(kg-maxKg(lb))+" kg"]
+ if(exceed.length+over.length)box.append(table([["Above limit","Whole kg limit","Excess"],
+  ...exceed.map(p=>show(p.model,p.dimensions.limit_lb)),...over.map(c=>show(c.marks[0],c.stencil.limit_lb))]))
+}
+$("payload").oninput=limits;limits()
+$("family").add(new Option("All families",""))
+Object.keys(data.schedule_lines).sort().forEach(f=>$("family").add(new Option(f,f)))
+for(const id of ["family","ready","find"])$(id).oninput=filter
+data.videos.forEach((v,i)=>$("sites").append(button(v.area,()=>site(i))))
+const marks=data.videos.flatMap((v,i)=>v.cues.flatMap((c,j)=>c.marks.map(mark=>({mark,i,j}))))
+for(const r of marks)$("marks").append(new Option(r.mark,r.mark))
+$("locate").onsubmit=e=>{
+ e.preventDefault()
+ const normalize=s=>s.toUpperCase().replace(/\s/g,"")
+ const q=normalize($("mark").value),found=marks.filter(r=>q&&normalize(r.mark).includes(q))
+ if(found.length!==1){put("lookupResult",found.length?found.length+" results · refine":"No reading");return}
+ const r=found[0];site(r.i);focusCue(r.j);put("lookupResult",r.mark)
+}
+put("coverage",data.products.length+" product pages · "+data.products.filter(p=>p.scenario).length+" replay inputs · "+data.refusals.map(r=>new URL(r.url).pathname.split("/").at(-1)+" ("+r.status+")").join(", "))
+put("scope",data.scope);put("method",run.scope+" Starting fleet of "+run.fleet+" cars over "+n(run.links)+" links.")
+site(0);filter()
+</script>
+</html>

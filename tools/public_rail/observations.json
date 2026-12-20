@@ -1,0 +1,89 @@
+[
+  {
+    "key": "tehachapi",
+    "sha256": "c16d102fe1d3bc0258a78d724fe5cb42ea240b73bdc6a7f1764358dd4c85488a",
+    "youtube": "5w0rratV-yk",
+    "title": "Tehachapi Loop Trip #2",
+    "author": "Craig Collins",
+    "license": "https://creativecommons.org/licenses/by/3.0/",
+    "source_date": "2019",
+    "area": "Tehachapi Loop, CA",
+    "anchor": "Loop landmark",
+    "location_source": "https://en.wikipedia.org/wiki/Tehachapi_Loop",
+    "lon": -118.53694, "lat": 35.20083, "radius_m": 1200,
+    "cues": [
+      {
+        "at_ms": 87000, "crop": [1730, 840, 1490, 550],
+        "note": "Three orange locomotives ahead of stacked containers. The count of wells is a lower bound on platforms. Articulated car count is unknown.",
+        "marks": ["BNSF 6367"], "visible": {"locomotive": 3, "well car": 1}
+      },
+      {
+        "at_ms": 192000,
+        "note": "One wide view shows both levels of the loop. The two levels do not establish two separate movements.",
+        "marks": [], "visible": {}
+      },
+      {
+        "at_ms": 368000, "crop": [1930, 950, 1400, 400],
+        "note": "Two complete locomotives plus a partial cab at the portal. The right-hand unit carries the legible number.",
+        "marks": ["BNSF 4764"], "visible": {"locomotive": 3}
+      },
+      {
+        "at_ms": 437000, "crop": [1600, 1290, 1700, 724],
+        "note": "Black cylindrical cars behind wrapped loads. PROCOR lettering is visible. Exclude partial tanks at the edges of the detail.",
+        "marks": [], "visible": {"tank": 3}
+      },
+      {
+        "at_ms": 468000, "crop": [1960, 1320, 1650, 390],
+        "note": "Mixed equipment includes a dark tank, a yellow sliding-door car and two pale covered hoppers bracketing wrapped loads. Family readings are visual estimates.",
+        "marks": [], "visible": {"tank": 1, "boxcar": 1, "covered hopper": 2}
+      }
+    ]
+  },
+  {
+    "key": "greenhorn",
+    "sha256": "9045d108d698ff6853da477be42ba5d7af8b7ea7cd3b7c314bc5bd4cfed907d2",
+    "youtube": "IGG3C96lmqU",
+    "title": "BNSF westbound oil train crosses Greenhorn Trestle, Mullan Pass MT.",
+    "author": "Scott Hiddelston",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "source_date": "6 May 2023",
+    "area": "Greenhorn Trestle, MT",
+    "anchor": "Mullan Pass region, bridge position unresolved",
+    "location_source": "https://en.wikipedia.org/wiki/Mullan_Pass",
+    "lon": -112.3138, "lat": 46.6434, "radius_m": 12000,
+    "cues": [
+      {
+        "at_ms": 50000,
+        "note": "Two locomotives followed by a red car and a string of black tanks over the curved trestle. Cargo is unknown.",
+        "marks": [], "visible": {"locomotive": 2, "tank": 5}
+      },
+      {
+        "at_ms": 86000, "crop": [610, 520, 1780, 610],
+        "note": "The lead number board shows 5632. The following unit has 4660 on its end. This is another view of the head end.",
+        "marks": ["BNSF 5632", "4660"], "visible": {"locomotive": 2}
+      },
+      {
+        "at_ms": 151000, "crop": [2160, 1470, 1600, 510],
+        "note": "Plate C and the pound columns are legible on the side. LD LMT is a rating. Actual load is unknown.",
+        "marks": ["PPRX 172023"], "visible": {"tank": 1},
+        "stencil": {"light_lb": 88200, "limit_lb": 197800}
+      },
+      {
+        "at_ms": 153650, "crop": [1260, 1660, 1440, 500],
+        "note": "Another Plate C tank with a different number and weight pair. The roof marking is also visible earlier in this shot.",
+        "marks": ["PPRX 172655"], "visible": {"tank": 1},
+        "stencil": {"light_lb": 88400, "limit_lb": 197600}
+      },
+      {
+        "at_ms": 321000, "crop": [600, 1020, 1550, 580],
+        "note": "Two blue locomotives with facing end numbers. Numbers alone cannot establish reporting marks.",
+        "marks": ["4310", "4304"], "visible": {"locomotive": 2}
+      },
+      {
+        "at_ms": 492000,
+        "note": "A BNSF locomotive adjacent to a red car at the end of the sequence. No assumption of continuity between edits.",
+        "marks": [], "visible": {"locomotive": 1}
+      }
+    ]
+  }
+]
