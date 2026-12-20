@@ -166,27 +166,35 @@ def build(root):
     return dict(route=route, terrain=terrain_tiles(route["path"], dem))
 
 
+def page(source, model, three):
+    payload = source.split('id="payload">', 1)[1].split("</script>", 1)[0]
+    html = (twin.HERE/"twin.html").read_text().replace("__DATA__", payload)
+    js = twin.bundle(three).decode()
+    tag = '<script src="studio.js"></script>'
+    if html.count(tag) != 1 or "</script" in js.lower():
+        raise ValueError("unexpected script boundary")
+    packed = explore.compact(model).replace("<", "\\u003c")
+    html = html.replace(tag, '<script type="application/json" id="relief">'+packed+'</script>\n<script>'+js+'</script>')
+    html = html.replace('href="layers.json"', 'href="../us-runs/layers.json"').replace(
+        'href="corridor.json"', 'href="../us-runs/corridor.json"')
+    return html.encode()
+
+
 def render(root, name, three):
     if not re.fullmatch("[A-Za-z0-9_-]+", name):
         raise ValueError("bad export name")
     folder = root/name
     folder.mkdir()
     source = capture.verified(root/"us-runs/index.html", VIEWER).decode()
-    payload = source.split('id="payload">', 1)[1].split("</script>", 1)[0]
     model = build(root)
     route = model["route"]
     print(len(route["arcs"]), "links", len(route["path"]), "samples", route["path"][-1][0],
           "m", len(model["terrain"]["tiles"]), "tiles", route["raw_offset_max_m"], "m max residual",
           flush=True)
-    html = (twin.HERE/"twin.html").read_text().replace("__DATA__", payload)
-    html = html.replace('<script src="studio.js">', '<script src="pass-data.js"></script>\n<script src="studio.js">')
-    html = html.replace('href="layers.json"', 'href="../us-runs/layers.json"').replace(
-        'href="corridor.json"', 'href="../us-runs/corridor.json"')
-    for file, content in [("pass-data.js", ("window.mojave="+explore.compact(model)+";\n").encode()),
-                          ("studio.js", twin.bundle(three)), ("index.html", html.encode())]:
-        with (folder/file).open("xb") as output:
-            output.write(content)
-        print(file, len(content), sha256(content).hexdigest(), flush=True)
+    content = page(source, model, three)
+    with (folder/"index.html").open("xb") as output:
+        output.write(content)
+    print(folder/"index.html", len(content), sha256(content).hexdigest(), flush=True)
 
 
 if __name__ == "__main__":

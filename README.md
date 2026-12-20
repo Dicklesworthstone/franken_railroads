@@ -77,6 +77,70 @@ python3 -B tools/public_rail/map.py "$data/replay"
 FRR_RAIL_SNAPSHOT="$data/replay" python3 -B -m unittest discover -s tools/public_rail -v
 ```
 
+## Drive a freight train across the Mojave corridor
+
+Open `terrain/mojave/index.html#mojave` on the prepared USB drive, or open
+the file and choose **Mojave corridor**. The page starts at the upper pass
+of Tehachapi Loop. Use **Lower pass** and **Upper pass** to see the same
+map position at two heights. **Hide terrain** reveals the buried track.
+Choose **Start** to begin at the first position that fits the whole train.
+Click the elevation profile or choose an arc to jump ahead. **Reverse
+direction** puts the new head at the old tail.
+
+The route follows 44 archived California features marked UP, MOJAVE (UP)
+and NET M. It runs between nodes 319653 and 322751. Each join requires
+both matching node IDs and identical endpoint coordinates. Three features
+run opposite to their recorded vertex order. The local tangent plane gives
+112.33 km horizontally. The model draws a single alignment even where a
+record lists several tracks. Connectivity conveys no operating rights.
+
+Green shows the USGS 3DEP ground sampled along the path at intervals of
+10 m or less. Gold shows a **hypothetical rail profile**. The model smooths
+the terrain over distance, limits grades to 2.4% and preserves the 77 ft
+separation at the loop. The largest difference between modeled rail and
+ground is 59.8 m. **Raw ground** removes illustrative cuts and fills from
+the 3D view. The profile always retains the original ground samples.
+Surveyed grades, bridge decks, tunnel geometry and clearances are unknown.
+
+For two ET44ACs and eighteen 28,600-gallon tank cars at 80% rated load,
+18 mph, 33% efficiency and 2‰ rolling resistance, the model estimates
+671.8 US gallons for eastbound traction and 268.7 westbound. Each vehicle
+contributes force at its own midpoint. The calculation separates positive
+wheel work from energy dissipated in braking. It excludes acceleration,
+curves, stops, idling and auxiliaries. Total fuel stays unknown. If any
+section exceeds the traction or maximum braking force, the report names
+the first failure and withholds trip totals. These are constant-speed
+experiments with simplified force limits.
+
+**Save experiment** downloads the settings, travel direction, feature
+order, grade sections and result. **How the profile was modeled** includes
+the path and ground download. The corridor, train and loop work inside the
+single HTML file. Keep `terrain/us-runs`, `survey` and `atlas` in place for
+the national layers, reviewed images and linked source material.
+
+To rebuild from the pinned local archive, use new directory names.
+Set `THREE` to the installed Three.js 0.185.1 package directory. The builder
+uses Python 3.11+, NumPy, SciPy, Pillow, lxml and esbuild. Browser tests
+use Playwright Core and Chromium with software WebGL.
+
+```sh
+data=/Volumes/USBNVME16TB/franken_railroads/public-2026-12-20
+for name in pass-a pass-b; do
+  python3 -B tools/public_rail/mojave.py "$data/terrain" --name "$name" --three "$THREE"
+done
+export FRR_TWIN="$data/terrain/pass-a" FRR_TWIN_REPEAT="$data/terrain/pass-b"
+python3 -B -m unittest discover -s tools/public_rail -p test_mojave.py -v
+node tools/public_rail/test_mojave.cjs --archive --browser
+node tools/public_rail/test_runs.cjs --browser
+node tools/public_rail/test_twin.cjs
+```
+
+Use `FRR_PLAYWRIGHT_CORE` and `FRR_CHROMIUM` for a nondefault module path
+and browser executable. The tests check all 64 rated car models in both
+directions and independently compare net wheel work with the change in
+potential energy plus rolling work. These offline tools are separate
+from the Rust movement replay.
+
 ## Replay car supply with weekly public service observations
 
 Open `service/fleet/service.html` on the prepared USB drive. **Car cycles**

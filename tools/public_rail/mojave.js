@@ -52,8 +52,15 @@ function surface(data,i,j,path,below,raw,colors){
     if(!Number.isFinite(h))height[k]=0
     geometry.attributes.position.setY(k,height[k])
   })
-  geometry.setAttribute("color",colors(height,100,1450))
   geometry.computeVertexNormals()
+  // Hillshade follows the local slope, including the optional cut/fill.
+  const rgb=colors(height,180,1280)
+  const normal=geometry.attributes.normal
+  for(let k=0;k<height.length;k++){
+    const shade=1-.65*Math.min(1,Math.hypot(normal.getX(k),normal.getZ(k)))
+    rgb.setXYZ(k,rgb.getX(k)*shade,rgb.getY(k)*shade,rgb.getZ(k)*shade)
+  }
+  geometry.setAttribute("color",rgb)
   const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}))
   mesh.position.set(west+size*1.5,0,north+size*1.5)
   return mesh
@@ -111,15 +118,16 @@ export function corridor({source,engine,scene,colors,clear,track,num,$,seek}){
     lastKey=key
     const {total,failure,peak,peakBrake,start,end}=run
     $("arc").replaceChildren(...route.arcs.map(a=>{
-      const option=new Option("Arc "+a.id+" · "+num(a.start/1000,2)+"–"+num(a.end/1000,2)+" km",a.id)
+      const option=new Option("Arc "+a.id+" · "+num(a.start/1000,2)+"–"+num(a.end/1000,2)+" km"+
+        (a.end<=start?" · behind initial head":""),a.id)
       option.disabled=a.end<=start
       return option
     }))
-    $("passTotals").textContent=total?
+    $("passTotals").textContent=(reverse?"Westbound":"Eastbound")+" · "+(total?
       num((end-start)/1000,2)+" km with the whole train on track · "+num(total.seconds/60,1)+" min · "+
       (total.traction_diesel_US_gal===null?"Traction fuel unavailable":num(total.traction_diesel_US_gal,1)+" US gal for traction")+
       " · "+num(total.brake_kWh)+" kWh dissipated":
-      "Run unavailable · "+failure.limit+" limit exceeded at "+num(failure.station_m/1000,2)+" km"
+      "Run unavailable · "+failure.limit+" limit exceeded at "+num(failure.station_m/1000,2)+" km")
     download("savePass","mojave-"+(reverse?"reverse":"forward"),{
       schema:"frr.mojave-experiment/v1",scope:"hypothetical",reverse,
       profile:original.schema,dem_sha256:original.dem_sha256,layer_sha256:original.layer_sha256,

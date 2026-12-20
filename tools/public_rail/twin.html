@@ -51,6 +51,13 @@ output{float:right;font-weight:650}
 #passDetails{background:#e3ede7;padding:9px 12px;border-radius:6px}
 #passDetails strong{display:block}
 #passDetails .bar{margin-top:6px}
+@media(max-width:510px){
+  #passTools{display:grid;grid-template-columns:1fr 2fr 1fr}
+  #passTools select{grid-column:1/-1}
+  #stationButtons{display:flex;flex-wrap:wrap;gap:5px}
+  #stationButtons button{flex:1;padding:6px;font-size:14px}
+  #passTools+.bar{margin-top:6px}
+}
 #status{font-size:14px;background:#e3ede7;border-radius:5px;padding:8px}
 #status.warn{background:#fff0cb}
 #grid{min-width:0}
@@ -84,7 +91,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <button id="startRun">Start</button><button id="summit">Highest point</button><button id="endRun">End</button>
 </div>
 <div class="bar"><div><label for="station">Head of train · <b id="distance"></b></label></div>
-<div><button id="lower">Lower pass</button> <button id="upper">Upper pass</button> <button id="reverse" hidden>Reverse direction</button> <button id="close">Follow cab</button></div></div>
+<div id="stationButtons"><button id="lower">Lower pass</button> <button id="upper">Upper pass</button> <button id="reverse" hidden>Reverse direction</button> <button id="close">Follow cab</button></div></div>
 <input type="range" id="station" value="3600" min="500" max="5100" step="any" aria-label="Distance on route">
 <div class="bar"><div><button id="play">Run train</button> <select id="rate" style="width:auto" aria-label="Playback speed"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select></div><small id="trip"></small></div>
 <canvas id="profile" width="1400" height="180" aria-label="Measured terrain and model elevation along the route"></canvas>

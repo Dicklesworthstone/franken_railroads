@@ -381,11 +381,18 @@ function step(ms){
   trip.seconds+=delta*Number($("rate").value)/1000
   const state=view==="pass"?passRun.advance(trip.start,trip.seconds):
     calc.traverse(trip.p,trip.k,trip.start,end,trip.seconds)
+  const previousHead=view==="pass"&&!follow?at(station()):null
   $("station").value=state.station
   readout()
   $("trip").textContent=num(state.elapsed,1)+" s · "+(state.gallons===null?"Fuel use unavailable":
     num(state.gallons,2)+(view==="pass"?" US gal traction since start":" US gal estimated since start"))
   if(view==="pass"){
+    // Preserve the user's viewing angle and pan as local terrain tiles change.
+    if(previousHead){
+      const delta=at(station()).sub(previousHead)
+      orbit.target.add(delta)
+      camera.position.add(delta)
+    }
     trip.k=pass.refresh(station(),at(station()))
     readings(trip.k,trip.p,true)
   }
@@ -416,7 +423,10 @@ function step(ms){
 $("play").onclick=()=>{
   if(animation){stop(false);return}
   if(!trip){
-    if(station()>=end||finished) $("station").value=$("station").min
+    if(station()>=end||finished){
+      $("station").value=$("station").min
+      if(view==="pass")cameraFit()
+    }
     finished=false
     const p=parameters()
     if(view==="link")p.grade=route.grade
@@ -503,14 +513,19 @@ function profile(result) {
   }
   c.fillStyle="#102e33"
   if(!$("station").disabled)c.fillRect(x(station()),0,4,180)
+  if(view==="pass"){
+    c.font="20px system-ui"
+    for(let km=25; km<end/1000; km+=25){
+      c.fillText(km+" km",x(km*1000)+6,174)
+    }
+  }
 }
 let passRun
 function seek(s){
   $("station").value=s
   update(true)
-  if(!follow)cameraFit()
 }
-const pass=window.mojave?corridor({source:window.mojave,engine,scene,colors,clear,track,num,$,seek}):null
+const pass=$("relief")?corridor({source:JSON.parse($("relief").textContent),engine,scene,colors,clear,track,num,$,seek}):null
 function describeRun(m,run,grade){
   const {p,k,total,fits,start}=run
   const {id,net,a,b,source,length,miles}=selectedLink
