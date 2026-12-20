@@ -78,7 +78,11 @@ def pounds(raw):
 def dimensions(spec):
     # A well's limit is not the car's limit. Never infer a length from truck centers.
     light = pounds(spec["Light Weight"])
-    load = pounds(spec.get("Load Limit", spec.get("Capacity/Load Limit", "")))
+    loads = [pounds(spec[key]) for key in ("Load Limit", "Capacity/Load Limit", "Load Limit/Capacity")
+             if key in spec]
+    if len(set(loads)) != 1:
+        raise ValueError("missing or conflicting load rating")
+    load = loads[0]
     gross = pounds(spec["Gross Rail Load"])
     if light + load != gross:
         raise ValueError(f"light weight + load limit minus gross = {light+load-gross:+,} lb")
@@ -93,7 +97,7 @@ def dimensions(spec):
 def family(slug):
     for pattern, name in (("tank-car", "tank"), ("covered-hopper", "covered hopper"),
                           ("open-top-hopper|dura-max", "open hopper"), ("gondola", "gondola"),
-                          ("boxcar", "boxcar"), ("maxi-stack", "well car"),
+                          ("boxcar", "boxcar"), ("(?:maxi|husky|double)-stack", "well car"),
                           ("flat-?car", "flatcar")):
         if re.search(pattern, slug):
             return name
@@ -111,8 +115,10 @@ def product(data, row, manufacturer):
                 published=spec, dimensions=None)
     if loco:
         item["excluded"] = "Locomotive, no car load limit" if spec else "Locomotive, no specification table"
-    elif kind == "well car":
+    elif kind == "well car" and slug.startswith("maxi-stack"):
         item["excluded"] = "Articulated set with per-well rating"
+    elif kind == "well car" and not re.search(r"\bsingle[ -]unit\b", text(doc).lower()):
+        item["excluded"] = "Check whether this is a single unit"
     else:
         try:
             item["dimensions"] = dimensions(spec)

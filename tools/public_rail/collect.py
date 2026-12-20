@@ -27,6 +27,8 @@ LOCOS = {
     "sd70-a-ce-t4": "https://www.progressrail.com/en/segments/locomotive/locomotives/freight-locomotives/sd70-a-ce-t4",
 }
 BLOCKS = {"401", "403", "429"}
+HOSTS = {"www.gbrx.com", "www.wabteccorp.com", "www.progressrail.com",
+         "commons.wikimedia.org", "upload.wikimedia.org"}
 
 
 def detail_urls(data):
@@ -36,9 +38,17 @@ def detail_urls(data):
             yield url
 
 
-def collect(root, group):
-    folder = capture.external(root) / group
-    folder.mkdir(exist_ok=group == "films")
+def capture_host(name, url):
+    parts = urlsplit(url)
+    if parts.scheme != "https" or parts.netloc not in HOSTS:
+        raise ValueError("unregistered archive host")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+\.[a-z]+", name):
+        raise ValueError(f"invalid output name {name}")
+    return parts.hostname
+
+
+def collector(folder, video_limit=1_500_000_000):
+    folder = capture.external(folder)
     blocked = set()
     existing = {}
     log = folder / "sources.jsonl"
@@ -50,24 +60,26 @@ def collect(root, group):
                 blocked.add(urlsplit(row["url"]).hostname)
 
     def get(name, url):
-        host = urlsplit(url).hostname
-        if host in blocked:
-            return None
+        host = capture_host(name, url)
         path = folder / name
         if name in existing:
             row = existing[name]
-            if not row["accepted"] or row["url"] != url:
+            if row["url"] != url:
                 raise ValueError(f"cannot reuse {name}")
+            if not row["accepted"]:
+                return None
             if not name.endswith(".webm"):
                 capture.verified(path, row["sha256"], row["bytes"])
             return path
+        if host in blocked:
+            return None
         video = name.endswith(".webm")
-        limit = 1_500_000_000 if video else 8_000_000
+        limit = video_limit if video else 8_000_000
         if shutil.disk_usage(folder).free < limit+10_000_000_000:
             raise OSError("insufficient USB space")
         time.sleep(2)
         start = datetime.now(timezone.utc).isoformat()
-        if path.exists():
+        if path.exists() or (folder / (name+".headers")).exists():
             raise ValueError("duplicate capture path")
         proc = subprocess.run(["curl", "-q", "--proto", "=https", "--user-agent", "frr-archive/0.1",
                                "--silent", "--show-error", "--max-time", "1200" if video else "60",
@@ -86,11 +98,19 @@ def collect(root, group):
                    bytes=size, sha256=digest, accepted=accepted)
         with (folder / "sources.jsonl").open("a") as f:
             print(json.dumps(row), file=f)
+        existing[name] = row
         print(name, proc.stdout, proc.returncode, size, flush=True)
         if proc.returncode == 23:
             raise OSError("USB write fault, retaining partial download")
         return path if accepted else None
 
+    return get
+
+
+def collect(root, group):
+    folder = capture.external(root) / group
+    folder.mkdir(exist_ok=group == "films")
+    get = collector(folder)
     if group == "films":
         for key, filename in FILMS.items():
             page = get(key+".html", "https://commons.wikimedia.org/wiki/File:"+filename)
