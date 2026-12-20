@@ -193,6 +193,7 @@ async function browser(){
     const el=id=>page.locator("#"+id)
     const click=async id=>{await el(id).click();assert.deepEqual(errors,[])}
     async function save(name){
+      await page.locator('#stage canvas[data-ready="true"]').waitFor()
       if(process.env.FRR_SHOTS)fs.writeFileSync(join(process.env.FRR_SHOTS,name+".png"),
         await page.screenshot(),{flag:"wx"})
     }

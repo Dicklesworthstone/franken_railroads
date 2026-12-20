@@ -218,7 +218,7 @@ if __name__ == "__main__":
     parser.add_argument("--repack-from", type=Path,
                         help="build a standalone corridor from the original BDX-0085 index.html")
     parser.add_argument("--name", required=True)
-    parser.add_argument("--three", type=Path, required=True)
+    parser.add_argument("--three", type=Path, default=twin.THREE)
     args = parser.parse_args()
     root = args.root.resolve(strict=True) if args.repack_from else capture.external(args.root)
     render(root, args.name, args.three.resolve(), args.repack_from)

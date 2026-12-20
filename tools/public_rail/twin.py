@@ -1,11 +1,12 @@
 """Generate the offline viewer after national.py. No server or CDN required.
 
-Set DATA to the mounted public-2026-12-20 directory and THREE to the installed
-three@0.185.1 package directory. Python 3.11+, scipy, numpy, Pillow, lxml and
-the esbuild CLI are required. From tools/public_rail:
+Set DATA to the mounted public-2026-12-20 directory and BUILD_SSD to scratch.
+The builder uses the sibling franken_threed checkout, its r186 upstream and
+local browser-probe package. Python 3.11+, scipy, numpy, Pillow, lxml and the
+esbuild CLI are required. From tools/public_rail:
 
   python3 national.py "$DATA/terrain" --name us
-  python3 twin.py "$DATA/terrain/us" --three "$THREE"
+  python3 twin.py "$DATA/terrain/us"
 
 The immutable input folders are the previous field guide, atlas, STB workbooks
 and the successful relief.py groups (metadata, units, crossings, national, usgs).
@@ -15,9 +16,11 @@ import argparse
 from fractions import Fraction
 from io import BytesIO
 import math
+import os
 from pathlib import Path
 import re
 import subprocess
+import tarfile
 
 import numpy as np
 from PIL import Image
@@ -188,14 +191,63 @@ def corridor(root,guide):
                 source=relief.USGS, landmark="https://www.parks.ca.gov/ListedResources/Detail/508")
 
 
+F3D = HERE.resolve().parents[2]/"franken_threed"
+F3D_REV = "7298f861450f20679ec6d655b6f1a3f2751f9d96"
+THREE = F3D/"upstream/three.js"
+# The browser-probe package is a local build product. Identify the actual
+# bytes independently of the source checkout, which can advance underneath it.
+ASSETS = {
+    "out/browser-probe/f3d_runtime.js": "d2934289ed111094b52ee03bb8ba7dcfe915994972685f9a331574a0b6597659",
+    "out/browser-probe/f3d_runtime_bg.wasm": "9ac90d21ae86273bbde9f8878c0b7abb2cb88d781d0c1bb7b8964209420defed",
+}
+ORACLE = {
+    "build/three.module.js": "9052042d676cb0fdc1ddfefe193053f34b7ac0513a616fdac4535d49987812ea",
+    "build/three.core.js": "9edde002b066a9a05676a6127f67735b62baf399bdea529f2f7e31657da769e6",
+    "examples/jsm/controls/OrbitControls.js": "3d79d07ecb686b4e5d93232eedab255331c1beef711e13164eaa1f68655a5f2b",
+}
+
+
+def renderer_source(root):
+    """Keep all transitive renderer imports on one revision despite concurrent edits."""
+    dest = Path(os.environ["BUILD_SSD"]).resolve(strict=True)/"franken_railroads"/F3D_REV
+    dest.mkdir(parents=True, exist_ok=True)
+    data = subprocess.check_output([
+        "git", "-C", str(root), "archive", "--format=tar", F3D_REV, "LICENSE",
+        "tools/ingest/*.mjs", ":(exclude)*.test.mjs"], timeout=60)
+    with tarfile.open(fileobj=BytesIO(data)) as archive:
+        for item in archive:
+            name = Path(item.name)
+            if not item.isfile() or (item.name != "LICENSE" and name.parent != Path("tools/ingest")):
+                continue
+            body = archive.extractfile(item).read()
+            path = dest/name.name
+            try:
+                with path.open("xb") as output:
+                    output.write(body)
+            except FileExistsError:
+                if path.read_bytes() != body:
+                    raise ValueError(f"changed renderer input {path}") from None
+    return dest
+
+
+def render_flags(three, root=F3D):
+    for base, files in [(root, ASSETS), (three, ORACLE)]:
+        for name, digest in files.items():
+            capture.verified(base/name, digest)
+    renderer = renderer_source(root)
+    return ["--bundle", "--format=iife", "--minify", "--loader:.wasm=binary",
+            "--define:import.meta.url=undefined",
+            "--alias:f3d-renderer="+str(renderer/"three_renderer.mjs"),
+            "--alias:f3d-package="+str(root/"out/browser-probe"),
+            "--alias:three="+str(three/"build/three.module.js"),
+            "--alias:rail-orbit="+str(three/"examples/jsm/controls/OrbitControls.js")]
+
+
 def bundle(three):
-    if capture.decode((three/"package.json").read_bytes(),three)["version"] != "0.185.1":
-        raise ValueError("expected local Three.js 0.185.1")
-    built = subprocess.check_output([
-        "esbuild",str(HERE/"twin.js"),"--bundle","--format=iife","--minify",
-        "--alias:three="+str(three/"build/three.module.js"),
-        "--alias:rail-orbit="+str(three/"examples/jsm/controls/OrbitControls.js")], timeout=90)
-    return b"/*\n"+(three/"LICENSE").read_bytes()+b"\n*/\n"+built
+    built = subprocess.check_output(["esbuild", str(HERE/"twin.js"), *render_flags(three)], timeout=90)
+    notices = [subprocess.check_output(["git", "-C", str(F3D), "show", F3D_REV+":LICENSE"], timeout=30),
+               (three/"LICENSE").read_bytes()]
+    return b"/*\n"+b"\n".join(notices)+b"\n*/\n"+built
 
 
 def render(folder, three):
@@ -216,6 +268,6 @@ def render(folder, three):
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder",type=capture.external)
-    parser.add_argument("--three",type=Path,required=True)
+    parser.add_argument("--three",type=Path,default=THREE)
     args = parser.parse_args()
     render(args.folder,args.three.resolve())

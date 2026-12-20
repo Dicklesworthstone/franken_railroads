@@ -118,18 +118,25 @@ export const railhead=shared(new T.MeshStandardMaterial({color:0xc2b9aa,roughnes
 // Matte floor and a soft pool of light for inspection. The underside
 // remains visible from below as the stage is only front-facing.
 const concrete=shared(new T.MeshStandardMaterial({map:earth,roughness:.83}))
+const bedHalf={value:0}
 concrete.onBeforeCompile=s=>{
-  s.fragmentShader=s.fragmentShader.replace("#include <map_fragment>",`
+  s.uniforms.bedHalf=bedHalf
+  s.fragmentShader="uniform float bedHalf;\n"+s.fragmentShader.replace("#include <map_fragment>",`
     vec2 p=(vMapUv-.5)*260.;
     float grit=texture2D(map,p*.034).r;
     float pool=exp(-dot(p*vec2(.047,.082),p*vec2(.047,.082)));
-    float center=1.-.57*exp(-p.y*p.y*.4)*exp(-p.x*p.x*.006);
+    float under=1.-smoothstep(bedHalf-3.,bedHalf+.35,abs(p.x));
+    float center=1.-.86*exp(-p.y*p.y*.37)*under;
+    float tie=abs(fract((p.x+bedHalf-.15)/.62+.5)-.5)*.62;
+    float foot=(1.-smoothstep(.09,.24,tie))*(1.-smoothstep(1.26,1.46,abs(p.y)));
+    center*=1.-.82*foot*(1.-smoothstep(bedHalf-.1,bedHalf+.12,abs(p.x)));
     vec2 edge=abs(fract(p*.25)-.5);
     float seam=1.-.19*smoothstep(.494,.5,max(edge.x,edge.y));
     diffuseColor.rgb=vec3(.36,.414,.482)*(.058+pool*(.5+.15*grit))*center*seam;
   `)
 }
-export function studioFloor(parent){
+export function studioFloor(parent,length){
+  bedHalf.value=length/2
   const deck=new T.Mesh(new T.PlaneGeometry(260,260),concrete)
   deck.rotation.x=-Math.PI/2
   deck.position.y=-.324
@@ -139,7 +146,7 @@ export function studioFloor(parent){
 const oxidized=shared(new T.MeshStandardMaterial({color:0x744733,roughness:.8,side:T.DoubleSide}))
 // Sweep one section through the same cross-sections as the bed. Offset
 // boxes per segment used to leave daylight through the outside of bends.
-function rails(parent,stations,gauge){
+export function rails(parent,stations,gauge){
   const side=[[-.076,-.149],[-.076,-.136],[-.012,-.114],[-.012,-.056],[-.037,-.045],[-.037,-.012]]
   const web=side.concat(side.map(([x,y])=>[-x,y]).reverse())
   web.push(web[0])
@@ -153,6 +160,7 @@ function rails(parent,stations,gauge){
           positions.push(p.x-d.z*(center+z),p.y+h,p.z+d.x*(center+z))
         }
         if(i)for(let j=0;j<n-1;j++){
+          if(metal===oxidized&&j===side.length-1)continue
           const k=base+j
           indices.push(k-n,k-n+1,k,k,k-n+1,k+1)
         }
@@ -452,9 +460,7 @@ export function meadow(parent,height,distance,step,side,west,north,path){
 
 const grassMaterial=shared(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
 // Sky at infinity with warm atmospheric extinction near the horizon.
-export function daylight(renderer,scene,sun,sky){
-  renderer.shadowMap.enabled=true
-  renderer.shadowMap.type=T.PCFShadowMap
+export function daylight(scene,sun,sky){
   sun.castShadow=true
   sun.shadow.mapSize.set(2048,2048)
   Object.assign(sun.shadow.camera,{near:2,far:230,left:-34,right:34,bottom:-34,top:34})

@@ -3,6 +3,7 @@
 // interpreted from commons.wikimedia.org/wiki/File:Brampton_ON_CN-3048_GE-ET44AC_2022-02-16.jpg.
 // Paint, identifiers and minor fittings are illustrative, never roster evidence.
 import * as T from "three"
+import planes from "./surfaces.js"
 
 const red=0xad3925, wine=0x762119, ink=0x161d23, black=0x101214, gold=0xf5b740
 const frame=0x34393a, rust=0x634532, iron=0x555049, bright=0x96968c, ivory=0xf7edc9
@@ -257,11 +258,13 @@ function batch(){
   function finish(){
     const root=new T.Group()
     for(const [mat,v] of parts){
+      const trimmed=mat===paint?planes.resolve(v):null
       const geo=new T.BufferGeometry()
       for(const [key,data,size] of [["position",v.pos,3],["normal",v.norm,3],["color",v.rgb,3],["uv",v.uv,2]]){
         geo.setAttribute(key,new T.Float32BufferAttribute(data,size))
       }
       geo.setIndex(v.idx)
+      if(trimmed)geo.userData.trimmed=trimmed
       geo.computeBoundingSphere()
       const mesh=new T.Mesh(geo,mat)
       mesh.castShadow=mesh.receiveShadow=mat!==lamps&&mat!==glow&&mat!==glass
@@ -481,6 +484,11 @@ function wheelset(gauge,r,loco){
   tube(iron,.089,[0,0,-1],[0,0,1])
   for(const s of sides){
     const z=s*(gauge/2+.037)
+    function turned(points,metal){
+      const geo=new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),loco?72:48)
+      part(geo,metal,0,0,z,1,1,1,[s*Math.PI/2,0,0])
+      geo.dispose()
+    }
     if(loco){
       // Revolve the tread, fillets, rim and dished web as a single wheel.
       // Radius at rail centre is nominal. Flange and web are visual only.
@@ -491,24 +499,24 @@ function wheelset(gauge,r,loco){
         [r+.001,-.039],[r,0],[r-.002,.054],[r-.009,.066],
         [r-.059,.066],[r-.078,.058],[r-.099,.014],[r-.136,.002],
         [.266,.028],[.203,.064],[.191,.095],[.181,.112],[.095,.112]]
-      const geo=new T.LatheGeometry(profile.map(([radius,side])=>new T.Vector2(radius,side)),72)
-      part(geo,frame,0,0,z,1,1,1,[s*Math.PI/2,0,0])
-      geo.dispose()
-      const face=new T.LatheGeometry([[r+.0013,-.039],[r+.0003,0],[r-.0017,.054],
-        [r-.0087,.066],[r-.016,.0665]].map(([u,v])=>new T.Vector2(u,v)),72)
-      part(face,0xbdb6aa,0,0,z,1,1,1,[s*Math.PI/2,0,0])
-      face.dispose()
-      // Painted witness stripe for reading the wheel phase during replay.
+      // Share section knots along the material boundaries. The polished
+      // surface is the rolling surface, exactly at r, with no overlay.
+      turned(profile.slice(0,13),frame)
+      turned(profile.slice(12,16),0xbdb6aa)
+      turned(profile.slice(15),frame)
       box(ivory,0,r-.035,z+s*.067,.032,.048,.003)
       tube(iron,.126,[0,0,z],[0,0,z+s*.216])
       continue
     }
-    for(const [color,radius,start,end] of [[frame,r+.028,-.091,-.065],[bright,r,-.065,.06],[iron,r-.036,.06,.072],[black,r-.086,.072,.08],[rust,.21,.08,.13]]){
-      tube(color,radius,[0,0,z+s*start],[0,0,z+s*end])
-    }
+    turned([[.089,-.096],[r-.064,-.096],[r+.014,-.096],[r+.028,-.082],
+      [r+.02,-.067],[r+.002,-.048]],frame)
+    turned([[r+.002,-.048],[r,0],[r-.002,.048],[r-.009,.06]],bright)
+    turned([[r-.009,.06],[r-.036,.06],[r-.042,.072],[r-.086,.072],
+      [r-.105,.037],[.246,.056],[.21,.08]],iron)
+    turned([[.21,.08],[.194,.13],[.089,.13]],rust)
     for(let i=0;i<5;i++){
       const x=.295*Math.cos(i*1.25664),y=.295*Math.sin(i*1.25664)
-      tube(iron,.029,[x,y,z+.08*s],[x,y,z+.098*s])
+      tube(iron,.029,[x,y,z+.041*s],[x,y,z+.098*s])
     }
   }
   return finish()
@@ -754,6 +762,14 @@ function engineBody(d,mat,lead){
       tube(i%2?iron:bright,.014,[x-s*.048,y,z-.024],[x-s*.048,y,z+.022])
     }
     for(const t of sides){
+      // Sloped steel stringers connect the outer tread noses to the deck.
+      for(const edge of [1.084,1.532]){
+        box(frame,x-s*.559,.913,t*edge,.115,1.675,.048,[0,0,s*.607])
+        for(let j=0;j<5;j++){
+          const a=x-s*(.144+j*.18),y=.32+j*.259
+          tube(iron,.023,[a,y,edge*t],[a,y,(edge+.046)*t])
+        }
+      }
       for(let j=0;j<5;j++){
         const a=x-s*(.134+j*.18),y=.32+j*.259
         box(frame,a,y,t*1.311,.363,.071,.519)
@@ -822,12 +838,24 @@ function tankBody(d,m){
   const b=batch(),{box,tube,part,pipe}=b
   const r=m.size.diameter/2,half=(m.size.barrel-.95)/2,y=Math.min(1.13+r,d.h-.49-r)
   const barrel=/stainless/i.test(m.model)?0xa5a399:0x313438
-  const shell=new T.CylinderGeometry(1,1,1,64)
-  part(shell,barrel,0,y,0,r,2*half,r,[0,0,Math.PI/2])
+  // Single tangent shell. A capped cylinder and two full ellipsoids
+  // intersected near the shoulders, most visibly when backlit.
+  const head=Array.from({length:17},(_,i)=>{
+    const t=i*Math.PI/32
+    return new T.Vector2(i===16?0:r*Math.cos(t),half+.475*Math.sin(t))
+  })
+  const shell=new T.LatheGeometry([...head.map(p=>new T.Vector2(p.x,-p.y)).reverse(),...head],96)
+  part(shell,barrel,0,y,0,1,1,1,[0,0,-Math.PI/2])
   shell.dispose()
+  function band(x,width,depth,c){
+    // Follow the same facets as the barrel. No end discs through the tank.
+    const lip=new T.LatheGeometry([[r,-width],[r+depth,-width*.72],
+      [r+depth,width*.72],[r,width]].map(p=>new T.Vector2(...p)),96)
+    part(lip,c,x,y,0,1,1,1,[0,0,-Math.PI/2])
+    lip.dispose()
+  }
   underframe(b,d)
   for(const s of sides){
-    part(dome,barrel,s*half,y,0,.48,r,r)
     const truck=(m.size.centers??d.l*.74)*s/2
     box(frame,truck,1.127,0,1.193,.193,2.371)
     box(ink,truck,1.268,0,1.227,.186,1.482)
@@ -838,12 +866,17 @@ function tankBody(d,m){
     tube(frame,.026,[-half-.19,1.208,s*(r-.17)],[half+.19,1.208,s*(r-.17)])
     for(let i=-3;i<=3;i++)tube(iron,.02,[i*half/3.33,1.208,s*(r-.17)],[i*half/3.33,y-.56,s*(r-.23)])
     const strap=s*(half-1.417)
-    tube(frame,r+.02,[strap-.037,y,0],[strap+.037,y,0])
+    band(strap,.037,.02,frame)
     for(let i=-5;i<=5;i++){
       const x=i*(half-.43)/5
       box(gold,x,y-.53,s*(Math.sqrt(r*r-.53**2)+.01),.38,.088,.022,[s*.358,0,0])
     }
-    skin(b,serial,s,-half*.612*s,y+.027,r+.006,2.41,.602,[0,0,1,1])
+    for(let j=0;j<8;j++){
+      const angle=(j-4)*.602/(8*r),next=angle+.602/(8*r)
+      const point=(t,x)=>[s*(x-half*.612),y+(r+.004)*Math.sin(t),s*(r+.004)*Math.cos(t)]
+      b.panel(0xffffff,[point(angle,-1.205),point(angle,1.205),point(next,1.205),point(next,-1.205)],
+        serial,[0,j/8,1,1/8])
+    }
     const stencil=half*.653*s
     box(ink,stencil,y+.04,s*(r+.007),1.427,.584,.023)
     for(let j=0;j<3;j++){
@@ -862,7 +895,7 @@ function tankBody(d,m){
     tube(frame,.025,[0,y+r,s*.803],[0,d.h-.04,s*.803])
     for(let i=1;i<4;i++){
       const x=i*half*s/3.4
-      tube(0x424343,r+.012,[x-.019,y,0],[x+.019,y,0])
+      band(x,.019,.012,0x424343)
     }
   }
   box(frame,0,y+r,0,2.51,.085,1.739)

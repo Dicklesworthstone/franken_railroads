@@ -119,14 +119,20 @@ single HTML file. Keep `terrain/us-runs`, `survey` and `atlas` in place for
 the national layers, reviewed images and linked source material.
 
 To rebuild from the pinned local archive, use new directory names.
-Set `THREE` to the installed Three.js 0.185.1 package directory. The builder
-uses Python 3.11+, NumPy, SciPy, Pillow, lxml and esbuild. Browser tests
-use Playwright Core and Chromium with software WebGL.
+The builder uses Python 3.11+, NumPy, SciPy, Pillow, lxml, git and esbuild.
+Set `BUILD_SSD` to an existing scratch volume. The sibling `franken_threed`
+checkout supplies the renderer at commit
+`7298f861450f20679ec6d655b6f1a3f2751f9d96`, its `upstream/three.js` r186
+checkout and the local `out/browser-probe` JS and Wasm package. The builder
+checks the package and Three.js file digests in `twin.py` and stages the
+committed renderer modules under `$BUILD_SSD/franken_railroads`. A new
+browser-probe build requires reviewing and updating the package digests.
+Browser tests use Playwright Core and Chromium with WebGPU and WebGL.
 
 ```sh
 data=/Volumes/USBNVME16TB/franken_railroads/public-2026-12-20
 for name in pass-a pass-b; do
-  python3 -B tools/public_rail/mojave.py "$data/terrain" --name "$name" --three "$THREE"
+  python3 -B tools/public_rail/mojave.py "$data/terrain" --name "$name"
 done
 export FRR_TWIN="$data/terrain/pass-a" FRR_TWIN_REPEAT="$data/terrain/pass-b"
 python3 -B -m unittest discover -s tools/public_rail -p test_mojave.py -v
@@ -291,8 +297,20 @@ stationary inspection and turn off **Dimensions** to hide the outline.
 
 The [ET44AC photograph](https://commons.wikimedia.org/wiki/File:Brampton_ON_CN-3048_GE-ET44AC_2022-02-16.jpg)
 and [Tehachapi landscape](https://commons.wikimedia.org/wiki/File:Tehachapi_Loop.jpg)
-informed the design. WebGL draws the meshes, paint, vegetation and light
-locally. The cab, running gear, car bodies and weathering are interpretations.
+informed the design. FrankenThreeD composes local matrices and solves
+the truck, wheel, car and scene hierarchies in Rust/Wasm. Its renderer uses
+WebGPU on admitted devices and the exact WebGL backend when no adapter is
+available. Both paths run offline. The canvas reports the active route in
+`data-backend`. An orbit, seek or equipment change can require new GPU
+resources. Wait for `data-ready="true"` before capturing the frame.
+
+The wheel tread and rail crown each have a single surface. The tank and its
+heads share a continuous profile. During mesh construction, trim plates
+clip coincident faces and adjoining solids lose internal contact faces.
+This operates within individual opaque parts. The independent overlap test
+covers axis-aligned triangles after Float32 conversion, with two micrometres
+of coordinate tolerance. It cannot certify dynamic clearances or rule out
+every oblique intersection. The cab, running gear, car bodies and weathering are interpretations.
 The Sierra Pacific paint and identifiers are fictional. Vegetation, track
 hardware and light are illustrative. The camera and lighting controls leave
 the source data, motion calculations and exported trip unchanged.
@@ -313,13 +331,15 @@ markings views require the full archive build above.
 export FRR_MOJAVE_BASE="$data/terrain/mojave/index.html"
 for name in motion-a motion-b; do
   python3 -B tools/public_rail/mojave.py "$BUILD_SSD" --name "$name" \
-    --repack-from "$FRR_MOJAVE_BASE" --three "$THREE"
+    --repack-from "$FRR_MOJAVE_BASE"
 done
 export FRR_TWIN="$BUILD_SSD/motion-a" FRR_TWIN_REPEAT="$BUILD_SSD/motion-b"
 python3 -B -m unittest discover -s tools/public_rail -p test_motion.py -v
 node tools/public_rail/test_motion.cjs --archive --extremes --browser
 node tools/public_rail/test_mojave.cjs --archive --browser
 node tools/public_rail/test_scenery.cjs
+python3 -B -m unittest discover -s tools/public_rail -p test_render.py -v
+node tools/public_rail/test_render.cjs --browser
 ```
 
 To save the offline browser captures, point `FRR_SHOTS` at an empty

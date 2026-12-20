@@ -20,7 +20,13 @@ async function inspect(page){
   const save=(name,png)=>{
     if(process.env.FRR_SHOTS)fs.writeFileSync(join(process.env.FRR_SHOTS,name+".png"),png,{flag:"wx"})
   }
+  const ready=async()=>{
+    await page.locator('#stage canvas:is([data-ready="true"],[data-ready="failed"])').waitFor()
+    check()
+    assert.equal(await page.locator("#stage canvas").getAttribute("data-ready"),"true")
+  }
   const shot=async name=>{
+    await ready()
     const png=await el("stage").screenshot()
     check()
     if(name)save(name,png)
@@ -146,6 +152,7 @@ async function inspect(page){
   const url=pathToFileURL(join(process.env.FRR_TWIN,"index.html")).href
   await page.goto(url+"#motion")
   check()
+  await ready()
   const initial=await station()
   save("dashboard",await page.screenshot())
   await click("full")

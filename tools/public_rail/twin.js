@@ -1,4 +1,5 @@
 import * as T from "three"
+import {display,Poses} from "./render.js"
 import { OrbitControls } from "rail-orbit"
 import calc from "./traction.js"
 import axles from "./axles.js"
@@ -6,7 +7,7 @@ import {dynamometer} from "./dynamometer.js"
 import links from "./link_run.js"
 import {corridor} from "./mojave.js"
 import {stock as rollingStock,trucks,shared,disposeStock} from "./iron.js"
-import {daylight,disposeCountry,footprint,landscapeMaterial,meadow,roadbed,studioFloor,timbering,railhead,turf} from "./country.js"
+import {daylight,disposeCountry,footprint,landscapeMaterial,meadow,roadbed,studioFloor,timbering,rails,turf} from "./country.js"
 
 const $=id=>document.getElementById(id)
 const data=JSON.parse($("payload").textContent)
@@ -64,21 +65,17 @@ const tags=Array.from({length:3},()=>{
   stage.append(tag)
   return tag
 })
-const renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:"high-performance"})
-renderer.setPixelRatio(Math.min(1.65,Math.max(1.25,window.devicePixelRatio)))
-renderer.outputColorSpace=T.SRGBColorSpace
-renderer.toneMapping=T.ACESFilmicToneMapping
-renderer.toneMappingExposure=1.08
-stage.prepend(renderer.domElement)
+const stockPoses=new Poses()
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(39,1,.12,16000)
-const orbit=new OrbitControls(camera,renderer.domElement)
+const screen3d=display(stage,scene,camera,error)
+const orbit=new OrbitControls(camera,screen3d.canvas)
 orbit.maxPolarAngle=Math.PI*.999
 orbit.zoomToCursor=true
 const sky=new T.HemisphereLight(0xeaf6ff,0xd2b792,1.3)
 const sun=new T.DirectionalLight(0xfff3d9,2.65)
 sun.position.set(-550,365,315)
 scene.add(sky,sun)
-const light=daylight(renderer,scene,sun,sky)
+const light=daylight(scene,sun,sky)
 const ground=new T.Group(), train=new T.Group(), area=new T.Group(), nationalTrack=new T.Group()
 scene.add(ground,train,area,nationalTrack)
 let view="loop",follow=false,inspectEngine=false,wide=false
@@ -96,7 +93,7 @@ function shape(parent,geo,color,x,y,z,l,h,w) {
   return mesh
 }
 const box=(p,...args)=>shape(p,cube,...args)
-const steel=0x303837,rim=0x9fa39a,dark=0x1a2228,yellow=0xffc44e
+const steel=0x303837,dark=0x1a2228,yellow=0xffc44e
 function drawingLimit(m){
   const {width,height,length,diameter,barrel}=m.size
   if(!width||!height)return "Missing extreme dimensions. Only the rated length is drawn."
@@ -136,14 +133,15 @@ function draw() {
     const tail=vehiclesOnRail.at(-1)?.userData
     if(tail)footprint(station()-tail.offset-tail.length,station())
     else footprint(0,0)
-    renderer.render(scene,camera)
+    camera.updateMatrixWorld()
+    screen3d.present()
     for(const [i,tag] of tags.entries()){
       tag.hidden=true
       if(!trialFrame||!lead||$("lens").value!=="gear"||view!=="pass")continue
       // Place the callout over the projected axle of the actual truck.
       // The mobile camera keeps the same three journals in view.
       const wheel=lead.trucks[1].wheels[2-i]
-      const projected=wheel.localToWorld(new T.Vector3(0,0,1.23)).project(camera)
+      const projected=new T.Vector3(0,0,1.23).applyMatrix4(wheel.matrixWorld).project(camera)
       if(Math.abs(projected.x)>.97||projected.z>1||projected.z< -1)continue
       const x=(1+projected.x)*stage.clientWidth/2,y=(1-projected.y)*stage.clientHeight/2
       if(y<95||y>stage.clientHeight-55)continue
@@ -255,7 +253,7 @@ function track(parent,start=0,finish=end) {
   const ties=new T.InstancedMesh(cube,timbering,Math.ceil(finish/.62)-first)
   const plates=new T.InstancedMesh(cube,material(0x473629),ties.count*2)
   const foot=new T.Object3D()
-  foot.scale.set(.185,.028,.34)
+  foot.scale.set(.185,.016,.34)
   plates.receiveShadow=true
   ties.receiveShadow=true
   const tie=new T.Object3D()
@@ -269,7 +267,7 @@ function track(parent,start=0,finish=end) {
     ties.setMatrixAt(i,tie.matrix)
     ties.setColorAt(i,new T.Color().setScalar(.54+.68*(.5+.5*Math.sin((first+i)*783.31))))
     for(const side of [-1,1]){
-      foot.position.set(0,.079,side*(engine.gauge_m+.074)/2).applyQuaternion(tie.quaternion).add(tie.position)
+      foot.position.set(0,.083,side*(engine.gauge_m+.074)/2).applyQuaternion(tie.quaternion).add(tie.position)
       foot.quaternion.copy(tie.quaternion)
       foot.updateMatrix()
       plates.setMatrixAt(2*i+(side+1)/2,foot.matrix)
@@ -280,9 +278,9 @@ function track(parent,start=0,finish=end) {
 track(ground)
 function clear(group) {
   group.traverse(m=>{
-    if(m.isInstancedMesh) m.dispose()
-    if(m.geometry && !shared(m.geometry)&&![cube,ball,terrainGeo].includes(m.geometry)) m.geometry.dispose()
-    if(m.material && !shared(m.material)&&!landscapeMaterial(m.material)&&![...materials.values()].includes(m.material)) m.material.dispose()
+    if(m.isInstancedMesh) screen3d.retire(m)
+    if(m.geometry && !shared(m.geometry)&&![cube,ball,terrainGeo].includes(m.geometry)) screen3d.retire(m.geometry)
+    if(m.material && !shared(m.material)&&!landscapeMaterial(m.material)&&![...materials.values()].includes(m.material)) screen3d.retire(m.material)
   })
   group.clear()
 }
@@ -400,8 +398,8 @@ function step(ms){
 function moveVehicles(){
   for(const g of vehiclesOnRail){
     park(g,station()-g.userData.offset,g.userData.length)
-    g.updateMatrixWorld()
   }
+  stockPoses.solve(vehiclesOnRail)
   for(const group of train.children){
     const parts=group.userData.parts
     if(parts){
@@ -495,20 +493,26 @@ function vehicles(m,p) {
   if(view==="shop"){
     train.add(vehicle(m,inspectEngine,$("envelope").checked))
     const length=(inspectEngine?engine.pulling_m:m.size.length)+3
-    studioFloor(train)
-    for(const s of [-1,1]){
-      const z=s*(engine.gauge_m+.074)/2
-      box(train,steel,0,-.085,z,length,.17,.047).receiveShadow=true
-      box(train,steel,0,-.152,z,length,.028,.158).receiveShadow=true
-      const top=box(train,rim,0,-.022,z,length,.044,.074)
-      top.material=railhead
-      top.receiveShadow=true
-    }
+    studioFloor(train,length)
+    // Same section as the route. The web stops at the head instead of
+    // passing through the crown with a second flat face at rail height.
+    rails(train,[-1,1].map(s=>[new T.Vector3(s*length/2,0,0),new T.Vector3(1,0,0)]),engine.gauge_m)
+    const hardware=new T.Group()
     for(let x=-length/2+.15;x<length/2;x+=.62){
-      const tie=box(train,steel,x,-.25,0,.23,.16,2.6)
+      const tie=box(hardware,steel,x,-.245,0,.23,.16,2.6)
       tie.material=timbering
       tie.receiveShadow=tie.castShadow=true
+      for(const side of [-1,1]){
+        const z=side*(engine.gauge_m+.074)/2
+        box(hardware,0x473629,x,-.157,z,.202,.016,.34)
+        for(const t of [-1,1]){
+          box(hardware,0x6c5846,x+.045*t,-.137,z+t*.092,.033,.039,.03)
+          box(hardware,steel,x+.045*t,-.113,z+t*.082,.043,.017,.06)
+        }
+      }
     }
+    stockPoses.solve([hardware])
+    instances(hardware.children,train)
     return
   }
   const list=[]
@@ -520,7 +524,6 @@ function vehicles(m,p) {
     g.userData={index:i,offset,length:horizontal,pitch:Math.hypot(1,p.grade)}
     vehiclesOnRail.push(g)
     park(g,station()-offset,horizontal)
-    g.updateMatrixWorld()
     g.traverse(o=>{if(o.isMesh)list.push(o)})
     for(const o of [...g.children]){
       if(!o.isLineSegments)continue
@@ -533,6 +536,7 @@ function vehicles(m,p) {
     }
     offset+=horizontal
   }
+  stockPoses.solve(vehiclesOnRail)
   instances(list,train)
 }
 function profile(result) {
@@ -1063,21 +1067,20 @@ document.addEventListener("keydown",e=>{
   if(!e.repeat&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&e.key.toLowerCase()==="h"&&
      !e.target.matches("input,textarea,select")&&view!=="history")$("labels").click()
 })
-renderer.domElement.addEventListener("click",()=>stage.classList.remove("clean"))
+screen3d.canvas.addEventListener("click",()=>stage.classList.remove("clean"))
 $("full").onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(stage.requestFullscreen) stage.requestFullscreen();else stage.style.height=stage.style.height?"":"85vh"}
 document.onfullscreenchange=()=>{
   $("full").title=document.fullscreenElement?"Exit fullscreen":"Expand"
   $("full").setAttribute("aria-label",$("full").title)
 }
 let lastTap=-1000
-renderer.domElement.addEventListener("pointerup",event=>{
+screen3d.canvas.addEventListener("pointerup",event=>{
   if(event.timeStamp-lastTap<300 && event.isPrimary)$("reset").click()
   lastTap=event.timeStamp
 })
 function resize(){
   const {clientWidth:w,clientHeight:h}=stage
   if(!w||!h)return
-  renderer.setSize(w,h,false)
   camera.aspect=w/h
   camera.updateProjectionMatrix()
   if(follow&&vehiclesOnRail.length&&view!=="shop"&&view!=="map")cameraFit()
@@ -1105,8 +1108,8 @@ window.addEventListener("pagehide",event=>{
   bench?.clear()
   bench?.disposeField()
   pass?.dispose()
-  renderer.dispose()
-  renderer.forceContextLoss()
+  screen3d.dispose()
+  stockPoses.dispose()
 })
 resize()
 const preview=pass&&(location.hash==="#motion"||(relief.standalone&&!location.hash))
