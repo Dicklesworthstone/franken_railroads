@@ -12,6 +12,69 @@ Every number the system emits says how it is known. An admitted filing can be re
 
 ---
 
+## Explore US rail geography and reported equipment offline
+
+Open `atlas/map.html` in a modern browser from the prepared external data directory.
+The map works offline. Filter by state, recorded owner code or the source's
+`NET` field, then click a link to inspect its endpoints and subdivision.
+Dashed blue indicates `NET F`, including rail marine connections.
+**Chicago to LA** traces an undirected path between two published nodes.
+**Equipment** opens the 2025 [STB R-1 filings](https://www.stb.gov/reports-data/economic-data/annual-report-financial-data/)
+by reporting group and equipment class.
+
+The Python source explorer is separate from the Rust simulator. It needs Python
+3.10+ with SQLite RTree support. The local data directory is on the mounted
+16 TB USB drive. Large inputs and outputs stay outside Git.
+
+```sh
+data=/Volumes/USBNVME16TB/franken_railroads/public-2026-12-20
+python3 -B tools/public_rail/explore.py --root "$data" --name atlas summary
+python3 -B tools/public_rail/explore.py --root "$data" --name atlas near -87.639 41.879
+python3 -B tools/public_rail/explore.py --root "$data" --name atlas line 522795
+python3 -B tools/public_rail/explore.py --root "$data" --name atlas node 414657
+python3 -B tools/public_rail/explore.py --root "$data" --name atlas box -87.64 41.878 -87.638 41.88
+python3 -B tools/public_rail/explore.py --root "$data" --name atlas route 414657 321401 --net M
+python3 -B tools/public_rail/explore.py --root "$data" --name atlas fleet GTC
+```
+
+The FRA/BTS North American Rail Network line and node layers were captured
+separately in November 2026. Both remain `CapturedUnpinned`. Of 302,774 source
+links, 235,703 carry `COUNTRY=US`. Their endpoints resolve to 197,525 distinct
+nodes, including seven Canadian and one Mexican node. All 250,204 source
+nodes are available for lookup. No coordinate snapping joins disconnected tracks.
+The map rounds coordinates to five decimal places. The database keeps the
+source geometry, attributes and page hashes. The `parties` table indexes each
+recorded owner and trackage rights slot.
+
+`near` ranks up to ten linked nodes within half a degree on each axis. `box`
+returns GeoJSON for links whose bounding boxes intersect the window. `route`
+minimizes source miles rounded to millionths per link. It includes every
+network code by default. Repeat `--net` to select codes and add `--geojson`
+for geometries in traversal order with their original vertex orientation.
+The sample M-only path spans 1,049 links and about 2,115 miles. Connectivity
+alone establishes no freight service, dispatch authority or operating rights.
+
+The six reporting groups are BNSF, CSX, GTC, NS, SOO/KCSR and UP. Schedule 710
+line 10 includes auxiliary locomotive units. Line 53 combines time-mileage
+and other freight cars in service, excluding cabooses. The importer reconciles
+both classifications with owned and leased counts, preserves blank cells as
+null and records the workbook, sheet and cell references. Subtotals overlap
+detail rows. Respondent counts cannot establish a national census, individual
+car locations or equipment allocated to these links.
+
+To rebuild offline, use a fresh name. The prepared directory contains the
+STB index and original downloads under `stb/` and the verified Week-0 rows
+and content-addressed pages under `narn/`. The first command below only
+mirrors the two local archive layers and can be skipped on the prepared drive.
+The tools refuse a missing mount or existing build directory.
+
+```sh
+python3 -B tools/public_rail/capture.py --root "$data" --archive archive
+python3 -B tools/public_rail/explore.py --root "$data" --name replay build
+python3 -B tools/public_rail/map.py "$data/replay"
+FRR_RAIL_SNAPSHOT="$data/replay" python3 -B -m unittest discover -s tools/public_rail -v
+```
+
 ## Fill customer orders with named freight cars
 
 ```sh

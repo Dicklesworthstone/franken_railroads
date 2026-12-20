@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>US rail atlas · FrankenRailroads</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f6f0;color:#153537;font:15px/1.45 system-ui,sans-serif}
+header,nav,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:16px 24px;background:#102f31;color:#f7f6f0;justify-content:space-between}
+h1,h2,p{margin:0}h1{font:500 27px Georgia,serif}h2{font-size:20px}
+button,input,select{font:inherit;padding:6px 10px;border:1px solid #b9c8c4;border-radius:5px;background:white;color:inherit;max-width:100%}
+button,select{cursor:pointer}button:hover,button[aria-pressed=true]{background:#fed48a;color:#102f31;border-color:#fed48a}
+header button{background:transparent;border-color:#78918f}
+.bar{padding:12px 24px;border-bottom:1px solid #c7d1ce} label{font-size:13px}
+.marine{color:#236da5;border-left:3px dashed;padding-left:10px;font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px}
+#view{position:relative;background:#f2f0e6;height:calc(100vh - 140px);min-height:420px;overflow:hidden}
+canvas{width:100%;height:100%;touch-action:none;cursor:crosshair;display:block}
+#zoom{position:absolute;left:18px;top:16px;display:grid;gap:4px}
+#zoom button{font-size:18px;width:38px}aside{border-left:1px solid #c7d1ce;padding:24px;overflow-wrap:anywhere}
+small,.tag,th{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;font-weight:700;color:#52706d}
+header small{color:#9cd6ca}aside p,aside h2,dl{margin:8px 0 18px}
+dl{display:grid;grid-template-columns:1fr 1.35fr;gap:10px;font-size:14px}dt{color:#52706d}dd{margin:0;font-weight:600}
+#number{font:36px Georgia,serif}#notice{color:#93441b}
+#fleet{padding:24px;max-width:1150px;margin:auto}#fleet p{margin:12px 0}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:7px;border-bottom:1px solid #ced9d1}
+th:nth-child(2),td:nth-child(2){text-align:left}tr.total{background:#dfebe4;font-weight:700}
+a{color:#12615c;overflow-wrap:anywhere}
+@media(max-width:780px){main{display:block}#view{height:52vh;min-height:300px}.bar{gap:6px}header,.bar,aside{padding:12px}}
+</style>
+<header><div><small>FrankenRailroads &nbsp; / &nbsp; Public data</small><h1>US rail atlas</h1></div>
+<nav><button id="geography" aria-pressed="true">Network</button><button id="rolling" aria-pressed="false">Equipment</button></nav></header>
+<section id="network">
+<div class="bar">
+<label>State <select id="state"><option value="">All</option></select></label>
+<label>NET <select id="net"><option value="">All</option></select></label>
+<label>Owner <input id="owner" placeholder="Code" size="7"></label>
+<button id="apply">Fit selection</button><button id="trace">Chicago to LA</button><button id="reset">Reset</button>
+</div>
+<main><div id="view"><canvas id="chart" aria-label="US rail links. Drag to pan and scroll to zoom."></canvas>
+<div id="zoom"><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button></div></div>
+<aside><div class="tag">Selected links</div><div id="number" aria-live="polite">Loading…</div>
+<p id="notice"></p><div id="details"></div>
+<p class="marine">Dashed blue shows NET F links, including rail marine connections over water.</p>
+<p>Drag to pan, scroll to zoom, and click a line to inspect it. Use the state menu for Alaska and Hawaii.</p>
+<div class="tag">FRA / BTS · NARN</div>
+<p>US-coded links from separate line and node captures. Includes yard and other track. Recorded fields and paths establish no operating rights or active service.</p>
+</aside></main></section>
+<section id="fleet" hidden>
+<h2>Equipment in service at year-end 2025</h2>
+<p>STB R-1 Schedule 710. Counts belong to the selected reporting group. They have no mapped positions. Subtotals overlap detail rows. A dash means the cell was blank.</p>
+<label>Respondent <select id="respondent"></select></label>
+<p id="filing"></p><div class="scroll"><table>
+<thead><tr><th>Line</th><th>Class</th><th>Owned and used</th><th>Leased in</th><th>In service</th><th>Sheet · cells</th></tr></thead>
+<tbody id="rows"></tbody></table></div>
+<p>Source cells are listed in order. Locomotives use owned, leased and total units. Freight cars use owned, leased, time-mileage and other in-service units. Line 53 excludes cabooses.</p>
+</section>
+<script type="application/octet-stream" id="data">__SNAPSHOT__</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+async function start() {
+  const bytes = Uint8Array.from(atob(el("data").textContent), c => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const {links, fleet, trace} = await new Response(stream).json();
+  const board = el("chart"), ctx = board.getContext("2d");
+  const format = n => n.toLocaleString("en-US");
+  const ordered = items => [...new Set(items)].sort();
+  for (const [menu,values] of [["state",links.map(l=>l[1])], ["net",links.map(l=>l[2])],
+                                ["respondent",fleet.map(r=>r.respondent)]]) {
+    for(const value of ordered(values)) el(menu).add(new Option(value,value));
+  }
+  function filing() {
+    el("rows").replaceChildren();
+    const rows = fleet.filter(r=>r.respondent===el("respondent").value);
+    const source = document.createElement("a");
+    source.href = rows[0].source_url;
+    source.textContent = "STB filing · "+source.href.split("/").pop()+(rows[0].member?" / "+rows[0].member:"");
+    el("filing").replaceChildren(source);
+    for(const r of rows) {
+      const tr = el("rows").insertRow();
+      if([5,8,10,53].includes(r.line)) tr.className="total";
+      for(const value of [r.line,r.class,r.owned_used,r.leased_from_others,r.in_service,r.sheet+" · "+r.cells]) {
+        tr.insertCell().textContent = value===null?"—":typeof value==="number"?format(value):value;
+      }
+    }
+  }
+  el("respondent").onchange=filing;
+  el("rolling").onclick=()=>tabs(true);
+  el("geography").onclick=()=>tabs(false);
+  function tabs(equipment) {
+    el("network").hidden=equipment;
+    el("fleet").hidden=!equipment;
+    el("rolling").setAttribute("aria-pressed",String(equipment));
+    el("geography").setAttribute("aria-pressed",String(!equipment));
+  }
+  filing();
+
+  // Equirectangular display at 39° N. SQLite retains source precision.
+  for(const l of links) {
+    let w=Infinity, n=Infinity, e=-Infinity, s=-Infinity;
+    for(const p of l[10]) {
+      for(let j=0;j<p.length;j+=2) {
+        const x=p[j]*=0.78/100000, y=p[j+1]*=-1/100000;
+        w=Math.min(x,w); e=Math.max(x,e); n=Math.min(y,n); s=Math.max(y,s);
+      }
+    }
+    l.push(w,n,e,s);
+  }
+  let width,height,scale,cx,cy,active=links,picked=null,drag=null,frame=0;
+  function schedule() { if(!frame) frame=requestAnimationFrame(draw); }
+  function fit(list) {
+    let w=Infinity, n=Infinity, e=-Infinity, s=-Infinity;
+    for(const l of list) {
+      w=Math.min(l[11],w); e=Math.max(l[13],e); n=Math.min(l[12],n); s=Math.max(l[14],s);
+    }
+    if(list.length) {
+      cx=(w+e)/2; cy=(n+s)/2;
+      scale=Math.min(width/(e-w),height/(s-n),30000)*0.91;
+    }
+    schedule();
+  }
+  function resize() {
+    if(!board.clientWidth) return;
+    width=board.clientWidth; height=board.clientHeight;
+    const dpr=window.devicePixelRatio;
+    board.width=width*dpr; board.height=height*dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    schedule();
+  }
+  function visible(l) {
+    return Math.max(cx-l[13],l[11]-cx)*scale<=width/2 && Math.max(cy-l[14],l[12]-cy)*scale<=height/2;
+  }
+  function render(l) {
+    for(const p of l[10]) {
+      ctx.moveTo((p[0]-cx)*scale+width/2,(p[1]-cy)*scale+height/2);
+      const step=scale*Math.max(l[13]-l[11],l[14]-l[12])<1?p.length-2:2;
+      for(let i=step;i<p.length;i+=step) ctx.lineTo((p[i]-cx)*scale+width/2,(p[i+1]-cy)*scale+height/2);
+    }
+  }
+  function draw() {
+    frame=0;
+    ctx.clearRect(0,0,width,height);
+    function layer(list,color,weight) {
+      ctx.strokeStyle=color; ctx.lineWidth=weight;
+      ctx.beginPath();
+      let count=0;
+      for(const l of list) {
+        if(!visible(l)) continue;
+        render(l);
+        if(++count%1000===0) {ctx.stroke();ctx.beginPath();}
+      }
+      ctx.stroke();
+    }
+    const traceOn=el("trace").getAttribute("aria-pressed")==="true";
+    if(traceOn) layer(links,"#b4c4bb",0.6);
+    layer(active,traceOn?"#bb4b19":"#145552",traceOn?2.6:Math.min(2.4,0.65+scale/600));
+    ctx.setLineDash([4,5]);
+    layer(marine,"#236da5",1.5);
+    ctx.setLineDash([]);
+    if(picked) layer([picked],"#ed8318",4);
+  }
+  let marine=[];
+  function resetFilters() { el("state").value=el("net").value=el("owner").value=""; }
+  function select(mode) {
+    picked=null;
+    el("details").replaceChildren();
+    const tracing=mode==="trace";
+    el("trace").setAttribute("aria-pressed",String(tracing));
+    if(mode!=="filter") resetFilters();
+    const code=el("owner").value.trim().toUpperCase(), state=el("state").value, net=el("net").value;
+    const ids=new Set(trace.fraarcids);
+    active=links.filter(l=>tracing?ids.has(l[0]):(!state||l[1]===state)&&(!net||l[2]===net)&&(!code||l[3].includes(code)));
+    el("number").textContent=format(active.length);
+    el("notice").textContent=tracing?format(Math.round(trace.miles))+" miles · undirected NET M path between nodes "+trace.franodeids[0]+" and "+trace.franodeids.at(-1)+".":active.length?"":"No matching links.";
+    marine=active.filter(l=>l[2]==="F");
+    active=active.filter(l=>l[2]!=="F");
+    fit(!state&&!code&&!net&&!tracing?active.filter(l=>!["HI","AK"].includes(l[1])):active.concat(marine));
+  }
+  function zoom(factor,x=width/2,y=height/2) {
+    const next=Math.min(100000,Math.max(2,scale*factor));
+    cx+=(x-width/2)*(1/scale-1/next); cy+=(y-height/2)*(1/scale-1/next);
+    scale=next;schedule();
+  }
+  function inspect(x,y) {
+    let best=100;
+    picked=null;
+    for(const l of active.concat(marine)) {
+      if(!visible(l)) continue;
+      for(const p of l[10]) for(let i=2;i<p.length;i+=2) {
+        const a=(p[i-2]-cx)*scale+width/2-x, b=(p[i-1]-cy)*scale+height/2-y;
+        const dx=(p[i]-p[i-2])*scale, dy=(p[i+1]-p[i-1])*scale;
+        const t=Math.max(0,Math.min(1,-(a*dx+b*dy)/(dx*dx+dy*dy||1)));
+        const d=(a+t*dx)**2+(b+t*dy)**2;
+        if(d<best){best=d;picked=l;}
+      }
+    }
+    schedule();
+    const details=el("details");
+    details.replaceChildren();
+    if(!picked) return;
+    const [id,state,net,owners,rights,sub,yard,a,b,miles]=picked;
+    const title=document.createElement("h2"), list=document.createElement("dl");
+    title.textContent=state+" · Link "+id;
+    for(const [key,value] of [["Nodes",a+" / "+b],["NET",net],["Miles",miles.toFixed(3)],
+        ["Owner",owners.join(", ")],["TRKRGHTS",rights.join(", ")],["Subdivision",sub],["Yard",yard]]) {
+      const term=document.createElement("dt"), entry=document.createElement("dd");
+      term.textContent=key; entry.textContent=value||"—"; list.append(term,entry);
+    }
+    details.append(title,list);
+  }
+  board.onwheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY/500),e.offsetX,e.offsetY);};
+  board.onpointerdown=e=>{board.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,cx,cy];};
+  board.onpointermove=e=>{
+    if(!drag) return;
+    cx=drag[2]-(e.clientX-drag[0])/scale; cy=drag[3]-(e.clientY-drag[1])/scale;schedule();
+  };
+  board.onpointerup=e=>{
+    if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4) inspect(e.offsetX,e.offsetY);
+    drag=null;
+  };
+  board.onpointercancel=()=>{drag=null;};
+  el("plus").onclick=()=>zoom(2);
+  el("minus").onclick=()=>zoom(0.5);
+  el("trace").onclick=()=>select("trace");
+  el("apply").onclick=el("state").onchange=el("net").onchange=()=>select("filter");
+  el("owner").onkeydown=e=>{if(e.key==="Enter")select("filter");};
+  el("reset").onclick=()=>select("reset");
+  resize();select("reset");
+  new ResizeObserver(resize).observe(board);
+}
+start().catch(e=>{el("number").textContent="Load failed";el("notice").textContent=e.message;});
+</script>
+</html>
