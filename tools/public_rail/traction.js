@@ -4,6 +4,14 @@ const g = 9.80665
 const pound = 0.45359237
 const btuIT = 1055.05585262
 
+function forces(mass,grade,rolling){
+  const normal=mass*g/Math.hypot(1,grade)
+  return {gravity:normal*grade,resistance:normal*rolling}
+}
+function fuelEnergy(engine,efficiency){
+  return engine.lhv_btu_per_gal*btuIT*efficiency
+}
+
 function work(engine, model, {cars, engines, load, grade, mph, efficiency, rolling}) {
   if (![cars,engines,load,grade,mph,efficiency,rolling].every(Number.isFinite) ||
       !Number.isInteger(cars) || cars<1 || cars>200 || !Number.isInteger(engines) ||
@@ -16,18 +24,15 @@ function work(engine, model, {cars, engines, load, grade, mph, efficiency, rolli
   const payload = limit_lb*load*pound
   const mass = (light_lb*pound+payload)*cars + engine.nominal_lb*pound*engines
   const length = cars*model.size.length + engines*engine.pulling_m
-  const normal = mass*g/Math.hypot(1,grade)
-  const gravity = normal*grade
-  const resistance = normal*rolling
+  const {gravity,resistance}=forces(mass,grade,rolling)
   const speed = mph*0.44704
   const demand = gravity+resistance
   const available = 1000*engines*Math.min(engine.continuous_kn, engine.kw/speed)
   const kw = demand*speed/1000
   const brake = Math.max(-demand,0)
   const feasible = demand<=available && brake<=engine.brake_kn*1000*engines
-  const thermal = engine.lhv_btu_per_gal*btuIT
   // No idle, cooling or accessory fuel model. No regenerative fuel credit.
-  const gph = feasible && kw>0 ? kw*3600000/(thermal*efficiency) : null
+  const gph = feasible && kw>0 ? kw*3600000/fuelEnergy(engine,efficiency) : null
   return {mass,length,payload,gravity,resistance,available,demand,kw,brake,feasible,
     gph, gallonsPerMile:gph===null?null:gph/mph,
     tankHours:gph===null?null:engines*engine.usable_gal/gph}
@@ -53,4 +58,4 @@ function traverse(p,k,start,end,seconds) {
   return {station:Math.min(end,start+elapsed*horizontalSpeed), elapsed,
     gallons:k.gph===null?null:k.gph*elapsed/3600, complete:seconds>=(end-start)/horizontalSpeed}
 }
-module.exports={work,pose,traverse}
+module.exports={work,pose,traverse,forces,fuelEnergy,pound}

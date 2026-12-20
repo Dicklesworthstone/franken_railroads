@@ -44,6 +44,13 @@ output{float:right;font-weight:650}
 #metrics b{display:block;font-size:clamp(16px,1.65vw,24px);color:var(--gold);letter-spacing:-.02em}
 #metrics span{font-size:13px}
 #profile{width:100%;height:110px;display:block}
+#profile.seek{cursor:crosshair;background:#fff;border-radius:6px;margin-top:8px}
+#passTools{margin-top:10px}
+#passTools select{flex:1;min-width:180px}
+#passTotals{font-variant-numeric:tabular-nums}
+#passDetails{background:#e3ede7;padding:9px 12px;border-radius:6px}
+#passDetails strong{display:block}
+#passDetails .bar{margin-top:6px}
 #status{font-size:14px;background:#e3ede7;border-radius:5px;padding:8px}
 #status.warn{background:#fff0cb}
 #grid{min-width:0}
@@ -60,7 +67,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 @media(max-width:880px){.split,#stock{grid-template-columns:100%}#stage{height:51vh;min-height:330px}main,header>div{padding:10px}nav{gap:4px}nav button{font-size:14px;padding:7px}#metrics{grid-template-columns:1fr 1fr;padding:10px}#title{bottom:6px;left:6px;font-size:12px}.panel{padding:12px}.list{max-height:31vh}}
 </style>
 <header><div><div><div class="kicker">FrankenRailroads &nbsp; / &nbsp; Terrain lab</div><h1>American freight</h1></div>
-<nav aria-label="Views"><button id="loop">Tehachapi</button><button id="shop">Equipment</button><button id="map">US network</button><button id="history">Markings</button></nav>
+<nav aria-label="Views"><button id="loop">Tehachapi</button><button id="pass" hidden>Mojave corridor</button><button id="shop">Equipment</button><button id="map">US network</button><button id="history">Markings</button></nav>
 </div></header>
 <main>
 <p id="notice" hidden></p>
@@ -72,6 +79,10 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 </div>
 <div id="metrics"></div>
 <div id="route">
+<div id="passTools" class="bar" hidden>
+<select id="arc" aria-label="Jump to a source arc"></select>
+<button id="startRun">Start</button><button id="summit">Highest point</button><button id="endRun">End</button>
+</div>
 <div class="bar"><div><label for="station">Head of train · <b id="distance"></b></label></div>
 <div><button id="lower">Lower pass</button> <button id="upper">Upper pass</button> <button id="reverse" hidden>Reverse direction</button> <button id="close">Follow cab</button></div></div>
 <input type="range" id="station" value="3600" min="500" max="5100" step="any" aria-label="Distance on route">
@@ -80,6 +91,16 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div id="terrainTools" class="bar"><small>Green · USGS terrain &nbsp; / &nbsp; Gold · modeled rail &nbsp; / &nbsp; Dark · train</small>
 <label><input id="raw" type="checkbox"> Raw ground</label>
 <label><input id="xray" type="checkbox"> Hide terrain</label></div>
+<div id="passDetails" hidden>
+<strong id="passTotals"></strong>
+<div class="bar"><span id="passSegment"></span><a id="savePass">Save experiment · JSON</a></div>
+<details><summary>How the profile was modeled</summary>
+<p id="passMethod"></p>
+<p>Each locomotive and car contributes its weight at its own midpoint. The model sums rolling and gravity forces whenever a midpoint changes grade. Positive work estimates traction diesel only. Braking dissipates energy. Idle use and total fuel remain unknown.</p>
+<a id="saveProfile" download="mojave-profile.json">Download source path, terrain samples and modeled heights</a>
+</details>
+</div>
+<p id="passNote" class="note" hidden>Hypothetical rail profile on archived NARN lines. Actual grades, structures and operating rights are unknown. Click the profile to move the train. Raw ground removes illustrative cuts and fills.</p>
 <p id="geometry" class="note"></p>
 <div id="runReport" hidden><div class="bar"><b id="runSummary"></b><a id="saveRun">Save experiment · JSON</a></div>
 <p id="runInfo" class="note"></p><button id="backMap">Return to selected link</button></div>

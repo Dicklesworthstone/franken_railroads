@@ -2,6 +2,7 @@ import * as T from "three"
 import { OrbitControls } from "rail-orbit"
 import calc from "./traction.js"
 import links from "./link_run.js"
+import {corridor} from "./mojave.js"
 
 const $=id=>document.getElementById(id)
 const data=JSON.parse($("payload").textContent)
@@ -271,9 +272,10 @@ function instances(items,parent,moving=false) {
     parent.add(group)
   }
 }
-function track(parent) {
+function track(parent,start=0,finish=end) {
   const pieces=new T.Group()
   for(let i=1;i<route.path.length;i++){
+    if(route.path[i][0]<start||route.path[i-1][0]>finish)continue
     const a=at(route.path[i-1][0]), b=at(route.path[i][0])
     const length=a.distanceTo(b), mid=a.clone().lerp(b,.5)
     const dir=b.sub(a).normalize(), q=alignment(dir)
@@ -287,11 +289,12 @@ function track(parent) {
   pieces.updateMatrixWorld()
   instances(pieces.children,parent)
   // Long links can have over 100,000 ties. Use one reusable transform.
-  const ties=new T.InstancedMesh(cube,material(0x4a382b),Math.ceil(end/.62))
+  const first=Math.ceil(start/.62)
+  const ties=new T.InstancedMesh(cube,material(0x4a382b),Math.ceil(finish/.62)-first)
   const tie=new T.Object3D()
   tie.scale.set(.2,.15,2.62)
   for(let i=0;i<ties.count;i++){
-    const s=i*.62
+    const s=(first+i)*.62
     tie.position.copy(at(s))
     tie.position.y-=.24
     tie.quaternion.copy(alignment(centerOf(s)))
@@ -341,7 +344,9 @@ function parameters(){
   values.load/=100
   values.rolling/=1000
   values.efficiency/=100
-  values.grade=view==="loop"?route.grade:values.grade/100
+  // Pass routes are stationed along the rail, so vehicle lengths need no
+  // horizontal projection. Variable grades are evaluated by the pass model.
+  values.grade=view==="loop"?route.grade:view==="pass"?0:values.grade/100
   return values
 }
 // A range control can round a fractional upper bound up or down. Keep the
@@ -354,7 +359,7 @@ function station(){
 let vehiclesOnRail=[], trip=null, animation=0, previous=null, finished=false
 function readout(){
   const national=view==="link"
-  const h=at(station()).y+(national?0:900)
+  const h=at(station()).y+(view==="loop"?900:0)
   $("distance").textContent=num(station())+" m · "+num(h,1)+(national?" m relative to source start":" m modeled elevation")
 }
 function stop(reset) {
@@ -374,10 +379,16 @@ function step(ms){
   if(delta<1000/30){animation=requestAnimationFrame(step);return}
   previous=ms
   trip.seconds+=delta*Number($("rate").value)/1000
-  const state=calc.traverse(trip.p,trip.k,trip.start,end,trip.seconds)
+  const state=view==="pass"?passRun.advance(trip.start,trip.seconds):
+    calc.traverse(trip.p,trip.k,trip.start,end,trip.seconds)
   $("station").value=state.station
   readout()
-  $("trip").textContent=num(state.elapsed,1)+" s · "+(state.gallons===null?"Fuel use unavailable":num(state.gallons,2)+" US gal estimated since start")
+  $("trip").textContent=num(state.elapsed,1)+" s · "+(state.gallons===null?"Fuel use unavailable":
+    num(state.gallons,2)+(view==="pass"?" US gal traction since start":" US gal estimated since start"))
+  if(view==="pass"){
+    trip.k=pass.refresh(station(),at(station()))
+    readings(trip.k,trip.p,true)
+  }
   for(const g of vehiclesOnRail){
     park(g,station()-g.userData.offset,g.userData.length)
     g.updateMatrixWorld()
@@ -423,11 +434,14 @@ function park(group,x,l) {
 function cameraFit(){
   if(view==="shop"){
     fit(new T.Vector3(0,2,0),[10,5,Math.max(24,(inspectEngine?engine.pulling_m:model().size.length)*1.08)],800)
-  } else if(view==="loop"||view==="link"){
+  } else if(view==="loop"||view==="link"||view==="pass"){
     const s=station()
     if(follow&&!$("station").disabled){
       const p=at(s-12), dir=centerOf(s-12)
       fit(p,[dir.x*26-dir.z*28,12,dir.z*26+dir.x*28],7500)
+    }else if(view==="pass"){
+      const p=at(s),dir=centerOf(s)
+      fit(p,[dir.x*145-dir.z*320,230,dir.z*145+dir.x*320],5000)
     }else if(view==="link"){
       const box=new T.Box3().setFromPoints(route.path.map(([s])=>at(s)))
       const size=Math.max(box.getSize(new T.Vector3()).length(),50)
@@ -475,13 +489,13 @@ function profile(result) {
   c.clearRect(0,0,1400,180)
   const x=s=>s/end*1400
   c.fillStyle="#102e3322"
-  const span=result.length/Math.hypot(1,route.grade)
+  const span=view==="pass"?result.length:result.length/Math.hypot(1,route.grade)
   if(!$("station").disabled)c.fillRect(x(station()-span),0,x(span),180)
   const national=view==="link"
   const rise=route.path.at(-1)[3]-route.path[0][3]
   for(const col of national?[3]:[4,3]){
     c.beginPath()
-    for(const p of route.path) c.lineTo(x(p[0]),national?
+    for(const p of route.path) c.lineTo(x(p[0]),view==="pass"?175-p[col]*.128:national?
       90-(p[col]-route.path[0][3]-rise/2)*140/Math.max(Math.abs(rise),1):165-(p[col]-855)*1.3)
     c.lineWidth=4
     c.strokeStyle=col===4?"#357968":"#ce7d0b"
@@ -490,6 +504,13 @@ function profile(result) {
   c.fillStyle="#102e33"
   if(!$("station").disabled)c.fillRect(x(station()),0,4,180)
 }
+let passRun
+function seek(s){
+  $("station").value=s
+  update(true)
+  if(!follow)cameraFit()
+}
+const pass=window.mojave?corridor({source:window.mojave,engine,scene,colors,clear,track,num,$,seek}):null
 function describeRun(m,run,grade){
   const {p,k,total,fits,start}=run
   const {id,net,a,b,source,length,miles}=selectedLink
@@ -514,9 +535,19 @@ function describeRun(m,run,grade){
 function update(keep=false){
   stop(true)
   const m=model(), settings=parameters(), national=view==="link"
+  const mountain=view==="pass"
+  if(mountain){
+    const configured=pass.configure(reversed,m,settings)
+    route=configured.route
+    passRun=configured.run
+    end=route.end
+    $("station").min=passRun.start
+    $("station").max=end
+    if(!keep)$("station").value=route.cross[1]
+  }
   const run=national?links.experiment(selectedLink,reversed,engine,m,settings):null
-  const p=run?.p??settings, k=run?.k??calc.work(engine,m,p)
-  const loop=view==="loop"||national, isLoco=!loop && inspectEngine
+  const p=run?.p??settings, k=mountain?pass.refresh(station(),at(station())):run?.k??calc.work(engine,m,p)
+  const loop=view==="loop"||national||mountain, isLoco=!loop && inspectEngine
   const fits=run?.fits??true
   const rebuild=national&&(route.link!==selectedLink||route.grade!==p.grade||route.reverse!==reversed)
   if(rebuild){
@@ -527,35 +558,27 @@ function update(keep=false){
   }
   if(national)describeRun(m,run,settings.grade)
   const dims=isLoco?{length:engine.pulling_m,width:engine.width_m,height:engine.height_m}:m.size
-  $("station").min=fits?(run?.start??Math.ceil(k.length)):0
+  $("station").min=mountain?passRun.start:fits?(run?.start??Math.ceil(k.length)):0
   $("station").max=end
   if(national && (!keep || $("station").disabled)) $("station").value=$("station").min
   $("close").disabled=$("station").disabled=!fits
-  $("play").disabled=!k.feasible||!fits
+  $("play").disabled=!k.feasible||!fits||(mountain&&!!passRun.failure)
   if(fits)readout()
   else $("distance").textContent="Train too long for this link"
-  $("title").textContent=national?"Arc "+selectedLink.id+" · "+num(100*p.grade,2)+"% assumed travel grade":
+  if(!mountain)$("title").textContent=national?"Arc "+selectedLink.id+" · "+num(100*p.grade,2)+"% assumed travel grade":
     loop?"Tehachapi Loop   /   "+num(100*route.grade,3)+"% modeled ascent":isLoco?"ET44AC   /   diesel-electric":m.model
   $("engine").setAttribute("aria-pressed",isLoco)
   $("car").setAttribute("aria-pressed",!isLoco)
-  $("scenario").textContent=national?"Link experiment":loop?"Tehachapi Loop":"Grade experiment"
-  $("grade").parentElement.hidden=view==="loop"
-  $("lower").hidden=$("upper").hidden=$("terrainTools").hidden=$("geometry").hidden=national
-  $("reverse").hidden=$("runReport").hidden=!national
+  $("scenario").textContent=mountain?"Mojave · "+num(end/1000,1)+" km":national?"Link experiment":loop?"Tehachapi Loop":"Grade experiment"
+  $("grade").parentElement.hidden=view==="loop"||mountain
+  $("lower").hidden=$("upper").hidden=$("terrainTools").hidden=national
+  $("geometry").hidden=national||mountain
+  $("reverse").hidden=!national&&!mountain
+  $("runReport").hidden=!national
   $("route").hidden=!loop
   $("inspect").hidden=$("shopNotes").hidden=loop
-  $("status").textContent=!fits?"Train does not fit. Reduce cars or select a longer link.":
-    !k.feasible?"Demand exceeds the force or power limit. Fuel estimate withheld.":
-    k.kw<0?"Braking required. Idle fuel and braking duration unknown.":k.kw===0?"Coasting. Idle fuel unknown.":"Within the simplified force and power limits. Fuel use is an estimate."
-  $("status").className=k.feasible&&fits?"":"warn"
-  $("numbers").replaceChildren(table([
-    ["Car payload",num(k.payload/1000,1)+" t"],["Wheel demand",num(k.kw,1)+" kW"],
-    ["Grade force",num(k.gravity/1000,1)+" kN"],["Rolling force",num(k.resistance/1000,1)+" kN"],
-    ["Tractive ceiling",num(k.available/1000,1)+" kN"],["Usable diesel",num(p.engines*engine.usable_gal)+" US gal"],
-    ["Estimated use",!fits||k.gph===null?"Unavailable":num(k.gph,1)+" US gal/h"],
-    ["Per train mile",!fits||k.gph===null?"Unavailable":num(k.gallonsPerMile,2)+" US gal"]]))
+  readings(k,p,fits)
   if(loop){
-    metrics([["Consist mass",num(k.mass/1000)+" t"],["Train length",num(k.length,1)+" m"],["Rated tractive power",num(engine.kw*p.engines)+" kW"],["Estimated diesel",!fits||k.gph===null?"—":num(k.gph,1)+" gal/h"]])
     profile(k)
   }else{
     metrics([["Length",num(dims.length,3)+" m"],["Width",dims.width?num(dims.width,3)+" m":"Unknown"],
@@ -574,8 +597,25 @@ function update(keep=false){
     table(Object.entries(engine.ratings)),link("TSB dimensions",engine.pulling_source)," · ",link("Secondary dimensions",engine.envelope_source))
   if(fits) vehicles(m,p)
   else clear(train)
-  if(!keep || rebuild || (loop && follow)) cameraFit()
+  if(!keep || rebuild || (loop && follow)||mountain) cameraFit()
   draw()
+}
+function readings(k,p,fits){
+  const mountain=view==="pass",failure=mountain&&passRun.failure
+  $("status").textContent=failure?"Full trip exceeds "+failure.limit+" limit at "+num(failure.station_m/1000,2)+" km. Local demand shown.":
+    !fits?"Train does not fit. Reduce cars or select a longer link.":
+    !k.feasible?"Demand exceeds the force or power limit. Fuel estimate withheld.":
+    k.kw<0?"Braking required. Idle fuel and braking duration unknown.":k.kw===0?"Coasting. Idle fuel unknown.":"Within the simplified force and power limits. Fuel use is an estimate."
+  $("status").className=k.feasible&&fits&&!failure?"":"warn"
+  $("numbers").replaceChildren(table([
+    ["Car payload",num(k.payload/1000,1)+" t"],["Wheel demand",num(k.kw,1)+" kW"],
+    ["Grade force",num(k.gravity/1000,1)+" kN"],["Rolling force",num(k.resistance/1000,1)+" kN"],
+    ["Tractive ceiling",num(k.available/1000,1)+" kN"],["Usable diesel",num(p.engines*engine.usable_gal)+" US gal"],
+    ["Estimated use",!fits||k.gph===null?"Unavailable":num(k.gph,1)+" US gal/h"],
+    ["Per train mile",!fits||k.gph===null?"Unavailable":num(k.gallonsPerMile,2)+" US gal"]]))
+  if(view!=="shop")metrics([["Consist mass",num(k.mass/1000)+" t"],["Train length",num(k.length,1)+" m"],
+    mountain?[k.kw<0?"Braking demand":"Wheel demand",num(Math.abs(k.kw))+" kW"]:["Rated tractive power",num(engine.kw*p.engines)+" kW"],
+    [mountain?"Local traction diesel":"Estimated diesel",!fits||k.gph===null?"—":num(k.gph,1)+" gal/h"]])
 }
 $("method").append("The model uses 427,500 lb per diesel-electric ET44AC and 3,255 kW tractive power. Wabtec lists a 432,000 lb maximum. Required force = mass × gravity × (grade + rolling coefficient) / √(1 + grade²). Wheel power = force × speed. Diesel use = positive wheel work divided by efficiency and ",
   link("128,488 BTU per US gallon",engine.lhv_source),". Assumed constant speed and efficiency. No acceleration, curves, adhesion, wind, idle or auxiliary consumption. Dynamic braking is checked only against maximum force.")
@@ -597,7 +637,7 @@ async function layer(key){
   if(!/^(sites|lines|stock)-[A-Z]{1,2}$/.test(key)) throw Error("Bad archive partition")
   if(!requests.has(key)) requests.set(key,new Promise((resolve,reject)=>{
     const tag=document.createElement("script")
-    tag.src=key+".js"
+    tag.src=(pass?"../us-runs/":"")+key+".js"
     tag.onload=()=>window.layers[key]?resolve(window.layers[key]):reject(Error("Invalid layer "+key))
     tag.onerror=()=>reject(Error("Missing layer "+key))
     document.head.append(tag)
@@ -777,7 +817,7 @@ $("mark").oninput=()=>marks().catch(error)
 for(const mark of stock.overlaps)$("stockStats").after(button(mark,()=>{$("mark").value=mark;marks().catch(error)}))
 function switchView(next){
   stop(true)
-  if(view==="link"&&next!=="link"){
+  if((view==="link"||view==="pass")&&next!==view){
     route=data.route
     end=route.path.at(-1)[0]
     clear(nationalTrack)
@@ -787,9 +827,15 @@ function switchView(next){
     $("close").setAttribute("aria-pressed",false)
   }
   view=next
+  pass?.visible(next==="pass")
+  if(next==="pass"){
+    reversed=false
+    follow=false
+    $("close").setAttribute("aria-pressed",false)
+  }
   regionSeq++
   const map=next==="map", loop=next==="loop"
-  for(const id of ["loop","shop","map","history"]) $(id).setAttribute("aria-pressed",id===next||(next==="link"&&id==="map"))
+  for(const id of ["loop","pass","shop","map","history"]) $(id).setAttribute("aria-pressed",id===next||(next==="link"&&id==="map"))
   $("studio").hidden=next==="history"
   $("stock").hidden=next!=="history"
   if (next==="history"){marks().catch(error);return}
@@ -801,24 +847,39 @@ function switchView(next){
   nationalTrack.visible=next==="link"
   area.visible=map
   train.visible=!map
-  scene.background=new T.Color(map?0x102e33:loop?0xc2d4d8:0xd3deda)
+  scene.background=new T.Color(map?0x102e33:loop||next==="pass"?0xc2d4d8:0xd3deda)
+  scene.fog=next==="pass"?new T.Fog(0xc2d4d8,620,1350):null
   if(map)$("runReport").hidden=true
   if(map){wide=true;query()}
   else update()
 }
 for(const id of ["loop","shop","map","history"]) $(id).onclick=()=>switchView(id)
+if(pass)$("pass").onclick=()=>switchView("pass")
 $("backMap").onclick=()=>switchView("map")
-$("reverse").onclick=()=>{reversed=!reversed;update()}
-$("model").onchange=()=>{inspectEngine=false;update()}
+$("reverse").onclick=()=>{
+  reversed=!reversed
+  if(view==="pass"){
+    // Keep the same physical train footprint when the new head is the old tail.
+    seek(end-station()+passRun.start)
+  }else update()
+}
+$("model").onchange=()=>{inspectEngine=false;update(view==="pass")}
 $("engine").onclick=()=>{inspectEngine=true;update()}
 $("car").onclick=()=>{inspectEngine=false;update()}
 $("envelope").onchange=()=>update(true)
 $("station").oninput=()=>update(true)
-$("raw").onchange=()=>{groundMesh();draw()}
-$("xray").onchange=()=>{terrain.visible=!$("xray").checked;draw()}
+$("raw").onchange=()=>{
+  groundMesh()
+  if(view==="pass")pass.refresh(station(),at(station()))
+  draw()
+}
+$("xray").onchange=()=>{
+  terrain.visible=!$("xray").checked
+  if(view==="pass")pass.visible(true)
+  draw()
+}
 for(const [i,id] of ["lower","upper"].entries()) $(id).onclick=()=>{
-  $("station").value=route.path[route.cross[i]][0]
-  update(true)
+  seek(view==="pass"?route.cross[i]:route.path[route.cross[i]][0])
 }
 $("close").onclick=()=>{follow=!follow;$("close").setAttribute("aria-pressed",follow);cameraFit()}
 $("reset").onclick=()=>{follow=false;$("close").setAttribute("aria-pressed",false);cameraFit()}
@@ -855,8 +916,9 @@ window.addEventListener("pagehide",event=>{
   for(const m of materials.values())m.dispose()
   if(geoURL) URL.revokeObjectURL(geoURL)
   if(runURL) URL.revokeObjectURL(runURL)
+  pass?.dispose()
   renderer.dispose()
   renderer.forceContextLoss()
 })
 resize()
-switchView("loop")
+switchView(pass&&location.hash==="#mojave"?"pass":"loop")
