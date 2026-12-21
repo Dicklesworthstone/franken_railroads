@@ -12,6 +12,7 @@ from scipy.ndimage import gaussian_filter1d
 
 import capture
 import explore
+import publish
 import relief
 import twin
 
@@ -189,11 +190,18 @@ def page(source, model, three):
 
 def repack(path):
     """Recover only the two JSON inputs from the byte-pinned BDX-0085 export."""
-    source = capture.verified(path, MOJAVE).decode()
+    source = capture.verified(publish.source_path(path, MOJAVE), MOJAVE).decode()
     packed = source.split('id="relief">', 1)[1].split("</script>", 1)[0]
     model = capture.decode(packed.encode(), path)
     model["standalone"] = True
     return source, model
+
+
+def inputs(root, repack_from=None):
+    if repack_from is not None:
+        return repack(repack_from)
+    path = publish.source_path(root/"us-runs/index.html", VIEWER)
+    return capture.verified(path, VIEWER).decode(), build(root)
 
 
 def render(root, name, three, repack_from=None):
@@ -202,11 +210,7 @@ def render(root, name, three, repack_from=None):
     folder = root/name
     if folder.exists():
         raise FileExistsError(folder)
-    if repack_from is None:
-        source = capture.verified(root/"us-runs/index.html", VIEWER).decode()
-        model = build(root)
-    else:
-        source, model = repack(repack_from)
+    source, model = inputs(root, repack_from)
     route = model["route"]
     print(len(route["arcs"]), "links", len(route["path"]), "samples", route["path"][-1][0],
           "m", len(model["terrain"]["tiles"]), "tiles", route["raw_offset_max_m"], "m max residual",

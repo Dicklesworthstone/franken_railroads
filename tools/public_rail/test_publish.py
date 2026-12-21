@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import mkdtemp
 import unittest
 
-from publish import identity, launcher, promote
+from publish import LEGACY, identity, launcher, move_unused, promote, source_path
 
 
 def write(path, data):
@@ -116,6 +116,89 @@ class Publication(unittest.TestCase):
         self.assertRaises(ValueError, self.install, retire=[entry])
         self.assertFalse(self.live.exists())
         print("Refused an existing bookmark without its exact prior contents.")
+
+
+    def test_source(self):
+        pin = LEGACY["us-runs"]
+        redirect = launcher("../current/index.html")
+        for name, data in [("changed", redirect+b" "), ("stale", redirect),
+                           ("link", redirect), ("missing", redirect)]:
+            path = write(self.root/name/"us-runs/index.html", data)
+            backup = path.with_name(f"archived-{pin}.html")
+            if name == "link":
+                backup.symlink_to(self.old)
+            elif name != "missing":
+                write(backup, b"unrelated")
+            self.assertRaises(ValueError, source_path, path, pin)
+        self.assertRaises(ValueError, self.install, forward_legacy=True)
+        self.assertFalse(self.live.exists())
+        print("Unknown launcher bytes, absent, substituted and symlinked backups refused.")
+
+    @unittest.skipUnless(os.getenv("FRR_LEGACY_ROOT") and os.getenv("FRR_STANDALONE"),
+                         "requires both installed editions")
+    def test_rebuild(self):
+        import mojave
+        import twin
+        root = Path(os.environ["FRR_LEGACY_ROOT"])
+        standalone = Path(os.environ["FRR_STANDALONE"])
+        for base, target in [(None, root/"current/index.html"),
+                             (root/"mojave/index.html", standalone)]:
+            source, model = mojave.inputs(root, base)
+            rendered = mojave.page(source, model, twin.THREE)
+            self.assertEqual(sha256(rendered).digest(), sha256(target.read_bytes()).digest())
+            print("Rebuilt from preserved inputs", target, sha256(rendered).hexdigest())
+
+    @unittest.skipUnless(os.getenv("FRR_LEGACY_ROOT"), "requires installed national viewer and inputs")
+    def test_migration(self):
+        # Fresh SSD copies of all seven real inputs. The last entry
+        # deliberately fails after the others have passed preflight.
+        data = Path(os.environ["FRR_LEGACY_ROOT"])
+        current = (data/"current/index.html").read_bytes()
+        home = self.root/"national"
+        root = home/"terrain"
+        live = write(root/"current/index.html", current)
+        a = write(root/"build-a/index.html", current)
+        b = write(root/"build-b/index.html", current)
+        write(home/"Start.html", launcher("terrain/current/index.html"))
+        write(root/"us-runs/lines-CA.js", (data/"us-runs/lines-CA.js").read_bytes())
+        originals = {name: source_path(data/name/"index.html", pin).read_bytes()
+                     for name, pin in LEGACY.items()}
+        self.assertEqual(len(originals), 7)
+        for name, content in originals.items():
+            if name != "mojave":
+                write(root/name/"index.html", content)
+
+        def migrate(first=a, repeat=b, apply=True):
+            return promote(root, home, first, repeat, forward_legacy=True, apply=apply)
+
+        self.assertRaises(ValueError, migrate, live)
+        self.assertRaises(ValueError, migrate, a, a)
+        self.assertRaises(ValueError, migrate, self.a, self.b)
+        wrong = write(root/"mojave/index.html", originals["twin"])
+        self.assertRaises(ValueError, migrate)
+        first = root/"twin/index.html"
+        self.assertEqual(first.read_bytes(), originals["twin"])
+        move_unused(wrong, wrong.with_name("wrong-page.html"))
+        write(wrong, originals["mojave"])
+        archive = wrong.with_name("archived-"+LEGACY["mojave"]+".html")
+        write(archive, b"partial")
+        self.assertRaises(FileExistsError, migrate)
+        self.assertEqual(first.read_bytes(), originals["twin"])
+        move_unused(archive, archive.with_name("partial.html"))
+        self.assertEqual(migrate(apply=False), 7)
+        self.assertEqual(first.read_bytes(), originals["twin"])
+        self.assertEqual(migrate(), 7)
+        self.assertEqual(migrate(), 0)
+        self.assertEqual(live.read_bytes(), current)
+        for name, original in originals.items():
+            index = root/name/"index.html"
+            self.assertEqual(index.read_bytes(), launcher("../current/index.html"))
+            saved = source_path(index, LEGACY[name])
+            self.assertEqual(original, saved.read_bytes())
+            self.assertEqual(saved.name, "archived-"+sha256(original).hexdigest()+".html")
+        move_unused(archive, archive.with_name("preserved.html"))
+        self.assertRaises(ValueError, migrate)
+        print("Seven genuine sources preserved. Wrong target, late failure, partial backup and re-run checked.")
 
 
 if __name__ == "__main__":

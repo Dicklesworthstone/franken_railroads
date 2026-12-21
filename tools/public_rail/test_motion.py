@@ -6,6 +6,7 @@ import unittest
 
 import capture
 import mojave
+import publish
 
 
 def block(html, name):
@@ -26,7 +27,7 @@ class Repack(unittest.TestCase):
                             ("FRR_MOJAVE_BASE", "FRR_TWIN", "FRR_TWIN_REPEAT")),
                          "requires original and both fresh motion exports")
     def test_motion_exports(self):
-        source = Path(os.environ["FRR_MOJAVE_BASE"])
+        source = publish.source_path(Path(os.environ["FRR_MOJAVE_BASE"]), mojave.MOJAVE)
         original = capture.verified(source, mojave.MOJAVE).decode()
         files = [Path(os.environ[key])/"index.html" for key in ("FRR_TWIN", "FRR_TWIN_REPEAT")]
         self.assertFalse(files[0].samefile(files[1]))

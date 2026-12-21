@@ -1200,7 +1200,7 @@ envelope and running gear. See **Published specifications** for the
 original fields.
 
 To rebuild without the national archive, point `FRR_MOJAVE_BASE` at the
-original BDX-0085 `mojave/index.html`. The builder verifies its SHA-256,
+BDX-0085 `mojave/index.html` path. The builder [resolves the original](#which-simulator-page-should-i-keep) and verifies its SHA-256,
 reads the embedded JSON and bundles the current viewer. The standalone
 edition includes the corridor, Tehachapi and equipment. The national and
 markings views require the full archive build above.
@@ -1262,9 +1262,63 @@ The same option accepts `verification-0091-final-a=SHA256` and the
 corresponding `b` copy when they exactly match the prior edition named
 by `--previous`. Substitute the four digits of the edition being replaced.
 The publisher checks preserved bytes on repeat and refuses a downgrade.
-The pinned `terrain/mojave/index.html` and `terrain/us-runs/index.html`
-are rebuild inputs and still open their historical versions. Keep them
-in place. Use the launcher for experiments.
+
+### Which simulator page should I keep?
+
+Bookmark **`franken_railroads/Start.html`** on each drive. The normal
+USB entry opens the national simulator. The matching SSD entry opens
+the standalone viewer. Use the edition in the header and the build ID
+in a downloaded trial to identify a run. A page named `archived-*.html`
+is historical evidence. Opening one explicitly runs old code.
+
+The old USB paths under `terrain` for `twin`, `us-3d`, `us-runs`,
+their three `-repeat` copies and `mojave` now forward to the current
+national page. This includes the early `us-runs/index.html` bookmark.
+Together with the earlier migrations, 26 national and five standalone
+bookmarks forward to the corresponding installed editions. The two
+current verification builds are reproducibility copies. Hidden rejected
+builds and digest-named archives remain separate from launch paths.
+
+**Keep the source directories.** The national viewer still reads the
+original `us-runs` layers in place. The builder accepts the pinned original
+directly or resolves the exact local forwarder to its verified sibling
+`archived-<sha256>.html`. Both cases use the same original digest.
+The source resolver never follows an arbitrary target written in HTML.
+Direct file consumers that need the old HTML bytes can use
+`publish.source_path(index, publish.LEGACY[index.parent.name])` with
+a Python `Path` to the old index. The archive comparison checks all
+133 original files independently of the extra entry page.
+
+On a second copy of the December USB archive, install the national
+edition first. For a preview use the two matching national exports
+and the following command. The seven names and digests are fixed in
+`publish.py`. All seven, the launcher and the installed page must pass
+before the publisher starts changing bookmarks. Add `--apply` after
+review. Use this separately from `--previous` and `--retire`. A repeat
+rechecks the originals and leaves existing forwarders in place.
+
+```sh
+export FRR_LEGACY_ROOT="$data/terrain"
+python3 -B tools/public_rail/publish.py "$FRR_LEGACY_ROOT" \
+  "$FRR_TWIN/index.html" "$FRR_TWIN_REPEAT/index.html" \
+  --home "$(dirname "$data")" --forward-legacy
+```
+
+With both drives mounted, run the installation checks below at the
+source revision used to build the viewer. They exercise all seven real
+bookmarks in offline Chromium and reconstruct each installed page
+from the archived inputs. The browser check selects arc 316552 through
+the original national layer path. The publication test also exercises
+failed migrations on fresh copies under `BUILD_SSD`.
+
+```sh
+export FRR_STANDALONE="$BUILD_SSD/franken_railroads/current/index.html"
+python3 -B -m unittest discover -s tools/public_rail -p test_publish.py -v
+node tools/public_rail/test_bookmarks.cjs
+FRR_TWIN="$FRR_LEGACY_ROOT/us-runs" FRR_TWIN_REPEAT="$FRR_LEGACY_ROOT/us-runs-repeat" \
+  python3 -B -m unittest discover -s tools/public_rail -p test_twin.py -v
+FRR_TWIN="$FRR_LEGACY_ROOT/current" node tools/public_rail/test_runs.cjs --census --browser
+```
 
 ## Replay car supply with weekly public service observations
 

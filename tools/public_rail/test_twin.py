@@ -11,6 +11,7 @@ from scipy.spatial import cKDTree
 
 import capture
 import national
+import publish
 import relief
 import twin
 
@@ -136,12 +137,19 @@ class USArchive(unittest.TestCase):
         other = capture.external(os.environ["FRR_TWIN_REPEAT"])
         self.assertFalse(self.path.samefile(other))
         def files(folder):
-            return {p.name for p in folder.iterdir() if not p.name.startswith(".") and p.is_file()}
+            found = {p.name: p for p in folder.iterdir() if not p.name.startswith(".") and p.is_file()}
+            index = found["index.html"]
+            if publish.regular(index) == publish.launcher("../current/index.html"):
+                original = publish.source_path(index, publish.LEGACY[folder.name])
+                self.assertNotEqual(original, index)
+                found["index.html"] = found.pop(original.name)
+            return found
         names = files(other)
-        self.assertEqual(names,files(self.path))
+        own = files(self.path)
+        self.assertEqual(names.keys(),own.keys())
         self.assertEqual(len(names),len(self.meta["rail"]["states"])+len(self.meta["sites"]["states"])+
                          len(self.meta["stock"]["letters"])+4)
         for name in sorted(names):
-            with (other/name).open("rb") as a, (self.path/name).open("rb") as b:
+            with names[name].open("rb") as a, own[name].open("rb") as b:
                 self.assertEqual(file_digest(a,"sha256").digest(),file_digest(b,"sha256").digest(),name)
         print(len(names),"byte-identical files from separate 3D builds.")

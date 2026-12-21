@@ -5,8 +5,10 @@ const {join}=require("node:path")
 const {pathToFileURL}=require("node:url")
 const {project,experiment,profile}=require("./link_run.js")
 const dir=process.env.FRR_TWIN
-const pageFile=join(dir,"index.html")
-const data=JSON.parse(fs.readFileSync(pageFile,"utf8").split('id="payload">')[1].split("</script>")[0])
+const pageFile=require("./legacy_page.cjs")(dir)
+const html=fs.readFileSync(pageFile,"utf8")
+const layers=html.includes('href="../us-runs/layers.json"')?join(dir,"..","us-runs"):dir
+const data=JSON.parse(html.split('id="payload">')[1].split("</script>")[0])
 const m=data.models.find(v=>v.id==="28600-gallon-crude-oil-tank-car")
 const defaults={cars:18,engines:2,load:.8,grade:0,rolling:.002,mph:18,efficiency:.33}
 function measure(r,rev=false,options={}){
@@ -43,7 +45,7 @@ function census(){
   let min=Infinity,max=0
   const samples={}
   for(const [region,size] of Object.entries(data.rail.states)){
-    const src=fs.readFileSync(join(dir,"lines-"+region+".js"),"utf8")
+    const src=fs.readFileSync(join(layers,"lines-"+region+".js"),"utf8")
     const rows=JSON.parse(src.slice(src.indexOf("=")+1,-2))
     assert.equal(rows.length,size)
     for(const row of rows){

@@ -2,7 +2,7 @@
 const {chromium}=require(process.env.FRR_PLAYWRIGHT_CORE || "playwright-core")
 const assert=require("node:assert/strict")
 const {pathToFileURL}=require("node:url")
-const {join}=require("node:path")
+const legacyPage=require("./legacy_page.cjs")
 const {work,pose,traverse}=require("./traction.js")
 
 function dynamics(data){
@@ -57,7 +57,7 @@ async function verify(page){
     if(!url.startsWith("blob:"))throw Error("Missing GeoJSON")
     return (await fetch(url)).json()
   })
-  await page.goto(pathToFileURL(join(process.env.FRR_TWIN,"index.html")).href)
+  await page.goto(pathToFileURL(legacyPage(process.env.FRR_TWIN)).href)
   const data=JSON.parse(await text("#payload"))
   dynamics(data)
   assert.equal(await get("#stage canvas").count(),1)

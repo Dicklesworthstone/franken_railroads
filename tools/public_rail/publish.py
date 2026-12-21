@@ -14,6 +14,18 @@ STAMP = re.compile(rb'<span id="edition" data-build="([a-f0-9]{64})">(BDX-[0-9]+
 OLD = re.compile(r"mojave-(?:axles|coupled|f3d|motion|pass|preview|sierra)(?:-repeat)?|mojave-repeat")
 REPEAT = re.compile(r"verification-([0-9]{4})-final-[ab]")
 
+# Original December USB pages. Only this exact set is eligible for
+# --forward-legacy. In particular, --retire cannot select a data source.
+LEGACY = {
+    "twin": "3898189774b77ab0dea940d28e9ef793dca05e2126634d1441d8b4bc2e775f63",
+    "twin-repeat": "85990dd33052920093d5a257b3027e4ff956bca385a73cc98d5b6a5e00256d1a",
+    "us-3d": "2fea8b7505c92ff57ca52c7e5eb1058e3eacabe49d57fd0cb24046fd7a5f115c",
+    "us-3d-repeat": "2fea8b7505c92ff57ca52c7e5eb1058e3eacabe49d57fd0cb24046fd7a5f115c",
+    "us-runs": "fd90c261bde0cad0952caef36167dfe58ec9297e9259442b484d6b4247b85380",
+    "us-runs-repeat": "fd90c261bde0cad0952caef36167dfe58ec9297e9259442b484d6b4247b85380",
+    "mojave": "3ab995d2aadd4c9a41896562a51f8632825797ec966a259e2b89b9d9e1b9a7d2",
+}
+
 
 def launcher(target):
     if not re.fullmatch(r"(?:\.\./|(?:[a-zA-Z0-9_-]+/)+)?current/index.html", target):
@@ -41,6 +53,21 @@ def regular(path):
     return path.read_bytes()
 
 
+def source_path(path, digest):
+    """Locate immutable inputs, never follow a link or parse a redirect URL."""
+    if path.parent.is_symlink():
+        raise ValueError(f"unexpected source folder at {path.parent}")
+    data = regular(path)
+    if sha256(data).hexdigest() == digest:
+        return path
+    if (path.name == "index.html" and LEGACY.get(path.parent.name) == digest
+            and data == launcher("../current/index.html")):
+        saved = path.with_name(f"archived-{digest}.html")
+        if sha256(regular(saved)).hexdigest() == digest:
+            return saved
+    raise ValueError(f"{path}: SHA-256 mismatch")
+
+
 def identity(page):
     result = STAMP.search(page)
     if not result or page.count(b'id="edition"') != 1 or b'id="relief">' not in page:
@@ -61,7 +88,8 @@ def move_unused(source, dest):
         raise FileExistsError(dest)
 
 
-def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False):
+def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False,
+            forward_legacy=False):
     if root.is_symlink() or home.is_symlink():
         raise ValueError("expected physical directories")
     root, home = root.resolve(strict=True), home.resolve(strict=True)
@@ -79,9 +107,8 @@ def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False
         raise ValueError("wrong edition for target")
     if not standalone:
         import mojave
-        for name, expected in [("index.html", mojave.VIEWER), ("lines-CA.js", mojave.CALIFORNIA)]:
-            if sha256(regular(root/"us-runs"/name)).hexdigest() != expected:
-                raise ValueError("mismatched national sources")
+        source_path(root/"us-runs/index.html", mojave.VIEWER)
+        source_path(root/"us-runs/lines-CA.js", mojave.CALIFORNIA)
     start = home/"Start.html"
     start_bytes = launcher((live/"index.html").relative_to(home).as_posix())
     if exists(start) and regular(start) != start_bytes:
@@ -114,7 +141,19 @@ def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False
             raise FileExistsError(folder)
         actions.append((path, archive, incoming, new, digest))
 
-    schedule(live, page, previous)
+    if forward_legacy:
+        # A separate, idempotent operation against a verified installation.
+        # Require two matching exports in addition to the installed viewer.
+        installed = live/"index.html"
+        if (standalone or previous or retire or int(edition[4:]) < 95
+                or regular(start) != start_bytes or regular(installed) != page
+                or installed.samefile(candidate) or installed.samefile(repeat)):
+            raise ValueError("require the installed national release and two matching exports")
+        for name, digest in LEGACY.items():
+            source_path(root/name/"index.html", digest)
+            schedule(root/name, redirects, digest)
+    else:
+        schedule(live, page, previous)
     seen = set()
     for token in retire:
         name, _, digest = token.partition("=")
@@ -171,7 +210,9 @@ if __name__ == "__main__":
     parser.add_argument("--home", type=Path, help="ancestor for Start.html in the national edition")
     parser.add_argument("--previous", help="required SHA-256 when replacing an existing current page")
     parser.add_argument("--retire", action="append", default=[], help="explicit older bookmark NAME=SHA256")
+    parser.add_argument("--forward-legacy", action="store_true",
+                        help="forward the seven reviewed source bookmarks after national installation")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
     promote(args.root, args.home or args.root, args.candidate, args.repeat,
-            args.previous, args.retire, args.apply)
+            args.previous, args.retire, args.apply, args.forward_legacy)
