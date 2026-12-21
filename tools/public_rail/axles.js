@@ -65,10 +65,16 @@ function contact(a,b,dx,k,cap){
 function reaction(w,mid,dt,beta,k){
   const free=dt*(w.free-mid)
   let x=free
-  for(let i=0;i<8;i++){
-    const a=w.oldA+x,b=w.oldB+x
-    const force=k*((1-hard)*clip(a,w.lo)+hard*clip(b,w.hi))
-    const slope=k*((Math.abs(a)<w.lo?1-hard:0)+(Math.abs(b)<w.hi?hard:0))
+  // With two rails sum both tangent stiffnesses before applying the one
+  // angular inertia. Each patch keeps its own return map and memory.
+  const count=w.pair?2:1
+  for(let i=0;i<12;i++){
+    let force=0,slope=0
+    for(let j=0;j<count;j++){
+      const p=w.pair?w.pair[j]:w,a=p.oldA+x,b=p.oldB+x
+      force+=k/count*((1-hard)*clip(a,p.lo)+hard*clip(b,p.hi))
+      slope+=k/count*((Math.abs(a)<p.lo?1-hard:0)+(Math.abs(b)<p.hi?hard:0))
+    }
     const error=x+beta*force-free
     if(Math.abs(error)<1e-14){
       w.dx=x
@@ -78,6 +84,32 @@ function reaction(w,mid,dt,beta,k){
     x-=error/(1+beta*slope)
   }
   throw Error("Unresolved contact impulse")
+}
+
+function preparePatch(p,k,retain){
+  const cap=p.normal*p.mu
+  p.lo=limits[0]*cap/k
+  p.hi=limits[1]*cap/k
+  p.oldA=p.a*retain
+  p.oldB=p.b*retain
+  p.release=p.stored*(1-retain**2)
+}
+function commitPatch(p,dx,k,ledger){
+  const step=contact(p.oldA,p.oldB,dx,k,p.mu*p.normal)
+  ledger.renewal_J+=p.release
+  ledger.stored_J+=step.stored
+  ledger.heat_J+=step.heat
+  ledger.numerical_J+=step.numerical
+  p.a=step.a
+  p.b=step.b
+  p.heat+=step.heat
+  p.stored=step.stored
+  return step.force
+}
+function wheelPair(w){
+  if(!w.pair)return
+  const sample=p=>({normal_N:p.normal,contact_N:p.f,heat_J:p.heat,mu:p.mu})
+  return {left:sample(w.pair[0]),right:sample(w.pair[1])}
 }
 
 // Unmeasured hypotheses. Inertia is reflected to the wheel axle. The gear
@@ -154,6 +186,9 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
   if(input.drive!=null&&(!chain||formation))throw RangeError("Drive requires individual motion and a design trial")
   if(input.ride!=null&&(!chain||formation))throw RangeError("Suspension requires individual motion and a design trial")
   const ride=input.ride==null?null:new Suspension(units,locoMass,geom,input.ride,dt)
+  if(input.patch_side!==undefined&&(!ride?.roll||!["both","left","right"].includes(input.patch_side)))
+    throw RangeError("Patch side requires two-rail suspension")
+  if(ride?.roll)for(const w of wheels)w.pair=[-1,1].map(sign=>({sign,a:0,b:0,stored:0,heat:0,f:0}))
   const drive=input.drive==null?null:new Drive(input.drive,wheels,assumptions,dt,reaction,r,beta,k)
   const ledger={drive_J:0,brake_J:0,external_J:0,heat_J:0,numerical_J:0,
     renewal_J:0,stored_J:0,kinetic_change_J:0,residual_J:0}
@@ -170,7 +205,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     frames.push({seconds:steps*dt,station_m:s,speed_mps:v,force_N:force,
       acceleration_mps2:steps?accel:null,axles:wheels.map(w=>({
         angle_rad:w.angle,omega_rad_s:w.omega,motor_rpm:(w.drive?.u??w.omega)*gear*30/Math.PI,
-        drive:drive?state(w):undefined,
+        drive:drive?state(w):undefined,pair:wheelPair(w),
         axle_Nm:locked?(w.shaft??0):w.torque,normal_N:w.normal,contact_N:w.f,mu:w.mu,
         slip_mps:w.omega*r-(w.unit.body?.v??v),heat_J:w.heat
       })),...ledger,vehicles:chain?.sample(),air:air?.sample(steps*dt),freight:freight?.sample(),
@@ -203,15 +238,21 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       const relative=(w.unit.body?.distance??(s-origin))-w.offset
       const speed=w.unit.body?.v??v
       w.mu=relative>=patch_start_m&&relative<patch_start_m+patch_length_m?patch_mu:mu
-      const cap=w.normal*w.mu
-      w.lo=limits[0]*cap/k
-      w.hi=limits[1]*cap/k
+      let cap=w.normal*w.mu
       // Rolling continually replaces material in a patch. Its exit energy
       // is tracked separately. No claim that all of it becomes heat.
       const retain=Math.exp(-speed*dt/design.patch_length_m)
-      w.oldA=w.a*retain
-      w.oldB=w.b*retain
-      w.release=w.stored*(1-retain**2)
+      if(w.pair){
+        const diff=initial?0:ride.units[w.unit.i].roll.normal[w.axle]
+        cap=0
+        for(const p of w.pair){
+          p.normal=(w.normal+p.sign*diff)/2
+          p.mu=input.patch_side===(p.sign>0?"left":"right")?mu:w.mu
+          cap+=p.normal*p.mu
+          preparePatch(p,k/2,retain)
+        }
+        w.mu=cap/w.normal
+      }else preparePatch(w,k,retain)
       const rim=w.omega*r
       const command=w.unit.command
       const braking=command<0
@@ -324,7 +365,6 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     for(const w of wheels){
       w.unit.pull+=w.f
       w.torque=w.candidate
-      const step=contact(w.oldA,w.oldB,w.dx,k,w.mu*w.normal)
       const domega=(w.torque-r*w.f)*dt/inertia
       // In the locked control the shaft transmits what remains after
       // accelerating the reflected rotor. Electric torque drives both.
@@ -335,14 +375,11 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       const energy=drive?drive.advance(w,ledger,(steps+1)*dt):w.torque*turn
       ledger.drive_J+=Math.max(energy,0)
       ledger.brake_J+=Math.max(-energy,0)
-      ledger.renewal_J+=w.release
-      ledger.stored_J+=step.stored
-      ledger.heat_J+=step.heat
-      ledger.numerical_J+=step.numerical
-      w.a=step.a
-      w.b=step.b
-      w.heat+=step.heat
-      w.stored=step.stored
+      if(w.pair){
+        for(const p of w.pair)p.f=commitPatch(p,w.dx,k/2,ledger)
+        w.heat=w.pair[0].heat+w.pair[1].heat
+        w.stored=w.pair[0].stored+w.pair[1].stored
+      }else commitPatch(w,w.dx,k,ledger)
       peakSlip=Math.max(peakSlip,Math.abs(w.omega*r-(w.unit.body?.v??next)))
     }
     s+=ds
@@ -357,7 +394,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     if(freight)ledger.residual_J-=ledger.freight_heat_J+ledger.freight_numerical_J+
       ledger.freight_stored_J+ledger.freight_renewal_J
     if(!Number.isFinite(ledger.residual_J))throw RangeError("Nonfinite axle state")
-    if(audit)audit({wheels,units,force,accel,drag,mass,v,ledger,inertia,r,dt,chain,freight,ride})
+    if(audit)audit({wheels,wheelPair,units,force,accel,drag,mass,v,ledger,inertia,r,dt,chain,freight,ride})
     if(steps%stride===0)sample()
   }
   if(!steps)throw RangeError(reason)

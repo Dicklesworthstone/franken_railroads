@@ -105,6 +105,31 @@ function exercise(){
   wheel.position.y=wheelRadius
   spring.show(null)
   spring.traverse(o=>{if(o.isMesh&&o.visible)throw Error("stale suspension mesh")})
+  const other=suspensionKit(-1),support=axleSection(.6)
+  truck.add(support,other)
+  for(const tilt of [-.009,.007]){
+    wheel.rotation.x=-tilt
+    wheel.rotation.z+=.91
+    for(const g of [other,spring,support])g.show(wheel)
+    hierarchy()
+    if(Math.abs(spring.lower.position.y-other.lower.position.y-2.084*Math.sin(tilt))>1e-12||
+        support.rotation.x!==wheel.rotation.x||support.axle.rotation.z!==wheel.rotation.z||
+        Math.abs(2*.126*support.cage.rotation.z-.105*wheel.rotation.z)>1e-12)
+      throw Error("unpaired journal or bearing cage")
+    const p=new T.Vector3(0,0,1.042).applyMatrix4(other.matrixWorld)
+    const q=new T.Vector3(0,0,1.042).applyMatrix4(spring.matrixWorld)
+    if(Math.abs(p.distanceTo(q)-2.084)>1e-8)throw Error("duplicated journal")
+  }
+  for(const g of [other,spring,support])g.show(null)
+  wheel.rotation.x=0
+  // Inspect the actual generated rail crowns. Slope = rise per lateral metre.
+  const railsGroup=new T.Group(),stations=[0,1].map(x=>[new T.Vector3(x,0,0),new T.Vector3(1,0,0),x*.01])
+  rails(railsGroup,stations,engine.gauge_m)
+  const crown=railsGroup.children[1].geometry.attributes.position
+  for(const i of [2,7,12,17]){
+    const y=i%10===2?0:(i<10?-1:1)*.005*(engine.gauge_m+.074)
+    if(Math.abs(crown.getY(i)-y)>1e-8)throw Error("wrong rail offset")
+  }
   let penetration=-Infinity
   for(const gap of [0,.6,1.2]){
     const g=gearbox(gap,engine)
@@ -265,7 +290,8 @@ function bundle(){
     "import json,twin;print(json.dumps(twin.render_flags(twin.THREE)))"],{cwd,encoding:"utf8"}))
   return execFileSync("esbuild",flags,{cwd,maxBuffer:16000000,encoding:"utf8",input:`
     import * as T from "three"
-    import {trucks,stock,gearbox,suspensionKit} from "./iron.js"
+    import {trucks,stock,gearbox,suspensionKit,axleSection} from "./iron.js"
+    import {rails} from "./country.js"
     import {geometry} from "./axles.js"
     import {Poses} from "./render.js"
     window.result=(${exercise.toString()})()

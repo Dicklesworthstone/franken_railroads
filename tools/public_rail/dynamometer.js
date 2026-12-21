@@ -474,7 +474,7 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
       const contents=await file.text()
       if(seq!==reading)return
       const record=JSON.parse(contents)
-      if(record?.schema==="frr.ride-observations/v1"){
+      if(["frr.ride-observations/v1","frr.crosslevel-observations/v1"].includes(record?.schema)){
         comparison=suspension.compareRide(trial,record,replay)
         $("residuals").replaceChildren(comparison.unit_id+" · axle "+comparison.axle+" · "+
           comparison.count+" paired windows. Duration weighted, model minus observation. Unverified input.",
@@ -525,7 +525,7 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     plot=chart(trial,unit())
     seek(Number(input.value))
   }
-  for(const id of ["friction","lowRail","effortStep","slipControl","individualCars","rideEnabled","rideLength","rideDepth","rideDamping","driveEnabled","clearance","shaft","shaftDamping","airEnabled","resolveWheels","wheelInertia","airDrop","airCut","airRelease","freePlay","stiffness","midUnits","rearUnits","afterCar","powerDelay","sequence","loading"])$(id).onchange=reset
+  for(const id of ["friction","lowRail","effortStep","slipControl","individualCars","rideEnabled","dipSide","patchSide","rideLength","rideDepth","rideDamping","driveEnabled","clearance","shaft","shaftDamping","airEnabled","resolveWheels","wheelInertia","airDrop","airCut","airRelease","freePlay","stiffness","midUnits","rearUnits","afterCar","powerDelay","sequence","loading"])$(id).onchange=reset
 
   function run(route,m,p,origin){
     const previous=unit()
@@ -539,6 +539,7 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     $("powerInputs").hidden=$("formation").hidden=$("gearInputs").hidden=$("gearPanel").hidden=$("drawLens").hidden=!coupled
     if(coupled)options.power=powerSettings(p)
     if(coupled&&$("rideEnabled").checked)options.ride=rail.settings()
+    if(options.ride?.side||options.ride?.record?.schema==="frr.rail-pair/v1")options.patch_side=$("patchSide").value
     $("rideSetup").hidden=$("ridePanel").hidden=$("rideLens").hidden=!options.ride
     if(!options.ride&&$("lens").value==="ride")$("lens").value="cab"
     if(coupled&&$("driveEnabled").checked)options.drive={clearance_mm:Number($("clearance").value),

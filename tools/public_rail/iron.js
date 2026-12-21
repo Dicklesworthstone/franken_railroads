@@ -1254,7 +1254,7 @@ function bolts(b,x,n,r,z,size,opening=0){
       b.tube(c,s*size,[u,v,z+off],[u,v,z+d],machined)
   }
 }
-function gear(n,clearance){
+function gear(n,clearance,mounted=false){
   const b=batch(),large=n===driveModel.teeth.bull
   const teeth=involute(n,clearance)
   const bore=new T.Path()
@@ -1288,9 +1288,11 @@ function gear(n,clearance){
     collar(b,frame,0,.075,.117,.548,.037)
     collar(b,steel,0,.071,.108,.577,.017)
     bolts(b,0,16,.132,.558,.008)
-    b.tube(iron,.079,[0,0,-.772],[0,0,.607])
-    collar(b,ink,0,.001,.073,.602,.009)
-    bolts(b,0,6,.05,.610,.009)
+    if(!mounted){
+      b.tube(iron,.079,[0,0,-.772],[0,0,.607])
+      collar(b,ink,0,.001,.073,.602,.009)
+      bolts(b,0,6,.05,.610,.009)
+    }
     b.box(gold,.298,0,.579,.051,.013,.009)
     b.box(ivory,.119,0,.571,.019,.012,.026)
   }else{
@@ -1374,6 +1376,80 @@ export function gearbox(clearance,engine){
     g.bull.rotation.z=-sample.angle_rad
     g.pinion.rotation.z=sample.drive.pinion_rad
     g.rotor.rotation.z=sample.drive.rotor_rad
+  }
+  return g
+}
+
+// Cutaway of the two assumed axle-hung motor supports. The front sector
+// of the outer race and the housing are removed to expose the cage.
+// Rigid concentric illustration, no bearing friction in the equations.
+const inner=.105,pitch=.126,outer=2*pitch-inner
+function support(which){
+  const b=batch()
+  for(const z of [-.427,.275]){
+    if(which==="axle"){
+      collar(b,steel,0,.086,inner,z-.081,.162)
+      for(const s of sides){
+        collar(b,frame,0,.086,.116,z+s*.087-.006,.012)
+        collar(b,blue,0,.086,.098,z+s*.1-.005,.01)
+      }
+    }else if(which==="cage"){
+      for(const s of sides)collar(b,copper,0,.11,.141,z+s*.07-.006,.012)
+      for(let i=0;i<15;i++){
+        const a=i*tau/15,x=pitch*Math.cos(a),y=pitch*Math.sin(a)
+        b.tube(steel,pitch-inner,[x,y,z-.061],[x,y,z+.061],machined)
+        b.tube(gold,.006,[x,y,z-.078],[x,y,z+.078],machined)
+        const t=a+tau/30
+        b.box(0xb77b42,pitch*Math.cos(t),pitch*Math.sin(t),z,.012,.007,.133,[0,0,t])
+      }
+    }else{
+      const arc=(c,r,R,h,at)=>{
+        const s=new T.Shape(),a=1.98
+        s.absarc(0,0,R,-a,a,false)
+        s.absarc(0,0,r,a,-a,true)
+        s.closePath()
+        b.casting(c,s,h,.001,[0,0,at],[],machined,54)
+      }
+      arc(steel,outer,.162,.155,z)
+      arc(blue,.161,.213,.193,z)
+      for(const s of sides)arc(frame,.151,.216,.018,z+.091*s)
+      bolts(b,0,22,.189,z+.1,.011,1.24)
+      for(const y of [-.188,.188]){
+        b.casting(blue,b.rounded(.098,.043,.009),.194,.004,[-.06,y,z])
+        for(const d of [-.066,.066]){
+          b.tube(ink,.018,[-.118,y,z+d],[-.098,y,z+d])
+          b.tube(bright,.01,[-.126,y,z+d],[-.112,y,z+d],machined)
+        }
+      }
+    }
+  }
+  if(which==="axle"){
+    for(const z of [-.234,-.203,.076])
+      collar(b,bright,0,.087,.092,z,.014)
+    collar(b,blue,0,.087,.101,-.149,.136)
+    b.box(gold,.083,0,-.081,.04,.019,.122)
+  }
+  return b.finish()
+}
+export function axleSection(clearance){
+  const g=new T.Group()
+  g.axle=kit("support-shaft",()=>support("axle"))
+  if(clearance!=null)g.axle.add(kit("mounted"+clearance,()=>gear(driveModel.teeth.bull,clearance,true)))
+  g.cage=kit("support-cage",()=>support("cage"))
+  g.add(g.axle,g.cage,kit("support-ring",()=>support("outer")))
+  g.traverse(o=>{if(o.isMesh)o.drivePart=g})
+  g.show=wheel=>{
+    if(!!wheel!==g.exposed){
+      g.exposed=!!wheel
+      g.traverse(o=>{if(o.isMesh)o.visible=g.exposed})
+    }
+    if(!wheel)return
+    g.position.copy(wheel.position)
+    g.rotation.x=wheel.rotation.x
+    g.axle.rotation.z=wheel.rotation.z
+    // Fixed outer ring, pure rolling. Roller centers travel at half
+    // the inner race surface speed. Rollers are axisymmetric.
+    g.cage.rotation.z=wheel.rotation.z*inner/(2*pitch)
   }
   return g
 }
@@ -1468,13 +1544,14 @@ function springs(){
   }
   return finish()
 }
-export function suspensionKit(){
+export function suspensionKit(sign=1){
   const g=new T.Group()
   g.upper=kit("saddle",saddle)
   g.lower=kit("journal",journal)
   g.coils=kit("springs",springs)
   g.add(g.upper,g.lower,g.coils)
-  g.traverse(o=>{if(o.isMesh)o.drivePart=g})
+  if(sign<0)g.rotation.y=Math.PI
+  g.traverse(o=>{if(o.isMesh){o.drivePart=g;o.sectionSide=sign}})
   g.show=wheel=>{
     if(!!wheel!==g.exposed){
       g.exposed=!!wheel
@@ -1482,7 +1559,8 @@ export function suspensionKit(){
     }
     if(!wheel)return
     g.position.set(wheel.position.x,wheel.radius,0)
-    const dy=wheel.position.y-wheel.radius
+    // Wheel rotation about -X raises the right journal, relative to truck.
+    const dy=wheel.position.y-wheel.radius-sign*1.042*Math.sin(wheel.rotation.x)
     g.lower.position.y=dy
     g.coils.position.y=dy-.027
     g.coils.scale.y=(.34-dy)/.34

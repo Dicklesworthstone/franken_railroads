@@ -9,8 +9,8 @@ import {wheelIndex} from "./wheel_panel.js"
 import {dynamometer} from "./dynamometer.js"
 import links from "./link_run.js"
 import {corridor} from "./mojave.js"
-import {stock as rollingStock,trucks,gearbox,suspensionKit,shared,disposeStock} from "./iron.js"
-import {daylight,disposeCountry,footprint,landscapeMaterial,meadow,roadbed,studioFloor,timbering,rails,turf} from "./country.js"
+import {stock as rollingStock,trucks,gearbox,suspensionKit,axleSection,shared,disposeStock} from "./iron.js"
+import {daylight,disposeCountry,footprint,landscapeMaterial,meadow,roadbed,studioFloor,timbering,sleeper,spikeHeads,rails,turf} from "./country.js"
 
 const $=id=>document.getElementById(id)
 const data=JSON.parse($("payload").textContent)
@@ -121,6 +121,11 @@ function vehicle(m,loco,outline,index=0) {
     if(loco&&trial?.ride)for(const bogie of g.trucks){
       bogie.section=suspensionKit()
       bogie.add(bogie.section)
+      if(trial.ride.roll){
+        bogie.leftSection=suspensionKit(-1)
+        bogie.bearings=axleSection(trial.drive?.clearance_mm)
+        bogie.add(bogie.leftSection,bogie.bearings)
+      }
     }
     if(loco&&trial?.drive)for(const bogie of g.trucks){
       bogie.drive=gearbox(trial.drive.clearance_mm,engine)
@@ -191,10 +196,29 @@ function draw() {
       inspectionLamp.intensity=5
     }
     const pickedWheel=selectedWheel()??selectedDrive()??selectedRide()
+    $("railLoads").hidden=true
     if(pickedWheel){
       const {wheel,bogie}=pickedWheel
       inspectionLamp.position.set(wheel.position.x-.51,.97,2.05).applyMatrix4(bogie.matrixWorld)
       inspectionLamp.intensity=4.2
+      if(trial.ride?.roll&&$("lens").value==="ride"){
+        const face=$("sectionView").value
+        if(face==="pair"){
+          inspectionLamp.position.set(wheel.position.x-1.9,1.18,.15).applyMatrix4(bogie.matrixWorld)
+          inspectionLamp.intensity=8
+          const sample=driveSample?.state?driveSample:trialFrame.axles[6*Number($("showUnit").value)+wheel.axle]
+          const anchors=[-1,1].map(sign=>new T.Vector3(wheel.position.x,0,sign*trial.ride.roll.rail_arm_m)
+            .applyMatrix4(bogie.matrixWorld).project(camera))
+          $("railLoads").hidden=anchors.some(a=>a.z>1||a.z< -1||Math.abs(a.x)>1)||
+            Math.abs(anchors[1].x-anchors[0].x)*stage.clientWidth<244
+          for(const side of ["left","right"]){
+            const tag=$(side+"Load"),p=sample.pair[side]
+            const x=(1+anchors[side==="left"?0:1].x)*stage.clientWidth/2
+            tag.style.left=Math.max(63,Math.min(stage.clientWidth-63,x))+"px"
+            tag.textContent=side[0].toUpperCase()+side.slice(1)+" · "+num(p.normal_N/1000,2)+" kN"
+          }
+        }else if(face==="left")inspectionLamp.position.set(wheel.position.x+.51,.97,-2.05).applyMatrix4(bogie.matrixWorld)
+      }
     }
     screen3d.present()
     for(const [i,tag] of tags.entries()){
@@ -292,9 +316,11 @@ function alignment(dir){
   return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(dir,up,right))
 }
 const identity=new T.Matrix4()
-function uploadParts(group,parts){
+// Inspect the entire wheelset without cutting the fuel tank or the
+// adjacent car with the camera near plane. The rails stay continuous.
+function uploadParts(group,parts,isolatedTruck){
   let i=0
-  for(const mesh of parts)if(mesh.visible){
+  for(const mesh of parts)if(mesh.visible&&(!isolatedTruck||mesh.sectionTruck===isolatedTruck)){
     if(mesh.drivePart){
       // The cutaway has just one visible instance. Retain the complete
       // world transform in f64 until camera subtraction. Kilometer-scale
@@ -306,10 +332,10 @@ function uploadParts(group,parts){
   group.count=i
   group.instanceMatrix.needsUpdate=true
 }
-function instances(items,parent) {
+function instances(items,parent,isolatedTruck) {
   const groups=new Map()
   for(const mesh of items) {
-    const name=mesh.geometry.id+"-"+mesh.material.id
+    const name=mesh.geometry.id+"-"+mesh.material.id+"-"+(mesh.sectionSide??0)
     if(!groups.has(name)) groups.set(name,[])
     groups.get(name).push(mesh)
   }
@@ -317,7 +343,7 @@ function instances(items,parent) {
     const group=new T.InstancedMesh(set[0].geometry,set[0].material,set.length)
     group.receiveShadow=true
     group.castShadow=set[0].castShadow
-    uploadParts(group,set)
+    uploadParts(group,set,isolatedTruck)
     group.frustumCulled=false
     group.instanceMatrix.setUsage(T.DynamicDrawUsage)
     group.userData.parts=set
@@ -331,10 +357,10 @@ function track(parent,start=0,finish=end,rail) {
     if(seats)p.y+=seats.rise(s)
     return p
   }
-  roadbed(parent,seats?.path??route.path,start,finish,bed,centerOf,engine.gauge_m)
+  roadbed(parent,seats?.path??route.path,start,finish,bed,centerOf,engine.gauge_m,seats?.difference)
   // Long links can have over 100,000 ties. Use one reusable transform.
   const first=Math.ceil(start/.62)
-  const ties=new T.InstancedMesh(cube,timbering,Math.ceil(finish/.62)-first)
+  const ties=new T.InstancedMesh(sleeper(),timbering,Math.ceil(finish/.62)-first)
   const plates=new T.InstancedMesh(cube,material(0x473629),ties.count*2)
   const foot=new T.Object3D()
   foot.scale.set(.185,.016,.34)
@@ -347,6 +373,7 @@ function track(parent,start=0,finish=end,rail) {
     tie.position.copy(bed(s))
     tie.position.y-=.24
     tie.quaternion.copy(alignment(centerOf(s)))
+    if(seats?.difference)tie.rotateX(-Math.atan(2*seats.difference(s)/(engine.gauge_m+.074)))
     tie.updateMatrix()
     ties.setMatrixAt(i,tie.matrix)
     ties.setColorAt(i,new T.Color().setScalar(.54+.68*(.5+.5*Math.sin((first+i)*783.31))))
@@ -358,6 +385,12 @@ function track(parent,start=0,finish=end,rail) {
     }
   }
   parent.add(ties,plates)
+  if(seats){
+    const length=trial.order.reduce((sum,b)=>sum+b.length,0)
+    const lo=2*Math.max(0,Math.floor((origin-length-25)/.62)-first)
+    const hi=2*Math.min(ties.count,Math.ceil((origin+550)/.62)-first)
+    if(hi>lo)parent.add(spikeHeads(plates,lo,hi))
+  }
 }
 track(ground)
 function clear(group) {
@@ -507,6 +540,7 @@ function headAt({index,offset}){
 function placeStock(){
   const geared=selectedDrive()
   const section=selectedRide()
+  const isolatedTruck=section?.bogie.leftSection&&$("sectionView").value==="pair"?section.bogie:null
   const cutaway=geared?.bogie??selectedWheel()?.bogie??section?.bogie
   for(const g of vehiclesOnRail){
     g.userData.station=headAt(g.userData)
@@ -516,11 +550,15 @@ function placeStock(){
     // and shoe subtrees in the same FrankenThreeD pose hierarchy.
     for(const bogie of g.trucks??[]){
       bogie.section?.show(bogie===section?.bogie?section.wheel:null)
+      bogie.leftSection?.show(bogie===section?.bogie?section.wheel:null)
+      bogie.bearings?.show(bogie===section?.bogie?section.wheel:null)
       if(bogie.drive){
         const wheel=bogie===geared?.bogie?geared.wheel:null
         bogie.drive.show(wheel,driveSample??trialFrame.axles[driveIndex()])
-        for(const w of bogie.wheels)for(const mesh of w.children)mesh.visible=w!==wheel
       }
+      const isolate=bogie===isolatedTruck
+      if(bogie.drive||bogie.leftSection)for(const w of bogie.wheels)
+        for(const mesh of w.children)mesh.visible=isolate?w===section.wheel:w!==geared?.wheel
       for(const mesh of bogie.children)
         if(mesh.isMesh)mesh.visible=bogie!==cutaway
     }
@@ -546,15 +584,17 @@ function placeStock(){
     }
   }
   stockPoses.solve(vehiclesOnRail)
+  return isolatedTruck
 }
 function moveVehicles(){
-  placeStock()
+  const isolatedTruck=placeStock()
   for(const group of train.children){
     const parts=group.userData.parts
     if(parts){
-      uploadParts(group,parts)
+      uploadParts(group,parts,isolatedTruck)
       // Matrix count is compacted when the selected sideframe is hidden.
     }else if(group.userData.car){
+      group.visible=!isolatedTruck
       group.position.copy(group.userData.car.position)
       group.quaternion.copy(group.userData.car.quaternion)
     }
@@ -598,6 +638,7 @@ function park(group,x,l) {
   if(ride&&group.shell){
     group.shell.position.y=ride.deck_m
     group.shell.rotation.z=ride.pitch_rad
+    group.shell.rotation.x=-(ride.roll?.deck_rad??0)
   }
   const inv=group.quaternion.clone().invert()
   for(const bogie of group.trucks){
@@ -608,6 +649,7 @@ function park(group,x,l) {
       const t=bogie.center>0?0:1
       bogie.position.y+=ride.truck_m[t]
       bogie.rotateZ(ride.truck_rad[t])
+      if(ride.roll)bogie.rotateX(-ride.roll.truck_rad[t])
     }
     for(const wheel of bogie.wheels){
       const w=trialFrame&&wheel.axle!=null?trialFrame.axles[group.userData.unit*6+wheel.axle]:null
@@ -615,6 +657,7 @@ function park(group,x,l) {
       if(wheel.shoe)wheel.setStroke(trialFrame?.air?.stroke_m[car]??0)
       const phase=wheel.freightAxle==null?null:trialFrame?.freight?.angle_rad[4*car+wheel.freightAxle]
       if(ride)wheel.position.y=wheel.radius-suspension.travel(ride,wheel.axle,trial.geometry.pitch_m)
+      if(ride?.roll)wheel.rotation.x=ride.roll.truck_rad[Math.floor(wheel.axle/3)]-ride.roll.wheel_rad[wheel.axle]
       const raw=detail&&wheel.axle===Number($("ridePick").value)-1?detail.angle_rad:null
       wheel.rotation.z=-(raw??w?.angle_rad??phase??s*group.userData.pitch/wheel.radius)
     }
@@ -637,8 +680,16 @@ function cameraFit(){
       const section=selectedRide()
       if(section){
         const {bogie,wheel}=section
-        const p=new T.Vector3(wheel.position.x,wheel.radius+.04,.992).applyMatrix4(bogie.matrixWorld)
-        const offset=new T.Vector3(-.76,.18,2.5).transformDirection(bogie.matrixWorld).multiplyScalar(2.36)
+        const face=trial.ride.roll?$("sectionView").value:"right"
+        if(face==="pair"){
+          const p=new T.Vector3(wheel.position.x,wheel.radius+.035,0).applyMatrix4(bogie.matrixWorld)
+          const v=new T.Vector3(-1,.097,-.137).transformDirection(bogie.matrixWorld)
+          fit(p,v.multiplyScalar(3.24).toArray(),500)
+          return
+        }
+        const sign=face==="left"?-1:1
+        const p=new T.Vector3(wheel.position.x,wheel.radius+.04,.992*sign).applyMatrix4(bogie.matrixWorld)
+        const offset=new T.Vector3(-.76*sign,.18,2.5*sign).transformDirection(bogie.matrixWorld).multiplyScalar(2.36)
         camera.zoom=Math.min(1.36,1.04*camera.aspect)
         fit(p,offset.toArray(),7500)
         return
@@ -743,6 +794,7 @@ function vehicles(m,p) {
     const horizontal=l/Math.hypot(1,p.grade)
     g.userData={index:i,unit,offset,length:horizontal,pitch:Math.hypot(1,p.grade)}
     vehiclesOnRail.push(g)
+    if(trial?.ride?.roll&&loco)for(const t of g.trucks)t.traverse(o=>{if(o.isMesh)o.sectionTruck=t})
     g.traverse(o=>{if(o.isMesh)list.push(o)})
     for(const o of [...g.children]){
       if(!o.isLineSegments)continue
@@ -753,12 +805,13 @@ function vehicles(m,p) {
     }
     offset+=horizontal
   }
-  placeStock()
+  const isolatedTruck=placeStock()
   for(const holder of train.children){
+    holder.visible=!isolatedTruck
     holder.position.copy(holder.userData.car.position)
     holder.quaternion.copy(holder.userData.car.quaternion)
   }
-  instances(list,train)
+  instances(list,train,isolatedTruck)
 }
 function profile(result) {
   const c=$("profile").getContext("2d")
@@ -820,7 +873,12 @@ function displayTrial(i,build,refit=false,detail){
     $("title").textContent="U"+(1+u)+" · axle "+(j+1)+" · primary suspension"
     $("velocity").textContent=num(w.normal_N/1000,2)+" kN"
     $("effort").textContent="Axle load · "+num(detail?.seconds??trialFrame.seconds,5)+" s"
-    metrics([["Rail input",num(state.rail_m[j]*1000,2)+" mm"],
+    if(w.pair){
+      $("title").textContent="U"+(1+u)+" · axle "+(j+1)+" · crosslevel"
+      metrics([["Right − left",num(state.roll.crosslevel_m[j]*1000,2)+" mm"],
+        ["Wheelset roll",num(Math.abs(state.roll.wheel_rad[j])<.0000005?0:state.roll.wheel_rad[j]*1000,3)+" mrad"],
+        ...["left","right"].map(side=>[side==="left"?"Left traction":"Right traction",num(w.pair[side].contact_N/1000,2)+" kN"])])
+    }else metrics([["Rail input",num(state.rail_m[j]*1000,2)+" mm"],
       ["Wheel heave",num(state.wheel_m[j]*1000,2)+" mm"],
       ["Primary travel",num(suspension.travel(state,j,trial.geometry.pitch_m)*1000,2)+" mm"],
       ["Deck pitch",num(state.pitch_rad*1000,3)+" mrad"]])
@@ -899,7 +957,7 @@ function setupTrial(keep){
   if(trial.ride){
     $("scenarioType").textContent="FrankenSim · contact and suspension"
     if(!keep&&$("lens").value==="ride"){
-      const t=trial.ride.units[0].axles[0].min_s
+      const t=suspension.event(trial.ride.units[0].axles[0],"min_s").min_s
       frame=Math.round(t/trial.frame_period_s)
     }
   }
@@ -944,6 +1002,7 @@ $("inspectRide").onclick=()=>{
   $("lens").onchange()
   stage.scrollIntoView({block:"nearest"})
 }
+$("sectionView").onchange=()=>$("inspectRide").click()
 $("inspectMesh").onclick=()=>{
   $("lens").value="mesh"
   $("lens").onchange()
@@ -1461,6 +1520,8 @@ window.addEventListener("pagehide",event=>{
 resize()
 const preview=pass&&(location.hash==="#motion"||(relief.standalone&&!location.hash))
 function distributedExample(){
+  $("dipSide").value=$("patchSide").value="both"
+  $("sectionView").value="pair"
   $("rideEnabled").checked=false
   bench.synthetic()
   $("driveEnabled").checked=false
@@ -1491,11 +1552,17 @@ function gearedExample(){
   for(const [id,val] of Object.entries({engines:1,cars:6,load:35,sequence:"reverse",powerDelay:0,
     clearance:".6",shaft:12,shaftDamping:24,drivePick:1,lens:"motor"}))$(id).value=val
 }
-function suspensionExample(){
+function suspensionExample(split=false){
   gearedExample()
   $("rideEnabled").checked=true
   for(const [id,val] of Object.entries({ridePick:1,rideDepth:5,rideLength:1.2,rideDamping:1,
     sequence:"steady",lens:"ride"}))$(id).value=val
+  if(split){
+    $("dipSide").value="right"
+    $("patchSide").value="left"
+    $("rideDepth").value="8"
+    $("rideLength").value="0.6"
+  }
 }
 function slideExample(){
   airExample()
@@ -1503,8 +1570,8 @@ function slideExample(){
   for(const [id,val] of Object.entries({engines:1,cars:6,load:35,lowRail:.004,
     wheelPick:0,wheelInertia:220,lens:"tread"}))$(id).value=val
 }
-$("demoRide").onclick=()=>{
-  suspensionExample()
+for(const id of ["demoRide","demoTwist"])$(id).onclick=()=>{
+  suspensionExample(id==="demoTwist")
   follow=true
   $("close").setAttribute("aria-pressed",true)
   bench.resetAssumptions()
@@ -1544,6 +1611,7 @@ if(pass&&location.hash==="#distributed")distributedExample()
 if(pass&&location.hash==="#brakes")airExample()
 if(pass&&location.hash==="#slide")slideExample()
 if(pass&&location.hash==="#suspension")suspensionExample()
+if(pass&&location.hash==="#crosslevel")suspensionExample(true)
 if(pass&&location.hash==="#geared")gearedExample()
 if(preview){
   $("mode").value="call"

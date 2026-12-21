@@ -105,13 +105,60 @@ ballast.onBeforeCompile=s=>{
   `)
 }
 function timber(){
-  const c=canvas(256),r=dice(35)
-  c.fillStyle="#604a38";c.fillRect(0,0,256,256)
-  for(let i=0;i<3200;i++){
-    c.fillStyle=r()>.5?"#be906342":"#1c14104c"
-    c.fillRect(r()*256,r()*256-40,1+r()*2,4+r()*80)
+  const c=canvas(512),r=dice(35)
+  c.fillStyle="#503d2f";c.fillRect(0,0,512,512)
+  for(let i=0;i<4300;i++){
+    const x=r()*512,y=r()*650-138,len=16+r()*380
+    c.strokeStyle=r()>.5?"#c9a47c36":"#160e0a51"
+    c.lineWidth=.5+r()**4*5
+    c.beginPath()
+    for(let j=0;j<=24;j++){
+      const v=y+j*len/24
+      c.lineTo(x+3*Math.sin(v*.025+x*.018)+7*Math.sin(v*.009+x*.024)+r()*1.5,v)
+    }
+    c.stroke()
   }
   return texture(c)
+}
+export function sleeper(){
+  // Align the long grain on both the top and the vertical tie faces.
+  const geo=new T.BoxGeometry(),{position:p,uv,normal}=geo.attributes
+  for(let i=0;i<p.count;i++){
+    if(normal.getZ(i)!==0)continue
+    uv.setXY(i,.5+(normal.getY(i)?p.getX(i):p.getY(i)),.5+p.getZ(i))
+  }
+  return geo
+}
+export function spikeHeads(plates,first,last){
+  // A dog spike at each edge of the rail foot, staggered along travel.
+  // Section through the bent head in the transverse plane.
+  const s=new T.Shape()
+  s.moveTo(-.011,-.007)
+  s.lineTo(.011,-.007)
+  s.lineTo(.013,.012)
+  s.lineTo(.029,.015)
+  s.quadraticCurveTo(.025,.034,-.009,.03)
+  s.lineTo(-.016,.021)
+  s.closePath()
+  const geo=new T.ExtrudeGeometry(s,{depth:.032,bevelSegments:2,bevelSize:.002,bevelThickness:.002})
+  geo.translate(0,0,-.016)
+  const heads=new T.InstancedMesh(geo,oxidized,2*(last-first))
+  const a=new T.Matrix4(),b=new T.Matrix4(),scale=new T.Vector3()
+  const seat=new T.Object3D(),spike=new T.Object3D()
+  heads.receiveShadow=heads.castShadow=true
+  let j=0
+  for(let i=first;i<last;i++){
+    plates.getMatrixAt(i,a)
+    a.decompose(seat.position,seat.quaternion,scale)
+    seat.updateMatrix()
+    for(const sign of [-1,1]){
+      spike.position.set(sign*.046,.008,sign*.093)
+      spike.rotation.y=sign*Math.PI/2
+      spike.updateMatrix()
+      heads.setMatrixAt(j++,b.multiplyMatrices(seat.matrix,spike.matrix))
+    }
+  }
+  return heads
 }
 export const timbering=shared(new T.MeshStandardMaterial({map:timber(),roughness:.91}))
 export const railhead=shared(new T.MeshStandardMaterial({color:0xc2b9aa,roughness:.32,metalness:.42}))
@@ -155,9 +202,9 @@ export function rails(parent,stations,gauge){
     for(const sign of [-1,1]){
       const center=sign*(gauge+.074)/2
       for(let i=0;i<stations.length;i++){
-        const [p,d]=stations[i],base=positions.length/3
+        const [p,d,slope=0]=stations[i],base=positions.length/3
         for(const [z,h] of section){
-          positions.push(p.x-d.z*(center+z),p.y+h,p.z+d.x*(center+z))
+          positions.push(p.x-d.z*(center+z),p.y+h+slope*(center+z),p.z+d.x*(center+z))
         }
         if(i)for(let j=0;j<n-1;j++){
           if(metal===oxidized&&j===side.length-1)continue
@@ -175,7 +222,7 @@ export function rails(parent,stations,gauge){
     parent.add(mesh)
   }
 }
-export function roadbed(parent,path,start,finish,at,centerOf,gauge){
+export function roadbed(parent,path,start,finish,at,centerOf,gauge,difference){
   const xyz=[],uv=[],rgb=[],indices=[]
   const stations=[]
   // Packed bed, drainage shoulders, deep shadow below the two running rails.
@@ -187,10 +234,11 @@ export function roadbed(parent,path,start,finish,at,centerOf,gauge){
     if((i+1<path.length&&path[i+1][0]<start)||(i&&path[i-1][0]>finish))continue
     const p=at(s),d=centerOf(s),base=xyz.length/3
     d.setY(0).normalize()
-    stations.push([p,d])
+    const slope=difference?2*difference(s)/(gauge+.074):0
+    stations.push([p,d,slope])
     for(const [offset,h,shade] of section){
       const width=offset*(1+Math.max(0,Math.abs(offset)-1.3)*.038*Math.sin(s*2.55+offset))
-      xyz.push(p.x-d.z*width,p.y+h,p.z+d.x*width)
+      xyz.push(p.x-d.z*width,p.y+h+slope*width,p.z+d.x*width)
       uv.push(offset/4,s/4)
       rgb.push(shade,shade,shade)
     }
