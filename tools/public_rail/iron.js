@@ -3,6 +3,7 @@
 // interpreted from commons.wikimedia.org/wiki/File:Brampton_ON_CN-3048_GE-ET44AC_2022-02-16.jpg.
 // Paint, identifiers and minor fittings are illustrative, never roster evidence.
 import * as T from "three"
+import driveModel from "./drivetrain.js"
 import planes from "./surfaces.js"
 import freight from "./freight_wheels.js"
 
@@ -192,9 +193,9 @@ function batch(){
   const box=(...a)=>part(unit,...a)
   // XY outline extruded along local Z. Rounded steel edges catch light
   // on cast housings, drawgear and thin rubber window seals.
-  function casting(color,outline,depth,bevel,position,rotation=[],mat=paint){
+  function casting(color,outline,depth,bevel,position,rotation=[],mat=paint,curveSegments=4){
     const geo=new T.ExtrudeGeometry(outline,{depth,bevelEnabled:bevel>0,bevelThickness:bevel,
-      bevelSize:bevel,bevelSegments:2,curveSegments:4})
+      bevelSize:bevel,bevelSegments:2,curveSegments})
     geo.translate(0,0,-depth/2)
     part(geo,color,...position,1,1,1,rotation,mat)
     geo.dispose()
@@ -480,10 +481,11 @@ function runningGear(span,loco,y){
   spring.dispose()
   return finish()
 }
-function wheelset(gauge,r,loco){
+function wheelset(gauge,r,loco,section=false){
   const {tube,part,box,finish}=batch()
-  tube(iron,.089,[0,0,-1],[0,0,1])
+  tube(iron,.089,[0,0,-1],[0,0,section?.39:1])
   for(const s of sides){
+    if(section&&s===1)continue
     const z=s*(gauge/2+.037)
     function turned(points,metal){
       const geo=new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),loco?72:96)
@@ -1180,6 +1182,177 @@ export function stock(m,d,loco,index){
   })
   return body
 }
+// Exposed gearset. The two pitch circles are tangent. Each flank gives
+// up one quarter of the total linear clearance at the pitch circle.
+function involute(n,clearance){
+  const {module_m:m,pressure_deg}=driveModel.teeth
+  const angle=pressure_deg*Math.PI/180,R=m*n/2,base=R*Math.cos(angle)
+  const root=R-1.25*m,tip=R+m
+  const inv=a=>Math.tan(a)-a
+  const thickness=Math.PI/(2*n)-clearance*.00025/R+inv(angle)
+  const outline=new T.Shape()
+  for(let i=0;i<n;i++){
+    const center=2*Math.PI*i/n
+    for(const side of [-1,1]){
+      for(let j=0;j<=7;j++){
+        const step=side<0?j:7-j
+        const r=step===0?root:Math.max(root,base)+(tip-Math.max(root,base))*step/7
+        const a=center+side*(thickness-inv(Math.acos(Math.min(1,base/r))))
+        const x=r*Math.cos(a),y=r*Math.sin(a)
+        if(!i&&j===0&&side===-1)outline.moveTo(x,y)
+        else outline.lineTo(x,y)
+      }
+    }
+  }
+  outline.closePath()
+  return outline
+}
+
+const machined=new T.MeshStandardMaterial({vertexColors:true,roughness:.34,metalness:.39})
+surfaces.add(machined)
+const copper=0xd27137,steel=0xb7c5ca,blue=0x436070
+const tau=2*Math.PI
+function revolve(b,color,x,profile){
+  const g=new T.LatheGeometry(profile.map(([r,z])=>new T.Vector2(r,z)),96)
+  b.part(g,color,x,0,0,1,1,1,[Math.PI/2,0,0],machined)
+  g.dispose()
+}
+function collar(b,color,x,r,R,z,h){
+  const a=Math.min(.002,h/3,(R-r)/3)
+  revolve(b,color,x,[[r,z],[R-a,z],[R,z+a],[R,z+h-a],[R-a,z+h],[r,z+h],[r,z]])
+}
+function bolts(b,x,n,r,z,size,opening=0){
+  for(let i=0;i<n;i++){
+    const a=tau*i/n,u=x+r*Math.cos(a),v=r*Math.sin(a)
+    if(Math.abs(a-Math.PI)<opening)continue
+    for(const [c,s,off,d] of [[ink,1.44,0,.003],[bright,1,.002,.011],[frame,.47,.010,.012]])
+      b.tube(c,s*size,[u,v,z+off],[u,v,z+d],machined)
+  }
+}
+function gear(n,clearance){
+  const b=batch(),large=n===driveModel.teeth.bull
+  const teeth=involute(n,clearance)
+  const bore=new T.Path()
+  bore.absarc(0,0,large?.281:.036,0,tau,true)
+  teeth.holes.push(bore)
+  b.casting(large?steel:0xe8b258,teeth,.112,0,[0,0,.52],[],machined,48)
+  if(large){
+    // A dished web with through holes, bolted boss and turned shoulders.
+    const web=new T.Shape()
+    web.absarc(0,0,.291,0,tau,false)
+    for(let j=0;j<8;j++){
+      const hole=new T.Path(),a=(j+.5)*tau/8
+      hole.absarc(.209*Math.cos(a),.209*Math.sin(a),.048,0,tau,true)
+      web.holes.push(hole)
+    }
+    b.casting(blue,web,.051,.003,[0,0,.52],[],paint,20)
+    // Turned relief at the root and the hub, with two shoulder grooves.
+    revolve(b,0x587685,0,[[.247,.543],[.258,.548],[.261,.551],[.266,.564],[.28,.569]])
+    revolve(b,0x40505c,0,[[.112,.56],[.136,.561],[.149,.553],[.158,.545]])
+    for(let i=0;i<8;i++){
+      const a=tau*i/8
+      b.casting(0x4c6975,b.rounded(.137,.022,.01),.012,.004,
+        [.209*Math.cos(a),.209*Math.sin(a),.548],[0,0,a])
+    }
+    collar(b,0x414b50,0,.293,.297,.575,.003)
+    collar(b,0x637279,0,.299,.301,.575,.002)
+    collar(b,bright,0,.312,.313,.575,.002)
+    collar(b,ink,0,.267,.287,.535,.033)
+    collar(b,steel,0,.273,.292,.563,.018)
+    collar(b,blue,0,.075,.149,.518,.041)
+    collar(b,frame,0,.075,.117,.548,.037)
+    collar(b,steel,0,.071,.108,.577,.017)
+    bolts(b,0,16,.132,.558,.008)
+    b.tube(iron,.079,[0,0,-.772],[0,0,.607])
+    collar(b,ink,0,.001,.073,.602,.009)
+    bolts(b,0,6,.05,.610,.009)
+    b.box(gold,.298,0,.579,.051,.013,.009)
+    b.box(ivory,.119,0,.571,.019,.012,.026)
+  }else{
+    b.tube(bright,.04,[0,0,.402],[0,0,.6],machined)
+    collar(b,steel,0,.032,.056,.567,.022)
+    collar(b,frame,0,.001,.026,.593,.009)
+    b.box(ivory,.049,0,.592,.028,.009,.01)
+  }
+  return b.finish()
+}
+function motorCase(x){
+  const b=batch()
+  // Cut back the drive-side end shield to expose coils behind the pinion.
+  b.tube(ink,.242,[x,0,-.535],[x,0,.254])
+  for(let i=0;i<13;i++)collar(b,iron,x,.237,.259,-.523+i*.051,.014)
+  collar(b,blue,x,.215,.27,.214,.139)
+  collar(b,steel,x,.223,.266,.349,.014)
+  bolts(b,x,20,.245,.361,.009)
+  collar(b,black,x,.142,.224,.241,.041)
+  for(let i=0;i<36;i++){
+    const a=i*tau/36
+    for(let j=0;j<3;j++){
+      const r=.17+j*.016
+      const nodes=[[-.059,.279],[-.048,.344],[0,.356],[.048,.344],[.059,.279]]
+        .map(([u,z])=>[x+r*Math.cos(a+u),r*Math.sin(a+u),z+j*.004])
+      b.hose(j===1?0xf19b51:copper,.0068,...nodes)
+    }
+    b.box(frame,x+.187*Math.cos(a),.187*Math.sin(a),.295,.062,.016,.058,[0,0,a])
+  }
+  // The cut edge goes around the pinion shaft, never through it.
+  function shield(color,inner,outer,depth,z){
+    const shape=new T.Shape()
+    const a=-Math.PI+.32,beta=-a
+    shape.absarc(0,0,outer,a,beta,false)
+    shape.absarc(0,0,inner,beta,a,true)
+    shape.closePath()
+    b.casting(color,shape,depth,.002,[0,0,z],[],paint,48)
+  }
+  shield(ink,.094,.365,.064,.414)
+  shield(blue,.345,.379,.06,.454)
+  bolts(b,0,24,.361,.484,.007,.35)
+  for(let i=0;i<3;i++){
+    const z=-.22+i*.069
+    b.hose(black,.021,[x-.199,-.09,z],[x-.389,-.074,z],[x-.454,.156,z],[x-.373,.56,z])
+  }
+  return b.finish()
+}
+function motorRotor(){
+  const b=batch()
+  b.tube(iron,.142,[0,0,.24],[0,0,.321])
+  collar(b,steel,0,.054,.148,.316,.029)
+  collar(b,blue,0,.041,.102,.341,.051)
+  collar(b,iron,0,.001,.064,.383,.054)
+  bolts(b,0,12,.125,.344,.007)
+  b.box(gold,.119,0,.35,.057,.008,.016,[0,0,.218])
+  return b.finish()
+}
+
+// One cutaway per bogie, shared geometry across all units. The massless
+// pinion follows the rotor in free play and the loaded flank in contact.
+export function gearbox(clearance,engine){
+  const {module_m,bull,pinion}=driveModel.teeth
+  const x=-module_m*(bull+pinion)/2
+  const g=new T.Group()
+  g.shell=kit("motorCase",()=>motorCase(x))
+  g.bull=kit("bull"+clearance,()=>gear(bull,clearance))
+  g.pinion=kit("pinion"+clearance,()=>gear(pinion,clearance))
+  g.rotor=kit("motorRotor",motorRotor)
+  g.bull.add(kit("rearWheel",()=>wheelset(engine.gauge_m,engine.wheel_m/2,true,true)))
+  g.rotor.position.x=g.pinion.position.x=x
+  g.add(g.shell,g.bull,g.pinion,g.rotor)
+  g.traverse(o=>{if(o.isMesh)o.drivePart=g})
+  g.show=(wheel,sample)=>{
+    const visible=!!wheel
+    if(g.exposed!==visible){
+      g.traverse(o=>{if(o.isMesh)o.visible=visible})
+      g.exposed=visible
+    }
+    if(!visible)return
+    g.position.copy(wheel.position)
+    g.bull.rotation.z=-sample.angle_rad
+    g.pinion.rotation.z=sample.drive.pinion_rad
+    g.rotor.rotation.z=sample.drive.rotor_rad
+  }
+  return g
+}
+
 export function trucks(g,engine,loco,spacing){
   const r=loco?engine.wheel_m/2:freight.radius
   const span=loco?engine.truck_base_m:freight.pitch

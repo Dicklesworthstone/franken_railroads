@@ -2,6 +2,7 @@
 // Geometry and effective properties belong to a composite configuration.
 const {work,forces,pound}=require("./traction.js")
 const reference=require("./contact.json")
+const {Drive,state}=require("./drivetrain.js")
 const {Chain}=require("./coupling.js")
 const {AirLine}=require("./brakes.js")
 const {FreightWheels}=require("./freight_wheels.js")
@@ -130,7 +131,8 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     base.start!==length||base.at(origin).mass!==mass)throw RangeError("Invalid axle experiment")
   const {gear,wheelset_kg_m2,rotor_kg_m2,drive_lag_s,release_s,slip_target_mps,
     cg_height_m,drawbar_height_m,brake_fade_mps,brake_power_W}=assumptions
-  const inertia=wheelset_kg_m2+rotor_kg_m2*gear**2
+  const reflected=wheelset_kg_m2+rotor_kg_m2*gear**2
+  const inertia=input.drive==null?reflected:wheelset_kg_m2
   const beta=.5*dt**2*r*r/inertia,k=2*design.patch_N_m
   const motorLimit=engine.continuous_kn*1000*r/6,brakeLimit=engine.brake_kn*1000*r/6
   const power=engine.kw*1000/6,locoMass=engine.nominal_lb*pound
@@ -146,19 +148,24 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     unit,offset:unit.offset+offset,omega:v/r,angle:0,
     a:0,b:0,stored:0,heat:0,f:0,torque:0
   })))
+  if(input.drive!=null&&(!chain||formation))throw RangeError("Drive requires individual motion and a design trial")
+  const drive=input.drive==null?null:new Drive(input.drive,wheels,assumptions,dt,reaction,r,beta,k)
   const ledger={drive_J:0,brake_J:0,external_J:0,heat_J:0,numerical_J:0,
     renewal_J:0,stored_J:0,kinetic_change_J:0,residual_J:0}
   if(chain)Object.assign(ledger,{gear_stored_J:0,gear_loss_J:0})
+  if(drive)Object.assign(ledger,{drive_stored_J:0,drive_loss_J:0})
   if(air)ledger.air_brake_J=0
   if(freight)Object.assign(ledger,{freight_heat_J:0,freight_numerical_J:0,freight_stored_J:0,freight_renewal_J:0})
   function kinetic(speed){
-    return (chain?chain.kinetic():.5*mass*speed**2)+wheels.reduce((e,w)=>e+.5*inertia*w.omega**2,0)+(freight?.kinetic()??0)
+    return (chain?chain.kinetic():.5*mass*speed**2)+wheels.reduce((e,w)=>e+.5*inertia*w.omega**2+
+      (drive?.J??0)*(w.drive?.u??0)**2*.5,0)+(freight?.kinetic()??0)
   }
   const initial=kinetic(v),frames=[],stride=Math.round(.02/dt)
   function sample(){
     frames.push({seconds:steps*dt,station_m:s,speed_mps:v,force_N:force,
       acceleration_mps2:steps?accel:null,axles:wheels.map(w=>({
-        angle_rad:w.angle,omega_rad_s:w.omega,motor_rpm:w.omega*gear*30/Math.PI,
+        angle_rad:w.angle,omega_rad_s:w.omega,motor_rpm:(w.drive?.u??w.omega)*gear*30/Math.PI,
+        drive:drive?state(w):undefined,
         axle_Nm:w.torque,normal_N:w.normal,contact_N:w.f,mu:w.mu,
         slip_mps:w.omega*r-(w.unit.body?.v??v),heat_J:w.heat
       })),...ledger,vehicles:chain?.sample(),air:air?.sample(steps*dt),freight:freight?.sample(),
@@ -200,7 +207,15 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       const over=control?Math.max(0,Math.sign(command)*(rim-speed)-slip_target_mps):0
       const requested=target/(1+over*12)
       const lag=over>0?release_s:drive_lag_s
-      const motor=w.torque+(requested-w.torque)*(-Math.expm1(-dt/lag))
+      const before=w.drive?.command??w.torque
+      const motor=before+(requested-before)*(-Math.expm1(-dt/lag))
+      if(drive){
+        // Bound the electric effort by its actual sign during reversals.
+        w.drive.watts=motor<0?brake_power_W/6:power
+        w.drive.request=motor<0?Math.max(motor,-brakeLimit*Math.min(1,Math.max(0,w.drive.u*r/brake_fade_mps))):Math.min(motor,motorLimit)
+        w.candidate=w.torque
+        continue
+      }
       // Reserve sufficient shaft speed for even the largest opposing contact
       // impulse. Limit on actual wheel speed, including during gross slide.
       const maxOmega=Math.abs(w.omega)+dt*(Math.abs(motor)+cap*r)/inertia
@@ -216,7 +231,8 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     force=0
     for(const w of wheels){
       const body=w.unit.body
-      reaction(w,body.mid,dt,beta,k)
+      if(drive)drive.solve(w,body.mid)
+      else reaction(w,body.mid,dt,beta,k)
       body.net+=w.f
       force+=w.f
     }
@@ -270,6 +286,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       ledger.freight_stored_J=0
       freight.advance(ledger,(steps+1)*dt)
     }
+    if(drive)ledger.drive_stored_J=0
     ledger.stored_J=0
     for(const w of wheels){
       w.unit.pull+=w.f
@@ -277,7 +294,9 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       const step=contact(w.oldA,w.oldB,w.dx,k,w.mu*w.normal)
       const domega=(w.torque-r*w.f)*dt/inertia
       const turn=(w.omega+.5*domega)*dt
-      const energy=w.torque*turn
+      w.angle+=turn
+      w.omega+=domega
+      const energy=drive?drive.advance(w,ledger,(steps+1)*dt):w.torque*turn
       ledger.drive_J+=Math.max(energy,0)
       ledger.brake_J+=Math.max(-energy,0)
       ledger.renewal_J+=w.release
@@ -288,8 +307,8 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       w.b=step.b
       w.heat+=step.heat
       w.stored=step.stored
-      w.angle+=turn
-      w.omega+=domega
+
+
       peakSlip=Math.max(peakSlip,Math.abs(w.omega*r-(w.unit.body?.v??next)))
     }
     s+=ds
@@ -299,6 +318,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     ledger.residual_J=ledger.drive_J-ledger.brake_J-ledger.external_J-ledger.kinetic_change_J-
       ledger.heat_J-ledger.numerical_J-ledger.renewal_J-ledger.stored_J
     if(chain)ledger.residual_J-=ledger.gear_stored_J+ledger.gear_loss_J
+    if(drive)ledger.residual_J-=ledger.drive_stored_J+ledger.drive_loss_J
     if(air)ledger.residual_J-=ledger.air_brake_J
     if(freight)ledger.residual_J-=ledger.freight_heat_J+ledger.freight_numerical_J+
       ledger.freight_stored_J+ledger.freight_renewal_J
@@ -314,7 +334,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     frankensim_revision:reference.revision,contact_limits:limits,hard_fraction:hard,
     assumptions,input,geometry:geom,engine,car:model.id,car_source:model.source.url,
     dimensions:model.dimensions,car_length_m:model.size.length,train:p,origin_m:origin,
-    mass_kg:mass,reflected_kg_m2:inertia,reverse:route.reverse,steps,reason,peak_slip_mps:peakSlip,
+    mass_kg:mass,reflected_kg_m2:reflected,drive:drive?.report,reverse:route.reverse,steps,reason,peak_slip_mps:peakSlip,
     integrated_s:steps*dt,last_sample_s:frames.at(-1).seconds,
     grade_sections_m:route.grades,arcs:route.arcs.filter(a=>a.end>origin-length&&a.start<s),
     coupling:chain&&{...chain.gear,peak:chain.peak,masses_kg:chain.bodies.map(b=>b.kg),
