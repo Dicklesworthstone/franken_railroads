@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>FrankenRailroads · Freight dynamics · BDX-0094</title>
+<title>FrankenRailroads · Freight dynamics · BDX-0095</title>
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -146,18 +146,22 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 #tracePanel select{width:auto;margin:0 4px}
 #tracePanel .bar{margin:5px 0}
 #gearPlot{width:100%;height:164px;display:block;cursor:crosshair;border-radius:4px}
-#drivePanel,#wheelPanel{background:#10191e;border:1px solid #34474d;border-radius:8px;padding:12px;margin-top:10px;font-size:13px;font-variant-numeric:tabular-nums}
-#drivePanel h3,#wheelPanel h3{margin:0 auto 0 0}
-#drivePanel button,#wheelPanel button{padding:6px 10px}
+#ridePanel,#drivePanel,#wheelPanel{background:#10191e;border:1px solid #34474d;border-radius:8px;padding:12px;margin-top:10px;font-size:13px;font-variant-numeric:tabular-nums}
+#ridePanel h3,#drivePanel h3,#wheelPanel h3{margin:0 auto 0 0}
+#ridePanel button,#drivePanel button,#wheelPanel button{padding:6px 10px}
+#ridePlot{display:block;width:100%;height:210px;cursor:crosshair}
+#rideSource,#rideDelta{overflow-wrap:anywhere}
+#rideFile{width:100%}
+#rideMode,#rideNow{color:var(--mint)}
 #drivePlot{display:block;width:100%;height:188px;cursor:crosshair}
 #driveNow,#driveMode{color:var(--mint)}
-#drivePanel p,#wheelPanel p{margin:6px 0}
+#ridePanel p,#drivePanel p,#wheelPanel p{margin:6px 0}
 #slidePlot{display:block;width:100%;cursor:crosshair}
 #wheelData{display:grid;grid-template-columns:minmax(120px,25%) 1fr;gap:14px;align-items:center}
 #sectorPlot{width:100%;max-width:248px;justify-self:center}
 #wheelTimes,#wheelScale{color:#bdccd3}
 #wheelNow{color:var(--mint);font-weight:600}
-#wheelNow[data-lock=yes],#demoDrive,#demoSlide,#wheelComparison strong{color:var(--gold)}
+#wheelNow[data-lock=yes],#demoRide,#demoDrive,#demoSlide,#wheelComparison strong{color:var(--gold)}
 #wheelComparison td{padding:4px 3px;text-align:right}
 #wheelComparison td:first-child{text-align:left}
 @media(max-width:620px){
@@ -245,7 +249,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 </style>
 <header><div><div class="brand">
 <svg viewBox="0 0 44 40" aria-hidden="true" fill="currentColor"><path d="M0 36 14 4h5L9 36zm35 0L25 4h5l14 32zM14 28h16l1 5H13zm2-9h12l1 4H15zm2-8h8l1 3H17z"/></svg>
-<div><div class="kicker">FrankenRailroads · <span id="edition">BDX-0094</span></div><h1>American freight</h1></div></div>
+<div><div class="kicker">FrankenRailroads · <span id="edition">BDX-0095</span></div><h1>American freight</h1></div></div>
 <nav aria-label="Views"><button id="loop">Tehachapi</button><button id="pass" hidden>Mojave corridor</button><button id="axles" hidden>Axle dynamics</button><button id="shop">Equipment</button><button id="map">US network</button><button id="history">Markings</button></nav>
 </div></header>
 <main>
@@ -256,7 +260,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div id="motionReadout" hidden><b id="velocity"></b><span id="effort"></span></div>
 <button id="drive" hidden>Run train</button>
 <div id="tools">
-<select id="lens" aria-label="Camera position"><option value="cab">Lead unit</option><option value="track">Rail level</option><option value="gear">Front truck</option><option id="unitLens" value="unit" hidden>Selected unit</option><option id="drawLens" value="draw" hidden>Coupler</option><option id="meshLens" value="mesh" hidden>Gear mesh</option><option id="driveLens" value="motor" hidden>Geared drive</option><option id="wheelLens" value="tread" hidden>Wheel cutaway</option><option id="brakeLens" value="brake" hidden>Brake cylinder</option><option value="freight">First car</option><option value="chase">Chase</option><option value="air">Flyover</option><option value="wide">Overview</option></select>
+<select id="lens" aria-label="Camera position"><option value="cab">Lead unit</option><option value="track">Rail level</option><option value="gear">Front truck</option><option id="unitLens" value="unit" hidden>Selected unit</option><option id="drawLens" value="draw" hidden>Coupler</option><option id="rideLens" value="ride" hidden>Suspension</option><option id="meshLens" value="mesh" hidden>Gear mesh</option><option id="driveLens" value="motor" hidden>Geared drive</option><option id="wheelLens" value="tread" hidden>Wheel cutaway</option><option id="brakeLens" value="brake" hidden>Brake cylinder</option><option value="freight">First car</option><option value="chase">Chase</option><option value="air">Flyover</option><option value="wide">Overview</option></select>
 <button id="dusk" title="Switch to dusk" aria-label="Dusk lighting" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 17h20M5 21h14M6 15a6 6 0 0 1 12 0M12 2v4M3 6l3 3m15-3-3 3M2 12h2m16 0h2"/></svg></button>
 <button id="reset" title="Fit view" aria-label="Fit view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 6M4 4v7h7"/></svg></button>
 <button id="labels" title="Hide controls · Tap the scene or press H to restore" aria-label="Hide controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.6"/></svg></button>
@@ -269,6 +273,18 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div class="bar"><b id="traceTime"></b><label>Replay speed <select id="slow"><option value=".1">0.1×</option><option value=".25">0.25×</option><option selected value="1">1×</option></select></label>
 <a id="saveTrace" download="et44ac-axles.json">Save trial · JSON</a></div>
 <input type="range" id="timeStep" aria-label="Trial time" min="0" max="600" step="1">
+<section id="ridePanel" hidden>
+<div class="bar"><h3>Primary suspension</h3>
+<label>Unit <select id="rideUnit"></select></label>
+<label>Axle <select id="ridePick"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+<button id="inspectRide">Cutaway</button></div>
+<div class="bar"><b id="rideMode"></b><div><button id="rideEntry">Rail input</button> <button id="rideMin">Lightest load</button> <button id="rideMax">Heaviest load</button> <button id="rideWide">Full trial</button></div></div>
+<canvas id="ridePlot" aria-label="Total vertical axle load, profile height, wheel heave and primary travel over time"></canvas>
+<input id="rideStep" type="range" min="0" step="1" aria-label="Suspension time within event" hidden>
+<p id="rideNow"></p><p id="rideStats"></p>
+<div class="bar"><button id="rideMatch">Compare flat rail</button><span id="rideDelta"></span></div>
+<p class="note">Gold coils show primary travel at actual scale. The close-up replaces the truck frame with a schematic section through one journal. The rails follow the imposed profile. Slow replay uses this unit’s solver position and vertical motion, this wheel’s spin and the nearest 20 ms train spacing. Uncalibrated.</p>
+</section>
 <section id="drivePanel" hidden>
 <div class="bar"><h3>Traction motor · 83∶20</h3>
 <label>Unit <select id="driveUnit"></select></label>
@@ -367,6 +383,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <p>For pressure gauges, enable freight air brakes. Use “frr.pressure-observations/v1”, unit_id, source, cars, powered_slots (one-based positions), time_zero “service_request” and sensors. Each sensor needs car (count freight only from 1), channel “pipe”, “aux” or “cylinder” and at least two rows with increasing seconds since the air request and gauge_psi. Check instrument calibration, train identity and valve settings separately.</p>
 <p>For wheel speeds, use a local JSON file with synchronized head speed and every wheelset’s angular speed, leading axle first. Time zero is the command edge. Match the unit, consist, entry speed, track, input history and sensor locations yourself. No fitting or extrapolation.</p>
 <p class="note">Use schema “frr.axle-observations/v1”, unit_id, source, time_zero “command” and at least two rows in an array called rows. Each row needs seconds, speed_mps and an array called omega_rad_s.</p>
+<p>With suspension and a local rail profile, load “frr.ride-observations/v1” with the same profile_id, unit_id, source, time_zero “command”, positive “up”, unit, slot and axle (one-based). Each row pairs start_s and end_s with mean normal_N for both wheels and deck_mps2 at the body center, excluding gravity. Use disjoint windows.</p>
 <p>With a geared drive, load “frr.drive-observations/v1” with unit_id, source, time_zero “command”, cars, powered_slots, unit and axle (one-based). Each row in rows pairs seconds, wheel_rad_s and motor_rpm, both positive forward. Locked uses measured wheel speed times the nominal ratio.</p>
 <p>For an instrumented coupler, enable individual cars. Use “frr.coupler-observations/v1”, unit_id, source, engines, cars, link (1 is the first connection), time_zero “command” and positive “draft”. Supply at least two nonoverlapping windows in rows with start_s, end_s and mean_force_N. For distributed power, include powered_slots, the ordered one-based positions of the locomotives in the train. The comparison integrates every solver step over each window. Match the physical gear and initial slack independently.</p>
 <p>For a freight axle use “frr.wheel-observations/v1” with unit_id, source, time_zero “trial_start”, cars, powered_slots, car and axle. Positions start at 1. With freight wheels enabled, supply at least two increasing rows with seconds, independent car speed_mps and tachometer omega_rad_s. See README for assumptions and units.</p>
@@ -412,7 +429,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div class="kicker" id="scenarioType">Constant-speed scenario</div>
 <h2 id="scenario">Tehachapi Loop</h2>
 <div id="axleControls" hidden>
-<div class="bar"><strong>Try a run</strong><button id="demoAir">Air brakes</button><button id="demoDrive">Geared drive</button><button id="demoSlide">Wheel slide</button></div>
+<div class="bar"><strong>Try a run</strong><button id="demoRide">Suspension</button><button id="demoAir">Air brakes</button><button id="demoDrive">Geared drive</button><button id="demoSlide">Wheel slide</button></div>
 <p class="note">Uncalibrated · 12 s rolling trial on the modeled profile. Starts with zero motor torque at the selected entry speed.</p>
 <label>Command<select id="effortStep"><option value="1">Full continuous traction</option><option value=".5">Half traction</option><option value="0">Power off</option><option value="-1">Full dynamic brake</option></select></label>
 <div class="pair">
@@ -435,6 +452,14 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <label>Stiffness scale<select id="stiffness"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
 </div>
 <div id="powerInputs" hidden>
+<label><input type="checkbox" id="rideEnabled"> Resolve suspension and axle loads</label>
+<div id="rideSetup" hidden>
+<div class="pair"><label>Dip depth · mm<select id="rideDepth"><option>-5</option><option>0</option><option>2</option><option selected>5</option><option>8</option><option>10</option></select></label>
+<label>Length · m<select id="rideLength"><option>0.6</option><option selected>1.2</option><option>1.8</option><option>3</option><option>6</option></select></label></div>
+<label>Suspension damping<select id="rideDamping"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+<label>Rail profile · local JSON<input id="rideFile" type="file" accept=".json"></label>
+<p class="note" id="rideSource"></p><button id="rideReset">Use synthetic dip</button>
+</div>
 <label><input type="checkbox" id="driveEnabled"> Resolve motor and geared axle</label>
 <div id="driveSetup" hidden>
 <div class="pair">

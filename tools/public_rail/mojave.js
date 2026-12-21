@@ -225,7 +225,8 @@ export function corridor({source,engine,scene,colors,clear,track,num,$,seek}){
       whole_train_run:total,first_failure:failure})
     return {route,run,preview}
   }
-  function refreshTerrain(s,position){
+  let profile
+  function refreshTerrain(s,position,rail){
     const {size}=source.terrain
     const i=Math.floor(position.x/size),j=Math.floor(position.z/size)
     const key=[i,j,$("raw").checked].join("/")
@@ -236,9 +237,10 @@ export function corridor({source,engine,scene,colors,clear,track,num,$,seek}){
       tileKey=key
     }
     // Keep ties and rails local. Cover long trains and both passes of the loop.
-    if(windowCenter==null||Math.abs(s-windowCenter)>750){
+    if(windowCenter==null||Math.abs(s-windowCenter)>750||profile!==rail){
+      profile=rail
       clear(rails)
-      track(rails,Math.max(0,s-4200),Math.min(route.end,s+4200))
+      track(rails,Math.max(0,s-4200),Math.min(route.end,s+4200),rail)
       windowCenter=s
     }
   }

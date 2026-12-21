@@ -2,13 +2,14 @@ import * as T from "three"
 import {display,Poses} from "./render.js"
 import { OrbitControls } from "rail-orbit"
 import calc from "./traction.js"
+import suspension from "./suspension.js"
 import axles from "./axles.js"
 import brakes from "./brakes.js"
 import {wheelIndex} from "./wheel_panel.js"
 import {dynamometer} from "./dynamometer.js"
 import links from "./link_run.js"
 import {corridor} from "./mojave.js"
-import {stock as rollingStock,trucks,gearbox,shared,disposeStock} from "./iron.js"
+import {stock as rollingStock,trucks,gearbox,suspensionKit,shared,disposeStock} from "./iron.js"
 import {daylight,disposeCountry,footprint,landscapeMaterial,meadow,roadbed,studioFloor,timbering,rails,turf} from "./country.js"
 
 const $=id=>document.getElementById(id)
@@ -117,6 +118,10 @@ function vehicle(m,loco,outline,index=0) {
   if(w && h) {
     const spacing=loco?(trial?.geometry??locoGeometry).truck_centers_m:(m.size.centers??l*.74)
     trucks(g,engine,loco,spacing)
+    if(loco&&trial?.ride)for(const bogie of g.trucks){
+      bogie.section=suspensionKit()
+      bogie.add(bogie.section)
+    }
     if(loco&&trial?.drive)for(const bogie of g.trucks){
       bogie.drive=gearbox(trial.drive.clearance_mm,engine)
       bogie.add(bogie.drive)
@@ -124,6 +129,7 @@ function vehicle(m,loco,outline,index=0) {
     const limited=!loco&&drawingLimit(m)
     if(!limited){
       const body=rollingStock(m,d,loco,index)
+      g.shell=body
       g.jaws=body.jaws
       g.brakeRig=body.brakeRig
       g.add(body)
@@ -142,6 +148,14 @@ function driveIndex(){
   return 6*Number($("showUnit").value)+Number($("drivePick").value)-1
 }
 const motorLens=()=>["motor","mesh"].includes($("lens").value)
+function selectedRide(){
+  if(!trialFrame?.ride||$("lens").value!=="ride")return
+  const j=Number($("ridePick").value)-1
+  for(const bogie of selectedUnit().trucks){
+    const wheel=bogie.wheels.find(w=>w.axle===j)
+    if(wheel)return {wheel,bogie}
+  }
+}
 function selectedDrive(){
   if(!trialFrame||!trial?.drive||!motorLens())return
   for(const bogie of selectedUnit().trucks){
@@ -176,7 +190,7 @@ function draw() {
       inspectionLamp.position.set(.17,.96,2.32).applyMatrix4(g.matrixWorld)
       inspectionLamp.intensity=5
     }
-    const pickedWheel=selectedWheel()??selectedDrive()
+    const pickedWheel=selectedWheel()??selectedDrive()??selectedRide()
     if(pickedWheel){
       const {wheel,bogie}=pickedWheel
       inspectionLamp.position.set(wheel.position.x-.51,.97,2.05).applyMatrix4(bogie.matrixWorld)
@@ -310,8 +324,14 @@ function instances(items,parent) {
     parent.add(group)
   }
 }
-function track(parent,start=0,finish=end) {
-  roadbed(parent,route.path,start,finish,at,centerOf,engine.gauge_m)
+function track(parent,start=0,finish=end,rail) {
+  const seats=rail?suspension.seats(route.path,origin,rail):null
+  function bed(s){
+    const p=at(s)
+    if(seats)p.y+=seats.rise(s)
+    return p
+  }
+  roadbed(parent,seats?.path??route.path,start,finish,bed,centerOf,engine.gauge_m)
   // Long links can have over 100,000 ties. Use one reusable transform.
   const first=Math.ceil(start/.62)
   const ties=new T.InstancedMesh(cube,timbering,Math.ceil(finish/.62)-first)
@@ -324,7 +344,7 @@ function track(parent,start=0,finish=end) {
   tie.scale.set(.2,.15,2.62)
   for(let i=0;i<ties.count;i++){
     const s=(first+i)*.62
-    tie.position.copy(at(s))
+    tie.position.copy(bed(s))
     tie.position.y-=.24
     tie.quaternion.copy(alignment(centerOf(s)))
     tie.updateMatrix()
@@ -475,11 +495,19 @@ function step(ms){
 }
 function headAt({index,offset}){
   const motion=trialFrame?.vehicles
-  return motion?origin+motion.distance_m[index]-offset:station()-offset
+  // Advance the entire snapshot by the inspected unit's fractional
+  // travel while retaining the nearest frame's coupler offsets.
+  let delta=0
+  if(motion&&driveSample?.state){
+    const slot=trial.ride.units[Number($("showUnit").value)].slot-1
+    delta=driveSample.distance_m-motion.distance_m[slot]
+  }
+  return motion?origin+motion.distance_m[index]+delta-offset:station()-offset
 }
 function placeStock(){
   const geared=selectedDrive()
-  const cutaway=geared?.bogie??selectedWheel()?.bogie
+  const section=selectedRide()
+  const cutaway=geared?.bogie??selectedWheel()?.bogie??section?.bogie
   for(const g of vehiclesOnRail){
     g.userData.station=headAt(g.userData)
     if(g.brakeRig)g.brakeRig.setStroke(trialFrame?.air?.stroke_m[trial.order[g.userData.index].car]??0)
@@ -487,6 +515,7 @@ function placeStock(){
     // Omit the sideframe kit for just this truck. Keep the wheel
     // and shoe subtrees in the same FrankenThreeD pose hierarchy.
     for(const bogie of g.trucks??[]){
+      bogie.section?.show(bogie===section?.bogie?section.wheel:null)
       if(bogie.drive){
         const wheel=bogie===geared?.bogie?geared.wheel:null
         bogie.drive.show(wheel,driveSample??trialFrame.axles[driveIndex()])
@@ -536,7 +565,7 @@ $("drive").onclick=$("play").onclick=()=>{
   if(!trip){
     if(trialMode){
       const time=Number($("timeStep").value)
-      const window=trial.drive_window
+      const window=trial.drive_window??trial.ride_window
       trip=window?{window,seconds:finished||driveSample===window.rows.at(-1)?window.rows[0].seconds:driveSample.seconds}:
         {seconds:finished||time===trial.frames.length-1?0:time*trial.frame_period_s}
       finished=false
@@ -563,17 +592,31 @@ function park(group,x,l) {
   group.position.copy(nose).lerp(tail,.5)
   group.quaternion.copy(alignment(nose.sub(tail).normalize()))
   if(!group.trucks)return
+  const u=group.userData.unit
+  const detail=driveSample?.state&&u===Number($("showUnit").value)?driveSample:null
+  const ride=detail?.state??trialFrame?.ride?.[u]
+  if(ride&&group.shell){
+    group.shell.position.y=ride.deck_m
+    group.shell.rotation.z=ride.pitch_rad
+  }
   const inv=group.quaternion.clone().invert()
   for(const bogie of group.trucks){
     const s=x-l/2+bogie.center/group.userData.pitch
     bogie.position.copy(at(s)).sub(group.position).applyQuaternion(inv)
     bogie.quaternion.copy(inv).multiply(alignment(centerOf(s)))
+    if(ride){
+      const t=bogie.center>0?0:1
+      bogie.position.y+=ride.truck_m[t]
+      bogie.rotateZ(ride.truck_rad[t])
+    }
     for(const wheel of bogie.wheels){
       const w=trialFrame&&wheel.axle!=null?trialFrame.axles[group.userData.unit*6+wheel.axle]:null
       const car=trial?.order[group.userData.index].car
       if(wheel.shoe)wheel.setStroke(trialFrame?.air?.stroke_m[car]??0)
       const phase=wheel.freightAxle==null?null:trialFrame?.freight?.angle_rad[4*car+wheel.freightAxle]
-      wheel.rotation.z=-(w?.angle_rad??phase??s*group.userData.pitch/wheel.radius)
+      if(ride)wheel.position.y=wheel.radius-suspension.travel(ride,wheel.axle,trial.geometry.pitch_m)
+      const raw=detail&&wheel.axle===Number($("ridePick").value)-1?detail.angle_rad:null
+      wheel.rotation.z=-(raw??w?.angle_rad??phase??s*group.userData.pitch/wheel.radius)
     }
   }
 }
@@ -591,6 +634,15 @@ function cameraFit(){
       const picked=selectedUnit()?.userData
       const focus=picked?s-headAt(picked):0
       const tap=trial?.air?.taps[Number($("airCar").value)]
+      const section=selectedRide()
+      if(section){
+        const {bogie,wheel}=section
+        const p=new T.Vector3(wheel.position.x,wheel.radius+.04,.992).applyMatrix4(bogie.matrixWorld)
+        const offset=new T.Vector3(-.76,.18,2.5).transformDirection(bogie.matrixWorld).multiplyScalar(2.36)
+        camera.zoom=Math.min(1.36,1.04*camera.aspect)
+        fit(p,offset.toArray(),7500)
+        return
+      }
       const drive=selectedDrive()
       if(drive){
         const {bogie,wheel}=drive
@@ -750,7 +802,7 @@ function displayTrial(i,build,refit=false,detail){
   trialFrame=bench.show(i,detail)
   $("station").value=trialFrame.station_m
   const s=station()
-  pass.refreshTerrain(s,at(s))
+  pass.refreshTerrain(s,at(s),trial.input.ride)
   const grade=route.grades.findLast(row=>row[0]<=s)[1]
   $("title").textContent=(reversed?"West":"East")+" · "+num(s/1000,3)+" km · "+num(100*grade,2)+"% modeled"
   if(["gear","unit"].includes($("lens").value)){
@@ -761,6 +813,17 @@ function displayTrial(i,build,refit=false,detail){
     $("motionReadout").dataset.state=power.rail_N<0?"brake":"drive"
     $("title").textContent="U"+(j+1)+" · "+trial.order[i].group+" · #"+(i+1)+" · "+
       num(trialFrame.units[j].rail_N/1000,1)+" kN"
+  }
+  if(trial.ride&&$("lens").value==="ride"){
+    const u=Number($("showUnit").value),j=Number($("ridePick").value)-1
+    const state=detail?.state??trialFrame.ride[u],w=detail??trialFrame.axles[u*6+j]
+    $("title").textContent="U"+(1+u)+" · axle "+(j+1)+" · primary suspension"
+    $("velocity").textContent=num(w.normal_N/1000,2)+" kN"
+    $("effort").textContent="Axle load · "+num(detail?.seconds??trialFrame.seconds,5)+" s"
+    metrics([["Rail input",num(state.rail_m[j]*1000,2)+" mm"],
+      ["Wheel heave",num(state.wheel_m[j]*1000,2)+" mm"],
+      ["Primary travel",num(suspension.travel(state,j,trial.geometry.pitch_m)*1000,2)+" mm"],
+      ["Deck pitch",num(state.pitch_rad*1000,3)+" mrad"]])
   }
   if(trial.drive&&motorLens()){
     const j=driveIndex(),a=detail??trialFrame.axles[j],d=a.drive
@@ -833,6 +896,13 @@ function setupTrial(keep){
     (Math.abs(origin-requested)>.001?" · adjusted for train length and forward track":"")
   let frame=keep?Number($("timeStep").value):Math.round(3.2/.02)
   trial=bench.run(route,m,p,origin)
+  if(trial.ride){
+    $("scenarioType").textContent="FrankenSim · contact and suspension"
+    if(!keep&&$("lens").value==="ride"){
+      const t=trial.ride.units[0].axles[0].min_s
+      frame=Math.round(t/trial.frame_period_s)
+    }
+  }
   const limit=drawingLimit(m)
   $("wheelLens").hidden=$("inspectWheel").disabled=!trial.freight||!!limit
   $("inspectWheel").title=limit||"Expose the selected wheel and brake beam"
@@ -866,6 +936,11 @@ $("pickSite").onclick=()=>{
 }
 $("inspectTruck").onclick=()=>{
   $("lens").value="gear"
+  $("lens").onchange()
+  stage.scrollIntoView({block:"nearest"})
+}
+$("inspectRide").onclick=()=>{
+  $("lens").value="ride"
   $("lens").onchange()
   stage.scrollIntoView({block:"nearest"})
 }
@@ -1222,7 +1297,7 @@ function switchView(next,approach=false){
   trialMode=entering
   trial=trialFrame=null
   $("unitLens").hidden=!trialMode
-  if(!trialMode&&["draw","unit","brake","tread","motor","mesh"].includes($("lens").value))$("lens").value="cab"
+  if(!trialMode&&["draw","unit","brake","tread","ride","motor","mesh"].includes($("lens").value))$("lens").value="cab"
   for(const id of ["axleControls","tracePanel","trialEvidence"])$(id).hidden=!trialMode
   $("status").hidden=$("numbers").hidden=$("method").parentElement.hidden=
     $("efficiency").parentElement.hidden=trialMode
@@ -1302,7 +1377,8 @@ $("station").oninput=()=>update(true)
 $("raw").onchange=()=>{
   groundMesh()
   grove.visible=!$("raw").checked&&!$("xray").checked
-  if(view==="pass")pass.refresh(station(),at(station()),trip?.k)
+  if(trialMode)pass.refreshTerrain(station(),at(station()),trial.input.ride)
+  else if(view==="pass")pass.refresh(station(),at(station()),trip?.k)
   draw()
 }
 $("xray").onchange=()=>{
@@ -1319,8 +1395,9 @@ $("lens").onchange=()=>{
   follow=$("lens").value!=="wide"
   $("close").setAttribute("aria-pressed",follow)
   if(trialMode){
-    if(!motorLens()&&trip?.window)stop(true)
-    displayTrial(Number($("timeStep").value),null,true,motorLens()?driveSample:null)
+    const retain=motorLens()?driveSample?.drive:$("lens").value==="ride"&&driveSample?.state
+    if(!retain&&trip?.window)stop(true)
+    displayTrial(Number($("timeStep").value),null,true,retain?driveSample:null)
   }
   else cameraFit()
 }
@@ -1350,7 +1427,7 @@ screen3d.canvas.addEventListener("pointerup",event=>{
 function resize(){
   const {clientWidth:w,clientHeight:h}=stage
   if(!w||!h)return
-  if(trialMode&&trialFrame&&trial?.drive)bench.redrawDrive(Number($("timeStep").value),driveSample)
+  if(trialMode&&trialFrame&&(trial?.drive||trial?.ride))bench.redraw(Number($("timeStep").value),driveSample)
   camera.aspect=w/h
   camera.updateProjectionMatrix()
   if(follow&&vehiclesOnRail.length&&view!=="shop"&&view!=="map")cameraFit()
@@ -1384,6 +1461,8 @@ window.addEventListener("pagehide",event=>{
 resize()
 const preview=pass&&(location.hash==="#motion"||(relief.standalone&&!location.hash))
 function distributedExample(){
+  $("rideEnabled").checked=false
+  bench.synthetic()
   $("driveEnabled").checked=false
   $("resolveWheels").checked=false
   $("airEnabled").checked=false
@@ -1412,11 +1491,25 @@ function gearedExample(){
   for(const [id,val] of Object.entries({engines:1,cars:6,load:35,sequence:"reverse",powerDelay:0,
     clearance:".6",shaft:12,shaftDamping:24,drivePick:1,lens:"motor"}))$(id).value=val
 }
+function suspensionExample(){
+  gearedExample()
+  $("rideEnabled").checked=true
+  for(const [id,val] of Object.entries({ridePick:1,rideDepth:5,rideLength:1.2,rideDamping:1,
+    sequence:"steady",lens:"ride"}))$(id).value=val
+}
 function slideExample(){
   airExample()
   $("resolveWheels").checked=true
   for(const [id,val] of Object.entries({engines:1,cars:6,load:35,lowRail:.004,
     wheelPick:0,wheelInertia:220,lens:"tread"}))$(id).value=val
+}
+$("demoRide").onclick=()=>{
+  suspensionExample()
+  follow=true
+  $("close").setAttribute("aria-pressed",true)
+  bench.resetAssumptions()
+  setupTrial(false)
+  stage.scrollIntoView({block:"nearest"})
 }
 $("demoDrive").onclick=()=>{
   gearedExample()
@@ -1450,6 +1543,7 @@ $("individualCars").checked=location.hash==="#coupled"
 if(pass&&location.hash==="#distributed")distributedExample()
 if(pass&&location.hash==="#brakes")airExample()
 if(pass&&location.hash==="#slide")slideExample()
+if(pass&&location.hash==="#suspension")suspensionExample()
 if(pass&&location.hash==="#geared")gearedExample()
 if(preview){
   $("mode").value="call"

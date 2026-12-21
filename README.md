@@ -11,7 +11,7 @@ Agents act under an authority model with **no movement or safety-critical effect
 Every number the system emits says how it is known. An admitted filing can be reproduced exactly at its own scope. Every model claim about real carrier operations waits for measured error on its own functional.
 
 For the **[offline 3D freight simulator](#compare-distributed-power-on-the-mojave-corridor)**,
-open `franken_railroads/Start.html` on the prepared drive. Choose **[Geared drive](#what-happens-when-motor-torque-reverses)** to follow motor torque through a reversal, **[Wheel slide](#when-does-a-wheel-stop-turning)** to inspect lock and recovery or **[Air brakes](#follow-a-service-application-from-car-to-car)** to follow pressure along the train.
+open `franken_railroads/Start.html` on the prepared drive. Choose **[Suspension](#how-does-a-dip-change-traction)** to see how a rail dip affects wheel loads and slip, **[Geared drive](#what-happens-when-motor-torque-reverses)** to follow motor torque through a reversal, **[Wheel slide](#when-does-a-wheel-stop-turning)** to inspect lock and recovery or **[Air brakes](#follow-a-service-application-from-car-to-car)** to follow pressure along the train.
 
 ---
 
@@ -84,11 +84,11 @@ FRR_RAIL_SNAPSHOT="$data/replay" python3 -B -m unittest discover -s tools/public
 
 Open **`franken_railroads/Start.html`** at the root of the prepared USB
 drive. Bookmark this file. The same launcher on the scratch SSD opens
-the standalone edition. Both start in the **BDX-0094** distributed-power
+the standalone edition. Both start in the **BDX-0095** distributed-power
 experiment. The full edition also has the national archive and markings.
 The 3D viewer is an offline research tool separate from the Rust kernel.
 It uses FrankenThreeD for rendering and poses and JavaScript reductions
-of two FrankenSim laws for longitudinal dynamics.
+of FrankenSim models for contact, longitudinal and vertical dynamics.
 
 ### Run the experiment
 
@@ -424,7 +424,7 @@ event time below the plot comes from the 0.25 ms solver.
   restores the distributed-power experiment without service brakes.
 * For a direct bookmark open `current/index.html#brakes` in a new tab
   under the edition's output directory. The stable launcher defaults
-  to distributed power. Check the header for **BDX-0094**. Keep the
+  to distributed power. Check the header for **BDX-0095**. Keep the
   launcher as the entry point when replacing an edition.
 
 **What changed in the experiment?** At 18 mph, 80% load and a 15 psi
@@ -777,7 +777,7 @@ absolute path when running the sweep against another edition.
 ### What happens when motor torque reverses?
 
 Open **`franken_railroads/Start.html` → Geared drive** on either prepared
-drive. The header should read **BDX-0094**. To bookmark the cutaway
+drive. The header should read **BDX-0095**. To bookmark the cutaway
 directly, append `#geared` to the **current page** in a new tab.
 The launcher itself defaults to distributed power. Older build directories
 and files named `archived-*.html` are historical or rebuild inputs.
@@ -948,6 +948,182 @@ node tools/public_rail/test_drive.cjs --browser
 node tools/public_rail/test_render.cjs --browser
 unset FRR_SHOTS
 ```
+
+### How does a dip change traction?
+
+Choose **Suspension** from **Axle dynamics** in the [current viewer](#compare-distributed-power-on-the-mojave-corridor).
+For a direct bookmark open `current/index.html#suspension` in a new tab.
+The preset couples one geared ET44AC and six tank cars at 35% rated load.
+It starts at 18 mph, 60,889 m along the eastbound alignment, with a full
+traction request and individual wheel slip control. A 5 mm dip, 1.2 m
+long, begins 18 m ahead of the pilot. The assumed low-adhesion patch
+starts there too. These are deliberately coincident experimental inputs.
+
+1. Choose **Axle 2** in **Primary suspension**, then **Lightest load**.
+   The minimum is **290.56 kN at 2.60425 s**. The ordinary 50 Hz trace
+   bottoms out at 294.61 kN. Axle 1 happens to reach its minimum exactly
+   on a display frame. Check the individual axles before drawing a
+   conclusion from a replay.
+2. **Rail input**, **Lightest load** and **Heaviest load** each open a
+   200 ms window around the event, clipped at the ends of accepted time.
+   Scrub the lower slider or play at 1/200 speed. The gold curve shows
+   the total vertical force on the wheelset. Blue dashes give the imposed
+   height, green the wheel movement and white the spring travel. A positive
+   travel extends the spring. The largest load may precede the dip.
+3. In the FrankenThreeD cutaway the journal, lower seats and damper bodies
+   follow the axle. The upper seats and rods follow the truck. The gold
+   index moves past 5 mm marks. Positions use actual modeled travel.
+   The view replaces one truck frame with a schematic section. Its castings,
+   clearances and spring layout are illustrative. The rail mesh includes
+   the imposed offset. It omits elastic rail deflection under the wheel.
+   During slow replay this unit's distance, vertical state and selected
+   wheel angle follow the solver. Other vehicles keep the nearest 20 ms
+   frame's spacing, suspension state and rotation.
+4. **Compare flat rail** removes only the height disturbance. The same
+   grade, command history, low adhesion, load, damping and suspension model
+   remain active. **Full trial** restores the whole train clock. **Save
+   trial · JSON** includes the comparison and any active event window.
+   Changing an input clears prior results. If the support force reaches
+   zero, integration stops before that step. Incomplete pairs have no
+   reported difference. There is no impact or recontact model.
+
+#### Reading the experiment
+
+The nominal dip reduced the minimum load across the six powered axles
+from 296.63 to 284.78 kN. Peak absolute slip rose from 0.654 to 0.668 m/s.
+These extrema can belong to different axles and times.
+
+For a separate sensitivity check we paired **27** 12 s trials with their
+flat controls. We held depth at **8 mm**, varied length over 0.6, 1.2
+and 3 m, and multiplied primary and secondary damping by 0.5, 1 and 2.
+Each speed below covers all nine length and damping combinations. Load
+bounds span every axle and accepted step. Δ slip is the trial peak
+absolute rim slip minus the corresponding flat peak.
+
+| Entry (mph) | Min–max axle load (kN) | Δ slip range (m/s) | Pairs with lower peak slip |
+| ---: | ---: | ---: | ---: |
+| 12 | 216.27–397.43 | −0.02170 to +0.02675 | 3/9 |
+| 18 | 182.94–420.31 | −0.00996 to +0.03299 | 3/9 |
+| 30 | 31.04–659.44 | +0.00324 to +0.02436 | 0/9 |
+
+All 27 pairs finished. Peak slip fell in six and increased in 21.
+The largest absolute vertical energy imbalance in the 54 runs was
+below 0.000001 J. A separate 10 mm by 0.6 m trial at 30 mph lost
+support on the first axle. That stop identifies a model boundary.
+None of these results establishes a permissible defect size, safe speed
+or actual suspension response.
+
+#### Equations and assumptions
+
+Each locomotive adds 12 degrees of freedom about loaded equilibrium.
+Six wheelsets move vertically. Each truck and the deck move vertically
+and pitch. Up and nose-up are positive. Truck centers use the existing
+photo estimate or the selected override. Both rails have the same input.
+There is no roll, yaw, independent left and right contact, suspension
+end stop or nonlinear wheel impact. The grade sets the static normal
+load. This experiment does not excite the suspension with grade breaks
+or terrain samples.
+
+| Hypothesis | Stiffness per attachment (MN/m) | Damping (kN·s/m) | Count |
+| --- | ---: | ---: | ---: |
+| Deck to truck center | 10 | 320 | 2 |
+| Truck to wheelset | 4 | 50 | 6 |
+| Wheelset to imposed rail support | 125 | 120 | 6 |
+
+Each wheelset is assigned 2,200 kg, each truck frame 10,000 kg and the
+deck the remainder of nominal mass. Pitch inertia is mass times squared
+radius of gyration, 1.55 m for the truck and 6 m for the deck. These
+values and rates have no ET44AC calibration. The default offset over
+the dip is `−depth · sin²(π x / length)`, with x measured from entry.
+Every wheel uses its own station, including the actual displacement of
+its locomotive and one step predicted at the previous accepted speed.
+
+[The vertical solver](tools/public_rail/suspension.js) specializes
+FrankenSim `crates/fs-time/src/galpha.rs` and `stage.rs` at
+`3a6c13fcd1b31f35d2f444b438afc06511c7da7d` to a linear system with
+spectral radius one. This is a JavaScript reduction. The Newmark
+coefficients are γ = 1/2 and β = 1/4. The solver factors
+`M + h C / 2 + h² K / 4` once, solves for midpoint velocity, advances
+displacement by `h v_mid` and reflects velocity about the midpoint.
+At the 0.25 ms default step the prior accepted tractive and drawbar
+forces supply pitch moment. The resulting mean vertical reaction
+plus one sixth of projected weight sets each longitudinal friction
+limit for this step. Static transfer is disabled in this mode.
+
+The vertical work balance is separate from the longitudinal one.
+For each attachment, extension is `B q − y`. Only rail supports have
+a moving base y. Work from the dynamic reaction times base displacement
+plus pitch moment times pitch increment pays for changes in kinetic
+and spring energy and the sum of `h c (extension rate)²`. This checks
+the prescribed excitation and the numerical integration. It cannot
+validate the rates or establish total vehicle energy across the two
+partitioned solves.
+
+#### Bring a profile and paired observations
+
+Load local JSON in **Rail profile**. The following small example is
+synthetic. It uses meters along the direction of travel from the initial
+pilot and signed millimeters relative to the local rail tangent.
+
+```json
+{
+  "schema": "frr.rail-profile/v1", "profile_id": "hollow",
+  "source": "Synthetic triangle", "datum": "initial_pilot", "positive": "up",
+  "rows": [
+    {"station_m": 18, "offset_mm": 0},
+    {"station_m": 18.8, "offset_mm": -5},
+    {"station_m": 19.6, "offset_mm": 0}
+  ]
+}
+```
+
+The viewer linearly interpolates 3 to 10,000 ordered samples and assumes
+zero disturbance outside zero-valued ends. Stations must be within
+0–5,000 m, spaced at least 50 mm apart. Magnitude is limited to 15 mm,
+slope to 8% and file size to 2 MB. These are input bounds. A refusal
+restores the synthetic input and displays the reason.
+
+The sensor upload accepts the following paired window format. Values
+below exercise the importer and have no evidentiary value.
+
+```json
+{
+  "schema": "frr.ride-observations/v1", "profile_id": "hollow",
+  "unit_id": "test", "source": "Synthetic channels", "time_zero": "command",
+  "positive": "up", "unit": 1, "slot": 1, "axle": 1,
+  "rows": [
+    {"start_s": 2.400125, "end_s": 2.400625, "normal_N": 306000, "deck_mps2": 0.05},
+    {"start_s": 2.49025, "end_s": 2.4905, "normal_N": 300000, "deck_mps2": 0}
+  ]
+}
+```
+
+Identify the same profile, powered unit, train position and axle. Indices
+start at one. Use 2 to 10,000 disjoint intervals inside accepted time,
+each at least one step wide. Supply mean load over both wheels and mean
+deck-center vertical acceleration with gravity removed. The replay
+integrates overlap with every solver interval and reports duration-weighted
+bias and RMSE plus maximum absolute error, model minus observation. It
+fits no time shift. Matching IDs alone cannot establish sensor calibration,
+consist identity or alignment. Obtain independent synchronized runs and
+measured rates, masses and geometry before applying results to a real unit.
+
+The JSON download contains `input.ride`, `ride.design`, per-unit statistics
+and vertical work, `frames[].ride`, any `ride_window`, `ride_comparison` and
+sensor `comparison`. Displacements are in meters and rotations in radians.
+The full local profile and observation details travel with the export.
+To reproduce the checks offline, set the browser and viewer paths as above.
+
+```sh
+export FRR_SHOTS="$(mktemp -d "$BUILD_SSD/scratch/suspension.XXXXXXXX")"
+node tools/public_rail/test_ride.cjs --sweep
+node tools/public_rail/test_ride.cjs --browser
+node tools/public_rail/test_render.cjs --browser
+unset FRR_SHOTS
+```
+
+Set `FRR_SWEEP_COMPARE` to the first `suspension-sweep.json` when running
+the sweep against a second edition. The check compares all reported fields.
 
 ### What does a stop at Tehachapi cost?
 

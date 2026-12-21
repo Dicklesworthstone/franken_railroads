@@ -1378,6 +1378,118 @@ export function gearbox(clearance,engine){
   return g
 }
 
+// Section through one journal. All stationing relative to the wheel
+// center at static equilibrium. Illustrated hardware, not an OEM casting.
+function saddle(){
+  const {casting,rounded,box,tube,hose,finish}=batch()
+  casting(0x4d524e,rounded(1.47,.109,.043),.235,.012,[0,.405,1.024])
+  casting(ink,rounded(1.42,.043,.016),.035,.004,[0,.404,1.144])
+  for(const side of sides){
+    const x=side*.353
+    casting(iron,rounded(.095,.55,.033),.137,.011,[side*.225,.147,1.013])
+    box(0x948572,side*.182,.001,1.096,.023,.291,.043)
+    box(0x8c8269,side*.228,.108,1.091,.031,.484,.021)
+    for(const y of [-.084,.26,.39]){
+      tube(black,.028,[side*.228,y,1.092],[side*.228,y,1.172])
+      tube(bright,.019,[side*.228,y,1.171],[side*.228,y,1.193],machined)
+    }
+    tube(black,.115,[x,.324,1.042],[x,.364,1.042])
+    tube(0x655949,.107,[x,.306,1.042],[x,.338,1.042])
+    tube(0x899495,.013,[x,.119,1.042],[x,.324,1.042],machined)
+    // Telescoping rod and upper eye. The barrel travels with the journal.
+    const d=side*.538
+    tube(0xe1dfc9,.022,[d,.029,1.071],[d,.341,1.071],machined)
+    tube(iron,.056,[d,.326,1.071],[d,.367,1.071])
+    tube(frame,.043,[d,.347,.996],[d,.347,1.135])
+    tube(bright,.023,[d,.347,1.134],[d,.347,1.151])
+    casting(frame,rounded(.067,.309,.023),.114,.007,[side*.615,.235,.997],[0,0,-side*.273])
+    tube(iron,.033,[side*.572,.107,.992],[side*.635,.121,.992])
+    tube(black,.025,[side*.617,.125,1.002],[side*.711,.36,1.002])
+    for(let j=0;j<3;j++)box(gold,side*(.579+j*.041),.405,1.164,.021,.042,.004,[0,0,-.44])
+  }
+  casting(ink,rounded(.062,.128,.008),.027,.002,[-.236,0,1.137])
+  for(let i=-8;i<=8;i++){
+    const width=i%4?.017:.034
+    box(i===0?gold:ivory,-.212-width/2,i*.005,1.154,width,.0018,.004)
+  }
+  hose(0x202120,.014,[-.205,.333,1.102],[-.077,.274,1.187],[.163,.297,1.184],[.207,.421,1.119])
+  return finish()
+}
+function journal(){
+  const {casting,rounded,box,part,tube,hose,finish}=batch()
+  casting(0x664b39,rounded(.327,.33,.06),.205,.009,[0,0,1.029])
+  for(const [r,z,h,c] of [[.17,1.115,.037,black],[.161,1.151,.027,0x776d61],
+    [.129,1.176,.017,ink],[.114,1.191,.012,0x9a8261],[.102,1.202,.013,iron]]){
+    tube(c,r,[0,0,z],[0,0,z+h])
+  }
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4,x=.144*Math.sin(a),y=.144*Math.cos(a)
+    tube(black,.016,[x,y,1.177],[x,y,1.183])
+    tube(0xcfb98b,.012,[x,y,1.182],[x,y,1.201],machined)
+    box(ivory,x,y,1.202,.014,.003,.003,[0,0,-a])
+  }
+  part(dome,0x816048,0,0,1.212,.083,.083,.031,[],machined)
+  tube(black,.032,[0,0,1.239],[0,0,1.259])
+  tube(gold,.018,[0,0,1.257],[0,0,1.269])
+  casting(frame,rounded(.127,.056,.008),.063,.003,[.081,.184,1.118])
+  tube(ink,.021,[.119,.185,1.128],[.119,.185,1.171])
+  tube(bright,.014,[.119,.185,1.169],[.119,.185,1.193])
+  hose(black,.011,[0,0,1.265],[.012,.072,1.282],[.121,.161,1.244],[.119,.185,1.188])
+  for(const y of [-.09,0,.09])for(const s of sides)
+    tube(0xe7b473,.012,[s*.155,y,1.118],[s*.155,y,1.149])
+  // Gold index on the moving axlebox. A fixed scale on the saddle
+  // shows the sign of relative displacement without amplifying motion.
+  box(ink,-.172,0,1.158,.058,.017,.013)
+  box(gold,-.187,0,1.166,.038,.004,.005)
+  for(const side of sides){
+    const x=side*.353,d=side*.538
+    casting(frame,rounded(.466,.079,.031),.134,.012,[side*.338,-.117,1.03])
+    tube(0x625445,.112,[x,-.096,1.042],[x,-.041,1.042])
+    tube(0x242119,.101,[x,-.051,1.042],[x,-.021,1.042])
+    tube(ink,.058,[x,-.03,1.042],[x,.145,1.042])
+    tube(0x906032,.049,[d,-.132,1.071],[d,.139,1.071])
+    for(const y of [-.072,.119,.149])tube(frame,.054,[d,y,1.071],[d,y+.021,1.071])
+    tube(0xb9b8a3,.042,[d,.168,1.071],[d,.181,1.071],machined)
+    tube(iron,.041,[d,-.119,1.114],[d,-.119,1.138])
+    tube(bright,.024,[d,-.119,1.137],[d,-.119,1.151])
+    box(gold,d,.039,1.12,.041,.05,.003)
+    for(let j=0;j<3;j++)box(ink,d,.03+j*.008,1.122,.031,.003,.002)
+  }
+  return finish()
+}
+function springs(){
+  const {part,finish}=batch()
+  for(const side of sides){
+    const curve=new T.Curve()
+    curve.getPoint=t=>V(.076*Math.cos(11*Math.PI*t),.34*t,.076*side*Math.sin(11*Math.PI*t))
+    const coil=new T.TubeGeometry(curve,220,.019,12,false)
+    part(coil,0xdb8b35,side*.353,0,1.042,1,1,1,[],machined)
+    coil.dispose()
+  }
+  return finish()
+}
+export function suspensionKit(){
+  const g=new T.Group()
+  g.upper=kit("saddle",saddle)
+  g.lower=kit("journal",journal)
+  g.coils=kit("springs",springs)
+  g.add(g.upper,g.lower,g.coils)
+  g.traverse(o=>{if(o.isMesh)o.drivePart=g})
+  g.show=wheel=>{
+    if(!!wheel!==g.exposed){
+      g.exposed=!!wheel
+      g.traverse(o=>{if(o.isMesh)o.visible=g.exposed})
+    }
+    if(!wheel)return
+    g.position.set(wheel.position.x,wheel.radius,0)
+    const dy=wheel.position.y-wheel.radius
+    g.lower.position.y=dy
+    g.coils.position.y=dy-.027
+    g.coils.scale.y=(.34-dy)/.34
+  }
+  return g
+}
+
 export function trucks(g,engine,loco,spacing){
   const r=loco?engine.wheel_m/2:freight.radius
   const span=loco?engine.truck_base_m:freight.pitch

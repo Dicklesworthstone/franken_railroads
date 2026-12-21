@@ -3,6 +3,7 @@
 const {work,forces,pound}=require("./traction.js")
 const reference=require("./contact.json")
 const {Drive,state}=require("./drivetrain.js")
+const {Suspension}=require("./suspension.js")
 const {Chain}=require("./coupling.js")
 const {AirLine}=require("./brakes.js")
 const {FreightWheels}=require("./freight_wheels.js")
@@ -146,11 +147,13 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
   if(input.air!=null&&(!chain||formation))throw RangeError("Service brakes require individual motion and a design trial")
   const air=input.air==null?null:new AirLine(order,input.air,dt)
   const freight=input.freight==null?null:new FreightWheels(order,chain,air,model,input,design,reaction,contact)
-  const wheels=units.flatMap(unit=>geom.offsets_m.map(offset=>({
-    unit,offset:unit.offset+offset,omega:v/r,angle:0,
+  const wheels=units.flatMap(unit=>geom.offsets_m.map((offset,axle)=>({
+    unit,axle,offset:unit.offset+offset,omega:v/r,angle:0,
     a:0,b:0,stored:0,heat:0,f:0,torque:0
   })))
   if(input.drive!=null&&(!chain||formation))throw RangeError("Drive requires individual motion and a design trial")
+  if(input.ride!=null&&(!chain||formation))throw RangeError("Suspension requires individual motion and a design trial")
+  const ride=input.ride==null?null:new Suspension(units,locoMass,geom,input.ride,dt)
   const drive=input.drive==null?null:new Drive(input.drive,wheels,assumptions,dt,reaction,r,beta,k)
   const ledger={drive_J:0,brake_J:0,external_J:0,heat_J:0,numerical_J:0,
     renewal_J:0,stored_J:0,kinetic_change_J:0,residual_J:0}
@@ -171,10 +174,11 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
         axle_Nm:locked?(w.shaft??0):w.torque,normal_N:w.normal,contact_N:w.f,mu:w.mu,
         slip_mps:w.omega*r-(w.unit.body?.v??v),heat_J:w.heat
       })),...ledger,vehicles:chain?.sample(),air:air?.sample(steps*dt),freight:freight?.sample(),
+      ride:ride?.units.map((a,i)=>ride.snapshot(i)),
       units:units.map(u=>({command:u.command,rail_N:u.pull,speed_mps:u.body?.v??v,
         draw_N:u.body?.draw??null}))})
   }
-  function prepare(){
+  function prepare(initial=false){
     freight?.prepare(origin,route.grades,index)
     for(const u of units){
       const x=(u.body?origin+u.body.distance:s)-u.offset-engine.pulling_m/2
@@ -187,8 +191,14 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       const draw=u.body?.draw??(u.pull-load.gravity-load.resistance-locoMass*accel)
       u.transfer=(u.pull*cg_height_m-draw*(cg_height_m-drawbar_height_m))/geom.truck_centers_m
     }
+    if(ride&&!initial){
+      const stop=ride.prepare()
+      if(stop)return stop
+    }
+    // Dynamic loads already include the delayed traction moment.
     for(const w of wheels){
-      w.normal=(w.unit.normal/2+(w.offset-w.unit.offset<engine.pulling_m/2?-1:1)*w.unit.transfer)/3
+      w.normal=ride?(initial?w.unit.normal/6:ride.units[w.unit.i].normal[w.axle]):
+        (w.unit.normal/2+(w.axle<3?-1:1)*w.unit.transfer)/3
       if(!(w.normal>0))throw RangeError("Unloaded truck")
       const relative=(w.unit.body?.distance??(s-origin))-w.offset
       const speed=w.unit.body?.v??v
@@ -273,8 +283,13 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
   }
   let reason=null
   for(let n=0;n<Math.round(duration_s/dt);n++){
-    prepare()
-    if(!n)sample()
+    if(ride&&!n){
+      prepare(true)
+      sample()
+    }
+    reason=prepare()??null
+    if(reason)break
+    if(!ride&&!n)sample()
     const drag=chain?null:base.loads[index(base.loads,s)][1]
     let mid
     if(chain){
@@ -292,6 +307,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       reason=next<=0?"End of forward motion":"End of track"
       break
     }
+    ride?.advance(steps+1)
     for(const u of units)u.pull=0
     if(chain)chain.advance(dt,ledger,(steps+1)*dt)
     else ledger.external_J+=drag*ds
@@ -341,18 +357,18 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     if(freight)ledger.residual_J-=ledger.freight_heat_J+ledger.freight_numerical_J+
       ledger.freight_stored_J+ledger.freight_renewal_J
     if(!Number.isFinite(ledger.residual_J))throw RangeError("Nonfinite axle state")
-    if(audit)audit({wheels,units,force,accel,drag,mass,v,ledger,inertia,r,dt,chain,freight})
+    if(audit)audit({wheels,units,force,accel,drag,mass,v,ledger,inertia,r,dt,chain,freight,ride})
     if(steps%stride===0)sample()
   }
   if(!steps)throw RangeError(reason)
   // On an early stop the last trial has uncommitted contact loads.
   // Publish only fully sampled states, flag the shorter time window.
-  return {schema:"frr.axle-experiment/v1",scope:"uncalibrated longitudinal experiment",
+  return {schema:"frr.axle-experiment/v1",scope:ride?"uncalibrated vertical and longitudinal experiment":"uncalibrated longitudinal experiment",
     edition,order,calibrated_unit:null,measured_grade:null,contact_model:reference.model,
     frankensim_revision:reference.revision,contact_limits:limits,hard_fraction:hard,
     assumptions,input,geometry:geom,engine,car:model.id,car_source:model.source.url,
     dimensions:model.dimensions,car_length_m:model.size.length,train:p,origin_m:origin,
-    mass_kg:mass,reflected_kg_m2:reflected,drive:drive?.report,reverse:route.reverse,steps,reason,peak_slip_mps:peakSlip,
+    mass_kg:mass,reflected_kg_m2:reflected,drive:drive?.report,ride:ride?.report,reverse:route.reverse,steps,reason,peak_slip_mps:peakSlip,
     integrated_s:steps*dt,last_sample_s:frames.at(-1).seconds,
     grade_sections_m:route.grades,arcs:route.arcs.filter(a=>a.end>origin-length&&a.start<s),
     coupling:chain&&{...chain.gear,peak:chain.peak,masses_kg:chain.bodies.map(b=>b.kg),

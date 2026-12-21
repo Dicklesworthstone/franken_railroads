@@ -92,6 +92,19 @@ function exercise(){
     const u=ring.at(lo-1),v=ring[lo%ring.length]
     return ((v.x-u.x)*(y-u.y)-(v.y-u.y)*(x-u.x))/Math.hypot(u.x-v.x,u.y-v.y)
   }
+  const spring=suspensionKit()
+  truck.add(spring)
+  for(const dy of [-.018,0,.018]){
+    wheel.position.y=wheelRadius+dy
+    spring.show(wheel)
+    hierarchy()
+    if(Math.abs(spring.lower.position.y-dy)>1e-12||
+      Math.abs(spring.coils.position.y+.34*spring.coils.scale.y-.313)>1e-12||
+      Math.abs(spring.coils.position.y-dy+.027)>1e-12)throw Error("detached spring seat")
+  }
+  wheel.position.y=wheelRadius
+  spring.show(null)
+  spring.traverse(o=>{if(o.isMesh&&o.visible)throw Error("stale suspension mesh")})
   let penetration=-Infinity
   for(const gap of [0,.6,1.2]){
     const g=gearbox(gap,engine)
@@ -252,7 +265,7 @@ function bundle(){
     "import json,twin;print(json.dumps(twin.render_flags(twin.THREE)))"],{cwd,encoding:"utf8"}))
   return execFileSync("esbuild",flags,{cwd,maxBuffer:16000000,encoding:"utf8",input:`
     import * as T from "three"
-    import {trucks,stock,gearbox} from "./iron.js"
+    import {trucks,stock,gearbox,suspensionKit} from "./iron.js"
     import {geometry} from "./axles.js"
     import {Poses} from "./render.js"
     window.result=(${exercise.toString()})()
