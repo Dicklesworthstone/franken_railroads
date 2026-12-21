@@ -131,6 +131,8 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     base.start!==length||base.at(origin).mass!==mass)throw RangeError("Invalid axle experiment")
   const {gear,wheelset_kg_m2,rotor_kg_m2,drive_lag_s,release_s,slip_target_mps,
     cg_height_m,drawbar_height_m,brake_fade_mps,brake_power_W}=assumptions
+  const locked=input.locked_drive===true
+  if(locked&&(!input.coupling||input.drive!=null||formation))throw RangeError("Invalid locked reference")
   const reflected=wheelset_kg_m2+rotor_kg_m2*gear**2
   const inertia=input.drive==null?reflected:wheelset_kg_m2
   const beta=.5*dt**2*r*r/inertia,k=2*design.patch_N_m
@@ -166,7 +168,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       acceleration_mps2:steps?accel:null,axles:wheels.map(w=>({
         angle_rad:w.angle,omega_rad_s:w.omega,motor_rpm:(w.drive?.u??w.omega)*gear*30/Math.PI,
         drive:drive?state(w):undefined,
-        axle_Nm:w.torque,normal_N:w.normal,contact_N:w.f,mu:w.mu,
+        axle_Nm:locked?(w.shaft??0):w.torque,normal_N:w.normal,contact_N:w.f,mu:w.mu,
         slip_mps:w.omega*r-(w.unit.body?.v??v),heat_J:w.heat
       })),...ledger,vehicles:chain?.sample(),air:air?.sample(steps*dt),freight:freight?.sample(),
       units:units.map(u=>({command:u.command,rail_N:u.pull,speed_mps:u.body?.v??v,
@@ -209,10 +211,12 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       const lag=over>0?release_s:drive_lag_s
       const before=w.drive?.command??w.torque
       const motor=before+(requested-before)*(-Math.expm1(-dt/lag))
-      if(drive){
+      if(drive||locked){
         // Bound the electric effort by its actual sign during reversals.
-        w.drive.watts=motor<0?brake_power_W/6:power
-        w.drive.request=motor<0?Math.max(motor,-brakeLimit*Math.min(1,Math.max(0,w.drive.u*r/brake_fade_mps))):Math.min(motor,motorLimit)
+        const d=w.drive??w
+        d.watts=motor<0?brake_power_W/6:power
+        const fade=Math.max(0,(w.drive?.u??w.omega)*r/brake_fade_mps)
+        d.request=motor<0?Math.max(motor,-brakeLimit*Math.min(1,fade)):Math.min(motor,motorLimit)
         w.candidate=w.torque
         continue
       }
@@ -232,7 +236,20 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     for(const w of wheels){
       const body=w.unit.body
       if(drive)drive.solve(w,body.mid)
-      else reaction(w,body.mid,dt,beta,k)
+      else if(locked){
+        let M=w.request
+        for(let i=0;;i++){
+          w.free=r*(w.omega+dt*M/(2*inertia))
+          reaction(w,body.mid,dt,beta,k)
+          const next=w.omega+dt*(M-r*w.f)/inertia
+          const limit=w.watts/Math.max(Math.abs(w.omega),Math.abs(next),1e-9)
+          const t=clip(w.request,limit)
+          if(Math.abs(t-M)<1e-8)break
+          if(i>=31)throw Error("Unresolved locked drive")
+          M=t
+        }
+        w.candidate=M
+      }else reaction(w,body.mid,dt,beta,k)
       body.net+=w.f
       force+=w.f
     }
@@ -293,6 +310,9 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       w.torque=w.candidate
       const step=contact(w.oldA,w.oldB,w.dx,k,w.mu*w.normal)
       const domega=(w.torque-r*w.f)*dt/inertia
+      // In the locked control the shaft transmits what remains after
+      // accelerating the reflected rotor. Electric torque drives both.
+      if(locked)w.shaft=w.torque-rotor_kg_m2*gear**2*domega/dt
       const turn=(w.omega+.5*domega)*dt
       w.angle+=turn
       w.omega+=domega
@@ -307,8 +327,6 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       w.b=step.b
       w.heat+=step.heat
       w.stored=step.stored
-
-
       peakSlip=Math.max(peakSlip,Math.abs(w.omega*r-(w.unit.body?.v??next)))
     }
     s+=ds

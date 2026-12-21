@@ -1210,6 +1210,31 @@ function involute(n,clearance){
 
 const machined=new T.MeshStandardMaterial({vertexColors:true,roughness:.34,metalness:.39})
 surfaces.add(machined)
+// Keep the finish fixed in part space as the pinion passes the lamp.
+// Mip the grain and attenuate the turning marks below a pixel.
+machined.onBeforeCompile=shader=>{
+  shader.uniforms.oilField={value:oxidation}
+  const local="varying vec3 turned;\n"
+  shader.vertexShader=local+shader.vertexShader.replace("#include <begin_vertex>",
+    "#include <begin_vertex>\nturned=position;")
+  shader.fragmentShader="uniform sampler2D oilField;\n"+local+
+    shader.fragmentShader.replace("#include <color_fragment>",`
+      #include <color_fragment>
+      vec2 face=turned.xy+turned.z*vec2(.37,.31);
+      float radius=length(turned.xy);
+      vec3 film=texture2D(oilField,face*1.72).rgb;
+      vec3 grit=texture2D(oilField,face*8.3).rgb;
+      float rings=radius*5900.;
+      float score=sin(rings+grit.r*1.3)*(1.-smoothstep(.6,3.,fwidth(rings)));
+      float stain=smoothstep(.48,.89,film.r*.8+grit.g*.2);
+      float glint=dot(turned.xy,vec2(.85,.526))/max(.001,radius);
+      diffuseColor.rgb*=.61+.22*film.r+.25*grit.g+.06*score+.24*glint*glint;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.067,.048,.029),stain*.59);
+    `).replace("#include <roughnessmap_fragment>",`
+      #include <roughnessmap_fragment>
+      roughnessFactor=clamp(roughnessFactor+.23*stain+.21*(grit.g-.5)-.07*score,.24,.73);
+    `)
+}
 const copper=0xd27137,steel=0xb7c5ca,blue=0x436070
 const tau=2*Math.PI
 function revolve(b,color,x,profile){

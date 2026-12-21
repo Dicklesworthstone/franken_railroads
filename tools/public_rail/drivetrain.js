@@ -103,11 +103,15 @@ function channel(run,unit,axle){
 // Compare across all accepted steps. A sampled peak can understate loading.
 function contrast(run,rerun){
   if(!run.drive)throw Error("Enable geared drive")
-  const peaks=run.drive.axles.map(()=>0)
-  const rigid=rerun({...run.input,drive:null},({wheels})=>{
-    wheels.forEach((w,j)=>{peaks[j]=Math.max(peaks[j],Math.abs(w.torque))})
-  })
-  const matched=[run,rigid].every(r=>!r.reason&&r.last_sample_s===run.input.duration_s)
+  function reference(locked_drive){
+    const peaks=run.drive.axles.map(()=>0)
+    const trial=rerun({...run.input,drive:null,locked_drive},({wheels})=>{
+      wheels.forEach((w,j)=>{peaks[j]=Math.max(peaks[j],Math.abs(locked_drive?w.shaft:w.torque))})
+    })
+    return summary(trial,peaks)
+  }
+  const rigid=reference(false),locked=reference(true)
+  const matched=[run,rigid,locked].every(r=>!r.reason&&r.last_sample_s===run.input.duration_s)
   function summary(r,peak_Nm){
     const last=r.frames.at(-1)
     const sampled_Nm=peak_Nm.map((_,j)=>r.frames.reduce((p,f)=>Math.max(p,Math.abs(f.axles[j].axle_Nm)),0))
@@ -115,13 +119,15 @@ function contrast(run,rerun){
       speed_mps:last.speed_mps,peak_slip_mps:r.peak_slip_mps,drive_J:last.drive_J,brake_J:last.brake_J}
   }
   const geared=summary(run,run.drive.axles.map(a=>a.peak_abs_Nm))
-  return {matched,geared,rigid:summary(rigid,peaks),
-    delta_peak_Nm:matched?peaks.map((x,i)=>geared.peak_Nm[i]-x):null}
+  return {matched,geared,rigid,locked,
+    convention:"Rigid uses the existing lumped axle input. Locked uses matched electric limits and subtracts rotor acceleration for a shaft comparison.",
+    delta_peak_Nm:matched?rigid.peak_Nm.map((x,i)=>geared.peak_Nm[i]-x):null,
+    delta_shaft_Nm:matched?locked.peak_Nm.map((x,i)=>geared.peak_Nm[i]-x):null}
 }
 
 // Retain only the requested portion of a deterministic replay. Include
 // absolute shaft angles so the same cutaway can be scrubbed at solver rate.
-function windowAt(run,unit,axle,center_s,replay){
+function windowAt(run,unit,axle,center_s,replay,rerun){
   const j=channel(run,unit,axle),dt=run.input.dt_s
   if(!Number.isFinite(center_s)||center_s<0||center_s>run.integrated_s)throw RangeError("Outside drive history")
   const n=Math.round(center_s/dt),span=Math.round(.05/dt)
@@ -135,7 +141,21 @@ function windowAt(run,unit,axle,center_s,replay){
       motor_rpm:w.drive.u*rpm,drive:state(w)})
   })
   if(i!==run.steps)throw Error("Incomplete drive replay")
-  return {unit,axle,center_s:n*dt,dt_s:dt,rows}
+  const result={unit,axle,center_s:n*dt,dt_s:dt,rows}
+  if(rerun){
+    const first=Math.round(rows[0].seconds/dt)
+    let tick=0
+    const reference=rerun({...run.input,drive:null,locked_drive:true},({wheels})=>{
+      const row=rows[++tick-first]
+      if(row)row.locked_Nm=wheels[j].shaft
+    })
+    if(!first)rows[0].locked_Nm=0
+    const matched=!run.reason&&!reference.reason&&tick===run.steps&&reference.steps===tick
+    if(!matched)for(const row of rows)delete row.locked_Nm
+    result.locked={matched,reason:reference.reason,integrated_s:reference.integrated_s,
+      max_abs_difference_Nm:matched?rows.reduce((m,r)=>Math.max(m,Math.abs(r.axle_Nm-r.locked_Nm)),0):null}
+  }
+  return result
 }
 
 function compareDrive(run,record,replay){

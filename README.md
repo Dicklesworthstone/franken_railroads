@@ -11,7 +11,7 @@ Agents act under an authority model with **no movement or safety-critical effect
 Every number the system emits says how it is known. An admitted filing can be reproduced exactly at its own scope. Every model claim about real carrier operations waits for measured error on its own functional.
 
 For the **[offline 3D freight simulator](#compare-distributed-power-on-the-mojave-corridor)**,
-open `franken_railroads/Start.html` on the prepared drive. Choose **[Wheel slide](#when-does-a-wheel-stop-turning)** to inspect an axle through lock and recovery or **[Air brakes](#follow-a-service-application-from-car-to-car)** to follow pressure along the train.
+open `franken_railroads/Start.html` on the prepared drive. Choose **[Geared drive](#what-happens-when-motor-torque-reverses)** to follow motor torque through a reversal, **[Wheel slide](#when-does-a-wheel-stop-turning)** to inspect lock and recovery or **[Air brakes](#follow-a-service-application-from-car-to-car)** to follow pressure along the train.
 
 ---
 
@@ -84,7 +84,7 @@ FRR_RAIL_SNAPSHOT="$data/replay" python3 -B -m unittest discover -s tools/public
 
 Open **`franken_railroads/Start.html`** at the root of the prepared USB
 drive. Bookmark this file. The same launcher on the scratch SSD opens
-the standalone edition. Both start in the **BDX-0093** distributed-power
+the standalone edition. Both start in the **BDX-0094** distributed-power
 experiment. The full edition also has the national archive and markings.
 The 3D viewer is an offline research tool separate from the Rust kernel.
 It uses FrankenThreeD for rendering and poses and JavaScript reductions
@@ -424,7 +424,7 @@ event time below the plot comes from the 0.25 ms solver.
   restores the distributed-power experiment without service brakes.
 * For a direct bookmark open `current/index.html#brakes` in a new tab
   under the edition's output directory. The stable launcher defaults
-  to distributed power. Check the header for **BDX-0093**. Keep the
+  to distributed power. Check the header for **BDX-0094**. Keep the
   launcher as the entry point when replacing an edition.
 
 **What changed in the experiment?** At 18 mph, 80% load and a 15 psi
@@ -773,6 +773,181 @@ unset FRR_SHOTS
 
 The sweep writes `wheel-sweep.json`. Set `FRR_SWEEP_COMPARE` to its
 absolute path when running the sweep against another edition.
+
+### What happens when motor torque reverses?
+
+Open **`franken_railroads/Start.html` → Geared drive** on either prepared
+drive. The header should read **BDX-0094**. To bookmark the cutaway
+directly, append `#geared` to the **current page** in a new tab.
+The launcher itself defaults to distributed power. Older build directories
+and files named `archived-*.html` are historical or rebuild inputs.
+
+1. Start with the first axle. The train enters at 18 mph with one ET44AC
+   and six 28,600-gallon tank cars at 35% rated payload. At 4 s the
+   command goes from full continuous traction to full dynamic brake.
+   At 8 s it returns to full traction. The sign of the transmitted torque
+   can lag the command.
+2. Choose **First reversal** and **Gear mesh**. Drag the fine time control
+   back one step. At 4.14475 s the shaft is in free play. At 4.145 s the
+   opposite flank engages. Play the window at 1/200 speed. Gold shows
+   transmitted torque, blue shows electric torque reflected to the axle
+   and pink dashes show the matched locked shaft. The shaded band on
+   the lower plot is the free range of relative travel.
+3. Choose **Peak load** to inspect the largest absolute transmitted torque
+   on this axle over all accepted steps. **Full trial** returns to the
+   50 Hz clock. Select a time and choose **Resolve 100 ms** for another
+   window. At the start or end the window is clipped to available steps.
+   Select another unit or axle to inspect its own history.
+4. **Compare rigid drive** reruns both controls below. Change clearance,
+   shaft stiffness, damping, adhesion, payload or command sequence to
+   test sensitivity. Under **Individual cars and coupler slack**, this
+   option also works with remote power, freight air brakes and freight
+   wheel rotation. Each powered axle has its own motor state.
+5. **Save trial · JSON** while inspecting the event. The download includes
+   `drive.axles` with per-axle extrema and flank counts, the 50 Hz frames,
+   the selected `drive_window` with its cursor and solver samples, and
+   `drive_comparison` if requested. Leaving a window clears it. Changing a
+   model input invalidates comparisons and the previous download link.
+
+#### How to interpret the comparison
+
+The **locked shaft** control gives the strongest comparison here. It uses
+the same electrical effort limits and the same combined inertia. It forces
+the motor and wheel to keep a fixed speed ratio. The comparison subtracts
+the torque accelerating the rotor to recover the load at the shaft.
+The **original rigid** trial retains the previous command-dependent limiter
+and reports input torque on the combined inertia. Its difference includes
+the change in limiter behavior and the measurement location. Only compare
+extrema across complete trials. A stopped train keeps its shorter history
+and reason. The viewer withholds unmatched differences.
+
+In the preset, the first axle switches flanks twice. At 4.150 s the
+calculated shaft torque is −9.051 kN·m against −3.380 kN·m when locked.
+This **5.671 kN·m instantaneous difference** is the largest in the 100 ms
+window around the first reversal. The largest absolute torque over the
+whole run on that axle is 41.548 kN·m at 9.389 s. The two comparisons
+answer different questions.
+
+| Integration step | First opposite flank | Largest simultaneous difference in window | Peak on first axle | Total modeled drive damping loss |
+| ---: | ---: | ---: | ---: | ---: |
+| 500 µs | 4.145 s | 5.737 kN·m | 41.573 kN·m | 89.35 J |
+| 250 µs | 4.145 s | 5.671 kN·m | 41.548 kN·m | 86.22 J |
+| 125 µs | 4.145 s | 5.636 kN·m | 41.535 kN·m | 84.73 J |
+
+**Sensitivity experiment.** Hold the preset fixed at eastbound station
+60,889 m, with slip control, rolling resistance 0.002, baseline μ 0.34,
+26 m patch starting 18 m ahead, damping 24 kN·m·s/rad and 250 µs steps.
+Cross 0, 0.6 and 1.2 mm total clearance with 4, 12 and 24 MN·m/rad
+stiffness and patch μ of 0.025, 0.09 and 0.18. All 27 combinations and
+both controls completed 12 s. Each peak covers 48,000 accepted steps
+on each of six powered axles. Differences below are geared minus locked.
+
+| Quantity | Lowest difference | Highest difference | Positive cases |
+| --- | ---: | ---: | ---: |
+| Peak absolute shaft torque | −5.48 N·m | +17.72 N·m | 15/27 |
+| Peak absolute powered slip | −0.02775 m/s | +0.00764 m/s | 18/27 |
+| Lead exit speed | −0.00176 m/s | +0.00085 m/s | 20/27 |
+| Positive motor work | −0.376 kJ | +2.180 kJ | 24/27 |
+| Absorbed motor work | −5.233 kJ | +10.797 kJ | 6/27 |
+
+The original rigid comparison yielded +61 to +148 N·m in **all 27**
+cases. It would be misleading to attribute that increase to backlash.
+The 50 Hz display missed up to 1.09 N·m of the global geared peak in
+this sweep. It does miss the time of the brief flank change. The peak
+shift between the two finest steps on the first axle alone is about
+13 N·m, comparable to many of the whole-run differences. The sign of
+such small changes is a poor basis for design decisions.
+
+#### Mechanics, provenance and limits
+
+The [axle solver](tools/public_rail/axles.js) uses the same contact and
+longitudinal vehicle models described above. The [drivetrain](tools/public_rail/drivetrain.js)
+reuses the angular form of the [backlash law](tools/public_rail/coupling.js)
+from FrankenSim `crates/fs-time/src/lie/gyrostat/rotors/backlash.rs` at
+`12ff9346957c8e31bee7763d2f09ff585e01c3c6`. This is a JavaScript
+reduction of the pinned law. No native solver runs in the browser.
+
+* Let `g = 83/20` from the [secondary configuration](https://thedieselshop.us/Data%20ET44AC.HTML).
+  Both reported speeds count forward travel as positive. The external
+  gears turn in opposite visual directions. Let `u = motor angular speed / g`,
+  `ω = wheel angular speed`, `M = g × motor torque` and `T = shaft torque`.
+  The equations are `J du/dt = M − T` and `I dω/dt = T − rF` for contact
+  force F and wheel radius r. The defaults assume wheel inertia I of
+  540 kg·m² and reflected rotor inertia J of `14 × g²` kg·m². Each enters once.
+* The shaft starts unloaded at the center of the gap. Integrate `u − ω`
+  to obtain relative travel in radians. The free half-angle is half the
+  total pitch-line clearance divided by the assumed 0.332 m gear pitch
+  radius. Beyond either flank the excess angle twists a linear spring.
+  Its potential secant supplies mean torque over the step. A dashpot
+  resists further loading only. The solver iterates shaft torque, motor
+  power limit and rail reaction together at the vehicle midpoint.
+* Electric torque follows the existing lag and slip response. Its sign
+  selects the traction or dynamic-braking ceiling, with low-speed brake
+  fade. The model allocates the effort and power bounds equally across
+  six motors, uses the larger absolute rotor speed at the step endpoints
+  for the power bound and assumes lossless gearing apart from the
+  modeled damping. Motor work uses the midpoint rotor speed. Stored
+  elastic energy, irreversible loss, contact heat and coupler losses
+  are tracked separately. No temperature or fuel curve follows from them.
+* [FrankenThreeD](tools/public_rail/render.js) places the cutaway in the
+  selected truck. The near wheel and sideframe are removed from view.
+  The opposite wheel follows the gear. A massless pinion follows the
+  rotor through free play and stays on the engaged flank while the shaft
+  twists. The teeth use an assumed 8 mm module and 20° pressure angle.
+  The castings, windings, materials and inspection marks are illustrative.
+  Only the inspected drive updates every 250 µs in the detail trace.
+  The surrounding train follows the nearest available 20 ms frame.
+
+#### Test a paired tachometer record
+
+Supply local JSON to the observation control. The following is a format
+example with synthetic numbers. Count unit and axle from one in head-first
+order. List one-based powered vehicle positions in `powered_slots`.
+
+```json
+{
+  "schema": "frr.drive-observations/v1",
+  "unit_id": "synthetic",
+  "source": "arithmetic only",
+  "time_zero": "command",
+  "cars": 6,
+  "powered_slots": [1],
+  "unit": 1,
+  "axle": 1,
+  "rows": [
+    {"seconds": 0, "wheel_rad_s": 14, "motor_rpm": 610},
+    {"seconds": 4.145125, "wheel_rad_s": 16, "motor_rpm": 705}
+  ]
+}
+```
+
+Each row must give both speeds at one timestamp, strictly increasing
+from the command edge and within accepted time. The viewer interpolates
+between solver steps, then reports model minus observed bias, RMSE and
+maximum absolute error for each channel. The sensor baseline predicts
+motor rpm directly from **observed** wheel speed and the ratio. This is
+a separate check from the locked simulation. No clock offset is fitted.
+
+No paired field record or as-built gear drawing was used here. Assessing
+a particular locomotive requires its gear and wheel dimensions, rotor
+and wheel inertia, clearance and torsional response, controller and
+motor maps, actual commands and synchronized shaft and wheel records.
+Use independent runs to check residuals against sensor uncertainty.
+The present experiment cannot establish tooth stress, durability,
+equipment condition or operational limits.
+
+Run the following offline with the viewer and browser paths set as above.
+The sweep writes `geared-sweep.json`. The browser test saves the cutaway,
+tooth close-up, trace, mobile view and JSON trial. Set `FRR_SWEEP_COMPARE`
+to the first sweep file when checking a second edition in a fresh directory.
+
+```sh
+export FRR_SHOTS="$(mktemp -d "$BUILD_SSD/scratch/geared.XXXXXXXX")"
+node tools/public_rail/test_drive.cjs --sweep
+node tools/public_rail/test_drive.cjs --browser
+node tools/public_rail/test_render.cjs --browser
+unset FRR_SHOTS
+```
 
 ### What does a stop at Tehachapi cost?
 

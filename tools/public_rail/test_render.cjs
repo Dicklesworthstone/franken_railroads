@@ -65,6 +65,59 @@ function exercise(){
   truck.remove(wheel)
   truck.add(wheel.clone())
   hierarchy()
+  // Read back the actual tooth tips and flank vertices from the mesh.
+  // Check vertex intrusion into the opposite polygon through one pitch.
+  function perimeter(group,n){
+    const vertices=new Map(),tips=new Set()
+    const p=group.children[0].geometry.attributes.position
+    for(let i=0;i<p.count;i++){
+      if(Math.abs(p.getZ(i)-.576)>1e-6)continue
+      const x=p.getX(i),y=p.getY(i),r=Math.hypot(x,y)
+      if(r<n*.004-.010001)continue
+      const a=Math.atan2(y,x)
+      vertices.set(a,{x,y,a})
+      if(Math.abs(r-n*.004-.008)<1e-6)tips.add(a)
+    }
+    if(tips.size!==2*n)throw Error("Expected "+n+" tooth lands, got "+tips.size/2)
+    return [...vertices.values()].sort((a,b)=>a.a-b.a)
+  }
+  function intrusion(ring,x,y){
+    const a=Math.atan2(y,x)
+    let lo=0,hi=ring.length
+    while(lo<hi){
+      const k=(lo+hi)>>1
+      if(ring[k].a<a)lo=k+1
+      else hi=k
+    }
+    const u=ring.at(lo-1),v=ring[lo%ring.length]
+    return ((v.x-u.x)*(y-u.y)-(v.y-u.y)*(x-u.x))/Math.hypot(u.x-v.x,u.y-v.y)
+  }
+  let penetration=-Infinity
+  for(const gap of [0,.6,1.2]){
+    const g=gearbox(gap,engine)
+    const large=perimeter(g.bull,83),small=perimeter(g.pinion,20)
+    if(Math.abs(g.pinion.position.x+.412)>1e-10||g.rotor.position.x!==g.pinion.position.x)throw Error("pitch centers")
+    truck.add(g)
+    for(const side of [-1,0,1])for(let tick=0;tick<=120;tick++){
+      const angle=tick*2*Math.PI/(120*83),phi=83/20*(angle+side*gap*.0005/.332)
+      g.show(wheel,{angle_rad:angle,drive:{rotor_rad:phi+.004,pinion_rad:phi}})
+      if(g.bull.rotation.z!==-angle||g.pinion.rotation.z!==phi||g.rotor.rotation.z!==phi+.004||
+        !g.position.equals(wheel.position))throw Error("disconnected rotor, pinion or wheel")
+      if(tick===120)hierarchy()
+      const a=Math.cos(angle),b=Math.sin(angle),c=Math.cos(phi),d=Math.sin(phi)
+      for(const p of small){
+        const x=c*p.x-d*p.y-.412,y=c*p.y+d*p.x
+        if(x>-.341)penetration=Math.max(penetration,intrusion(large,x*a-y*b,x*b+y*a))
+      }
+      for(const p of large){
+        const x=a*p.x+b*p.y+.412,y=a*p.y-b*p.x
+        if(x<.089)penetration=Math.max(penetration,intrusion(small,x*c+y*d,y*c-x*d))
+      }
+    }
+    g.show(null)
+    g.traverse(o=>{if(o.isMesh&&o.visible)throw Error("stale drive mesh")})
+  }
+  if(!Number.isFinite(penetration)||penetration>2e-6)throw Error("tooth penetration "+penetration+" m")
   poses.dispose()
   const mesh=wheel.children[0].geometry
   const {position}=mesh.attributes
@@ -190,7 +243,7 @@ function exercise(){
     rig.dispose()
     bodies++
   }
-  return {checks,knots,bodies,tested,meshes:seen.size,overlaps,interfaces,triangles}
+  return {checks,penetration,knots,bodies,tested,meshes:seen.size,overlaps,interfaces,triangles}
 }
 
 function bundle(){
@@ -199,7 +252,7 @@ function bundle(){
     "import json,twin;print(json.dumps(twin.render_flags(twin.THREE)))"],{cwd,encoding:"utf8"}))
   return execFileSync("esbuild",flags,{cwd,maxBuffer:16000000,encoding:"utf8",input:`
     import * as T from "three"
-    import {trucks,stock} from "./iron.js"
+    import {trucks,stock,gearbox} from "./iron.js"
     import {geometry} from "./axles.js"
     import {Poses} from "./render.js"
     window.result=(${exercise.toString()})()
