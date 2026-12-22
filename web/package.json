@@ -1,0 +1,11 @@
+{
+  "name": "franken-railroads-web",
+  "private": true,
+  "type": "module",
+  "description": "The website at franken-railroads.com. A static site built with Bun; no runtime dependencies.",
+  "scripts": {
+    "build": "bun src/build.ts && bun src/check.ts",
+    "serve": "bun src/serve.ts",
+    "deploy": "bun run build && wrangler deploy"
+  }
+}

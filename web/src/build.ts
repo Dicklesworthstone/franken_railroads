@@ -1,0 +1,195 @@
+/**
+ * Builds the site into out/. Files are written over the last build and never deleted, so an old
+ * content-hashed script may linger in out/; the pages only refer to the current ones.
+ */
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { chapters } from "./chapters";
+import { home, homeNav, searchRows } from "./home";
+import { origin, shareTags, shell, type Share } from "./layout";
+import { icon } from "./parts";
+import { three } from "./three";
+
+const root = resolve(import.meta.dir, "..");
+const out = resolve(root, process.env.OUT_DIR ?? "out");
+const emit = (path: string, data: string | Uint8Array) => {
+  const dest = join(out, path);
+  mkdirSync(dirname(dest), { recursive: true });
+  writeFileSync(dest, data);
+};
+const hash = (data: string | Uint8Array) => Bun.hash(data).toString(16).padStart(16, "0").slice(0, 10);
+
+/* ---------- The 3D simulator ---------- */
+// One edition of tools/public_rail/publish.py's standalone page, pinned by digest. It is 20 MB, so
+// Git ignores the copy in data/. To move to a newer edition, copy it there and update the digest.
+const SIMULATOR = process.env.SIMULATOR ?? join(root, "data/simulator.html");
+const SIMULATOR_SHA256 = "d013ef016856dd9c43a2f1a523d8fb4f458f76bde0bcf03081b1292cd0173938";
+if (!existsSync(SIMULATOR)) throw Error(`The simulator isn't at ${SIMULATOR}. Set SIMULATOR to its path.`);
+const simulator = readFileSync(SIMULATOR);
+const digest = new Bun.CryptoHasher("sha256").update(simulator).digest("hex");
+if (digest !== SIMULATOR_SHA256) throw Error(`The simulator changed: ${digest}. Check the new edition, then update the digest.`);
+
+/* ---------- Styles and scripts ---------- */
+const homeCss = ["home.css", "live.css", "twin.css"].map((f) => readFileSync(join(root, "static", f), "utf8")).join("\n");
+const homePath = `/assets/home.${hash(homeCss)}.css`;
+emit(homePath, homeCss);
+const versions = new Map<string, string>();
+const version = (file: string) => {
+  if (!versions.has(file)) versions.set(file, `${file}?v=${hash(readFileSync(join(root, "static", file)))}`);
+  return versions.get(file)!;
+};
+const sizes: string[] = [];
+const weigh = (path: string, data: string | Uint8Array) =>
+  sizes.push(`${path} ${(Bun.gzipSync(typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data)).length / 1024).toFixed(1)} KB`);
+/** Writes a file under a name with its hash in it, and returns the address. */
+const asset = (name: string, data: string | Uint8Array) => {
+  const path = `/assets/${name.replace(/(\.\w+)$/, `.${hash(data)}$1`)}`;
+  emit(path, data);
+  weigh(path, data);
+  return path;
+};
+// The engine is the repository's own commands, compiled by engine/build.sh. The engine, the rail map
+// and the documented scenarios are fetched only when a figure asks for them.
+const wasm = asset("frr.wasm", readFileSync(join(root, "engine/dist/frr.wasm")));
+const rails = asset("rails.json", readFileSync(join(root, "media/rails.json")));
+const runs = asset("runs.json", readFileSync(join(root, "data/recorded/parity.json")));
+async function bundled(entry: string, define: Record<string, string> = {}) {
+  const bundle = await Bun.build({
+    entrypoints: [join(root, entry)],
+    target: "browser",
+    format: "esm",
+    splitting: true,
+    minify: true,
+    define,
+    plugins: [three],
+    naming: { entry: "[name]-[hash].[ext]", chunk: "[name]-[hash].[ext]" },
+  });
+  if (!bundle.success) throw new AggregateError(bundle.logs, `${entry} did not bundle`);
+  let start = "";
+  for (const file of bundle.outputs) {
+    const path = `/assets/${file.path.replace(/^\.?\//, "")}`;
+    if (file.kind === "entry-point") start = path;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    weigh(path, bytes);
+    emit(path, bytes);
+  }
+  return start;
+}
+const worker = await bundled("src/client/worker.ts");
+/* The 3D stage: the line and its cars in one file, and the ground in tiles fetched as the train nears them. */
+const pack = readFileSync(join(root, "data/stage/ground.bin"));
+const ground = `/assets/ground-${hash(pack)}`;
+const index = pack.readUInt32LE(0);
+const tileList = JSON.parse(pack.subarray(4, 4 + index).toString()) as [key: string, bytes: number][];
+let at = 4 + index;
+for (const [key, bytes] of tileList) {
+  emit(`${ground}/${key.replace(",", "_")}.bin`, pack.subarray(at, at + bytes));
+  at += bytes;
+}
+if (at !== pack.length) throw Error("data/stage/ground.bin doesn't match its own index. Run scripts/stage_data.ts again.");
+const stage = {
+  line: asset("line.json", readFileSync(join(root, "data/stage/line.json"))),
+  ground,
+  worker: await bundled("src/stage/worker.ts"),
+  tiles: tileList.map(([key]) => key).join(" "),
+};
+const client = await bundled("src/client/home.ts", {
+  __WASM__: JSON.stringify(wasm),
+  __WORKER__: JSON.stringify(worker),
+  __RAILS__: JSON.stringify(rails),
+  __RUNS__: JSON.stringify(runs),
+  __STAGE__: JSON.stringify(stage),
+});
+
+/* ---------- Pages ---------- */
+/** A file in media/ with its hash in the address, so a new picture is fetched again. */
+const media = (name: string) => {
+  const file = join(root, "media", name);
+  return existsSync(file) ? `/media/${name}?v=${hash(readFileSync(file))}` : `/media/${name}`;
+};
+/** Each picture is made by scripts/share.ts at 1200 by 630, and again at 1200 by 600 for X. */
+const card = (name: string, alt: string): Share => ({ src: media(`share-${name}.jpg`), wide: media(`share-${name}-wide.jpg`), alt });
+const share = card("home", "A red freight locomotive at sunset beside the words: Every train, crew and dollar on one clock.");
+const styles = `<link rel="stylesheet" href="${homePath}">`;
+emit(
+  "index.html",
+  shell({
+    path: "/",
+    title: "FrankenRailroads · Every train, crew and dollar on one clock",
+    body: home(),
+    nav: homeNav,
+    search: searchRows,
+    share,
+    version,
+    head: `${styles}<link rel="modulepreload" href="${client}"><script type="module" src="${client}" onerror="document.documentElement.classList.remove('js')"></script>`,
+  }),
+);
+const notice = (heading: string, text: string, href: string, link: string) =>
+  `<section class="missing"><div class="wrap"><h1 class="d2">${heading}</h1><p class="lede">${text}</p><div class="cta"><a class="btn go" href="${href}">${link}${icon("right")}</a><a class="btn" href="/simulator/">Open the 3D simulator</a></div></div></section>`;
+emit(
+  "404.html",
+  shell({
+    path: "/404/",
+    title: "Page not found",
+    nav: homeNav,
+    share,
+    version,
+    solid: true,
+    head: styles,
+    body: notice('No track <em class="g">at this address.</em>', "The page may have moved, or the link may have a typo in it.", "/", "Go to the home page"),
+  }),
+);
+// A chapter's own address carries its own picture and title, then opens the home page at that chapter.
+// Chapters of earlier editions are now part of others, so their addresses open those.
+const named = (id: string) => chapters.find(([c]) => c.id === id)![0];
+for (const [at, c] of [...chapters.map(([c]) => [c.id, c] as const), ["evidence", named("proof")] as const, ["kernel", named("proof")] as const, ["physics", named("twin")] as const]) {
+  const words = c.title.replaceAll("*", "");
+  emit(
+    `${at}/index.html`,
+    shell({
+      path: `/${c.id}/`,
+      title: words,
+      description: c.card.line,
+      nav: homeNav,
+      share: card(c.id, `${words} ${c.card.line}`),
+      version,
+      solid: true,
+      head: `${styles}<script>location.replace("/#${c.id}")</script>`,
+      body: notice(words, c.card.line, `/#${c.id}`, "Read this chapter"),
+    }),
+  );
+}
+const tags = shareTags({
+  title: "FrankenRailroads 3D train simulator",
+  description: "Couplers, air brakes, gears and springs, solved every quarter millisecond in your browser. Change an assumption and compare the runs.",
+  path: "/simulator/",
+  share: card("simulator", "A locomotive truck cut open in the FrankenRailroads 3D simulator, with solver readings beside it."),
+});
+const after = simulator.indexOf("</title>") + "</title>".length;
+if (after < 8 || simulator.indexOf("og:image") >= 0) throw Error("The simulator's head changed; check where its share tags go.");
+emit("simulator/index.html", Buffer.concat([simulator.subarray(0, after), Buffer.from(tags), simulator.subarray(after)]));
+
+/* ---------- Files ---------- */
+cpSync(join(root, "static"), out, { recursive: true, filter: (from) => !/(?:home|live|twin)\.css$/.test(from) });
+// Pictures from earlier versions of the site may still be in media/, but no page uses them.
+const retired = /\/(?:network(?:-\d+)?\.webp|share(?:-(?:evidence|kernel|physics))?(?:-wide)?\.jpg|(?:sim|thumb)-\w+\.webp|cut-(?:geared|separation|slide)\.webp|cut-\w+\.mp4|rails\.json)$/;
+cpSync(join(root, "media"), join(out, "media"), { recursive: true, filter: (from) => !retired.test(from) });
+emit(
+  "sitemap.xml",
+  `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${["/", "/simulator/"].map((p) => `<url><loc>${origin}${p}</loc></url>`).join("")}</urlset>`,
+);
+emit("robots.txt", `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`);
+emit(
+  "_headers",
+  `/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+/media/*
+  Cache-Control: public, max-age=86400
+`,
+);
+console.log(`Built ${out}\n${sizes.join("\n")}`);
