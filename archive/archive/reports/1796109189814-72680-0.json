@@ -1,0 +1,75 @@
+{
+  "already_captured": 0,
+  "awaiting_manual": [],
+  "blobs_deduplicated": 0,
+  "blobs_written": 0,
+  "captured": 0,
+  "captured_unpinned": 0,
+  "conflicts": 0,
+  "coverage_unobserved": [],
+  "exit": 4,
+  "failed_attempts": [
+    {
+      "reason": "HTTP 404 at https://www.stb.gov/wp-content/uploads/files/rsir/CTCO/ctco_data_2020-04-29.xlsx",
+      "target_id": "us041-ctco-ctco-data-2020-04-29-xlsx-1d678c51"
+    },
+    {
+      "reason": "HTTP 404 at https://www.stb.gov/wp-content/uploads/files/rsir/CSX/csx_data_2019-08-21.xlsx",
+      "target_id": "us041-csx-csx-data-2019-08-21-xlsx-c40d372f"
+    },
+    {
+      "reason": "HTTP 404 at https://www.stb.gov/wp-content/uploads/files/rsir/NS/ns_data_2019-07-31.xls",
+      "target_id": "us041-ns-ns-data-2019-07-31-xls-0adaa37e"
+    },
+    {
+      "reason": "HTTP 404 at https://www.stb.gov/wp-content/uploads/files/rsir/NS/ns_data_2019-05-15.xlsx",
+      "target_id": "us041-ns-ns-data-2019-05-15-xlsx-46cdfe09"
+    },
+    {
+      "reason": "HTTP 404 at https://www.stb.gov/wp-content/uploads/files/rsir/KCS/kcs_data_2019-02-20.xls",
+      "target_id": "us041-kcs-kcs-data-2019-02-20-xls-9c4ea9d5"
+    },
+    {
+      "reason": "HTTP 404 at https://www.stb.gov/wp-content/uploads/files/rsir/UP/up_data_2017-03-01.xls",
+      "target_id": "us041-up-up-data-2017-03-01-xls-8befafd9"
+    },
+    {
+      "reason": "HTTP 404 at https://www.stb.gov/wp-content/uploads/files/rsir/UP/up_data_2017-02-22.xls",
+      "target_id": "us041-up-up-data-2017-02-22-xls-ec8f9c08"
+    },
+    {
+      "reason": "HTTP 404 at https://www.stb.gov/wp-content/uploads/files/rsir/CSX/csx_data_2017-01-11.pdf",
+      "target_id": "us041-csx-csx-data-2017-01-11-pdf-2aada120"
+    },
+    {
+      "reason": "HTTP 404 at https://www.stb.gov/wp-content/uploads/files/rsir/BNSF/bnsf_data_2016-12-14.xls",
+      "target_id": "us041-bnsf-bnsf-data-2016-12-14-xls-b5c49239"
+    },
+    {
+      "reason": "HTTP 404 at https://www.stb.gov/wp-content/uploads/files/rsir/CP/cp_data_2016-10-12.xlsx",
+      "target_id": "us041-cp-cp-data-2016-10-12-xlsx-eb93d0b6"
+    }
+  ],
+  "http_requests": 10,
+  "integrity_failures": [],
+  "inventory_digest": "sha256:9ca24acfe3b33bfd2acb5bc1942c9a9f4577258ce47fc6e39a5625c8cc96aada",
+  "inventory_rows": 6582,
+  "io_errors": [],
+  "listed_title_missing": [],
+  "lost": 0,
+  "manifest_head": "sha256:2301acbb5322942f37359c8baa97406bdabd17abeb63b4ed5bfd0a6049ed954d",
+  "network_errors": 0,
+  "not_attempted": 10,
+  "partial": 0,
+  "planned": 0,
+  "refused": [],
+  "retries_attempted": 0,
+  "retries_recovered": [],
+  "retry_scheduled": [],
+  "revisions": 0,
+  "rows_written": 0,
+  "selected": 20,
+  "stopped_early": "10 consecutive HTTP failures; stopped so as not to keep requesting from a refusing server",
+  "storage_full": false,
+  "superseded": 0
+}
