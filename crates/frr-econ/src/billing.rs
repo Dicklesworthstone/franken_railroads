@@ -111,15 +111,14 @@ pub fn invoice(
         }
     }
     let detention = detention.filter(|d| d.released_ms <= horizon);
-    if let Some(d) = detention {
-        if d.placed_ms < delivery.arrival.t
+    if let Some(d) = detention
+        && (d.placed_ms < delivery.arrival.t
             || d.released_ms < d.placed_ms
-            || card.demurrage.is_none()
-        {
-            return Err(
-                "detention needs a quoted term and ordered arrival, placement and release".into(),
-            );
-        }
+            || card.demurrage.is_none())
+    {
+        return Err(
+            "detention needs a quoted term and ordered arrival, placement and release".into(),
+        );
     }
     let priced = price_episode(
         card,

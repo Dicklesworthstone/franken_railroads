@@ -1,6 +1,6 @@
 //! The departure admission projection uses the same custody transition code.
 
-use super::*;
+use super::{runtime::HandoffStep, *};
 use crate::{
     Phase,
     frontier::{ExternalRequest, Frontier, OriginCounter, assign_external},
@@ -129,9 +129,11 @@ impl BoundInterchange {
                     self.advance(
                         &mut state,
                         &mut roster,
-                        attempt,
-                        index,
-                        key,
+                        HandoffStep {
+                            attempt,
+                            index,
+                            key,
+                        },
                         &arrivals,
                         &cuts,
                     )

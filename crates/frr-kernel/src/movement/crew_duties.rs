@@ -7,9 +7,9 @@
 //! contact facts, exogenous overtime, or automatic deadline stops.
 
 use super::{
-    BoundCrews, CrewDutyProgram, CrewRelief, CrewReliefEvent, CrewTransportEvent, MovementError,
-    MovementReplay, MovementScript, Progress, ReplayEvent, ReplayGuards, ReplayOptions,
-    RunProgress, TrainCrewAssignment,
+    BoundCrews, CrewBinding, CrewDutyProgram, CrewRelief, CrewReliefEvent, CrewTransportEvent,
+    MovementError, MovementReplay, MovementScript, Progress, ReplayEvent, ReplayGuards,
+    ReplayOptions, RunProgress, TrainCrewAssignment,
 };
 use crate::{
     EntityKey, EventKey, KernelFault, Phase, Tick,
@@ -491,15 +491,12 @@ impl MovementReplay {
     ) -> Result<Self, MovementError> {
         Self::assemble_named(
             script,
-            options.switches,
-            options.handoffs,
-            options.possessions,
-            options.departures,
-            options.operating_plan,
+            options,
             guards,
-            None,
-            true,
-            CrewDutyProgram::default(),
+            CrewBinding {
+                assignments: None,
+                execute: Some(CrewDutyProgram::default()),
+            },
         )
     }
 
@@ -511,15 +508,12 @@ impl MovementReplay {
     ) -> Result<Self, MovementError> {
         Self::assemble_named(
             script,
-            options.switches,
-            options.handoffs,
-            options.possessions,
-            options.departures,
-            options.operating_plan,
+            options,
             guards,
-            Some(assignments),
-            true,
-            CrewDutyProgram::default(),
+            CrewBinding {
+                assignments: Some(assignments),
+                execute: Some(CrewDutyProgram::default()),
+            },
         )
     }
 
@@ -580,15 +574,12 @@ impl MovementReplay {
     ) -> Result<Self, MovementError> {
         Self::assemble_named(
             script,
-            options.switches,
-            options.handoffs,
-            options.possessions,
-            options.departures,
-            options.operating_plan,
+            options,
             guards,
-            assignments,
-            true,
-            program,
+            CrewBinding {
+                assignments,
+                execute: Some(program),
+            },
         )
     }
 

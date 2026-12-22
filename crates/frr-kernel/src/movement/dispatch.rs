@@ -293,12 +293,17 @@ fn check_movement(request: &DispatchRequest<'_>) -> Result<Boarding, DispatchErr
     Ok(boarding)
 }
 
+/// What stands where when a departure is prepared.
+struct Ground {
+    yards: BTreeMap<YardId, AnchorId>,
+    parked: BTreeMap<EntityKey, ParkedTrain>,
+    arrivals: BTreeMap<(EntityKey, EntityKey), CarArrival>,
+}
+
 fn prepare(
     source: &MovementReplay,
     work: &TerminalReplay,
-    yards: &BTreeMap<YardId, AnchorId>,
-    parked: &BTreeMap<EntityKey, ParkedTrain>,
-    arrivals: &BTreeMap<(EntityKey, EntityKey), CarArrival>,
+    ground: &Ground,
     request: &DispatchRequest<'_>,
     handoff: Option<&DispatchHandoff>,
     handoff_aware: bool,
@@ -307,7 +312,8 @@ fn prepare(
         return Err(DispatchError::EpochMismatch);
     }
     let boarding = check_movement(request)?;
-    let target = parked
+    let target = ground
+        .parked
         .get(&request.target.train)
         .ok_or(DispatchError::MissingParkedTrain(request.target.train))?;
     if target.yard != request.movement.from {
@@ -317,7 +323,7 @@ fn prepare(
         return Err(DispatchError::WrongCustodian(target.train));
     }
     for yard in [request.movement.from, request.movement.to] {
-        if !yards.contains_key(&yard) {
+        if !ground.yards.contains_key(&yard) {
             return Err(DispatchError::MissingYard(yard));
         }
     }
@@ -346,13 +352,12 @@ fn prepare(
             outbound: request.movement.carrier,
         });
     }
-    let arrival =
-        arrivals
-            .get(&(request.car, request.inbound))
-            .ok_or(DispatchError::MissingArrival {
-                car: request.car,
-                train: request.inbound,
-            })?;
+    let arrival = ground.arrivals.get(&(request.car, request.inbound)).ok_or(
+        DispatchError::MissingArrival {
+            car: request.car,
+            train: request.inbound,
+        },
+    )?;
     let transfer = if carrier_change {
         let supplied = handoff.ok_or(DispatchError::Handoff(
             super::interchange::HandoffError::MissingDeclaration(request.car),
@@ -427,7 +432,7 @@ fn prepare(
             _ => return Err(DispatchError::CarAlreadyMoved(request.car)),
         }
     };
-    if arrival.at != yards[&request.movement.from] {
+    if arrival.at != ground.yards[&request.movement.from] {
         return Err(DispatchError::WrongOrigin(request.car));
     }
     let mut prepared = Prepared {
@@ -633,15 +638,18 @@ fn compile(
             return Err(DispatchError::DuplicateCar(row.car));
         }
     }
+    let ground = Ground {
+        yards: by_yard,
+        parked: by_train,
+        arrivals,
+    };
     let mut prepared = ordered
         .iter()
         .map(|row| {
             prepare(
                 source,
                 work,
-                &by_yard,
-                &by_train,
-                &arrivals,
+                &ground,
                 row,
                 by_handoff.get(&(row.car, row.inbound)).copied(),
                 handoff_aware,
@@ -790,7 +798,14 @@ fn compile(
             earliest_departure: earliest,
         });
     }
-    let mut binding = bind(source, work, &by_yard, &by_train, &ordered, &switches);
+    let mut binding = bind(
+        source,
+        work,
+        &ground.yards,
+        &ground.parked,
+        &ordered,
+        &switches,
+    );
     if !by_handoff.is_empty() {
         let mut bytes = b"frr-kernel/terminal-dispatch-handoffs/v1\0".to_vec();
         bytes.extend(binding.to_bytes());

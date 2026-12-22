@@ -126,6 +126,14 @@ pub struct ReplayGuards {
     pub fuel: Option<FuelPlan>,
 }
 
+/// How a replay binds its crews: an outside scheduler's exact selections, if
+/// there are any, and the duty program to execute, if duties run as events.
+#[derive(Default)]
+struct CrewBinding {
+    assignments: Option<Vec<TrainCrewAssignment>>,
+    execute: Option<CrewDutyProgram>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MovementStage {
     Enter,
@@ -286,7 +294,7 @@ impl std::error::Error for MovementError {
 #[derive(Debug)]
 pub struct MovementRefusal {
     pub event: EventKey,
-    pub cause: MovementError,
+    pub cause: Box<MovementError>,
 }
 
 impl std::fmt::Display for MovementRefusal {
@@ -308,7 +316,7 @@ impl std::fmt::Display for MovementRefusal {
 
 impl std::error::Error for MovementRefusal {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(&self.cause)
+        Some(self.cause.as_ref())
     }
 }
 impl From<KernelFault> for MovementError {
@@ -425,11 +433,10 @@ impl MovementReplay {
     ) -> Result<Self, MovementError> {
         Self::assemble(
             script,
-            switch_plan,
-            Vec::new(),
-            Vec::new(),
-            None,
-            None,
+            ReplayOptions {
+                switches: switch_plan,
+                ..ReplayOptions::default()
+            },
             ReplayGuards::default(),
         )
     }
@@ -443,11 +450,11 @@ impl MovementReplay {
     ) -> Result<Self, MovementError> {
         Self::assemble(
             script,
-            switch_plan,
-            Vec::new(),
-            Vec::new(),
-            Some(departures),
-            None,
+            ReplayOptions {
+                switches: switch_plan,
+                departures: Some(departures),
+                ..ReplayOptions::default()
+            },
             ReplayGuards::default(),
         )
     }
@@ -461,11 +468,11 @@ impl MovementReplay {
     ) -> Result<Self, MovementError> {
         Self::assemble(
             script,
-            switch_plan,
-            Vec::new(),
-            Vec::new(),
-            None,
-            Some(plan),
+            ReplayOptions {
+                switches: switch_plan,
+                operating_plan: Some(plan),
+                ..ReplayOptions::default()
+            },
             ReplayGuards::default(),
         )
     }
@@ -474,15 +481,7 @@ impl MovementReplay {
         script: MovementScript,
         options: ReplayOptions,
     ) -> Result<Self, MovementError> {
-        Self::assemble(
-            script,
-            options.switches,
-            options.handoffs,
-            options.possessions,
-            options.departures,
-            options.operating_plan,
-            ReplayGuards::default(),
-        )
+        Self::assemble(script, options, ReplayGuards::default())
     }
 
     /// Bind each run's checked equipment proposal and separately supplied entry
@@ -517,15 +516,7 @@ impl MovementReplay {
         options: ReplayOptions,
         guards: ReplayGuards,
     ) -> Result<Self, MovementError> {
-        Self::assemble(
-            script,
-            options.switches,
-            options.handoffs,
-            options.possessions,
-            options.departures,
-            options.operating_plan,
-            guards,
-        )
+        Self::assemble(script, options, guards)
     }
 
     pub fn restore_with_guards(
@@ -550,15 +541,12 @@ impl MovementReplay {
     ) -> Result<Self, MovementError> {
         Self::assemble_named(
             script,
-            options.switches,
-            options.handoffs,
-            options.possessions,
-            options.departures,
-            options.operating_plan,
+            options,
             guards,
-            Some(assignments),
-            false,
-            CrewDutyProgram::default(),
+            CrewBinding {
+                assignments: Some(assignments),
+                execute: None,
+            },
         )
     }
 
@@ -614,39 +602,28 @@ impl MovementReplay {
 
     fn assemble(
         script: MovementScript,
-        switch_plan: Vec<ScheduledSwitch>,
-        handoffs: Vec<AdmittedHandoff>,
-        possessions: Vec<ScheduledPossession>,
-        departures: Option<Vec<DepartureConsist>>,
-        operating_plan: Option<OperatingPlan>,
+        options: ReplayOptions,
         guards: ReplayGuards,
     ) -> Result<Self, MovementError> {
-        Self::assemble_named(
-            script,
-            switch_plan,
-            handoffs,
-            possessions,
-            departures,
-            operating_plan,
-            guards,
-            None,
-            false,
-            CrewDutyProgram::default(),
-        )
+        Self::assemble_named(script, options, guards, CrewBinding::default())
     }
 
     fn assemble_named(
         mut script: MovementScript,
-        mut switch_plan: Vec<ScheduledSwitch>,
-        handoffs: Vec<AdmittedHandoff>,
-        possessions: Vec<ScheduledPossession>,
-        mut departures: Option<Vec<DepartureConsist>>,
-        mut operating_plan: Option<OperatingPlan>,
+        options: ReplayOptions,
         guards: ReplayGuards,
-        crew_assignments: Option<Vec<TrainCrewAssignment>>,
-        execute_crew_duties: bool,
-        crew_program: CrewDutyProgram,
+        crew: CrewBinding,
     ) -> Result<Self, MovementError> {
+        let ReplayOptions {
+            switches: mut switch_plan,
+            handoffs,
+            possessions,
+            mut departures,
+            mut operating_plan,
+        } = options;
+        let crew_assignments = crew.assignments;
+        let execute_crew_duties = crew.execute.is_some();
+        let crew_program = crew.execute.unwrap_or_default();
         if crew_assignments.is_some() && guards.crews.is_none() {
             return Err(MovementError::Script(
                 "named crew assignments require a crew movement plan",
@@ -887,7 +864,7 @@ impl MovementReplay {
     }
 
     pub fn step(&mut self) -> Result<Option<EventKey>, MovementError> {
-        self.step_with_context().map_err(|failure| failure.cause)
+        self.step_with_context().map_err(|failure| *failure.cause)
     }
 
     /// Spend one event attempt and retain its identity on refusal. Sliced
@@ -897,7 +874,10 @@ impl MovementReplay {
             return Ok(None);
         };
         self.step_event(key, event)
-            .map_err(|cause| MovementRefusal { event: key, cause })
+            .map_err(|cause| MovementRefusal {
+                event: key,
+                cause: Box::new(cause),
+            })
     }
 
     fn step_event(
@@ -1166,7 +1146,7 @@ impl MovementReplay {
 
     pub fn run(&mut self, max_events: u64) -> Result<MovementReport, MovementError> {
         self.run_to(None, max_events)
-            .map_err(|failure| failure.cause)
+            .map_err(|failure| *failure.cause)
     }
 
     /// Commit at most `max_events` events through the inclusive tick horizon.
@@ -1177,7 +1157,7 @@ impl MovementReplay {
         max_events: u64,
     ) -> Result<MovementReport, MovementError> {
         self.run_until_with_context(until, max_events)
-            .map_err(|failure| failure.cause)
+            .map_err(|failure| *failure.cause)
     }
 
     /// Like `run_until`, retaining the precise attempted key on refusal.
@@ -1202,7 +1182,10 @@ impl MovementReplay {
                 break;
             }
             self.step_event(event, payload)
-                .map_err(|cause| MovementRefusal { event, cause })?;
+                .map_err(|cause| MovementRefusal {
+                    event,
+                    cause: Box::new(cause),
+                })?;
         }
         Ok(self.report())
     }

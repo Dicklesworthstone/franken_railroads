@@ -19,6 +19,14 @@ pub(super) enum Action {
     Expire,
 }
 
+/// One scheduled step of a handoff attempt, with the key it is running under.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct HandoffStep {
+    pub(super) attempt: HandoffAttemptId,
+    pub(super) index: u32,
+    pub(super) key: EventKey,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Scheduled {
     pub(super) key: EventKey,
@@ -250,12 +258,15 @@ impl BoundInterchange {
         &self,
         state: &mut State,
         roster: &mut EntityRoster,
-        attempt: HandoffAttemptId,
-        index: u32,
-        key: EventKey,
+        step: HandoffStep,
         arrivals: &BTreeMap<(EntityKey, EntityKey), CarArrival>,
         cuts: &[CutFact],
     ) -> Result<(), HandoffError> {
+        let HandoffStep {
+            attempt,
+            index,
+            key,
+        } = step;
         let input = self.admitted.get(&attempt).ok_or(HandoffError::Snapshot)?;
         let event = self
             .schedule
@@ -725,9 +736,11 @@ impl MovementReplay {
             .advance(
                 &mut next,
                 &mut roster,
-                attempt,
-                index,
-                key,
+                HandoffStep {
+                    attempt,
+                    index,
+                    key,
+                },
                 &arrivals,
                 &facts,
             )

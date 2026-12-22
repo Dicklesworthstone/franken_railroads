@@ -351,7 +351,7 @@ fn shortage_is_atomic() {
             assert_eq!(prior, failure.event);
         }
         assert!(
-            matches!(failure.cause, MovementError::Fuel(FuelError::TankShortage {
+            matches!(*failure.cause, MovementError::Fuel(FuelError::TankShortage {
             locomotive, train, available_ml: 0, required_ml: 10, ..
         }) if locomotive == key(7, 1) && train == key(2, 1))
         );
