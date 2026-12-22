@@ -12,6 +12,8 @@ Every number the system emits says how it is known. An admitted filing can be re
 
 For the **[offline 3D freight simulator](#compare-distributed-power-on-the-mojave-corridor)**,
 open `franken_railroads/Start.html` on the prepared drive. Choose
+**[Train sheet](#why-does-the-rear-still-hold-the-section)** to inspect
+the exact order of a Rust simulation’s movements and work releases, or
 **[Separation](#does-zero-wheel-load-mean-a-gap)** to follow a wheel through
 unloading, clearance and return. **[Crosslevel](#what-can-an-axle-average-hide)**
 compares left and right loads. **[Suspension](#how-does-a-dip-change-traction)**
@@ -92,9 +94,10 @@ FRR_RAIL_SNAPSHOT="$data/replay" python3 -B -m unittest discover -s tools/public
 
 Open **`franken_railroads/Start.html`** at the root of the prepared USB
 drive. Bookmark this file. The same launcher on the scratch SSD opens
-the standalone edition. Both start in the **BDX-0099** distributed-power
+the standalone edition. Both start in the **BDX-0103** distributed-power
 experiment. The full edition also has the national archive and markings.
-The 3D viewer is an offline research tool separate from the Rust kernel.
+The 3D dynamics and the Rust kernel run separate experiments.
+The viewer also reads [kernel train sheets](#why-does-the-rear-still-hold-the-section).
 It uses FrankenThreeD for rendering and poses and JavaScript reductions
 of FrankenSim models for contact, longitudinal and vertical dynamics.
 
@@ -276,8 +279,9 @@ saving a trial without readings.
 
 #### File identity, compatibility and reproduction
 
-BDX-0099 saves the inspection in `inspection`. Its frame, unit, link,
-car, freight wheel and gap indices start at zero. The powered axle
+From BDX-0099 onward, trial files save the inspection in `inspection`.
+Its frame, unit, link, car, freight wheel and gap indices start at zero.
+The powered axle
 selectors start at one. `focus` distinguishes the event clock from the
 nearest train frame. `reference_comparison` contains the reference
 inputs and inspection, changed fields, both summaries, any pinned
@@ -291,25 +295,39 @@ The viewer accepts local trial files up to 96 MB. Rail and observation
 inputs retain their separate 2 MB and 16 MB limits. Both editions use
 the same route and equipment. Their page IDs differ. A changed source,
 unsupported setting, invalid selection or disagreement with a
-BDX-0099 result leaves the active run in place. For a supported older
+current-edition result leaves the active run in place. For a supported older
 edition with a different computed result, review the first differing
-field. **Run older inputs in this edition** explicitly discards the old
-output and labels the fresh result. Older exports without an inspection
+field. This also applies if the only difference occurs in a pinned
+reference. **Run older inputs in this edition** uses the freshly solved
+recipes, discards the old results and labels the fresh comparison. A
+malformed reference or unsupported option still prevents reopening.
+Older exports without an inspection
 use the saved event cursor when present, otherwise a default camera
 and the 3.2 s sample or last available frame. A former orbit, unrecorded
 selection or missing sensor input cannot be reconstructed.
 
-Ten archived trials from BDX-0091 through BDX-0098 reproduced in offline
-Chromium, including a partial reload. The BDX-0097 split-rail file used
+All twelve archived trials from BDX-0091 through BDX-0099 reproduced in
+offline Chromium, including a partial reload, a saved reference comparison
+and a stopped trial with 50 frames. The BDX-0097 split-rail file used
 the former fixed rail coefficients, represented by unit multipliers.
-Node and Chromium differed in some floating-point fields on all ten
-trials. The numerical test separately checks the rerun against a direct
-solver call in Node. No tolerance is applied to claim a browser match.
+Node 26.8.1 differed from the Chromium exports on at least one
+floating-point field in each of the 12 trials. The numerical test
+checked each rerun against a direct solver call in Node, including the
+pinned reference. No tolerance is applied to claim a browser match.
 
-| BDX-0099 edition | SHA-256 of `current/index.html` |
+The prior pages remain archived by digest. Use `Start.html` for the
+current viewer. BDX-0096 and BDX-0100 through BDX-0102 did not ship
+viewer trial formats.
+
+| Historical edition | SHA-256 of the archived BDX-0099 page |
 | --- | --- |
 | National | `6ed2abaafa4ca0e26aeb767ac14ee5d39ecac5c1a34ba11a5a1cf1f1354edacc` |
 | Standalone | `6296d8fee56667bbcf7ebce04b7cfe117d80633acd102e7b40146bedf5b4dd6c` |
+
+| Current edition | SHA-256 of the complete BDX-0103 page |
+| --- | --- |
+| National | `67ee78e739be779904dc403b5ffa2ca51739b4fa5663326e8ddfbe507fd6bbbe` |
+| Standalone | `05302992b73c6ad347e7f9679f6be43b0a9cb9989ebb89ca716e16b870a9978f` |
 
 Use the [offline test environment](#compare-distributed-power-on-the-mojave-corridor)
 and [trial checks](tools/public_rail/test_trial.cjs). `FRR_TWIN` names the
@@ -333,8 +351,9 @@ node tools/public_rail/test_trial.cjs --browser --older
 
 The launcher opens `current/index.html#distributed` under the edition's
 output directory. Other starting modes are `#coupled` (two leading units),
-`#axles` (rigid baseline), `#motion` (stop and restart) and `#mojave`
-(corridor). Append the mode to `Start.html` or open the corresponding
+`#axles` (rigid baseline), `#motion` (stop and restart), `#mojave`
+(corridor) and `#sheet` (Shortline replay). Append the mode to
+`Start.html` or open the corresponding
 current page directly in a new tab.
 
 The download records `edition`, `edition_mode`, `build_id`, profile
@@ -581,7 +600,7 @@ event time below the plot comes from the 0.25 ms solver.
   restores the distributed-power experiment without service brakes.
 * For a direct bookmark open `current/index.html#brakes` in a new tab
   under the edition's output directory. The stable launcher defaults
-  to distributed power. Check the header for **BDX-0099**. Keep the
+  to distributed power. Check the header for **BDX-0103**. Keep the
   launcher as the entry point when replacing an edition.
 
 **What changed in the experiment?** At 18 mph, 80% load and a 15 psi
@@ -934,7 +953,7 @@ absolute path when running the sweep against another edition.
 ### What happens when motor torque reverses?
 
 Open **`franken_railroads/Start.html` → Geared drive** on either prepared
-drive. The header should read **BDX-0099**. To bookmark the cutaway
+drive. The header should read **BDX-0103**. To bookmark the cutaway
 directly, append `#geared` to the **current page** in a new tab.
 The launcher itself defaults to distributed power. Older build directories
 and files named `archived-*.html` are historical or rebuild inputs.
@@ -1916,6 +1935,17 @@ corresponding `b` copy when they exactly match the prior edition named
 by `--previous`. Substitute the four digits of the edition being replaced.
 The publisher checks preserved bytes on repeat and refuses a downgrade.
 
+When upgrading the original launcher to BDX-0103, include
+`--upgrade-launcher` with `--previous` on both preview and apply.
+The publisher accepts the exact previous launcher for that location or
+the new launcher. It preserves the previous bytes beside `Start.html`
+in `.archived-start-<sha256>.html` and installs the new launcher last.
+The national upgrade also uses `--retire verification-0099-final-a=SHA256`
+and `--retire verification-0099-final-b=SHA256` with the
+[previous national digest](#file-identity-compatibility-and-reproduction).
+Keep `--forward-legacy` separate. The seven archive forwarders retain
+their original bytes so that source verification still works.
+
 ### Which simulator page should I keep?
 
 Bookmark **`franken_railroads/Start.html`** on each drive. The normal
@@ -1924,10 +1954,16 @@ the standalone viewer. Use the edition in the header and the build ID
 in a downloaded trial to identify a run. A page named `archived-*.html`
 is historical evidence. Opening one explicitly runs old code.
 
+Use **`Start.html#sheet`** for the [train sheet](#why-does-the-rear-still-hold-the-section)
+or **`Start.html#separation`** for the wheel separation experiment.
+The launcher also accepts `#coupled`, `#axles`, `#brakes`, `#slide`,
+`#geared`, `#suspension`, `#crosslevel`, `#motion` and `#mojave`.
+A missing or unknown mode opens distributed power.
+
 The old USB paths under `terrain` for `twin`, `us-3d`, `us-runs`,
 their three `-repeat` copies and `mojave` now forward to the current
 national page. This includes the early `us-runs/index.html` bookmark.
-Together with the earlier migrations, 32 national and five standalone
+Together with the earlier migrations, 34 national and five standalone
 bookmarks forward to the corresponding installed editions. The two
 current verification builds are reproducibility copies. Hidden rejected
 builds and digest-named archives remain separate from launch paths.
@@ -1961,7 +1997,7 @@ With both drives mounted, run the installation checks below at the
 source revision used to build the viewer. The full bookmark test checks
 both launchers, every visible historical index and its digest-named
 archive, and the two byte-identical national verification copies. It opens
-the 37 old bookmarks in offline Chromium, checks edition and build ID,
+the 39 old bookmarks in offline Chromium, checks edition and build ID,
 and selects arc 316552 through the national layer path. Without `--all`
 it exercises the seven oldest national paths. The publication test
 reconstructs each installed page from archived inputs and exercises
@@ -4581,6 +4617,121 @@ the attempted tick and event key. Any earlier safe cut remains available
 under `checkpoints` and the batch has no successful aggregate. Use
 `--slice-events 1` to keep the cut immediately before a refused event.
 Changing a rate, stock or duty requires a fresh run.
+
+### Why does the rear still hold the section?
+
+Open **Train sheet** at the top of the current viewer on either drive.
+For a direct bookmark, use `franken_railroads/Start.html#sheet`. The example
+uses the [Shortline work scenario](#can-a-train-enter-when-the-work-window-ends)
+from the Rust simulation. It is a synthetic meet on generated track.
+The Mojave 3D experiment has its own route, equipment, clock and solver.
+Opening the sheet pauses playback. Close it to return to the same trial.
+
+The chart opens at event **24 of 57** with work enabled. Time runs
+left to right. Section numbers at the left identify physical resources.
+The middle rows include both routes through the passing location.
+Vertical spacing represents track order, without a mileage scale.
+Mint is eastbound, gold is westbound and violet marks work protection.
+At the white cursor, the right column shows which sections each train
+holds. The striped part of a band begins when the head exits. The rear
+still occupies the section until it clears.
+
+1. Tap the long striped band on section **7**. The westbound head
+   exits at **00:12:24.258**. The train waits **23 min 56.713 s** before
+   entering section 2. Meanwhile the eastbound train traverses 3 and 10.
+   Press **Rear clear** to jump to **00:36:34.159**. The westbound rear
+   still needed 13.188 seconds after the next entry. Charging occupancy
+   only to head exit would omit **24 min 9.901 s** on section 7.
+2. Choose **Release**. Work has just released 12 sections, but neither
+   train has entered. Step forward twice. The clock stays at **00:05:00.000**
+   for events 12, 13 and 14. Phase 2 releases protection before phase 3
+   admits the trains. A clock alone cannot identify this state.
+3. Pick **Overrun**. The crew still holds the sections at the scheduled
+   deadline. The stage buttons distinguish completion of the job from
+   clearance and release. **Meter** shows an earlier reading taken
+   while both trains were idle.
+4. Switch to **No work** to inspect the same movement on an earlier
+   schedule. A work stage has no counterpart, so the viewer selects the
+   first train entry. In the paired exports all 45 movement events shift
+   by five minutes, including the last rear clearance. The three early
+   meter readings change from six consumption rows to none. Both runs
+   consume **339,285 mL** in whole units. The model meters only powered
+   head traversal. It excludes idling and yard movements, so it cannot
+   estimate the fuel cost of this wait.
+
+Use the arrows to step by commit. **Home** and **End** jump to the limits.
+The event selector includes switches and fuel actions as well as train
+and work stages. The cards show assigned equipment and crews, departure
+mass and length, and current occupancy. A locomotive and a crew member
+can have the same serial in their separate registries.
+
+#### Inspect your own run
+
+Use the [run_work_meet helper](#can-a-train-enter-when-the-work-window-ends)
+and fresh output names. The two full commands below reproduce the bundled
+pair for seed 42. The third stops with the overrun committed.
+
+```sh
+run_work_meet run-physical --seed 42 --train-sheet baseline.json --report baseline-run.json
+run_work_meet run-physical --seed 42 --possessions fixtures/shortline/replay-work.json \
+  --train-sheet work.json --report work-run.json
+run_work_meet run-physical --seed 42 --possessions fixtures/shortline/replay-work.json \
+  --max-events 10 --checkpoint work.cp --train-sheet paused.json --report paused-run.json
+run_work_meet run-physical --seed 42 --possessions fixtures/shortline/replay-work.json \
+  --resume work.cp --train-sheet resumed.json --report resumed-run.json
+```
+
+Choose **Open JSON** inside the sheet. Select `paused.json` to see a run
+with 10 commits and 47 pending events. There is no release or entry yet.
+The chart stops at the last commit. An open band touching its right edge
+does not imply clearance. The admitted train paths remain listed even if
+a train has yet to enter. **Save sheet** writes the same event prefix,
+independent of the selected cursor. Use `--resume` with the native
+checkpoint to continue a run. Neither a sheet nor an axle experiment
+contains a restorable kernel state.
+
+The [exporter](xtask/src/run_physical/sheet.rs) joins committed movement
+observations, switching, work stages and fuel transactions by the full
+kernel key. The key orders milliseconds, round, phase, target, origin and
+origin sequence. A head exit can debit several locomotives in one commit.
+A meter can advance the frontier without changing stock. The exporter
+checks the count and frontier against the replay. Trace and checkpoint
+digests come from that same replay. Wide quantities, signed ticks and
+sequence numbers use decimal strings. Entity keys use fixed-width hex.
+
+The [offline reader](tools/public_rail/sheet.js) accepts
+`frr.train-sheet/v1` from either Shortline card up to 8 MiB, 20,000
+commits and 4,096 sections. It checks event order and occupancy,
+the declared paths, work stages, fuel intervals and whole-millilitre
+accounting with fractional carry. The chart rounds pixel positions.
+The cursor uses integer times and separate commit indices. Structural
+checks cannot establish the origin of a local file or authenticate its
+digests. For that, rerun the pinned scenario in Rust and compare the
+trace, checkpoint and complete exported sheet.
+
+The [bundled pair](fixtures/shortline/train-sheet-example.json) came
+from two executions of the native command. [Command tests](xtask/tests/physical_sheet.rs)
+compare its fields with fresh exports and compare the main report with
+and without the sheet. The [viewer tests](tools/public_rail/test_sheet.cjs)
+use the same offline environment as the trial checks. To check the
+cursor at every cut, set `FRR_SHEETS` to newline-delimited native sheets
+from the paired test, including the two complete files, all 58 prefixes
+and the six resumed runs. The SSD keeps those 66 exports in
+`franken_railroads/evidence-0103/commits.jsonl`, together with the two
+viewer downloads `work-sheet.json` and `baseline-sheet.json` and desktop
+and phone images. Open the individual JSON files in the viewer.
+The newline-delimited file is input for the numerical check below.
+All 58 prefix states, including the empty and complete runs, matched
+the corresponding cursor positions on the full sheet. All six resumed
+exports matched the uninterrupted run. These checks compare two views
+of the same simulated events. They cannot validate a real timetable.
+
+```sh
+export FRR_TWIN="$BUILD_SSD/franken_railroads/current"
+export FRR_SHEETS="$BUILD_SSD/franken_railroads/evidence-0103/commits.jsonl"
+node tools/public_rail/test_sheet.cjs
+node tools/public_rail/test_sheet.cjs --browser
+```
 
 ### Can a train enter when the work window ends?
 

@@ -403,6 +403,7 @@ pub struct MovementReplay {
     power_key: EntityKey,
     fuel: Option<BoundFuel>,
     fuel_key: EntityKey,
+    fuel_action_keys: Vec<EventKey>,
     fuel_events: Vec<FuelEvent>,
     roster_key: EntityKey,
     input_digest: ContentHash,
@@ -878,6 +879,7 @@ impl MovementReplay {
             power_key,
             fuel,
             fuel_key,
+            fuel_action_keys: Vec::new(),
             fuel_events: Vec::new(),
             roster_key,
             input_digest,
@@ -1322,6 +1324,17 @@ impl MovementReplay {
 
     pub fn script_digest(&self) -> ContentHash {
         self.input_digest
+    }
+
+    /// Admitted paths, including any unexecuted steps. For realized occupancy
+    /// use `observations` and the corresponding unit in `track_resources`.
+    pub fn planned_runs(&self) -> &[TrainRun] {
+        &self.script.runs
+    }
+
+    /// Fixed resource geometry from the same script as the observations.
+    pub fn track_resources(&self) -> &[TrackResource] {
+        &self.script.resources
     }
 
     /// The pinned clock shared by physical event ticks and connected adapters.

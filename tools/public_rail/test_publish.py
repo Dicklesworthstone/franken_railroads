@@ -55,6 +55,60 @@ class Publication(unittest.TestCase):
         self.assertEqual(self.live.read_bytes(), specimen("0092"))
         print("Dry run, bookmark, exact archived pages, idempotent re-run and next promotion.")
 
+    def test_upgrade_launcher(self):
+        old = launcher("current/index.html", legacy=True)
+        start = write(self.root/"Start.html", old)
+        data = write(self.live, specimen("0099")).read_bytes()
+        digest = sha256(data).hexdigest()
+        saved = self.root/(".archived-start-"+sha256(old).hexdigest()+".html")
+        a = write(self.root/"next-a.html", specimen("0103"))
+        b = write(self.root/"next-b.html", specimen("0103"))
+
+        def promote_pair(apply, upgrade=True):
+            return promote(self.root, self.root, a, b, previous=digest, apply=apply,
+                           upgrade_launcher=upgrade)
+
+        self.assertRaises(FileExistsError, promote_pair, True, False)
+        self.assertEqual(promote_pair(False), 2)
+        self.assertFalse(saved.exists())
+        self.assertEqual(start.read_bytes(), old)
+        self.assertEqual(self.live.read_bytes(), data)
+        self.assertEqual(promote_pair(True), 2)
+        self.assertEqual(promote_pair(True), 0)
+        self.assertEqual(saved.read_bytes(), old)
+        self.assertEqual(start.read_bytes(), launcher("current/index.html"))
+        for mode in [b"#brakes", b"#slide", b"#geared", b"#suspension", b"#crosslevel",
+                     b"#separation", b"#sheet"]:
+            self.assertIn(mode, start.read_bytes())
+            self.assertNotIn(mode, old)
+        self.assertEqual(launcher("../current/index.html"), launcher("../current/index.html", legacy=True))
+        print("Launcher-only mode additions, exact original preserved, preview and repeat.")
+
+    def test_launcher_preflight(self):
+        old = launcher("current/index.html", legacy=True)
+        for case in ("altered", "occupied", "linked", "missing", "wrong-backup"):
+            root = self.root/case
+            live = write(root/"current/index.html", specimen("0099"))
+            previous = sha256(live.read_bytes()).hexdigest()
+            start = root/"Start.html"
+            saved = root/(".archived-start-"+sha256(old).hexdigest()+".html")
+            if case == "altered":
+                write(start, old+b" ")
+            elif case == "linked":
+                start.symlink_to(write(root/"copy", old))
+            elif case == "occupied":
+                write(start, old)
+                write(saved, old)
+            elif case == "wrong-backup":
+                write(start, launcher("current/index.html"))
+                write(saved, old+b" ")
+            a = write(root/"next-a", specimen("0103"))
+            b = write(root/"next-b", specimen("0103"))
+            self.assertRaises((ValueError, FileExistsError), promote, root, root, a, b,
+                              previous=previous, apply=True, upgrade_launcher=True)
+            self.assertEqual(live.read_bytes(), specimen("0099"))
+        print("Launcher alias, missing, changed or occupied archive stopped before viewer promotion.")
+
     def test_verification_bookmarks(self):
         self.install()
         old = write(self.root/"verification-0091-final-a/index.html", self.a.read_bytes())

@@ -317,7 +317,7 @@ function optional(saved,result){
 function prepare(saved,context){
   const older=saved?.edition!==edition
   check(saved?.schema==="frr.axle-experiment/v1"&&typeof saved.edition==="string"&&
-    /^BDX-\d{4}$/.test(saved.edition)&&saved.edition>="BDX-0091"&&saved.edition<=edition&&
+    (!older||/^BDX-009[1-57-9]$/.test(saved.edition))&&
     ["standalone","archive"].includes(saved.edition_mode)&&typeof saved.build_id==="string"&&
     /^[a-f0-9]{64}$/.test(saved.build_id),"Expected an identified ET44AC trial from a supported edition")
   const same=saved.build_id===context.build_id
@@ -336,7 +336,9 @@ function prepare(saved,context){
   for(const k of ["engine","car_source","dimensions","grade_sections_m","contact_model","frankensim_revision",
     "arcs","calibrated_unit","measured_grade"])
     check(!mismatch(run[k],saved[k]),"Source or route mismatch in "+k)
-  const view=older?legacyView(saved,run):saved.inspection
+  // Only pages before BDX-0099 lack a saved inspection. Intervening
+  // native CLI work never shipped a browser experiment format.
+  const view=saved.edition<"BDX-0099"?legacyView(saved,run):saved.inspection
   inspect(result,view)
   optional(saved,result)
   const source={edition:saved.edition,edition_mode:saved.edition_mode,build_id:saved.build_id,same_build:same}
@@ -351,13 +353,20 @@ function prepare(saved,context){
   result.origin={...source,difference:change}
   if(saved.reference_comparison){
     const c=saved.reference_comparison
+    check(saved.edition>="BDX-0099"&&c.schema==="frr.trial-contrast/v1","Unsupported reference comparison")
+    keys(c,["schema","reference","inspection","reference_options","reference_residuals","readings",
+      "changes","base","active","matched","active_minus_reference"])
     const base=solve(c.reference,context)
     check(!mismatch(recipe(base.run),c.reference),"Invalid reference inputs")
     inspect(base,c.inspection)
     optional(c.reference_options,base)
     result.ref=reference(base.run,base.view,base)
+    check(!mismatch(result.ref.options,c.reference_options),"Invalid reference options")
     const difference=mismatch(contrast(result.ref,run,result),c,"reference_comparison")
-    check(!difference,"Recomputed result differs at "+difference)
+    // A second solver run can diverge independently of the active one.
+    // Keep the first mismatch and require explicit reuse of both recipes.
+    if(difference&&!older)throw Error("Recomputed result differs at "+difference)
+    result.origin.difference??=difference
   }else result.ref=reference(run,view,result)
   return result
 }

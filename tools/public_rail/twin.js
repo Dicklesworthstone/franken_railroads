@@ -8,12 +8,15 @@ import brakes from "./brakes.js"
 import {wheelIndex} from "./wheel_panel.js"
 import {dynamometer} from "./dynamometer.js"
 import experiments from "./trial.js"
+import {trainSheet} from "./sheet_panel.js"
 import links from "./link_run.js"
 import {corridor} from "./mojave.js"
 import {stock as rollingStock,trucks,gearbox,suspensionKit,axleSection,shared,disposeStock} from "./iron.js"
 import {daylight,disposeCountry,footprint,landscapeMaterial,meadow,roadbed,studioFloor,timbering,sleeper,spikeHeads,rails,turf} from "./country.js"
 
 const $=id=>document.getElementById(id)
+// The read-only event view also works without a 3D graphics context.
+const sheet=trainSheet($)
 const data=JSON.parse($("payload").textContent)
 const {engine,models,rail,sites,stock}=data
 const locoGeometry=axles.geometry(engine)
@@ -443,6 +446,7 @@ function station(){
   return value>=end-1e-8?end:Math.max(Number(slider.min),value)
 }
 let vehiclesOnRail=[], trip=null, animation=0, previous=null, finished=false
+sheet.onOpen=()=>{if(animation)stop(false)}
 function readout(){
   const national=view==="link"
   const h=at(station()).y+(view==="loop"?900:0)
@@ -1478,6 +1482,7 @@ $("dusk").onclick=()=>{
   draw()
 }
 document.addEventListener("keydown",e=>{
+  if($("sheet").open)return
   if(!e.repeat&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&e.key.toLowerCase()==="h"&&
      !e.target.matches("input,textarea,select")&&view!=="history")$("labels").click()
 })

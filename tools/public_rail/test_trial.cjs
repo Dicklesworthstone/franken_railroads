@@ -15,7 +15,8 @@ const trials=require("./trial.js")
 const context={engine,models,source,edition_mode:read("relief").standalone?"standalone":"archive",
   build_id:html.match(/id="edition" data-build="([a-f0-9]{64})"/)[1]}
 const oldFiles=["0091/distributed","0092/distributed","0092/service","0093/wheel-slide","0094/geared",
-  "0095/suspension","0097/crosslevel","0098/separation","0098/reload","0098/reopening"]
+  "0095/suspension","0097/crosslevel","0098/separation","0098/reload","0098/reopening",
+  "0099/comparison","0099/stopped"]
 function evidence(name){
   return join(process.env.FRR_EVIDENCE,"evidence-"+name+".json")
 }
@@ -31,12 +32,18 @@ function calculate({car,reverse,train,origin_m,requested_origin_m,input}){
 function legacy(){
   for(const name of oldFiles){
     const saved=trials.parse(fs.readFileSync(evidence(name),"utf8"))
-    const {run,origin,detail}=trials.prepare(saved,context)
+    const {run,origin,detail,ref}=trials.prepare(saved,context)
     const fresh=calculate(run)
     assert.deepEqual(run.frames,fresh.frames)
     assert.equal(run.edition,edition)
     assert.equal(origin.edition,saved.edition)
     assert.equal(detail?.seconds,saved.ride_window?.cursor_s??saved.drive_window?.cursor_s)
+    if(saved.reference_comparison){
+      const other=calculate(saved.reference_comparison.reference)
+      assert.deepEqual(ref.history,trials.history(other))
+      assert.deepEqual(ref.inspection,saved.reference_comparison.inspection)
+      assert.equal(ref.summary.metrics.speed_mps,other.frames.at(-1).speed_mps)
+    }
     console.log(name,run.frames.length,"frames · first difference",origin.difference,"· cursor",detail?.seconds)
   }
 }
@@ -207,6 +214,10 @@ async function older({start,el,download,upload,ready}){
     assert.equal(copy.edition,edition)
     assert.equal(copy.build_id,context.build_id)
     assert.deepEqual(copy.train,original.train)
+    if(name.startsWith("0099/")){
+      assert.deepEqual(copy.inspection,original.inspection)
+      if(original.reference_comparison)assert.deepEqual(copy.reference_comparison,original.reference_comparison)
+    }
     if(name==="0097/crosslevel")original.input.ride={rail_k_factor:1,rail_c_factor:1,...original.input.ride}
     assert.deepEqual(copy.input,original.input)
     assert.equal(copy.inspection.focus?.cursor_s,original.ride_window?.cursor_s??original.drive_window?.cursor_s)
@@ -222,7 +233,7 @@ async function older({start,el,download,upload,ready}){
     result.push(row)
   }
   const matches=result.filter(x=>!x.difference).length
-  assert.equal(result.length,10)
+  assert.equal(result.length,12)
   console.log("older",result.length,"rerun,",matches,"exact matches,",result.length-matches,"different")
   save("older.json",JSON.stringify(result,null,2))
 }
@@ -390,6 +401,21 @@ async function edits({start,el,download,upload,open,ready,page,canvas}){
   assert.match(fresh.reopened_from.difference,/frames/)
   assert.notEqual(fresh.frames.at(-1).speed_mps,prior.frames.at(-1).speed_mps)
   assert.match(await el("refSource").textContent(),/inputs only/)
+  const savedPair=JSON.parse(fs.readFileSync(evidence("0099/comparison"),"utf8"))
+  const drift=structuredClone(savedPair)
+  drift.reference_comparison.base.metrics.speed_mps+=.01
+  await open(drift,"differs at reference_comparison.base.metrics.speed_mps")
+  assert.deepEqual((await download()).reference_comparison,fresh.reference_comparison)
+  await el("reuseInputs").click()
+  await ready()
+  const redone=await download()
+  assert.equal(redone.reopened_from.difference,"reference_comparison.base.metrics.speed_mps")
+  assert.deepEqual(redone.reference_comparison,savedPair.reference_comparison)
+  assert.match(await el("refSource").textContent(),/inputs only/)
+  drift.reference_comparison.reference_options.extra=true
+  await open(drift,"Invalid reference options")
+  assert.ok(await el("reuseInputs").isHidden())
+  assert.deepEqual((await download()).reference_comparison,redone.reference_comparison)
   await page.setViewportSize({width:390,height:900})
   await open(branch)
   await el("refChannel").selectOption("min_N")
@@ -412,7 +438,7 @@ async function edits({start,el,download,upload,open,ready,page,canvas}){
     assert.equal(here.build_id,context.build_id)
   }
   console.log("edits · linked graph, unpin, restore, branch, stopped, mixed clocks, observations, stale read,",
-    corruptions.length,"refusals, older mismatch, 390px, WebGL, cross-edition",!!process.env.FRR_COMPARE_TRIAL)
+    corruptions.length+1,"refusals, older active and reference mismatches, 390px, WebGL, cross-edition",!!process.env.FRR_COMPARE_TRIAL)
 }
 
 function inputs(mode){
@@ -488,6 +514,8 @@ function refusal(saved){
   for(const bad of [{schema:"frr.link-experiment/v1"},{edition:"BDX-9900"},{edition_mode:"unknown"},{build_id:"unidentified"},
     {profile_sha256:{dem:source.dem_sha256,layer:"f".repeat(64)}},{car:"future-car"},{engine:{}},{reverse:0},
     {origin_m:300},{origin_m:0,requested_origin_m:-20},{frames:[]}])reject({...d,...bad})
+  for(const n of ["0096","0100","0101","0102"])
+    reject({...d,edition:"BDX-"+n,build_id:"5".repeat(64)},/supported edition/)
   for(const bad of [{engines:0},{cars:61},{cars:1.1},{mph:61},{mph:"12"},{load:.37},{efficiency:.55},{rolling:.0001},{grade:.01}]){
     reject({...d,train:{...d.train,...bad}})
   }

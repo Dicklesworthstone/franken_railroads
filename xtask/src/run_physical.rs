@@ -5,6 +5,7 @@ mod freight;
 pub(crate) mod fuel;
 mod operating;
 mod power;
+mod sheet;
 pub(crate) mod source;
 pub(crate) mod work;
 
@@ -38,7 +39,7 @@ use std::{
     process::ExitCode,
 };
 
-const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--power <fleet.json>] [--fuel <fuel.json>] [--possessions <work.json>] [--operation <owner|trackage|haulage>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>]";
+const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--power <fleet.json>] [--fuel <fuel.json>] [--possessions <work.json>] [--operation <owner|trackage|haulage>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>] [--train-sheet <file>]";
 
 struct Options<'a> {
     card: &'a str,
@@ -54,11 +55,26 @@ struct Options<'a> {
     checkpoint: Option<&'a str>,
     resume: Option<&'a str>,
     report: Option<&'a str>,
+    train_sheet: Option<&'a str>,
 }
 
 /// Recognize symlinks and (on Unix) hard links to the same source.
 pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
+    // A pair of not-yet-created outputs can have the same leaf beneath
+    // different spellings of one directory, including a symlinked parent.
+    let parent = |p: &Path| {
+        let dir = p.parent()?;
+        std::fs::canonicalize(if dir.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            dir
+        })
+        .ok()
+    };
     if a == b
+        || (a.file_name().is_some()
+            && a.file_name() == b.file_name()
+            && parent(a).zip(parent(b)).is_some_and(|(a, b)| a == b))
         || std::fs::canonicalize(a)
             .ok()
             .zip(std::fs::canonicalize(b).ok())
@@ -84,6 +100,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     let mut power = None;
     let mut fuel = None;
     let mut possessions = None;
+    let mut train_sheet = None;
     let mut args = args.iter().map(String::as_str);
     while let Some(flag) = args.next() {
         let value = args
@@ -118,6 +135,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
             "--checkpoint" if checkpoint.is_none() => checkpoint = Some(value),
             "--resume" if resume.is_none() => resume = Some(value),
             "--report" if report.is_none() => report = Some(value),
+            "--train-sheet" if train_sheet.is_none() => train_sheet = Some(value),
             _ => return Err(format!("unknown or repeated option {flag}")),
         }
     }
@@ -125,6 +143,14 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
         && same_file(Path::new(checkpoint), Path::new(report))
     {
         return Err("checkpoint and JSON report must use different files".into());
+    }
+    if let Some(sheet) = train_sheet
+        && [checkpoint, resume, report]
+            .into_iter()
+            .flatten()
+            .any(|other| same_file(Path::new(sheet), Path::new(other)))
+    {
+        return Err("train sheet must be separate from checkpoint, resume and JSON report".into());
     }
     if power.is_some() && freight.is_none() {
         return Err("--power requires --freight with a force-checked locomotive complement".into());
@@ -151,7 +177,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
             ));
         }
         seen.push(input);
-        for output in [checkpoint, report].into_iter().flatten() {
+        for output in [checkpoint, report, train_sheet].into_iter().flatten() {
             if same_file(input, Path::new(output)) {
                 return Err(format!("{kind} input and output must use different files"));
             }
@@ -171,6 +197,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
         checkpoint,
         resume,
         report,
+        train_sheet,
     })
 }
 
@@ -603,6 +630,13 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         report["original_schedule_kind"] = report["schedule_kind"].clone();
         report["schedule_kind"] = json!("protected_routes");
         report["maintenance"] = work.report(&replay);
+    }
+    if let Some(path) = options.train_sheet {
+        let mut bytes = serde_json::to_vec(&sheet::project(&replay, &result, &report)?)
+            .map_err(|e| e.to_string())?;
+        bytes.push(b'\n');
+        write_report(Path::new(path), &bytes)
+            .map_err(|e| format!("write train sheet {path}: {e}"))?;
     }
     Ok(report)
 }

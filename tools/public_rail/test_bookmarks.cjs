@@ -52,7 +52,7 @@ function inventory(folder,national){
   const both=["axles","coupled","f3d","sierra"]
   const historical=national?[...names,"mojave-repeat","mojave-pass","mojave-preview",
     ...both.flatMap(s=>["mojave-"+s,"mojave-"+s+"-repeat"]),
-    ...["0091","0092","0093","0094","0095","0097","0098"].flatMap(repeats)]:
+    ...["0091","0092","0093","0094","0095","0097","0098","0099"].flatMap(repeats)]:
     [...both,"motion"].map(s=>"mojave-"+s)
   for(const name of historical)assert.ok(forwarded.includes(name),"Missing "+name)
   return {build,forwarded}
@@ -104,10 +104,23 @@ async function browser(){
           assert.equal(await page.locator("#edition").textContent(),edition)
           assert.equal(await page.locator("#edition").getAttribute("data-build"),expected)
           assert.ok(await page.locator("#demoSeparation").isVisible())
+          assert.ok(await page.locator("#sheetButton").isVisible())
           assert.deepEqual(errors,[])
           checked++
         }
         console.log(folder,"Start.html and",checked-1+"/"+forwarded.length,"bookmarks",edition,expected)
+        const start=pathToFileURL(join(home,"Start.html")).href
+        for(const mode of ["sheet","separation","not-a-mode"]){
+          await page.goto(start+"#"+mode)
+          await page.waitForURL(target.replace("#distributed","#"+(mode==="not-a-mode"?"distributed":mode)))
+          await page.waitForFunction(()=>document.querySelector("#stage canvas")?.dataset.ready==="true")
+          assert.equal(await page.locator("#edition").getAttribute("data-build"),expected)
+          assert.equal(await page.locator("#sheet").isVisible(),mode==="sheet")
+          if(mode==="sheet")assert.match(await page.locator("#sheetText").textContent(),/24 min 9.901 s/)
+          if(mode==="separation")assert.ok(await page.locator("#gapReload").isVisible())
+          assert.deepEqual(errors,[])
+        }
+        console.log(folder,"direct train sheet and separation, unknown mode returned to distributed")
       }
     }
   }finally{await b.close()}

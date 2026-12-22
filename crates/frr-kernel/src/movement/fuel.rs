@@ -1013,6 +1013,13 @@ impl MovementReplay {
     pub fn fuel_events(&self) -> &[FuelEvent] {
         &self.fuel_events
     }
+
+    /// One key per committed supply, refuel or meter transaction. A meter
+    /// while stopped can produce zero quantity rows. Conversely, movement
+    /// commits can produce several rows without a separate fuel transaction.
+    pub fn fuel_action_keys(&self) -> &[EventKey] {
+        &self.fuel_action_keys
+    }
     pub fn fuel_state(&self) -> Result<Option<FuelState>, MovementError> {
         Ok(self.fuel_record()?.map(|state| state.view()))
     }
@@ -1102,6 +1109,7 @@ impl MovementReplay {
             },
         )?;
         if committed.is_some() {
+            self.fuel_action_keys.push(key);
             self.fuel_events.extend(events);
         }
         Ok(committed)

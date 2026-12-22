@@ -223,6 +223,7 @@ fn assert_atomic_refusal(replay: &mut MovementReplay) -> MovementError {
     let fuel = replay.fuel_state().unwrap();
     let power = replay.power_state().unwrap();
     let events = replay.fuel_events().to_vec();
+    let action_keys = replay.fuel_action_keys().to_vec();
     let error = replay.step().expect_err("invalid next event must refuse");
     assert_eq!(
         replay.checkpoint().bytes(),
@@ -248,6 +249,11 @@ fn assert_atomic_refusal(replay: &mut MovementReplay) -> MovementError {
         replay.fuel_events(),
         events,
         "failed event published a quantity fact"
+    );
+    assert_eq!(
+        replay.fuel_action_keys(),
+        action_keys,
+        "failed action leaked as a commit"
     );
     error
 }
@@ -672,6 +678,17 @@ fn meters_preserve_carry_across_rates_and_checkpoint_every_actual_prefix() {
     full.run(100).unwrap();
     assert_eq!(full.fuel_state().unwrap(), unsplit.fuel_state().unwrap());
     assert_eq!(consumed(&full), consumed(&unsplit));
+    assert_eq!(full.planned_runs(), script.runs);
+    assert_eq!(full.track_resources(), script.resources);
+    assert_eq!(
+        full.fuel_action_keys()
+            .iter()
+            .filter(|key| key.phase == Phase::Observe)
+            .map(|key| key.t)
+            .collect::<Vec<_>>(),
+        guarded.fuel.as_ref().unwrap().meter_at,
+        "also retain each meter that committed while the engine was idle"
+    );
     assert!(
         full.fuel_events()
             .iter()
@@ -700,10 +717,12 @@ fn meters_preserve_carry_across_rates_and_checkpoint_every_actual_prefix() {
         )
         .unwrap();
         assert_eq!(restored.fuel_events(), prefix.fuel_events());
+        assert_eq!(restored.fuel_action_keys(), prefix.fuel_action_keys());
         assert_eq!(restored.fuel_state().unwrap(), prefix.fuel_state().unwrap());
         restored.run(100).unwrap();
         assert_eq!(restored.checkpoint().bytes(), full.checkpoint().bytes());
         assert_eq!(restored.fuel_events(), full.fuel_events());
+        assert_eq!(restored.fuel_action_keys(), full.fuel_action_keys());
         let mut drift = guarded.clone();
         drift.fuel.as_mut().unwrap().rates.version += 1;
         assert!(

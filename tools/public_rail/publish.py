@@ -1,6 +1,6 @@
 """Promote a byte-repeated Mojave export and route known older bookmarks to it.
 
-The project launcher stays fixed. Each displaced viewer remains byte-exact
+The project launcher path stays fixed. Each displaced viewer remains byte-exact
 in its original folder, where its relative links still resolve. Only explicit
 names and digests are eligible. Nothing scans for files to remove.
 """
@@ -27,9 +27,14 @@ LEGACY = {
 }
 
 
-def launcher(target):
+def launcher(target, *, legacy=False):
     if not re.fullmatch(r"(?:\.\./|(?:[a-zA-Z0-9_-]+/)+)?current/index.html", target):
         raise ValueError("unexpected launcher location")
+    # Source resolution depends on the exact historical forwarder bytes.
+    # Only Start.html gains new modes. Unknown hashes retain the default.
+    modes = '"#coupled","#axles","#motion","#mojave"'
+    if not legacy and target != "../current/index.html":
+        modes += ',"#brakes","#slide","#geared","#suspension","#crosslevel","#separation","#sheet"'
     return f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <title>FrankenRailroads · Open current simulator</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -37,7 +42,7 @@ def launcher(target):
 <h1>FrankenRailroads</h1>
 <a href="{target}#distributed">Open the current simulator</a>
 <script>
-const mode=["#coupled","#axles","#motion","#mojave"].includes(location.hash)?location.hash:"#distributed"
+const mode=[{modes}].includes(location.hash)?location.hash:"#distributed"
 location.replace("{target}"+mode)
 </script></html>
 """.encode()
@@ -89,7 +94,7 @@ def move_unused(source, dest):
 
 
 def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False,
-            forward_legacy=False):
+            forward_legacy=False, upgrade_launcher=False):
     if root.is_symlink() or home.is_symlink():
         raise ValueError("expected physical directories")
     root, home = root.resolve(strict=True), home.resolve(strict=True)
@@ -110,8 +115,16 @@ def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False
         source_path(root/"us-runs/index.html", mojave.VIEWER)
         source_path(root/"us-runs/lines-CA.js", mojave.CALIFORNIA)
     start = home/"Start.html"
-    start_bytes = launcher((live/"index.html").relative_to(home).as_posix())
-    if exists(start) and regular(start) != start_bytes:
+    target = (live/"index.html").relative_to(home).as_posix()
+    start_bytes = launcher(target)
+    prior_start = regular(start) if exists(start) else None
+    if upgrade_launcher:
+        if forward_legacy or not previous or int(edition[4:]) < 103 or prior_start is None:
+            raise ValueError("launcher migration requires a reviewed upgrade to BDX-0103 or newer")
+        original = launcher(target, legacy=True)
+        if prior_start not in (original, start_bytes):
+            raise FileExistsError(start)
+    elif prior_start is not None and prior_start != start_bytes:
         raise FileExistsError(start)
     redirects = launcher("../current/index.html")
     actions = []
@@ -174,6 +187,19 @@ def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False
                 raise ValueError("wrong verification edition")
         seen.add(name)
         schedule(root/name, redirects, digest)
+    if upgrade_launcher:
+        # Validate *before* moving anything, then change the launcher last.
+        # The old one still opens the default experiment if interrupted.
+        pin = sha256(original).hexdigest()
+        saved_start = home/f".archived-start-{pin}.html"
+        stage_start = home/f".incoming-start-{build}.html"
+        if prior_start == start_bytes:
+            if regular(saved_start) != original:
+                raise ValueError("changed archived launcher")
+        else:
+            if exists(saved_start) or exists(stage_start):
+                raise FileExistsError("launcher staging or archive path occupied")
+            actions.append((start, saved_start, stage_start, start_bytes, pin))
     print(edition, build, "standalone" if standalone else "national", start, flush=True)
     for path, archive, incoming, content, digest in actions:
         print("install" if apply else "preview", path, "preserve", archive, flush=True)
@@ -212,7 +238,9 @@ if __name__ == "__main__":
     parser.add_argument("--retire", action="append", default=[], help="explicit older bookmark NAME=SHA256")
     parser.add_argument("--forward-legacy", action="store_true",
                         help="forward the seven reviewed source bookmarks after national installation")
+    parser.add_argument("--upgrade-launcher", action="store_true",
+                        help="preserve the exact original Start.html and enable current mode bookmarks")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
     promote(args.root, args.home or args.root, args.candidate, args.repeat,
-            args.previous, args.retire, args.apply, args.forward_legacy)
+            args.previous, args.retire, args.apply, args.forward_legacy, args.upgrade_launcher)
