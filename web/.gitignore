@@ -1,0 +1,7 @@
+node_modules/
+out/
+.wrangler/
+.DS_Store
+# Command reports beside the two exported train sheets: large, and not used by the site.
+data/*-run.json
+data/simulator.html
