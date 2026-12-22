@@ -1,0 +1,1857 @@
+{
+ "active": [
+  {
+   "built_at_ms": 24720000,
+   "car": "1",
+   "checked_path_digest": "b66562f8400d092ef053e50031da54ad4be8860f55f12d5d371e98d3a3e5f801",
+   "itinerary_digest": "75c68fa48b4b1ebb6154504ac6f5be3dc93b28e990b7ba18395ed57a6f956526",
+   "legs": [
+    {
+     "arrive_ms": 29400000,
+     "block": 31,
+     "board_at_stop": 0,
+     "carrier": 1,
+     "cutoff_ms": 25200000,
+     "depart_ms": 25800000,
+     "from": 1,
+     "handoff": null,
+     "name": "mill-local",
+     "run": {
+      "section": 1,
+      "service_day": 0,
+      "symbol": 10
+     },
+     "set_out_at_stop": 1,
+     "to": 2
+    },
+    {
+     "arrive_ms": 34800000,
+     "block": 52,
+     "board_at_stop": 0,
+     "carrier": 1,
+     "cutoff_ms": 30000000,
+     "depart_ms": 30600000,
+     "from": 2,
+     "handoff": null,
+     "name": "junction-express",
+     "run": {
+      "section": 1,
+      "service_day": 0,
+      "symbol": 11
+     },
+     "set_out_at_stop": 1,
+     "to": 3
+    }
+   ],
+   "planned_delivery_ms": 34800000,
+   "predicted_lateness_ms": "0",
+   "promise": "4",
+   "promised_delivery_ms": 34800000,
+   "revision": 0,
+   "shipment": "2879848715469461626"
+  },
+  {
+   "built_at_ms": 30926135,
+   "car": "2",
+   "checked_path_digest": "6997558ceede80288e9b306b3a2292ceea61f06ce364bbfa9e7532c18735d3f5",
+   "itinerary_digest": "606e02f267dde489e074bdf55507537c5dbbf59cc3ae07f54e29bda199f78ffd",
+   "legs": [
+    {
+     "arrive_ms": 38400000,
+     "block": 53,
+     "board_at_stop": 0,
+     "carrier": 1,
+     "cutoff_ms": 33600000,
+     "depart_ms": 34200000,
+     "from": 2,
+     "handoff": null,
+     "name": "junction-recovery",
+     "run": {
+      "section": 1,
+      "service_day": 0,
+      "symbol": 12
+     },
+     "set_out_at_stop": 1,
+     "to": 3
+    }
+   ],
+   "planned_delivery_ms": 38400000,
+   "predicted_lateness_ms": "3600000",
+   "promise": "7",
+   "promised_delivery_ms": 34800000,
+   "revision": 1,
+   "shipment": "2879848715469461626"
+  },
+  {
+   "built_at_ms": 30900000,
+   "car": "21",
+   "checked_path_digest": "64b0b9bfa44869e82f58cb4c6651d49bc66918d6e27d11d3510d27b95e301173",
+   "itinerary_digest": "7e3b8ef4ec7293eddecf05783edf8f29787882d113a1260b75d0ac9be3db7902",
+   "legs": [
+    {
+     "arrive_ms": 38400000,
+     "block": 53,
+     "board_at_stop": 0,
+     "carrier": 1,
+     "cutoff_ms": 33600000,
+     "depart_ms": 34200000,
+     "from": 2,
+     "handoff": null,
+     "name": "junction-recovery",
+     "run": {
+      "section": 1,
+      "service_day": 0,
+      "symbol": 12
+     },
+     "set_out_at_stop": 1,
+     "to": 3
+    }
+   ],
+   "planned_delivery_ms": 38400000,
+   "predicted_lateness_ms": "0",
+   "promise": "5",
+   "promised_delivery_ms": 38400000,
+   "revision": 0,
+   "shipment": "8"
+  }
+ ],
+ "boarded": 2,
+ "boarding_events": 5,
+ "boarding_outcomes": [
+  {
+   "block": 52,
+   "car": "1",
+   "close_event": {
+    "origin": "0100000000000000",
+    "oseq": 1,
+    "phase": 5,
+    "round": 0,
+    "t": 30000000,
+    "target": "0100000000000000"
+   },
+   "ready_event": {
+    "origin": "0100000000000000",
+    "oseq": 3,
+    "phase": 5,
+    "round": 1,
+    "t": 29126135,
+    "target": "0100000000000000"
+   },
+   "run": {
+    "section": 1,
+    "service_day": 0,
+    "symbol": 11
+   },
+   "status": "eligible",
+   "stop": 0
+  },
+  {
+   "block": 52,
+   "car": "2",
+   "close_event": {
+    "origin": "0100000000000000",
+    "oseq": 1,
+    "phase": 5,
+    "round": 0,
+    "t": 30000000,
+    "target": "0100000000000000"
+   },
+   "ready_event": null,
+   "run": {
+    "section": 1,
+    "service_day": 0,
+    "symbol": 11
+   },
+   "status": "missed",
+   "stop": 0
+  }
+ ],
+ "boarding_trace": "febeaf2a6f59afe9a6aceb21b3a9e60fe4a5de06c52d1facae6a361c065cdaca",
+ "checkpoint_digest": "459d5029085aa29fc5a945f7635374afb48d2ac574fca80da9b8f3471ad9098c",
+ "commercial": {
+  "charges": [
+   {
+    "arrival": {
+     "origin": "0200000000000003",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 31893367,
+     "target": "0200000000000003"
+    },
+    "car": 1,
+    "charge": 16129726897442200112,
+    "earned_ms": 31893367,
+    "itinerary": "75c68fa48b4b1ebb6154504ac6f5be3dc93b28e990b7ba18395ed57a6f956526",
+    "leg": "1:17:8:1:linehaul",
+    "line": {
+     "amount_cents": 135000,
+     "basis": {
+      "kind": "tons",
+      "tons": 90
+     },
+     "code": "linehaul"
+    },
+    "payer": 17,
+    "quote": "ec7b5c5dd50ee8762c8b77fd746f98daf11be8a41ec26309f5a129a32e4eca4f",
+    "revision": 0,
+    "shipment": 2879848715469461626
+   },
+   {
+    "arrival": {
+     "origin": "0200000000000003",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 31893367,
+     "target": "0200000000000003"
+    },
+    "car": 1,
+    "charge": 6629609888908353277,
+    "earned_ms": 31893367,
+    "itinerary": "75c68fa48b4b1ebb6154504ac6f5be3dc93b28e990b7ba18395ed57a6f956526",
+    "leg": "1:17:8:1:fuel",
+    "line": {
+     "amount_cents": 1000,
+     "basis": {
+      "index_mills": 3250,
+      "kind": "fuel",
+      "steps": 5
+     },
+     "code": "fuel"
+    },
+    "payer": 17,
+    "quote": "ec7b5c5dd50ee8762c8b77fd746f98daf11be8a41ec26309f5a129a32e4eca4f",
+    "revision": 0,
+    "shipment": 2879848715469461626
+   },
+   {
+    "arrival": {
+     "origin": "0200000000000004",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 35493367,
+     "target": "0200000000000004"
+    },
+    "car": 2,
+    "charge": 8754170715885297905,
+    "earned_ms": 35493367,
+    "itinerary": "606e02f267dde489e074bdf55507537c5dbbf59cc3ae07f54e29bda199f78ffd",
+    "leg": "1:17:8:2:linehaul",
+    "line": {
+     "amount_cents": 135000,
+     "basis": {
+      "kind": "tons",
+      "tons": 90
+     },
+     "code": "linehaul"
+    },
+    "payer": 17,
+    "quote": "ec7b5c5dd50ee8762c8b77fd746f98daf11be8a41ec26309f5a129a32e4eca4f",
+    "revision": 1,
+    "shipment": 2879848715469461626
+   },
+   {
+    "arrival": {
+     "origin": "0200000000000004",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 35493367,
+     "target": "0200000000000004"
+    },
+    "car": 2,
+    "charge": 9997932443661601527,
+    "earned_ms": 35493367,
+    "itinerary": "606e02f267dde489e074bdf55507537c5dbbf59cc3ae07f54e29bda199f78ffd",
+    "leg": "1:17:8:2:fuel",
+    "line": {
+     "amount_cents": 1000,
+     "basis": {
+      "index_mills": 3250,
+      "kind": "fuel",
+      "steps": 5
+     },
+     "code": "fuel"
+    },
+    "payer": 17,
+    "quote": "ec7b5c5dd50ee8762c8b77fd746f98daf11be8a41ec26309f5a129a32e4eca4f",
+    "revision": 1,
+    "shipment": 2879848715469461626
+   }
+  ],
+  "currency": "USD",
+  "events": [
+   {
+    "at_ms": 1000,
+    "message": {
+     "kind": "rfq",
+     "request": {
+      "cars": 2,
+      "delivered_ms": 1000,
+      "id": 71,
+      "lane": {
+       "car_type": 1,
+       "destination": 3,
+       "origin": 1,
+       "site": 9
+      },
+      "reply_by_ms": 5000,
+      "shipper": 17
+     }
+    }
+   },
+   {
+    "at_ms": 2000,
+    "message": {
+     "kind": "quote",
+     "notice": {
+      "allowed": true,
+      "covered": true,
+      "effective_ms": 0,
+      "kind": "rate_increase",
+      "lookback_start_ms": -31536000000,
+      "published_ms": null,
+      "recipients": [
+       {
+        "contact_kind": "request",
+        "contact_ms": -2500000000,
+        "delivery": {
+         "delivered_ms": -1728000000,
+         "method": "electronic",
+         "party": 17
+        },
+        "eligible_ms": 0,
+        "party": 17,
+        "qualified": true,
+        "status": "timely"
+       },
+       {
+        "contact_kind": "shipment",
+        "contact_ms": -35000000000,
+        "delivery": null,
+        "eligible_ms": null,
+        "party": 18,
+        "qualified": false,
+        "status": "outside_window"
+       }
+      ],
+      "released_ms": 2000
+     },
+     "offer": {
+      "carrier": 1,
+      "id": "ec7b5c5dd50ee8762c8b77fd746f98daf11be8a41ec26309f5a129a32e4eca4f",
+      "instrument": "99821d0135773d91f20cd32d9301a7c6f4e4c7599006973887b4dcd7e756944c",
+      "per_car_cents": 136000,
+      "released_ms": 2000,
+      "rfq": {
+       "cars": 2,
+       "delivered_ms": 1000,
+       "id": 71,
+       "lane": {
+        "car_type": 1,
+        "destination": 3,
+        "origin": 1,
+        "site": 9
+       },
+       "reply_by_ms": 5000,
+       "shipper": 17
+      },
+      "terms": {
+       "order_window": {
+        "end": 10000,
+        "start": 3000
+       },
+       "service_window": {
+        "end": 40000000,
+        "start": 10000
+       },
+       "valid": {
+        "end": 5000,
+        "start": 2000
+       }
+      }
+     },
+     "pricing": {
+      "gaps": [],
+      "lines": [
+       {
+        "amount_cents": 135000,
+        "basis": {
+         "kind": "tons",
+         "tons": 90
+        },
+        "code": "linehaul"
+       },
+       {
+        "amount_cents": 1000,
+        "basis": {
+         "index_mills": 3250,
+         "kind": "fuel",
+         "steps": 5
+        },
+        "code": "fuel"
+       }
+      ],
+      "total_cents": 136000
+     }
+    }
+   },
+   {
+    "at_ms": 3000,
+    "message": {
+     "acceptance": {
+      "accepted_ms": 3000,
+      "cars_committed": 2,
+      "offer": "ec7b5c5dd50ee8762c8b77fd746f98daf11be8a41ec26309f5a129a32e4eca4f",
+      "order_window": {
+       "end": 10000,
+       "start": 3000
+      },
+      "service_window": {
+       "end": 40000000,
+       "start": 10000
+      },
+      "shipper": 17
+     },
+     "kind": "accepted"
+    }
+   },
+   {
+    "at_ms": 6000,
+    "message": {
+     "ack": {
+      "committed_by": {
+       "origin": "0600000000000001",
+       "oseq": 1,
+       "phase": 7,
+       "round": 0,
+       "t": 6000,
+       "target": "0600000000000001"
+      },
+      "order": "7d0cb3025c08b1b2f6e9ea83bfa85dee1888f6e1da773e9ae21e59a195653223",
+      "request": 8,
+      "request_digest": "8099edbf1690dd80032390e4f88264be18831f6aa443d64a920643a26486d7e4",
+      "shipment": 2879848715469461626
+     },
+     "kind": "order_ack",
+     "order": {
+      "car_type": 1,
+      "count": 2,
+      "id": "7d0cb3025c08b1b2f6e9ea83bfa85dee1888f6e1da773e9ae21e59a195653223",
+      "shipment": "2879848715469461626",
+      "site": 9,
+      "window": {
+       "end": 30000000,
+       "start": 10000000
+      }
+     },
+     "quote": "ec7b5c5dd50ee8762c8b77fd746f98daf11be8a41ec26309f5a129a32e4eca4f",
+     "remaining_cars": 0,
+     "retry": false
+    }
+   },
+   {
+    "at_ms": 7000,
+    "message": {
+     "ack": {
+      "committed_by": {
+       "origin": "0600000000000001",
+       "oseq": 1,
+       "phase": 7,
+       "round": 0,
+       "t": 6000,
+       "target": "0600000000000001"
+      },
+      "order": "7d0cb3025c08b1b2f6e9ea83bfa85dee1888f6e1da773e9ae21e59a195653223",
+      "request": 8,
+      "request_digest": "8099edbf1690dd80032390e4f88264be18831f6aa443d64a920643a26486d7e4",
+      "shipment": 2879848715469461626
+     },
+     "kind": "order_ack",
+     "order": {
+      "car_type": 1,
+      "count": 2,
+      "id": "7d0cb3025c08b1b2f6e9ea83bfa85dee1888f6e1da773e9ae21e59a195653223",
+      "shipment": "2879848715469461626",
+      "site": 9,
+      "window": {
+       "end": 30000000,
+       "start": 10000000
+      }
+     },
+     "quote": "ec7b5c5dd50ee8762c8b77fd746f98daf11be8a41ec26309f5a129a32e4eca4f",
+     "remaining_cars": 0,
+     "retry": true
+    }
+   },
+   {
+    "at_ms": 8000,
+    "message": {
+     "kind": "order_refused",
+     "reason": "capacity_declined",
+     "request": 9,
+     "shipper": 17
+    }
+   }
+  ],
+  "management": {
+   "authority": "non_authoritative",
+   "basis": "management",
+   "currency": "USD",
+   "periods": [
+    {
+     "closing_cash_cents": 90000,
+     "open_items": [
+      {
+       "cash_applied_cents": 0,
+       "closing_cents": 1000,
+       "family": "fuel",
+       "leg": "1:17:8:1:fuel",
+       "opening_cents": 0,
+       "party": "17",
+       "recognized_at_ms": 31893367,
+       "recognized_cents": 1000,
+       "written_off_cents": 0
+      },
+      {
+       "cash_applied_cents": 60000,
+       "closing_cents": 75000,
+       "family": "linehaul",
+       "leg": "1:17:8:1:linehaul",
+       "opening_cents": 0,
+       "party": "17",
+       "recognized_at_ms": 31893367,
+       "recognized_cents": 135000,
+       "written_off_cents": 0
+      },
+      {
+       "cash_applied_cents": 0,
+       "closing_cents": 1000,
+       "family": "fuel",
+       "leg": "1:17:8:2:fuel",
+       "opening_cents": 0,
+       "party": "17",
+       "recognized_at_ms": 35493367,
+       "recognized_cents": 1000,
+       "written_off_cents": 0
+      },
+      {
+       "cash_applied_cents": 0,
+       "closing_cents": 135000,
+       "family": "linehaul",
+       "leg": "1:17:8:2:linehaul",
+       "opening_cents": 0,
+       "party": "17",
+       "recognized_at_ms": 35493367,
+       "recognized_cents": 135000,
+       "written_off_cents": 0
+      }
+     ],
+     "opening_cash_cents": 10000,
+     "payments_cents": 0,
+     "receipts_cents": 80000,
+     "scheduled_close": true,
+     "settlements": [
+      {
+       "at_ms": 45000000,
+       "cents": 80000,
+       "kind": "cash_moved",
+       "party": "17",
+       "transfer": "mill-receipt"
+      },
+      {
+       "at_ms": 46000000,
+       "cents": 60000,
+       "id": "apply-1",
+       "kind": "cash_applied",
+       "leg": "1:17:8:1:linehaul",
+       "transfer": "mill-receipt"
+      }
+     ],
+     "through_ms": 50000000,
+     "unapplied": [
+      {
+       "moved_at_ms": 45000000,
+       "original_cents": 80000,
+       "party": "17",
+       "remaining_cents": 20000,
+       "transfer": "mill-receipt"
+      }
+     ]
+    },
+    {
+     "closing_cash_cents": 90000,
+     "open_items": [
+      {
+       "cash_applied_cents": 0,
+       "closing_cents": 1000,
+       "family": "fuel",
+       "leg": "1:17:8:1:fuel",
+       "opening_cents": 1000,
+       "party": "17",
+       "recognized_at_ms": 31893367,
+       "recognized_cents": 0,
+       "written_off_cents": 0
+      },
+      {
+       "cash_applied_cents": 20000,
+       "closing_cents": 55000,
+       "family": "linehaul",
+       "leg": "1:17:8:1:linehaul",
+       "opening_cents": 75000,
+       "party": "17",
+       "recognized_at_ms": 31893367,
+       "recognized_cents": 0,
+       "written_off_cents": 0
+      },
+      {
+       "cash_applied_cents": 0,
+       "closing_cents": 1000,
+       "family": "fuel",
+       "leg": "1:17:8:2:fuel",
+       "opening_cents": 1000,
+       "party": "17",
+       "recognized_at_ms": 35493367,
+       "recognized_cents": 0,
+       "written_off_cents": 0
+      },
+      {
+       "cash_applied_cents": 0,
+       "closing_cents": 135000,
+       "family": "linehaul",
+       "leg": "1:17:8:2:linehaul",
+       "opening_cents": 135000,
+       "party": "17",
+       "recognized_at_ms": 35493367,
+       "recognized_cents": 0,
+       "written_off_cents": 0
+      }
+     ],
+     "opening_cash_cents": 90000,
+     "payments_cents": 0,
+     "receipts_cents": 0,
+     "scheduled_close": true,
+     "settlements": [
+      {
+       "at_ms": 60000000,
+       "cents": 20000,
+       "id": "apply-2",
+       "kind": "cash_applied",
+       "leg": "1:17:8:1:linehaul",
+       "transfer": "mill-receipt"
+      }
+     ],
+     "through_ms": 100000000,
+     "unapplied": []
+    }
+   ]
+  },
+  "pending": false,
+  "pricing_gaps": [],
+  "recognized_cents": 272000,
+  "released_cars": [
+   {
+    "arrival": {
+     "origin": "0200000000000003",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 31893367,
+     "target": "0200000000000003"
+    },
+    "car": "1",
+    "instruction": null,
+    "itinerary": "75c68fa48b4b1ebb6154504ac6f5be3dc93b28e990b7ba18395ed57a6f956526",
+    "order": "7d0cb3025c08b1b2f6e9ea83bfa85dee1888f6e1da773e9ae21e59a195653223",
+    "promise": "4",
+    "quote": "ec7b5c5dd50ee8762c8b77fd746f98daf11be8a41ec26309f5a129a32e4eca4f",
+    "released_ms": 24720000,
+    "request": 8,
+    "shipment": "2879848715469461626"
+   },
+   {
+    "arrival": {
+     "origin": "0200000000000004",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 35493367,
+     "target": "0200000000000004"
+    },
+    "car": "2",
+    "instruction": null,
+    "itinerary": "606e02f267dde489e074bdf55507537c5dbbf59cc3ae07f54e29bda199f78ffd",
+    "order": "7d0cb3025c08b1b2f6e9ea83bfa85dee1888f6e1da773e9ae21e59a195653223",
+    "promise": "7",
+    "quote": "ec7b5c5dd50ee8762c8b77fd746f98daf11be8a41ec26309f5a129a32e4eca4f",
+    "released_ms": 24720000,
+    "request": 8,
+    "shipment": "2879848715469461626"
+   }
+  ],
+  "scope": "synthetic_through_rate_at_destination_terminal"
+ },
+ "committed_readiness": [
+  {
+   "block": 52,
+   "car": "1",
+   "event": {
+    "origin": "0100000000000000",
+    "oseq": 3,
+    "phase": 5,
+    "round": 1,
+    "t": 29126135,
+    "target": "0100000000000000"
+   },
+   "run": {
+    "section": 1,
+    "service_day": 0,
+    "symbol": 11
+   },
+   "stop": 0
+  },
+  {
+   "block": 52,
+   "car": "2",
+   "event": {
+    "origin": "0100000000000000",
+    "oseq": 4,
+    "phase": 5,
+    "round": 1,
+    "t": 30026135,
+    "target": "0100000000000000"
+   },
+   "run": {
+    "section": 1,
+    "service_day": 0,
+    "symbol": 11
+   },
+   "stop": 0
+  }
+ ],
+ "connections_made": 2,
+ "delivered_reports": [
+  {
+   "arrived_ms": 28226135,
+   "car": "2",
+   "delivered_ms": 30926135,
+   "id": "c1224f66403cf4b1852347d44ec97e6f14f201159af85be82f294967376bd534",
+   "location": 2,
+   "missed_leg": 1,
+   "observed_ms": 30026135,
+   "ready_ms": 30026135
+  }
+ ],
+ "eligible_at_cutoff": 1,
+ "events": [
+  {
+   "at_ms": 24720000,
+   "bookings": [
+    {
+     "car": "1",
+     "status": "booked",
+     "trip": {
+      "built_at_ms": 24720000,
+      "car": "1",
+      "checked_path_digest": "b66562f8400d092ef053e50031da54ad4be8860f55f12d5d371e98d3a3e5f801",
+      "itinerary_digest": "75c68fa48b4b1ebb6154504ac6f5be3dc93b28e990b7ba18395ed57a6f956526",
+      "legs": [
+       {
+        "arrive_ms": 29400000,
+        "block": 31,
+        "board_at_stop": 0,
+        "carrier": 1,
+        "cutoff_ms": 25200000,
+        "depart_ms": 25800000,
+        "from": 1,
+        "handoff": null,
+        "name": "mill-local",
+        "run": {
+         "section": 1,
+         "service_day": 0,
+         "symbol": 10
+        },
+        "set_out_at_stop": 1,
+        "to": 2
+       },
+       {
+        "arrive_ms": 34800000,
+        "block": 52,
+        "board_at_stop": 0,
+        "carrier": 1,
+        "cutoff_ms": 30000000,
+        "depart_ms": 30600000,
+        "from": 2,
+        "handoff": null,
+        "name": "junction-express",
+        "run": {
+         "section": 1,
+         "service_day": 0,
+         "symbol": 11
+        },
+        "set_out_at_stop": 1,
+        "to": 3
+       }
+      ],
+      "planned_delivery_ms": 34800000,
+      "predicted_lateness_ms": "0",
+      "promise": "4",
+      "promised_delivery_ms": 34800000,
+      "revision": 0,
+      "shipment": "2879848715469461626"
+     }
+    },
+    {
+     "car": "2",
+     "status": "booked",
+     "trip": {
+      "built_at_ms": 24720000,
+      "car": "2",
+      "checked_path_digest": "180e936802c6b47011b2bfd8324ebfd85f09875dc74145ce55aeafa1b4d1c05c",
+      "itinerary_digest": "9e1d73790c4f590dea4dc7fabf985bf70957bc1311e3a1df4beae6c9069297fc",
+      "legs": [
+       {
+        "arrive_ms": 29400000,
+        "block": 31,
+        "board_at_stop": 0,
+        "carrier": 1,
+        "cutoff_ms": 25200000,
+        "depart_ms": 25800000,
+        "from": 1,
+        "handoff": null,
+        "name": "mill-local",
+        "run": {
+         "section": 1,
+         "service_day": 0,
+         "symbol": 10
+        },
+        "set_out_at_stop": 1,
+        "to": 2
+       },
+       {
+        "arrive_ms": 34800000,
+        "block": 52,
+        "board_at_stop": 0,
+        "carrier": 1,
+        "cutoff_ms": 30000000,
+        "depart_ms": 30600000,
+        "from": 2,
+        "handoff": null,
+        "name": "junction-express",
+        "run": {
+         "section": 1,
+         "service_day": 0,
+         "symbol": 11
+        },
+        "set_out_at_stop": 1,
+        "to": 3
+       }
+      ],
+      "planned_delivery_ms": 34800000,
+      "predicted_lateness_ms": "0",
+      "promise": "7",
+      "promised_delivery_ms": 34800000,
+      "revision": 0,
+      "shipment": "2879848715469461626"
+     }
+    }
+   ],
+   "kind": "release_batch"
+  },
+  {
+   "at_ms": 30900000,
+   "bookings": [
+    {
+     "car": "21",
+     "status": "booked",
+     "trip": {
+      "built_at_ms": 30900000,
+      "car": "21",
+      "checked_path_digest": "64b0b9bfa44869e82f58cb4c6651d49bc66918d6e27d11d3510d27b95e301173",
+      "itinerary_digest": "7e3b8ef4ec7293eddecf05783edf8f29787882d113a1260b75d0ac9be3db7902",
+      "legs": [
+       {
+        "arrive_ms": 38400000,
+        "block": 53,
+        "board_at_stop": 0,
+        "carrier": 1,
+        "cutoff_ms": 33600000,
+        "depart_ms": 34200000,
+        "from": 2,
+        "handoff": null,
+        "name": "junction-recovery",
+        "run": {
+         "section": 1,
+         "service_day": 0,
+         "symbol": 12
+        },
+        "set_out_at_stop": 1,
+        "to": 3
+       }
+      ],
+      "planned_delivery_ms": 38400000,
+      "predicted_lateness_ms": "0",
+      "promise": "5",
+      "promised_delivery_ms": 38400000,
+      "revision": 0,
+      "shipment": "8"
+     }
+    }
+   ],
+   "kind": "release_batch"
+  },
+  {
+   "at_ms": 30926135,
+   "car": "2",
+   "kind": "miss_report",
+   "previous_itinerary_digest": "9e1d73790c4f590dea4dc7fabf985bf70957bc1311e3a1df4beae6c9069297fc",
+   "repeated": false,
+   "report_id": "c1224f66403cf4b1852347d44ec97e6f14f201159af85be82f294967376bd534",
+   "status": "replaced",
+   "trip": {
+    "built_at_ms": 30926135,
+    "car": "2",
+    "checked_path_digest": "6997558ceede80288e9b306b3a2292ceea61f06ce364bbfa9e7532c18735d3f5",
+    "itinerary_digest": "606e02f267dde489e074bdf55507537c5dbbf59cc3ae07f54e29bda199f78ffd",
+    "legs": [
+     {
+      "arrive_ms": 38400000,
+      "block": 53,
+      "board_at_stop": 0,
+      "carrier": 1,
+      "cutoff_ms": 33600000,
+      "depart_ms": 34200000,
+      "from": 2,
+      "handoff": null,
+      "name": "junction-recovery",
+      "run": {
+       "section": 1,
+       "service_day": 0,
+       "symbol": 12
+      },
+      "set_out_at_stop": 1,
+      "to": 3
+     }
+    ],
+    "planned_delivery_ms": 38400000,
+    "predicted_lateness_ms": "3600000",
+    "promise": "7",
+    "promised_delivery_ms": 34800000,
+    "revision": 1,
+    "shipment": "2879848715469461626"
+   }
+  },
+  {
+   "at_ms": 31500000,
+   "bookings": [
+    {
+     "car": "22",
+     "full_section": {
+      "from_stop": 0,
+      "run": {
+       "section": 1,
+       "service_day": 0,
+       "symbol": 12
+      },
+      "service": "junction-recovery"
+     },
+     "status": "capacity_exhausted"
+    }
+   ],
+   "kind": "release_batch"
+  }
+ ],
+ "history": [
+  {
+   "built_at_ms": 24720000,
+   "car": "2",
+   "checked_path_digest": "180e936802c6b47011b2bfd8324ebfd85f09875dc74145ce55aeafa1b4d1c05c",
+   "itinerary_digest": "9e1d73790c4f590dea4dc7fabf985bf70957bc1311e3a1df4beae6c9069297fc",
+   "legs": [
+    {
+     "arrive_ms": 29400000,
+     "block": 31,
+     "board_at_stop": 0,
+     "carrier": 1,
+     "cutoff_ms": 25200000,
+     "depart_ms": 25800000,
+     "from": 1,
+     "handoff": null,
+     "name": "mill-local",
+     "run": {
+      "section": 1,
+      "service_day": 0,
+      "symbol": 10
+     },
+     "set_out_at_stop": 1,
+     "to": 2
+    },
+    {
+     "arrive_ms": 34800000,
+     "block": 52,
+     "board_at_stop": 0,
+     "carrier": 1,
+     "cutoff_ms": 30000000,
+     "depart_ms": 30600000,
+     "from": 2,
+     "handoff": null,
+     "name": "junction-express",
+     "run": {
+      "section": 1,
+      "service_day": 0,
+      "symbol": 11
+     },
+     "set_out_at_stop": 1,
+     "to": 3
+    }
+   ],
+   "planned_delivery_ms": 34800000,
+   "predicted_lateness_ms": "0",
+   "promise": "7",
+   "promised_delivery_ms": 34800000,
+   "revision": 0,
+   "shipment": "2879848715469461626"
+  }
+ ],
+ "input_digest": "ec3a6600dabec78f01d28bee46c998899d8fca935cabf64b574561a02e597090",
+ "missed": 1,
+ "onward": {
+  "car_departures": [
+   {
+    "car": "30",
+    "committed_by": {
+     "origin": "0200000000000003",
+     "oseq": 0,
+     "phase": 3,
+     "round": 0,
+     "t": 30600000,
+     "target": "0200000000000003"
+    },
+    "train": "3"
+   },
+   {
+    "car": "1",
+    "committed_by": {
+     "origin": "0200000000000003",
+     "oseq": 0,
+     "phase": 3,
+     "round": 0,
+     "t": 30600000,
+     "target": "0200000000000003"
+    },
+    "train": "3"
+   },
+   {
+    "car": "21",
+    "committed_by": {
+     "origin": "0200000000000004",
+     "oseq": 0,
+     "phase": 3,
+     "round": 0,
+     "t": 34200000,
+     "target": "0200000000000004"
+    },
+    "train": "4"
+   },
+   {
+    "car": "2",
+    "committed_by": {
+     "origin": "0200000000000004",
+     "oseq": 0,
+     "phase": 3,
+     "round": 0,
+     "t": 34200000,
+     "target": "0200000000000004"
+    },
+    "train": "4"
+   }
+  ],
+  "car_locations": [
+   {
+    "car": "1",
+    "location": {
+     "train": "3"
+    }
+   },
+   {
+    "car": "2",
+    "location": {
+     "train": "4"
+    }
+   },
+   {
+    "car": "21",
+    "location": {
+     "train": "4"
+    }
+   }
+  ],
+  "committed_transfers": [
+   {
+    "at_ms": 29126136,
+    "committed_by": {
+     "origin": "0200000000000001",
+     "oseq": 25,
+     "phase": 5,
+     "round": 0,
+     "t": 29126136,
+     "target": "0200000000000001"
+    },
+    "custodian": 1,
+    "pick_up": [],
+    "set_out": [
+     "1"
+    ],
+    "terminal_anchor": "fe28eb2fd5075a483b2180ecb18b03aa",
+    "train": "1"
+   },
+   {
+    "at_ms": 30000001,
+    "committed_by": {
+     "origin": "0200000000000003",
+     "oseq": 21,
+     "phase": 5,
+     "round": 0,
+     "t": 30000001,
+     "target": "0200000000000003"
+    },
+    "custodian": 1,
+    "pick_up": [
+     "1"
+    ],
+    "set_out": [],
+    "terminal_anchor": "fe28eb2fd5075a483b2180ecb18b03aa",
+    "train": "3"
+   },
+   {
+    "at_ms": 30026136,
+    "committed_by": {
+     "origin": "0200000000000001",
+     "oseq": 26,
+     "phase": 5,
+     "round": 0,
+     "t": 30026136,
+     "target": "0200000000000001"
+    },
+    "custodian": 1,
+    "pick_up": [],
+    "set_out": [
+     "2"
+    ],
+    "terminal_anchor": "fe28eb2fd5075a483b2180ecb18b03aa",
+    "train": "1"
+   },
+   {
+    "at_ms": 33600001,
+    "committed_by": {
+     "origin": "0200000000000004",
+     "oseq": 21,
+     "phase": 5,
+     "round": 0,
+     "t": 33600001,
+     "target": "0200000000000004"
+    },
+    "custodian": 1,
+    "pick_up": [
+     "2"
+    ],
+    "set_out": [],
+    "terminal_anchor": "fe28eb2fd5075a483b2180ecb18b03aa",
+    "train": "4"
+   }
+  ],
+  "connections_made": 2,
+  "crews": null,
+  "destination_arrivals": [
+   {
+    "arrival_lateness_ms": "0",
+    "arrived_ms": 31893367,
+    "car": "1",
+    "committed_by": {
+     "origin": "0200000000000003",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 31893367,
+     "target": "0200000000000003"
+    },
+    "planned_delivery_ms": 34800000,
+    "promise": "4",
+    "promised_delivery_ms": 34800000,
+    "revision": 0,
+    "shipment": "2879848715469461626",
+    "terminal_anchor": "fe28eb2fd5075a483b2180eab18b03ab"
+   },
+   {
+    "arrival_lateness_ms": "693367",
+    "arrived_ms": 35493367,
+    "car": "2",
+    "committed_by": {
+     "origin": "0200000000000004",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 35493367,
+     "target": "0200000000000004"
+    },
+    "planned_delivery_ms": 38400000,
+    "promise": "7",
+    "promised_delivery_ms": 34800000,
+    "revision": 1,
+    "shipment": "2879848715469461626",
+    "terminal_anchor": "fe28eb2fd5075a483b2180eab18b03ab"
+   }
+  ],
+  "dispatch": [
+   {
+    "crew_wait_ms": "0",
+    "departure_event": {
+     "origin": "0200000000000003",
+     "oseq": 0,
+     "phase": 3,
+     "round": 0,
+     "t": 30600000,
+     "target": "0200000000000003"
+    },
+    "kind": "freight",
+    "power_wait_ms": "0",
+    "requested_departure_ms": 30600000,
+    "run": {
+     "section": 1,
+     "service_day": 0,
+     "symbol": 11
+    },
+    "status": "departed",
+    "traffic_wait_ms": "0",
+    "train": "3"
+   },
+   {
+    "crew_wait_ms": "0",
+    "departure_event": {
+     "origin": "0200000000000004",
+     "oseq": 0,
+     "phase": 3,
+     "round": 0,
+     "t": 34200000,
+     "target": "0200000000000004"
+    },
+    "kind": "freight",
+    "power_wait_ms": "0",
+    "requested_departure_ms": 34200000,
+    "run": {
+     "section": 1,
+     "service_day": 0,
+     "symbol": 12
+    },
+    "status": "departed",
+    "traffic_wait_ms": "0",
+    "train": "4"
+   }
+  ],
+  "dispatch_binding": "0131e33ef30043e5796c22e01dac9d68381cab931901ed616a4357646eed5c43",
+  "equipment": null,
+  "executions": [
+   {
+    "activated_ms": 24720000,
+    "arrival_event": {
+     "origin": "0200000000000003",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 31893367,
+     "target": "0200000000000003"
+    },
+    "binding_digest": "02a66f2c063f06e0d15fcb0dddb4a41612d263572f61d6b7dbf7c94655ddfc0e",
+    "car": "1",
+    "departure_event": {
+     "origin": "0200000000000003",
+     "oseq": 0,
+     "phase": 3,
+     "round": 0,
+     "t": 30600000,
+     "target": "0200000000000003"
+    },
+    "itinerary_digest": "75c68fa48b4b1ebb6154504ac6f5be3dc93b28e990b7ba18395ed57a6f956526",
+    "leg": 1,
+    "made_connection": true,
+    "revision": 0,
+    "run": {
+     "section": 1,
+     "service_day": 0,
+     "symbol": 11
+    },
+    "status": "arrived",
+    "train": "3"
+   },
+   {
+    "activated_ms": 24720000,
+    "arrival_event": null,
+    "binding_digest": "a2ab949923d5016d2303dc245c50ac543ac6986c635f6da93dad2fbf05866838",
+    "car": "2",
+    "departure_event": null,
+    "itinerary_digest": "9e1d73790c4f590dea4dc7fabf985bf70957bc1311e3a1df4beae6c9069297fc",
+    "leg": 1,
+    "made_connection": false,
+    "revision": 0,
+    "run": {
+     "section": 1,
+     "service_day": 0,
+     "symbol": 11
+    },
+    "status": "missed",
+    "train": "3"
+   },
+   {
+    "activated_ms": 30926135,
+    "arrival_event": {
+     "origin": "0200000000000004",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 35493367,
+     "target": "0200000000000004"
+    },
+    "binding_digest": "a8d3adc29a89f53a553e3a3a5a05975f47eab18ad7e46394c034ce34c7134bc9",
+    "car": "2",
+    "departure_event": {
+     "origin": "0200000000000004",
+     "oseq": 0,
+     "phase": 3,
+     "round": 0,
+     "t": 34200000,
+     "target": "0200000000000004"
+    },
+    "itinerary_digest": "606e02f267dde489e074bdf55507537c5dbbf59cc3ae07f54e29bda199f78ffd",
+    "leg": 0,
+    "made_connection": true,
+    "revision": 1,
+    "run": {
+     "section": 1,
+     "service_day": 0,
+     "symbol": 12
+    },
+    "status": "arrived",
+    "train": "4"
+   }
+  ],
+  "interchange": {
+   "custody_transfers": [],
+   "events": [],
+   "model": "declared_terminal_receiving_slots"
+  },
+  "locomotive_positioning": [],
+  "missed": 1,
+  "movement_trace": "1d772879bf48ebec4350eab6baf701b534a010dd9478897d98b749765b18ad42",
+  "operating": [
+   {
+    "commercial_carrier": 1,
+    "departure_event": {
+     "origin": "0200000000000003",
+     "oseq": 0,
+     "phase": 3,
+     "round": 0,
+     "t": 30600000,
+     "target": "0200000000000003"
+    },
+    "operating_carrier": 1,
+    "permission_digest": "4dec674d3d5b4336e24a326f9d0e7d33f9de2f787bcd0cc26dffd69b87bece9c",
+    "right_kind": "owner",
+    "train": "3"
+   },
+   {
+    "commercial_carrier": 1,
+    "departure_event": {
+     "origin": "0200000000000004",
+     "oseq": 0,
+     "phase": 3,
+     "round": 0,
+     "t": 34200000,
+     "target": "0200000000000004"
+    },
+    "operating_carrier": 1,
+    "permission_digest": "cb3cbcd9278099603630a49f72c3d038640949433619e14ced441711141caffd",
+    "right_kind": "owner",
+    "train": "4"
+   }
+  ],
+  "pending_terminal_events": 0,
+  "power": null,
+  "recovery_boarding_trace": "717e4c7a6e9131ec1a3722f51412717ab3f37b9a66bb1ac479cd1b87187482d2",
+  "scope": "finite_physical_onward_carriage_and_terminal_arrival",
+  "terminal_completions": [],
+  "totals": {
+   "car_distance_mm": "588949948",
+   "gross_mass_distance_kg_mm": "66102160440000",
+   "scope": "combined_incoming_and_onward_movement",
+   "train_distance_mm": "94568694"
+  }
+ },
+ "pending_boarding_events": 0,
+ "pending_planning_events": 0,
+ "physical": {
+  "car_arrivals": [
+   {
+    "car": "1",
+    "committed_by": {
+     "origin": "0200000000000001",
+     "oseq": 23,
+     "phase": 2,
+     "round": 0,
+     "t": 28226135,
+     "target": "0200000000000001"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180ecb18b03aa",
+    "train": "1"
+   },
+   {
+    "car": "2",
+    "committed_by": {
+     "origin": "0200000000000001",
+     "oseq": 23,
+     "phase": 2,
+     "round": 0,
+     "t": 28226135,
+     "target": "0200000000000001"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180ecb18b03aa",
+    "train": "1"
+   },
+   {
+    "car": "3",
+    "committed_by": {
+     "origin": "0200000000000001",
+     "oseq": 23,
+     "phase": 2,
+     "round": 0,
+     "t": 28226135,
+     "target": "0200000000000001"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180ecb18b03aa",
+    "train": "1"
+   },
+   {
+    "car": "4",
+    "committed_by": {
+     "origin": "0200000000000001",
+     "oseq": 23,
+     "phase": 2,
+     "round": 0,
+     "t": 28226135,
+     "target": "0200000000000001"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180ecb18b03aa",
+    "train": "1"
+   },
+   {
+    "car": "5",
+    "committed_by": {
+     "origin": "0200000000000001",
+     "oseq": 23,
+     "phase": 2,
+     "round": 0,
+     "t": 28226135,
+     "target": "0200000000000001"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180ecb18b03aa",
+    "train": "1"
+   },
+   {
+    "car": "6",
+    "committed_by": {
+     "origin": "0200000000000001",
+     "oseq": 23,
+     "phase": 2,
+     "round": 0,
+     "t": 28226135,
+     "target": "0200000000000001"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180ecb18b03aa",
+    "train": "1"
+   },
+   {
+    "car": "7",
+    "committed_by": {
+     "origin": "0200000000000001",
+     "oseq": 23,
+     "phase": 2,
+     "round": 0,
+     "t": 28226135,
+     "target": "0200000000000001"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180ecb18b03aa",
+    "train": "1"
+   },
+   {
+    "car": "8",
+    "committed_by": {
+     "origin": "0200000000000001",
+     "oseq": 23,
+     "phase": 2,
+     "round": 0,
+     "t": 28226135,
+     "target": "0200000000000001"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180ecb18b03aa",
+    "train": "1"
+   },
+   {
+    "car": "18",
+    "committed_by": {
+     "origin": "0200000000000001",
+     "oseq": 23,
+     "phase": 2,
+     "round": 0,
+     "t": 28226135,
+     "target": "0200000000000001"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180ecb18b03aa",
+    "train": "1"
+   },
+   {
+    "car": "19",
+    "committed_by": {
+     "origin": "0200000000000001",
+     "oseq": 23,
+     "phase": 2,
+     "round": 0,
+     "t": 28226135,
+     "target": "0200000000000001"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180ecb18b03aa",
+    "train": "1"
+   },
+   {
+    "car": "9",
+    "committed_by": {
+     "origin": "0200000000000002",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 28916122,
+     "target": "0200000000000002"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180efb18b03aa",
+    "train": "2"
+   },
+   {
+    "car": "10",
+    "committed_by": {
+     "origin": "0200000000000002",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 28916122,
+     "target": "0200000000000002"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180efb18b03aa",
+    "train": "2"
+   },
+   {
+    "car": "11",
+    "committed_by": {
+     "origin": "0200000000000002",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 28916122,
+     "target": "0200000000000002"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180efb18b03aa",
+    "train": "2"
+   },
+   {
+    "car": "12",
+    "committed_by": {
+     "origin": "0200000000000002",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 28916122,
+     "target": "0200000000000002"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180efb18b03aa",
+    "train": "2"
+   },
+   {
+    "car": "13",
+    "committed_by": {
+     "origin": "0200000000000002",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 28916122,
+     "target": "0200000000000002"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180efb18b03aa",
+    "train": "2"
+   },
+   {
+    "car": "14",
+    "committed_by": {
+     "origin": "0200000000000002",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 28916122,
+     "target": "0200000000000002"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180efb18b03aa",
+    "train": "2"
+   },
+   {
+    "car": "15",
+    "committed_by": {
+     "origin": "0200000000000002",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 28916122,
+     "target": "0200000000000002"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180efb18b03aa",
+    "train": "2"
+   },
+   {
+    "car": "16",
+    "committed_by": {
+     "origin": "0200000000000002",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 28916122,
+     "target": "0200000000000002"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180efb18b03aa",
+    "train": "2"
+   },
+   {
+    "car": "17",
+    "committed_by": {
+     "origin": "0200000000000002",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 28916122,
+     "target": "0200000000000002"
+    },
+    "terminal_anchor": "fe28eb2fd5075a483b2180efb18b03aa",
+    "train": "2"
+   }
+  ],
+  "card": "gen:shortline-mini/v1",
+  "input_digest": "722e0ecd9bbf0faab07fb6fad8a4ba40eb219342178517118c404cacd728382b",
+  "interchange": {
+   "custody_transfers": [],
+   "events": [],
+   "model": "declared_terminal_receiving_slots"
+  },
+  "model": "force_checked_synthetic_movement_and_finite_terminal_servers",
+  "movement_events": 46,
+  "movement_trace": "7f27ed28d8e85a4da465ec0fdf5d93810d495b223457f3b32c0dea360dfff90d",
+  "pending_movement_events": 0,
+  "pending_terminal_events": 0,
+  "seed": "42",
+  "terminal_completions": [
+   {
+    "arrived_by": {
+     "origin": "0200000000000001",
+     "oseq": 23,
+     "phase": 2,
+     "round": 0,
+     "t": 28226135,
+     "target": "0200000000000001"
+    },
+    "car": "1",
+    "finished_by": {
+     "origin": "0100000000000002",
+     "oseq": 1,
+     "phase": 5,
+     "round": 0,
+     "t": 29126135,
+     "target": "0100000000000002"
+    },
+    "queue_ms": "0",
+    "server": 0,
+    "started_by": {
+     "origin": "0100000000000002",
+     "oseq": 0,
+     "phase": 5,
+     "round": 0,
+     "t": 28226135,
+     "target": "0100000000000002"
+    },
+    "train": "1",
+    "work_ms": "900000",
+    "yard": 2
+   },
+   {
+    "arrived_by": {
+     "origin": "0200000000000001",
+     "oseq": 23,
+     "phase": 2,
+     "round": 0,
+     "t": 28226135,
+     "target": "0200000000000001"
+    },
+    "car": "2",
+    "finished_by": {
+     "origin": "0100000000000002",
+     "oseq": 3,
+     "phase": 5,
+     "round": 0,
+     "t": 30026135,
+     "target": "0100000000000002"
+    },
+    "queue_ms": "900000",
+    "server": 0,
+    "started_by": {
+     "origin": "0100000000000002",
+     "oseq": 2,
+     "phase": 5,
+     "round": 0,
+     "t": 29126135,
+     "target": "0100000000000002"
+    },
+    "train": "1",
+    "work_ms": "900000",
+    "yard": 2
+   }
+  ],
+  "terminal_trace": "2a1826e384a85476eabebaac4174d662bfc3db33dd8a0632d9bc5e8d4c812580",
+  "topology_digest": "819fe5acfd305974d66e69e7e137ebc89ff1e87f4921cc16c436ad0afe930189"
+ },
+ "reality": "no-claim",
+ "replacements": 1,
+ "schema": "frr.boarding-recovery/v2",
+ "scope": "synthetic_physical_onward_carriage_and_delivered_recovery",
+ "status": "completed",
+ "terminal_service": {
+  "cars": [
+   {
+    "actual_lateness_ms": "0",
+    "arrival_event": {
+     "origin": "0200000000000003",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 31893367,
+     "target": "0200000000000003"
+    },
+    "car": "1",
+    "current_planned_delivery_ms": 34800000,
+    "current_revision": 0,
+    "destination_yard": 3,
+    "original_planned_delivery_ms": 34800000,
+    "overdue_as_of_ms": null,
+    "promise": "4",
+    "promised_delivery_ms": 34800000,
+    "released_ms": 24720000,
+    "shipment": "2879848715469461626",
+    "status": "arrived_on_time"
+   },
+   {
+    "actual_lateness_ms": "693367",
+    "arrival_event": {
+     "origin": "0200000000000004",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 35493367,
+     "target": "0200000000000004"
+    },
+    "car": "2",
+    "current_planned_delivery_ms": 38400000,
+    "current_revision": 1,
+    "destination_yard": 3,
+    "original_planned_delivery_ms": 34800000,
+    "overdue_as_of_ms": null,
+    "promise": "7",
+    "promised_delivery_ms": 34800000,
+    "released_ms": 24720000,
+    "shipment": "2879848715469461626",
+    "status": "arrived_late"
+   },
+   {
+    "actual_lateness_ms": null,
+    "arrival_event": null,
+    "car": "21",
+    "current_planned_delivery_ms": 38400000,
+    "current_revision": 0,
+    "destination_yard": 3,
+    "original_planned_delivery_ms": 38400000,
+    "overdue_as_of_ms": null,
+    "promise": "5",
+    "promised_delivery_ms": 38400000,
+    "released_ms": 30900000,
+    "shipment": "8",
+    "status": "outside_execution"
+   },
+   {
+    "actual_lateness_ms": null,
+    "arrival_event": null,
+    "car": "22",
+    "current_planned_delivery_ms": null,
+    "current_revision": null,
+    "destination_yard": 3,
+    "original_planned_delivery_ms": null,
+    "overdue_as_of_ms": null,
+    "promise": "6",
+    "promised_delivery_ms": 38400000,
+    "released_ms": 31500000,
+    "shipment": "9",
+    "status": "outside_execution"
+   }
+  ],
+  "counts": {
+   "arrived_late": 1,
+   "arrived_on_time": 1,
+   "awaiting_arrival": 0,
+   "outside_execution": 2,
+   "overdue_without_arrival": 0
+  },
+  "released_cars": 4,
+  "scope": "released_cars_at_destination_terminal"
+ },
+ "timetable_digest": "530b42ba85ee733c6d148dafa8e1c39af63c5890ae79b831b7d9da281df0ebd0",
+ "until_ms": 100000000,
+ "utilization": [
+  {
+   "available_cars": 0,
+   "booked_cars": 2,
+   "capacity_cars": 2,
+   "from_stop": 0,
+   "run": {
+    "section": 1,
+    "service_day": 0,
+    "symbol": 10
+   },
+   "service": "mill-local"
+  },
+  {
+   "available_cars": 1,
+   "booked_cars": 1,
+   "capacity_cars": 2,
+   "from_stop": 0,
+   "run": {
+    "section": 1,
+    "service_day": 0,
+    "symbol": 11
+   },
+   "service": "junction-express"
+  },
+  {
+   "available_cars": 0,
+   "booked_cars": 2,
+   "capacity_cars": 2,
+   "from_stop": 0,
+   "run": {
+    "section": 1,
+    "service_day": 0,
+    "symbol": 12
+   },
+   "service": "junction-recovery"
+  }
+ ]
+}

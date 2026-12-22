@@ -1,0 +1,48 @@
+{
+ "as-planned": {
+  "exit": 0,
+  "stderr": [],
+  "stdout_bytes": 75481,
+  "stdout_head": ""
+ },
+ "crew-expired": {
+  "exit": 1,
+  "stderr": [
+   "run-physical: physical movement replay: crew dispatch: CrewHold { train: EntityKey(144115188075855873), candidates: [CandidateRejection { employee: EntityKey(576460752303423589), role: Conductor, reason: MissingCertificate { employee: EntityKey(576460752303423589), role: Conductor, jurisdiction: 1 } }, CandidateRejection { employee: EntityKey(576460752303423590), role: Engineer, reason: MissingCertificate { employee: EntityKey(576460752303423590), role: Engineer, jurisdiction: 1 } }, CandidateRejection { employee: EntityKey(576460752303423590), role: Conductor, reason: ExpiredCertificate { employee: EntityKey(576460752303423590), role: Conductor, jurisdiction: 1 } }, CandidateRejection { employee: EntityKey(576460752303423689), role: Engineer, reason: WrongTerminal { employee: EntityKey(576460752303423689), at: 12, needed: 11 } }, CandidateRejection { employee: EntityKey(576460752303423689), role: Conductor, reason: MissingCertificate { employee: EntityKey(576460752303423689), role: Conductor, jurisdiction: 1 } }, CandidateRejection { employee: EntityKey(576460752303423690), role: Engineer, reason: MissingCertificate { employee: EntityKey(576460752303423690), role: Engineer, jurisdiction: 1 } }, CandidateRejection { employee: EntityKey(576460752303423690), role: Conductor, reason: WrongTerminal { employee: EntityKey(576460752303423690), at: 12, needed: 11 } }] }"
+  ],
+  "stdout_bytes": 0,
+  "stdout_head": ""
+ },
+ "car-too-tall": {
+  "exit": 1,
+  "stderr": [
+   "run-physical: RC-410 equipment proposal: EquipmentFault { span: Some(SpanRef { link: LinkVersionRef { link: LinkId(195335570992966074985512054067615139680), geometry_version: GeometryVersionId(Blake3(d7e2e3be9fd65bff600f12e497aaab9e13ed06d1219489d3c566a349e114d5c8)) }, s0: Linear { s: Mm(0) }, s1: Linear { s: Mm(400000) }, track: Yard(TrackKey(1)) }), position: Some(1), issue: ClearanceExceeded { edge: 2 } }"
+  ],
+  "stdout_bytes": 0,
+  "stdout_head": ""
+ },
+ "axle-too-heavy": {
+  "exit": 1,
+  "stderr": [
+   "run-physical: RC-410 equipment proposal: EquipmentFault { span: Some(SpanRef { link: LinkVersionRef { link: LinkId(195335570992966074985512054067615139680), geometry_version: GeometryVersionId(Blake3(d7e2e3be9fd65bff600f12e497aaab9e13ed06d1219489d3c566a349e114d5c8)) }, s0: Linear { s: Mm(0) }, s1: Linear { s: Mm(400000) }, track: Yard(TrackKey(1)) }), position: Some(1), issue: AxleLoad { axle: 0, actual_kg: 30000, maximum_kg: 20000 } }"
+  ],
+  "stdout_bytes": 0,
+  "stdout_head": ""
+ },
+ "no-locomotive": {
+  "exit": 1,
+  "stderr": [
+   "run-physical: power pool has no complete eligible complement: [PowerShortfall { train: EntityKey(144115188075855874), required: 1, eligible: 0 }]"
+  ],
+  "stdout_bytes": 0,
+  "stdout_head": ""
+ },
+ "dry-tank": {
+  "exit": 1,
+  "stderr": [
+   "run-physical: seed=42 physical fuel: TankShortage locomotive=201 train=2 unit=4 available_ml=17396 required_ml=28857 at_ms=31250 round=0 phase=Movement target=0200000000000002 origin=0200000000000002 oseq=3"
+  ],
+  "stdout_bytes": 0,
+  "stdout_head": ""
+ }
+}

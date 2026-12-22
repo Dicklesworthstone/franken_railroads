@@ -1,0 +1,672 @@
+{
+ "1": {
+  "bucket_ms": 3600000,
+  "cars": {
+   "closing": 0,
+   "delivered": 1,
+   "initial": 1,
+   "requested": 7,
+   "unfilled": 6
+  },
+  "closing_stock": [],
+  "cost_minor": {
+   "holding": "0",
+   "movement": "100",
+   "unfilled_orders": "6000"
+  },
+  "currency": "USD",
+  "deliveries": [
+   {
+    "bucket": 1,
+    "cars": 1,
+    "order_id": "21",
+    "yard": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   }
+  ],
+  "flow_digest": "8446d8ef197b38cb08d62a482f88b5cffc1e89acd270c5f6acaadf84bdbcebc8",
+  "holds": [],
+  "horizon_buckets": 2,
+  "input_digest": "3e2bf6f050cbbd6b9bc5e3eee2f73a712593d3fa0278b8a84d7958004982c9e4",
+  "model_digest": "e2312d9d573459d45fcb41942d7862d605e06e67cd40e070714ebc55ed35ffd0",
+  "movements": [
+   {
+    "arrive_bucket": 1,
+    "cars": 1,
+    "depart_bucket": 0,
+    "from": {
+     "id": 1,
+     "name": "Interchange"
+    },
+    "move_id": "11",
+    "to": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   }
+  ],
+  "pool": {
+   "id": "9",
+   "name": "Shortline covered hoppers"
+  },
+  "reality": "no-claim",
+  "schema": "frr.empty-distribution/v1",
+  "shortfalls": [
+   {
+    "order_id": "21",
+    "unfilled_cars": 3,
+    "yard": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   },
+   {
+    "order_id": "22",
+    "unfilled_cars": 3,
+    "yard": {
+     "id": 3,
+     "name": "Feed mill"
+    }
+   }
+  ],
+  "status": "planned",
+  "total_cost_minor": "6100"
+ },
+ "2": {
+  "bucket_ms": 3600000,
+  "cars": {
+   "closing": 0,
+   "delivered": 2,
+   "initial": 2,
+   "requested": 7,
+   "unfilled": 5
+  },
+  "closing_stock": [],
+  "cost_minor": {
+   "holding": "0",
+   "movement": "200",
+   "unfilled_orders": "4800"
+  },
+  "currency": "USD",
+  "deliveries": [
+   {
+    "bucket": 1,
+    "cars": 2,
+    "order_id": "21",
+    "yard": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   }
+  ],
+  "flow_digest": "c6dc00b5ceacd665fc78945ea174fc419a0ccb08fe15fa52b48110488d7b33d1",
+  "holds": [],
+  "horizon_buckets": 2,
+  "input_digest": "2b53403c5e56ea18d2d48262de7a31c0e3b612710211b939e46d8226e3db9a10",
+  "model_digest": "ed342fea140b43ef42ca17956ba4ac10e8b0e72f6e4e2eeb853594c70055cb4c",
+  "movements": [
+   {
+    "arrive_bucket": 1,
+    "cars": 2,
+    "depart_bucket": 0,
+    "from": {
+     "id": 1,
+     "name": "Interchange"
+    },
+    "move_id": "11",
+    "to": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   }
+  ],
+  "pool": {
+   "id": "9",
+   "name": "Shortline covered hoppers"
+  },
+  "reality": "no-claim",
+  "schema": "frr.empty-distribution/v1",
+  "shortfalls": [
+   {
+    "order_id": "21",
+    "unfilled_cars": 2,
+    "yard": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   },
+   {
+    "order_id": "22",
+    "unfilled_cars": 3,
+    "yard": {
+     "id": 3,
+     "name": "Feed mill"
+    }
+   }
+  ],
+  "status": "planned",
+  "total_cost_minor": "5000"
+ },
+ "3": {
+  "bucket_ms": 3600000,
+  "cars": {
+   "closing": 0,
+   "delivered": 3,
+   "initial": 3,
+   "requested": 7,
+   "unfilled": 4
+  },
+  "closing_stock": [],
+  "cost_minor": {
+   "holding": "0",
+   "movement": "300",
+   "unfilled_orders": "3600"
+  },
+  "currency": "USD",
+  "deliveries": [
+   {
+    "bucket": 1,
+    "cars": 3,
+    "order_id": "21",
+    "yard": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   }
+  ],
+  "flow_digest": "f3fcdc7fa6b371ecffb7daf88ab5e150343aa69bddf94a574688868e97a44300",
+  "holds": [],
+  "horizon_buckets": 2,
+  "input_digest": "487ab6ddd29a7c07fc690e618b441739ba98f66a6f3589b78d9c144c4c182579",
+  "model_digest": "5a7b200f6dd06d45ea2356f199b14b752d1fdee0e67f8a99980cdd2fd6e06f32",
+  "movements": [
+   {
+    "arrive_bucket": 1,
+    "cars": 3,
+    "depart_bucket": 0,
+    "from": {
+     "id": 1,
+     "name": "Interchange"
+    },
+    "move_id": "11",
+    "to": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   }
+  ],
+  "pool": {
+   "id": "9",
+   "name": "Shortline covered hoppers"
+  },
+  "reality": "no-claim",
+  "schema": "frr.empty-distribution/v1",
+  "shortfalls": [
+   {
+    "order_id": "21",
+    "unfilled_cars": 1,
+    "yard": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   },
+   {
+    "order_id": "22",
+    "unfilled_cars": 3,
+    "yard": {
+     "id": 3,
+     "name": "Feed mill"
+    }
+   }
+  ],
+  "status": "planned",
+  "total_cost_minor": "3900"
+ },
+ "4": {
+  "bucket_ms": 3600000,
+  "cars": {
+   "closing": 0,
+   "delivered": 4,
+   "initial": 4,
+   "requested": 7,
+   "unfilled": 3
+  },
+  "closing_stock": [],
+  "cost_minor": {
+   "holding": "0",
+   "movement": "450",
+   "unfilled_orders": "2800"
+  },
+  "currency": "USD",
+  "deliveries": [
+   {
+    "bucket": 1,
+    "cars": 3,
+    "order_id": "21",
+    "yard": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   },
+   {
+    "bucket": 2,
+    "cars": 1,
+    "order_id": "22",
+    "yard": {
+     "id": 3,
+     "name": "Feed mill"
+    }
+   }
+  ],
+  "flow_digest": "4abe6e2ddef70a4e2ffde54665b57639953909ce14c39c9bec83a97617f4af93",
+  "holds": [
+   {
+    "intervals": [
+     {
+      "cars": 1,
+      "end_bucket": 1,
+      "start_bucket": 0
+     }
+    ],
+    "yard": {
+     "id": 1,
+     "name": "Interchange"
+    }
+   }
+  ],
+  "horizon_buckets": 2,
+  "input_digest": "58353ef660c090d2d78c89f3052b395fd67b3264b81cb5f39c505666ee71688f",
+  "model_digest": "ec0578d46e66033ac08a7ec449206a87ff34dcc5fe6366aa4113659287079719",
+  "movements": [
+   {
+    "arrive_bucket": 1,
+    "cars": 3,
+    "depart_bucket": 0,
+    "from": {
+     "id": 1,
+     "name": "Interchange"
+    },
+    "move_id": "11",
+    "to": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   },
+   {
+    "arrive_bucket": 2,
+    "cars": 1,
+    "depart_bucket": 1,
+    "from": {
+     "id": 1,
+     "name": "Interchange"
+    },
+    "move_id": "12",
+    "to": {
+     "id": 3,
+     "name": "Feed mill"
+    }
+   }
+  ],
+  "pool": {
+   "id": "9",
+   "name": "Shortline covered hoppers"
+  },
+  "reality": "no-claim",
+  "schema": "frr.empty-distribution/v1",
+  "shortfalls": [
+   {
+    "order_id": "21",
+    "unfilled_cars": 1,
+    "yard": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   },
+   {
+    "order_id": "22",
+    "unfilled_cars": 2,
+    "yard": {
+     "id": 3,
+     "name": "Feed mill"
+    }
+   }
+  ],
+  "status": "planned",
+  "total_cost_minor": "3250"
+ },
+ "5": {
+  "bucket_ms": 3600000,
+  "cars": {
+   "closing": 0,
+   "delivered": 5,
+   "initial": 5,
+   "requested": 7,
+   "unfilled": 2
+  },
+  "closing_stock": [],
+  "cost_minor": {
+   "holding": "0",
+   "movement": "600",
+   "unfilled_orders": "2000"
+  },
+  "currency": "USD",
+  "deliveries": [
+   {
+    "bucket": 1,
+    "cars": 3,
+    "order_id": "21",
+    "yard": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   },
+   {
+    "bucket": 2,
+    "cars": 2,
+    "order_id": "22",
+    "yard": {
+     "id": 3,
+     "name": "Feed mill"
+    }
+   }
+  ],
+  "flow_digest": "ec98652673b7ae8a2e12521f4173297a627cf94e9a6955f766e1798a036d4e5f",
+  "holds": [
+   {
+    "intervals": [
+     {
+      "cars": 2,
+      "end_bucket": 1,
+      "start_bucket": 0
+     }
+    ],
+    "yard": {
+     "id": 1,
+     "name": "Interchange"
+    }
+   }
+  ],
+  "horizon_buckets": 2,
+  "input_digest": "13a877b254df3c2ccdd5ca9864207d1bc6a25199fa068849811793eb81a1e62e",
+  "model_digest": "dbb570589b485198efdbf167cab1e1e708eff954f508fb1cc4a68acbb25c02c8",
+  "movements": [
+   {
+    "arrive_bucket": 1,
+    "cars": 3,
+    "depart_bucket": 0,
+    "from": {
+     "id": 1,
+     "name": "Interchange"
+    },
+    "move_id": "11",
+    "to": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   },
+   {
+    "arrive_bucket": 2,
+    "cars": 2,
+    "depart_bucket": 1,
+    "from": {
+     "id": 1,
+     "name": "Interchange"
+    },
+    "move_id": "12",
+    "to": {
+     "id": 3,
+     "name": "Feed mill"
+    }
+   }
+  ],
+  "pool": {
+   "id": "9",
+   "name": "Shortline covered hoppers"
+  },
+  "reality": "no-claim",
+  "schema": "frr.empty-distribution/v1",
+  "shortfalls": [
+   {
+    "order_id": "21",
+    "unfilled_cars": 1,
+    "yard": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   },
+   {
+    "order_id": "22",
+    "unfilled_cars": 1,
+    "yard": {
+     "id": 3,
+     "name": "Feed mill"
+    }
+   }
+  ],
+  "status": "planned",
+  "total_cost_minor": "2600"
+ },
+ "6": {
+  "bucket_ms": 3600000,
+  "cars": {
+   "closing": 0,
+   "delivered": 6,
+   "initial": 6,
+   "requested": 7,
+   "unfilled": 1
+  },
+  "closing_stock": [],
+  "cost_minor": {
+   "holding": "0",
+   "movement": "750",
+   "unfilled_orders": "1200"
+  },
+  "currency": "USD",
+  "deliveries": [
+   {
+    "bucket": 1,
+    "cars": 3,
+    "order_id": "21",
+    "yard": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   },
+   {
+    "bucket": 2,
+    "cars": 3,
+    "order_id": "22",
+    "yard": {
+     "id": 3,
+     "name": "Feed mill"
+    }
+   }
+  ],
+  "flow_digest": "4c4baecf988a4ecaf337670d13735dbdfcc302386c0ff0acfb508fdbb06e10cb",
+  "holds": [
+   {
+    "intervals": [
+     {
+      "cars": 3,
+      "end_bucket": 1,
+      "start_bucket": 0
+     }
+    ],
+    "yard": {
+     "id": 1,
+     "name": "Interchange"
+    }
+   }
+  ],
+  "horizon_buckets": 2,
+  "input_digest": "5e159827c65234569bcd4838863c5463bbc27ea1fd6425207a43b8f0c90a915a",
+  "model_digest": "7535ca5a5b095bc00165b3337139972194404aee02a3becf4d180dd6b67265c9",
+  "movements": [
+   {
+    "arrive_bucket": 1,
+    "cars": 3,
+    "depart_bucket": 0,
+    "from": {
+     "id": 1,
+     "name": "Interchange"
+    },
+    "move_id": "11",
+    "to": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   },
+   {
+    "arrive_bucket": 2,
+    "cars": 3,
+    "depart_bucket": 1,
+    "from": {
+     "id": 1,
+     "name": "Interchange"
+    },
+    "move_id": "12",
+    "to": {
+     "id": 3,
+     "name": "Feed mill"
+    }
+   }
+  ],
+  "pool": {
+   "id": "9",
+   "name": "Shortline covered hoppers"
+  },
+  "reality": "no-claim",
+  "schema": "frr.empty-distribution/v1",
+  "shortfalls": [
+   {
+    "order_id": "21",
+    "unfilled_cars": 1,
+    "yard": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   }
+  ],
+  "status": "planned",
+  "total_cost_minor": "1950"
+ },
+ "7": {
+  "bucket_ms": 3600000,
+  "cars": {
+   "closing": 1,
+   "delivered": 6,
+   "initial": 7,
+   "requested": 7,
+   "unfilled": 1
+  },
+  "closing_stock": [
+   {
+    "cars": 1,
+    "yard": {
+     "id": 1,
+     "name": "Interchange"
+    }
+   }
+  ],
+  "cost_minor": {
+   "holding": "0",
+   "movement": "750",
+   "unfilled_orders": "1200"
+  },
+  "currency": "USD",
+  "deliveries": [
+   {
+    "bucket": 1,
+    "cars": 3,
+    "order_id": "21",
+    "yard": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   },
+   {
+    "bucket": 2,
+    "cars": 3,
+    "order_id": "22",
+    "yard": {
+     "id": 3,
+     "name": "Feed mill"
+    }
+   }
+  ],
+  "flow_digest": "05ab1e5827bf601a6a6430e28a454b87b93e488c427b28de3ebfcc8fbc752025",
+  "holds": [
+   {
+    "intervals": [
+     {
+      "cars": 4,
+      "end_bucket": 1,
+      "start_bucket": 0
+     },
+     {
+      "cars": 1,
+      "end_bucket": 2,
+      "start_bucket": 1
+     }
+    ],
+    "yard": {
+     "id": 1,
+     "name": "Interchange"
+    }
+   }
+  ],
+  "horizon_buckets": 2,
+  "input_digest": "bab4b29fee33b04c50154070da1a5c08fc2ce919640ca8d597ec4e304f9e2b17",
+  "model_digest": "3102ac0bacc3a57ddefe12845ba3965e5396c87a80d0253c80afef048d675065",
+  "movements": [
+   {
+    "arrive_bucket": 1,
+    "cars": 3,
+    "depart_bucket": 0,
+    "from": {
+     "id": 1,
+     "name": "Interchange"
+    },
+    "move_id": "11",
+    "to": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   },
+   {
+    "arrive_bucket": 2,
+    "cars": 3,
+    "depart_bucket": 1,
+    "from": {
+     "id": 1,
+     "name": "Interchange"
+    },
+    "move_id": "12",
+    "to": {
+     "id": 3,
+     "name": "Feed mill"
+    }
+   }
+  ],
+  "pool": {
+   "id": "9",
+   "name": "Shortline covered hoppers"
+  },
+  "reality": "no-claim",
+  "schema": "frr.empty-distribution/v1",
+  "shortfalls": [
+   {
+    "order_id": "21",
+    "unfilled_cars": 1,
+    "yard": {
+     "id": 2,
+     "name": "Grain elevator"
+    }
+   }
+  ],
+  "status": "planned",
+  "total_cost_minor": "1950"
+ }
+}

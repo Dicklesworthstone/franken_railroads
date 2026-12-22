@@ -1,0 +1,341 @@
+{
+ "baseline": {
+  "counts": {
+   "arrived_late": 1,
+   "arrived_on_time": 1,
+   "awaiting_arrival": 0,
+   "outside_execution": 2,
+   "overdue_without_arrival": 0
+  },
+  "input_digest": "05388e41981618ecb8452b4faed1e03575ca819df5ae1c465059fb4d3e136c06",
+  "status": "completed"
+ },
+ "both_arrived": 2,
+ "candidate": {
+  "counts": {
+   "arrived_late": 0,
+   "arrived_on_time": 2,
+   "awaiting_arrival": 0,
+   "outside_execution": 2,
+   "overdue_without_arrival": 0
+  },
+  "input_digest": "13b80b05ace1ee6adcbba5292a24bfe94f200ef4392f327f07e18eeb307510ae",
+  "status": "completed"
+ },
+ "candidate_earlier": 1,
+ "candidate_later": 1,
+ "cars": [
+  {
+   "baseline": {
+    "arrival_event": {
+     "origin": "0200000000000003",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 31893367,
+     "target": "0200000000000003"
+    },
+    "status": "arrived_on_time"
+   },
+   "candidate": {
+    "arrival_event": {
+     "origin": "0200000000000003",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 31894680,
+     "target": "0200000000000003"
+    },
+    "status": "arrived_on_time"
+   },
+   "candidate_minus_baseline_ms": "1313",
+   "car": "1",
+   "commercial": {
+    "baseline_legs": [
+     "1:17:8:1:linehaul",
+     "1:17:8:1:fuel"
+    ],
+    "candidate_legs": [
+     "1:17:8:1:linehaul",
+     "1:17:8:1:fuel"
+    ],
+    "recognized_cents": {
+     "baseline": "136000",
+     "candidate": "136000",
+     "candidate_minus_baseline": "0"
+    }
+   },
+   "promise": "4",
+   "promised_delivery_ms": 34800000,
+   "shipment": "2879848715469461626"
+  },
+  {
+   "baseline": {
+    "arrival_event": {
+     "origin": "0200000000000004",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 35493367,
+     "target": "0200000000000004"
+    },
+    "status": "arrived_late"
+   },
+   "candidate": {
+    "arrival_event": {
+     "origin": "0200000000000003",
+     "oseq": 20,
+     "phase": 2,
+     "round": 0,
+     "t": 31894680,
+     "target": "0200000000000003"
+    },
+    "status": "arrived_on_time"
+   },
+   "candidate_minus_baseline_ms": "-3598687",
+   "car": "2",
+   "commercial": {
+    "baseline_legs": [
+     "1:17:8:2:linehaul",
+     "1:17:8:2:fuel"
+    ],
+    "candidate_legs": [
+     "1:17:8:2:linehaul",
+     "1:17:8:2:fuel"
+    ],
+    "recognized_cents": {
+     "baseline": "136000",
+     "candidate": "136000",
+     "candidate_minus_baseline": "0"
+    }
+   },
+   "promise": "7",
+   "promised_delivery_ms": 34800000,
+   "shipment": "2879848715469461626"
+  },
+  {
+   "baseline": {
+    "arrival_event": null,
+    "status": "outside_execution"
+   },
+   "candidate": {
+    "arrival_event": null,
+    "status": "outside_execution"
+   },
+   "candidate_minus_baseline_ms": null,
+   "car": "21",
+   "promise": "5",
+   "promised_delivery_ms": 38400000,
+   "shipment": "8"
+  },
+  {
+   "baseline": {
+    "arrival_event": null,
+    "status": "outside_execution"
+   },
+   "candidate": {
+    "arrival_event": null,
+    "status": "outside_execution"
+   },
+   "candidate_minus_baseline_ms": null,
+   "car": "22",
+   "promise": "6",
+   "promised_delivery_ms": 38400000,
+   "shipment": "9"
+  }
+ ],
+ "commercial": {
+  "baseline": {
+   "collections": [
+    {
+     "application": "apply:1:17:8:2:linehaul",
+     "applied_ms": 35583367,
+     "charge": 8754170715885297905,
+     "earned_ms": 35493367,
+     "instructed_cents": 100000,
+     "leg": "1:17:8:2:linehaul",
+     "payer": 17,
+     "received_ms": 35553367,
+     "transfer": "receipt:1:17:8:2:linehaul"
+    }
+   ],
+   "crew_pricing_gaps": null,
+   "excluded_jobs": null,
+   "fuel_gaps": null,
+   "fuel_pending": null,
+   "handling_pricing_gaps": null,
+   "liquidity": {
+    "floor_cents": 2000,
+    "payments_first": {
+     "extra_opening_cents": "52000",
+     "first_breach": {
+      "at_ms": 33000000,
+      "cash_cents": "-50000",
+      "transfers": [
+       "supplier"
+      ]
+     },
+     "first_recovery_ms": 35553367,
+     "minimum": {
+      "at_ms": 33000000,
+      "cash_cents": "-50000",
+      "transfers": [
+       "supplier"
+      ]
+     }
+    },
+    "receipts_first": {
+     "extra_opening_cents": "52000",
+     "first_breach": {
+      "at_ms": 33000000,
+      "cash_cents": "-50000",
+      "transfers": [
+       "supplier"
+      ]
+     },
+     "first_recovery_ms": 35553367,
+     "minimum": {
+      "at_ms": 33000000,
+      "cash_cents": "-50000",
+      "transfers": [
+       "supplier"
+      ]
+     }
+    },
+    "status": "breached",
+    "through_ms": 100000000
+   },
+   "pending": false,
+   "pending_duties": null,
+   "pending_jobs": null,
+   "pricing_gaps": [],
+   "uncontracted_jobs": null
+  },
+  "candidate": {
+   "collections": [
+    {
+     "application": "apply:1:17:8:2:linehaul",
+     "applied_ms": 31984680,
+     "charge": 8754170715885297905,
+     "earned_ms": 31894680,
+     "instructed_cents": 100000,
+     "leg": "1:17:8:2:linehaul",
+     "payer": 17,
+     "received_ms": 31954680,
+     "transfer": "receipt:1:17:8:2:linehaul"
+    }
+   ],
+   "crew_pricing_gaps": null,
+   "excluded_jobs": null,
+   "fuel_gaps": null,
+   "fuel_pending": null,
+   "handling_pricing_gaps": null,
+   "liquidity": {
+    "floor_cents": 2000,
+    "payments_first": {
+     "extra_opening_cents": "0",
+     "first_breach": null,
+     "first_recovery_ms": null,
+     "minimum": {
+      "at_ms": null,
+      "cash_cents": "10000",
+      "transfers": []
+     }
+    },
+    "receipts_first": {
+     "extra_opening_cents": "0",
+     "first_breach": null,
+     "first_recovery_ms": null,
+     "minimum": {
+      "at_ms": null,
+      "cash_cents": "10000",
+      "transfers": []
+     }
+    },
+    "status": "held",
+    "through_ms": 100000000
+   },
+   "pending": false,
+   "pending_duties": null,
+   "pending_jobs": null,
+   "pricing_gaps": [],
+   "uncontracted_jobs": null
+  },
+  "closing_cash_cents": {
+   "baseline": "130000",
+   "candidate": "130000",
+   "candidate_minus_baseline": "0"
+  },
+  "currency": "USD",
+  "extra_opening_cents": {
+   "baseline": "52000",
+   "candidate": "0",
+   "candidate_minus_baseline": "-52000"
+  },
+  "operating_cost_scope": [],
+  "payables_cents": {
+   "baseline": "0",
+   "candidate": "0",
+   "candidate_minus_baseline": "0"
+  },
+  "receivables_cents": {
+   "baseline": "92000",
+   "candidate": "92000",
+   "candidate_minus_baseline": "0"
+  },
+  "recognized_cents": {
+   "baseline": "272000",
+   "candidate": "272000",
+   "candidate_minus_baseline": "0"
+  },
+  "recognized_crew_cost_cents": {
+   "baseline": null,
+   "candidate": null,
+   "candidate_minus_baseline": null
+  },
+  "recognized_modeled_fuel_cost_cents": {
+   "baseline": null,
+   "candidate": null,
+   "candidate_minus_baseline": null
+  },
+  "recognized_operating_cost_cents": {
+   "baseline": null,
+   "candidate": null,
+   "candidate_minus_baseline": null
+  },
+  "recognized_terminal_handling_cost_cents": {
+   "baseline": null,
+   "candidate": null,
+   "candidate_minus_baseline": null
+  },
+  "revenue_less_recorded_operating_cost_cents": {
+   "baseline": null,
+   "candidate": null,
+   "candidate_minus_baseline": null
+  },
+  "scope": "synthetic_booked_amounts_at_horizon",
+  "unapplied_payments_cents": {
+   "baseline": "60000",
+   "candidate": "60000",
+   "candidate_minus_baseline": "0"
+  },
+  "unapplied_receipts_cents": {
+   "baseline": "0",
+   "candidate": "0",
+   "candidate_minus_baseline": "0"
+  }
+ },
+ "intervention": {
+  "baseline_servers": 1,
+  "candidate_servers": 2,
+  "kind": "add_handling_server",
+  "yard": 2
+ },
+ "paired_total_delta_ms": "-3597374",
+ "reality": "no-claim",
+ "released_cars": 4,
+ "schema": "frr.terminal-service-comparison/v1",
+ "unchanged_arrival": 0,
+ "until_ms": 100000000,
+ "without_paired_arrival": 2
+}
