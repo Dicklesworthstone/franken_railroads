@@ -1,7 +1,7 @@
 //! BD-0002 cases 1–14: `xtask check-deps` over scratch copies of the fixture
 //! workspace `xtask/fixtures/check-deps/clean/`, each with one plant. Every
 //! case builds the selected roots for real (a fresh target directory per
-//! root, under `CARGO_TARGET_TMPDIR`) and checks the closures reconstructed
+//! run, under `CARGO_TARGET_TMPDIR`) and checks the closures reconstructed
 //! from the captured compilation units. Scratch trees are kept for
 //! inspection.
 
@@ -538,6 +538,16 @@ fn same_version_other_source_distinct() {
         ws.file_name().unwrap().to_string_lossy()
     ));
     copy_dir(&ws.join("crates/asupersync"), &fork);
+    // A fork is its own repository, so its manifest can't inherit from the
+    // fixture's workspace. Cargo resolves that only when it reaches both by
+    // the same path, which a symlinked checkout breaks.
+    edit(&fork, "Cargo.toml", |s| {
+        let s = s
+            .replace("edition.workspace = true", "edition = \"2021\"")
+            .replace("publish.workspace = true", "publish = false");
+        assert!(!s.contains("workspace"), "the fork still inherits: {s}");
+        s
+    });
     let git = |args: &[&str]| {
         let st = Command::new("git")
             .current_dir(&fork)
@@ -644,6 +654,30 @@ fn clean_control_passes() {
             .all(|c| c.eligible && !c.unit_evidence.binary_sha256.is_empty())
     );
     assert_eq!(r.exit(), deps::EXIT_OK);
+}
+
+/// The roots of a run share a target directory, where Cargo reuses what an
+/// earlier root compiled. Each still has the units it has when built alone,
+/// every one with the invocation that compiled it.
+#[test]
+fn shared_target_directory_keeps_unit_evidence() {
+    let ws = fixture("shared");
+    let o = opts(&ws, &[]);
+    let together = run_with(&o);
+    let dirs = fs::read_dir(o.out.join("build")).unwrap().count();
+    assert_eq!(dirs, 1, "all roots build in one directory");
+    for (root, shared) in &together.receipts {
+        assert!(shared.units.iter().all(|u| u.invoked), "{root}");
+        let alone = receipt(&run(&ws, &[root]), root);
+        assert_eq!(shared.units, alone.units, "{root}");
+        eprintln!("{root}: {} units, shared and alone", alone.units.len());
+    }
+    let old = o.out.join("build");
+    let refusal = deps::BuildDir::new(old).expect_err("an existing directory");
+    assert!(
+        refusal.contains("needs a fresh target directory"),
+        "{refusal}"
+    );
 }
 
 /// Case 14: two CLI runs on the same lockfile, different output and build

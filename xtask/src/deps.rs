@@ -4,10 +4,12 @@
 //! package identities); linkage and feature claims come from the observed
 //! compilation units of each emitted binary. For every supported root (a
 //! package, its bin or lib target, a feature selection and a profile,
-//! declared in the topology registry) the check runs one fresh
-//! `cargo build -v --message-format=json` into its own target directory and
-//! reconstructs the unit graph from Cargo's artifact records (stdout) and the
-//! captured rustc invocations' `--extern` inputs (stderr). That graph, keyed
+//! declared in the topology registry) the check runs one
+//! `cargo build -v --message-format=json` and reconstructs the unit graph from
+//! Cargo's artifact records (stdout) and the captured rustc invocations'
+//! `--extern` inputs (stderr). The roots of a run share one target directory
+//! that starts empty, so a unit Cargo finds fresh was compiled by an
+//! invocation captured for an earlier root ([`BuildDir`]). That graph, keyed
 //! by package ID, target kind, features and test flag and tied to the emitted
 //! binary's sha256, is the root's build-unit receipt. The stable toolchain
 //! exposes no unit graph; incomplete evidence (a unit without its rustc
@@ -1666,16 +1668,38 @@ pub fn shell_words(s: &str) -> Vec<String> {
     out
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 struct Invocation {
     crate_name: String,
     crate_types: Vec<String>,
     src: PathBuf,
     out_dir: PathBuf,
     metadata: String,
+    /// `-C extra-filename`: the hash in the name of this unit's files, or of
+    /// their directory for a build script.
+    suffix: String,
     test: bool,
     features: Vec<String>,
     externs: Vec<(String, String)>,
+}
+
+impl Invocation {
+    fn holds(&self, file: &str) -> bool {
+        Path::new(file).parent() == Some(self.out_dir.as_path())
+    }
+
+    /// False if `files` lie where this unit's would but carry another hash.
+    /// Cargo reports a final binary only by its copy outside that directory.
+    fn fits(&self, files: &[String]) -> bool {
+        let mut here = files.iter().filter(|f| self.holds(f)).peekable();
+        here.peek().is_none()
+            || here.any(|f| {
+                [Path::new(f).file_stem(), self.out_dir.file_name()]
+                    .iter()
+                    .flatten()
+                    .any(|n| n.to_string_lossy().ends_with(&self.suffix))
+            })
+    }
 }
 
 fn parse_invocation(words: &[String], cwd: &Path) -> Option<Invocation> {
@@ -1719,8 +1743,11 @@ fn parse_invocation(words: &[String], cwd: &Path) -> Option<Invocation> {
                 i += 1;
             }
             "-C" => {
-                if let Some(m) = next?.strip_prefix("metadata=") {
+                let v = next?;
+                if let Some(m) = v.strip_prefix("metadata=") {
                     inv.metadata = m.to_string();
+                } else if let Some(s) = v.strip_prefix("extra-filename=") {
+                    inv.suffix = s.to_string();
                 }
                 i += 1;
             }
@@ -1747,7 +1774,6 @@ struct Artifact {
     features: Vec<String>,
     filenames: Vec<String>,
     executable: Option<String>,
-    fresh: bool,
 }
 
 fn parse_artifact(v: &Json) -> Option<Artifact> {
@@ -1779,7 +1805,6 @@ fn parse_artifact(v: &Json) -> Option<Artifact> {
         features,
         filenames: strs(&v["filenames"]),
         executable: v["executable"].as_str().map(str::to_string),
-        fresh: v["fresh"].as_bool().unwrap_or(false),
     })
 }
 
@@ -1805,20 +1830,38 @@ pub fn sha256_file(p: &Path) -> Result<String, String> {
     Ok(format!("sha256:{:x}", Sha256::digest(&bytes)))
 }
 
-/// Build one root into the fresh `target_dir` and capture its receipt.
+/// A target directory and every rustc invocation that has written to it.
+#[derive(Debug)]
+pub struct BuildDir {
+    path: PathBuf,
+    seen: Vec<Invocation>,
+}
+
+impl BuildDir {
+    /// `path` must not exist: nobody watched what is in an older directory
+    /// being compiled.
+    pub fn new(path: PathBuf) -> Result<Self, String> {
+        if path.exists() {
+            return Err(format!(
+                "{} exists: a capture needs a fresh target directory",
+                path.display()
+            ));
+        }
+        Ok(Self {
+            path,
+            seen: Vec::new(),
+        })
+    }
+}
+
+/// Build one root into `dir` and capture its receipt.
 pub fn capture(
     w: &Workspace,
     root: &RootSpec,
-    target_dir: &Path,
+    dir: &mut BuildDir,
     triple: &TargetTriple,
     env: &CargoEnv,
 ) -> Result<BuildReceipt, String> {
-    if target_dir.exists() {
-        return Err(format!(
-            "{} exists: a capture needs a fresh target directory",
-            target_dir.display()
-        ));
-    }
     let mut args: Vec<String> = if root.test {
         vec!["test".into(), "--no-run".into()]
     } else {
@@ -1855,10 +1898,20 @@ pub fn capture(
             &args.iter().map(String::as_str).collect::<Vec<_>>(),
         )
         .arg("--target-dir")
-        .arg(target_dir)
+        .arg(&dir.path)
         .output()
         .map_err(|e| format!("cargo {}: {e}", args.join(" ")))?;
     let stderr = String::from_utf8_lossy(&out.stderr);
+    // A build that fails has still compiled units that a later root may use.
+    for l in stderr.lines() {
+        if let Some(l) = l.trim_start().strip_prefix("Running `")
+            && let Some(i) =
+                parse_invocation(&shell_words(l.strip_suffix('`').unwrap_or(l)), &w.root)
+            && !dir.seen.contains(&i)
+        {
+            dir.seen.push(i);
+        }
+    }
     if !out.status.success() {
         let tail: Vec<&str> = stderr
             .lines()
@@ -1870,13 +1923,6 @@ pub fn capture(
             tail[tail.len().saturating_sub(6)..].join(" | ")
         ));
     }
-    let invocations: Vec<Invocation> = stderr
-        .lines()
-        .filter_map(|l| {
-            let l = l.trim_start().strip_prefix("Running `")?;
-            parse_invocation(&shell_words(l.strip_suffix('`').unwrap_or(l)), &w.root)
-        })
-        .collect();
     let artifacts: Vec<Artifact> = String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter_map(|l| serde_json::from_str::<Json>(l).ok())
@@ -1892,7 +1938,8 @@ pub fn capture(
     let mut by_file: BTreeMap<&str, usize> = BTreeMap::new();
     let mut matched: Vec<Option<&Invocation>> = Vec::new();
     for a in &artifacts {
-        let mut cands: Vec<&Invocation> = invocations
+        let mut cands: Vec<&Invocation> = dir
+            .seen
             .iter()
             .filter(|i| {
                 i.crate_name == a.crate_name
@@ -1901,16 +1948,13 @@ pub fn capture(
                     // A `--test` unit's rustc line carries no --crate-type.
                     && (i.test || i.crate_types == a.crate_types)
                     && same_path(&i.src, &a.src)
+                    && i.fits(&a.filenames)
             })
             .collect();
         if cands.len() > 1 {
-            cands.retain(|i| {
-                a.filenames
-                    .iter()
-                    .any(|f| Path::new(f).parent() == Some(i.out_dir.as_path()))
-            });
+            cands.retain(|i| a.filenames.iter().any(|f| i.holds(f)));
         }
-        let inv = (cands.len() == 1 && !a.fresh).then(|| cands[0]);
+        let inv = (cands.len() == 1).then(|| cands[0]);
         let id = match inv {
             Some(i) if !i.metadata.is_empty() => format!("{}-{}", i.crate_name, i.metadata),
             _ => format!("{}-unobserved-{}", a.crate_name, units.len()),
@@ -1986,7 +2030,7 @@ pub fn capture(
                 .or_else(|| a.filenames.iter().find(|f| f.ends_with(".rlib")).cloned())
                 .ok_or_else(|| format!("root {}: the root unit emitted no binary", root.id))?;
             let rel = Path::new(&file)
-                .strip_prefix(target_dir)
+                .strip_prefix(&dir.path)
                 .map_or(file.clone(), |p| p.to_string_lossy().into_owned());
             (units[*i].id.clone(), rel, sha256_file(Path::new(&file))?)
         }
@@ -2443,6 +2487,7 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
         }
     }
     let mut index = Vec::new();
+    let mut dir = BuildDir::new(fresh_dir(&build_dir, "roots")).map_err(|e| (EXIT_IO, e))?;
     for root in topology
         .root
         .iter()
@@ -2465,13 +2510,7 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
                     serde_json::from_str::<BuildReceipt>(&t)
                         .map_err(|e| format!("{}: {e}", p.display()))
                 }),
-            None => capture(
-                &w,
-                root,
-                &fresh_dir(&build_dir, &root.id),
-                &triple,
-                &opt.cargo,
-            ),
+            None => capture(&w, root, &mut dir, &triple, &opt.cargo),
         };
         let receipt = match got {
             Ok(r) => r,
@@ -2688,14 +2727,10 @@ pub fn run_fixture_variant(req: &FixtureRun<'_>) -> Result<Report, (u8, String)>
             let mut test_root = prod_root.clone();
             test_root.id = format!("{}-test", prod_root.id);
             test_root.test = true;
-            let test_receipt = capture(
-                &w,
-                &test_root,
-                &fresh_dir(&out_dir.join("capture-test"), &test_root.id),
-                &triple,
-                cargo,
-            )
-            .map_err(|e| (EXIT_IO, format!("variant {label} test capture: {e}")))?;
+            let test_receipt =
+                BuildDir::new(fresh_dir(&out_dir.join("capture-test"), &test_root.id))
+                    .and_then(|mut dir| capture(&w, &test_root, &mut dir, &triple, cargo))
+                    .map_err(|e| (EXIT_IO, format!("variant {label} test capture: {e}")))?;
             let path = out_dir.join(format!("presented-{}-test.json", prod_root.id));
             let text = serde_json::to_string_pretty(&test_receipt)
                 .map_err(|e| (EXIT_IO, e.to_string()))?
@@ -2710,14 +2745,10 @@ pub fn run_fixture_variant(req: &FixtureRun<'_>) -> Result<Report, (u8, String)>
                     format!("variant {label}: incomplete-evidence requires drop_unit_crate"),
                 )
             })?;
-            let mut prod_receipt = capture(
-                &w,
-                &prod_root,
-                &fresh_dir(&out_dir.join("capture-prod"), &prod_root.id),
-                &triple,
-                cargo,
-            )
-            .map_err(|e| (EXIT_IO, format!("variant {label} prod capture: {e}")))?;
+            let mut prod_receipt =
+                BuildDir::new(fresh_dir(&out_dir.join("capture-prod"), &prod_root.id))
+                    .and_then(|mut dir| capture(&w, &prod_root, &mut dir, &triple, cargo))
+                    .map_err(|e| (EXIT_IO, format!("variant {label} prod capture: {e}")))?;
             let before = prod_receipt.units.len();
             prod_receipt.units.retain(|u| u.crate_name != drop_crate);
             if prod_receipt.units.len() == before {
