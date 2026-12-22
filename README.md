@@ -11,7 +11,14 @@ Agents act under an authority model with **no movement or safety-critical effect
 Every number the system emits says how it is known. An admitted filing can be reproduced exactly at its own scope. Every model claim about real carrier operations waits for measured error on its own functional.
 
 For the **[offline 3D freight simulator](#compare-distributed-power-on-the-mojave-corridor)**,
-open `franken_railroads/Start.html` on the prepared drive. Choose **[Crosslevel](#what-can-an-axle-average-hide)** to inspect left and right wheel loads, **[Suspension](#how-does-a-dip-change-traction)** to see how a rail dip affects wheel loads and slip, **[Geared drive](#what-happens-when-motor-torque-reverses)** to follow motor torque through a reversal, **[Wheel slide](#when-does-a-wheel-stop-turning)** to inspect lock and recovery or **[Air brakes](#follow-a-service-application-from-car-to-car)** to follow pressure along the train.
+open `franken_railroads/Start.html` on the prepared drive. Choose
+**[Separation](#does-zero-wheel-load-mean-a-gap)** to follow a wheel through
+unloading, clearance and return. **[Crosslevel](#what-can-an-axle-average-hide)**
+compares left and right loads. **[Suspension](#how-does-a-dip-change-traction)**
+shows how a rail dip affects traction. **[Geared drive](#what-happens-when-motor-torque-reverses)**
+follows motor torque through a reversal. **[Wheel slide](#when-does-a-wheel-stop-turning)**
+shows lock and recovery. **[Air brakes](#follow-a-service-application-from-car-to-car)**
+follows pressure along the train.
 
 ---
 
@@ -84,7 +91,7 @@ FRR_RAIL_SNAPSHOT="$data/replay" python3 -B -m unittest discover -s tools/public
 
 Open **`franken_railroads/Start.html`** at the root of the prepared USB
 drive. Bookmark this file. The same launcher on the scratch SSD opens
-the standalone edition. Both start in the **BDX-0097** distributed-power
+the standalone edition. Both start in the **BDX-0098** distributed-power
 experiment. The full edition also has the national archive and markings.
 The 3D viewer is an offline research tool separate from the Rust kernel.
 It uses FrankenThreeD for rendering and poses and JavaScript reductions
@@ -424,7 +431,7 @@ event time below the plot comes from the 0.25 ms solver.
   restores the distributed-power experiment without service brakes.
 * For a direct bookmark open `current/index.html#brakes` in a new tab
   under the edition's output directory. The stable launcher defaults
-  to distributed power. Check the header for **BDX-0097**. Keep the
+  to distributed power. Check the header for **BDX-0098**. Keep the
   launcher as the entry point when replacing an edition.
 
 **What changed in the experiment?** At 18 mph, 80% load and a 15 psi
@@ -777,7 +784,7 @@ absolute path when running the sweep against another edition.
 ### What happens when motor torque reverses?
 
 Open **`franken_railroads/Start.html` → Geared drive** on either prepared
-drive. The header should read **BDX-0097**. To bookmark the cutaway
+drive. The header should read **BDX-0098**. To bookmark the cutaway
 directly, append `#geared` to the **current page** in a new tab.
 The launcher itself defaults to distributed power. Older build directories
 and files named `archived-*.html` are historical or rebuild inputs.
@@ -1211,8 +1218,9 @@ At 30 mph with the 10 mm by 0.6 m dip, axle 2 still carried about
 stopped at **1.6725 s** just before that step. The mean control completed
 12 s. The rejected candidate is recorded separately in `ride.refused`.
 It never enters the accepted trace, and the comparison reports no delta.
-This detects the boundary of the continuous-contact equations. It gives
-no prediction of a subsequent impact or of a safe speed.
+This detects the boundary of the continuous-contact equations. The
+[separation experiment](#does-zero-wheel-load-mean-a-gap) repeats that
+input with a support that can unload. Neither mode predicts a safe speed.
 
 #### How the two sides interact
 
@@ -1241,8 +1249,9 @@ uses its own normal force, coefficient, elastic storage, dissipation and
 patch renewal. The summed longitudinal force and tangent stiffness enter
 one angular momentum solve. The exported axle μ is the load-weighted
 coefficient. Each wheel's own μ and longitudinal force are in `pair`.
-The model omits lateral and flange contact, hunting, yaw from unequal
-traction, and post-separation motion. The geometry, spring rates, roll
+The Crosslevel preset stops at proposed loss of contact. Both modes omit
+lateral and flange contact, hunting and yaw from unequal traction.
+The geometry, spring rates, roll
 inertias and adhesion assumptions still need measurements. No field
 record in this experiment validates them for a particular ET44AC.
 The separate archived train comparison has five timed positions and
@@ -1295,9 +1304,9 @@ fitting. Check instrument calibration, direction, vehicle identity and
 command history separately. A matching profile ID alone cannot verify
 those details.
 
-The prepared SSD keeps the downloaded trial, sweep and screenshots in
-`franken_railroads/evidence-0097/`. The files record this version's
-inputs and results. Launch the simulator from `Start.html`.
+The prepared SSD keeps the historical Crosslevel trial, sweep and
+screenshots in `franken_railroads/evidence-0097/`. These files record
+the BDX-0097 experiment. Launch the current simulator from `Start.html`.
 
 To reproduce the experiment use the same offline environment as the
 suspension checks. Set `FRR_TWIN` to the directory containing the
@@ -1310,6 +1319,313 @@ node tools/public_rail/test_twist.cjs --sweep
 node tools/public_rail/test_twist.cjs --browser
 node tools/public_rail/test_render.cjs --browser
 ```
+
+### Does zero wheel load mean a gap?
+
+Open **`franken_railroads/Start.html` → Separation**. The direct link is
+`current/index.html#separation` under the edition's output directory.
+The BDX-0098 experiment separates three questions. When does a wheel
+stop carrying load? Does it clear the rail? How quickly does force
+build when it comes back?
+
+In the preset the first right wheel reaches zero mean load at **0.99775 s**.
+Clearance starts about **0.82 ms later**. The model still allows the
+left wheel to pull on the shared axle. These are **HYPOTHESIS** results
+from an uncalibrated model. None of the wheel forces, gaps or impulses
+below were observed on a locomotive.
+
+1. The cutaway opens at the first gap's peak, **1.003 s**. At that
+   instant the left wheel carries 163.12 kN and supplies 11.61 kN of
+   traction. The right wheel has a 1.548 mm gap and supplies zero
+   traction. Look toward the pilot. Left is mint and right is dashed
+   gold. Use the readouts for clearance. The 3D rails follow the imposed
+   geometry without the modeled elastic indentation.
+2. Under **Primary suspension**, use **Lightest load**, **Opening step**,
+   **Peak gap** and **Return** on axle 1. The opening and return buttons
+   select the first accepted endpoint on the new side of the crossing.
+   The description interpolates the crossing inside that step. The
+   window contains up to 801 endpoints spaced 0.25 ms apart. Click the
+   chart, use the slider's arrow keys, or run it at 1/200 speed.
+3. Choose **5 ms reload**. The clock now reads milliseconds from return.
+   This 20 ms view has up to 81 endpoints and shades the integration
+   interval. The last plot accumulates normal impulse. The first
+   returning step contributes **5.30 N·s**. The first five milliseconds
+   contribute **1,307.39 N·s**. This includes ordinary load after return.
+   It is sensitive to the assumed contact law and the integration window.
+4. Choose the second opening. Its peak is 6.788 mm at 1.032 s, after
+   axle 1 has left the dip. **Largest gap** searches all powered units
+   and finds the second opening on axle 2 at 1.13175 s, **6.856 mm**.
+5. **Find a gap missed at 50 Hz** takes you to axle 6. The wheel clears
+   the rail at 1.912406 s and returns at 1.919878 s. The dots on the gap
+   chart show the 50 Hz observations of the model. The train frames at
+   1.90 and 1.92 s both have zero gap. **Full trial** restores that clock.
+6. **Compare continuous contact** keeps the rails, rates, friction,
+   controller, drive, train and commands fixed. The Crosslevel equations
+   stop at 0.9975 s before accepting a negative right reaction, with
+   about 155 kN still on axle 1 in the rejected step. The viewer withholds
+   full-run differences. The **Crosslevel** preset retains its original
+   18 mph inputs and mean-rail comparison.
+
+#### When the answer changes
+
+One ET44AC and six tank cars at 35% load start eastbound at station
+60,889 m. The command is full continuous traction with individual
+slip control, the geared drive and 12 mm coupler slack. A right-rail
+sinusoidal dip 10 mm deep and 0.6 m long starts 18 m ahead of the
+initial pilot. A 26 m patch on the **left** begins at the same station,
+reducing μ from 0.34 to 0.09. Both perturbations are synthetic. The
+preset enters at 45 mph.
+
+Change only **Entry speed** to **30 mph**. This repeats the case that
+stopped the continuous-contact study at 1.6725 s. Here the compression-only
+solve finishes 12 s. Ten individual wheel steps have zero load, yet
+every endpoint remains compressed by at least 0.042 mm in those steps.
+During unloading the damper can cancel the elastic reaction before the
+spring has extended to its free length.
+
+**Main sweep.** Pair all 18 combinations of three speeds, two lengths
+and three depths with continuous-contact controls. Each complete trial
+has 12 powered wheels × 48,000 accepted steps. Count each opening once,
+including any still open at the cutoff. Count it as missed if no 20 ms
+sample falls at an open endpoint. Peak loads are maxima of individual
+step means. The six rows below include all combinations.
+
+| Speed (mph) | Length (m) | Depth (mm) | Active / controls finished | Zero-load / open wheel steps | Openings / returns | Missed at 50 Hz | Largest gap (mm) | Peak load (kN) |
+| ---: | ---: | ---: | :---: | :---: | :---: | ---: | ---: | ---: |
+| 18, 30, 45 | 1.2 | 5, 8, 10 | 9 / 9 | 0 / 0 | 0 / 0 | 0 | 0 | 222.50 |
+| 18 | 0.6 | 5, 8, 10 | 3 / 3 | 0 / 0 | 0 / 0 | 0 | 0 | 208.28 |
+| 30 | 0.6 | 5, 8, 10 | 3 / 2 | 10 / 0 | 0 / 0 | 0 | 0 | 349.96 |
+| 45 | 0.6 | 5 | 1 / 0 | 166 / 143 | 6 / 6 | 3 | 0.742 | 369.51 |
+| 45 | 0.6 | 8 | 1 / 0 | 487 / 443 | 12 / 12 | 6 | 4.133 | 495.88 |
+| 45 | 0.6 | 10 | 1 / 0 | 658 / 616 | 12 / 12 | 1 | 6.856 | 583.00 |
+
+All **18/18** active runs finished. Of **10,368,000** accepted wheel
+steps, 1,321 had zero mean load and 1,202 ended with clearance.
+**30/30** openings returned and completed their reload windows, with
+zero interrupted events. The slow replay missed **10/30** openings.
+Across the **14/18** complete pairs the largest absolute difference
+in minimum or maximum wheel load was below 0.000001 N. The four early
+control stops are excluded from those differences. At 45 mph the
+continuous model stopped at 1.02375, 0.99875 and 0.9975 s respectively
+for the three short dips.
+
+**Unmeasured rates matter.** Keep the 10 mm × 0.6 m input. Change
+**Rail stiffness** and **Rail damping** independently. These multiply
+the effective wheel-to-rail rates. **Suspension damping** changes the
+primary and secondary dampers separately from those rail rates. The
+table gives **opening count / largest gap in mm** over the first 3 s.
+All six axles passed the input in every active run.
+
+| Speed (mph) | Rail stiffness | Damping 0.5× | Damping 1× | Damping 2× |
+| ---: | ---: | ---: | ---: | ---: |
+| 30 | 0.5× | 6 / 0.733 | 0 / 0 | 0 / 0 |
+| 30 | 1× | 6 / 0.348 | 0 / 0 | 0 / 0 |
+| 30 | 2× | 6 / 0.269 | 6 / 0.174 | 2 / 0.016 |
+| 45 | 0.5× | 12 / 2.407 | 2 / 0.115 | 0 / 0 |
+| 45 | 1× | 18 / 9.507 | 12 / 6.856 | 12 / 3.396 |
+| 45 | 2× | 24 / 11.295 | 18 / 9.101 | 14 / 5.956 |
+
+At 30 mph, halving damping alone changes the result from no gap to
+six openings. At 45 mph, softening the support and doubling damping
+eliminates the modeled gaps. Repeating all 18 settings at 8 kHz kept
+the same opening, return and missed-event counts in each cell. The
+largest changes in the cell maxima were 0.00421 mm and 0.560 kN.
+The factors are design probes. They have no assigned probabilities
+and give no operating threshold.
+
+#### How a wheel leaves and returns
+
+The [support solver](tools/public_rail/unilateral.js) uses the
+[FrankenSim midpoint reduction](#equations-and-assumptions) for the
+21 internal coordinates on each powered unit. The contact law below
+is a local modeling choice. The two sides interact through both the
+heave and the roll of their common wheelset.
+
+* The default support has `k = 62.5 MN/m` and `c = 60 kN·s/m` per
+  wheel. At entry each supports one twelfth of the grade-normal weight
+  P₀ of the locomotive, about 158.44 kN per wheel. Hold that reference
+  indentation fixed. A change in projected gravity acts on each deck,
+  truck and wheelset mass. The imposed dip is separate from the nominal
+  grade.
+* For rail height H, wheelset heave z, roll θ, arm b = 0.7545 m and
+  side sign σ (right +1, left −1), signed compression is
+  `x = P₀/(12 k) + H − z − σ b θ`. Clearance is `max(0, −x)`. Only
+  compression stores energy, `U(x) = k max(0,x)² / 2`.
+* Over a step of length h from x to y, the elastic force is the
+  secant `[U(y) − U(x)] / (y − x)`, using the derivative at equal
+  endpoints. Add `c [max(0,y) − max(0,x)] / h`. Clip the sum at zero.
+  This gives the **preceding step's mean force F**. Dissipation is
+  `F (y − x) − [U(y) − U(x)]`, including steps limited by zero force.
+  A step can carry some impulse and finish with an open gap.
+* Remove the bilateral rail links before factoring the internal
+  matrices. Iterate all 12 reactions through the two midpoint solves
+  until the largest change is at most 10⁻⁷ N. If 32 updates are
+  insufficient the solver raises an error. The vertical balance includes work from both
+  moving rails, the equilibrium preload, changes in projected weight
+  and the delayed pitch moment. It accounts for kinetic and elastic
+  energy changes, suspension damping and support loss. The largest
+  absolute cumulative residual in the main sweep was below 6.5 × 10⁻⁹ J.
+* Each [longitudinal patch](tools/public_rail/axles.js) uses its own
+  mean force to cap traction on the shared shaft. With zero force it
+  transmits no traction. At zero load or an open endpoint any remaining
+  elastic shear is released once. The model books that energy separately
+  from heat and patch renewal. The vertical and longitudinal balances
+  remain separate. The imposed rail input does work without debiting
+  an equivalent longitudinal resistance.
+* Only accepted steps enter the event list. Opening and return times
+  use linear interpolation of signed compression. Peak clearance uses
+  the largest accepted endpoint. Closing speed is the compression
+  change divided by h in the returning step. Reload integrates F over
+  the first 5 ms from return, counting the first closing step's full
+  impulse and prorating the last step over its contacting portion.
+  An unmatched opening leaves return fields null. A second opening or
+  cutoff during reload leaves the full impulse null.
+
+#### Time resolution and evidence
+
+The same 12 events on six right wheels occur at 1, 2, 4 and 8 kHz
+over the preset's first 3 s. These are maximum absolute differences
+across corresponding events against the 8 kHz run.
+
+| Rate | Opening (µs) | Return (µs) | Peak gap (mm) | Closing speed (m/s) | 5 ms impulse (N·s) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 kHz | 49.88 | 134.40 | 0.06055 | 0.11100 | 16.845 |
+| 2 kHz | 35.12 | 51.97 | 0.01886 | 0.07963 | 3.330 |
+| 4 kHz | 13.82 | 19.26 | 0.00692 | 0.04894 | 0.818 |
+
+The peak step load changes from 583.004 to 583.226 kN between 4 and
+8 kHz. Released shear energy changes from 0.807 to 0.150 J, so its
+partition is particularly step-sensitive. A small work residual alone
+cannot establish physical accuracy. The model treats the rail as a
+prescribed point support. Wheel and rail flexibility, the contact
+footprint, lateral and flange forces, material damage and measured
+return damping remain unresolved. These results cannot establish
+derailment risk, safe speed or the response of a specific ET44AC.
+
+#### Export a return or compare instrument readings
+
+**Save trial · JSON** records the inputs, edition, build ID, profile
+digests, assumptions and 50 Hz frames. The two closer views add the
+currently selected solver window. Use **Full trial** to leave that
+window. Changing the inputs discards the old comparison.
+
+| JSON field | Meaning |
+| --- | --- |
+| `input.ride.unilateral` | Enables independent compression-only contacts on paired rails. The optional `rail_k_factor` and `rail_c_factor` take 0.5, 1 or 2. |
+| `ride.unilateral.events` | Unit, vehicle slot, axle and side, opening and return steps and times, peak gap and time, duration, closing speed, impulses and `sampled_50Hz`. Unit, slot and axle start at one. |
+| `ride.units[].support` | Initial preload per wheel, work terms, stored energy change, damping loss and solver residuals. |
+| `frames[].axles[].pair` | Left and right normal and tractive forces, gap, compression, friction coefficient, elastic shear energy and heat. Axle μ is null if the whole axle is unloaded. |
+| `ride.unilateral.released_shear_J` | Cumulative tangential energy released through the last accepted step. Each train frame gives the running amount in `separation_J`. |
+| `ride_window.reload` | In the 20 ms view, the selected return and a sample for each contributing step, including time covered, mean force, impulse increment and running sum. |
+| `ride_comparison` | Matched control, any rejected candidate and the full-run difference or null. |
+| `comparison` | Observation residuals if successfully loaded. `independent_validation` remains null. |
+
+For an instrument check, open **Separation** and load the following
+**synthetic** rail profile. The piecewise-linear notch has the same
+height on both sides. The identifiers and units follow the
+[paired file conventions](#compare-two-measured-channels).
+
+```json
+{
+  "schema": "frr.rail-pair/v1", "profile_id": "notch",
+  "source": "Synthetic symmetric notch", "datum": "initial_pilot",
+  "facing": "pilot", "positive": "up",
+  "rows": [
+    {"station_m": 18, "left_mm": 0, "right_mm": 0},
+    {"station_m": 18.25, "left_mm": -15, "right_mm": -15},
+    {"station_m": 18.5, "left_mm": 0, "right_mm": 0}
+  ]
+}
+```
+
+Load this second file through the sensor input. The middle interval
+lies entirely inside a modeled gap on both sides. The first interval
+intentionally disagrees with the model. All three windows count.
+
+```json
+{
+  "schema": "frr.crosslevel-observations/v1", "profile_id": "notch",
+  "unit_id": "fixture", "source": "Synthetic window means",
+  "time_zero": "command", "positive": "up", "facing": "pilot",
+  "unit": 1, "slot": 1, "axle": 1,
+  "rows": [
+    {"start_s": 0.990125, "end_s": 0.993375, "left_N": 0, "right_N": 35000},
+    {"start_s": 0.997125, "end_s": 1.003375, "left_N": 0, "right_N": 0},
+    {"start_s": 1.006125, "end_s": 1.007375, "left_N": 90000, "right_N": 72000}
+  ]
+}
+```
+
+In this example each modeled channel averages 140.27, 0 and 178.48 kN
+over the three intervals. Only the opt-in paired comparator accepts
+zero wheel forces. A missing, negative or nonnumeric channel is invalid.
+The separate archived train comparison provides positions and an exit
+speed, with no paired wheel loads or synchronized rail irregularities.
+
+#### What if the wheel leaves again?
+
+Choose **Separation**, then load `evidence-0098/reopening-profile.json`
+from the prepared SSD through **Rail profile · local JSON**. Keep
+axle 1 and select the **second opening** on the left. Choose **5 ms
+reload** and move the slider toward the right. The left wheel returns
+at 1.032315 s while the right is still clear. The left opens again at
+1.033536 s. The shaded interval ends there, **1.22 ms** after return.
+The graph records **38.90 N·s** over that part at 4 kHz. Even after
+the clock passes 5 ms, the full `reload_Ns` remains null. The next
+return gets its own integral. Compare `reopening.png` and the downloaded
+`reopening.json` in the same directory.
+
+This stress test uses nine synthetic paired heights at 0.2 m intervals,
+starting at 18 m. It probes how the software handles closely spaced
+events. The sharp changes in slope are deliberate. They do not represent
+a measured track. At 8 kHz the short interval carries 41.14 N·s, which
+illustrates the sensitivity of a pulse only a few samples long.
+
+The `reopening` test runs four paired profiles for 3 s with stiffness
+and damping factors (1, 1), (2, 0.5) and (0.5, 2), each at 4 and 8 kHz.
+Across **24/24** completed runs it checks 5,184,000 wheel steps. All
+1,158 openings returned. Of those, 331 fell between 50 Hz frames.
+There were 434 right-side openings that overlapped a left-side opening
+on the same axle. Four returns at each resolution were interrupted by
+a new gap before 5 ms. These counts include both resolutions and are
+separate from the 18-case speed and dip experiment.
+
+#### Reproduce BDX-0098
+
+The prepared SSD stores `separation.json`, `reload.json`, charts,
+cutaway images, the reopening example and `separation-sweep.json` under
+`franken_railroads/evidence-0098/`. Launch through `Start.html` on
+either drive. Whole-page SHA-256 values distinguish the two builds.
+
+| Edition | SHA-256 of `current/index.html` |
+| --- | --- |
+| National | `790cc007f64ade14f698a26707460fb0dd947da64e6104393d15a3f9b14f58ad` |
+| Standalone | `685d69b1ebf4527cc7e11de383db86f6bf47dde9f788979c460a10cf0fa9a20b` |
+
+Use the [offline test environment](#compare-distributed-power-on-the-mojave-corridor)
+with `FRR_CHROMIUM` and `FRR_PLAYWRIGHT_CORE`. Set `FRR_TWIN` to the
+folder containing the built page. Set `FRR_LAUNCH` to the matching
+`Start.html` to include the launcher check. For fresh captures set
+`FRR_SHOTS` to an empty directory. On the other edition use another
+empty directory and set `FRR_SWEEP_COMPARE` to the first
+`separation-sweep.json`. The comparison checks the speed and rate
+sweeps and every reported event, including incomplete fields. The
+same command separately tests successive gaps and writes
+`reopening-profile.json` when `FRR_SHOTS` is set.
+
+```sh
+node tools/public_rail/test_separation.cjs --sweep
+node tools/public_rail/test_separation.cjs --browser
+node tools/public_rail/test_twist.cjs --sweep
+```
+
+The tests also truncate the track immediately before opening, before
+return and partway through reload. The first case must publish no
+opening, the second must keep an unmatched opening, and the third must
+preserve only the observed increments. A distributed-power test checks
+12 returns per unit with six freight cars between the locomotives.
+Follow the [publication procedure](#publish-the-current-simulator) to
+rebuild from the archived inputs and check older bookmarks.
 
 ### What does a stop at Tehachapi cost?
 
@@ -1460,7 +1776,7 @@ is historical evidence. Opening one explicitly runs old code.
 The old USB paths under `terrain` for `twin`, `us-3d`, `us-runs`,
 their three `-repeat` copies and `mojave` now forward to the current
 national page. This includes the early `us-runs/index.html` bookmark.
-Together with the earlier migrations, 28 national and five standalone
+Together with the earlier migrations, 30 national and five standalone
 bookmarks forward to the corresponding installed editions. The two
 current verification builds are reproducibility copies. Hidden rejected
 builds and digest-named archives remain separate from launch paths.
@@ -1491,16 +1807,19 @@ python3 -B tools/public_rail/publish.py "$FRR_LEGACY_ROOT" \
 ```
 
 With both drives mounted, run the installation checks below at the
-source revision used to build the viewer. They exercise all seven real
-bookmarks in offline Chromium and reconstruct each installed page
-from the archived inputs. The browser check selects arc 316552 through
-the original national layer path. The publication test also exercises
+source revision used to build the viewer. The full bookmark test checks
+both launchers, every visible historical index and its digest-named
+archive, and the two byte-identical national verification copies. It opens
+the 35 old bookmarks in offline Chromium, checks edition and build ID,
+and selects arc 316552 through the national layer path. Without `--all`
+it exercises the seven oldest national paths. The publication test
+reconstructs each installed page from archived inputs and exercises
 failed migrations on fresh copies under `BUILD_SSD`.
 
 ```sh
 export FRR_STANDALONE="$BUILD_SSD/franken_railroads/current/index.html"
 python3 -B -m unittest discover -s tools/public_rail -p test_publish.py -v
-node tools/public_rail/test_bookmarks.cjs
+node tools/public_rail/test_bookmarks.cjs --all
 FRR_TWIN="$FRR_LEGACY_ROOT/us-runs" FRR_TWIN_REPEAT="$FRR_LEGACY_ROOT/us-runs-repeat" \
   python3 -B -m unittest discover -s tools/public_rail -p test_twin.py -v
 FRR_TWIN="$FRR_LEGACY_ROOT/current" node tools/public_rail/test_runs.cjs --census --browser

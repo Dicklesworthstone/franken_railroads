@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>FrankenRailroads · Freight dynamics · BDX-0097</title>
+<title>FrankenRailroads · Freight dynamics · BDX-0098</title>
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -150,10 +150,17 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 #ridePanel h3,#drivePanel h3,#wheelPanel h3{margin:0 auto 0 0}
 #ridePanel button,#drivePanel button,#wheelPanel button{padding:6px 10px}
 #ridePlot{display:block;width:100%;height:210px;cursor:crosshair}
+#ridePlot.clearance{height:291px}
+#ridePlot.reload{height:373px}
+#gapPanel{border-top:1px solid var(--line);padding:3px 0 6px}
+#gapPanel select{max-width:100%;margin:0}
+#gapPanel label{max-width:100%}
+#gapPanel strong,#gapPeak,#demoSeparation{color:var(--gold)}
+#gapSummary{color:#c1ced6}
 #rideSource,#rideDelta{overflow-wrap:anywhere}
 #rideFile{width:100%}
 #railLoads{position:absolute;height:29px;inset:auto 0 14%;pointer-events:none;font:600 clamp(12px,1vw,16px) system-ui;font-variant-numeric:tabular-nums}
-#railLoads span{position:absolute;bottom:0;transform:translateX(-50%);white-space:nowrap;padding:6px 10px;border-radius:5px;background:#0a141ce8;box-shadow:inset 0 2px currentColor}
+#railLoads span{position:absolute;bottom:0;transform:translateX(-50%);white-space:pre;text-align:center;padding:6px 10px;border-radius:5px;background:#0a141ce8;box-shadow:inset 0 2px currentColor}
 #leftLoad{color:#75e5c1}
 #rightLoad{color:#ffbf61}
 #sectionView{width:auto;max-width:100%}
@@ -254,7 +261,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 </style>
 <header><div><div class="brand">
 <svg viewBox="0 0 44 40" aria-hidden="true" fill="currentColor"><path d="M0 36 14 4h5L9 36zm35 0L25 4h5l14 32zM14 28h16l1 5H13zm2-9h12l1 4H15zm2-8h8l1 3H17z"/></svg>
-<div><div class="kicker">FrankenRailroads · <span id="edition">BDX-0097</span></div><h1>American freight</h1></div></div>
+<div><div class="kicker">FrankenRailroads · <span id="edition">BDX-0098</span></div><h1>American freight</h1></div></div>
 <nav aria-label="Views"><button id="loop">Tehachapi</button><button id="pass" hidden>Mojave corridor</button><button id="axles" hidden>Axle dynamics</button><button id="shop">Equipment</button><button id="map">US network</button><button id="history">Markings</button></nav>
 </div></header>
 <main>
@@ -285,10 +292,18 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <label>Axle <select id="ridePick"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
 <select id="sectionView" aria-label="Suspension section" hidden><option value="pair">Both wheels</option><option value="left">Left journal</option><option value="right">Right journal</option></select>
 <button id="inspectRide">Cutaway</button></div>
+<div id="gapPanel" hidden>
+<div class="bar"><strong id="gapCount"></strong>
+<div class="bar"><button id="gapLargest">Largest gap</button><button id="gapMissed">Find a gap missed at 50 Hz</button></div></div>
+<div class="bar"><label>Opening <select id="gapPick"></select></label>
+<div class="bar"><button id="gapOpen">Opening step</button> <button id="gapPeak">Peak gap</button> <button id="gapReturn">Return</button> <button id="gapReload">5 ms reload</button></div></div>
+<p id="gapSummary" aria-live="polite"></p>
+</div>
 <div class="bar"><b id="rideMode"></b><div><button id="rideEntry">Rail input</button> <button id="rideMin">Lightest load</button> <button id="rideMax">Heaviest load</button> <button id="rideWide">Full trial</button></div></div>
 <canvas id="ridePlot" aria-label="Total vertical axle load, profile height, wheel heave and primary travel over time"></canvas>
 <input id="rideStep" type="range" min="0" step="1" aria-label="Suspension time within event" hidden>
 <p id="rideNow"></p><p id="rideStats"></p>
+<p class="note" id="gapNote" hidden>Load is the mean over the preceding step. Clearance is measured at its end. The 3D rails omit static indentation. Read the gap from the graph. Crossing times interpolate within a step. The reload view measures time from return and shades the interval used to sum impulse.</p>
 <div class="bar"><button id="rideMatch">Compare flat rail</button><span id="rideDelta"></span></div>
 <p class="note">Gold coils show primary travel at actual scale. Crosslevel exposes both journals and two schematic bearing cages, looking toward the pilot. The rails follow the imposed profile. Slow replay uses this unit’s solver position and vertical motion, this wheel’s spin and the nearest 20 ms train spacing. Uncalibrated.</p>
 </section>
@@ -391,7 +406,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <p>For wheel speeds, use a local JSON file with synchronized head speed and every wheelset’s angular speed, leading axle first. Time zero is the command edge. Match the unit, consist, entry speed, track, input history and sensor locations yourself. No fitting or extrapolation.</p>
 <p class="note">Use schema “frr.axle-observations/v1”, unit_id, source, time_zero “command” and at least two rows in an array called rows. Each row needs seconds, speed_mps and an array called omega_rad_s.</p>
 <p>With suspension and a local rail profile, load “frr.ride-observations/v1” with the same profile_id, unit_id, source, time_zero “command”, positive “up”, unit, slot and axle (one-based). Each row pairs start_s and end_s with mean normal_N for both wheels and deck_mps2 at the body center, excluding gravity. Use disjoint windows.</p>
-<p>For a paired rail profile, “frr.crosslevel-observations/v1” takes the same identifiers, timing and sign with facing “pilot” and mean left_N and right_N instead of axle and deck readings. Sides face the front of the unit.</p>
+<p>For a paired rail profile, “frr.crosslevel-observations/v1” takes the same identifiers, timing and sign with facing “pilot” and mean left_N and right_N instead of axle and deck readings. Sides face the front of the unit. Zero wheel loads are accepted only with separation enabled.</p>
 <p>With a geared drive, load “frr.drive-observations/v1” with unit_id, source, time_zero “command”, cars, powered_slots, unit and axle (one-based). Each row in rows pairs seconds, wheel_rad_s and motor_rpm, both positive forward. Locked uses measured wheel speed times the nominal ratio.</p>
 <p>For an instrumented coupler, enable individual cars. Use “frr.coupler-observations/v1”, unit_id, source, engines, cars, link (1 is the first connection), time_zero “command” and positive “draft”. Supply at least two nonoverlapping windows in rows with start_s, end_s and mean_force_N. For distributed power, include powered_slots, the ordered one-based positions of the locomotives in the train. The comparison integrates every solver step over each window. Match the physical gear and initial slack independently.</p>
 <p>For a freight axle use “frr.wheel-observations/v1” with unit_id, source, time_zero “trial_start”, cars, powered_slots, car and axle. Positions start at 1. With freight wheels enabled, supply at least two increasing rows with seconds, independent car speed_mps and tachometer omega_rad_s. See README for assumptions and units.</p>
@@ -437,7 +452,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div class="kicker" id="scenarioType">Constant-speed scenario</div>
 <h2 id="scenario">Tehachapi Loop</h2>
 <div id="axleControls" hidden>
-<div class="bar"><strong>Try a run</strong><button id="demoTwist">Crosslevel</button><button id="demoRide">Suspension</button><button id="demoAir">Air brakes</button><button id="demoDrive">Geared drive</button><button id="demoSlide">Wheel slide</button></div>
+<div class="bar"><strong>Try a run</strong><button id="demoSeparation">Separation</button><button id="demoTwist">Crosslevel</button><button id="demoRide">Suspension</button><button id="demoAir">Air brakes</button><button id="demoDrive">Geared drive</button><button id="demoSlide">Wheel slide</button></div>
 <p class="note">Uncalibrated · 12 s rolling trial on the modeled profile. Starts with zero motor torque at the selected entry speed.</p>
 <label>Command<select id="effortStep"><option value="1">Full continuous traction</option><option value=".5">Half traction</option><option value="0">Power off</option><option value="-1">Full dynamic brake</option></select></label>
 <div class="pair">
@@ -464,6 +479,12 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div id="rideSetup" hidden>
 <div class="pair"><label>Dip on<select id="dipSide"><option value="both">Both rails</option><option value="left">Left rail</option><option value="right">Right rail</option></select></label>
 <label id="patchSideRow" hidden>Loco patch<select id="patchSide"><option value="both">Both rails</option><option value="left">Left rail</option><option value="right">Right rail</option></select></label></div>
+<label id="unilateralRow" hidden><input type="checkbox" id="unilateral"> Allow wheel separation and return</label>
+<div id="railRates" hidden>
+<div class="pair"><label>Rail stiffness<select id="railK"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+<label>Rail damping<select id="railC"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label></div>
+<p class="note" id="rateNote"></p>
+</div>
 <div class="pair"><label>Dip depth · mm<select id="rideDepth"><option>-5</option><option>0</option><option>2</option><option selected>5</option><option>8</option><option>10</option></select></label>
 <label>Length · m<select id="rideLength"><option>0.6</option><option selected>1.2</option><option>1.8</option><option>3</option><option>6</option></select></label></div>
 <label>Suspension damping<select id="rideDamping"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
@@ -517,6 +538,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <p id="measured"></p>
 <p>Both wheels share an axle. Each has two elastic slip regions reduced from FrankenSim fs-tribo with equal static and sliding friction. The temporary patch begins 18 m beyond the initial head. With suspension off, load transfer is quasi-static. Crosslevel splits powered contacts and can restrict the patch to one side on locomotives. Resolved freight axles keep their symmetric patch. Rigid motion applies when individual cars are off. Individual motion uses the previous drawbar reaction at each unit. Motor lag, inertias, contact stiffness, renewal, friction, controller and brake fade are assumptions. The export includes their values.</p>
 <p>Individual motion starts with centered slack and zero drawbar force. Two identical ends are assumed at every connection. <a href="https://www.wabteccorp.com/freight-car/end-of-car-systems/draft-gears/mark-50" target="_blank" rel="noopener">Mark 50</a> travel and rated capacity set a scale. A spring and a loading damper approximate each link. Actual installed gear, stiffness, damping and slack are unknown. Travel beyond the assumed stroke ends the trial.</p>
+<p>With separation enabled, each powered wheel can unload, open a gap and compress its support again. The rail has an assumed spring and damper. A wheel at zero load carries no traction and loses its stored shear. A force of zero alone does not establish a gap.</p>
 <p>Continuous traction only. Optional powered suspension and roll. No locomotive air brakes, hard stops, wheel wear or lateral contact. No prediction of stopping distance, equipment damage or safe operation.</p>
 </details></div>
 <p id="status"></p>

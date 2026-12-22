@@ -525,7 +525,10 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     plot=chart(trial,unit())
     seek(Number(input.value))
   }
-  for(const id of ["friction","lowRail","effortStep","slipControl","individualCars","rideEnabled","dipSide","patchSide","rideLength","rideDepth","rideDamping","driveEnabled","clearance","shaft","shaftDamping","airEnabled","resolveWheels","wheelInertia","airDrop","airCut","airRelease","freePlay","stiffness","midUnits","rearUnits","afterCar","powerDelay","sequence","loading"])$(id).onchange=reset
+  for(const id of ["friction","lowRail","effortStep","slipControl","individualCars","rideEnabled","dipSide","patchSide","unilateral",
+    "railK","railC","rideLength","rideDepth","rideDamping","driveEnabled","clearance","shaft","shaftDamping","airEnabled",
+    "resolveWheels","wheelInertia","airDrop","airCut","airRelease","freePlay","stiffness","midUnits","rearUnits","afterCar",
+    "powerDelay","sequence","loading"])$(id).onchange=reset
 
   function run(route,m,p,origin){
     const previous=unit()
@@ -593,7 +596,7 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     brakes?.(i)
     tread?.(i)
     redraw(i,detail)
-    $("traceTime").textContent=num(f.seconds,2)+" / "+num(trial.last_sample_s,2)+" s · "+
+    $("traceTime").textContent=(detail?"Train · 50 Hz · ":"")+num(f.seconds,2)+" / "+num(trial.last_sample_s,2)+" s · "+
       num(f.station_m-trial.origin_m,2)+" m traveled"
     $("velocity").textContent=num(f.speed_mps/.44704,2)+" mph"
     $("effort").textContent=num(f.force_N/1000,1)+" kN · "+num(f.seconds,2)+" s"
@@ -604,14 +607,15 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
       ["Head acceleration",f.acceleration_mps2===null?"—":num(f.acceleration_mps2,3)+" m/s²"],
       ["Unit slip · absolute",num(slip,3)+" m/s"],["Axle contact heat",num(f.heat_J/1000,2)+" kJ"]])
     const t=table([["Axle","μ","Load kN","Rail kN","Motor rpm","Slip m/s","Heat kJ"],
-      ...rows.map((w,j)=>[String(j+1),num(w.mu,3),num(w.normal_N/1000,1),num(w.contact_N/1000,1),
+      ...rows.map((w,j)=>[String(j+1),w.mu===null?"—":num(w.mu,3),num(w.normal_N/1000,1),num(w.contact_N/1000,1),
         num(w.motor_rpm),num(w.slip_mps,3),num(w.heat_J/1000,2)])])
     rows.forEach((_,j)=>{t.rows[j+1].cells[0].style.color=palette[j]})
     $("wheelTable").replaceChildren(t)
     $("account").textContent=(trial.reason?trial.reason+" · trial truncated. ":"")+
       "FrankenSim two-region contact · 0.25 ms steps. "+(trial.drive?"Motor":"Wheel")+" work "+num((f.drive_J-f.brake_J)/1e6,3)+
       " MJ"+(trial.drive?" · Shafts "+num(f.drive_stored_J,1)+" J stored, "+num(f.drive_loss_J,1)+" J dissipated":"")+" · Contact storage "+num(f.stored_J+(f.freight_stored_J??0),1)+" J · Patch renewal "+num((f.renewal_J+(f.freight_renewal_J??0))/1000,2)+
-      " kJ"+(f.air?" · Air brake work "+num(f.air_brake_J/1e6,3)+" MJ":"")+" · Numerical loss "+num((f.numerical_J+(f.freight_numerical_J??0))/1000,2)+" kJ · Energy residual "+f.residual_J.toExponential(2)+" J"
+      " kJ"+(f.separation_J!==undefined?" · Released shear "+num(f.separation_J,3)+" J":"")+
+      (f.air?" · Air brake work "+num(f.air_brake_J/1e6,3)+" MJ":"")+" · Numerical loss "+num((f.numerical_J+(f.freight_numerical_J??0))/1000,2)+" kJ · Energy residual "+f.residual_J.toExponential(2)+" J"
     return f
   }
   function redraw(i,detail){

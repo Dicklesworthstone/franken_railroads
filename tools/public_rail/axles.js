@@ -95,20 +95,35 @@ function preparePatch(p,k,retain){
   p.release=p.stored*(1-retain**2)
 }
 function commitPatch(p,dx,k,ledger){
+  if(p.normal===0){
+    // The sheared material leaves when support vanishes. Record its
+    // remaining energy once, separately from rolling renewal and heat.
+    ledger.separation_J+=p.stored
+    p.a=p.b=p.stored=0
+    return 0
+  }
   const step=contact(p.oldA,p.oldB,dx,k,p.mu*p.normal)
   ledger.renewal_J+=p.release
-  ledger.stored_J+=step.stored
   ledger.heat_J+=step.heat
   ledger.numerical_J+=step.numerical
-  p.a=step.a
-  p.b=step.b
   p.heat+=step.heat
-  p.stored=step.stored
+  if(p.gap>0){
+    // With a coarse step and weak damping, the compressed portion can
+    // carry impulse even though the endpoint is already clear.
+    ledger.separation_J+=step.stored
+    p.a=p.b=p.stored=0
+  }else{
+    ledger.stored_J+=step.stored
+    p.a=step.a
+    p.b=step.b
+    p.stored=step.stored
+  }
   return step.force
 }
 function wheelPair(w){
   if(!w.pair)return
-  const sample=p=>({normal_N:p.normal,contact_N:p.f,heat_J:p.heat,mu:p.mu})
+  const sample=p=>({normal_N:p.normal,contact_N:p.f,heat_J:p.heat,mu:p.mu,
+    ...(p.gap===undefined?{}:{gap_m:p.gap,compression_m:p.compression,stored_J:p.stored})})
   return {left:sample(w.pair[0]),right:sample(w.pair[1])}
 }
 
@@ -194,6 +209,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     renewal_J:0,stored_J:0,kinetic_change_J:0,residual_J:0}
   if(chain)Object.assign(ledger,{gear_stored_J:0,gear_loss_J:0})
   if(drive)Object.assign(ledger,{drive_stored_J:0,drive_loss_J:0})
+  if(ride?.report.unilateral)ledger.separation_J=0
   if(air)ledger.air_brake_J=0
   if(freight)Object.assign(ledger,{freight_heat_J:0,freight_numerical_J:0,freight_stored_J:0,freight_renewal_J:0})
   function kinetic(speed){
@@ -234,7 +250,8 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     for(const w of wheels){
       w.normal=ride?(initial?w.unit.normal/6:ride.units[w.unit.i].normal[w.axle]):
         (w.unit.normal/2+(w.axle<3?-1:1)*w.unit.transfer)/3
-      if(!(w.normal>0))throw RangeError("Unloaded truck")
+      const support=ride?.units[w.unit.i].support
+      if(!(w.normal>0)&&!(support&&w.normal===0))throw RangeError("Unloaded truck")
       const relative=(w.unit.body?.distance??(s-origin))-w.offset
       const speed=w.unit.body?.v??v
       w.mu=relative>=patch_start_m&&relative<patch_start_m+patch_length_m?patch_mu:mu
@@ -246,12 +263,18 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
         const diff=initial?0:ride.units[w.unit.i].roll.normal[w.axle]
         cap=0
         for(const p of w.pair){
-          p.normal=(w.normal+p.sign*diff)/2
+          if(support){
+            const j=2*w.axle+(p.sign>0?1:0)
+            const x=initial?w.normal/(2*support.report.stiffness_N_m):support.next[j]
+            p.normal=initial?w.normal/2:support.force[j]
+            p.gap=Math.max(0,-x)
+            p.compression=Math.max(0,x)
+          }else p.normal=(w.normal+p.sign*diff)/2
           p.mu=input.patch_side===(p.sign>0?"left":"right")?mu:w.mu
           cap+=p.normal*p.mu
-          preparePatch(p,k/2,retain)
+          preparePatch(p,k/2,p.normal===0?0:retain)
         }
-        w.mu=cap/w.normal
+        w.mu=w.normal===0?null:cap/w.normal
       }else preparePatch(w,k,retain)
       const rim=w.omega*r
       const command=w.unit.command
@@ -390,6 +413,7 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
       ledger.heat_J-ledger.numerical_J-ledger.renewal_J-ledger.stored_J
     if(chain)ledger.residual_J-=ledger.gear_stored_J+ledger.gear_loss_J
     if(drive)ledger.residual_J-=ledger.drive_stored_J+ledger.drive_loss_J
+    if(ride?.report.unilateral)ledger.residual_J-=ledger.separation_J
     if(air)ledger.residual_J-=ledger.air_brake_J
     if(freight)ledger.residual_J-=ledger.freight_heat_J+ledger.freight_numerical_J+
       ledger.freight_stored_J+ledger.freight_renewal_J
@@ -398,6 +422,8 @@ function integrate(route,base,engine,model,p,origin,options,audit,formation){
     if(steps%stride===0)sample()
   }
   if(!steps)throw RangeError(reason)
+  // The last accepted step need not land on the 50 Hz clock.
+  if(ride?.report.unilateral)ride.report.unilateral.released_shear_J=ledger.separation_J
   // On an early stop the last trial has uncommitted contact loads.
   // Publish only fully sampled states, flag the shorter time window.
   return {schema:"frr.axle-experiment/v1",scope:ride?"uncalibrated vertical and longitudinal experiment":"uncalibrated longitudinal experiment",

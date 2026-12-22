@@ -216,6 +216,8 @@ function draw() {
             const x=(1+anchors[side==="left"?0:1].x)*stage.clientWidth/2
             tag.style.left=Math.max(63,Math.min(stage.clientWidth-63,x))+"px"
             tag.textContent=side[0].toUpperCase()+side.slice(1)+" · "+num(p.normal_N/1000,2)+" kN"
+            if(p.gap_m!==undefined)tag.textContent+="\n"+(p.gap_m>0?"Gap "+num(p.gap_m*1000,3)+" mm":
+              p.normal_N===0?"Zero load":"In contact")
           }
         }else if(face==="left")inspectionLamp.position.set(wheel.position.x+.51,.97,-2.05).applyMatrix4(bogie.matrixWorld)
       }
@@ -874,9 +876,13 @@ function displayTrial(i,build,refit=false,detail){
     $("velocity").textContent=num(w.normal_N/1000,2)+" kN"
     $("effort").textContent="Axle load · "+num(detail?.seconds??trialFrame.seconds,5)+" s"
     if(w.pair){
-      $("title").textContent="U"+(1+u)+" · axle "+(j+1)+" · crosslevel"
-      metrics([["Right − left",num(state.roll.crosslevel_m[j]*1000,2)+" mm"],
-        ["Wheelset roll",num(Math.abs(state.roll.wheel_rad[j])<.0000005?0:state.roll.wheel_rad[j]*1000,3)+" mrad"],
+      const split=trial.ride.unilateral
+      $("title").textContent="U"+(1+u)+" · axle "+(j+1)+(split?" · separation":" · crosslevel")
+      const base=split?["left","right"].map(side=>[side==="left"?"Left gap":"Right gap",
+        num(w.pair[side].gap_m*1000,4)+" mm"]):[
+        ["Right − left",num(state.roll.crosslevel_m[j]*1000,2)+" mm"],
+        ["Wheelset roll",num(Math.abs(state.roll.wheel_rad[j])<.0000005?0:state.roll.wheel_rad[j]*1000,3)+" mrad"]]
+      metrics([...base,
         ...["left","right"].map(side=>[side==="left"?"Left traction":"Right traction",num(w.pair[side].contact_N/1000,2)+" kN"])])
     }else metrics([["Rail input",num(state.rail_m[j]*1000,2)+" mm"],
       ["Wheel heave",num(state.wheel_m[j]*1000,2)+" mm"],
@@ -982,6 +988,7 @@ function setupTrial(keep){
   trial.edition_mode=relief.standalone?"standalone":"archive"
   trial.profile_sha256={dem:relief.route.dem_sha256,layer:relief.route.layer_sha256}
   displayTrial(Math.min(frame,trial.frames.length-1),p)
+  if(!keep&&trial.ride?.unilateral&&$("lens").value==="ride"&&!$("gapPeak").disabled)$("gapPeak").click()
 }
 $("flipTrial").onclick=()=>{
   origin=end-origin+Number($("station").min)
@@ -1521,8 +1528,9 @@ resize()
 const preview=pass&&(location.hash==="#motion"||(relief.standalone&&!location.hash))
 function distributedExample(){
   $("dipSide").value=$("patchSide").value="both"
+  $("railK").value=$("railC").value="1"
   $("sectionView").value="pair"
-  $("rideEnabled").checked=false
+  $("rideEnabled").checked=$("unilateral").checked=false
   bench.synthetic()
   $("driveEnabled").checked=false
   $("resolveWheels").checked=false
@@ -1552,7 +1560,7 @@ function gearedExample(){
   for(const [id,val] of Object.entries({engines:1,cars:6,load:35,sequence:"reverse",powerDelay:0,
     clearance:".6",shaft:12,shaftDamping:24,drivePick:1,lens:"motor"}))$(id).value=val
 }
-function suspensionExample(split=false){
+function suspensionExample(split=false,separation=false){
   gearedExample()
   $("rideEnabled").checked=true
   for(const [id,val] of Object.entries({ridePick:1,rideDepth:5,rideLength:1.2,rideDamping:1,
@@ -1560,8 +1568,10 @@ function suspensionExample(split=false){
   if(split){
     $("dipSide").value="right"
     $("patchSide").value="left"
-    $("rideDepth").value="8"
+    $("rideDepth").value=separation?"10":"8"
     $("rideLength").value="0.6"
+    $("unilateral").checked=separation
+    if(separation)$("mph").value=45
   }
 }
 function slideExample(){
@@ -1570,8 +1580,8 @@ function slideExample(){
   for(const [id,val] of Object.entries({engines:1,cars:6,load:35,lowRail:.004,
     wheelPick:0,wheelInertia:220,lens:"tread"}))$(id).value=val
 }
-for(const id of ["demoRide","demoTwist"])$(id).onclick=()=>{
-  suspensionExample(id==="demoTwist")
+for(const id of ["demoRide","demoTwist","demoSeparation"])$(id).onclick=()=>{
+  suspensionExample(id!=="demoRide",id==="demoSeparation")
   follow=true
   $("close").setAttribute("aria-pressed",true)
   bench.resetAssumptions()
@@ -1612,6 +1622,7 @@ if(pass&&location.hash==="#brakes")airExample()
 if(pass&&location.hash==="#slide")slideExample()
 if(pass&&location.hash==="#suspension")suspensionExample()
 if(pass&&location.hash==="#crosslevel")suspensionExample(true)
+if(pass&&location.hash==="#separation")suspensionExample(true,true)
 if(pass&&location.hash==="#geared")gearedExample()
 if(preview){
   $("mode").value="call"

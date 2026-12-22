@@ -1,5 +1,6 @@
 // BDX-0095. SI tangent-plane perturbations about the loaded equilibrium.
 // All rates and mass partitions are hypothetical, per pair of rail seats.
+const {WheelSupports}=require("./unilateral.js")
 const design=Object.freeze({
   wheelset_kg:2200,truck_kg:10000,truck_gyration_m:1.55,deck_gyration_m:6,
   secondary_N_m:10e6,secondary_Ns_m:320000,primary_N_m:4e6,primary_Ns_m:50000,
@@ -41,8 +42,15 @@ function validate(record){
 }
 function profile(input){
   if(!input||typeof input!=="object"||Array.isArray(input)||
-    Object.keys(input).some(k=>!["record","length_m","depth_mm","damping","side"].includes(k)))
+    Object.keys(input).some(k=>!["record","length_m","depth_mm","damping","side","unilateral","rail_k_factor","rail_c_factor"].includes(k)))
     throw Error("Invalid suspension inputs")
+  for(const factor of [input.rail_k_factor,input.rail_c_factor]){
+    if(factor!==undefined&&(![.5,1,2].includes(factor)||(!paired(input.record)&&input.side===undefined)))
+      throw Error("Choose a two-rail stiffness or damping factor of 0.5, 1 or 2")
+  }
+  if(input.unilateral!==undefined&&(typeof input.unilateral!=="boolean"||
+    (input.unilateral&&!paired(input.record)&&input.side===undefined)))
+    throw Error("Wheel separation requires two rail channels")
   const {record,damping=1,depth_mm=5,length_m=1.8}=input
   if(![damping,depth_mm,length_m].every(Number.isFinite)||damping<.5||damping>2||
     Math.abs(depth_mm)>10||length_m<.6||length_m>6)throw RangeError("Check suspension limits")
@@ -84,8 +92,8 @@ const vector=()=>new Float64Array(12)
 // q = [body y, pitch, front y, pitch, rear y, pitch, six wheel y].
 // +x toward pilot, +y up, positive pitch raises the nose. Each link has
 // extension Bq - y where y is zero except for moving rail foundations.
-function assembly(mass,geom,options,dt,roll=false){
-  const d=design,deck=mass-2*d.truck_kg-6*d.wheelset_kg
+function assembly(mass,geom,options,dt,d,roll=false){
+  const deck=mass-2*d.truck_kg-6*d.wheelset_kg
   if(!(deck>0))throw RangeError("Invalid suspension mass")
   const g=rollDesign,arm=(geom.gauge_m+.074)/2
   const M=roll?[deck*g.deck_gyration_m**2]:[deck,deck*d.deck_gyration_m**2]
@@ -96,6 +104,9 @@ function assembly(mass,geom,options,dt,roll=false){
   for(let i=0;i<6;i++)M.push(roll?d.wheelset_kg*g.wheelset_gyration_m**2:d.wheelset_kg)
   const links=[],L=M.map((m,i)=>{const row=vector();row[i]=m;return row})
   function link(type,B,axle=-1){
+    // In the unilateral model the two contacts are solved together
+    // after factorization. Do not include a second, bilateral support.
+    if(type==="rail"&&options.unilateral)return
     const k=d[type+"_N_m"],c=d[type+"_Ns_m"]*(type==="rail"?1:options.damping)
     links.push({k,c,B,axle})
     for(const [i,x] of B)for(const [j,y] of B)L[i][j]+=x*y*(dt*c/2+dt*dt*k/4)
@@ -136,8 +147,9 @@ function state(u){
 }
 // Both blocks use the same midpoint impulse and work quadrature. Stage
 // every unit before committing either block or advancing the shaft.
-function solve({M,L,links,dt:h,roll},a){
-  const {u,v,q,mid,rail,next,normal,extensions}=a
+function solve(system,a){
+  const {M,links,dt:h,roll,options}=system
+  const {v,q,mid,rail,next,extensions}=a
   for(let i=0;i<M.length;i++)mid[i]=M[i]*v[i]
   if(!roll)mid[1]+=h*.5*a.moment
   let n=0
@@ -149,6 +161,10 @@ function solve({M,L,links,dt:h,roll},a){
     const impulse=.5*(h*k*(e-dy*.5)-c*dy)
     for(const [i,b] of B)mid[i]-=b*impulse
   }
+  backsolve(system,mid)
+  if(!options.unilateral)return balance(system,a)
+}
+function backsolve({M,L},mid){
   for(let i=0;i<M.length;i++){
     for(let j=0;j<i;j++)mid[i]-=L[i][j]*mid[j]
     mid[i]/=L[i][i]
@@ -157,10 +173,13 @@ function solve({M,L,links,dt:h,roll},a){
     for(let j=i+1;j<M.length;j++)mid[i]-=L[j][i]*mid[j]
     mid[i]/=L[i][i]
   }
+}
+function balance({links,dt:h,roll},a){
+  const {u,mid,rail,next,normal,extensions}=a
   a.loss=0
   a.work=0
   a.elastic=0
-  n=0
+  let n=0
   for(const {k,c,B,axle:j} of links){
     const dy=j>=0?next[j]-rail[j]:0
     let rate=-dy/h
@@ -199,15 +218,24 @@ function extrema(r,N,time){
 class Suspension{
   constructor(units,mass,geom,input,dt){
     const options=profile(input)
-    this.system=assembly(mass,geom,options,dt)
+    if(input.unilateral)options.unilateral=true
+    const rates={...design,rail_N_m:design.rail_N_m*(input.rail_k_factor??1),
+      rail_Ns_m:design.rail_Ns_m*(input.rail_c_factor??1)}
+    this.system=assembly(mass,geom,options,dt,rates)
     this.units=units.map(state)
     const {at,difference,...shape}=options
-    this.report={reference,design,shape,units:this.units.map(x=>x.stats),calibration:null,
+    this.report={reference,design:rates,shape,units:this.units.map(x=>x.stats),calibration:null,
       convention:"Up and nose-up positive. Perturbations in SI. Rail inputs at predicted station. Loads and accelerations are preceding-step means. Separate vertical work."}
     if(difference){
-      this.roll=assembly(mass,geom,options,dt,true)
+      this.roll=assembly(mass,geom,options,dt,rates,true)
       this.report.roll={...rollDesign,rail_arm_m:this.roll.arm,
         convention:"Facing pilot. Positive roll raises right. Crosslevel is right minus left. Roll work separate from heave and pitch."}
+      if(options.unilateral){
+        this.report.unilateral={stiffness_N_m:rates.rail_N_m/2,damping_Ns_m:rates.rail_Ns_m/2,
+          convention:"Compression only. Mean load over preceding step. Endpoint clearance. Crossings interpolated within accepted steps. Return impulse covers the first closing step only.",
+          zero_force_steps:0,open_steps:0,reload_s:.005,events:[]}
+        this.report.roll.convention="Facing pilot. Positive roll raises right. Crosslevel is right minus left. Combined vertical work in each unit's support report."
+      }
       for(const a of this.units){
         const r=a.roll=state(a.u)
         a.stats.roll=r.stats={base_J:0,pitch_J:0,energy_J:0,loss_J:0,residual_J:0,
@@ -216,6 +244,7 @@ class Suspension{
           axle.left={min_N:null,max_N:null}
           axle.right={min_N:null,max_N:null}
         }
+        if(options.unilateral)a.support=new WheelSupports(a,this.system,this.roll,this.report.unilateral,backsolve)
       }
     }
   }
@@ -234,6 +263,13 @@ class Suspension{
       if(stop)return stop
       if(!roll)continue
       solve(this.roll,roll)
+      if(a.support){
+        a.support.solve()
+        balance(this.system,a)
+        balance(this.roll,roll)
+        a.support.work()
+        continue
+      }
       for(let j=0;j<6;j++){
         const N=a.normal[j],D=roll.normal[j]
         if(N<=Math.abs(D)){
@@ -257,6 +293,7 @@ class Suspension{
       advanceBlock(this.system,a)
       if(roll){
         advanceBlock(this.roll,roll)
+        a.support?.advance(step)
         s.roll.peak_deck_rad=Math.max(s.roll.peak_deck_rad,Math.abs(roll.q[0]))
       }
       for(let j=0;j<6;j++){
@@ -266,8 +303,8 @@ class Suspension{
         extrema(r,N,step*h)
         if(roll){
           const D=roll.normal[j]
-          extrema(r.left,(N-D)/2,step*h)
-          extrema(r.right,(N+D)/2,step*h)
+          extrema(r.left,a.support?.force[2*j]??(N-D)/2,step*h)
+          extrema(r.right,a.support?.force[2*j+1]??(N+D)/2,step*h)
           s.roll.peak_wheel_rad=Math.max(s.roll.peak_wheel_rad,Math.abs(roll.q[3+j]))
         }
       }
@@ -308,14 +345,29 @@ function event(axle,key){
 function summary(run){
   const units=run.ride.units,axles=units.flatMap(u=>u.axles)
   const wheels=run.ride.roll?axles.flatMap(a=>[a.left,a.right]):axles
+  const support=run.ride.unilateral
   return {reason:run.reason,integrated_s:run.integrated_s,peak_slip_mps:run.peak_slip_mps,
     min_N:Math.min(...wheels.map(a=>a.min_N)),max_N:Math.max(...wheels.map(a=>a.max_N)),
     ...(run.ride.roll?{loads:"individual wheels",peak_roll_rad:Math.max(...units.map(u=>u.roll.peak_wheel_rad)),
       roll_residual_J:Math.max(...units.map(u=>u.roll.peak_residual_J)),reached:axles.filter(a=>a.exit_s!=null).length,
       axles:axles.length}:{}),
+    ...(support?{openings:support.events.length,returns:support.events.filter(e=>e.return_s!==null).length,
+      missed_50Hz:support.events.filter(e=>!e.sampled_50Hz).length,
+      peak_gap_m:support.events.reduce((peak,e)=>Math.max(peak,e.peak_gap_m),0),
+      zero_force_steps:support.zero_force_steps,open_steps:support.open_steps,
+      combined_peak_residual_J:Math.max(...units.map(u=>u.support.peak_residual_J))}:{}),
     lead_rms_mps2:units[0].rms_mps2,peak_residual_J:Math.max(...units.map(u=>u.peak_residual_J))}
 }
 function comparison(run,simulate){
+  if(run.ride.unilateral){
+    const active=summary(run)
+    const control=simulate({...run.input,ride:{...run.input.ride,unilateral:false}})
+    const bilateral={...summary(control),refused:control.ride.refused??null}
+    const reason=active.reason||bilateral.reason||(!active.reached||!bilateral.reached?"No axle completed the input":null)
+    const delta=reason?null:Object.fromEntries(
+      ["min_N","max_N","peak_roll_rad","lead_rms_mps2","peak_slip_mps"].map(k=>[k,active[k]-bilateral[k]]))
+    return {active,bilateral,reason,selected_minus_bilateral:delta}
+  }
   if(run.ride.roll){
     const input=run.input.ride,{record}=input
     const control=record?{...input,record:{...record,rows:record.rows.map(({station_m,left_mm,right_mm})=>{
@@ -334,20 +386,34 @@ function comparison(run,simulate){
     ["min_N","max_N","lead_rms_mps2","peak_slip_mps"].map(k=>[k,active[k]-flat[k]]))
   return {active,flat,selected_minus_flat:delta}
 }
-function windowAt(run,index,replay,time){
+function windowAt(run,index,replay,time,reloadEvent){
   const unit=Math.floor(index/6),axle=index%6
+  let reload
+  if(reloadEvent){
+    const {side,return_step,return_s,reload_Ns}=reloadEvent
+    if(!run.ride.unilateral?.events.includes(reloadEvent)||!return_step||
+      unit+1!==reloadEvent.unit||axle+1!==reloadEvent.axle)throw Error("Select a return on this wheelset")
+    time=return_step*run.input.dt_s
+    reload={side,return_step,return_s,end_s:return_s+run.ride.unilateral.reload_s,reload_Ns,samples:[]}
+  }
   const min_s=time??event(run.ride.units[unit].axles[axle],"min_s").min_s,dt=run.input.dt_s
   if(!Number.isFinite(min_s)||min_s<dt||min_s>run.integrated_s)throw RangeError("Outside accepted history")
-  const center=Math.round(min_s/dt),width=Math.round(.1/dt),rows=[]
+  const center=Math.round(min_s/dt),width=Math.round((reload ? .01 : .1)/dt),rows=[]
   let step=0
   replay(({wheels,ride,r,wheelPair})=>{
     if(Math.abs(++step-center)>width)return
     const w=wheels[index]
+    if(reload){
+      const pulse=ride.units[unit].support.reading[2*axle+(reload.side==="right"?1:0)]
+      if(pulse?.return_step===reload.return_step)reload.samples.push(pulse)
+    }
     rows.push({seconds:step*dt,normal_N:w.normal,contact_N:w.f,angle_rad:w.angle,pair:wheelPair(w),
       distance_m:w.unit.body.distance,slip_mps:w.omega*r-w.unit.body.v,state:ride.snapshot(unit)})
   })
   if(step!==run.steps||!rows.length)throw Error("Incomplete vertical replay")
-  return {unit:unit+1,axle:axle+1,dt_s:dt,center_s:center*dt,rows}
+  if(reload&&(!reload.samples.length||reload.reload_Ns!==null&&reload.samples.at(-1).total_Ns!==reload.reload_Ns))
+    throw Error("Incomplete reload replay")
+  return {unit:unit+1,axle:axle+1,dt_s:dt,center_s:center*dt,rows,...(reload?{reload}:{})}
 }
 
 // Compare paired mean vertical acceleration and axle load over the
@@ -367,7 +433,7 @@ function compareRide(run,record,replay){
   const bins=rows.map(row=>{
     const {start_s:a,end_s:b,normal_N,deck_mps2}=row??{}
     const {left_N,right_N}=row??{}
-    const valid=split?[left_N,right_N].every(x=>Number.isFinite(x)&&x>0):
+    const valid=split?[left_N,right_N].every(x=>Number.isFinite(x)&&(run.ride.unilateral?x>=0:x>0)):
       Number.isFinite(normal_N)&&normal_N>0&&Number.isFinite(deck_mps2)
     if(![a,b].every(Number.isFinite)||!valid||a<end||
         b-a<run.input.dt_s-1e-14||b>run.integrated_s)
@@ -383,8 +449,8 @@ function compareRide(run,record,replay){
       const b=bins[i],weight=(Math.min(right,b.end_s)-Math.max(left,b.start_s))/(b.end_s-b.start_s)
       if(split){
         const N=u.normal[axle-1],D=u.roll.normal[axle-1]
-        b.modeled_left_N+=weight*(N-D)/2
-        b.modeled_right_N+=weight*(N+D)/2
+        b.modeled_left_N+=weight*(u.support?.force[2*axle-2]??(N-D)/2)
+        b.modeled_right_N+=weight*(u.support?.force[2*axle-1]??(N+D)/2)
       }else{
         b.modeled_N+=weight*u.normal[axle-1]
         b.modeled_mps2+=weight*u.accel
