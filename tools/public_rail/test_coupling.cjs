@@ -193,7 +193,7 @@ async function browser(){
     page.setDefaultTimeout(90000)
     const el=id=>page.locator("#"+id),canvas=page.locator("#stage canvas")
     const ready=async()=>{
-      await page.waitForFunction(()=>["true","failed"].includes(document.querySelector("#stage canvas")?.dataset.ready))
+      await page.waitForFunction(require("./stage_ready.cjs"))
       assert.deepEqual(errors,[])
       assert.equal(await canvas.getAttribute("data-ready"),"true")
     }

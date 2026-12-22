@@ -3,12 +3,10 @@
 import axles from "./axles.js"
 import physics from "./pass_run.js"
 import formation from "./formation.js"
-import airModel from "./brakes.js"
-import suspension from "./suspension.js"
+import experiments from "./trial.js"
+import {trialPanel} from "./trial_panel.js"
 import {railInput,ridePanel,clearRide} from "./ride_panel.js"
-import driveModel from "./drivetrain.js"
 import {drivePanel,clearDrive} from "./drive_panel.js"
-import wheels from "./freight_wheels.js"
 import {wheelPanel,clearWheels} from "./wheel_panel.js"
 import {brakePanel,clearAir,airSettings} from "./brake_panel.js"
 
@@ -68,8 +66,7 @@ function powerSettings(p){
   if(delay.disabled)delay.value="0"
   load.disabled=p.cars<2||p.load===0||p.load===1
   if(load.disabled)load.value="0"
-  const changes={steady:[],reverse:[[4,-1],[8,1]],cycle:[[4,0],[6,-.5]],reapply:[[3,0],[6,.5]],release:[[4,0]]}
-  return {mid,rear,after,delay_s:Number(delay.value),loading:Number(load.value),changes:changes[$("sequence").value]}
+  return {mid,rear,after,delay_s:Number(delay.value),loading:Number(load.value),changes:experiments.sequences[$("sequence").value]}
 }
 
 // Draw stopped cases on the same time and force axes. Leave the unobserved
@@ -225,8 +222,7 @@ function powerPanel(run,simulate,{table,num,seek,unit,invalidate}){
   }
   compare.disabled=false
   compare.onclick=()=>{
-    const data=formation.comparison(run,simulate)
-    run.placement_comparison=data
+    const data=run.placement_comparison??=formation.comparison(run,simulate)
     invalidate()
     const label=document.createElement("strong")
     label.textContent=data.matched?"Matched "+num(input.duration_s)+" s trials":"Different durations · no full-window comparison"
@@ -380,11 +376,21 @@ function fieldCheck(engine,{table,num,link}){
   return clear
 }
 
-export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
+export function dynamometer(engine,{table,metrics,num,link,seek,reset,context,adopt}){
   const disposeField=fieldCheck(engine,{table,num,link})
   const rail=railInput(reset)
-  let ride
+  let ride,observations
   let trial,plot,gearChart,dispatch,brakes,tread,drive,replay,url,comparison,reading=0
+  const saved=trialPanel(context,{table,num,seek,adopt,invalidate,
+    measurements:()=>({observations,comparison}),
+    recheck:record=>{
+      const result=experiments.sensors(trial,record,replay)
+      reading++
+      $("readSensors").value=""
+      showComparison(record,result)
+      saved.showReadings()
+      invalidate()
+    }})
   const unit=()=>Number($("showUnit").value)
   const input=$("timeStep")
   const shape=axles.geometry(engine)
@@ -409,9 +415,14 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     function read(){
       out.textContent=num(range.valueAsNumber,3)+" "+unit
     }
-    const restore=()=>{
-      delete overrides[key]
-      range.value=nominal
+    const restore=values=>{
+      if(values&&Object.hasOwn(values,key)){
+        overrides[key]=values[key]
+        range.value=values[key]/scale
+      }else{
+        delete overrides[key]
+        range.value=nominal
+      }
       read()
     }
     restore()
@@ -422,7 +433,7 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
       reset()
     }
   }
-  const resetAssumptions=()=>inputs.forEach(restore=>restore())
+  const resetAssumptions=values=>inputs.forEach(restore=>restore(values))
   $("nominal").onclick=()=>{resetAssumptions();reset()}
   $("measured").append(link("TSB",engine.pulling_source)," gives a "+num(engine.truck_base_m,3)+
     " m truck wheelbase. "+num(engine.wheel_m,4)+" m wheels and 83∶20 gearing come from ",
@@ -433,6 +444,7 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     " px. Equal pitch and symmetric overhang assumed.")
   function clear(){
     trial=null
+    saved.cancel()
     gearChart=dispatch=brakes=tread=drive=replay=null
     ride=null
     rail.cancel()
@@ -450,7 +462,7 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     reading++
     $("readSensors").value=""
     $("residuals").replaceChildren()
-    comparison=null
+    comparison=observations=null
     invalidate()
   }
   function invalidate(){
@@ -460,12 +472,16 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
   }
   $("saveTrace").onclick=()=>{
     if(!trial)return
-    if(!url)url=URL.createObjectURL(new Blob([JSON.stringify({...trial,comparison})],{type:"application/json"}))
+    // Even a camera or timeline change is part of the saved inspection.
+    invalidate()
+    url=URL.createObjectURL(new Blob([JSON.stringify({...trial,comparison,...(observations?{observations}:{}),
+      ...saved.fields()})],{type:"application/json"}))
     $("saveTrace").href=url
   }
   $("readSensors").onchange=async e=>{
     const seq=++reading,file=e.target.files[0]
-    comparison=null
+    comparison=observations=null
+    saved.showReadings()
     invalidate()
     $("residuals").replaceChildren()
     if(!file)return
@@ -473,47 +489,34 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
       if(file.size>16000000)throw RangeError("Observation file exceeds 16 MB")
       const contents=await file.text()
       if(seq!==reading)return
-      const record=JSON.parse(contents)
-      if(["frr.ride-observations/v1","frr.crosslevel-observations/v1"].includes(record?.schema)){
-        comparison=suspension.compareRide(trial,record,replay)
-        $("residuals").replaceChildren(comparison.unit_id+" · axle "+comparison.axle+" · "+
-          comparison.count+" paired windows. Duration weighted, model minus observation. Unverified input.",
-          table([["Channel","Bias","RMSE","Max |error|"],...comparison.residuals.map(r=>
-            [r.name,num(r.bias,5),num(r.rmse,5),num(r.max_abs,5)])]))
-        return
-      }
-      if(record?.schema==="frr.drive-observations/v1"){
-        comparison=driveModel.compareDrive(trial,record,replay)
-        $("residuals").replaceChildren(comparison.unit_id+" · unit "+comparison.unit+" · axle "+comparison.axle+
-          " · "+comparison.count+" paired samples. Locked uses measured wheel speed. Unverified input.",
-          table([["Channel","Bias","RMSE","Max |error|"],...comparison.residuals.map(r=>
-            [r.name,num(r.bias,5),num(r.rmse,5),num(r.max_abs,5)])]))
-        return
-      }
-      if(record?.schema==="frr.wheel-observations/v1"){
-        comparison=wheels.compareWheel(trial,record)
-        $("residuals").replaceChildren(comparison.unit_id+" · car "+comparison.car+" · axle "+comparison.axle+
-          " · "+comparison.count+" samples. Model minus observation. Pure rolling RMSE "+
-          num(comparison.rolling_rmse_rad_s,3)+" rad/s using measured car speed. Unverified input.",
-          table([["Channel","Bias","RMSE","Max |error|"],...comparison.residuals.map(r=>
-            [r.name,num(r.bias,3),num(r.rmse,3),num(r.max_abs,3)])]))
-        return
-      }
-      if(record?.schema==="frr.pressure-observations/v1"){
-        comparison=airModel.comparePressure(trial,record)
-        $("residuals").replaceChildren(comparison.unit_id+" · "+comparison.count+
-          " readings · model minus gauge in psi. Fixed holds initial pressure. Unverified input.",
-          table([["Gauge","Bias","RMSE","Max |error|","Fixed RMSE"],...comparison.residuals.map(r=>
-            [r.name,num(r.bias,3),num(r.rmse,3),num(r.max_abs,3),num(r.initial_rmse,3)])]))
-        return
-      }
-      comparison=record?.schema==="frr.coupler-observations/v1"?
-        axles.compareForce(trial,record,replay):axles.compare(trial,record)
-      $("residuals").replaceChildren(comparison.unit_id+" · "+comparison.count+
-        (comparison.link?" force windows · duration weighted":" samples")+" · model minus recorded. Unverified input.",
-        table([["Channel","Bias","RMSE","Max |error|"],...comparison.residuals.map(r=>
-          [r.name,num(r.bias,5),num(r.rmse,5),num(r.max_abs,5)])]))
-    }catch(e){$("residuals").textContent="Comparison refused. "+e.message}
+      const record=experiments.parse(contents)
+      showComparison(record,experiments.sensors(trial,record,replay))
+      saved.showReadings()
+    }catch(e){
+      if(seq===reading)$("residuals").textContent="Comparison refused. "+e.message
+    }
+  }
+  function showComparison(record,result){
+    observations=record
+    comparison=result
+    const {unit_id,count,axle,unit,car,link:coupler,residuals}=result
+    const pressure=record.schema==="frr.pressure-observations/v1"
+    const wheel=record.schema==="frr.wheel-observations/v1"
+    const digits=pressure||wheel?3:5
+    let label
+    if(["frr.ride-observations/v1","frr.crosslevel-observations/v1"].includes(record.schema))
+      label="axle "+axle+" · "+count+" paired windows. Duration weighted, model minus observation."
+    else if(record.schema==="frr.drive-observations/v1")
+      label="unit "+unit+" · axle "+axle+" · "+count+" paired samples. Locked uses measured wheel speed."
+    else if(wheel)
+      label="car "+car+" · axle "+axle+" · "+count+" samples. Model minus observation. Pure rolling RMSE "+
+        num(result.rolling_rmse_rad_s,3)+" rad/s using measured car speed."
+    else if(pressure)label=count+" readings · model minus gauge in psi. Fixed holds initial pressure."
+    else label=count+(coupler?" force windows · duration weighted":" samples")+" · model minus recorded."
+    const heading=[pressure?"Gauge":"Channel","Bias","RMSE","Max |error|"]
+    if(pressure)heading.push("Fixed RMSE")
+    $("residuals").replaceChildren(unit_id+" · "+label+" Unverified input.",table([heading,...residuals.map(r=>
+      [r.name,num(r.bias,digits),num(r.rmse,digits),num(r.max_abs,digits),...(pressure?[num(r.initial_rmse,3)]:[])])]))
   }
   input.oninput=()=>seek(Number(input.value))
   $("wheelPlot").onclick=e=>{
@@ -530,9 +533,13 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     "resolveWheels","wheelInertia","airDrop","airCut","airRelease","freePlay","stiffness","midUnits","rearUnits","afterCar",
     "powerDelay","sequence","loading"])$(id).onchange=reset
 
-  function run(route,m,p,origin){
+  function run(route,m,p,origin,prepared){
     const previous=unit()
     clear()
+    if(prepared){
+      resetAssumptions(prepared.run.input.overrides)
+      rail.load(prepared.run.input.ride?.record)
+    }
     const base=physics.evaluate(route,engine,m,p)
     const mu=Number($("friction").value)
     const options={mu,overrides:{...overrides},patch_mu:$("lowRail").value==="none"?mu:Number($("lowRail").value),
@@ -558,9 +565,12 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
       stiffness_factor:Number($("stiffness").value)}
     else if($("lens").value==="draw")$("lens").value="cab"
     replay=observe=>axles.simulate(route,base,engine,m,p,origin,options,observe)
-    trial=replay()
+    trial=prepared?.run??replay()
+    if(prepared&&experiments.mismatch(experiments.recipe(trial),{
+      train:p,car:m.id,input:{...axles.defaults,...options},reverse:route.reverse,
+      origin_m:origin,requested_origin_m:trial.requested_origin_m}))throw Error("Replay controls lost precision")
     const rerun=(input,audit)=>axles.simulate(route,base,engine,m,p,origin,input,audit)
-    if(trial.ride)ride=ridePanel(trial,rerun,replay,{num,unit,seek,invalidate})
+    if(trial.ride)ride=ridePanel(trial,rerun,replay,{num,unit,seek,invalidate,opening:prepared?.view.gap})
     if(trial.drive)drive=drivePanel(trial,rerun,replay,{num,unit,seek,invalidate})
     if(air)brakes=brakePanel(trial,rerun,
       {num,link,table,seek,invalidate})
@@ -570,25 +580,30 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
       dispatch=powerPanel(trial,power=>axles.simulate(route,base,engine,m,p,origin,{...options,power}),
         {table,num,seek,unit,invalidate})
     }
-    const other=axles.simulate(route,base,engine,m,p,origin,{...options,control:!options.control})
-    trial.paired_trial={control:other.input.control,peak_slip_mps:other.peak_slip_mps,
-      end_speed_mps:other.frames.at(-1).speed_mps,last_sample_s:other.last_sample_s,reason:other.reason}
+    const other=trial.paired_trial??=experiments.paired(rerun({...options,control:!options.control}))
     const [on,off]=options.control?[trial,other]:[other,trial]
     const line=document.createElement("strong")
     line.textContent=(trial.reason?trial.reason+" at "+num(trial.integrated_s,3)+" s. ":"")+"Peak powered slip · "+num(trial.peak_slip_mps,3)+" m/s"
     $("sensitivity").replaceChildren(line,"Control on / off · "+num(on.peak_slip_mps,3)+" / "+
       num(off.peak_slip_mps,3)+" m/s. "+(!on.reason&&!off.reason&&on.last_sample_s===off.last_sample_s?
-      "End speed · "+num(on.frames.at(-1).speed_mps,2)+" / "+num(off.frames.at(-1).speed_mps,2)+" m/s.":
+      "End speed · "+num(on.end_speed_mps??on.frames.at(-1).speed_mps,2)+" / "+
+      num(off.end_speed_mps??off.frames.at(-1).speed_mps,2)+" m/s.":
       "Full comparison unavailable."))
     $("showUnit").replaceChildren(...Array.from({length:p.engines},(_,i)=>new Option("Unit "+(i+1),i)))
     $("showUnit").value=Math.min(previous,p.engines-1)
     input.max=trial.frames.length-1
     plot=chart(trial,unit())
+    if(prepared?.observations)showComparison(prepared.observations,prepared.comparison)
     return trial
+  }
+  function comparisons(){
+    for(const [key,id] of [["placement","comparePower"],["air","contrastAir"],["wheel","uniformTest"],
+      ["drive","driveMatch"],["ride","rideMatch"]])if(trial[key+"_comparison"])$(id).click()
   }
 
   function show(i,detail){
     input.value=i
+    saved.show(i)
     const f=trial.frames[i]
     plot(i)
     gearChart?.(i)
@@ -622,5 +637,5 @@ export function dynamometer(engine,{table,metrics,num,link,seek,reset}){
     drive?.(i,detail?.drive?detail:null)
     ride?.(i,detail?.state?detail:null)
   }
-  return {run,show,clear,resetAssumptions,disposeField,redraw,synthetic:rail.synthetic}
+  return {run,ready:()=>saved.refresh(trial),comparisons,show,clear,resetAssumptions,disposeField,redraw,synthetic:rail.synthetic}
 }

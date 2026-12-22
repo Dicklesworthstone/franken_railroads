@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>FrankenRailroads · Freight dynamics · BDX-0098</title>
+<title>FrankenRailroads · Freight dynamics · BDX-0099</title>
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -145,6 +145,41 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 #tracePanel label{margin:0}
 #tracePanel select{width:auto;margin:0 4px}
 #tracePanel .bar{margin:5px 0}
+#tracePanel .filePick{font-weight:550;cursor:pointer;color:var(--mint);border:1px solid #40575a;border-radius:6px;padding:7px 10px}
+.filePick input{position:absolute;width:1px;height:1px;opacity:0;padding:0}
+.filePick:focus-within{outline:2px solid var(--gold)}
+#openStatus:empty{display:none}
+#openStatus,#refPanel .warn{color:var(--gold)}
+#refPanel{background:#10191e;border:1px solid #34474d;border-radius:8px;padding:12px;margin-top:12px;font-size:13px}
+#refPanel h3,#refPanel p{margin:5px 0}
+#refPanel h3{color:var(--mint)}
+#refChanges{padding:0;display:flex;flex-wrap:wrap;list-style:none;gap:6px;margin:5px 0}
+#refChanges li{background:#223038;padding:4px 8px;border-radius:5px}
+#refGraph{position:relative;overflow:hidden;border-radius:5px}
+#refPlot{width:100%;height:155px;cursor:crosshair;display:block}
+#refCursor{position:absolute;top:0;bottom:0;width:2px;transform:translateX(-1px);pointer-events:none;background:#fff}
+#refTicks{display:flex;justify-content:space-between;margin:1px 0 5px;font-size:11px;color:#a6bac5}
+#refPanel .bar #refNow{font-variant-numeric:tabular-nums}
+#refPanel #refLargest{color:var(--mint)}
+#refPanel .lineA{color:#75e5c1}
+#refPanel .lineB{color:#ffbf61}
+#refTable{overflow:auto}
+#refTable table{width:100%;font-size:13px}
+#refTable td{padding:4px;text-align:right}
+#refTable td:first-child{text-align:left}
+#refTable tr:first-child{color:#aebec9}
+#refTable td:nth-child(2){color:#75e5c1}
+#refTable td:nth-child(3){color:#ffbf61}
+#refReadings{border-top:1px solid var(--line);padding-top:8px;overflow-wrap:anywhere}
+#refReadings table{width:100%;font-size:12px}
+#refReadings td{text-align:right;padding:3px}
+#refReadings td:first-child{text-align:left}
+@media(max-width:520px){
+  #refPanel{padding:9px}
+  #refPanel #refChannel{width:100%;margin:0}
+  #refTable td{padding:4px 2px;font-size:11px}
+  #refPlot{height:116px}
+}
 #gearPlot{width:100%;height:164px;display:block;cursor:crosshair;border-radius:4px}
 #ridePanel,#drivePanel,#wheelPanel{background:#10191e;border:1px solid #34474d;border-radius:8px;padding:12px;margin-top:10px;font-size:13px;font-variant-numeric:tabular-nums}
 #ridePanel h3,#drivePanel h3,#wheelPanel h3{margin:0 auto 0 0}
@@ -261,7 +296,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 </style>
 <header><div><div class="brand">
 <svg viewBox="0 0 44 40" aria-hidden="true" fill="currentColor"><path d="M0 36 14 4h5L9 36zm35 0L25 4h5l14 32zM14 28h16l1 5H13zm2-9h12l1 4H15zm2-8h8l1 3H17z"/></svg>
-<div><div class="kicker">FrankenRailroads · <span id="edition">BDX-0098</span></div><h1>American freight</h1></div></div>
+<div><div class="kicker">FrankenRailroads · <span id="edition">BDX-0099</span></div><h1>American freight</h1></div></div>
 <nav aria-label="Views"><button id="loop">Tehachapi</button><button id="pass" hidden>Mojave corridor</button><button id="axles" hidden>Axle dynamics</button><button id="shop">Equipment</button><button id="map">US network</button><button id="history">Markings</button></nav>
 </div></header>
 <main>
@@ -284,8 +319,32 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div id="metrics"></div>
 <section id="tracePanel" hidden>
 <div class="bar"><b id="traceTime"></b><label>Replay speed <select id="slow"><option value=".1">0.1×</option><option value=".25">0.25×</option><option selected value="1">1×</option></select></label>
+<button id="pinTrial" title="Use the current trial as the reference for changes">Pin current trial</button>
+<label class="filePick">Open trial<input id="openTrial" type="file" accept=".json,application/json"></label>
 <a id="saveTrace" download="et44ac-axles.json">Save trial · JSON</a></div>
+<p id="openStatus" role="status"></p>
+<button id="reuseInputs" hidden>Run older inputs in this edition</button>
 <input type="range" id="timeStep" aria-label="Trial time" min="0" max="600" step="1">
+<section id="refPanel" hidden>
+<div class="bar"><h3 id="refTitle"></h3><div><button id="restoreTrial">Restore reference</button> <button id="forgetTrial">Unpin</button></div></div>
+<small id="refSource"></small>
+<ul id="refChanges"></ul>
+<div class="bar"><select id="refChannel" aria-label="Comparison channel"></select>
+<label><input type="checkbox" id="refDifference"> Plot change</label>
+<span id="refLegend"><span class="lineA">━ Reference</span> · <span class="lineB">┄ Current</span></span>
+<small id="refScale"></small></div>
+<div id="refGraph"><canvas id="refPlot"></canvas><i id="refCursor"></i></div>
+<div id="refTicks" aria-hidden="true"></div>
+<div class="bar"><span id="refNow"></span><button id="refLargest">Largest sampled change</button></div>
+<p id="refMatch"></p>
+<div id="refTable"></div>
+<section id="refReadings" hidden>
+<div class="bar"><b>Same instrument readings</b><button id="recheckTrial">Recheck readings</button></div>
+<div id="refErrors" role="status"></div>
+<p class="note">The pinned observations are included in this download. Unpin to remove the reference. Rechecking does not fit parameters or certify a vehicle.</p>
+</section>
+<p class="note">Select a time on the graph or move the trial slider. Traces sample every 20 ms. Peaks and wheel loading in the table use every accepted solver step. A dash means the quantity is unavailable.</p>
+</section>
 <section id="ridePanel" hidden>
 <div class="bar"><h3>Primary suspension</h3>
 <label>Unit <select id="rideUnit"></select></label>
@@ -402,6 +461,7 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 <div id="fieldReport" role="status"></div>
 </details>
 <details><summary>Compare with recorded speeds, coupler forces or brake pressures</summary>
+<p>Saved trials include active and pinned observations and calculated errors. Files stay local. Check the contents before sharing a download.</p>
 <p>For pressure gauges, enable freight air brakes. Use “frr.pressure-observations/v1”, unit_id, source, cars, powered_slots (one-based positions), time_zero “service_request” and sensors. Each sensor needs car (count freight only from 1), channel “pipe”, “aux” or “cylinder” and at least two rows with increasing seconds since the air request and gauge_psi. Check instrument calibration, train identity and valve settings separately.</p>
 <p>For wheel speeds, use a local JSON file with synchronized head speed and every wheelset’s angular speed, leading axle first. Time zero is the command edge. Match the unit, consist, entry speed, track, input history and sensor locations yourself. No fitting or extrapolation.</p>
 <p class="note">Use schema “frr.axle-observations/v1”, unit_id, source, time_zero “command” and at least two rows in an array called rows. Each row needs seconds, speed_mps and an array called omega_rad_s.</p>

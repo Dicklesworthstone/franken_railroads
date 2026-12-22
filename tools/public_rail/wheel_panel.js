@@ -107,7 +107,7 @@ export function wheelPanel(run,simulate,{num,seek,invalidate,table}){
     seek(Math.round(Math.max(0,Math.min(u,1))*(run.frames.length-1)))
   }
   $("uniformTest").onclick=()=>{
-    const data=run.wheel_comparison=wheels.contrast(run,simulate)
+    const data=run.wheel_comparison??=wheels.contrast(run,simulate)
     invalidate()
     const {selected:a,uniform:b,difference:d}=data
     const label=document.createElement("strong")

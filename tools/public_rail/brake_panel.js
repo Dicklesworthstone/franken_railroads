@@ -105,8 +105,7 @@ export function brakePanel(trial,simulate,{num,link,table,seek,invalidate}){
     if(t!==null)seek(Math.min(frames.length-1,Math.ceil(t/trial.frame_period_s)))
   }
   $("contrastAir").onclick=()=>{
-    const result=air.contrast(trial,simulate)
-    trial.air_comparison=result
+    const result=trial.air_comparison??=air.contrast(trial,simulate)
     invalidate()
     const {service:s,reference:r,difference:d}=result
     const report=$("airComparison")

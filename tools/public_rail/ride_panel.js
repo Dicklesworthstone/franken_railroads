@@ -16,13 +16,14 @@ export function railInput(reset){
       "Dip starts 18 m ahead. Negative depth raises the rail. Load frr.rail-profile/v1 or frr.rail-pair/v1.")+
       (pair?" Left and right face the pilot. Roll and loads are hypothetical.":"")
   }
-  function synthetic(){
+  function load(profile){
     ticket++
-    record=undefined
+    record=profile
     message=""
     $("rideFile").value=""
     refresh()
   }
+  const synthetic=()=>load()
   $("rideReset").onclick=()=>{synthetic();reset()}
   $("rideFile").onchange=async e=>{
     const file=e.target.files[0],job=++ticket
@@ -43,7 +44,7 @@ export function railInput(reset){
     refresh()
     reset()
   }
-  return {synthetic,settings(){
+  return {synthetic,load,settings(){
     refresh()
     const side=$("dipSide").value
     const rates=$("railRates").hidden?{}:{rail_k_factor:Number($("railK").value),rail_c_factor:Number($("railC").value)}
@@ -173,7 +174,7 @@ export function clearRide(){
   $("rideDelta").textContent=""
 }
 
-export function ridePanel(run,rerun,replay,{num,unit,seek,invalidate}){
+export function ridePanel(run,rerun,replay,{num,unit,seek,invalidate,opening}){
   const {frames,ride}=run
   const support=ride.unilateral,gaps=$("gapPick")
   $("rateNote").textContent="Assumed per wheel · "+num(ride.design.rail_N_m/2e6,2)+" MN/m · "+
@@ -249,7 +250,7 @@ export function ridePanel(run,rerun,replay,{num,unit,seek,invalidate}){
     gaps.onchange=()=>{describe();$("gapPeak").click()}
   }
   $("rideMatch").onclick=()=>{
-    const match=run.ride_comparison=suspension.comparison(run,rerun)
+    const match=run.ride_comparison??=suspension.comparison(run,rerun)
     invalidate()
     if(support){
       const {active,bilateral,selected_minus_bilateral:delta}=match
@@ -289,6 +290,8 @@ export function ridePanel(run,rerun,replay,{num,unit,seek,invalidate}){
         events=support.events.filter(e=>e.unit===u+1&&e.axle===j+1)
         gaps.replaceChildren(...events.map((e,k)=>new Option((k+1)+" · "+e.side+" · "+num(e.open_s,6)+" s",k)))
         if(!events.length)gaps.add(new Option("None on this axle"))
+        if(opening!=null)gaps.selectedIndex=opening
+        opening=null
         describe()
       }
       wide=frames.map(f=>({seconds:f.seconds,state:f.ride[u],...f.axles[selected]}))
@@ -320,6 +323,7 @@ export function ridePanel(run,rerun,replay,{num,unit,seek,invalidate}){
       if(hit!==-1){gaps.selectedIndex=hit;describe()}
     }
     if(detail){
+      slider.max=rows.length-1
       slider.value=n
       if(run.ride_window.cursor_s!==r.seconds){
         run.ride_window.cursor_s=r.seconds

@@ -7,6 +7,7 @@ import axles from "./axles.js"
 import brakes from "./brakes.js"
 import {wheelIndex} from "./wheel_panel.js"
 import {dynamometer} from "./dynamometer.js"
+import experiments from "./trial.js"
 import links from "./link_run.js"
 import {corridor} from "./mojave.js"
 import {stock as rollingStock,trucks,gearbox,suspensionKit,axleSection,shared,disposeStock} from "./iron.js"
@@ -98,17 +99,7 @@ function shape(parent,geo,color,x,y,z,l,h,w) {
 }
 const box=(p,...args)=>shape(p,cube,...args)
 const steel=0x303837,dark=0x1a2228,yellow=0xffc44e
-function drawingLimit(m){
-  const {width,height,length,diameter,barrel}=m.size
-  if(!width||!height)return "Missing extreme dimensions. Only the rated length is drawn."
-  if(m.family!=="tank")return ""
-  // The raw catalog includes outside diameters of 50 and 60 feet on
-  // cars less than 11 feet wide. Never infer a swap with another field.
-  if(diameter>width||diameter>height||barrel>length)
-    return "Conflicting tank dimensions. Showing the envelope and running gear."
-  if(!barrel||!diameter)return "Missing outside tank dimensions. Showing the envelope and running gear."
-  return ""
-}
+const {drawingLimit}=experiments
 function vehicle(m,loco,outline,index=0) {
   const g=new T.Group()
   const d=loco?{l:engine.pulling_m,w:engine.width_m,h:engine.height_m}:
@@ -849,6 +840,15 @@ function seek(s){
 const relief=$("relief")?JSON.parse($("relief").textContent):null
 const pass=relief?corridor({source:relief,engine,scene,colors,clear,track,num,$,seek}):null
 const bench=pass?dynamometer(engine,{table,metrics,num,link,reset:()=>update(true),
+  context:{engine,models,source:relief.route,build_id:$("edition").dataset.build,
+    edition_mode:relief.standalone?"standalone":"archive"},
+  adopt:prepared=>{
+    reversed=prepared.run.reverse
+    origin=prepared.run.requested_origin_m
+    follow=prepared.view.lens!=="wide"
+    $("close").setAttribute("aria-pressed",follow)
+    setupTrial(true,prepared)
+  },
   seek:(i,detail)=>{stop(true);displayTrial(i,null,false,detail)}}):null
 
 function displayTrial(i,build,refit=false,detail){
@@ -935,7 +935,7 @@ function displayTrial(i,build,refit=false,detail){
   if(follow||build||refit)cameraFit()
   else draw()
 }
-function setupTrial(keep){
+function setupTrial(keep,prepared){
   stop(true)
   const p=parameters(),m=model(),span=calc.work(engine,m,p).length
   route=pass.alignment(reversed)
@@ -959,7 +959,7 @@ function setupTrial(keep){
   $("trialLocation").textContent="Starting head · "+num(origin/1000,3)+" km"+
     (Math.abs(origin-requested)>.001?" · adjusted for train length and forward track":"")
   let frame=keep?Number($("timeStep").value):Math.round(3.2/.02)
-  trial=bench.run(route,m,p,origin)
+  trial=bench.run(route,m,p,origin,prepared)
   if(trial.ride){
     $("scenarioType").textContent="FrankenSim · contact and suspension"
     if(!keep&&$("lens").value==="ride"){
@@ -987,7 +987,9 @@ function setupTrial(keep){
   if(trial.edition!==$("edition").textContent)throw Error("Experiment and viewer editions differ")
   trial.edition_mode=relief.standalone?"standalone":"archive"
   trial.profile_sha256={dem:relief.route.dem_sha256,layer:relief.route.layer_sha256}
-  displayTrial(Math.min(frame,trial.frames.length-1),p)
+  bench.ready()
+  displayTrial(prepared?.view.frame??Math.min(frame,trial.frames.length-1),p,false,prepared?.detail)
+  bench.comparisons()
   if(!keep&&trial.ride?.unilateral&&$("lens").value==="ride"&&!$("gapPeak").disabled)$("gapPeak").click()
 }
 $("flipTrial").onclick=()=>{

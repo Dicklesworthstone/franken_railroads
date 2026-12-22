@@ -18,7 +18,8 @@ compares left and right loads. **[Suspension](#how-does-a-dip-change-traction)**
 shows how a rail dip affects traction. **[Geared drive](#what-happens-when-motor-torque-reverses)**
 follows motor torque through a reversal. **[Wheel slide](#when-does-a-wheel-stop-turning)**
 shows lock and recovery. **[Air brakes](#follow-a-service-application-from-car-to-car)**
-follows pressure along the train.
+follows pressure along the train. [Open a saved trial](#reproduce-a-saved-trial)
+to restore an experiment or pin the current settings to compare an edit.
 
 ---
 
@@ -91,7 +92,7 @@ FRR_RAIL_SNAPSHOT="$data/replay" python3 -B -m unittest discover -s tools/public
 
 Open **`franken_railroads/Start.html`** at the root of the prepared USB
 drive. Bookmark this file. The same launcher on the scratch SSD opens
-the standalone edition. Both start in the **BDX-0098** distributed-power
+the standalone edition. Both start in the **BDX-0099** distributed-power
 experiment. The full edition also has the national archive and markings.
 The 3D viewer is an offline research tool separate from the Rust kernel.
 It uses FrankenThreeD for rendering and poses and JavaScript reductions
@@ -181,6 +182,154 @@ wheel speed and calibrated coupler measurements with known vehicle
 positions, loading, initial state and track profile.
 
 ### Reproduce a saved trial
+
+#### Open a trial without writing code
+
+Use **Start.html → Open trial** below the 3D scene. The viewer reads
+a local `frr.axle-experiment/v1` file. On the prepared SSD try
+`franken_railroads/evidence-0098/reload.json`. The right wheel is back
+on the rail and the cursor reads **1.01150 s**. The train clock rounds
+to 1.02 s. Move the event slider to step 40 of 80 to see the first
+return step at 1.00650 s. The slider starts at zero.
+
+The viewer rebuilds the train from the installed equipment and corridor,
+applies the saved direction, starting position, load, commands, control
+settings and rail inputs, then runs the solver again. It checks the
+sampled histories, all-step summaries, opposite slip-control run and
+any requested event or comparison against the file. The scene always
+uses freshly computed states. Opening a file pins the result. A file
+saved with a comparison restores **both** runs and keeps the original
+reference pinned. Only one reference is held at a time.
+
+* **Pin current trial** captures the settings and inspection point
+  without a download. Change a control to see the effect. **Restore
+  reference** returns to those settings, selected vehicle, camera
+  preset and time. **Unpin** leaves the current experiment on screen.
+* **Plot change** shows current minus reference on a common clock.
+  Select **Largest sampled change** to move the train to the first
+  largest absolute difference in that channel. The plot uses 20 ms
+  samples. Selecting a point returns from a detailed event window to
+  train playback.
+* Peak slip, peak drawbar forces, peak shaft torque and extreme wheel
+  loads in the table cover every accepted solver step. Two independent
+  peaks can occur on different vehicles at different times. The
+  lightest-wheel trace takes the smallest powered wheel force at each
+  sample. It can switch wheels. It requires separate rail loads.
+  Exit speed, work and travel use the last sampled state.
+* When either run stops early the traces end at their own last samples.
+  Each column still shows its own results. Full differences and the
+  change plot are unavailable. A dash marks an unavailable quantity.
+  Review **all** changed settings before attributing a result to one
+  of them, especially after changing train size, direction or station.
+
+#### What does halving rail damping change?
+
+Choose **Separation**, **5 ms reload** and **Pin current trial**.
+Leave the 45 mph train, 10 mm right dip, 0.6 m length and left friction
+patch unchanged. Change **Rail damping** from 1× to 0.5×. Both modeled
+trains complete 12 s. On the SSD, **Open trial** with
+`franken_railroads/evidence-0099/comparison.json` restores this comparison.
+
+| Quantity | Reference | Half damping | Change |
+| --- | ---: | ---: | ---: |
+| Head speed at 12 s (m/s) | 20.541243 | 20.541231 | −0.000012 |
+| Peak powered slip (m/s) | 0.18215 | 0.20292 | +0.02078 |
+| Peak shaft torque (kN·m) | 21.026 | 21.826 | +0.800 |
+| Heaviest powered wheel (kN) | 583.004 | 628.651 | +45.647 |
+| Openings on 12 wheels | 12 | 18 | +6 |
+| Largest gap (mm) | 6.8562 | 9.5070 | +2.6507 |
+
+Changes use unrounded values. Both lightest loads reach zero. On
+**Lightest powered wheel → Plot change → Largest sampled change**, the
+two minima at **1.98 s** differ by about 100.34 kN. The nearly identical
+exit speeds hide a substantial difference in wheel support. This is
+sensitivity to a hypothetical coefficient in a reduced model. It gives
+no evidence that either setting represents a particular railroad.
+
+Restore the reference and turn off **Allow wheel separation and return**.
+The continuous-contact model stops after 0.9975 s, with its final train
+sample at 0.98 s. `stopped.json` records this incomplete comparison.
+
+#### Recheck a measurement without changing its time base
+
+Upload readings in **Compare with recorded speeds, coupler forces or
+brake pressures**, then pin the trial. After changing a mechanical
+assumption, **Recheck readings** recomputes the channel errors on the
+same data. The train, orientation, origin, power placement, command
+sequence, slip control, brake request, patch location and profile must
+still agree. The original checks on vehicle identity, sign, supported
+channels and accepted time still apply. Changing the inputs clears the
+active errors. Rechecking replaces the active observations. Restoring
+the reference brings its original readings back.
+
+The SSD example `rechecked.json` uses two **synthetic** time windows
+and a symmetric notch. Doubling the rail damping reduces both individual
+root mean square errors by about 4.66 kN. The right-minus-left error
+stays at 20.47 kN. No parameter was fitted. Agreement with these
+invented readings would provide no independent equipment validation.
+
+**Check the download before sharing it.** The file includes active and
+pinned observation records, including their identifiers and source text,
+as well as any supplied rail profiles. The viewer does no network upload.
+Use **Unpin** and clear active readings by changing an input before
+saving a trial without readings.
+
+#### File identity, compatibility and reproduction
+
+BDX-0099 saves the inspection in `inspection`. Its frame, unit, link,
+car, freight wheel and gap indices start at zero. The powered axle
+selectors start at one. `focus` distinguishes the event clock from the
+nearest train frame. `reference_comparison` contains the reference
+inputs and inspection, changed fields, both summaries, any pinned
+measurements and `active_minus_reference`. Its reference is a recipe,
+so successive saves do not accumulate nested trials. An imported file's
+reported identity and comparison result appear in `reopened_from`.
+These checks test reproducibility. They cannot authenticate the author
+of an uploaded file.
+
+The viewer accepts local trial files up to 96 MB. Rail and observation
+inputs retain their separate 2 MB and 16 MB limits. Both editions use
+the same route and equipment. Their page IDs differ. A changed source,
+unsupported setting, invalid selection or disagreement with a
+BDX-0099 result leaves the active run in place. For a supported older
+edition with a different computed result, review the first differing
+field. **Run older inputs in this edition** explicitly discards the old
+output and labels the fresh result. Older exports without an inspection
+use the saved event cursor when present, otherwise a default camera
+and the 3.2 s sample or last available frame. A former orbit, unrecorded
+selection or missing sensor input cannot be reconstructed.
+
+Ten archived trials from BDX-0091 through BDX-0098 reproduced in offline
+Chromium, including a partial reload. The BDX-0097 split-rail file used
+the former fixed rail coefficients, represented by unit multipliers.
+Node and Chromium differed in some floating-point fields on all ten
+trials. The numerical test separately checks the rerun against a direct
+solver call in Node. No tolerance is applied to claim a browser match.
+
+| BDX-0099 edition | SHA-256 of `current/index.html` |
+| --- | --- |
+| National | `6ed2abaafa4ca0e26aeb767ac14ee5d39ecac5c1a34ba11a5a1cf1f1354edacc` |
+| Standalone | `6296d8fee56667bbcf7ebce04b7cfe117d80633acd102e7b40146bedf5b4dd6c` |
+
+Use the [offline test environment](#compare-distributed-power-on-the-mojave-corridor)
+and [trial checks](tools/public_rail/test_trial.cjs). `FRR_TWIN` names the
+directory containing the page. `FRR_EVIDENCE` names the SSD simulator
+root with the historical `evidence-*` directories. `FRR_SHOTS` optionally
+saves downloads and screenshots with exclusive filenames. On the other
+edition set `FRR_COMPARE_TRIAL` to the first edition's `comparison.json`
+for the cross-edition check.
+
+```sh
+export FRR_EVIDENCE="$BUILD_SSD/franken_railroads"
+export FRR_TWIN="$FRR_EVIDENCE/current"
+node tools/public_rail/test_trial.cjs
+node tools/public_rail/test_trial.cjs --legacy
+node tools/public_rail/test_trial.cjs --browser
+node tools/public_rail/test_trial.cjs --browser --edits
+node tools/public_rail/test_trial.cjs --browser --older
+```
+
+#### Reproduce the solver call directly
 
 The launcher opens `current/index.html#distributed` under the edition's
 output directory. Other starting modes are `#coupled` (two leading units),
@@ -388,7 +537,8 @@ within the sampled window, `speed_mps`, and `omega_rad_s` with one number
 per powered axle, leading axle first. Comparison interpolates the
 model at observation times and reports signed bias, RMSE and maximum
 absolute error. Confirm sensor units, configuration, initial state and
-command history independently. Changing the experiment clears the comparison.
+command history independently. Changing the experiment clears the active
+comparison. A [pinned reference](#reproduce-a-saved-trial) retains its readings.
 
 For a load cell, use `frr.coupler-observations/v1`, the same `unit_id`,
 `source` and `time_zero`, plus counts `engines` and `cars`, a one-based
@@ -431,7 +581,7 @@ event time below the plot comes from the 0.25 ms solver.
   restores the distributed-power experiment without service brakes.
 * For a direct bookmark open `current/index.html#brakes` in a new tab
   under the edition's output directory. The stable launcher defaults
-  to distributed power. Check the header for **BDX-0098**. Keep the
+  to distributed power. Check the header for **BDX-0099**. Keep the
   launcher as the entry point when replacing an edition.
 
 **What changed in the experiment?** At 18 mph, 80% load and a 15 psi
@@ -537,7 +687,7 @@ model minus observation, bias, RMSE, maximum absolute error and RMSE
 from holding the initial pressure fixed. Each reading counts once per
 gauge. Verify the clock, instruments, car identities, command sequence
 and initial state independently. The file stays local. **Save trial**
-includes the uploaded readings and residuals in `comparison`.
+includes the uploaded readings in `observations` and residuals in `comparison`.
 
 In that download, `air.design` holds parameters, `air.taps` maps freight
 cars to zero-based slots and records 1 psi drop and contact times.
@@ -784,7 +934,7 @@ absolute path when running the sweep against another edition.
 ### What happens when motor torque reverses?
 
 Open **`franken_railroads/Start.html` → Geared drive** on either prepared
-drive. The header should read **BDX-0098**. To bookmark the cutaway
+drive. The header should read **BDX-0099**. To bookmark the cutaway
 directly, append `#geared` to the **current page** in a new tab.
 The launcher itself defaults to distributed power. Older build directories
 and files named `archived-*.html` are historical or rebuild inputs.
@@ -1594,10 +1744,11 @@ separate from the 18-case speed and dip experiment.
 
 The prepared SSD stores `separation.json`, `reload.json`, charts,
 cutaway images, the reopening example and `separation-sweep.json` under
-`franken_railroads/evidence-0098/`. Launch through `Start.html` on
-either drive. Whole-page SHA-256 values distinguish the two builds.
+`franken_railroads/evidence-0098/`. Open the [current viewer](#reproduce-a-saved-trial)
+through `Start.html` on either drive and choose **Open trial**. The
+historical BDX-0098 pages remain under their digest-named archive paths.
 
-| Edition | SHA-256 of `current/index.html` |
+| Historical edition | SHA-256 of the archived BDX-0098 page |
 | --- | --- |
 | National | `790cc007f64ade14f698a26707460fb0dd947da64e6104393d15a3f9b14f58ad` |
 | Standalone | `685d69b1ebf4527cc7e11de383db86f6bf47dde9f788979c460a10cf0fa9a20b` |
@@ -1776,7 +1927,7 @@ is historical evidence. Opening one explicitly runs old code.
 The old USB paths under `terrain` for `twin`, `us-3d`, `us-runs`,
 their three `-repeat` copies and `mojave` now forward to the current
 national page. This includes the early `us-runs/index.html` bookmark.
-Together with the earlier migrations, 30 national and five standalone
+Together with the earlier migrations, 32 national and five standalone
 bookmarks forward to the corresponding installed editions. The two
 current verification builds are reproducibility copies. Hidden rejected
 builds and digest-named archives remain separate from launch paths.
@@ -1810,7 +1961,7 @@ With both drives mounted, run the installation checks below at the
 source revision used to build the viewer. The full bookmark test checks
 both launchers, every visible historical index and its digest-named
 archive, and the two byte-identical national verification copies. It opens
-the 35 old bookmarks in offline Chromium, checks edition and build ID,
+the 37 old bookmarks in offline Chromium, checks edition and build ID,
 and selects arc 316552 through the national layer path. Without `--all`
 it exercises the seven oldest national paths. The publication test
 reconstructs each installed page from archived inputs and exercises

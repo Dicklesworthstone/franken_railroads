@@ -52,7 +52,7 @@ function inventory(folder,national){
   const both=["axles","coupled","f3d","sierra"]
   const historical=national?[...names,"mojave-repeat","mojave-pass","mojave-preview",
     ...both.flatMap(s=>["mojave-"+s,"mojave-"+s+"-repeat"]),
-    ...["0091","0092","0093","0094","0095","0097"].flatMap(repeats)]:
+    ...["0091","0092","0093","0094","0095","0097","0098"].flatMap(repeats)]:
     [...both,"motion"].map(s=>"mojave-"+s)
   for(const name of historical)assert.ok(forwarded.includes(name),"Missing "+name)
   return {build,forwarded}

@@ -100,7 +100,7 @@ export function drivePanel(run,rerun,replay,{num,unit,seek,invalidate}){
   $("driveChange").onclick=()=>narrow(drive.axles[j].first_change_s)
   $("drivePeak").onclick=()=>narrow(drive.axles[j].peak_s)
   $("driveMatch").onclick=()=>{
-    run.drive_comparison=model.contrast(run,rerun)
+    run.drive_comparison??=model.contrast(run,rerun)
     invalidate()
     comparison()
   }
@@ -142,6 +142,7 @@ export function drivePanel(run,rerun,replay,{num,unit,seek,invalidate}){
     const rows=detail?run.drive_window.rows:wide
     const index=detail?rows.indexOf(detail):i
     if(detail){
+      micro.max=rows.length-1
       micro.value=index
       if(run.drive_window.cursor_s!==detail.seconds){
         run.drive_window.cursor_s=detail.seconds
