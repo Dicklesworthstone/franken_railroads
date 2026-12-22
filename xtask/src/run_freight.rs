@@ -2,6 +2,7 @@
 //! Synthetic arrival/work inputs can be authored or executed by the shared
 //! physical replay and a finite terminal handling queue.
 mod commercial;
+pub(crate) use commercial::crew_pay::{Terms as CrewPayTerms, price_duties};
 pub(crate) mod compare;
 mod crews;
 mod equipment;

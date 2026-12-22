@@ -3,7 +3,7 @@
 mod runner;
 
 use crate::gen_topology::write_report;
-use crate::run_physical::{ReplayInputs, same_file, source::Operation};
+use crate::run_physical::{ReplayInputs, duties, same_file, source::Operation};
 use frr_core::{
     Digest,
     ids::{CellId, IdemKey, Mode, PrincipalId, ProviderLaneId, SchemaId, WorldId},
@@ -39,7 +39,7 @@ const MAX_EVENTS: u64 = 1_000_000;
 const MAX_WALL_MS: u64 = 86_400_000;
 const RESULT_BYTES: u64 = 8_192;
 const METADATA_BYTES: u64 = 65_536;
-const USAGE: &str = "cargo xtask run-physical-batch --card <shortline-mini/v1|shortline/v1> --seeds <u64,u64,...> [--workers <1..64>] [--compute <drained|scoped-cpu>] [--max-events <1..1000000>] [--slice-events <1..4096>] [--wall-limit-ms <1..86400000>] [--queued-worlds <0..1024>] [--working-bytes <u64>] [--retained-bytes <u64>] [--checkpoint-bytes <1..67108864>] [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--power <fleet.json>] [--fuel <fuel.json>] [--possessions <work.json>] [--operation <owner|trackage|haulage>] [--checkpoint-dir <directory>] [--report <file>]";
+const USAGE: &str = "cargo xtask run-physical-batch --card <shortline-mini/v1|shortline/v1> --seeds <u64,u64,...> [--workers <1..64>] [--compute <drained|scoped-cpu>] [--max-events <1..1000000>] [--slice-events <1..4096>] [--wall-limit-ms <1..86400000>] [--queued-worlds <0..1024>] [--working-bytes <u64>] [--retained-bytes <u64>] [--checkpoint-bytes <1..67108864>] [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--crew-pay <rates.json>] [--power <fleet.json>] [--fuel <fuel.json>] [--possessions <work.json>] [--operation <owner|trackage|haulage>] [--checkpoint-dir <directory>] [--report <file>]";
 
 struct Options {
     card: String,
@@ -56,6 +56,7 @@ struct Options {
     freight: Option<PathBuf>,
     equipment: Option<PathBuf>,
     crew: Option<PathBuf>,
+    crew_pay: Option<PathBuf>,
     power: Option<PathBuf>,
     fuel: Option<PathBuf>,
     possessions: Option<PathBuf>,
@@ -107,6 +108,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         freight: None,
         equipment: None,
         crew: None,
+        crew_pay: None,
         power: None,
         fuel: None,
         possessions: None,
@@ -163,6 +165,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--freight" => options.freight = Some(PathBuf::from(value)),
             "--equipment" => options.equipment = Some(PathBuf::from(value)),
             "--crew" => options.crew = Some(PathBuf::from(value)),
+            "--crew-pay" => options.crew_pay = Some(PathBuf::from(value)),
             "--power" => options.power = Some(PathBuf::from(value)),
             "--fuel" => options.fuel = Some(PathBuf::from(value)),
             "--possessions" => options.possessions = Some(PathBuf::from(value)),
@@ -182,6 +185,9 @@ fn parse(args: &[String]) -> Result<Options, String> {
     }
     if options.fuel.is_some() && options.power.is_none() {
         return Err("--fuel requires --power and --freight".into());
+    }
+    if options.crew_pay.is_some() && options.crew.is_none() {
+        return Err("--crew-pay requires --crew with execute_duties enabled".into());
     }
     validate_paths(&options)?;
     Ok(options)
@@ -220,6 +226,7 @@ fn validate_paths(options: &Options) -> Result<(), String> {
         ("freight", &options.freight),
         ("equipment", &options.equipment),
         ("crew", &options.crew),
+        ("crew pay", &options.crew_pay),
         ("power", &options.power),
         ("fuel", &options.fuel),
         ("possessions", &options.possessions),
@@ -322,6 +329,8 @@ struct Scenario {
     fuel: Option<Digest>,
     #[serde(skip_serializing_if = "Option::is_none")]
     possessions: Option<Digest>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    crew_pay: Option<Digest>,
     bytes: u64,
 }
 
@@ -332,11 +341,12 @@ impl Scenario {
             freight: load_file("freight", &options.freight)?,
             equipment: load_file("equipment", &options.equipment)?,
             crew: load_file("crew", &options.crew)?,
+            crew_pay: options.crew_pay.as_deref().map(duties::read).transpose()?,
             power: load_file("power", &options.power)?,
             fuel: load_file("fuel", &options.fuel)?,
             possessions: load_file("possessions", &options.possessions)?,
         };
-        let mut bytes = 0;
+        let mut bytes = inputs.crew_pay.as_ref().map_or(0, |card| card.bytes);
         let mut digest = |file: &Option<Vec<u8>>| {
             file.as_deref().map(|data| {
                 bytes += data.len() as u64;
@@ -351,6 +361,7 @@ impl Scenario {
             power: digest(&inputs.power),
             fuel: digest(&inputs.fuel),
             possessions: digest(&inputs.possessions),
+            crew_pay: inputs.crew_pay.as_ref().map(|card| card.digest),
             bytes,
         };
         Ok((scenario, inputs))
@@ -361,7 +372,9 @@ fn descriptors(options: &Options, scenario: &Scenario) -> Vec<Descriptor> {
     let guards = [scenario.equipment, scenario.crew, scenario.power];
     // A new role adds a slot only in jobs that use it. Earlier versions
     // retain their exact byte framing, including the optional freight slot.
-    let (domain, version) = if scenario.possessions.is_some() {
+    let (domain, version) = if scenario.crew_pay.is_some() {
+        (b"frr.physical-batch/source/v5\0", 5)
+    } else if scenario.possessions.is_some() {
         (b"frr.physical-batch/source/v4\0", 4)
     } else if scenario.fuel.is_some() {
         (b"frr.physical-batch/source/v3\0", 3)
@@ -395,6 +408,9 @@ fn descriptors(options: &Options, scenario: &Scenario) -> Vec<Descriptor> {
                 }
                 if version >= 4 {
                     slot(scenario.possessions);
+                }
+                if version >= 5 {
+                    slot(scenario.crew_pay);
                 }
                 bytes.extend_from_slice(scenario.operation.as_bytes());
             }

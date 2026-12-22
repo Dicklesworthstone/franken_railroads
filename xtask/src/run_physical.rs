@@ -1,5 +1,6 @@
 //! Execute a generated constant-speed meet through the deterministic kernel.
 mod crews;
+pub(crate) mod duties;
 pub(crate) mod equipment;
 mod freight;
 pub(crate) mod fuel;
@@ -39,7 +40,7 @@ use std::{
     process::ExitCode,
 };
 
-const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--power <fleet.json>] [--fuel <fuel.json>] [--possessions <work.json>] [--operation <owner|trackage|haulage>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>] [--train-sheet <file>]";
+const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--crew-pay <rates.json>] [--power <fleet.json>] [--fuel <fuel.json>] [--possessions <work.json>] [--operation <owner|trackage|haulage>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>] [--train-sheet <file>]";
 
 struct Options<'a> {
     card: &'a str,
@@ -47,6 +48,7 @@ struct Options<'a> {
     freight: Option<&'a str>,
     equipment: Option<&'a str>,
     crew: Option<&'a str>,
+    crew_pay: Option<&'a str>,
     power: Option<&'a str>,
     fuel: Option<&'a str>,
     possessions: Option<&'a str>,
@@ -97,6 +99,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     let mut operation = None;
     let mut equipment = None;
     let mut crew = None;
+    let mut crew_pay = None;
     let mut power = None;
     let mut fuel = None;
     let mut possessions = None;
@@ -125,6 +128,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
             }
             "--freight" if freight.is_none() => freight = Some(value),
             "--crew" if crew.is_none() => crew = Some(value),
+            "--crew-pay" if crew_pay.is_none() => crew_pay = Some(value),
             "--power" if power.is_none() => power = Some(value),
             "--fuel" if fuel.is_none() => fuel = Some(value),
             "--possessions" if possessions.is_none() => possessions = Some(value),
@@ -144,6 +148,16 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     {
         return Err("checkpoint and JSON report must use different files".into());
     }
+    // A saved cut can be replayed under several rate cards. Protect it
+    // before any output is published, even when the names differ.
+    if let Some(saved) = resume
+        && [checkpoint, report]
+            .into_iter()
+            .flatten()
+            .any(|output| same_file(Path::new(saved), Path::new(output)))
+    {
+        return Err("resume input and checkpoint or JSON report must use different files".into());
+    }
     if let Some(sheet) = train_sheet
         && [checkpoint, resume, report]
             .into_iter()
@@ -158,11 +172,15 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     if fuel.is_some() && power.is_none() {
         return Err("--fuel requires --power and --freight".into());
     }
+    if crew_pay.is_some() && crew.is_none() {
+        return Err("--crew-pay requires --crew with execute_duties enabled".into());
+    }
     let mut seen = Vec::new();
     for (kind, input) in [
         ("freight", freight),
         ("equipment", equipment),
         ("crew", crew),
+        ("crew pay", crew_pay),
         ("power", power),
         ("fuel", fuel),
         ("possessions", possessions),
@@ -187,6 +205,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
         freight,
         equipment,
         crew,
+        crew_pay,
         power,
         fuel,
         possessions,
@@ -304,6 +323,7 @@ pub(crate) struct ReplayInputs {
     pub freight: Option<Vec<u8>>,
     pub equipment: Option<Vec<u8>>,
     pub crew: Option<Vec<u8>>,
+    pub crew_pay: Option<duties::RateCard>,
     pub power: Option<Vec<u8>>,
     pub fuel: Option<Vec<u8>>,
     pub possessions: Option<Vec<u8>>,
@@ -450,7 +470,13 @@ pub(crate) fn prepare(
         .as_deref()
         .map(|bytes| crews::from_bytes(bytes, &script, work.as_ref().map(|p| &p.requested)))
         .transpose()?;
-    let (crews, crew_digest) = crews.unzip();
+    let (crews, crew_digest, executed) = match crews {
+        Some((plan, digest, execute)) => (Some(plan), Some(digest), execute),
+        None => (None, None, false),
+    };
+    if inputs.crew_pay.is_some() && !executed {
+        return Err("--crew-pay requires --crew with execute_duties enabled".into());
+    }
     if let (Some(program), Some(crews)) = (&mut work, &crews) {
         program.record_calls(crews)?;
     }
@@ -476,15 +502,23 @@ pub(crate) fn prepare(
         departures,
         operating_plan: Some(operating_plan),
     };
-    let replay = match saved {
-        Some(bytes) => MovementReplay::restore_with_guards(
+    let replay = match (saved, executed) {
+        (Some(bytes), true) => MovementReplay::restore_with_crew_duties(
             script,
             replay_options,
             guards,
             bytes,
             ContentHash::hash(bytes),
         ),
-        None => MovementReplay::with_guards(script, replay_options, guards),
+        (None, true) => MovementReplay::with_crew_duties(script, replay_options, guards),
+        (Some(bytes), false) => MovementReplay::restore_with_guards(
+            script,
+            replay_options,
+            guards,
+            bytes,
+            ContentHash::hash(bytes),
+        ),
+        (None, false) => MovementReplay::with_guards(script, replay_options, guards),
     }
     .map_err(|e| e.to_string())?;
     Ok(Prepared {
@@ -511,6 +545,10 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         freight: read("freight scenario", options.freight)?,
         equipment: read("equipment scenario", options.equipment)?,
         crew: read("crew card", options.crew)?,
+        crew_pay: options
+            .crew_pay
+            .map(|p| duties::read(Path::new(p)))
+            .transpose()?,
         power: read("power scenario", options.power)?,
         fuel: read("fuel card", options.fuel)?,
         possessions: read("possession card", options.possessions)?,
@@ -539,6 +577,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         .run_until_with_context(Tick::new(i64::MAX), options.max_events)
         .map_err(|e| format!("seed={} {e}", options.seed))?;
     let fuel_report = meter.map(|m| m.report(&replay, &result)).transpose()?;
+    let duties = duties::actual(&replay, &result, inputs.crew_pay.as_ref())?;
     let checkpoint = replay.checkpoint();
     if let Some(path) = options.checkpoint {
         write_report(Path::new(path), checkpoint.bytes())
@@ -598,7 +637,11 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         report["equipment"] = equipment;
     }
     if let Some(digest) = crew_digest {
-        report["crew"] = crews::report(&replay, digest);
+        let plan = crews::report(&replay, digest);
+        report["crew"] = match &duties {
+            None => plan,
+            Some(d) => json!({"plan":plan,"actual":d}),
+        };
     }
     if let Some(power) = &mut power_report {
         let states = replay
@@ -632,8 +675,14 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         report["maintenance"] = work.report(&replay);
     }
     if let Some(path) = options.train_sheet {
-        let mut bytes = serde_json::to_vec(&sheet::project(&replay, &result, &report)?)
-            .map_err(|e| e.to_string())?;
+        let mut bytes = serde_json::to_vec(&sheet::project(
+            &replay,
+            &result,
+            &report,
+            duties.as_ref(),
+            inputs.crew_pay.as_ref(),
+        )?)
+        .map_err(|e| e.to_string())?;
         bytes.push(b'\n');
         write_report(Path::new(path), &bytes)
             .map_err(|e| format!("write train sheet {path}: {e}"))?;

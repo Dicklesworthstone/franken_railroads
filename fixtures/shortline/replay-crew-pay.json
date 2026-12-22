@@ -1,0 +1,56 @@
+{
+  "rates": [
+    {
+      "employee": 101,
+      "id": "meet-engineer",
+      "version": 1,
+      "start_cents": 300,
+      "rounding": "half_even",
+      "activities": [
+        {"activity": "other_mandatory_service", "cents_per_hour": 5400},
+        {"activity": "operating", "cents_per_hour": 7200},
+        {"activity": "securement", "cents_per_hour": 6000},
+        {"activity": "administrative_handover", "cents_per_hour": 4800}
+      ]
+    },
+    {
+      "employee": 102,
+      "id": "meet-conductor",
+      "version": 1,
+      "start_cents": 200,
+      "rounding": "half_even",
+      "activities": [
+        {"activity": "other_mandatory_service", "cents_per_hour": 4200},
+        {"activity": "operating", "cents_per_hour": 5400},
+        {"activity": "securement", "cents_per_hour": 5400},
+        {"activity": "administrative_handover", "cents_per_hour": 3600}
+      ]
+    },
+    {
+      "employee": 201,
+      "id": "meet-engineer",
+      "version": 1,
+      "start_cents": 300,
+      "rounding": "half_even",
+      "activities": [
+        {"activity": "other_mandatory_service", "cents_per_hour": 5400},
+        {"activity": "operating", "cents_per_hour": 7200},
+        {"activity": "securement", "cents_per_hour": 6000},
+        {"activity": "administrative_handover", "cents_per_hour": 4800}
+      ]
+    },
+    {
+      "employee": 202,
+      "id": "meet-conductor",
+      "version": 1,
+      "start_cents": 200,
+      "rounding": "half_even",
+      "activities": [
+        {"activity": "other_mandatory_service", "cents_per_hour": 4200},
+        {"activity": "operating", "cents_per_hour": 5400},
+        {"activity": "securement", "cents_per_hour": 5400},
+        {"activity": "administrative_handover", "cents_per_hour": 3600}
+      ]
+    }
+  ]
+}

@@ -5,12 +5,12 @@ use super::*;
 use frr_crew::hos::ActivityKind;
 use frr_kernel::movement::{CrewCoverage, CrewDutyJournal};
 use frr_ledger::crew::{
-    ActivityRate, ActualActivity, ActualDuty, CrewPayRate, PayRounding, price_crew,
+    ActivityRate, ActualActivity, ActualDuty, CrewPayRate, CrewPricing, PayRounding, price_crew,
 };
 
 #[derive(Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Terms {
+pub(crate) struct Terms {
     rates: Vec<Rate>,
 }
 
@@ -63,18 +63,10 @@ fn name(activity: ActivityKind) -> &'static str {
 }
 
 impl Terms {
-    pub(super) fn recognize(
-        &self,
-        carrier: RailroadId,
-        actual: Option<Actual<'_>>,
-        until: Tick,
-        recognized: &mut Vec<Recognition>,
-    ) -> Result<Payroll, String> {
-        let actual = actual.ok_or("crew pay requires executed physical crew duties")?;
+    pub(crate) fn rates(&self) -> Result<Vec<CrewPayRate>, String> {
         let registry = EntityKindRegistry::built_in().map_err(|e| e.to_string())?;
         let kind = registry.kind(8).map_err(|e| e.to_string())?;
-        let rates = self
-            .rates
+        self.rates
             .iter()
             .map(|rate| {
                 Ok(CrewPayRate {
@@ -94,43 +86,72 @@ impl Terms {
                         .collect(),
                 })
             })
-            .collect::<Result<Vec<_>, String>>()?;
-        let mut duties = Vec::new();
-        for journal in actual.journals {
-            let coverage = actual
-                .coverage
-                .iter()
-                .find(|row| row.train == journal.train && row.assignment == journal.assignment)
-                .ok_or("actual crew duty has no matching operating assignment")?;
-            if journal.employee != coverage.engineer && journal.employee != coverage.conductor {
-                return Err("actual crew duty does not belong to its assigned crew".into());
-            }
-            // A tenant's freight quote cannot make the host's employees into
-            // the tenant's payroll. Haulage fees are a separate instrument.
-            if coverage.operating_carrier != carrier {
-                continue;
-            }
-            duties.push(ActualDuty {
-                employee: journal.employee,
-                train: journal.train,
-                assignment: journal.assignment.id.get(),
-                assignment_version: journal.assignment.version,
-                reported_by: journal.reported_by,
-                released_by: journal.released_by,
-                activities: journal
-                    .closed
-                    .iter()
-                    .map(|row| ActualActivity {
-                        activity: name(row.record.activity).into(),
-                        from: row.record.from,
-                        to: row.record.to,
-                        opened_by: row.opened_by,
-                        closed_by: row.closed_by,
-                    })
-                    .collect(),
-            });
+            .collect()
+    }
+}
+
+/// Share the factual-duty boundary. Only the commercial journey calls
+/// recognize and posts the resulting obligations to management.
+pub(crate) fn price_duties(
+    carrier: RailroadId,
+    journals: &[CrewDutyJournal],
+    assignments: &[CrewCoverage],
+    rates: &[CrewPayRate],
+    until: Tick,
+) -> Result<CrewPricing, String> {
+    let mut duties = Vec::new();
+    for journal in journals {
+        let coverage = assignments
+            .iter()
+            .find(|row| row.train == journal.train && row.assignment == journal.assignment)
+            .ok_or("actual crew duty has no matching operating assignment")?;
+        if journal.employee != coverage.engineer && journal.employee != coverage.conductor {
+            return Err("actual crew duty does not belong to its assigned crew".into());
         }
-        let pricing = price_crew(&duties, &rates, until).map_err(|e| e.to_string())?;
+        // A tenant's freight quote cannot make the host's employees into
+        // the tenant's payroll. Haulage fees are a separate instrument.
+        if coverage.operating_carrier != carrier {
+            continue;
+        }
+        duties.push(ActualDuty {
+            employee: journal.employee,
+            train: journal.train,
+            assignment: journal.assignment.id.get(),
+            assignment_version: journal.assignment.version,
+            reported_by: journal.reported_by,
+            released_by: journal.released_by,
+            activities: journal
+                .closed
+                .iter()
+                .map(|row| ActualActivity {
+                    activity: name(row.record.activity).into(),
+                    from: row.record.from,
+                    to: row.record.to,
+                    opened_by: row.opened_by,
+                    closed_by: row.closed_by,
+                })
+                .collect(),
+        });
+    }
+    price_crew(&duties, rates, until).map_err(|e| e.to_string())
+}
+
+impl Terms {
+    pub(super) fn recognize(
+        &self,
+        carrier: RailroadId,
+        actual: Option<Actual<'_>>,
+        until: Tick,
+        recognized: &mut Vec<Recognition>,
+    ) -> Result<Payroll, String> {
+        let actual = actual.ok_or("crew pay requires executed physical crew duties")?;
+        let pricing = price_duties(
+            carrier,
+            actual.journals,
+            actual.coverage,
+            &self.rates()?,
+            until,
+        )?;
         let mut total = 0_i64;
         for charge in &pricing.charges {
             total = total

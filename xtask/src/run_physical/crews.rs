@@ -17,6 +17,8 @@ use std::collections::BTreeMap;
 #[serde(deny_unknown_fields)]
 struct Card {
     version: u32,
+    #[serde(default)]
+    execute_duties: bool,
     west_terminal: u32,
     east_terminal: u32,
     territory: u32,
@@ -31,7 +33,7 @@ pub(super) fn from_bytes(
     bytes: &[u8],
     script: &MovementScript,
     before_work: Option<&BTreeMap<EntityKey, Tick>>,
-) -> Result<(CrewMovementPlan, Digest), String> {
+) -> Result<(CrewMovementPlan, Digest, bool), String> {
     let card: Card = serde_json::from_slice(bytes).map_err(|e| format!("crew card: {e}"))?;
     if card.west_terminal == card.east_terminal {
         return Err("physical crew card requires distinct terminals".into());
@@ -124,6 +126,7 @@ pub(super) fn from_bytes(
             calls,
         },
         digest,
+        card.execute_duties,
     ))
 }
 

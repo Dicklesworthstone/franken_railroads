@@ -1,6 +1,6 @@
 //! Physical execution stays behind the admitted, capability-free slice boundary.
 use super::{Descriptor, Options, Projection};
-use crate::run_physical::{ReplayInputs, fuel::Meter, prepare, work::Tracker};
+use crate::run_physical::{ReplayInputs, duties, fuel::Meter, prepare, work::Tracker};
 use frr_core::{Digest, ids::SnapshotRef, refusal::RefusalCode};
 use frr_kernel::movement::{MovementReplay, MovementReport};
 use frr_runtime::job::{
@@ -30,6 +30,7 @@ struct Snapshot {
     report: MovementReport,
     fuel: Option<Value>,
     maintenance: Option<Value>,
+    duties: Option<Value>,
 }
 
 #[derive(Default)]
@@ -227,6 +228,9 @@ impl PhysicalRunner {
                 if let Some(summary) = &snapshot.maintenance {
                     row["physical"]["maintenance"] = summary.clone();
                 }
+                if let Some(summary) = &snapshot.duties {
+                    row["physical"]["crew_duties"] = summary.clone();
+                }
                 Some(row)
             })
             .collect()
@@ -257,7 +261,15 @@ impl PhysicalRunner {
         if results.len() != self.worlds.len() {
             return Err("completed sweep omitted an enrolled world".into());
         }
-        let mut bytes = b"frr.physical-batch/aggregate/v1\0".to_vec();
+        // A rate change reprices the same replay. Bind the card even when
+        // rounded amounts happen to coincide. Unpriced jobs keep v1.
+        let mut bytes = if let Some(card) = &self.inputs.crew_pay {
+            let mut domain = b"frr.physical-batch/aggregate/v2\0".to_vec();
+            domain.extend_from_slice(card.digest.as_bytes());
+            domain
+        } else {
+            b"frr.physical-batch/aggregate/v1\0".to_vec()
+        };
         for world in self.worlds.values() {
             let state = locked(&world.state);
             let snapshot = state
@@ -393,6 +405,10 @@ impl WorldRunner for PhysicalRunner {
             Err(error) => return self.failed(&mut state, attempts, error),
         };
         let maintenance = work.as_mut().map(|tracker| tracker.snapshot(replay));
+        let duties = match duties::actual(replay, &report, self.inputs.crew_pay.as_ref()) {
+            Ok(value) => value.map(|d| d.summary),
+            Err(error) => return self.failed(&mut state, attempts, error),
+        };
         let input = replay.script_digest();
         let digest = checkpoint.digest();
         let pending = report.pending;
@@ -405,6 +421,7 @@ impl WorldRunner for PhysicalRunner {
             input,
             fuel,
             maintenance,
+            duties,
             topology: state.topology.expect("admitted topology exists"),
             report,
         }));
