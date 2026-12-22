@@ -455,11 +455,6 @@ struct RawObligation {
 // ------------------------------------------------------------------ loader
 
 impl ObligationRegistry {
-    /// Load the built-in `registries/obligations.toml` embedded at compile time.
-    pub fn load_built_in() -> Result<Self, ObligationError> {
-        Self::load_from_str(OBLIGATIONS_TOML)
-    }
-
     /// Load and validate an obligations TOML file from disk.
     pub fn load_from_path(path: &Path) -> Result<Self, ObligationError> {
         let text = fs::read_to_string(path)

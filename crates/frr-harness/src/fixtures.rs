@@ -21,7 +21,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -69,21 +68,6 @@ pub const EXPECTED_DR_CASE_COUNT: u8 = 18;
 
 /// Fixture ID of the planted stale legal status row (§39.5 line 20238, ERR-4).
 pub const PLANTED_STALE_LEGAL_FIXTURE_ID: &str = "planted-stale-legal-status";
-
-static MUTANT_SKIP_DIGEST_ACTIVATED: AtomicBool = AtomicBool::new(false);
-static MUTANT_ORACLE_FRR_ACTIVATED: AtomicBool = AtomicBool::new(false);
-
-/// Return the §39.6 mutant names that executed in this process (activation evidence).
-pub fn mutant_activations() -> Vec<&'static str> {
-    let mut out = Vec::new();
-    if MUTANT_SKIP_DIGEST_ACTIVATED.load(Ordering::SeqCst) {
-        out.push("mut-fix-skip-digest");
-    }
-    if MUTANT_ORACLE_FRR_ACTIVATED.load(Ordering::SeqCst) {
-        out.push("mut-fix-oracle-frr");
-    }
-    out
-}
 
 /// Canonical directory ID for DR suite case `case` (`1..=18`).
 pub fn dr_suite_fixture_id(case: u8) -> String {
@@ -958,7 +942,7 @@ pub fn validate_capture_record(
         ("inputs_digest", &capture.inputs_digest),
         ("outputs_digest", &capture.outputs_digest),
     ] {
-        if !is_hex_blake3(digest) {
+        if !crate::is_hex_64(digest) {
             return Err(cap_err(
                 field,
                 "must be a 64-character lowercase hexadecimal BLAKE3 digest".into(),
@@ -983,7 +967,6 @@ pub fn validate_capture_independence(
     #[cfg(feature = "mut-fix-oracle-frr")]
     {
         let _ = capture;
-        MUTANT_ORACLE_FRR_ACTIVATED.store(true, Ordering::SeqCst);
         eprintln!("MUTANT_ACTIVATED: mut-fix-oracle-frr fixture={fixture_id}");
         Ok(())
     }
@@ -1018,14 +1001,13 @@ fn verify_digests(
     #[cfg(feature = "mut-fix-skip-digest")]
     {
         let _ = (fixture_dir, data_path, expected_path, capture);
-        MUTANT_SKIP_DIGEST_ACTIVATED.store(true, Ordering::SeqCst);
         eprintln!("MUTANT_ACTIVATED: mut-fix-skip-digest fixture={}", entry.id);
         Ok(())
     }
 
     #[cfg(not(feature = "mut-fix-skip-digest"))]
     {
-        if !is_hex_blake3(&entry.digest) {
+        if !crate::is_hex_64(&entry.digest) {
             return Err(schema_err(format!(
                 "manifest digest for `{}` is not 64-char lowercase hex",
                 entry.id
@@ -1055,10 +1037,6 @@ fn verify_digests(
         }
         Ok(())
     }
-}
-
-fn is_hex_blake3(value: &str) -> bool {
-    crate::is_hex_64(value)
 }
 
 #[cfg(not(feature = "mut-fix-oracle-frr"))]

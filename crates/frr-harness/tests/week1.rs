@@ -9,10 +9,15 @@ use frr_harness::criteria::{
 };
 use frr_harness::week1::{
     AssertionRecorder, CaseOutcome, CheckExecution, CrossIsaStatus, DefectKind, EvalSubject,
-    ObservedFailure, PlanCheckConfig, Week1Config, Week1Report, audit_week1_closure,
-    check_week0_archive_capture, default_report_path, evaluate_case, run_plan_check,
-    run_week1_checker, run_week1_checker_with_overrides, scan_forbidden_runner_imports,
-    write_report_json,
+    ObservedFailure, PlanCheckConfig, Week1Config, Week1Report, default_report_path, evaluate_case,
+    run_plan_check, run_week1_checker, run_week1_checker_with_overrides, write_report_json,
+};
+
+#[path = "support/week1_audit.rs"]
+mod week1_audit;
+
+use week1_audit::{
+    audit_week1_closure, check_week0_archive_capture, scan_forbidden_runner_imports,
 };
 
 static TMP_SEQ: AtomicU64 = AtomicU64::new(0);

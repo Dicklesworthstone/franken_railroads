@@ -17,18 +17,22 @@ use frr_claim::scope::{
     SpatialSupport, SubjectRef,
 };
 use frr_claim::value::{ClaimValue, KnowledgeState};
-use frr_claim::worked::{
-    CaptureRecord, CountyGtmFixture, KernelKpiFixture, SegmentDensityFixture, SidingLengthFixture,
-    apply_county_gtm_validation_audit, build_county_gtm, build_kernel_kpi, build_segment_density,
-    build_siding_length, evaluate_kernel_kpi_forecast_request, evaluate_segment_density_request,
-    evaluate_siding_clearance_request, try_pool_siding_with_schedule_700,
-};
 use frr_core::digest::Blake3;
 use frr_core::ids::{AnchorRef, ClaimId};
 use frr_core::lane::LicenceLane;
 use frr_core::time::UtcMillis;
 use frr_core::time::witness::RecordStamp;
 use serde::Deserialize;
+
+#[path = "support/worked.rs"]
+mod worked;
+
+use worked::{
+    CaptureRecord, CountyGtmFixture, KernelKpiFixture, SegmentDensityFixture, SidingLengthFixture,
+    apply_county_gtm_validation_audit, build_county_gtm, build_kernel_kpi, build_segment_density,
+    build_siding_length, evaluate_kernel_kpi_forecast_request, evaluate_segment_density_request,
+    evaluate_siding_clearance_request, try_pool_siding_with_schedule_700,
+};
 
 const FIXED_RECORD_TS: i64 = 1_750_000_000_000;
 
@@ -380,6 +384,7 @@ fn segment_density_bin_edge() {
         spec.expected.candidate_class_count
     );
     assert_eq!(bundle.envelope.reality(), &Reality::NoClaim);
+    assert_eq!(bundle.density_claim.provenance().cut(), bundle.cut_id);
 }
 
 /// Test 5 (BD-0019.5): public-lane (`LicenceLane::Open`) operator split on

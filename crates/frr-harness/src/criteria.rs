@@ -708,12 +708,6 @@ impl CriterionInventory {
         self.markers.get(id)
     }
 
-    pub fn by_milestone(&self, milestone: Milestone) -> impl Iterator<Item = &CriterionRow> {
-        self.criteria
-            .iter()
-            .filter(move |row| row.milestone == milestone)
-    }
-
     pub fn exit_gates(&self, milestone: Milestone) -> impl Iterator<Item = &CriterionRow> {
         self.criteria
             .iter()

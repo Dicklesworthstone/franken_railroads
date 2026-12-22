@@ -3,6 +3,7 @@
 use super::{ObligationRegistry, ObligationRow, ObligationStatus, PlanObligationIndex, ReceiptRef};
 use crate::criteria::sha256_hex;
 use crate::fixtures::VerificationReport;
+use crate::harn1::is_sha256_digest;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -62,10 +63,6 @@ fn hex(s: &str, n: usize) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-fn sha(s: &str) -> bool {
-    s.strip_prefix("sha256:").is_some_and(|v| hex(v, 64))
-}
-
 #[derive(Deserialize)]
 struct IndexRow {
     path: String,
@@ -90,7 +87,7 @@ impl Snapshot {
             let row: IndexRow =
                 serde_json::from_str(line).map_err(|e| format!("{INDEX}:{}: {e}", i + 1))?;
             if row.prev != prev
-                || !sha(&row.sha256)
+                || !is_sha256_digest(&row.sha256)
                 || row.filed_at.is_empty()
                 || paths.contains_key(&row.path)
             {

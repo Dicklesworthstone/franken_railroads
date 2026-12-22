@@ -26,7 +26,6 @@ pub mod score;
 pub mod uu;
 pub mod validity;
 pub mod value;
-pub mod worked;
 
 pub use cache::{
     GuardCache, UseService, bounds_contains, common_stability_interval, intersect_stability,

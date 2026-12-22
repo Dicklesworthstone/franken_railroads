@@ -2,9 +2,9 @@
 //! fixtures: County GTM, Segment density class, Siding usable length, and
 //! Sealed-world kernel KPI (BD-0019.5; plan §8.4, §8.5 `GATE-EPI-3`).
 //!
-//! Pure deterministic module (`D0`, `#![forbid(unsafe_code)]`, zero I/O, zero
-//! ambient time). Downstream consumers (`BD-0023` PO-EPI-10 and `BD-0168`
-//! GATE-EPI-3) reuse these constructors directly over JSON fixture specs.
+//! Test support, not library code: only `frr-claim`'s own tests build these
+//! Claims. A later battery (`BD-0023` PO-EPI-10) can include this file the
+//! same way `worked_claims.rs` does. Zero I/O and zero ambient time.
 
 use std::collections::BTreeSet;
 
@@ -17,17 +17,17 @@ use frr_core::time::witness::RecordStamp;
 use frr_core::time::{Bound, Bounds, SimCursor, SourceArtifactRef, Tick, UtcMillis};
 use serde::{Deserialize, Serialize};
 
-use crate::claim::{
+use frr_claim::claim::{
     Claim, ClaimRefusal, DeriveRequest, ROW_UNIDENTIFIED_CODE, ROW_UNSUPPORTED_SHARED_TRACK_CODE,
     SourceLeafRequest, registered_refusal_by_code,
 };
-use crate::clock::{ClockStamp, TickWindow, TimeBound, ValidWindow, Validity};
-use crate::cut::{AsOf, CutInputManifest, InformationCut, resolve};
-use crate::guard::{ClaimGuardMeta, FixtureEvidence};
-use crate::proj::{FixedShape, encode as proj_encode};
-use crate::provenance::{GuardReceiptSet, ProducerAccessProof, Provenance};
-use crate::reduce::{Contribution, DisjointnessWitness, Quantity, reduce_extensive};
-use crate::scope::{
+use frr_claim::clock::{ClockStamp, TickWindow, TimeBound, ValidWindow, Validity};
+use frr_claim::cut::{AsOf, CutInputManifest, InformationCut, resolve};
+use frr_claim::guard::{ClaimGuardMeta, FixtureEvidence};
+use frr_claim::proj::{FixedShape, encode as proj_encode};
+use frr_claim::provenance::{GuardReceiptSet, ProducerAccessProof, Provenance};
+use frr_claim::reduce::{Contribution, DisjointnessWitness, Quantity, reduce_extensive};
+use frr_claim::scope::{
     About, AccessScopeRef, Additivity, AggregateRef, AssetVersionRef, AttestationRef, Availability,
     BoundWitnessRef, CalibrationStatus, CategoryRef, EstimandRef, EvidenceClass, EvidenceColour,
     GaugeEnvelope, IdentificationFailureRef, IdentificationRef, MeasureRef, MethodCardId,
@@ -36,7 +36,7 @@ use crate::scope::{
     ScenarioSpecRef, ScopeKey, SpatialSupport, SubjectRef, Support, ValidityDomainRef,
     VerificationRef, VintageRef, WitnessRef,
 };
-use crate::value::{
+use frr_claim::value::{
     ClaimValue, DomainRule, IntervalKind, KnowledgeState, RegionSemantics, SensitivityDomain,
 };
 
@@ -1221,7 +1221,7 @@ pub fn build_kernel_kpi(
             vec![truth_kpi.id()],
             Reality::calibrated(
                 *truth_kpi.scope(),
-                crate::scope::QualificationRef::new(tag_hash("forged:qual"), 1),
+                frr_claim::scope::QualificationRef::new(tag_hash("forged:qual"), 1),
             ),
             None,
         )

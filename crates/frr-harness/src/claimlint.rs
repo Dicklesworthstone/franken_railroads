@@ -24,8 +24,6 @@ use serde_json::{Value, json};
 
 /// The allowlist the scan reads.
 pub const ALLOWLIST_REL: &str = "registries/claim_lint_allowlist.toml";
-/// The planted fixture bundle the e2e runs.
-pub const CASES_REL: &str = "fixtures/claim_lint/cases.json";
 /// The lint version recorded in every report (the BDX-0019 hand-off).
 pub const LINT_VERSION: &str = "frr-claim::lint/1";
 /// The week-one check id of the `M0.standing.GATE-EPI-7` criterion.
