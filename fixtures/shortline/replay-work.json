@@ -1,0 +1,12 @@
+{
+  "possessions": [
+    {
+      "id": 17,
+      "tracks": "all",
+      "window": {"start": 0, "end": 225000},
+      "setup_ms": 60000,
+      "work_ms": 180000,
+      "clearance_ms": 60000
+    }
+  ]
+}

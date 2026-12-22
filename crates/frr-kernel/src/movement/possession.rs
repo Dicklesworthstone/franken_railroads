@@ -221,19 +221,28 @@ impl BoundPossessions {
 
 impl MovementReplay {
     pub fn possession_events(&self) -> impl Iterator<Item = PossessionEvent<'_>> + '_ {
+        self.possession_events_since(0)
+    }
+
+    /// Committed work events after a previously observed count on this replay.
+    /// Enqueue orders these root requests by tick, phase and target, so the
+    /// first key past the frontier bounds the complete visible prefix. A
+    /// sliced observer can skip directly to its cursor, including mid-tick.
+    pub fn possession_events_since(
+        &self,
+        observed: usize,
+    ) -> impl Iterator<Item = PossessionEvent<'_>> + '_ {
         let frontier = self.scheduler.frontier().last();
         self.possession_plan
             .steps
             .iter()
             .zip(&self.possession_keys)
-            .filter_map(move |(step, &key)| {
-                frontier
-                    .filter(|&last| key <= last)
-                    .map(|_| PossessionEvent {
-                        possession: &self.possession_plan.rows[step.possession],
-                        stage: step.stage,
-                        committed_by: key,
-                    })
+            .skip(observed)
+            .take_while(move |(_, key)| frontier.is_some_and(|last| **key <= last))
+            .map(move |(step, &key)| PossessionEvent {
+                possession: &self.possession_plan.rows[step.possession],
+                stage: step.stage,
+                committed_by: key,
             })
     }
 

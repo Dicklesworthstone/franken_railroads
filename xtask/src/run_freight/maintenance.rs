@@ -8,7 +8,9 @@ use frr_gen::movement::{
     admission::{ProtectedTrack, RouteCalendar},
     corridor::Passage,
 };
-use frr_kernel::movement::{MovementReplay, ScheduledPossession, TrackResource};
+use frr_kernel::movement::{
+    MovementReplay, MovementScript, ScheduledPossession, TrackResource, TrainRun,
+};
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -121,22 +123,19 @@ pub(super) fn calendar(
     Ok(calendar)
 }
 
-/// Keep the motion-model travel, dwell and rear-clearance intervals intact.
-/// Trains wait off-network at the origin. Original requested departures remain
-/// the crew call basis, making this hold actual paid duty when execution is on.
-pub(super) fn prepare(source: &mut source::Source, work: &[Work]) -> Result<(), String> {
-    if work.is_empty() {
-        return Ok(());
-    }
-    let plans = bind(work, &source.script.resources)?;
-    let mut calendar = calendar(&source.script.resources, &plans)?;
-    let resources: BTreeMap<_, _> = source
-        .script
-        .resources
-        .iter()
-        .map(|row| (row.unit, row))
-        .collect();
-    let mut runs = source.script.runs.clone();
+struct Shifted {
+    runs: Vec<TrainRun>,
+    /// Original rear clearance and uniform hold in ms, per train.
+    shifts: BTreeMap<EntityKey, (Tick, u64)>,
+}
+
+/// Both entry points keep the motion-model travel, dwell and rear-clearance
+/// intervals intact. Trains wait off-network at the origin. The caller binds
+/// the requested operating rights only after the shifts are known.
+fn shift_runs(script: &MovementScript, plans: &[ScheduledPossession]) -> Result<Shifted, String> {
+    let mut calendar = calendar(&script.resources, plans)?;
+    let resources: BTreeMap<_, _> = script.resources.iter().map(|row| (row.unit, row)).collect();
+    let mut runs = script.runs.clone();
     let mut order = runs
         .iter()
         .enumerate()
@@ -187,6 +186,34 @@ pub(super) fn prepare(source: &mut source::Source, work: &[Work]) -> Result<(), 
         }
         shifts.insert(train, (before_clear, admitted.delay_ms));
     }
+    Ok(Shifted { runs, shifts })
+}
+
+pub(crate) fn protect_replay(
+    bytes: &[u8],
+    script: &mut MovementScript,
+) -> Result<Vec<ScheduledPossession>, String> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Card {
+        possessions: Vec<Work>,
+    }
+    let card: Card = serde_json::from_slice(bytes).map_err(|e| format!("possession card: {e}"))?;
+    let plans = bind(&card.possessions, &script.resources)?;
+    if !plans.is_empty() {
+        script.runs = shift_runs(script, &plans)?.runs;
+    }
+    Ok(plans)
+}
+
+/// Original requested departures remain the crew call basis, making this
+/// hold actual paid duty when journey execution is on.
+pub(super) fn prepare(source: &mut source::Source, work: &[Work]) -> Result<(), String> {
+    if work.is_empty() {
+        return Ok(());
+    }
+    let plans = bind(work, &source.script.resources)?;
+    let Shifted { mut runs, shifts } = shift_runs(&source.script, &plans)?;
     let mut options = source.options.clone();
     for visit in &mut options.switches {
         let &(old_clear, delay) = shifts
@@ -215,7 +242,7 @@ pub(super) fn prepare(source: &mut source::Source, work: &[Work]) -> Result<(), 
     Ok(())
 }
 
-pub(super) fn report(resources: &[TrackResource], replay: &MovementReplay) -> Value {
+pub(crate) fn report(resources: &[TrackResource], replay: &MovementReplay) -> Value {
     let events = replay
         .possession_events()
         .map(|event| {

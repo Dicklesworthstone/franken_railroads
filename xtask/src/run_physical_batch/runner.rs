@@ -1,6 +1,6 @@
 //! Physical execution stays behind the admitted, capability-free slice boundary.
 use super::{Descriptor, Options, Projection};
-use crate::run_physical::{ReplayInputs, fuel::Meter, prepare};
+use crate::run_physical::{ReplayInputs, fuel::Meter, prepare, work::Tracker};
 use frr_core::{Digest, ids::SnapshotRef, refusal::RefusalCode};
 use frr_kernel::movement::{MovementReplay, MovementReport};
 use frr_runtime::job::{
@@ -29,12 +29,14 @@ struct Snapshot {
     topology: Digest,
     report: MovementReport,
     fuel: Option<Value>,
+    maintenance: Option<Value>,
 }
 
 #[derive(Default)]
 struct State {
     replay: Option<MovementReplay>,
     meter: Option<Meter>,
+    work: Option<Tracker>,
     latest: Option<Arc<Snapshot>>,
     topology: Option<Digest>,
     card: Option<&'static str>,
@@ -222,6 +224,9 @@ impl PhysicalRunner {
                 if let Some(summary) = &snapshot.fuel {
                     row["physical"]["fuel"] = summary.clone();
                 }
+                if let Some(summary) = &snapshot.maintenance {
+                    row["physical"]["maintenance"] = summary.clone();
+                }
                 Some(row)
             })
             .collect()
@@ -336,6 +341,7 @@ impl WorldRunner for PhysicalRunner {
             state.card = Some(prepared.topology.card);
             state.assignments = Some(prepared.assignments());
             state.meter = prepared.meter;
+            state.work = prepared.work.map(|program| program.tracker);
             state.replay = Some(prepared.replay);
         }
         let mut attempts = 0;
@@ -360,7 +366,12 @@ impl WorldRunner for PhysicalRunner {
                 }
             }
         }
-        let State { replay, meter, .. } = &mut *state;
+        let State {
+            replay,
+            meter,
+            work,
+            ..
+        } = &mut *state;
         let replay = replay.as_ref().expect("admitted replay exists");
         let report = replay.report();
         let checkpoint = replay.checkpoint();
@@ -381,6 +392,7 @@ impl WorldRunner for PhysicalRunner {
             Ok(value) => value,
             Err(error) => return self.failed(&mut state, attempts, error),
         };
+        let maintenance = work.as_mut().map(|tracker| tracker.snapshot(replay));
         let input = replay.script_digest();
         let digest = checkpoint.digest();
         let pending = report.pending;
@@ -392,6 +404,7 @@ impl WorldRunner for PhysicalRunner {
             card: state.card.expect("admitted card exists"),
             input,
             fuel,
+            maintenance,
             topology: state.topology.expect("admitted topology exists"),
             report,
         }));

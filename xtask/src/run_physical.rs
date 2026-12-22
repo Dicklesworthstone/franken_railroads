@@ -6,6 +6,7 @@ pub(crate) mod fuel;
 mod operating;
 mod power;
 pub(crate) mod source;
+pub(crate) mod work;
 
 use crate::gen_topology::write_report;
 use frr_core::{
@@ -37,7 +38,7 @@ use std::{
     process::ExitCode,
 };
 
-const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--power <fleet.json>] [--fuel <fuel.json>] [--operation <owner|trackage|haulage>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>]";
+const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--power <fleet.json>] [--fuel <fuel.json>] [--possessions <work.json>] [--operation <owner|trackage|haulage>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>]";
 
 struct Options<'a> {
     card: &'a str,
@@ -47,6 +48,7 @@ struct Options<'a> {
     crew: Option<&'a str>,
     power: Option<&'a str>,
     fuel: Option<&'a str>,
+    possessions: Option<&'a str>,
     operation: operating::Operation,
     max_events: u64,
     checkpoint: Option<&'a str>,
@@ -81,6 +83,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     let mut crew = None;
     let mut power = None;
     let mut fuel = None;
+    let mut possessions = None;
     let mut args = args.iter().map(String::as_str);
     while let Some(flag) = args.next() {
         let value = args
@@ -107,6 +110,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
             "--crew" if crew.is_none() => crew = Some(value),
             "--power" if power.is_none() => power = Some(value),
             "--fuel" if fuel.is_none() => fuel = Some(value),
+            "--possessions" if possessions.is_none() => possessions = Some(value),
             "--equipment" if equipment.is_none() => equipment = Some(value),
             "--operation" if operation.is_none() => {
                 operation = Some(operating::Operation::parse(value)?)
@@ -135,6 +139,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
         ("crew", crew),
         ("power", power),
         ("fuel", fuel),
+        ("possessions", possessions),
     ] {
         let Some(input) = input else { continue };
         let input = Path::new(input);
@@ -158,6 +163,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
         crew,
         power,
         fuel,
+        possessions,
         operation: operation.unwrap_or(operating::Operation::Owner),
         card: card.ok_or("--card is required")?,
         seed: seed.ok_or("--seed is required")?,
@@ -273,6 +279,7 @@ pub(crate) struct ReplayInputs {
     pub crew: Option<Vec<u8>>,
     pub power: Option<Vec<u8>>,
     pub fuel: Option<Vec<u8>>,
+    pub possessions: Option<Vec<u8>>,
 }
 
 pub(crate) struct Prepared {
@@ -285,6 +292,7 @@ pub(crate) struct Prepared {
     crew_digest: Option<frr_core::Digest>,
     power_report: Option<Value>,
     pub meter: Option<fuel::Meter>,
+    pub work: Option<work::Program>,
 }
 
 impl Prepared {
@@ -374,7 +382,7 @@ pub(crate) fn prepare(
         }
         trains.push(row);
     }
-    let (script, operating_plan, rights_report) = source::script(
+    let mut script = source::route(
         &topology,
         roster,
         &timetable,
@@ -382,8 +390,15 @@ pub(crate) fn prepare(
             .as_ref()
             .map_or_else(|| topology.digest(), |a| a.input),
         epoch,
-        inputs.operation,
     )?;
+    let (possessions, mut work) = match inputs.possessions.as_deref() {
+        Some(bytes) => {
+            let (plans, program) = work::bind(bytes, &mut script, &mut trains)?;
+            (plans, Some(program))
+        }
+        None => (Vec::new(), None),
+    };
+    let (operating_plan, rights_report) = source::admit(&topology, &mut script, inputs.operation)?;
     let powered = inputs
         .power
         .as_deref()
@@ -406,9 +421,12 @@ pub(crate) fn prepare(
     let crews = inputs
         .crew
         .as_deref()
-        .map(|bytes| crews::from_bytes(bytes, &script))
+        .map(|bytes| crews::from_bytes(bytes, &script, work.as_ref().map(|p| &p.requested)))
         .transpose()?;
     let (crews, crew_digest) = crews.unzip();
+    if let (Some(program), Some(crews)) = (&mut work, &crews) {
+        program.record_calls(crews)?;
+    }
     let (power, power_report) = powered.map_or((None, None), |p| (Some(p.plan), Some(p.report)));
     let (fuel, meter) = inputs
         .fuel
@@ -425,7 +443,7 @@ pub(crate) fn prepare(
     let (switches, departures) =
         admission.map_or((Vec::new(), None), |a| (a.switches, Some(a.departures)));
     let replay_options = ReplayOptions {
-        possessions: Vec::new(),
+        possessions,
         handoffs: Vec::new(),
         switches,
         departures,
@@ -452,6 +470,7 @@ pub(crate) fn prepare(
         crew_digest,
         power_report,
         meter,
+        work,
     })
 }
 
@@ -467,6 +486,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         crew: read("crew card", options.crew)?,
         power: read("power scenario", options.power)?,
         fuel: read("fuel card", options.fuel)?,
+        possessions: read("possession card", options.possessions)?,
     };
     let saved = read("checkpoint", options.resume)?;
     let Prepared {
@@ -479,6 +499,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         crew_digest,
         mut power_report,
         meter,
+        work,
     } = prepare(options.card, options.seed, &inputs, saved.as_deref())?;
     let model = if options.freight.is_some() {
         "synthetic ruling-grade steady speeds with admitted departure consists"
@@ -575,6 +596,13 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
     }
     if let Some(fuel) = fuel_report {
         report["fuel"] = fuel;
+    }
+    if let Some(work) = work {
+        // The original meet determines the paths, including any siding.
+        // After a uniform hold the trains may no longer meet there.
+        report["original_schedule_kind"] = report["schedule_kind"].clone();
+        report["schedule_kind"] = json!("protected_routes");
+        report["maintenance"] = work.report(&replay);
     }
     Ok(report)
 }

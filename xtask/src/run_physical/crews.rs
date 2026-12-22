@@ -2,7 +2,9 @@
 use crate::dispatch_crews::input::{CallTerms, CrewRoster};
 use frr_core::{
     Digest,
+    key::EntityKey,
     service::{AssignmentId, AssignmentRef},
+    time::Tick,
 };
 use frr_kernel::movement::{
     CrewDistrict, CrewMovementPlan, MovementReplay, MovementScript, TrainCrewJob,
@@ -28,6 +30,7 @@ struct Card {
 pub(super) fn from_bytes(
     bytes: &[u8],
     script: &MovementScript,
+    before_work: Option<&BTreeMap<EntityKey, Tick>>,
 ) -> Result<(CrewMovementPlan, Digest), String> {
     let card: Card = serde_json::from_slice(bytes).map_err(|e| format!("crew card: {e}"))?;
     if card.west_terminal == card.east_terminal {
@@ -91,7 +94,20 @@ pub(super) fn from_bytes(
             id: AssignmentId::new(id),
             version: card.version,
         };
-        let mut job = terms.job(assignment, origin, destination, first.enter, last.clear)?;
+        let requested = match before_work {
+            Some(original) => *original
+                .get(&run.train)
+                .ok_or("missing original crew departure")?,
+            None => first.enter,
+        };
+        let mut job = terms.job_with_wait(
+            assignment,
+            origin,
+            destination,
+            requested,
+            first.enter,
+            last.clear,
+        )?;
         job.operating_carrier = run.railroad;
         calls.push(TrainCrewJob {
             train: run.train,

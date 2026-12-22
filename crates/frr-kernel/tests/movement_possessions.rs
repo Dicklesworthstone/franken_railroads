@@ -455,7 +455,28 @@ fn adjacent_possessions_allow_zero_setup_and_clearance_and_keep_identity() {
     let mut replay =
         MovementReplay::with_options(input.clone(), options(vec![first.clone(), second.clone()]))
             .unwrap();
+    // Same-tick stages from two programs interleave with the first release.
+    // A cursor must never include even the next event at this same tick.
+    let mut stepped =
+        MovementReplay::with_options(input.clone(), options(vec![first.clone(), second.clone()]))
+            .unwrap();
+    let mut seen = Vec::new();
+    for _ in 0..7 {
+        let key = stepped.step().unwrap().unwrap();
+        let fresh: Vec<_> = stepped
+            .possession_events_since(seen.len())
+            .map(|e| e.committed_by)
+            .collect();
+        assert_eq!(fresh, [key]);
+        seen.extend(fresh);
+        assert!(seen.is_sorted());
+        assert_eq!(stepped.possession_events_since(seen.len()).count(), 0);
+    }
     replay.run_until(Tick::new(10), u64::MAX).unwrap();
+    assert_eq!(seen.last().unwrap().t, Tick::new(10));
+    assert_eq!(replay.possession_events().count(), 8);
+    stepped.step().unwrap().unwrap();
+    assert_eq!(stepped.checkpoint(), replay.checkpoint());
     assert_eq!(replay.possession_holder(unit(1)).unwrap(), Some(second.id));
     assert_eq!(replay.possession_holder(unit(2)).unwrap(), Some(second.id));
     let checkpoint = replay.checkpoint();
@@ -469,6 +490,17 @@ fn adjacent_possessions_allow_zero_setup_and_clearance_and_keep_identity() {
     .unwrap();
     replay.run(u64::MAX).unwrap();
     reordered.run(u64::MAX).unwrap();
+    assert_eq!(
+        reordered
+            .possession_events_since(seen.len())
+            .map(|e| e.committed_by)
+            .collect::<Vec<_>>(),
+        replay
+            .possession_events()
+            .skip(seen.len())
+            .map(|e| e.committed_by)
+            .collect::<Vec<_>>()
+    );
     assert_eq!(replay.checkpoint(), reordered.checkpoint());
     assert_eq!(events(&replay), events(&reordered));
     assert_eq!(replay.possession_holder(unit(1)).unwrap(), None);

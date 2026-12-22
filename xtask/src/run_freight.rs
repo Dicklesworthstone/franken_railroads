@@ -10,6 +10,7 @@ pub(crate) use fuel::{bind_replay_fuel, fuel_quantities};
 mod input;
 mod interchange;
 mod maintenance;
+pub(crate) use maintenance::{protect_replay, report as maintenance_report};
 mod onward;
 mod output;
 mod performance;

@@ -4582,6 +4582,90 @@ under `checkpoints` and the batch has no successful aggregate. Use
 `--slice-events 1` to keep the cut immediately before a refused event.
 Changing a rate, stock or duty requires a fresh run.
 
+### Can a train enter when the work window ends?
+
+The planned deadline and the actual release can differ. In this example
+the track stays protected for another 75 seconds after the deadline.
+Use the [work card](fixtures/shortline/replay-work.json) with the same
+[track possession rules](#protect-freight-routes-during-maintenance)
+as the freight journey. The example keeps the crew, equipment, haulage
+agreement, power pool and fuel constraints active.
+
+```sh
+run_work_meet() {
+  command_name="$1"
+  shift
+  rch exec -- cargo xtask "$command_name" --card shortline-mini/v1 \
+    --operation haulage --freight fixtures/shortline/retimed-freight.json \
+    --equipment fixtures/shortline/replay-equipment.json \
+    --crew fixtures/shortline/replay-crews.json \
+    --power fixtures/shortline/power-pool.json \
+    --fuel fixtures/shortline/replay-fuel.json "$@"
+}
+run_work_meet run-physical --seed 42 --report before-work.json
+run_work_meet run-physical --seed 42 \
+  --possessions fixtures/shortline/replay-work.json --report after-work.json
+run_work_meet run-physical-batch --seeds 42,7 --max-events 1000 \
+  --possessions fixtures/shortline/replay-work.json --slice-events 3 \
+  --workers 2 --compute scoped-cpu --report work-worlds.json
+```
+
+Compare the six rows in `after-work.json` under `maintenance.events`
+against the train entries in `maintenance.departures`. The first three
+stages are proposal and grant at 0 ms, then work start at 60,000 ms.
+The deadline passes at 225,000 ms. Work finishes at 240,000 ms.
+Clearance runs another 60,000 ms. At 300,000 ms the scheduler commits
+the release before either entry. The complete event key orders actions
+within the same millisecond.
+
+| Seed | Eastbound rear clear before → after (ms) | Westbound rear clear before → after (ms) |
+| ---: | ---: | ---: |
+| 7 | 2,426,133 → 2,726,133 | 3,123,836 → 3,423,836 |
+| 42 | 2,426,135 → 2,726,135 | 3,116,122 → 3,416,122 |
+
+Both trains and all 19 cars arrived 300,000 ms later on each seed.
+Both crews still reported at −900,000 ms. The additional wait enters
+the eligibility calculation as mandatory service. The simulator rechecks
+operating rights and selects locomotives for the revised movements.
+The fuel model omits idling, so waiting changed no final stock. The three
+early meter ticks fell before entry and generated no consumption. The
+protected run produced 17 fuel rows, down from 23, and 57 total events.
+
+To reproduce the [overrun checkpoint test](xtask/tests/physical_work.rs),
+run these commands separately with a new export directory. The first
+command stops after ten events and exits 4.
+
+```sh
+run_work_meet run-physical-batch --seeds 42 --max-events 10 \
+  --possessions fixtures/shortline/replay-work.json --workers 1 \
+  --slice-events 2 --checkpoint-dir work-cuts --report work-paused.json
+run_work_meet run-physical --seed 42 --resume work-cuts/seed-42.checkpoint \
+  --possessions fixtures/shortline/replay-work.json --report work-resumed.json
+```
+
+In `checkpoints[0].physical.maintenance`, the paused job shows one active
+grant, one overrun and zero releases. No movement or fuel burn has
+committed. The same fields appear in `maintenance.summary` in standalone
+output. The test restored both seeds from this boundary. Each final
+report matched the corresponding uninterrupted replay in full.
+
+`summary.plan` gives planned holds. It orders trains by original first
+entry and breaks ties by train ID. Trains wait off the network. Each
+keeps its original route, running times, dwell and rear clearance
+intervals. A siding in the original timetable describes the selected
+route. After a hold the trains might pass at another time or miss
+one another entirely. Use `committed_by` on observed events to tell
+what has actually happened at a cut.
+
+The card accepts `tracks: "all"` or an array of local unit numbers from
+`maintenance.resources`. Protecting a track also covers its endpoint
+turnouts. Unit numbers belong to the generated topology of each seed.
+An empty `possessions` array can show the mapping before selecting tracks.
+The batch includes the card in its byte budget and uses the v4 source
+identity only when the option is present. This experiment models fixed
+work intervals. It assigns no monetary cost to idle crews or maintenance
+and does not optimize departures or reroute trains.
+
 ### Bound work and resume a physical world
 
 To measure the default path, add `--compute drained`. Repeat with

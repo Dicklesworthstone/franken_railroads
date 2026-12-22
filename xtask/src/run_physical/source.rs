@@ -116,7 +116,7 @@ pub(crate) fn freight(
     })
 }
 
-pub(super) fn script(
+fn script(
     topology: &GeneratedTopology,
     roster: EntityRoster,
     timetable: &ServiceTimetable,
@@ -124,6 +124,34 @@ pub(super) fn script(
     epoch: ScenarioEpoch,
     operation: operating::Operation,
 ) -> Result<(MovementScript, OperatingPlan, Value), String> {
+    let mut script = route(topology, roster, timetable, input, epoch)?;
+    let (plan, report) = admit(topology, &mut script, operation)?;
+    Ok((script, plan, report))
+}
+
+/// Transit declarations bind every time in the actual route. Call only
+/// after a maintenance calendar has imposed any origin holds.
+pub(super) fn admit(
+    topology: &GeneratedTopology,
+    script: &mut MovementScript,
+    operation: Operation,
+) -> Result<(OperatingPlan, Value), String> {
+    operating::build(
+        topology.digest(),
+        script.epoch.id(),
+        &script.resources,
+        &mut script.runs,
+        operation,
+    )
+}
+
+pub(super) fn route(
+    topology: &GeneratedTopology,
+    roster: EntityRoster,
+    timetable: &ServiceTimetable,
+    input: ContentHash,
+    epoch: ScenarioEpoch,
+) -> Result<MovementScript, String> {
     let edges: BTreeMap<_, _> = topology
         .graph
         .edges()
@@ -146,26 +174,15 @@ pub(super) fn script(
             to,
         });
     }
-    let mut runs = vec![
+    let runs = vec![
         train_run(key(2, 1)?, timetable.east(), &units)?,
         train_run(key(2, 2)?, timetable.west(), &units)?,
     ];
-    let (plan, report) = operating::build(
-        topology.digest(),
-        epoch.id(),
-        &resources,
-        &mut runs,
-        operation,
-    )?;
-    Ok((
-        MovementScript {
-            input,
-            epoch,
-            resources,
-            roster,
-            runs,
-        },
-        plan,
-        report,
-    ))
+    Ok(MovementScript {
+        input,
+        epoch,
+        resources,
+        roster,
+        runs,
+    })
 }
