@@ -338,6 +338,9 @@ fn shortage_is_atomic() {
         eprintln!("failed movement at unchanged prefix: {failure}");
         assert_eq!(failure.event.t, Tick::ZERO);
         assert_eq!(failure.event.phase, Phase::Movement);
+        let single = source.step_with_context().unwrap_err();
+        assert_eq!(single.event, failure.event);
+        assert_eq!(single.to_string(), failure.to_string());
         if let Some(prior) = attempted.replace(failure.event) {
             assert_eq!(prior, failure.event);
         }

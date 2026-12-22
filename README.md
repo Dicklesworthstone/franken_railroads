@@ -4501,6 +4501,87 @@ share a kernel and cannot establish physical accuracy.
   card, seed and these choices. A different path with the same contents
   is fine. Even a whitespace change alters the file identity.
 
+### How much fuel did each locomotive use?
+
+Add [a fuel card](fixtures/shortline/replay-fuel.json) to either physical
+command. This example uses the [freight journey's stock model](#consume-replenish-and-value-locomotive-fuel)
+on a two-train meet. Use a fresh directory for checkpoint exports.
+
+```sh
+run_fuel_meet() {
+  command_name="$1"
+  shift
+  rch exec -- cargo xtask "$command_name" --card shortline-mini/v1 \
+    --freight fixtures/shortline/retimed-freight.json \
+    --power fixtures/shortline/power-pool.json \
+    --fuel fixtures/shortline/replay-fuel.json "$@"
+}
+run_fuel_meet run-physical --seed 42 --report fuel-42.json
+run_fuel_meet run-physical-batch --seeds 42,7 --max-events 1000 \
+  --workers 2 --compute scoped-cpu --slice-events 3 --report fuel-worlds.json
+```
+
+`--fuel` requires `--power` and `--freight`. Every named locomotive needs
+one tank, including spares and isolated units. Yard 1 is the western
+origin of train 1 and yard 2 is the eastern origin of train 2. Read the
+corresponding anchors in `power`. In this example a receipt at 100 ms
+adds 400,000 mL to pad 11. At 500 ms that pad transfers 350,000 mL to
+spare locomotive 102. The two pads finish with 400,000 mL between them.
+A transfer redistributes existing stock. Counting it as a purchase would
+inflate the fleet's fuel supply.
+
+The example uses a **synthetic** rate of 300,001 mL/h at notch 8 on
+locomotives 101 and 201. The rate has an odd last digit to expose
+rounding errors. Each train uses the notch from its force check. Only
+powered units burn fuel, from head entry to head exit on each section.
+The model omits idling, yard work, refueling duration, pricing and
+emissions. These numbers are a reproducibility example. They provide
+no field estimate of fuel efficiency.
+
+| Seed | Summed powered time (ms) | Whole mL debited | Sum of fractional numerators | Tank stock (whole mL) |
+| ---: | ---: | ---: | ---: | ---: |
+| 7 | 4,071,416 | 339,285 | 2,871,416 | 4,410,715 |
+| 42 | 4,071,417 | 339,285 | 3,171,417 | 4,410,715 |
+
+Both runs committed 51 events, including 15 head exits. Each produced
+23 fuel rows. The [interval test](xtask/tests/physical_fuel.rs) checked
+both seeds against standalone replay. It recomputed the duration of
+each traversal in milliseconds by rounding `1000 × distance_mm / speed_mm_per_s`
+up to the next integer. Removing the three meter ticks left every
+closing tank, fractional remainder and pad balance unchanged.
+
+* Inspect `fuel.events` in the standalone report. A consumption row
+  belongs to the pair `(committed_by, locomotive)`. Several locomotives
+  can share a meter event. Each tank carries its own `remainder` across
+  readings. Total modeled use in mL is `consumed_ml + sum_remainders /
+  3600000`. The two seeds differ by just one millisecond of powered
+  travel, which the whole mL column alone hides.
+* Compare `fuel.summary` with `worlds[].physical.fuel` for the same seed.
+  The batch retains this compact summary alongside each safe checkpoint.
+  It counts the 901-byte fuel file in the input budget and binds its
+  digest in a v3 source identity. Omitting `--fuel` preserves the earlier
+  source identities and omits the fuel fields.
+
+To pause after the first meter reading on seed 42, run the following
+commands separately. The capped batch exits 4. The second command
+reconstructs the prefix and continues from the checkpoint.
+
+```sh
+run_fuel_meet run-physical-batch --seeds 42 --max-events 6 --slice-events 2 \
+  --checkpoint-dir fuel-cuts --report fuel-cut.json
+run_fuel_meet run-physical --seed 42 --resume fuel-cuts/seed-42.checkpoint \
+  --report fuel-resumed.json
+```
+
+A pause records only committed readings. The kernel checks exact stock
+for the full section **before entry**, including fractional burn already
+owed. A later delivery cannot rescue a shortage. A failed batch gives
+the seed and cause in `errors`. For an event refusal it also identifies
+the attempted tick and event key. Any earlier safe cut remains available
+under `checkpoints` and the batch has no successful aggregate. Use
+`--slice-events 1` to keep the cut immediately before a refused event.
+Changing a rate, stock or duty requires a fresh run.
+
 ### Bound work and resume a physical world
 
 To measure the default path, add `--compute drained`. Repeat with

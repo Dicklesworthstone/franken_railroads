@@ -6,6 +6,7 @@ pub(crate) mod compare;
 mod crews;
 mod equipment;
 mod fuel;
+pub(crate) use fuel::{bind_replay_fuel, fuel_quantities};
 mod input;
 mod interchange;
 mod maintenance;

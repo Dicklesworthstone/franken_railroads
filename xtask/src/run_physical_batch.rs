@@ -3,7 +3,7 @@
 mod runner;
 
 use crate::gen_topology::write_report;
-use crate::run_physical::{ReplayInputs, source::Operation};
+use crate::run_physical::{ReplayInputs, same_file, source::Operation};
 use frr_core::{
     Digest,
     ids::{CellId, IdemKey, Mode, PrincipalId, ProviderLaneId, SchemaId, WorldId},
@@ -39,7 +39,7 @@ const MAX_EVENTS: u64 = 1_000_000;
 const MAX_WALL_MS: u64 = 86_400_000;
 const RESULT_BYTES: u64 = 8_192;
 const METADATA_BYTES: u64 = 65_536;
-const USAGE: &str = "cargo xtask run-physical-batch --card <shortline-mini/v1|shortline/v1> --seeds <u64,u64,...> [--workers <1..64>] [--compute <drained|scoped-cpu>] [--max-events <1..1000000>] [--slice-events <1..4096>] [--wall-limit-ms <1..86400000>] [--queued-worlds <0..1024>] [--working-bytes <u64>] [--retained-bytes <u64>] [--checkpoint-bytes <1..67108864>] [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--power <fleet.json>] [--operation <owner|trackage|haulage>] [--checkpoint-dir <directory>] [--report <file>]";
+const USAGE: &str = "cargo xtask run-physical-batch --card <shortline-mini/v1|shortline/v1> --seeds <u64,u64,...> [--workers <1..64>] [--compute <drained|scoped-cpu>] [--max-events <1..1000000>] [--slice-events <1..4096>] [--wall-limit-ms <1..86400000>] [--queued-worlds <0..1024>] [--working-bytes <u64>] [--retained-bytes <u64>] [--checkpoint-bytes <1..67108864>] [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--power <fleet.json>] [--fuel <fuel.json>] [--operation <owner|trackage|haulage>] [--checkpoint-dir <directory>] [--report <file>]";
 
 struct Options {
     card: String,
@@ -57,6 +57,7 @@ struct Options {
     equipment: Option<PathBuf>,
     crew: Option<PathBuf>,
     power: Option<PathBuf>,
+    fuel: Option<PathBuf>,
     operation: Operation,
     checkpoint_dir: Option<PathBuf>,
     report: Option<PathBuf>,
@@ -106,6 +107,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         equipment: None,
         crew: None,
         power: None,
+        fuel: None,
         operation: Operation::Owner,
         checkpoint_dir: None,
         report: None,
@@ -160,6 +162,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--equipment" => options.equipment = Some(PathBuf::from(value)),
             "--crew" => options.crew = Some(PathBuf::from(value)),
             "--power" => options.power = Some(PathBuf::from(value)),
+            "--fuel" => options.fuel = Some(PathBuf::from(value)),
             "--operation" => options.operation = Operation::parse(value)?,
             "--checkpoint-dir" => options.checkpoint_dir = Some(PathBuf::from(value)),
             "--report" => options.report = Some(PathBuf::from(value)),
@@ -173,6 +176,9 @@ fn parse(args: &[String]) -> Result<Options, String> {
     options.seeds = seeds.ok_or("--seeds is required")?;
     if options.power.is_some() && options.freight.is_none() {
         return Err("--power requires --freight with a force-checked locomotive complement".into());
+    }
+    if options.fuel.is_some() && options.power.is_none() {
+        return Err("--fuel requires --power and --freight".into());
     }
     validate_paths(&options)?;
     Ok(options)
@@ -206,21 +212,22 @@ fn validate_paths(options: &Options) -> Result<(), String> {
     if options.report.as_ref().is_some_and(|path| path.is_dir()) {
         return Err("--report must name a file".into());
     }
-    let mut inputs = BTreeSet::new();
+    let mut inputs = BTreeSet::<PathBuf>::new();
     for (role, path) in [
         ("freight", &options.freight),
         ("equipment", &options.equipment),
         ("crew", &options.crew),
         ("power", &options.power),
+        ("fuel", &options.fuel),
     ] {
         let Some(path) = path else { continue };
         let file = identity(path)?;
-        if report.as_ref() == Some(&file) {
+        if report.as_ref().is_some_and(|path| same_file(path, &file)) {
             return Err(format!(
                 "{role} input and JSON report must use different files"
             ));
         }
-        if !inputs.insert(file) {
+        if inputs.iter().any(|path| same_file(path, &file)) || !inputs.insert(file) {
             return Err(format!("{role} input duplicates another scenario file"));
         }
     }
@@ -307,6 +314,8 @@ struct Scenario {
     equipment: Option<Digest>,
     crew: Option<Digest>,
     power: Option<Digest>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fuel: Option<Digest>,
     bytes: u64,
 }
 
@@ -318,6 +327,7 @@ impl Scenario {
             equipment: load_file("equipment", &options.equipment)?,
             crew: load_file("crew", &options.crew)?,
             power: load_file("power", &options.power)?,
+            fuel: load_file("fuel", &options.fuel)?,
         };
         let mut bytes = 0;
         let mut digest = |file: &Option<Vec<u8>>| {
@@ -332,6 +342,7 @@ impl Scenario {
             equipment: digest(&inputs.equipment),
             crew: digest(&inputs.crew),
             power: digest(&inputs.power),
+            fuel: digest(&inputs.fuel),
             bytes,
         };
         Ok((scenario, inputs))
@@ -341,8 +352,12 @@ impl Scenario {
 fn descriptors(options: &Options, scenario: &Scenario) -> Vec<Descriptor> {
     let guards = [scenario.equipment, scenario.crew, scenario.power];
     // Preserve the original v1 root for owner meets with optional freight.
-    let extended = options.operation != Operation::Owner || guards.iter().any(Option::is_some);
-    let domain = if extended {
+    let extended = options.operation != Operation::Owner
+        || guards.iter().any(Option::is_some)
+        || scenario.fuel.is_some();
+    let domain = if scenario.fuel.is_some() {
+        b"frr.physical-batch/source/v3\0"
+    } else if extended {
         b"frr.physical-batch/source/v2\0"
     } else {
         b"frr.physical-batch/source/v1\0"
@@ -366,6 +381,9 @@ fn descriptors(options: &Options, scenario: &Scenario) -> Vec<Descriptor> {
             if extended {
                 for guard in guards {
                     slot(guard);
+                }
+                if scenario.fuel.is_some() {
+                    slot(scenario.fuel);
                 }
                 bytes.extend_from_slice(scenario.operation.as_bytes());
             }
@@ -638,7 +656,7 @@ fn execute(options: &Options) -> Result<u8, String> {
 pub fn run(args: &[String]) -> ExitCode {
     if matches!(args, [flag] if flag == "--help" || flag == "-h") {
         println!(
-            "{USAGE}\nDefaults: workers=2, queued-worlds=64, max-events=10000, slice-events=256, wall-limit-ms=60000, working-bytes=134217728, retained-bytes=268435456, checkpoint-bytes=4194304, operation=owner. At most 1024 distinct seeds and 1 MiB per input. --power requires --freight. Checkpoint files are created exclusively."
+            "{USAGE}\nDefaults: workers=2, queued-worlds=64, max-events=10000, slice-events=256, wall-limit-ms=60000, working-bytes=134217728, retained-bytes=268435456, checkpoint-bytes=4194304, operation=owner. At most 1024 distinct seeds and 1 MiB per input. --power requires --freight. --fuel requires --power. Checkpoint files are created exclusively."
         );
         return ExitCode::SUCCESS;
     }

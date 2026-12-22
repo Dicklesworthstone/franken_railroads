@@ -885,10 +885,17 @@ impl MovementReplay {
     }
 
     pub fn step(&mut self) -> Result<Option<EventKey>, MovementError> {
+        self.step_with_context().map_err(|failure| failure.cause)
+    }
+
+    /// Spend one event attempt and retain its identity on refusal. Sliced
+    /// runners can still poll for cancellation before every attempt.
+    pub fn step_with_context(&mut self) -> Result<Option<EventKey>, MovementRefusal> {
         let Some((key, event)) = self.scheduler.next().map(|(key, event)| (key, *event)) else {
             return Ok(None);
         };
         self.step_event(key, event)
+            .map_err(|cause| MovementRefusal { event: key, cause })
     }
 
     fn step_event(

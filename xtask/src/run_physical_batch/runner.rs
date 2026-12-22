@@ -1,6 +1,6 @@
 //! Physical execution stays behind the admitted, capability-free slice boundary.
 use super::{Descriptor, Options, Projection};
-use crate::run_physical::{ReplayInputs, prepare};
+use crate::run_physical::{ReplayInputs, fuel::Meter, prepare};
 use frr_core::{Digest, ids::SnapshotRef, refusal::RefusalCode};
 use frr_kernel::movement::{MovementReplay, MovementReport};
 use frr_runtime::job::{
@@ -28,11 +28,13 @@ struct Snapshot {
     input: Digest,
     topology: Digest,
     report: MovementReport,
+    fuel: Option<Value>,
 }
 
 #[derive(Default)]
 struct State {
     replay: Option<MovementReplay>,
+    meter: Option<Meter>,
     latest: Option<Arc<Snapshot>>,
     topology: Option<Digest>,
     card: Option<&'static str>,
@@ -184,7 +186,7 @@ impl PhysicalRunner {
                 let state = locked(&world.state);
                 let snapshot = state.latest.as_ref()?;
                 let report = &snapshot.report;
-                Some(json!({
+                let mut row = json!({
                     "seed": world.descriptor.seed.to_string(),
                     "input_root": world.descriptor.input_root,
                     "assignments": state.assignments,
@@ -216,7 +218,11 @@ impl PhysicalRunner {
                         "bytes": snapshot.bytes.len(),
                     },
                     "error": state.error,
-                }))
+                });
+                if let Some(summary) = &snapshot.fuel {
+                    row["physical"]["fuel"] = summary.clone();
+                }
+                Some(row)
             })
             .collect()
     }
@@ -329,6 +335,7 @@ impl WorldRunner for PhysicalRunner {
             state.topology = Some(prepared.topology.digest());
             state.card = Some(prepared.topology.card);
             state.assignments = Some(prepared.assignments());
+            state.meter = prepared.meter;
             state.replay = Some(prepared.replay);
         }
         let mut attempts = 0;
@@ -342,7 +349,7 @@ impl WorldRunner for PhysicalRunner {
                 .replay
                 .as_mut()
                 .expect("admitted replay exists")
-                .step();
+                .step_with_context();
             match result {
                 Ok(Some(_)) => attempts += 1,
                 Ok(None) => break,
@@ -353,7 +360,8 @@ impl WorldRunner for PhysicalRunner {
                 }
             }
         }
-        let replay = state.replay.as_ref().expect("admitted replay exists");
+        let State { replay, meter, .. } = &mut *state;
+        let replay = replay.as_ref().expect("admitted replay exists");
         let report = replay.report();
         let checkpoint = replay.checkpoint();
         if checkpoint.bytes().len() as u64 > self.checkpoint_bytes {
@@ -363,6 +371,17 @@ impl WorldRunner for PhysicalRunner {
                 "physical checkpoint exceeds --checkpoint-bytes; previous safe checkpoint retained",
             );
         }
+        // Publish the meter and raw checkpoint as one cut. On a refusal
+        // the preceding snapshot keeps its own immutable summary.
+        let fuel = match meter
+            .as_mut()
+            .map(|meter| meter.snapshot(replay))
+            .transpose()
+        {
+            Ok(value) => value,
+            Err(error) => return self.failed(&mut state, attempts, error),
+        };
+        let input = replay.script_digest();
         let digest = checkpoint.digest();
         let pending = report.pending;
         let output_root = report.trace;
@@ -371,7 +390,8 @@ impl WorldRunner for PhysicalRunner {
             bytes: checkpoint.bytes().to_vec(),
             digest,
             card: state.card.expect("admitted card exists"),
-            input: replay.script_digest(),
+            input,
+            fuel,
             topology: state.topology.expect("admitted topology exists"),
             report,
         }));

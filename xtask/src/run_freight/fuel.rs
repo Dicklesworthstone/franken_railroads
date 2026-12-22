@@ -7,8 +7,8 @@ use frr_kernel::movement::{
     MovementReplay, MovementScript,
     connection::YardAnchorBinding,
     fuel::{
-        FuelEvent, FuelEventKind, FuelNotch, FuelPad, FuelPlan, FuelRateCard, FuelRefuel,
-        FuelState, FuelSupply, FuelTank,
+        FUEL_DENOMINATOR, FuelEvent, FuelEventKind, FuelNotch, FuelPad, FuelPlan, FuelRateCard,
+        FuelRefuel, FuelState, FuelSupply, FuelTank,
     },
 };
 use frr_plan::power::PowerPlan;
@@ -114,6 +114,14 @@ impl Card {
                 return Err("fuel traction inputs repeat a train".into());
             }
         }
+        self.prepare_with_notches(notches, period_ends)
+    }
+
+    fn prepare_with_notches(
+        &self,
+        notches: BTreeMap<EntityKey, u8>,
+        period_ends: &[Tick],
+    ) -> Result<Prepared, String> {
         let mut meter_at: Vec<_> = self.meter_at_ms.iter().copied().map(Tick::new).collect();
         meter_at.extend_from_slice(period_ends);
         meter_at.sort_unstable();
@@ -142,24 +150,23 @@ impl Card {
         notches: BTreeMap<EntityKey, u8>,
         period_ends: &[Tick],
     ) -> Result<FuelPlan, String> {
-        let mut meter_at: Vec<_> = self.meter_at_ms.iter().copied().map(Tick::new).collect();
-        meter_at.extend_from_slice(period_ends);
-        meter_at.sort_unstable();
-        meter_at.dedup();
-        if meter_at.iter().any(|at| *at < Tick::new(0))
-            || self.supplies.iter().any(|row| row.at_ms < 0)
-            || self.refuels.iter().any(|row| row.at_ms < 0)
-        {
-            return Err("fuel events cannot precede the scenario opening at tick zero".into());
-        }
-        Prepared {
-            card: self.clone(),
-            notches,
-            meter_at,
-            prior: None,
-        }
-        .bind_plan(script, yards, power)
+        self.prepare_with_notches(notches, period_ends)?
+            .bind_plan(script, yards, power)
     }
+}
+
+/// The standalone meet has two admitted duties and no prior positioning
+/// period. It uses the journey's strict card, anchor and fleet checks.
+pub(crate) fn bind_replay_fuel(
+    bytes: &[u8],
+    script: &MovementScript,
+    yards: &[YardAnchorBinding],
+    power: &PowerPlan,
+    notches: BTreeMap<EntityKey, u8>,
+) -> Result<FuelPlan, String> {
+    let card: Card = serde_json::from_slice(bytes).map_err(|e| format!("fuel card: {e}"))?;
+    card.prepare_with_notches(notches, &[])?
+        .bind_plan(script, yards, Some(power))
 }
 
 impl Prepared {
@@ -332,9 +339,35 @@ fn render(
     pending: bool,
     until: Tick,
 ) -> Result<View, String> {
-    let mut consumed_ml = 0_u64;
+    let mut report = fuel_quantities(&events, &state);
+    let consumed_ml = events
+        .iter()
+        .try_fold(0_u64, |total, event| match &event.kind {
+            FuelEventKind::Consumed { millilitres, .. } => total
+                .checked_add(*millilitres)
+                .ok_or("physical fuel consumption overflow"),
+            _ => Ok(total),
+        })?;
+    report["consumed_ml"] = json!(consumed_ml.to_string());
+    report["movement_scope"] = json!("composed_incoming_onward_and_positioning");
+    report["unmodeled_activity"] = json!(["idling", "yard_work", "empty_supply_movement"]);
+    report["as_of_ms"] = json!(until);
+    report["pending"] = json!(pending);
+    Ok(View {
+        report,
+        plan,
+        events,
+        state,
+        carriers,
+        pending,
+    })
+}
+
+/// Only committed quantities. Each caller supplies its own movement scope
+/// and frontier (a standalone replay can pause between events at one tick).
+pub(crate) fn fuel_quantities(events: &[FuelEvent], state: &FuelState) -> Value {
     let mut rows = Vec::with_capacity(events.len());
-    for event in &events {
+    for event in events {
         let mut row = match &event.kind {
             FuelEventKind::Acquired {
                 supply,
@@ -365,9 +398,6 @@ fn render(
                 ml_per_hour,
                 light_engine,
             } => {
-                consumed_ml = consumed_ml
-                    .checked_add(*millilitres)
-                    .ok_or("physical fuel consumption overflow")?;
                 json!({
                     "kind":"consumed", "locomotive":locomotive.serial().to_string(),
                     "train":train.serial().to_string(), "unit":unit.get(),
@@ -381,29 +411,18 @@ fn render(
         row["committed_by"] = json!(event.committed_by);
         rows.push(row);
     }
-    let report = json!({
+    json!({
         "scope":"powered_head_traversal",
-        "movement_scope":"composed_incoming_onward_and_positioning",
         "basis":"authored_synthetic_notch_rates",
-        "unmodeled_activity":["idling", "yard_work", "empty_supply_movement"],
-        "as_of_ms":until, "pending":pending,
-        "consumed_ml":consumed_ml.to_string(), "events":rows,
+        "events":rows,
         "tanks":state.tanks.iter().map(|row| json!({
             "locomotive":row.locomotive.serial().to_string(),
             "capacity_ml":row.capacity_ml.to_string(), "millilitres":row.millilitres.to_string(),
-            "remainder":row.remainder.to_string(), "remainder_denominator":3_600_000,
+            "remainder":row.remainder.to_string(), "remainder_denominator":FUEL_DENOMINATOR,
         })).collect::<Vec<_>>(),
         "pads":state.pads.iter().map(|row| json!({
             "id":row.id, "terminal_anchor":format!("{:032x}",row.at.get()),
             "capacity_ml":row.capacity_ml.to_string(), "millilitres":row.millilitres.to_string(),
         })).collect::<Vec<_>>(),
-    });
-    Ok(View {
-        report,
-        plan,
-        events,
-        state,
-        carriers,
-        pending,
     })
 }

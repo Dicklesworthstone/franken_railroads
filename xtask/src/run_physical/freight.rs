@@ -100,6 +100,8 @@ pub(super) struct Admission {
     /// In the same east/west order as departures; each service uses equal-sized power units.
     pub locomotives: [u32; 2],
     pub powered: [u32; 2],
+    /// Traction inputs admitted by the force model, eastbound then westbound.
+    pub notches: [u8; 2],
     /// Original east/west ready times, before meet scheduling delays entry.
     pub requested_departures: [Tick; 2],
 }
@@ -342,6 +344,7 @@ pub(super) fn from_bytes(
             switches,
             locomotives: [scenario.east.locomotives, scenario.west.locomotives],
             powered: [scenario.east.powered, scenario.west.powered],
+            notches: [scenario.east.notch, scenario.west.notch],
             requested_departures,
             departures: vec![east_binding, west_binding],
         }),

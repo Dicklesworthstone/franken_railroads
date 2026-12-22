@@ -2,6 +2,7 @@
 mod crews;
 pub(crate) mod equipment;
 mod freight;
+pub(crate) mod fuel;
 mod operating;
 mod power;
 pub(crate) mod source;
@@ -36,7 +37,7 @@ use std::{
     process::ExitCode,
 };
 
-const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--power <fleet.json>] [--operation <owner|trackage|haulage>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>]";
+const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--power <fleet.json>] [--fuel <fuel.json>] [--operation <owner|trackage|haulage>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>]";
 
 struct Options<'a> {
     card: &'a str,
@@ -45,11 +46,30 @@ struct Options<'a> {
     equipment: Option<&'a str>,
     crew: Option<&'a str>,
     power: Option<&'a str>,
+    fuel: Option<&'a str>,
     operation: operating::Operation,
     max_events: u64,
     checkpoint: Option<&'a str>,
     resume: Option<&'a str>,
     report: Option<&'a str>,
+}
+
+/// Recognize symlinks and (on Unix) hard links to the same source.
+pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
+    if a == b
+        || std::fs::canonicalize(a)
+            .ok()
+            .zip(std::fs::canonicalize(b).ok())
+            .is_some_and(|(a, b)| a == b)
+    {
+        return true;
+    }
+    #[cfg(unix)]
+    if let (Ok(a), Ok(b)) = (a.metadata(), b.metadata()) {
+        use std::os::unix::fs::MetadataExt;
+        return (a.dev(), a.ino()) == (b.dev(), b.ino());
+    }
+    false
 }
 
 fn parse(args: &[String]) -> Result<Options<'_>, String> {
@@ -60,6 +80,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     let mut equipment = None;
     let mut crew = None;
     let mut power = None;
+    let mut fuel = None;
     let mut args = args.iter().map(String::as_str);
     while let Some(flag) = args.next() {
         let value = args
@@ -85,6 +106,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
             "--freight" if freight.is_none() => freight = Some(value),
             "--crew" if crew.is_none() => crew = Some(value),
             "--power" if power.is_none() => power = Some(value),
+            "--fuel" if fuel.is_none() => fuel = Some(value),
             "--equipment" if equipment.is_none() => equipment = Some(value),
             "--operation" if operation.is_none() => {
                 operation = Some(operating::Operation::parse(value)?)
@@ -96,27 +118,36 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
         }
     }
     if let (Some(checkpoint), Some(report)) = (checkpoint, report)
-        && Path::new(checkpoint) == Path::new(report)
+        && same_file(Path::new(checkpoint), Path::new(report))
     {
         return Err("checkpoint and JSON report must use different files".into());
     }
     if power.is_some() && freight.is_none() {
         return Err("--power requires --freight with a force-checked locomotive complement".into());
     }
+    if fuel.is_some() && power.is_none() {
+        return Err("--fuel requires --power and --freight".into());
+    }
+    let mut seen = Vec::new();
     for (kind, input) in [
         ("freight", freight),
         ("equipment", equipment),
         ("crew", crew),
         ("power", power),
+        ("fuel", fuel),
     ] {
         let Some(input) = input else { continue };
+        let input = Path::new(input);
+        if seen.iter().any(|&previous| same_file(input, previous))
+            || resume.is_some_and(|file| same_file(input, Path::new(file)))
+        {
+            return Err(format!(
+                "{kind} input duplicates another scenario or resume file"
+            ));
+        }
+        seen.push(input);
         for output in [checkpoint, report].into_iter().flatten() {
-            if Path::new(output) == Path::new(input)
-                || std::fs::canonicalize(input)
-                    .ok()
-                    .zip(std::fs::canonicalize(output).ok())
-                    .is_some_and(|(a, b)| a == b)
-            {
+            if same_file(input, Path::new(output)) {
                 return Err(format!("{kind} input and output must use different files"));
             }
         }
@@ -126,6 +157,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
         equipment,
         crew,
         power,
+        fuel,
         operation: operation.unwrap_or(operating::Operation::Owner),
         card: card.ok_or("--card is required")?,
         seed: seed.ok_or("--seed is required")?,
@@ -240,6 +272,7 @@ pub(crate) struct ReplayInputs {
     pub equipment: Option<Vec<u8>>,
     pub crew: Option<Vec<u8>>,
     pub power: Option<Vec<u8>>,
+    pub fuel: Option<Vec<u8>>,
 }
 
 pub(crate) struct Prepared {
@@ -251,6 +284,7 @@ pub(crate) struct Prepared {
     equipment_report: Option<Value>,
     crew_digest: Option<frr_core::Digest>,
     power_report: Option<Value>,
+    pub meter: Option<fuel::Meter>,
 }
 
 impl Prepared {
@@ -376,11 +410,17 @@ pub(crate) fn prepare(
         .transpose()?;
     let (crews, crew_digest) = crews.unzip();
     let (power, power_report) = powered.map_or((None, None), |p| (Some(p.plan), Some(p.report)));
+    let (fuel, meter) = inputs
+        .fuel
+        .as_deref()
+        .map(|bytes| fuel::bind(bytes, &script, power.as_ref(), admission.as_ref()))
+        .transpose()?
+        .unzip();
     let guards = ReplayGuards {
         equipment,
         crews,
         power,
-        fuel: None,
+        fuel,
     };
     let (switches, departures) =
         admission.map_or((Vec::new(), None), |a| (a.switches, Some(a.departures)));
@@ -411,6 +451,7 @@ pub(crate) fn prepare(
         equipment_report,
         crew_digest,
         power_report,
+        meter,
     })
 }
 
@@ -425,6 +466,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         equipment: read("equipment scenario", options.equipment)?,
         crew: read("crew card", options.crew)?,
         power: read("power scenario", options.power)?,
+        fuel: read("fuel card", options.fuel)?,
     };
     let saved = read("checkpoint", options.resume)?;
     let Prepared {
@@ -436,6 +478,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         equipment_report,
         crew_digest,
         mut power_report,
+        meter,
     } = prepare(options.card, options.seed, &inputs, saved.as_deref())?;
     let model = if options.freight.is_some() {
         "synthetic ruling-grade steady speeds with admitted departure consists"
@@ -444,7 +487,10 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
     };
     let east = key(2, 1)?;
     let west = key(2, 2)?;
-    let result = replay.run(options.max_events).map_err(|e| e.to_string())?;
+    let result = replay
+        .run_until_with_context(Tick::new(i64::MAX), options.max_events)
+        .map_err(|e| format!("seed={} {e}", options.seed))?;
+    let fuel_report = meter.map(|m| m.report(&replay, &result)).transpose()?;
     let checkpoint = replay.checkpoint();
     if let Some(path) = options.checkpoint {
         write_report(Path::new(path), checkpoint.bytes())
@@ -526,6 +572,9 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
     }
     if let Some(power) = power_report {
         report["power"] = power;
+    }
+    if let Some(fuel) = fuel_report {
+        report["fuel"] = fuel;
     }
     Ok(report)
 }

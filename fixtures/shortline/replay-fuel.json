@@ -1,0 +1,21 @@
+{
+  "rates": {
+    "id": "synthetic-shortline-meter",
+    "version": 1,
+    "ml_per_hour": [0, 24000, 48000, 83000, 122000, 158000, 207000, 252000, 300001]
+  },
+  "tanks": [
+    {"locomotive": 90, "capacity_ml": 5000000, "opening_ml": 0},
+    {"locomotive": 101, "capacity_ml": 5000000, "opening_ml": 2000000},
+    {"locomotive": 102, "capacity_ml": 5000000, "opening_ml": 200000},
+    {"locomotive": 201, "capacity_ml": 5000000, "opening_ml": 2000000},
+    {"locomotive": 202, "capacity_ml": 5000000, "opening_ml": 200000}
+  ],
+  "pads": [
+    {"id": 11, "yard": 1, "capacity_ml": 4000000, "opening_ml": 100000},
+    {"id": 12, "yard": 2, "capacity_ml": 4000000, "opening_ml": 250000}
+  ],
+  "supplies": [{"id": 31, "pad": 11, "at_ms": 100, "millilitres": 400000}],
+  "refuels": [{"id": 41, "pad": 11, "locomotive": 102, "at_ms": 500, "millilitres": 350000}],
+  "meter_at_ms": [1001, 12003, 17009]
+}
