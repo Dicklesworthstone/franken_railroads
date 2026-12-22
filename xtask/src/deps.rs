@@ -2220,6 +2220,17 @@ pub fn closure(
         .into_iter()
         .map(|(k, vs)| (k, vs.into_iter().collect()))
         .collect();
+    // `cargo metadata` lists the default-feature resolve, so a package only this root's features
+    // pull in is absent from it. Name those from their IDs, or every rule that matches a name
+    // (the bans, asup/count, source/identity) would silently skip them.
+    let resolved_packages = pkgs(&target_units);
+    let host_packages = pkgs(&host_units);
+    let mut packages = w.packages.clone();
+    for id in resolved_packages.iter().chain(&host_packages) {
+        packages
+            .entry(id.clone())
+            .or_insert_with(|| package_from_id(&id.0));
+    }
     v.sort();
     v.dedup();
     let c = BuildClosure {
@@ -2233,9 +2244,9 @@ pub fn closure(
         }),
         licence_lane: LaneId(root.lane.clone()),
         features: root.features.clone(),
-        resolved_packages: pkgs(&target_units),
+        resolved_packages,
         resolved_edges: edges.into_iter().filter(|e| e.from != e.to).collect(),
-        host_packages: pkgs(&host_units),
+        host_packages,
         host_edges: host_edges.into_iter().filter(|e| e.from != e.to).collect(),
         root_unit: BuildUnitRef {
             unit: receipt.root_unit.clone(),
@@ -2244,7 +2255,7 @@ pub fn closure(
         unit_evidence: evidence,
         eligible: v.is_empty(),
         asupersync: root.asupersync.clone(),
-        packages: w.packages.clone(),
+        packages,
         package_features,
     };
     (c, v)

@@ -181,6 +181,21 @@ fn store_closures() -> &'static Report {
 fn one_asupersync_with_native_store() {
     let c = closure(store_closures(), "frr-runtime-native-store");
     assert!(c.eligible);
+    // Only this root's feature links fsqlite and what it needs. The rules match
+    // packages by name, so each of them has to have one.
+    let unnamed: Vec<_> = c
+        .resolved_packages
+        .iter()
+        .chain(&c.host_packages)
+        .filter(|id| !c.packages.contains_key(id))
+        .collect();
+    assert!(unnamed.is_empty(), "no name for {unnamed:?}");
+    let findings: Vec<_> = store_closures()
+        .findings
+        .iter()
+        .filter(|f| f.root.as_deref() == Some("frr-runtime-native-store"))
+        .collect();
+    assert!(findings.is_empty(), "{findings:?}");
     for (name, version) in [("asupersync", "0.7.0"), ("fsqlite", "0.5.1")] {
         let ids: Vec<_> = c
             .resolved_packages
