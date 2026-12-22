@@ -13,6 +13,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # frankensqlite is a 772 MB clone; Cargo's built-in Git client took 6.5 minutes over it.
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
 jobs:
   lane-x86_64-linux:
     if: github.event_name != 'schedule'

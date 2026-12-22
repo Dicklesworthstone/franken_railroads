@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # frankensqlite is a 772 MB clone; Cargo's built-in Git client took 6.5 minutes over it.
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
 # Consumer: core, kernel and archive changes on main.
 # Gates: deterministic value contracts and archive custody behavior.
 # Defects: invalid boundary values, broken history and non-compiling integrations.
@@ -17,7 +21,8 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The workspace batch alone takes about 23 minutes, after about 16 for the steps before it.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
