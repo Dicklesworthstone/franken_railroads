@@ -292,13 +292,15 @@ fn selftest_examples_green() {
         "validator_met": vjson["verdict"]["met"],
         "validator_verdict": vjson["verdict"]["verdict"],
     });
-    let tpl_digest = sha256_str(&canonical_json_bytes(&tpl_summary));
-    check_example_golden(
-        "example_template",
-        &tpl_digest,
-        &goldens.examples["example_template"],
-    )
-    .expect("example_template matches golden");
+    // One stale golden must not hide another, so they are all compared first.
+    let mut stale = Vec::new();
+    let mut compare = |name: &str, summary: &Value| {
+        eprintln!("{name}: {summary}");
+        let digest = sha256_str(&canonical_json_bytes(summary));
+        stale.extend(check_example_golden(name, &digest, &goldens.examples[name]).err());
+        digest
+    };
+    let tpl_digest = compare("example_template", &tpl_summary);
 
     // 1b. Runner example: `e2e --help` + `e2e check-manifest`.
     let (h_code, h_out, _) = frr_harness::runner::run_cli_args(&["--help".into()]);
@@ -319,13 +321,7 @@ fn selftest_examples_green() {
         "manifest": "crates/frr-harness/fixtures/e2e/manifest.json",
         "mismatches": cm_val["mismatches"],
     });
-    let runner_digest = sha256_str(&canonical_json_bytes(&runner_summary));
-    check_example_golden(
-        "example_runner",
-        &runner_digest,
-        &goldens.examples["example_runner"],
-    )
-    .expect("example_runner matches golden");
+    compare("example_runner", &runner_summary);
 
     // 1c. Validator CLI example: `--help` + `validate-log fixtures/selftest/examples/valid_run`.
     let (vh_code, vh_out, _) = frr_harness::e2elog::run_cli_args(&["--help".into()]);
@@ -344,13 +340,7 @@ fn selftest_examples_green() {
         "record_count": v_val["records"].as_array().unwrap().len(),
         "verdict": v_val["verdict"],
     });
-    let val_digest = sha256_str(&canonical_json_bytes(&val_summary));
-    check_example_golden(
-        "example_validator",
-        &val_digest,
-        &goldens.examples["example_validator"],
-    )
-    .expect("example_validator matches golden");
+    compare("example_validator", &val_summary);
 
     // 1d. Exit-evaluator CLI example: `exit-eval --help` + `exit-eval M0-fixture`.
     let (eh_code, eh_out, _) = frr_harness::exit::run_cli_args(&["--help".into()]);
@@ -376,13 +366,9 @@ fn selftest_examples_green() {
         "use_count": m0_val["uses"].as_array().unwrap().len(),
         "verdict": m0_val["verdict"],
     });
-    let ex_digest = sha256_str(&canonical_json_bytes(&ex_summary));
-    check_example_golden(
-        "example_exit_eval",
-        &ex_digest,
-        &goldens.examples["example_exit_eval"],
-    )
-    .expect("example_exit_eval matches golden");
+    compare("example_exit_eval", &ex_summary);
+
+    assert!(stale.is_empty(), "stale goldens: {stale:#?}");
 
     // Planted negative control: a stale golden MUST fail detection.
     let stale_golden = "sha256:000000000000000000000000000000000000000000000000000000000000dead";
