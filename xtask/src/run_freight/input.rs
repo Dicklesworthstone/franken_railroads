@@ -339,14 +339,12 @@ impl Scenario {
                 .resolved
                 .as_ref()
                 .and_then(|r| r.releases.get(&event.car))
-            {
-                if let Some(arrival) = physical
+                && let Some(arrival) = physical
                     .ok_or("pool car has no physical source")?
                     .check_loaded_departure(car, *at, &trip, dated)?
-                {
-                    direct.push((trip, arrival));
-                    continue;
-                }
+            {
+                direct.push((trip, arrival));
+                continue;
             }
             let leg = trip
                 .trip

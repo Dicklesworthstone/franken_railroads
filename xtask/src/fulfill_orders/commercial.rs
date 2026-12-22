@@ -30,7 +30,7 @@ enum Action {
         offer: String,
         rfq: Rfq,
         terms: Terms,
-        rate_card: RateCard,
+        rate_card: Box<RateCard>,
     },
     Accept {
         offer: String,

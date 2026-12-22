@@ -1,9 +1,6 @@
 //! Authenticate the next leg from actual carriage and completed terminal work.
 use super::*;
-use frr_kernel::{
-    movement::connection::{ConnectionInput, bind_connection},
-    terminal::TerminalReplay,
-};
+use frr_kernel::movement::connection::{ConnectionInput, bind_connection};
 
 /// Fix every auxiliary row's identity before the first replay. The kernel
 /// derives targets from sorted row positions, so adding a lower-numbered
@@ -106,19 +103,25 @@ pub(super) fn authenticate(
 pub(super) fn prepare(
     layer: usize,
     journey: &journey::Journey,
-    physical: &physical::Prepared,
-    source: &MovementReplay,
-    work: &TerminalReplay,
+    declared: Declared,
+    actual: Actual,
     original: &BoardingReplay,
     auxiliary: &BoardingReplay,
-    selections: &mut Vec<Selection>,
-    input: &mut BoardingInput,
-    causes: &mut Vec<ReadinessCause>,
-    attempts: &mut Vec<Attempt>,
-    initial: &input::Prepared,
-    dated: &DatedGraph,
-) -> Result<Vec<(usize, EntityKey)>, String> {
-    let mut requests = Vec::new();
+    progress: &mut Progress,
+) -> Result<(), String> {
+    let Declared {
+        initial,
+        physical,
+        dated,
+    } = declared;
+    let Actual { source, work } = actual;
+    let Progress {
+        selections,
+        transfers,
+        input,
+        causes,
+        attempts,
+    } = progress;
     for next in journey
         .continuations
         .iter()
@@ -233,9 +236,9 @@ pub(super) fn prepare(
             observable_from: arrival.committed_by.t.max(next.activated),
             handoff,
         });
-        requests.push((index, next.inbound));
+        transfers.push((index, next.inbound));
     }
-    Ok(requests)
+    Ok(())
 }
 
 pub(super) fn preserve_boarding(

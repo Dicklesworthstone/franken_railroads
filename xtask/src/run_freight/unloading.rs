@@ -174,10 +174,9 @@ pub(super) fn prepare(
                 carrying.board.stop(),
                 carrying.set_out.stop(),
             ) == segment
+                && train.replace(service.train()?).is_some()
             {
-                if train.replace(service.train()?).is_some() {
-                    return Err("unloading final service has ambiguous physical trains".into());
-                }
+                return Err("unloading final service has ambiguous physical trains".into());
             }
         }
         let Some(train) = train else { continue };

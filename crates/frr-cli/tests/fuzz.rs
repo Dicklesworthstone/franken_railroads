@@ -15,7 +15,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-const SEED: u64 = 0xca_b0_0055;
+const SEED: u64 = 0xcab0_0055;
 const FRR: &str = env!("CARGO_BIN_EXE_frr");
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -347,6 +347,32 @@ struct Selection {
     handoff: Option<Handoff>,
 }
 
+/// The declared inputs, fixed while the onward schedule is built.
+#[derive(Clone, Copy)]
+struct Declared<'a> {
+    initial: &'a input::Prepared,
+    physical: &'a physical::Prepared,
+    dated: &'a DatedGraph,
+}
+
+/// The movement and terminal work committed so far.
+#[derive(Clone, Copy)]
+struct Actual<'a> {
+    source: &'a MovementReplay,
+    work: &'a TerminalReplay,
+}
+
+/// The legs selected so far, with the boarding inputs and delivery attempts
+/// they add for the next boarding replay.
+struct Progress {
+    selections: Vec<Selection>,
+    /// A selection's index and the train that brings its car in.
+    transfers: Vec<(usize, EntityKey)>,
+    input: BoardingInput,
+    causes: Vec<ReadinessCause>,
+    attempts: Vec<Attempt>,
+}
+
 struct DepartureTiming {
     train: EntityKey,
     run: frr_core::service::ServiceRun,
@@ -701,7 +727,6 @@ pub(super) fn prepare(
         rows: Vec::new(),
         readiness: Vec::new(),
     };
-    let mut recovery_causes = Vec::new();
     // Fix all alternative rows and memberships before assigning event targets.
     continuation::seed(physical, initial, &mut recovery_input, dated)?;
     let mut recovery = BoardingReplay::with_causes(recovery_input.clone(), Vec::new())
@@ -711,7 +736,18 @@ pub(super) fn prepare(
         .map_err(|e| format!("onward boarding execution: {e}"))?;
     let mut reports = initial_reports.to_vec();
     let mut planning = recovery::plan(initial, &reports, None)?;
-    let mut attempts = Vec::new();
+    let declared = Declared {
+        initial,
+        physical,
+        dated,
+    };
+    let mut progress = Progress {
+        selections,
+        transfers,
+        input: recovery_input,
+        causes: Vec::new(),
+        attempts: Vec::new(),
+    };
     let mut consumed = Vec::new();
     let mut builder = dispatch::Builder::new(physical, dated, digest)?;
     let mut full = builder.replay()?;
@@ -722,47 +758,40 @@ pub(super) fn prepare(
     let mut onward_jobs = 0_usize;
     recovery::install(
         &planning,
-        initial,
-        physical,
-        &full,
-        &work,
+        declared,
+        Actual {
+            source: &full,
+            work: &work,
+        },
         &mut journey,
-        &mut selections,
-        &mut transfers,
-        &mut recovery_input,
-        &mut recovery_causes,
-        &mut attempts,
-        dated,
+        &mut progress,
         0,
     )?;
     // Each new report authenticates a previously unused car/boarding pair.
     // The closed declared graph therefore gives a finite convergence bound.
-    let closure_limit = recovery_input.rows.iter().try_fold(1_usize, |count, row| {
+    let closure_limit = progress.input.rows.iter().try_fold(1_usize, |count, row| {
         count
             .checked_add(row.cars.len())
             .ok_or("onward recovery bound overflow")
     })?;
     for layer in 0..journey.layers.len() {
         let services = journey.layers[layer].clone();
-        transfers.extend(continuation::prepare(
+        continuation::prepare(
             layer,
             &journey,
-            physical,
-            &full,
-            &work,
+            declared,
+            Actual {
+                source: &full,
+                work: &work,
+            },
             original,
             &recovery,
-            &mut selections,
-            &mut recovery_input,
-            &mut recovery_causes,
-            &mut attempts,
-            initial,
-            dated,
-        )?);
+            &mut progress,
+        )?;
         let mut settled = false;
         for _ in 0..closure_limit {
             let mut next =
-                BoardingReplay::with_causes(recovery_input.clone(), recovery_causes.clone())
+                BoardingReplay::with_causes(progress.input.clone(), progress.causes.clone())
                     .map_err(|e| format!("onward continuation boarding inputs: {e}"))?;
             next.run(u64::MAX)
                 .map_err(|e| format!("onward continuation boarding execution: {e}"))?;
@@ -771,24 +800,26 @@ pub(super) fn prepare(
             // scheduler counters even when the row identity itself is fixed.
             continuation::preserve_boarding(&recovery, &next, &consumed)?;
             recovery = next;
-            if !recovery::collect(&recovery, &attempts, digest, &mut reports, &mut consumed)? {
+            if !recovery::collect(
+                &recovery,
+                &progress.attempts,
+                digest,
+                &mut reports,
+                &mut consumed,
+            )? {
                 settled = true;
                 break;
             }
             let next_planning = recovery::plan(initial, &reports, Some(&planning))?;
             recovery::install(
                 &next_planning,
-                initial,
-                physical,
-                &full,
-                &work,
+                declared,
+                Actual {
+                    source: &full,
+                    work: &work,
+                },
                 &mut journey,
-                &mut selections,
-                &mut transfers,
-                &mut recovery_input,
-                &mut recovery_causes,
-                &mut attempts,
-                dated,
+                &mut progress,
                 layer,
             )?;
             planning = next_planning;
@@ -800,8 +831,8 @@ pub(super) fn prepare(
         // remain in selections and reports, while the last issued replacement
         // supplies the eventual pickup after its delivery/activation tick.
         let mut latest = BTreeMap::new();
-        for &(index, inbound) in &transfers {
-            let selected = &selections[index];
+        for &(index, inbound) in &progress.transfers {
+            let selected = &progress.selections[index];
             if journey.stage(selected.service.train)? == layer {
                 latest.insert(selected.trip.trip.car, (index, inbound));
             }
@@ -809,7 +840,7 @@ pub(super) fn prepare(
         let requests = latest
             .values()
             .map(|&(index, inbound)| {
-                let selected = &selections[index];
+                let selected = &progress.selections[index];
                 DispatchRequest {
                     car: selected.trip.trip.car,
                     inbound,
@@ -828,7 +859,7 @@ pub(super) fn prepare(
         let handoffs = latest
             .values()
             .filter_map(|&(index, inbound)| {
-                let selected = &selections[index];
+                let selected = &progress.selections[index];
                 selected.handoff.map(|handoff| DispatchHandoff {
                     car: selected.trip.trip.car,
                     inbound,
@@ -837,7 +868,8 @@ pub(super) fn prepare(
             })
             .collect::<Vec<_>>();
         builder.stage(&full, &work, &services, &requests, &handoffs)?;
-        for selected in selections
+        for selected in progress
+            .selections
             .iter()
             .filter(|selected| selected.recovery && services.contains(&selected.service.train))
         {
@@ -1053,7 +1085,7 @@ pub(super) fn prepare(
     preserve_movement(&full, &combined)?;
     preserve_movement(&physical.full, &combined)?;
     let full = combined;
-    for selected in &selections {
+    for selected in &progress.selections {
         observe_execution(
             &full,
             if selected.recovery {
@@ -1105,9 +1137,9 @@ pub(super) fn prepare(
         crew_transports,
         crew_release_transports,
         requested_departures,
-        recovery_input,
-        recovery_causes,
-        selections,
+        recovery_input: progress.input,
+        recovery_causes: progress.causes,
+        selections: progress.selections,
         yards: physical.yards.clone(),
         onward_trains: physical
             .onward

@@ -78,7 +78,7 @@ fn golden_flags_all_schemas() {
             args: TypedArgs(vec![1]),
             missing: vec![FieldPath("data.x".into())],
             pre: Preconditions {
-                anchor: full.anchor.clone(),
+                anchor: full.anchor,
                 principal: PrincipalId::new(1),
                 dp: Some(DpKey {
                     world,

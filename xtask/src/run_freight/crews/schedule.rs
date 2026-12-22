@@ -25,7 +25,7 @@ impl WaitPolicy {
         // Include the original call and the exact deadline, even when it is
         // between retry ticks. Reject oversized searches before doing work.
         let retries = self.max_wait_ms / self.retry_ms;
-        if retries >= 1024 || (retries == 1023 && self.max_wait_ms % self.retry_ms != 0) {
+        if retries >= 1024 || (retries == 1023 && !self.max_wait_ms.is_multiple_of(self.retry_ms)) {
             return Err("freight crew wait policy exceeds 1024 candidate calls per train".into());
         }
         Ok(self)

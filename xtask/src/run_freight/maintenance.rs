@@ -54,7 +54,7 @@ pub(super) fn bind(
         let mut units = match &row.tracks {
             Tracks::All(AllTracks::All) => known.iter().copied().collect::<Vec<_>>(),
             Tracks::Units(values) => {
-                if values.iter().any(|&value| value == 0) {
+                if values.contains(&0) {
                     return Err("possession track unit must be positive".into());
                 }
                 values.iter().copied().map(UnitId::new_checked).collect()

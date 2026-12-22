@@ -283,9 +283,10 @@ fn cut_matches(report: &Value, sheet: &Value) {
                 assert_eq!(c["duty"]["train"], journal["train"]);
                 assert_eq!(c["cents"].to_string(), amounts[c["kind"].as_str().unwrap()]);
             }
+            let employee = emp.to_string();
             let item = rows(&latest["action"]["pay"])
                 .iter()
-                .find(|p| p["employee"] == emp.to_string())
+                .find(|p| p["employee"] == employee)
                 .unwrap();
             assert_eq!(item["cost_cents"], cost.to_string());
             assert_eq!(item["components"], amounts);

@@ -213,8 +213,8 @@ fn unavailable_named_pair_cannot_start_transport_or_substitute_an_available_spar
     actual[2]
         .mark_off
         .push(TickInterval::new(Tick::new(2), Tick::new(3)).unwrap());
-    for employee in crew.employees[2..].to_vec() {
-        let mut spare = employee;
+    for employee in &crew.employees[2..] {
+        let mut spare = employee.clone();
         spare.id = key(8, spare.id.serial() + 2);
         spare.history.employee = spare.id;
         actual.push(spare);

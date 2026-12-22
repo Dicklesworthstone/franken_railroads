@@ -101,7 +101,7 @@ fn queue(day: &Day, spin: bool, stop: &mut dyn FnMut() -> bool) -> Result<Vec<St
     }
     let mut committed = 0_u64;
     while let Some((key, slot)) = agenda.pop() {
-        if committed % 4096 == 0 && stop() {
+        if committed.is_multiple_of(4096) && stop() {
             return Err("queue deadline".into());
         }
         let train = &day.trains[slot as usize];

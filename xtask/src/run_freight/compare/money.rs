@@ -63,10 +63,11 @@ fn invoices(report: &Value) -> Result<BTreeMap<String, Invoice<'_>>, String> {
             .as_u64()
             .ok_or("invalid charge car")?
             .to_string();
+        let shipment = charge["shipment"].to_string();
         let invoice = cars
             .get_mut(&car)
             .ok_or("charge without commercial release")?;
-        if invoice.release["shipment"] != charge["shipment"].to_string()
+        if invoice.release["shipment"] != shipment
             || invoice.release["arrival"].is_null()
             || invoice.release["arrival"] != charge["arrival"]
             || invoice.release["itinerary"] != charge["itinerary"]

@@ -206,13 +206,15 @@ fn baseline_rule_lowest_only() {
     assert!(toml::from_str::<RolePlan>(&missing).is_err());
 }
 
+type Edit = Box<dyn Fn(&mut HoldoutManifest)>;
+
 #[test]
 fn holdout_id_is_body_hash() {
     let m = manifest(HoldoutPurpose::SealedValidate, &["48201", "48113"], Some(5));
     assert_eq!(m.id, m.body_id());
     assert_eq!(holdout::validate(&m), Ok(()));
     // Editing any one of the nine body fields changes the identity.
-    let edits: Vec<(&str, Box<dyn Fn(&mut HoldoutManifest)>)> = vec![
+    let edits: Vec<(&str, Edit)> = vec![
         (
             "purpose",
             Box::new(|m: &mut HoldoutManifest| m.purpose = HoldoutPurpose::NegativeControl),

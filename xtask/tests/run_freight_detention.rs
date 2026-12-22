@@ -108,7 +108,7 @@ fn charges(report: &Value, detention: bool) -> Vec<Value> {
         .collect()
 }
 
-fn charged<'a>(report: &'a Value, serial: u64) -> &'a Value {
+fn charged(report: &Value, serial: u64) -> &Value {
     report["commercial"]["charges"]
         .as_array()
         .unwrap()

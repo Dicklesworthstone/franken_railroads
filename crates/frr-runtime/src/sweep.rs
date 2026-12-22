@@ -554,10 +554,10 @@ impl<S: SweepStore> SweepPool<S> {
         };
         wake(waiters);
         for shared in abandoned {
-            if let Err(fault) = self.inner.finish_abandoned(&shared) {
-                if error.is_none() {
-                    error = Some(fault);
-                }
+            if let Err(fault) = self.inner.finish_abandoned(&shared)
+                && error.is_none()
+            {
+                error = Some(fault);
             }
         }
         error.map_or(Ok(completed), Err)
@@ -1499,25 +1499,26 @@ impl<S: SweepStore> Pool<S> {
             *locked(&member.result) = Some(result);
         };
         let cap = members.len();
+        let failed =
+            |e: asupersync::cx::ScopedCpuError| SweepError::Runtime(format!("scoped CPU: {e:?}"));
         let result = cx.scoped_cpu(cap, |team| {
             for member in &members[1..] {
                 team.spawn(|child| {
                     if child.checkpoint().is_ok() {
                         run(member, &|| child.is_cancel_requested());
                     }
-                })?;
+                })
+                .map_err(failed)?;
             }
             run(&members[0], &|| cx.is_cancel_requested());
-            Ok::<_, asupersync::cx::ScopedCpuError>(())
+            Ok::<_, SweepError>(())
         });
         let elapsed = self.clock.elapsed_since(started).as_std().as_nanos();
         let metrics = &mut locked(&shared.state).progress.measurements;
         metrics.teams += 1;
         metrics.largest_team = metrics.largest_team.max(cap);
         metrics.team_time_ns = metrics.team_time_ns.saturating_add(elapsed);
-        result
-            .and_then(|r| r)
-            .map_err(|e| SweepError::Runtime(format!("scoped CPU: {e:?}")))
+        result.map_err(failed)?
     }
 
     async fn map_team<R: WorldRunner + Send + Sync + 'static>(

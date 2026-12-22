@@ -202,11 +202,12 @@ fn actual_completion_only() {
         let actual = job(&full, car, 1);
         let completion = tick(actual, "completed");
         assert_eq!(completion - tick(actual, "started"), 900_000);
+        let id = car.to_string();
         let physical = full["physical"]["terminal_completions"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|r| r["car"] == car.to_string())
+            .find(|r| r["car"] == id)
             .unwrap();
         assert_completed_source(actual, physical);
         assert_earned_from_job(&full, car, 1);
@@ -362,11 +363,12 @@ fn only_completed_work_earns_cost_and_incoming_jobs_are_not_counted_twice() {
         assert_eq!(terminal(&full)[field], json!([]), "{field}");
     }
     for car in [1, 2] {
+        let id = car.to_string();
         let physical = full["physical"]["terminal_completions"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|row| row["car"] == car.to_string())
+            .find(|row| row["car"] == id)
             .unwrap();
         assert_completed_source(job(&full, car, 1), physical);
         assert_earned_from_job(&full, car, 1);

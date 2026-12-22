@@ -1,7 +1,6 @@
 use frr_core::{
     Digest,
-    ids::EvidenceCutId,
-    key::{BlockId, EntityKey, EntityKind, EntityKindRegistry, RailroadId, ShipmentId, YardId},
+    key::{BlockId, EntityKey, EntityKind, EntityKindRegistry, RailroadId, YardId},
     service::{PlanId, ServiceDate, ServiceRun, ServiceSymbol, WeekTime},
     time::{
         CivilDate, LocalResolution, LocalTime, OperatingCalendar, PinnedZoneRules, ScenarioEpoch,
@@ -11,11 +10,10 @@ use frr_core::{
 use frr_plan::{
     check::{
         connections::{AmbiguityRule, PickupStop, expand_pickups},
-        itinerary::{CarryingLeg, ReleasedCar, Transfer},
+        itinerary::CarryingLeg,
     },
-    schema::{PlanVersionRef, ServicePromiseId},
+    schema::PlanVersionRef,
 };
-use frr_plan_solve::booking::{BookingRequest, FreightBook, Section, SectionCapacity};
 
 pub fn at(minute: i64) -> Tick {
     Tick::new(minute * 60_000)
@@ -26,7 +24,7 @@ pub fn car(serial: u64) -> EntityKey {
     EntityKey::new_checked(kind, serial).unwrap()
 }
 
-fn plan() -> PlanVersionRef {
+pub fn plan() -> PlanVersionRef {
     PlanVersionRef {
         plan: PlanId::new(7),
         version: 2,
@@ -105,47 +103,4 @@ pub fn movement(
         block,
         arrival: at(arrival),
     }
-}
-
-pub fn request(
-    serial: u64,
-    origin: u32,
-    destination: u32,
-    ready: i64,
-    priority: u32,
-) -> BookingRequest {
-    BookingRequest {
-        priority,
-        release: ReleasedCar {
-            car: car(serial),
-            shipment: ShipmentId::new_checked(1000 + serial),
-            promise: ServicePromiseId(2000 + serial),
-            origin: YardId::new(origin),
-            destination: YardId::new(destination),
-            ready: at(ready),
-        },
-    }
-}
-
-pub fn book(movements: Vec<CarryingLeg>, transfers: Vec<Transfer>, capacity: u32) -> FreightBook {
-    let capacities = movements
-        .iter()
-        .flat_map(|leg| {
-            (leg.board.stop()..leg.set_out.stop()).map(move |from_stop| SectionCapacity {
-                section: Section {
-                    run: leg.board.run(),
-                    from_stop,
-                },
-                capacity,
-            })
-        })
-        .collect();
-    FreightBook::new(
-        plan(),
-        EvidenceCutId::from_digest(Digest::hash(b"frozen rolling freight inputs")),
-        movements,
-        transfers,
-        capacities,
-    )
-    .unwrap()
 }

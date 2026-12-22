@@ -21,7 +21,7 @@ use std::{
     future::Future,
     num::NonZeroUsize,
     sync::{Condvar, atomic::AtomicUsize},
-    task::{Context, Wake},
+    task::Context,
 };
 
 pub(super) fn runtime() -> asupersync::runtime::Runtime {
@@ -348,10 +348,6 @@ fn gated(worlds: &[SweepWorld]) -> (Arc<GatedMovement>, Arc<Gate>) {
         gate,
     )
 }
-struct Noop;
-impl Wake for Noop {
-    fn wake(self: Arc<Self>) {}
-}
 
 #[test]
 fn driver_keeps_ownership_until_real_world_completion() {
@@ -530,11 +526,10 @@ fn two_plus_two_plus_one_with_reconnect() {
     let report = rt.block_on(async {
         gate.entered(&original).await;
         let mut observer = Box::pin(original.wait());
-        let waker = Waker::from(Arc::new(Noop));
         assert!(
             observer
                 .as_mut()
-                .poll(&mut Context::from_waker(&waker))
+                .poll(&mut Context::from_waker(Waker::noop()))
                 .is_pending()
         );
         drop(observer);
@@ -590,11 +585,10 @@ fn cancellation_holds_working_charge_until_drain_and_discards_partial_results() 
             GENESIS_COMMIT_REF
         );
         let mut observer = Box::pin(handle.wait());
-        let waker = Waker::from(Arc::new(Noop));
         assert!(
             observer
                 .as_mut()
-                .poll(&mut Context::from_waker(&waker))
+                .poll(&mut Context::from_waker(Waker::noop()))
                 .is_pending()
         );
         drop(observer);
@@ -692,8 +686,7 @@ fn dropped_observer_waits_release_wakers_and_live_subscriptions_are_bounded() {
     let release = ReleaseGate(Arc::clone(&gate));
     rt.block_on(async {
         gate.entered(&handle).await;
-        let waker = Waker::from(Arc::new(Noop));
-        let mut cx = Context::from_waker(&waker);
+        let mut cx = Context::from_waker(Waker::noop());
         for _ in 0..MAX_SWEEP_OBSERVERS * 3 {
             let mut observer = Box::pin(handle.wait());
             assert!(observer.as_mut().poll(&mut cx).is_pending());
@@ -957,11 +950,10 @@ fn simultaneous_sweeps_share_one_worker_permit_and_allocate_after_admission() {
             &second.shared,
             &second_plan.worlds[0],
         ));
-        let waker = Waker::from(Arc::new(Noop));
         assert!(
             admission
                 .as_mut()
-                .poll(&mut Context::from_waker(&waker))
+                .poll(&mut Context::from_waker(Waker::noop()))
                 .is_pending()
         );
         drop(admission);
@@ -1159,9 +1151,9 @@ fn scoped_cpu_cap_is_core_allocation() {
                     ));
                     assert_eq!(team.spawned(), 4);
                 })
+                .unwrap();
             })
             .join()
-            .unwrap()
             .unwrap();
     });
     assert_eq!(counted.load(Ordering::SeqCst), 4);

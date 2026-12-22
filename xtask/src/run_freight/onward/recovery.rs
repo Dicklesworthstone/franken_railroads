@@ -230,19 +230,25 @@ pub(super) fn collect(
 /// this anchor from the original first-yard attempt.
 pub(super) fn install(
     planning: &FreightSession,
-    initial: &input::Prepared,
-    physical: &physical::Prepared,
-    source: &MovementReplay,
-    work: &TerminalReplay,
+    declared: Declared,
+    actual: Actual,
     journey: &mut journey::Journey,
-    selections: &mut Vec<Selection>,
-    requests: &mut Vec<(usize, EntityKey)>,
-    input: &mut BoardingInput,
-    causes: &mut Vec<ReadinessCause>,
-    attempts: &mut Vec<Attempt>,
-    dated: &DatedGraph,
+    progress: &mut Progress,
     layer: usize,
 ) -> Result<usize, String> {
+    let Declared {
+        initial,
+        physical,
+        dated,
+    } = declared;
+    let Actual { source, work } = actual;
+    let Progress {
+        selections,
+        transfers,
+        input,
+        causes,
+        attempts,
+    } = progress;
     let mut installed = 0;
     for decision in planning.decisions() {
         let SessionDecision::Report { at, decision } = decision else {
@@ -365,7 +371,7 @@ pub(super) fn install(
         };
         journey.include(&selected, dated)?;
         selections.push(selected);
-        requests.push((index, inbound.train));
+        transfers.push((index, inbound.train));
         installed += 1;
     }
     Ok(installed)

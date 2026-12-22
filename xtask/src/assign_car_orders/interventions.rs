@@ -117,7 +117,7 @@ fn history(scenario: &Value, report: &Value) -> Result<Vec<Value>, String> {
         for order in results {
             let request = requests
                 .iter()
-                .find(|r| order["order"] == r["id"].to_string())
+                .find(|r| order["order"].as_str() == Some(r["id"].to_string().as_str()))
                 .ok_or("result lacks request")?;
             let before = left.clone();
             let state = if order["replayed"] == true {

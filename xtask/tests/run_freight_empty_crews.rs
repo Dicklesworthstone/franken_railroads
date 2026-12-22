@@ -314,11 +314,12 @@ fn returning_pair() -> Value {
 }
 
 fn coverage(phase: &Value, train: u64) -> &Value {
+    let train = train.to_string();
     phase["coverage"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|row| row["train"] == train.to_string())
+        .find(|row| row["train"] == train)
         .unwrap()
 }
 

@@ -1,6 +1,8 @@
 mod common;
+mod freight;
 
-use common::{at, book, car, movement, request};
+use common::{at, car, movement};
+use freight::{book, request};
 use frr_core::{
     Digest,
     key::{InterchangeId, RailroadId, ShipmentId, YardId},
