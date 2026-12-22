@@ -27,7 +27,7 @@ LEGACY = {
 }
 
 
-def launcher(target, *, legacy=False):
+def launcher(target, *, legacy=False, crew_only=False):
     if not re.fullmatch(r"(?:\.\./|(?:[a-zA-Z0-9_-]+/)+)?current/index.html", target):
         raise ValueError("unexpected launcher location")
     # Source resolution depends on the exact historical forwarder bytes.
@@ -35,6 +35,8 @@ def launcher(target, *, legacy=False):
     modes = '"#coupled","#axles","#motion","#mojave"'
     if not legacy and target != "../current/index.html":
         modes += ',"#brakes","#slide","#geared","#suspension","#crosslevel","#separation","#sheet"'
+        if not crew_only:
+            modes += ',"#work"'
     return f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <title>FrankenRailroads · Open current simulator</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -93,6 +95,77 @@ def move_unused(source, dest):
         raise FileExistsError(dest)
 
 
+def viewer(data):
+    return bool(STAMP.search(data) or (b"FrankenRailroads" in data and b'id="payload">' in data))
+
+
+def check_other_html(folder, *, indexed=False):
+    """Check direct neighbours of a launcher or index, without traversing data trees."""
+    for path in sorted(folder.iterdir()):
+        if path.name.startswith(".") or path.suffix.lower() not in (".html", ".htm"):
+            continue
+        if indexed and path.name == "index.html":
+            continue
+        data = regular(path)
+        if indexed and path.name.startswith("archived-"):
+            if path.name != f"archived-{sha256(data).hexdigest()}.html":
+                raise ValueError(f"changed archive or incorrect digest at {path}")
+        elif viewer(data):
+            raise ValueError(f"another simulator still opens at {path}, review before publishing")
+
+
+def check_visible_page(folder, redirects, reviewed):
+    """Catch a second launchable viewer even if it was given an arbitrary name."""
+    if folder.name.startswith(".") or folder.name == "current" or folder.name in reviewed:
+        return
+    index = folder/"index.html"
+    if not folder.is_dir() or not exists(index):
+        return
+    if folder.is_symlink():
+        raise ValueError(f"unexpected linked page beside simulator {folder}")
+    if folder.name in LEGACY:
+        # Original inputs may still be awaiting the separate --forward-legacy pass.
+        source_path(index, LEGACY[folder.name])
+        return
+    data = regular(index)
+    if data == redirects:
+        saved = list(folder.glob("archived-*.html"))
+        if len(saved) != 1 or saved[0].name != f"archived-{sha256(regular(saved[0])).hexdigest()}.html":
+            raise ValueError(f"missing or changed original behind {index}")
+    elif OLD.fullmatch(folder.name) or viewer(data):
+        raise ValueError(f"another simulator still opens at {index}, review before publishing")
+
+
+def check_repeats(root, edition, page, redirects, reviewed):
+    """A forgotten verification bookmark must not keep serving an old build."""
+    for folder in sorted(root.iterdir()):
+        match = REPEAT.fullmatch(folder.name)
+        if not match:
+            if int(edition[4:]) >= 105:
+                check_visible_page(folder, redirects, reviewed)
+            continue
+        if folder.is_symlink() or not folder.is_dir():
+            raise ValueError(f"unsafe verification folder {folder}")
+        index = folder/"index.html"
+        data = regular(index)
+        label = "BDX-"+match[1]
+        archives = list(folder.glob("archived-*.html"))
+        if data != redirects:
+            if archives:
+                raise ValueError(f"unexpected archive alongside verification page {index}")
+            if label == edition and data == page and int(match[1]) >= 105:
+                raise ValueError(f"place verification copies in build scratch, outside {root}")
+            if (label == edition and data == page) or folder.name in reviewed:
+                continue
+            raise ValueError(f"unreviewed verification page {index}, check the edition and --retire")
+        if len(archives) != 1:
+            raise ValueError(f"expected one preserved verification page in {folder}")
+        saved = regular(archives[0])
+        if (archives[0].name != f"archived-{sha256(saved).hexdigest()}.html"
+                or identity(saved)[0] != label or int(match[1]) >= int(edition[4:])):
+            raise ValueError(f"wrong preserved verification page in {folder}")
+
+
 def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False,
             forward_legacy=False, upgrade_launcher=False):
     if root.is_symlink() or home.is_symlink():
@@ -122,6 +195,19 @@ def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False
         if forward_legacy or not previous or int(edition[4:]) < 103 or prior_start is None:
             raise ValueError("launcher migration requires a reviewed upgrade to BDX-0103 or newer")
         original = launcher(target, legacy=True)
+        if int(edition[4:]) >= 105:
+            # Resolve the predecessor from the reviewed page on both initial
+            # install and retry. An older launcher archive can coexist, but
+            # cannot stand in for a missing or corrupted BDX-0104 launcher.
+            prior = live/"index.html"
+            if regular(prior) == page:
+                prior = live/f"archived-{previous}.html"
+            prior_page = regular(prior)
+            if sha256(prior_page).hexdigest() != previous:
+                raise ValueError("launcher predecessor digest changed")
+            release, _ = identity(prior_page)
+            if 103 <= int(release[4:]) <= 104:
+                original = launcher(target, crew_only=True)
         if prior_start not in (original, start_bytes):
             raise FileExistsError(start)
     elif prior_start is not None and prior_start != start_bytes:
@@ -187,6 +273,14 @@ def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False
                 raise ValueError("wrong verification edition")
         seen.add(name)
         schedule(root/name, redirects, digest)
+    check_repeats(root, edition, page, redirects, seen)
+    if int(edition[4:]) >= 105:
+        # Checking index.html alone misses copies saved as e.g. simulator.html.
+        for folder in sorted({home, root}):
+            check_other_html(folder)
+        for folder in sorted(root.iterdir()):
+            if not folder.name.startswith(".") and not folder.is_symlink() and folder.is_dir():
+                check_other_html(folder, indexed=True)
     if upgrade_launcher:
         # Validate *before* moving anything, then change the launcher last.
         # The old one still opens the default experiment if interrupted.

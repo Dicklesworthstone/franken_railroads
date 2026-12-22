@@ -315,9 +315,12 @@ function optional(saved,result){
   }
 }
 function prepare(saved,context){
+  if(saved?.schema==="frr.axle-experiment/v1"&&(!saved.edition||!saved.build_id||!saved.edition_mode)){
+    throw Error("Missing edition, build ID or edition mode. Keep this original for inspection. Current trial unchanged.")
+  }
   const older=saved?.edition!==edition
   check(saved?.schema==="frr.axle-experiment/v1"&&typeof saved.edition==="string"&&
-    (!older||/^BDX-009[1-57-9]$/.test(saved.edition))&&
+    (!older||/^BDX-(?:009[1-57-9]|010[34])$/.test(saved.edition))&&
     ["standalone","archive"].includes(saved.edition_mode)&&typeof saved.build_id==="string"&&
     /^[a-f0-9]{64}$/.test(saved.build_id),"Expected an identified ET44AC trial from a supported edition")
   const same=saved.build_id===context.build_id

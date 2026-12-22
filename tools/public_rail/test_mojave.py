@@ -5,6 +5,8 @@ from hashlib import file_digest
 import json
 import math
 import os
+from pathlib import Path
+from tempfile import mkdtemp
 import unittest
 
 import numpy as np
@@ -19,6 +21,27 @@ def feature(arc, a, b, path):
 
 
 class Checks(unittest.TestCase):
+    @unittest.skipUnless(os.getenv("BUILD_SSD"), "requires build scratch")
+    def test_separate_verification(self):
+        folder = Path(mkdtemp(dir=Path(os.environ["BUILD_SSD"])/"scratch"))
+        self.assertEqual(mojave.scratch(folder), folder.resolve())
+        for name in ("current", "../current", "verification-0105-final-c"):
+            self.assertRaisesRegex(ValueError, "verification|export name", mojave.render,
+                                   folder, name, twin.THREE, verify_in=folder)
+        link = folder/"link"
+        link.symlink_to(folder)
+        for outside in (folder/"missing", link, Path(os.environ["BUILD_SSD"])):
+            self.assertRaises(ValueError, mojave.scratch, outside)
+        (folder/"current").mkdir()
+        with (folder/"current/index.html").open("xb") as out:
+            out.write(b"active")
+        self.assertRaisesRegex(ValueError, "outside the installation", mojave.render,
+                               folder, "unmarked-copy", twin.THREE)
+        self.assertRaisesRegex(ValueError, "outside the installation", mojave.render,
+                               folder, "verification-0105-final-a", twin.THREE, verify_in=folder)
+        self.assertEqual((folder/"current/index.html").read_bytes(), b"active")
+        print("Separate verification exports exclude live names and unreviewed destinations.")
+
     def test_topology(self):
         rows = [feature(1, 1, 2, [[1, 1, 0], [2, 2, 3]]),
                 feature(2, 3, 2, [[3, 4, 0], [2, 2, 100]])]
@@ -96,10 +119,20 @@ def assert_tiles(test, route, terrain):
     test.assertEqual(required, set(grids))
 
 
+def verified_export(key):
+    if os.getenv("FRR_CHECK_ROOT"):
+        root = mojave.scratch(os.environ["FRR_CHECK_ROOT"])
+        page = mojave.scratch(os.environ[key])
+        if page.parent != root or not mojave.publish.REPEAT.fullmatch(page.name):
+            raise ValueError("expected a named verification page under FRR_CHECK_ROOT")
+        return page
+    return capture.external(os.environ[key])
+
+
 @unittest.skipUnless(os.getenv("FRR_TWIN"), "requires the offline Mojave export")
 class Corridor(unittest.TestCase):
     def test_archive(self):
-        folder = capture.external(os.environ["FRR_TWIN"])
+        folder = verified_export("FRR_TWIN")
         html = (folder/"index.html").read_bytes()
         data = json.loads(html.split(b'id="relief">', 1)[1].split(b"</script>", 1)[0])
         route = data["route"]
@@ -110,7 +143,9 @@ class Corridor(unittest.TestCase):
         self.assertAlmostEqual(route["path"][-1][0], 112330.10511, places=4)
         self.assertIsNone(route["measured_grade"])
         self.assertIsNone(route["rail_elevation_m"])
-        raw = capture.verified(folder.parent/"us-runs/lines-CA.js", route["layer_sha256"])
+        root = capture.external(os.environ["FRR_LEGACY_ROOT"]) if os.getenv("FRR_CHECK_ROOT") else folder.parent
+        self.assertEqual(route["layer_sha256"], mojave.CALIFORNIA)
+        raw = capture.verified(root/"us-runs/lines-CA.js", route["layer_sha256"])
         rows = {row[0]: row for row in json.loads(raw.split(b"=", 1)[1][:-2])}
         node, previous, vertices = 319653, None, []
         for arc in route["arcs"]:
@@ -135,7 +170,8 @@ class Corridor(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("FRR_TWIN_REPEAT"), "requires the second export")
     def test_repeat(self):
-        a, b = [capture.external(os.environ[key]) for key in ("FRR_TWIN", "FRR_TWIN_REPEAT")]
+        a, b = [verified_export(key) for key in ("FRR_TWIN", "FRR_TWIN_REPEAT")]
+        self.assertFalse((a/"index.html").samefile(b/"index.html"))
         self.assertFalse(a.samefile(b))
         expected = {"index.html"}
         for folder in (a, b):

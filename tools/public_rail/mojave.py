@@ -4,6 +4,7 @@ from base64 import b64encode
 from collections import defaultdict
 from hashlib import sha256
 import math
+import os
 from pathlib import Path
 import re
 
@@ -204,12 +205,28 @@ def inputs(root, repack_from=None):
     return capture.verified(path, VIEWER).decode(), build(root)
 
 
-def render(root, name, three, repack_from=None):
+def scratch(path):
+    """Build verification pages away from user-facing launchers and archives."""
+    folder = Path(path)
+    base = (Path(os.environ["BUILD_SSD"])/"scratch").resolve(strict=True)
+    if folder.is_symlink() or not folder.is_dir() or not folder.resolve().is_relative_to(base):
+        raise ValueError("expected an existing build scratch directory")
+    return folder.resolve(strict=True)
+
+
+def render(root, name, three, repack_from=None, verify_in=None):
     if not re.fullmatch("[A-Za-z0-9_-]+", name):
         raise ValueError("bad export name")
-    folder = root/name
+    if verify_in is not None:
+        if not publish.REPEAT.fullmatch(name):
+            raise ValueError("use a verification-XXXX-final-a or -b name for scratch builds")
+        folder = scratch(verify_in)/name
+    else:
+        folder = root/name
     if folder.exists():
         raise FileExistsError(folder)
+    if (folder.parent/"current/index.html").exists() or (folder.parent/"Start.html").exists():
+        raise ValueError("keep new exports outside the installation with --verify-in")
     source, model = inputs(root, repack_from)
     route = model["route"]
     print(len(route["arcs"]), "links", len(route["path"]), "samples", route["path"][-1][0],
@@ -227,8 +244,9 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("--repack-from", type=Path,
                         help="build a standalone corridor from the original BDX-0085 index.html")
+    parser.add_argument("--verify-in", type=scratch, help="stage a verification pair under BUILD_SSD/scratch")
     parser.add_argument("--name", required=True)
     parser.add_argument("--three", type=Path, default=twin.THREE)
     args = parser.parse_args()
     root = args.root.resolve(strict=True) if args.repack_from else capture.external(args.root)
-    render(root, args.name, args.three.resolve(), args.repack_from)
+    render(root, args.name, args.three.resolve(), args.repack_from, args.verify_in)

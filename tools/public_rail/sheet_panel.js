@@ -1,12 +1,18 @@
-// BDX-0103. The chart is a projection of kernel commits. It shares no clock,
+// The chart is a projection of kernel commits. It shares no clock,
 // vehicles, coordinates or solver state with the 3D Mojave experiments.
 import sheet from "./sheet.js"
 import examples from "../../fixtures/shortline/train-sheet-example.json"
+import executed from "../../fixtures/shortline/crew-sheet-example.json"
+import {laborPanel,stages as dutyNames,crewExplanation} from "./sheet_labor_panel.js"
+import {linePanel} from "./sheet_line_panel.js"
+import compare from "./sheet_compare.js"
+import {comparePanel} from "./sheet_compare_panel.js"
+import {workPanel} from "./work_panel.js"
 
 const {validate,parse,clock,longestTail,at}=sheet
 const palette={East:"#8cdec7",West:"#ffc36b",Work:"#c8afff"}
 const workNames={proposed:"Proposed",granted:"Granted",work_started:"Work starts",work_completed:"Work ends",overrun:"Overrun",released:"Released"}
-const phases=["","Infrastructure","Release","Movement","Grant","Yard","","","Observe"]
+const phases=["","Infrastructure","Release","Movement","Grant","Yard","Crew","","Observe"]
 const group=n=>n.toLocaleString("en-US")
 const seconds=ms=>(ms/1000n)+"."+String(ms%1000n).padStart(3,"0")+" s"
 function duration(ms){
@@ -28,6 +34,7 @@ function svg(parent,name,attributes,text){
 function caption(model,{action:a}){
   const d=model.trains.get(a.train)?.dir
   switch(a.kind){
+    case "crew":return d+" · "+dutyNames[a.stage]
     case "switch":return d+" · consist change"
     case "work":return "Work "+a.id+" · "+workNames[a.stage]
     case "supply":return "Fuel delivery"
@@ -41,6 +48,7 @@ function caption(model,{action:a}){
 function explain(model,row){
   if(!row)return "The trains have assigned routes. No event has committed yet."
   const {action:a,fuel}=row
+  if(a.kind==="crew")return crewExplanation(a)
   if(a.kind==="work"){
     const n=a.units.length,scope=n===1?"section "+a.units[0]:n+" sections"
     return {
@@ -90,14 +98,15 @@ function rows(model){
 }
 function drawChart(plot,model){
   const lanes=rows(model),w=Math.max(220,Math.round(plot.getBoundingClientRect().width)),phone=w<490
-  const x0=phone?29:45,x1=w-(phone?50:82),top=32,rh=phone?40:36,h=top+lanes.length*rh+5
+  const x0=phone?29:45,x1=w-(phone?50:82),top=32,rh=phone?40:36,crewHeight=model.duties?66:0
+  const h=top+crewHeight+lanes.length*rh+5
   const {events,work}=model
   const start=events[0]?.t??0n,end=events.at(-1)?.t??start
   const span=end-start||1n
   const position=t=>x0+Number(t-start)/Number(span)*(x1-x0)
   const x=i=>position(i?events[i-1].t:start)
   const index=new Map(lanes.map((n,i)=>[n,i])),labels=[]
-  const y=n=>top+rh*index.get(n)
+  const y=n=>top+crewHeight+rh*index.get(n)
   plot.replaceChildren()
   plot.setAttribute("viewBox",[0,0,w,h].join(" "))
   plot.style.height=h+"px"
@@ -123,9 +132,36 @@ function drawChart(plot,model){
   for(let t=first;t<=end;t+=spacing){
     const xx=position(t)
     svg(plot,"path",{d:"M"+xx+" 24 V"+(h-5),stroke:"#42545f","stroke-dasharray":"2 4"})
-    label(plot,xx,17,(t/BigInt(unit))+(unit===60000?" min":unit===1000?" s":" ms"),"#a8bdc9","middle",11)
+    const text=label(plot,xx,17,(t/BigInt(unit))+(unit===60000?" min":unit===1000?" s":" ms"),"#a8bdc9","middle",11)
+    const half=text.getComputedTextLength()/2
+    text.setAttribute("x",Math.max(half+1,Math.min(w-38-half,xx)))
   }
   label(plot,w-3,17,"Now","#b6c6d1","end",11)
+  const crewLabels=[]
+  if(model.duties)for(const [j,r] of [...model.trains.values()].entries()){
+    const y=top+30*j
+    label(plot,x0-8,y+16,phone?r.dir[0]:r.dir,palette[r.dir],"end",12)
+    crewLabels.push(label(plot,w-3,y+16,"","#c7d8dd","end",phone?10:12))
+    const colors=["#b8abef","#6cbbcc","#f6bd68","#94d5a1"]
+    for(const [i,e] of r.duty.steps.entries()){
+      const stage=e.action.stage,release=stage==="released",next=r.duty.steps[i+1]
+      const g=svg(plot,"g",{"data-event":e.i,"data-duty":stage})
+      svg(g,"title",{},caption(model,e)+" · "+clock(e.t))
+      const width=Math.max(1,x(next?.i??events.length)-x(e.i))
+      if(release)svg(g,"path",{d:"M"+x(e.i)+" "+y+" v24",stroke:"#fff","stroke-width":3})
+      else {
+        const color=colors[Object.keys(dutyNames).indexOf(stage)]
+        svg(g,"rect",{x:x(e.i),y,width,height:23,rx:2,fill:color,"fill-opacity":next?1:.45,stroke:"#11232c"})
+        if(width>83)label(g,x(e.i)+width/2,y+16,dutyNames[stage],"#13232a","middle",11)
+      }
+    }
+    for(const e of r.duty.checks)if(e.action.stage==="audit"){
+      const g=svg(plot,"g",{"data-event":e.i,"data-duty":"audit"})
+      svg(g,"title",{},caption(model,e)+" · "+clock(e.t))
+      svg(g,"path",{d:"M"+x(e.i)+" "+y+" l7 9 -7 9 -7 -9 Z",fill:"#ff8968",stroke:"#11232c"})
+      label(g,x(e.i),y+13,"!","#13232a","middle",11)
+    }
+  }
   function band(n,from,until,dir,striped=false){
     if(!index.has(n))return
     const color=palette[dir],work=dir==="Work",width=Math.max(1,x(until||events.length)-x(from))
@@ -153,6 +189,10 @@ function drawChart(plot,model){
   function paint(frame){
     cursor.setAttribute("transform","translate("+x(frame.index)+" 0)")
     cursor.setAttribute("visibility",frame.row?"visible":"hidden")
+    for(const [j,el] of crewLabels.entries()){
+      const t=frame.crew.trains[j]
+      el.textContent=t.release?"Released":t.open?"On duty":"Assigned"
+    }
     for(const [i,n] of lanes.entries()){
       const state=frame.tracks.get(n),el=labels[i]
       el.setAttribute("fill",state?palette[state.dir??"Work"]:"#899da8")
@@ -187,19 +227,28 @@ function trainCard(el,r,current){
   ].filter(Boolean).join(" · ")))
 }
 
-function comparison(el,pair,model,local){
+function comparison(el,pair,model,local,crew,frame,reference){
   el.replaceChildren()
+  if(reference){
+    el.append(node("strong","Reference → active sheet"),
+      node("span",reference.complete?"Select the final event to compare completed records.":
+        "At least one export is paused. Only observed events are shown. Final differences are unavailable."))
+    return
+  }
   if(local){
     el.append(node("strong","Local export"),node("span",model.source.status==="paused"?
       "The trace ends at the last commit. Bands reaching the edge without a release remain open.":
       "The trace ends at the last commit. Paired examples use their own inputs."))
     return
   }
-  const last=s=>s.events.at(-1).t
+  const last=s=>s.events.findLast(e=>e.action.kind==="rear_clear").t
   const diff=last(pair.protected)-last(pair.control)
-  el.append(node("strong","Work adds "+duration(diff)),
+  const fuel=s=>s.totals.at(-1).consumed
+  const before=fuel(pair.control),after=fuel(pair.protected)
+  el.append(node("strong","Full runs · Work adds "+duration(diff)),
     node("span","Last rear clear · "+clock(last(pair.control))+" → "+clock(last(pair.protected))),
-    node("span","Fuel used · "+group(pair.protected.totals.at(-1).consumed)+" mL in each run"))
+    node("span","Fuel used · "+(before===after?group(after)+" mL in each run":group(before)+" → "+group(after)+" mL")))
+  if(model.duties)crew.compare(el,pair,frame)
 }
 
 function matchCursor(old,next,i){
@@ -208,14 +257,19 @@ function matchCursor(old,next,i){
   if(!row)return 0
   const a=row.action
   if(a.kind==="work")return next.events.find(e=>e.action.kind==="enter")?.i??0
-  return next.events.find(e=>e.action.kind===a.kind&&e.action.train===a.train&&
+  return next.events.find(e=>e.action.kind===a.kind&&e.action.train===a.train&&e.action.stage===a.stage&&
     e.action.step===a.step&&(e.action.kind!=="meter"||e.t===row.t))?.i??0
 }
 
-export function trainSheet($){
+export function trainSheet($,engine,models){
   const box=$("sheet"),plot=$("sheetPlot"),slider=$("sheetPosition"),select=$("sheetJump")
   const api={}
-  let pair,model,chart,current=0,ticket=0,local=false
+  let pair,model,chart,current=0,ticket=0,local=false,reference=null
+  const crew=laborPanel($,{node,jump,duration})
+  const line=linePanel($,{node,svg,duration,caption,seek,redraw,engine,models})
+  // Planner pairs are backed by bundled cards. The fixed demonstration tour
+  // is specific to the original two examples, including its stop captions.
+  const contrast=comparePanel($,{node,duration})
   const text=(id,value)=>{$("sheet"+id).textContent=value}
   function jump(el,name,i){
     const b=node("button",name)
@@ -233,7 +287,7 @@ export function trainSheet($){
     text("Key",row?"Round "+k.round+" · "+k.target+" / "+k.oseq:"Use the arrow keys to step by commit.")
     const stages=$("sheetStages")
     // Keep the same button nodes focused when stepping within a single interval.
-    const scope=a?.kind==="work"?"work"+a.id:a?.unit?a.train+"-"+a.step:""
+    const scope=a?.kind==="crew"?"crew"+a.train:a?.kind==="work"?"work"+a.id:a?.unit?a.train+"-"+a.step:""
     if(stages.dataset.scope!==scope){
       stages.dataset.scope=scope
       stages.replaceChildren()
@@ -242,6 +296,9 @@ export function trainSheet($){
         for(const [stage,name] of [["enter","Entry"],["exit","Head out"],["clear","Rear clear"]]){
           if(span[stage])jump(stages,name,span[stage])
         }
+      }else if(a?.kind==="crew"){
+        const {checks}=model.trains.get(a.train).duty
+        for(const e of checks)jump(stages,dutyNames[e.action.stage],e.i)
       }else if(a?.kind==="work"){
         const p=model.work.find(p=>p.id===a.id)
         for(const stage of Object.keys(workNames).filter(s=>p[s]).sort((l,r)=>p[l]-p[r]))jump(stages,workNames[stage],p[stage])
@@ -254,8 +311,13 @@ export function trainSheet($){
     text("Fuel",model.source.fuel_enabled?"Fuel through this event · mL\nDelivered "+group(f.acquired)+
       " · Transferred "+group(f.refuelled)+" · Used "+group(f.consumed):"No fuel meter in this run")
   }
-  function seek(i){
+  function seek(i,time){
+    if(time===undefined)line.stop()
     const end=model.events.length
+    if(time!==undefined&&current===i){
+      line.render(i,time)
+      return
+    }
     current=Math.max(0,Math.min(end,i))
     const frame=at(model,current)
     slider.value=select.value=String(current)
@@ -263,32 +325,64 @@ export function trainSheet($){
     $("sheetNext").disabled=current===end
     text("Count",current+" / "+end)
     slider.setAttribute("aria-valuetext",select.selectedOptions[0].textContent)
-    chart.paint(frame)
+    if(!$("sheetTimer").hidden)chart.paint(frame)
+    line.render(current,time)
     details(frame)
+    crew.paint(model,frame)
+    comparison($("sheetComparison"),pair,model,local,crew,frame,reference)
+    contrast.paint(frame)
     for(const b of $("sheetJumps").children)b.setAttribute("aria-pressed",Number(b.dataset.jump)===current)
   }
   function redraw(){
     if(box.open&&model){
+      if($("sheetTimer").hidden){line.resize();return}
       chart=drawChart(plot,model)
       chart.paint(at(model,current))
     }
   }
-  function load(m,fromFile=false){
+  function pairViews(custom,unit){
+    reference=custom
+    const other=custom?custom.left:local?null:model===pair.protected?pair.control:pair.protected
+    const label=custom?"Reference":model===pair.protected?"No work":"With work"
+    line.prepareRun(model,other,label,unit,!local,!local&&!custom&&!pair.window)
+    contrast.set(model,custom??(local?null:compare.pairOf(pair.control,pair.protected)),!!custom)
+  }
+  function changeReference(next){
     ticket++
-    const old=model,keep=!local&&!fromFile&&old
+    text("Error","")
+    pairViews(next,Number($("lineSection").value))
+    if(next){
+      $("lineSync").checked=true
+      line.show(true)
+    }else redraw()
+    seek(current)
+  }
+  function load(m,fromFile=false,windowIndex){
+    ticket++
+    line.stop()
+    const old=model,keep=!local&&!fromFile&&old&&!!old.duties===!!m.duties
     model=m
     local=fromFile
     const src=m.source,end=m.events.length
     const tail=longestTail(m)
-    const start=keep?matchCursor(old,m,current):local?end:tail?.exit??end
+    const start=windowIndex??(keep?matchCursor(old,m,current):local||old&&m.duties?end:tail?.exit??end)
     current=start
     text("Error","")
     $("sheetWork").setAttribute("aria-pressed",m===pair.protected)
     $("sheetBase").setAttribute("aria-pressed",m===pair.control)
+    $("sheetTrack").setAttribute("aria-pressed",!local&&!m.duties)
+    $("sheetCrew").setAttribute("aria-pressed",!local&&!!m.duties&&!pair.window)
+    $("sheetCrew").textContent=pair.window?"Original crew meet":"Crew time & pay"
+    $("sheetPlan").textContent=pair.window?"Back to work windows":"Work windows"
+    crew.prepare(m)
+    pairViews(null,tail?.unit)
     $("sheetStages").removeAttribute("data-scope")
     const paused=src.pending?"Paused · "+src.pending+" pending · last commit "+(end?clock(m.events.at(-1).t):"none"):"Complete"
-    text("Status",(fromFile?"Local file · ":"Bundled pair · ")+"Synthetic "+(src.card.includes("mini")?"Shortline Mini":"Shortline")+" · Seed "+src.seed+" · "+
-      src.operation+" · "+paused+" · "+end+" commits")
+    const version=m.duties?"v2 · "+(src.crew_pay?"Rates "+src.crew_pay.digest.slice(0,12):"No rate card"):"v1 · Track only"
+    const origin=fromFile?"Local file":pair.window??"Bundled pair"
+    text("Status",origin+" · Synthetic "+(src.card.includes("mini")?"Shortline Mini":"Shortline")+" · Seed "+src.seed+" · "+
+      src.operation+" · "+paused+" · "+end+" commits · "+version)
+    $("sheetSave").title="Save the full active export as "+sheet.filename(m)
     slider.max=String(end)
     slider.disabled=!end
     const items=document.createDocumentFragment()
@@ -297,11 +391,11 @@ export function trainSheet($){
     select.replaceChildren(items)
     const jumps=$("sheetJumps")
     jumps.replaceChildren()
-    const first=kind=>m.events.find(e=>e.action.kind===kind||e.action.stage===kind)?.i
+    const first=kind=>m.events.find(e=>e.action.kind===kind||e.action.kind==="work"&&e.action.stage===kind)?.i
     if(tail)jump(jumps,"Longest rear hold · "+duration(tail.dt),tail.exit)
     for(const [stage,name] of [["meter","Meter"],["overrun","Overrun"],["released","Release"],["enter","First entry"]]){
       const i=first(stage)
-      if(i)jump(jumps,name,i)
+      if(i)jump(jumps,m.duties&&stage==="released"?"Work release":name,i)
     }
     if(end)jump(jumps,src.pending?"Last commit":"Finish",end)
     jumps.hidden=!jumps.childElementCount
@@ -311,12 +405,19 @@ export function trainSheet($){
       "Rows show "+lanes.length+" traversed or planned sections out of "+m.units.size+". Distance is listed in the train cards and section events. Order along the route sets the vertical scale.",
       "Colors show the recorded history. The cursor uses exact integer milliseconds and commit order within each tick. The arrows step one commit. Home and End jump to the limits. A release can precede entry at the same time.",
       "The two cards show planned departure consists, assigned locomotives and crews. Fuel counts whole millilitres during powered head traversal only. Idling and yard work are excluded.",
+      ...(m.duties?["Crew rows show committed work for the operating carrier "+src.trains[0].carrier+". A translucent final band is still open. Amounts come from the native ledger and exclude unreleased work. Checks refer to the selected pair at its own transitions.",
+        "Crew card · "+src.crew_card_digest,"Rate card · "+(src.crew_pay?.digest??"None supplied")]:[]),
       local?"This file passed structural and sequence checks. Only the native program can verify the checkpoint and reproduce the trace.":
-        "Paired examples use the same freight, equipment, crews, power pool and fuel card. Work changes the schedule. Switching examples follows the same movement when present.",
+      "Paired examples use the same freight, equipment, crews, power pool and fuel card. Work changes the schedule. Switching examples follows the same movement when present.",
+      "Dispatch uses the actual route endpoints. Hatched sections have work or a rear hold. A diamond marks the turnout from outgoing entry to incoming rear clearance. The arrow, white rear bar and distance estimate use constant speed. Position stops at each head exit until the next entry. Terminal staging is outside this network.",
+      "Wait counts time between head exit and the next entry. Travel and wait exclude departure preparation and final draw-out. Section counters include the elapsed part of an open hold. Only the native events change duty totals and fuel.",
+      "The comparison in Dispatch includes all events in the other run through the replay clock. A manual step can select an earlier phase at the same clock in this run. The summary below compares the recorded runs at completion.",
+      local?"Local sheets carry no vehicle and tank cards. Rolling stock is available with the bundled examples.":
+      "Rolling stock shows the consist at the selected event. It uses the bundled Shortline cards for car lengths, axle spacing, loads, restrictions, traction and fuel. The studio shells are illustrations.",
       "Input · "+src.input_digest,"Topology · "+src.topology_digest,"Trace · "+src.trace,"Checkpoint · "+src.checkpoint_digest
     ].join("\n"))
-    comparison($("sheetComparison"),pair,m,local)
-    redraw()
+    if(!old||!fromFile&&!!old.duties!==!!m.duties)line.show(!!m.duties)
+    else redraw()
     seek(start)
   }
   function open(){
@@ -324,14 +425,21 @@ export function trainSheet($){
     api.onOpen?.()
     box.showModal()
     if(!pair){
-      pair={protected:validate(examples.protected),control:validate(examples.control)}
+      pair={protected:validate(executed.protected),control:validate(executed.control)}
       load(pair.protected)
     }else redraw()
     slider.focus({preventScroll:true})
   }
   $("sheetButton").onclick=open
   $("sheetClose").onclick=()=>box.close()
-  box.addEventListener("close",()=>{ticket++})
+  function choose(source){
+    const control=!local&&model===pair.control
+    pair={protected:validate(source.protected),control:validate(source.control)}
+    load(control?pair.control:pair.protected)
+  }
+  $("sheetTrack").onclick=()=>choose(examples)
+  $("sheetCrew").onclick=()=>choose(executed)
+  box.addEventListener("close",()=>{ticket++;line.close()})
   $("sheetBase").onclick=()=>load(pair.control)
   $("sheetWork").onclick=()=>load(pair.protected)
   $("sheetPrev").onclick=()=>seek(current-1)
@@ -340,12 +448,18 @@ export function trainSheet($){
   slider.oninput=()=>seek(Number(slider.value))
   plot.onclick=e=>seek(chart.pick(e))
   box.addEventListener("keydown",e=>{
-    if(e.altKey||e.metaKey||e.ctrlKey||e.target===select)return
+    if(e.altKey||e.metaKey||e.ctrlKey||e.target.tagName==="SELECT"||
+      e.target.type==="range"&&e.target!==slider)return
     const next={ArrowLeft:current-1,ArrowRight:current+1,Home:0,End:model.events.length}[e.key]
     if(typeof next==="number"){e.preventDefault();seek(next)}
   })
   $("sheetOpen").onclick=()=>$("sheetFile").click()
-  $("sheetFile").onchange=async e=>{
+  $("sheetPair").onclick=()=>$("sheetRefFile").click()
+  $("sheetForget").onclick=()=>changeReference(null)
+  $("sheetFile").onchange=e=>readFile(e,false)
+  $("sheetRefFile").onchange=e=>readFile(e,true)
+  async function readFile(e,asReference){
+    line.stop()
     const f=e.target.files[0]
     if(!f)return
     e.target.value=""
@@ -353,19 +467,47 @@ export function trainSheet($){
     try{
       if(f.size>sheet.byteLimit)throw Error("Sheet exceeds 8 MiB")
       const raw=await f.text()
-      if(job===ticket)load(parse(raw),true)
+      if(job!==ticket)return
+      const parsed=parse(raw)
+      if(asReference)changeReference(compare.pairOf(parsed,model))
+      else{
+        if(pair.window)pair={protected:validate(executed.protected),control:validate(executed.control)}
+        load(parsed,true)
+      }
     }catch(err){
-      if(job===ticket)text("Error","Sheet refused. "+err.message.replace(/[.]?$/,".")+" The previous sheet remains open.")
+      if(job===ticket)text("Error",(asReference?"Reference":"Sheet")+" refused. "+
+        err.message.replace(/[.]?$/,".")+" The previous sheet remains open.")
     }
   }
   $("sheetSave").onclick=()=>{
     const a=node("a",""),src=model.source
-    a.download="shortline-"+src.seed+"-"+src.trace.slice(0,12)+".json"
+    a.download=sheet.filename(model)
     a.href=URL.createObjectURL(new Blob([JSON.stringify(src)+"\n"],{type:"application/json"}))
     a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),30000)
   }
-  new ResizeObserver(redraw).observe(plot.parentElement)
+  new ResizeObserver(redraw).observe(plot.closest(".sheetChart"))
+  const disposeWork=workPanel($,{node,svg,duration,caption,
+    prepare(){ticket++;line.stop();api.onOpen?.()},
+    replay({run,control,site,work,start},i,carId){
+      ticket++
+      if(!box.open)box.showModal()
+      const time=clock(run.model.events[run.model.work[0].granted-1].t)
+      const kind=start==="early"?"1 ms early":start==="exact"?"At clearance":"Work windows"
+      pair={protected:run.model,control:control.model,window:kind+" · "+site+
+        " · grant "+time+" · "+work+" min job"}
+      $("lineSync").checked=true
+      load(pair.protected,false,i)
+      line.showArrival(run.model.events[i-1].action.train,carId)
+      if(carId===undefined){
+        box.scrollTop=0
+        slider.focus({preventScroll:true})
+      }else{
+        $("stockFocus").focus({preventScroll:true})
+        $("stockStage").scrollIntoView({block:"center"})
+      }
+    }})
+  api.dispose=()=>{disposeWork();line.close()}
   if(location.hash==="#sheet")open()
   return api
 }

@@ -14,9 +14,13 @@ const source=read("relief").route
 const trials=require("./trial.js")
 const context={engine,models,source,edition_mode:read("relief").standalone?"standalone":"archive",
   build_id:html.match(/id="edition" data-build="([a-f0-9]{64})"/)[1]}
+const modes=["distributed","coupled","axles","brakes","slide","geared","suspension","crosslevel","separation"]
 const oldFiles=["0091/distributed","0092/distributed","0092/service","0093/wheel-slide","0094/geared",
   "0095/suspension","0097/crosslevel","0098/separation","0098/reload","0098/reopening",
-  "0099/comparison","0099/stopped"]
+  ...modes.map(mode=>"0099/"+mode),"0099/comparison","0099/stopped","0099/rechecked","0103/distributed",
+  ...modes.map(mode=>"0104/standalone/"+mode),"0104/standalone/comparison","0104/standalone/stopped",
+  "0104/standalone/rechecked"]
+const unstamped=()=>join(process.env.FRR_EVIDENCE,"coupled-views","coupled-trial.json")
 function evidence(name){
   return join(process.env.FRR_EVIDENCE,"evidence-"+name+".json")
 }
@@ -30,6 +34,11 @@ function calculate({car,reverse,train,origin_m,requested_origin_m,input}){
   return run
 }
 function legacy(){
+  assert.equal(new Set(oldFiles).size,35)
+  const early=trials.parse(fs.readFileSync(unstamped(),"utf8"))
+  assert.equal(early.schema,"frr.axle-experiment/v1")
+  assert.equal(early.build_id,undefined)
+  assert.throws(()=>trials.prepare(early,context),/Missing edition, build ID/)
   for(const name of oldFiles){
     const saved=trials.parse(fs.readFileSync(evidence(name),"utf8"))
     const {run,origin,detail,ref}=trials.prepare(saved,context)
@@ -49,7 +58,6 @@ function legacy(){
 }
 if(process.argv.includes("--legacy"))legacy()
 
-const modes=["distributed","coupled","axles","brakes","slide","geared","suspension","crosslevel","separation"]
 function save(name,bytes){
   if(process.env.FRR_SHOTS)fs.writeFileSync(join(process.env.FRR_SHOTS,name),bytes,{flag:"wx"})
 }
@@ -87,7 +95,10 @@ async function browser(){
     async function download(name){
       const event=page.waitForEvent("download")
       await el("saveTrace").click()
-      const stream=await(await event).createReadStream(),parts=[]
+      const record=await event
+      const label=context.edition_mode==="archive"?"national":"standalone"
+      assert.equal(record.suggestedFilename(),"et44ac-"+edition+"-"+label+"-"+context.build_id.slice(0,12)+".json")
+      const stream=await record.createReadStream(),parts=[]
       for await(const block of stream)parts.push(block)
       const bytes=Buffer.concat(parts)
       if(name)save(name,bytes)
@@ -195,6 +206,12 @@ if(process.argv.includes("--browser"))browser().catch(e=>{console.error(e);proce
 
 async function older({start,el,download,upload,ready}){
   await start("axles")
+  const before=await download()
+  await upload("openTrial",unstamped())
+  await el("openStatus").filter({hasText:/Trial refused.*Missing edition, build ID.*unchanged/}).waitFor()
+  assert.ok(await el("reuseInputs").isHidden())
+  assert.deepEqual(await download(),before)
+  console.log("Unidentified coupled trial refused without changing the active experiment")
   const result=[]
   for(const name of oldFiles){
     const original=JSON.parse(fs.readFileSync(evidence(name),"utf8"))
@@ -214,9 +231,13 @@ async function older({start,el,download,upload,ready}){
     assert.equal(copy.edition,edition)
     assert.equal(copy.build_id,context.build_id)
     assert.deepEqual(copy.train,original.train)
-    if(name.startsWith("0099/")){
+    if(name.startsWith("0099/")||name.startsWith("0103/")||name.startsWith("0104/")){
       assert.deepEqual(copy.inspection,original.inspection)
       if(original.reference_comparison)assert.deepEqual(copy.reference_comparison,original.reference_comparison)
+      if(original.observations){
+        assert.deepEqual(copy.observations,original.observations)
+        assert.deepEqual(copy.comparison,original.comparison)
+      }
     }
     if(name==="0097/crosslevel")original.input.ride={rail_k_factor:1,rail_c_factor:1,...original.input.ride}
     assert.deepEqual(copy.input,original.input)
@@ -233,7 +254,7 @@ async function older({start,el,download,upload,ready}){
     result.push(row)
   }
   const matches=result.filter(x=>!x.difference).length
-  assert.equal(result.length,12)
+  assert.equal(result.length,35)
   console.log("older",result.length,"rerun,",matches,"exact matches,",result.length-matches,"different")
   save("older.json",JSON.stringify(result,null,2))
 }

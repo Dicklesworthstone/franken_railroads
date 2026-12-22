@@ -14,7 +14,9 @@ Never re-fetch refused sources. To rebuild choose another new directory name.
 """
 import argparse
 from fractions import Fraction
+from hashlib import sha256
 from io import BytesIO
+import json
 import math
 import os
 from pathlib import Path
@@ -207,6 +209,15 @@ ORACLE = {
 }
 
 
+def stage_file(path, data):
+    try:
+        with path.open("xb") as output:
+            output.write(data)
+    except FileExistsError:
+        if path.is_symlink() or not path.is_file() or path.read_bytes() != data:
+            raise ValueError(f"changed renderer input {path}") from None
+
+
 def renderer_source(root):
     """Keep all transitive renderer imports on one revision despite concurrent edits."""
     dest = Path(os.environ["BUILD_SSD"]).resolve(strict=True)/"franken_railroads"/F3D_REV
@@ -219,31 +230,67 @@ def renderer_source(root):
             name = Path(item.name)
             if not item.isfile() or (item.name != "LICENSE" and name.parent != Path("tools/ingest")):
                 continue
-            body = archive.extractfile(item).read()
-            path = dest/name.name
-            try:
-                with path.open("xb") as output:
-                    output.write(body)
-            except FileExistsError:
-                if path.read_bytes() != body:
-                    raise ValueError(f"changed renderer input {path}") from None
+            stage_file(dest/name.name, archive.extractfile(item).read())
     return dest
 
 
+def probe_inputs(root):
+    """Use both pinned files from one real build, even after a probe upgrade."""
+    live = root/"out/browser-probe"
+    if live.is_symlink() or not live.is_dir():
+        raise FileNotFoundError(live)
+    backups = sorted(p for p in live.iterdir() if re.fullmatch(r"previous-[0-9]{8}T[0-9]{6}Z", p.name))
+    for folder in [live, *backups]:
+        files = [(folder/Path(name).name, digest) for name, digest in ASSETS.items()]
+        if (folder.is_symlink() or not folder.is_dir()
+                or any(p.is_symlink() or not p.is_file() for p, _ in files)):
+            continue
+        try:
+            return {p.name: capture.verified(p, digest) for p, digest in files}
+        except (FileNotFoundError, ValueError):
+            continue
+    raise ValueError(f"{live}: no complete JS and Wasm pair matches the pinned SHA-256 digests")
+
+
 def render_flags(three, root=F3D):
-    for base, files in [(root, ASSETS), (three, ORACLE)]:
-        for name, digest in files.items():
-            capture.verified(base/name, digest)
+    inputs = probe_inputs(root)
+    for name, digest in ORACLE.items():
+        capture.verified(three/name, digest)
     renderer = renderer_source(root)
-    return ["--bundle", "--format=iife", "--minify", "--loader:.wasm=binary",
+    # A concurrent probe build may rotate the live directory between checking
+    # it and invoking esbuild. Give the bundler the exact bytes just verified.
+    pin = sha256("".join(ASSETS.values()).encode("ascii")).hexdigest()
+    package = renderer.parent/("browser-probe-"+pin)
+    package.mkdir(exist_ok=True)
+    if package.is_symlink():
+        raise ValueError(f"unexpected package link {package}")
+    for name, data in inputs.items():
+        stage_file(package/name, data)
+    return ["--bundle", "--format=iife", "--minify", "--loader:.wasm=binary", "--loader:.toml=text",
             "--define:import.meta.url=undefined",
             "--alias:f3d-renderer="+str(renderer/"three_renderer.mjs"),
-            "--alias:f3d-package="+str(root/"out/browser-probe"),
+            "--alias:f3d-package="+str(package),
             "--alias:three="+str(three/"build/three.module.js"),
             "--alias:rail-orbit="+str(three/"examples/jsm/controls/OrbitControls.js")]
 
 
+def check_work_inputs(root):
+    """Fail before packaging if the native grid and its source cards diverge."""
+    book = json.loads(capture.verified(root/"work-windows.json",
+                                       "f2f40a3ea658a6c791e97e4df4fcacb9a0377dcdb8d164817911fcd633be579d"))
+    edges = json.loads(capture.verified(root/"work-boundaries.json",
+                                        "7d59ce6141a0f60069da94b4378b80431de6a5a5415e78779fd164fc466a39cc"))
+    starts = json.loads(capture.verified(root/"work-starts.json",
+                                         "a0ce7bacf429a24a258ed669acc0fafb1b71cc3427f01035cb711d675d7e3dc0"))
+    for key in ("inputs", "xtaskSha256", "crewSha256"):
+        if not edges[key] == starts[key] == book[key]:
+            raise ValueError("work experiments differ on "+key)
+    for card in ("retimed-freight", "replay-equipment", "power-pool", "replay-fuel", "replay-crews", "replay-crew-pay"):
+        capture.verified(root/(card+".json"), book["inputs"][card])
+
+
 def bundle(three):
+    check_work_inputs(HERE.parent.parent/"fixtures/shortline")
     built = subprocess.check_output(["esbuild", str(HERE/"twin.js"), *render_flags(three)], timeout=90)
     notices = [subprocess.check_output(["git", "-C", str(F3D), "show", F3D_REV+":LICENSE"], timeout=30),
                (three/"LICENSE").read_bytes()]

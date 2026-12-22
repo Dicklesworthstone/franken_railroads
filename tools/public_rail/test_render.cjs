@@ -284,17 +284,124 @@ function exercise(){
   return {checks,penetration,knots,bodies,tested,meshes:seen.size,overlaps,interfaces,triangles}
 }
 
+// Inspect the composed Wasm world transforms rather than the canvas labels.
+// Dimensions and rates here are the independent seed 42 equipment values.
+function crossings(){
+  const {engine}=JSON.parse(document.getElementById("payload").textContent)
+  const plan=line.prepare(sheet.validate(examples.protected))
+  const stockData=vehicles.bind(vehicles.cards(davis,effort),plan)
+  const direction=new T.Group(),rig=new Poses(),pool=new Map()
+  const point=(node,x=0,y=0)=>new T.Vector3(x,y,0).applyMatrix4(node.matrixWorld)
+  const hit=(p,x,y,name)=>{
+    if(!(Math.abs(p.x-x)<1e-8&&Math.abs(p.y-y)<1e-8&&Math.abs(p.z)<1e-8))
+      throw Error(name+" world position "+p.toArray()+" expected "+x+","+y+",0")
+  }
+  function body(v){
+    if(!pool.has(v)){
+      const b=inspectionVehicle(v,engine)
+      direction.add(b)
+      pool.set(v,b)
+    }
+    return pool.get(v)
+  }
+  let passes=0,bodies=0,wheels=0
+  for(const train of [0,1]){
+    const sign=train?-1:1,speed=train?16000:11080,n=train?10:11
+    const posts=vehicles.posts(stockData,plan,train)
+    for(const post of posts){
+      const clear=plan.model.events[post.clear-1].t
+      for(const t of [post.leave,post.axle-1n,post.axle,clear]){
+        const view=line.atTime(plan,t)
+        const s=vehicles.inspect(stockData,plan,view,train)
+        const pose=placeConsist(s,{train,index:0,lens:"passage",post,visible:true},direction,body)
+        if(pose.count!==n||direction.children.filter(o=>o.visible).length!==n)throw Error("missing or stale car")
+        rig.solve([direction])
+        const dx=Math.floor(Number(t-post.leave)*speed/1000)
+        const head=(!post.next?Math.min(dx,22000+21000*(n-1)):dx)/1000
+        let front=head,passed=0
+        for(const [i,c] of s.cars.entries()){
+          const b=pool.get(c.vehicle),length=i?21:22,r=i ? .459 : engine.wheel_m/2
+          const x=metres=>sign*(front-metres)
+          const ends=b.shell.jaws.map(o=>point(o)).sort((a,b)=>sign*(b.x-a.x))
+          hit(ends[0],x(0),.894,"leading coupler")
+          hit(ends[1],x(length),.894,"trailing coupler")
+          const byPosition=(a,b)=>sign*(point(b).x-point(a).x)
+          const trucks=[...b.trucks].sort(byPosition),pivot=i?2.5:3
+          hit(point(trucks[0]),x(pivot),0,"leading pivot")
+          hit(point(trucks[1]),x(length-pivot),0,"trailing pivot")
+          const offsets=i?[1.5,3.5,17.5,19.5]:[1.5,3,4.5,17.5,19,20.5]
+          const axles=trucks.flatMap(o=>o.wheels).sort(byPosition)
+          if(axles.length!==offsets.length)throw Error("missing axle")
+          const phase=(Number(post.at)/1000+head)/r
+          for(const [k,w] of axles.entries()){
+            const center=point(w)
+            hit(center,x(offsets[k]),r,"wheel center")
+            hit(point(w,0,-r),x(offsets[k])-sign*r*Math.sin(phase),r*(1-Math.cos(phase)),"tread rotation")
+            if(sign*center.x>=-1e-8)passed++
+            wheels++
+          }
+          front-=length
+          bodies++
+        }
+        const expected=t===post.leave?0:(train?42:46)-(t<post.axle?1:0)
+        if(passed!==expected||((front>=-1e-8)!==(t===clear)))throw Error("axles versus rear at "+post.unit+" tick "+t)
+      }
+      passes++
+    }
+  }
+  rig.dispose()
+  return {passes,bodies,wheels}
+}
+
 function bundle(){
   const cwd=__dirname
   const flags=JSON.parse(execFileSync("python3",["-B","-c",
     "import json,twin;print(json.dumps(twin.render_flags(twin.THREE)))"],{cwd,encoding:"utf8"}))
   return execFileSync("esbuild",flags,{cwd,maxBuffer:16000000,encoding:"utf8",input:`
     import * as T from "three"
-    import {trucks,stock,gearbox,suspensionKit,axleSection} from "./iron.js"
+    import {trucks,stock,gearbox,suspensionKit,axleSection,inspectionVehicle} from "./iron.js"
+    import {placeConsist} from "./sheet_stock_scene.js"
+    import vehicles from "./sheet_stock.js"
+    import line from "./sheet_line.js"
+    import sheet from "./sheet.js"
+    import examples from "../../fixtures/shortline/train-sheet-example.json"
+    import davis from "../../crates/frr-gen/cards/davis-sl1-v1.toml"
+    import effort from "../../crates/frr-gen/cards/tedb-sl1-v1.toml"
     import {rails} from "./country.js"
     import {geometry} from "./axles.js"
-    import {Poses} from "./render.js"
-    window.result=(${exercise.toString()})()
+    import {Poses,display} from "./render.js"
+    window.geometryTest=()=> (${exercise.toString()})()
+    window.postTest=()=> (${crossings.toString()})()
+    window.lifecycle=async()=>{
+      const results=[],errors=[]
+      for(const when of ["before device","in flight","after frame"]){
+        const stage=document.createElement("div")
+        stage.style.cssText="width:240px;height:180px;position:fixed;left:0;top:0"
+        document.body.append(stage)
+        const scene=new T.Scene(),eye=new T.PerspectiveCamera(50,4/3,.1,100)
+        eye.position.z=4
+        const box=new T.Mesh(new T.BoxGeometry(),new T.MeshBasicMaterial({color:0xa03027}))
+        scene.add(box)
+        const view=display(stage,scene,eye,e=>errors.push(e.message))
+        if(when!=="before device"){
+          await view.present()
+          if(view.canvas.dataset.ready!=="true")throw Error("no initial frame")
+          box.position.x=1
+          const next=view.present()
+          if(when==="after frame")await next
+        }
+        view.retire(box.geometry)
+        view.retire(box.material)
+        const drain=view.dispose()
+        if(!drain||drain!==view.dispose())throw Error("display cleanup must be idempotent")
+        await drain
+        if(view.present())throw Error("rendering after close")
+        results.push([when,view.canvas.dataset.backend])
+        stage.remove()
+      }
+      if(errors.length)throw Error(errors.join(", "))
+      return results
+    }
   `})
 }
 
@@ -303,6 +410,7 @@ async function browser(){
   const b=await chromium.launch({executablePath:process.env.FRR_CHROMIUM,args:["--enable-unsafe-swiftshader"]})
   try{
     const url=pathToFileURL(join(process.env.FRR_TWIN,"index.html")).href+"#axles"
+    const source=bundle()
     for(const cpu of [false,true]){
       const errors=[]
       const page=await b.newPage({offline:true,viewport:{width:1330,height:925}})
@@ -331,14 +439,21 @@ async function browser(){
       await ready()
       assert.ok(!start.equals(await canvas.screenshot()))
       console.log("display:",backend,"journal screen coordinates",x,"moving frame changed")
+      await page.addScriptTag({content:source})
+      const phases=await page.evaluate(()=>window.lifecycle())
+      assert.deepEqual(phases,["before device","in flight","after frame"].map(name=>[name,backend]))
+      console.log("display cleanup:",backend,phases.length,"lifecycle boundaries")
+      const posts=await page.evaluate(()=>window.postTest())
+      assert.deepEqual(posts,{passes:15,bodies:632,wheels:2648})
+      console.log("trackside transforms:",backend,posts)
+      assert.deepEqual(errors,[])
       if(!cpu){
-        await page.addScriptTag({content:bundle()})
-        assert.deepEqual(errors,[])
-        const stats=await page.evaluate(()=>window.result)
+        const stats=await page.evaluate(()=>window.geometryTest())
         console.log("hierarchy and geometry:",stats)
         assert.equal(stats.bodies,51)
         assert.ok(stats.checks>100&&stats.interfaces>0&&stats.overlaps>0)
       }
+      assert.deepEqual(errors,[])
       await page.close()
     }
   }finally{await b.close()}

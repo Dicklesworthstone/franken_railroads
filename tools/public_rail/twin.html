@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>FrankenRailroads · Freight dynamics · BDX-0103</title>
+<title>FrankenRailroads · Freight dynamics · BDX-0105</title>
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -294,6 +294,180 @@ footer{margin:20px 0;padding-top:13px;border-top:1px solid var(--line)}
 #readSensors{width:100%}
 @media(max-width:600px){#wheelTable table{font-size:11px}#wheelTable td{padding:4px 1px}#wheelTable td:nth-child(5){display:none}#wheelPlot{height:98px}}
 /* Shortline is a separate read-only instrument over committed kernel events. */
+#workButton,#sheetPlan{color:#dac4ff}
+body:has(#work[open]){overflow:hidden}
+#work{width:min(1320px,calc(100% - 32px));max-width:none;max-height:calc(100dvh - 32px);margin:auto;overscroll-behavior:contain;padding:0 24px 18px;border-radius:13px;border:1px solid #40505b;background:#101a21;color:#e7f0f4;font:inherit;overflow-wrap:anywhere}
+#work::backdrop{background:#050c12e6}
+#work :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#work button,#work select,#work input{min-height:40px;font-size:13px}
+#work label{margin:0;line-height:1.4;font-weight:550}
+#work label input,#work select{width:100%;color:#f0f7fb;display:block;margin-top:4px;font-weight:500}
+#work input:invalid{border-color:#ff987b}
+.wkHead,.wkActions,.wkRow,#wkVerdict,.wkKey{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;justify-content:space-between}
+.wkHead{padding:18px 0 14px;border-bottom:1px solid #30424b}
+.wkActions,.wkKey{justify-content:flex-start;gap:7px}
+.wkHead .kicker,.wkLilac{color:#d3bcff}
+#workClose{width:44px;font-size:19px!important}
+#work .wkPrimary{background:#a4e6d9;border-color:#a4e6d9;color:#102529;font-weight:700}
+#work .wkPrimary:hover{background:#c9fff4}
+.wkInputs,#wkFields{display:grid;grid-template-columns:1.2fr 1.13fr .83fr .97fr 1.4fr;gap:10px;padding:15px 0}
+#wkFields{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+#wkVerdict{border-left:3px solid var(--mint);background:#183238;padding:10px 15px;margin-bottom:6px}
+#wkVerdict[data-empty=true]{background:#3a2b26;border-color:#ffab88}
+#wkDecision{font-size:17px;letter-spacing:-.015em;display:block}
+#wkReason,#wkRisk,.wkMuted,.wkKey,#wkWhen,#wkTermsNote,#wkLoading{font-size:13px;color:#bbced9}
+#wkLoading:not(:empty),#wkError:not(:empty){padding:20px 0}
+#wkError,.wkHot,#wkTermsNote[data-error=true]{color:#ffb398}
+#wkSlots{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:5px;margin:1px 0 6px}
+#work #wkSlots button{position:relative;display:flex;flex-direction:column;justify-content:space-between;align-items:center;gap:10px;isolation:isolate;height:78px;padding:6px 1px;border:1px solid #415360;border-radius:5px;background:#182730;color:#edf6fb}
+#wkSlots button::before{content:"";position:absolute;inset:auto 0 0;height:var(--amount);background:#36546b;border-radius:2px;z-index:-1}
+#wkSlots button[data-out=true]::before{height:100%;background:repeating-linear-gradient(135deg,#3c3435 0 5px,#302a2b 5px 10px)}
+#work #wkSlots button[data-best=true]{color:#a6f5df;border-color:#8edbcc}
+#work #wkSlots button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--gold);border-color:var(--gold);color:#ffe1a6}
+#work #wkSlots button:hover{border-color:#c5f0ff}
+#wkSlots b{font-size:16px;font-weight:600}
+#wkSlots span{font-size:12px;font-variant-numeric:tabular-nums;line-height:1.1}
+#work #wkSlots button:has([data-wide=true]){height:auto;min-height:78px}
+#wkSlots [data-wide=true]{font-size:11px}
+#wkTimingOptions{margin-bottom:10px;justify-content:flex-start}
+#work #wkTimingOptions button[aria-pressed=true]{background:#214443;color:var(--mint);border-color:#77cbb8}
+#work #wkLateLabel,#work #wkOffsetLabel{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#work #wkLateLabel select,#work #wkOffsetLabel select{margin:0;width:auto}
+#wkFinePlot{width:100%;height:100px;display:block;cursor:crosshair;touch-action:pan-y;font-size:12px}
+.wkFineSeek{display:grid;grid-template-columns:44px 1fr 44px;gap:9px;align-items:center}
+#work #wkMinute{grid-column:1/-1;grid-row:1;margin:0 auto;width:calc(100% - 16px - (100% - 32px)/61)}
+#wkFineLabel{font-variant-numeric:tabular-nums;font-weight:600;color:#ffe1a6}
+#wkFine .wkRow{justify-content:center}
+#work #wkDeadlines{margin:8px 0 0;background:#162632;border:1px solid #324550;border-radius:5px;padding:0 12px}
+#work #wkDeadlines summary{padding:7px 0;font-size:13px;color:#d7c7fb}
+#wkDeals .wkRow{padding:7px 0;border-top:1px solid #31434e}
+#wkDeals .wkRow>div{flex:1 1 284px}
+#wkDeals small{display:block}
+#wkTimingNote{font-size:13px}
+#work #wkMatrix{margin:6px 0 8px;padding:0;border:0}
+#work #wkMatrix summary{padding:8px 0;color:#c5e8f0}
+#wkCases{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#work #wkCases button{display:flex;flex-direction:column;gap:4px;text-align:left;background:#192a34;padding:10px 12px;line-height:1.4}
+#work #wkCases button[aria-pressed=true]{border-color:var(--gold);background:#34302b}
+#work #wkCases button:hover{border-color:#c5f0ff}
+#wkCases span{color:#c9d8df}
+#wkCases .wkHot{color:#ffb398}
+#wkBoarded{margin-bottom:10px}
+#work #wkJourney{padding:0 13px;border:1px solid #394c5a;background:#122029;border-radius:7px}
+#work #wkJourney summary{font-weight:600;color:#d7e5eb;padding:11px 0}
+#wkJourney p{margin:6px 0 12px}
+#wkJourney .wkKey span::before{content:"";display:inline-block;width:13px;height:8px;background:var(--part);margin-right:5px;border-radius:1px}
+#wkJourney .wkKey{gap:4px 15px;margin-bottom:10px}
+#wkJourneyPlot{display:block;width:100%;height:56px}
+#wkStops{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;margin:12px 0}
+#wkStops dl{display:grid;grid-template-columns:minmax(0,1fr) auto;font-size:13px;margin:4px 0}
+#wkStops dt,#wkStops dd{border-top:1px solid #31424c;padding:3px 0}
+#wkStops dd{text-align:right;margin:0;font-variant-numeric:tabular-nums;color:#eef4fa}
+#wkDelaySum{font-variant-numeric:tabular-nums}
+@media(max-width:720px){
+  #wkStops{grid-template-columns:minmax(0,1fr)}
+  #work #wkJourney{padding:0 9px}
+}
+#wkWorst{padding:5px 10px}
+.wkRule{border-top:1px solid #344650;margin-top:10px;padding-top:5px;padding-bottom:3px}
+.wkSplit{display:grid;grid-template-columns:minmax(0,1.95fr) minmax(295px,1fr);align-items:stretch;gap:16px}
+.wkPlot,.wkBill,#wkHold,#wkCar{padding:13px 15px;border:1px solid #334954;border-radius:8px;background:#14232c;min-width:0}
+.wkPlot{background:#0d171e}
+.wkEast{color:#8ce5d2}
+.wkWest{color:#ffca80}
+.wkKey{gap:4px 15px}
+#wkChart{display:block;cursor:crosshair;width:100%;font-size:12px;touch-action:pan-y}
+#wkReadout{font-size:13px;font-weight:600}
+.wkSeek{display:grid;grid-template-columns:42px 1fr 42px auto;gap:7px;align-items:center;margin:7px 0}
+#work .wkSeek input{margin:0}
+#work #wkJumps button{padding:5px 9px}
+.wkPlot small{display:block;margin-top:6px}
+.wkBill{display:flex;flex-direction:column;gap:8px}
+#wkTotal{font-size:30px;line-height:1.1;letter-spacing:-.035em}
+#wkLater{font-size:14px;color:#d9c4ff}
+#wkCosts>div{padding:8px 0;border-top:1px solid #344950;display:grid;grid-template-columns:1fr auto;gap:1px 8px}
+#wkCosts small{grid-column:1/-1}
+#wkEdit{width:100%;margin-top:auto}
+#wkTrains{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-bottom:10px}
+.wkCars{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin:8px 0}
+#work .wkCars button{display:grid;place-items:center;padding:2px 0;font-size:13px;line-height:1.25;color:#c4d6df;min-height:46px;border-radius:3px;border-top:3px solid #7197a9;background:#1b303d}
+#work .wkCars button[data-later=true]{color:#ffb398;background:#382929;border-top-color:#d98671}
+#work .wkCars button[aria-pressed=true]{outline:2px solid #f1e4be;outline-offset:0}
+.wkCars button span{font-size:12px}
+#wkCar{margin-top:10px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 12px}
+#wkCar>*{grid-column:1}
+#wkCar #wkInspect{grid-column:2;grid-row:1/4;color:var(--mint)}
+.wkCutoff{margin-top:8px}
+#wkQueue{flex:1 1 200px}
+#wkQueueRow{margin-top:12px}
+#wkProofs,#wkEdges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:10px 0}
+#wkProofs>div,#wkEdges>div{padding:12px 14px;border:1px solid #354c58;border-radius:7px}
+#wkProofs button,#wkEdges button{margin-top:6px}
+#wkEdges strong{font-size:23px}
+#wkProofs p{margin:5px 0}
+#wkEdges small{display:block}
+#work #wkTrace{margin:12px 0;padding:0;background:#14232c;border-radius:6px;border:1px solid #334954}
+#work #wkTrace summary{padding:11px 14px}
+#work #wkTrace[open]{padding:0 13px 9px}
+#work #wkTrace[open] summary{padding-inline:1px}
+@media(max-width:720px){
+  #wkProofs,#wkEdges{grid-template-columns:minmax(0,1fr)}
+  #work .wkActions button{min-height:44px}
+}
+#wkHold{border-color:#714c42}
+#wkHold h3{color:#ffaf95}
+#work details{border-top:1px solid #314550;margin-top:14px;line-height:1.6;color:#bfd1db}
+#work summary{padding:14px 0}
+#wkIdentity{font:12px/1.7 ui-monospace,monospace;white-space:pre-wrap}
+@media(max-width:1100px){
+  #wkSlots{grid-template-columns:repeat(7,minmax(0,1fr))}
+  #work #wkSlots button{height:60px;gap:3px}
+  .wkCars{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@media(max-width:930px){
+  .wkInputs{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #wkCases{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wkInputs label:last-child{grid-column:span 2}
+  .wkSplit{grid-template-columns:1fr}
+}
+@media(max-width:720px){
+  #work{margin:0;width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0;padding:0 13px max(24px,env(safe-area-inset-bottom))}
+  #work button,#work select,#work input{min-height:44px}
+  #work label input,#work select{font-size:16px;padding-inline:7px}
+  #workHeading{font-size:20px}
+  .wkHead{padding:12px 0 9px;position:relative}
+  .wkHead>div:first-child{padding-right:47px}
+  #workClose{position:absolute;top:14px;right:1px}
+  .wkHead .wkActions{margin-top:3px}
+  .wkInputs,#wkFields{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 0;gap:9px}
+  #wkSlots{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+  #wkVerdict{padding:10px}
+  #wkBest,#wkWorst{width:100%}
+  #wkDecision{font-size:16px}
+  #wkTrains{grid-template-columns:1fr;gap:15px}
+  .wkKey{gap:3px 9px}
+  .wkPlot,.wkBill,#wkHold,#wkCar{padding:10px}
+  #wkTrains small{display:block}
+  #wkCar{grid-template-columns:minmax(0,1fr)}
+  #wkCar #wkInspect{grid-column:1;grid-row:auto;margin-top:6px}
+  .wkRule{padding-bottom:9px}
+  #wkRisk{margin:4px 0}
+}
+@media(max-width:500px){
+  .wkSeek{grid-template-columns:44px 1fr 44px}
+  #wkCases{grid-template-columns:minmax(0,1fr)}
+  #wkTimingOptions{gap:7px}
+  #work #wkTimingOptions button{flex:1;padding-inline:4px}
+  #wkReplay{grid-column:1/-1}
+  #wkSlots span{font-size:11px}
+  #work #wkJumps button{flex:1 1 42%;padding:4px}
+  .wkPlot{padding-inline:7px}
+}
+@media(max-width:365px){
+  #wkSlots{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .wkInputs label:nth-child(2){grid-column:1/-1;grid-row:2}
+  .wkInputs label:nth-child(4){grid-column:1/-1}
+}
 #sheetButton{color:var(--mint)}
 #sheet{width:min(1410px,calc(100% - 32px));max-width:none;max-height:calc(100dvh - 32px);margin:auto;padding:0;overscroll-behavior:contain;border:1px solid #40505b;border-radius:14px;background:#11191f;color:#e8eff2;box-shadow:0 24px 90px #0009;font:inherit}
 #sheet::backdrop{background:#060d13e0}
@@ -313,6 +487,14 @@ body:has(#sheet[open]){overflow:hidden}
 .sheetBody{padding:16px 22px}
 #sheetStatus,#sheetProvenance{color:#adbec9;overflow-wrap:anywhere;font-size:13px}
 #sheetError{color:#ffb794}
+#sheet #sheetWalk{background:#192931;border:1px solid #344c58;border-radius:7px;padding:8px 12px;margin:9px 0}
+#sheetWalk summary{font-size:14px}
+#sheetWalk summary small{font-weight:400;padding-left:4px}
+#sheetWalk .sheetNav{margin:8px 0 4px}
+#sheetWalk p{margin:4px 0;line-height:1.55;color:#dae7ec}
+#walkStep{flex:1 1 188px;width:auto}
+#walkNext{background:#20463c;color:#a5f3dc;border-color:#437568}
+#walkAt{color:var(--gold);font-size:12px}
 .sheetGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(302px,29%);gap:14px;align-items:start;margin:12px 0}
 .sheetChart,.sheetRecord{min-width:0;border:1px solid #34414b;border-radius:9px;background:#152029}
 .sheetChart{padding:15px 16px}
@@ -348,6 +530,217 @@ body:has(#sheet[open]){overflow:hidden}
 #sheetComparison{display:flex;align-items:center;gap:16px 32px;padding:12px 16px;background:#19262e;border-left:3px solid var(--mint);border-radius:4px;flex-wrap:wrap}
 #sheetComparison strong{font-size:17px}
 #sheetComparison span{font-size:13px;color:#ccdae0}
+#dutySummary,#dutyLedger{display:grid;align-items:start;gap:12px;margin:12px 0;font-variant-numeric:tabular-nums}
+#dutySummary{grid-template-columns:minmax(185px,1fr) minmax(215px,1.2fr) minmax(198px,1.1fr) auto;align-items:center;padding:10px 14px;background:#192d36;border:1px solid #35515e;border-radius:8px}
+#dutySummary strong,#dutyLedger small{display:block;overflow-wrap:anywhere}
+#dutySummary small,#dutyLedger small{font-size:12px;color:#bbccd5;line-height:1.45}
+#dutySummary strong{font-size:16px;color:#e4eff5;font-weight:600;line-height:1.5}
+#dutySummary #dutyPay{color:#a1e2cd}
+#dutyJumps{margin:0;gap:5px}
+#dutyLedger{grid-template-columns:repeat(2,minmax(0,1fr));font-size:13px}
+#dutyLedger>div{background:#19262f;border:1px solid #34414b;border-radius:8px;padding:14px;overflow-wrap:anywhere}
+#dutyLedger>div>div>div,#dutyLedger details div>div{display:flex;gap:10px;justify-content:space-between;align-items:center;line-height:1.7}
+#dutyLedger>div>div>div:first-child{font-size:16px}
+#dutyEast>div>div:first-child{color:#8cdec7}
+#dutyWest>div>div:first-child{color:#ffc36b}
+#dutyLedger summary{cursor:pointer;color:#bfced9;padding-block:4px}
+#dutyLedger p{margin:4px 0 7px}
+#dutyLedger details{margin-top:6px;border-top:1px solid #35454e;padding-top:5px}
+#dutyLedger details div>div{margin-top:6px;text-align:right}
+#dutyLedger details button{text-align:left}
+#dutyLedger small{margin-top:8px}
+#dutyLedger>p{margin:0;grid-column:1/-1}
+#dutyLegend{margin:8px 0 2px}
+#dutyLegend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+#dutyLegend span:nth-of-type(1)::before{background:#b8abef}
+#dutyLegend span:nth-of-type(2)::before{background:#6cbbcc}
+#dutyLegend span:nth-of-type(3)::before{background:#f6bd68}
+#dutyLegend span:nth-of-type(4)::before{background:#94d5a1}
+#sheetCrew[aria-pressed=false]{color:var(--mint)}
+.lineTabs,.lineTop,.lineTrack,#lineTwin{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lineTabs{justify-content:space-between;margin-bottom:11px}
+.lineTabs button[aria-pressed=true]{background:#29403e;color:#9ef0d8;border-color:#498275}
+#lineEnd{border-color:#51626b;color:#cae3ed}
+#linePanel{font-variant-numeric:tabular-nums}
+#linePlay{color:#10231f;background:var(--mint);min-width:82px;font-weight:700}
+#lineSpeed,#lineSection{width:auto}
+#lineTwin{margin-left:auto;color:#cad9df;cursor:pointer;font-size:13px}
+#lineTwin input{width:18px;height:18px;margin:0;accent-color:var(--mint);cursor:pointer}
+#lineNow{font:600 18px ui-monospace,monospace;color:#effbf7;letter-spacing:-.02em}
+#lineSeek{display:block;margin:0;height:28px;width:100%;accent-color:var(--mint)}
+#shiftPanel{font-size:13px;color:#cadbe4;line-height:1.5;overflow-wrap:anywhere}
+#shiftPanel table{width:100%;table-layout:fixed;border-collapse:collapse}
+#shiftPanel td,#shiftPanel th{padding:5px 8px;text-align:left;font-variant-numeric:tabular-nums}
+#shiftPanel thead,#shiftPanel tfoot{background:#20333e}
+#shiftPanel thead span{display:block;font-size:12px;font-weight:400}
+#shiftPanel thead b,#shiftAmount{display:block;font-size:16px}
+#shiftPanel th{font-weight:600}
+#shiftParts td div{margin-top:3px;height:5px;background:#2b404c}
+#shiftParts i{display:block;height:100%}
+#shiftReceipt{background:#11212b;border:1px solid #385361;border-radius:7px;padding:12px;margin-top:10px}
+#shiftReceipt>div:first-child,#shiftStop{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#shiftReceipt select{flex:1 1 165px;min-width:0;width:auto}
+#shiftReceipt #shiftAmount{color:#a1efd7}
+#shiftReceipt .sheetJumps{margin:9px 0 0}
+#shiftMath{white-space:pre-line;color:#e3eff4;margin:7px 0}
+#shiftAt,#shiftBasis{display:block;color:#bfced6}
+#shiftAt{margin-right:auto}
+#shiftStop{margin-top:9px}
+#shiftStop button,#shiftReceipt button{font-size:12px;min-height:34px;padding:5px 8px}
+@media(max-width:650px){
+  #shiftPanel td,#shiftPanel th{padding:5px 3px;font-size:12px}
+  #shiftPanel thead b{font-size:13px}
+  #shiftReceipt{padding:7px}
+  .lineTabs .sheetMode{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+  #sheet .lineTabs .sheetMode button{border-radius:5px}
+  #shiftReceipt select{flex-basis:100%}
+}
+.lineMap{background:#0f1a21;border:1px solid #30434d;border-radius:7px;padding:9px 5px}
+.lineMap .sheetLegend{justify-content:center;gap:4px 12px;font-size:12px}
+#lineMap{display:block;width:100%;touch-action:pan-y}
+#lineMap [data-unit]{cursor:pointer}
+#lineMap [data-unit]:hover .sectionNumber{stroke:#d2e4e9}
+#lineMap text{font:600 13px ui-monospace,monospace;pointer-events:none}
+#lineNotice{font-size:13px;color:#c1d3dc;padding:0 8px;min-height:18px}
+#lineTrains{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
+#lineTrains>div{border-radius:6px;padding:9px 11px;background:#1b3034;overflow-wrap:anywhere}
+#lineTrains #lineWest{background:#2e2c26}
+#lineTrains b{color:#8ce3ca;font-size:15px}
+#lineTrains #lineWest b{color:#ffd289}
+#lineTrains small,#lineCompare small,#lineUse{display:block;color:#c2d2dc;font-size:12px;line-height:1.55}
+#lineCompare{margin-top:7px;color:#eff5f7;border-left:2px solid #6a8898;padding:2px 10px;font-size:13px;overflow-wrap:anywhere}
+#lineCompare b{color:#d8e7ed}
+.lineTrack{margin:11px 0 4px}
+#lineState{font-size:13px;color:#d3e6ef}
+#lineEvents{margin:6px 0 8px}
+#lineEvents button{padding:5px 8px;min-height:34px;font-size:12px}
+#lineEvents select{width:auto;flex:1 1 160px}
+#lineWait{font-size:13px;margin:7px 0;color:#c1d3dc}
+#lineWait summary{font-size:13px;line-height:1.55;padding:5px 0}
+#lineWait p{margin:4px 0}
+#lineWaitStrip{display:flex;gap:1px;margin:6px 0;height:10px;border-radius:3px;overflow:hidden}
+#lineWaitStrip div{background:#4a6371;flex-basis:0}
+#lineWaitRows>div{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:5px 0}
+#lineWaitRows i{display:inline-block;width:9px;height:9px;margin-right:8px;background:#4a6371}
+#lineWaitRows span{margin-right:auto}
+#lineWaitRows button{min-height:32px;font-size:12px;padding:6px 9px}
+#sheetReference,#sheetDifference{margin:10px 0;border:1px solid #36505b;border-radius:7px;padding:12px;background:#14222c;font-size:13px}
+#sheetReference>div{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+#sheetRefLabel{margin-right:auto}
+#sheetRefSource{white-space:pre-wrap;overflow-wrap:anywhere;color:#bdd0d8;margin:6px 0 0}
+#sheetDifference select{width:auto}
+#sheetDifference>div{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+#sheetDifference table{width:100%;margin-top:8px;font-variant-numeric:tabular-nums;table-layout:fixed;overflow-wrap:anywhere}
+#sheetAmounts td,#sheetAmounts th{text-align:right;white-space:normal;font-size:13px;border-bottom:1px solid #31434e;padding:6px}
+#sheetAmounts th:first-child{width:36%;text-align:left}
+#sheetAmounts th small{display:block;font-weight:400;font-size:12px}
+#sheetAmounts tr:last-child>*{font-weight:600;color:#a2e8d1}
+.stockRow,.stockRow label,#stockIdentity{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.stockRow{margin:7px 0}
+.stockRow label{cursor:pointer;margin:0;min-height:34px}
+#sheet .stockRow input[type=checkbox]{accent-color:var(--mint);width:18px;height:18px;margin:0;min-height:18px}
+.stockRow select{width:auto}
+.stockRow button{padding-inline:9px}
+#stockFocus{flex:1 1 100px}
+#stockReset{margin-left:auto}
+#stockStage{position:relative;isolation:isolate;border-radius:6px;overflow:hidden;background:#23313b;height:clamp(270px,36vh,435px)}
+#stockStage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#stockStage canvas:active{cursor:grabbing}
+#stockPost{flex:1 1 136px}
+#stockWatch,#lineWatch{color:#11201d;background:#8edbcc}
+#stockPosts button[aria-pressed=true]{background:#2d4641;color:var(--mint);border-color:#638177}
+#stockTransit{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;color:#c7d7e2;font-size:13px}
+#stockTransit b{color:var(--gold)}
+#stockPassed{display:block;width:100%;height:22px}
+#stockPosts .sheetRule{margin:2px 0 9px}
+#stockError{color:#f6c699}
+#stockIdentity{justify-content:space-between;color:#bdd2df;font-size:13px;margin:6px 0}
+#stockIdentity b{color:var(--mint);font-size:15px}
+#stockCars{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;margin:6px 0}
+#sheet #stockCars button{padding:1px;font-size:12px;border-radius:4px;border-top:3px solid #697e88;min-width:0;line-height:1.05}
+#sheet #stockCars .locomotive{border-top-color:var(--gold)}
+#sheet #stockCars .loaded{border-top-color:var(--mint)}
+#sheet #stockCars button[aria-pressed=true]{background:#badee6;color:#132326}
+#stockCars span{display:block;font-size:10px;margin-bottom:2px}
+.stockStats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.stockStats>div{padding:8px 11px;border-radius:5px;background:#1c2d37;color:#baced9;font-size:12px;overflow-wrap:anywhere}
+.stockStats b{display:block;font-size:14px;color:#edf6fc}
+#stockPanel details{border-top:1px solid #354753;padding-top:9px}
+#stockPanel summary{font-size:14px;line-height:1.6}
+#stockPanel summary span{font-weight:400;color:#e5edf2}
+#stockRail{flex:1}
+#stockLab label{margin:5px 0}
+#stockLab output{float:right;font-weight:600;color:#fff}
+#stockLab input[type=range]{margin:0;height:28px}
+#stockCatalog{overflow-wrap:anywhere}
+#catalogModel{flex:1 1 225px;min-width:0}
+#catalogFamily{flex:1 1 145px;min-width:0}
+#catalogPlot{display:block;width:100%;margin:9px 0;font:12px system-ui;cursor:crosshair;background:#0e1b22;border-radius:6px}
+#catalogSource{white-space:pre-wrap;font-size:12px;color:#b5c9d3}
+#stockCatalog .sheetMode{max-width:100%;flex-wrap:wrap}
+#stockCatalog .sheetMode button{flex:auto;font-size:13px}
+#stockGraph{width:100%;height:auto;display:block;margin:6px 0}
+#stockGraph text{font:12px system-ui;fill:#c0d2dd}
+#stockLab .sheetLegend{justify-content:center}
+#stockLedger{font-size:12px;line-height:1.4;table-layout:fixed}
+#stockLedger td,#stockLedger th{padding:6px 4px;text-align:right;vertical-align:middle}
+#stockLedger th:first-child{text-align:left;width:23%}
+#stockLedger td:last-child,#stockLedger th:last-child{width:19%}
+#stockLedger td:nth-child(3){color:#8fe2cc}
+#stockLedger td:nth-child(4){color:#ffca83}
+#stockLedger td:nth-child(5){font-weight:650}
+#stockLedger tr[data-assigned=true]{background:#1d3038}
+#sheet #stockLedger button{min-height:33px;padding:3px 5px}
+#stockEnergy,#stockLoad,#stockStatus,#stockTankNote{overflow-wrap:anywhere}
+@media(max-width:630px){
+  .lineTop,.lineTabs{gap:5px}
+  #walkStep{flex:1 1 100%}
+  #sheetWalk button{flex:1}
+  .stockRow{gap:5px}
+  .stockRow label{min-height:43px;padding:2px}
+  #stockStage{height:clamp(230px,32vh,330px)}
+  #stockCars{gap:2px}
+  #sheet #stockCars button{font-size:11px}
+  .stockStats>div{padding:7px}
+  .stockStats b{font-size:13px}
+  #stockLedger{font-size:12px;table-layout:auto}
+  #stockLedger td,#stockLedger th{width:auto!important;padding:6px 3px}
+  #stockLedger td:nth-child(2),#stockLedger th:nth-child(2){display:none}
+  #sheet #stockLedger button{min-height:42px}
+  #stockPanel summary{padding-block:4px}
+  #stockPosts button{flex:1 0 auto}
+  #stockLens{flex:1 1 auto}
+  #lineEnd{flex:1 0 auto}
+  #stockRail{flex:1 1 116px}
+  #linePlay{min-width:65px}
+  #lineNow{font-size:15px}
+  #lineSpeed{max-width:80px;padding-inline:6px}
+  #lineTwin{margin:0 auto}
+  #lineTrains{gap:4px}
+  #lineTrains>div{padding:7px}
+  #lineTrains b{font-size:13px}
+  .lineMap{padding:7px 2px}
+  #lineMap text{font-size:12px}
+  #lineNotice{font-size:12px}
+  #sheet #lineTwin input{min-height:18px}
+  #lineTwin{min-height:36px}
+  #lineEvents select{flex-basis:100%}
+  #sheetDifference{padding:9px 6px}
+  #sheetAmounts td,#sheetAmounts th{font-size:12px;padding:6px 1px}
+  #lineTrains small{font-size:12px;line-height:1.6}
+}
+@media(max-width:1150px){
+  #dutySummary{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+  #dutyJumps{grid-column:1/-1}
+}
+@media(max-width:760px){
+  #dutyLedger{grid-template-columns:1fr;gap:8px}
+  #dutySummary{grid-template-columns:1fr 1fr;gap:6px 12px;padding:10px}
+  #dutySummary strong{font-size:14px}
+  #dutySummary>div:nth-child(2){grid-column:1/-1;grid-row:2;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+  #dutySummary>div:nth-child(3){grid-column:2;grid-row:1}
+  #sheet #dutyJumps button{padding-inline:5px}
+}
 #sheet details{margin:13px 0 0;font-size:13px}
 #sheetProvenance{white-space:pre-wrap;line-height:1.7;margin-top:7px}
 #sheetJump{width:auto;max-width:100%;flex:1 1 240px}
@@ -385,20 +778,165 @@ body:has(#sheet[open]){overflow:hidden}
 </style>
 <header><div><div class="brand">
 <svg viewBox="0 0 44 40" aria-hidden="true" fill="currentColor"><path d="M0 36 14 4h5L9 36zm35 0L25 4h5l14 32zM14 28h16l1 5H13zm2-9h12l1 4H15zm2-8h8l1 3H17z"/></svg>
-<div><div class="kicker">FrankenRailroads · <span id="edition">BDX-0103</span></div><h1>American freight</h1></div></div>
-<nav aria-label="Views"><button id="loop">Tehachapi</button><button id="pass" hidden>Mojave corridor</button><button id="axles" hidden>Axle dynamics</button><button id="sheetButton" aria-haspopup="dialog">Train sheet</button><button id="shop">Equipment</button><button id="map">US network</button><button id="history">Markings</button></nav>
+<div><div class="kicker">FrankenRailroads · <span id="edition">BDX-0105</span> · <span id="editionSource"></span></div><h1>American freight</h1></div></div>
+<nav aria-label="Views"><button id="loop">Tehachapi</button><button id="pass" hidden>Mojave corridor</button><button id="axles" hidden>Axle dynamics</button><button id="workButton" aria-haspopup="dialog">Work windows</button><button id="sheetButton" aria-haspopup="dialog">Train sheet</button><button id="shop">Equipment</button><button id="map">US network</button><button id="history">Markings</button></nav>
 </div></header>
+<dialog id="work" aria-labelledby="workHeading">
+  <div class="wkHead">
+    <div><div class="kicker">Shortline · <span id="workEdition"></span></div>
+      <h2 id="workHeading">When can the track crew get in?</h2></div>
+    <div class="wkActions"><button id="wkOpen">Open plan</button><input type="file" id="wkFile" accept=".json,application/json" hidden>
+      <button id="wkSave">Save plan</button><button id="workClose" aria-label="Close work windows">×</button></div>
+  </div>
+  <div id="wkError" role="alert"></div><div id="wkLoading" role="status"></div>
+  <div id="wkBody" hidden>
+    <div class="wkInputs">
+      <label>Work site<select id="wkSite"></select></label>
+      <label>Hands-on work<select id="wkDuration"></select></label>
+      <label>Show world<select id="wkSeed"></select></label>
+      <label>Hand back by (min)<input id="wkBy" type="number" min="0" max="600" step="1" required></label>
+      <label>Test each start against<select id="wkScope"><option value="normal">3, 8 &amp; 18 min · both worlds</option><option value="pair">This duration · both worlds</option></select></label>
+    </div>
+    <div id="wkTimingOptions" class="wkRow">
+      <button id="wkCoarse" aria-pressed="true">5-minute starts</button>
+      <button id="wkMinuteMode" aria-pressed="false">Every minute</button>
+      <label id="wkLateLabel" hidden>Access up to<select id="wkLate" aria-label="Maximum delay before access"></select></label>
+      <span class="wkMuted" id="wkTimingNote">Use Every minute to test late access.</span>
+    </div>
+    <div id="wkVerdict" aria-live="polite">
+      <div><strong id="wkDecision"></strong><span id="wkReason"></span></div>
+      <button id="wkBest" class="wkPrimary">Use best start</button>
+    </div>
+    <details id="wkDeadlines">
+      <summary id="wkBargain">Compare handback deadlines</summary>
+      <div id="wkDeals"></div>
+    </details>
+    <div class="wkRow"><h3>Planned start minute</h3>
+      <span class="wkMuted">Worst added cost per start · ★ best · stripes mark ineligible plans</span></div>
+    <div id="wkSlots" role="group" aria-label="Compare start minutes"></div>
+    <div id="wkFine" hidden>
+      <svg id="wkFinePlot" role="img" aria-labelledby="wkFineTitle wkFineDesc"></svg>
+      <div class="wkFineSeek">
+        <input id="wkMinute" type="range" min="0" max="60" step="1" aria-label="Planned minute">
+        <button id="wkEarlier" aria-label="Plan one minute earlier">‹</button>
+        <div class="wkRow"><div id="wkFineLabel"></div>
+          <label id="wkOffsetLabel">Replay with<select id="wkOffset" aria-label="Actual access delay"></select></label></div>
+        <button id="wkLaterStart" aria-label="Plan one minute later">›</button>
+      </div>
+    </div>
+    <div class="wkRow"><div id="wkRisk"></div><button id="wkWorst">Show limiting case</button></div>
+    <details id="wkMatrix">
+      <summary id="wkMatrixLabel">Compare cases</summary>
+      <div id="wkCases"></div>
+    </details>
+    <div class="wkRow wkRule"><h3 id="wkSelected"></h3><span id="wkWhen"></span></div>
+    <div id="wkHold" hidden></div>
+    <div id="wkCompleted">
+      <div class="wkSplit">
+        <div class="wkPlot">
+          <div class="wkKey"><b>Train paths</b><span class="wkEast">↗ East</span><span class="wkWest">↘ West</span>
+            <span class="wkLilac">▧ Work site</span><span>┄ No work</span></div>
+          <svg id="wkChart" role="img" aria-labelledby="wkChartTitle wkChartDesc"></svg>
+          <div id="wkReadout"></div>
+          <div class="wkSeek"><button id="wkBefore" aria-label="Previous commit">‹</button>
+            <input id="wkIndex" type="range" min="0" step="1" aria-label="Recorded event">
+            <button id="wkAfter" aria-label="Next commit">›</button>
+            <button id="wkReplay" class="wkPrimary">Open train sheet →</button></div>
+          <div id="wkJumps" class="wkActions"></div>
+          <small>Tap the chart to inspect the last commit at that time. Step to separate simultaneous events. Distances follow junction order.</small>
+        </div>
+        <div class="wkBill">
+          <div class="kicker">This run vs no work</div>
+          <div class="wkRow"><strong id="wkTotal"></strong><b id="wkLater"></b></div>
+          <div id="wkCosts"></div>
+          <div class="wkMuted" id="wkFuel"></div>
+          <div class="wkMuted" id="wkMargin"></div>
+          <button id="wkEdit">Edit service &amp; fuel assumptions</button>
+        </div>
+      </div>
+      <details id="wkTrace">
+        <summary id="wkExplain">Trace the delay</summary>
+        <p>The scheduler tests a complete route before departure. A conflict anywhere on that route can hold the train at origin. This reconstruction uses both end turnouts and every occupied section until the rear clears.</p>
+        <div id="wkProofs"></div>
+      </details>
+      <div id="wkEdgeStudy">
+        <div class="wkRow wkRule"><h3>What difference can one millisecond make?</h3><span class="wkLilac">Two more Rust runs · outside the ranking</span></div>
+        <div id="wkEdgeIntro"></div><div id="wkEdges"></div>
+        <small>Both runs use fixed plans chosen in advance. At a tie the rear clears before the grant. This discontinuity comes from holding the entire route at origin. It is a property of the model.</small>
+      </div>
+      <div class="wkRow wkRule"><h3>Which cars catch the connection?</h3><span class="wkMuted">Hypothetical service · choose a car to follow it</span></div>
+      <div class="wkMuted" id="wkBoarded"></div>
+      <div id="wkTrains"></div>
+      <div class="wkKey"><span>✓ First departure</span><span>Ⅱ Capacity spill</span><span>○ Already late without work</span><span class="wkHot">+ Later because of work</span></div>
+      <div id="wkCar" role="status"></div>
+      <details id="wkJourney">
+        <summary id="wkJourneyTitle">Follow this car through the terminal</summary>
+        <p id="wkDelaySum"></p>
+        <div id="wkJourneyKey" class="wkKey"></div>
+        <svg id="wkJourneyPlot" role="img" aria-labelledby="wkTripTitle wkTripDesc"></svg>
+        <small>Top row without work, bottom row with work. Both use the same clock from the first arrival to the last departure.</small>
+        <div id="wkStops"></div>
+        <div class="wkActions">
+          <button id="wkUseSlack">Use all spare time</button>
+          <button id="wkPastSlack">Go 1 ms beyond</button>
+        </div>
+        <p id="wkQueueLimit" class="wkMuted"></p>
+      </details>
+      <div class="wkRow" id="wkQueueRow"><span class="wkMuted" id="wkQueue"></span>
+        <button id="wkClearQueue">Clear queue</button></div>
+    </div>
+    <details id="wkTerms">
+      <summary>Service, capacity and fuel assumptions</summary>
+      <p>These editable hypotheses apply equally to the protected run and its no-work control. Times are minutes from the original entries. A car is ready once the rear clears and terminal work finishes. It can make a cutoff exactly. The train leaves five minutes after that cutoff.</p>
+      <div id="wkFields"></div>
+      <div class="wkRow"><button id="wkReset">Restore assumptions</button><span id="wkTermsNote" role="status"></span></div>
+      <p>First departures have the spare slots shown above. Cars tied on readiness board in ascending car number. Subsequent departures each fit the full incoming consist. Only extra time until departure is priced. The idle estimate covers additional origin waiting for each powered unit. It leaves the native fuel record intact.</p>
+    </details>
+    <details id="wkSources">
+      <summary>Method, coverage and limits</summary>
+      <p id="wkCoverage"></p>
+      <p>Each comparison fixes the repair site. One minute of setup and one minute of clearance surround the work. The requested window lasts ten minutes. A recorded overrun at its end differs from the handback deadline you set. The two seeds describe different synthetic railroads. Sites follow the same part of their routes.</p>
+      <p>Rust admits the original first entry first, breaking ties by train. A protected section or turnout can keep a train at origin and change the other train's start. Once admitted, the run keeps its original travel and dwell intervals. The lines join committed head positions. Circles mark the last rear clear at each destination.</p>
+      <p>Choose a start that fits the deadline in every included case and minimizes the worst added cost. Ties favor fewer cars delayed in the worst case, then an earlier start. No probabilities are assumed. The 400-minute job is a separate stress test. A refusal has no completed movement or price.</p>
+      <p>Every minute tests planned starts from 0 through 60. For each proposed minute the repair may start on time or at any whole minute up to the delay you choose. Even a plan at minute 60 includes the full delay range. Each case replays a distinct fixed program chosen before departure. No train reacts to news of a delay in transit. The two clearance experiments use millisecond precision outside this search.</p>
+      <p>Only the crew charges and fuel used in motion come from the native run. The estimate excludes track crew expense, starts, yard moves and onward operating costs. It cannot issue authority or direct real operations.</p>
+      <div id="wkIdentity"></div>
+    </details>
+  </div>
+</dialog>
 <dialog id="sheet" aria-labelledby="sheetHeading">
 <div class="sheetHead">
-  <div><div class="kicker">Shortline · kernel replay</div><h2 id="sheetHeading">Train sheet</h2></div>
+  <div><div class="kicker">Shortline · <span id="sheetEdition"></span></div><h2 id="sheetHeading">Train sheet</h2></div>
   <div class="sheetActions">
+    <button id="sheetPlan" aria-haspopup="dialog">Work windows</button>
+    <div class="sheetMode" role="group" aria-label="Bundled train sheets"><button id="sheetCrew">Crew time &amp; pay</button><button id="sheetTrack">Track only</button></div>
     <div class="sheetMode" role="group" aria-label="Paired examples"><button id="sheetWork">With work</button><button id="sheetBase">No work</button></div>
     <button id="sheetOpen">Open JSON</button><input id="sheetFile" type="file" accept="application/json,.json" hidden>
+    <button id="sheetPair">Compare JSON</button><input id="sheetRefFile" type="file" accept="application/json,.json" hidden>
     <button id="sheetSave">Save sheet</button><button id="sheetClose" aria-label="Close train sheet">×</button>
   </div>
 </div>
 <div class="sheetBody">
   <div id="sheetStatus" role="status"></div><div id="sheetError" role="alert"></div>
+  <details id="sheetWalk" hidden>
+    <summary>Guided replay <small id="walkCount"></small></summary>
+    <div class="sheetNav">
+      <select id="walkStep" aria-label="Tour stop"></select>
+      <button id="walkBack">Back</button><button id="walkRepeat">Revisit</button><button id="walkNext">Next</button>
+    </div>
+    <div aria-live="polite"><b id="walkAt"></b><p id="walkExplain"></p></div>
+  </details>
+  <div id="sheetReference" hidden>
+    <div><strong id="sheetRefLabel"></strong><button id="sheetForget">Remove reference</button></div>
+    <div id="sheetRefEnd"></div>
+    <details><summary>Reference source</summary><p id="sheetRefSource"></p></details>
+  </div>
+  <section id="dutySummary" aria-label="Crew duties at selected event" hidden>
+    <div><small>Closed employee time</small><strong id="dutyTime"></strong></div>
+    <div><small>At this commit</small><strong id="dutyStatus"></strong></div>
+    <div><small>Released labor · synthetic USD</small><strong id="dutyPay"></strong></div>
+    <div class="sheetJumps" id="dutyJumps" role="group" aria-label="Crew milestones"></div>
+  </section>
   <div class="sheetNav">
     <button id="sheetPrev" aria-label="Previous event">←</button><button id="sheetNext" aria-label="Next event">→</button>
     <input type="range" min="0" step="1" id="sheetPosition" aria-label="Committed event" autofocus>
@@ -407,9 +945,188 @@ body:has(#sheet[open]){overflow:hidden}
   </div>
   <div class="sheetGrid">
     <div class="sheetChart">
+      <div class="lineTabs">
+        <div class="sheetMode" role="group" aria-label="Display">
+          <button id="showLine" aria-controls="linePanel">Dispatch</button><button id="showStock" aria-controls="stockPanel">Rolling stock</button><button id="showChart" aria-controls="sheetTimer">Time chart</button><button id="showShift" aria-controls="shiftPanel" hidden>Shift clock</button>
+        </div>
+        <button id="lineEnd">Final pay</button>
+      </div>
+      <section id="linePanel" aria-label="Dispatch replay">
+        <div class="lineTop">
+          <button id="linePlay">Play</button>
+          <select id="lineSpeed" aria-label="Replay speed">
+            <option value="0.25">¼×</option><option value="1">1×</option><option value="15">15×</option><option value="60">60×</option>
+            <option value="120" selected>120×</option><option value="300">300×</option><option value="900">900×</option>
+          </select>
+          <span id="lineNow"></span>
+          <label id="lineTwin"><input type="checkbox" id="lineSync" checked>Compare at same time</label>
+        </div>
+        <input id="lineSeek" type="range" aria-label="Replay clock" min="0" max="1000000" step="1">
+        <div id="lineDispatch">
+        <div class="lineMap">
+          <div id="lineNotice"></div>
+          <svg id="lineMap" role="img" aria-label="Occupied track sections and estimated train positions" aria-describedby="lineHint"></svg>
+          <div class="sheetLegend"><span class="sheetEast">East →</span><span class="sheetWest">← West</span><span class="sheetWork">◆ Work</span><span>◇ Turnout held</span><span id="lineGhost">◌ Other head</span></div>
+        </div>
+        <div id="lineTrains"><div id="lineEast"></div><div id="lineWest"></div></div>
+        <div id="lineCompare" hidden></div>
+        <details id="lineWait" hidden>
+          <summary id="lineWaitTitle"></summary>
+          <p id="lineWaitText"></p>
+          <div id="lineWaitStrip" aria-hidden="true"></div>
+          <div id="lineWaitRows"></div>
+          <p id="lineWaitTail"></p>
+          <button id="lineWatch" hidden>Watch the rear clear</button>
+          <p class="sheetRule">One free section cannot establish that a route was available. This breakdown describes the recorded timetable.</p>
+        </details>
+        <div class="lineTrack">
+          <select id="lineSection" aria-label="Inspect section"></select><span id="lineState"></span>
+        </div>
+        <div id="lineUse"></div>
+        <div class="sheetJumps" id="lineEvents" role="group" aria-label="Events on section"></div>
+        <p class="sheetRule" id="lineHint">Tap a section to inspect its holds. The spacing is schematic. Train markers interpolate at the assigned speed. Track, meter and crew records change only at committed events.</p>
+        </div>
+        <section id="shiftPanel" aria-label="Elapsed duty time and released charges" hidden>
+          <table aria-label="Shift time per person at the replay clock">
+            <thead><tr>
+              <th scope="col">Elapsed per person<span>Includes open time</span></th>
+              <th scope="col" class="sheetEast">East<b id="shiftEast"></b><span id="shiftEastState"></span></th>
+              <th scope="col" class="sheetWest">West<b id="shiftWest"></b><span id="shiftWestState"></span></th>
+            </tr></thead>
+            <tbody id="shiftParts"></tbody>
+            <tfoot><tr><th scope="row">Of which operating</th><td id="shiftEastRunning"></td><td id="shiftWestRunning"></td></tr></tfoot>
+          </table>
+          <p class="sheetRule">Bars use the longer elapsed shift. Operating includes head movement, waits between sections and time from the last head exit until the rear clears. Open time is still accumulating. Only closed work enters the employee total above.</p>
+          <div id="shiftReceipt">
+            <div>
+              <select id="shiftPerson" aria-label="Inspect employee"></select>
+              <select id="shiftKind" aria-label="Inspect pay component">
+                <option value="other_mandatory_service">Prep &amp; wait</option>
+                <option value="operating" selected>Operating</option>
+                <option value="securement">Securement</option>
+                <option value="administrative_handover">Handover</option>
+                <option value="start">Start fee</option>
+              </select>
+              <strong id="shiftAmount" aria-live="polite"></strong>
+            </div>
+            <p id="shiftBasis"></p>
+            <p id="shiftMath"></p>
+            <div id="shiftPayNote"></div>
+            <div class="sheetJumps"><button id="shiftFrom"></button><button id="shiftTo"></button><button id="shiftEarned"></button></div>
+          </div>
+          <div id="shiftStop" hidden><span id="shiftAt"></span><button id="shiftOut"></button><button id="shiftIn"></button></div>
+        </section>
+        <section id="stockPanel" aria-label="Shortline equipment and fuel" hidden>
+          <div class="stockRow">
+            <select id="stockTrain" aria-label="Inspect train"><option value="0">East →</option><option value="1">← West</option></select>
+            <select id="stockFocus" aria-label="Inspect vehicle"></select>
+            <select id="stockLens" aria-label="Inspection view">
+              <option value="vehicle">Vehicle</option><option value="truck">Running gear</option>
+              <option value="whole">Full train</option><option value="profile">Clearance</option>
+              <option value="passage">Trackside</option>
+            </select>
+          </div>
+          <section id="stockPosts" aria-label="Section crossing" hidden>
+            <div class="stockRow">
+              <select id="stockPost" aria-label="Section boundary"></select>
+              <button id="stockWatch">Watch at 1×</button>
+              <button id="stockExit">Head out</button><button id="stockEnter">Entry</button>
+              <button id="stockLast">Last axle</button><button id="stockClear">Rear clear</button>
+            </div>
+            <div id="stockTransit"><b id="stockAxleCount"></b><span id="stockHere"></span><span id="stockEvent"></span></div>
+            <svg id="stockPassed" role="img" aria-label="Estimated axle passages"></svg>
+            <p class="sheetRule" id="stockTail"></p>
+          </section>
+          <div id="stockStage"></div>
+          <p id="stockError" role="status" hidden></p>
+          <div class="stockRow">
+            <label><input type="checkbox" id="stockShell" checked>Body</label>
+            <label><input type="checkbox" id="stockEnvelope">Outline</label>
+            <button id="stockReset">Reset camera</button>
+          </div>
+          <div id="stockIdentity"><b id="stockName"></b><span id="stockLoad"></span></div>
+          <div id="stockCars" role="group" aria-label="Select a vehicle in train order"></div>
+          <div class="stockStats">
+            <div><b id="stockStatus"></b><span id="stockPosition"></span></div>
+            <div><b id="stockSections"></b><span id="stockAxles"></span></div>
+          </div>
+          <p id="stockDeck" class="sheetRule">Drag to orbit, pinch or scroll to zoom, double tap to reset. The straight measuring track has 1 m ticks, longer every 5 m. Yellow posts mark section ends.</p>
+          <details id="stockGauge">
+            <summary>Vehicle limits · <span id="stockMargin"></span></summary>
+            <div class="stockStats">
+              <div><b id="stockDimensions"></b><span id="stockWidth"></span></div>
+              <div><b id="stockPivot"></b><span id="stockSpacing"></span></div>
+              <div><b id="stockGross"></b><span id="stockRating"></span></div>
+              <div><b id="stockAxleLoad"></b><span id="stockPerAxle"></span></div>
+            </div>
+            <p class="sheetRule" id="stockTolerance"></p>
+          </details>
+          <details id="stockCatalog" hidden>
+            <summary>Published car sizes · <span id="catalogSize"></span></summary>
+            <p class="sheetRule" id="catalogBase"></p>
+            <div class="stockRow">
+              <select id="catalogFamily" aria-label="Car family"><option value="">All families</option></select>
+              <select id="catalogModel" aria-label="Published car model"></select>
+            </div>
+            <div class="sheetMode" role="group" aria-label="Car count for the same shipment">
+              <button id="catalogKeep">Keep car count</button><button id="catalogFew">Fewest by mass</button>
+            </div>
+            <p id="catalogSample" class="sheetRule"></p>
+            <svg id="catalogPlot" role="img" aria-label="Published load limit versus length, and two train lengths at one scale"></svg>
+            <p class="sheetRule">Pick a point or use the model list. Mint meets the original mass request. Coral falls short. Tap again for overlapping points.</p>
+            <div class="stockStats" aria-live="polite">
+              <div><b id="catalogRating"></b><span id="catalogLimit"></span></div>
+              <div><b id="catalogLength"></b><span id="catalogBasis"></span></div>
+              <div><b id="catalogLoad"></b><span id="catalogShare"></span></div>
+              <div><b id="catalogCount"></b><span id="catalogProof"></span></div>
+              <div><b id="catalogMass"></b><span id="catalogOriginal"></span></div>
+              <div><b id="catalogClock"></b><span id="catalogSpeed"></span></div>
+            </div>
+            <p class="sheetRule" id="catalogLimits"></p>
+            <details><summary>Published figures and source</summary><p id="catalogSource"></p></details>
+          </details>
+          <details id="stockLab">
+            <summary>Force balance · <span id="stockEnergy"></span></summary>
+            <p class="sheetRule" id="stockAssignment"></p>
+            <div class="stockRow">
+              <select id="stockRail" aria-label="Rail surface"><option value="dry">Dry rail</option><option value="wet">Wet rail</option><option value="low">Low adhesion</option></select>
+              <select id="stockNotch" aria-label="Throttle notch">
+                <option value="0">Idle</option><option value="1">Notch 1</option><option value="2">Notch 2</option>
+                <option value="3">Notch 3</option><option value="4">Notch 4</option><option value="5">Notch 5</option>
+                <option value="6">Notch 6</option><option value="7">Notch 7</option><option value="8">Notch 8</option>
+              </select>
+              <button id="stockRestore">As planned</button>
+            </div>
+            <label for="stockGrade">Uphill grade <output id="stockGradeValue"></output></label>
+            <input id="stockGrade" type="range" min="0" max="40000" step="100">
+            <label for="stockProbe">Test speed <output id="stockSpeedValue"></output></label>
+            <input id="stockProbe" type="range" min="0" step="1">
+            <svg id="stockGraph" role="img" aria-label="Force versus speed for selected consist"></svg>
+            <div class="sheetLegend"><span class="sheetEast">━ Available</span><span class="sheetWest">━ Grade + Davis</span><span>┆ Test speed</span><span class="sheetWork">┆ Speed limit</span></div>
+            <div class="stockStats">
+              <div><b id="stockEffort"></b><span id="stockLaw"></span></div>
+              <div><b id="stockMarginForce"></b><span id="stockDrag"></span></div>
+            </div>
+            <p class="sheetRule" id="stockForceNote"></p>
+          </details>
+          <details id="stockFuel">
+            <summary>Fuel inventory · <span id="stockTotal"></span></summary>
+            <p id="stockConservation"></p>
+            <table id="stockLedger" aria-label="Tank and pad balances in millilitres">
+              <thead><tr><th>mL</th><th>Open</th><th>In</th><th>Out</th><th>Now</th><th>Last</th></tr></thead>
+              <tbody id="stockBalances"></tbody>
+            </table>
+            <p class="sheetRule" id="stockTankNote"></p>
+          </details>
+          <p class="sheetRule">Synthetic Shortline cards. Axle positions use rigid constant-speed interpolation. Bodies, running gear and lading are illustrative. Only the replay events control occupancy, fuel and pay.</p>
+        </section>
+      </section>
+      <div id="sheetTimer" hidden>
       <div class="sheetLegend"><b>Track occupancy</b><span class="sheetEast">East →</span><span class="sheetWest">← West</span><span class="sheetWork">◆ Work</span><span><i class="sheetStripe"></i>Rear only</span></div>
+      <div id="dutyLegend" class="sheetLegend" hidden><b>Train crews</b><span>Prep &amp; wait</span><span>Operating</span><span>Securement</span><span>Handover</span></div>
       <svg id="sheetPlot" role="img" aria-label="Section occupancy by elapsed time" aria-describedby="sheetHint"></svg>
       <p class="sheetRule" id="sheetHint">Each row is a track section. Tap a band to inspect it. Stripes mean the head has left while the rear still holds the section. The vertical line marks the selected event.</p>
+      </div>
       <div class="sheetJumps" id="sheetJumps" role="group" aria-label="Key moments"></div>
     </div>
     <div class="sheetRecord">
@@ -423,6 +1140,24 @@ body:has(#sheet[open]){overflow:hidden}
     </div>
   </div>
   <div id="sheetComparison"></div>
+  <section id="sheetDifference" aria-label="Compare released crew costs by employee" hidden>
+    <div><b>Time and pay changes at completion</b>
+      <select id="sheetComponent" aria-label="Pay component">
+        <option value="">All activity and fees</option>
+        <option value="activity:other_mandatory_service">Prep &amp; wait</option>
+        <option value="activity:operating">Operating</option>
+        <option value="activity:securement">Securement</option>
+        <option value="activity:administrative_handover">Handover</option>
+        <option value="start">Start fees</option>
+      </select>
+    </div>
+    <table aria-label="Posted amounts in synthetic dollars"><tbody id="sheetAmounts"></tbody></table>
+    <p class="sheetRule" id="sheetDifferenceNote"></p>
+  </section>
+  <section id="dutyLedger" aria-label="Crew time and released costs by train" hidden>
+    <div id="dutyEast"></div><div id="dutyWest"></div>
+    <p class="sheetRule">Each row counts two employees. Only closed intervals count toward time. The ledger posts labor cost at final release. Rates are illustrative. This replay does not model payroll settlement or establish compliance.</p>
+  </section>
   <details><summary>Source, timing and limits</summary><div id="sheetProvenance"></div></details>
 </div>
 </dialog>
@@ -448,7 +1183,7 @@ body:has(#sheet[open]){overflow:hidden}
 <div class="bar"><b id="traceTime"></b><label>Replay speed <select id="slow"><option value=".1">0.1×</option><option value=".25">0.25×</option><option selected value="1">1×</option></select></label>
 <button id="pinTrial" title="Use the current trial as the reference for changes">Pin current trial</button>
 <label class="filePick">Open trial<input id="openTrial" type="file" accept=".json,application/json"></label>
-<a id="saveTrace" download="et44ac-axles.json">Save trial · JSON</a></div>
+<a id="saveTrace" download>Save trial · JSON</a></div>
 <p id="openStatus" role="status"></p>
 <button id="reuseInputs" hidden>Run older inputs in this edition</button>
 <input type="range" id="timeStep" aria-label="Trial time" min="0" max="600" step="1">

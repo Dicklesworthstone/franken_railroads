@@ -279,7 +279,7 @@ function batch(){
 }
 
 // One paint sheet per engine. The two sides have independent UV direction.
-function markings(number){
+function markings(number,shortline=false){
   const canvas=document.createElement("canvas")
   canvas.width=2048
   canvas.height=1024
@@ -297,7 +297,7 @@ function markings(number){
   const cream="#f6e9cd",honey="#ffbd47",coal="#141c24"
   // 10.6 m access doors with rebates, latches, inspection tags and vents.
   const base=c.createLinearGradient(0,0,0,512)
-  const colors=Number(number)%2===0?["#351d19","#94402c","#b43824","#af311c","#5d1d17"]:
+  const colors=(shortline?number==="201":Number(number)%2===0)?["#351d19","#94402c","#b43824","#af311c","#5d1d17"]:
     ["#131516","#283136","#363940","#2c3336","#201e1c"]
   for(const [i,stop] of [0,.12,.34,.74,1].entries())base.addColorStop(stop,colors[i])
   fill(base,0,0,2048,512)
@@ -306,8 +306,9 @@ function markings(number){
     fill(honey,0,y,2048,19)
     fill(cream,0,y+23,2048,3)
   }
-  lettering("SIERRA  PACIFIC",138,311,1776,152,coal,"italic 900")
-  lettering("SIERRA  PACIFIC",130,303,1776,152,cream,"italic 900")
+  const road=shortline?"SHORTLINE":"SIERRA  PACIFIC"
+  lettering(road,138,311,1776,152,coal,"italic 900")
+  lettering(road,130,303,1776,152,cream,"italic 900")
   for(let i=0;i<16;i++){
     const x=128*i
     fill("#240e0999",x,0,4,512)
@@ -327,7 +328,7 @@ function markings(number){
   // Painted cab numerals, illuminated boards, winged nose insignia.
   fill("#ad3925",0,512,600,256)
   lettering(number,35,698,526,144,cream,"bold")
-  lettering("ET44AC",196,743,208,23,cream)
+  lettering(shortline?"SL-1":"ET44AC",196,743,208,23,cream)
   fill("#0c1012",608,512,560,256)
   lettering(number,642,710,492,145,"#fff4c4","bold")
   fill("#a92e1e",1176,512,872,512)
@@ -335,7 +336,7 @@ function markings(number){
   for(const [color,r] of [[cream,167],[coal,152],[honey,136],[coal,121]]){
     c.fillStyle=color;c.beginPath();c.arc(1612,742,r,0,Math.PI*2);c.fill()
   }
-  lettering("SP",1516,793,192,100,cream,"italic 900","Georgia")
+  lettering(shortline?"SL":"SP",1516,793,192,100,cream,"italic 900","Georgia")
   // Deterministic oxide wash, streaks and worn paint.
   let seed=7305
   const sample=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
@@ -1160,9 +1161,10 @@ function freightBody(d,m){
 
 
 const schemes=new Map()
-export function stock(m,d,loco,index){
-  if(loco&&!schemes.has(index))schemes.set(index,markings(String(6712+index)))
-  const body=loco?kit("engine"+index,()=>engineBody(d,schemes.get(index),index===0)):
+export function stock(m,d,loco,index,inspection=false){
+  const key=inspection?"inspection-"+index:index
+  if(loco&&!schemes.has(key))schemes.set(key,markings(inspection?String(index):String(6712+index),inspection))
+  const body=loco?kit("engine"+key,()=>engineBody(d,schemes.get(key),inspection||index===0)):
     kit(m.id,()=>m.family==="tank"?tankBody(d,m):freightBody(d,m))
   if(!loco){
     const rod=kit("serviceRod",pushrod),lever=kit("brakeLever",brakeLever)
@@ -1568,11 +1570,11 @@ export function suspensionKit(sign=1){
   return g
 }
 
-export function trucks(g,engine,loco,spacing){
+export function trucks(g,engine,loco,spacing,inspectionSpan){
   const r=loco?engine.wheel_m/2:freight.radius
-  const span=loco?engine.truck_base_m:freight.pitch
+  const span=inspectionSpan??(loco?engine.truck_base_m:freight.pitch)
   g.trucks=sides.map(sign=>{
-    const frame=kit("truck"+loco,()=>runningGear(span,loco,r))
+    const frame=kit("truck"+loco+"-"+span,()=>runningGear(span,loco,r))
     frame.position.x=sign*spacing/2
     frame.center=frame.position.x
     frame.wheels=(loco?[-span/2,0,span/2]:[-span/2,span/2]).map(x=>{
@@ -1602,6 +1604,49 @@ export function trucks(g,engine,loco,spacing){
     g.add(frame)
     return frame
   })
+}
+// The sheet supplies longitudinal dimensions and outline, not a vehicle
+// make or lading. Reuse the studio's illustrative shells and rolling gear.
+// Keep their painted numbers and truck pitch out of the Mojave stock cache.
+export function inspectionVehicle(v,engine){
+  const group=new T.Group(),l=v.length/1000,w=v.half/500,h=v.height/1000
+  const span=(v.axles[v.axles.length/2-1]-v.axles[0])/1000
+  trucks(group,engine,v.locomotive,l-v.pivot/500,span)
+  const shell=stock({id:"shortline-"+v.type,family:"hopper"},{l,w,h},v.locomotive,v.id,true)
+  if(v.locomotive){
+    shell.scale.y=(h-.894)/(engine.height_m-.894)
+    shell.position.y=.894*(1-shell.scale.y)
+    shell.scale.z=w/engine.width_m
+  }else{
+    const key="shortline-car-"+v.id
+    if(!schemes.has(key)){
+      const c=document.createElement("canvas")
+      c.width=512;c.height=128
+      const ink=c.getContext("2d")
+      ink.fillStyle="#f3ebd4"
+      ink.font="bold 74px monospace"
+      ink.fillText("SL  "+v.id.padStart(4,"0"),12,75)
+      ink.font="bold 25px monospace"
+      ink.fillText("SHORTLINE   /   FREIGHT",14,112)
+      const map=new T.CanvasTexture(c)
+      map.colorSpace=T.SRGBColorSpace
+      const material=new T.MeshStandardMaterial({map,alphaTest:.38,roughness:.78})
+      schemes.set(key,material)
+      surfaces.add(material)
+    }
+    shell.traverse(o=>{if(o.material===serial)o.material=schemes.get(key)})
+    if(v.type==="loaded")shell.add(kit("shortline-load",()=>{
+      const b=batch()
+      b.box(0x332f29,0,h-.34,0,l-2.21,.17,w-.32)
+      for(const x of [-.32,-.16,0,.16,.32]){
+        b.box(0x393734,l*x,h-.21,0,l*.164,.096,w-.62)
+      }
+      return b.finish()
+    }))
+  }
+  group.shell=shell
+  group.add(shell)
+  return group
 }
 export function shared(item){return owned.has(item)||surfaces.has(item)}
 export function disposeStock(){

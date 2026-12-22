@@ -1,11 +1,12 @@
-// BDX-0103. Offline projection of a run-physical prefix. All ticks and wide
+// Offline projection of a run-physical prefix. All ticks and wide
 // identifiers remain exact, including when the drawing spans a very long run.
+const {verifyDuties,crewAt}=require("./sheet_crew.js")
 const byteLimit=8*1024*1024
 const idPattern=/^[0-9a-f]{16}$/,anchor=/^[0-9a-f]{32}$/,digest=/^[0-9a-f]{64}$/
 const max64=(1n<<64n)-1n,maxTick=max64>>1n
 const moves=["enter","head_exit","rear_clear"]
 const phases={proposed:1,granted:4,work_started:5,overrun:8,work_completed:1,released:2,
-  enter:3,head_exit:3,rear_clear:2,switch:5,meter:8,refuel:4,supply:1}
+  enter:3,head_exit:3,rear_clear:2,switch:5,meter:8,refuel:4,supply:1,crew:6}
 function check(ok,message){
   if(!ok)throw Error(message)
 }
@@ -51,9 +52,11 @@ function clock(t){
     digits(ms/1000n%60n)+"."+digits(ms%1000n,3)
 }
 function layout(s){
-  shape(s,"schema card seed topology_digest input_digest trace checkpoint_digest status pending events frontier operation fuel_enabled trains units commits")
-  check(s.schema==="frr.train-sheet/v1"&&["gen:shortline-mini/v1","gen:shortline/v1"].includes(s.card),
-    "Choose a Shortline frr.train-sheet/v1 export")
+  const executed=s?.schema==="frr.train-sheet/v2"
+  shape(s,"schema card seed topology_digest input_digest trace checkpoint_digest status pending events frontier operation fuel_enabled trains units commits"+
+    (executed?" crew_card_digest crew_pay":""))
+  check((s.schema==="frr.train-sheet/v1"||executed)&&["gen:shortline-mini/v1","gen:shortline/v1"].includes(s.card),
+    "Choose a Shortline frr.train-sheet/v1 or v2 export")
   for(const k of ["topology_digest","input_digest","trace","checkpoint_digest"])check(matches(digest,s[k]),"Invalid "+k)
   wide(s.seed)
   check(["owner","trackage","haulage"].includes(s.operation)&&typeof s.fuel_enabled==="boolean","Invalid operating scenario")
@@ -80,7 +83,7 @@ function layout(s){
       endpoints.push(at)
     }
     if(r.crew!==null){
-      shape(r.crew,"engineer conductor")
+      shape(r.crew,executed?"engineer conductor assignment assignment_version":"engineer conductor")
       wide(r.crew.engineer)
       wide(r.crew.conductor)
       unique([r.crew.engineer,r.crew.conductor])
@@ -95,7 +98,7 @@ function layout(s){
     }else check(!s.fuel_enabled,"Fuel needs named locomotives")
     trains.set(r.train,{...r,dir:i?"West":"East",endpoints,spans:[]})
   }
-  return {units,trains}
+  return {units,trains,executed}
 }
 
 function stock(s,trains){
@@ -155,7 +158,7 @@ function stock(s,trains){
 }
 
 function validate(s){
-  const {trains,units}=layout(s),fuel=stock(s,trains)
+  const {trains,units,executed}=layout(s),fuel=stock(s,trains)
   const keys=new Set(),busy=new Map(),locks=new Set(),work=new Map(),protectedEnds=new Set()
   let previous=null,movements=0,fuelSequence=0n
   const events=[]
@@ -254,8 +257,10 @@ function validate(s){
     const e={...row,i,t}
     if(moves.includes(a.kind))movement(e)
     else if(a.kind==="work"){
-      check(!moves.includes(type)&&!["meter","refuel","supply","switch"].includes(type),"Invalid work stage")
+      check(!moves.includes(type)&&!["meter","refuel","supply","switch","crew"].includes(type),"Invalid work stage")
       possession(e)
+    }else if(a.kind==="crew"){
+      check(executed,"Crew execution requires a v2 sheet")
     }else if(a.kind==="switch"){
       shape(a,"kind train at pick_up set_out")
       const r=trains.get(a.train)
@@ -273,18 +278,20 @@ function validate(s){
     events.push(e)
   }
   check(previous?compare(previous,key(s.frontier))===0:s.frontier===null,"Wrong frontier")
+  const duties=executed?verifyDuties(s,trains,events,{check,shape,list,count,wide,matches,digest}):null
   const missing=s.trains.reduce((n,r)=>n+3*r.route.length,0)-movements
-  check(missing<=s.pending,"Missing movement events")
+  check(missing+(duties?.pending??0)<=s.pending,"Missing movement or crew events")
   if(!s.pending)check(!busy.size&&[...work.values()].every(p=>p.released),"Open interval on completed sheet")
-  return {source:s,units,trains,work:[...work.values()],events,totals:fuel.totals}
+  return {source:s,units,trains,work:[...work.values()],events,totals:fuel.totals,duties}
 }
 
 function parse(text){
   check(typeof text==="string"&&text.length<=byteLimit&&new TextEncoder().encode(text).length<=byteLimit,"Sheet exceeds 8 MiB")
   const data=JSON.parse(text),model=validate(data)
-  // All v1 strings are whitespace-free ASCII identifiers, codes or numbers.
-  // Reject duplicate keys and rounded numeric literals even in a local file.
-  check(JSON.stringify(data)===text.replace(/[ \t\n\r]+/g,""),"Use the original field names and integer encodings")
+  // Rate names may contain spaces and escaped quotes. Remove JSON whitespace
+  // only outside strings, retaining duplicate fields and rounded numbers.
+  const compact=text.replace(/"(?:[^"\\]|\\.)*"|[ \t\n\r]+/g,v=>v[0]==='"'?v:"")
+  check(JSON.stringify(data)===compact,"Use the original field names and integer encodings")
   return model
 }
 
@@ -312,7 +319,8 @@ function at(sheet,index){
     }
     return {dir:r.dir,head:head[0]??null,tail,passed,finished:passed===r.route.length}
   })
-  return {index,row,t:row?.t??null,trains,tracks,held,stock:sheet.totals[index]}
+  return {index,row,t:row?.t??null,trains,tracks,held,stock:sheet.totals[index],
+    crew:sheet.duties?crewAt(sheet,index):null}
 }
 
 function longestTail(sheet){
@@ -324,4 +332,12 @@ function longestTail(sheet){
   return longest
 }
 
-module.exports={parse,validate,at,longestTail,clock,byteLimit}
+// Price changes do not affect the movement trace. For a cut before the
+// first event even different movement inputs can have the same empty trace.
+function filename({source:s,duties}){
+  const parts=["shortline",duties?"v2":"v1",s.seed,s.events,s.status,s.input_digest.slice(0,12),s.trace.slice(0,12)]
+  if(duties)parts.push(s.crew_pay?"rates-"+s.crew_pay.digest.slice(0,12):"unpriced")
+  return parts.join("-")+".json"
+}
+
+module.exports={parse,validate,at,longestTail,clock,byteLimit,filename}

@@ -96,10 +96,14 @@ export function display(stage,scene,camera,onError){
     for(const resource of expired)resource.dispose()
     expired.clear()
   }
-  let busy=false,dirty=false,closed=false,width,height
-  async function present(){
+  let busy=false,dirty=false,closed=false,width,height,submission,cleanup
+  function present(){
+    if(closed)return
     dirty=true
-    if(busy||closed)return
+    if(!busy)submission=submit()
+    return submission
+  }
+  async function submit(){
     busy=true
     canvas.dataset.ready="false"
     try{
@@ -140,9 +144,17 @@ export function display(stage,scene,camera,onError){
     }finally{busy=false;release()}
   }
   function dispose(){
+    if(closed)return cleanup
     closed=true
     field.dispose()
-    device.then(r=>{r.dispose();r.forceContextLoss?.()},onError)
+    // A sheet can close while the first device or the last frame is in
+    // flight. Drain that submission before retiring its resources. The F3D
+    // WebGPU route exposes the WebGL method but has no GL context to lose.
+    cleanup=Promise.all([device,submission]).then(async ([r])=>{
+      await r.dispose()
+      if(r instanceof T.WebGLRenderer)r.forceContextLoss()
+    }).catch(onError)
+    return cleanup
   }
   return {canvas,present,retire,dispose}
 }

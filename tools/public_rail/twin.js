@@ -15,10 +15,22 @@ import {stock as rollingStock,trucks,gearbox,suspensionKit,axleSection,shared,di
 import {daylight,disposeCountry,footprint,landscapeMaterial,meadow,roadbed,studioFloor,timbering,sleeper,spikeHeads,rails,turf} from "./country.js"
 
 const $=id=>document.getElementById(id)
-// The read-only event view also works without a 3D graphics context.
-const sheet=trainSheet($)
 const data=JSON.parse($("payload").textContent)
 const {engine,models,rail,sites,stock}=data
+const relief=$("relief")?JSON.parse($("relief").textContent):null
+const coverage=!relief?"Atlas":relief.standalone?"Standalone":"National"
+const edition=$("edition").textContent
+const sourceCopy=/\/(?:archived-[a-f0-9]{64}\.html|\.rejected-[^/]+\/index\.html)$/.test(location.pathname)
+const repeated=/\/verification-\d+-final-[ab]\/index\.html$/.test(location.pathname)
+const sourceLabel=sourceCopy?"Archive · use Start.html":repeated?"Verification copy":coverage
+$("editionSource").textContent=sourceLabel
+$("sheetEdition").textContent=edition+" · "+sourceLabel
+document.title="FrankenRailroads · "+sourceLabel+" · "+edition
+for(const id of ["editionSource","sheetEdition"]){
+  $(id).title=coverage+" · "+($("edition").dataset.build??edition)+" · Open Start.html on this drive for the installed simulator."
+}
+// The read-only event view also works without a 3D graphics context.
+const sheet=trainSheet($,engine,models)
 const locoGeometry=axles.geometry(engine)
 let trialMode=false, trial, origin, trialFrame, driveSample
 let route=data.route, selectedLink, reversed=false, runURL
@@ -841,7 +853,6 @@ function seek(s){
   $("station").value=s
   update(true)
 }
-const relief=$("relief")?JSON.parse($("relief").textContent):null
 const pass=relief?corridor({source:relief,engine,scene,colors,clear,track,num,$,seek}):null
 const bench=pass?dynamometer(engine,{table,metrics,num,link,reset:()=>update(true),
   context:{engine,models,source:relief.route,build_id:$("edition").dataset.build,
@@ -990,6 +1001,7 @@ function setupTrial(keep,prepared){
   trial.build_id=$("edition").dataset.build
   if(trial.edition!==$("edition").textContent)throw Error("Experiment and viewer editions differ")
   trial.edition_mode=relief.standalone?"standalone":"archive"
+  $("saveTrace").download=["et44ac",trial.edition,coverage.toLowerCase(),trial.build_id.slice(0,12)].join("-")+".json"
   trial.profile_sha256={dem:relief.route.dem_sha256,layer:relief.route.layer_sha256}
   bench.ready()
   displayTrial(prepared?.view.frame??Math.min(frame,trial.frames.length-1),p,false,prepared?.detail)
@@ -1482,7 +1494,7 @@ $("dusk").onclick=()=>{
   draw()
 }
 document.addEventListener("keydown",e=>{
-  if($("sheet").open)return
+  if($("sheet").open||$("work").open)return
   if(!e.repeat&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&e.key.toLowerCase()==="h"&&
      !e.target.matches("input,textarea,select")&&view!=="history")$("labels").click()
 })
@@ -1516,6 +1528,7 @@ document.addEventListener("visibilitychange",()=>{
 window.addEventListener("pagehide",event=>{
   stop(true)
   if(event.persisted)return
+  sheet.dispose()
   observer.disconnect()
   orbit.dispose()
   clear(scene)

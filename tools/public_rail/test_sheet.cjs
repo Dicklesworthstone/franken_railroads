@@ -5,11 +5,13 @@ const fs=require("node:fs")
 const {join}=require("node:path")
 const {pathToFileURL}=require("node:url")
 const {edition}=require("./formation.js")
-const {validate,parse,at,clock,longestTail,byteLimit}=require("./sheet.js")
+const {validate,parse,at,clock,longestTail,byteLimit,filename}=require("./sheet.js")
 const pair=require("../../fixtures/shortline/train-sheet-example.json")
 const held=validate(pair.protected),base=validate(pair.control)
 const native=process.env.FRR_SHEETS?fs.readFileSync(process.env.FRR_SHEETS,"utf8").trimEnd().split("\n").map(parse):[]
 function chronology(){
+  assert.equal(filename(held),"shortline-v1-42-57-completed-"+held.source.input_digest.slice(0,12)+"-"+held.source.trace.slice(0,12)+".json")
+  assert.notEqual(filename(held),filename(base))
   assert.equal(held.events.length,57)
   assert.equal(base.events.length,51)
   assert.deepEqual(held.source.trains,base.source.trains)
@@ -146,9 +148,12 @@ async function browser(){
     async function download(){
       const action=page.waitForEvent("download")
       await click("Save")
-      const stream=await(await action).createReadStream(),chunks=[]
+      const file=await action
+      const stream=await file.createReadStream(),chunks=[]
       for await(const bytes of stream)chunks.push(bytes)
-      return Buffer.concat(chunks)
+      const data=Buffer.concat(chunks)
+      assert.equal(file.suggestedFilename(),filename(parse(data.toString())))
+      return data
     }
     async function upload(data,pattern){
       await el("File").setInputFiles({name:"record.json",mimeType:"application/json",
@@ -184,6 +189,8 @@ async function browser(){
     }))
     const initial=await underlying()
     await click("Button")
+    assert.equal(await el("Crew").getAttribute("aria-pressed"),"true")
+    await click("Track")
     await layout(1430)
     assert.equal(await text("Clock"),"00:12:24.258")
     assert.match(await text("Text"),/23 min 56.713 s.*24 min 9.901 s/)
@@ -246,6 +253,7 @@ async function browser(){
     await sheet.waitFor()
     await ready()
     assert.equal(await stage.getAttribute("data-backend"),"exact-webgl")
+    await click("Track")
     await layout(390)
     save("train-sheet-phone.png",await page.screenshot())
     await jump(4)

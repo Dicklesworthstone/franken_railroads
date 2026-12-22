@@ -26,9 +26,10 @@ def specimen(release):
 class Publication(unittest.TestCase):
     def setUp(self):
         parent = Path(os.environ["BUILD_SSD"])/"scratch"
-        self.root = Path(mkdtemp(dir=parent, prefix="rail-publish-"))
-        self.a = write(self.root/"a.html", specimen("0091"))
-        self.b = write(self.root/"b.html", specimen("0091"))
+        scratch = Path(mkdtemp(dir=parent, prefix="rail-publish-"))
+        self.root = scratch/"installed"
+        self.a = write(scratch/"a.html", specimen("0091"))
+        self.b = write(scratch/"b.html", specimen("0091"))
         self.live = self.root/"current/index.html"
         self.old = write(self.root/"mojave-axles/index.html", specimen("0088"))
         self.old_digest = sha256(self.old.read_bytes()).hexdigest()
@@ -84,6 +85,91 @@ class Publication(unittest.TestCase):
         self.assertEqual(launcher("../current/index.html"), launcher("../current/index.html", legacy=True))
         print("Launcher-only mode additions, exact original preserved, preview and repeat.")
 
+    def test_upgrade_work_bookmark(self):
+        before = specimen("0104")
+        prior = sha256(before).hexdigest()
+        write(self.live, before)
+        opening = launcher("current/index.html", crew_only=True)
+        self.assertIn(b"#sheet", opening)
+        self.assertNotIn(b"#work", opening)
+        start = write(self.root/"Start.html", opening)
+        first = launcher("current/index.html", legacy=True)
+        write(self.root/(".archived-start-"+sha256(first).hexdigest()+".html"), first)
+        a, b = [write(self.root/f"scratch/{i}/index.html", specimen("0105")) for i in "ab"]
+        def install(apply, upgrade=True):
+            return promote(self.root, self.root, a, b, previous=prior, apply=apply,
+                           retire=[self.retire], upgrade_launcher=upgrade)
+        self.assertRaises(FileExistsError, install, True, False)
+        self.assertEqual(install(False), 3)
+        self.assertEqual(start.read_bytes(), opening)
+        self.assertEqual(install(True), 3)
+        self.assertEqual(self.old.read_bytes(), launcher("../current/index.html"))
+        self.assertEqual(install(True), 0)
+        saved = self.root/(".archived-start-"+sha256(opening).hexdigest()+".html")
+        self.assertEqual(saved.read_bytes(), opening)
+        self.assertEqual(start.read_bytes(), launcher("current/index.html"))
+        self.assertIn(b'"#sheet","#work"', start.read_bytes())
+        self.assertNotIn(b"#work", launcher("../current/index.html"))
+        self.assertEqual((self.live.parent/f"archived-{prior}.html").read_bytes(), before)
+        print("Retained both earlier launcher archives and upgraded the crew bookmark exactly once.")
+
+    def test_another_visible_page(self):
+        a, b = [write(self.root/f"scratch/{i}/index.html", specimen("0105")) for i in "ab"]
+        for name, other in [("unmarked", specimen("0104")), ("same", specimen("0105")),
+                            ("mojave-motion", b"incomplete")]:
+            root = self.root/name
+            before = write(root/"current/index.html", specimen("0104"))
+            previous = sha256(before.read_bytes()).hexdigest()
+            extra = write(root/name/"index.html", other)
+            for apply in (False, True):
+                self.assertRaisesRegex(ValueError, "another simulator", promote,
+                                       root, root, a, b, previous=previous, apply=apply)
+                self.assertEqual(before.read_bytes(), specimen("0104"))
+                self.assertEqual(extra.read_bytes(), other)
+        root = self.root/"changed"
+        write(root/"mojave-motion/index.html", launcher("../current/index.html"))
+        write(root/("mojave-motion/archived-"+"0"*64+".html"), specimen("0099"))
+        self.assertRaisesRegex(ValueError, "changed original", promote, root, root, a, b, apply=True)
+        self.assertFalse((root/"current").exists())
+        print("Unmarked, duplicate and misdirected viewer pages stop publication before changes.")
+
+    def test_loose_viewers(self):
+        a, b = [write(self.root/f"exports/{i}/index.html", specimen("0105")) for i in "ab"]
+        old = specimen("0104")
+        previous = sha256(old).hexdigest()
+        for i, extra in enumerate(("Sim.html", "current/last.HTM", "current/archived-"+"0"*64+".html",
+                                   "current/archived-yesterday.html", "alternate/simulator.html")):
+            with self.subTest(extra=extra):
+                root = self.root/f"site-{i}"
+                before = write(root/"current/index.html", old)
+                page = write(root/extra, specimen("0103"))
+                for apply in (False, True):
+                    self.assertRaisesRegex(ValueError, "another simulator|changed archive", promote,
+                                           root, root, a, b, previous=previous, apply=apply)
+                    self.assertEqual(before.read_bytes(), old)
+                    self.assertEqual(page.read_bytes(), specimen("0103"))
+                    self.assertFalse((root/"Start.html").exists())
+        root = self.root/"field-guide"
+        write(root/"guide.html", b"<title>FrankenRailroads</title>")
+        write(root/"current/index.html", old)
+        valid = specimen("0103")
+        saved = write(root/("current/archived-"+sha256(valid).hexdigest()+".html"), valid)
+        self.assertEqual(promote(root, root, a, b, previous=previous, apply=True), 1)
+        self.assertEqual(saved.read_bytes(), valid)
+        self.assertEqual((root/"guide.html").read_bytes(), b"<title>FrankenRailroads</title>")
+        print("Review loose HTML viewers and bad archive names before replacing any page.")
+
+    def test_no_more_visible_repeats(self):
+        before = specimen("0104")
+        write(self.live, before)
+        a, b = [write(self.root/f"verification-0105-final-{s}/index.html", specimen("0105")) for s in "ab"]
+        for apply in (False, True):
+            self.assertRaisesRegex(ValueError, "build scratch", promote, self.root, self.root, a, b,
+                                   previous=sha256(before).hexdigest(), retire=[self.retire], apply=apply)
+        self.assertEqual(self.old.read_bytes(), specimen("0088"))
+        self.assertEqual(self.live.read_bytes(), before)
+        print("No extra current pages left beside the live launcher.")
+
     def test_launcher_preflight(self):
         old = launcher("current/index.html", legacy=True)
         for case in ("altered", "occupied", "linked", "missing", "wrong-backup"):
@@ -119,8 +205,6 @@ class Publication(unittest.TestCase):
         def upgrade(**kw):
             return promote(self.root, self.root, a, b, previous=digest, apply=True, **kw)
         self.assertRaises(ValueError, upgrade, retire=["verification-0091-final-a="+self.old_digest])
-        write(self.root/"verification-0090-final-a/index.html", self.a.read_bytes())
-        self.assertRaises(ValueError, upgrade, retire=["verification-0090-final-a="+digest])
         self.assertEqual(self.live.read_bytes(), specimen("0091"))
         self.assertEqual(upgrade(retire=retire), 2)
         self.assertEqual(upgrade(retire=retire), 0)
@@ -128,7 +212,48 @@ class Publication(unittest.TestCase):
         self.assertEqual(old.with_name("archived-"+digest+".html").read_bytes(), specimen("0091"))
         self.assertRaises(ValueError, self.install, previous=sha256(a.read_bytes()).hexdigest())
         self.assertEqual(self.live.read_bytes(), specimen("0092"))
-        print("Verified previous repeats, preserved originals, refused mismatched names and downgrade.")
+        print("Verified previous repeats, preserved originals, refused wrong digest and downgrade.")
+
+    def test_wrong_verification_name(self):
+        self.install()
+        digest = sha256(self.a.read_bytes()).hexdigest()
+        a = write(self.root/"c.html", specimen("0092"))
+        b = write(self.root/"d.html", specimen("0092"))
+        wrong = write(self.root/"verification-0090-final-a/index.html", self.a.read_bytes())
+        for retire in (["verification-0090-final-a="+digest], []):
+            self.assertRaises(ValueError, promote, self.root, self.root, a, b, previous=digest,
+                              retire=retire, apply=True)
+        self.assertEqual(wrong.read_bytes(), specimen("0091"))
+        self.assertEqual(self.live.read_bytes(), specimen("0091"))
+        print("Refused a mislabeled verification page whether listed or omitted.")
+
+    def test_forgotten_repeat(self):
+        previous = specimen("0103")
+        digest = sha256(previous).hexdigest()
+        write(self.live, previous)
+        before = [write(self.root/f"verification-0103-final-{s}/index.html", previous) for s in "ab"]
+        retire = [path.parent.name+"="+digest for path in before]
+        next_page = specimen("0104")
+        a, b = [write(self.root/f"verification-0104-final-{s}/index.html", next_page) for s in "ab"]
+
+        def upgrade(names, apply=True):
+            return promote(self.root, self.root, a, b, previous=digest, retire=names, apply=apply)
+
+        for missing in ([], retire[:1], retire[1:]):
+            for apply in (False, True):
+                self.assertRaisesRegex(ValueError, "unreviewed verification", upgrade, missing, apply)
+                self.assertFalse((self.root/"Start.html").exists())
+                self.assertEqual([p.read_bytes() for p in [self.live, *before]], [previous] * 3)
+        self.assertEqual(upgrade(retire), 3)
+        self.assertEqual(upgrade([]), 0)
+        self.assertEqual(self.live.read_bytes(), next_page)
+        for path in before:
+            self.assertEqual(path.read_bytes(), launcher("../current/index.html"))
+            self.assertEqual(path.with_name(f"archived-{digest}.html").read_bytes(), previous)
+        write(before[1].with_name("archived-other.html"), previous)
+        self.assertRaisesRegex(ValueError, "one preserved", upgrade, [])
+        self.assertRaisesRegex(ValueError, "one preserved", upgrade, retire)
+        print("Refused either missing repeat before installation. Both archives verified on re-run.")
 
     def test_missing_current_archive(self):
         self.install()
@@ -211,8 +336,8 @@ class Publication(unittest.TestCase):
         home = self.root/"national"
         root = home/"terrain"
         live = write(root/"current/index.html", current)
-        a = write(root/"build-a/index.html", current)
-        b = write(root/"build-b/index.html", current)
+        a = write(home/"build-a/index.html", current)
+        b = write(home/"build-b/index.html", current)
         write(home/"Start.html", launcher("terrain/current/index.html"))
         write(root/"us-runs/lines-CA.js", (data/"us-runs/lines-CA.js").read_bytes())
         originals = {name: source_path(data/name/"index.html", pin).read_bytes()
@@ -239,6 +364,13 @@ class Publication(unittest.TestCase):
         self.assertRaises(FileExistsError, migrate)
         self.assertEqual(first.read_bytes(), originals["twin"])
         move_unused(archive, archive.with_name("partial.html"))
+        # The earlier failure left a real, runnable copy next to the bookmark.
+        self.assertRaisesRegex(ValueError, "another simulator", migrate)
+        self.assertEqual(first.read_bytes(), originals["twin"])
+        duplicate = wrong.with_name("wrong-page.html")
+        extra = self.root/"earlier-test-input.html"
+        move_unused(duplicate, extra)
+        self.assertEqual(extra.read_bytes(), originals["twin"])
         self.assertEqual(migrate(apply=False), 7)
         self.assertEqual(first.read_bytes(), originals["twin"])
         self.assertEqual(migrate(), 7)
