@@ -373,13 +373,15 @@ export function trainSheet($,engine,models){
     $("sheetTrack").setAttribute("aria-pressed",!local&&!m.duties)
     $("sheetCrew").setAttribute("aria-pressed",!local&&!!m.duties&&!pair.window)
     $("sheetCrew").textContent=pair.window?"Original crew meet":"Crew time & pay"
-    $("sheetPlan").textContent=pair.window?"Back to work windows":"Work windows"
+    $("sheetPlan").textContent=pair.window&&!pair.freight?"Back to work windows":"Work windows"
+    $("sheetFreight").hidden=!pair.freight||local
     crew.prepare(m)
     pairViews(null,tail?.unit)
     $("sheetStages").removeAttribute("data-scope")
     const paused=src.pending?"Paused · "+src.pending+" pending · last commit "+(end?clock(m.events.at(-1).t):"none"):"Complete"
     const version=m.duties?"v2 · "+(src.crew_pay?"Rates "+src.crew_pay.digest.slice(0,12):"No rate card"):"v1 · Track only"
-    const origin=fromFile?"Local file":pair.window??"Bundled pair"
+    const origin=fromFile?"Local file":pair.freight&&m===pair.control?
+      "Through freight · no work · incoming sheet":pair.window??"Bundled pair"
     text("Status",origin+" · Synthetic "+(src.card.includes("mini")?"Shortline Mini":"Shortline")+" · Seed "+src.seed+" · "+
       src.operation+" · "+paused+" · "+end+" commits · "+version)
     $("sheetSave").title="Save the full active export as "+sheet.filename(m)
@@ -487,18 +489,20 @@ export function trainSheet($,engine,models){
     setTimeout(()=>URL.revokeObjectURL(a.href),30000)
   }
   new ResizeObserver(redraw).observe(plot.closest(".sheetChart"))
-  const disposeWork=workPanel($,{node,svg,duration,caption,
+  const disposeWork=workPanel($,{node,svg,duration,caption,engine,
     prepare(){ticket++;line.stop();api.onOpen?.()},
-    replay({run,control,site,work,start},i,carId){
+    replay({run,control,site,work,start},i,carId,showControl=false,freight=false){
       ticket++
       if(!box.open)box.showModal()
       const time=clock(run.model.events[run.model.work[0].granted-1].t)
-      const kind=start==="early"?"1 ms early":start==="exact"?"At clearance":"Work windows"
-      pair={protected:run.model,control:control.model,window:kind+" · "+site+
+      const kind=freight?"Through freight · incoming sheet":
+        start==="early"?"1 ms early":start==="exact"?"At clearance":"Work windows"
+      pair={protected:run.model,control:control.model,freight,window:kind+" · "+site+
         " · grant "+time+" · "+work+" min job"}
       $("lineSync").checked=true
-      load(pair.protected,false,i)
-      line.showArrival(run.model.events[i-1].action.train,carId)
+      const incoming=showControl?pair.control:pair.protected
+      load(incoming,false,i)
+      line.showArrival(incoming.events[i-1].action.train,carId)
       if(carId===undefined){
         box.scrollTop=0
         slider.focus({preventScroll:true})

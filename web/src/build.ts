@@ -20,14 +20,19 @@ const emit = (path: string, data: string | Uint8Array) => {
 const hash = (data: string | Uint8Array) => Bun.hash(data).toString(16).padStart(16, "0").slice(0, 10);
 
 /* ---------- The 3D simulator ---------- */
-// One edition of tools/public_rail/publish.py's standalone page, pinned by digest. It is 20 MB, so
-// Git ignores the copy in data/. To move to a newer edition, copy it there and update the digest.
+// Use the verified standalone page and the stage extracted from that same edition.
+// The copy in data/ is ignored by Git. See web/README.md for the upgrade procedure.
 const SIMULATOR = process.env.SIMULATOR ?? join(root, "data/simulator.html");
-const SIMULATOR_SHA256 = "d013ef016856dd9c43a2f1a523d8fb4f458f76bde0bcf03081b1292cd0173938";
+const SIMULATOR_SHA256 = "e46ebee0fa1b65dfa636e2609851d78f5bae2a803ffb40a4624856f29c71f4c8";
 if (!existsSync(SIMULATOR)) throw Error(`The simulator isn't at ${SIMULATOR}. Set SIMULATOR to its path.`);
 const simulator = readFileSync(SIMULATOR);
 const digest = new Bun.CryptoHasher("sha256").update(simulator).digest("hex");
 if (digest !== SIMULATOR_SHA256) throw Error(`The simulator changed: ${digest}. Check the new edition, then update the digest.`);
+const line = readFileSync(join(root, "data/stage/line.json"));
+const atEdition = simulator.indexOf('<span id="edition"');
+const edition = simulator.toString("utf8", atEdition, atEdition + 144).match(/data-build="[0-9a-f]{64}">(BDX-\d{4})<\/span>/)?.[1];
+if (atEdition < 0 || !edition || JSON.parse(line.toString()).edition !== edition)
+  throw Error("The stage and simulator editions differ. Extract the stage from the pinned standalone page.");
 
 /* ---------- Styles and scripts ---------- */
 const homeCss = ["home.css", "live.css", "twin.css"].map((f) => readFileSync(join(root, "static", f), "utf8")).join("\n");
@@ -88,7 +93,7 @@ for (const [key, bytes] of tileList) {
 }
 if (at !== pack.length) throw Error("data/stage/ground.bin doesn't match its own index. Run scripts/stage_data.ts again.");
 const stage = {
-  line: asset("line.json", readFileSync(join(root, "data/stage/line.json"))),
+  line: asset("line.json", line),
   ground,
   worker: await bundled("src/stage/worker.ts"),
   tiles: tileList.map(([key]) => key).join(" "),

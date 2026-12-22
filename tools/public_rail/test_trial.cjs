@@ -18,8 +18,7 @@ const modes=["distributed","coupled","axles","brakes","slide","geared","suspensi
 const oldFiles=["0091/distributed","0092/distributed","0092/service","0093/wheel-slide","0094/geared",
   "0095/suspension","0097/crosslevel","0098/separation","0098/reload","0098/reopening",
   ...modes.map(mode=>"0099/"+mode),"0099/comparison","0099/stopped","0099/rechecked","0103/distributed",
-  ...modes.map(mode=>"0104/standalone/"+mode),"0104/standalone/comparison","0104/standalone/stopped",
-  "0104/standalone/rechecked"]
+  ...["0104","0105"].flatMap(rev=>[...modes,"comparison","stopped","rechecked"].map(mode=>rev+"/standalone/"+mode))]
 const unstamped=()=>join(process.env.FRR_EVIDENCE,"coupled-views","coupled-trial.json")
 function evidence(name){
   return join(process.env.FRR_EVIDENCE,"evidence-"+name+".json")
@@ -34,7 +33,7 @@ function calculate({car,reverse,train,origin_m,requested_origin_m,input}){
   return run
 }
 function legacy(){
-  assert.equal(new Set(oldFiles).size,35)
+  assert.equal(new Set(oldFiles).size,47)
   const early=trials.parse(fs.readFileSync(unstamped(),"utf8"))
   assert.equal(early.schema,"frr.axle-experiment/v1")
   assert.equal(early.build_id,undefined)
@@ -231,7 +230,7 @@ async function older({start,el,download,upload,ready}){
     assert.equal(copy.edition,edition)
     assert.equal(copy.build_id,context.build_id)
     assert.deepEqual(copy.train,original.train)
-    if(name.startsWith("0099/")||name.startsWith("0103/")||name.startsWith("0104/")){
+    if(["0099","0103","0104","0105"].includes(name.split("/")[0])){
       assert.deepEqual(copy.inspection,original.inspection)
       if(original.reference_comparison)assert.deepEqual(copy.reference_comparison,original.reference_comparison)
       if(original.observations){
@@ -254,7 +253,7 @@ async function older({start,el,download,upload,ready}){
     result.push(row)
   }
   const matches=result.filter(x=>!x.difference).length
-  assert.equal(result.length,35)
+  assert.equal(result.length,47)
   console.log("older",result.length,"rerun,",matches,"exact matches,",result.length-matches,"different")
   save("older.json",JSON.stringify(result,null,2))
 }
@@ -535,7 +534,7 @@ function refusal(saved){
   for(const bad of [{schema:"frr.link-experiment/v1"},{edition:"BDX-9900"},{edition_mode:"unknown"},{build_id:"unidentified"},
     {profile_sha256:{dem:source.dem_sha256,layer:"f".repeat(64)}},{car:"future-car"},{engine:{}},{reverse:0},
     {origin_m:300},{origin_m:0,requested_origin_m:-20},{frames:[]}])reject({...d,...bad})
-  for(const n of ["0096","0100","0101","0102"])
+  for(const n of ["0096","0100","0101","0102","0107"])
     reject({...d,edition:"BDX-"+n,build_id:"5".repeat(64)},/supported edition/)
   for(const bad of [{engines:0},{cars:61},{cars:1.1},{mph:61},{mph:"12"},{load:.37},{efficiency:.55},{rolling:.0001},{grade:.01}]){
     reject({...d,train:{...d.train,...bad}})

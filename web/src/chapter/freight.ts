@@ -91,6 +91,8 @@ ${engine("Ready to run", "distribute-empties --scenario empties.json")}`,
     id: "desk",
     label: "The rest of the day",
     title: "The same clock *also runs*",
+    lede: "On a separate short line, car 7 misses its connection. Give it a place on the next train, then see which yard needs a second team to get it to the mill.",
+    more: ["Follow car 7", "/simulator/#freight"],
     body: `<ul class="desk reveal">${desk.map(([i, n, w, a]) => `<li><a href="${readme(a)}"><span class="ico">${icon(i)}</span><b>${n}</b><small>${w}</small></a></li>`).join("")}</ul>`,
   }) +
   chapterClose;

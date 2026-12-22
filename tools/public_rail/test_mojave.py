@@ -25,7 +25,7 @@ class Checks(unittest.TestCase):
     def test_separate_verification(self):
         folder = Path(mkdtemp(dir=Path(os.environ["BUILD_SSD"])/"scratch"))
         self.assertEqual(mojave.scratch(folder), folder.resolve())
-        for name in ("current", "../current", "verification-0105-final-c"):
+        for name in ("current", "../current", "verification-0106-final-c"):
             self.assertRaisesRegex(ValueError, "verification|export name", mojave.render,
                                    folder, name, twin.THREE, verify_in=folder)
         link = folder/"link"
@@ -38,9 +38,32 @@ class Checks(unittest.TestCase):
         self.assertRaisesRegex(ValueError, "outside the installation", mojave.render,
                                folder, "unmarked-copy", twin.THREE)
         self.assertRaisesRegex(ValueError, "outside the installation", mojave.render,
-                               folder, "verification-0105-final-a", twin.THREE, verify_in=folder)
+                               folder, "verification-0106-final-a", twin.THREE, verify_in=folder)
         self.assertEqual((folder/"current/index.html").read_bytes(), b"active")
         print("Separate verification exports exclude live names and unreviewed destinations.")
+
+    @unittest.skipUnless(os.getenv("BUILD_SSD"), "requires build scratch")
+    def test_mixed_freight_editions(self):
+        source = twin.HERE.parent.parent/"fixtures/shortline"
+        twin.check_work_inputs(source)
+        folder = Path(mkdtemp(dir=Path(os.environ["BUILD_SSD"])/"scratch"))
+        names = ["work-windows.json", "work-boundaries.json", "work-starts.json", "through-freight.json"]
+        for name in names:
+            case = folder/name.removesuffix(".json")
+            case.mkdir()
+            for related in names:
+                if related != name:
+                    (case/related).symlink_to(source/related)
+            with (case/name).open("xb") as out:
+                out.write((source/name).read_bytes()+b" ")
+            with self.assertRaisesRegex(ValueError, name+": SHA-256 mismatch"):
+                twin.check_work_inputs(case)
+        other = folder/"through_scenarios.js"
+        with other.open("xb") as out:
+            out.write((twin.HERE/other.name).read_bytes()+b" ")
+        with self.assertRaisesRegex(ValueError, "through_scenarios.js: SHA-256 mismatch"):
+            twin.check_work_inputs(source, generator=other)
+        print("Refused altered native grids and altered scenario generator before bundling.")
 
     def test_topology(self):
         rows = [feature(1, 1, 2, [[1, 1, 0], [2, 2, 3]]),

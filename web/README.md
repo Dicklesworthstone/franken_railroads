@@ -38,7 +38,7 @@ The first chapter is a live 3D train. `src/stage/` draws it with plain three.js 
 - `solve.ts` runs a trial or a whole trip. `worker.ts` is the thread around it.
 - `world.ts` is the ground and track, `train.ts` the vehicles, `look.ts` the x-ray materials, `rig.ts` the camera, `view.ts` the two passes either side of the divider, and `app.ts` the controls.
 - `data/stage/line.json` and `ground.bin` hold the line, the vehicles and the ground. `scripts/stage_data.ts` takes them from the simulator, and the build cuts the ground into tiles.
-- three.js comes from a local checkout, named in `src/three.ts`. Set `THREE` to use another copy of `three.module.js`.
+- three.js comes from a local checkout, named in `src/three.ts`. Set `THREE` to the root of a three.js checkout containing `build/three.module.js`.
 
 ```sh
 bun scripts/stage_check.ts              # solves every combination of settings; name a scene to check one
@@ -63,7 +63,41 @@ The meet figure and the 3D stage import `tools/public_rail/` directly, so they u
 
 ## The simulator
 
-`/simulator/` is one published edition of the 3D simulator, about 20 MB, in `data/simulator.html`, which Git ignores. `src/build.ts` pins its SHA-256. To move to a newer edition, copy it there, update the digest, and open each cutaway to check that its link and numbers still hold.
+The site build pins the **BDX-0106 Standalone** viewer, 25,358,121 bytes.
+The [drive installation guide](../README.md#which-simulator-page-should-i-keep)
+lists both editions. The home page's **Follow car 7** link opens
+`/simulator/#freight`. [Through freight](../README.md#will-the-car-reach-the-mill)
+replays saved Rust runs in the viewer. The site's command playground
+uses the separate WebAssembly engine.
+
+`src/build.ts` checks the input page's SHA-256
+(`e46ebee0fa1b65dfa636e2609851d78f5bae2a803ffb40a4624856f29c71f4c8`)
+and checks its edition against `data/stage/line.json`. The site inserts
+share tags after the title, so the served HTML has a different file hash.
+The default input is the Git-ignored `data/simulator.html`. To check a
+build against the SSD copy from this directory, use a fresh output folder.
+
+```sh
+export SIMULATOR="$BUILD_SSD/franken_railroads/current/index.html"
+export OUT_DIR="$(mktemp -d "$BUILD_SSD/scratch/rail-site.XXXXXXXX")"
+bun run build
+bun scripts/stage_check.ts
+node ../tools/public_rail/test_through_web.cjs
+```
+
+The last command serves the build on loopback and opens all five simulator
+targets in Chromium. It checks the stage data and every simulator byte
+outside the share tags. It follows car 7 from a missed connection to a
+mill arrival with extra capacity and a second Junction team. Set
+`FRR_PLAYWRIGHT_CORE` and `FRR_CHROMIUM` for nondefault paths.
+
+For an upgrade, verify the new standalone pair first. Preserve the previous
+local input and output outside the served tree, for example under
+`.archive/<edition>-<build-id>/`. Point `data/simulator.html` at the verified
+copy before running `bun scripts/stage_data.ts`. That extractor reads the
+local file even when `SIMULATOR` is set. Review the extracted line and
+ground, update the pin and run the checks above. Open each cutaway to
+check its link and numbers. Publishing the site is a separate step.
 
 ## Share pictures
 

@@ -1,5 +1,7 @@
 node_modules/
 out/
+# Preserved local simulator inputs and site outputs, outside the served tree.
+/.archive/
 .wrangler/
 .DS_Store
 # Command reports beside the two exported train sheets: large, and not used by the site.

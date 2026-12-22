@@ -4,6 +4,9 @@ import workbook from "../../fixtures/shortline/work-windows.json"
 import boundaries from "../../fixtures/shortline/work-boundaries.json"
 import fineStarts from "../../fixtures/shortline/work-starts.json"
 import {timingPanel} from "./work_timing.js"
+import {freightPanel} from "./through_panel.js"
+import freightSource from "../../fixtures/shortline/through-freight.json"
+import freight from "./through_scenarios.js"
 import conflicts from "./work_conflicts.js"
 import {edition} from "./formation.js"
 import decisions from "./work_book.js"
@@ -22,8 +25,10 @@ const terms={
 const exposure=s=>s===400?"400 min · stress test":s+" min"
 async function block(source,site,mode){
   expect(source.schema===decisions.sweep(mode).type&&Object.hasOwn(source.blocks,site),"Unknown work site")
-  const {bytes,gzip,sha256}=source.blocks[site]
-  expect(bytes>0&&bytes<(mode==="minutes"?9:4)*1024*1024&&typeof DecompressionStream==="function"&&globalThis.crypto?.subtle,
+  return decisions.unpack(site,await unpackBlock(source.blocks[site],mode==="minutes"?9:4),mode)
+}
+async function unpackBlock({bytes,gzip,sha256},limit){
+  expect(bytes>0&&bytes<limit*1024*1024&&typeof DecompressionStream==="function"&&globalThis.crypto?.subtle,
     "Open the offline page in a browser with gzip and SHA-256 support.")
   const compressed=Uint8Array.from(atob(gzip),ch=>ch.charCodeAt(0))
   const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"))
@@ -32,7 +37,7 @@ async function block(source,site,mode){
   const digest=await crypto.subtle.digest("SHA-256",raw)
   expect(Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("")===sha256,
     "Work data changed")
-  return decisions.unpack(site,JSON.parse(new TextDecoder().decode(raw)),mode)
+  return JSON.parse(new TextDecoder().decode(raw))
 }
 async function decode(site){
   const [book,edge]=await Promise.all([block(workbook,site,"grid"),block(boundaries,site,"boundaries")])
@@ -44,7 +49,7 @@ async function decode(site){
   return book
 }
 
-export function workPanel($,{node,svg,duration,caption,prepare,replay}){
+export function workPanel($,{node,svg,duration,caption,prepare,replay,engine}){
   const box=$("work"),el=name=>$("wk"+name),text=(id,value)=>{el(id).textContent=value}
   const slider=el("Index"),fields={by:el("By")}
   let choice={seed:"42",start:15,work:8,scope:"normal",policy:{...defaults}}
@@ -94,7 +99,7 @@ export function workPanel($,{node,svg,duration,caption,prepare,replay}){
     el("Open").disabled=value
     el("Body").inert=value
   }
-  async function read(site,file,requested=choice){
+  async function read(site,file,requested=choice,selected=car){
     const id=++ticket
     pending(true)
     error("")
@@ -110,13 +115,14 @@ export function workPanel($,{node,svg,duration,caption,prepare,replay}){
         }
         const raw=await file.text()
         saved=JSON.parse(raw)
+        if(saved?.schema==="frr.through-plan/v1")throw Error("Use Through freight → Open plan.")
         if(typeof saved?.schema==="string"){
           if(saved.schema.startsWith("frr.train-sheet/"))throw Error("Open this train sheet with Train sheet → Open JSON.")
           if(saved.schema.startsWith("frr.axle-experiment/"))throw Error("Use Open trial below the 3D scene for a Mojave trial.")
         }
         expect(saved?.schema==="frr.work-plan/v1"&&JSON.stringify(saved)===raw.trim(),
           "Choose an original work plan JSON download.")
-        expect(saved.edition===edition,"Different or missing edition. Open a work plan saved by "+edition+".")
+        expect(decisions.supportedEdition(saved.edition),"Different or missing edition. Use BDX-0105 or "+edition+".")
         site=saved.site
       }
       expect(typeof site==="string"&&Object.hasOwn(sites,site),"Unknown work site")
@@ -131,7 +137,10 @@ export function workPanel($,{node,svg,duration,caption,prepare,replay}){
       const pick=saved?decisions.checkRecipe(saved,next,workbook.blocks[site]):requested
       const analysis=decisions.evaluate(next,pick)
       book=next
+      car=selected
       choice=pick
+      text("History",saved&&saved.edition!==edition?
+        "Historical "+saved.edition+" plan · recomputed on "+edition+". Saving creates a current plan.":"")
       setControls()
       enableInputs(true)
       el("Body").hidden=false
@@ -147,15 +156,19 @@ export function workPanel($,{node,svg,duration,caption,prepare,replay}){
       if(id===ticket)pending(false)
     }
   }
-  function open(){
+  function open(job,selected){
     if(box.open)return
     prepare()
     $("workEdition").textContent=$("sheetEdition").textContent
     box.showModal()
-    if(!book)read("central")
+    if(job){
+      const {site,seed,start,work}=job
+      const fine=starts.includes(start)?{}:{timing:{late:0,offset:0}}
+      read(site,null,{seed,start,work,scope:choice.scope,policy:choice.policy,...fine},selected)
+    }else if(!book)read("central")
     else redraw()
   }
-  $("workButton").onclick=$("sheetPlan").onclick=open
+  $("workButton").onclick=$("sheetPlan").onclick=()=>open()
   $("workClose").onclick=()=>box.close()
   box.addEventListener("close",()=>{ticket++;pending(false)})
   el("Site").onchange=()=>read(el("Site").value)
@@ -201,6 +214,7 @@ export function workPanel($,{node,svg,duration,caption,prepare,replay}){
     const result=decisions.evaluate(book,next)
     const moved=current?.row!==result.result.row
     choice=next
+    text("History","")
     setControls()
     error("")
     render(result,moved)
@@ -519,6 +533,11 @@ export function workPanel($,{node,svg,duration,caption,prepare,replay}){
     const units=decisions.siteUnits(control.model,site)
     const where=sites[site]+(units.length===1?" · Section "+units[0]:" · "+units.length+" sections")
     text("Selected",where+" · Seed "+seed+" · "+work+" min of work")
+    const linked=freight.starts.includes(start)&&decisions.normal.includes(work)
+    el("Forward").disabled=!linked
+    text("ForwardNote",linked?"Follow this car at minute "+start+
+      " with finite teams, booked spaces and the original promises. Work window price assumptions stay here.":
+      "Through freight uses 3, 8 or 18 minutes and starts every 5 minutes plus 21, 22 and 26. No matching run.")
     text("When",refused?"No movement committed":"Protection "+start+"–"+current.release/minute+" min · "+
       (current.overrun?mins(current.overrun)+" beyond window":"within window")+" · "+(current.reason??"qualifies"))
     compare(analysis)
@@ -551,6 +570,26 @@ export function workPanel($,{node,svg,duration,caption,prepare,replay}){
   }
   const resize=new ResizeObserver(redraw)
   resize.observe(el("Chart").parentElement)
+  const desk=freightPanel($,freightSource,{engine,svg,prepare,replay,back:open,
+    async load(site){
+      const data=freightSource.blocks[site]
+      expect(freightSource.schema===freight.schema&&freightSource.xtaskSha256===workbook.xtaskSha256&&
+        data.work===workbook.blocks[site].sha256&&data.minutes===fineStarts.blocks[site].sha256,
+        "Different through-service or incoming evidence")
+      const decoded=await unpackBlock(data,32)
+      let grid=book?.site===site?book:await decode(site)
+      if(!grid.minuteDigest){
+        const fine=await block(fineStarts,site,"minutes")
+        grid=decisions.extend(grid,fine,data.minutes)
+      }
+      return [decoded,grid]
+    }})
+  el("Forward").onclick=()=>{
+    if(reading||blocked()||!current.row.run||el("Forward").disabled)return
+    const {site,seed,start,work}=current.row
+    box.close()
+    desk.open({site,seed,start,work},car)
+  }
   if(location.hash==="#work")open()
-  return ()=>{ticket++;resize.disconnect();schedule.dispose()}
+  return ()=>{ticket++;resize.disconnect();schedule.dispose();desk.dispose()}
 }

@@ -1494,7 +1494,7 @@ $("dusk").onclick=()=>{
   draw()
 }
 document.addEventListener("keydown",e=>{
-  if($("sheet").open||$("work").open)return
+  if($("sheet").open||$("work").open||$("freight").open)return
   if(!e.repeat&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&e.key.toLowerCase()==="h"&&
      !e.target.matches("input,textarea,select")&&view!=="history")$("labels").click()
 })

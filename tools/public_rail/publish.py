@@ -27,7 +27,7 @@ LEGACY = {
 }
 
 
-def launcher(target, *, legacy=False, crew_only=False):
+def launcher(target, *, legacy=False, crew_only=False, work_only=False):
     if not re.fullmatch(r"(?:\.\./|(?:[a-zA-Z0-9_-]+/)+)?current/index.html", target):
         raise ValueError("unexpected launcher location")
     # Source resolution depends on the exact historical forwarder bytes.
@@ -37,6 +37,8 @@ def launcher(target, *, legacy=False, crew_only=False):
         modes += ',"#brakes","#slide","#geared","#suspension","#crosslevel","#separation","#sheet"'
         if not crew_only:
             modes += ',"#work"'
+            if not work_only:
+                modes += ',"#freight"'
     return f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <title>FrankenRailroads · Open current simulator</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -48,6 +50,11 @@ const mode=[{modes}].includes(location.hash)?location.hash:"#distributed"
 location.replace("{target}"+mode)
 </script></html>
 """.encode()
+
+
+def launcher_for(target, edition):
+    number = int(edition[4:])
+    return launcher(target, legacy=number < 103, crew_only=103 <= number <= 104, work_only=number == 105)
 
 
 def exists(path):
@@ -189,7 +196,7 @@ def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False
         source_path(root/"us-runs/lines-CA.js", mojave.CALIFORNIA)
     start = home/"Start.html"
     target = (live/"index.html").relative_to(home).as_posix()
-    start_bytes = launcher(target)
+    start_bytes = launcher_for(target, edition)
     prior_start = regular(start) if exists(start) else None
     if upgrade_launcher:
         if forward_legacy or not previous or int(edition[4:]) < 103 or prior_start is None:
@@ -198,7 +205,7 @@ def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False
         if int(edition[4:]) >= 105:
             # Resolve the predecessor from the reviewed page on both initial
             # install and retry. An older launcher archive can coexist, but
-            # cannot stand in for a missing or corrupted BDX-0104 launcher.
+            # cannot stand in for the launcher of the identified predecessor.
             prior = live/"index.html"
             if regular(prior) == page:
                 prior = live/f"archived-{previous}.html"
@@ -206,8 +213,7 @@ def promote(root, home, candidate, repeat, previous=None, retire=(), apply=False
             if sha256(prior_page).hexdigest() != previous:
                 raise ValueError("launcher predecessor digest changed")
             release, _ = identity(prior_page)
-            if 103 <= int(release[4:]) <= 104:
-                original = launcher(target, crew_only=True)
+            original = launcher_for(target, release)
         if prior_start not in (original, start_bytes):
             raise FileExistsError(start)
     elif prior_start is not None and prior_start != start_bytes:

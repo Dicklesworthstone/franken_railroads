@@ -368,12 +368,18 @@ function recipe(book,choice,block){
     hypothesis:service,decision:{eligible:selected.eligible,cases:selected.cases.length,
       worst_cents:selected.maxCost,best_start_min:ranking.best?.start??null}}
 }
+function supportedEdition(value){
+  return value===edition||value==="BDX-0105"
+}
 function checkRecipe(saved,book,block){
-  const expected=recipe(book,saved.choice,block)
+  expect(supportedEdition(saved.edition),"Different or missing edition")
+  // 0105 introduced this schema. Preserve the source edition for the
+  // equality check while recomputing every field on the current grid.
+  const expected={...recipe(book,saved.choice,block),edition:saved.edition}
   expect(JSON.stringify(expected)===JSON.stringify(saved),"Plan inputs, native source or results have changed")
   return saved.choice
 }
 module.exports={schema,sites,seeds,starts,durations,normal,layout,minute,hour,limits,defaults,expect,
   sweep,minutes,maxSlip,startSchema,extend,itinerary,
   key,program,siteUnits,time,observation,verifyWork,checkRefusal,unpack,validatePolicy,connections,score,rank,
-  evaluate,recipe,checkRecipe,boundary,edges,edgeSchema}
+  evaluate,recipe,checkRecipe,supportedEdition,boundary,edges,edgeSchema}

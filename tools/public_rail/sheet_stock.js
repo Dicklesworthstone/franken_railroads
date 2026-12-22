@@ -259,4 +259,4 @@ function passage(post,s,view){
   return {state,count,total,atPost,nose,tail:nose-BigInt(s.stock.distance)}
 }
 
-module.exports={cards,balance,sustainable,bind,inspect,posts,passage}
+module.exports={cards,balance,sustainable,bind,inspect,posts,passage,equipmentFor}

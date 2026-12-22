@@ -383,6 +383,26 @@ async function check(){
     await click("sheetClose")
     await click("workButton")
     await prefix("wkTotal",/\$110.49/)
+    if(process.env.FRR_EVIDENCE){
+      for(const name of ["minute-plan","crew-hold","plan"]){
+        const path=join(process.env.FRR_EVIDENCE,"evidence-0105/work",name+".json")
+        const original=JSON.parse(fs.readFileSync(path))
+        assert.equal(original.edition,"BDX-0105")
+        await el("wkFile").setInputFiles(path)
+        await prefix("wkHistory",/Historical BDX-0105/)
+        await el("wkLoading").filter({hasText:/Reading/}).waitFor({state:"hidden"})
+        assert.equal(await text("wkError"),"")
+        assert.deepEqual(await download("wkSave"),{...original,edition})
+      }
+      const bad=JSON.parse(fs.readFileSync(join(process.env.FRR_EVIDENCE,"evidence-0105/work/plan.json")))
+      bad.native.protected.trace="0".repeat(64)
+      await upload("wkFile",bad)
+      await prefix("wkError",/results have changed/)
+      await upload("wkFile",original)
+      await el("wkHistory").waitFor({state:"hidden"})
+      assert.equal(await text("wkError"),"")
+      console.log("BDX-0105: 3 actual plans reopened and saved as",edition,"changed trace refused")
+    }
     const examples=process.env.FRR_WORK_EXAMPLES||process.env.FRR_SHOTS
     if(examples){
       // Read files as a visitor would, without reserializing the JSON into
@@ -393,7 +413,12 @@ async function check(){
         if(total)await el("wkTotal").filter({hasText:total}).waitFor()
         else await prefix("wkHold",/crew unavailable/)
         assert.equal(await text("wkError"),"")
-        assert.deepEqual(await download("wkSave"),JSON.parse(fs.readFileSync(path)),name)
+        const prior=JSON.parse(fs.readFileSync(path))
+        if(prior.edition!==edition){
+          assert.equal(prior.edition,"BDX-0105")
+          assert.match(await text("wkHistory"),/Historical BDX-0105/)
+        }else assert.equal(await text("wkHistory"),"")
+        assert.deepEqual(await download("wkSave"),{...prior,edition},name)
       }
     }
     await click("workClose")
@@ -411,7 +436,7 @@ async function check(){
         assert.deepEqual(await download("sheetSave"),data,name)
       }
       await click("sheetClose")
-      console.log("All 8 guide examples reopened from disk and re-exported without changes")
+      console.log("8 guide examples reopened. Saved 3 plans in",edition,"with unchanged results and 5 unchanged sheets")
     }
     assert.deepEqual(errors,[])
     assert.deepEqual(requests,[])

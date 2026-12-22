@@ -274,7 +274,7 @@ def render_flags(three, root=F3D):
             "--alias:rail-orbit="+str(three/"examples/jsm/controls/OrbitControls.js")]
 
 
-def check_work_inputs(root):
+def check_work_inputs(root, *, generator=HERE/"through_scenarios.js"):
     """Fail before packaging if the native grid and its source cards diverge."""
     book = json.loads(capture.verified(root/"work-windows.json",
                                        "f2f40a3ea658a6c791e97e4df4fcacb9a0377dcdb8d164817911fcd633be579d"))
@@ -282,6 +282,20 @@ def check_work_inputs(root):
                                         "7d59ce6141a0f60069da94b4378b80431de6a5a5415e78779fd164fc466a39cc"))
     starts = json.loads(capture.verified(root/"work-starts.json",
                                          "a0ce7bacf429a24a258ed669acc0fafb1b71cc3427f01035cb711d675d7e3dc0"))
+    freight = json.loads(capture.verified(root/"through-freight.json",
+                                           "9fd3be1e12a0e9d6979874d03439844b6e6677c1601b72f88fdb305c6ea20cb8"))
+    capture.verified(generator, freight["scenarios"])
+    if freight["schema"] != "frr.through-freight/v1" or freight["untilMs"] != 49_200_000:
+        raise ValueError("unexpected through freight experiment")
+    for key in ("inputs", "xtaskSha256"):
+        if freight[key] != book[key]:
+            raise ValueError("through freight and incoming grid differ on "+key)
+    if freight["blocks"].keys() != book["blocks"].keys() or book["blocks"].keys() != starts["blocks"].keys():
+        raise ValueError("operating territories differ")
+    for site, block in freight["blocks"].items():
+        if (block["work"] != book["blocks"][site]["sha256"] or
+                block["minutes"] != starts["blocks"][site]["sha256"]):
+            raise ValueError("different incoming movement evidence for "+site)
     for key in ("inputs", "xtaskSha256", "crewSha256"):
         if not edges[key] == starts[key] == book[key]:
             raise ValueError("work experiments differ on "+key)

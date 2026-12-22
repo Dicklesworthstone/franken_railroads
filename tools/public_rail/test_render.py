@@ -12,16 +12,17 @@ class Package(TestCase):
         source = twin.HERE.parent.parent/"fixtures/shortline"
         twin.check_work_inputs(source)
         # Even a byte that preserves the decoded card changes the native input.
-        files = ("work-windows", "work-boundaries", "work-starts", "retimed-freight", "replay-equipment", "power-pool",
+        files = ("work-windows", "work-boundaries", "work-starts", "through-freight",
+                 "retimed-freight", "replay-equipment", "power-pool",
                  "replay-fuel", "replay-crews", "replay-crew-pay")
         for name in files:
             folder = Path(mkdtemp(dir=Path(os.environ["BUILD_SSD"])/"scratch"))
             for card in files:
                 file = card+".json"
                 twin.stage_file(folder/file, (source/file).read_bytes()+(b" " if card == name else b""))
-            with self.assertRaisesRegex(ValueError, "mismatch"):
+            with self.assertRaisesRegex(ValueError, rf"{name}\.json: SHA-256 mismatch"):
                 twin.check_work_inputs(folder)
-        print("Native data and six input cards pinned against byte changes.")
+        print("Four native datasets and six input cards pinned against byte changes.")
 
     def test_packaging(self):
         args = twin.render_flags(twin.THREE)

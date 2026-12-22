@@ -12,11 +12,12 @@ Every number the system emits says how it is known. An admitted filing can be re
 
 For the **[offline 3D freight simulator](#compare-distributed-power-on-the-mojave-corridor)**,
 bookmark **`franken_railroads/Start.html`** on the prepared drive.
-The [current viewer](#which-simulator-page-should-i-keep) is **BDX-0105**.
+The [current viewer](#which-simulator-page-should-i-keep) is **BDX-0106**.
 It opens on the Mojave corridor with distributed power.
 
 | To try this | Open |
 | --- | --- |
+| Get car 7 to the mill. Compare repairs, terminal crews and train space across 19 customer promises. | [Through freight](#will-the-car-reach-the-mill) · `Start.html#freight` |
 | Fit a repair between trains. Compare 61 possible starts, test late access and [follow a car through the terminal](#where-did-the-two-hours-go). | [Work windows](#when-can-the-track-crew-get-in) · `Start.html#work` |
 | Follow a two-train meet. [Watch the rear clear](#watch-the-last-axle-and-the-rear-clear), [inspect the consist](#inspect-the-consist-at-a-commit), [size a shipment](#how-many-cars-would-the-same-shipment-need) and [test a ruling grade](#why-does-the-lighter-train-run-faster). | [Train sheet](#follow-a-meet-from-the-dispatch-desk) · `Start.html#sheet` |
 | Compare crew events and synthetic costs of two Rust runs. Separate a longer wait from a higher wage by [pricing both timetables at two rates](#how-much-does-the-rate-change-add). | [Shift clock](#where-did-each-shift-go) in Train sheet |
@@ -52,6 +53,7 @@ The [frr command](crates/frr-cli/) is a separate entry point for the
 | What world did I load? | [frr-gen](crates/frr-gen/src/) builds the synthetic track, routes and timetable from a card and seed. [frr-net-schema](crates/frr-net-schema/src/) defines the network and rights types. The [operating plan](xtask/src/run_physical/operating.rs) distinguishes the railroad driving a train from the one selling the service. |
 | What was planned? | [prepare](xtask/src/run_physical.rs) assembles [freight](xtask/src/run_physical/freight.rs), [work windows](xtask/src/run_physical/work.rs), [clearances](xtask/src/run_physical/equipment.rs), [motive power](xtask/src/run_physical/power.rs), [fuel](xtask/src/run_physical/fuel.rs) and [crew calls](xtask/src/run_physical/crews.rs). It selects matching fresh and restore paths for the supplied cards. |
 | What happened? | [MovementReplay](crates/frr-kernel/src/movement.rs) advances the [scheduler](crates/frr-kernel/src/scheduler.rs) in [event-key order](crates/frr-core/src/key.rs). It checks actual entry conditions and records track, car, locomotive and [crew changes](crates/frr-kernel/src/movement/crew_duties.rs). A checkpoint carries the pending work needed to resume. |
+| Which train actually carried the car? | [run-freight](xtask/src/run_freight.rs) combines the dated plan with terminal jobs, cutoffs and [onward dispatch](xtask/src/run_freight/onward.rs). [Through freight](#will-the-car-reach-the-mill) follows each car from its original booking through missed connections, replacement trains and customer arrival. |
 | What did it cost? | [Duty projection](xtask/src/run_physical/duties.rs) reads committed intervals. The [pricing adapter](xtask/src/run_freight/commercial/crew_pay.rs) passes them to [frr-ledger](crates/frr-ledger/src/crew.rs). The [commercial journey](#price-actual-crew-work-and-settle-the-payable) separately models settlement. |
 | How can I run several seeds? | [run-physical-batch](xtask/src/run_physical_batch.rs) runs bounded [world slices](xtask/src/run_physical_batch/runner.rs) through [frr-runtime](crates/frr-runtime/src/) and its [memory store](crates/frr-store/src/memory.rs). Each world has its own checkpoint and event frontier. |
 | What did the browser add? | The [sheet exporter](xtask/src/run_physical/sheet.rs) joins observations by event key. The [offline reader](tools/public_rail/sheet.js) validates the sequence. [Dispatch](tools/public_rail/sheet_line.js) interpolates distance. [Rolling stock](tools/public_rail/sheet_stock.js) locates axles and evaluates force. Moving the camera or changing the test grade leaves the recorded events and amounts intact. |
@@ -142,7 +144,7 @@ FRR_RAIL_SNAPSHOT="$data/replay" python3 -B -m unittest discover -s tools/public
 
 Open **`franken_railroads/Start.html`** at the root of the prepared USB
 drive. Bookmark this file. The same launcher on the scratch SSD opens
-the standalone edition. Both start in the **BDX-0105** distributed-power
+the standalone edition. Both start in the **BDX-0106** distributed-power
 experiment. The full edition also has the national archive and markings.
 The 3D dynamics and the Rust kernel run separate experiments.
 The 3D experiment uses FrankenThreeD for rendering and poses and JavaScript reductions
@@ -368,15 +370,17 @@ use the saved event cursor when present, otherwise a default camera
 and the 3.2 s sample or last available frame. A former orbit, unrecorded
 selection or missing sensor input cannot be reconstructed.
 
-All 35 identified archived trials from BDX-0091 through BDX-0104 reproduced
-in offline Chromium. Their 19,933 active frames include a partial reload,
-saved reference comparisons and two stopped trials with 50 frames each.
-Twelve files come from BDX-0099, one from BDX-0103 and twelve from
-`evidence-0104/standalone/`. The BDX-0097
+All **47** identified archived trials from BDX-0091 through BDX-0105
+reproduced exactly in offline Chromium on both BDX-0106 editions.
+Their **26,594** active frames include a partial reload, saved reference
+comparisons and three stopped trials with 50 frames each. Ten files
+come from BDX-0091 through BDX-0098, twelve from BDX-0099, one from
+BDX-0103 and twelve each from `evidence-0104/standalone/` and
+`evidence-0105/standalone/`. The BDX-0097
 split-rail file used the former fixed rail coefficients, represented by
 unit multipliers.
 Node 26.8.1 differed from the Chromium exports on at least one
-floating-point field in each of the 35 trials. The numerical test
+floating-point field in each of the 47 trials. The numerical test
 checked each rerun against a direct solver call in Node, including the
 pinned reference. No tolerance is applied to claim a browser match.
 
@@ -399,27 +403,35 @@ viewer trial formats.
 | National | `312fbe24de27b853fec4ec43261778679ea24ee6d68d75a0a4034e187f0e0e22` |
 | Standalone | `468d64e8e9f085ac9be896d85663d7e080cf168b8d644eb292f033ecfd20e75b` |
 
-| Current edition | SHA-256 of the complete BDX-0105 page |
+| Historical edition | SHA-256 of the archived BDX-0105 page |
 | --- | --- |
 | National | `032a09539c23a03457952f7a4193c650eaecf312a6312422544c549253ec1215` |
 | Standalone | `d013ef016856dd9c43a2f1a523d8fb4f458f76bde0bcf03081b1292cd0173938` |
 
-The two national builds matched byte for byte at 21,461,983 bytes.
-The two standalone builds matched at 21,462,001 bytes. The build IDs
-inside downloaded trials start with `78256fa2e442` for National and
-`1bb9ee7c46c2` for Standalone. Check the whole-page hashes above
+| Current edition | SHA-256 of the complete BDX-0106 page |
+| --- | --- |
+| National | `802d24f43567b7b9847e51af775dac29d3a25aac6592bf4eac34b30f4edfe7fc` |
+| Standalone | `e46ebee0fa1b65dfa636e2609851d78f5bae2a803ffb40a4624856f29c71f4c8` |
+
+The two national builds matched byte for byte at 25,358,103 bytes.
+The two standalone builds matched at 25,358,121 bytes. The build IDs
+inside downloaded trials start with `eb1d09216869` for National and
+`5c91803e9316` for Standalone. Check the whole-page hashes above
 when replacing an installation. Keep `Start.html` as the bookmark.
 
-On the prepared SSD, `franken_railroads/evidence-0105/standalone/` and
-`franken_railroads/evidence-0105/national/` hold **Open trial** downloads
-from these builds. The twelve pairs cover the nine experiments, a pinned
+On the prepared SSD, `franken_railroads/evidence-0106/standalone/` and
+`franken_railroads/evidence-0106/national/` hold **Open trial** downloads
+from BDX-0106. The corresponding directories under `evidence-0105/`
+retain the preceding edition (National `78256fa2e442`, Standalone
+`1bb9ee7c46c2`). The twelve current pairs cover the nine experiments, a pinned
 comparison, a stopped trial and a rechecked comparison. All **6,661**
 frames per drive matched in Chromium. The only differences were the
 build IDs and edition modes, including those in the reopening record.
 In these files the national mode is named `archive` because it reads
 the public data archive. Use the [separate work
 examples](#inspect-the-original-records-on-the-prepared-ssd) for
-**Open plan** and **Open JSON**.
+Work windows and [freight examples](#save-a-plan-and-check-the-native-report)
+for Through freight. Each has its own **Open plan**.
 
 Use the [offline test environment](#compare-distributed-power-on-the-mojave-corridor)
 and [trial checks](tools/public_rail/test_trial.cjs). `FRR_TWIN` names the
@@ -444,7 +456,8 @@ node tools/public_rail/test_trial.cjs --browser --older
 The launcher opens `current/index.html#distributed` under the edition's
 output directory. Other starting modes are `#coupled` (two leading units),
 `#axles` (rigid baseline), `#motion` (stop and restart), `#mojave`
-(corridor), `#sheet` (Shortline replay) and `#work` (work windows).
+(corridor), `#sheet` (Shortline replay), `#work` (work windows)
+and `#freight` (through freight).
 Append the mode to
 `Start.html` or open the corresponding
 current page directly in a new tab.
@@ -537,10 +550,10 @@ export FRR_LEGACY_ROOT="$data/terrain"
 export FRR_CHECK_ROOT="$(mktemp -d "$BUILD_SSD/scratch/national.XXXXXXXX")"
 for pass in a b; do
   python3 -B tools/public_rail/mojave.py "$FRR_LEGACY_ROOT" \
-    --name "verification-0105-final-$pass" --verify-in "$FRR_CHECK_ROOT"
+    --name "verification-0106-final-$pass" --verify-in "$FRR_CHECK_ROOT"
 done
-export FRR_TWIN="$FRR_CHECK_ROOT/verification-0105-final-a"
-export FRR_TWIN_REPEAT="$FRR_CHECK_ROOT/verification-0105-final-b"
+export FRR_TWIN="$FRR_CHECK_ROOT/verification-0106-final-a"
+export FRR_TWIN_REPEAT="$FRR_CHECK_ROOT/verification-0106-final-b"
 python3 -B -m unittest discover -s tools/public_rail -p test_mojave.py -v
 node tools/public_rail/test_mojave.cjs --archive --browser
 FRR_TWIN="$FRR_LEGACY_ROOT/current" node tools/public_rail/test_runs.cjs --browser
@@ -1985,11 +1998,11 @@ export FRR_MOJAVE_BASE="$data/terrain/mojave/index.html"
 export FRR_STANDALONE_CHECK_ROOT="$(mktemp -d "$BUILD_SSD/scratch/standalone.XXXXXXXX")"
 for pass in a b; do
   python3 -B tools/public_rail/mojave.py "$FRR_STANDALONE_CHECK_ROOT" \
-    --name "verification-0105-final-$pass" --verify-in "$FRR_STANDALONE_CHECK_ROOT" \
+    --name "verification-0106-final-$pass" --verify-in "$FRR_STANDALONE_CHECK_ROOT" \
     --repack-from "$FRR_MOJAVE_BASE"
 done
-export FRR_TWIN="$FRR_STANDALONE_CHECK_ROOT/verification-0105-final-a"
-export FRR_TWIN_REPEAT="$FRR_STANDALONE_CHECK_ROOT/verification-0105-final-b"
+export FRR_TWIN="$FRR_STANDALONE_CHECK_ROOT/verification-0106-final-a"
+export FRR_TWIN_REPEAT="$FRR_STANDALONE_CHECK_ROOT/verification-0106-final-b"
 python3 -B -m unittest discover -s tools/public_rail -p test_motion.py -v
 node tools/public_rail/test_motion.cjs --archive --extremes --browser
 node tools/public_rail/test_mojave.cjs --archive --browser
@@ -2006,7 +2019,7 @@ quality. The pixel checks catch missing detail, blank renders and drift.
 
 ### Publish the current simulator
 
-The prepared drives already have BDX-0105. To verify them, use the
+The prepared drives already have BDX-0106. To verify them, use the
 [installation checks](#which-simulator-page-should-i-keep). To reproduce
 the upgrade on the previous installations, first build the
 [national](#drive-a-freight-train-across-the-mojave-corridor) and
@@ -2016,10 +2029,11 @@ page beside an installation. A verification page can run the entire
 Shortline experiment offline. Check national layer links through the
 installed page.
 
-**Preview the BDX-0104 to BDX-0105 upgrade.** The old whole-page
-digests below identify precisely the pages being replaced. On the
-national drive this includes two previous verification bookmarks.
-Review the six proposed paths on an untouched BDX-0104 installation.
+**Preview the BDX-0105 to BDX-0106 upgrade.** The old whole-page
+digests below identify precisely the pages being replaced. Review
+`current/index.html` and `Start.html` on each drive. The BDX-0105
+verification builds were already outside the installations. The
+existing 43 historical bookmarks stay in place.
 To apply the reviewed upgrade, add `--apply` to each publication command.
 Repeating the preview after an upgrade checks the archived bytes and
 proposes no changes.
@@ -2027,19 +2041,17 @@ proposes no changes.
 ```sh
 data=/Volumes/USBNVME16TB/franken_railroads/public-2026-12-20
 export FRR_LEGACY_ROOT="$data/terrain"
-old_national=312fbe24de27b853fec4ec43261778679ea24ee6d68d75a0a4034e187f0e0e22
-old_standalone=468d64e8e9f085ac9be896d85663d7e080cf168b8d644eb292f033ecfd20e75b
+old_national=032a09539c23a03457952f7a4193c650eaecf312a6312422544c549253ec1215
+old_standalone=d013ef016856dd9c43a2f1a523d8fb4f458f76bde0bcf03081b1292cd0173938
 
 python3 -B tools/public_rail/publish.py "$FRR_LEGACY_ROOT" \
-  "$FRR_CHECK_ROOT/verification-0105-final-a/index.html" \
-  "$FRR_CHECK_ROOT/verification-0105-final-b/index.html" \
-  --home "$(dirname "$data")" --previous "$old_national" \
-  --retire "verification-0104-final-a=$old_national" \
-  --retire "verification-0104-final-b=$old_national" --upgrade-launcher
+  "$FRR_CHECK_ROOT/verification-0106-final-a/index.html" \
+  "$FRR_CHECK_ROOT/verification-0106-final-b/index.html" \
+  --home "$(dirname "$data")" --previous "$old_national" --upgrade-launcher
 
 python3 -B tools/public_rail/publish.py "$BUILD_SSD/franken_railroads" \
-  "$FRR_STANDALONE_CHECK_ROOT/verification-0105-final-a/index.html" \
-  "$FRR_STANDALONE_CHECK_ROOT/verification-0105-final-b/index.html" \
+  "$FRR_STANDALONE_CHECK_ROOT/verification-0106-final-a/index.html" \
+  "$FRR_STANDALONE_CHECK_ROOT/verification-0106-final-b/index.html" \
   --previous "$old_standalone" --upgrade-launcher
 ```
 
@@ -2048,9 +2060,10 @@ embedded build ID and verifies the national source page and California
 layer. For a fresh destination omit `--previous`, `--retire` and
 `--upgrade-launcher`. On later upgrades use the [whole-page digest](#file-identity-compatibility-and-reproduction)
 of the edition being replaced. Use `--upgrade-launcher` only for a
-reviewed launcher migration. BDX-0105 adds `#work` and preserves
-`#sheet`. It recognizes the exact original launcher and the BDX-0103
-and BDX-0104 crew-aware launcher. It preserves the preceding launcher
+reviewed launcher migration. BDX-0106 adds `#freight` and preserves
+`#work` and `#sheet`. It recognizes the original launcher, the BDX-0103
+and BDX-0104 crew-aware launcher and the BDX-0105 work planner
+launcher by their exact bytes. It preserves the preceding launcher
 beside `Start.html` as `.archived-start-<sha256>.html` and installs the
 new launcher last.
 
@@ -2077,9 +2090,12 @@ FRR_TWIN="$data/terrain/current" FRR_LAUNCH="$(dirname "$data")/Start.html" \
 
 Bookmark **`franken_railroads/Start.html`** on each drive. The USB
 entry opens **National**. The SSD entry opens **Standalone**. The tab
-title, train sheet and work planner show **BDX-0105** and the edition.
+title, train sheet, work planner and freight desk show **BDX-0106** and the edition.
 Use the build ID in a downloaded trial to identify the exact viewer.
 
+- **`Start.html#freight`** opens [Through freight](#will-the-car-reach-the-mill)
+  on car 7. Use **Compare plans** to pick a start and **Evidence** to
+  check a native report. It works offline on either drive.
 - **`Start.html#work`** opens [Work windows](#when-can-the-track-crew-get-in).
   A saved plan names its edition, site, world, duration and planned
   minute. A fine plan also names the latest allowed delay and actual
@@ -2096,8 +2112,9 @@ Use the build ID in a downloaded trial to identify the exact viewer.
   marked **Archive · use Start.html** is a preserved copy. Check the
   [current hashes](#file-identity-compatibility-and-reproduction) when
   in doubt. The separate website [pins its own copy](web/README.md#the-simulator).
-  Check its edition before opening files. A BDX-0103 page can read
-  track-only sheets. It lacks crew v2 and Work windows.
+  Check its edition before opening files. BDX-0103 reads track-only
+  sheets, BDX-0104 adds crew v2, BDX-0105 adds Work windows and
+  BDX-0106 adds Through freight.
 
 There is **one current simulator per drive**. All 38 national and five
 standalone historical bookmarks forward to it, including both
@@ -2132,8 +2149,8 @@ rechecks the originals and leaves existing forwarders in place.
 ```sh
 export FRR_LEGACY_ROOT="$data/terrain"
 python3 -B tools/public_rail/publish.py "$FRR_LEGACY_ROOT" \
-  "$FRR_CHECK_ROOT/verification-0105-final-a/index.html" \
-  "$FRR_CHECK_ROOT/verification-0105-final-b/index.html" \
+  "$FRR_CHECK_ROOT/verification-0106-final-a/index.html" \
+  "$FRR_CHECK_ROOT/verification-0106-final-b/index.html" \
   --home "$(dirname "$data")" --forward-legacy
 ```
 
@@ -4774,6 +4791,469 @@ Changing a fuel burn rate, opening stock or locomotive duty requires a
 fresh run. [Crew pay rates](#what-does-a-five-minute-hold-cost) are a
 separate input and can reprice a restored duty without changing movement.
 
+### Will the car reach the mill?
+
+Open **Through freight** in the [offline viewer](#which-simulator-page-should-i-keep)
+or use **`Start.html#freight`**. You have 19 cars, a repair to fit
+between trains and a customer waiting for car 7. Find a way to deliver
+it. Then try to keep the original promise to *every* customer.
+
+The experiment runs on the fictional **Shortline Mini** railroad.
+**DESIGN** covers its operating rules, equipment, timetable and staffing.
+The numbers below are reproducible observations of specific synthetic
+Rust runs. The dollar rates and their use in a planning decision are
+**HYPOTHESIS**. No real train, company, route, operating right or
+economic return is implied.
+
+![The 19 car journeys. The two long salmon bars belong to loads still at East yard at 13:40.](docs/shortline-through-freight.png)
+
+#### Follow one load through two missed connections
+
+1. Keep **Central main**, **15 · 07:25**, **8 min**, **Seed 42** and
+   **Standard** (P0). The screen opens at the first report for car **7**.
+   The totals across the top describe the final day. The clock, yard and
+   live counts describe **08:36:19.234**. The mill wants this load at
+   09:38. It is still at East yard at 13:40. Click **No work** to compare
+   the same service at the same time. Even without the repair, the
+   original plan gets only 17 of the 19 cars to their customers on time.
+2. Select **With work**. East clears at **08:05:55.234**. E1 closes at
+   08:08. Select **Connection time**. The first six cars occupy the
+   receiving team for 19 min 3 s. Car 7 needs another 3 min 21 s.
+   It becomes ready at **08:28:19.234**. The planner receives the miss
+   eight minutes later. E2's four places belong to 1, 8, 18 and 19.
+   Choose one of those numbers in **Connection review** to inspect the
+   competing booking, then come back to 7.
+3. Turn on **Late spaces +5** (P8). Car 7 gets a replacement itinerary
+   on E3 and M3. It actually rides E3. At Junction it misses M3, the
+   last mill local. Use **All car events** to compare the first booking
+   with the trains that carried the car. A replacement booking contributes
+   zero arrivals until a train takes the load to its customer.
+4. In **Connection time**, choose **Junction → M3** and **Add Junction ×2**.
+   E3 clears at the same instant in both runs. Both teams would need
+   4 min 11 s to handle this particular car. The difference comes from
+   how soon a team can start. Select a numbered job in the left column
+   to visit that yard at the beginning of the overlap.
+5. Choose **Replay With work · P12**. Under **Train register** select
+   **M3**. Its consist includes car 7. The train reaches the mill at
+   **11:15:58.997**, almost 98 minutes late. Unloading this car starts
+   50 minutes later. Delivering the load, meeting its promise and
+   finishing the customer's work are three different outcomes.
+
+![Car 7 at Junction. One team misses M3. Two teams recover 12 minutes 11 seconds and get the car aboard.](docs/shortline-connection-time.png)
+
+| Measurement for car 7 at Junction | P8, one team | P12, two teams |
+| --- | ---: | ---: |
+| Rear of E3 clears | 10:39:39.930 | 10:39:39.930 |
+| Queue | 20 min 55 s | 8 min 44 s |
+| Actual readiness | 11:04:45.930 | 10:52:34.930 |
+| Time left at the 11:02 cutoff | 2 min 45.930 s short | 9 min 25.070 s left |
+| Last observed location | Junction | Mill |
+
+Each strip covers one team's work during the selected wait. In P12 the
+second team works on cars 3, 4 and 6. Only **33 seconds** of the last
+job overlap car 7's wait. Adding both teams' busy times would count the
+same wall clock twice. The [account](tools/public_rail/through_connection.js)
+checks each team separately for a gap or overlap. It compares attempts
+by **car and outgoing train**, even after a route revision. If one day
+never attempted that connection, it shows the traveled route and leaves
+the difference uncomputed.
+
+Time left equals cutoff minus readiness. Its change is the shift in
+cutoff less the shifts in incoming clearance, queue, handling, remaining
+connection minimum and remaining wait for a revised booking. The last
+two terms count only time that has not already elapsed. A change of
+12 min 11 s can be attributed to queue time in this pair. Other pairs
+can have a different incoming train, changed train lengths and changes in
+several terms at once.
+
+#### Who gains when the timetable changes?
+
+In **Compare plans**, open **What changes if I switch just one option?**
+Use the car numbers to replay the alternative. These are the final results
+for the same seed 42 repair at minute 15. Every row covers the same
+19 cars. The two miss columns count events, so a car can contribute twice.
+
+| Service choice | On time | Late | No arrival | Misses at receiving yards | Misses at Junction | Extra cost vs standard without work |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| P0 · standard | 8 | 9 | 2 | 11 | 0 | Incomplete |
+| P8 · more space on the late locals | 8 | 10 | 1 | 11 | 1 | Incomplete |
+| P12 · P8 and a second Junction team | 8 | 11 | 0 | 11 | 0 | $461.41 |
+| P3 · two receiving teams per yard, first locals retimed | 8 | 11 | 0 | 0 | 5 | $291.42 |
+| P7 · P3 and a second Junction team | 10 | 9 | 0 | 0 | 3 | $212.11 |
+
+P8 recovers car 6 but moves arrivals for 2–5 and 12–14 **later**.
+The viewer compares integer milliseconds, so even a change in how long
+the rear takes to clear is visible. P3 gets every first connection yet
+loses five at Junction. The [train register](tools/public_rail/through_register.js)
+shows actual consists next to cutoff reservations and the scheduled and
+observed times of all 11 trains.
+
+If the track crew can move, keep the handback limit at **45** and require
+all three job lengths in both worlds. **84 of 256** Central main choices
+qualify under the default minimum of zero on time. Every qualifying
+choice still has to deliver all 19 cars on every included day.
+
+| Ranking at Central main | Start | Plan | Fewest on time | Largest cost increase | Last customer job across the six days |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Most on time, then cost | 22 | P5 | 19 | $39.45 | 10:51:00.309 |
+| Lowest cost, then on time | 22 | P0 | 16 | $14.79 | 11:25:52.434 |
+
+Choose **Apply top plan**. P5 adds one team at each receiving yard and
+one at Junction. In order of 3, 8 and 18 minutes of work its increases
+are $31.59, $31.59 and $39.45 on seed 42, and $31.87, $31.87 and
+$39.11 on seed 7. Now require 19 on time. Only P5 and P13 at **07:32**
+or **07:35** qualify. Compare P5 with P13 at either start. Buying the
+five late spaces costs another $25 each day and changes **none of the
+228 arrival times** across the two starts, three job lengths, two
+worlds and 19 cars.
+
+Moving the handback limit to minute **41** eliminates all four choices.
+At **42** both 07:32 choices qualify. The longest job needs one minute
+of setup, 18 minutes of work and one minute to clear after a minute 22
+start.
+
+The [planner](tools/public_rail/through_plan.js) evaluates the entire
+selected set for every grid cell. The selected seed and duration choose
+a day to inspect. **Selected job · both worlds** narrows the comparison
+to two days per choice. The service objective maximizes the minimum
+number on time. The cost objective minimizes the largest increase over
+standard service **without** work on the same seed. Break a tie on the
+other objective, then earliest worst customer finish, earlier start and
+lower plan number. The worst cost and service can come from different
+days. Missing arrivals have no final price. A native refusal disqualifies
+the entire choice. There are no probabilities or expected annual savings.
+
+#### What is in a service plan?
+
+At 06:55 the planner books ten loads for the mill and nine empties for
+the loader. A promise stays with its car through every revision. Cars
+1–7 are due at 09:38, cars 8, 18 and 19 at 10:33. Empties 9–14 are due
+at 08:58 and 15–17 at 09:53. The clock stops at 13:40. The rear clearing
+the destination by the promise time counts as on time. A miss reaches
+the planner eight minutes after the later of readiness and close.
+
+The table gives the **standard** cutoff and places for study cars.
+Each local requests departure five minutes after close and already
+carries one other car (33–41), even if every study car misses it.
+East and West both request departure at 07:10.
+
+| Connection | First local | Second local | Third local |
+| --- | --- | --- | --- |
+| East yard to Junction | E1 · 08:08 · 7 | E2 · 09:03 · 4 | E3 · 10:13 · 4 |
+| West yard to Loader | W1 · 08:22 · 6 | W2 · 09:17 · 4 | W3 · 10:27 · 4 |
+| Junction to Mill | M1 · 08:57 · 7 | M2 · 09:52 · 4 | M3 · 11:02 · 4 |
+
+Add the numbers of the selected options to get the plan number.
+
+| Option | Change from P0 |
+| --- | --- |
+| 1 · Both yards ×2 | Add a second team at each receiving yard. |
+| 2 · First trains +12 min | Move E1 and W1 cutoff, requested departure and scheduled arrival 12 minutes later. The mill timetable stays fixed. |
+| 4 · Junction ×2 | Add a second team at Junction. |
+| 8 · Late spaces +5 | Raise E3, W3 and M3 to 6, 5 and 6 places respectively. |
+
+Each team serves one car at a time in arrival order, breaking ties by
+train and car number. Handling takes 150–171 seconds at West yard,
+180–201 at East yard and 240–262 at Junction, depending on the car.
+Transfers also require at least two minutes at the receiving yard
+and four at Junction. Two teams handle empties at the loader in six
+minutes per car. One team works at the mill for ten minutes per load.
+There are 22 train employees and nine locomotives. Engines 101 and 201
+turn from East and West onto E1 and W1 after at least ten minutes.
+
+#### What does the extra service cost?
+
+In **Compare plans → Selected day**, compare the four columns for the
+same demand with and without the repair and the service changes. Open
+**Change the synthetic rates** to reprice the plans in US cents.
+
+| Default assumption | How it enters one day's estimate |
+| --- | --- |
+| Train crew | Apply the [engineer and conductor terms](fixtures/shortline/replay-crew-pay.json) for employees 101 and 102 to each train's two actual duties. Include the start payment, report to departure, operation through clearance, ten minutes of securement and the remaining handover. |
+| Fuel at $1/L | Price the sum of the head movement meters across the nine tanks. Idling and terminal work have no burn term here. |
+| Extra teams at $35 apiece and spaces at $5 per leg | Pay for the whole addition even if it sits idle. P5 costs $105 in teams. P8 costs $25 in places. |
+| Late loads at $35 and late empties at $9 per car-hour | Sum positive arrival delays against the original promises by class, weight the two sums and round once. An early car earns no offset. |
+
+The [calculation](tools/public_rail/through_plan.js) rounds each employee
+activity, the combined fuel bill and the combined lateness charge to
+the nearest cent with ties to even. At minute 22 on seed 42 with the
+18-minute repair, P5 adds $7.84 in crew pay and $105 in teams. Fuel
+is unchanged and the $73.39 lateness charge disappears. That explains
+the $39.45 increase from $2,317.51 to $2,356.96. These are hypothetical
+comparisons. The runner posts no such bill. Repair costs, base terminal
+staffing, revenue and customer damages are outside this estimate.
+
+#### Read the train graph
+
+Choose **Follow a car → Train graph**. On P12, leave car 7 selected and
+click **E3 departs**. The highlighted lines are East, E3 and M3. The
+dotted portions connect the arrival of one train to departure on the next.
+Try **Overlay no work**. The dashed path traces this same car on its
+actual trains in the other run. Switch the main replay with **No work**
+to inspect those trains at the same clock reading.
+
+![The three trains that carry car 7 to the mill, with dotted traces through the two terminal waits](docs/shortline-train-graph.png)
+
+- **Read across for time.** Each solid path follows a train's head.
+  The ribbon behind it reaches back to its rear. Both ends stop at
+  the graph boundaries while the consist enters or draws clear. A gold
+  horizontal line is a stopped head. Each industrial spur has a row
+  near its switch. Vertical spacing illustrates station order. Use
+  **Train register → Section movements** for measured distances in the
+  model. A sloping line can cross a station's row without visiting it.
+- **Find the meet.** On the default seed 42 job, select **Both in loop**.
+  At 07:54:53.667 East enters section 3, on the route through 3 and 10.
+  West waits on parallel section 7. Choose **West moves on**. Its head
+  enters 2 at 07:55:14.606. Section 7 stays occupied for another 13.188 s,
+  until **West clears** at 07:55:27.794. The two trains occupy different
+  routes between the switches for **34.127 s**. A crossing of lines on
+  the graph alone says nothing about an authority conflict. The overlap
+  comes from the two time intervals from entry to rear clearance.
+- **Find the wait.** Select a train from the list and choose **Fit train**.
+  Choose a stop to inspect a two-sided window around it. In **Train
+  register**, E1 waits 175.234 s for engine 101 to finish its turn.
+  W1 waits 212.822 s for traffic because E1 needs the line first. The
+  viewer reconstructs a candidate earlier start and the conflicting
+  section or turnout. **See** jumps only to the recorded holder's time.
+- **Check the resources.** Select **Time chart**. Switch among **Section
+  use**, **Train duties**, **Car journeys** and **Yard teams**. The row
+  and event menus work without a precise click. **Start**, **Last ms**
+  and **End** distinguish ownership immediately before a release from the
+  state at release. Use the 90, 20 or 2 minute span to look more closely.
+  **Compare time since booking** on a car row stops at customer arrival
+  or, for a car still in the system, at 13:40. The observation limit is
+  never used as a substitute arrival. The team chart continues through
+  customer work.
+- **Inspect the consist.** Select **Train register → M2 → Watch arrival
+  in 3D**. Try **Nose**, **Next axle**, **Rear clear**, then select a
+  vehicle in the strip. Compare **Fixed post**, **Follow vehicle**,
+  **Leading truck** and **Whole train**. Drag to orbit, pinch or scroll
+  to zoom. The time slider now covers the final approach and draw-out.
+  The ordinary day clock returns when you leave Trackside. A vehicle can
+  appear in the view only if it belongs to the observed consist.
+
+![The M2 local draws past the fixed reference at the synthetic mill, with engine 302 leading.](docs/shortline-mill-local.png)
+
+[The graph](tools/public_rail/through_graph.js) follows the actual
+section endpoints for each seed. [The shared clock](tools/public_rail/through_timeline.js)
+uses integer milliseconds and millimeters. The head covers a section
+in the ceiling of length divided by speed in the corresponding units.
+Within that interval, distance advances by the floor of speed times
+elapsed time. The rear follows at the accumulated train length.
+Drawing out continues beyond the last head exit. The
+[fixed post](tools/public_rail/through_profile.js) counts axles from the
+[vehicle card](fixtures/shortline/replay-equipment.json) as they pass that
+limit. The crossing times are derived from the replay. They are not native
+detector reports. [Trackside](tools/public_rail/through_scene.js) uses
+straight track, illustrative buildings, equipment shells and landscape.
+There is no measured alignment, weather, slack action or independent
+suspension solution in this view.
+
+#### Does a car ready exactly at cutoff make the train?
+
+Open **Cutoff lab**. This is a separate experiment without a repair.
+Only car 1's first job duration changes within a seed. At **08:08:00.000**
+the yard closes E1 in round 0. Completion at the same millisecond sends
+readiness in round 1. The nominal same-tick rule cannot put that later
+event in an earlier round. A late departure never reopens the cutoff.
+
+| Finish relative to E1 close | E1 carries car 1 | Miss reaches planner | Mill arrival on seed 42 | Mill arrival on seed 7 |
+| --- | --- | --- | --- | --- |
+| 1 ms before | Yes | No miss | 09:10:52.434 | 09:10:39.457 |
+| At close | No | 08:16:00.000 | 10:05:56.372 | 10:05:43.395 |
+| 1 ms after | No | 08:16:00.001 | 10:05:56.372 | 10:05:43.395 |
+
+In both worlds the difference between finishing one millisecond early
+and exactly at close is **55 min 3.938 s** at the customer. Step through
+**E1 departs**, **Before report**, **Report horizon** and **End of day**.
+The planner still holds the original booking when the train leaves at
+08:13. Each column uses its own report horizon. The failed attempts get
+E2 and M2 when the miss arrives. The last column of time observations
+is the first one here that can show arrival at the mill.
+
+The [cutoff runner](tools/public_rail/through_close.cjs) stops the native
+engine at seven horizons for each of six scenarios. It writes a checkpoint
+one millisecond before each report horizon and resumes it to the end.
+Each of the six resumed reports has to equal the corresponding uninterrupted
+report byte for byte. The first car that caught E1 has no miss, so its
+checkpoint uses the equivalent observation time. A second capture repeats
+all 42 observations and six resumes. The native checkpoint digest uses
+BLAKE3. File comparisons in **Evidence** use SHA-256.
+
+#### How the two operating days fit together
+
+[Work windows](#when-can-the-track-crew-get-in) screens many possible
+starts with editable assumptions about later service. Its transfer
+calculation lets several cars be handled at once. **Follow through
+freight** takes the actual grant minute, site, job, seed and selected
+car into a narrower set of fully executed days. Prices and editable
+service assumptions from the quick screen stay there. The button
+explains when the requested combination has no through run.
+
+1. [Scenario generation](tools/public_rail/through_scenarios.js) sets the
+   same [initial manifest and switch](fixtures/shortline/retimed-freight.json),
+   seed, topology and work program as the corresponding incoming sheet.
+   Two cars, 18 and 19, join East at **07:09:59.999**. The through clock
+   uses [Monday, 30 November 2026](xtask/src/plan_trip.rs) as day zero
+   in UTC. Add 25,800,000 ms (07:10) to an incoming sheet time.
+   **Incoming train sheet** opens the matched movement at rear clearance
+   for the selected car, including the correct no-work run.
+2. [The freight command](xtask/src/run_freight.rs) joins the dated plan
+   to [physical execution](xtask/src/run_freight/physical.rs) and
+   [onward dispatch](xtask/src/run_freight/onward.rs). It uses owner
+   operation by carrier 1. The incoming [physical command](xtask/src/run_physical.rs)
+   uses a separate haulage arrangement. The two executions have their
+   own clock origins, event keys, rights and commitments. An event
+   number in one journal cannot identify an event in the other.
+3. [Extraction](tools/public_rail/through_evidence.cjs) matches the
+   incoming locomotive, consist order, route, section head crossings,
+   rear clearance and duty release to the paired sheet. It joins native
+   jobs, reservations, departures, custody and actual customer arrivals.
+   [Packing](tools/public_rail/through_pack.cjs) retains distinct inputs
+   and report digests even where several runs share an identical display
+   projection. Each site can be opened independently. Its local copy of
+   the 32 no-work controls counts only once in the overall totals.
+4. [The reader](tools/public_rail/through_book.js) checks booking and
+   movement order, terminal staffing, meters, connections and customer
+   status before handing a site to the browser. The [time charts](tools/public_rail/through_chart.js)
+   use half-open intervals. The [desk](tools/public_rail/through_panel.js)
+   only changes selection after a valid load. The browser can compare
+   and reprice these runs offline. It cannot execute a new unsupported
+   dispatch, expose a live carrier feed or grant authority.
+
+#### Save a plan and check the native report
+
+Select **With work** and **Save plan**. In **Through freight → Open plan**,
+choose the original JSON download (up to 64 KiB). This restores the
+decision and car. The viewer reconstructs the selected day and ranking,
+including eligibility and the winning alternative, then compares the
+entire result and site digest before switching. A different edition,
+changed record or unsupported choice leaves the old selection intact.
+The saved plan omits camera position and playback time.
+
+On either prepared drive, `franken_railroads/evidence-0106/through/`
+contains eleven files. Try these four plans in either edition.
+
+| Open plan | What to inspect |
+| --- | --- |
+| `central-plan.json` | Start 15, P0, car 7. In **Evidence** check `central-report.json`. Switch to **No work** and check `no-work-report.json`. |
+| `missed-mill.json` | Same repair, P8. Car 7 reaches Junction and misses M3. |
+| `winner.json` | Start 22, P5. In **Compare plans** use **Replay limiting day** and change the ranking objective. |
+| `refusal-plan.json` | Entire line, seed 7, start 45, 18 minutes, P15. Use **Check refusal stderr** on `refusal.stderr`. |
+
+**Evidence → Save native scenario** exports the exact runner input for
+the selected day, including a control or a refused attempt. The files
+`central-input.json`, `no-work-input.json` and `refusal-input.json` are
+examples. **Check native report** compares the SHA-256 of uncompressed
+stdout, including its final newline (up to 8 MiB). Reformatting JSON
+changes those bytes. The check is local and verifies a match to this
+edition's capture. It cannot authenticate who ran the command. For
+`equal.json`, use **Cutoff lab** with seed 42, **At close** and
+**End of day** to get the separate command and hashes.
+
+Run this from the repository root with the captured native executable.
+Its SHA-256 is `42ba2022d2731526f2cfb3409324628c07cb1f29bf234bb8f96e78a532c4ef4d`.
+The two comparisons below include all the original observer fields.
+
+```sh
+set -eo pipefail
+export FRR_XTASK="$PWD/target/debug/xtask"
+export FRR_EVIDENCE="$BUILD_SSD/franken_railroads"
+export FRR_THROUGH_EXAMPLES="$FRR_EVIDENCE/evidence-0106/through"
+shasum -a 256 "$FRR_XTASK"
+for day in central no-work; do
+  "$FRR_XTASK" run-freight --scenario "$FRR_THROUGH_EXAMPLES/$day-input.json" \
+    --until-ms 49200000 | cmp - "$FRR_THROUGH_EXAMPLES/$day-report.json"
+done
+```
+
+#### How much of the grid ran?
+
+There are **7,712 attempts**. Five sites × 16 start minutes (0 to 60
+in steps of five, plus 21, 22 and 26) × three work lengths × two seeds
+× 16 plans gives 7,680 protected days. Add 32 controls. In **7,620**
+completed runs, 141,712 of 144,780 car journeys reached their destination.
+Of those arrivals, 85,058 met the original promise and 56,654 were late.
+The remaining 3,068 cars were overdue at 13:40. Across 361,008 handling jobs
+and 256,026 connection attempts, 39,798 misses led to 36,730 replacement
+bookings. One car may need several replacements.
+
+The remaining **92** attempts all involved Entire line at minute 45
+or 50. [Onward continuation](xtask/src/run_freight/onward/continuation.rs)
+refused to change an earlier boarding outcome. The runner returned
+exit 2 with the specific diagnostic and no report. There is no car
+outcome or price for those attempts. They cannot establish that a
+particular journey was impossible. In **Compare plans** a striped cell
+is excluded. **R** identifies a refusal. Use the arrow keys to move and
+Enter to select a cell, then inspect its individual days.
+
+The **544** same-binary repeats cover all controls, Central main at
+15 and 22, every other site at 25 with 18 minutes of work, and the
+full Entire line groups at 45 and 50, including the successful cases.
+The cutoff experiments are counted separately. Matching reruns check
+reproducibility. They do not validate these rules against a real railroad.
+
+#### Verify the retained runs or capture new ones
+
+Both drives hold the same 357,006,101-byte archive. To check all 16,820
+files against the [bundled data](fixtures/shortline/through-freight.json),
+continue in the same shell with Node (tested with 26.8.1) and `b3sum`.
+Use an empty directory on the build SSD. The test reads the full
+native reports, reconstructs the incoming sheets, reconciles the
+journeys and requires the packed bytes to match the committed file.
+
+```sh
+archive="$FRR_EVIDENCE/evidence-0106/through-freight.tar.gz"
+sha=28266f754d7be291333bef037914d5d3c01c5d83ae93f929188bd0e39a7c0852
+printf '%s  %s\n' "$sha" "$archive" | shasum -a 256 -c -
+root="$(mktemp -d "$BUILD_SSD/scratch/through.XXXXXXXX")"
+tar -xzf "$archive" -C "$root"
+export FRR_THROUGH_RUNS="$root/days" FRR_THROUGH_SAMPLE="$root/repeat"
+export FRR_THROUGH_CLOSE="$root/close-a" FRR_THROUGH_REPEAT_CLOSE="$root/close-b"
+node tools/public_rail/test_through_freight.cjs --native
+for check in plan connection timeline graph chart; do
+  node "tools/public_rail/test_through_$check.cjs"
+done
+export FRR_TWIN="$FRR_EVIDENCE/current" FRR_LAUNCH="$FRR_EVIDENCE/Start.html"
+node tools/public_rail/test_through_browser.cjs --native
+node tools/public_rail/test_through_scene.cjs
+```
+
+The last two commands use the [offline Chromium setup](#drive-a-freight-train-across-the-mojave-corridor).
+For National, set `FRR_TWIN="$FRR_LEGACY_ROOT/current"` and
+`FRR_LAUNCH="$(dirname "$data")/Start.html"`. The [browser check](tools/public_rail/test_through_browser.cjs)
+compares the downloads with the actual captures and tests narrow layouts,
+touch, keyboard, interrupted changes and corrupt files. The [trackside
+check](tools/public_rail/test_through_scene.cjs) exercises all 11 trains
+in WebGPU and WebGL.
+
+To **rerun** the native sample instead of rereading it, use fresh
+output names. This compares new executions with the retained full grid
+and first cutoff capture. It requires the pinned executable above.
+
+```sh
+fresh="$(mktemp -d "$BUILD_SSD/scratch/through-repeat.XXXXXXXX")"
+node tools/public_rail/through_freight.cjs --xtask "$FRR_XTASK" --out "$fresh/repeat" --sample
+node tools/public_rail/through_close.cjs --xtask "$FRR_XTASK" --out "$fresh/close-b"
+FRR_THROUGH_SAMPLE="$fresh/repeat" FRR_THROUGH_REPEAT_CLOSE="$fresh/close-b" \
+  node tools/public_rail/test_through_freight.cjs --native
+```
+
+For a completely new sweep, add the following commands after the sample.
+The [runner](tools/public_rail/through_freight.cjs) preserves each
+input, gzipped stdout or exact refusal bytes and exit code. The
+[packer](tools/public_rail/through_pack.cjs) rejects missing and
+duplicate cases, linked copies of outputs and differing repeats.
+Distinct files alone cannot establish how they were produced.
+
+```sh
+node tools/public_rail/through_freight.cjs --xtask "$FRR_XTASK" --out "$fresh/days"
+node tools/public_rail/through_close.cjs --xtask "$FRR_XTASK" --out "$fresh/close-a"
+node tools/public_rail/through_pack.cjs --runs "$fresh/days" --repeat "$fresh/repeat" \
+  --close "$fresh/close-a" --repeat-close "$fresh/close-b" --out "$fresh/through-freight.json"
+cmp "$fresh/through-freight.json" fixtures/shortline/through-freight.json
+```
+
 ### When can the track crew get in?
 
 Open **Work windows** or use **`Start.html#work`**. Two trains have
@@ -5131,8 +5611,10 @@ Under `franken_railroads/evidence-0105/work/`, the eight JSON downloads
 are byte-identical across the two installed viewers. Use them to
 reproduce an example without building anything. To test these exact
 files, set `FRR_WORK_EXAMPLES="$BUILD_SSD/franken_railroads/evidence-0105/work"`
-in the environment for `test_work_browser.cjs`. It reopens and
-re-exports each file, comparing every JSON field. Without the sample
+in the environment for `test_work_browser.cjs`. BDX-0106 identifies
+the three plans as **Historical BDX-0105**. It verifies the original
+inputs and results and changes only the edition on a new save. The
+five train sheets round-trip with every field intact. Without the sample
 directory, set `FRR_SHOTS` to a new empty directory to save fresh
 files and exercise the same checks.
 

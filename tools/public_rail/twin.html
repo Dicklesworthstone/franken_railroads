@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>FrankenRailroads · Freight dynamics · BDX-0105</title>
+<title>FrankenRailroads · Freight dynamics · BDX-0106</title>
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -775,12 +775,616 @@ body:has(#sheet[open]){overflow:hidden}
   #sheetPrev,#sheetNext{width:44px}
   #sheetComparison{padding:10px 12px}
 }
+/* Owner-service replay. Keep the replay, estimates and day-end numbers distinct. */
+#freightButton{color:#91e7cf}
+body:has(#freight[open]){overflow:hidden}
+#freight{--rim:#344851;--dull:#aec3cc;--cyan:#94e7ce;--fire:#ffb092;--blue:#8bc7e9;
+ width:min(1420px,100% - 26px);max-width:none;max-height:calc(100dvh - 26px);background:#0d171e;
+ margin:auto;padding:0 clamp(14px,2vw,30px);border:1px solid #405761;border-radius:14px;color:#edf5f7;font:inherit;
+ overscroll-behavior:contain;overflow-wrap:anywhere;scrollbar-color:#45616a #101a20}
+#freight::backdrop{background:#040b12ed}
+#freight :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#freight label{margin:0;line-height:1.4;font-weight:550;font-size:13px;color:#b7cbd4}
+#freight :is(input,select,button){min-height:37px;font-size:13px}
+#freight button{background:#20313c;border-color:#374c57;line-height:1.26;padding:7px 11px}
+#freight button:hover{border-color:#85abb5;background:#293f4b}
+#freight button[aria-pressed=true]{background:#14413f;color:#a9f5df;border-color:#76c3b1}
+#freight button.tfPrimary{background:var(--cyan);border-color:var(--cyan);color:#0b2523;font-weight:720}
+#freight button.tfPrimary:hover{background:#c6ffe8}
+#freight select{width:auto;max-width:100%;padding-block:5px}
+#freight label :is(input,select){padding:7px 9px;width:100%;display:block;color:#f3f6f7;font-weight:510;margin-top:5px}
+#tfEdit{display:none}
+#tfCameraBar select{flex:1 1 auto}
+#freight #tfRate,#freight #tfStep{padding:5px 9px}
+#freight .tfClockBar .tfActions{gap:5px 7px}
+#freight input:invalid{border-color:var(--fire)}
+#freight h3{margin:3px 0;font-size:17px;letter-spacing:-.012em;line-height:1.33}
+#freight small,#freight .tfHint,#tfContext,#tfDayLabel,#tfTimeNote,#tfCount,#tfScopeNote,#tfLegendPlan{color:var(--dull);font-size:13px}
+#freight .tfGood,#tfCard .kicker{color:var(--cyan)}
+#freight .tfLate{color:#ffcb83}
+#freight .tfBad,#tfError,#tfInvalid{color:var(--fire)}
+#tfScopeNote{margin:20px 0 0;border-top:1px solid var(--rim);padding:14px 0 18px}
+#tfLoading:not(:empty),#tfError:not(:empty){padding:16px 0}
+.tfHeader{border-bottom:1px solid var(--rim);padding:12px 0}
+.tfHeader h2{font-size:24px}
+.tfHeader .kicker{font-size:10px;color:#94dbc9}
+#freight #tfClose{font-size:21px;width:43px;padding:5px}
+.tfLine,.tfActions,.tfPair{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.tfActions{justify-content:flex-start;gap:6px}
+.tfInputs{display:grid;grid-template-columns:1.35fr 1fr .83fr .75fr minmax(515px,4.15fr);gap:10px;padding:12px 0}
+.tfOptions .tfLine{height:18px;font-size:13px;color:#b7cbd4;font-weight:550}
+#freight #tfReset{min-height:0;padding:0 3px 1px;background:transparent;border:none;text-decoration:underline;color:var(--dull)}
+#tfChanges{margin-top:5px;display:grid;grid-template-columns:1fr 1.36fr .91fr 1.1fr;gap:5px}
+#freight #tfChanges button{padding:4px 5px}
+#freight #tfChanges button[aria-pressed=true]{box-shadow:inset 0 -2px 0 #99e4d1}
+.tfMode{border-block:1px solid var(--rim);padding:7px 0}
+#freight #tfViews button:not([aria-pressed=true]),#freight #tfPrograms button:not([aria-pressed=true]){
+ background:none;border-color:transparent;color:#c2d3df}
+#freight #tfViews button:hover,#freight #tfPrograms button:hover{border-color:#557682}
+#tfPrograms{padding-top:8px}
+#freight #tfPrograms button{min-height:32px}
+#freight[data-control=true] :is(#tfContext,#tfDayLabel){color:#f5cc8f}
+#tfSummary{display:grid;grid-template-columns:repeat(6,1fr);margin:10px 0 14px;gap:1px;background:var(--rim);border-radius:8px;overflow:hidden}
+#tfSummary div{padding:10px 15px;background:#192832;line-height:1.35;color:#c0d0d9;font-size:13px}
+#tfSummary strong{display:block;color:#f3fafa;font-size:20px;letter-spacing:-.02em;font-weight:630;margin-top:2px}
+.tfLayout{display:grid;grid-template-columns:minmax(0,2fr) minmax(320px,1fr);gap:14px;align-items:start}
+.tfLayout>*{min-width:0}
+.tfBox{border-radius:10px;border:1px solid var(--rim);background:#142129;padding:16px;min-width:0}
+.tfDesk{padding:0;overflow:hidden;background:#13212a}
+.tfTop{padding:10px 14px;border-bottom:1px solid var(--rim)}
+.tfTop .kicker{display:block}
+#tfClock{font:570 20px/1.2 ui-monospace,"SF Mono",monospace;letter-spacing:-.033em}
+#tfLineMap{height:clamp(236px,27vh,340px);position:relative;isolation:isolate;
+ background:linear-gradient(152deg,#16302f45,transparent),radial-gradient(#47626c63 .75px,transparent 1px) 0 0/15px 15px,#101d25}
+#tfDiagram{width:84%;height:100%;position:absolute;left:8%;top:0;overflow:visible}
+#tfDiagram line{vector-effect:non-scaling-stroke;stroke-linecap:round}
+#tfDiagram .bed{stroke:#304450;stroke-width:13}
+#tfDiagram .metal{stroke:#738891;stroke-width:7}
+#tfDiagram .center{stroke:#1d313a;stroke-width:4.5}
+#tfDiagram .tfPath .metal{stroke:#8bdac8}
+#tfDiagram .tfPath .center{stroke:#28544f}
+#tfDiagram .tfSite .bed{stroke:#9878bd;stroke-width:17}
+#tfDiagram .tfSite.tfHolding .center{stroke:#e9baff;stroke-dasharray:5 5}
+#tfDiagram .tfBusy .metal{stroke:#ffbf63;stroke-width:10}
+#tfDiagram .tfBusy .center{stroke:#d69739;stroke-width:4.3}
+#tfPoints,#tfRoll{position:absolute;inset:0;--gutter:8%;pointer-events:none}
+#freight #tfPoints button,#freight #tfRoll button{position:absolute;transform:translate(-50%,-50%);padding:7px;pointer-events:auto;
+ min-width:84px;line-height:1.32;border:1px solid #617784;box-shadow:0 3px 9px #0b151ba8;color:#eaf7ff;background:#1b303d}
+#tfPoints span{display:block;font-size:12px;color:#c9d9df}
+#freight #tfPoints .tfHere{border-color:var(--cyan);background:#184340;box-shadow:0 0 0 4px #82e2ce26;color:#a7f5df}
+#freight #tfPoints button:hover{background:#27585b}
+#freight #tfRoll button{min-width:39px;min-height:29px;background:#ffca79;color:#1b2121;padding:4px 8px;font-size:12px;
+ --lead:8px;border-color:#ffc972;transform:translate(-50%,var(--lead))}
+#freight #tfRoll .tfNear{--lead:27px}
+#freight #tfRoll button.tfCarrier{background:#98efdb;border-color:#98efdb}
+#freight #tfRoll button[data-lane=top]{transform:translate(-50%,calc(-100% - var(--lead)))}
+#tfRoll button::after{content:"";display:block;position:absolute;width:2px;background:inherit;height:calc(1px + var(--lead));left:50%;bottom:100%;pointer-events:none}
+#tfRoll button[data-lane=top]::after{top:100%}
+.tfFoot{padding:9px 14px;font-size:13px;color:#c6d8df}
+#tfLive{color:#ddbaff}
+.tfClockBar{padding:9px 14px 13px;border-top:1px solid var(--rim)}
+#freight #tfTime{display:block;min-height:27px;accent-color:var(--cyan);margin:0;padding:0;width:100%}
+.tfRange>.tfLine{font-size:12px;line-height:1.34;color:#c6d5de;margin-bottom:12px}
+#tfPlay{min-width:70px}
+#tfStringline{width:100%;display:block;cursor:crosshair;user-select:none;background:#0f1c24}
+#tfStringline [data-trace]{cursor:pointer}
+#tfStringline [data-trace]:hover{opacity:1;filter:brightness(1.3)}
+#tfGraphTools,#tfGraphLinks,#tfGraphTrip,#tfGraphMeet,#tfGraphMoments,#tfStringNote,#tfGraphLive{margin:9px 13px}
+#tfGraphLive{color:#ffc675;min-height:1.45em}
+#tfGraphMeet{border-top:1px solid var(--rim);padding-top:6px}
+#tfGraphExtent{font:12px ui-monospace,monospace;margin-left:auto}
+#tfGraphTrip{color:#a7f5df}
+#tfStringNote{line-height:1.45}
+#tfStage{height:clamp(308px,41vh,500px);position:relative;background:#16262d;overflow:hidden}
+#tfStage canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#tfPost{position:absolute;left:10px;top:10px;color:#f1f9fc;border:1px solid #ffffff38;pointer-events:none;
+ background:#0d1b23dd;border-radius:6px;font-size:13px;font-weight:600;padding:6px 10px;max-width:calc(100% - 20px)}
+#tfCameraBar{padding:10px 14px}
+#tfWheelControls,#tfOptics{margin:0 14px 10px}
+#tfAxles{color:var(--cyan)}
+#tfSectionBar{margin:7px 14px 0;font-size:12px;color:#c5dce5}
+#tfPassage{width:100%;display:block;height:46px;cursor:pointer}
+#tfPassage [data-segment]:hover rect:first-of-type{stroke:#fff}
+#tfPassage g[data-focus=true] rect:first-of-type{stroke:#f8db8f;stroke-width:1.7}
+#tfPassage g[data-here=true] rect:first-of-type{fill:#30665c}
+#tfPassage [data-past=true]{fill:#8ef1d7}
+#tfPulse{font-family:ui-monospace,monospace;color:#b9e8da}
+#tfCrews,#tfQueue,#tfSpaces{padding:8px 14px}
+#tfQueue{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+#tfSpaces,#tfCrews{border-top:1px solid var(--rim)}
+#tfSpaces{max-height:305px;overflow-y:auto}
+.tfSpace,.tfTeam{display:grid;grid-template-columns:58px minmax(110px,1fr) 1.8fr;align-items:center;gap:8px;padding:5px 0}
+.tfSpace>span{color:var(--dull);font-size:13px}
+.tfTeam{grid-template-columns:60px 1fr minmax(130px,1.3fr)}
+.tfTeam>div{background:#344851;height:10px;border-radius:5px;overflow:hidden}
+.tfTeam>div>div{background:var(--cyan);height:100%}
+.tfCap{margin:13px 0 8px}
+.tfSet{display:grid;align-items:center;grid-template-columns:62px repeat(10,1fr);gap:5px;margin:6px 0}
+.tfSet>span{color:var(--dull);font-size:13px}
+#freight .tfSet button{padding:5px 1px;font-size:14px}
+#freight .tfSet button b{margin-right:4px}
+#freight .tfSet button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #fee2b0;border-color:#ffdb8b;background:#403628}
+.tfPair{align-items:baseline;gap:2px 10px;margin:4px 0}
+.tfPair>span{color:#bdcfd8}
+.tfPair>strong{font-weight:580}
+#tfCard{font-size:13px}
+#tfCard h3{font-size:19px}
+#tfCarHead{padding-bottom:9px}
+#tfCarHead>div>strong{font-size:15px}
+#tfPosition{padding:9px 15px 13px;margin:0 -15px;background:#102028;border-block:1px solid var(--rim)}
+#tfPosition .tfActions{margin-top:9px}
+#tfWhy,#tfAlternative{padding:11px 0}
+#tfWhy p{margin:6px 0}
+.tfStory{margin:8px 0 12px}
+#freight button.tfMiss{display:block;width:100%;text-align:left;border-left:3px solid #ff9967;margin-bottom:6px;background:#392d29;color:#ffcfac}
+#freight .tfTry{margin-top:8px;border-color:#449583;color:#a4efdb}
+#tfAlternative{border-top:1px solid var(--rim)}
+#tfCarLinks{margin-top:3px}
+.tfLog{margin-top:15px;scroll-margin-top:12px}
+#tfItinerary{margin:12px 0}
+.tfLeg{padding:10px 0;border-top:1px solid var(--rim);color:#bdcfd8}
+.tfLeg span{display:block;margin-top:5px}
+#tfTransferChoice{margin:12px 0;display:grid;gap:12px;grid-template-columns:1fr 1fr auto;align-items:end}
+#tfTransferChoice label,#tfTransferChoice select{min-width:0;width:100%}
+#tfBalance{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.tfBalance{border:1px solid var(--rim);padding:13px;background:#101b21;border-radius:8px}
+.tfBalance .kicker{margin-bottom:10px;color:#93e0d1}
+.tfBalance+.tfBalance .kicker{color:#ffc881}
+.tfBalance .tfPair{border-bottom:1px solid #263841;padding-bottom:4px}
+.tfBalance .tfTeamLane{margin:10px 0 14px;font-size:13px}
+.tfTeamLane .tfActions span{padding:6px 8px;border-radius:6px;background:#23333c}
+.tfRibbon{display:flex;overflow:hidden;border-radius:4px;margin:6px 0;background:#243c48}
+.tfRibbon span{text-align:center;background:#8cddcb;overflow:hidden;font-weight:660;color:#10242d}
+.tfRibbon span:nth-child(even){background:#82b6d4}
+.tfBalance+.tfBalance .tfRibbon span:nth-child(odd){background:#ffc481}
+#tfGain{padding:12px 0 0}
+#tfEvents{display:grid;gap:4px}
+#freight #tfEvents button{display:grid;grid-template-columns:123px minmax(0,1fr) minmax(0,1fr);gap:4px 12px;text-align:left;align-items:center}
+#tfEvents time{color:#a5e1e4;font-family:ui-monospace,monospace}
+#tfEvents span{color:#bdcfd8}
+#tfEvents [data-event="miss"] strong,#tfEvents [data-event="report"] strong{color:#ffcd86}
+#tfCriteria,#tfRates{display:grid;gap:10px;grid-template-columns:1.14fr 1.1fr 2fr;padding:14px 0}
+#tfGuardrails{display:grid;gap:10px;grid-template-columns:1fr 1fr}
+#tfRates{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+#tfTerms,#tfEvidence h3{margin-top:18px}
+#tfTerms summary{padding:12px 0}
+#tfBest{border-left:3px solid var(--cyan);background:#153332}
+#tfBest[data-empty=true],#tfRefusal{border-left:3px solid #ffb092;background:#342924}
+#tfRefusal{margin:12px 0}
+#tfFrontier>button{width:100%;display:flex;gap:8px 18px;flex-wrap:wrap;justify-content:space-between;text-align:left;margin-top:7px}
+#tfFrontier button span{color:#c4d2d9}
+#freight .tfScroll{overflow-x:auto;overscroll-behavior-x:contain;max-width:100%;scrollbar-color:#547480 #102028;padding:3px 0}
+#freight table{font-size:13px;width:100%;border-spacing:0;border-collapse:separate;color:#e3edf2;line-height:1.38}
+#freight :is(td,th){padding:7px;text-align:right;white-space:nowrap;border-bottom:1px solid #293e48}
+#freight th{font-weight:630;color:#aec6ce}
+#freight :is(td,th):first-child{text-align:left;position:sticky;left:0;background:#152630;z-index:1}
+#freight #tfMatrix{padding:0 1px;max-height:360px;overflow:auto;scroll-padding-top:39px;scroll-padding-left:64px}
+#freight #tfMatrix table{border-spacing:4px}
+#freight #tfMatrix :is(td,th){padding:0;text-align:center;border-bottom:none}
+#freight #tfMatrix :is(td,th):first-child{min-width:57px}
+#freight #tfMatrix th{position:sticky;top:0;padding:4px;background:#12212b;z-index:2}
+#freight #tfMatrix th:first-child{z-index:3}
+#freight #tfMatrix button{width:100%;min-width:39px;padding:5px 7px;min-height:33px}
+#freight .tfSome{background:color-mix(in srgb,#30546c calc(var(--shade) * 100%),#342e31);border-color:#436075}
+#freight .tfOut{background:repeating-linear-gradient(135deg,#2a2e37 0 5px,#252933 5px 10px);color:#b9b9c8;border-color:#343e48}
+#freight .tfFull{background:#235756;color:#b5f8e7}
+#freight .tfOptimal{background:var(--cyan);color:#102d27;border-color:var(--cyan)}
+#freight #tfMatrix button[aria-pressed=true]{outline:2px solid var(--gold);outline-offset:-2px}
+#freight #tfMatrix button:focus-visible{outline:2px solid white;outline-offset:1px}
+#freight #tfMatrix button:hover{box-shadow:inset 0 0 0 2px #b4dfec}
+#tfDiff{padding-top:10px}
+#tfEffects{margin-top:12px}
+#tfEffects summary{padding:10px 0;color:#acf1df}
+#tfLevers{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(430px,100%),1fr));font-size:13px}
+#tfLevers .tfActions{margin:9px 0}
+#tfLevers .tfActions span{width:90px}
+#freight #tfLevers [data-follow]{min-width:44px}
+#tfLevers [data-intervention]{text-align:left;color:var(--cyan)}
+#tfLevers .tfPair{border-top:1px solid #304650;padding-block:4px}
+#tfDetail,#tfSchedule{margin:8px 0 15px}
+#tfResources{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;font-size:13px}
+#tfResources>div{padding:7px 12px;margin:12px 0;background:#10202b;border-radius:7px}
+#tfManifest,#tfHolds{padding:10px 0;border-block:1px solid var(--rim);margin:6px 0 12px}
+#tfManifest .tfActions{margin:5px 0}
+.tfConflict{border-left:2px solid var(--gold);margin:9px 0;padding-left:12px}
+.tfConflict span{display:block;margin-bottom:5px}
+.tfConflict button{margin-right:5px}
+#tfHashes,#tfCommand{font:13px/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#bbd4e1}
+#tfEvidence p,#tfTest p{max-width:97ch}
+#tfBody[data-view="Test"] :is(#tfEdit,#tfInputs,#tfContext){display:none}
+#tfSteps,#tfAnswer,#tfProve summary{margin:12px 0}
+#tfAnswer{border-left:3px solid #ffaa76}
+#tfFinding{color:#a5ebda}
+#tfReadAgain,#tfProof{font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#tfExperiment tr:first-child td{font-family:ui-monospace,monospace}
+#tfExperiment tr:nth-child(3) td{font-weight:700}
+#tfExperiment th{color:#fae2ad}
+#tfTest details{padding:5px 0}
+#tfProve summary{padding:7px 0}
+#wkForwardRow{border-top:1px solid #425660;margin-top:12px;padding:12px 0 2px}
+#wkForwardNote{flex:1 1 270px}
+#wkHistory:not(:empty){padding-top:10px}
+#tfChartTools,#tfChartKey,#tfPick,#tfChartRead,#tfAccountBox,#tfChartNote{margin:10px 14px}
+#tfDiagramTime{display:block;width:100%;background:#101d25;cursor:crosshair;touch-action:pan-y}
+#tfChartKey,#tfChartExtent{font-size:12px;color:#c7dce5}
+#tfChartExtent{font-family:ui-monospace,monospace;margin-left:auto}
+#tfChartKey{gap:6px 12px}
+#tfChartKey span::before{display:inline-block;content:"";width:.81em;height:.75em;margin-right:5px;border-radius:2px;background:var(--ink)}
+#freight #tfLane{max-width:40%}
+#tfBoundary{min-width:0;flex:1}
+#tfChartRead{min-height:76px;font-size:13px;font-variant-numeric:tabular-nums}
+#tfChartRead .tfActions{padding-top:4px}
+#tfAccountBox summary{padding-block:9px}
+.tfElapsed{display:grid;grid-template-columns:.7fr 1fr 1fr;font-size:13px;gap:1px}
+.tfElapsed>*{padding:6px;background:#1d303b}
+.tfElapsed :nth-child(3n+1){color:#c4d7e2}
+.tfElapsed :nth-child(3n+2){color:#a7f5df}
+@media(max-width:720px){
+ #freight #tfModes{display:grid;grid-template-columns:1fr 1fr}
+ #tfChartTools,#tfChartKey,#tfPick,#tfChartRead,#tfAccountBox,#tfChartNote{margin:8px 10px}
+ #tfChartTools>*,#tfGraphTools>*{flex:1 1 auto}
+ #tfGraphExtent{width:100%;text-align:center}
+ #tfGraphTools select{max-width:100%}
+ #tfLimitMode{grid-column:1/-1}
+ #tfChartExtent{width:100%}
+ #tfPick{display:grid;grid-template-columns:minmax(0,1fr)}
+ #freight #tfPick select{width:100%;max-width:none}
+ #freight #tfModes button{padding:6px 4px}
+ #tfChartRead{min-height:106px}
+ .tfElapsed{font-size:12px}
+}
+@media(max-width:1160px){
+ .tfInputs{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .tfOptions{grid-column:1/-1}
+ .tfLayout{grid-template-columns:minmax(0,1.65fr) minmax(312px,1fr)}
+ #tfSummary div{padding:10px}
+ #tfSummary strong{font-size:18px}
+ .tfSet{grid-template-columns:53px repeat(10,1fr);gap:4px}
+ #freight .tfSet button b{margin-right:2px}
+}
+@media(max-width:950px){
+ .tfLayout{grid-template-columns:1fr}
+ #tfCriteria,#tfResources{grid-template-columns:1fr 1fr}
+ #tfGuardrails{grid-column:1/-1}
+ #tfSummary{grid-template-columns:repeat(3,1fr)}
+ #tfResources>div{margin:4px 0}
+}
+@media(max-width:720px){
+ #freight{width:100%;max-height:100dvh;min-height:100dvh;border:0;border-radius:0;padding:0 12px}
+ #freight :is(button,select,input),#freight #tfPrograms button,#freight #tfMatrix button,
+ #freight #tfTime,#freight #tfRoll button,#freight #tfReset{min-height:44px}
+ #freight #tfRoll button{min-width:44px}
+ #freight :is(input,select){font-size:16px}
+ .tfHeader{padding:10px 0;gap:6px}
+ .tfHeader .tfActions{width:100%}
+ #freight #tfClose{position:absolute;right:12px;top:14px}
+ .tfInputs{grid-template-columns:1fr 1fr;gap:7px;padding:9px 0}
+ #tfEdit{display:block;width:100%;margin:7px 0;text-align:left}
+ #tfEdit[aria-expanded=false]+.tfInputs{display:none}
+ #tfContext{display:none}
+ #tfEdit::before{content:"＋ ";color:var(--cyan)}
+ #tfEdit[aria-expanded=true]::before{content:"− "}
+ #tfCameraBar select{flex:1 1 41%}
+ #freight #tfResetView{flex:1 1 35%}
+ #freight .tfHeader{position:relative}
+ #freight #tfClose{right:0}
+ .tfOptions .tfLine{height:32px}
+ #tfChanges{grid-template-columns:1fr 1fr}
+ #tfViews{width:100%;display:grid;grid-template-columns:1fr 1fr}
+ #tfPrograms{gap:4px}
+ #tfSummary>div{padding:8px}
+ #tfSummary span{font-size:12px}
+ #tfSummary strong{font-size:16px}
+ .tfSet{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .tfSet>span{grid-column:1/-1}
+ #tfLineMap{height:288px}
+ #freight #tfPoints button{min-width:0;width:75px;padding:6px 2px;font-size:12px}
+ #tfPoints,#tfRoll{--gutter:10%}
+ #tfDiagram{width:80%;left:10%}
+ .tfBox{padding:12px}
+ #tfPosition{margin:0 -11px;padding:9px 11px}
+ #freight .tfDesk{padding:0}
+ .tfTop,.tfFoot,.tfClockBar,#tfCameraBar{padding:8px 10px}
+ #tfWheelControls,#tfOptics{margin:0 10px 8px}
+ #tfStage{height:clamp(260px,46vh,395px)}
+ #tfModes{width:100%}
+ #tfModes button{flex:auto}
+ .tfSpace{grid-template-columns:50px 1fr}
+ .tfSpace>div{grid-column:1/-1}
+ #tfCriteria,#tfResources,#tfTransferChoice,#tfBalance{grid-template-columns:minmax(0,1fr)}
+ .tfBalance{padding:10px}
+ #freight #tfEvents button{grid-template-columns:1fr}
+ #tfEvents strong{grid-column:1}
+ #freight #tfMatrix button{min-width:44px}
+ #freight button{padding:7px 9px}
+ #tfMatrix{max-height:327px}
+ #tfTimeNote{width:100%;order:3}
+ .tfClockBar .tfActions>*{flex:auto}
+ #freight #tfGuardrails label{display:flex;flex-direction:column;justify-content:space-between}
+ #freight .tfScroll table :is(td,th):first-child{max-width:133px;white-space:normal}
+}
+@media(max-width:414px){
+ #freight{padding:0 9px}
+ #freight #tfClose{right:9px}
+ #freight button{padding:6px}
+ .tfHeader .tfActions{gap:4px}
+ .tfHeader .tfActions button{flex:auto}
+ #tfSummary>div{padding:7px 5px}
+ #tfSummary strong{font-size:14px}
+ #freight #tfPoints button{width:64px;font-size:11px}
+ #freight #tfPoints span{font-size:11px}
+ #tfGuardrails,.tfInputs{gap:6px}
+ .tfTeam{grid-template-columns:49px 1fr 125px}
+ #tfSummary span{font-size:11px}
+}
 </style>
 <header><div><div class="brand">
 <svg viewBox="0 0 44 40" aria-hidden="true" fill="currentColor"><path d="M0 36 14 4h5L9 36zm35 0L25 4h5l14 32zM14 28h16l1 5H13zm2-9h12l1 4H15zm2-8h8l1 3H17z"/></svg>
-<div><div class="kicker">FrankenRailroads · <span id="edition">BDX-0105</span> · <span id="editionSource"></span></div><h1>American freight</h1></div></div>
-<nav aria-label="Views"><button id="loop">Tehachapi</button><button id="pass" hidden>Mojave corridor</button><button id="axles" hidden>Axle dynamics</button><button id="workButton" aria-haspopup="dialog">Work windows</button><button id="sheetButton" aria-haspopup="dialog">Train sheet</button><button id="shop">Equipment</button><button id="map">US network</button><button id="history">Markings</button></nav>
+<div><div class="kicker">FrankenRailroads · <span id="edition">BDX-0106</span> · <span id="editionSource"></span></div><h1>American freight</h1></div></div>
+<nav aria-label="Views"><button id="loop">Tehachapi</button><button id="pass" hidden>Mojave corridor</button><button id="axles" hidden>Axle dynamics</button><button id="freightButton" aria-haspopup="dialog">Through freight</button><button id="workButton" aria-haspopup="dialog">Work windows</button><button id="sheetButton" aria-haspopup="dialog">Train sheet</button><button id="shop">Equipment</button><button id="map">US network</button><button id="history">Markings</button></nav>
 </div></header>
+<dialog id="freight" aria-labelledby="tfHeading">
+  <div class="tfLine tfHeader">
+    <div><span class="kicker">Shortline · <span id="tfEdition"></span></span>
+      <h2 id="tfHeading">Through freight</h2></div>
+    <div class="tfActions">
+      <button id="tfWork">Work windows</button><button id="tfOpen">Open plan</button>
+      <input type="file" accept=".json,application/json" id="tfFile" hidden>
+      <button id="tfSave" disabled>Save plan</button><button id="tfClose" aria-label="Close Through freight">×</button>
+    </div>
+  </div>
+  <div id="tfLoading" role="status"></div><div id="tfError" role="alert"></div>
+  <div id="tfBody" hidden>
+    <button id="tfEdit" aria-controls="tfInputs" aria-expanded="false"></button>
+    <div id="tfInputs" class="tfInputs">
+      <label>Repair site<select id="tfSite"></select></label>
+      <label>Start from 07:10<select id="tfStart"></select></label>
+      <label>Job length<select id="tfDuration"></select></label>
+      <label>World<select id="tfSeed"></select></label>
+      <div class="tfOptions">
+        <div class="tfLine"><span id="tfPolicy"></span><button id="tfReset">Standard</button></div>
+        <div id="tfChanges"></div>
+      </div>
+    </div>
+    <div class="tfLine tfMode">
+      <div id="tfViews" class="tfActions" role="group" aria-label="Freight views">
+        <button id="tfViewDay" aria-controls="tfDay" aria-pressed="true">Follow a car</button>
+        <button id="tfViewCompare" aria-controls="tfCompare" aria-pressed="false">Compare plans</button>
+        <button id="tfViewTrains" aria-controls="tfTrains" aria-pressed="false">Train register</button>
+        <button id="tfViewTest" aria-controls="tfTest" aria-pressed="false">Cutoff lab</button>
+        <button id="tfViewEvidence" aria-controls="tfEvidence" aria-pressed="false">Evidence</button>
+      </div>
+      <span id="tfContext"></span>
+    </div>
+    <div id="tfRefusal" class="tfBox" role="status" hidden></div>
+    <div class="tfLine" id="tfPrograms">
+        <div class="tfActions" role="group" aria-label="Operating day">
+          <button id="tfProtected" aria-pressed="true">With work</button>
+          <button id="tfControl" aria-pressed="false">No work</button>
+        </div>
+        <span id="tfDayLabel"></span>
+    </div>
+    <section id="tfDay" aria-label="Journey replay">
+      <div id="tfSummary" aria-live="polite"></div>
+      <div class="tfLayout">
+        <div class="tfFlow">
+          <div class="tfBox tfDesk">
+            <div class="tfLine tfTop">
+              <div><span class="kicker" id="tfLiveTitle">Operating day</span><strong id="tfClock"></strong></div>
+              <div class="tfActions" id="tfModes" role="group" aria-label="Replay display">
+                <button id="tfMapMode" aria-pressed="true">Route</button>
+                <button id="tfYardMode" aria-pressed="false">Yard</button>
+                <button id="tfGraphMode" aria-pressed="false">Train graph</button>
+                <button id="tfChartMode" aria-pressed="false">Time chart</button>
+                <button id="tfLimitMode" aria-pressed="false">Trackside 3D</button>
+              </div>
+            </div>
+            <div id="tfMap">
+              <div id="tfLineMap" aria-label="Section diagram with selectable terminals">
+                <svg id="tfDiagram" role="img" aria-label="Schematic of the Shortline route"></svg>
+                <div id="tfPoints"></div><div id="tfRoll"></div>
+              </div>
+              <div class="tfLine tfFoot"><span id="tfLive"></span><span id="tfOccupied"></span></div>
+            </div>
+            <div id="tfGraph" hidden>
+              <div class="tfActions" id="tfGraphTools">
+                <select id="tfGraphTrain" aria-label="Highlight actual trains"></select>
+                <select id="tfGraphSpan" aria-label="Train graph span">
+                  <option value="0">Full day</option><option value="train" id="tfGraphFit" disabled>Fit train</option>
+                  <option value="90">90 min</option><option value="20">20 min</option><option value="2">2 min</option>
+                </select>
+                <button id="tfGraphCenter">Center</button>
+                <button id="tfGraphOther" aria-pressed="false">Overlay no work</button>
+                <span id="tfGraphExtent"></span>
+              </div>
+              <svg id="tfStringline" role="img" aria-label="Train head and rear by time and control point" aria-describedby="tfStringNote"></svg>
+              <div id="tfGraphLive"></div>
+              <div id="tfGraphTrip"></div>
+              <div id="tfGraphLinks" class="tfActions"></div>
+              <div id="tfGraphMeet"></div>
+              <div id="tfGraphMoments" class="tfActions"></div>
+              <p class="tfHint" id="tfStringNote">Time runs to the right. The selected trains are mint, the others blue. Gold marks a stopped head. The ribbon reaches back to the rear. Dots between trips show terminal time. Violet shading marks the work period. Dashed violet traces show the other day when selected. Rows show station order and side tracks at equal spacing. A crossing on this drawing can be on separate tracks. Select a time or train to inspect it.</p>
+            </div>
+            <div id="tfChart" hidden>
+              <div id="tfChartTools" class="tfActions">
+                <select id="tfLayer" aria-label="Time chart"></select>
+                <select id="tfZoom" aria-label="Chart span">
+                  <option value="0">Full day</option><option value="90">90 min</option>
+                  <option value="20">20 min</option><option value="2">2 min</option>
+                </select>
+                <button id="tfCenter">Center</button><span id="tfChartExtent"></span>
+              </div>
+              <div id="tfChartKey" class="tfActions"></div>
+              <svg id="tfDiagramTime" role="img" aria-label="Operating day timeline" aria-describedby="tfChartNote"></svg>
+              <div id="tfPick" class="tfActions">
+                <select id="tfLane" aria-label="Timeline row"></select>
+                <select id="tfBoundary" aria-label="Recorded boundary"></select>
+              </div>
+              <div id="tfChartRead"></div>
+              <details id="tfAccountBox" hidden>
+                <summary>Compare time since booking</summary><div id="tfAccount"></div>
+              </details>
+              <p id="tfChartNote" class="tfHint"></p>
+            </div>
+            <div id="tfYard" hidden>
+              <div class="tfLine tfFoot"><select id="tfStation" aria-label="Terminal"></select><strong id="tfTeamCount"></strong></div>
+              <div id="tfCrews"></div><div id="tfQueue"></div>
+              <div id="tfSpaces"></div>
+            </div>
+            <div id="tfLimit" hidden>
+              <div id="tfCameraBar" class="tfActions">
+                <select aria-label="Passing train" id="tfTrain"></select>
+                <select aria-label="Vehicle at destination" id="tfVehicle"></select>
+                <select aria-label="Camera" id="tfLens">
+                  <option value="fixed">Fixed post</option><option value="follow">Follow vehicle</option>
+                  <option value="truck">Leading truck</option><option value="whole">Whole train</option>
+                </select><button id="tfResetView">Reset view</button>
+              </div>
+              <div id="tfStage"><span id="tfPost"></span></div>
+              <div id="tfSectionBar">
+                <svg id="tfPassage" role="img" aria-label="Consist from head to rear with the current location of the post"></svg>
+                <div class="tfLine"><span id="tfAboard"></span><span id="tfPulse"></span></div>
+              </div>
+              <div class="tfLine tfFoot"><span id="tfCrossing"></span><span id="tfAxles"></span></div>
+              <div id="tfWheelControls" class="tfActions">
+                <button id="tfNose">Nose</button><button id="tfAxleBefore">Previous axle</button>
+                <button id="tfAxleAfter">Next axle</button><button id="tfRearClear">Rear clear</button>
+              </div>
+              <p id="tfOptics" class="tfHint">The strip reads from nose to rear. Pick a vehicle to center it on the gold post at the last section limit. Drag to orbit, pinch or scroll to zoom, double tap to reset. Train motion follows the record. Buildings, scenery, track beyond the limit and vehicle shells are illustrative.</p>
+            </div>
+            <div class="tfClockBar">
+              <div class="tfRange">
+                <input type="range" id="tfTime" aria-label="Operating clock in milliseconds" step="1">
+                <div class="tfLine"><span id="tfTimeFrom"></span><span id="tfTimeNote"></span><span id="tfTimeTo"></span></div>
+              </div>
+              <div class="tfActions">
+                <button id="tfPlay" class="tfPrimary">Play</button><select id="tfRate" aria-label="Playback speed"></select>
+                <button id="tfPrevious">Previous</button><button id="tfNext">Next</button>
+                <select id="tfStep" aria-label="Step through"><option value="car">Car events</option><option value="day">All events</option>
+                  <option id="tfLaneStep" value="row" hidden>Chart row</option></select>
+              </div>
+            </div>
+          </div>
+          <div class="tfLine tfCap"><h3>All 19 cars</h3><span id="tfCount"></span></div>
+          <div id="tfCars"></div>
+          <p class="tfHint" id="tfLegend">Symbols show the final result. ✓ on time · + late · × no arrival. The clock shows progress through the day.</p>
+        </div>
+        <aside id="tfCard" class="tfBox">
+          <div id="tfCarHead"></div>
+          <div id="tfPosition"></div>
+          <div id="tfWhy"></div><div id="tfAlternative"></div>
+          <div class="tfActions" id="tfCarLinks">
+            <button id="tfMargin">Connection time</button>
+            <button id="tfSheet">Incoming train sheet</button><button id="tfCarEvents">All car events</button>
+          </div>
+        </aside>
+      </div>
+      <section class="tfBox tfLog" id="tfTransfers" aria-labelledby="tfTransferTitle">
+        <div class="tfLine"><h3 id="tfTransferTitle">Connection time</h3><button id="tfTransferBack">Back to replay</button></div>
+        <div id="tfTransferChoice">
+          <label>Attempt<select id="tfConnection"></select></label>
+          <label>Change one thing<select id="tfReference"></select></label>
+          <button id="tfSwitchDay">Replay alternative</button>
+        </div>
+        <div id="tfBalance"></div>
+        <div id="tfGain" role="status"></div>
+        <p class="tfHint">Time left is the cutoff minus readiness. <span id="tfStripKey"></span> The difference applies to this car on these two days.</p>
+      </section>
+      <section class="tfBox tfLog" id="tfJourney">
+        <div class="tfLine"><h3 id="tfCarTitle"></h3><button id="tfBack">Back to replay</button></div>
+        <div id="tfItinerary"></div><div id="tfEvents"></div>
+      </section>
+    </section>
+    <section id="tfCompare" hidden aria-label="Compare operating plans">
+      <div id="tfCriteria">
+        <label>Require results across<select id="tfScope"><option value="all">3, 8 &amp; 18 min · both worlds</option><option value="pair">Selected job · both worlds</option></select></label>
+        <label>Rank by<select id="tfAim"><option value="service">Most on time, then cost</option><option value="cost">Lowest cost, then on time</option></select></label>
+        <div id="tfGuardrails"></div>
+      </div>
+      <p id="tfInvalid" role="alert"></p>
+      <div id="tfRanked">
+        <div class="tfBox" id="tfBest"></div>
+        <details id="tfEffects">
+          <summary>What changes if I switch just one option?</summary>
+          <p id="tfMatch" class="tfHint"></p>
+          <div id="tfLevers"></div>
+        </details>
+        <div class="tfLine tfCap"><h3 id="tfMatrixTitle">16 starts × 16 plans</h3>
+          <select id="tfMeasure" aria-label="Grid value"><option value="service">Fewest on time</option><option value="cost">Largest cost change</option></select>
+        </div>
+        <div id="tfMatrix" class="tfScroll"></div>
+        <p id="tfLegendPlan" class="tfHint"></p>
+        <div class="tfLayout">
+          <div class="tfBox"><h3 id="tfCaseHeading"></h3><div id="tfCases"></div></div>
+          <div class="tfBox"><h3>Tradeoffs</h3><div id="tfFrontier"></div></div>
+        </div>
+        <div class="tfLine tfCap"><h3>Selected day</h3><span id="tfOne"></span></div>
+        <div class="tfBox"><div id="tfCosts" class="tfScroll"></div><div id="tfDiff"></div></div>
+      </div>
+      <details id="tfTerms">
+        <summary>Change the synthetic rates</summary>
+        <div id="tfRates"></div>
+        <p>USD cents. Each receiving yard gains a team together. The last departures offer five extra spaces across three legs. The prices cover those additions whether they fill or stay empty. The two crew roles keep the same terms. The meter counts head movement only. No estimate is final while a car lacks an arrival.</p>
+        <button id="tfDefaults">Restore rates and limits</button>
+      </details>
+    </section>
+    <section id="tfTrains" hidden aria-label="Train register">
+      <div class="tfLine tfCap"><h3>11 departures</h3><span>Choose a train to trace its holds and consist</span></div>
+      <div id="tfSchedule" class="tfScroll"></div>
+      <div class="tfBox" id="tfDetail">
+        <div class="tfLine"><h3 id="tfRouteName"></h3><div class="tfActions" id="tfTrainActions"></div></div>
+        <div id="tfResources"></div>
+        <div id="tfManifest"></div>
+        <h3>Departure holds</h3><div id="tfHolds"></div>
+        <h3>Section movements</h3><div class="tfScroll" id="tfSections"></div>
+      </div>
+    </section>
+    <section id="tfTest" hidden aria-label="Isolated cutoff experiment">
+      <div class="tfLine tfCap">
+        <h3>What does one millisecond cost?</h3>
+        <select id="tfTestSeed" aria-label="Cutoff experiment world"></select>
+      </div>
+      <p>Car 1 needs a place on E1. Vary just its first handling duration to finish immediately before, at or after 08:08. The train closes on schedule in each run. Demand, staffing and the original 09:38 promise stay fixed.</p>
+      <div class="tfBox">
+        <div class="kicker">Three native runs · no work · standard service</div>
+        <div id="tfSteps" class="tfActions" role="group" aria-label="Observation horizon"></div>
+        <div id="tfExperiment" class="tfScroll"></div>
+        <p id="tfFinding" role="status"></p>
+      </div>
+      <div id="tfAnswer" class="tfBox"></div>
+      <details id="tfProve">
+        <summary>Reproduce an observation</summary>
+        <div class="tfActions">
+          <select id="tfVariant" aria-label="Handling finishes"></select>
+          <button id="tfInput">Save test scenario</button>
+        </div>
+        <p id="tfReadAgain"></p><pre id="tfProof"></pre>
+        <p>Each column has seven independent observation horizons. A separate continuation from just before the report horizon reproduced its full end-of-day output byte for byte. The main decision grid excludes these special jobs.</p>
+      </details>
+    </section>
+    <section id="tfEvidence" hidden aria-label="Freight evidence">
+      <div class="tfLine tfCap"><h3>Reproduce this day</h3><span id="tfCase"></span></div>
+      <div class="tfBox">
+        <div class="tfActions">
+          <button id="tfSource" class="tfPrimary">Save native scenario</button>
+          <button id="tfVerify">Check native report</button>
+          <input type="file" accept=".json,.stderr,application/json,text/plain" id="tfReport" hidden>
+        </div>
+        <p id="tfCommand"></p><p id="tfVerified" role="status"></p>
+        <p id="tfCoverage"></p><pre id="tfHashes"></pre>
+      </div>
+      <h3>Reading the clocks</h3>
+      <p>Day zero is synthetic. The first pair requests 07:10 UTC. The separate Work windows sheet uses elapsed time from that request. Add 07:10 to its times here. The two runs use different operating rights and event keys. Their incoming movements and consists have been matched. Only the owner-service run continues to the customers.</p>
+      <p>Each car takes one team. Cars queue by arrival, then train and car number. A transfer needs both the handling and its minimum connection time. A first handling completion exactly at close misses because its readiness reaches the yard one round later. A train leaving late does not reopen its cutoff.</p>
+      <p>The planner sees a miss eight minutes after both close and readiness. It may replace all the remaining legs. An unsuccessful request leaves the booking on the books. The train register counts a car aboard only from its physical consist. Each local also carries one car outside this study.</p>
+      <h3>Reading the decision</h3>
+      <p>Keep the site fixed. Every included day must finish all arrivals, meet the on-time minimum and return the line by the deadline. Any refusal excludes that whole plan. A promise is met when the rear clears at the customer by the promised time. Terminal work can continue after arrival.</p>
+      <p>Each cost change is relative to standard service without work on that same world. The worst cost and fewest on time can come from different days. After the chosen objectives, ties favor earlier completion of the last customer job, earlier start, then lower plan number. No scenario probabilities are assumed.</p>
+      <p>Save plan preserves the experiment, the car and the recomputed result. Save native scenario preserves the exact input for one day. Report verification compares the bytes of the original uncompressed response, including the final newline.</p>
+    </section>
+    <p id="tfScopeNote">Synthetic railroad · Replay of Rust runs · Illustrative US dollar rates · No real-world operating authority</p>
+  </div>
+</dialog>
 <dialog id="work" aria-labelledby="workHeading">
   <div class="wkHead">
     <div><div class="kicker">Shortline · <span id="workEdition"></span></div>
@@ -789,6 +1393,7 @@ body:has(#sheet[open]){overflow:hidden}
       <button id="wkSave">Save plan</button><button id="workClose" aria-label="Close work windows">×</button></div>
   </div>
   <div id="wkError" role="alert"></div><div id="wkLoading" role="status"></div>
+  <div id="wkHistory" class="wkLilac" role="status"></div>
   <div id="wkBody" hidden>
     <div class="wkInputs">
       <label>Work site<select id="wkSite"></select></label>
@@ -882,6 +1487,10 @@ body:has(#sheet[open]){overflow:hidden}
         </div>
         <p id="wkQueueLimit" class="wkMuted"></p>
       </details>
+      <div class="wkRow" id="wkForwardRow">
+        <button id="wkForward" class="wkPrimary" aria-haspopup="dialog">Follow through freight</button>
+        <span id="wkForwardNote" class="wkMuted"></span>
+      </div>
       <div class="wkRow" id="wkQueueRow"><span class="wkMuted" id="wkQueue"></span>
         <button id="wkClearQueue">Clear queue</button></div>
     </div>
@@ -908,6 +1517,7 @@ body:has(#sheet[open]){overflow:hidden}
 <div class="sheetHead">
   <div><div class="kicker">Shortline · <span id="sheetEdition"></span></div><h2 id="sheetHeading">Train sheet</h2></div>
   <div class="sheetActions">
+    <button id="sheetFreight" aria-haspopup="dialog" hidden>Back to through freight</button>
     <button id="sheetPlan" aria-haspopup="dialog">Work windows</button>
     <div class="sheetMode" role="group" aria-label="Bundled train sheets"><button id="sheetCrew">Crew time &amp; pay</button><button id="sheetTrack">Track only</button></div>
     <div class="sheetMode" role="group" aria-label="Paired examples"><button id="sheetWork">With work</button><button id="sheetBase">No work</button></div>

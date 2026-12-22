@@ -46,7 +46,7 @@ class Publication(unittest.TestCase):
         self.assertEqual(self.old.read_bytes(), launcher("../current/index.html"))
         self.assertEqual(self.old.with_name("archived-"+self.old_digest+".html").read_bytes(), specimen("0088"))
         self.assertEqual(self.live.read_bytes(), specimen("0091"))
-        self.assertEqual((self.root/"Start.html").read_bytes(), launcher("current/index.html"))
+        self.assertEqual((self.root/"Start.html").read_bytes(), launcher("current/index.html", legacy=True))
         a = write(self.root/"c.html", specimen("0092"))
         b = write(self.root/"d.html", specimen("0092"))
         self.assertRaises(ValueError, promote, self.root, self.root, a, b, apply=True)
@@ -77,7 +77,8 @@ class Publication(unittest.TestCase):
         self.assertEqual(promote_pair(True), 2)
         self.assertEqual(promote_pair(True), 0)
         self.assertEqual(saved.read_bytes(), old)
-        self.assertEqual(start.read_bytes(), launcher("current/index.html"))
+        self.assertEqual(start.read_bytes(), launcher("current/index.html", crew_only=True))
+        self.assertNotIn(b"#work", start.read_bytes())
         for mode in [b"#brakes", b"#slide", b"#geared", b"#suspension", b"#crosslevel",
                      b"#separation", b"#sheet"]:
             self.assertIn(mode, start.read_bytes())
@@ -107,11 +108,49 @@ class Publication(unittest.TestCase):
         self.assertEqual(install(True), 0)
         saved = self.root/(".archived-start-"+sha256(opening).hexdigest()+".html")
         self.assertEqual(saved.read_bytes(), opening)
-        self.assertEqual(start.read_bytes(), launcher("current/index.html"))
+        self.assertEqual(start.read_bytes(), launcher("current/index.html", work_only=True))
+        self.assertNotIn(b"#freight", start.read_bytes())
         self.assertIn(b'"#sheet","#work"', start.read_bytes())
         self.assertNotIn(b"#work", launcher("../current/index.html"))
         self.assertEqual((self.live.parent/f"archived-{prior}.html").read_bytes(), before)
         print("Retained both earlier launcher archives and upgraded the crew bookmark exactly once.")
+
+    def test_upgrade_freight_bookmark(self):
+        before = specimen("0105")
+        pin = sha256(before).hexdigest()
+        prior = launcher("current/index.html", work_only=True)
+        earlier = launcher("current/index.html", crew_only=True)
+        current = launcher("current/index.html")
+        a, b = [write(self.root/f"scratch/{i}/index.html", specimen("0106")) for i in "ab"]
+        for kind in ("original", "older", "tampered", "partial", "incorrect-backup"):
+            root = self.root/kind
+            page = write(root/"current/index.html", before)
+            saved = root/(".archived-start-"+sha256(prior).hexdigest()+".html")
+            stale = write(root/(".archived-start-"+sha256(earlier).hexdigest()+".html"), earlier)
+            data = {"older": earlier, "tampered": prior+b" ", "incorrect-backup": current}.get(kind, prior)
+            start = write(root/"Start.html", data)
+            if kind == "incorrect-backup":
+                write(saved, prior+b" ")
+            if kind == "partial":
+                write(root/(".incoming-start-"+identity(a.read_bytes())[1]+".html"), b"partial")
+            self.assertEqual(stale.read_bytes(), earlier)
+            if kind != "original":
+                self.assertRaises((ValueError, FileExistsError), promote, root, root, a, b, previous=pin,
+                                  apply=True, upgrade_launcher=True)
+                self.assertEqual(page.read_bytes(), before)
+                self.assertEqual(start.read_bytes(), data)
+                continue
+            self.assertRaises(FileExistsError, promote, root, root, a, b, previous=pin, apply=True)
+            for apply, count in ((False, 2), (True, 2), (True, 0)):
+                self.assertEqual(promote(root, root, a, b, previous=pin, apply=apply,
+                                         upgrade_launcher=True), count)
+                self.assertEqual(start.read_bytes(), current if apply else prior)
+            self.assertEqual(saved.read_bytes(), prior)
+            self.assertEqual(stale.read_bytes(), earlier)
+            self.assertEqual((page.parent/f"archived-{pin}.html").read_bytes(), before)
+            self.assertIn(b'"#sheet","#work","#freight"', current)
+            self.assertNotIn(b"#freight", launcher("../current/index.html"))
+        print("The exact work launcher was preserved, with no new mode on historical forwarders.")
 
     def test_another_visible_page(self):
         a, b = [write(self.root/f"scratch/{i}/index.html", specimen("0105")) for i in "ab"]
@@ -186,7 +225,7 @@ class Publication(unittest.TestCase):
                 write(start, old)
                 write(saved, old)
             elif case == "wrong-backup":
-                write(start, launcher("current/index.html"))
+                write(start, launcher("current/index.html", crew_only=True))
                 write(saved, old+b" ")
             a = write(root/"next-a", specimen("0103"))
             b = write(root/"next-b", specimen("0103"))

@@ -139,7 +139,7 @@ async function browser(){
         }
         console.log(folder,"Start.html and",checked-1+"/"+forwarded.length,"bookmarks",edition,expected)
         const start=pathToFileURL(join(home,"Start.html")).href
-        for(const mode of ["sheet","work","separation","not-a-mode"]){
+        for(const mode of ["sheet","work","freight","separation","not-a-mode"]){
           await page.goto(start+"#"+mode)
           await page.waitForURL(target.replace("#distributed","#"+(mode==="not-a-mode"?"distributed":mode)))
           await page.waitForFunction(()=>document.querySelector("#stage canvas")?.dataset.ready==="true")
@@ -163,10 +163,17 @@ async function browser(){
             assert.equal(await page.locator("#workEdition").textContent(),edition+" · "+(national?"National":"Standalone"))
             assert.equal(await page.locator("#wkTotal").textContent(),"$110.49")
           }
+          assert.equal(await page.locator("#freight").isVisible(),mode==="freight")
+          if(mode==="freight"){
+            await page.locator("#tfBody").waitFor()
+            assert.equal(await page.locator("#tfEdition").textContent(),edition+" · "+(national?"National":"Standalone"))
+            assert.match(await page.locator("#tfContext").textContent(),/Central main.*seed 42.*P0/)
+            assert.match(await page.locator("#tfCarHead").textContent(),/Car 7.*No arrival/)
+          }
           if(mode==="separation")assert.ok(await page.locator("#gapReload").isVisible())
           assert.deepEqual(errors,[])
         }
-        console.log(folder,"direct train sheet, work windows and separation, unknown mode returned to distributed")
+        console.log(folder,"direct sheet, work, freight and separation, unknown mode returned to distributed")
         const scratch=process.env[national?"FRR_CHECK_ROOT":"FRR_STANDALONE_CHECK_ROOT"]
         assert.ok(scratch,"Set both verification roots to check the two builds away from current")
         function fileKey(path){
