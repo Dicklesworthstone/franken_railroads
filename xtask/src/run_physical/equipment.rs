@@ -260,17 +260,16 @@ pub(crate) fn route_support(
     Ok((spans, directions))
 }
 
-pub(super) fn load(
-    path: &str,
+pub(super) fn from_bytes(
+    bytes: &[u8],
     script: &MovementScript,
     specs: &[Train; 2],
     freight: Option<&Admission>,
     power: Option<&PowerPlan>,
 ) -> Result<(EquipmentPlan, Value), String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("read equipment scenario {path}: {e}"))?;
     let card: Card =
-        serde_json::from_slice(&bytes).map_err(|e| format!("equipment scenario {path}: {e}"))?;
-    let card_digest = Digest::hash(&bytes);
+        serde_json::from_slice(bytes).map_err(|e| format!("equipment scenario: {e}"))?;
+    let card_digest = Digest::hash(bytes);
     let mut input = b"frr.xtask.generated-equipment/v1\0".to_vec();
     input.extend(script.input.to_bytes());
     input.extend(card_digest.to_bytes());

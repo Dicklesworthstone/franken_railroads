@@ -209,16 +209,6 @@ impl Scenario {
     }
 }
 
-pub(super) fn load(
-    path: &str,
-    topology: &GeneratedTopology,
-    east: EntityKey,
-    west: EntityKey,
-) -> Result<RunInputs, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("read freight scenario {path}: {e}"))?;
-    from_bytes(&bytes, topology, east, west)
-}
-
 pub(super) fn from_bytes(
     bytes: &[u8],
     topology: &GeneratedTopology,

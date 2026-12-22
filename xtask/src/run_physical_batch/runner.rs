@@ -1,6 +1,6 @@
 //! Physical execution stays behind the admitted, capability-free slice boundary.
 use super::{Descriptor, Options, Projection};
-use crate::run_physical::source;
+use crate::run_physical::{ReplayInputs, prepare};
 use frr_core::{Digest, ids::SnapshotRef, refusal::RefusalCode};
 use frr_kernel::movement::{MovementReplay, MovementReport};
 use frr_runtime::job::{
@@ -36,6 +36,7 @@ struct State {
     latest: Option<Arc<Snapshot>>,
     topology: Option<Digest>,
     card: Option<&'static str>,
+    assignments: Option<Value>,
     slice_limits: Vec<u64>,
     slice_count: u64,
     error: Option<String>,
@@ -66,7 +67,7 @@ pub(super) struct PhysicalRunner {
     // Drop the actual retained data before releasing its reservation.
     worlds: BTreeMap<WorldAddr, World>,
     card: String,
-    freight: Option<Vec<u8>>,
+    inputs: ReplayInputs,
     checkpoint_bytes: u64,
     max_events: u64,
     failure_code: RegisteredRefusalCode,
@@ -85,7 +86,7 @@ impl PhysicalRunner {
     pub(super) fn new(
         options: &Options,
         descriptors: &[Descriptor],
-        freight: Option<Vec<u8>>,
+        inputs: ReplayInputs,
         projection: Projection,
     ) -> Result<Self, String> {
         let mut accounts = ByteAccounts::new(0, projection.caller_retained);
@@ -110,7 +111,7 @@ impl PhysicalRunner {
                 })
                 .collect(),
             card: options.card.clone(),
-            freight,
+            inputs,
             checkpoint_bytes: options.checkpoint_bytes,
             max_events: options.max_events,
             failure_code: RegisteredRefusalCode::new(RefusalCode::RC_610)
@@ -185,6 +186,8 @@ impl PhysicalRunner {
                 let report = &snapshot.report;
                 Some(json!({
                     "seed": world.descriptor.seed.to_string(),
+                    "input_root": world.descriptor.input_root,
+                    "assignments": state.assignments,
                     "physical": {
                         "schema": "frr.physical-replay/v1",
                         "card": snapshot.card,
@@ -226,6 +229,7 @@ impl PhysicalRunner {
                 state.error.as_ref().map(|error| {
                     json!({
                         "seed": world.descriptor.seed.to_string(), "error": error,
+                        "input_root": world.descriptor.input_root,
                     })
                 })
             })
@@ -318,25 +322,14 @@ impl WorldRunner for PhysicalRunner {
             // No generated topology, script, or replay exists before this
             // admitted callback. Prefix restoration would re-execute uncharged
             // events, so live replays stay bounded and charged between slices.
-            let source = match &self.freight {
-                Some(bytes) => source::freight(
-                    &self.card,
-                    world.descriptor.seed,
-                    bytes,
-                    source::elapsed_epoch(),
-                ),
-                None => source::meet(&self.card, world.descriptor.seed),
-            };
-            let source = match source {
-                Ok(source) => source,
+            let prepared = match prepare(&self.card, world.descriptor.seed, &self.inputs, None) {
+                Ok(prepared) => prepared,
                 Err(error) => return self.failed(&mut state, 0, error),
             };
-            state.topology = Some(source.topology.digest());
-            state.card = Some(source.topology.card);
-            state.replay = match MovementReplay::with_options(source.script, source.options) {
-                Ok(replay) => Some(replay),
-                Err(error) => return self.failed(&mut state, 0, error.to_string()),
-            };
+            state.topology = Some(prepared.topology.digest());
+            state.card = Some(prepared.topology.card);
+            state.assignments = Some(prepared.assignments());
+            state.replay = Some(prepared.replay);
         }
         let mut attempts = 0;
         let mut stopped = false;

@@ -232,8 +232,61 @@ fn fixed_meet(
     })
 }
 
-fn execute(options: &Options<'_>) -> Result<Value, String> {
-    let topology = generate_topology(options.card, options.seed).map_err(|e| e.to_string())?;
+/// Immutable file contents. A batch shares these across its admitted worlds.
+/// No worker needs a path, and a later file change cannot affect a later seed.
+pub(crate) struct ReplayInputs {
+    pub operation: source::Operation,
+    pub freight: Option<Vec<u8>>,
+    pub equipment: Option<Vec<u8>>,
+    pub crew: Option<Vec<u8>>,
+    pub power: Option<Vec<u8>>,
+}
+
+pub(crate) struct Prepared {
+    pub topology: GeneratedTopology,
+    pub replay: MovementReplay,
+    timetable: ServiceTimetable,
+    trains: Vec<Value>,
+    rights_report: Value,
+    equipment_report: Option<Value>,
+    crew_digest: Option<frr_core::Digest>,
+    power_report: Option<Value>,
+}
+
+impl Prepared {
+    /// Only the two scheduled legs and crew pairs plus fixed-size digests
+    /// survive retirement. Full fleet and car lists belong to the serial run.
+    pub(crate) fn assignments(&self) -> Value {
+        let crews = self
+            .replay
+            .crew_coverage()
+            .iter()
+            .map(|row| {
+                json!({
+                    "train": format!("{:016x}", row.train.raw()),
+                    "engineer": row.engineer.serial().to_string(),
+                    "conductor": row.conductor.serial().to_string(),
+                })
+            })
+            .collect::<Vec<_>>();
+        json!({
+            "admission": self.rights_report,
+            "equipment_scenario": self.equipment_report.as_ref().map(|r| &r["scenario_digest"]),
+            "power_plan": self.power_report.as_ref().map(|r| &r["plan_digest"]),
+            "crew": crews,
+        })
+    }
+}
+
+/// Both front ends take exactly the same route from checked consists to the
+/// kernel. Batch callers enter here only on the first admitted slice.
+pub(crate) fn prepare(
+    card: &str,
+    seed: u64,
+    inputs: &ReplayInputs,
+    saved: Option<&[u8]>,
+) -> Result<Prepared, String> {
+    let topology = generate_topology(card, seed).map_err(|e| e.to_string())?;
     let east = key(2, 1)?;
     let west = key(2, 2)?;
     let RunInputs {
@@ -241,8 +294,8 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         specs,
         timetable,
         admission,
-    } = match options.freight {
-        Some(path) => freight::load(path, &topology, east, west)?,
+    } = match inputs.freight.as_deref() {
+        Some(bytes) => freight::from_bytes(bytes, &topology, east, west)?,
         None => fixed_meet(&topology, east, west)?,
     };
 
@@ -295,17 +348,19 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
             .as_ref()
             .map_or_else(|| topology.digest(), |a| a.input),
         epoch,
-        options.operation,
+        inputs.operation,
     )?;
-    let powered = options
+    let powered = inputs
         .power
-        .map(|path| power::load(path, &script, admission.as_ref()))
+        .as_deref()
+        .map(|bytes| power::from_bytes(bytes, &script, admission.as_ref()))
         .transpose()?;
-    let equipment = options
+    let equipment = inputs
         .equipment
-        .map(|path| {
-            equipment::load(
-                path,
+        .as_deref()
+        .map(|bytes| {
+            equipment::from_bytes(
+                bytes,
                 &script,
                 &specs,
                 admission.as_ref(),
@@ -314,27 +369,18 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         })
         .transpose()?;
     let (equipment, equipment_report) = equipment.unzip();
-    let crews = options
+    let crews = inputs
         .crew
-        .map(|path| crews::load(path, &script))
+        .as_deref()
+        .map(|bytes| crews::from_bytes(bytes, &script))
         .transpose()?;
     let (crews, crew_digest) = crews.unzip();
-    let (power, mut power_report) =
-        powered.map_or((None, None), |p| (Some(p.plan), Some(p.report)));
+    let (power, power_report) = powered.map_or((None, None), |p| (Some(p.plan), Some(p.report)));
     let guards = ReplayGuards {
         equipment,
         crews,
         power,
         fuel: None,
-    };
-    let saved = options
-        .resume
-        .map(|path| std::fs::read(path).map_err(|e| format!("read checkpoint {path}: {e}")))
-        .transpose()?;
-    let model = if admission.is_some() {
-        "synthetic ruling-grade steady speeds with admitted departure consists"
-    } else {
-        "synthetic constant-speed meet with off-corridor terminal staging"
     };
     let (switches, departures) =
         admission.map_or((Vec::new(), None), |a| (a.switches, Some(a.departures)));
@@ -345,17 +391,59 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         departures,
         operating_plan: Some(operating_plan),
     };
-    let mut replay = match saved {
+    let replay = match saved {
         Some(bytes) => MovementReplay::restore_with_guards(
             script,
             replay_options,
             guards,
-            &bytes,
-            ContentHash::hash(&bytes),
+            bytes,
+            ContentHash::hash(bytes),
         ),
         None => MovementReplay::with_guards(script, replay_options, guards),
     }
     .map_err(|e| e.to_string())?;
+    Ok(Prepared {
+        topology,
+        replay,
+        timetable,
+        trains,
+        rights_report,
+        equipment_report,
+        crew_digest,
+        power_report,
+    })
+}
+
+fn execute(options: &Options<'_>) -> Result<Value, String> {
+    let read = |kind: &str, path: Option<&str>| {
+        path.map(|p| std::fs::read(p).map_err(|e| format!("read {kind} {p}: {e}")))
+            .transpose()
+    };
+    let inputs = ReplayInputs {
+        operation: options.operation,
+        freight: read("freight scenario", options.freight)?,
+        equipment: read("equipment scenario", options.equipment)?,
+        crew: read("crew card", options.crew)?,
+        power: read("power scenario", options.power)?,
+    };
+    let saved = read("checkpoint", options.resume)?;
+    let Prepared {
+        topology,
+        mut replay,
+        timetable,
+        trains,
+        rights_report,
+        equipment_report,
+        crew_digest,
+        mut power_report,
+    } = prepare(options.card, options.seed, &inputs, saved.as_deref())?;
+    let model = if options.freight.is_some() {
+        "synthetic ruling-grade steady speeds with admitted departure consists"
+    } else {
+        "synthetic constant-speed meet with off-corridor terminal staging"
+    };
+    let east = key(2, 1)?;
+    let west = key(2, 2)?;
     let result = replay.run(options.max_events).map_err(|e| e.to_string())?;
     let checkpoint = replay.checkpoint();
     if let Some(path) = options.checkpoint {

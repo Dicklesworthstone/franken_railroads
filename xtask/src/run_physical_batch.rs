@@ -3,6 +3,7 @@
 mod runner;
 
 use crate::gen_topology::write_report;
+use crate::run_physical::{ReplayInputs, source::Operation};
 use frr_core::{
     Digest,
     ids::{CellId, IdemKey, Mode, PrincipalId, ProviderLaneId, SchemaId, WorldId},
@@ -32,13 +33,13 @@ use std::{
 const MIB: u64 = 1024 * 1024;
 const MAX_WORLDS: usize = 1_024;
 const MAX_WORKERS: usize = 64;
-const MAX_FREIGHT_BYTES: u64 = MIB;
+const MAX_FILE_BYTES: u64 = MIB;
 const MAX_CHECKPOINT_BYTES: u64 = 64 * MIB;
 const MAX_EVENTS: u64 = 1_000_000;
 const MAX_WALL_MS: u64 = 86_400_000;
 const RESULT_BYTES: u64 = 8_192;
 const METADATA_BYTES: u64 = 65_536;
-const USAGE: &str = "cargo xtask run-physical-batch --card <shortline-mini/v1|shortline/v1> --seeds <u64,u64,...> [--workers <1..64>] [--compute <drained|scoped-cpu>] [--max-events <1..1000000>] [--slice-events <1..4096>] [--wall-limit-ms <1..86400000>] [--queued-worlds <0..1024>] [--working-bytes <u64>] [--retained-bytes <u64>] [--checkpoint-bytes <1..67108864>] [--freight <scenario.json>] [--checkpoint-dir <directory>] [--report <file>]";
+const USAGE: &str = "cargo xtask run-physical-batch --card <shortline-mini/v1|shortline/v1> --seeds <u64,u64,...> [--workers <1..64>] [--compute <drained|scoped-cpu>] [--max-events <1..1000000>] [--slice-events <1..4096>] [--wall-limit-ms <1..86400000>] [--queued-worlds <0..1024>] [--working-bytes <u64>] [--retained-bytes <u64>] [--checkpoint-bytes <1..67108864>] [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--power <fleet.json>] [--operation <owner|trackage|haulage>] [--checkpoint-dir <directory>] [--report <file>]";
 
 struct Options {
     card: String,
@@ -53,6 +54,10 @@ struct Options {
     retained_bytes: u64,
     checkpoint_bytes: u64,
     freight: Option<PathBuf>,
+    equipment: Option<PathBuf>,
+    crew: Option<PathBuf>,
+    power: Option<PathBuf>,
+    operation: Operation,
     checkpoint_dir: Option<PathBuf>,
     report: Option<PathBuf>,
 }
@@ -98,6 +103,10 @@ fn parse(args: &[String]) -> Result<Options, String> {
         retained_bytes: 256 * MIB,
         checkpoint_bytes: 4 * MIB,
         freight: None,
+        equipment: None,
+        crew: None,
+        power: None,
+        operation: Operation::Owner,
         checkpoint_dir: None,
         report: None,
     };
@@ -148,6 +157,10 @@ fn parse(args: &[String]) -> Result<Options, String> {
                 options.checkpoint_bytes = number(flag, value, 1, MAX_CHECKPOINT_BYTES)?
             }
             "--freight" => options.freight = Some(PathBuf::from(value)),
+            "--equipment" => options.equipment = Some(PathBuf::from(value)),
+            "--crew" => options.crew = Some(PathBuf::from(value)),
+            "--power" => options.power = Some(PathBuf::from(value)),
+            "--operation" => options.operation = Operation::parse(value)?,
             "--checkpoint-dir" => options.checkpoint_dir = Some(PathBuf::from(value)),
             "--report" => options.report = Some(PathBuf::from(value)),
             _ => return Err(format!("unknown option {flag}")),
@@ -158,6 +171,9 @@ fn parse(args: &[String]) -> Result<Options, String> {
         return Err("--card must be shortline-mini/v1 or shortline/v1".into());
     }
     options.seeds = seeds.ok_or("--seeds is required")?;
+    if options.power.is_some() && options.freight.is_none() {
+        return Err("--power requires --freight with a force-checked locomotive complement".into());
+    }
     validate_paths(&options)?;
     Ok(options)
 }
@@ -186,13 +202,27 @@ fn identity(path: &Path) -> Result<PathBuf, String> {
 }
 
 fn validate_paths(options: &Options) -> Result<(), String> {
-    let input = options.freight.as_deref().map(identity).transpose()?;
     let report = options.report.as_deref().map(identity).transpose()?;
     if options.report.as_ref().is_some_and(|path| path.is_dir()) {
         return Err("--report must name a file".into());
     }
-    if input.is_some() && input == report {
-        return Err("freight input and JSON report must use different files".into());
+    let mut inputs = BTreeSet::new();
+    for (role, path) in [
+        ("freight", &options.freight),
+        ("equipment", &options.equipment),
+        ("crew", &options.crew),
+        ("power", &options.power),
+    ] {
+        let Some(path) = path else { continue };
+        let file = identity(path)?;
+        if report.as_ref() == Some(&file) {
+            return Err(format!(
+                "{role} input and JSON report must use different files"
+            ));
+        }
+        if !inputs.insert(file) {
+            return Err(format!("{role} input duplicates another scenario file"));
+        }
     }
     if let Some(directory) = &options.checkpoint_dir {
         if directory.exists() && !directory.is_dir() {
@@ -206,9 +236,9 @@ fn validate_paths(options: &Options) -> Result<(), String> {
         for seed in &options.seeds {
             let path = directory.join(format!("seed-{seed}.checkpoint"));
             let checkpoint = identity(&path)?;
-            if input.as_ref() == Some(&checkpoint) || report.as_ref() == Some(&checkpoint) {
+            if inputs.contains(&checkpoint) || report.as_ref() == Some(&checkpoint) {
                 return Err(
-                    "freight input, JSON report, and raw checkpoints must use different files"
+                    "scenario inputs, JSON report, and raw checkpoints must use different files"
                         .into(),
                 );
             }
@@ -220,36 +250,31 @@ fn validate_paths(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
-fn load_freight(options: &Options) -> Result<Option<Vec<u8>>, String> {
-    options
-        .freight
-        .as_ref()
-        .map(|path| {
-            let mut bytes = Vec::new();
-            File::open(path)
-                .and_then(|file| file.take(MAX_FREIGHT_BYTES + 1).read_to_end(&mut bytes))
-                .map_err(|error| format!("read freight {}: {error}", path.display()))?;
-            if bytes.len() as u64 > MAX_FREIGHT_BYTES {
-                return Err(format!("freight input exceeds {MAX_FREIGHT_BYTES} bytes"));
-            }
-            Ok(bytes)
-        })
-        .transpose()
+fn load_file(role: &str, path: &Option<PathBuf>) -> Result<Option<Vec<u8>>, String> {
+    let Some(path) = path else { return Ok(None) };
+    let mut bytes = Vec::new();
+    File::open(path)
+        .and_then(|file| file.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes))
+        .map_err(|error| format!("read {role} {}: {error}", path.display()))?;
+    if bytes.len() as u64 > MAX_FILE_BYTES {
+        return Err(format!("{role} input exceeds {MAX_FILE_BYTES} bytes"));
+    }
+    Ok(Some(bytes))
 }
 
-fn projections(options: &Options, freight_bytes: u64) -> Result<Projection, String> {
+fn projections(options: &Options, source_bytes: u64) -> Result<Projection, String> {
     // Bounded inputs and checkpoint caps make these conservative projections
     // explicit. They are admission accounts, not allocator/RSS enforcement.
     // Parser/input ceilings also bound every product below to less than 2^50.
     let count = options.seeds.len() as u64;
-    let world_working = 32 * MIB + 2 * options.checkpoint_bytes + 32 * freight_bytes;
+    let world_working = 32 * MIB + 2 * options.checkpoint_bytes + 32 * source_bytes;
     let snapshots = (2 * options.checkpoint_bytes + METADATA_BYTES) * count;
     let retained_engines = world_working * options.workers.min(options.seeds.len()) as u64;
     // MemoryStore retains its modeled slice/admission journal. Project it for
     // the maximum number of slices, independently of latest checkpoint data.
     let slices = options.max_events.div_ceil(options.slice_events);
     let journal = slices * count * (8_192 + 1_024 * count);
-    let caller_retained = snapshots + retained_engines + journal + freight_bytes;
+    let caller_retained = snapshots + retained_engines + journal + source_bytes;
     let runtime_results = RESULT_BYTES * count;
     if count > (options.workers + options.queued_worlds) as u64 {
         return Err("seed count exceeds --workers plus --queued-worlds".into());
@@ -273,22 +298,76 @@ fn projections(options: &Options, freight_bytes: u64) -> Result<Projection, Stri
     })
 }
 
-fn descriptors(options: &Options, freight: Option<&[u8]>) -> Vec<Descriptor> {
-    let freight = freight.map(Digest::hash);
+/// Hash each captured file just once. The order of the slots below is part of
+/// the source format. An absent file and a present, empty file are distinct.
+#[derive(serde::Serialize)]
+struct Scenario {
+    operation: &'static str,
+    freight: Option<Digest>,
+    equipment: Option<Digest>,
+    crew: Option<Digest>,
+    power: Option<Digest>,
+    bytes: u64,
+}
+
+impl Scenario {
+    fn capture(options: &Options) -> Result<(Self, ReplayInputs), String> {
+        let inputs = ReplayInputs {
+            operation: options.operation,
+            freight: load_file("freight", &options.freight)?,
+            equipment: load_file("equipment", &options.equipment)?,
+            crew: load_file("crew", &options.crew)?,
+            power: load_file("power", &options.power)?,
+        };
+        let mut bytes = 0;
+        let mut digest = |file: &Option<Vec<u8>>| {
+            file.as_deref().map(|data| {
+                bytes += data.len() as u64;
+                Digest::hash(data)
+            })
+        };
+        let scenario = Self {
+            operation: inputs.operation.as_str(),
+            freight: digest(&inputs.freight),
+            equipment: digest(&inputs.equipment),
+            crew: digest(&inputs.crew),
+            power: digest(&inputs.power),
+            bytes,
+        };
+        Ok((scenario, inputs))
+    }
+}
+
+fn descriptors(options: &Options, scenario: &Scenario) -> Vec<Descriptor> {
+    let guards = [scenario.equipment, scenario.crew, scenario.power];
+    // Preserve the original v1 root for owner meets with optional freight.
+    let extended = options.operation != Operation::Owner || guards.iter().any(Option::is_some);
+    let domain = if extended {
+        b"frr.physical-batch/source/v2\0"
+    } else {
+        b"frr.physical-batch/source/v1\0"
+    };
     options
         .seeds
         .iter()
         .map(|&seed| {
-            let mut bytes = b"frr.physical-batch/source/v1\0".to_vec();
+            let mut bytes = domain.to_vec();
             bytes.extend_from_slice(&(options.card.len() as u64).to_be_bytes());
             bytes.extend_from_slice(options.card.as_bytes());
             bytes.extend_from_slice(&seed.to_be_bytes());
-            match freight {
+            let mut slot = |value: Option<Digest>| match value {
                 Some(digest) => {
                     bytes.push(1);
                     bytes.extend_from_slice(digest.as_bytes());
                 }
                 None => bytes.push(0),
+            };
+            slot(scenario.freight);
+            if extended {
+                for guard in guards {
+                    slot(guard);
+                }
+                bytes.extend_from_slice(scenario.operation.as_bytes());
             }
             Descriptor {
                 seed,
@@ -415,19 +494,16 @@ fn refused(options: &Options, reason: String) -> Result<u8, String> {
 }
 
 fn execute(options: &Options) -> Result<u8, String> {
-    let freight = load_freight(options)?;
-    let projection = match projections(
-        options,
-        freight.as_ref().map_or(0, |bytes| bytes.len() as u64),
-    ) {
+    let (scenario, inputs) = Scenario::capture(options)?;
+    let projection = match projections(options, scenario.bytes) {
         Ok(projection) => projection,
         Err(reason) => return refused(options, reason),
     };
-    let descriptors = descriptors(options, freight.as_deref());
+    let descriptors = descriptors(options, &scenario);
     let runner = Arc::new(PhysicalRunner::new(
         options,
         &descriptors,
-        freight,
+        inputs,
         projection,
     )?);
     let rt = asupersync::runtime::RuntimeBuilder::current_thread()
@@ -491,6 +567,7 @@ fn execute(options: &Options) -> Result<u8, String> {
                     "receipt":handle.progress().receipt.as_ref().map(receipt),
                     "worlds":[], "checkpoints":runner.rows(None), "runner_calls":runner.calls(),
                     "error":error.to_string(), "store_scope":"process-local-memory",
+                    "scenario":scenario, "errors":runner.errors(),
                     "checkpoint_scope":if options.checkpoint_dir.is_some() { "exported-raw-checkpoints" } else { "memory-only; unavailable after this process exits" },
                     "successful_manifest":pool.inspect(|store| store.head(cells.results) != GENESIS_COMMIT_REF),
                 }),
@@ -531,6 +608,7 @@ fn execute(options: &Options) -> Result<u8, String> {
         options,
         &json!({
             "schema":"frr.physical-batch/v1", "status":status, "aggregate":aggregate,
+            "scenario":scenario,
             "receipt":receipt(&report.receipt), "worlds":worlds, "checkpoints":runner.rows(None),
             "runner_calls":runner.calls(), "errors":runner.errors(),
             "model":"synthetic offline physical ensemble", "store_scope":"process-local-memory",
@@ -560,7 +638,7 @@ fn execute(options: &Options) -> Result<u8, String> {
 pub fn run(args: &[String]) -> ExitCode {
     if matches!(args, [flag] if flag == "--help" || flag == "-h") {
         println!(
-            "{USAGE}\nDefaults: workers=2, queued-worlds=64, max-events=10000, slice-events=256, wall-limit-ms=60000, working-bytes=134217728, retained-bytes=268435456, checkpoint-bytes=4194304. At most 1024 distinct seeds and 1 MiB of authored freight input. Checkpoint files are created exclusively."
+            "{USAGE}\nDefaults: workers=2, queued-worlds=64, max-events=10000, slice-events=256, wall-limit-ms=60000, working-bytes=134217728, retained-bytes=268435456, checkpoint-bytes=4194304, operation=owner. At most 1024 distinct seeds and 1 MiB per input. --power requires --freight. Checkpoint files are created exclusively."
         );
         return ExitCode::SUCCESS;
     }
@@ -577,5 +655,72 @@ pub fn run(args: &[String]) -> ExitCode {
             eprintln!("run-physical-batch: {error}");
             ExitCode::from(3)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn captured_sources_fix_the_world_before_any_worker_reads_it() {
+        let dir = std::env::temp_dir().join(format!("frr-batch-capture-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("roster.json");
+        let roster = include_bytes!("../../fixtures/shortline/replay-crews.json");
+        let mut file = File::create_new(&path).unwrap();
+        file.write_all(roster).unwrap();
+        let mut settings = parse(&[
+            "--card".into(),
+            "shortline-mini/v1".into(),
+            "--seeds".into(),
+            "42".into(),
+        ])
+        .unwrap();
+        let root = |s: &Scenario| descriptors(&settings, s)[0].input_root;
+        let (base, _) = Scenario::capture(&settings).unwrap();
+        // Independent pre-guard framing. Protect existing owner jobs, with
+        // and without a freight input, from an accidental v2 identity change.
+        let mut legacy = b"frr.physical-batch/source/v1\0".to_vec();
+        legacy.extend(17_u64.to_be_bytes());
+        legacy.extend(b"shortline-mini/v1");
+        legacy.extend(42_u64.to_be_bytes());
+        legacy.push(0);
+        assert_eq!(root(&base), Digest::hash(&legacy));
+        let freight = Digest::hash(b"freight content");
+        *legacy.last_mut().unwrap() = 1;
+        legacy.extend(freight.to_bytes());
+        let freight_only = Scenario {
+            freight: Some(freight),
+            ..base
+        };
+        assert_eq!(root(&freight_only), Digest::hash(&legacy));
+
+        settings.crew = Some(path);
+        let (before, inputs) = Scenario::capture(&settings).unwrap();
+        file.write_all(b"!").unwrap();
+        drop(file);
+        let (after, changed) = Scenario::capture(&settings).unwrap();
+        let identity = |s: &Scenario| descriptors(&settings, s)[0].input_root;
+        assert_ne!(identity(&before), identity(&after));
+        let other_role = Scenario {
+            equipment: before.crew,
+            crew: None,
+            ..before
+        };
+        assert_ne!(identity(&before), identity(&other_role));
+        assert_eq!(inputs.crew.as_deref(), Some(roster.as_slice()));
+        assert_eq!(
+            crate::run_physical::prepare(&settings.card, 42, &inputs, None)
+                .unwrap()
+                .replay
+                .crew_coverage()
+                .len(),
+            2
+        );
+        assert!(crate::run_physical::prepare(&settings.card, 42, &changed, None).is_err());
+        eprintln!(
+            "v1 roots unchanged, role and file changes alter input identity, admitted roster still supplies two pairs"
+        );
     }
 }

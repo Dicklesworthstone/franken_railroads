@@ -82,16 +82,14 @@ fn anchor(at: AnchorId) -> String {
     format!("{:032x}", at.get())
 }
 
-pub(super) fn load(
-    path: &str,
+pub(super) fn from_bytes(
+    bytes: &[u8],
     script: &MovementScript,
     freight: Option<&Admission>,
 ) -> Result<Loaded, String> {
     let freight =
         freight.ok_or("--power requires --freight with a force-checked locomotive complement")?;
-    let bytes = std::fs::read(path).map_err(|e| format!("read power scenario {path}: {e}"))?;
-    let card: Card =
-        serde_json::from_slice(&bytes).map_err(|e| format!("power scenario {path}: {e}"))?;
+    let card: Card = serde_json::from_slice(bytes).map_err(|e| format!("power scenario: {e}"))?;
     if card.unit_length_mm == 0 {
         return Err("power unit_length_mm must be positive".into());
     }
@@ -212,7 +210,7 @@ pub(super) fn load(
         .collect();
     let report = json!({
         "basis": "declared_synthetic_shortline_fleet", "policy": policy,
-        "card_digest": ContentHash::hash(&bytes), "plan_digest": checked.digest(),
+        "card_digest": ContentHash::hash(bytes), "plan_digest": checked.digest(),
         "west_terminal_anchor": anchor(west_terminal),
         "east_terminal_anchor": anchor(east_terminal),
         "unit_mass_kg": mass.get().to_string(),

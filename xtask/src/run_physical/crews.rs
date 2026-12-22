@@ -25,16 +25,15 @@ struct Card {
     westbound: CallTerms,
 }
 
-pub(super) fn load(
-    path: &str,
+pub(super) fn from_bytes(
+    bytes: &[u8],
     script: &MovementScript,
 ) -> Result<(CrewMovementPlan, Digest), String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("read crew card {path}: {e}"))?;
-    let card: Card = serde_json::from_slice(&bytes).map_err(|e| format!("crew card: {e}"))?;
+    let card: Card = serde_json::from_slice(bytes).map_err(|e| format!("crew card: {e}"))?;
     if card.west_terminal == card.east_terminal {
         return Err("physical crew card requires distinct terminals".into());
     }
-    let digest = Digest::hash(&bytes);
+    let digest = Digest::hash(bytes);
     let (employees, regimes) = card.roster.facts(digest)?;
     let actual_employees = card
         .actual_roster

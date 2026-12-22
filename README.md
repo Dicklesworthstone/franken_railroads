@@ -4448,6 +4448,61 @@ slice accounting. Input order and worker count do not change a world's
 physical result. The successful aggregate is present only when every enrolled
 world completes; cancelled or failed batches have no successful aggregate.
 
+### Run an ensemble with named crews and locomotives
+
+Use the same four scenario files and operating agreement as
+[`run-physical`](#assign-and-reuse-individual-locomotives). For example,
+these two worlds run a synthetic haulage service. Carrier 1 operates
+the trains and carrier 2 sells the service.
+
+```sh
+set -- --card shortline-mini/v1 --operation haulage \
+  --freight fixtures/shortline/retimed-freight.json \
+  --equipment fixtures/shortline/replay-equipment.json \
+  --crew fixtures/shortline/replay-crews.json \
+  --power fixtures/shortline/power-pool.json
+rch exec -- cargo xtask run-physical-batch "$@" --seeds 42,7 \
+  --workers 2 --slice-events 7 --report haulage.json
+rch exec -- cargo xtask run-physical "$@" --seed 42 --report single.json
+```
+
+Find seed `"42"` in `haulage.json` under `worlds`. Compare its
+`physical.input_digest`, `trace`, `checkpoint_digest` and `totals` with
+the corresponding fields of `single.json`. The batch also records
+`assignments.admission` for both train legs, the engineers and conductors,
+and digests of the equipment scenario and individual power plan. Use
+the single run for every car, locomotive and crew deadline. Each seed
+starts with a separate copy of the operational state. These are parallel
+experiments, so assigning the same locomotive in two worlds does not
+double-book it in either one.
+
+The [two-seed test](xtask/tests/run_physical_batch.rs) ran 46 events per
+world in this example. The 1-worker drained run used slices of 3 events.
+The 2-worker scoped CPU run reversed seed order and used slices of 7.
+For each seed the physical trace, checkpoint, movement totals and crew
+selections matched standalone replay. The two batch aggregates agreed.
+This checks reproducibility under scheduling changes. The three runs
+share a kernel and cannot establish physical accuracy.
+
+* `--equipment` checks the actual selected route, departure consist and
+  speed. The kernel rechecks the equipment at entry, including cars
+  picked up before departure. `--crew` checks the named pair against
+  the actual roster when the train tries to enter.
+* `--power` requires `--freight`. Change only `--operation` to
+  `trackage` and the operator becomes carrier 2. The example pool belongs
+  to carrier 1, so it cannot supply these trains. The command reports
+  the affected seed and failure under `errors`. No successful aggregate
+  is available. `owner` is the default and uses carrier 1 for both roles.
+  All three modes describe synthetic rights.
+* The runner reads each file once before scheduling. Each file may be
+  at most 1 MiB. Keep input, report and checkpoint paths distinct. The
+  `scenario` object gives the BLAKE3 digest for each supplied role, the
+  operation and total input bytes. The per-world `input_root` binds the
+  card, seed and these choices. A different path with the same contents
+  is fine. Even a whitespace change alters the file identity.
+
+### Bound work and resume a physical world
+
 To measure the default path, add `--compute drained`. Repeat with
 `--compute scoped-cpu` to try a lending team on the same seeds and worker
 budget. The joining thread runs one of the worlds and counts toward
@@ -4463,6 +4518,13 @@ limit is per world; the runner retains a bounded latest snapshot rather than
 an ever-growing history of slices. These are declared byte accounts, not an
 operating-system memory sandbox.
 
+The batch counts the captured files once in retained memory. Each active
+world also reserves 32 MiB, twice the checkpoint limit and 32 times the
+combined file size for parsing and execution. The four files above total
+5,818 bytes. With a 4 MiB checkpoint limit that gives 42,129,216 projected
+working bytes per world. A working budget below one world's projection
+refuses the batch with zero runner calls.
+
 To stop after five events per world and export the actual safe snapshots:
 
 ```sh
@@ -4473,11 +4535,26 @@ rch exec -- cargo xtask run-physical --card shortline-mini/v1 --seed 42 \
   --resume paused-worlds/seed-42.checkpoint --report continued-world.json
 ```
 
-An event-limited batch reports cancellation and exits 4; its checkpoint rows
-describe partial safe worlds, not completed ensemble results. Resume uses the
-same card, seed and optional freight input, and the standalone runner checks
-the snapshot's binding. Without `--checkpoint-dir`, snapshot references belong
-only to the running process and are not a cross-process recovery mechanism.
+An event-limited batch reports cancellation and exits 4. Its checkpoint
+rows describe partial worlds at the last safe slice. Resume with the
+same card, seed, operating agreement and files. To repeat the four-file
+example, keep the shell arguments from the haulage run.
+
+```sh
+rch exec -- cargo xtask run-physical-batch "$@" --seeds 42 --workers 1 \
+  --max-events 5 --slice-events 2 --checkpoint-dir haulage-cuts \
+  --report paused-haulage.json
+# The event-limited command above exits 4. Run the next command separately.
+rch exec -- cargo xtask run-physical "$@" --seed 42 \
+  --resume haulage-cuts/seed-42.checkpoint --report resumed-haulage.json
+```
+
+Use a fresh checkpoint path each time. The standalone continuation gets
+its own event budget and verifies the cut against the replay. A changed
+crew version or operating agreement cannot reuse that cut. After a
+failed entry, a previous completed slice can still be exported. Resuming
+it with the same inputs will encounter the same failure. Without
+`--checkpoint-dir`, snapshots are available only to the running process.
 The batch command uses process-local `MemoryStore` accounting and makes no
 daemon authentication, restart-durability or interactive-latency claim.
 

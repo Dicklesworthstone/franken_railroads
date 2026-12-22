@@ -54,7 +54,7 @@ impl Operation {
         Ok(operation)
     }
 
-    pub(super) fn parse(value: &str) -> Result<Self, String> {
+    pub(crate) fn parse(value: &str) -> Result<Self, String> {
         match value {
             "owner" => Ok(Self::Owner),
             "trackage" => Ok(Self::Trackage),
@@ -63,7 +63,7 @@ impl Operation {
         }
     }
 
-    pub(super) const fn as_str(self) -> &'static str {
+    pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Owner => "owner",
             Self::Trackage => "trackage",

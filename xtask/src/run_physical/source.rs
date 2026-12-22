@@ -24,8 +24,8 @@ pub(crate) fn elapsed_epoch() -> ScenarioEpoch {
     )
 }
 
-/// Build the same independently checked meet as the standalone physical run.
-/// Batch callers invoke this only after their world receives admission.
+/// The composed journey tests need the editable meet before replay admission.
+#[cfg(test)]
 pub(crate) fn meet(card: &str, seed: u64) -> Result<Source, String> {
     let topology = generate_topology(card, seed).map_err(|e| e.to_string())?;
     let east = key(2, 1)?;
