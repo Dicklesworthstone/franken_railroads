@@ -126,3 +126,8 @@ crates = [
 site = "frr_runtime::sweep::map_world"
 region = "SweepRegion"
 note = "Map-reduce Cx bridge narrows each verified dispatch to SweepRegionCaps before its drained worker (BD-0080)"
+
+[[constructor]]
+site = "frr_runtime::sweep::map_team"
+region = "SweepRegion"
+note = "Scoped CPU team bridge narrows the sweep Cx to SweepRegionCaps before the one drained worker that runs the team (BD-0080)"

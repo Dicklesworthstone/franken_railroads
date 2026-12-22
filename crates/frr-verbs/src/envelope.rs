@@ -134,12 +134,12 @@ pub fn estimator_digest() -> EstimatorDigest {
 
 /// The four hard-false flags. Zero-sized and private to this module: nothing outside can build,
 /// name or set it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg(not(feature = "mut-flag-setter"))]
 struct HardFalseFlags;
 
 #[cfg(feature = "mut-flag-setter")]
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct HardFalseFlags {
     movement: bool,
 }
@@ -156,6 +156,11 @@ pub const HARD_FALSE_FLAGS: [&str; 4] = [
 ];
 
 impl HardFalseFlags {
+    #[cfg(not(feature = "mut-flag-setter"))]
+    const NEW: Self = Self;
+    #[cfg(feature = "mut-flag-setter")]
+    const NEW: Self = Self { movement: false };
+
     fn to_json(self) -> Value {
         let value = cfg!(feature = "mut-verbs-const-true-flag");
         if value {
@@ -218,7 +223,7 @@ impl<T> Envelope<T> {
             provider_lane: None,
             data,
             certificate: None,
-            flags: HardFalseFlags::default(),
+            flags: HardFalseFlags::NEW,
             effect: EffectField::default(),
             budget: BudgetReport {
                 est_tokens: 0,

@@ -156,7 +156,7 @@ role = "fixture"
 note = "single-railroad physical run: railroad 1"
 
 [[site]]
-site = "xtask::run_physical::source::script"
+site = "xtask::run_physical::source::route"
 role = "decode"
 note = "physical run unit numbers"
 
@@ -206,9 +206,14 @@ role = "fixture"
 note = "owner 1 and tenant 2 of the operating fixture"
 
 [[site]]
-site = "xtask::run_physical::power::load"
+site = "xtask::run_physical::power::from_bytes"
 role = "decode"
 note = "power unit carrier rows"
+
+[[site]]
+site = "xtask::public_corridor::leg"
+role = "decode"
+note = "public rail link numbers become track units; the replay's own trains, cars and railroad 1 are synthetic"
 
 [[site]]
 site = "xtask::yard_capacity::assess"
@@ -321,7 +326,7 @@ role = "decode"
 note = "decode named empty cars and shipper sites for the dated supply plan (BD-0169.2)"
 
 [[site]]
-site = "xtask::run_freight::commercial::crew_pay::recognize"
+site = "xtask::run_freight::commercial::crew_pay::rates"
 role = "decode"
 note = "decode employee identities from authored crew pay rate rows for actual duty pricing (BD-0169.4)"
 
