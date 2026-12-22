@@ -1,0 +1,790 @@
+/* The 3D digital twin: scene tabs, the stage with its divider, the choices beside it and the timeline under it. */
+html.locked {
+  overflow: hidden;
+}
+.twin {
+  position: relative;
+  margin-top: clamp(1.8rem, 3vw, 2.6rem);
+}
+.spot-anchor {
+  position: absolute;
+  top: 0;
+  scroll-margin-top: 5.5rem;
+}
+
+/* ---------- Scene tabs ---------- */
+.scenes {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+.scenes button {
+  position: relative;
+  display: grid;
+  align-content: end;
+  height: 5.6rem;
+  padding: 0.5rem 0.8rem 0.55rem;
+  border: 1px solid var(--line-2);
+  border-radius: 0.95rem;
+  background: var(--raise);
+  color: #fff;
+  text-align: left;
+  overflow: clip;
+  isolation: isolate;
+  transition: border-color 0.25s, transform 0.4s var(--ease);
+}
+.scenes img {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.72;
+  transition: opacity 0.25s, transform 0.7s var(--ease);
+}
+.scenes button::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(transparent 12%, rgb(7 9 12 / 0.66) 58%, rgb(7 9 12 / 0.94));
+}
+.scenes b {
+  font-size: 0.96rem;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.scenes small {
+  font: 500 0.72rem/1.5 var(--mono);
+  color: color-mix(in srgb, var(--chapter) 45%, #fff);
+}
+.scenes button:hover img {
+  opacity: 1;
+  transform: scale(1.04);
+}
+.scenes button[aria-selected="true"] {
+  border-color: var(--chapter);
+  box-shadow: 0 0 0 1px var(--chapter), 0 16px 40px -18px color-mix(in srgb, var(--chapter) 80%, transparent);
+}
+.scenes button[aria-selected="true"] img {
+  opacity: 1;
+}
+
+/* ---------- The stage ---------- */
+.twin-stage {
+  --split: 0.5;
+  position: relative;
+  border-block: 1px solid var(--line-2);
+  background: #08090d;
+}
+.view {
+  position: relative;
+  /* The header, the tabs, the picture and its timeline fit one screen. */
+  height: clamp(31rem, calc(100svh - 23.7rem), 58rem);
+  overflow: clip;
+  isolation: isolate;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.view[data-held] {
+  cursor: grabbing;
+}
+.view:focus-visible {
+  outline: 2px solid var(--chapter);
+  outline-offset: -4px;
+}
+.view canvas {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+.twin.live .view canvas {
+  opacity: 1;
+}
+.poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* Behind the canvas once it's drawing, so it can't show through at the edges. */
+.twin.live .poster {
+  visibility: hidden;
+}
+.wait {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 1.1rem;
+  border: 1px solid var(--line-2);
+  border-radius: 2rem;
+  background: rgb(9 9 11 / 0.8);
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+.wait svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  color: var(--chapter);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .twin:not(.flat) .wait svg {
+    animation: turning 2.4s linear infinite;
+  }
+}
+@keyframes turning {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.twin.live .wait {
+  display: none;
+}
+/* Work in progress: a thin line runs along the top edge. */
+.twin-stage[data-busy]::before {
+  content: "";
+  position: absolute;
+  z-index: 6;
+  inset: -1px 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--chapter), transparent) 0 0 / 40% 100% no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .twin-stage[data-busy]::before {
+    animation: running 1s linear infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .twin-stage[data-busy]::before {
+    background-size: 100% 100%;
+  }
+}
+@keyframes running {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
+  }
+}
+
+/* The divider */
+.wipe {
+  position: absolute;
+  z-index: 2;
+  inset: 0 auto 0 -1.375rem;
+  width: 2.75rem;
+  cursor: ew-resize;
+  touch-action: none;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.twin.live .wipe {
+  opacity: 1;
+}
+.wipe::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 calc(50% - 1px);
+  width: 2px;
+  background: linear-gradient(rgb(255 255 255 / 0.25), #fff 30% 70%, rgb(255 255 255 / 0.25));
+  box-shadow: 0 0 18px 1px color-mix(in srgb, var(--chapter) 70%, transparent);
+}
+.wipe span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: rgb(12 12 15 / 0.72);
+  color: #fff;
+  transform: translate(-50%, -50%);
+  transition: transform 0.25s var(--ease), background-color 0.2s;
+}
+.wipe span svg {
+  width: 1rem;
+  height: 1rem;
+}
+.wipe:hover span, .wipe:active span {
+  background: color-mix(in srgb, var(--chapter) 62%, #14100d);
+  transform: translate(-50%, -50%) scale(1.08);
+}
+.wipe:focus-visible {
+  outline: none;
+}
+.wipe:focus-visible span {
+  outline: 3px solid var(--chapter);
+  outline-offset: 3px;
+}
+
+/* Labels tied to points on the train */
+.pins {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s 0.3s;
+}
+.twin.live .pins {
+  opacity: 1;
+}
+.pins p {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+.pins p::before {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: -0.5px;
+  width: 1px;
+  height: 1.9rem;
+  background: linear-gradient(#fff, rgb(255 255 255 / 0.2));
+}
+.pins p::after {
+  content: "";
+  position: absolute;
+  bottom: -3px;
+  left: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+}
+.pins b, .pins span {
+  position: absolute;
+  left: 0;
+  white-space: nowrap;
+  transform: translateX(calc(-50% + var(--in, 0px)));
+}
+.pins b {
+  bottom: 3.15rem;
+  padding: 0.22rem 0.65rem 0;
+  border-radius: 0.55rem 0.55rem 0 0;
+  font-size: 0.95rem;
+  line-height: 1.3;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+.pins span {
+  bottom: 1.9rem;
+  font-size: 0.76rem;
+  line-height: 1.3;
+  color: #e5ddd3;
+}
+.pins b, .pins span {
+  text-shadow: 0 0 6px #07090c, 0 0 12px #07090c, 0 1px 2px #000, 0 0 2px #000;
+}
+
+/* Controls over the picture */
+.view-top, .view-low {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding: 1rem var(--gutter);
+  pointer-events: none;
+}
+.view-top > *, .view-low button {
+  pointer-events: auto;
+}
+.view-top {
+  top: 0;
+}
+.look, .shots {
+  border-color: var(--line-2);
+  background: rgb(10 11 14 / 0.82);
+}
+.view-keys {
+  display: flex;
+  gap: 0.45rem;
+}
+.view-keys .round {
+  background: rgb(10 11 14 / 0.82);
+}
+.view-keys .round[aria-pressed="true"] {
+  border-color: var(--chapter);
+  background: color-mix(in srgb, var(--chapter) 34%, #14100d);
+}
+.view-low {
+  bottom: 0;
+  padding-top: 5rem;
+  background: linear-gradient(transparent, rgb(7 9 12 / 0.72));
+}
+.view-low > div {
+  display: grid;
+  gap: 0.8rem;
+}
+.view-low > [hidden] {
+  display: none;
+}
+.dials {
+  display: flex;
+  gap: 1.8rem;
+  text-shadow: 0 1px 10px rgb(0 0 0 / 0.75);
+}
+.dials dt {
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #ddd5cb;
+}
+.dials dd {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+.dials b {
+  min-width: 2.1ch;
+  font-size: clamp(1.7rem, 2.6vw, 2.5rem);
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+.dials [data-read="face"] {
+  min-width: 12rem;
+}
+.dials i {
+  font-style: normal;
+  font-size: 0.85rem;
+  color: #ddd5cb;
+}
+.shots {
+  display: inline-flex;
+  justify-self: start;
+  gap: 0.2rem;
+  padding: 0.22rem;
+  border: 1px solid var(--line-2);
+  border-radius: 0.9rem;
+}
+.shots button {
+  min-height: 2.35rem;
+  padding: 0 0.95rem;
+  border: 1px solid transparent;
+  border-radius: 0.7rem;
+  background: none;
+  font-size: 0.87rem;
+  font-weight: 600;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.shots button:hover {
+  color: #fff;
+}
+.shots button[aria-pressed="true"] {
+  border-color: rgb(255 255 255 / 0.4);
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+}
+
+/* ---------- The choices ---------- */
+.twin-side {
+  position: absolute;
+  z-index: 5;
+  top: 1rem;
+  right: max(var(--gutter), calc((100vw - var(--wide)) / 2));
+  display: grid;
+  gap: 1.1rem;
+  width: 22.5rem;
+  padding: 1.35rem 1.4rem 1.2rem;
+  border: 1px solid var(--line-2);
+  border-radius: 1.2rem;
+  background: linear-gradient(180deg, rgb(24 19 17 / 0.93), rgb(11 12 15 / 0.95));
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.07) inset, 0 30px 70px -30px #000;
+}
+.twin-side .finding {
+  min-height: 4.9rem;
+  font-size: 1.24rem;
+  text-wrap: pretty;
+}
+.twin-side .finding em.g {
+  white-space: normal;
+}
+.say p {
+  margin-top: 0.5rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--soft);
+}
+.knobs {
+  display: grid;
+  gap: 0.75rem;
+}
+.knobs[hidden] {
+  display: none;
+}
+.knobs small {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.knobs .seg {
+  display: flex;
+}
+.knobs .seg button {
+  flex: 1 1 auto;
+  padding: 0 0.45rem;
+  font-size: 0.84rem;
+}
+.knobs .seg button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.twin-side .engine {
+  margin-top: 0;
+}
+
+/* ---------- The timeline ---------- */
+.deck {
+  border-top: 1px solid var(--line-2);
+  background: #0a0c10;
+}
+.deck-in {
+  max-width: calc(var(--wide) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding: 0.55rem var(--gutter) 0.5rem;
+}
+.deck-top {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-height: 2.75rem;
+}
+.deck-top .legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  margin-left: auto;
+  font-size: 0.8rem;
+}
+.deck-top .when b {
+  min-width: 5.2rem;
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+.slowed {
+  padding: 0.1rem 0.6rem;
+  border: 1px solid rgb(255 209 102 / 0.4);
+  border-radius: 1rem;
+  font: 500 0.74rem/1.5 var(--mono);
+  color: #ffd166;
+  white-space: nowrap;
+}
+.slowed:empty {
+  display: none;
+}
+.timeline {
+  position: relative;
+  height: 7.4rem;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.timeline canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.timeline i {
+  position: absolute;
+  top: 17px;
+  left: -1px;
+  width: 2px;
+  background: #fff;
+  box-shadow: 0 0 10px rgb(255 255 255 / 0.6);
+  pointer-events: none;
+}
+.timeline i::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  width: 12px;
+  height: 12px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--chapter);
+}
+.timeline:focus-visible {
+  outline: 2px solid var(--chapter);
+  outline-offset: 4px;
+  border-radius: 0.4rem;
+}
+/* ---------- Beyond the page ---------- */
+.beyond {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.7fr);
+  align-items: center;
+  gap: 2.6rem;
+  margin-top: clamp(2.6rem, 4.5vw, 4rem);
+}
+.beyond .btn {
+  margin-top: 1.4rem;
+}
+.beyond ul {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+.beyond li a {
+  display: block;
+  height: 100%;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--panel);
+  overflow: clip;
+  transition: border-color 0.2s;
+}
+.beyond li a:hover {
+  border-color: color-mix(in srgb, var(--chapter) 55%, transparent);
+}
+.beyond img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+}
+.beyond li b, .beyond li span {
+  display: block;
+  padding-inline: 0.9rem;
+}
+.beyond li b {
+  padding-top: 0.8rem;
+  font-size: 0.98rem;
+  letter-spacing: -0.02em;
+}
+.beyond li span {
+  padding-block: 0.25rem 1rem;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.twin + .wrap .how {
+  margin-top: 1.4rem;
+}
+
+/* ---------- Filling the screen ---------- */
+.twin.big .twin-stage {
+  position: fixed;
+  z-index: 90;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  border: 0;
+}
+.twin.big .view {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  touch-action: none;
+}
+
+/* ---------- Without WebGL, or before the script runs ---------- */
+html:not(.js) .twin :is(.scenes, .twin-side .knobs, .engine, .deck, .view-top, .view-low, .wipe, .wait), .twin.flat :is(.view-top, .view-low, .wipe, .deck, .knobs, .engine, .scenes) {
+  display: none;
+}
+
+@media (min-width: 1100px) {
+  .view-top, .view-low {
+    padding-left: max(var(--gutter), calc((100vw - var(--wide)) / 2));
+    padding-right: calc(max(var(--gutter), (100vw - var(--wide)) / 2) + 23.5rem);
+  }
+  .deck-in {
+    padding-right: calc(var(--gutter) + 23.5rem);
+  }
+}
+@media (max-width: 1099px) {
+  .scenes {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 10.8rem;
+    margin-inline: calc(-1 * var(--gutter));
+    padding: 2px var(--gutter) 4px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: var(--gutter);
+    scrollbar-width: none;
+  }
+  .scenes::-webkit-scrollbar {
+    display: none;
+  }
+  .scenes button {
+    scroll-snap-align: start;
+  }
+  .view {
+    height: clamp(24rem, 62svh, 42rem);
+  }
+  .twin-stage {
+    display: grid;
+  }
+  .deck {
+    order: 1;
+  }
+  .twin-side {
+    position: static;
+    order: 2;
+    width: auto;
+    padding: 1.3rem var(--gutter) 1.4rem;
+    border-width: 1px 0 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .twin-side .finding {
+    min-height: 0;
+  }
+  .twin-side .knobs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem 1.2rem;
+  }
+  .twin-side .knobs[hidden] {
+    display: none;
+  }
+  .seg.look button, .shots button, .knobs .seg button, .deck-top .seg button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+  .beyond {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.6rem;
+  }
+  .twin.big .twin-side {
+    display: none;
+  }
+}
+@media (max-width: 699px) {
+  .scenes {
+    grid-auto-columns: 9.6rem;
+  }
+  .view {
+    height: clamp(23rem, 54svh, 34rem);
+  }
+  .view-top {
+    padding-block: 0.7rem;
+  }
+  .look button {
+    padding: 0 0.75rem;
+  }
+  /* Pinching zooms, so the buttons can go. */
+  .view-keys [data-zoom] {
+    display: none;
+  }
+  .view-low {
+    padding-block: 4rem 0.7rem;
+  }
+  .view-low > div {
+    min-width: 0;
+    width: 100%;
+  }
+  .dials {
+    justify-content: space-between;
+    gap: 0.8rem;
+  }
+  .dials dt {
+    font-size: 0.74rem;
+  }
+  .dials b {
+    font-size: 1.5rem;
+  }
+  .dials i {
+    font-size: 0.76rem;
+  }
+  .dials [data-read="face"] {
+    min-width: 7.6rem;
+    font-size: 1.02rem;
+    line-height: 1.62;
+  }
+  .shots {
+    justify-self: stretch;
+    display: flex;
+  }
+  .shots button {
+    flex: 1 1 auto;
+    padding: 0 0.4rem;
+    font-size: 0.83rem;
+  }
+  .pins b {
+    font-size: 0.86rem;
+    bottom: 2.75rem;
+  }
+  .pins span {
+    bottom: 1.6rem;
+    font-size: 0.7rem;
+  }
+  .pins p::before {
+    height: 1.5rem;
+  }
+  .deck-top {
+    flex-wrap: wrap;
+    gap: 0.4rem 0.8rem;
+  }
+  .deck-top .when {
+    display: grid;
+    gap: 0;
+  }
+  .deck-top > [data-for] {
+    margin-left: auto;
+  }
+  .deck-top .legend {
+    order: 3;
+    width: 100%;
+    margin: 0;
+  }
+  .timeline {
+    height: 9rem;
+  }
+  .twin-side .knobs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .beyond ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 359px) {
+  .view-top {
+    gap: 0.4rem;
+  }
+  .look button {
+    padding: 0 0.5rem;
+  }
+  .view-keys {
+    gap: 0.25rem;
+  }
+}
