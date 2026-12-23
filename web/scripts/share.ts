@@ -106,7 +106,7 @@ const pin = (x: number, y: number, side: string, value: string, what: string) =>
 function picture(c: Card, shots: string[]) {
   if (c.name === "home")
     return `<div class="scene home"><img src="${inline("data/stills/dusk.jpg", "image/jpeg")}" alt=""></div>
-${pin(836, 228, "up", "$303.97", "to pay four crew members")}${pin(742, 462, "side", "339.3 L", "of diesel")}${pin(1068, 430, "up end", "23:56.713", "waiting at the siding")}`;
+${pin(813, 152, "back", "$303.97", "to pay four crew members")}${pin(828, 390, "back", "339.3 L", "of diesel")}${pin(1121, 494, "back", "23:56.713", "waiting at the siding")}`;
   if (c.name === "simulator")
     return `<div class="scene sim"><img src="${inline("data/stills/geared.jpg", "image/jpeg")}" alt=""></div>
 <div class="dials"><p><span>Solver clock</span><b>${still.geared.time.toFixed(3)}<small> s</small></b></p><p><span>Shaft torque</span><b>${(still.geared.torque / 1000).toFixed(2).replace("-", "−")}<small> kN·m</small></b></p></div>`;

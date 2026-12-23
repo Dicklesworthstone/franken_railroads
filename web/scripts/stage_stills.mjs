@@ -2,7 +2,7 @@
  * Photographs the 3D stage for the scene tabs, the picture shown before it starts, and the share cards.
  *   node scripts/stage_stills.mjs <address of a running build> [scene …]
  * Writes media/scene-<id>.webp, media/scene-ride-wide.webp and data/stills/twin-<id>.png. The scene
- * "share" is the locomotive on the share card of the 3D chapter.
+ * "share" is the locomotive on the share card of the 3D chapter. Fails if a scene throws an error in the page.
  * PLAYWRIGHT is the playwright-core module to use, and CHROME the browser.
  */
 import { execFileSync } from "node:child_process";
@@ -29,6 +29,8 @@ const SHOTS = {
 };
 const browser = await chromium.launch({ executablePath: process.env.CHROME, channel: process.env.CHROME ? undefined : "chrome", args: ["--use-angle=metal", "--enable-gpu"] });
 const page = await (await browser.newContext({ viewport: { width: 1600, height: 1000 }, reducedMotion: "reduce" })).newPage();
+const faults = [];
+page.on("pageerror", (e) => faults.push(e.message));
 await page.goto(url);
 await page.evaluate(() => document.getElementById("fig-stage").scrollIntoView());
 await page.waitForFunction(() => window.__stage && document.querySelector(".twin.live"), null, { timeout: 60_000 });
@@ -39,9 +41,12 @@ for (const [id, s] of Object.entries(SHOTS)) {
   const scene = s.scene ?? id;
   await page.evaluate((scene) => document.getElementById(`scene-${scene}`).click(), scene);
   await page.waitForFunction((scene) => document.getElementById("fig-stage").dataset.solved === scene, scene, { timeout: 60_000 });
+  // The stress in the teeth takes a few seconds more.
+  if (scene === "gears") await page.waitForFunction(() => window.__stage.stage.teeth, null, { timeout: 60_000 });
   await page.waitForTimeout(400);
   await page.evaluate(async ({ scene, s }) => {
     const { stage, place, shoot } = window.__stage;
+    stage.view.whole();
     stage.play(false);
     stage.view.dusk = !!s.dusk;
     if (scene === "ride") stage.seek(stage.when(stage.line.source.cross[1] + 6));
@@ -63,3 +68,4 @@ for (const [id, s] of Object.entries(SHOTS)) {
   console.log(id);
 }
 await browser.close();
+if (faults.length) throw Error(`The page threw ${faults.length} errors: ${[...new Set(faults)].join("; ")}`);

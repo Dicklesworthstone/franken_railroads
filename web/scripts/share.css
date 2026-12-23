@@ -29,7 +29,7 @@ body { position: relative; font-family: Inter, sans-serif; color: #fff; -webkit-
 /* A still of the 3D simulator, edge to edge. */
 .scene { position: absolute; inset: 0; }
 .scene img { width: 100%; height: 100%; object-fit: cover; }
-.scene.home img { width: 1216px; height: 684px; transform: translate(0, -22px); filter: brightness(1.12) saturate(1.08); }
+.scene.home img { width: 1240px; height: 698px; transform: translate(0, 0); filter: brightness(1.12) saturate(1.08); }
 .scene.twin img { width: 1152px; height: 648px; transform: translate(340px, -6px); filter: brightness(1.18) saturate(1.06); }
 .cut { position: absolute; z-index: 2; left: 857px; top: 0; bottom: 10px; width: 3px; background: #fff; box-shadow: 0 0 26px #ff7a3d; }
 .cut i { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px; border: 3px solid #fff; border-radius: 50%; background: rgb(12 12 15 / 0.86); }
@@ -73,6 +73,8 @@ body > .rail { position: absolute; z-index: 2; inset: auto 0 0; height: 10px; ba
 .pin p { position: absolute; left: -22px; width: max-content; padding: 11px 15px 12px; border: 1px solid rgb(255 255 255 / 0.22); border-radius: 13px; background: #0f0d0f; font-size: 17px; line-height: 1.3; color: #d9d1c8; }
 .pin.side::before { left: 8px; width: 34px; height: 2px; }
 .pin.side p { left: 40px; top: -40px; }
+.pin.back::before { left: -42px; width: 34px; height: 2px; }
+.pin.back p { left: auto; right: 40px; top: -36px; }
 .pin.up p { bottom: 72px; }
 .pin.end p { left: auto; right: -96px; }
 .pin.down p { top: 50px; }

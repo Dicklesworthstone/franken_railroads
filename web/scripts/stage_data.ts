@@ -5,7 +5,7 @@
  *   bun scripts/stage_data.ts
  *
  * data/stage/line.json   the route's profile and curve, the engine and five rated cars
- * data/stage/ground.bin  380 one-kilometre tiles of ground heights, each gzipped on its own
+ * data/stage/ground.bin  380 one-kilometre tiles of ground heights, each gzipped on its own, and far.bin
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -78,6 +78,8 @@ for (const key of decoded.keys()) {
     }
   packed.push({ key, data: Bun.gzipSync(out, { level: 9 }) });
 }
+// The mountains around it all, which far_ground.py cuts from the same survey, go along as one more tile.
+packed.push({ key: "far", data: readFileSync(join(root, "data/stage/far.bin")) });
 const index = JSON.stringify(packed.map(({ key, data }) => [key, data.length]));
 const head = new TextEncoder().encode(index);
 const total = packed.reduce((s, p) => s + p.data.length, 0);
