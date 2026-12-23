@@ -36,16 +36,51 @@ The first chapter is a live 3D train. `src/stage/` draws it with plain three.js 
 
 - `scenes.ts` lists the six experiments: their settings, camera shots, and the sentence each opens with. `charts.ts` draws the chart that is also the timeline.
 - `solve.ts` runs a trial or a whole trip. `worker.ts` is the thread around it.
-- `world.ts` is the ground and track, `train.ts` the vehicles, `look.ts` the x-ray materials, `rig.ts` the camera, `view.ts` the two passes either side of the divider, and `app.ts` the controls.
-- `data/stage/line.json` and `ground.bin` hold the line, the vehicles and the ground. `scripts/stage_data.ts` takes them from the simulator, and the build cuts the ground into tiles.
+- `world.ts` is the ground and track, `train.ts` the vehicles, `look.ts` the x-ray materials, `rig.ts` the camera, `view.ts` the two passes either side of the divider, and `app.ts` the controls. `view.ts` also drops detail or resolution on a machine that can't keep up.
+- `curve.ts` smooths the surveyed line into one a train can take. `horizon.ts` and `relief.ts` draw the mountains, `haze.ts` the air in front of them, and `bore.ts` the dark inside the tunnels.
+- `teeth.ts`, `tooth_solver.ts`, `hanger.ts` and `rollers.ts` colour the final drive by what FrankenSim says it carries.
+- `data/stage/line.json` and `ground.bin` hold the line, the vehicles and the ground. `scripts/stage_data.ts` takes them from the simulator, and the build cuts the ground into tiles. The tile called `far` is the mountains, from `far.bin`.
 - three.js comes from a local checkout, named in `src/three.ts`. Set `THREE` to the root of a three.js checkout containing `build/three.module.js`.
 
 ```sh
 bun scripts/stage_check.ts              # solves every combination of settings; name a scene to check one
+bun scripts/ground_check.ts             # the drawn line and ground against the survey, for all 112 km
+bun scripts/hanger_check.ts             # the forces on the traction motor's bearings and nose
+node ../tools/public_rail/test_flora.cjs   # each plant's size, shape and cost
+node ../tools/public_rail/test_hose.cjs    # the hoses' equilibrium
 node scripts/stage_stills.mjs <url>     # takes the tab pictures, the poster and the share card's locomotive
+node scripts/hero_film.mjs <url> <new .mkv>   # films the train behind the headline; --cut makes the web copy
 ```
 
 `stage_check.ts` fails if the solver refuses a setting, or if a scene's opening sentence, the size on its tab or the times on the brake question's card differ from the result. Run it after `tools/public_rail/` changes.
+
+Casting the train's parts takes the page several seconds. `data/stage/kits.bin.gz` holds the slowest parts already cast, plus every part's simplified versions, and `src/stage/kits.ts` reads it. The build uses the file only if it was cast from the current code: the train's modules, every module they reach, and three.js. Otherwise it warns, and the page casts the parts itself. After changing any of that code, serve a build and bake the file again:
+
+```sh
+node scripts/kit_bake.mjs http://127.0.0.1:8791/   # opens every scene and setting, then writes data/stage/kits.bin.gz
+```
+
+### The models
+
+The stage and the simulator draw the same models, from `tools/public_rail/`. Nothing is downloaded: each part is built from its dimensions when the page loads, and the file that builds it names their sources and says what was scaled from photographs or drawn to fit.
+
+- `casting.js` makes cast steel. Shapes are distance fields joined with fillets, then meshed and thinned. `solids.js` and `forge.js` have the turned, pressed and welded parts, the paint and the weathering.
+- `running.js` has the trucks, wheels and tread brakes; `drive.js` the traction motor, gears and axle springs; `couplers.js` the couplers; `rigging.js` the cars' brake linkage and `loco_brake.js` the locomotive's; `hose.js` and `lines.js` the air hoses and the jumper cable. `cars.js` and `locomotive.js` have the bodies.
+- `flora.js` grows the plants by species, and `planting.js` says which stand where by height, slope and dryness. `track.js`, `soil.js`, `strewn.js` and `meadow.js` are the ground by the train; `grading.js` and `earthworks.js` the cuttings, banks and tunnels; `sky.js` and `daylight.js` the light.
+- The simulator's own scenes use `land.js` for the surveyed corridor, `vale.js`, `shortline.js`, `yards.js` and `site.js` for the invented Shortline, and `turns.js` to let several scenes share a page.
+
+Files that a worker or a plain script imports must not touch the DOM: `casting.js`, `pile.js`, `planting.js`, `grading.js`, `hose.js`, `loco_brake.js`, `final_drive.js`, `sky.js` and `vale.js`.
+
+### FrankenSim in the browser
+
+`machines/` is a small Rust crate that compiles three FrankenSim models to WebAssembly for the stage: the contact between the final drive's gear teeth, the stress inside the teeth, and how a tapered roller bearing's load is shared by its rollers. The gears' outlines, in `tools/public_rail/gear_teeth.json`, are cut by the same crate. The rest of the motion comes from the JavaScript solvers in `tools/public_rail/`, which are reductions of FrankenSim laws; the hoses have a solver of their own.
+
+```sh
+machines/build.sh               # needs ../../frankensim; writes machines/dist, which is committed
+node machines/bake.mjs          # cuts the teeth again, for new tooth counts or a new module
+```
+
+It's a workspace of its own because no `frr-*` crate may depend on FrankenSim (`docs/adr/ADR-TBA-frankensim-dependency-verdict.md`).
 
 ## Where the numbers come from
 
@@ -57,28 +92,47 @@ node scripts/stage_stills.mjs <url>     # takes the tab pictures, the poster and
 | `data/recorded/{cutaway,profile}.json` | `scripts/cutaway_readings.py` |
 | `data/recorded/speeds.json` | `scripts/weekly_speed.py` |
 | `media/net-*.webp` | `scripts/network_layers.py` |
-| `media/dusk.*`, `media/cut-*.webp`, `data/stills/` | frames from `scripts/film_scene.mjs` |
+| `media/dusk.*`, `data/stills/dusk.jpg` | `scripts/hero_film.mjs` |
+| `media/scene-*.webp`, `data/stills/twin-*.png` | `scripts/stage_stills.mjs` |
+| `data/stills/geared.jpg`, `data/stills/readings.json` | `scripts/simulator_still.mjs`, from the pinned simulator |
+| `data/stage/far.bin` | `scripts/far_ground.py`, from the archived USGS heights |
+| `data/stage/tunnels.json` | `scripts/tunnels.ts`, from the ground and the line |
 
 The meet figure and the 3D stage import `tools/public_rail/` directly, so they use the 3D simulator's own sheet reader and solvers. Results that a figure doesn't compute are typed from the project README; when one changes there, search `src/chapter/` for the old value.
 
-## The simulator
+## The national twin
 
-The site build pins the **BDX-0106 Standalone** viewer, 25,358,121 bytes.
-The [drive installation guide](../README.md#which-simulator-page-should-i-keep)
-lists both editions. The home page's **Follow car 7** link opens
-`/simulator/#freight`. [Through freight](../README.md#will-the-car-reach-the-mill)
+`/simulator/` is the national twin: every US link in the federal North American Rail Network file (235,703), with trains drawn from the six largest railroads' weekly EP 724 reports to the Surface Transportation Board. `src/national/` draws it with WebGL2: `map.ts` is the map, `ops.ts` turns a week of reports into trains, and `app.ts` is the page. Each trip runs in the WebAssembly engine as `replay-corridor` before its train is drawn. The page lists what the twin assumes where the reports are silent, such as train sizes and where cars go.
+
+The data comes from the public-data drive, read only:
+
+```sh
+python3 -I scripts/national_data.py <atlas/rail.sqlite> <service/service.sqlite> data/national
+python3 -I scripts/national_routes.py data/national   # each railroad's route between its reporting terminals
+```
+
+`lines.bin.gz` (2.3 MB) is what the map draws first. `facts.bin.gz` holds the link and node numbers, miles, subdivisions and yards. `tiles/` holds full shapes in 200 km squares for close zoom. `service.json` holds 505 weeks of reports, and `terminals.json` places each named terminal on the railroad's own yard tracks.
+
+## The 3D train simulator
+
+The one-train simulator is at `/simulator/train/`. The site build pins the **BDX-0109 Standalone** viewer, 26,153,114 bytes.
+The prepared drives still have BDX-0106, which the
+[drive installation guide](../README.md#which-simulator-page-should-i-keep)
+describes. The home page's **Follow car 7** link opens
+`/simulator/train/#freight`. [Through freight](../README.md#will-the-car-reach-the-mill)
 replays saved Rust runs in the viewer. The site's command playground
 uses the separate WebAssembly engine.
 
 `src/build.ts` checks the input page's SHA-256
-(`e46ebee0fa1b65dfa636e2609851d78f5bae2a803ffb40a4624856f29c71f4c8`)
+(`8bba5cce78e6cb285e9bbf8eda532975bbc03f8d7f27acb786a030e5fd73b4a5`)
 and checks its edition against `data/stage/line.json`. The site inserts
 share tags after the title, so the served HTML has a different file hash.
 The default input is the Git-ignored `data/simulator.html`. To check a
-build against the SSD copy from this directory, use a fresh output folder.
+build against [another verified copy](../README.md#inspect-the-train), use a
+fresh output folder.
 
 ```sh
-export SIMULATOR="$BUILD_SSD/franken_railroads/current/index.html"
+export SIMULATOR="$FRR_TWIN/index.html"
 export OUT_DIR="$(mktemp -d "$BUILD_SSD/scratch/rail-site.XXXXXXXX")"
 bun run build
 bun scripts/stage_check.ts
@@ -96,12 +150,14 @@ local input and output outside the served tree, for example under
 `.archive/<edition>-<build-id>/`. Point `data/simulator.html` at the verified
 copy before running `bun scripts/stage_data.ts`. That extractor reads the
 local file even when `SIMULATOR` is set. Review the extracted line and
-ground, update the pin and run the checks above. Open each cutaway to
+ground, update the pin and run the checks above. The page has to stay
+under Cloudflare's 25 MiB for one file; BDX-0109 is 60 KB short of it.
+Retake its share picture with `node scripts/simulator_still.mjs`. Open each cutaway to
 check its link and numbers. Publishing the site is a separate step.
 
 ## Share pictures
 
-The home page, the simulator and each chapter have a 1200x630 picture and a 1200x600 one for X. `scripts/share.ts` photographs the live figures on the built page and sets them beside the chapter's headline. The 3D chapter's card uses a still from `scripts/stage_stills.mjs`:
+The home page, the simulator and each chapter have a 1200x630 picture and a 1200x600 one for X. `scripts/share.ts` photographs the live figures on the built page and sets them beside the chapter's headline. The 3D chapter's card uses a still from `scripts/stage_stills.mjs`, the simulator's comes from `scripts/simulator_still.mjs`, and the home page's is the first frame of its film:
 
 ```sh
 bun run build && bun run serve &
