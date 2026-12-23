@@ -6,12 +6,18 @@
 //! `id`, including `retrieved_at`, `retrieval`, `published` and `lane`. Two retrievals of identical
 //! bytes get two IDs and one blob hash (PO-SRC-4). A snapshot is never edited; a changed upstream file is
 //! a new snapshot; a re-canonicalization writes a new `Interpretation`.
+//!
+//! BD-0087.1 adds how a reader cites what it read: `SourceRef` names the bytes by their blob hash, and
+//! `SnapshotIndex` finds the snapshots that hold them.
+
+use std::collections::BTreeMap;
 
 use frr_core::digest::ContentHash;
 use frr_core::key::{Sha256, SnapshotId};
 use frr_core::lane::{LicenceLane, SrcId};
 use frr_core::time::{CivilDate, UtcMillis};
 use frr_store::object::BlobRef;
+use serde::{Deserialize, Serialize};
 use sha2::Digest as _;
 
 use crate::types::SchemaVersion;
@@ -250,6 +256,59 @@ impl Snapshot {
     /// The stored id still matches the manifest (a sealed snapshot is never edited).
     pub fn verify(&self) -> bool {
         snapshot_id(&self.manifest) == self.id
+    }
+}
+
+/// Where a fact was read: the address it was retrieved from, the day, and the BLAKE3 hash of the bytes,
+/// which is a blob address in a snapshot manifest (§11 owns the name; §26.3 gives its fields).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceRef {
+    pub url: String,
+    pub retrieved: CivilDate,
+    pub digest: ContentHash,
+}
+
+/// The snapshots a reader may cite, by the hash of each raw blob. One blob can sit in several snapshots,
+/// because two retrievals of the same bytes are two snapshots (PO-SRC-4). A failed acquisition is left
+/// out: what it brought back is not a source.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SnapshotIndex {
+    blobs: BTreeMap<ContentHash, Vec<SnapshotId>>,
+}
+
+impl SnapshotIndex {
+    pub fn from_snapshots<'a>(snapshots: impl IntoIterator<Item = &'a Snapshot>) -> Self {
+        let mut blobs: BTreeMap<ContentHash, Vec<SnapshotId>> = BTreeMap::new();
+        for snapshot in snapshots {
+            if let AcquisitionDisposition::Failed { .. } = snapshot.manifest.acquisition {
+                continue;
+            }
+            for blob in &snapshot.manifest.raw {
+                let holders = blobs.entry(blob.content_hash()).or_default();
+                if !holders.contains(&snapshot.id) {
+                    holders.push(snapshot.id);
+                }
+            }
+        }
+        for holders in blobs.values_mut() {
+            holders.sort_unstable();
+        }
+        Self { blobs }
+    }
+
+    /// The snapshots holding these bytes, in id order. Empty when none does.
+    pub fn snapshots_of(&self, digest: &ContentHash) -> &[SnapshotId] {
+        self.blobs.get(digest).map_or(&[], Vec::as_slice)
+    }
+
+    /// How many distinct blobs the index holds.
+    pub fn len(&self) -> usize {
+        self.blobs.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.blobs.is_empty()
     }
 }
 
