@@ -763,6 +763,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-degrade"
+version = "0.1.0"
+dependencies = [
+ "frr-assets",
+ "frr-claim",
+ "frr-core",
+ "frr-net-schema",
+]
+
+[[package]]
 name = "frr-econ"
 version = "0.1.0"
 dependencies = [

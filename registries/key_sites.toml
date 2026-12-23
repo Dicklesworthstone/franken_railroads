@@ -31,6 +31,11 @@ types = [
 ]
 
 [[site]]
+site = "frr_degrade::law::draw_key"
+role = "mint"
+note = "BD-0102.2 assigns the installation serial to its latent transition stream. Remaps keep that serial."
+
+[[site]]
 site = "frr_gen::draw::word"
 role = "mint"
 note = "Shortline placement draws: the key is the grammar's placement ordinal, never an arena slot"

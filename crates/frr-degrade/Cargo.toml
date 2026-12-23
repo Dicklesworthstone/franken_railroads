@@ -1,0 +1,21 @@
+[package]
+name = "frr-degrade"
+version = "0.1.0"
+description = "Section Gang passage exposure and empirical condition priors"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[package.metadata.frr]
+determinism = "D1"
+
+[dependencies]
+frr-assets.workspace = true
+frr-core.workspace = true
+frr-claim.workspace = true
+frr-net-schema.workspace = true
+
+[lints]
+workspace = true

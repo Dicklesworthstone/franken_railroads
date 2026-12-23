@@ -74,6 +74,8 @@ pub enum UsageUnit {
     TopologyPlacement,
     /// One addressed selection from a train's exogenous operating setup rows.
     OperatingSetup,
+    /// Scaled exposure on the named condition card, per installation and recurrence.
+    ConditionDamage,
 }
 
 /// Payload-free Gauge colour tag. A tag does not establish the card's evidence.

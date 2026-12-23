@@ -42,3 +42,9 @@ owner_section = "15.9"
 code = 8
 name = "Employee"
 owner_section = "20.3"
+
+[[kind]]
+# Code 9 is used by the extended WeatherCell registry in draw_identity.
+code = 10
+name = "Installation"
+owner_section = "18.4"
