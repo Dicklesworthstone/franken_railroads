@@ -1404,3 +1404,38 @@ package = "frr-claim"
 test = "promote"
 kills = ["integrated_result_noclaim"]
 bead = "BD-0069"
+
+[[mutant]]
+id = "mut-operative-reads-docket"
+package = "frr-regime"
+test = "rows"
+kills = ["part_1144_operative", "docket_never_changes_operative"]
+bead = "BD-0087.1"
+
+[[mutant]]
+id = "mut-interim-not-operative"
+package = "frr-regime"
+test = "rows"
+kills = ["docket_never_changes_operative"]
+bead = "BD-0087.1"
+
+[[mutant]]
+id = "mut-ignore-valid-window"
+package = "frr-regime"
+test = "rows"
+kills = ["docket_never_changes_operative", "stay_is_successor", "outside_valid_window"]
+bead = "BD-0087.1"
+
+[[mutant]]
+id = "mut-stay-edits-in-place"
+package = "frr-regime"
+test = "rows"
+kills = ["stay_is_successor"]
+bead = "BD-0087.1"
+
+[[mutant]]
+id = "mut-loader-warns-not-refuses"
+package = "frr-regime"
+test = "rows"
+kills = ["unresolved_snapshot_refused"]
+bead = "BD-0087.1"
