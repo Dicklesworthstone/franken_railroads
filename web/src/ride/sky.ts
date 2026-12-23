@@ -170,4 +170,18 @@ export class Sky {
       this.cube.update(renderer as any, this.envScene);
     }
   }
+
+  dispose() {
+    this.target.dispose();
+    this.light.shadow.dispose();
+    this.moonLight.shadow.dispose();
+    this.sky.geometry.dispose();
+    this.sky.material.dispose();
+    this.envScene.traverse((o) => {
+      if (o instanceof T.Mesh) {
+        o.geometry.dispose();
+        for (const m of [o.material].flat()) m.dispose();
+      }
+    });
+  }
 }

@@ -49,7 +49,8 @@ function topDown(reach: number, size: number, layer: number, filter: T.Magnifica
     top: (uv: any) => texture(map.texture, uv).r,
     /** Redraws the map round `centre` if it has moved `every` metres or `frames` frames have passed. */
     draw(renderer: T.WebGPURenderer, scene: T.Scene, centre: T.Vector3, frame: number, every: number, frames: number) {
-      if (Math.hypot(centre.x - at.x, centre.z - at.z) < every && frame - at.frame < frames) return;
+      // A new renderer has no copy of the previous trip's maps, even at the same coordinates.
+      if (frame > 0 && Math.hypot(centre.x - at.x, centre.z - at.z) < every && frame - at.frame < frames) return;
       Object.assign(at, { x: centre.x, z: centre.z, frame });
       eye.position.set(centre.x, centre.y + DEPTH, centre.z);
       eye.lookAt(centre.x, centre.y, centre.z);

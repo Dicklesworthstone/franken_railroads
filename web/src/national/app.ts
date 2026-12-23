@@ -1,6 +1,7 @@
 /** The national twin's page: the map, its colours, the week's trains, the clock and the panels. */
 import { facts as readFacts, network, tile, type Facts, type Network, type Route, type Service, type Terminal } from "./data";
 import { NationalMap } from "./map";
+import { Boarding } from "../ride/session";
 import { CARS, KINDS, ROADS, WEEK, plan, stretch, timeAll, trains, week, type Group, type Road, type Week } from "./ops";
 
 declare const __NATIONAL__: { lines: string; facts: string; routes: string; terminals: string; service: string; tiles: string; line: string; fleet: string; kits: string; packs: Record<string, string>; source: string };
@@ -80,6 +81,7 @@ export async function mount(root: HTMLElement) {
   let shown: { g: Group; trip: number; start: number }[] = [];
   let pieceTrain = new Int32Array(4096);
   let drawnPieces = 0;
+  let pieces = new Float32Array(7 * 4096);
 
   /* ---------- The view ---------- */
   // The lower 48, as the data script measured it, so Alaska and Hawaii don't shrink the opening view.
@@ -366,62 +368,29 @@ export async function mount(root: HTMLElement) {
     tip.style.transform = `translate(${Math.min(map.width - w - 8, sx + 14)}px, ${sy + h + 18 > map.height ? sy - h - 14 : sy + 14}px)`;
   }
   /* ---------- One train in 3D ---------- */
-  let riding: { close(): void } | null = null, opening = false;
-  const rideHost = $("[data-ride]");
-  async function open3d({ g, trip, start }: { g: Group; trip: number; start: number }) {
-    if (riding || opening || !svc) return;
-    opening = true;
-    const wasPlaying = playing;
-    play(false);
+  const rideButton = $<HTMLButtonElement>("[data-ride-any]");
+  rideButton.disabled = true;
+  let changingWeek = false;
+  const boarding = new Boarding($<HTMLDialogElement>("[data-ride]"), (on) => play(on));
+  function open3d({ g, trip, start }: { g: Group; trip: number; start: number }, trigger: HTMLElement = canvas) {
+    if (changingWeek || !svc || !facts || g.transit === null) return;
     tip.hidden = true;
-    rideHost.hidden = false;
-    // Over the whole page, the site's header included, while it is open.
-    document.body.append(rideHost);
-    document.documentElement.classList.add("nt-riding");
-    rideHost.innerHTML = `<p class="rd-wait">Loading the 3D view…</p>`;
-    history.pushState({ ride: true }, "", "#ride");
-    const done = () => {
-      riding = null;
-      rideHost.hidden = true;
-      rideHost.innerHTML = "";
-      root.append(rideHost);
-      document.documentElement.classList.remove("nt-riding");
-      if (location.hash === "#ride") history.back();
-      if (wasPlaying) play(true);
-      canvas.focus({ preventScroll: true });
-    };
-    try {
-      const [{ ride }, known] = await Promise.all([import("../ride/ride"), facts ? Promise.resolve(facts) : readFacts(urls.facts)]);
-      facts = known;
-      riding = await ride({
-        host: rideHost,
-        group: g,
-        trip,
-        start,
-        t,
-        weekOf: svc.weeks[w]!,
-        week: weeks[g.road],
-        net,
-        facts: known,
+    const selected = { group: g, trip, start, t, weekOf: svc.weeks[w]!, week: weeks[g.road], net, facts };
+    const title = `${g.road} ${g.kind.toLowerCase()} train · ${g.route.from} to ${g.route.to}`;
+    boarding.board(trigger, playing, title, async (session, host) => {
+      const { ride } = await import("../ride/ride");
+      session.signal.throwIfAborted();
+      await ride({
+        host, session, ...selected,
         tiles: urls.tiles,
         line: urls.line,
         fleet: urls.fleet || undefined,
         kits: urls.kits || undefined,
         packs: [urls.packs[g.road], urls.packs.fleet].filter((u): u is string => !!u),
         source: urls.source,
-        onClose: done,
       });
-    } catch (error) {
-      console.error(error);
-      rideHost.innerHTML = `<div class="rd rd-failed"><p>The 3D view couldn't start: ${esc(String((error as Error)?.message ?? error))}</p><button type="button" class="rd-close">Back to the map</button></div>`;
-      rideHost.querySelector("button")!.addEventListener("click", done);
-    } finally {
-      opening = false;
-    }
+    });
   }
-  addEventListener("popstate", () => {
-    if (riding && location.hash !== "#ride") riding.close();
-  });
   // From the panel (and the keyboard): the train drawn nearest the middle of the map.
   $("[data-ride-any]").addEventListener("click", () => {
     // A developer's switch: ?rdkind=Intermodal (or Coal, Grain, …) rides the nearest train of that kind.
@@ -436,7 +405,7 @@ export async function mount(root: HTMLElement) {
         which = pieceTrain[i]!;
       }
     }
-    if (which >= 0) open3d(shown[which]!);
+    if (which >= 0) open3d(shown[which]!, rideButton);
   });
 
   function choose(sx: number, sy: number) {
@@ -549,15 +518,20 @@ export async function mount(root: HTMLElement) {
   }
   let weekTimer = 0;
   slider.addEventListener("input", () => {
+    changingWeek = true;
+    rideButton.disabled = true;
+    ++generation;
     w = +slider.value;
     $("[data-week-label]").textContent = `Reports for the week of ${day(reports.weeks[w]!)}`;
     clearTimeout(weekTimer);
-    weekTimer = window.setTimeout(load, 180);
+    weekTimer = window.setTimeout(() => {
+      changingWeek = false;
+      void load();
+    }, 180);
   });
 
   /* ---------- Drawing the trains ---------- */
   /** Each train's track pieces, gathered before they are written as a dark edge under a bright core. */
-  let pieces = new Float32Array(7 * 4096);
   function drawTrains() {
     let n = 0;
     shown = [];
@@ -605,6 +579,7 @@ export async function mount(root: HTMLElement) {
     }
     map.setStrokes(strokes, n * 2);
     drawnPieces = n;
+    rideButton.disabled = changingWeek || n === 0;
     for (const r of ROADS) $(`[data-running="${r}"]`).textContent = fixed(running[r]!);
   }
 
@@ -619,7 +594,7 @@ export async function mount(root: HTMLElement) {
         if (!at) continue;
         const [sx, sy] = map.toScreen(at.x * net.unit, at.y * net.unit);
         if (sx < -40 || sy < -40 || sx > map.width + 40 || sy > map.height + 40) continue;
-        const hours = weeks[road].dwell[name];
+        const hours = weeks[road].dwell[name] ?? null;
         const r = 3 + Math.sqrt(Math.max(0, hours ?? 0)) * (focus ? 1.15 : 0.8);
         out.push(
           `<g transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)})"><circle r="${r.toFixed(1)}" style="--c:${c}"/>${focus || map.view.scale > 1 / 900 ? `<text x="${(r + 4).toFixed(1)}" y="4">${esc(name.replace(/,.*$/, ""))}${hours !== null ? ` · ${hours.toFixed(1)} h` : ""}</text>` : ""}</g>`,
@@ -690,7 +665,7 @@ ${Object.values(k.speedFrom).includes("System") ? `<p class="nt-note"><sup>*</su
     const h = (((t % WEEK) + WEEK) % WEEK) / 3_600_000;
     clock.textContent = `Day ${Math.floor(h / 24) + 1}, ${String(Math.floor(h % 24)).padStart(2, "0")}:${String(Math.floor((h * 60) % 60)).padStart(2, "0")}`;
   };
-  let lastFrame = 0, lastPanel = 0;
+  let lastFrame = 0, lastPanel = 0, mapFrame = 0;
   function frame(now: number) {
     if (!playing) return;
     const dt = Math.min(0.1, (now - (lastFrame || now)) / 1000);
@@ -699,14 +674,15 @@ ${Object.values(k.speedFrom).includes("System") ? `<p class="nt-note"><sup>*</su
     showClock();
     drawTrains();
     if (now - lastPanel > 1500 && focus) (lastPanel = now), report();
-    requestAnimationFrame(frame);
+    mapFrame = requestAnimationFrame(frame);
   }
   const play = (on: boolean) => {
     playing = on;
     playButton.setAttribute("aria-pressed", String(on));
     playButton.setAttribute("aria-label", on ? "Pause" : "Play");
     lastFrame = 0;
-    if (on) requestAnimationFrame(frame);
+    cancelAnimationFrame(mapFrame);
+    if (on) mapFrame = requestAnimationFrame(frame);
   };
   playButton.addEventListener("click", () => play(!playing));
   root.querySelectorAll<HTMLButtonElement>("[data-pace]").forEach((b) =>

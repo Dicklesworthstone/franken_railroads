@@ -65,6 +65,6 @@ export function national() {
     <p class="nt-links"><button type="button" class="btn sm" data-ride-any>${icon("cube")}Ride a train in 3D</button><a class="btn sm" href="/simulator/train/">The physics simulator</a><a class="btn sm" href="${repo}">Source${icon("out")}</a></p>
   </aside>
   <div class="nt-engine" data-engine="idle"><span class="nt-dot" aria-hidden="true"></span><span data-ran>The kernel starts when the map is ready</span></div>
-  <div class="nt-ride" data-ride hidden role="dialog" aria-modal="true" aria-label="One train in 3D"></div>
+  <dialog class="nt-ride" data-ride hidden aria-label="One train in 3D"></dialog>
 </section>`;
 }

@@ -10,6 +10,7 @@ import { tile, type Network, type Tile } from "../national/data";
 import type { Group } from "../national/ops";
 import { groundScale, lonLat } from "./geo";
 import { Heights } from "./tiles";
+import { gauss, profile, readings } from "./profile";
 
 /** Stations along the line, metres apart. */
 export const STEP = 1;
@@ -20,9 +21,9 @@ const BANKED_MPH = 60, UNBALANCE_IN = 3, MOST_CANT_IN = 5;
 /** Between the running rails' centres, metres (4 ft 8.5 in gauge plus a railhead). */
 export const RAIL_CENTRES = 1.5;
 
-const tileCache = new Map<string, Promise<Tile | null>>();
+const tileCache = new Map<string, Tile>();
 /** Every link's full shape in the twin's map metres, from the tiles its first points fall in. */
-export async function fullShapes(links: Iterable<number>, net: Network, tilesUrl: string) {
+export async function fullShapes(links: Iterable<number>, net: Network, tilesUrl: string, signal: AbortSignal) {
   const want = new Set(links), out = new Map<number, Int32Array>();
   const keys = new Set<string>();
   for (const link of want) {
@@ -38,10 +39,14 @@ export async function fullShapes(links: Iterable<number>, net: Network, tilesUrl
   }
   const have = new Set(net.tiles.map(([x, y]) => `${x}_${y}`));
   const loaded = await Promise.all(
-    [...keys].filter((k) => have.has(k)).map((k) => {
-      let p = tileCache.get(k);
-      if (!p) tileCache.set(k, (p = tile(`${tilesUrl}/${k}.bin.gz`).catch(() => null)));
-      return p;
+    [...keys].filter((k) => have.has(k)).map(async (k) => {
+      const url = `${tilesUrl}/${k}.bin.gz`;
+      const cached = tileCache.get(url);
+      if (cached) return cached;
+      const result = await tile(url, signal).catch(() => null);
+      signal.throwIfAborted();
+      if (result) tileCache.set(url, result);
+      return result;
     }),
   );
   for (const t of loaded) {
@@ -61,27 +66,6 @@ function coarse(net: Network, link: number) {
   p.push(net.xy[2 * b]! * u, net.xy[2 * b + 1]! * u);
   return p;
 }
-
-const gauss = (from: Float64Array, sigma: number, weights?: Float64Array) => {
-  const n = from.length, r = Math.ceil(sigma * 3), k = Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-((i - r) ** 2) / (2 * sigma * sigma)));
-  const out = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    let sum = 0, wt = 0;
-    for (let j = -r; j <= r; j++) {
-      // Mirrored at the ends, so the line keeps its direction there.
-      let q = i + j;
-      if (q < 0) q = -q;
-      if (q >= n) q = 2 * n - 2 - q;
-      q = Math.max(0, Math.min(n - 1, q));
-      const w = k[j + r]! * (weights ? weights[q]! : 1);
-      sum += from[q]! * w;
-      wt += w;
-    }
-    out[i] = wt > 0 ? sum / wt : from[i]!;
-  }
-  return out;
-};
-
 export interface Place {
   lon: number;
   lat: number;
@@ -99,6 +83,7 @@ export class Route {
   readonly bank: Float64Array;
   /** Height of the ground itself under each station, before the line was smoothed through it. */
   readonly ground: Float64Array;
+  private supported: Uint8Array;
   readonly length: number;
   /** Route distance (mm, as the twin measures it) and station (m) at each leg's start, and at the window's end. */
   private legMm: Float64Array;
@@ -125,17 +110,15 @@ export class Route {
     this.ground = new Float64Array(n);
     this.y = new Float64Array(n);
     this.bank = new Float64Array(n);
-    const h0 = heights.at(lon, lat);
-    this.origin = { lon, lat, height: Number.isFinite(h0) ? h0 : 0 };
-    this.profile();
+    this.supported = new Uint8Array(n);
+    this.origin = { lon, lat, height: 0 };
     this.banking();
   }
 
   /**
-   * Builds the route of `g` from `fromMm` to `toMm` along it, with the origin at `originMm`, and fetches the heights
-   * under it and `margin` metres either side.
+   * Builds the local shapes of `g`. A public tile host never gates the first frame.
    */
-  static async build(g: Group, fromMm: number, toMm: number, originMm: number, net: Network, tilesUrl: string, heights: Heights, margin = 1500) {
+  static async build(g: Group, fromMm: number, toMm: number, originMm: number, net: Network, tilesUrl: string, heights: Heights) {
     let first = 0;
     while (first + 1 < g.links.length && g.at[first + 1]! <= fromMm) first++;
     let last = first;
@@ -146,7 +129,9 @@ export class Route {
       legs.map((i) => g.links[i]!),
       net,
       tilesUrl,
+      heights.layer.signal,
     );
+    heights.layer.signal.throwIfAborted();
     // One polyline, in map metres, with each leg's start.
     const px: number[] = [], py: number[] = [], legAt: number[] = [];
     for (const i of legs) {
@@ -189,13 +174,43 @@ export class Route {
     const legMm = Float64Array.from(legs.map((i) => g.at[i]!).concat(g.at[last + 1] ?? g.mm));
     const legS = Float64Array.from(raw.legSample.map((k) => along[Math.min(along.length - 1, k)]!));
     const route = { x, z, legMm, legS, legLinks: Int32Array.from(legs.map((i) => g.links[i]!)), ox: originPoint[0], oy: originPoint[1], scale };
-    // Heights under the line and some way either side of it, nearest the origin first.
-    const points: [number, number][] = [];
-    for (let i = 0; i < n; i += 250) points.push(lonLat(originPoint[0] + x[i]! / scale, originPoint[1] - z[i]! / scale));
-    const [lon0, lat0] = lonLat(originPoint[0], originPoint[1]);
-    points.sort((p, q) => Math.hypot(p[0] - lon0, p[1] - lat0) - Math.hypot(q[0] - lon0, q[1] - lat0));
-    await heights.coverPoints(points, margin);
     return new Route(route, heights);
+  }
+
+  /** Load only what supports the current train, plus the full span of the fitting kernel
+   * (1,560 m either side). Refresh as the train moves, keeping the same coordinate origin. */
+  private anchored = false;
+  async fitAround(station: number) {
+    const points: [number, number][] = [];
+    for (let d = 0; d <= 5600; d += 200) {
+      for (const offset of d ? [d, -d] : [0]) {
+        const p = this.at(station + offset);
+        points.push(this.lonLat(p.x, p.z));
+      }
+    }
+    await this.heights.coverPoints(points, 160);
+    this.heights.layer.signal.throwIfAborted();
+    const before = this.origin.height;
+    if (!this.anchored) {
+      for (const point of points) {
+        const h = this.heights.at(...point);
+        if (Number.isFinite(h)) {
+          this.origin.height = h;
+          this.anchored = true;
+          break;
+        }
+      }
+    }
+    const fit = profile(this.x.length, (i) => this.groundAt(this.x[i]!, this.z[i]!));
+    const changed = this.origin.height !== before || fit.y.some((h, i) => h !== this.y[i]);
+    this.ground.set(fit.ground);
+    this.y.set(fit.y);
+    this.supported = fit.valid;
+    return changed;
+  }
+
+  reading(s: number) {
+    return readings(this.y, this.supported, s, this.origin.height);
   }
 
   /** Degrees of longitude and latitude of a point of the scene. */
@@ -212,40 +227,6 @@ export class Route {
     return this.heights.at(lon, lat) - this.origin.height;
   }
 
-  /**
-   * Heights for the line: through the ground it crosses, but as smooth as a railroad is graded. Valleys under a
-   * bridge or a fill and hills a cut goes through are outliers, so each pass weighs them less (Tukey's biweight)
-   * and the profile settles on the ground most of the line is on.
-   */
-  private profile() {
-    const n = this.x.length, every = 5, m = Math.ceil((n - 1) / every) + 1;
-    const raw = new Float64Array(m);
-    let lastGood = NaN;
-    for (let i = 0; i < m; i++) {
-      const k = Math.min(n - 1, i * every);
-      const h = this.groundAt(this.x[k]!, this.z[k]!);
-      raw[i] = Number.isFinite(h) ? h : lastGood;
-      if (Number.isFinite(h)) lastGood = h;
-    }
-    // Fill any leading gap.
-    const firstGood = raw.findIndex((v) => Number.isFinite(v));
-    for (let i = 0; i < m; i++) if (!Number.isFinite(raw[i]!)) raw[i] = firstGood >= 0 ? raw[firstGood]! : 0;
-    let prof = gauss(raw, 120 / (every * STEP));
-    const weights = new Float64Array(m);
-    for (let pass = 0; pass < 4; pass++) {
-      for (let i = 0; i < m; i++) {
-        const u = (raw[i]! - prof[i]!) / 7;
-        weights[i] = Math.abs(u) < 1 ? (1 - u * u) ** 2 : 0.002;
-      }
-      prof = gauss(raw, 90 / (every * STEP), weights);
-    }
-    prof = gauss(prof, 40 / (every * STEP));
-    for (let i = 0; i < n; i++) {
-      const f = i / every, k = Math.min(m - 2, Math.floor(f)), u = f - k;
-      this.y[i] = prof[k]! * (1 - u) + prof[k + 1]! * u;
-      this.ground[i] = raw[k]! * (1 - u) + raw[k + 1]! * u;
-    }
-  }
 
   /** Curves are banked as the track standard gives for their radius: AREMA's equilibrium less the unbalance. */
   private banking() {
@@ -321,12 +302,7 @@ export class Route {
     }
     return this.legLinks[lo]!;
   }
-  /** Grade at a station, as a fraction. */
-  grade(s: number) {
-    return (this.sample(this.y, s + 20) - this.sample(this.y, s - 20)) / 40;
-  }
 }
-
 /** A polyline resampled every `step` map metres, keeping where each leg starts. */
 function resample(px: number[], py: number[], legAt: number[], step: number) {
   const x: number[] = [px[0]!], y: number[] = [py[0]!], legSample: number[] = [0];

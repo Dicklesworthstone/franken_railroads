@@ -113,6 +113,30 @@ python3 -I scripts/national_routes.py data/national   # each railroad's route be
 
 `lines.bin.gz` (2.3 MB) is what the map draws first. `facts.bin.gz` holds the link and node numbers, miles, subdivisions and yards. `tiles/` holds full shapes in 200 km squares for close zoom. `service.json` holds 505 weeks of reports, and `terminals.json` places each named terminal on the railroad's own yard tracks.
 
+### Ride a simulated train
+
+Click a moving train or choose **Ride a train in 3D** for the one nearest the map centre.
+The map clock pauses while the ride is open. Use the four camera buttons, drag to orbit,
+or follow a car with **Along the train**. **Pause** holds the scene. **Route** seeks within
+the local section, from up to two kilometres behind where you boarded to as far as 26 km
+ahead. **Replay** returns to the start of that section. Escape, Back and **Back to the map**
+work while loading too. They return to the map and restore its prior play setting.
+
+**Details** shows the modeled speed, location and terrain fit. The elevation and aerial
+photo indicators are independent. A missing photo leaves the relief usable. Missing
+terrain may be filled for drawing, but only a supported fit supplies numbers. The fit
+uses [Mapzen terrain](https://registry.opendata.aws/terrain-tiles/) and a smoothed
+track model. The grade compares points 20 metres on either side of the lead engine.
+Photos come from [The National Map](https://basemap.nationalmap.gov/). These trains,
+their equipment and their track profiles are simulations. The reports give no live positions.
+
+For offline regression tests run `bun test test/ride.test.ts`. From the repository root,
+run `bash e2e/web_ride_recovery.sh` with `FRR_HARNESS_BIN`, `FRR_CHROMIUM` and
+`FRR_PLAYWRIGHT_CORE` pointing to the local runner, Chrome and Playwright Core directory.
+Use Node 22 or later. The browser needs WebGPU and WebGL2. It visits a loopback build,
+blocks external traffic and supplies known images at the tile boundary. A separate
+`E2E_PLANT=missing_as_zero` run should fail at `test_ground_coverage` on the first height.
+
 ## The 3D train simulator
 
 The one-train simulator is at `/simulator/train/`. The site build pins the **BDX-0109 Standalone** viewer, 26,153,114 bytes.

@@ -9,7 +9,8 @@ import { float, mix, positionWorld, smoothstep, texture, uv, vec3, normalWorld, 
 import { oxidation } from "../../../tools/public_rail/forge.js";
 import type { Route } from "./route";
 import { giveWay, skyOpen } from "./skylight";
-import { Heights, photoPatch } from "./tiles";
+import { Heights, photoPatch, type RideTiles } from "./tiles";
+import type { Coverage } from "./profile";
 
 const ROOT = 8192, SMALLEST = 512, GRID = 64, RADIUS = 24_000, SPLIT = 1.45;
 /** Patches built at once: each mostly waits on its tiles, which have their own queues. */
@@ -80,7 +81,9 @@ function ground(photoNode: any) {
   const p = positionWorld;
   // The photo, with finer grain than its pixels so the ground under the camera isn't a smear.
   const broad = texture(oxidation, p.xz.mul(0.021)).rgb, mid = texture(oxidation, p.xz.mul(0.37)).rgb, fine = texture(oxidation, p.xz.mul(2.9)).rgb;
-  const photo = photoNode ? photoNode.rgb : vec3(BARE.r, BARE.g, BARE.b);
+  // An absent neighbor has transparent texels. Do not paint a missing aerial tile black.
+  const bare = vec3(BARE.r, BARE.g, BARE.b);
+  const photo = photoNode ? mix(bare, photoNode.rgb, photoNode.a) : bare;
   const grain = float(0.8).add(mid.r.mul(0.28)).add(fine.g.mul(0.16)).mul(float(0.94).add(broad.r.mul(0.12)));
   // Steep ground shows rock and bare soil whatever the photo says.
   const steep = smoothstep(0.86, 0.62, normalWorld.y);
@@ -105,6 +108,7 @@ export class Land {
 
   constructor(
     private route: Route,
+    private tiles: RideTiles,
     /** The made ground at a point near the line, or null where it is far from it. */
     private carve: (x: number, z: number, natural: number, s: number, d: number) => number | null,
   ) {
@@ -118,7 +122,7 @@ export class Land {
 
   private heightsAt(zoom: number) {
     let h = this.heights.get(zoom);
-    if (!h) this.heights.set(zoom, (h = zoom === this.route.heights.z ? this.route.heights : new Heights(zoom)));
+    if (!h) this.heights.set(zoom, (h = zoom === this.route.heights.z ? this.route.heights : new Heights(this.tiles.heights, zoom)));
     return h;
   }
 
@@ -230,12 +234,17 @@ export class Land {
     this.building++;
     this.build(c, rank)
       .then((mesh) => {
+        if (this.cells.get(c.key) !== c || this.tiles.signal.aborted) {
+          this.disposeMesh(mesh);
+          return;
+        }
         c.mesh = mesh;
         mesh.visible = false;
         this.group.add(mesh);
         c.state = "ready";
       })
       .catch((e) => {
+        if (this.tiles.signal.aborted || this.cells.get(c.key) !== c) return;
         console.warn("ground patch", c.key, e);
         c.state = "failed";
       })
@@ -243,13 +252,35 @@ export class Land {
   }
 
   private drop(c: Cell) {
-    if (c.mesh) {
-      this.group.remove(c.mesh);
-      c.mesh.geometry.dispose();
-      // The material is shared by every patch; only the photo is this one's.
-      c.mesh.userData.photo?.dispose();
-    }
+    if (c.mesh) this.disposeMesh(c.mesh);
     this.cells.delete(c.key);
+  }
+
+  private disposeMesh(mesh: T.Mesh) {
+    this.group.remove(mesh);
+    mesh.geometry.dispose();
+    // The material belongs to every patch. Each cropped texture has just one owner.
+    const photo = mesh.userData.photo;
+    photo?.dispose();
+    photo?.image?.close();
+  }
+
+  refit() {
+    for (const c of this.cells.values()) this.drop(c);
+  }
+
+  /** Coverage at the present train, from meshes actually drawn. A cached light probe
+   * or a photo from the other end of the line does not supply this patch. */
+  imagery(x: number, z: number): Coverage {
+    const [lon, lat] = this.route.lonLat(x, z);
+    for (const c of this.cells.values()) {
+      if (!c.mesh?.visible || x < c.x || z < c.z || x >= c.x + c.size || z >= c.z + c.size) continue;
+      const info = c.mesh.userData;
+      if (!info.photoDone) return "loading";
+      if (!info.covers?.(lon, lat)) return "unavailable";
+      return info.complete ? "available" : "partial";
+    }
+    return this.tiles.photos.count.pending || this.building ? "loading" : "unavailable";
   }
 
   private async build(c: Cell, rank: number) {
@@ -264,7 +295,9 @@ export class Land {
     const pad = (2 * step) / 111_000;
     const w = Math.min(...lons) - pad * 1.4, e = Math.max(...lons) + pad * 1.4, s = Math.min(...lats) - pad, nn = Math.max(...lats) + pad;
     const heights = this.heightsAt(HEIGHT_ZOOM[c.size]!);
-    const [, photo] = await Promise.all([heights.cover(w, s, e, nn, rank), photoPatch(w, s, e, nn, PHOTO_ZOOM[c.size]!, rank)]);
+    await heights.cover(w, s, e, nn, rank);
+    this.tiles.signal.throwIfAborted();
+    if (this.cells.get(c.key) !== c) throw Error("Superseded terrain patch");
 
     // Heights on the grid, with one more row and column all round for the normals.
     const side = n + 3, h = new Float32Array(side * side);
@@ -296,9 +329,7 @@ export class Land {
         const dx = (h[(j + 1) * side + i + 2]! - h[(j + 1) * side + i]!) / (2 * step), dz = (h[(j + 2) * side + i + 1]! - h[j * side + i + 1]!) / (2 * step);
         const len = Math.hypot(dx, 1, dz);
         nor.set([-dx / len, 1 / len, -dz / len], k * 3);
-        const [lon, lat] = ll(i / n, j / n);
-        const [pu, pv] = photo.uv(lon, lat);
-        uvs.set([pu, pv], k * 2);
+        uvs.set([i / n, j / n], k * 2);
       }
     // A skirt hangs from every edge, so a coarser neighbour's slightly different edge leaves no gap.
     const drop = 3 + c.size * 0.012;
@@ -330,8 +361,14 @@ export class Land {
     g.setIndex(verts + edge > 65535 ? new T.Uint32BufferAttribute(index, 1) : new T.Uint16BufferAttribute(index, 1));
     g.computeBoundingSphere();
 
-    let map: T.Texture | null = null;
-    if (photo.canvas) {
+    const mesh = new T.Mesh(g, groundMaterial(null));
+    // The photo service must not delay relief or the next level of detail.
+    void photoPatch(this.tiles.photos, w, s, e, nn, PHOTO_ZOOM[c.size]!, rank).then((photo) => {
+      if (this.tiles.signal.aborted || this.cells.get(c.key) !== c) return;
+      mesh.userData.photoDone = true;
+      if (!photo.canvas) return;
+      mesh.userData.covers = photo.covers;
+      mesh.userData.complete = photo.loaded === photo.total;
       // Only the part of the photo the patch covers, at most PHOTO_SIZE square.
       const us = [0, 1].flatMap((u) => [0, 1].map((v) => photo.uv(...ll(u, v))));
       const u0 = Math.max(0, Math.min(...us.map((p) => p[0])) - 0.01), u1 = Math.min(1, Math.max(...us.map((p) => p[0])) + 0.01);
@@ -341,16 +378,22 @@ export class Land {
       const crop = new OffscreenCanvas(Math.max(8, Math.round(sw * k)), Math.max(8, Math.round(sh * k)));
       crop.getContext("2d")!.drawImage(photo.canvas, u0 * W, v0 * H, sw, sh, 0, 0, crop.width, crop.height);
       for (let i = 0; i < uvs.length; i += 2) {
-        uvs[i] = (uvs[i]! - u0) / (u1 - u0);
-        uvs[i + 1] = (uvs[i + 1]! - v0) / (v1 - v0);
+        const [pu, pv] = photo.uv(...ll(uvs[i]!, uvs[i + 1]!));
+        uvs[i] = (pu - u0) / (u1 - u0);
+        uvs[i + 1] = (pv - v0) / (v1 - v0);
       }
+      g.attributes.uv!.needsUpdate = true;
       const bitmap = crop.transferToImageBitmap();
-      map = filtered(new T.Texture(bitmap as any));
+      const map = filtered(new T.Texture(bitmap as any));
       map.flipY = false;
       map.generateMipmaps = true;
-    }
-    const mesh = new T.Mesh(g, groundMaterial(map));
-    mesh.userData.photo = map;
+      mesh.userData.photo = map;
+      mesh.material = groundMaterial(map);
+    }).catch((error) => {
+      if (this.tiles.signal.aborted || this.cells.get(c.key) !== c) return;
+      mesh.userData.photoDone = true;
+      console.warn("Aerial imagery unavailable", error);
+    });
     mesh.userData.h = h;
     mesh.position.set(cx, 0, cz);
     mesh.receiveShadow = true;

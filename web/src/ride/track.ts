@@ -148,12 +148,28 @@ export class Track {
     }
     for (const [k, c] of this.chunks) {
       if (Math.abs(k * CHUNK + CHUNK / 2 - s) <= far) continue;
-      this.group.remove(c.group);
-      c.group.traverse((o: any) => o.isMesh && o.geometry !== this.tieGeometry && o.geometry.dispose());
-      this.chunks.delete(k);
+      this.drop(k, c);
     }
   }
 
+
+  private drop(k: number, c: Chunk) {
+    this.group.remove(c.group);
+    c.group.traverse((o) => {
+      if (o instanceof T.InstancedMesh) o.dispose();
+      if (o instanceof T.Mesh && o.geometry !== this.tieGeometry) o.geometry.dispose();
+    });
+    this.chunks.delete(k);
+  }
+
+  refit() {
+    for (const [k, chunk] of this.chunks) this.drop(k, chunk);
+  }
+
+  dispose() {
+    this.refit();
+    this.tieGeometry.dispose();
+  }
 
   private build(from: number, to: number) {
     const group = new T.Group();
