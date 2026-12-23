@@ -900,7 +900,7 @@ fn schema_round_trip_all_records() {
             at: pt,
             parties: BTreeSet::from([party(10), party(11)]),
             kind: InterchangeKind::InterswitchingZone,
-            crossing: Some(BorderCrossingId(9)),
+            crossing: Some(BorderCrossingId::new(9)),
             basis: claim_id(b"basis"),
             status,
             ca_interchange: Some(claim_id(b"cta-111")),
@@ -910,7 +910,7 @@ fn schema_round_trip_all_records() {
     }
 
     let bc = BorderCrossing {
-        id: BorderCrossingId(9),
+        id: BorderCrossingId::new(9),
         facility: FacilityId::new(9),
         anchor: AnchorId::new(9),
         jurisdictions: (Jurisdiction::Us, Jurisdiction::Ca),
@@ -920,6 +920,25 @@ fn schema_round_trip_all_records() {
     assert_eq!(
         BorderCrossing::from_bytes(&bc.canonical_bytes()).unwrap(),
         bc
+    );
+    // The id is `frr-core`'s u32, in the eight bytes a v1 record has for it. An id too big for the u32 is
+    // refused, and so is an unknown jurisdiction.
+    let v1 = bc.canonical_bytes();
+    let id = b"frr.net.border_crossing.v1\0".len();
+    assert_eq!(v1[id..id + 8], 9_u64.to_be_bytes());
+    let mut wide = v1.clone();
+    wide[id..id + 8].copy_from_slice(&(u64::from(u32::MAX) + 1).to_be_bytes());
+    assert_eq!(
+        BorderCrossing::from_bytes(&wide),
+        Err(SchemaError::InvalidEncoding)
+    );
+    let jurisdictions = id + 8 + 16 + 16;
+    assert_eq!(v1[jurisdictions..jurisdictions + 2], [0, 1]);
+    let mut unknown = v1;
+    unknown[jurisdictions] = 3;
+    assert_eq!(
+        BorderCrossing::from_bytes(&unknown),
+        Err(SchemaError::InvalidEncoding)
     );
 
     // 5. LineageEvent (all 9 LineageKind + NetClass::Unconfirmed("F"))

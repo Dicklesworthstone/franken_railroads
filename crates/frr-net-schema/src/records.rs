@@ -46,31 +46,22 @@ hash_ref!(InputManifestRef);
 hash_ref!(CoherenceReceiptRef);
 hash_ref!(InfraSpecRef);
 
-/// North American rail jurisdiction (§26.3, §12.5).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Jurisdiction {
-    Us,
-    Ca,
-    Mx,
+// `frr-core` declares both (§35.1, §15.3). The graph's records keep their v1 bytes.
+pub use frr_core::{money::Jurisdiction, service::BorderCrossingId};
+
+fn read_jurisdiction(r: &mut Reader<'_>) -> Result<Jurisdiction, SchemaError> {
+    Jurisdiction::from_code(r.byte()?).ok_or(SchemaError::InvalidEncoding)
 }
 
-impl Jurisdiction {
-    pub(crate) fn write(self, out: &mut Vec<u8>) {
-        out.push(match self {
-            Self::Us => 0,
-            Self::Ca => 1,
-            Self::Mx => 2,
-        });
-    }
+/// A crossing id takes eight bytes in a v1 record, though the id itself has four.
+fn put_crossing(out: &mut Vec<u8>, id: BorderCrossingId) {
+    wire::put_u64(out, u64::from(id.get()));
+}
 
-    pub(crate) fn read(r: &mut Reader<'_>) -> Result<Self, SchemaError> {
-        match r.byte()? {
-            0 => Ok(Self::Us),
-            1 => Ok(Self::Ca),
-            2 => Ok(Self::Mx),
-            _ => Err(SchemaError::InvalidEncoding),
-        }
-    }
+fn read_crossing(r: &mut Reader<'_>) -> Result<BorderCrossingId, SchemaError> {
+    u32::try_from(r.u64()?)
+        .map(BorderCrossingId::new)
+        .map_err(|_| SchemaError::InvalidEncoding)
 }
 
 /// Determinism class D0–D4 (§36.2, §12.5).
@@ -105,10 +96,6 @@ impl Determinism {
         }
     }
 }
-
-/// Border crossing facility identifier (§16.9, §12.5).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct BorderCrossingId(pub u64);
 
 /// Corporate registry or STB docket legal-entity reference (§12.5).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -211,7 +198,7 @@ impl Party {
     pub fn canonical_bytes(&self) -> Vec<u8> {
         let mut out = Self::TAG.to_vec();
         out.extend_from_slice(&self.id.to_bytes());
-        self.country.write(&mut out);
+        out.push(self.country.code());
         wire::put_vec(&mut out, &self.names, |t, b| {
             t.write(b, |s, buf| wire::put_str(buf, s));
         });
@@ -230,7 +217,7 @@ impl Party {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, SchemaError> {
         let mut r = Reader::new(bytes, Self::TAG)?;
         let id = r.party_id()?;
-        let country = Jurisdiction::read(&mut r)?;
+        let country = read_jurisdiction(&mut r)?;
         let names = r.vec(1, |rd| Timed::read(rd, Reader::string))?;
         let marks = r.vec(1, |rd| Timed::read(rd, |d| Ok(ReportingMark(d.string()?))))?;
         let relations = r.vec(1, |rd| Timed::read(rd, PartyRelation::read))?;
@@ -713,9 +700,7 @@ impl Interchange {
             b.extend_from_slice(&p.to_bytes());
         });
         self.kind.write(&mut out);
-        wire::put_opt(&mut out, self.crossing.as_ref(), |c, b| {
-            wire::put_u64(b, c.0)
-        });
+        wire::put_opt(&mut out, self.crossing.as_ref(), |c, b| put_crossing(b, *c));
         out.extend_from_slice(&self.basis.to_bytes());
         self.status.write(&mut out);
         wire::put_opt(&mut out, self.ca_interchange.as_ref(), |c, b| {
@@ -731,7 +716,7 @@ impl Interchange {
         let at = PointRef::read(&mut r)?;
         let parties = r.set(8, Reader::party_id)?;
         let kind = InterchangeKind::read(&mut r)?;
-        let crossing = r.opt(|rd| Ok(BorderCrossingId(rd.u64()?)))?;
+        let crossing = r.opt(read_crossing)?;
         let basis = r.claim_id()?;
         let status = HandoffStatus::read(&mut r)?;
         let ca_interchange = r.opt(Reader::claim_id)?;
@@ -766,11 +751,11 @@ impl BorderCrossing {
 
     pub fn canonical_bytes(&self) -> Vec<u8> {
         let mut out = Self::TAG.to_vec();
-        wire::put_u64(&mut out, self.id.0);
+        put_crossing(&mut out, self.id);
         out.extend_from_slice(&self.facility.to_bytes());
         out.extend_from_slice(&self.anchor.to_bytes());
-        self.jurisdictions.0.write(&mut out);
-        self.jurisdictions.1.write(&mut out);
+        out.push(self.jurisdictions.0.code());
+        out.push(self.jurisdictions.1.code());
         self.valid.write(&mut out);
         wire::put_vec(&mut out, &self.evidence, |c, b| {
             b.extend_from_slice(&c.to_bytes());
@@ -780,11 +765,11 @@ impl BorderCrossing {
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, SchemaError> {
         let mut r = Reader::new(bytes, Self::TAG)?;
-        let id = BorderCrossingId(r.u64()?);
+        let id = read_crossing(&mut r)?;
         let facility = FacilityId::new(r.u128()?);
         let anchor = AnchorId::from_bytes(r.array::<16>()?);
-        let j0 = Jurisdiction::read(&mut r)?;
-        let j1 = Jurisdiction::read(&mut r)?;
+        let j0 = read_jurisdiction(&mut r)?;
+        let j1 = read_jurisdiction(&mut r)?;
         let valid = ValidSpan::read(&mut r)?;
         let evidence = r.vec(32, Reader::claim_id)?;
         r.finish()?;
