@@ -9,7 +9,7 @@ use frr_core::{
 use frr_kernel::{
     entity::{Car, CarLocation, Consist, EntityRoster, SwitchWork},
     movement::{MovementReplay, MovementScript, RunStep, ScheduledSwitch, TrackResource, TrainRun},
-    unloading::{UnloadingError, UnloadingJob, UnloadingReplay, UnloadingSite},
+    unloading::{ReloadJob, UnloadingError, UnloadingJob, UnloadingReplay, UnloadingSite},
 };
 use frr_net_schema::{
     AnchorId, GeometryVersionId, LinkBirthKey, LinkIdRegistry, LinkVersionRef, SpanRef, TrackSlot,
@@ -125,6 +125,203 @@ fn jobs() -> Vec<UnloadingJob> {
             report_delay: DurationMs::new(if car == 1 { 100 } else { 0 }),
         })
         .collect()
+}
+
+fn reload(replay: &UnloadingReplay) -> ReloadJob {
+    let release = replay.releases()[0];
+    let desk = key(6, 1);
+    ReloadJob {
+        source: replay.input_digest(),
+        assignment: ContentHash::hash(b"order 2"),
+        car: release.completion.placement.start.arrival.car,
+        site: site(),
+        custodian: RailroadId::new_checked(1),
+        release: release.reported,
+        decision: frr_core::key::EventKey {
+            t: release.reported.t,
+            round: 0,
+            phase: frr_core::key::Phase::Decision,
+            target: desk,
+            origin: desk,
+            oseq: 1,
+        },
+        placed_at: Tick::new(225),
+        ready_at: Tick::new(288),
+        payload: Kg::new(155),
+    }
+}
+
+#[test]
+fn reload_keeps_the_whole_roster_and_prior_events_on_the_same_clock() {
+    let physical = source(200, vec![setout(136)]);
+    let mut replay = UnloadingReplay::new(&physical, sites(1), jobs()).unwrap();
+    replay.run_until(Tick::new(217), 100).unwrap();
+    let job = reload(&replay);
+    assert_eq!(job.car, key(3, 2));
+    assert!(job.release < job.decision);
+    let first = replay.releases()[0];
+    let empty = replay.car(job.car).unwrap();
+    let prefix = replay.checkpoint();
+    replay.schedule_reload(job).unwrap();
+    assert_ne!(replay.checkpoint(), prefix);
+    for at in [217, 224, 225, 276, 277, 287, 288] {
+        let report = replay.run_until(Tick::new(at), 100).unwrap();
+        assert_eq!(report.busy, usize::from((225..288).contains(&at)));
+        assert_eq!(report.completed, 2);
+        assert_eq!(report.reported, if at >= 277 { 2 } else { 1 });
+        assert_eq!(replay.releases()[0], first);
+        assert_eq!(replay.reload_placement().is_some(), at >= 225);
+        assert_eq!(replay.reload_completion().is_some(), at >= 288);
+        assert_eq!(
+            replay.car(job.car).unwrap().load,
+            if at >= 288 { job.payload } else { Kg::ZERO }
+        );
+        let snapshot = replay.checkpoint();
+        let resume = |job| {
+            UnloadingReplay::restore_with_reload(
+                &physical,
+                sites(1),
+                jobs(),
+                job,
+                snapshot.bytes(),
+                snapshot.digest(),
+            )
+        };
+        let restored = resume(job).unwrap();
+        assert_eq!(restored.report(), report);
+        assert_eq!(restored.checkpoint(), snapshot);
+        assert_eq!(restored.car(job.car), replay.car(job.car));
+        assert!(
+            resume(ReloadJob {
+                assignment: ContentHash::hash(b"order 3"),
+                ..job
+            })
+            .is_err(),
+            "changed assignment at {at}"
+        );
+        assert!(
+            UnloadingReplay::restore(
+                &physical,
+                sites(1),
+                jobs(),
+                snapshot.bytes(),
+                snapshot.digest()
+            )
+            .is_err()
+        );
+        if at < 288 {
+            assert!(matches!(
+                restored.into_reloaded_roster(),
+                Err(UnloadingError::SourcePending)
+            ));
+        }
+    }
+    let roster = replay.into_reloaded_roster().unwrap();
+    assert_eq!(roster.cars().len(), physical.roster().cars().len());
+    assert_eq!(
+        roster.car(job.car),
+        Some(&Car {
+            load: job.payload,
+            ..empty
+        })
+    );
+    assert_eq!(roster.car(key(3, 1)).unwrap().load, Kg::ZERO);
+    assert_eq!(
+        roster.consist(key(2, 1)),
+        physical.roster().consist(key(2, 1))
+    );
+    assert_eq!(roster.car(key(3, 3)), physical.roster().car(key(3, 3)));
+    for car in physical.roster().cars() {
+        assert_eq!(
+            roster.location(car.key),
+            physical.roster().location(car.key)
+        );
+    }
+    eprintln!(
+        "three original cars, one retained consist, one reload, seven exact restarts including a pending unrelated report"
+    );
+}
+
+#[test]
+fn reload_refuses_wrong_custody_stale_keys_and_double_booking_atomically() {
+    let physical = source(200, vec![setout(136)]);
+    let mut replay = UnloadingReplay::new(&physical, sites(1), jobs()).unwrap();
+    replay.run_until(Tick::new(217), 100).unwrap();
+    let job = reload(&replay);
+    let before = replay.checkpoint();
+    let mut stale = job;
+    stale.release.oseq += 1;
+    let mut early = job;
+    early.decision.t = Tick::new(216);
+    for invalid in [
+        stale,
+        early,
+        ReloadJob {
+            car: key(3, 1),
+            ..job
+        },
+        ReloadJob {
+            source: ContentHash::hash(b"different execution"),
+            ..job
+        },
+        ReloadJob {
+            assignment: ContentHash::from_bytes([0; 32]),
+            ..job
+        },
+        ReloadJob {
+            custodian: RailroadId::new_checked(2),
+            ..job
+        },
+        ReloadJob {
+            site: ShipperSiteId::new_checked(20),
+            ..job
+        },
+        ReloadJob {
+            placed_at: job.decision.t,
+            ..job
+        },
+        ReloadJob {
+            ready_at: job.placed_at,
+            ..job
+        },
+        ReloadJob {
+            payload: Kg::ZERO,
+            ..job
+        },
+        ReloadJob {
+            payload: Kg::new(u64::MAX),
+            ..job
+        },
+    ] {
+        let error = replay.schedule_reload(invalid).unwrap_err();
+        assert_eq!(replay.checkpoint(), before, "non-atomic refusal: {error}");
+        eprintln!("refused without consuming release: {error}");
+    }
+    replay.schedule_reload(job).unwrap();
+    let pending = replay.checkpoint();
+    assert!(matches!(
+        replay.schedule_reload(job),
+        Err(UnloadingError::InvalidReload {
+            reason: "release already assigned",
+            ..
+        })
+    ));
+    assert_eq!(replay.checkpoint(), pending);
+    let mut busy_jobs = jobs();
+    busy_jobs[0].report_delay = DurationMs::ZERO;
+    let mut busy = UnloadingReplay::new(&physical, sites(1), busy_jobs).unwrap();
+    busy.run_until(Tick::new(177), 100).unwrap();
+    let during = ReloadJob {
+        placed_at: Tick::new(180),
+        ..reload(&busy)
+    };
+    assert!(matches!(
+        busy.schedule_reload(during),
+        Err(UnloadingError::InvalidReload {
+            reason: "prior facility work still owns a spot",
+            ..
+        })
+    ));
 }
 
 #[test]

@@ -27,6 +27,8 @@ use crate::{
     snapshot::Checkpoint,
 };
 
+mod reload;
+pub use reload::ReloadJob;
 mod wire;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,13 +102,26 @@ pub enum UnloadingError {
     NoSpots(ShipperSiteId),
     UnknownSite(ShipperSiteId),
     DuplicateCar(EntityKey),
-    MissingArrival { car: EntityKey, train: EntityKey },
-    AmbiguousArrival { car: EntityKey, train: EntityKey },
-    WrongSite { car: EntityKey, site: ShipperSiteId },
+    MissingArrival {
+        car: EntityKey,
+        train: EntityKey,
+    },
+    AmbiguousArrival {
+        car: EntityKey,
+        train: EntityKey,
+    },
+    WrongSite {
+        car: EntityKey,
+        site: ShipperSiteId,
+    },
     MissingSetout(EntityKey),
     LaterCarUse(EntityKey),
     CustodyChanged(EntityKey),
     EmptyCar(EntityKey),
+    InvalidReload {
+        car: EntityKey,
+        reason: &'static str,
+    },
     ZeroWork(EntityKey),
     Overflow,
     Snapshot,
@@ -171,6 +186,7 @@ pub struct UnloadingReplay {
     placements: Vec<UnloadingPlacement>,
     completions: Vec<UnloadingCompletion>,
     releases: Vec<EmptyRelease>,
+    reload: Option<reload::Reload>,
     events: u64,
 }
 
@@ -319,11 +335,9 @@ impl UnloadingReplay {
                 .map_err(|_| UnloadingError::Overflow)?;
             available[row.pool][spot] = Some(row.finish);
         }
-        let roster = EntityRoster::new(
-            work.iter().map(|row| row.car),
-            [],
-            work.iter().map(|row| (row.job.car, row.custodian)),
-        )?;
+        // A later pickup must inherit *all* locations and consists. Keep the
+        // complete admitted roster private. Only job cars get observer rows.
+        let roster = source.roster().clone();
         let binding = wire::input(source, &sites, &work);
         let config = SchedulerConfig::new(binding, source.epoch(), FrontierLimits::DEFAULT, [])?;
         let registry = EntityKindRegistry::built_in().map_err(|_| UnloadingError::Snapshot)?;
@@ -388,6 +402,7 @@ impl UnloadingReplay {
             placements: Vec::new(),
             completions: Vec::new(),
             releases: Vec::new(),
+            reload: None,
             events: 0,
         })
     }
@@ -418,6 +433,7 @@ impl UnloadingReplay {
         let mut placement = None;
         let mut completion = None;
         let mut release = None;
+        let mut reload = self.reload;
         match event {
             wire::Event::Start(_) => {
                 if key.t != row.start
@@ -479,6 +495,39 @@ impl UnloadingReplay {
                     reported: key,
                 });
             }
+            wire::Event::ReloadPlace(_, binding) => {
+                let work = reload.as_mut().ok_or(UnloadingError::Snapshot)?;
+                if work.binding != binding
+                    || work.job.car != row.job.car
+                    || progress.reported != Some(work.job.release)
+                    || key.t != work.job.placed_at
+                    || key <= work.job.decision
+                    || work.placed.is_some()
+                    || occupant.is_some()
+                    || car.load != Kg::ZERO
+                {
+                    return Err(UnloadingError::Snapshot);
+                }
+                *occupant = Some(event.index());
+                work.placed = Some(key);
+            }
+            wire::Event::ReloadFinish(_, binding) => {
+                let work = reload.as_mut().ok_or(UnloadingError::Snapshot)?;
+                if work.binding != binding
+                    || work.job.car != row.job.car
+                    || key.t != work.job.ready_at
+                    || key <= work.placed.ok_or(UnloadingError::Snapshot)?
+                    || work.completed.is_some()
+                    || *occupant != Some(event.index())
+                {
+                    return Err(UnloadingError::Snapshot);
+                }
+                car = self
+                    .roster
+                    .checked_reload(row.job.car, row.custodian, work.job.payload)?;
+                *occupant = None;
+                work.completed = Some(key);
+            }
         }
         let events = self.events.checked_add(1).ok_or(UnloadingError::Overflow)?;
         let writes = BTreeMap::from([
@@ -517,7 +566,12 @@ impl UnloadingReplay {
             self.roster
                 .unload(row.job.car, row.custodian, row.car.load)
                 .expect("prepared unloading transition");
+        } else if matches!(event, wire::Event::ReloadFinish(..)) {
+            self.roster
+                .reload(row.job.car, row.custodian, car.load)
+                .expect("prepared loading transition");
         }
+        self.reload = reload;
         self.pools[row.pool].busy = busy;
         self.progress[index] = progress;
         if let Some(value) = start {
@@ -630,18 +684,21 @@ impl UnloadingReplay {
         bytes: &[u8],
         digest: ContentHash,
     ) -> Result<Self, UnloadingError> {
-        let mut replay = Self::new(source, sites, jobs)?;
+        Self::new(source, sites, jobs)?.restore_prefix(bytes, digest)
+    }
+
+    fn restore_prefix(mut self, bytes: &[u8], digest: ContentHash) -> Result<Self, UnloadingError> {
         let restored =
-            Scheduler::<wire::Event>::restore(replay.scheduler.config().clone(), bytes, digest)?;
+            Scheduler::<wire::Event>::restore(self.scheduler.config().clone(), bytes, digest)?;
         if let Some(frontier) = restored.frontier().last() {
-            while replay.next_event().is_some_and(|next| next <= frontier) {
-                replay.step()?;
+            while self.next_event().is_some_and(|next| next <= frontier) {
+                self.step()?;
             }
         }
-        if replay.checkpoint().bytes() != bytes {
+        if self.checkpoint().bytes() != bytes {
             return Err(UnloadingError::Snapshot);
         }
-        Ok(replay)
+        Ok(self)
     }
 }
 

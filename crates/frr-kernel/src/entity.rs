@@ -20,6 +20,7 @@ use frr_core::{
     quantity::{Kg, Mm},
 };
 
+pub mod loading;
 mod switching;
 pub use switching::SwitchWork;
 
@@ -222,6 +223,42 @@ impl EntityRoster {
         expected: Kg,
     ) -> Result<(), EntityError> {
         let record = self.checked_unload(car, custodian, expected)?;
+        self.cars.insert(car, record);
+        Ok(())
+    }
+
+    /// A subsequent lading can affect only an empty, externally held car.
+    /// Check the new gross mass before a facility commits its transaction.
+    pub(crate) fn checked_reload(
+        &self,
+        car: EntityKey,
+        custodian: RailroadId,
+        load: Kg,
+    ) -> Result<Car, EntityError> {
+        let mut record = *self.cars.get(&car).ok_or(EntityError::UnknownCar(car))?;
+        self.require_external(car, custodian)?;
+        if record.load != Kg::ZERO {
+            return Err(EntityError::LoadMismatch {
+                car,
+                expected: Kg::ZERO,
+                actual: record.load,
+            });
+        }
+        if load == Kg::ZERO {
+            return Err(EntityError::InvalidCar(car));
+        }
+        record.load = load;
+        record.validate()?;
+        Ok(record)
+    }
+
+    pub(crate) fn reload(
+        &mut self,
+        car: EntityKey,
+        custodian: RailroadId,
+        load: Kg,
+    ) -> Result<(), EntityError> {
+        let record = self.checked_reload(car, custodian, load)?;
         self.cars.insert(car, record);
         Ok(())
     }

@@ -10,12 +10,15 @@ pub(super) enum Event {
     Place(u32),
     Finish(u32),
     Report(u32),
+    ReloadPlace(u32, ContentHash),
+    ReloadFinish(u32, ContentHash),
 }
 
 impl Event {
     pub(super) fn index(self) -> u32 {
         match self {
             Self::Start(i) | Self::Place(i) | Self::Finish(i) | Self::Report(i) => i,
+            Self::ReloadPlace(i, _) | Self::ReloadFinish(i, _) => i,
         }
     }
 }
@@ -33,22 +36,38 @@ impl Payload for Event {
                 Self::Place(_) => 1,
                 Self::Finish(_) => 2,
                 Self::Report(_) => 3,
+                Self::ReloadPlace(..) => 4,
+                Self::ReloadFinish(..) => 5,
             },
         ];
         bytes.extend_from_slice(&self.index().to_be_bytes());
+        if let Self::ReloadPlace(_, binding) | Self::ReloadFinish(_, binding) = self {
+            bytes.extend_from_slice(binding.as_bytes());
+        }
         bytes
     }
     fn decode(bytes: &[u8]) -> Result<Self, KernelFault> {
         let invalid = || KernelFault::InvalidSnapshot("unloading event");
-        if bytes.len() != 7 || bytes[..2] != [4, b'U'] {
+        if bytes.len() < 7 || bytes[..2] != [4, b'U'] {
             return Err(invalid());
         }
-        let index = u32::from_be_bytes(bytes[3..].try_into().expect("checked index bytes"));
+        let index = u32::from_be_bytes(bytes[3..7].try_into().expect("checked index bytes"));
+        if bytes[2] <= 3 && bytes.len() != 7 {
+            return Err(invalid());
+        }
         match bytes[2] {
             0 => Ok(Self::Start(index)),
             1 => Ok(Self::Place(index)),
             2 => Ok(Self::Finish(index)),
             3 => Ok(Self::Report(index)),
+            4 | 5 => {
+                let binding = ContentHash::from_slice(&bytes[7..]).map_err(|_| invalid())?;
+                Ok(if bytes[2] == 4 {
+                    Self::ReloadPlace(index, binding)
+                } else {
+                    Self::ReloadFinish(index, binding)
+                })
+            }
             _ => Err(invalid()),
         }
     }
