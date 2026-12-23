@@ -1,0 +1,727 @@
+/** The national twin's page: the map, its colours, the week's trains, the clock and the panels. */
+import { facts as readFacts, network, tile, type Facts, type Network, type Route, type Service, type Terminal } from "./data";
+import { NationalMap } from "./map";
+import { CARS, KINDS, ROADS, WEEK, plan, stretch, timeAll, trains, week, type Group, type Road, type Week } from "./ops";
+
+declare const __NATIONAL__: { lines: string; facts: string; routes: string; terminals: string; service: string; tiles: string; line: string; fleet: string; kits: string; packs: Record<string, string>; source: string };
+const urls = __NATIONAL__;
+
+const COLOUR: Record<string, [number, number, number]> = {
+  BNSF: [255, 122, 61],
+  UP: [255, 200, 97],
+  CSXT: [95, 180, 255],
+  NS: [126, 232, 199],
+  CN: [255, 107, 129],
+  CPKC: [183, 155, 255],
+};
+const OTHER: [number, number, number] = [112, 104, 97];
+const NAMES: Record<string, string> = { BNSF: "BNSF Railway", UP: "Union Pacific", CSXT: "CSX", NS: "Norfolk Southern", CN: "CN", CPKC: "CPKC" };
+const CLASSES: [code: string, label: string, rgb: [number, number, number]][] = [
+  ["M", "Main line", [236, 226, 212]],
+  ["Y", "Yard", [126, 232, 199]],
+  ["S", "Siding", [183, 155, 255]],
+  ["I", "Industry track", [255, 200, 97]],
+  ["O", "Other track (O)", [140, 132, 124]],
+  ["AXRTF", "Codes A, X, R, T, F as filed", [78, 74, 70]],
+];
+const TRACKS: [label: string, rgb: [number, number, number]][] = [
+  ["Not given", [70, 66, 62]],
+  ["Single track", [150, 142, 134]],
+  ["Double track", [255, 200, 97]],
+  ["Three or more", [255, 122, 61]],
+];
+/** Width of a line, in sixteenths of a pixel, by network class. */
+const WIDTH: Record<string, number> = { M: 22, O: 12, Y: 9, S: 10, I: 9, X: 8, A: 7, R: 7, T: 8, F: 8 };
+
+const fixed = (n: number, places = 0) => n.toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places });
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+export async function mount(root: HTMLElement) {
+  const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s)!;
+  const canvas = $<HTMLCanvasElement>(".nt-map");
+  const marks = $<SVGSVGElement>(".nt-marks");
+  const tip = $(".nt-tip");
+  const wait = $("[data-wait]");
+  const say = (text: string) => ($("[data-wait-text]").textContent = text);
+  const engine = $("[data-engine]");
+  const ran = $("[data-ran]");
+
+  let net: Network;
+  try {
+    net = await network(urls.lines);
+  } catch (error) {
+    console.error(error);
+    say("The track didn't download. Reload the page to try again.");
+    return;
+  }
+  let map: NationalMap;
+  try {
+    map = new NationalMap(canvas, net);
+  } catch (error) {
+    console.error(error);
+    say("This browser can't draw the map: it has no WebGL2.");
+    return;
+  }
+
+  let routes: Route[] = [], terminals: Record<string, Record<string, Terminal | null>> = {}, svc: Service | null = null;
+  let w = 0;
+  let weeks = {} as Record<Road, Week>;
+  let groups: Group[] = [];
+  let generation = 0;
+  let t = 0.4 * WEEK;
+  let pace = 4;
+  let playing = false;
+  let moveQueued = false;
+  let strokes = new Float32Array(8 * 4096);
+  const running: Record<string, number> = {};
+  const atTerminal = new Map<string, number>();
+  /** The trains on the map now, and which train each drawn piece belongs to, so one can be pointed at. */
+  let shown: { g: Group; trip: number; start: number }[] = [];
+  let pieceTrain = new Int32Array(4096);
+  let drawnPieces = 0;
+
+  /* ---------- The view ---------- */
+  // The lower 48, as the data script measured it, so Alaska and Hawaii don't shrink the opening view.
+  const [bx0, by0, bx1, by1] = net.lower48;
+  const bounds = { x0: bx0!, y0: by0!, x1: bx1!, y1: by1! };
+  /** The part of the map no panel covers, in CSS pixels. */
+  const open = () => {
+    const box = root.getBoundingClientRect();
+    const r = (sel: string) => {
+      const n = root.querySelector<HTMLElement>(sel);
+      const b = n && n.offsetParent ? n.getBoundingClientRect() : null;
+      return b && b.width ? b : null;
+    };
+    const left = r(".nt-left"), right = r(".nt-right"), head = r(".nt-head"), foot = r(".nt-engine") ?? r(".nt-tabs");
+    return {
+      x0: (left ? left.right - box.left : 0) + 12,
+      x1: (right ? right.left - box.left : box.width) - 12,
+      y0: (head ? head.bottom - box.top : 0) + 8,
+      y1: (foot ? foot.top - box.top : box.height) - 8,
+    };
+  };
+  const fit = () => {
+    map.resize();
+    const o = open();
+    const bw = bounds.x1 - bounds.x0, bh = bounds.y1 - bounds.y0;
+    map.view.scale = Math.min(((o.x1 - o.x0) * 0.97) / bw, ((o.y1 - o.y0) * 0.97) / bh);
+    map.view.x = (bounds.x0 + bounds.x1) / 2 - ((o.x0 + o.x1) / 2 - map.width / 2) / map.view.scale;
+    map.view.y = (bounds.y0 + bounds.y1) / 2 + ((o.y0 + o.y1) / 2 - map.height / 2) / map.view.scale;
+    moved();
+  };
+  const MIN = 1 / 20_000, MAX = 2;
+  const zoomAt = (sx: number, sy: number, factor: number) => {
+    const [mx, my] = map.toMap(sx, sy);
+    map.view.scale = Math.min(MAX, Math.max(MIN, map.view.scale * factor));
+    const [nx, ny] = map.toMap(sx, sy);
+    map.view.x += mx - nx;
+    map.view.y += my - ny;
+    moved();
+  };
+
+  /* ---------- Colours ---------- */
+  let mode = "owner";
+  let focus: Road | null = null;
+  const roadBit = (r: string) => 1 << net.roads.indexOf(r);
+  function style() {
+    const rgba = new Uint8Array(net.links * 4);
+    for (let i = 0; i < net.links; i++) {
+      const code = net.nets[net.net[i]!] ?? "X";
+      let c: [number, number, number] = OTHER, w = WIDTH[code] ?? 8;
+      const owner = net.owners[net.owner[i]!]!;
+      if (mode === "owner") {
+        c = COLOUR[owner] ? dim(COLOUR[owner]!, 0.66) : OTHER;
+        if (focus && owner !== focus) (c = dim(c, 0.4)), (w *= 0.8);
+        if (!COLOUR[owner]) c = dim(c, focus ? 0.5 : 0.9);
+      } else if (mode === "class") {
+        c = (CLASSES.find(([k]) => k.includes(code)) ?? CLASSES[5]!)[2];
+      } else if (mode === "tracks") {
+        const t = net.tracks[i]!;
+        c = TRACKS[Math.min(3, t)]![1];
+        if (t >= 2) w *= 1.25;
+      } else {
+        const r = focus ?? "BNSF";
+        const listed = net.rights[i]! & roadBit(r);
+        c = listed ? (owner === r ? COLOUR[r]! : mix(COLOUR[r]!, [255, 255, 255], 0.55)) : dim(OTHER, 0.45);
+        if (!listed) w *= 0.75;
+      }
+      // Ferry crossings (F) are drawn as no track: they would be straight lines across the water.
+      rgba.set([c[0], c[1], c[2], code === "F" ? 0 : Math.max(1, Math.min(255, Math.round(w)))], i * 4);
+    }
+    map.setStyle(rgba);
+    legend();
+  }
+  const dim = (c: [number, number, number], f: number): [number, number, number] => [c[0] * f, c[1] * f, c[2] * f].map(Math.round) as any;
+  const mix = (a: [number, number, number], b: [number, number, number], f: number): [number, number, number] => a.map((v, i) => Math.round(v + (b[i]! - v) * f)) as any;
+  const hex = (c: [number, number, number]) => `rgb(${c.join(" ")})`;
+  function legend() {
+    const rows =
+      mode === "owner"
+        ? [...ROADS.map((r) => [NAMES[r]!, dim(COLOUR[r]!, 0.66)] as const), ["Every other owner", OTHER] as const]
+        : mode === "class"
+          ? CLASSES.map(([, l, c]) => [l, c] as const)
+          : mode === "tracks"
+            ? TRACKS
+            : [[`Owned by ${focus ?? "BNSF"}`, COLOUR[focus ?? "BNSF"]!] as const, [`${focus ?? "BNSF"} runs as a tenant`, mix(COLOUR[focus ?? "BNSF"]!, [255, 255, 255], 0.55)] as const, ["Not listed for it", dim(OTHER, 0.45)] as const];
+    $("[data-legend]").innerHTML = rows.map(([l, c]) => `<li><i style="background:${hex(c as any)}"></i>${esc(l)}</li>`).join("");
+    $("[data-mode-note]").textContent =
+      mode === "rights"
+        ? `Track the federal file lists ${focus ?? "BNSF"} on, as owner or under trackage rights. Pick a railroad below to see its reach.`
+        : mode === "class"
+          ? "Network classes as the federal file codes them. Zoom in on a city to see its yards track by track."
+          : mode === "tracks"
+            ? "Main tracks side by side, where the file gives a count."
+            : "Each link's first-listed owner. Pick a railroad to bring its lines forward.";
+  }
+  style();
+  fit();
+  wait.hidden = true;
+  // The index the pointer searches is built when the page is idle, so the first hover doesn't wait for it.
+  ("requestIdleCallback" in window ? requestIdleCallback : setTimeout)(() => map.indexLinks(), { timeout: 3000 } as any);
+
+  /* ---------- Moving and zooming ---------- */
+  const pointers = new Map<number, [number, number]>();
+  let pinch: { d: number; scale: number; mx: number; my: number } | null = null;
+  let dragged = 0;
+  canvas.addEventListener("pointerdown", (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
+    dragged = 0;
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()] as [[number, number], [number, number]];
+      const [mx, my] = map.toMap((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), scale: map.view.scale, mx, my };
+    }
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    const was = pointers.get(e.pointerId);
+    if (!was) return hover(e.offsetX, e.offsetY);
+    const now: [number, number] = [e.offsetX, e.offsetY];
+    pointers.set(e.pointerId, now);
+    if (pointers.size === 2 && pinch) {
+      const [a, b] = [...pointers.values()] as [[number, number], [number, number]];
+      const cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2;
+      map.view.scale = Math.min(MAX, Math.max(MIN, (pinch.scale * Math.hypot(a[0] - b[0], a[1] - b[1])) / Math.max(1, pinch.d)));
+      const [nx, ny] = map.toMap(cx, cy);
+      map.view.x += pinch.mx - nx;
+      map.view.y += pinch.my - ny;
+      dragged = 99;
+    } else if (pointers.size === 1) {
+      map.view.x -= (now[0] - was[0]) / map.view.scale;
+      map.view.y += (now[1] - was[1]) / map.view.scale;
+      dragged += Math.abs(now[0] - was[0]) + Math.abs(now[1] - was[1]);
+    }
+    tip.hidden = true;
+    moved();
+  });
+  const up = (e: PointerEvent) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+  };
+  canvas.addEventListener("pointerup", (e) => {
+    if (dragged < 6 && e.pointerType !== "touch") choose(e.offsetX, e.offsetY);
+    else if (dragged < 6) {
+      // A tap on a train rides it; anywhere else it says what the track is.
+      const train = trainAt(e.offsetX, e.offsetY);
+      if (train) open3d(train);
+      else hover(e.offsetX, e.offsetY);
+    }
+    up(e);
+  });
+  canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("pointerleave", () => (tip.hidden = true));
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0016)));
+    },
+    { passive: false },
+  );
+  canvas.addEventListener("dblclick", (e) => zoomAt(e.offsetX, e.offsetY, 2.5));
+  canvas.addEventListener("keydown", (e) => {
+    const step = 80 / map.view.scale;
+    const keys: Record<string, () => void> = {
+      ArrowLeft: () => (map.view.x -= step),
+      ArrowRight: () => (map.view.x += step),
+      ArrowUp: () => (map.view.y += step),
+      ArrowDown: () => (map.view.y -= step),
+      "+": () => zoomAt(map.width / 2, map.height / 2, 1.6),
+      "=": () => zoomAt(map.width / 2, map.height / 2, 1.6),
+      "-": () => zoomAt(map.width / 2, map.height / 2, 1 / 1.6),
+      "0": fit,
+    };
+    if (!keys[e.key]) return;
+    e.preventDefault();
+    keys[e.key]!();
+    moved();
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-zoom]").forEach((b) =>
+    b.addEventListener("click", () => (b.dataset.zoom === "fit" ? fit() : zoomAt(map.width / 2, map.height / 2, b.dataset.zoom === "in" ? 2 : 0.5))),
+  );
+  new ResizeObserver(() => {
+    map.resize();
+    moved();
+  }).observe(canvas);
+
+  /* ---------- Close in: full shapes, a tile at a time ---------- */
+  const loaded = new Set<string>(), loading = new Set<string>();
+  const tiles = new Set(net.tiles.map(([x, y]) => `${x}_${y}`));
+  function fetchTiles() {
+    if (map.view.scale < 1 / 60) return;
+    const [x0, y1] = map.toMap(0, 0), [x1, y0] = map.toMap(map.width, map.height);
+    const want: string[] = [];
+    // A link sits in the tile of its first point, so links reaching in from a neighbour need that neighbour too.
+    for (let tx = Math.floor(x0 / net.tile) - 1; tx <= Math.floor(x1 / net.tile); tx++)
+      for (let ty = Math.floor(y0 / net.tile) - 1; ty <= Math.floor(y1 / net.tile); ty++) {
+        const k = `${tx}_${ty}`;
+        if (tiles.has(k) && !loaded.has(k) && !loading.has(k)) want.push(k);
+      }
+    for (const k of want.slice(0, Math.max(0, 6 - loading.size))) {
+      loading.add(k);
+      tile(`${urls.tiles}/${k}.bin.gz`)
+        .then((t) => {
+          loaded.add(k);
+          map.addTile(k, t);
+        })
+        .catch((e) => console.warn(`Tile ${k}:`, e))
+        .finally(() => {
+          loading.delete(k);
+          fetchTiles();
+        });
+    }
+  }
+
+  /* ---------- Scale bar and terminals follow the view ---------- */
+  function moved() {
+    map.redraw();
+    if (moveQueued) return;
+    moveQueued = true;
+    requestAnimationFrame(() => {
+      moveQueued = false;
+      fetchTiles();
+      scaleBar();
+      if (!playing) drawTrains();
+      placeMarks();
+    });
+  }
+  function scaleBar() {
+    const metres = 110 / map.view.scale;
+    const miles = metres / 1609.344;
+    const nice = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].reduce((p, n) => (n <= miles ? n : p), 0.1);
+    $("[data-scale-bar]").style.width = `${(nice * 1609.344 * map.view.scale).toFixed(1)}px`;
+    $("[data-scale]").textContent = `${nice < 1 ? nice : fixed(nice)} mi`;
+  }
+
+  /* ---------- Pointing at the track ---------- */
+  let facts: Facts | null = null;
+  /** The train drawn nearest a point of the screen, within a few pixels. */
+  function trainAt(sx: number, sy: number) {
+    let best = 14 * 14, which = -1;
+    for (let i = 0; i < drawnPieces; i++) {
+      const p = i * 7;
+      const [ax, ay] = map.toScreen(pieces[p]!, pieces[p + 1]!), [bx, by] = map.toScreen(pieces[p + 2]!, pieces[p + 3]!);
+      const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
+      const u = l > 0 ? Math.max(0, Math.min(1, ((sx - ax) * dx + (sy - ay) * dy) / l)) : 0;
+      const d = (ax + u * dx - sx) ** 2 + (ay + u * dy - sy) ** 2;
+      if (d < best) {
+        best = d;
+        which = pieceTrain[i]!;
+      }
+    }
+    return which >= 0 ? shown[which]! : null;
+  }
+  function hover(sx: number, sy: number) {
+    const train = trainAt(sx, sy);
+    canvas.style.cursor = train ? "pointer" : "";
+    if (train) {
+      const { g } = train;
+      tip.innerHTML = `<p class="nt-tip-train"><strong>${esc(NAMES[g.road] ?? g.road)} ${g.kind === "Manifest" ? "manifest" : g.kind.toLowerCase()} train</strong> ${esc(g.route.from)} to ${esc(g.route.to)}<br>${fixed(g.cars)} cars · ${fixed(g.milliMph / 1000, 1)} mph</p><p class="nt-tip-go">Click to ride it in 3D</p>`;
+      tip.hidden = false;
+      const w = tip.offsetWidth, h = tip.offsetHeight;
+      tip.style.transform = `translate(${Math.min(map.width - w - 8, sx + 14)}px, ${sy + h + 18 > map.height ? sy - h - 14 : sy + 14}px)`;
+      return;
+    }
+    const link = map.pick(sx, sy);
+    if (link < 0) return void (tip.hidden = true);
+    const owner = net.owners[net.owner[link]!] || "Not given";
+    const code = net.nets[net.net[link]!] ?? "?";
+    const rights = net.roads.filter((r, i) => net.rights[link]! & (1 << i) && r !== owner);
+    const rows: [string, string][] = [
+      ["Owner", owner],
+      ["Class", `${CLASSES.find(([k]) => k.includes(code))?.[1] ?? code} (${code})`],
+      ["Tracks", net.tracks[link] ? String(net.tracks[link]) : "Not given"],
+    ];
+    if (rights.length) rows.push(["Also runs here", rights.join(", ")]);
+    if (facts) {
+      const sub = facts.subs[facts.sub[link]!], yard = facts.yards[facts.yard[link]!];
+      if (sub) rows.push(["Subdivision", sub]);
+      if (yard) rows.push(["Yard", yard]);
+      rows.push(["Length", `${fixed(facts.miles[link]! / 1000, 2)} mi`], ["Federal link", String(facts.arc[link])]);
+    }
+    tip.innerHTML = `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+    tip.hidden = false;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.transform = `translate(${Math.min(map.width - w - 8, sx + 14)}px, ${sy + h + 18 > map.height ? sy - h - 14 : sy + 14}px)`;
+  }
+  /* ---------- One train in 3D ---------- */
+  let riding: { close(): void } | null = null, opening = false;
+  const rideHost = $("[data-ride]");
+  async function open3d({ g, trip, start }: { g: Group; trip: number; start: number }) {
+    if (riding || opening || !svc) return;
+    opening = true;
+    const wasPlaying = playing;
+    play(false);
+    tip.hidden = true;
+    rideHost.hidden = false;
+    // Over the whole page, the site's header included, while it is open.
+    document.body.append(rideHost);
+    document.documentElement.classList.add("nt-riding");
+    rideHost.innerHTML = `<p class="rd-wait">Loading the 3D view…</p>`;
+    history.pushState({ ride: true }, "", "#ride");
+    const done = () => {
+      riding = null;
+      rideHost.hidden = true;
+      rideHost.innerHTML = "";
+      root.append(rideHost);
+      document.documentElement.classList.remove("nt-riding");
+      if (location.hash === "#ride") history.back();
+      if (wasPlaying) play(true);
+      canvas.focus({ preventScroll: true });
+    };
+    try {
+      const [{ ride }, known] = await Promise.all([import("../ride/ride"), facts ? Promise.resolve(facts) : readFacts(urls.facts)]);
+      facts = known;
+      riding = await ride({
+        host: rideHost,
+        group: g,
+        trip,
+        start,
+        t,
+        weekOf: svc.weeks[w]!,
+        week: weeks[g.road],
+        net,
+        facts: known,
+        tiles: urls.tiles,
+        line: urls.line,
+        fleet: urls.fleet || undefined,
+        kits: urls.kits || undefined,
+        packs: [urls.packs[g.road], urls.packs.fleet].filter((u): u is string => !!u),
+        source: urls.source,
+        onClose: done,
+      });
+    } catch (error) {
+      console.error(error);
+      rideHost.innerHTML = `<div class="rd rd-failed"><p>The 3D view couldn't start: ${esc(String((error as Error)?.message ?? error))}</p><button type="button" class="rd-close">Back to the map</button></div>`;
+      rideHost.querySelector("button")!.addEventListener("click", done);
+    } finally {
+      opening = false;
+    }
+  }
+  addEventListener("popstate", () => {
+    if (riding && location.hash !== "#ride") riding.close();
+  });
+  // From the panel (and the keyboard): the train drawn nearest the middle of the map.
+  $("[data-ride-any]").addEventListener("click", () => {
+    // A developer's switch: ?rdkind=Intermodal (or Coal, Grain, …) rides the nearest train of that kind.
+    const kind = new URLSearchParams(location.search).get("rdkind");
+    let best = Infinity, which = -1;
+    for (let i = 0; i < drawnPieces; i++) {
+      if (kind && String(shown[pieceTrain[i]!]?.g.kind) !== kind) continue;
+      const [sx, sy] = map.toScreen(pieces[i * 7]!, pieces[i * 7 + 1]!);
+      const d = (sx - map.width / 2) ** 2 + (sy - map.height / 2) ** 2;
+      if (d < best) {
+        best = d;
+        which = pieceTrain[i]!;
+      }
+    }
+    if (which >= 0) open3d(shown[which]!);
+  });
+
+  function choose(sx: number, sy: number) {
+    const train = trainAt(sx, sy);
+    if (train) return void open3d(train);
+    const link = map.pick(sx, sy);
+    const owner = link >= 0 ? net.owners[net.owner[link]!]! : "";
+    pick((ROADS as readonly string[]).includes(owner) ? (owner as Road) : null);
+  }
+
+  /* ---------- Controls ---------- */
+  const pressed = (sel: string, on: (b: HTMLButtonElement) => boolean) => root.querySelectorAll<HTMLButtonElement>(sel).forEach((b) => b.setAttribute("aria-pressed", String(on(b))));
+  root.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((b) =>
+    b.addEventListener("click", () => {
+      mode = b.dataset.mode!;
+      pressed("[data-mode]", (o) => o === b);
+      style();
+    }),
+  );
+  root.querySelectorAll<HTMLButtonElement>("[data-road]").forEach((b) => b.addEventListener("click", () => pick(focus === b.dataset.road ? null : (b.dataset.road as Road))));
+  function pick(road: Road | null) {
+    focus = road;
+    pressed("[data-road]", (o) => o.dataset.road === road);
+    style();
+    report();
+    placeMarks();
+    drawTrains();
+  }
+  root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b) =>
+    b.addEventListener("click", () => {
+      root.dataset.sheet = root.dataset.sheet === b.dataset.tab ? "" : b.dataset.tab!;
+      pressed("[data-tab]", (o) => o.dataset.tab === root.dataset.sheet);
+    }),
+  );
+
+  /* ---------- The week's trains ---------- */
+  say("Loading the weekly reports");
+  try {
+    [facts, routes, terminals, svc] = await Promise.all([
+      readFacts(urls.facts),
+      fetch(urls.routes).then((r) => r.json()).then((j) => j.routes as Route[]),
+      fetch(urls.terminals).then((r) => r.json()),
+      fetch(urls.service).then((r) => r.json()),
+    ]);
+  } catch (error) {
+    console.error(error);
+    engine.dataset.engine = "failed";
+    ran.textContent = "The weekly reports didn't download. Reload the page to try again.";
+    return;
+  }
+  const reports = svc!;
+  const slider = $<HTMLInputElement>("[data-week]");
+  slider.max = String(reports.weeks.length - 1);
+  slider.value = slider.max;
+  w = reports.weeks.length - 1;
+  const assume = () => {
+    $("[data-assume]").innerHTML = [
+      `Train sizes: ${KINDS.map((k) => `${k.toLowerCase()} ${CARS[k]} ${k === "Intermodal" ? "units" : "cars"}`).join(", ")}. The reports count cars, not trains.`,
+      "Cars go between a railroad's own reporting terminals, an equal share to each pair, because the reports don't say where cars go. Terminals under 50 miles apart count as one place.",
+      "Coal, grain and automotive carloads ride unit trains at those trains' reported speeds. Every other carload rides a manifest train, and containers and trailers ride intermodal trains. A kind with no speed of its own that week uses the railroad's system average.",
+      "A terminal's dwell, where the report names it, holds every train that ends there; elsewhere the railroad's system dwell does.",
+      "Before CPKC's first report on 14 May 2025, its lines use CP's and KCS's own reports, averaged.",
+      "The routes follow track the federal file lists each railroad on. They show where the railroad could run, not its operating plan.",
+    ]
+      .map((s) => `<li>${esc(s)}</li>`)
+      .join("");
+  };
+  assume();
+  async function load() {
+    const mine = ++generation;
+    const label = `week of ${day(reports.weeks[w]!)}`;
+    $("[data-week-label]").textContent = `Reports for the ${label}`;
+    for (const road of ROADS) weeks[road] = week(reports, road, terminals[road] ?? {}, w);
+    groups = plan(net, facts!, routes, weeks);
+    report();
+    placeMarks();
+    drawTrains();
+    engine.dataset.engine = "busy";
+    const started = performance.now();
+    let last = 0;
+    try {
+      await timeAll(
+        groups,
+        facts!,
+        net,
+        label,
+        (done, total) => {
+          ran.innerHTML = `<b>replay-corridor</b> has timed ${fixed(done)} of ${fixed(total)} trips`;
+          if (performance.now() - last > 1000) {
+            last = performance.now();
+            if (!playing) drawTrains();
+            report();
+          }
+        },
+        () => mine !== generation,
+      );
+    } catch (error) {
+      console.error(error);
+      engine.dataset.engine = "failed";
+      ran.textContent = "The kernel didn't run. Reload the page to try again.";
+      return;
+    }
+    if (mine !== generation) return;
+    const events = groups.reduce((n, g) => n + g.events, 0);
+    engine.dataset.engine = "done";
+    ran.innerHTML = `<b>${fixed(groups.length)} trips</b><b>${fixed(events)} kernel events</b><b>${((performance.now() - started) / 1000).toFixed(1)} s in your browser</b>`;
+    ran.title = `cargo xtask replay-corridor, one run per route and train kind. First trace ${groups[0]?.trace ?? ""}`;
+    report();
+    drawTrains();
+  }
+  let weekTimer = 0;
+  slider.addEventListener("input", () => {
+    w = +slider.value;
+    $("[data-week-label]").textContent = `Reports for the week of ${day(reports.weeks[w]!)}`;
+    clearTimeout(weekTimer);
+    weekTimer = window.setTimeout(load, 180);
+  });
+
+  /* ---------- Drawing the trains ---------- */
+  /** Each train's track pieces, gathered before they are written as a dark edge under a bright core. */
+  let pieces = new Float32Array(7 * 4096);
+  function drawTrains() {
+    let n = 0;
+    shown = [];
+    for (const r of ROADS) running[r] = 0;
+    atTerminal.clear();
+    const shape = (link: number) => map.shape(link);
+    // A train is at least ten pixels long, so it can be seen across the whole country, and as wide as a car
+    // (3.2 m) once that is wider than three pixels.
+    const least = (10 / map.view.scale) * 1000;
+    const core = Math.max(focus ? 3.6 : 3, 3.2 * map.view.scale);
+    trains(
+      groups,
+      t,
+      ({ group: g, head, rear, trip, start }) => {
+        running[g.road]!++;
+        if (focus && g.road !== focus) return;
+        const which = shown.push({ g, trip, start }) - 1;
+        const c = COLOUR[g.road]!;
+        // Trains are lighter than their railroad's track: intermodal lightest, unit trains least.
+        const rgb = mix(c, [255, 255, 255], g.kind === "Intermodal" ? 0.62 : g.kind === "Manifest" ? 0.45 : 0.3);
+        stretch(g, Math.max(0, Math.min(rear, head - least)), head, shape, (x0, y0, x1, y1) => {
+          if ((n + 1) * 7 > pieces.length) {
+            const grown = new Float32Array(pieces.length * 2);
+            grown.set(pieces);
+            pieces = grown;
+          }
+          pieces.set([x0, y0, x1, y1, rgb[0] / 255, rgb[1] / 255, rgb[2] / 255], n * 7);
+          if (n >= pieceTrain.length) {
+            const grown = new Int32Array(pieceTrain.length * 2);
+            grown.set(pieceTrain);
+            pieceTrain = grown;
+          }
+          pieceTrain[n] = which;
+          n++;
+        });
+      },
+      (g, staying) => atTerminal.set(`${g.road}|${g.route.to}`, (atTerminal.get(`${g.road}|${g.route.to}`) ?? 0) + staying),
+    );
+    if (strokes.length < n * 16) strokes = new Float32Array(n * 24);
+    for (let i = 0; i < n; i++) {
+      const p = i * 7;
+      // Under every core, a dark edge: widths go to the shader as pixels / 16.
+      strokes.set([pieces[p]!, pieces[p + 1]!, pieces[p + 2]!, pieces[p + 3]!, 0.027, 0.035, 0.047, (core + 2.6) / 16], i * 8);
+      strokes.set([pieces[p]!, pieces[p + 1]!, pieces[p + 2]!, pieces[p + 3]!, pieces[p + 4]!, pieces[p + 5]!, pieces[p + 6]!, core / 16], (n + i) * 8);
+    }
+    map.setStrokes(strokes, n * 2);
+    drawnPieces = n;
+    for (const r of ROADS) $(`[data-running="${r}"]`).textContent = fixed(running[r]!);
+  }
+
+  /* ---------- Terminals ---------- */
+  function placeMarks() {
+    if (!weeks.BNSF) return;
+    const out: string[] = [];
+    for (const road of ROADS) {
+      if (focus && road !== focus) continue;
+      const c = hex(COLOUR[road]!);
+      for (const [name, at] of Object.entries(terminals[road] ?? {})) {
+        if (!at) continue;
+        const [sx, sy] = map.toScreen(at.x * net.unit, at.y * net.unit);
+        if (sx < -40 || sy < -40 || sx > map.width + 40 || sy > map.height + 40) continue;
+        const hours = weeks[road].dwell[name];
+        const r = 3 + Math.sqrt(Math.max(0, hours ?? 0)) * (focus ? 1.15 : 0.8);
+        out.push(
+          `<g transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)})"><circle r="${r.toFixed(1)}" style="--c:${c}"/>${focus || map.view.scale > 1 / 900 ? `<text x="${(r + 4).toFixed(1)}" y="4">${esc(name.replace(/,.*$/, ""))}${hours !== null ? ` · ${hours.toFixed(1)} h` : ""}</text>` : ""}</g>`,
+        );
+      }
+    }
+    marks.innerHTML = out.join("");
+  }
+
+  /* ---------- The panel of reports ---------- */
+  function spark(values: (number | null)[], at: number) {
+    const v = values.map((x, i) => [i, x] as const).filter((p): p is readonly [number, number] => p[1] !== null);
+    if (v.length < 2) return "";
+    const lo = Math.min(...v.map((p) => p[1])), hi = Math.max(...v.map((p) => p[1]));
+    const X = (i: number) => (i / (values.length - 1)) * 200, Y = (y: number) => 34 - ((y - lo) / (hi - lo || 1)) * 30;
+    const d = v.map(([i, y], k) => `${k ? "L" : "M"}${X(i).toFixed(1)} ${Y(y).toFixed(1)}`).join("");
+    const here = values[at];
+    return `<svg class="nt-spark" viewBox="0 0 200 38" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/>${here != null ? `<circle cx="${X(at).toFixed(1)}" cy="${Y(here).toFixed(1)}" r="3"/>` : ""}</svg>`;
+  }
+  function report() {
+    const panel = $("[data-report]");
+    if (!weeks.BNSF || !svc) return;
+    const timed = groups.filter((g) => g.transit !== null);
+    if (!focus) {
+      panel.innerHTML = `<h2>The week's reports</h2><p class="nt-note">Week of ${day(svc!.weeks[w]!)}, as each railroad reported it to the Surface Transportation Board. Pick a railroad for its terminals and trains.</p>
+<table class="nt-table"><thead><tr><th>Railroad</th><th>Train speed</th><th>Terminal dwell</th><th>Carloads out</th></tr></thead><tbody>${ROADS.map((r) => {
+        const k = weeks[r];
+        const cars = Object.values(k.carloads).reduce((a, b) => a + b, 0);
+        return `<tr data-row="${r}"><th><i style="--c:var(--r-${r})"></i>${r}</th><td>${k.system.speed !== null ? `${k.system.speed.toFixed(1)} mph` : "—"}</td><td>${k.system.dwell !== null ? `${k.system.dwell.toFixed(1)} h` : "—"}</td><td>${cars ? fixed(cars) : "—"}</td></tr>`;
+      }).join("")}</tbody></table>
+<p class="nt-note">${fixed(timed.length)} of ${fixed(groups.length)} trips timed. Train speed and dwell are system averages; carloads out are originated carloads plus intermodal units.</p>`;
+      panel.querySelectorAll<HTMLElement>("[data-row]").forEach((tr) => tr.addEventListener("click", () => pick(tr.dataset.row as Road)));
+      return;
+    }
+    const k = weeks[focus];
+    const series = svc!.series[k.reporters[0]!] ?? {};
+    const sysKey = Object.keys(series.speed ?? {}).find((s) => /^System/.test(s));
+    const mine = groups.filter((g) => g.road === focus);
+    const speeds = KINDS.filter((kind) => k.speed[kind] !== undefined)
+      .map((kind) => {
+        const trainsPerDay = k.carloads[kind] / CARS[kind] / 7;
+        return `<tr><th>${kind}${k.speedFrom[kind] === "System" ? "<sup>*</sup>" : ""}</th><td>${k.speed[kind]!.toFixed(1)} mph</td><td>${trainsPerDay ? fixed(trainsPerDay, trainsPerDay < 10 ? 1 : 0) : "—"}</td></tr>`;
+      })
+      .join("");
+    const terms = Object.entries(k.dwell)
+      .sort((p, q) => (q[1] ?? -1) - (p[1] ?? -1))
+      .map(([name, hours]) => {
+        const there = atTerminal.get(`${focus}|${name}`) ?? 0;
+        return `<li><span>${esc(name)}</span><b>${hours !== null ? `${hours.toFixed(1)} h` : "—"}</b><small>${there ? `${fixed(there)} in the twin now` : ""}</small><i style="width:${Math.min(100, ((hours ?? 0) / 60) * 100).toFixed(1)}%"></i></li>`;
+      })
+      .join("");
+    const cars = k.commodities.slice(0, 6).map(([name, n]) => `<li><span>${esc(name)}</span><b>${fixed(n)}</b></li>`).join("");
+    panel.innerHTML = `<h2><i style="--c:var(--r-${focus})"></i>${esc(NAMES[focus]!)}</h2>
+<p class="nt-note">Reported by ${k.reporters.join(" and ")} for the week of ${day(svc!.weeks[w]!)}.</p>
+<div class="nt-figs"><div><b>${k.system.speed?.toFixed(1) ?? "—"}</b><span>mph, system</span></div><div><b>${k.system.dwell?.toFixed(1) ?? "—"}</b><span>h terminal dwell</span></div><div><b>${k.online !== null ? fixed(k.online) : "—"}</b><span>cars on line</span></div><div><b>${k.held !== null ? fixed(k.held, 1) : "—"}</b><span>trains held a day</span></div></div>
+${sysKey ? `<h3>System speed, ${day(svc!.weeks[0]!)} to ${day(svc!.weeks[svc!.weeks.length - 1]!)}</h3>${spark(series.speed![sysKey]!, w)}` : ""}
+<h3>Speed by train kind</h3><table class="nt-table"><thead><tr><th>Kind</th><th>Reported</th><th>Twin trains a day</th></tr></thead><tbody>${speeds}</tbody></table>
+${Object.values(k.speedFrom).includes("System") ? `<p class="nt-note"><sup>*</sup> No speed of its own this week; the system average stands in.</p>` : ""}
+<h3>Dwell at its terminals</h3><ul class="nt-bars">${terms}</ul>
+<h3>Carloads originated</h3><ul class="nt-list">${cars}</ul>
+<p class="nt-note">${fixed(mine.filter((g) => g.transit !== null).length)} of ${fixed(mine.length)} of its trips timed by the kernel.</p>`;
+  }
+
+  /* ---------- The clock ---------- */
+  const clock = $("[data-clock]");
+  const playButton = $<HTMLButtonElement>("[data-play]");
+  const showClock = () => {
+    const h = (((t % WEEK) + WEEK) % WEEK) / 3_600_000;
+    clock.textContent = `Day ${Math.floor(h / 24) + 1}, ${String(Math.floor(h % 24)).padStart(2, "0")}:${String(Math.floor((h * 60) % 60)).padStart(2, "0")}`;
+  };
+  let lastFrame = 0, lastPanel = 0;
+  function frame(now: number) {
+    if (!playing) return;
+    const dt = Math.min(0.1, (now - (lastFrame || now)) / 1000);
+    lastFrame = now;
+    t = (t + dt * pace * 3_600_000) % WEEK;
+    showClock();
+    drawTrains();
+    if (now - lastPanel > 1500 && focus) (lastPanel = now), report();
+    requestAnimationFrame(frame);
+  }
+  const play = (on: boolean) => {
+    playing = on;
+    playButton.setAttribute("aria-pressed", String(on));
+    playButton.setAttribute("aria-label", on ? "Pause" : "Play");
+    lastFrame = 0;
+    if (on) requestAnimationFrame(frame);
+  };
+  playButton.addEventListener("click", () => play(!playing));
+  root.querySelectorAll<HTMLButtonElement>("[data-pace]").forEach((b) =>
+    b.addEventListener("click", () => {
+      pace = +b.dataset.pace!;
+      pressed("[data-pace]", (o) => o === b);
+    }),
+  );
+  document.addEventListener("visibilitychange", () => document.hidden && playing && play(false));
+  showClock();
+  say("");
+  // The clock runs while the kernel works: each train joins the map as soon as its trip is timed.
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) play(true);
+  await load();
+}
+
+const root = document.querySelector<HTMLElement>("[data-national]");
+if (root) void mount(root);
