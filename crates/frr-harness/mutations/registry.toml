@@ -1246,6 +1246,13 @@ kills = ["alpha_schedule_known_answer"]
 bead = "BD-0025.4"
 
 [[mutant]]
+id = "mut-holdout-request-only"
+package = "frr-src"
+test = "roles"
+kills = ["reused_request_needs_the_same_body_and_groups", "rotation_keeps_exposure"]
+bead = "BD-0025.4"
+
+[[mutant]]
 id = "mut-cas-head-only"
 package = "frr-src"
 test = "release"

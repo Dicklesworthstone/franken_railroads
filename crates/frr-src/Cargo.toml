@@ -32,6 +32,8 @@ mut-taint-by-values-used = []
 # BD-0025.4 tests 1 and 6 potency mutants.
 mut-roleplan-dual-role = []
 mut-alpha-uncorrected = []
+# BD-0025.4 rework (RainyOak, 2026-12-19): the ledger caches only the request index.
+mut-holdout-request-only = []
 # BD-0025.5 test 2 potency mutant (compare the head, ignore the roster).
 mut-cas-head-only = []
 

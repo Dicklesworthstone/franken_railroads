@@ -279,6 +279,18 @@ pub fn validate(m: &HoldoutManifest) -> Result<(), Vec<HoldoutError>> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SealedUseError {
     NotSealed(HoldoutPurpose),
+    /// The manifest's `id` is not its body's hash: it was edited after sealing, or never
+    /// sealed. Nothing is charged against it.
+    Unsealed {
+        carried: HoldoutId,
+        body: HoldoutId,
+    },
+    /// The request index was charged against another manifest body or enrollment. Only an
+    /// exact resume is free; this is refused with nothing charged, and names nothing of the
+    /// earlier request beyond its index.
+    RequestReused {
+        request: u64,
+    },
     /// Every enrolled group's next look would exceed `max_uses`.
     Exhausted {
         group: GroupId,
@@ -287,14 +299,26 @@ pub enum SealedUseError {
     },
 }
 
+/// What a request was charged against. An exact resume matches every field.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Charged {
+    /// The sealed manifest identity, which is its body's hash: purpose, slices, cap, alpha
+    /// schedule and commit all enter it.
+    id: HoldoutId,
+    /// The outcome groups the request read, checked on their own as well.
+    groups: BTreeSet<GroupId>,
+    look: u32,
+}
+
 /// Sealed-use exposure, charged per outcome group. A request index is charged once: an exact
-/// resume of the same request is no extra look, and a request that later fails or is
-/// inconclusive stays charged. A new parser, revision, mirror or `HoldoutId` never refreshes a
-/// group's history.
+/// resume of the same request against the same sealed manifest is no extra look, and a request
+/// that later fails or is inconclusive stays charged. The same index against any other body or
+/// enrollment is refused, never answered from the earlier charge. A new parser, revision,
+/// mirror or `HoldoutId` never refreshes a group's history.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ExposureLedger {
     uses: BTreeMap<GroupId, u32>,
-    charged: BTreeMap<u64, u32>,
+    charged: BTreeMap<u64, Charged>,
 }
 
 impl ExposureLedger {
@@ -315,8 +339,26 @@ impl ExposureLedger {
         if m.purpose != HoldoutPurpose::SealedValidate {
             return Err(SealedUseError::NotSealed(m.purpose));
         }
-        if let Some(look) = self.charged.get(&request) {
-            return Ok(*look);
+        let body = m.body_id();
+        if body != m.id {
+            return Err(SealedUseError::Unsealed {
+                carried: m.id,
+                body,
+            });
+        }
+        let groups = m.groups();
+        if let Some(c) = self.charged.get(&request) {
+            if cfg!(feature = "mut-holdout-request-only") {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-holdout-request-only (a repeated index returns its first look)"
+                );
+                return Ok(c.look);
+            }
+            return if c.id == m.id && c.groups == groups {
+                Ok(c.look)
+            } else {
+                Err(SealedUseError::RequestReused { request })
+            };
         }
         let exposure = self.exposure(m);
         let (group, uses) = exposure
@@ -337,7 +379,14 @@ impl ExposureLedger {
         for g in exposure.keys() {
             *self.uses.entry(g.clone()).or_default() += 1;
         }
-        self.charged.insert(request, look);
+        self.charged.insert(
+            request,
+            Charged {
+                id: m.id,
+                groups,
+                look,
+            },
+        );
         Ok(look)
     }
 }

@@ -395,6 +395,16 @@ fn rotation_keeps_exposure() {
     let e = ledger.exposure(&rotated);
     assert_eq!(e[&GroupId("48113".into())], 2);
     assert_eq!(e[&GroupId("48029".into())], 0);
+    // Request 2 again, against the rotated manifest: not a resume, since it would read 48029,
+    // which request 2 never charged. Refused, and nothing moves in either manifest's groups.
+    let before = (ledger.exposure(&old), ledger.exposure(&rotated));
+    let reused = ledger.charge(&rotated, 2);
+    let after = (ledger.exposure(&old), ledger.exposure(&rotated));
+    eprintln!("rotated/2: {reused:?}; exposure before {before:?}; after {after:?}");
+    assert_eq!(reused, Err(SealedUseError::RequestReused { request: 2 }));
+    assert_eq!(before, after);
+    // The old manifest's request 2 is still an exact resume.
+    assert_eq!(ledger.charge(&old, 2), Ok(2));
     // The next look is charged from the most-exposed shared group.
     assert_eq!(ledger.charge(&rotated, 3), Ok(3));
     assert_eq!(ledger.charge(&rotated, 4), Ok(4));
@@ -413,4 +423,69 @@ fn rotation_keeps_exposure() {
         ledger.charge(&monitor, 7),
         Err(SealedUseError::NotSealed(_))
     ));
+}
+
+/// A request index is free again only against the body and groups it was charged with. The
+/// mutant this kills answers every repeat of an index from its first look.
+#[test]
+fn reused_request_needs_the_same_body_and_groups() {
+    let old = manifest(HoldoutPurpose::SealedValidate, &["48201", "48113"], Some(5));
+    let mut ledger = ExposureLedger::default();
+    assert_eq!(ledger.charge(&old, 1), Ok(1));
+    assert_eq!(ledger.charge(&old, 2), Ok(2));
+    // The same groups under a raised cap: another body, so another identity.
+    let mut raised = old.clone();
+    raised.max_uses = Some(6);
+    let raised = raised.sealed();
+    // The same cap over groups request 2 never read.
+    let disjoint = manifest(HoldoutPurpose::SealedValidate, &["48029", "48453"], Some(5));
+    // The raised cap, still carrying the old identity: the body no longer matches it.
+    let mut stale = old.clone();
+    stale.max_uses = Some(6);
+    assert_eq!(stale.id, old.id);
+    for (name, m) in [("raised cap", &raised), ("disjoint groups", &disjoint)] {
+        let before = (ledger.exposure(&old), ledger.exposure(m));
+        let got = ledger.charge(m, 2);
+        let after = (ledger.exposure(&old), ledger.exposure(m));
+        eprintln!("{name}/2: {got:?}; exposure before {before:?}; after {after:?}");
+        assert_eq!(
+            got,
+            Err(SealedUseError::RequestReused { request: 2 }),
+            "{name}"
+        );
+        assert_eq!(before, after, "{name}: a refused request charged something");
+    }
+    // A stale identity is refused for any request, new or charged, before anything is read.
+    for request in [2, 3] {
+        let before = ledger.exposure(&old);
+        let got = ledger.charge(&stale, request);
+        eprintln!("stale/{request}: {got:?}; exposure before {before:?}");
+        assert_eq!(
+            got,
+            Err(SealedUseError::Unsealed {
+                carried: old.id,
+                body: stale.body_id()
+            })
+        );
+        assert_eq!(
+            ledger.exposure(&old),
+            before,
+            "stale/{request} charged something"
+        );
+    }
+    // None of that disturbed the charged requests or the next look.
+    assert_eq!(ledger.charge(&old, 1), Ok(1));
+    assert_eq!(ledger.charge(&old, 2), Ok(2));
+    assert_eq!(ledger.charge(&old, 3), Ok(3));
+    assert_eq!(ledger.charge(&disjoint, 4), Ok(1));
+    let (e, d) = (ledger.exposure(&old), ledger.exposure(&disjoint));
+    eprintln!("final exposure {e:?}, disjoint {d:?}");
+    assert_eq!(
+        (e[&GroupId("48201".into())], e[&GroupId("48113".into())]),
+        (3, 3)
+    );
+    assert_eq!(
+        (d[&GroupId("48029".into())], d[&GroupId("48453".into())]),
+        (1, 1)
+    );
 }
