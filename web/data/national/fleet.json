@@ -1,0 +1,48 @@
+[
+ {
+  "id": "53-husky-stack-well-car",
+  "model": "53’ Husky-Stack Well Car",
+  "family": "well car",
+  "size": {
+   "width": 3.01625,
+   "height": 6.0452,
+   "centers": 19.5072,
+   "diameter": null,
+   "barrel": null,
+   "length": 23.38705
+  },
+  "dimensions": {
+   "light_lb": 51000,
+   "limit_lb": 169000,
+   "gross_lb": 220000,
+   "length_basis": "Length, Over Couplers",
+   "length_mm": 23387
+  },
+  "source": {
+   "url": "https://www.gbrx.com/railcars/53-husky-stack-car/"
+  }
+ },
+ {
+  "id": "multi-max-autorack",
+  "model": "Multi-Max Autorack",
+  "family": "autorack",
+  "size": {
+   "width": 3.2623125,
+   "height": 5.7912,
+   "centers": 19.5072,
+   "diameter": null,
+   "barrel": null,
+   "length": 28.6004
+  },
+  "dimensions": {
+   "light_lb": 104000,
+   "limit_lb": 80000,
+   "gross_lb": 184000,
+   "length_basis": "Length, Over Couplers",
+   "length_mm": 28600
+  },
+  "source": {
+   "url": "https://www.gbrx.com/railcars/multi-max/"
+  }
+ }
+]
