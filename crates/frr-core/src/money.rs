@@ -66,6 +66,34 @@ impl Currency {
     }
 }
 
+/// The legal regime a party, rule or border input falls under (§26.3). Its one definition (§35.1).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize)]
+pub enum Jurisdiction {
+    Us,
+    Ca,
+    Mx,
+}
+
+impl Jurisdiction {
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::Us => 0,
+            Self::Ca => 1,
+            Self::Mx => 2,
+        }
+    }
+
+    /// Inverse of [`Jurisdiction::code`]; `None` for an unregistered code.
+    pub const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::Us),
+            1 => Some(Self::Ca),
+            2 => Some(Self::Mx),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Money {

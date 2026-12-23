@@ -2,10 +2,13 @@
 
 use super::{ServiceError, Wire, wire};
 use crate::{
+    Digest,
     key::{
         BlockId, EntityKey, EventKey, GrantId, HandoffAttemptId, HandoffLineageId, LawVersionId,
         LeadId, ShipmentId, ShipperSiteId, TrackEnd, TrackId,
     },
+    money::Jurisdiction,
+    rng::RangeSpec,
     time::Tick,
 };
 
@@ -226,4 +229,66 @@ tagged_enum!(BorderInputBody {
     2 => Disposition { id: BorderDispositionId, filing: BorderFilingId, shipment_rev: u32,
         cars: Vec<EntityKey>, kind: CustomsDisposition, supersedes: Option<BorderDispositionId> },
     3 => FiscalDocument { shipment: ShipmentId, shipment_rev: u32, evidence: EvidenceRef }
+});
+
+/// One filing, arrival or ruling as it was delivered (§16.9). `anchor` is the evidence of its delivery.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BorderInput {
+    pub body: BorderInputBody,
+    pub issued_at: Tick,
+    pub issuer: CustomsAuthority,
+    pub jurisdiction: Jurisdiction,
+    pub anchor: EvidenceRef,
+}
+fields!(BorderInput {
+    body,
+    issued_at,
+    issuer,
+    jurisdiction,
+    anchor
+});
+
+/// One car held at a crossing under one jurisdiction. The kernel opens and closes holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CustomsHold {
+    pub id: CustomsHoldId,
+    pub car: EntityKey,
+    pub crossing: BorderCrossingId,
+    pub jurisdiction: Jurisdiction,
+    pub shipment_rev: u32,
+    pub opened_by: EventKey,
+    pub disposition: Option<BorderDispositionId>,
+    /// A forecast. It never releases the car.
+    pub expected_end: Option<Tick>,
+}
+fields!(CustomsHold {
+    id,
+    car,
+    crossing,
+    jurisdiction,
+    shipment_rev,
+    opened_by,
+    disposition,
+    expected_end
+});
+
+// The content address of a customs release profile. Rule Book owns the profile's rows.
+scalar!(RuleProfileRef, Digest);
+
+// The plan names `ParamRef` without defining it. This is the `(id, version)` shape §15.3 gives every `*Ref`.
+scalar!(ParamId, u32);
+versioned_ref!(ParamRef, ParamId);
+
+/// A scenario's border inputs with their arrival ticks, and the ranges their delays are drawn from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BorderScript {
+    pub inputs: Vec<(Tick, BorderInput)>,
+    pub timing: Vec<(ParamRef, RangeSpec)>,
+    /// With `None`, only the rules keyed by law apply. It never means that a car is released by default.
+    pub release_profile: Option<RuleProfileRef>,
+}
+fields!(BorderScript {
+    inputs,
+    timing,
+    release_profile
 });

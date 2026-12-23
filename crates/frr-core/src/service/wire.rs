@@ -5,7 +5,8 @@ use super::ServiceError;
 use crate::{
     Digest,
     key::{RailroadId, ShipperSiteId, TrackId, YardId},
-    rng::IntQuantileTable,
+    money::Jurisdiction,
+    rng::{IntQuantileTable, RangeSpec},
 };
 
 pub(super) trait Wire: Sized {
@@ -146,6 +147,60 @@ impl Wire for bool {
             0 => Ok(false),
             1 => Ok(true),
             tag => Err(ServiceError::InvalidTag("bool", tag)),
+        }
+    }
+}
+
+impl Wire for Digest {
+    fn write(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(self.as_bytes());
+    }
+    fn read(input: &mut &[u8]) -> Result<Self, ServiceError> {
+        Self::from_slice(take(input, 32)?).map_err(|_| ServiceError::InvalidField("digest"))
+    }
+}
+
+impl Wire for Jurisdiction {
+    fn write(&self, out: &mut Vec<u8>) {
+        out.push(self.code());
+    }
+    fn read(input: &mut &[u8]) -> Result<Self, ServiceError> {
+        let tag = u8::read(input)?;
+        Self::from_code(tag).ok_or(ServiceError::InvalidTag("Jurisdiction", tag))
+    }
+}
+
+impl Wire for RangeSpec {
+    fn write(&self, out: &mut Vec<u8>) {
+        match self {
+            Self::Uniform { lo, hi } => {
+                out.push(0);
+                lo.write(out);
+                hi.write(out);
+            }
+            Self::LogUniform { lo, hi } => {
+                out.push(1);
+                lo.write(out);
+                hi.write(out);
+            }
+            Self::Discrete(values) => {
+                out.push(2);
+                values.write(out);
+            }
+        }
+    }
+    fn read(input: &mut &[u8]) -> Result<Self, ServiceError> {
+        match u8::read(input)? {
+            0 => Ok(Self::Uniform {
+                lo: i64::read(input)?,
+                hi: i64::read(input)?,
+            }),
+            1 => Ok(Self::LogUniform {
+                lo: i64::read(input)?,
+                hi: i64::read(input)?,
+            }),
+            2 => Ok(Self::Discrete(Vec::read(input)?)),
+            tag => Err(ServiceError::InvalidTag("RangeSpec", tag)),
         }
     }
 }
