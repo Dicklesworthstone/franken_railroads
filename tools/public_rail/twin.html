@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>FrankenRailroads · Freight dynamics · BDX-0106</title>
+<title>FrankenRailroads · Freight dynamics · BDX-0109</title>
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -1120,7 +1120,7 @@ body:has(#freight[open]){overflow:hidden}
 </style>
 <header><div><div class="brand">
 <svg viewBox="0 0 44 40" aria-hidden="true" fill="currentColor"><path d="M0 36 14 4h5L9 36zm35 0L25 4h5l14 32zM14 28h16l1 5H13zm2-9h12l1 4H15zm2-8h8l1 3H17z"/></svg>
-<div><div class="kicker">FrankenRailroads · <span id="edition">BDX-0106</span> · <span id="editionSource"></span></div><h1>American freight</h1></div></div>
+<div><div class="kicker">FrankenRailroads · <span id="edition">BDX-0109</span> · <span id="editionSource"></span></div><h1>American freight</h1></div></div>
 <nav aria-label="Views"><button id="loop">Tehachapi</button><button id="pass" hidden>Mojave corridor</button><button id="axles" hidden>Axle dynamics</button><button id="freightButton" aria-haspopup="dialog">Through freight</button><button id="workButton" aria-haspopup="dialog">Work windows</button><button id="sheetButton" aria-haspopup="dialog">Train sheet</button><button id="shop">Equipment</button><button id="map">US network</button><button id="history">Markings</button></nav>
 </div></header>
 <dialog id="freight" aria-labelledby="tfHeading">
@@ -1250,7 +1250,7 @@ body:has(#freight[open]){overflow:hidden}
                 <button id="tfNose">Nose</button><button id="tfAxleBefore">Previous axle</button>
                 <button id="tfAxleAfter">Next axle</button><button id="tfRearClear">Rear clear</button>
               </div>
-              <p id="tfOptics" class="tfHint">The strip reads from nose to rear. Pick a vehicle to center it on the gold post at the last section limit. Drag to orbit, pinch or scroll to zoom, double tap to reset. Train motion follows the record. Buildings, scenery, track beyond the limit and vehicle shells are illustrative.</p>
+              <p id="tfOptics" class="tfHint">The strip reads from nose to rear. Pick a vehicle to center it on the gold post at the last section limit. Drag to orbit, pinch or scroll to zoom, double tap to reset. Train motion follows the record. The Shortline is fictional, and so are its yards and its valley. The hills around it have the shapes of the USGS survey near Tehachapi. Vehicle shells are illustrative.</p>
             </div>
             <div class="tfClockBar">
               <div class="tfRange">
@@ -1660,7 +1660,7 @@ body:has(#freight[open]){overflow:hidden}
             <div><b id="stockStatus"></b><span id="stockPosition"></span></div>
             <div><b id="stockSections"></b><span id="stockAxles"></span></div>
           </div>
-          <p id="stockDeck" class="sheetRule">Drag to orbit, pinch or scroll to zoom, double tap to reset. The straight measuring track has 1 m ticks, longer every 5 m. Yellow posts mark section ends.</p>
+          <p id="stockDeck" class="sheetRule">Drag to orbit, pinch or scroll to zoom, double tap to reset. White paint on the rails marks every meter, with a wider mark and a stake every 5 m. Yellow posts mark section ends.</p>
           <details id="stockGauge">
             <summary>Vehicle limits · <span id="stockMargin"></span></summary>
             <div class="stockStats">
@@ -1970,7 +1970,7 @@ body:has(#freight[open]){overflow:hidden}
 <a id="saveProfile" download="mojave-profile.json">Download source path, terrain samples and modeled heights</a>
 </details>
 </div>
-<p id="passNote" class="note" hidden>Hypothetical rail profile on archived NARN lines. Actual grades, structures and operating rights are unknown. Click the profile to move the train. Raw ground removes illustrative cuts and fills.</p>
+<p id="passNote" class="note" hidden>Hypothetical rail profile on archived NARN lines. Actual grades, structures and operating rights are unknown. Click the profile to move the train. Raw ground shows the survey without the modeled cuts, fills and track.</p>
 <p id="geometry" class="note"></p>
 <div id="runReport" hidden><div class="bar"><b id="runSummary"></b><a id="saveRun">Save experiment · JSON</a></div>
 <p id="runInfo" class="note"></p><button id="backMap">Return to selected link</button></div>
@@ -1978,7 +1978,7 @@ body:has(#freight[open]){overflow:hidden}
 <div id="shopNotes" hidden></div>
 <div id="mapInfo" hidden></div>
 <p class="note">Drag to orbit · Pinch or scroll to zoom · Right drag to pan · Double tap to reset · H to hide controls · Tap to restore</p>
-<p class="note">Illustrative vehicle details, paint, markings and vegetation. The scene does not identify real trains or surveyed structures.</p>
+<p class="note">Vehicle details, paint and markings are illustrative. The trees and shrubs are species that grow on each side of the pass, but where each one stands is invented. The scene does not identify real trains or surveyed structures.</p>
 </div>
 <aside id="power" class="panel">
 <div class="kicker" id="scenarioType">Constant-speed scenario</div>

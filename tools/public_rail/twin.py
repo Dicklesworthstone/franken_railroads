@@ -266,7 +266,7 @@ def render_flags(three, root=F3D):
         raise ValueError(f"unexpected package link {package}")
     for name, data in inputs.items():
         stage_file(package/name, data)
-    return ["--bundle", "--format=iife", "--minify", "--loader:.wasm=binary", "--loader:.toml=text",
+    return ["--bundle", "--format=iife", "--minify", "--loader:.wasm=binary", "--loader:.bin=binary", "--loader:.toml=text",
             "--define:import.meta.url=undefined",
             "--alias:f3d-renderer="+str(renderer/"three_renderer.mjs"),
             "--alias:f3d-package="+str(package),

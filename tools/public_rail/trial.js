@@ -320,7 +320,7 @@ function prepare(saved,context){
   }
   const older=saved?.edition!==edition
   check(saved?.schema==="frr.axle-experiment/v1"&&typeof saved.edition==="string"&&
-    (!older||/^BDX-(?:009[1-57-9]|010[345])$/.test(saved.edition))&&
+    (!older||/^BDX-(?:009[1-57-9]|010[3-6])$/.test(saved.edition))&&
     ["standalone","archive"].includes(saved.edition_mode)&&typeof saved.build_id==="string"&&
     /^[a-f0-9]{64}$/.test(saved.build_id),"Expected an identified ET44AC trial from a supported edition")
   const same=saved.build_id===context.build_id

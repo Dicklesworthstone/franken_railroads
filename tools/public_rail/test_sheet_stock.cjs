@@ -238,7 +238,7 @@ async function sceneTest(){
       'window.finish=()=>scene.dispose()'
     ].join("\n")},
     alias,bundle:true,write:false,minify:true,format:"iife",
-    loader:{".wasm":"binary",".toml":"text"},define:{"import.meta.url":"undefined"}
+    loader:{".wasm":"binary",".bin":"binary",".toml":"text"},define:{"import.meta.url":"undefined"}
   })
   const chromium=require(process.env.FRR_PLAYWRIGHT_CORE||"playwright-core").chromium
   const browser=await chromium.launch({executablePath:process.env.FRR_CHROMIUM,args:["--enable-unsafe-swiftshader"]})
@@ -254,8 +254,11 @@ async function sceneTest(){
     for(const [name,args,id] of [["east",[0,0,"vehicle"],"L101"],["gear",[0,0,"truck",false],"L101"],
       ["pickup",[0,9,"vehicle"],"C18"],["west",[1,1,"profile"],"C9"],["all",[0,8,"whole"],"C8"]]){
       await page.evaluate(a=>window.probe(...a),args)
-      await page.waitForFunction(()=>["true","failed"].includes(document.querySelector("canvas").dataset.ready))
-      const info=await page.locator("canvas").evaluate(c=>({...c.dataset}))
+      // Read in the same step: the scene draws again, and says so, when the last of its landscape has loaded.
+      const info=await (await page.waitForFunction(()=>{
+        const {dataset}=document.querySelector("canvas")
+        return ["true","failed"].includes(dataset.ready)&&{...dataset}
+      })).jsonValue()
       assert.deepEqual(errors,[])
       assert.equal(info.ready,"true")
       assert.equal(info.focus,id)

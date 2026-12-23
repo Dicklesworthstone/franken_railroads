@@ -5,6 +5,7 @@ import * as T from "three"
 import {createWebGLRendererClass,probeWebGLHost} from "f3d-renderer"
 import * as runtime from "f3d-package/f3d_runtime.js"
 import binary from "f3d-package/f3d_runtime_bg.wasm"
+import {album} from "./flora.js"
 
 runtime.initSync({module:binary})
 
@@ -58,6 +59,8 @@ export class Poses {
   }
 }
 
+/** The exposure for sunlit ground. */
+const EXPOSURE=1.08
 async function graphics(canvas){
   const host=await probeWebGLHost()
   const Renderer=createWebGLRendererClass(T,{
@@ -67,10 +70,10 @@ async function graphics(canvas){
     scene:{maxGeometryBytes:384*1024*1024},
     loadRustCore:async()=>runtime
   })
-  const renderer=new Renderer({canvas,antialias:true,alpha:false,logarithmicDepthBuffer:true})
+  const renderer=new Renderer({canvas,antialias:true,alpha:false,stencil:true,logarithmicDepthBuffer:true})
   renderer.outputColorSpace=T.SRGBColorSpace
   renderer.toneMapping=T.ACESFilmicToneMapping
-  renderer.toneMappingExposure=1.08
+  renderer.toneMappingExposure=EXPOSURE
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
   canvas.dataset.backend=renderer.info.f3d?.route??"exact-webgl"
@@ -78,9 +81,26 @@ async function graphics(canvas){
   return renderer
 }
 
-// Structural changes (tiles, equipment, lighting) can compile new pipelines.
-// Keep only the latest requested frame while one is being submitted.
-export function display(stage,scene,camera,onError){
+// The shaders of the land read values that a page has once, and a renderer may still be reading them after it has
+// been given a frame. So displays take turns, and each sets its own values at the start of its frame.
+let floor=null
+async function turn(){
+  while(floor)await floor
+  let next
+  const mine=floor=new Promise(resolve=>{next=resolve})
+  return ()=>{
+    if(floor===mine)floor=null
+    next()
+  }
+}
+// Every display on the page, the newest last.
+const views=[]
+/**
+ * Structural changes (tiles, equipment, lighting) can compile new pipelines. Keeps only the latest requested frame
+ * while one is being submitted. `before` runs right before each frame. A view that opens over another is the only
+ * one that draws; the one below catches up once it's gone.
+ */
+export function display(stage,scene,camera,onError,{before}={}){
   const canvas=document.createElement("canvas")
   stage.prepend(canvas)
   const device=graphics(canvas)
@@ -96,61 +116,96 @@ export function display(stage,scene,camera,onError){
     for(const resource of expired)resource.dispose()
     expired.clear()
   }
-  let busy=false,dirty=false,closed=false,width,height,submission,cleanup
+  let busy=false,dirty=false,closed=false,width,height,held=0,submission,cleanup
+  function wake(){if(dirty&&!busy)submission=submit()}
+  views.push(wake)
   function present(){
     if(closed)return
     dirty=true
-    if(!busy)submission=submit()
+    wake()
     return submission
   }
   async function submit(){
+    let done=null
     busy=true
     canvas.dataset.ready="false"
     try{
       const renderer=await device
-      while(dirty&&!closed){
+      while(dirty&&!closed&&views.at(-1)===wake){
+        done=await turn()
+        if(closed)break
         dirty=false
         const w=stage.clientWidth,h=stage.clientHeight
         if(!w||!h)break
+        before?.()
         if(w!==width||h!==height){
-          // F3D charges both old and new 4x color/depth attachments on a
-          // resize. Two 1080p banks at 32 B/px fit the 128 MiB limit.
           const ratio=Math.min(1.65,Math.max(1.25,window.devicePixelRatio),Math.sqrt(2073600/(w*h)))
+          // F3D charges 48 bytes a pixel for 4x color, depth and stencil, and keeps the old ones until the GPU
+          // is done with them. Its 128 MiB hold one 1080p bank but not two, so a large one goes first.
+          const size=w*h*ratio**2
+          if(renderer.waitForGPU&&(size+held)*48>2**27){
+            renderer.setDrawingBufferSize(1,1,1)
+            await renderer.waitForGPU()
+          }
           renderer.setDrawingBufferSize(w,h,ratio)
+          held=size
           width=w
           height=h
         }
+        // Plants and stones gather around the camera. three.js does this for the levels of detail in a
+        // scene it draws itself, but the frame below only borrows their meshes.
+        camera.updateMatrixWorld()
+        scene.traverseVisible(o=>{
+          if(!o.isLOD||!o.autoUpdate)return
+          o.updateWorldMatrix(true,false)
+          o.update(camera)
+          // Grass comes up a few squares at a time.
+          if(o.more)dirty=true
+        })
         field.solve([scene])
         // Borrow the visible leaves, not the mutable parent arrays. The
         // scene owner retains parentage, the Wasm solver supplies worlds.
         // This list survives a concurrent UI rebuild during GPU preparation.
         frame.children.length=0
         scene.traverseVisible(o=>{
-          if(o.isLight||o.isMesh||o.isLine||o.isPoints)frame.children.push(o)
+          if((o.isLight||o.isMesh||o.isLine||o.isPoints)&&o.layers.test(camera.layers))frame.children.push(o)
         })
+        if(frame.children.some(o=>o.userData.pictured))album.show(renderer)
+        album.fresh=false
         frame.background=scene.background
         frame.fog=scene.fog
+        frame.environment=scene.environment
+        frame.environmentIntensity=scene.environmentIntensity
         eye.copy(camera,false)
+        // A camera that has gone into a tunnel lets in more light.
+        renderer.toneMappingExposure=EXPOSURE*(camera.userData.light??1)
         renderer.render(frame,eye)
         await renderer.waitForGPU?.()
         release()
+        if(album.fresh){album.fresh=false;dirty=true}
         if(!closed)stage.classList.remove("starting")
+        done()
+        // Whatever a scene is still waiting for has to get a turn.
+        if(dirty)await new Promise(next=>setTimeout(next))
       }
-      canvas.dataset.ready="true"
+      if(!dirty)canvas.dataset.ready="true"
     }catch(e){
       stage.classList.remove("starting")
       canvas.dataset.ready="failed"
       onError(e)
-    }finally{busy=false;release()}
+    }finally{done?.();busy=false;release()}
   }
   function dispose(){
     if(closed)return cleanup
     closed=true
+    views.splice(views.indexOf(wake),1)
+    views.at(-1)?.()
     field.dispose()
     // A sheet can close while the first device or the last frame is in
     // flight. Drain that submission before retiring its resources. The F3D
     // WebGPU route exposes the WebGL method but has no GL context to lose.
     cleanup=Promise.all([device,submission]).then(async ([r])=>{
+      album.drop(r)
       await r.dispose()
       if(r instanceof T.WebGLRenderer)r.forceContextLoss()
     }).catch(onError)

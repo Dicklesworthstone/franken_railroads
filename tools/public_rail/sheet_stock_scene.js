@@ -4,119 +4,32 @@ import * as T from "three"
 import {OrbitControls} from "rail-orbit"
 import {display} from "./render.js"
 import {inspectionVehicle,shared} from "./iron.js"
-import {landscapeMaterial,rails,timbering,sleeper,spikeHeads} from "./country.js"
+import {landscapeMaterial} from "./country.js"
+import {REAL} from "./land.js"
+import {LENGTH,shortline} from "./shortline.js"
+import {limit} from "./yards.js"
 
 const vec=(x,y,z)=>new T.Vector3(x,y,z)
-function yard(scene,gauge){
-  const bed=new T.Group(),cube=new T.BoxGeometry()
-  const along=vec(1,0,0)
-  rails(scene,[-255,255].map(x=>[vec(x,0,0),along]),gauge)
-  // Same rail, timber, fastener and tie pitch as the adjacent equipment shop.
-  const pitch=.62,n=820,side=(gauge+.074)/2
-  const ties=new T.InstancedMesh(sleeper(),timbering,n)
-  const plates=new T.InstancedMesh(cube,new T.MeshStandardMaterial({color:0x776352,roughness:.8}),n*2)
-  const transform=new T.Matrix4()
-  const frame=(x,y,z,w,h,d)=>transform.makeScale(w,h,d).setPosition(x,y,z)
-  for(let i=0;i<n;i++){
-    const x=(i-n/2)*pitch
-    ties.setMatrixAt(i,frame(x,-.245,0,.23,.16,2.6))
-    for(let j=0;j<2;j++)plates.setMatrixAt(2*i+j,frame(x,-.157,(2*j-1)*side,.202,.016,.34))
+/**
+ * Marks for measuring: paint on the outside of both rails every metre, a broader band every five, and a white
+ * survey stake beside the ballast there. They're set out from the west yard, like the chainage.
+ */
+export function marks(scene,gauge){
+  const n=520,group=new T.Group(),white=new T.MeshStandardMaterial({color:0xe9e6dc,roughness:.7}),wood=new T.MeshStandardMaterial({color:0x9a7a52,roughness:.9})
+  const paint=new T.InstancedMesh(new T.BoxGeometry(1,.076,.004),white,2*n),tops=new T.InstancedMesh(new T.BoxGeometry(.05,.16,.022),white,2*(n/5)),stakes=new T.InstancedMesh(new T.BoxGeometry(.048,.62,.02),wood,2*(n/5))
+  const m=new T.Matrix4(),web=gauge/2+.0373+.0102
+  for(let i=0;i<n;i++)for(const side of [0,1]){
+    const x=i-n/2,z=2*side-1,long=x%5===0
+    paint.setMatrixAt(2*i+side,m.makeScale(long ? .13 : .034,1,1).setPosition(x,-.094,z*web))
+    if(!long)continue
+    const k=2*Math.floor(i/5)+side
+    stakes.setMatrixAt(k,m.makeTranslation(x,-.62,z*3.45))
+    tops.setMatrixAt(k,m.makeTranslation(x,-.38,z*3.45))
   }
-  ties.receiveShadow=plates.receiveShadow=true
-  const spikes=spikeHeads(plates,0,n*2)
-  bed.add(ties,plates,spikes)
-
-  const c=document.createElement("canvas")
-  c.width=c.height=512
-  const ctx=c.getContext("2d")
-  let seed=7342
-  const noise=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
-  ctx.fillStyle="#655f55"
-  ctx.fillRect(0,0,512,512)
-  for(let i=0;i<18000;i++){
-    const k=Math.floor(70+75*noise())
-    const x=noise()*512,y=noise()*512,r=noise()*3+1
-    ctx.fillStyle="rgb("+k+","+(k-3)+","+(k-10)+")"
-    ctx.beginPath()
-    ctx.moveTo(x-r,y)
-    ctx.lineTo(x,y+r*.86)
-    ctx.lineTo(x+r*.8,y-r*.56)
-    ctx.lineTo(x-r*.33,y-r*.97)
-    ctx.fill()
-  }
-  const ballast=new T.CanvasTexture(c)
-  ballast.colorSpace=T.SRGBColorSpace
-  ballast.wrapS=ballast.wrapT=T.RepeatWrapping
-  ballast.repeat.set(512/(pitch*8),1)
-  ballast.anisotropy=8
-  const strip=new T.Mesh(new T.BoxGeometry(512,.15,4.55),new T.MeshStandardMaterial({map:ballast,roughness:1}))
-  strip.position.y=-.4
-  strip.receiveShadow=true
-  // A virtual measuring deck. Marks move with the rail at the replay speed,
-  // never with the orbiting camera. The longer white marks are five metres apart.
-  const concrete=document.createElement("canvas")
-  concrete.width=concrete.height=1024
-  const paint=concrete.getContext("2d")
-  paint.fillStyle="#424d52"
-  paint.fillRect(0,0,1024,1024)
-  for(let i=0;i<65000;i++){
-    paint.fillStyle=noise()>.5?"#27343739":"#91a2a824"
-    paint.fillRect(noise()*1024,noise()*1024,2+noise()*4,1+noise()*2)
-  }
-  for(let i=0;i<1024;i+=256){
-    paint.fillStyle="#16282f95"
-    paint.fillRect(i,0,2,1024)
-    paint.fillRect(0,i,1024,2)
-    paint.fillStyle="#c2cdd03d"
-    paint.fillRect(i+2,0,1,1024)
-    paint.fillRect(0,i+2,1024,1)
-  }
-  const road=new T.CanvasTexture(concrete)
-  road.colorSpace=T.SRGBColorSpace
-  road.wrapS=road.wrapT=T.RepeatWrapping
-  road.repeat.set(200,200)
-  road.anisotropy=8
-  const floor=new T.Mesh(new T.PlaneGeometry(4000,4000),new T.MeshStandardMaterial({map:road,roughness:.93}))
-  floor.rotation.x=-Math.PI/2
-  floor.position.y=-.47
-  floor.receiveShadow=true
-  const marks=new T.Group()
-  const ticks=new T.InstancedMesh(cube,new T.MeshStandardMaterial({color:0xb5c5cb}),2*520)
-  const edge=new T.InstancedMesh(cube,new T.MeshStandardMaterial({color:0xf8ba4d}),2)
-  for(let i=0;i<2;i++){
-    const z=2*i-1
-    edge.setMatrixAt(i,frame(0,-.463,z*2.48,530,.008,.075))
-    for(let j=-260;j<260;j++){
-      const long=j%5===0
-      ticks.setMatrixAt(520*i+j+260,frame(j,-.46,z*(long?2.96:2.79),long ? .08 : .04,.01,long ? .66 : .32))
-    }
-  }
-  marks.add(ticks,edge)
-  scene.add(floor,strip,bed,marks)
-  return (center,sign)=>{
-    bed.position.x=-sign*Number(center%620n)/1000
-    strip.position.x=-sign*Number(center%4960n)/1000
-    marks.position.x=-sign*Number(center%5000n)/1000
-    floor.position.x=marks.position.x
-  }
-}
-
-function lights(scene){
-  scene.background=new T.Color(0xa6bbc5)
-  scene.fog=new T.Fog(0xa6bbc5,260,970)
-  const sun=new T.DirectionalLight(0xffedcd,3.25)
-  sun.position.set(17,29,16)
-  sun.castShadow=true
-  Object.assign(sun.shadow.camera,{left:-24,right:24,bottom:-19,top:19,near:.5,far:110})
-  sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.mapSize.set(2048,2048)
-  sun.shadow.bias=-.0002
-  sun.shadow.normalBias=.014
-  const fill=new T.DirectionalLight(0xabcfff,1.7)
-  fill.position.set(-13,6,-22)
-  const inspection=new T.DirectionalLight(0xfff2de,1.53)
-  inspection.position.set(-7,2,9)
-  scene.add(sun,sun.target,fill,inspection,new T.HemisphereLight(0xe5f2ff,0xc8ac8c,1.9))
+  stakes.castShadow=tops.castShadow=true
+  group.add(paint,tops,stakes)
+  scene.add(group)
+  return group
 }
 
 function cage(group,points,length,color){
@@ -129,19 +42,15 @@ function cage(group,points,length,color){
   group.add(mesh)
   return mesh
 }
-function crossing(group){
-  // The renderer collects visible mesh leaves into a single frame. Keep
-  // each mesh a sibling so the scene importer sees each exactly once.
-  const post=new T.Group()
-  const beam=new T.Mesh(new T.BoxGeometry(.12,.055,4.2),new T.MeshBasicMaterial({color:0xf8c658}))
-  post.position.y=-.07
-  const mast=new T.Mesh(new T.BoxGeometry(.082,2.3,.082),new T.MeshStandardMaterial({color:0xffbd39}))
-  mast.position.set(0,.68,2.04)
-  const sign=new T.Mesh(new T.BoxGeometry(.45,.32,.064),new T.MeshBasicMaterial({color:0xffe38b}))
-  sign.position.set(0,1.92,2.04)
-  post.add(beam,mast,sign)
-  group.add(post)
-  return post
+/** The posts at section ends: one is built, and the rest are the same one again. */
+function crossings(group,gauge){
+  let first=null
+  return ()=>{
+    const post=first?first.clone():new T.Group()
+    if(!first)limit(first=post,gauge,"SECTION")
+    group.add(post)
+    return post
+  }
 }
 
 // Keep the pose in the same local frame as the observer. Positive x is
@@ -170,8 +79,16 @@ export function placeConsist(s,choice,direction,getVehicle){
 }
 
 export function stockScene(stage,engine,onError){
-  const camera=new T.PerspectiveCamera(34,1,.12,1200),scene=new T.Scene()
-  const screen=display(stage,scene,camera,onError)
+  const camera=new T.PerspectiveCamera(34,1,.12,60000),scene=new T.Scene()
+  // What is drawn is seen from here: the camera the viewer moves, kept out of the ground.
+  const lookout=new T.PerspectiveCamera()
+  camera.layers.enable(REAL)
+  const screen=display(stage,scene,lookout,onError,{before(){
+    lookout.copy(camera)
+    land.prepare(lookout.position,orbit.target)
+    lookout.lookAt(orbit.target)
+    lookout.updateMatrixWorld()
+  }})
   const canvas=screen.canvas
   canvas.setAttribute("aria-label","Shortline vehicle inspection. Drag to orbit, pinch or scroll to zoom. Double tap to reset.")
   const orbit=new OrbitControls(camera,canvas)
@@ -181,10 +98,11 @@ export function stockScene(stage,engine,onError){
   orbit.enableDamping=false
   const direction=new T.Group(),indicators=new T.Group()
   scene.add(direction,indicators)
-  lights(scene)
-  const translate=yard(scene,engine.gauge_m),pool=new Map(),bounds=new Map(),posts=[]
+  const land=shortline({scene,gauge:engine.gauge_m,retire:screen.retire,redraw:()=>ready&&present()})
+  const measure=marks(scene,engine.gauge_m),pool=new Map(),bounds=new Map(),posts=[],crossing=crossings(indicators,engine.gauge_m)
   let state,j,selected,lens,envelope,viewTrack,ready=false,closed=false
   let changed=false,w=0,h=0,adjusting=false
+  const present=screen.present
   function reset(){
     if(!ready||closed)return
     const sign=j?-1:1,car=state.cars[selected].vehicle
@@ -206,7 +124,7 @@ export function stockScene(stage,engine,onError){
     orbit.update()
     adjusting=false
     changed=false
-    screen.present()
+    present()
   }
   function resize(){
     if(closed||!stage.clientWidth||!stage.clientHeight)return
@@ -216,12 +134,12 @@ export function stockScene(stage,engine,onError){
     camera.aspect=w/h
     camera.updateProjectionMatrix()
     if(!changed)reset()
-    else screen.present()
+    else present()
   }
   function move(){
     if(adjusting||!ready||closed)return
     changed=true
-    screen.present()
+    present()
   }
   orbit.addEventListener("change",move)
   const observer=new ResizeObserver(resize)
@@ -252,7 +170,14 @@ export function stockScene(stage,engine,onError){
     viewTrack=track
     ;({train:j,index:selected,lens,envelope}=choice)
     const {focus,center,offset,sign,count}=placeConsist(s,choice,direction,getVehicle)
-    translate(center,sign)
+    const along=Number(center)/1000,whole=lens==="whole"||lens==="passage"
+    // Westbound trains count from the other yard.
+    const stand=train=>sign>0?train:LENGTH-train
+    const near=whole?s.cars:s.cars.slice(Math.max(0,selected-2),selected+3)
+    const front=(Number(s.motion.advance)-near[0].vehicle.offset)/1000,last=near.at(-1).vehicle
+    const back=(Number(s.motion.advance)-last.offset-last.length)/1000
+    land.stand(stand(along),stand(back),stand(front))
+    measure.position.x=-(((stand(along)%5)+5)%5)
     for(const group of bounds.values())group.visible=false
     if(envelope||lens==="profile"){
       const section=lens==="profile",key=focus.type+(section?"-section":"-full")
@@ -269,7 +194,7 @@ export function stockScene(stage,engine,onError){
     }
     const boundaries=[...viewTrack.route.map(s=>s.start),viewTrack.distance]
     for(const [i,x] of boundaries.entries()){
-      const post=posts[i]??=crossing(indicators)
+      const post=posts[i]??=crossing()
       post.position.x=sign*Number(x-center)/1000
       post.visible=Math.abs(post.position.x)<250
     }
@@ -283,11 +208,12 @@ export function stockScene(stage,engine,onError){
     ready=true
     resize()
     if(cameraChange)reset()
-    else screen.present()
+    else present()
   }
   function dispose(){
     if(closed)return
     closed=true
+    land.close()
     observer.disconnect()
     orbit.removeEventListener("change",move)
     orbit.dispose()

@@ -25,7 +25,7 @@ class Checks(unittest.TestCase):
     def test_separate_verification(self):
         folder = Path(mkdtemp(dir=Path(os.environ["BUILD_SSD"])/"scratch"))
         self.assertEqual(mojave.scratch(folder), folder.resolve())
-        for name in ("current", "../current", "verification-0106-final-c"):
+        for name in ("current", "../current", "verification-0109-final-c"):
             self.assertRaisesRegex(ValueError, "verification|export name", mojave.render,
                                    folder, name, twin.THREE, verify_in=folder)
         link = folder/"link"
@@ -38,7 +38,7 @@ class Checks(unittest.TestCase):
         self.assertRaisesRegex(ValueError, "outside the installation", mojave.render,
                                folder, "unmarked-copy", twin.THREE)
         self.assertRaisesRegex(ValueError, "outside the installation", mojave.render,
-                               folder, "verification-0106-final-a", twin.THREE, verify_in=folder)
+                               folder, "verification-0109-final-a", twin.THREE, verify_in=folder)
         self.assertEqual((folder/"current/index.html").read_bytes(), b"active")
         print("Separate verification exports exclude live names and unreviewed destinations.")
 

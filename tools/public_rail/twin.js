@@ -12,7 +12,12 @@ import {trainSheet} from "./sheet_panel.js"
 import links from "./link_run.js"
 import {corridor} from "./mojave.js"
 import {stock as rollingStock,trucks,gearbox,suspensionKit,axleSection,shared,disposeStock} from "./iron.js"
-import {daylight,disposeCountry,footprint,landscapeMaterial,meadow,roadbed,studioFloor,timbering,sleeper,spikeHeads,rails,turf} from "./country.js"
+import {SLACK,mate} from "./couplers.js"
+import {lens} from "./flora.js"
+import {unite} from "./lines.js"
+import {lay} from "./track.js"
+import {daylight,disposeCountry,footprint,landscapeMaterial,studioFloor} from "./country.js"
+import {REAL,haze,land} from "./land.js"
 
 const $=id=>document.getElementById(id)
 const data=JSON.parse($("payload").textContent)
@@ -86,7 +91,10 @@ const tags=Array.from({length:3},()=>{
 })
 const stockPoses=new Poses()
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(39,1,.12,16000)
-const screen3d=display(stage,scene,camera,error)
+// What is drawn is seen from here: the camera the viewer moves, kept out of hillsides and tunnel walls.
+const lookout=new T.PerspectiveCamera()
+camera.layers.enable(REAL)
+const screen3d=display(stage,scene,lookout,error,{before:shine})
 const orbit=new OrbitControls(camera,screen3d.canvas)
 orbit.maxPolarAngle=Math.PI*.999
 orbit.zoomToCursor=true
@@ -96,8 +104,11 @@ sun.position.set(-550,365,315)
 const inspectionLamp=new T.PointLight(0xfff1d8,0,4)
 scene.add(sky,sun,inspectionLamp)
 const light=daylight(scene,sun,sky)
-const ground=new T.Group(), train=new T.Group(), area=new T.Group(), nationalTrack=new T.Group()
-scene.add(ground,train,area,nationalTrack)
+const country=land({scene,source:relief,loop:data.route,gauge:engine.gauge_m,retire:screen3d.retire})
+country.awake=()=>draw()
+const outdoors=haze()
+const train=new T.Group(), area=new T.Group(), nationalTrack=new T.Group()
+scene.add(train,area,nationalTrack)
 let view="loop",follow=false,inspectEngine=false,wide=false
 const materials=new Map()
 const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(.5,24,12)
@@ -186,26 +197,40 @@ function selectedWheel(){
 function selectedUnit(){
   return trialFrame?vehiclesOnRail.find(g=>g.userData.unit===Number($("showUnit").value)):vehiclesOnRail[0]
 }
+/** Values the shaders share with the dialogs that have a landscape of their own. */
+function shine(){
+  const lead=vehiclesOnRail[0],tail=vehiclesOnRail.at(-1)?.userData,late=$("dusk").getAttribute("aria-pressed")==="true"
+  country.turn()
+  lens.value=1/camera.zoom
+  if(country.has(route)&&(view==="loop"||view==="pass"))country.shade(late)
+  light(view,lead?.position??orbit.target,lead,late,orbit.target)
+  if(tail)footprint(headAt(tail)-tail.length,station())
+  else footprint(0,0)
+}
 function draw() {
   if(!document.hidden && view!=="history"){
     const lead=vehiclesOnRail[0]
-    light(view,lead?.position??orbit.target,lead,$("dusk").getAttribute("aria-pressed")==="true",orbit.target)
-    const tail=vehiclesOnRail.at(-1)?.userData
-    if(tail)footprint(headAt(tail)-tail.length,station())
-    else footprint(0,0)
-    camera.updateMatrixWorld()
+    lookout.copy(camera)
+    lookout.userData.light=1
+    if(country.has(route)&&(view==="loop"||view==="pass")){
+      const day=country.keep(lookout.position,orbit.target,Math.min(1.1,camera.position.distanceTo(orbit.target)*.2))
+      // It opens up in the dark, though not all the way.
+      lookout.userData.light=Math.min(45,day**-.65)
+      lookout.lookAt(orbit.target)
+    }
+    lookout.updateMatrixWorld()
     inspectionLamp.intensity=0
     if(trialFrame?.air&&$("lens").value==="brake"){
       const tap=trial.air.taps[Number($("airCar").value)]
       const g=vehiclesOnRail[tap.slot]
-      inspectionLamp.position.set(.17,.96,2.32).applyMatrix4(g.matrixWorld)
-      inspectionLamp.intensity=5
+      inspectionLamp.position.set(g.brakeRig.cylinder-1.3,.8,2.1).applyMatrix4(g.matrixWorld)
+      inspectionLamp.intensity=16
     }
     const pickedWheel=selectedWheel()??selectedDrive()??selectedRide()
     $("railLoads").hidden=true
     if(pickedWheel){
-      const {wheel,bogie}=pickedWheel
-      inspectionLamp.position.set(wheel.position.x-.51,.97,2.05).applyMatrix4(bogie.matrixWorld)
+      const {wheel,bogie}=pickedWheel,way=selectedDrive()?wheel.facing:1
+      inspectionLamp.position.set(wheel.position.x-.51*way,.97,2.05*way).applyMatrix4(bogie.matrixWorld)
       inspectionLamp.intensity=4.2
       if(trial.ride?.roll&&$("lens").value==="ride"){
         const face=$("sectionView").value
@@ -214,7 +239,7 @@ function draw() {
           inspectionLamp.intensity=8
           const sample=driveSample?.state?driveSample:trialFrame.axles[6*Number($("showUnit").value)+wheel.axle]
           const anchors=[-1,1].map(sign=>new T.Vector3(wheel.position.x,0,sign*trial.ride.roll.rail_arm_m)
-            .applyMatrix4(bogie.matrixWorld).project(camera))
+            .applyMatrix4(bogie.matrixWorld).project(lookout))
           $("railLoads").hidden=anchors.some(a=>a.z>1||a.z< -1||Math.abs(a.x)>1)||
             Math.abs(anchors[1].x-anchors[0].x)*stage.clientWidth<244
           for(const side of ["left","right"]){
@@ -236,7 +261,7 @@ function draw() {
       // The mobile camera keeps the same three journals in view.
       const picked=selectedUnit()
       const wheel=picked.trucks[1].wheels[2-i]
-      const projected=new T.Vector3(0,0,1.23).applyMatrix4(wheel.matrixWorld).project(camera)
+      const projected=new T.Vector3(0,0,1.23).applyMatrix4(wheel.matrixWorld).project(lookout)
       if(Math.abs(projected.x)>.97||projected.z>1||projected.z< -1)continue
       const x=(1+projected.x)*stage.clientWidth/2,y=(1-projected.y)*stage.clientHeight/2
       if(y<95||y>stage.clientHeight-55)continue
@@ -251,7 +276,8 @@ function draw() {
 function fit(center,offset,range=16000) {
   const aspect=stage.clientWidth/stage.clientHeight
   const scale=Math.max(1,1.3/aspect)
-  camera.far=range
+  // The mountains are up to 70 km off.
+  camera.far=view==="loop"||view==="pass"?90000:range
   camera.near=Math.max(.08,range/200000)
   camera.updateProjectionMatrix()
   orbit.target.copy(center)
@@ -261,61 +287,22 @@ function fit(center,offset,range=16000) {
   if(!orbit.update())draw()
 }
 function at(s) {
-  const [x,y,z]=calc.pose(route.path,s)
-  return new T.Vector3(x,y-(route===data.route?900:0),z)
+  return country.has(route)?country.at(s):new T.Vector3(...calc.pose(route.path,s))
+}
+/** Keeps the land around the train, and the scene's origin near it. What the viewer looks at stays put. */
+function surroundings(){
+  if(view!=="loop"&&view!=="pass")return
+  country.open(route)
+  const last=vehiclesOnRail.at(-1)?.userData
+  const moved=country.follow(station()-(last?last.offset+last.length:0),station(),trial?.input.ride??null,trial?origin:0)
+  country.show(true,!$("xray").checked)
+  if(!moved)return
+  camera.position.sub(moved)
+  orbit.target.sub(moved)
 }
 function centerOf(s) {
   const a=at(Math.max(0,s-2)), b=at(Math.min(route.path.at(-1)[0],s+2))
   return b.sub(a).normalize()
-}
-function colors(values,lo,hi) {
-  const ramp=[0x506945,0x86864d,0xb1985d,0xc7ac74,0xe2c593].map(c=>new T.Color(c))
-  const rgb=[]
-  for(const y of values) {
-    const f=Math.max(0,Math.min(3.999,4*(y-lo)/(hi-lo)))
-    const i=Math.floor(f)
-    rgb.push(...ramp[i].clone().lerp(ramp[i+1],f-i).toArray())
-  }
-  return new T.Float32BufferAttribute(rgb,3)
-}
-const side=(route.n-1)*route.step
-const terrainGeo=new T.PlaneGeometry(side,side,route.n-1,route.n-1)
-terrainGeo.rotateX(-Math.PI/2)
-const heights=route.dm.map(v=>v/10)
-// Illustrative roadbed apron for the 3D mesh only. Preserve the original
-// survey, profile and energy calculation. Skip the lower tunnel traversal.
-function gradedGround(){
-  const modified=heights.slice(), nearest=new Float32Array(heights.length).fill(32)
-  const below=route.path[route.cross[0]][0]
-  for(let s=0;s<route.path.at(-1)[0];s+=3){
-    if(Math.abs(s-below)<70) continue
-    const p=at(s),cx=(p.x+side/2)/route.step,cy=(p.z+side/2)/route.step
-    for(let y=Math.floor(cy)-3;y<=cy+4;y++)for(let x=Math.floor(cx)-3;x<=cx+4;x++){
-      const i=y*route.n+x, dist=Math.hypot(cx-x,cy-y)*route.step
-      if(dist>=nearest[i]) continue
-      nearest[i]=dist
-      const t=Math.min(1,(32-dist)/18)
-      modified[i]=heights[i]*(1-t)+(p.y+900-.81)*t
-    }
-  }
-  return {modified,nearest}
-}
-const {modified:graded,nearest}=gradedGround()
-function groundMesh(){
-  const mesh=$("raw").checked?heights:graded
-  mesh.forEach((y,i)=>terrainGeo.attributes.position.setY(i,y-900))
-  terrainGeo.attributes.position.needsUpdate=true
-  terrainGeo.setAttribute("color",colors(mesh,840,1030))
-  terrainGeo.computeVertexNormals()
-}
-groundMesh()
-const terrain=new T.Mesh(terrainGeo,null)
-turf(terrain,-side/2,-side/2,route.n,route.step)
-ground.add(terrain)
-const grove=new T.Group()
-ground.add(grove)
-function plantLoop(){
-  if(!grove.children.length)meadow(grove,graded.map(h=>h-900),nearest,route.step,route.n,-side/2,-side/2,route.path)
 }
 let end=route.path.at(-1)[0]
 function alignment(dir){
@@ -358,53 +345,19 @@ function instances(items,parent,isolatedTruck) {
     parent.add(group)
   }
 }
-function track(parent,start=0,finish=end,rail) {
-  const seats=rail?suspension.seats(route.path,origin,rail):null
-  function bed(s){
-    const p=at(s)
-    if(seats)p.y+=seats.rise(s)
-    return p
-  }
-  roadbed(parent,seats?.path??route.path,start,finish,bed,centerOf,engine.gauge_m,seats?.difference)
-  // Long links can have over 100,000 ties. Use one reusable transform.
-  const first=Math.ceil(start/.62)
-  const ties=new T.InstancedMesh(sleeper(),timbering,Math.ceil(finish/.62)-first)
-  const plates=new T.InstancedMesh(cube,material(0x473629),ties.count*2)
-  const foot=new T.Object3D()
-  foot.scale.set(.185,.016,.34)
-  plates.receiveShadow=true
-  ties.receiveShadow=true
-  const tie=new T.Object3D()
-  tie.scale.set(.2,.15,2.62)
-  for(let i=0;i<ties.count;i++){
-    const s=(first+i)*.62
-    tie.position.copy(bed(s))
-    tie.position.y-=.24
-    tie.quaternion.copy(alignment(centerOf(s)))
-    if(seats?.difference)tie.rotateX(-Math.atan(2*seats.difference(s)/(engine.gauge_m+.074)))
-    tie.updateMatrix()
-    ties.setMatrixAt(i,tie.matrix)
-    ties.setColorAt(i,new T.Color().setScalar(.54+.68*(.5+.5*Math.sin((first+i)*783.31))))
-    for(const side of [-1,1]){
-      foot.position.set(0,.083,side*(engine.gauge_m+.074)/2).applyQuaternion(tie.quaternion).add(tie.position)
-      foot.quaternion.copy(tie.quaternion)
-      foot.updateMatrix()
-      plates.setMatrixAt(2*i+(side+1)/2,foot.matrix)
-    }
-  }
-  parent.add(ties,plates)
-  if(seats){
-    const length=trial.order.reduce((sum,b)=>sum+b.length,0)
-    const lo=2*Math.max(0,Math.floor((origin-length-25)/.62)-first)
-    const hi=2*Math.min(ties.count,Math.ceil((origin+550)/.62)-first)
-    if(hi>lo)parent.add(spikeHeads(plates,lo,hi))
+/** Track without the land around it, in lengths the camera can leave out one by one. */
+function track(parent) {
+  const long=Math.max(400,end/40),knots=route.path.map(p=>p[0])
+  for(let from=0;from<end-.01;from+=long){
+    const length=new T.Group()
+    lay(length,{from,to:Math.min(end,from+long),knots,at,heading:centerOf,gauge:engine.gauge_m})
+    parent.add(length)
   }
 }
-track(ground)
 function clear(group) {
   group.traverse(m=>{
     if(m.isInstancedMesh) screen3d.retire(m)
-    if(m.geometry && !shared(m.geometry)&&![cube,ball,terrainGeo].includes(m.geometry)) screen3d.retire(m.geometry)
+    if(m.geometry && !shared(m.geometry)&&!m.geometry.userData.kept&&![cube,ball].includes(m.geometry)) screen3d.retire(m.geometry)
     if(m.material && !shared(m.material)&&!landscapeMaterial(m.material)&&![...materials.values()].includes(m.material)) screen3d.retire(m.material)
   })
   group.clear()
@@ -457,11 +410,11 @@ function station(){
   if(stopAt!=null&&Math.abs(value-stopAt)<1e-8)return stopAt
   return value>=end-1e-8?end:Math.max(Number(slider.min),value)
 }
-let vehiclesOnRail=[], trip=null, animation=0, previous=null, finished=false
+let vehiclesOnRail=[], trainLines=[], trip=null, animation=0, previous=null, finished=false
 sheet.onOpen=()=>{if(animation)stop(false)}
 function readout(){
   const national=view==="link"
-  const h=at(station()).y+(view==="loop"?900:0)
+  const h=calc.pose(route.path,station())[1]
   $("distance").textContent=num(station())+" m · "+num(h,1)+(national?" m relative to source start":" m modeled elevation")
 }
 function stop(reset) {
@@ -509,19 +462,20 @@ function step(ms){
   }
   const state=view==="pass"?passRun.advance(trip.start,trip.seconds):
     calc.traverse(trip.p,trip.k,trip.start,end,trip.seconds)
-  const previousHead=view==="pass"&&!follow?at(station()):null
+  const was=station()
   $("station").value=state.station
+  surroundings()
   readout()
   $("trip").textContent=num(state.elapsed,1)+" s · "+(state.gallons===null?"Fuel use unavailable":
     num(state.gallons,2)+(view==="pass"?" US gal traction since start":" US gal estimated since start"))
   if(view==="pass"){
     // Preserve the user's viewing angle and pan as local terrain tiles change.
-    if(previousHead){
-      const delta=at(station()).sub(previousHead)
+    if(!follow){
+      const delta=at(station()).sub(at(was))
       orbit.target.add(delta)
       camera.position.add(delta)
     }
-    trip.k=pass.refresh(station(),at(station()),state.current)
+    trip.k=pass.refresh(station(),state.current)
     readings(trip.k,trip.p,true)
   }
   moveVehicles()
@@ -568,30 +522,21 @@ function placeStock(){
       const isolate=bogie===isolatedTruck
       if(bogie.drive||bogie.leftSection)for(const w of bogie.wheels)
         for(const mesh of w.children)mesh.visible=isolate?w===section.wheel:w!==geared?.wheel
-      for(const mesh of bogie.children)
-        if(mesh.isMesh)mesh.visible=bogie!==cutaway
+      // The side toward the viewer comes off, and a motor that's shown opened up isn't there twice.
+      const near=geared?geared.wheel.facing:section?.bogie.leftSection&&$("sectionView").value==="left"?-1:1
+      for(const part of bogie.frame)
+        part.visible=bogie!==cutaway||!isolate&&part.side!==near&&!(geared&&part.drives===geared.wheel)
     }
   }
-  // Meet half way between nominal pulling faces. Pivot each shank in
-  // its pocket. This is a presentation constraint, not a force input.
+  // Pulling, the knuckles bear on each other's faces. Pushing, they have closed up by the slack.
+  const slack=trial?.coupling?.slack_m??0
   for(let j=1;j<vehiclesOnRail.length;j++){
     const a=vehiclesOnRail[j-1],b=vehiclesOnRail[j]
     if(!a.jaws||!b.jaws)continue
-    function face(g,sign){
-      return new T.Vector3(sign*g.userData.length/2,.894,0).applyQuaternion(g.quaternion).add(g.position)
-    }
-    const point=face(a,-1).lerp(face(b,1),.5)
-    for(const [g,sign,k] of [[a,-1,0],[b,1,1]]){
-      const jaw=g.jaws[k]
-      jaw.position.copy(point).sub(g.position).applyQuaternion(g.quaternion.clone().invert())
-      const pocket=new T.Vector3(sign*(g.userData.length/2-.46),.894,0)
-      const shaft=jaw.position.clone().sub(pocket).normalize()
-      // Align the already rear-facing shank by the small angle of yaw
-      // and pitch. A near-180° shortest rotation can roll the casting.
-      jaw.quaternion.setFromUnitVectors(new T.Vector3(sign,0,0),shaft)
-      if(sign<0)jaw.rotateY(Math.PI)
-    }
+    const apart=a.userData.station-a.userData.length-b.userData.station
+    mate(a,b,Math.min(slack,SLACK,Math.max(0,slack/2-apart))/2)
   }
+  for(const line of trainLines)line.follow()
   stockPoses.solve(vehiclesOnRail)
   return isolatedTruck
 }
@@ -705,16 +650,17 @@ function cameraFit(){
       }
       const drive=selectedDrive()
       if(drive){
-        const {bogie,wheel}=drive
+        // The rear truck's motors lie the other way round, with their gears on the left.
+        const {bogie,wheel}=drive,way=wheel.facing
         if(lens.value==="mesh"){
-          const p=new T.Vector3(wheel.position.x-.332,wheel.radius,.576).applyMatrix4(bogie.matrixWorld)
-          const offset=new T.Vector3(-.036,.022,.4).transformDirection(bogie.matrixWorld).multiplyScalar(.402)
+          const p=new T.Vector3(wheel.position.x-.332*way,wheel.radius,.576*way).applyMatrix4(bogie.matrixWorld)
+          const offset=new T.Vector3(-.036*way,.022,.4*way).transformDirection(bogie.matrixWorld).multiplyScalar(.402)
           camera.zoom=2.57
           fit(p,offset.toArray(),500)
           return
         }
-        const p=new T.Vector3(wheel.position.x-.152,wheel.radius,.49).applyMatrix4(bogie.matrixWorld)
-        const offset=new T.Vector3(-.53,.27,1.85).transformDirection(bogie.matrixWorld).multiplyScalar(1.99)
+        const p=new T.Vector3(wheel.position.x-.152*way,wheel.radius,.49*way).applyMatrix4(bogie.matrixWorld)
+        const offset=new T.Vector3(-.53*way,.27,1.85*way).transformDirection(bogie.matrixWorld).multiplyScalar(1.99)
         camera.zoom=1.44
         fit(p,offset.toArray(),7500)
         return
@@ -732,21 +678,23 @@ function cameraFit(){
       if(tap&&lens.value==="brake"){
         // Stay on the articulated body even when it chords a sharp curve.
         const g=vehiclesOnRail[tap.slot]
-        const p=new T.Vector3(.867,.855,.69).applyMatrix4(g.matrixWorld)
-        const offset=new T.Vector3(-1.17,.056,2.735).applyQuaternion(g.quaternion)
-        camera.zoom=1.33
+        // From the end the piston rod comes out of, past the ladder that some cars have in front of it.
+        const p=new T.Vector3(g.brakeRig.cylinder,.84,.8).applyMatrix4(g.matrixWorld)
+        const offset=new T.Vector3(-1.95,.05,1.9).applyQuaternion(g.quaternion)
+        camera.zoom=1.2
         fit(p,offset.toArray(),7500)
         return
       }
       const behind=vehiclesOnRail[Number($("drawLink").value)+1]?.userData
       const [back,rise,along,across,h,zoom]={
-        cab:[9.44,2.29,24.6,16.5,1.68,1.74],
+        // Both stand on the strip beside the track where no trees grow.
+        cab:[9.44,2.29,18.2,9.2,1.24,1.2],
         track:[6.3,2.38,35.4,8.15,-.72,3.44],
         unit:[focus+engine.pulling_m/2-1.2,2.26,12,23,3.6,1.06],
         gear:[focus+(trial?.geometry??locoGeometry).offsets_m[1],.83,3.2,8.1,.24,1.42],
         chase:[9.6,2.74,-18.8,-9.3,5.63,1],
         draw:[behind?s-headAt(behind):9,.84,-.18,3.12,.57,1.42],
-        freight:[firstCar?s-headAt(firstCar)+.5*firstCar.length:9,2.1,22.6,14.3,1.5,1.56],
+        freight:[firstCar?s-headAt(firstCar)+.5*firstCar.length:9,2.1,15.6,9.2,1.05,1.06],
         air:[54,2.5,42,117,83,1]
       }[lens.value]
       camera.zoom=zoom
@@ -763,35 +711,20 @@ function cameraFit(){
       const box=new T.Box3().setFromPoints(route.path.map(([s])=>at(s)))
       const size=Math.max(box.getSize(new T.Vector3()).length(),50)
       fit(box.getCenter(new T.Vector3()),[0,1.55*size,.7*size],Math.max(size*9,500))
-    }else fit(new T.Vector3(76,22,-48),[-435,535,540],12000)
+    }else fit(country.local(76,922,-48),[-435,535,540],12000)
   }else if(view==="map") frameMap()
 }
 function vehicles(m,p) {
   clear(train)
   vehiclesOnRail=[]
+  trainLines=[]
   if(view==="shop"){
     train.add(vehicle(m,inspectEngine,$("envelope").checked))
     const length=(inspectEngine?engine.pulling_m:m.size.length)+3
     studioFloor(train,length)
-    // Same section as the route. The web stops at the head instead of
-    // passing through the crown with a second flat face at rail height.
-    rails(train,[-1,1].map(s=>[new T.Vector3(s*length/2,0,0),new T.Vector3(1,0,0)]),engine.gauge_m)
-    const hardware=new T.Group()
-    for(let x=-length/2+.15;x<length/2;x+=.62){
-      const tie=box(hardware,steel,x,-.245,0,.23,.16,2.6)
-      tie.material=timbering
-      tie.receiveShadow=tie.castShadow=true
-      for(const side of [-1,1]){
-        const z=side*(engine.gauge_m+.074)/2
-        box(hardware,0x473629,x,-.157,z,.202,.016,.34)
-        for(const t of [-1,1]){
-          box(hardware,0x6c5846,x+.045*t,-.137,z+t*.092,.033,.039,.03)
-          box(hardware,steel,x+.045*t,-.113,z+t*.082,.043,.017,.06)
-        }
-      }
-    }
-    stockPoses.solve([hardware])
-    instances(hardware.children,train)
+    const panel=new T.Group()
+    lay(panel,{from:-length/2,to:length/2,knots:[],at:x=>new T.Vector3(x,0,0),heading:()=>new T.Vector3(1,0,0),gauge:engine.gauge_m,ends:true})
+    train.add(panel)
     return
   }
   const list=[]
@@ -803,8 +736,10 @@ function vehicles(m,p) {
     const horizontal=l/Math.hypot(1,p.grade)
     g.userData={index:i,unit,offset,length:horizontal,pitch:Math.hypot(1,p.grade)}
     vehiclesOnRail.push(g)
+    g.length=l
+    const ahead=vehiclesOnRail.at(-2)
+    if(loco&&g.shell&&ahead?.shell&&ahead.userData.unit!==null)trainLines.push(unite(ahead,g))
     if(trial?.ride?.roll&&loco)for(const t of g.trucks)t.traverse(o=>{if(o.isMesh)o.sectionTruck=t})
-    g.traverse(o=>{if(o.isMesh)list.push(o)})
     for(const o of [...g.children]){
       if(!o.isLineSegments)continue
       const holder=new T.Group()
@@ -814,6 +749,9 @@ function vehicles(m,p) {
     }
     offset+=horizontal
   }
+  // How far back the land has to go depends on how long this train is.
+  surroundings()
+  for(const g of vehiclesOnRail)g.traverse(o=>{if(o.isMesh)list.push(o)})
   const isolatedTruck=placeStock()
   for(const holder of train.children){
     holder.visible=!isolatedTruck
@@ -853,7 +791,7 @@ function seek(s){
   $("station").value=s
   update(true)
 }
-const pass=relief?corridor({source:relief,engine,scene,colors,clear,track,num,$,seek}):null
+const pass=relief?corridor({source:relief,engine,num,$,seek}):null
 const bench=pass?dynamometer(engine,{table,metrics,num,link,reset:()=>update(true),
   context:{engine,models,source:relief.route,build_id:$("edition").dataset.build,
     edition_mode:relief.standalone?"standalone":"archive"},
@@ -872,7 +810,7 @@ function displayTrial(i,build,refit=false,detail){
   trialFrame=bench.show(i,detail)
   $("station").value=trialFrame.station_m
   const s=station()
-  pass.refreshTerrain(s,at(s),trial.input.ride)
+  surroundings()
   const grade=route.grades.findLast(row=>row[0]<=s)[1]
   $("title").textContent=(reversed?"West":"East")+" · "+num(s/1000,3)+" km · "+num(100*grade,2)+"% modeled"
   if(["gear","unit"].includes($("lens").value)){
@@ -1096,7 +1034,8 @@ function update(keep=false,approach=false){
     if(moving)$("trip").textContent=passRun.failure?"Trajectory unavailable":"Starts and ends at rest · seek resumes at planned speed"
   }
   const run=national?links.experiment(selectedLink,reversed,engine,m,settings):null
-  const p=run?.p??settings, k=mountain?pass.refresh(station(),at(station())):run?.k??calc.work(engine,m,p)
+  surroundings()
+  const p=run?.p??settings, k=mountain?pass.refresh(station()):run?.k??calc.work(engine,m,p)
   const loop=view==="loop"||national||mountain, isLoco=!loop && inspectEngine
   const fits=run?.fits??true
   const rebuild=national&&(route.link!==selectedLink||route.grade!==p.grade||route.reverse!==reversed)
@@ -1174,7 +1113,7 @@ function readings(k,p,fits){
 }
 $("method").append("The model uses 427,500 lb per diesel-electric ET44AC and 3,255 kW tractive power. Wabtec lists a 432,000 lb maximum. Resistance per vehicle = mass × gravity × (grade + rolling coefficient) / √(1 + grade²). Wheel power = applied force × speed. Traction diesel use = positive wheel work divided by assumed efficiency and ",
   link("128,488 BTU per US gallon",engine.lhv_source),".")
-$("geometry").append("The rendered roadbed is a schematic cut and fill. Select Raw ground to see the original elevations. The profile always uses unmodified terrain. NARN arcs "+route.arcs.join(", ")+" · ",
+$("geometry").append("The roadbed, cuts and fills are modeled from the rail profile, not surveyed. Select Raw ground to see the original elevations. The profile always uses unmodified terrain. NARN arcs "+route.arcs.join(", ")+" · ",
   link("USGS 3DEP",route.source)," ground elevations sampled on a 10 m grid. The same XY occurs twice. ",
   link("California landmark 508",route.landmark)," reports 77 ft separation. We apply that rise over "+num(route.rise/route.grade,1)+" m, anchoring the upper pass to terrain. Constant slope is a hypothesis. Real cuts, structures and rail elevations can differ. Terrain and vehicle scale are 1:1. Select Hide terrain to see buried sections.")
 $("actual").append(node("p","Reported US gallons by respondent for the year. Blank cells stay blank. These company totals cannot establish consumption for one model or trip."),
@@ -1418,13 +1357,12 @@ function switchView(next,approach=false){
   $("power").hidden=map
   $("shopNotes").hidden=next!=="shop"
   $("route").hidden=!loop
-  ground.visible=loop
-  if(loop)plantLoop()
+  if(!loop&&next!=="pass")country.close()
   nationalTrack.visible=next==="link"
   area.visible=map
   train.visible=!map
   scene.background=new T.Color(map?0x102e33:next==="shop"?0x202831:0xc2d4d8)
-  scene.fog=next==="pass"?new T.FogExp2(0xc1c9cb,.00108):next==="shop"?new T.Fog(0x202831,26,65):null
+  scene.fog=loop||next==="pass"?outdoors:next==="shop"?new T.Fog(0x202831,26,65):null
   if(map)$("runReport").hidden=true
   if(map){wide=true;query()}
   else update(false,approach)
@@ -1459,16 +1397,12 @@ $("car").onclick=()=>{inspectEngine=false;update()}
 $("envelope").onchange=()=>update(true)
 $("station").oninput=()=>update(true)
 $("raw").onchange=()=>{
-  groundMesh()
-  grove.visible=!$("raw").checked&&!$("xray").checked
-  if(trialMode)pass.refreshTerrain(station(),at(station()),trial.input.ride)
-  else if(view==="pass")pass.refresh(station(),at(station()),trip?.k)
+  country.strip($("raw").checked)
+  surroundings()
   draw()
 }
 $("xray").onchange=()=>{
-  terrain.visible=!$("xray").checked
-  grove.visible=!$("raw").checked&&!$("xray").checked
-  if(view==="pass")pass.visible(true)
+  surroundings()
   draw()
 }
 for(const [i,id] of ["lower","upper"].entries()) $(id).onclick=()=>{
@@ -1531,10 +1465,11 @@ window.addEventListener("pagehide",event=>{
   sheet.dispose()
   observer.disconnect()
   orbit.dispose()
+  country.leave()
   clear(scene)
   disposeStock()
   disposeCountry()
-  for(const g of [terrainGeo,cube,ball])g.dispose()
+  for(const g of [cube,ball])g.dispose()
   for(const m of materials.values())m.dispose()
   if(geoURL) URL.revokeObjectURL(geoURL)
   if(runURL) URL.revokeObjectURL(runURL)

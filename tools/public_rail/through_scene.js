@@ -5,8 +5,10 @@ import {OrbitControls} from "rail-orbit"
 import {inspectionVehicle,shared} from "./iron.js"
 import {landscapeMaterial} from "./country.js"
 import {display} from "./render.js"
-import {placeConsist} from "./sheet_stock_scene.js"
-import {landscape} from "./through_landscape.js"
+import {REAL} from "./land.js"
+import {marks,placeConsist} from "./sheet_stock_scene.js"
+import {PLACES,shortline} from "./shortline.js"
+import {CLEAR,SIDING,limit,wires,yard} from "./yards.js"
 import rolling from "./sheet_stock.js"
 import davis from "../../crates/frr-gen/cards/davis-sl1-v1.toml"
 import effort from "../../crates/frr-gen/cards/tedb-sl1-v1.toml"
@@ -16,11 +18,26 @@ const performance=rolling.cards(davis,effort)
 const vec=(x,y,z)=>new T.Vector3(x,y,z)
 export function formation(route){return replay.stock(route,performance)}
 export function limitScene(stage,engine,onError){
-  const camera=new T.PerspectiveCamera(34,1,.095,1250),scene=new T.Scene()
+  const camera=new T.PerspectiveCamera(34,1,.095,60000),scene=new T.Scene()
+  // What is drawn is seen from here: the camera the viewer moves, kept out of the ground.
+  const lookout=new T.PerspectiveCamera()
+  camera.layers.enable(REAL)
   const direction=new T.Group(),pool=new Map()
   scene.add(direction)
-  const illuminate=landscape(scene,engine.gauge_m)
-  const screen=display(stage,scene,camera,onError),canvas=screen.canvas
+  const screen=display(stage,scene,lookout,onError,{before(){
+    lookout.copy(camera)
+    land.prepare(lookout.position,orbit.target)
+    lookout.lookAt(orbit.target)
+    lookout.updateMatrixWorld()
+  }}),{canvas,present}=screen,gauge=engine.gauge_m
+  const yards=Object.entries(PLACES).map(([id,at])=>({at,clear:CLEAR,siding:SIDING,build(){
+    const all=yard(Number(id),gauge)
+    wires(all)
+    return all
+  }}))
+  const land=shortline({scene,gauge,retire:screen.retire,redraw:()=>selected&&present(),yards})
+  limit(scene,gauge,"LIMIT")
+  marks(scene,gauge)
   canvas.setAttribute("aria-label","Destination limit. Drag to orbit. Pinch or scroll to zoom. Double tap to reset.")
   const orbit=new OrbitControls(camera,canvas)
   Object.assign(orbit,{minDistance:1.7,maxDistance:850,maxPolarAngle:Math.PI*.503,enableDamping:false})
@@ -44,12 +61,12 @@ export function limitScene(stage,engine,onError){
     camera.position.copy(target).add(delta.setLength(distance))
     orbit.update()
     manual=adjusting=false
-    screen.present()
+    present()
   }
   function change(){
     if(adjusting||closed||!selected)return
     manual=true
-    screen.present()
+    present()
   }
   orbit.addEventListener("change",change)
   function resize(){
@@ -63,7 +80,7 @@ export function limitScene(stage,engine,onError){
   }
   const observer=new ResizeObserver(()=>{
     if(resize()&&selected){
-      if(manual)screen.present()
+      if(manual)present()
       else aim()
     }
   })
@@ -96,7 +113,8 @@ export function limitScene(stage,engine,onError){
     direction.position.x=sign*(Number(center)-route.distance)/1000
     const x=lens==="fixed"?0:lens==="whole"?sign*(p.nose-route.length/2)/1000:
       sign*(p.nose-v.offset-(lens==="truck"?v.pivot:v.length/2))/1000
-    illuminate(x,route.s.to)
+    const post=PLACES[route.s.to],nose=post+sign*p.nose/1000
+    land.stand(post,nose-sign*route.length/1000,nose)
     const previous=selected
     selected={route,index,lens,sign,x,v}
     Object.assign(canvas.dataset,{train:route.t.id,chain:route.distance,advance:p.advance,bodies:count,
@@ -108,12 +126,13 @@ export function limitScene(stage,engine,onError){
       const dx=x-previous.x
       orbit.target.x+=dx
       camera.position.x+=dx
-      screen.present()
+      present()
     }
   }
   function dispose(){
     if(closed)return
     closed=true
+    land.close()
     observer.disconnect()
     orbit.removeEventListener("change",change)
     orbit.dispose()

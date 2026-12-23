@@ -1,76 +1,6 @@
-// Local 10 m relief and interactive profile for the optional Mojave export.
-import * as T from "three"
+// Interactive profile for the optional Mojave export.
 import physics from "./pass_run.js"
 import motion from "./motion.js"
-import {meadow,turf} from "./country.js"
-
-function surface(data,i,j,path,below,raw,colors){
-  const {size,step,tiles}=data
-  const n=size/step, side=3*n+1
-  const geometry=new T.PlaneGeometry(3*size,3*size,side-1,side-1)
-  geometry.rotateX(-Math.PI/2)
-  const height=new Float32Array(side*side)
-  const west=(i-1)*size,north=(j-1)*size
-  for(let r=0;r<3;r++)for(let c=0;c<3;c++){
-    const tile=tiles[(i+c-1)+","+(j+r-1)]
-    if(!tile)throw Error("Missing DEM tile")
-    const bytes=Uint8Array.from(atob(tile),ch=>ch.charCodeAt(0))
-    if(bytes.length!==2*(n+1)**2)throw Error("Incomplete DEM tile")
-    const values=new DataView(bytes.buffer)
-    for(let y=0;y<=n;y++)for(let x=0;x<=n;x++){
-      const dm=values.getInt16(2*(y*(n+1)+x),true)
-      height[(r*n+y)*side+c*n+x]=dm===-32768?NaN:dm/10
-    }
-  }
-  // Illustrative cut/fill apron only. Exclude the lower crossing, leave
-  // raw ground untouched in the profile and don't invent boundary triangles.
-  const dist=new Float32Array(height.length).fill(55)
-  if(!raw){
-    const natural=height.slice()
-    for(const [s,x,z,h] of path){
-      if(Math.abs(s-below)<75)continue
-      const cx=(x-west)/step,cy=(z-north)/step
-      if(cx< -6||cx>side+6||cy< -6||cy>side+6)continue
-      for(let y=Math.max(0,Math.floor(cy)-5);y<=Math.min(side-1,cy+6);y++){
-        for(let u=Math.max(0,Math.floor(cx)-5);u<=Math.min(side-1,cx+6);u++){
-          const k=y*side+u,d=Math.hypot(cx-u,cy-y)*step
-          if(d>=dist[k])continue
-          dist[k]=d
-          const w=Math.min(1,(55-d)/35)
-          height[k]=natural[k]*(1-w)+(h-.81)*w
-        }
-      }
-    }
-  }
-  if(height.some(Number.isNaN)){
-    const triangles=[],index=geometry.index.array
-    for(let k=0;k<index.length;k+=3){
-      const a=index[k],b=index[k+1],c=index[k+2]
-      if(Number.isFinite(height[a]+height[b]+height[c]))triangles.push(a,b,c)
-    }
-    geometry.setIndex(triangles)
-  }
-  height.forEach((h,k)=>{
-    if(!Number.isFinite(h))height[k]=0
-    geometry.attributes.position.setY(k,height[k])
-  })
-  geometry.computeVertexNormals()
-  // Hillshade follows the local slope, including the optional cut/fill.
-  const rgb=colors(height,180,1280)
-  const normal=geometry.attributes.normal
-  for(let k=0;k<height.length;k++){
-    const shade=1-.65*Math.min(1,Math.hypot(normal.getX(k),normal.getZ(k)))
-    rgb.setXYZ(k,rgb.getX(k)*shade,rgb.getY(k)*shade,rgb.getZ(k)*shade)
-  }
-  geometry.setAttribute("color",rgb)
-  const mesh=new T.Mesh(geometry,null)
-  turf(mesh,west,north,side,step)
-  mesh.position.set(west+size*1.5,0,north+size*1.5)
-  const group=new T.Group()
-  group.add(mesh)
-  if(!raw)meadow(group,height,dist,step,side,west,north,path)
-  return group
-}
 
 function download(id,name,object){
   const a=document.getElementById(id)
@@ -118,11 +48,9 @@ function speedChart(canvas,run){
   }
 }
 
-export function corridor({source,engine,scene,colors,clear,track,num,$,seek}){
-  const terrain=new T.Group(),rails=new T.Group()
-  scene.add(terrain,rails)
+export function corridor({source,engine,num,$,seek}){
   const original=source.route
-  let route,run,lastKey,tileKey,windowCenter,cursor,preview
+  let route,run,lastKey,cursor,preview,open=false
   $("pass").hidden=false
   if(source.standalone){
     $("map").hidden=$("history").hidden=document.querySelector("footer").hidden=true
@@ -138,27 +66,21 @@ export function corridor({source,engine,scene,colors,clear,track,num,$,seek}){
     seek(Math.max(run.start,(arc.start+arc.end)/2))
   }
   $("speedChart").onclick=$("profile").onclick=e=>{
-    if(!rails.visible)return
+    if(!open)return
     const rect=e.currentTarget.getBoundingClientRect()
     seek(Math.min(run.end,Math.max(run.start,run.end*(e.clientX-rect.left)/rect.width)))
   }
   function visible(on){
-    rails.visible=on
-    terrain.visible=on&&!$("xray").checked
+    open=on
     for(const id of ["passTools","passNote","passDetails","itinerary"])$(id).hidden=!on
     $("motionReadout").hidden=$("speedPanel").hidden=!on||!cursor
     $("profile").classList.toggle("seek",on)
-    if(!on&&tileKey){
-      clear(terrain)
-      clear(rails)
-      tileKey=windowCenter=null
-    }
   }
   visible(false)
   function alignment(reverse){
     if(!route||reverse!==route.reverse){
       route=physics.orient(original,reverse)
-      lastKey=windowCenter=null
+      lastKey=null
     }
     return route
   }
@@ -225,27 +147,7 @@ export function corridor({source,engine,scene,colors,clear,track,num,$,seek}){
       whole_train_run:total,first_failure:failure})
     return {route,run,preview}
   }
-  let profile
-  function refreshTerrain(s,position,rail){
-    const {size}=source.terrain
-    const i=Math.floor(position.x/size),j=Math.floor(position.z/size)
-    const key=[i,j,$("raw").checked].join("/")
-    terrain.visible=!$("xray").checked
-    if(key!==tileKey){
-      clear(terrain)
-      terrain.add(surface(source.terrain,i,j,route.path,route.cross[0],$("raw").checked,colors))
-      tileKey=key
-    }
-    // Keep ties and rails local. Cover long trains and both passes of the loop.
-    if(windowCenter==null||Math.abs(s-windowCenter)>750||profile!==rail){
-      profile=rail
-      clear(rails)
-      track(rails,Math.max(0,s-4200),Math.min(route.end,s+4200),rail)
-      windowCenter=s
-    }
-  }
-  function refresh(s,position,current){
-    refreshTerrain(s,position)
+  function refresh(s,current){
     const k=current??run.at(s)
     if(cursor){
       cursor(s)
@@ -264,5 +166,5 @@ export function corridor({source,engine,scene,colors,clear,track,num,$,seek}){
   function dispose(){
     for(const id of ["saveProfile","savePass"])if($(id).href)URL.revokeObjectURL($(id).href)
   }
-  return {configure,visible,refresh,dispose,alignment,refreshTerrain}
+  return {configure,visible,refresh,dispose,alignment}
 }
