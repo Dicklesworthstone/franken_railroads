@@ -28,7 +28,7 @@
 //!   blob of its row and supplies `Last-Modified`/`ETag`;
 //! - re-adopting the same log appends nothing.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
@@ -320,6 +320,22 @@ fn adopt_inner(inv: &Inventory, opt: &AdoptOptions, r: &mut AdoptReport) -> u8 {
         }
     };
     let mut head = manifest::head(&existing);
+    let mut service_heads: BTreeMap<_, _> = existing
+        .iter()
+        .filter(|row| {
+            crate::service::is_service(row)
+                && matches!(
+                    row.disposition,
+                    Disposition::Captured { .. } | Disposition::CapturedUnpinned
+                )
+        })
+        .map(|row| {
+            (
+                row.target_id.clone(),
+                (manifest::row_hash(row), row.blobs.clone()),
+            )
+        })
+        .collect();
     let mut worst = EXIT_OK;
 
     for row in &rows {
@@ -478,6 +494,7 @@ fn adopt_inner(inv: &Inventory, opt: &AdoptOptions, r: &mut AdoptReport) -> u8 {
             let mut mrow = capture::base_row(t, &inv.inventory.digest, row.title.as_ref());
             if let Err(code) = capture::store_and_fill(
                 &mut mrow,
+                t,
                 got,
                 &opt.out,
                 &opt.second_copy,
@@ -488,10 +505,23 @@ fn adopt_inner(inv: &Inventory, opt: &AdoptOptions, r: &mut AdoptReport) -> u8 {
                 r.integrity_failures.append(&mut cap.integrity_failures);
                 return code;
             }
+            // Use the same per-target revision chain as a fresh recapture.
+            // Earlier rows in this adoption may themselves be the parent.
+            if crate::service::is_service(&mrow)
+                && let Some((digest, blobs)) = service_heads.get(&mrow.target_id)
+                && blobs != &mrow.blobs
+            {
+                mrow.revision_of = Some(digest.clone());
+            }
             if let Err(code) = capture::append(&opt.manifest, &mut head, &mrow, &mut cap) {
                 r.io_errors.append(&mut cap.io_errors);
                 r.integrity_failures.append(&mut cap.integrity_failures);
                 return code;
+            }
+            if crate::service::is_service(&mrow) {
+                // Use the committed head even if another target was
+                // appended between acquisitions.
+                service_heads.insert(mrow.target_id, (head.clone(), mrow.blobs));
             }
             r.rows_written += 1;
             r.adopted.push(Adopted {

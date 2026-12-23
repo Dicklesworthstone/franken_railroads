@@ -32,6 +32,7 @@ pub mod manifest;
 pub mod observe;
 pub mod output;
 pub mod report;
+pub mod service;
 pub mod store;
 pub mod supersede;
 pub mod time;

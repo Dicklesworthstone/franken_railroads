@@ -38,6 +38,10 @@ struct CsvWalker {
     /// A `"` inside quotes whose meaning (escape or close) depends on the
     /// next byte, which may be in the next chunk.
     quote_pending: bool,
+    // The general column observer is lenient. Period evidence also needs to
+    // know whether any row had broken quoting or an embedded bare CR.
+    invalid: bool,
+    cr_pending: bool,
     has_data: bool,
     field: Vec<u8>,
     fields: Vec<String>,
@@ -57,6 +61,10 @@ impl CsvWalker {
     /// 0 is the header).
     fn feed(&mut self, bytes: &[u8], f: &mut impl FnMut(u64, &[String])) {
         for &b in bytes {
+            if self.cr_pending {
+                self.invalid |= b != b'\n';
+                self.cr_pending = false;
+            }
             if self.quote_pending {
                 self.quote_pending = false;
                 if b == b'"' {
@@ -64,6 +72,7 @@ impl CsvWalker {
                     continue;
                 }
                 self.in_quotes = false;
+                self.invalid |= !matches!(b, b',' | b'\r' | b'\n');
             }
             if self.in_quotes {
                 if b == b'"' {
@@ -75,6 +84,7 @@ impl CsvWalker {
             }
             match b {
                 b'"' => {
+                    self.invalid |= !self.field.is_empty();
                     self.in_quotes = true;
                     self.has_data = true;
                 }
@@ -90,7 +100,7 @@ impl CsvWalker {
                     }
                     self.has_data = false;
                 }
-                b'\r' => {}
+                b'\r' => self.cr_pending = true,
                 _ => {
                     self.has_data = true;
                     self.field.push(b);
@@ -108,6 +118,21 @@ impl CsvWalker {
         }
         self.index
     }
+}
+
+/// Walk the same logical records as capture. Require well-formed UTF-8 and
+/// CSV framing when interpreting dates, reporter identities and values.
+pub(crate) fn checked_csv(bytes: &[u8], mut visit: impl FnMut(u64, &[String])) -> bool {
+    if bytes.contains(&0) || std::str::from_utf8(bytes).is_err() {
+        return false;
+    }
+    let mut walker = CsvWalker::default();
+    walker.feed(
+        bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes),
+        &mut visit,
+    );
+    walker.finish(&mut visit);
+    !walker.invalid && (!walker.in_quotes || walker.quote_pending)
 }
 
 #[derive(Default)]

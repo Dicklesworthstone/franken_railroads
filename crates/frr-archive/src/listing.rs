@@ -336,7 +336,23 @@ pub fn target_id(src: &str, endpoint: &str) -> String {
     )
 }
 
-const CSXT_GAP: &str = "CSXT system outage of 2026-10-27: EP 724 and EP 787 data for the week ending 2026-10-30 omit 2026-10-27 to 2026-10-29; CSX committed to restated reports if the data are recovered (STB notice of 2026-11-05). A restatement is a separate target with revision_of set.";
+pub(crate) const CSXT_GAP: &str = "CSXT system outage of 2026-10-27: EP 724 and EP 787 data for the week ending 2026-10-30 omit 2026-10-27 to 2026-10-29; CSX committed to restated reports if the data are recovered (STB notice of 2026-11-05). A restatement is a separate target with revision_of set.";
+
+// Reproduce the frozen obligations through the last pre-BDX-0129 enumeration.
+// Only the *description* is versioned. Observations always use the CSV itself.
+const LAST_LEGACY_LISTING: &str = "2026-12-02T21:00:50Z";
+const LEGACY_PERIOD: &str = ", weekly time series since 2026-07-08";
+const ROW_PERIOD: &str = ", weekly reporting periods as recorded in the data";
+
+/// Correcting our description alone does not constitute a publisher revision.
+pub(crate) fn corrected_service_description(old: &Target, new: &Target) -> bool {
+    old.src == "SRC-US-054"
+        && old.role == Role::Data
+        && old
+            .expected_support
+            .strip_suffix(LEGACY_PERIOD)
+            .is_some_and(|prefix| new.expected_support.strip_suffix(ROW_PERIOD) == Some(prefix))
+}
 
 /// Classify one listed file.
 fn classify(
@@ -344,6 +360,7 @@ fn classify(
     title: &str,
     corrections: &[Correction],
     evidence: &str,
+    legacy_listing: bool,
 ) -> Result<Target, String> {
     let decoded = percent_decode(endpoint);
     let file = decoded.rsplit('/').next().unwrap_or_default().to_string();
@@ -397,8 +414,13 @@ fn classify(
             .nth(2)
             .unwrap_or_default()
             .to_string();
+        let period = if legacy_listing || role != Role::Data {
+            LEGACY_PERIOD
+        } else {
+            ROW_PERIOD
+        };
         let what = format!(
-            "EP 787 {} ({}), reporter {reporter}, weekly time series since 2026-07-08",
+            "EP 787 {} ({}), reporter {reporter}{period}",
             if file.starts_with("STB-1145-") {
                 "49 CFR 1145.8 OETA and ISP reports"
             } else {
@@ -453,6 +475,9 @@ pub fn enumerate(html: &str, capture: &ListingCapture) -> Enumeration {
     let all = anchors(html);
     let corrections = corrections(html);
     let evidence = capture.evidence();
+    let legacy_listing = crate::time::parse_utc(&capture.retrieved_at)
+        .zip(crate::time::parse_utc(LAST_LEGACY_LISTING))
+        .is_some_and(|(date, last)| date <= last);
     let mut seen = BTreeSet::new();
     let mut targets = Vec::new();
     let mut excluded = Vec::new();
@@ -473,7 +498,7 @@ pub fn enumerate(html: &str, capture: &ListingCapture) -> Enumeration {
         } else {
             a.text.clone()
         };
-        match classify(&endpoint, &title, &corrections, &evidence) {
+        match classify(&endpoint, &title, &corrections, &evidence, legacy_listing) {
             Ok(t) => targets.push(t),
             Err(reason) => excluded.push(Excluded { endpoint, reason }),
         }

@@ -314,6 +314,14 @@ pub fn reenumeration_additions(
         comparable.target_id = previous.target_id.clone();
         comparable.listing_evidence = previous.listing_evidence.clone();
         comparable.revision_of = previous.revision_of.clone();
+        // BDX-0129 changed the wording of the period basis. Keep the frozen
+        // obligation when only that wording changed. A real change to the
+        // title, notice or other fields still appends the complete new row.
+        if crate::listing::corrected_service_description(previous, &comparable) {
+            comparable
+                .expected_support
+                .clone_from(&previous.expected_support);
+        }
         if comparable == **previous {
             continue;
         }

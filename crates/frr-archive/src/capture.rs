@@ -886,6 +886,7 @@ fn run_inner(
                 Outcome::Got(g) => {
                     if let Err(code) = store_and_fill(
                         &mut row,
+                        t,
                         *g,
                         &opt.out,
                         &second,
@@ -1026,6 +1027,7 @@ pub fn second_copy_location(label: &str, hex: &str) -> String {
 /// response bodies. Fill a publishable row only after all copies re-hash.
 pub(crate) fn store_and_fill(
     row: &mut Row,
+    target: &Target,
     got: Got,
     out: &Path,
     second: &Path,
@@ -1088,8 +1090,37 @@ pub(crate) fn store_and_fill(
     row.upstream = got.upstream;
     row.disposition = got.disposition;
     row.schema_observed = got.schema_observed;
-    row.observed_coverage = got.observed_coverage;
+    // This boundary is shared by HTTP, manual acquisition and adoption.
+    // Service periods are a property of the stored rows, never the first
+    // date-looking column or an unconditional inventory annotation.
+    row.observed_coverage = if crate::service::is_service(row) {
+        let bytes = got
+            .blobs
+            .iter()
+            .find(|(_, media)| media == "text/csv")
+            .map(|(bytes, _)| bytes.as_slice());
+        let observation = match row.disposition {
+            Disposition::Captured { .. } | Disposition::CapturedUnpinned => {
+                observe_service(&row.blobs, bytes).for_target(target)
+            }
+            _ => crate::service::Periods::unknown(crate::service::Problem::MissingCapture),
+        };
+        Some(observation.coverage())
+    } else {
+        got.observed_coverage
+    };
     Ok(())
+}
+
+/// Also used by the read-only local observer. Ambiguous payloads have no
+/// supported interpretation, but their raw custody evidence is still kept.
+pub fn observe_service(blobs: &[BlobRef], bytes: Option<&[u8]>) -> crate::service::Periods {
+    use crate::service::{Periods, Problem, observe_blob};
+    match (crate::service::payload(blobs), bytes) {
+        (Ok(blob), Some(bytes)) => observe_blob(blob, bytes),
+        (Ok(_), None) => Periods::unknown(Problem::Unavailable),
+        (Err(problem), _) => Periods::unknown(problem),
+    }
 }
 
 fn store_error(report: &mut Report, target_id: &str, context: &str, error: std::io::Error) -> u8 {
@@ -1122,6 +1153,11 @@ fn store_error(report: &mut Report, target_id: &str, context: &str, error: std::
 /// keeps its bytes as `Captured`, but its `observed_coverage` says partial
 /// with the stated cause, so a partial week never reads as complete.
 pub(crate) fn mark_known_gap(row: &mut Row, t: &Target) {
+    if crate::service::is_service(row) {
+        // The periods above already resolved the EP 787 notice. EP 724
+        // retains its own, separate filing-date interpretation below.
+        return;
+    }
     if let Some(gap) = &t.known_gap {
         let seen = row
             .observed_coverage

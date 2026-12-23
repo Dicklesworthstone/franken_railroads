@@ -261,8 +261,19 @@ fn cell(v: &str) -> String {
     v.replace('|', "\\|").replace('\n', " ")
 }
 
-/// The record's text: TOML front matter between `+++` lines, then prose.
+/// Original rendering for pre-BDX-0129 records and byte-for-byte replay.
 pub fn build(b: &Build<'_>) -> Result<String, String> {
+    render(b, None)
+}
+
+/// Render new records with the same gates and the same six table columns.
+/// Only the service coverage cells gain a read-only interpretation.
+pub fn build_with_store(b: &Build<'_>, root: &Path) -> Result<String, String> {
+    let view = crate::service::project(b.inventory, b.rows, root)?;
+    render(b, Some(&view))
+}
+
+fn render(b: &Build<'_>, view: Option<&crate::service::View>) -> Result<String, String> {
     if !is_date(b.date) {
         return Err(format!("date {:?} is not YYYY-MM-DD", b.date));
     }
@@ -455,16 +466,40 @@ pub fn build(b: &Build<'_>) -> Result<String, String> {
             ));
         }
     }
+    capture_table(&mut o, b.inventory, &l, view);
+    Ok(o)
+}
+
+/// Preview the actual capture table without creating or filing a gate record.
+pub fn preview_table(
+    inv: &Inventory,
+    rows: &[Row],
+    root: &Path,
+) -> Result<(String, crate::service::View), String> {
+    let view = crate::service::project(inv, rows, root)?;
+    let mut out = String::new();
+    capture_table(&mut out, inv, &latest(rows), Some(&view));
+    Ok((out, view))
+}
+
+fn capture_table(
+    o: &mut String,
+    inv: &Inventory,
+    l: &BTreeMap<&str, &Row>,
+    view: Option<&crate::service::View>,
+) {
     o.push_str("\n## Capture outcome per target\n\n| target | class | disposition | retrieved_at | observed coverage | sha256 |\n|---|---|---|---|---|---|\n");
-    for tg in &b.inventory.target {
+    for tg in &inv.target {
         let r = l.get(tg.target_id.as_str());
         let d = r.map_or("None", |r| disposition_name(&r.disposition));
         let at = r
             .and_then(|r| r.retrieved_at)
             .map(format_utc)
             .unwrap_or_default();
-        let cov = r
-            .and_then(|r| r.observed_coverage.clone())
+        let cov = view
+            .and_then(|v| v.targets.get(&tg.target_id))
+            .map(crate::service::TargetView::cell)
+            .or_else(|| r.and_then(|r| r.observed_coverage.clone()))
             .unwrap_or_default();
         let shas = r
             .map(|r| {
@@ -483,7 +518,6 @@ pub fn build(b: &Build<'_>) -> Result<String, String> {
             shas
         ));
     }
-    Ok(o)
 }
 
 /// `YYYY-MM-DD` with month 01-12 and day 01-31.

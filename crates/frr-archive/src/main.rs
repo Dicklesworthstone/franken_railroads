@@ -14,6 +14,9 @@
 //! frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--head <sha256:hex>] [--report <json>]
 //! frr-archive manifest supersede <inventory> --manifest <jsonl> --target <placeholder>
 //!             --by <id[,id...]> --reason <text>
+//! frr-archive archive observe-service <csv> --sha256 <hex>
+//! frr-archive archive service-periods <inventory> --manifest <jsonl> --store <root>
+//!             --inventory-digest <sha256:hex> --manifest-sha256 <sha256:hex> [--head <sha256:hex>] [--table]
 //! ```
 //!
 //! Exits (CV-3 numbering, HYPOTHESIS for this tool): 0 OK; 2 usage; 3 refused
@@ -58,12 +61,17 @@ fn main() -> ExitCode {
         ["manifest", "supersede", rest @ ..] => manifest_supersede(rest),
         ["archive", "plan", rest @ ..] => archive_plan(rest),
         ["archive", "audit", rest @ ..] => archive_audit(rest),
+        ["archive", "observe-service", path, "--sha256", hex] => observe_service(path, hex),
+        ["archive", "service-periods", rest @ ..] => service_periods(rest),
         ["archive", "plant-missing-target", rest @ ..] => archive_plant_missing(rest),
         ["gate-record", "build", rest @ ..] => gate_record_build(rest),
         ["gate-record", "check", rest @ ..] => gate_record_check(rest),
         ["gate-record", "ledger", rest @ ..] => gate_record_ledger(rest),
         ["gate-record", "plant-lost-unlisted", rest @ ..] => gate_record_plant(rest),
         _ => {
+            eprintln!(
+                "       frr-archive archive observe-service <csv> --sha256 <hex>\n       frr-archive archive service-periods <inventory> --manifest <jsonl> --store <root> --inventory-digest <sha256:hex> --manifest-sha256 <sha256:hex> [--head <sha256:hex>] [--table]"
+            );
             eprintln!(
                 "usage: frr-archive inventory build --listing <html> --retrieved-at <utc> --frozen-at <utc> --out <toml> --log <jsonl> [--base <toml>] [--listing-url <url>]\n       frr-archive inventory verify <toml>\n       frr-archive inventory freeze <rows.toml> --frozen-at <utc> --out <toml>\n       frr-archive inventory append <base.toml> --rows <rows.toml> --frozen-at <utc> --out <toml> --log <jsonl>\n       frr-archive capture <inventory> --out <root> --second-copy <root> [--manifest <jsonl>] [--inbox <dir>] [--report <json>] [--dry-run] [--target <id>]... [--url <endpoint>] [--listing <html>] [--lost-after <utc>] [--recapture] [--delay-ms <n>] [--targets-file <path>] [--max-consecutive-failures <n>]\n       frr-archive adopt <raw-dir> --log <jsonl> --inventory <toml> --origin <text> --out <root> --second-copy <root> [--second-copy-label <name>] [--manifest <jsonl>] [--report <json>]\n       frr-archive manifest verify <jsonl> [--store <root>] [--second-copy <root>] [--head <sha256:hex>] [--report <json>]\n       frr-archive manifest replicate <jsonl> --store <root> --to <root> [--report <json>]\n       frr-archive manifest supersede <inventory> --manifest <jsonl> --target <placeholder> --by <id[,id...]> --reason <text>\n       frr-archive archive plan <inventory> --manifest <jsonl> --out <tsv>\n       frr-archive archive audit <inventory> --manifest <jsonl> --retained <jsonl> --store <root> --second-copy <root> --out <dir>\n       frr-archive archive plant-missing-target <inventory> --frozen-at <utc> --out <toml>\n       frr-archive gate-record build --repo <root> --inventory <rel> --manifest <rel> --run-receipt <rel> --links <path[,path...]> --commit <sha> --date <YYYY-MM-DD> --measured-by <id> --reviewer <name> --out <md>\n       frr-archive gate-record check <record.md> --repo <root> --inventory <toml> --manifest <jsonl> [--run-log <jsonl|receipt>] [--keys <toml>] [--as <rel>] [--report <json>]\n       frr-archive gate-record ledger <report.json> --repo <root> --record <rel> --out <json>\n       frr-archive gate-record plant-lost-unlisted <record.md> --out <md>"
             );
@@ -701,6 +709,108 @@ fn manifest_supersede(rest: &[&str]) -> ExitCode {
     }
 }
 
+/// Inspect an explicitly identified EP 787 CSV locally, without acquiring
+/// anything or creating a manifest entry.
+fn observe_service(path: &str, hex: &str) -> ExitCode {
+    if !frr_archive::manifest::is_sha256(hex) {
+        eprintln!("frr-archive: --sha256 requires a lower-case content hash");
+        return ExitCode::from(EXIT_USAGE);
+    }
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            eprintln!("frr-archive: {path}: {e}");
+            return ExitCode::from(EXIT_IO);
+        }
+    };
+    let blob = frr_archive::manifest::BlobRef {
+        bytes: bytes.len() as u64,
+        media_type: "text/csv".into(),
+        sha256: hex.into(),
+    };
+    let periods = frr_archive::capture::observe_service(std::slice::from_ref(&blob), Some(&bytes));
+    let exit = match periods.unresolved.first().map(|i| i.problem) {
+        Some(frr_archive::service::Problem::DigestMismatch) => EXIT_INTEGRITY,
+        Some(_) => EXIT_REFUSED,
+        None => EXIT_OK,
+    };
+    println!(
+        "{}",
+        serde_json::json!({
+            "blob": blob, "observed_coverage": periods.coverage(), "periods": periods
+        })
+    );
+    ExitCode::from(exit)
+}
+
+/// Resolve both pins before reading any source blob. Only stdout receives
+/// the projection. A historical prefix may be selected by its chain head.
+fn service_periods(rest: &[&str]) -> ExitCode {
+    use frr_archive::{gate, manifest, service};
+    let required = ["manifest", "store", "inventory-digest", "manifest-sha256"];
+    let read = || -> Result<u8, (u8, String)> {
+        let mut flags = required.to_vec();
+        flags.push("head");
+        let a = parse_args(rest, &flags, &["table"]).map_err(|e| (EXIT_USAGE, e))?;
+        if a.positional.len() != 1
+            || !a.targets.is_empty()
+            || required.iter().any(|f| !a.values.contains_key(f))
+        {
+            return Err((EXIT_USAGE, "service-periods needs an inventory, --manifest, --store, --inventory-digest and --manifest-sha256".into()));
+        }
+        let text = fs::read_to_string(a.positional[0]).map_err(|e| (EXIT_IO, e.to_string()))?;
+        let inv = inventory::parse(&text).map_err(|e| (EXIT_REFUSED, e.to_string()))?;
+        if inv.inventory.digest != a.values["inventory-digest"] {
+            return Err((
+                EXIT_INTEGRITY,
+                "inventory differs from requested cut".into(),
+            ));
+        }
+        if let Some(problem) = inventory::validate(&inv).first() {
+            return Err((EXIT_INTEGRITY, problem.to_string()));
+        }
+        let all = manifest::read_rows(std::path::Path::new(a.values["manifest"]))
+            .map_err(|e| (EXIT_INTEGRITY, e.to_string()))?;
+        let rows = match a.values.get("head") {
+            Some(head) => service::at_head(&all, head).map_err(|e| (EXIT_INTEGRITY, e))?,
+            None => all.as_slice(),
+        };
+        if service::manifest_sha256(rows) != a.values["manifest-sha256"] {
+            return Err((EXIT_INTEGRITY, "manifest differs from requested cut".into()));
+        }
+        let root = std::path::Path::new(a.values["store"]);
+        let view = if a.bools.contains("table") {
+            let (text, view) =
+                gate::preview_table(&inv, rows, root).map_err(|e| (EXIT_INTEGRITY, e))?;
+            print!("{text}");
+            view
+        } else {
+            let view = service::project(&inv, rows, root).map_err(|e| (EXIT_INTEGRITY, e))?;
+            serde_json::to_writer(std::io::stdout().lock(), &view)
+                .map_err(|e| (EXIT_IO, e.to_string()))?;
+            println!();
+            view
+        };
+        for (id, t) in &view.targets {
+            if let Some(issue) = t.periods.unresolved.first() {
+                eprintln!("frr-archive: {id}: {:?}", issue.problem);
+            }
+        }
+        Ok(if view.resolved() {
+            EXIT_OK
+        } else {
+            EXIT_REFUSED
+        })
+    };
+    match read() {
+        Ok(code) => ExitCode::from(code),
+        Err((code, msg)) => {
+            eprintln!("frr-archive: {msg}");
+            ExitCode::from(code)
+        }
+    }
+}
+
 /// `archive plan <inventory> --manifest <jsonl> --out <tsv>` (BD-0010): the
 /// runner steps, one tab-separated `<step> <object> <predicate>` per line.
 fn archive_plan(rest: &[&str]) -> ExitCode {
@@ -1132,6 +1242,12 @@ fn gate_inputs(
     let manifest_sha = fs::read(manifest)
         .map(|b| format!("sha256:{}", sha256_hex(&b)))
         .map_err(|e| (EXIT_IO, format!("{}: {e}", shown(manifest))))?;
+    if manifest_sha != frr_archive::service::manifest_sha256(&rows) {
+        return Err((
+            EXIT_INTEGRITY,
+            "manifest changed while reading the gate inputs".into(),
+        ));
+    }
     let run = fs::read_to_string(log)
         .map_err(|e| (EXIT_IO, format!("{}: {e}", shown(log))))
         .and_then(|t| {
@@ -1255,7 +1371,8 @@ fn gate_record_build(rest: &[&str]) -> ExitCode {
         measured_by: a.values["measured-by"],
         reviewer: a.values["reviewer"],
     };
-    let text = match frr_archive::gate::build(&b) {
+    let store = repo.join(a.values["manifest"]);
+    let text = match frr_archive::gate::build_with_store(&b, store.parent().unwrap_or(repo)) {
         Ok(t) => t,
         Err(e) => {
             eprintln!("frr-archive: {e}");
