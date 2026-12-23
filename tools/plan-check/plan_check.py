@@ -3645,6 +3645,7 @@ GAUGE_WIRE_HOMES = (
 # BDX-0011 (§15.3, §16.4, §17.3, §17.6, §35.1; ruling CX-x2-05): single-home
 # declarations for TrackEnd + yard track keys in frr-core::key and shared
 # run-identity / local-service values in frr-core::service (YardId is in IDS_SHARED_SCALARS).
+# BD-0095.1 test 7 adds the car, handoff, border and track-use values, and `Jurisdiction` (§35.1).
 SERVICE_KEY_HOMES = (
     ("src/key.rs", ("TrackEnd", "TrackId", "BlockId", "LeadId")),
     ("src/service.rs", (
@@ -3652,6 +3653,14 @@ SERVICE_KEY_HOMES = (
         "AssignmentRef", "OwnerClass", "WeekTime", "ServiceDays", "LocalService",
         "IndustryStop",
     )),
+    ("src/service/traffic.rs", (
+        "CarPhaseKind", "WaitCause", "PlacementKind", "PlacementNotice", "ConstructiveCause",
+        "MechanicalDisposition", "MechanicalDispositionRecord", "HandoffState", "HandoffRefusal", "CustodyOn",
+        "BorderCrossingId", "BorderFilingId", "BorderDispositionId", "CustomsHoldId", "CustomsAuthority",
+        "CustomsStep", "BorderInput", "BorderInputBody", "CustomsDisposition", "CustomsHold", "BorderScript",
+        "RuleProfileRef", "ParamId", "ParamRef", "BlockTrackAssignment", "AssignmentPurpose", "TrackFormulation",
+    )),
+    ("src/money.rs", ("Jurisdiction",)),
 )
 # BDX-0012 (frr-877.14) test 10: the shared decision and exposure declarations, and the BD-0012.1 /
 # BD-0012.5 names they import, each have exactly one definition, at their frr-core home. A home file
@@ -3722,23 +3731,46 @@ def _macro_list_entries(t, body_text, base_offset, multi=True):
             pos = i + 1
 
 
-def rust_declarations(text):
-    """(name, line, kind) for each item declaration, each entry of a column-0 curly-brace macro list
-    (`integer_keys! { TrackId(u32), … }`, `text_keys! { GateId => … }`), and each column-0 parenthesized
-    invocation of a local type-declaring `macro_rules!` (`tagged_id!`, `wire_enum!`, `revision!`,
-    `digest_ref!`)."""
-    t = _RUST_SKIP.sub(lambda mt: re.sub(r"[^\n]", " ", mt.group(0)), text)
-    out = [(mt.group(2), t.count("\n", 0, mt.start()) + 1, mt.group(1)) for mt in _RUST_DECL.finditer(t)]
-    for mt in _RUST_MACRO_LIST.finditer(t):
-        for name, line in _macro_list_entries(t, mt.group(1), mt.start(1), multi=True):
-            out.append((name, line, "macro"))
-    decl_macros = {}
+def _rust_blanked(text):
+    """`text` with comments and literals blanked, line breaks kept."""
+    return _RUST_SKIP.sub(lambda mt: re.sub(r"[^\n]", " ", mt.group(0)), text)
+
+
+def _declaring_macros(t):
+    """{name: whether it takes a list of names} for each `macro_rules!` in blanked `t` that declares a type."""
+    out = {}
     for mt in _RUST_MACRO_DEF.finditer(t):
         close = _balanced_block(t, mt.end() - 1, "{", "}")
         if close != -1:
             body = t[mt.end():close]
             if _RUST_MACRO_DECL_BODY.search(body):
-                decl_macros[mt.group(1)] = bool(_RUST_MACRO_REPEAT_IDENT.search(body))
+                out[mt.group(1)] = bool(_RUST_MACRO_REPEAT_IDENT.search(body))
+    return out
+
+
+def _enclosing_modules(src, path):
+    """The files of the modules around `path`, innermost first. A child module can call their macros
+    without importing them, as service/traffic.rs calls service.rs's."""
+    d = os.path.dirname(path)
+    while True:
+        at = [os.path.join(d, n) for n in ("lib.rs", "main.rs")] if d == src else [d + ".rs", os.path.join(d, "mod.rs")]
+        yield from (p for p in at if p != path and os.path.isfile(p))
+        if d == src:
+            return
+        d = os.path.dirname(d)
+
+
+def rust_declarations(text, inherited=()):
+    """(name, line, kind) for each item declaration, each entry of a column-0 curly-brace macro list
+    (`integer_keys! { TrackId(u32), … }`, `text_keys! { GateId => … }`), and each column-0 parenthesized
+    invocation of a type-declaring `macro_rules!` (`tagged_id!`, `wire_enum!`, `revision!`,
+    `digest_ref!`), defined in this file or in `inherited`, the macros of the modules around it."""
+    t = _rust_blanked(text)
+    out = [(mt.group(2), t.count("\n", 0, mt.start()) + 1, mt.group(1)) for mt in _RUST_DECL.finditer(t)]
+    for mt in _RUST_MACRO_LIST.finditer(t):
+        for name, line in _macro_list_entries(t, mt.group(1), mt.start(1), multi=True):
+            out.append((name, line, "macro"))
+    decl_macros = {**dict(inherited), **_declaring_macros(t)}
     if decl_macros:
         for mt in _RUST_MACRO_PAREN.finditer(t):
             mname = mt.group(1)
@@ -3784,15 +3816,22 @@ def single_home_check(m, ctx):
             de_names = tuple(n for _, ns in DECISION_EXPOSURE_HOMES for n in ns)
             watched = (set(ROUND4_SHARED_REFS) | set(IDS_SHARED_SCALARS) | set(gauge_names) | set(service_names)
                        | set(de_names))
-            found, files = {n: [] for n in watched}, 0
+            found, files, macros = {n: [] for n in watched}, 0, {}
             for _, d in members:
-                for dirpath, dirnames, names in os.walk(os.path.join(d, "src")):
+                src = os.path.join(d, "src")
+                for dirpath, dirnames, names in os.walk(src):
                     dirnames.sort()
                     for f in sorted(x for x in names if x.endswith(".rs")):
                         p, files = os.path.join(dirpath, f), files + 1
                         rel = os.path.relpath(p, base)
+                        inherited = {}
+                        for around in reversed(list(_enclosing_modules(src, p))):
+                            if around not in macros:
+                                with open(around, encoding="utf-8") as fh:
+                                    macros[around] = _declaring_macros(_rust_blanked(fh.read()))
+                            inherited.update(macros[around])
                         with open(p, encoding="utf-8") as fh:
-                            for name, line, kind in rust_declarations(fh.read()):
+                            for name, line, kind in rust_declarations(fh.read(), inherited):
                                 if name in found and (name, rel, kind) not in SINGLE_HOME_EXEMPTIONS:
                                     found[name].append((rel, line))
             viol = []
