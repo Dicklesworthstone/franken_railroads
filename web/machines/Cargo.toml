@@ -1,0 +1,39 @@
+[package]
+name = "rail-machines"
+version = "0.1.0"
+edition = "2024"
+license-file = "../../LICENSE"
+publish = false
+description = "The machinery on the website's 3D stage, worked out in the visitor's browser by FrankenSim: gear teeth, roller bearings and springs."
+
+# A workspace of its own, like ../engine. The product's crates may not link FrankenSim (ADR:
+# frankensim dependency verdict), and nothing in them uses this one. It is only for the website.
+[workspace]
+
+[lib]
+name = "rail_machines"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fs-machine = { path = "../../../frankensim/crates/fs-machine" }
+fs-solid = { path = "../../../frankensim/crates/fs-solid" }
+# FrankenSim's stress recovery is handed its scratch memory and its cancel switch by the caller.
+fs-alloc = { path = "../../../frankensim/crates/fs-alloc" }
+fs-exec = { path = "../../../frankensim/crates/fs-exec" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# The version of the installed wasm-bindgen tool, which has to match.
+wasm-bindgen = "=0.2.128"
+# FrankenSim's own browser builds choose these two the same way.
+asupersync = { path = "../../../asupersync", default-features = false, features = ["wasm-browser-prod"] }
+getrandom = { version = "0.4", features = ["wasm_js"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = false
+
+[lints.rust]
+unsafe_code = "forbid"

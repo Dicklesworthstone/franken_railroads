@@ -1,0 +1,5 @@
+# FrankenSim's linear algebra refuses to build without saying which dependency graph it was built
+# with. This is the setting its own workspace uses for ordinary builds. build.sh sets it too, since
+# cargo reads this file only when run from this folder.
+[env]
+FRANKENSIM_DEPGRAPH_SALT = "frankensim-workspace-dev-v1"
