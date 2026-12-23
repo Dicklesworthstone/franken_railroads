@@ -344,3 +344,23 @@ note = "BD-0022.1 slot writer binds first knowledge to the assigned durable fore
 site = "frr_bench::workloads::generate"
 role = "fixture"
 note = "BD-0057 synthetic train keys for the seeded T-KERN-1 day, independent of arena indices"
+
+[[site]]
+site = "xtask::run_freight::bundles::calendar::owner"
+role = "decode"
+note = "the scenario's physical owner railroad"
+
+[[site]]
+site = "xtask::run_freight::bundles::returning::unload"
+role = "decode"
+note = "destination and return shipper sites read from the terminal world"
+
+[[site]]
+site = "xtask::run_freight::bundles::returning::book_return"
+role = "decode"
+note = "release-time serving sites and the account's shipment, read from the scenario"
+
+[[site]]
+site = "xtask::run_physical::source::track_resources"
+role = "mint"
+note = "track resource units numbered 1..n in span order"
