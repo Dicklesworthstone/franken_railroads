@@ -120,9 +120,29 @@ fn parse(argv: &[String]) -> Req {
             "--help" => r.help = true,
             "--version" => r.version = true,
             _ => {
-                let value = args
-                    .next_if(|(_, v)| !v.starts_with("--") && *v != "-h")
-                    .map(|(_, value)| value.clone());
+                // Option arity is known even before the final command
+                // word. The verb's own grammar still checks its scope.
+                let (name, value) = if registry()
+                    .verbs
+                    .iter()
+                    .any(|entry| frr_verbs::grammar::is_switch(entry, name))
+                {
+                    (name, None)
+                } else if let Some((flag, v)) = name.split_once('=')
+                    && (v.starts_with("--") || v == "-h")
+                    && registry()
+                        .verbs
+                        .iter()
+                        .any(|e| !e.forms.is_empty() && e.flags.iter().any(|f| f == flag))
+                {
+                    (flag, Some(v.to_owned()))
+                } else {
+                    (
+                        name,
+                        args.next_if(|(_, v)| !v.starts_with("--") && *v != "-h")
+                            .map(|(_, value)| value.clone()),
+                    )
+                };
                 r.options.push(OptionArg {
                     position: i + 1,
                     name: name.to_owned(),
@@ -148,11 +168,23 @@ fn robot_mode(req: &Req, ctx: &Context) -> bool {
 
 /// Run one `frr` invocation (without the panic guard; see [`run_guarded`]).
 pub fn run(argv: &[String], ctx: &Context) -> Outcome {
+    run_with_input(argv, ctx).0
+}
+
+/// Execute the ordinary route and return the value passed to the verb
+/// handler. This is local client state only. It is never serialized into
+/// a reply or included in diagnostics. Meta, usage and reserved paths
+/// have no dispatch input.
+pub fn run_with_input(
+    argv: &[String],
+    ctx: &Context,
+) -> (Outcome, Option<frr_verbs::grammar::Input<'static>>) {
     let req = parse(argv);
     let mut out = out::Out::new(robot_mode(&req, ctx), argv);
     out.diag(DEGRADED_DIAGNOSTIC);
-    table::dispatch(&req, ctx, &mut out);
-    out.finish()
+    let mut input = None;
+    table::dispatch(&req, ctx, &mut out, &mut input);
+    (out.finish(), input)
 }
 
 /// Run `f` under the top-level handler: a panic becomes RC-543 "internal fault" (exit 8), and an

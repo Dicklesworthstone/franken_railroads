@@ -1,0 +1,127 @@
+{
+  "$id": "frr.world.new.input/2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {
+        "address": false
+      },
+      "required": [
+        "task",
+        "family",
+        "seed",
+        "slot_0"
+      ]
+    },
+    {
+      "properties": {
+        "address": false,
+        "slot_0": false,
+        "task": false
+      },
+      "required": [
+        "family",
+        "seed"
+      ]
+    },
+    {
+      "properties": {
+        "mechanism": false,
+        "seed": false,
+        "slot_0": false,
+        "task": false
+      },
+      "required": [
+        "family",
+        "address"
+      ]
+    }
+  ],
+  "properties": {
+    "address": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[A-Za-z0-9._:@/-]{1,256}$",
+      "type": "string"
+    },
+    "family": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^gen:[A-Za-z0-9._-]{1,64}/v[1-9][0-9]{0,8}$",
+      "type": "string"
+    },
+    "key": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[!-~]{1,128}$",
+      "type": "string"
+    },
+    "mechanism": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[A-Za-z0-9._:@/-]{1,256}$",
+      "type": "string"
+    },
+    "seed": {
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "slot_0": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "artifact": {
+              "not": {
+                "pattern": "[\\r\\n]"
+              },
+              "pattern": "^b3:[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "artifact"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "session": {
+              "const": "caller"
+            }
+          },
+          "required": [
+            "session"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "task": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^t:[A-Za-z0-9._-]{1,64}@b3:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "variant": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[A-Za-z0-9._-]{1,64}$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "title": "world.new input",
+  "type": "object"
+}

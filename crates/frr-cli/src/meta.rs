@@ -123,7 +123,22 @@ fn placeholder(flag: &str) -> String {
 /// Two examples generated from the registry row, each with the outcome the M0 dispatcher gives
 /// (CI-checked by `help_has_two_examples_and_refusals`). Registry `Example` rows (fixture plus
 /// golden, PO-CAB-10) replace these once BD-0056's fixtures exist.
-pub(crate) fn examples(e: &VerbEntry) -> Vec<Value> {
+fn examples(e: &VerbEntry, grammar: Option<&Value>) -> Vec<Value> {
+    let (exit, refusal) = m0_expectation(e);
+    let expect = json!({"exit": exit, "refusal": refusal.map(|c| format!("RC-{c}"))});
+    if let Some(grammar) = grammar {
+        return grammar["examples"]
+            .as_array()
+            .expect("typed samples")
+            .iter()
+            .cloned()
+            .map(|mut sample| {
+                sample["expect"] = expect.clone();
+                sample["source"] = json!("generated");
+                sample
+            })
+            .collect();
+    }
     let mut base = format!("frr {}", cli_words(&e.verb.name.0));
     if let Some(op) = e.ops.first() {
         base.push(' ');
@@ -139,8 +154,6 @@ pub(crate) fn examples(e: &VerbEntry) -> Vec<Value> {
         .iter()
         .map(|f| format!(" {f} {}", placeholder(f)))
         .collect();
-    let (exit, refusal) = m0_expectation(e);
-    let expect = json!({"exit": exit, "refusal": refusal.map(|c| format!("RC-{c}"))});
     vec![
         json!({"argv": format!("{base}{first}"), "expect": expect, "source": "generated"}),
         json!({"argv": format!("{base}{all} --robot"), "expect": expect, "source": "generated"}),
@@ -150,6 +163,7 @@ pub(crate) fn examples(e: &VerbEntry) -> Vec<Value> {
 /// `frr <verb> --help`.
 pub(crate) fn verb_help(e: &VerbEntry) -> Emit {
     let v = &e.verb;
+    let grammar = (!e.forms.is_empty()).then(|| frr_verbs::grammar::discovery(e));
     let schema = frr_verbs::schema::input_schema(e);
     let inputs: Vec<Value> = schema["properties"]
         .as_object()
@@ -157,7 +171,8 @@ pub(crate) fn verb_help(e: &VerbEntry) -> Emit {
             props
                 .iter()
                 .map(|(name, p)| {
-                    let ty = p["type"].as_str().or_else(|| p["$ref"].as_str()).unwrap_or("object");
+                    let ty = p["type"].as_str().or_else(|| p["$ref"].as_str())
+                        .unwrap_or(if p.get("oneOf").is_some() { "oneOf" } else { "object" });
                     json!({"field": name, "type": ty, "unit": if ty.starts_with("protocol_") { ty } else { "none" }})
                 })
                 .collect()
@@ -198,7 +213,7 @@ pub(crate) fn verb_help(e: &VerbEntry) -> Emit {
             "output_schema": v.output.to_string(),
             "inputs": inputs,
             "flags": e.flags,
-            "examples": examples(e),
+            "examples": examples(e, grammar.as_ref()),
             "refusals": refusals,
             "modes": v.modes.iter().map(|m| frr_verbs::envelope::mode_wire(*m)).collect::<Vec<_>>(),
             "authority": authority,
@@ -208,6 +223,10 @@ pub(crate) fn verb_help(e: &VerbEntry) -> Emit {
             "job": match v.job { JobRule::Inline => json!("inline"), JobRule::Job { retry_after_ms } => json!({"retry_after_ms": retry_after_ms}) },
         }),
     );
+    if let Some(grammar) = grammar {
+        em.data["forms"] = grammar["forms"].clone();
+        em.data["bindings"] = grammar["bindings"].clone();
+    }
     em.next = vec![
         intent(
             "robot-schema",

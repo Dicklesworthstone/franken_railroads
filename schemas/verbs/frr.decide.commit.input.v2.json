@@ -1,0 +1,58 @@
+{
+  "$id": "frr.decide.commit.input/2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {
+        "proposal": false
+      },
+      "required": [
+        "dp",
+        "expect_rev"
+      ]
+    },
+    {
+      "properties": {
+        "dp": false
+      },
+      "required": [
+        "proposal",
+        "expect_rev"
+      ]
+    }
+  ],
+  "properties": {
+    "dp": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^dp:[A-Za-z0-9._-]{1,64}(:[A-Za-z0-9._-]{1,64})?$",
+      "type": "string"
+    },
+    "expect_rev": {
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "key": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[!-~]{1,128}$",
+      "type": "string"
+    },
+    "proposal": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^p:[0-9a-f]{64}$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "title": "decide.commit input",
+  "type": "object"
+}

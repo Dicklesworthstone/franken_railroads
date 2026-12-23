@@ -147,6 +147,8 @@ pub struct VerbEntry {
     pub provenance: Provenance,
     pub ops: Vec<Op>,
     pub flags: Vec<String>,
+    pub forms: Vec<crate::grammar::Form>,
+    pub(crate) v1_flags: Vec<String>,
     pub output_fields: Vec<OutputField>,
     pub growable: bool,
     /// False for `release.*`, `authority.mint` and `delegation.*`: `frr` refuses them (RC-312).
@@ -367,6 +369,8 @@ struct Row {
     ops: Vec<OpRow>,
     #[serde(default)]
     flags: Vec<String>,
+    #[serde(default)]
+    forms: Vec<crate::grammar::Form>,
     #[serde(default)]
     output_fields: Vec<FieldRow>,
     #[serde(default)]
@@ -598,6 +602,14 @@ fn convert(r: Row) -> Result<VerbEntry, RegistryError> {
             }),
         name: VerbName(r.name.clone()),
     };
+    let flags = if r.forms.is_empty() {
+        if verb.input.version() == 2 {
+            return Err(bad("input /2 needs typed forms".into()));
+        }
+        r.flags.clone()
+    } else {
+        crate::grammar::check_forms(&r.forms, &verb, &ops).map_err(bad)?
+    };
     Ok(VerbEntry {
         event: schema(&r.name, &r.event)?,
         verb,
@@ -609,7 +621,9 @@ fn convert(r: Row) -> Result<VerbEntry, RegistryError> {
             label: r.provenance.label,
         },
         ops,
-        flags: r.flags,
+        flags,
+        forms: r.forms,
+        v1_flags: r.flags,
         output_fields: r
             .output_fields
             .into_iter()

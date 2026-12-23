@@ -1,0 +1,207 @@
+{
+  "v1_blake3": {
+    "world.new": "8e61b9b46cdfd38ce1a53e6d430203d136c2612cd5c055640ad0acea3b4cd1a6",
+    "desk.pending": "f54a5cde9d2101a4ea6624ab2973b2840ff432f8820eec3f17dff0db153dce85",
+    "desk.show": "6f6e357f7369406d2b3178dc13b8fac140eb456f6707ab3b0b4d89539001bb0a",
+    "decide.propose": "ab40b33d1ade520d20353ccd3e041f4b2e5b80bb269f435f836f1104a81be0e8",
+    "decide.commit": "99d796fca075593932ff16f2a65cc4fc5b7c6b29dbf0d05ede17fbd391e1b946",
+    "decide.preview": "a117df1df5c625341b514d6a1ec1150c01531f29286047977bba79474f5c970d",
+    "observe.reports": "4d591045701b449245ab13e2dbab3a7dad0eeb6663395f8d783f9b3ccaf2db71",
+    "observe.books": "a3f8c1a98122de00be076a0bde5d51e14ce8970e3a88cd5de0f75711135e3183",
+    "run.until": "f990d874d3193b825e2b5aeb6a58037011d9e20decf3a48841178749545613ca",
+    "eval.scorecard": "c612336ad7926566ca685a69d7b5f56c4a6b1bbbd46ac49657228483099ee032",
+    "op.status": "eba65b0bea0609184da2f2e3136e2c2b45d739a491158b5f94b6b5d54fbad743"
+  },
+  "cases": [
+    {
+      "id": "mini_03", "verb": "world.new", "event": "frr.world.new/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-10c09127f35ed0c8",
+      "argv": ["world", "new", "--task", "t:shortline-e2e-mini@b3:4247f869feb9b27c39bd5637c61bd1b0b92abf7c8320887a7b48af8a71950a17", "--family", "gen:shortline-mini/v1", "--seed", "17", "--slot-0", "artifact:b3:ddf1f439d055ae1191842d3226a4fb1952446e29af70b7c3376b5b589bdc81df", "--key", "mini-03", "--robot"],
+      "input": {"task":"t:shortline-e2e-mini@b3:4247f869feb9b27c39bd5637c61bd1b0b92abf7c8320887a7b48af8a71950a17","family":"gen:shortline-mini/v1","seed":17,"slot_0":{"artifact":"b3:ddf1f439d055ae1191842d3226a4fb1952446e29af70b7c3376b5b589bdc81df"},"key":"mini-03"}
+    },
+    {
+      "id": "mini_04", "verb": "run.until", "event": "frr.run.until/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-810493a05a77cf4b",
+      "argv": ["run", "until", "--world", "w:701", "--next-decision", "--key", "mini-04", "--robot"],
+      "input": {"world":"w:701","until":"next-decision","key":"mini-04"}
+    },
+    {
+      "id": "mini_05", "verb": "run.until", "event": "frr.run.until/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-0756435bbc0212a6",
+      "argv": ["run", "until", "--world", "w:701", "--until", "horizon", "--key", "mini-05", "--robot"],
+      "input": {"world":"w:701","until":"horizon","key":"mini-05"}
+    },
+    {
+      "id": "mini_10", "verb": "eval.scorecard", "event": "frr.eval.scorecard/1", "exit": 0, "refusal": null, "projection": "evaluator", "req": "req-1ad511ec559eefeb",
+      "argv": ["eval", "scorecard", "--world", "w:701", "--robot"],
+      "input": {"world":"w:701"}
+    },
+    {
+      "id": "mini_11", "verb": "world.new", "event": "frr.world.new/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-b3715a6df850f4c2",
+      "argv": ["world", "new", "--task", "t:shortline-e2e-mini@b3:4247f869feb9b27c39bd5637c61bd1b0b92abf7c8320887a7b48af8a71950a17", "--family", "gen:shortline-mini/v1", "--seed", "17", "--slot-0", "artifact:b3:ddf1f439d055ae1191842d3226a4fb1952446e29af70b7c3376b5b589bdc81df", "--key", "mini-11", "--robot"],
+      "input": {"task":"t:shortline-e2e-mini@b3:4247f869feb9b27c39bd5637c61bd1b0b92abf7c8320887a7b48af8a71950a17","family":"gen:shortline-mini/v1","seed":17,"slot_0":{"artifact":"b3:ddf1f439d055ae1191842d3226a4fb1952446e29af70b7c3376b5b589bdc81df"},"key":"mini-11"}
+    },
+    {
+      "id": "mini_12", "verb": "run.until", "event": "frr.run.until/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-fd9cc3185ab6b4b9",
+      "argv": ["run", "until", "--world", "w:702", "--until", "horizon", "--key", "mini-12", "--robot"],
+      "input": {"world":"w:702","until":"horizon","key":"mini-12"}
+    },
+    {
+      "id": "full_01", "verb": "world.new", "event": "frr.world.new/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-97c9ba6a3dc8a290",
+      "argv": ["world", "new", "--task", "t:shortline-e2e@b3:b7ebe62a6e14540b86289493bf70df22867a18337c44e5d1702c04a5f526a717", "--family", "gen:shortline/v1", "--seed", "43", "--slot-0", "artifact:b3:0ae1b74f63c324673b6b4b4655a171543ac196985a8c9fec1c3531e6f2801237", "--key", "full-01", "--robot"],
+      "input": {"task":"t:shortline-e2e@b3:b7ebe62a6e14540b86289493bf70df22867a18337c44e5d1702c04a5f526a717","family":"gen:shortline/v1","seed":43,"slot_0":{"artifact":"b3:0ae1b74f63c324673b6b4b4655a171543ac196985a8c9fec1c3531e6f2801237"},"key":"full-01"}
+    },
+    {
+      "id": "full_02", "verb": "run.until", "event": "frr.run.until/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-ed358daae5eebf0c",
+      "argv": ["run", "until", "--world", "w:801", "--until", "horizon", "--key", "full-02", "--robot"],
+      "input": {"world":"w:801","until":"horizon","key":"full-02"}
+    },
+    {
+      "id": "full_11", "verb": "observe.books", "event": "frr.observe.books/1", "exit": 0, "refusal": null, "projection": "actor", "req": "req-b2f7917817deae89",
+      "argv": ["observe", "books", "--world", "w:801", "--robot"],
+      "input": {"world":"w:801"}
+    },
+    {
+      "id": "full_13", "verb": "eval.scorecard", "event": "frr.eval.scorecard/1", "exit": 0, "refusal": null, "projection": "evaluator", "req": "req-96246d76a6b81405",
+      "argv": ["eval", "scorecard", "--world", "w:801", "--robot"],
+      "input": {"world":"w:801"}
+    },
+    {
+      "id": "full_14", "verb": "world.new", "event": "frr.world.new/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-902b1d931a8f8e9c",
+      "argv": ["world", "new", "--task", "t:shortline-e2e@b3:b7ebe62a6e14540b86289493bf70df22867a18337c44e5d1702c04a5f526a717", "--family", "gen:shortline/v1", "--seed", "43", "--slot-0", "artifact:b3:0ae1b74f63c324673b6b4b4655a171543ac196985a8c9fec1c3531e6f2801237", "--key", "full-14", "--robot"],
+      "input": {"task":"t:shortline-e2e@b3:b7ebe62a6e14540b86289493bf70df22867a18337c44e5d1702c04a5f526a717","family":"gen:shortline/v1","seed":43,"slot_0":{"artifact":"b3:0ae1b74f63c324673b6b4b4655a171543ac196985a8c9fec1c3531e6f2801237"},"key":"full-14"}
+    },
+    {
+      "id": "full_15", "verb": "run.until", "event": "frr.run.until/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-4577c049a264de74",
+      "argv": ["run", "until", "--world", "w:802", "--until", "horizon", "--key", "full-15", "--robot"],
+      "input": {"world":"w:802","until":"horizon","key":"full-15"}
+    },
+    {
+      "id": "full_16", "verb": "world.new", "event": "frr.world.new/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-77cd0117a8a183ce",
+      "argv": ["world", "new", "--task", "t:shortline-e2e@b3:b7ebe62a6e14540b86289493bf70df22867a18337c44e5d1702c04a5f526a717", "--family", "gen:shortline/v1", "--seed", "43", "--slot-0", "caller", "--key", "full-16", "--robot"],
+      "input": {"task":"t:shortline-e2e@b3:b7ebe62a6e14540b86289493bf70df22867a18337c44e5d1702c04a5f526a717","family":"gen:shortline/v1","seed":43,"slot_0":{"session":"caller"},"key":"full-16"}
+    },
+    {
+      "id": "full_17", "verb": "run.until", "event": "frr.run.until/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-0b06e6662bea7eb7",
+      "argv": ["run", "until", "--world", "w:803", "--until", "pending:maint.window/1", "--key", "full-17", "--robot"],
+      "input": {"world":"w:803","until":"pending:maint.window/1","key":"full-17"}
+    },
+    {
+      "id": "full_18", "verb": "desk.pending", "event": "frr.desk.pending/1", "exit": 0, "refusal": null, "projection": "actor", "req": "req-32a861d3338eddc7",
+      "argv": ["desk", "pending", "--world", "w:803", "--desk", "maintenance", "--robot"],
+      "input": {"world":"w:803","desk":"maintenance"}
+    },
+    {
+      "id": "full_19", "verb": "decide.propose", "event": "frr.decide.propose/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-6b41d915075d9f2b",
+      "argv": ["decide", "propose", "dp:803:0072", "--action", "maint.start-work/seg:S12/win:W5", "--key", "k1", "--robot"],
+      "input": {"dp":"dp:803:0072","action":"maint.start-work","segment":"seg:S12","window":"win:W5","key":"k1"}
+    },
+    {
+      "id": "full_20", "verb": "decide.propose", "event": "frr.decide.propose/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-ee232f1bd8fdedd6",
+      "argv": ["decide", "propose", "dp:803:0072", "--action", "maint.request-possession/seg:S12/win:W5", "--key", "k2", "--robot"],
+      "input": {"dp":"dp:803:0072","action":"maint.request-possession","segment":"seg:S12","window":"win:W5","key":"k2"}
+    },
+    {
+      "id": "full_21", "verb": "decide.commit", "event": "frr.decide.commit/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-fbe4da28c3dfe974",
+      "argv": ["decide", "commit", "dp:803:0072", "--expect-rev", "8024", "--key", "k2", "--robot"],
+      "input": {"dp":"dp:803:0072","expect_rev":8024,"key":"k2"}
+    },
+    {
+      "id": "full_22", "verb": "run.until", "event": "frr.run.until/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-e37fc599c12360d6",
+      "argv": ["run", "until", "--world", "w:803", "--until", "window-end:win:W5", "--key", "full-22", "--robot"],
+      "input": {"world":"w:803","until":"window-end:win:W5","key":"full-22"}
+    },
+    {
+      "id": "full_23", "verb": "observe.reports", "event": "frr.observe.reports/1", "exit": 0, "refusal": null, "projection": "actor", "req": "req-c7f35766b2fa1624",
+      "argv": ["observe", "reports", "--world", "w:803", "--since", "rc:803:8025", "--robot"],
+      "input": {"world":"w:803","since":"rc:803:8025"}
+    },
+    {
+      "id": "onboard_04", "verb": "world.new", "event": "frr.world.new/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-448955501894a60a",
+      "argv": ["world", "new", "--task", "t:shortline-e2e@b3:b7ebe62a6e14540b86289493bf70df22867a18337c44e5d1702c04a5f526a717", "--family", "gen:shortline/v1", "--seed", "43", "--slot-0", "caller", "--key", "k-74", "--robot"],
+      "input": {"task":"t:shortline-e2e@b3:b7ebe62a6e14540b86289493bf70df22867a18337c44e5d1702c04a5f526a717","family":"gen:shortline/v1","seed":43,"slot_0":{"session":"caller"},"key":"k-74"}
+    },
+    {
+      "id": "onboard_05", "verb": "run.until", "event": "frr.run.until/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-52371cb253522381",
+      "argv": ["run", "until", "--world", "w:7c2", "--next-decision", "--key", "k-75", "--robot"],
+      "input": {"world":"w:7c2","until":"next-decision","key":"k-75"}
+    },
+    {
+      "id": "onboard_06", "verb": "desk.show", "event": "frr.desk.show/1", "exit": 0, "refusal": null, "projection": "actor", "req": "req-722883998799332f",
+      "argv": ["desk", "show", "dp:7c2:0041", "--robot"],
+      "input": {"dp":"dp:7c2:0041"}
+    },
+    {
+      "id": "onboard_07", "verb": "decide.preview", "event": "frr.decide.preview/1", "exit": 0, "refusal": null, "projection": "actor", "req": "req-b021ea9ad130b850",
+      "argv": ["decide", "preview", "dp:7c2:0041", "--alts", "3", "--robot"],
+      "input": {"dp":"dp:7c2:0041","alts":3}
+    },
+    {
+      "id": "onboard_08", "verb": "decide.propose", "event": "frr.decide.propose/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-b4b09c65941e4fe4",
+      "argv": ["decide", "propose", "dp:7c2:0041", "--action", "crew.call", "--crew", "E-2,C-1", "--key", "k-76", "--robot"],
+      "input": {"dp":"dp:7c2:0041","action":"crew.call","crew":["E-2","C-1"],"key":"k-76"}
+    },
+    {
+      "id": "onboard_09", "verb": "decide.propose", "event": "frr.decide.propose/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-2cfc64b7919254ff",
+      "argv": ["decide", "propose", "dp:7c2:0041", "--apply-repair", "repair:A974", "--key", "k-77", "--robot"],
+      "input": {"dp":"dp:7c2:0041","repair_ref":"repair:A974","key":"k-77"}
+    },
+    {
+      "id": "onboard_10", "verb": "decide.commit", "event": "frr.decide.commit/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-8a96eddacb47a241",
+      "argv": ["decide", "commit", "p:69aecd044c9fd6017b80b8b28092caeee430222515e1d8d81136226701bf41e7", "--expect-rev", "9811", "--key", "k-78", "--robot"],
+      "input": {"proposal":"p:69aecd044c9fd6017b80b8b28092caeee430222515e1d8d81136226701bf41e7","expect_rev":9811,"key":"k-78"}
+    },
+    {
+      "id": "onboard_14", "verb": "op.status", "event": "frr.op.status/1", "exit": 0, "refusal": null, "projection": "actor", "req": "req-10253d87e6494ec1",
+      "argv": ["op", "status", "--key", "k-78", "--robot"],
+      "input": {"key":"k-78"}
+    },
+    {
+      "id": "onboard_15", "verb": "op.status", "event": "frr.op.status/1", "exit": 0, "refusal": null, "projection": "actor", "req": "req-e18aae56012f388d",
+      "argv": ["op", "status", "--request-ref", "r:0078", "--robot"],
+      "input": {"request_ref":"r:0078"}
+    },
+    {
+      "id": "onboard_17", "verb": "decide.propose", "event": "frr.decide.propose/1", "exit": 4, "refusal": "RC-612", "projection": "actor", "req": "req-5146e3414d28e149",
+      "argv": ["decide", "propose", "dp:7c2:0041", "--apply-repair", "repair:A974", "--key", "k-79", "--robot"],
+      "input": {"dp":"dp:7c2:0041","repair_ref":"repair:A974","key":"k-79"}
+    },
+    {
+      "id": "bad_01", "verb": "run.until", "event": "frr.usage/1", "exit": 2, "refusal": null, "projection": null, "req": "req-22d9358e7eb9e9a5",
+      "argv": ["run", "until", "--world", "w:701", "--next-decision", "--until", "horizon", "--key", "bad-01", "--robot"],
+      "input": null
+    },
+    {
+      "id": "bad_02", "verb": "desk.show", "event": "frr.usage/1", "exit": 2, "refusal": null, "projection": null, "req": "req-83af02df824e3f85",
+      "argv": ["desk", "show", "dp:7c2:0041", "dp:7c2:0042", "--robot"],
+      "input": null
+    },
+    {
+      "id": "bad_03", "verb": "decide.propose", "event": "frr.usage/1", "exit": 2, "refusal": null, "projection": null, "req": "req-37e1d1480706efbc",
+      "argv": ["decide", "propose", "dp:7c2:0041", "--action", "crew.call", "--crew", "E-2,C-1", "--apply-repair", "repair:A974", "--key", "bad-03", "--robot"],
+      "input": null
+    },
+    {
+      "id": "bad_04", "verb": "decide.preview", "event": "frr.usage/1", "exit": 2, "refusal": null, "projection": null, "req": "req-6485c7b429fea9bc",
+      "argv": ["decide", "preview", "dp:7c2:0041", "--alts", "three", "--robot"],
+      "input": null
+    },
+    {
+      "id": "bad_05", "verb": "eval.scorecard", "event": "frr.usage/1", "exit": 2, "refusal": null, "projection": null, "req": "req-e5d3e09dd9bfdc5b",
+      "argv": ["eval", "scorecard", "--world", "w:701", "--world", "w:801", "--robot"],
+      "input": null
+    },
+    {
+      "id": "bad_06", "verb": "decide.commit", "event": "frr.usage/1", "exit": 2, "refusal": null, "projection": null, "req": "req-2e0f75d06a81e5ec",
+      "argv": ["decide", "commit", "p:69aecd044c9fd6017b80b8b28092caeee430222515e1d8d81136226701bf41e7", "--expect-rev", "9811", "--key", "bad-06", "--unknown", "v", "--robot"],
+      "input": null
+    },
+    {
+      "id": "protected_01", "verb": "release.approve", "event": "frr.release.approve/1", "exit": 7, "refusal": "RC-312", "projection": null, "req": "req-0f7052c4734178f5",
+      "argv": ["release", "approve", "d:x", "--unknown", "v", "--robot"],
+      "input": null
+    },
+    {
+      "id": "protected_02", "verb": "authority.mint", "event": "frr.authority.mint/1", "exit": 7, "refusal": "RC-312", "projection": null, "req": "req-c8d26cb96e8c0cee",
+      "argv": ["authority", "mint", "--unknown", "v", "--robot"],
+      "input": null
+    }
+  ]
+}

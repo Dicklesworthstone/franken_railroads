@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use frr_core::ids::Mode;
+use frr_verbs::grammar::Input;
 use frr_verbs::registry::{RC_RELEASE_ONLY, SubjectTable, VerbEntry, load_subject_table};
 use frr_verbs::{Registry, VerbKind};
 use serde_json::{Value, json};
@@ -104,7 +105,12 @@ pub(crate) fn verb_mode(e: &VerbEntry) -> Mode {
     e.verb.modes.iter().next().copied().unwrap_or(Mode::Sim)
 }
 
-pub(crate) fn dispatch(req: &Req, ctx: &Context, out: &mut Out) {
+pub(crate) fn dispatch(
+    req: &Req,
+    ctx: &Context,
+    out: &mut Out,
+    handoff: &mut Option<Input<'static>>,
+) {
     let w: Vec<&str> = req.words.iter().map(String::as_str).collect();
     let resolved = resolve(&req.words);
     // Reserved paths always reach the human-only refusal, even if someone
@@ -112,7 +118,7 @@ pub(crate) fn dispatch(req: &Req, ctx: &Context, out: &mut Out) {
     if let Resolved::Verb { entry, .. } = &resolved
         && is_release_only(entry)
     {
-        return run_verb(req, entry, None, out);
+        return reserved(req, entry, out);
     }
     if let Some(msg) = &req.bad_flag {
         return usage(out, "bad_flag", msg, None);
@@ -174,11 +180,11 @@ pub(crate) fn dispatch(req: &Req, ctx: &Context, out: &mut Out) {
         ["doctor", "apply", digest] => out.emit(doctor::apply(ctx, digest)),
         ["next"] => out.emit(meta::next(ctx)),
         ["retry", request_ref] => retry(ctx, request_ref, out),
-        _ => verb(req, resolved, out),
+        _ => verb(req, resolved, out, handoff),
     }
 }
 
-fn verb(req: &Req, resolved: Resolved, out: &mut Out) {
+fn verb(req: &Req, resolved: Resolved, out: &mut Out, handoff: &mut Option<Input<'static>>) {
     let (entry, consumed) = match resolved {
         Resolved::Verb { entry, consumed } => (entry, consumed),
         Resolved::Consolidated { spelling } => {
@@ -188,7 +194,7 @@ fn verb(req: &Req, resolved: Resolved, out: &mut Out) {
             if cfg!(feature = "mut-cli-alias-consolidated") {
                 eprintln!("MUTANT_ACTIVATED: mut-cli-alias-consolidated (old spelling dispatched)");
                 if let Some(e) = registry().lookup(&form.verb.0) {
-                    return run_verb(req, e, None, out);
+                    return out.emit(disconnected(e, None));
                 }
             }
             let target = registry()
@@ -227,123 +233,65 @@ fn verb(req: &Req, resolved: Resolved, out: &mut Out) {
             );
         }
     };
-    match validate_input(req, entry, consumed) {
-        Ok(op) => run_verb(req, entry, op, out),
+    if req.help && req.words.len() == consumed && req.options.is_empty() {
+        return out.emit(meta::verb_help(entry));
+    }
+    let operands = req.positions[consumed..]
+        .iter()
+        .copied()
+        .zip(req.words[consumed..].iter().map(String::as_str));
+    let options = req
+        .options
+        .iter()
+        .map(|o| (o.position, o.name.as_str(), o.value.as_deref()));
+    match frr_verbs::grammar::Input::parse(entry, operands, options) {
+        Ok(_) if req.help => out.emit(meta::verb_help(entry)),
+        Ok(input) => {
+            out.emit(run_verb(&input));
+            *handoff = Some(input);
+        }
         Err(detail) => usage(out, "bad_input", &detail, None),
     }
 }
 
-/// Operation names are positional. Paging and budget options come from
-/// the same generated schema exposed by `robot schema`. The wire key for
-/// a fresh mutation is supplied by the journal at submission (BD-0054).
-/// M0 validates a supplied key but never mints one on the refusal path.
-fn validate_input<'a>(
-    req: &'a Req,
-    entry: &VerbEntry,
-    consumed: usize,
-) -> Result<Option<&'a str>, String> {
-    let name = entry.verb.name.0.as_str();
-    let suffix = &req.words[consumed..];
-    let op = match suffix {
-        [] if entry.ops.is_empty() || req.help => None,
-        [] => return Err(format!("{name} requires an operation")),
-        [word] if entry.ops.iter().any(|op| op.name == *word) => Some(word.as_str()),
-        // The Cab commit command names a proposal and optionally supplies
-        // its revision in addition to the generic idempotency envelope.
-        [dp] if name == "decide.commit"
-            && dp
-                .strip_prefix("dp:")
-                .is_some_and(|s| !s.is_empty() && !s.contains(char::is_whitespace)) =>
-        {
-            None
-        }
-        _ => {
-            let recognized = entry.ops.iter().any(|op| op.name == suffix[0]);
-            let at = consumed + usize::from(recognized);
-            return Err(format!(
-                "unexpected argument {} for {name}",
-                req.positions[at]
-            ));
-        }
-    };
-    let schema = frr_verbs::schema::input_schema(entry);
-    for option in &req.options {
-        let flag = option.name.as_str();
-        let bad = || format!("invalid {flag} at argument {} for {name}", option.position);
-        let value = option
-            .value
-            .as_deref()
-            .ok_or_else(|| format!("{flag} needs a value at argument {}", option.position))?;
-        if name == "decide.commit" && flag == "--expect-rev" && !suffix.is_empty() {
-            value.parse::<u64>().map_err(|_| bad())?;
-            continue;
-        }
-        let field = flag
-            .strip_prefix("--")
-            .filter(|f| !f.contains('_') && *f != "op")
-            .ok_or_else(bad)?
-            .replace('-', "_");
-        let spec = &schema["properties"][&field];
-        match spec["type"].as_str() {
-            Some("string")
-                if value.chars().count() as u64 >= spec["minLength"].as_u64().unwrap_or(0) => {}
-            Some("integer") => {
-                let n = value.parse::<u64>().map_err(|_| bad())?;
-                if n < spec["minimum"].as_u64().unwrap_or(0)
-                    || n > spec["maximum"].as_u64().unwrap_or(u64::MAX)
-                {
-                    return Err(bad());
-                }
-            }
-            _ => return Err(bad()),
-        }
-    }
-    Ok(op)
-}
-
-fn run_verb(req: &Req, entry: &'static VerbEntry, op: Option<&str>, out: &mut Out) {
+fn reserved(req: &Req, entry: &VerbEntry, out: &mut Out) {
     if req.help {
         return out.emit(meta::verb_help(entry));
     }
-    let name = entry.verb.name.0.as_str();
-    if is_release_only(entry) {
-        if cfg!(feature = "mut-cli-release-as-unknown") {
-            eprintln!(
-                "MUTANT_ACTIVATED: mut-cli-release-as-unknown (release path reported unknown)"
-            );
-            return usage(
-                out,
-                "unknown_verb",
-                &format!("`{name}` is not a registered verb"),
-                None,
-            );
-        }
-        return out.emit(refuse(
-            entry,
-            op,
-            RC_RELEASE_ONLY,
-            "release paths are human-only; frr adds no authority (ID-51, ID-20)",
-        ));
+    if cfg!(feature = "mut-cli-release-as-unknown") {
+        eprintln!("MUTANT_ACTIVATED: mut-cli-release-as-unknown (release path reported unknown)");
+        return usage(
+            out,
+            "unknown_verb",
+            &format!("`{}` is not a registered verb", entry.verb.name.0),
+            None,
+        );
     }
+    out.emit(refuse(
+        entry,
+        None,
+        RC_RELEASE_ONLY,
+        "release paths are human-only; frr adds no authority (ID-51, ID-20)",
+    ));
+}
+
+/// Dispatch consumes only the checked request. In particular a transport
+/// cannot look up a key or operation in a second interpretation of argv.
+fn run_verb(input: &Input<'_>) -> Emit {
+    disconnected(input.entry(), input.fields()["op"].as_str())
+}
+
+fn disconnected(entry: &VerbEntry, op: Option<&str>) -> Emit {
     if entry.verb.kind != VerbKind::Read {
-        if let Some(k) = req.value("--key")
-            && let Err(e) = journal::check_key(k)
-        {
-            return usage(
-                out,
-                "bad_key",
-                &format!("--key must be printable ASCII of 1..=128 bytes ({e:?})"),
-                None,
-            );
-        }
-        return out.emit(refuse(
+        refuse(
             entry,
             op,
             612,
             "no frrd at M0: mutating verbs need a live session (BD-0164)",
-        ));
+        )
+    } else {
+        read_without_frrd(entry, op)
     }
-    out.emit(read_without_frrd(entry, op));
 }
 
 /// A refusal envelope for `entry` under its own event schema.

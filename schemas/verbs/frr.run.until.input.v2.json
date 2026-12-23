@@ -1,0 +1,59 @@
+{
+  "$id": "frr.run.until.input/2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {},
+      "required": [
+        "world",
+        "until"
+      ]
+    }
+  ],
+  "properties": {
+    "key": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[!-~]{1,128}$",
+      "type": "string"
+    },
+    "max_tokens": {
+      "default": 8000,
+      "maximum": 8000,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "until": {
+      "oneOf": [
+        {
+          "enum": [
+            "next-decision",
+            "horizon",
+            "pending:maint.window/1"
+          ]
+        },
+        {
+          "not": {
+            "pattern": "[\\r\\n]"
+          },
+          "pattern": "^window-end:win:[A-Za-z0-9._-]{1,64}$",
+          "type": "string"
+        }
+      ]
+    },
+    "world": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^w:[A-Za-z0-9._-]{1,64}$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "title": "run.until input",
+  "type": "object"
+}

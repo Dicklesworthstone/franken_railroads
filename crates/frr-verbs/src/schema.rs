@@ -42,6 +42,15 @@ fn projection_wire(p: ResultProjection) -> &'static str {
 /// The verb's input schema: declared flags, the `op` subcommand enum, the idempotency key, paging
 /// and the token budget.
 pub fn input_schema(e: &VerbEntry) -> Value {
+    if e.forms.is_empty() {
+        return base_input(e, &e.flags, &e.verb.input);
+    }
+    let mut schema = base_input(e, &[], &e.verb.input);
+    crate::grammar::extend_schema(e, &mut schema);
+    schema
+}
+
+fn base_input(e: &VerbEntry, flags: &[String], id: &SchemaId) -> Value {
     let mut props = serde_json::Map::new();
     let mut required = Vec::new();
     if !e.ops.is_empty() {
@@ -51,7 +60,7 @@ pub fn input_schema(e: &VerbEntry) -> Value {
         );
         required.push("op".to_owned());
     }
-    for f in &e.flags {
+    for f in flags {
         props.insert(
             f.trim_start_matches('-').replace('-', "_"),
             json!({"type": "string"}),
@@ -77,7 +86,7 @@ pub fn input_schema(e: &VerbEntry) -> Value {
     }
     json!({
         "$schema": DRAFT,
-        "$id": e.verb.input.to_string(),
+        "$id": id.to_string(),
         "title": format!("{} input", e.verb.name.0),
         "type": "object",
         "additionalProperties": false,
@@ -170,6 +179,15 @@ fn pretty(v: &Value) -> String {
 pub fn generate(reg: &Registry) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for e in &reg.verbs {
+        if !e.forms.is_empty() {
+            // /2 changes wire types and required arguments. Keep /1
+            // addressable for replay and compare both against checkout.
+            let previous = SchemaId::new(e.verb.input.name(), 1).expect("checked schema name");
+            out.insert(
+                format!("verbs/{}", file_name(&previous)),
+                pretty(&base_input(e, &e.v1_flags, &previous)),
+            );
+        }
         out.insert(
             format!("verbs/{}", file_name(&e.verb.input)),
             pretty(&input_schema(e)),
@@ -250,7 +268,7 @@ pub fn robot_docs(reg: &Registry, subjects: &SubjectTable) -> Value {
                 Some(Some(true)) => "present",
                 Some(_) => "missing",
             };
-            json!({
+            let mut row = json!({
                 "verb": v.name.0,
                 "cli": cli_name(&v.name.0),
                 "mcp": v.surfaces.mcp.then(|| mcp_tool_name(&v.name.0)),
@@ -268,7 +286,11 @@ pub fn robot_docs(reg: &Registry, subjects: &SubjectTable) -> Value {
                 "input": v.input.to_string(),
                 "output": v.output.to_string(),
                 "event": e.event.to_string(),
-            })
+            });
+            if !e.forms.is_empty() {
+                row["grammar"] = crate::grammar::discovery(e);
+            }
+            row
         })
         .collect();
     json!({"schema": "frr.robot-docs/1", "verbs": rows})

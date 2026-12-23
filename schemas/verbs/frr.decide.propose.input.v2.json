@@ -1,0 +1,122 @@
+{
+  "$id": "frr.decide.propose.input/2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {
+        "action": {
+          "enum": [
+            "crew.call"
+          ]
+        },
+        "repair_ref": false,
+        "segment": false,
+        "window": false
+      },
+      "required": [
+        "dp",
+        "action",
+        "crew"
+      ]
+    },
+    {
+      "properties": {
+        "action": {
+          "enum": [
+            "maint.start-work",
+            "maint.request-possession"
+          ]
+        },
+        "crew": false,
+        "repair_ref": false
+      },
+      "required": [
+        "dp",
+        "action",
+        "segment",
+        "window"
+      ]
+    },
+    {
+      "properties": {
+        "action": false,
+        "crew": false,
+        "segment": false,
+        "window": false
+      },
+      "required": [
+        "dp",
+        "repair_ref"
+      ]
+    }
+  ],
+  "properties": {
+    "action": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[A-Za-z0-9._-]{1,64}$",
+      "type": "string"
+    },
+    "crew": {
+      "items": {
+        "not": {
+          "pattern": "[\\r\\n]"
+        },
+        "pattern": "^[A-Za-z0-9._-]{1,64}$",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "type": "array"
+    },
+    "dp": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^dp:[A-Za-z0-9._-]{1,64}(:[A-Za-z0-9._-]{1,64})?$",
+      "type": "string"
+    },
+    "key": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[!-~]{1,128}$",
+      "type": "string"
+    },
+    "repair_ref": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^repair:[A-Za-z0-9._-]{1,256}$",
+      "type": "string"
+    },
+    "segment": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^seg:[A-Za-z0-9._-]{1,64}$",
+      "type": "string"
+    },
+    "session": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[A-Za-z0-9._:@/-]{1,256}$",
+      "type": "string"
+    },
+    "window": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^win:[A-Za-z0-9._-]{1,64}$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "title": "decide.propose input",
+  "type": "object"
+}

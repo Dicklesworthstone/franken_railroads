@@ -1,0 +1,58 @@
+{
+  "$id": "frr.observe.reports.input/2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "not": {
+    "required": [
+      "since",
+      "cursor"
+    ]
+  },
+  "oneOf": [
+    {
+      "properties": {},
+      "required": [
+        "world"
+      ]
+    }
+  ],
+  "properties": {
+    "cursor": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[!-~]{1,2048}$",
+      "type": "string",
+      "x-frr-cursor": "report"
+    },
+    "limit": {
+      "default": 50,
+      "maximum": 500,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "max_tokens": {
+      "default": 8000,
+      "maximum": 8000,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "since": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[!-~]{1,2048}$",
+      "type": "string"
+    },
+    "world": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^w:[A-Za-z0-9._-]{1,64}$",
+      "type": "string"
+    }
+  },
+  "required": [],
+  "title": "observe.reports input",
+  "type": "object"
+}

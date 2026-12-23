@@ -1,0 +1,54 @@
+{
+  "$id": "frr.decide.preview.input/2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {
+        "cut": false,
+        "summary": false
+      },
+      "required": [
+        "dp"
+      ]
+    },
+    {
+      "properties": {},
+      "required": [
+        "dp",
+        "cut"
+      ]
+    }
+  ],
+  "properties": {
+    "alts": {
+      "maximum": 4294967295,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "cut": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[A-Za-z0-9._-]{1,64}$",
+      "type": "string"
+    },
+    "dp": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^dp:[A-Za-z0-9._-]{1,64}(:[A-Za-z0-9._-]{1,64})?$",
+      "type": "string"
+    },
+    "summary": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[A-Za-z0-9._-]{1,64}$",
+      "type": "string"
+    }
+  },
+  "required": [],
+  "title": "decide.preview input",
+  "type": "object"
+}

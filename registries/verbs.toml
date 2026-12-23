@@ -14,13 +14,22 @@
 # governance; `[[consolidated]]` spellings are usage errors with a hint, never aliases.
 schema_version = 1
 
+# BDX-0130. Input /2 uses exactly one of the listed forms plus the common key,
+# paging and budget rules. The flags on these rows preserve the published /1
+# schemas for discovery. See docs/cab-journey-inputs.md for HYPOTHESIS spellings.
+
 [[verb]]
 name = "world.new"
 cluster = "world"
 kind = "run"
 caps = ["world:run"]
 modes = ["sim", "replay"]
-input = "frr.world.new.input/1"
+input = "frr.world.new.input/2"
+forms = [
+  { required = ["task", "family", "seed", "slot_0"], optional = ["variant", "mechanism"] },
+  { required = ["family", "seed"], optional = ["variant", "mechanism"] },
+  { required = ["family", "address"], optional = ["variant"] },
+]
 output = "frr.world.new.output/1"
 event = "frr.world.new/1"
 refusals = [{ code = 617, exit = 4 }]
@@ -151,7 +160,10 @@ cluster = "desk"
 kind = "read"
 caps = ["desk:read"]
 modes = ["sim", "replay"]
-input = "frr.desk.pending.input/1"
+input = "frr.desk.pending.input/2"
+forms = [
+  { required = ["world"], optional = ["desk"] },
+]
 output = "frr.desk.pending.output/1"
 event = "frr.desk.pending/1"
 takes_key = false
@@ -168,7 +180,10 @@ cluster = "desk"
 kind = "read"
 caps = ["desk:read"]
 modes = ["sim", "replay"]
-input = "frr.desk.show.input/1"
+input = "frr.desk.show.input/2"
+forms = [
+  { required = ["dp"] },
+]
 output = "frr.desk.show.output/1"
 event = "frr.desk.show/1"
 takes_key = false
@@ -200,7 +215,12 @@ cluster = "decide"
 kind = "run"
 caps = ["decide:run"]
 modes = ["sim", "replay"]
-input = "frr.decide.propose.input/1"
+input = "frr.decide.propose.input/2"
+forms = [
+  { required = ["dp", "action", "crew"], actions = ["crew.call"], optional = ["session"] },
+  { required = ["dp", "action", "segment", "window"], actions = ["maint.start-work", "maint.request-possession"], optional = ["session"] },
+  { required = ["dp", "repair_ref"], optional = ["session"] },
+]
 output = "frr.decide.propose.output/1"
 event = "frr.decide.propose/1"
 refusals = [{ code = 617, exit = 4 }]
@@ -217,7 +237,11 @@ cluster = "decide"
 kind = "run"
 caps = ["decide:run"]
 modes = ["sim", "replay"]
-input = "frr.decide.commit.input/1"
+input = "frr.decide.commit.input/2"
+forms = [
+  { required = ["dp", "expect_rev"], m0_probe_without = "expect_rev" },
+  { required = ["proposal", "expect_rev"] },
+]
 output = "frr.decide.commit.output/1"
 event = "frr.decide.commit/1"
 refusals = [{ code = 617, exit = 4 }]
@@ -233,7 +257,11 @@ cluster = "decide"
 kind = "read"
 caps = ["decide:read"]
 modes = ["sim", "replay"]
-input = "frr.decide.preview.input/1"
+input = "frr.decide.preview.input/2"
+forms = [
+  { required = ["dp"], optional = ["alts"] },
+  { required = ["dp", "cut"], optional = ["alts", "summary"] },
+]
 output = "frr.decide.preview.output/1"
 event = "frr.decide.preview/1"
 takes_key = false
@@ -297,7 +325,10 @@ cluster = "observe"
 kind = "read"
 caps = ["observe:read"]
 modes = ["sim", "replay"]
-input = "frr.observe.reports.input/1"
+input = "frr.observe.reports.input/2"
+forms = [
+  { required = ["world"], optional = ["since"] },
+]
 output = "frr.observe.reports.output/1"
 event = "frr.observe.reports/1"
 takes_key = false
@@ -331,7 +362,10 @@ cluster = "observe"
 kind = "read"
 caps = ["observe:read"]
 modes = ["sim", "replay"]
-input = "frr.observe.books.input/1"
+input = "frr.observe.books.input/2"
+forms = [
+  { required = ["world"] },
+]
 output = "frr.observe.books.output/1"
 event = "frr.observe.books/1"
 takes_key = false
@@ -363,7 +397,10 @@ cluster = "run"
 kind = "run"
 caps = ["run:run"]
 modes = ["sim", "replay"]
-input = "frr.run.until.input/1"
+input = "frr.run.until.input/2"
+forms = [
+  { required = ["world", "until"] },
+]
 output = "frr.run.until.output/1"
 event = "frr.run.until/1"
 refusals = [{ code = 617, exit = 4 }]
@@ -431,7 +468,10 @@ cluster = "eval"
 kind = "read"
 caps = ["eval:read"]
 modes = ["sim", "replay"]
-input = "frr.eval.scorecard.input/1"
+input = "frr.eval.scorecard.input/2"
+forms = [
+  { required = ["world"] },
+]
 output = "frr.eval.scorecard.output/1"
 event = "frr.eval.scorecard/1"
 takes_key = false
@@ -586,7 +626,11 @@ cluster = "op"
 kind = "read"
 caps = ["op:read"]
 modes = ["sim", "replay"]
-input = "frr.op.status.input/1"
+input = "frr.op.status.input/2"
+forms = [
+  { required = ["key"] },
+  { required = ["request_ref"] },
+]
 output = "frr.op.status.output/1"
 event = "frr.op.status/1"
 takes_key = false

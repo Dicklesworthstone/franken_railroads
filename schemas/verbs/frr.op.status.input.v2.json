@@ -1,0 +1,53 @@
+{
+  "$id": "frr.op.status.input/2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {
+        "request_ref": false
+      },
+      "required": [
+        "key"
+      ]
+    },
+    {
+      "properties": {
+        "key": false
+      },
+      "required": [
+        "request_ref"
+      ]
+    }
+  ],
+  "properties": {
+    "key": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[!-~]{1,128}$",
+      "type": "string"
+    },
+    "request_ref": {
+      "oneOf": [
+        {
+          "not": {
+            "pattern": "[\\r\\n]"
+          },
+          "pattern": "^r:[A-Za-z0-9._-]{1,64}$",
+          "type": "string"
+        },
+        {
+          "not": {
+            "pattern": "[\\r\\n]"
+          },
+          "pattern": "^req-[0-9a-f]{32}$",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "required": [],
+  "title": "op.status input",
+  "type": "object"
+}

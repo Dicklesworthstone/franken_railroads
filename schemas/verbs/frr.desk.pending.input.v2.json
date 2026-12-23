@@ -1,0 +1,52 @@
+{
+  "$id": "frr.desk.pending.input/2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {},
+      "required": [
+        "world"
+      ]
+    }
+  ],
+  "properties": {
+    "cursor": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[!-~]{1,2048}$",
+      "type": "string",
+      "x-frr-cursor": "page"
+    },
+    "desk": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[A-Za-z0-9._:@/-]{1,256}$",
+      "type": "string"
+    },
+    "limit": {
+      "default": 50,
+      "maximum": 500,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "max_tokens": {
+      "default": 8000,
+      "maximum": 8000,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "world": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^w:[A-Za-z0-9._-]{1,64}$",
+      "type": "string"
+    }
+  },
+  "required": [],
+  "title": "desk.pending input",
+  "type": "object"
+}
