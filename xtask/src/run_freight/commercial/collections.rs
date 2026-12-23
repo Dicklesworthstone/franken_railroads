@@ -47,11 +47,18 @@ pub(super) fn validate(program: &mut Program, resolved: &Resolved) -> Result<(),
     // Derive possible references from the same accepted loads as invoicing.
     // Contingent services still need actual evidence before any money moves.
     let mut quoted = BTreeSet::new();
-    for load in &program.loads {
-        let record = &resolved.records[&(load.shipper, load.request)];
+    let opening = program
+        .loads
+        .iter()
+        .map(|load| (load.car, &resolved.records[&(load.shipper, load.request)]));
+    let later = resolved
+        .return_car
+        .into_iter()
+        .flat_map(|car| resolved.returns.values().map(move |record| (car, record)));
+    for (car, record) in opening.chain(later) {
         let card = &program.offers[resolved.rates[&record.quote.rfq.id]].rate;
         let mut admit = |code| {
-            quoted.insert(charge_leg(record, load.car, code));
+            quoted.insert(charge_leg(record, car, code));
         };
         if card.linehaul.is_some() {
             admit(ChargeCode::Linehaul);

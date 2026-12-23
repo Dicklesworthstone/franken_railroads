@@ -82,6 +82,48 @@ pub const CHECKS: &[Check] = &[
         run: Some(assign_car_orders::interventions::run),
     },
     Check {
+        name: "order-bundles",
+        owner: "BDX-0060",
+        about: "explain the smallest successful Shortline changes and the orders they displace",
+        run: Some(assign_car_orders::bundles::run),
+    },
+    Check {
+        name: "order-timing",
+        owner: "BDX-0061",
+        about: "replay Shortline submission rules and resume a protected opening checkpoint",
+        run: Some(assign_car_orders::timing::run),
+    },
+    Check {
+        name: "bundle-reuse",
+        owner: "BDX-0067",
+        about: "compare Shortline plans with bounded, job-local reuse of exact protected inputs",
+        run: Some(assign_car_orders::timing::reuse::run),
+    },
+    Check {
+        name: "decide-order",
+        owner: "BDX-0061",
+        about: "choose when to submit order 101 from the delivered opening report on stdin",
+        run: Some(assign_car_orders::timing::run_desk),
+    },
+    Check {
+        name: "report-warning",
+        owner: "BDX-0062",
+        about: "price a synthetic Shortline delay warning against advance capacity and staging",
+        run: Some(assign_car_orders::warning::run),
+    },
+    Check {
+        name: "execute-bundles",
+        owner: "BDX-0064",
+        about: "operate the Shortline bundle through loading, delivery and a funded return",
+        run: Some(run_freight::bundles::run),
+    },
+    Check {
+        name: "bundle-cash",
+        owner: "BDX-0065",
+        about: "compare completed Shortline work, customer collections and outstanding obligations",
+        run: Some(run_freight::bundles::cash::run),
+    },
+    Check {
         name: "compare-freight",
         owner: "BD-0175.2",
         about: "compare arrivals, empty returns and cash with matched demand or extra terminal or customer capacity",
@@ -438,6 +480,13 @@ mod tests {
                     | "dispatch-freight"
                     | "assign-car-orders"
                     | "compare-car-orders"
+                    | "order-bundles"
+                    | "order-timing"
+                    | "bundle-reuse"
+                    | "decide-order"
+                    | "report-warning"
+                    | "execute-bundles"
+                    | "bundle-cash"
                     | "recover-freight"
                     | "run-freight"
                     | "compare-freight"

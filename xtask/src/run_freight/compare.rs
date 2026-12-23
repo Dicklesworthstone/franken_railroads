@@ -49,6 +49,9 @@ struct Arm {
 impl Arm {
     fn parse(path: &str, bytes: &[u8]) -> Result<Self, String> {
         let scenario = Scenario::parse(bytes).map_err(|error| format!("{path}: {error}"))?;
+        if scenario.returned.is_some() {
+            return Err("compare-freight requires single-cycle demand per named car".into());
+        }
         Ok(Self {
             scenario,
             digest: Digest::hash(bytes),

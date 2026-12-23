@@ -8,6 +8,8 @@
 //! infrastructure), and evaluates the both-lanes merge rule against
 //! `registries/ci_expected_red.toml`.
 
+mod freight;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -45,6 +47,7 @@ static STEP_SEQ: AtomicU64 = AtomicU64::new(0);
 pub enum StepKindDef {
     Cargo(&'static [&'static str]),
     Xtask(&'static [&'static str]),
+    FreightJourney(&'static str),
     WrapperSlot {
         script: &'static str,
         owner: &'static str,
@@ -139,6 +142,14 @@ pub const PER_CHANGE_PURE_STEPS: &[StepDef] = &[
             owner: WRAPPER_OWNER,
         },
     },
+    StepDef {
+        name: "freight-journey-debug",
+        kind: StepKindDef::FreightJourney("debug"),
+    },
+    StepDef {
+        name: "freight-journey-release",
+        kind: StepKindDef::FreightJourney("release"),
+    },
 ];
 
 /// Every §35.4 CI lane definition.
@@ -205,6 +216,7 @@ pub fn per_change_pure_steps() -> &'static [StepDef] {
 pub enum StepSpecKind {
     Cargo(Vec<String>),
     Xtask(Vec<String>),
+    FreightJourney(String),
     WrapperSlot { script: String, owner: String },
 }
 
@@ -223,6 +235,7 @@ impl From<&StepDef> for StepSpec {
             StepKindDef::Xtask(args) => {
                 StepSpecKind::Xtask(args.iter().map(|s| (*s).to_string()).collect())
             }
+            StepKindDef::FreightJourney(profile) => StepSpecKind::FreightJourney(profile.into()),
             StepKindDef::WrapperSlot { script, owner } => StepSpecKind::WrapperSlot {
                 script: script.to_string(),
                 owner: owner.to_string(),
@@ -479,10 +492,16 @@ pub fn merge_reports(reports: &[LaneReport], registry: &ExpectedRedRegistry) -> 
         None
     };
 
+    let freight_enrolled = reports
+        .iter()
+        .any(|r| REQUIRED_PER_CHANGE_LANES.contains(&r.lane.as_str()) && freight::enrolled(r));
     for req in REQUIRED_PER_CHANGE_LANES {
         let Some(report) = by_lane.get(req) else {
             continue;
         };
+        if freight_enrolled {
+            freight::check_profile_coverage(report, &mut blocking);
+        }
         if report.steps.is_empty() {
             blocking.push(format!(
                 "required per-change lane `{req}` reported zero steps (status `{}`)",
@@ -989,12 +1008,7 @@ pub fn collect_allocation_with(
     }
 }
 
-fn first_stdout_line(program: &str, args: &[&str], dir: Option<&Path>) -> Option<String> {
-    let mut cmd = Command::new(program);
-    cmd.args(args);
-    if let Some(d) = dir {
-        cmd.current_dir(d);
-    }
+fn first_stdout_line(cmd: &mut Command) -> Option<String> {
     let out = cmd.output().ok()?;
     if !out.status.success() {
         return None;
@@ -1011,7 +1025,7 @@ pub fn collect_host() -> HostInfo {
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
-        .or_else(|| first_stdout_line("hostname", &[], None))
+        .or_else(|| first_stdout_line(&mut Command::new("hostname")))
         .unwrap_or_else(|| "unknown".to_string());
     HostInfo {
         hostname,
@@ -1024,16 +1038,20 @@ pub fn collect_toolchain() -> ToolchainInfo {
     let rustc_bin = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_string());
     let cargo_bin = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
     ToolchainInfo {
-        rustc: first_stdout_line(&rustc_bin, &["-V"], None)
+        rustc: first_stdout_line(Command::new(rustc_bin).arg("-V"))
             .unwrap_or_else(|| "unknown".to_string()),
-        cargo: first_stdout_line(&cargo_bin, &["-V"], None)
+        cargo: first_stdout_line(Command::new(cargo_bin).arg("-V"))
             .unwrap_or_else(|| "unknown".to_string()),
     }
 }
 
 pub fn git_head_commit(repo: &Path) -> String {
-    first_stdout_line("git", &["rev-parse", "HEAD"], Some(repo))
-        .unwrap_or_else(|| "unknown".to_string())
+    first_stdout_line(
+        Command::new("git")
+            .current_dir(repo)
+            .args(["rev-parse", "HEAD"]),
+    )
+    .unwrap_or_else(|| "unknown".to_string())
 }
 
 pub fn detect_rch() -> Option<String> {
@@ -1228,6 +1246,7 @@ where
     let mut steps = Vec::with_capacity(specs.len());
     let mut executions = Vec::new();
     let mut any_red = false;
+    let mut profiles = freight::Profiles::new(&commit, def.id);
 
     for spec in specs {
         let (step_rec, exec_rec) = execute_step(
@@ -1237,6 +1256,7 @@ where
             &opt.xtask_bin,
             via_rch,
             &rule_extractor,
+            &mut profiles,
         );
         if step_rec.status == StepStatus::Red {
             any_red = true;
@@ -1326,20 +1346,33 @@ fn execute_step<F>(
     xtask_bin: &Path,
     via_rch: bool,
     rule_extractor: &F,
+    profiles: &mut freight::Profiles<'_>,
 ) -> (StepRecord, Option<ExecutionRecord>)
 where
     F: Fn(&[PathBuf], &str, &str) -> Vec<String>,
 {
-    let (program, argv, display_cmd, owner) = match &spec.kind {
+    let (mut child, argv, display_cmd, owner) = match &spec.kind {
         StepSpecKind::Cargo(args) => {
-            let (prog, argv, display) = build_cargo_argv(args, via_rch);
-            (prog, argv, display, None)
+            let (cargo_bin, argv, display) = build_cargo_argv(args, via_rch);
+            (Command::new(cargo_bin), argv, display, None)
         }
         StepSpecKind::Xtask(args) => {
             let resolved = resolve_xtask_args(&spec.name, args, lane_id);
             let prog = xtask_bin.display().to_string();
             let display = render_command(&prog, &resolved);
-            (prog, resolved, display, None)
+            (Command::new(xtask_bin), resolved, display, None)
+        }
+        StepSpecKind::FreightJourney(profile) => {
+            // These two scripts are mandatory. A missing script must be red.
+            let argv = vec![
+                freight::SCRIPT.to_string(),
+                "--profile".into(),
+                profile.clone(),
+            ];
+            let display = render_command("bash", &argv);
+            let mut bash = Command::new("bash");
+            bash.env("FRR_JOURNEY_CARGO", profiles.take(profile));
+            (bash, argv, display, Some("BDX-0041".into()))
         }
         StepSpecKind::WrapperSlot { script, owner } => {
             let script_path = repo.join(script);
@@ -1360,16 +1393,13 @@ where
                     None,
                 );
             }
-            ("bash".to_string(), argv, display, Some(owner.clone()))
+            (Command::new("bash"), argv, display, Some(owner.clone()))
         }
     };
 
     let started_at = utc_now();
     let timer = Instant::now();
-    let output = Command::new(&program)
-        .args(&argv)
-        .current_dir(repo)
-        .output();
+    let output = child.args(&argv).current_dir(repo).output();
     let duration_ms = u64::try_from(timer.elapsed().as_millis()).unwrap_or(u64::MAX);
     let ended_at = utc_now();
 
@@ -1382,10 +1412,16 @@ where
         Err(e) => (
             i32::from(EXIT_IO),
             String::new(),
-            format!("failed to spawn {program}: {e}"),
+            format!(
+                "failed to spawn {}: {e}",
+                child.get_program().to_string_lossy()
+            ),
         ),
     };
 
+    if matches!(&spec.kind, StepSpecKind::Cargo(_)) {
+        profiles.observe(&spec.name, &display_cmd, exit_code, &stdout, &stderr);
+    }
     let status = if exit_code == 0 {
         StepStatus::Green
     } else {

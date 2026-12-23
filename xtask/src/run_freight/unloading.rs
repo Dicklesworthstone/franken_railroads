@@ -238,7 +238,47 @@ pub(super) fn prepare(
 }
 
 impl Prepared {
-    fn state(&self, until: Tick, saved: Option<&Saved>) -> Result<UnloadingReplay, String> {
+    /// Resolve a delivered report against the original frozen equipment. The
+    /// planner receives the yard of the actual delivery, never the pool yard.
+    pub(super) fn reported_car(
+        &self,
+        release: frr_kernel::unloading::EmptyRelease,
+    ) -> Result<Option<EmptyCar>, String> {
+        let start = release.completion.placement.start;
+        let car = start.arrival.car;
+        let binding = self
+            .bindings
+            .get(&car)
+            .ok_or("release has no destination")?;
+        if binding.site != start.site {
+            return Err("release names another customer site".into());
+        }
+        Ok(self.inventory.get(&car).cloned().map(|mut facts| {
+            facts.yard = binding.demand.destination;
+            facts.available_at = facts.available_at.max(release.completion.completed.t);
+            facts.reported_at = facts.reported_at.max(release.reported.t);
+            facts
+        }))
+    }
+
+    pub(super) fn drained(&self, replay: &UnloadingReplay) -> bool {
+        replay.completions().len() == self.jobs.len() && replay.report().busy == 0
+    }
+
+    pub(super) fn before(&self, decision: EventKey) -> Result<UnloadingReplay, String> {
+        let mut replay = UnloadingReplay::new(&self.source, self.sites.clone(), self.jobs.clone())
+            .map_err(|e| format!("return source: {e}"))?;
+        while replay.next_event().is_some_and(|event| event < decision) {
+            replay.step().map_err(|e| format!("return prefix: {e}"))?;
+        }
+        Ok(replay)
+    }
+
+    pub(super) fn state(
+        &self,
+        until: Tick,
+        saved: Option<&Saved>,
+    ) -> Result<UnloadingReplay, String> {
         let mut replay = match saved {
             Some(saved) => UnloadingReplay::restore(
                 &self.source,
@@ -344,13 +384,15 @@ impl Prepared {
                 "unloaded_kg":completion.map(|row| row.unloaded_kg.get()),
                 "release_to_empty_ms":completion.map(|row| (i128::from(row.completed.t.get()) - i128::from(binding.demand.released)).to_string()),
             }));
-            if let (Some(release), Some(facts)) = (release, self.inventory.get(&car)) {
+            if let Some(release) = release
+                && let Some(facts) = self.reported_car(*release)?
+            {
                 if facts.reported_at <= until {
                     inventory.push(json!({
                         "car":car.serial(), "car_type":facts.car_type,
-                        "yard":binding.demand.destination.get(),
-                        "available_ms":release.completion.completed.t.max(facts.available_at).get(),
-                        "reported_ms":release.reported.t.max(facts.reported_at).get(),
+                        "yard":facts.yard.get(),
+                        "available_ms":facts.available_at.get(),
+                        "reported_ms":facts.reported_at.get(),
                         "stock":"empty_available",
                         "mechanical":match facts.mechanical {
                             MechanicalDisposition::InService => "in_service",

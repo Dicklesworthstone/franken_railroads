@@ -148,6 +148,10 @@ pub(super) fn plan(
 
 /// Only actual selected attempts can generate reports. Predeclared alternative
 /// rows without authenticated readiness are not observations of a missed trip.
+/// Commit one delivery time per replay. Installing its replacements can
+/// enqueue readiness before a *later* close, changing that close's event key
+/// even when its disposition is still Missed. Re-read those later keys from
+/// the next replay; never consume a speculative key and then rewrite it.
 pub(super) fn collect(
     replay: &BoardingReplay,
     attempts: &[Attempt],
@@ -155,7 +159,12 @@ pub(super) fn collect(
     reports: &mut Vec<MissReport>,
     consumed: &mut Vec<(Boarding, EntityKey)>,
 ) -> Result<bool, String> {
-    let mut added = false;
+    let mut known: BTreeMap<_, _> = reports.iter().map(|r| (r.id, *r)).collect();
+    let mut legs: BTreeSet<_> = reports
+        .iter()
+        .map(|r| (r.car, r.replaces, r.missed_leg))
+        .collect();
+    let mut pending = Vec::new();
     for attempt in attempts {
         let outcome = replay
             .outcomes()
@@ -201,28 +210,35 @@ pub(super) fn collect(
             observed_at: observed,
             delivered_at: delivered,
         };
-        if let Some(previous) = reports.iter().find(|old| old.id == report.id) {
-            if previous != &report {
+        if let Some(previous) = known.insert(report.id, report) {
+            if previous != report {
                 return Err("onward report identity changed its authenticated payload".into());
             }
-        } else {
-            if reports.iter().any(|old| {
-                old.car == report.car
-                    && old.replaces == report.replaces
-                    && old.missed_leg == report.missed_leg
-            }) {
-                return Err("onward report changed an already consumed boarding event".into());
-            }
-            reports.push(report);
-            added = true;
+            continue;
         }
-        let identity = (attempt.boarding, attempt.car);
+        if !legs.insert((report.car, report.replaces, report.missed_leg)) {
+            return Err("onward report changed an already consumed boarding event".into());
+        }
+        pending.push((report, attempt.boarding));
+    }
+    pending.sort_unstable_by_key(|(report, _)| (report.delivered_at, report.id));
+    let Some(delivery) = pending.first().map(|(r, _)| r.delivered_at) else {
+        return Ok(false);
+    };
+    // Deliver simultaneous competitors together, before planning any of
+    // their replacement bookings. FreightSession orders this same tie by id.
+    for (report, boarding) in pending {
+        if report.delivered_at != delivery {
+            break;
+        }
+        let identity = (boarding, report.car);
         if !consumed.contains(&identity) {
             consumed.push(identity);
         }
+        reports.push(report);
     }
     reports.sort_unstable_by_key(|report| (report.delivered_at, report.id));
-    Ok(added)
+    Ok(true)
 }
 
 /// Install every issued replacement root, anchored to the actual inbound
@@ -375,4 +391,133 @@ pub(super) fn install(
         installed += 1;
     }
     Ok(installed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Use the real dated planner to create two attempts at the same close.
+    // Only the inbound arrivals, work completions and delivery lags are authored.
+    fn misses(second_lag: u64) -> input::Prepared {
+        let mut value: Value = serde_json::from_str(include_str!(
+            "../../../../fixtures/shortline/physical-journey.json"
+        ))
+        .unwrap();
+        value["physical"] = Value::Null;
+        for row in value["boardings"].as_array_mut().unwrap() {
+            row["arrived_ms"] = json!(29_000_000);
+            row["available_ms"] = json!(30_300_000);
+            if row["car"] == 2 {
+                row["available_ms"] = json!(30_301_000);
+                row["report_lag_ms"] = json!(second_lag);
+            }
+        }
+        let bytes = serde_json::to_vec(&value).unwrap();
+        let scenario = Scenario::parse(&bytes).unwrap();
+        let (plan, dated) = scenario.timetable.expand().unwrap();
+        let capacities = capacity_table(&scenario.timetable, &dated, &scenario.capacities).unwrap();
+        let prepared = scenario
+            .prepare(Digest::hash(&bytes), plan, &dated, &capacities, None)
+            .unwrap();
+        assert_eq!(prepared.attempts.len(), 2);
+        assert_eq!(prepared.boarding.rows.len(), 1);
+        prepared
+    }
+
+    fn replay(input: BoardingInput) -> BoardingReplay {
+        let mut replay = BoardingReplay::new(input).unwrap();
+        replay.run(u64::MAX).unwrap();
+        replay
+    }
+
+    #[test]
+    fn later_observation_delivered_first_does_not_consume_the_next_report() {
+        let p = misses(400_000);
+        let digest = p.boarding.input;
+        let source = replay(p.boarding);
+        let (mut reports, mut consumed) = (Vec::new(), Vec::new());
+        let first = &p.attempts[1];
+        assert!(collect(&source, &p.attempts, digest, &mut reports, &mut consumed).unwrap());
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0].delivered_at, Tick::new(30_701_000));
+        assert_eq!(consumed, [(first.boarding, first.car)]);
+        assert!(collect(&source, &p.attempts, digest, &mut reports, &mut consumed).unwrap());
+        assert_eq!(reports.len(), 2);
+        assert_eq!(reports[1].delivered_at, Tick::new(31_200_000));
+        assert!(reports[0].observed_at > reports[1].observed_at);
+        assert!(!collect(&source, &p.attempts, digest, &mut reports, &mut consumed).unwrap());
+        assert_eq!((reports.len(), consumed.len()), (2, 2));
+        eprintln!("one new delivery per pass at 30701000 then 31200000, then no redelivery");
+    }
+
+    #[test]
+    fn simultaneous_reports_and_consumed_keys_are_permutation_invariant() {
+        let mut p = misses(899_000);
+        let digest = p.boarding.input;
+        let source = replay(p.boarding);
+        let group = |attempts: &[Attempt]| {
+            let (mut reports, mut consumed) = (Vec::new(), Vec::new());
+            assert!(collect(&source, attempts, digest, &mut reports, &mut consumed).unwrap());
+            assert_eq!((reports.len(), consumed.len()), (2, 2));
+            assert_eq!(reports[0].delivered_at, reports[1].delivered_at);
+            assert!(reports[0].id < reports[1].id);
+            assert_eq!(reports[0].car, consumed[0].1);
+            assert_eq!(reports[1].car, consumed[1].1);
+            (reports, consumed)
+        };
+        let (mut reports, mut consumed) = group(&p.attempts);
+        p.attempts.reverse();
+        assert_eq!(group(&p.attempts), (reports.clone(), consumed.clone()));
+        reports[0].ready_at = Tick::new(0);
+        assert_eq!(
+            collect(&source, &p.attempts, digest, &mut reports, &mut consumed).unwrap_err(),
+            "onward report identity changed its authenticated payload"
+        );
+        eprintln!(
+            "both attempt orders consumed the same two reports by id and rejected a payload rewrite"
+        );
+    }
+
+    #[test]
+    fn consumed_close_and_late_readiness_each_keep_their_exact_event_key() {
+        let p = misses(400_000);
+        let mut input = p.boarding;
+        let key = (p.attempts[0].boarding, p.attempts[0].car);
+        let mut earlier = input.readiness.pop().unwrap();
+        assert_eq!(input.readiness[0].car, key.1);
+        let previous = replay(input.clone());
+        earlier.at = Tick::new(29_999_999);
+        let mut changed = input.clone();
+        changed.readiness.push(earlier);
+        let next = replay(changed);
+        let old = previous.outcomes().iter().find(|r| r.car == key.1).unwrap();
+        let new = next.outcomes().iter().find(|r| r.car == key.1).unwrap();
+        assert_eq!(old.disposition, BoardingDisposition::Missed);
+        assert_eq!(new.disposition, old.disposition);
+        assert_ne!(new.close_event, old.close_event);
+        continuation::preserve_boarding(&previous, &next, &[]).unwrap();
+        assert_eq!(
+            continuation::preserve_boarding(&previous, &next, &[key]).unwrap_err(),
+            "onward continuation changed an earlier boarding outcome"
+        );
+        let (mut reports, mut consumed) = (Vec::new(), Vec::new());
+        let first = &p.attempts[..1];
+        assert!(collect(&previous, first, input.input, &mut reports, &mut consumed).unwrap());
+        assert_eq!(
+            collect(&next, first, input.input, &mut reports, &mut consumed).unwrap_err(),
+            "onward report changed an already consumed boarding event"
+        );
+        assert_eq!((reports.len(), consumed.len()), (1, 1));
+        input.readiness[0].at = Tick::new(30_300_001);
+        let later = replay(input);
+        assert_eq!(previous.outcomes(), later.outcomes());
+        assert_eq!(
+            continuation::preserve_boarding(&previous, &later, &[key]).unwrap_err(),
+            "onward continuation changed an earlier readiness event"
+        );
+        eprintln!(
+            "same missed disposition still rejects a shifted close and a 1 ms readiness change"
+        );
+    }
 }

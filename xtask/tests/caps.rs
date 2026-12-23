@@ -702,6 +702,37 @@ fn service_is_data_only_lint() {
     assert!(f[0].1.contains("advance_handoff"), "{f:?}");
 }
 
+/// BD-0095.1 test 6: the border, handoff and track-use values in `service/traffic.rs` are held to the same
+/// rule. The committed file passes. Run expansion there fails, and so does a method that decides whether a
+/// customs hold still stands, which is Rule Book's to say.
+#[test]
+fn service_is_data_only_covers_additions() {
+    let traffic = "crates/frr-core/src/service/traffic.rs";
+    let clean = core_service_workspace("svc-traffic-clean");
+    let r = run(&clean);
+    assert_eq!(r.exit(), caps::EXIT_OK, "{}", r.lines());
+    for (tag, name, planted) in [
+        (
+            "svc-traffic-expand",
+            "expand",
+            "\nfn expand(_: &super::ServiceRun) -> Vec<Tick> {\n    Vec::new()\n}\n",
+        ),
+        (
+            "svc-traffic-hold",
+            "stands_at",
+            "\nimpl CustomsHold {\n    pub fn stands_at(&self, now: Tick) -> bool {\n        self.expected_end.is_none_or(|end| now < end)\n    }\n}\n",
+        ),
+    ] {
+        let ws = core_service_workspace(tag);
+        append(&ws, traffic, planted);
+        let f = only(&run(&ws), "caps/service-is-data-only");
+        assert_eq!(f.len(), 1, "{tag}: {f:?}");
+        assert_eq!(f[0].0, traffic);
+        assert!(f[0].1.contains(name), "{tag}: {f:?}");
+        eprintln!("{tag}: {}", f[0].1);
+    }
+}
+
 /// BDX-0011 test 8 (No upward edge): `cargo metadata` for `frr-core` under default and
 /// `--all-features` lists no `frr-*` dependency; planting `frr-yard` in `frr-core/Cargo.toml`
 /// fails both `caps/core-upward-edge` and `cargo metadata`.

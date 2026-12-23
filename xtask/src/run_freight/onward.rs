@@ -429,9 +429,9 @@ impl DepartureTiming {
 
 pub(super) struct Prepared {
     pub(super) reports: Vec<MissReport>,
-    script: MovementScript,
-    options: ReplayOptions,
-    guards: ReplayGuards,
+    pub(super) script: MovementScript,
+    pub(super) options: ReplayOptions,
+    pub(super) guards: ReplayGuards,
     power_prior: Option<super::power::Continuation>,
     empty_resource_boundary: Option<Tick>,
     named_crews: Option<Vec<TrainCrewAssignment>>,
@@ -1156,6 +1156,24 @@ pub(super) fn prepare(
 }
 
 impl Prepared {
+    /// The resource handoff consumes actual movement and duty commits.
+    /// Future fuel metering and track protection remain on their calendars.
+    pub(super) fn return_prefix(&self, until: Tick) -> Result<MovementReplay, String> {
+        let (movement, boarding, terminal, _) = self.states(until, None)?;
+        if boarding.report().pending != 0
+            || self.options.switches.iter().any(|s| s.at > until)
+            || self
+                .script
+                .runs
+                .iter()
+                .any(|run| run.steps.iter().any(|s| s.clear > until))
+            || terminal.as_ref().is_some_and(|t| t.report().pending != 0)
+        {
+            return Err("earlier physical work still pending at return decision".into());
+        }
+        Ok(movement)
+    }
+
     /// Complete private movement facts, without evaluating future guarded
     /// entry failures before states() reaches their observation horizon.
     pub(super) fn destination_source(&self) -> Result<MovementReplay, String> {

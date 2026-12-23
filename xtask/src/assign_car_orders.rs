@@ -1,6 +1,9 @@
 //! Fill named car orders with checked empty and loaded train reservations.
 //! These are plans over supplied reports, never evidence of physical loading.
+pub(crate) mod bundles;
 pub(crate) mod interventions;
+pub(crate) mod timing;
+pub(crate) mod warning;
 
 use crate::{
     dispatch_freight::{Capacity, CapacityTable, capacity_table, run_scenario_command},
@@ -145,13 +148,49 @@ impl Order {
     }
 }
 
-struct Reporter<'a> {
-    timetable: &'a Timetable,
-    dated: &'a DatedGraph,
-    capacities: &'a CapacityTable<'a>,
+pub(crate) struct Reporter<'a> {
+    pub(crate) timetable: &'a Timetable,
+    pub(crate) dated: &'a DatedGraph,
+    pub(crate) capacities: &'a CapacityTable<'a>,
+}
+
+// Only the opt-in evaluator timestamps these boundaries. Ordinary
+// submissions and assignments use an empty, statically dispatched observer.
+#[derive(Clone, Copy)]
+enum Stage {
+    Parse,
+    Prepare,
+    Submit,
+    Project,
 }
 
 impl Reporter<'_> {
+    /// Use the same atomic submission and receipt for the observer and for a
+    /// desk continuation. This report contains private candidate refusals.
+    fn submit(&self, book: &mut CarOrderBook, batch: &Batch) -> Result<Value, String> {
+        self.submit_observed(book, batch, &mut |_| {})
+    }
+
+    fn submit_observed(
+        &self,
+        book: &mut CarOrderBook,
+        batch: &Batch,
+        end: &mut impl FnMut(Stage),
+    ) -> Result<Value, String> {
+        let requests = batch.orders.iter().map(Order::request).collect::<Vec<_>>();
+        let result = book
+            .assign(&requests, Tick::new(batch.at_ms))
+            .map_err(|error| format!("car orders at {}: {error:?}", batch.at_ms))?;
+        end(Stage::Submit);
+        let row = json!({
+            "at_ms": batch.at_ms,
+            "orders": result.orders.iter().map(|order| self.order(order)).collect::<Vec<_>>(),
+            "utilization": self.utilization(&result.utilization),
+        });
+        end(Stage::Project);
+        Ok(row)
+    }
+
     fn section(&self, section: Section) -> Value {
         json!({
             "service": self.capacities.names[&section],
@@ -247,7 +286,7 @@ impl Reporter<'_> {
         }
     }
 
-    fn order(&self, result: &OrderResult) -> Value {
+    pub(crate) fn order(&self, result: &OrderResult) -> Value {
         let request = &result.request;
         let mut row = json!({
             "order": request.id.to_string(), "priority": request.priority,
@@ -339,10 +378,15 @@ fn open_book(
 }
 
 fn assign(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
+    assign_observed(bytes, |_| {})
+}
+
+fn assign_observed(bytes: &[u8], mut end: impl FnMut(Stage)) -> Result<(Value, ExitCode), String> {
     let scenario: Scenario = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
     if scenario.batches.is_empty() {
         return Err("at least one order batch is required".into());
     }
+    end(Stage::Parse);
     let (plan, dated) = scenario.timetable.expand()?;
     let capacities = capacity_table(&scenario.timetable, &dated, &scenario.capacities)?;
     let cut = EvidenceCutId::from_digest(Digest::hash(bytes));
@@ -353,16 +397,9 @@ fn assign(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
         capacities: &capacities,
     };
     let mut batches = Vec::new();
+    end(Stage::Prepare);
     for batch in &scenario.batches {
-        let requests = batch.orders.iter().map(Order::request).collect::<Vec<_>>();
-        let result = book
-            .assign(&requests, Tick::new(batch.at_ms))
-            .map_err(|error| format!("car orders at {}: {error:?}", batch.at_ms))?;
-        batches.push(json!({
-            "at_ms": batch.at_ms,
-            "orders": result.orders.iter().map(|order| reporter.order(order)).collect::<Vec<_>>(),
-            "utilization": reporter.utilization(&result.utilization),
-        }));
+        batches.push(reporter.submit_observed(&mut book, batch, &mut end)?);
     }
     let mut requested = 0_u64;
     let mut assigned = 0_u64;
@@ -376,7 +413,7 @@ fn assign(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
             reporter.order(result)
         })
         .collect::<Vec<_>>();
-    Ok((
+    let complete = (
         json!({
             "schema": "frr.car-orders/v1", "status": "planned", "reality": "no-claim",
             "scope": "terminal_supply_and_loaded_itineraries",
@@ -389,7 +426,9 @@ fn assign(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
             "utilization": reporter.utilization(book.utilization()),
         }),
         ExitCode::SUCCESS,
-    ))
+    );
+    end(Stage::Project);
+    Ok(complete)
 }
 
 pub fn run(args: &[String]) -> ExitCode {

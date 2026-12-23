@@ -163,6 +163,51 @@ impl Continuation {
                 return Err("freight power continuation changed the original fleet".into());
             }
         }
+        let state = Self::committed_state(&checked, replay)?;
+        let mut declared = card.units;
+        declared.sort_unstable_by_key(|unit| unit.id);
+        Ok(Self {
+            declared,
+            plan: checked.plan().clone(),
+            state,
+            yards: anchors,
+            released_at: checked
+                .plan()
+                .duties
+                .iter()
+                .map(|duty| duty.occupied.end)
+                .max(),
+            source: replay.script_digest(),
+        })
+    }
+
+    /// Keep the original fleet and every duty for the next complete-journey
+    /// check. A unit idle throughout this phase retains its last actual train.
+    pub(in crate::run_freight) fn advance(
+        &self,
+        plan: &PowerPlan,
+        replay: &MovementReplay,
+    ) -> Result<Self, String> {
+        self.check(plan)?;
+        let checked = check_power(plan).map_err(|e| format!("freight power continuation: {e}"))?;
+        let mut next = self.clone();
+        next.state = Self::committed_state(&checked, replay)?;
+        for unit in next.state.values_mut() {
+            if unit.last_train.is_none() {
+                unit.last_train = self.last_train(unit.locomotive);
+            }
+        }
+        next.plan.duties.extend_from_slice(&plan.duties);
+        next.plan.assignments.extend_from_slice(&plan.assignments);
+        next.released_at = next.plan.duties.iter().map(|duty| duty.occupied.end).max();
+        next.source = replay.script_digest();
+        Ok(next)
+    }
+
+    fn committed_state(
+        checked: &frr_plan::power::CheckedPower,
+        replay: &MovementReplay,
+    ) -> Result<BTreeMap<EntityKey, LocomotiveState>, String> {
         let mut observed = BTreeMap::<EntityKey, (Option<Tick>, Option<Tick>)>::new();
         for (event, movement) in replay.observations() {
             if checked.duty(movement.train).is_none() {
@@ -231,21 +276,7 @@ impl Continuation {
                 "freight power continuation differs from committed locomotive releases".into(),
             );
         }
-        let mut declared = card.units;
-        declared.sort_unstable_by_key(|unit| unit.id);
-        Ok(Self {
-            declared,
-            plan: checked.plan().clone(),
-            state,
-            yards: anchors,
-            released_at: checked
-                .plan()
-                .duties
-                .iter()
-                .map(|duty| duty.occupied.end)
-                .max(),
-            source: replay.script_digest(),
-        })
+        Ok(state)
     }
 
     fn fleet(&self) -> Vec<PowerUnit> {

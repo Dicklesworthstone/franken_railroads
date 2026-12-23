@@ -1,6 +1,7 @@
 //! Execute dated boarding closes and deliver their misses to the car planner.
 //! Synthetic arrival/work inputs can be authored or executed by the shared
 //! physical replay and a finite terminal handling queue.
+pub(crate) mod bundles;
 mod commercial;
 pub(crate) use commercial::crew_pay::{Terms as CrewPayTerms, price_duties};
 pub(crate) mod compare;
@@ -18,6 +19,7 @@ mod performance;
 mod physical;
 mod power;
 mod resources;
+pub(crate) mod returned;
 mod unloading;
 
 use crate::{
@@ -107,6 +109,8 @@ struct Saved {
     unloading: Option<unloading::Saved>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     empty_resources: Option<resources::Saved>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    returned: Option<returned::Saved>,
 }
 
 /// Reports require both a committed close and actual committed readiness.
@@ -238,6 +242,23 @@ fn execute_scenario(
             )
         })
         .transpose()?;
+    let continuation = returned::Context::prepare(
+        scenario,
+        crate::assign_car_orders::Reporter {
+            timetable: table,
+            dated: &dated,
+            capacities: &capacities,
+        },
+        digest,
+        &prepared,
+        &reports,
+        (physical.as_ref(), onward.as_ref(), unloading.as_ref()),
+    )?;
+    let schema = if continuation.is_some() {
+        returned::SCHEMA
+    } else {
+        SCHEMA
+    };
     let pending_releases = prepared
         .releases
         .iter()
@@ -252,7 +273,7 @@ fn execute_scenario(
             &std::fs::read(path).map_err(|e| format!("read checkpoint {path}: {e}"))?,
         )
         .map_err(|e| format!("invalid checkpoint: {e}"))?;
-        if saved.schema != SCHEMA || saved.input != digest {
+        if saved.schema != schema || saved.input != digest {
             return Err("checkpoint belongs to a different scenario or schema".into());
         }
         if options.until < Tick::new(saved.until_ms) {
@@ -321,6 +342,13 @@ fn execute_scenario(
             _ => return Err("checkpoint unloading disagrees with the scenario".into()),
         }
         unloading_saved = saved.unloading;
+        match (&continuation, &saved.returned) {
+            (Some(source), Some(snapshot)) => {
+                source.verify_saved(snapshot, Tick::new(saved.until_ms))?
+            }
+            (None, None) => (),
+            _ => return Err("checkpoint return differs from the scenario".into()),
+        }
     } else {
         boarding = BoardingReplay::with_causes(prepared.boarding, prepared.causes)
             .map_err(|e| format!("boarding inputs: {e:?}"))?;
@@ -415,6 +443,10 @@ fn execute_scenario(
             )
         })
         .transpose()?;
+    let returned_view = continuation
+        .as_ref()
+        .map(|source| source.advance(options.until))
+        .transpose()?;
     // A failed allocation must not publish a new checkpoint. Replaying the
     // same scenario and horizon reconstructs the same commercial prefix.
     // The onward replay includes the incoming trains. Pick one complete
@@ -451,6 +483,10 @@ fn execute_scenario(
         journals.extend_from_slice(actual.journals);
         coverage.extend_from_slice(actual.coverage);
     }
+    if let Some(next) = &returned_view {
+        journals.extend_from_slice(&next.duties);
+        coverage.extend_from_slice(&next.coverage);
+    }
     let actual_crews = has_crews.then_some(commercial::crew_pay::Actual {
         journals: &journals,
         coverage: &coverage,
@@ -470,7 +506,7 @@ fn execute_scenario(
                 completions: &view.terminal_completions,
             })
     };
-    let actual_fuel = fuel::combine(
+    let mut actual_fuel = fuel::combine(
         empty_view.as_ref().and_then(|view| view.fuel.as_ref()),
         onward_view
             .as_ref()
@@ -483,26 +519,39 @@ fn execute_scenario(
             .and_then(|source| source.fuel_prior.as_ref()),
         options.until,
     )?;
+    let mut earlier_fuel = None;
+    if let Some((prior, next)) = returned_view.as_ref().and_then(|v| v.fuel.as_ref()) {
+        earlier_fuel = actual_fuel.as_ref().map(|stock| stock.report.clone());
+        actual_fuel = fuel::combine(actual_fuel.as_ref(), Some(next), Some(prior), options.until)?;
+        if let Some(fuel) = &mut actual_fuel {
+            fuel.report["movement_scope"] = json!("empty_supply_incoming_onward_and_returned_car");
+        }
+    }
     let commercial = match (&scenario.resolved, &scenario.commercial) {
-        (Some(resolved), Some(program)) => Some(resolved.report(
-            program,
-            &session,
-            &dated,
-            commercial::Actual {
-                physical: physical.as_ref(),
-                final_legs: Some(&final_legs),
-                crews: actual_crews,
-                terminal_handling: actual_terminal_handling,
-                fuel: actual_fuel.as_ref(),
-                detention: unloading_view.as_ref().map(|view| &view.detention),
-            },
-            options.until,
-        )?),
+        (Some(resolved), Some(program)) => Some(
+            resolved.report(
+                program,
+                &session,
+                &dated,
+                commercial::Actual {
+                    physical: physical.as_ref(),
+                    final_legs: Some(&final_legs),
+                    crews: actual_crews,
+                    terminal_handling: actual_terminal_handling,
+                    fuel: actual_fuel.as_ref(),
+                    detention: unloading_view.as_ref().map(|view| &view.detention),
+                    returned: returned_view
+                        .as_ref()
+                        .and_then(|view| view.shipment.as_ref()),
+                },
+                options.until,
+            )?,
+        ),
         _ => None,
     };
     let checkpoint = boarding.checkpoint();
     let saved = Saved {
-        schema: SCHEMA.into(),
+        schema: schema.into(),
         input: digest,
         until_ms: options.until.get(),
         boarding: checkpoint.bytes().to_vec(),
@@ -512,12 +561,9 @@ fn execute_scenario(
         onward: onward_view.as_ref().map(|view| view.saved.clone()),
         unloading: unloading_view.as_ref().map(|view| view.saved.clone()),
         empty_resources: empty_view.as_ref().map(|view| view.saved.clone()),
+        returned: returned_view.as_ref().map(|view| view.saved.clone()),
     };
     let saved_bytes = serde_json::to_vec(&saved).map_err(|e| e.to_string())?;
-    if let Some(path) = options.checkpoint {
-        write_report(Path::new(path), &saved_bytes)
-            .map_err(|e| format!("write checkpoint {path}: {e}"))?;
-    }
     let mut report = output::report(output::Report {
         table,
         dated: &dated,
@@ -582,11 +628,18 @@ fn execute_scenario(
         // handoff the loaded report also carries the complete actual history;
         // the empty report retains its own prefix for resource attribution.
         if report["onward"].get("fuel").is_some() {
-            report["onward"]["fuel"] = view.report.clone();
+            report["onward"]["fuel"] = earlier_fuel.unwrap_or_else(|| view.report.clone());
         } else if report["physical"].get("fuel").is_some() {
             report["physical"]["fuel"] = view.report.clone();
         }
         report["fuel"] = view.report;
+    }
+    if let Some(view) = returned_view {
+        view.publish(&mut report)?;
+    }
+    if let Some(path) = options.checkpoint {
+        write_report(Path::new(path), &saved_bytes)
+            .map_err(|e| format!("write checkpoint {path}: {e}"))?;
     }
     Ok(report)
 }

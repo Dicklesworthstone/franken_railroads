@@ -94,6 +94,10 @@ struct Load {
 pub(super) struct Resolved {
     events: Vec<(Tick, Value)>,
     records: BTreeMap<(PartyId, u64), ShipmentRecord>,
+    // One shipper book, two supply cuts. Never present the later requests
+    // to the opening pool or overwrite its car-keyed load bindings.
+    pub(super) returns: BTreeMap<(PartyId, u64), ShipmentRecord>,
+    return_car: Option<u64>,
     rates: BTreeMap<RfqId, usize>,
     cars: BTreeMap<EntityKey, usize>,
     loaded: BTreeMap<u64, frr_econ::shipment::instructions::LoadedCar>,
@@ -112,6 +116,7 @@ pub(super) struct Actual<'a> {
     // Every configured customer-work car has a key, even before its release.
     // None means unloading has not committed at this observation horizon.
     pub(super) detention: Option<&'a BTreeMap<EntityKey, Option<Detention>>>,
+    pub(super) returned: Option<&'a returned::Shipment>,
 }
 
 impl Program {
@@ -129,6 +134,7 @@ impl Program {
         epoch: ScenarioEpoch,
         batches: &mut Vec<Batch>,
         physical: Option<&super::physical::Scenario>,
+        continuation: Option<&returned::Program>,
     ) -> Result<Resolved, String> {
         if self.fuel.is_some() && !physical.is_some_and(super::physical::Scenario::has_fuel) {
             return Err("commercial fuel pricing requires physical fuel execution".into());
@@ -265,6 +271,17 @@ impl Program {
             };
             out.events.push((o.at_ms, reply));
         }
+        if let Some(plan) = continuation {
+            let issue = plan
+                .decision_sequence
+                .checked_add(1)
+                .ok_or("return sequence exhausted")?;
+            if sequences.contains(&plan.decision_sequence) || sequences.contains(&issue) {
+                return Err("return desk sequence reuses a commercial event".into());
+            }
+            plan.admit(self.carrier, &mut out.records, &mut out.returns)?;
+            out.return_car = Some(plan.car);
+        }
         if let Some(supply) = &self.supply {
             if !self.loads.is_empty() {
                 return Err(
@@ -282,6 +299,7 @@ impl Program {
         let minted = out
             .records
             .values()
+            .chain(out.returns.values())
             .map(|r| r.order.shipment)
             .collect::<BTreeSet<_>>();
         for row in batches.iter().flat_map(|b| &b.requests) {
@@ -369,12 +387,34 @@ impl Program {
                 }],
             });
         }
+        if let Some(plan) = continuation
+            && (!out.loaded.contains_key(&plan.car)
+                || self.loads.iter().any(|load| {
+                    plan.orders
+                        .iter()
+                        .any(|order| order.promise == load.promise)
+                }))
+        {
+            return Err("return requires an existing loaded car and distinct promises".into());
+        }
         collections::validate(self, &out)?;
         Ok(out)
     }
 }
 
 impl Resolved {
+    pub(super) fn initial_car_type(&self, car: u64) -> Result<u32, String> {
+        let first = self
+            .loaded
+            .get(&car)
+            .ok_or("missing initial shipping instruction")?;
+        self.records
+            .values()
+            .find(|r| r.ack.order == first.order() && r.order.shipment == first.shipment())
+            .map(|r| r.order.car_type)
+            .ok_or_else(|| "missing initial equipment order".into())
+    }
+
     pub(super) fn report(
         &self,
         program: &Program,
@@ -416,6 +456,7 @@ impl Resolved {
         let mut total = 0_i64;
         let mut ids = BTreeSet::new();
         let mut detention_pending = false;
+        let mut bills = Vec::new();
         for (&car, &index) in &self.cars {
             let load = &program.loads[index];
             let physical_detention = actual.detention.and_then(|rows| rows.get(&car));
@@ -498,8 +539,57 @@ impl Resolved {
                 arrival,
             };
             let bill = invoice(record, card, delivery, &load.work, detention, until)?;
+            bills.push((load.car, record, bill));
+        }
+        if let Some(next) = actual.returned {
+            let record = self
+                .returns
+                .get(&next.key)
+                .ok_or("unacknowledged return order")?;
+            let load = &next.loaded;
+            let car = load.car().serial();
+            if self.return_car != Some(car)
+                || load.order() != record.ack.order
+                || load.shipment() != record.order.shipment
+            {
+                return Err("returned car lost its order or shipment".into());
+            }
+            let card = &program.offers[self.rates[&record.quote.rfq.id]].rate;
+            if let Some(RateBasis::PerTon { weight_kg, .. }) = card.linehaul
+                && u64::from(weight_kg) != load.load_kg()
+            {
+                return Err("return billed weight differs from payload".into());
+            }
+            cars.push(json!({
+                "car":car.to_string(), "shipment":load.shipment().get().to_string(),
+                "order":load.order(), "request":next.key.1, "promise":next.promise.to_string(),
+                "quote":record.quote.id, "itinerary":next.itinerary, "arrival":next.arrival,
+                "released_ms":load.released_ms(), "instruction":load, "assignment":next.assignment,
+                "detention":{"basis":"committed_physical_placement_and_unloading_completion",
+                    "episode":next.detention}
+            }));
+            if let Some(arrival) = next.arrival {
+                let delivery = Delivery {
+                    shipment: load.shipment(),
+                    car,
+                    revision: next.revision,
+                    itinerary: next.itinerary,
+                    arrival,
+                };
+                let detention = card.demurrage.as_ref().and(next.detention);
+                detention_pending |= card.demurrage.is_some() && detention.is_none();
+                bills.push((
+                    car,
+                    record,
+                    invoice(record, card, delivery, &[], detention, until)?,
+                ));
+            }
+        }
+        for (car, record, bill) in bills {
             for gap in bill.gaps {
-                gaps.push(json!({"car":load.car,"shipment":record.order.shipment.get().to_string(),"gap":gap}));
+                gaps.push(
+                    json!({"car":car,"shipment":record.order.shipment.get().to_string(),"gap":gap}),
+                );
             }
             for charge in bill.charges {
                 if !ids.insert(charge.charge) {

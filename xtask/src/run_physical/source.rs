@@ -145,20 +145,14 @@ pub(super) fn admit(
     )
 }
 
-pub(super) fn route(
-    topology: &GeneratedTopology,
-    roster: EntityRoster,
-    timetable: &ServiceTimetable,
-    input: ContentHash,
-    epoch: ScenarioEpoch,
-) -> Result<MovementScript, String> {
+/// Every physical program uses the same stable unit numbering for a topology.
+pub(crate) fn track_resources(topology: &GeneratedTopology) -> Result<Vec<TrackResource>, String> {
     let edges: BTreeMap<_, _> = topology
         .graph
         .edges()
         .iter()
         .map(|&(link, from, to)| (link, (from, to)))
         .collect();
-    let mut units = BTreeMap::new();
     let mut resources = Vec::new();
     for (i, &span) in topology.graph.spans().iter().enumerate() {
         let number = u32::try_from(i + 1).map_err(|_| "too many track resources")?;
@@ -166,7 +160,6 @@ pub(super) fn route(
         let (from, to) = *edges
             .get(&span.link().link)
             .ok_or("span has no physical edge")?;
-        units.insert(span.link().link, unit);
         resources.push(TrackResource {
             unit,
             span,
@@ -174,6 +167,21 @@ pub(super) fn route(
             to,
         });
     }
+    Ok(resources)
+}
+
+pub(super) fn route(
+    topology: &GeneratedTopology,
+    roster: EntityRoster,
+    timetable: &ServiceTimetable,
+    input: ContentHash,
+    epoch: ScenarioEpoch,
+) -> Result<MovementScript, String> {
+    let resources = track_resources(topology)?;
+    let units = resources
+        .iter()
+        .map(|r| (r.span.link().link, r.unit))
+        .collect();
     let runs = vec![
         train_run(key(2, 1)?, timetable.east(), &units)?,
         train_run(key(2, 2)?, timetable.west(), &units)?,

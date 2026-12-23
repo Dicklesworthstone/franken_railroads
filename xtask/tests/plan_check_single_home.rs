@@ -87,7 +87,9 @@ fn workspace(tag: &str, members: &[Member]) -> PathBuf {
         .unwrap();
         fs::write(dir.join("src/lib.rs"), lib).unwrap();
         for (rel, text) in *extra {
-            fs::write(dir.join(rel), text).unwrap();
+            let at = dir.join(rel);
+            fs::create_dir_all(at.parent().unwrap()).unwrap();
+            fs::write(at, text).unwrap();
         }
     }
     ws
@@ -331,9 +333,9 @@ fn service_and_track_end_single_home() {
     eprintln!("committed workspace service/TrackEnd single_home: {svc_facts}");
     assert_eq!(code, Some(0), "{s}");
     assert_eq!(svc_facts["checked"], true);
-    assert_eq!(svc_facts["names"], 15);
-    assert_eq!(svc_facts["checked_names"], 15);
-    assert_eq!(svc_facts["declared_once_at_home"], 15);
+    assert_eq!(svc_facts["names"], 43);
+    assert_eq!(svc_facts["checked_names"], 43);
+    assert_eq!(svc_facts["declared_once_at_home"], 43);
     assert_eq!(svc_facts["homes"][HOME]["declared_once_at_home"], 4);
     assert_eq!(
         svc_facts["homes"][SERVICE_HOME]["declared_once_at_home"],
@@ -423,8 +425,102 @@ fn service_and_track_end_single_home() {
     assert!(found[0].1.contains("declared 0 time(s)"), "{found:?}");
 
     eprintln!(
-        "service_and_track_end_single_home: committed clean (15/15 at home); control clean; 3 plants (frr-yard TrackEnd, frr-crew ServiceRun+AssignmentRef, dropped TrackEnd) fail by {RULE}"
+        "service_and_track_end_single_home: committed clean (43/43 at home); control clean; 3 plants (frr-yard TrackEnd, frr-crew ServiceRun+AssignmentRef, dropped TrackEnd) fail by {RULE}"
     );
+}
+
+const TRAFFIC_HOME: &str = "crates/frr-core/src/service/traffic.rs";
+const MONEY_HOME: &str = "crates/frr-core/src/money.rs";
+
+/// BD-0095.1 test 7 `no_second_declaration`: the 27 car, handoff, border and track-use names are declared once,
+/// in `service/traffic.rs`, and `Jurisdiction` once, in `money.rs`. `TrackEnd` is covered above and
+/// `LawVersionId` by `shared_reference_single_home`. Most of these names are declared by macros that
+/// `service.rs` defines, so the scan has to know a parent module's macros. The first plant is the pair of
+/// copies `frr-net-schema` really had.
+#[test]
+fn no_second_declaration() {
+    let (code, lines) = plan_check(&[]);
+    let s = summary(&lines);
+    let homes = &s["facts"]["single_home"]["service"]["homes"];
+    eprintln!("committed workspace: {homes}");
+    assert_eq!(code, Some(0), "{s}");
+    assert_eq!(homes[TRAFFIC_HOME]["declared_once_at_home"], 27);
+    assert_eq!(homes[MONEY_HOME]["declared_once_at_home"], 1);
+
+    let read = |rel: &str| fs::read_to_string(root().join(rel)).unwrap();
+    let (key, svc) = (read(HOME), read(SERVICE_HOME));
+    let (traffic, money) = (read(TRAFFIC_HOME), read(MONEY_HOME));
+    let lib = "pub mod key;\npub mod money;\npub mod service;\n";
+    let files = [
+        ("src/key.rs", key.as_str()),
+        ("src/service.rs", svc.as_str()),
+        ("src/service/traffic.rs", traffic.as_str()),
+        ("src/money.rs", money.as_str()),
+    ];
+    let core = ("frr-core", lib, &files[..]);
+
+    // Importing a name, or using it in a field, declares nothing.
+    let user = "pub use frr_core::service::CustomsHold;\npub struct Held { pub holds: Vec<CustomsHold> }\n";
+    let (code, s, found) = single_home(&workspace(
+        "border-user",
+        &[core, ("frr-kernel", user, &[])],
+    ));
+    assert_eq!(found, [], "{s}");
+    assert_eq!(code, Some(0));
+
+    let schema = "pub enum Jurisdiction { Us, Ca, Mx }\npub struct BorderCrossingId(pub u64);\n";
+    let regime = "pub enum CustomsAuthority { Cbsa }\npub enum CustomsStep { Release }\n";
+    // A copy made by a macro that the parent module defines.
+    let yard = "macro_rules! id {\n    ($name:ident) => {\n        pub struct $name(u32);\n    };\n}\nmod holds;\n";
+    let holds = [("src/holds.rs", "id!(CustomsHoldId);\n")];
+    for (tag, member, names) in [
+        (
+            "schema-copies",
+            ("frr-net-schema", schema, &[][..]),
+            &["BorderCrossingId", "Jurisdiction"][..],
+        ),
+        (
+            "regime-copies",
+            ("frr-regime", regime, &[][..]),
+            &["CustomsAuthority", "CustomsStep"][..],
+        ),
+        (
+            "macro-copy",
+            ("frr-yard", yard, &holds[..]),
+            &["CustomsHoldId"][..],
+        ),
+    ] {
+        let (code, _, mut found) = single_home(&workspace(tag, &[core, member]));
+        found.sort();
+        eprintln!("{tag}: {found:?}");
+        assert_eq!(code, Some(3), "{tag}");
+        assert_eq!(
+            found.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
+            names,
+            "{tag}"
+        );
+        let copy = format!("crates/{}/src/", member.0);
+        assert!(
+            found
+                .iter()
+                .all(|(_, d)| d.contains("declared 2 time(s), 1 in") && d.contains(&copy)),
+            "{found:?}"
+        );
+    }
+
+    // The home losing a name is a fault too.
+    let dropped = traffic.replacen("pub struct CustomsHold {", "pub struct BorderHold {", 1);
+    assert_ne!(dropped, traffic);
+    let mut without = files;
+    without[2].1 = dropped.as_str();
+    let (code, _, found) = single_home(&workspace(
+        "dropped-hold",
+        &[("frr-core", lib, &without[..])],
+    ));
+    assert_eq!(code, Some(3));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "CustomsHold");
+    assert!(found[0].1.contains("declared 0 time(s)"), "{found:?}");
 }
 
 const DECISION_HOME: &str = "crates/frr-core/src/decision.rs";

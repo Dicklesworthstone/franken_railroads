@@ -17,6 +17,7 @@ pub(super) struct Scenario {
     #[serde(skip)]
     pub resolved: Option<super::commercial::Resolved>,
     pub unloading: Option<super::unloading::Program>,
+    pub returned: Option<super::returned::Program>,
     pub boardings: Vec<Execution>,
     #[serde(default)]
     pub physical: Option<super::physical::Scenario>,
@@ -176,11 +177,19 @@ fn booked_pool_cars(
 impl Scenario {
     pub(super) fn parse(bytes: &[u8]) -> Result<Self, String> {
         let mut input: Self = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+        if input.returned.is_some()
+            && (input.commercial.is_none() || input.unloading.is_none() || input.physical.is_none())
+        {
+            return Err(
+                "returned stock requires commercial, physical and unloading execution".into(),
+            );
+        }
         if let Some(program) = &mut input.commercial {
             let resolved = program.resolve(
                 input.timetable.epoch(),
                 &mut input.batches,
                 input.physical.as_ref(),
+                input.returned.as_ref(),
             )?;
             if let Some(supply) = &program.supply {
                 let physical = input

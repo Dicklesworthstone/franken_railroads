@@ -1,6 +1,7 @@
 //! Later physical misses must drive delivered recovery and real rescue carriage.
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
     process::Command,
@@ -12,6 +13,8 @@ const FINISH: i64 = 70_000_000;
 const CLOSE: i64 = 37_800_000;
 const RESCUE_CLOSE: i64 = 44_400_000;
 const REPORT_LAG: i64 = 900_000;
+const OVERLAP: &str = include_str!("../../fixtures/shortline/overlapping-misses.json");
+const DAY_END: i64 = 49_200_000;
 
 fn path(label: &str) -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -535,4 +538,143 @@ fn a_later_stage_rescue_collects_held_custody_without_repeating_the_setout() {
     eprintln!(
         "a later dispatch stage authenticates held terminal custody, preserves the original setout key, and physically picks up once after intervening traffic"
     );
+}
+
+fn unique_reports(report: &Value) -> &[Value] {
+    let deliveries = report["delivered_reports"].as_array().unwrap();
+    let events = &report["events"].as_array().unwrap()[1..];
+    assert_eq!(deliveries.len(), events.len());
+    let mut seen = BTreeSet::new();
+    let mut previous = None;
+    for (delivery, event) in deliveries.iter().zip(events) {
+        let id = delivery["id"].as_str().unwrap();
+        let key = (delivery["delivered_ms"].as_i64().unwrap(), id);
+        assert!(seen.insert(id), "duplicate report {delivery}");
+        assert!(previous.is_none_or(|old| old < key), "order at {delivery}");
+        assert_eq!(event["report_id"], id);
+        assert_eq!(event["at_ms"], key.0);
+        assert_eq!(event["car"], delivery["car"]);
+        assert_eq!(event["repeated"], false);
+        previous = Some(key);
+    }
+    deliveries
+}
+
+#[test]
+fn overlapping_junction_misses_recover_in_delivery_order_and_resume_exactly() {
+    // The original 42-all-45-8-p1 input, including its byte-level identity.
+    // Booking car 6 on Mill 2 adds a readiness event before car 19's close.
+    let scenario = path("overlap");
+    fs::write(&scenario, OVERLAP).unwrap();
+    let whole = run(&scenario, DAY_END, &[]);
+    assert_eq!(whole["status"], "completed");
+    assert_eq!(whole["reality"], "no-claim");
+    assert_eq!(whole["missed"], 9);
+    assert_eq!(whole["replacements"], 8);
+    assert_eq!(whole["history"].as_array().unwrap().len(), 8);
+    let deliveries = unique_reports(&whole);
+    assert_eq!(deliveries.len(), 9);
+    let population: BTreeSet<_> = (1..=19).map(|id| id.to_string()).collect();
+    for rows in [
+        &whole["active"],
+        &whole["terminal_service"]["cars"],
+        &whole["onward"]["car_locations"],
+    ] {
+        let rows = rows.as_array().unwrap();
+        assert_eq!(rows.len(), population.len());
+        let actual: BTreeSet<_> = rows
+            .iter()
+            .map(|row| row["car"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(actual, population, "lost, duplicated or substituted car");
+    }
+    let arrivals = whole["onward"]["destination_arrivals"].as_array().unwrap();
+    assert_eq!(arrivals.len(), 18);
+    assert_eq!(
+        whole["terminal_service"]["counts"]["overdue_without_arrival"],
+        1
+    );
+    assert!(!arrivals.iter().any(|row| row["car"] == "14"));
+    let mut junction = deliveries.iter().filter(|r| r["location"] == 3);
+    for (car, inbound, missed, rescue, delivered) in [
+        ("6", "3", "9", "10", 32_867_242_i64),
+        ("7", "3", "9", "11", 33_118_242),
+        ("19", "5", "10", "11", 36_192_240),
+    ] {
+        let miss = junction.next().unwrap();
+        assert_eq!(miss["car"], car);
+        assert_eq!(miss["missed_leg"], 2);
+        assert_eq!(miss["delivered_ms"], delivered);
+        assert_eq!(miss["observed_ms"], delivered - 480_000);
+        assert_eq!(
+            miss["arrived_ms"],
+            execution(&whole, car, 0, 1)["arrival_event"]["t"]
+        );
+        let failed = execution(&whole, car, 0, 2);
+        assert_eq!(failed["train"], missed);
+        assert_eq!(failed["status"], "missed");
+        assert!(failed["departure_event"].is_null() && failed["arrival_event"].is_null());
+        let moved = execution(&whole, car, 1, 0);
+        assert_eq!(moved["activated_ms"], delivered);
+        assert_eq!(moved["train"], rescue);
+        assert_eq!(moved["status"], "arrived");
+        assert!(moved["departure_event"]["t"].as_i64().unwrap() > delivered);
+        let arrival = arrivals.iter().find(|row| row["car"] == car).unwrap();
+        assert_eq!(arrival["committed_by"], moved["arrival_event"]);
+        assert_eq!(arrival["promise"], active(&whole, car)["promise"]);
+        assert_eq!(transfers(&whole, car, inbound, "set_out"), 1);
+        assert_eq!(transfers(&whole, car, missed, "pick_up"), 0);
+        assert_eq!(transfers(&whole, car, rescue, "pick_up"), 1);
+        assert_eq!(location(&whole, car), &json!({"train":rescue}));
+    }
+    assert!(junction.next().is_none());
+
+    let delivered = 36_192_240;
+    for until in [delivered - 1, delivered] {
+        let file = path("overlap-checkpoint");
+        let paused = run(&scenario, until, &["--checkpoint", file.to_str().unwrap()]);
+        no_future_facts(&paused, until);
+        let received = until == delivered;
+        let prefix = unique_reports(&paused);
+        assert_eq!(prefix, &deliveries[..8 + usize::from(received)]);
+        assert_eq!(paused["pending_planning_events"], usize::from(!received));
+        assert_eq!(active(&paused, "19")["revision"], usize::from(received));
+        assert_eq!(
+            execution(&paused, "19", 0, 2),
+            execution(&whole, "19", 0, 2)
+        );
+        let resume = ["--resume", file.to_str().unwrap()];
+        assert_eq!(run(&scenario, until, &resume), paused);
+        assert_eq!(run(&scenario, DAY_END, &resume), whole);
+    }
+    eprintln!(
+        "19 conserved cars, 3 Junction misses, 2 rescues on Mill 3, 1 overdue car, exact replay on both sides of car 19's delivery"
+    );
+}
+
+#[test]
+fn simultaneous_misses_compete_by_report_id_in_both_declaration_orders() {
+    let mut scenario: Value = serde_json::from_str(OVERLAP).unwrap();
+    // Car 6 finishes 251 s before car 7. Delay only its message so both
+    // compete at the same time for the final unreserved place on Mill 2.
+    let boardings = scenario["boardings"].as_array_mut().unwrap();
+    let six = boardings.iter_mut().find(|r| r["car"] == 6).unwrap();
+    six["report_lag_ms"] = json!(731_000);
+    for label in ["original", "reversed"] {
+        if label == "reversed" {
+            scenario["boardings"].as_array_mut().unwrap().reverse();
+        }
+        // The scenario digest binds the original bytes. Each permutation
+        // therefore has its own report ids and its own tie winner.
+        let whole = run(&input(label, &scenario), DAY_END, &[]);
+        let tied: Vec<_> = unique_reports(&whole)
+            .iter()
+            .filter(|row| row["delivered_ms"] == 33_118_242)
+            .map(|row| row["car"].as_str().unwrap())
+            .collect();
+        assert!(tied == ["6", "7"] || tied == ["7", "6"], "{label} {tied:?}");
+        assert_eq!(execution(&whole, tied[0], 1, 0)["train"], "10");
+        assert_eq!(execution(&whole, tied[1], 1, 0)["train"], "11");
+        eprintln!("{label} declarations, simultaneous delivery, Mill 2 then Mill 3 for {tied:?}");
+    }
 }

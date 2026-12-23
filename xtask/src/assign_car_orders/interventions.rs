@@ -6,7 +6,7 @@ use crate::ledger::sha256_hex;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, process::ExitCode};
 
-const SOURCE: &str = "18d803261fdaa649d9a50fdac19718db6a0c707f8cd0a519a906f1fe5197ab5e";
+pub(super) const SOURCE: &str = "18d803261fdaa649d9a50fdac19718db6a0c707f8cd0a519a906f1fe5197ab5e";
 const SERVICES: [(&str, u8); 3] = [
     ("empty-feeder", 1),
     ("mill-loaded", 4),
@@ -24,6 +24,19 @@ fn roster() -> impl DoubleEndedIterator<Item = Arm> {
     (0..3).flat_map(|lag| {
         (0..2).flat_map(move |wait| (0..16).map(move |mask| Arm { lag, wait, mask }))
     })
+}
+
+/// Resume and single-world requests do not go through the full comparator.
+/// Reuse its exact input transformation and require the same pinned roster.
+pub(super) fn order_input(source: &str, mask: u8, lag: u8, wait: u8) -> Result<String, String> {
+    if sha256_hex(source.as_bytes()) != SOURCE {
+        return Err("changed Shortline v1 baseline".into());
+    }
+    let arm = Arm { lag, wait, mask };
+    if !roster().any(|candidate| candidate == arm) {
+        return Err("invalid Shortline timing or mask".into());
+    }
+    arm.input(source)
 }
 
 impl Arm {
@@ -91,7 +104,7 @@ impl Arm {
 // There is one dated section per service in this pinned fixture. Attribute
 // its debit to the first accepted assignment only. Reconcile with the book
 // after *every* atomic batch. No path search or selection is repeated here.
-fn history(scenario: &Value, report: &Value) -> Result<Vec<Value>, String> {
+pub(super) fn history(scenario: &Value, report: &Value) -> Result<Vec<Value>, String> {
     let mut left = BTreeMap::new();
     for c in scenario["capacities"]
         .as_array()
@@ -173,7 +186,7 @@ fn history(scenario: &Value, report: &Value) -> Result<Vec<Value>, String> {
     Ok(attempts)
 }
 
-fn compare(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
+pub(super) fn compare(bytes: &[u8]) -> Result<(Value, ExitCode), String> {
     let actual = sha256_hex(bytes);
     if actual != SOURCE {
         return Err(format!(

@@ -178,7 +178,7 @@ fn verify_planted_det_report(report: &LaneReport) -> Result<(), String> {
 
 /// Case 1: `lane-x86_64-linux` and `lane-aarch64-macos` share the exact same
 /// ordered step list (`fmt`, `clippy`, eight xtask checks, `test-debug`,
-/// `test-release`, and the BDX-0002 wrapper slot), and all later §35.4 lanes
+/// `test-release`, the BDX-0002 wrapper slot and two freight runs), and all later §35.4 lanes
 /// exist with empty step lists and owners.
 #[test]
 fn ci_lane_definitions_match() {
@@ -205,6 +205,8 @@ fn ci_lane_definitions_match() {
         "test-debug",
         "test-release",
         WRAPPER_SCRIPT,
+        "freight-journey-debug",
+        "freight-journey-release",
     ];
     assert_eq!(names, expected, "unexpected step order in per-change lanes");
     eprintln!(
@@ -258,6 +260,12 @@ fn ci_lane_definitions_match() {
             owner: WRAPPER_OWNER,
         }
     );
+    for (index, profile) in [(13, "debug"), (14, "release")] {
+        assert_eq!(
+            linux.steps[index].kind,
+            StepKindDef::FreightJourney(profile)
+        );
+    }
 
     // Later §35.4 skeleton lanes: empty step lists with their declared owners.
     let later = [
@@ -870,6 +878,58 @@ fn step_red(name: &str, rules: &[&str]) -> StepRecord {
         rule_names: rules.iter().map(|s| (*s).to_string()).collect(),
         failed_tests: Vec::new(),
         owner: None,
+    }
+}
+
+#[test]
+fn freight_requires_both_profiles_on_both_reference_lanes() {
+    let registry = ExpectedRedRegistry {
+        expected_red: vec![],
+    };
+    let pair = [LANE_X86_64_LINUX, LANE_AARCH64_MACOS].map(|lane| {
+        let names = [
+            "test-debug",
+            "test-release",
+            "freight-journey-debug",
+            "freight-journey-release",
+        ];
+        synthetic_report(
+            lane,
+            "same-revision",
+            names.into_iter().map(step_green).collect(),
+        )
+    });
+    let control = ci_lane::merge_reports(&pair, &registry);
+    assert_eq!(control.exit, 0, "{control:?}");
+    for (idx, report) in pair.iter().enumerate() {
+        let one = ci_lane::merge_reports(std::slice::from_ref(report), &registry);
+        assert!(
+            one.blocking_reasons
+                .iter()
+                .any(|s| s.contains(&pair[1 - idx].lane))
+        );
+        for (step, original) in report.steps.iter().enumerate() {
+            for duplicate in [false, true] {
+                let mut changed = pair.clone();
+                if duplicate {
+                    changed[idx].steps.push(original.clone());
+                } else {
+                    changed[idx].steps.remove(step);
+                }
+                let verdict = ci_lane::merge_reports(&changed, &registry);
+                eprintln!(
+                    "lane={} step={} duplicate={duplicate} {:?}",
+                    report.lane, original.name, verdict.blocking_reasons
+                );
+                assert_ne!(verdict.exit, 0);
+                assert!(
+                    verdict
+                        .blocking_reasons
+                        .iter()
+                        .any(|s| s.contains(&original.name) && s.contains(&report.lane))
+                );
+            }
+        }
     }
 }
 
