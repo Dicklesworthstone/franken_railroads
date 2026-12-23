@@ -310,28 +310,24 @@
     background: linear-gradient(rgb(255 178 125 / 0.2), #ffb27d);
   }
   .spot[data-spot="cab"] .tag {
-    translate: -1.4rem -10.2rem;
+    translate: -9.2rem -7.2rem;
   }
   .spot[data-spot="cab"]::before {
-    top: -4.8rem;
-    height: 4.5rem;
+    top: -1.8rem;
+    height: 1.5rem;
   }
   .spot[data-spot="truck"] .tag {
-    translate: -14.2rem -2.6rem;
+    translate: -14.2rem -0.9rem;
   }
-  .spot[data-spot="truck"]::before {
+  .spot[data-spot="track"] .tag {
+    translate: -14.2rem -4.1rem;
+  }
+  .spot[data-spot="truck"]::before, .spot[data-spot="track"]::before {
     top: -1px;
     left: -3.8rem;
     width: 3.5rem;
     height: 2px;
     background: linear-gradient(90deg, rgb(255 178 125 / 0.2), #ffb27d);
-  }
-  .spot[data-spot="track"] .tag {
-    translate: -9.2rem -10.2rem;
-  }
-  .spot[data-spot="track"]::before {
-    top: -4.8rem;
-    height: 4.5rem;
   }
 }
 

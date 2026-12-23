@@ -2494,7 +2494,7 @@ svg.cash .note.candidate {
     object-position: 82% 50%;
   }
   .hero-copy {
-    margin-top: -4rem;
+    margin-top: -3rem;
   }
   .pill {
     font-size: 0.7rem;
@@ -2503,8 +2503,9 @@ svg.cash .note.candidate {
   .hero .cta {
     flex-direction: column;
   }
+  /* Between the engine and the line above the headline. */
   .film-toggle {
-    top: 4.4rem;
+    top: calc(min(82.5vw, 62svh) - 6.4rem);
   }
   .spots {
     order: 2;
@@ -2839,3 +2840,9 @@ svg.cash .note.candidate {
     padding-inline: 0.75rem;
     font-size: 0.84rem;
   }}
+@media (max-width: 374px) {
+  .pill {
+    font-size: 0.65rem;
+    letter-spacing: 0.03em;
+  }
+}
