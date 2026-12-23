@@ -852,6 +852,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-regime"
+version = "0.1.0"
+dependencies = [
+ "frr-claim",
+ "frr-core",
+ "frr-src",
+ "frr-store",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "frr-runtime"
 version = "0.1.0"
 dependencies = [

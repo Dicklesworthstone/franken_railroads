@@ -12,8 +12,10 @@ Every number the system emits says how it is known. An admitted filing can be re
 
 For the **[offline 3D freight simulator](#compare-distributed-power-on-the-mojave-corridor)**,
 bookmark **`franken_railroads/Start.html`** on the prepared drive.
-The [current viewer](#which-simulator-page-should-i-keep) is **BDX-0106**.
-It opens on the Mojave corridor with distributed power.
+The [drives' viewer](#which-simulator-page-should-i-keep) is **BDX-0106**.
+It opens on the Mojave corridor with distributed power. The website has
+**BDX-0109**, which runs the same experiments on
+[new models and scenery](#inspect-the-train).
 
 | To try this | Open |
 | --- | --- |
@@ -550,10 +552,10 @@ export FRR_LEGACY_ROOT="$data/terrain"
 export FRR_CHECK_ROOT="$(mktemp -d "$BUILD_SSD/scratch/national.XXXXXXXX")"
 for pass in a b; do
   python3 -B tools/public_rail/mojave.py "$FRR_LEGACY_ROOT" \
-    --name "verification-0106-final-$pass" --verify-in "$FRR_CHECK_ROOT"
+    --name "verification-0109-final-$pass" --verify-in "$FRR_CHECK_ROOT"
 done
-export FRR_TWIN="$FRR_CHECK_ROOT/verification-0106-final-a"
-export FRR_TWIN_REPEAT="$FRR_CHECK_ROOT/verification-0106-final-b"
+export FRR_TWIN="$FRR_CHECK_ROOT/verification-0109-final-a"
+export FRR_TWIN_REPEAT="$FRR_CHECK_ROOT/verification-0109-final-b"
 python3 -B -m unittest discover -s tools/public_rail -p test_mojave.py -v
 node tools/public_rail/test_mojave.cjs --archive --browser
 FRR_TWIN="$FRR_LEGACY_ROOT/current" node tools/public_rail/test_runs.cjs --browser
@@ -1977,9 +1979,18 @@ This operates within individual opaque parts. The independent overlap test
 covers axis-aligned triangles after Float32 conversion, with two micrometres
 of coordinate tolerance. It cannot certify dynamic clearances or rule out
 every oblique intersection. The cab, running gear, car bodies and weathering are interpretations.
-The Sierra Pacific paint and identifiers are fictional. Vegetation, track
-hardware and light are illustrative. The camera and lighting controls leave
-the source data, motion calculations and exported trip unchanged.
+The Sierra Pacific paint and identifiers are fictional.
+
+From BDX-0109 each part is modeled from published sizes where there are
+any, and otherwise scaled from photographs or drawn to fit. The
+[file that builds it](web/README.md#the-models) says which. FrankenSim cuts the
+gear teeth. Track follows AREMA's sizes for 136RE rail, plates, spikes
+and ballast. Daylight and haze are calculated from the scattering of
+sunlight in air and dust. Trees and shrubs grow as the pass's own species,
+placed by height, slope and dryness. Each plant and its exact place are
+invented, as are the Shortline's valley and yards. The camera and
+lighting controls leave the source data, motion calculations and exported
+trip unchanged.
 
 Of the 64 car records, 51 support a modeled body. Four lack extreme
 dimensions and show length only. Seven lack tank dimensions and two give
@@ -1998,11 +2009,11 @@ export FRR_MOJAVE_BASE="$data/terrain/mojave/index.html"
 export FRR_STANDALONE_CHECK_ROOT="$(mktemp -d "$BUILD_SSD/scratch/standalone.XXXXXXXX")"
 for pass in a b; do
   python3 -B tools/public_rail/mojave.py "$FRR_STANDALONE_CHECK_ROOT" \
-    --name "verification-0106-final-$pass" --verify-in "$FRR_STANDALONE_CHECK_ROOT" \
+    --name "verification-0109-final-$pass" --verify-in "$FRR_STANDALONE_CHECK_ROOT" \
     --repack-from "$FRR_MOJAVE_BASE"
 done
-export FRR_TWIN="$FRR_STANDALONE_CHECK_ROOT/verification-0106-final-a"
-export FRR_TWIN_REPEAT="$FRR_STANDALONE_CHECK_ROOT/verification-0106-final-b"
+export FRR_TWIN="$FRR_STANDALONE_CHECK_ROOT/verification-0109-final-a"
+export FRR_TWIN_REPEAT="$FRR_STANDALONE_CHECK_ROOT/verification-0109-final-b"
 python3 -B -m unittest discover -s tools/public_rail -p test_motion.py -v
 node tools/public_rail/test_motion.cjs --archive --extremes --browser
 node tools/public_rail/test_mojave.cjs --archive --browser
@@ -2023,9 +2034,10 @@ The prepared drives already have BDX-0106. To verify them, use the
 [installation checks](#which-simulator-page-should-i-keep). To reproduce
 the upgrade on the previous installations, first build the
 [national](#drive-a-freight-train-across-the-mojave-corridor) and
-[standalone](#inspect-the-train) pairs above. Use a new scratch
-directory for each pair. The builder refuses to leave another launchable
-page beside an installation. A verification page can run the entire
+[standalone](#inspect-the-train) pairs from commit `5060c3e`, with
+`0106` in their names. Later source builds BDX-0109, which isn't
+installed on the drives. Use a new scratch directory for each pair. The
+builder refuses to leave another launchable page beside an installation. A verification page can run the entire
 Shortline experiment offline. Check national layer links through the
 installed page.
 
@@ -2114,7 +2126,8 @@ Use the build ID in a downloaded trial to identify the exact viewer.
   in doubt. The separate website [pins its own copy](web/README.md#the-simulator).
   Check its edition before opening files. BDX-0103 reads track-only
   sheets, BDX-0104 adds crew v2, BDX-0105 adds Work windows and
-  BDX-0106 adds Through freight.
+  BDX-0106 adds Through freight. BDX-0109, on the website, reads the
+  same files as BDX-0106.
 
 There is **one current simulator per drive**. All 38 national and five
 standalone historical bookmarks forward to it, including both

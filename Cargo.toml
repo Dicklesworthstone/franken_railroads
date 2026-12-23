@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["xtask", "crates/frr-archive", "crates/frr-assets", "crates/frr-core", "crates/frr-claim", "crates/frr-store", "crates/frr-crew", "crates/frr-econ", "crates/frr-kernel", "crates/frr-ledger", "crates/frr-net-schema", "crates/frr-net", "crates/frr-gen", "crates/frr-plan", "crates/frr-plan-solve", "crates/frr-runtime", "crates/frr-harness", "crates/frr-verbs", "crates/frr-bench", "crates/frr-cli", "crates/frr-src"]
+members = ["xtask", "crates/frr-archive", "crates/frr-assets", "crates/frr-core", "crates/frr-claim", "crates/frr-store", "crates/frr-crew", "crates/frr-econ", "crates/frr-kernel", "crates/frr-ledger", "crates/frr-net-schema", "crates/frr-net", "crates/frr-gen", "crates/frr-plan", "crates/frr-plan-solve", "crates/frr-runtime", "crates/frr-harness", "crates/frr-verbs", "crates/frr-bench", "crates/frr-cli", "crates/frr-src", "crates/frr-regime"]
 
 [workspace.package]
 edition = "2024"
@@ -29,8 +29,10 @@ frr-kernel = { path = "crates/frr-kernel" }
 frr-ledger = { path = "crates/frr-ledger" }
 frr-plan = { path = "crates/frr-plan" }
 frr-plan-solve = { path = "crates/frr-plan-solve" }
+frr-regime = { path = "crates/frr-regime" }
 frr-runtime = { path = "crates/frr-runtime" }
 frr-net-schema = { path = "crates/frr-net-schema" }
+frr-src = { path = "crates/frr-src" }
 frr-store = { path = "crates/frr-store" }
 frr-verbs = { path = "crates/frr-verbs" }
 rustix = { version = "1", features = ["time"] }
