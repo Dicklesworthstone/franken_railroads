@@ -176,7 +176,9 @@ export class Track {
     view.trains.forEach((t: any, i: number) => {
       const { group, body, lamp } = this.trains[i]!;
       const spans = run.plan.trains[i];
-      const rear = t.advance - spans.length;
+      // sheet_line.trainAt and prepare both supply millimetres as bigint.
+      const advance: bigint = t.advance, length: bigint = spans.length;
+      const rear = advance - length;
       // Before its first entry a train waits in the yard; after its last clearance it has left the line.
       group.setAttribute("data-state", t.finished ? "gone" : t.head || t.blocks.length ? "out" : "yard");
       if (t.finished) return;

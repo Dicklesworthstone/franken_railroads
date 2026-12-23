@@ -21,7 +21,7 @@ const stats: [icon: keyof typeof ICONS, value: string, label: string, to: string
   ["map", "41,795", "real rail links to race a train across", "#race"],
   ["check", "77 of 77", "native runs matched byte for byte in your browser", "#parity"],
   ["clock", "1 ms", "ticks, with one legal order for every event", "#order"],
-  ["cube", "775", "plans scored live for two agents to climb", "#gym"],
+  ["cube", "775", "plans checked live for two agents to explore", "#gym"],
   ["shield", "2,406", "tests, and 178 planted bugs to test them", "#behind"],
 ];
 
@@ -70,7 +70,7 @@ const ask = () => `
 const doors: [icon: keyof typeof ICONS, who: string, what: string, to: string, link: string][] = [
   ["yard", "You plan trains or yards", "Change a crew, a train or a work window and compare the two days car by car.", "#cash", "Compare two plans"],
   ["swap", "You write solvers", "Write a planner for empties, crews or yard tracks, and let the project’s checker grade it.", `${repo}/tree/main/crates`, "Browse the crates"],
-  ["cube", "You build AI agents", "Give an agent a railroad that answers in milliseconds and scores every plan the same way twice.", "#gym", "Race two agents"],
+  ["cube", "You build AI agents", "See how many plans each agent checks to find a lower crew bill, then try your own plan.", "#gym", "Race two agents"],
   ["wave", "You study train dynamics", "Change the friction or the slack, then score the model against your own recording.", "/simulator/train/", "Open the simulator"],
 ];
 const commands: [id: string, name: string, note: string, lines: string][] = [

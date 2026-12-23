@@ -1,30 +1,11 @@
 /**
  * Chapter 5: a small gym. The action is a departure and a speed limit, the score is the crew pay the engine
- * reports, and a plan the engine refuses has no score. Every point of the terrain is one full run.
+ * reports, and a plan the engine refuses has no score. Every point represents one simulation request.
  */
-import { command, drop, strip, threads } from "./engine";
-import { PLAN, cards, line } from "./plan";
+import { command, strip, threads } from "./engine";
+import { PLAN } from "./plan";
+import { Survey, W, H, LEAVE, LIMIT, comparison, label, plan, scenario, search, selection, type Agent, type Walk } from "./gym-search";
 import { onWidth, setRange, whenSeen } from "./util";
-
-const LEAVE = Array.from({ length: 31 }, (_, i) => i * 2);
-const LIMIT = Array.from({ length: 25 }, (_, i) => 26 + i);
-const W = LEAVE.length, H = LIMIT.length;
-const START = 10 * W;
-const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
-const plan = (i: number) => `+${LEAVE[i % W]} min, ${LIMIT[Math.floor(i / W)]} mph`;
-/** A small seeded generator, so a pair of agents can be replayed. */
-const random = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
-type Agent = "greedy" | "scout";
-interface Walk {
-  path: number[];
-  best: number;
-  asked: Set<number>;
-}
 
 export default function mount(root: HTMLElement) {
   const $ = <T extends Element>(s: string) => root.querySelector<T>(s)!;
@@ -32,11 +13,11 @@ export default function mount(root: HTMLElement) {
   const bar = strip(root);
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const inputs = { leave: $<HTMLInputElement>('[data-range="mine"] input'), limit: $<HTMLInputElement>('[data-range="pace"] input') };
-  let seed = PLAN.seed;
-  /** Cents of crew pay, null for a refusal, undefined until the run comes back. */
-  let pay: (number | null | undefined)[] = Array(W * H).fill(undefined);
-  let round = 0, chance = 7;
-  let mine = 5 * 1 + 18 * W;
+  const again = $<HTMLButtonElement>("[data-again]");
+  const railroad = $<HTMLInputElement>('[name="railroad"]'), searchSeed = $<HTMLInputElement>('[name="search"]');
+  const say = $("[data-say]"), counter = $("[data-count]"), details = $("[data-summary]");
+  let grid = new Survey(PLAN.seed), chance = 7, mine = 5 + 18 * W;
+  let best: number | undefined;
   const walks: Partial<Record<Agent, Walk>> = {};
   const shown: Record<Agent, number> = { greedy: 0, scout: 0 };
   let turn = -0.62, width = 0, height = 0, frame = 0;
@@ -59,8 +40,8 @@ export default function mount(root: HTMLElement) {
     return `rgb(${c.join(" ")})`;
   }
   const high = (i: number) => {
-    const p = pay[i];
-    return p == null ? 0 : 0.06 + 0.94 * lift(p) ** 1.35;
+    const p = grid.points[i];
+    return p?.kind === "priced" ? 0.06 + 0.94 * lift(p.cents) ** 1.35 : 0;
   };
   function draw() {
     frame = 0;
@@ -71,7 +52,8 @@ export default function mount(root: HTMLElement) {
     for (let r = 0; r < H - 1; r++)
       for (let c = 0; c < W - 1; c++) {
         const ids = [r * W + c, r * W + c + 1, (r + 1) * W + c + 1, (r + 1) * W + c];
-        const known = ids.every((i) => pay[i] !== undefined), refused = ids.some((i) => pay[i] === null);
+        const known = ids.every((i) => grid.points[i]?.kind === "priced" || grid.points[i]?.kind === "refused");
+        const refused = ids.some((i) => grid.points[i]?.kind === "refused");
         const zs = ids.map((i) => (known && !refused ? high(i) : 0));
         const path = ids.map((i, k) => place(i, zs[k]!));
         const z = zs.reduce((a, b) => a + b) / 4;
@@ -123,7 +105,7 @@ export default function mount(root: HTMLElement) {
       pen.shadowBlur = 0;
       flag(points.at(-1)!, colour, name === "greedy" ? "Greedy" : "Scout", name === "greedy" ? -1 : 1);
     }
-    if (pay[mine] !== undefined) flag(mine, "#ff9ab0", "You", 0);
+    if (grid.points[mine]) flag(mine, "#ff9ab0", "You", 0);
   }
   /** Names the two edges nearest the viewer, whichever way the ground is turned. */
   function edges() {
@@ -171,127 +153,105 @@ export default function mount(root: HTMLElement) {
   const redraw = () => (frame ||= requestAnimationFrame(draw));
 
   /* ---------- The agents ---------- */
-  const around = (i: number) => {
-    const c = i % W, r = Math.floor(i / W);
-    return [c ? i - 1 : -1, c < W - 1 ? i + 1 : -1, r ? i - W : -1, r < H - 1 ? i + W : -1].filter((n) => n >= 0);
-  };
-  const cost = (i: number) => pay[i] ?? Infinity;
-  function climb(from: number, w: Walk) {
-    let at = from;
-    for (;;) {
-      w.path.push(at);
-      w.asked.add(at);
-      if (cost(at) < cost(w.best)) w.best = at;
-      const options = around(at);
-      for (const o of options) w.asked.add(o);
-      const next = options.reduce((a, b) => (cost(b) < cost(a) ? b : a), at);
-      if (next === at) return;
-      at = next;
-    }
+  function row(name: Agent | "you", i: number | undefined, note: string, busy = false) {
+    const node = $(`[data-agent="${name}"]`);
+    node.querySelector("b")!.textContent = i === undefined ? "—" : label(grid.points[i]);
+    node.querySelector("span")!.textContent = i === undefined ? "" : plan(i);
+    node.querySelector("em")!.textContent = note;
+    node.classList.toggle("busy", busy);
   }
   function send() {
-    const greedy: Walk = { path: [], best: START, asked: new Set() };
-    climb(START, greedy);
-    const roll = random(chance);
-    const scout: Walk = { path: [], best: START, asked: new Set() };
-    const tries = Array.from({ length: 24 }, () => Math.floor(roll() * W * H));
-    for (const i of tries) {
-      scout.path.push(i);
-      scout.asked.add(i);
-      if (cost(i) < cost(scout.best)) scout.best = i;
-    }
-    for (const i of [...new Set(tries)].sort((a, b) => cost(a) - cost(b)).slice(0, 3)) climb(i, scout);
-    scout.path.push(scout.best);
+    $("[data-search-seed]").textContent = String(chance);
+    const read = (i: number) => grid.points[i];
+    const greedy = search("greedy", chance, read), scout = search("scout", chance, read);
     Object.assign(walks, { greedy, scout });
-    const mark = round;
-    const go = (name: Agent) => {
-      const w = walks[name]!, pace = name === "greedy" ? 70 : 45;
-      shown[name] = calm ? w.path.length : 0;
+    shown.greedy = shown.scout = 0;
+    say.textContent = `Comparing crew bills with search seed ${chance}.`;
+    for (const name of ["greedy", "scout"] as const) {
+      const w = walks[name]!;
       const step = () => {
-        if (mark !== round || walks[name] !== w) return;
-        shown[name] = Math.min(w.path.length, shown[name] + 1);
+        if (walks[name] !== w) return;
+        shown[name] = calm ? w.path.length : shown[name] + 1;
         const done = shown[name] === w.path.length;
-        row(name, done ? w.best : w.path[shown[name] - 1]!, `${done ? w.asked.size : shown[name]} runs`, done);
+        const note = done ? `${w.asked.size} plans read` : `Step ${shown[name]} of ${w.path.length}`;
+        row(name, done ? w.best : w.path[shown[name] - 1]!, note, !done);
         redraw();
-        if (!done) setTimeout(step, pace);
-        else if (shown.greedy === walks.greedy!.path.length && shown.scout === walks.scout!.path.length) tell();
+        if (!done) setTimeout(step, name === "greedy" ? 70 : 45);
+        else if (shown.greedy === greedy.path.length && shown.scout === scout.path.length) {
+          say.textContent = comparison(read(greedy.best), read(scout.best));
+        }
       };
       step();
-    };
-    go("greedy");
-    go("scout");
-  }
-  function row(name: Agent | "you", i: number, runs: string, done = true) {
-    const node = $(`[data-agent="${name}"]`);
-    const p = pay[i];
-    node.querySelector("b")!.textContent = p == null ? (p === null ? "Refused" : "…") : dollars(p);
-    node.querySelector("span")!.textContent = plan(i);
-    node.querySelector("em")!.textContent = runs;
-    node.classList.toggle("busy", !done);
-  }
-  function tell() {
-    const { greedy, scout } = walks as Record<Agent, Walk>;
-    const known = pay.filter((p): p is number => typeof p === "number");
-    const best = Math.min(...known), saved = cost(START);
-    const gap = cost(greedy.best) - cost(scout.best);
-    $("[data-say]").textContent =
-      gap > 0
-        ? `Greedy takes every small win and stops on the first peak, ${dollars(gap)} short. Scout samples first and finds the higher one, where the westbound leaves after the line is clear.`
-        : `Both agents finish at ${dollars(cost(scout.best))}, down from ${dollars(saved)}.`;
-    $("[data-best]").textContent = cost(mine) <= best ? "You found the best plan on the map." : `The best plan here costs ${dollars(best)}. You’re ${dollars(cost(mine) - best).replace("$Infinity", "still refused")} away.`;
+    }
   }
 
-  /* ---------- Every plan, run by the engine ---------- */
-  let jobs = new Set<string>();
-  async function survey() {
-    const mark = ++round;
-    drop(jobs);
-    jobs = new Set();
-    pay = Array(W * H).fill(undefined);
+  function showMine() {
+    const p = grid.points[mine];
+    const waiting = !p && root.dataset.gym === "busy";
+    row("you", p || waiting ? mine : undefined, p ? "Selected plan" : waiting ? "Checking" : "No result");
+    $("[data-best]").textContent = p || waiting ? selection(p, best) : "This plan hasn’t run yet.";
+  }
+
+  /* ---------- One local worker submission per map point ---------- */
+  async function survey(seed: number) {
+    grid.cancelled = true;
+    const current = grid = new Survey(seed);
     delete walks.greedy;
     delete walks.scout;
+    best = undefined;
     root.dataset.gym = "busy";
-    const order = Array.from({ length: W * H }, (_, i) => i);
-    const roll = random(seed);
-    for (let i = order.length; i-- > 1; ) {
-      const j = Math.floor(roll() * (i + 1));
-      [order[i], order[j]] = [order[j]!, order[i]!];
-    }
-    let done = 0, refused = 0;
+    railroad.value = String(seed);
+    $("[data-search-seed]").textContent = String(chance);
+    $("[data-seeded]").textContent = String(seed);
+    counter.textContent = "0";
+    details.textContent = "";
+    row("greedy", undefined, "Waiting for map");
+    row("scout", undefined, "Waiting for map");
+    again.setAttribute("aria-disabled", "true");
+    $("[data-action]").textContent = "Pricing plans";
+    say.textContent = `Calculating crew pay for railroad ${seed}.`;
+    showMine();
+    redraw();
     const began = performance.now();
     bar.busy("Surveying the plans");
-    const counter = $("[data-count]");
-    try {
-      await Promise.all(
-        order.map(async (i) => {
-          const { args, files } = line(cards({ ...PLAN, seed, leave: LEAVE[i % W]!, limit: LIMIT[Math.floor(i / W)]! }), seed, ["--max-events", "4096"]);
-          jobs.add(args.join(" "));
-          const answer = await command(args, files, false);
-          if (mark !== round) return;
-          pay[i] = answer.code ? null : (answer.json().crew.actual.pricing.charges as { cents: number }[]).reduce((n, c) => n + c.cents, 0);
-          refused += answer.code ? 1 : 0;
-          counter.textContent = String(++done);
-          if (i === mine) showMine();
-          redraw();
-        }),
-      );
-    } catch (error) {
-      if (mark === round) bar.failed(error);
-      return;
+    $("[data-line]").textContent = "";
+    await current.fill(threads, (i) => {
+      const { args, files } = scenario(seed, i);
+      return command(args, files, false);
+    }, (i) => {
+      counter.textContent = String(current.settled);
+      if (i === mine) showMine();
+      redraw();
+    });
+    if (grid !== current) return;
+    const { priced, refused, partial, unavailable, missing, error } = grid.counts;
+    const pending = W * H - grid.settled;
+    details.textContent = [`${priced} priced`, `${refused} refused`, `${error} errors`,
+      partial && `${partial} unfinished`, unavailable && `${unavailable} without pay`,
+      missing && `${missing} missing outputs`, pending && `${pending} unsubmitted`].filter(Boolean).join(" · ");
+    const known = grid.points.flatMap((p) => p?.kind === "priced" ? [p.cents] : []);
+    if (known.length) {
+      lo = Math.min(...known);
+      hi = Math.max(lo + 1, ...known);
     }
-    if (mark !== round) return;
-    const known = pay.filter((p): p is number => typeof p === "number");
-    lo = Math.min(...known);
-    hi = Math.max(...known);
-    const took = performance.now() - began;
-    root.dataset.gym = "done";
-    bar.done([`${done} full runs`, `${refused} refused`, `${threads} threads`], took, line(cards(PLAN), seed).args);
+    again.setAttribute("aria-disabled", "false");
+    if (priced + refused !== W * H) {
+      root.dataset.gym = "failed";
+      $("[data-engine]").setAttribute("data-engine", "failed");
+      $("[data-ran]").textContent = "Grid incomplete. Retry this railroad.";
+      $("[data-action]").textContent = "Retry grid";
+      say.textContent = `No comparison for railroad ${seed}. ${details.textContent}. Retry the grid.`;
+      row("greedy", undefined, "No comparison");
+      row("scout", undefined, "No comparison");
+    } else {
+      root.dataset.gym = "done";
+      $("[data-action]").textContent = "Send them again";
+      bar.done([`${grid.settled} submissions`, `${threads} threads`], performance.now() - began, scenario(seed, mine).args);
+      if (known.length) best = lo;
+      send();
+    }
     showMine();
-    send();
     redraw();
-  }
-  function showMine() {
-    row("you", mine, "1 run");
   }
   const move = () => {
     mine = +inputs.leave.value / 2 + (+inputs.limit.value - 26) * W;
@@ -302,7 +262,6 @@ export default function mount(root: HTMLElement) {
       input.closest("label")!.querySelector("output")!.textContent = words[k]!;
     });
     showMine();
-    if (walks.scout) tell();
     redraw();
   };
   inputs.leave.addEventListener("input", move);
@@ -341,15 +300,23 @@ export default function mount(root: HTMLElement) {
   });
   canvas.addEventListener("pointercancel", () => (held = null));
 
-  $("[data-again]").addEventListener("click", () => {
+  again.addEventListener("click", () => {
+    if (root.dataset.gym === "failed") return void survey(grid.seed);
     if (root.dataset.gym !== "done") return;
     chance = Math.floor(Math.random() * 1e9);
+    searchSeed.value = String(chance);
     send();
   });
+  $(".gym-replay form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!railroad.checkValidity() || !searchSeed.checkValidity()) return;
+    chance = searchSeed.valueAsNumber;
+    const seed = railroad.valueAsNumber;
+    if (grid.seed === seed && root.dataset.gym === "done") send();
+    else void survey(seed);
+  });
   $("[data-seed]").addEventListener("click", () => {
-    seed = 1 + Math.floor(Math.random() * 99_999);
-    $("[data-seeded]").textContent = String(seed);
-    void survey();
+    void survey(1 + Math.floor(Math.random() * 99_999));
   });
   onWidth(canvas, (w) => {
     width = w;
@@ -360,5 +327,7 @@ export default function mount(root: HTMLElement) {
     redraw();
   });
   move();
-  whenSeen(root, () => void survey());
+  whenSeen(root, () => {
+    if (!root.dataset.gym) void survey(PLAN.seed);
+  });
 }
