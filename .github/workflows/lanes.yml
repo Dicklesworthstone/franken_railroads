@@ -78,6 +78,23 @@ jobs:
           rc=$?
           set -e
           exit "$rc"
+      - name: Replay README simulations on Linux
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          rch exec -- cargo build --locked -p xtask -p frr-harness --bins
+          rch exec -- cargo build --locked -p frr-gen --example shortline_meet
+          rch exec -- cargo build --release --locked -p frr-bench --bin frr-bench
+          bash e2e/m1_readme_simulations.sh --profile debug
+      - name: Upload Linux README results and failure captures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: readme-simulations-x86_64-linux
+          path: ${{ env.CARGO_TARGET_DIR }}/harness/readme
+          if-no-files-found: error
       - name: Upload lane-x86_64-linux report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -92,6 +109,13 @@ jobs:
           name: lane-x86_64-linux-week1-report
           path: ${{ env.CARGO_TARGET_DIR }}/harness/week1_report.json
           if-no-files-found: warn
+      - name: Upload Linux freight journeys and failure captures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: freight-journey-x86_64-linux
+          path: ${{ env.CARGO_TARGET_DIR }}/harness/freight
+          if-no-files-found: error
 
   lane-aarch64-macos:
     if: github.event_name != 'schedule'
@@ -176,6 +200,23 @@ jobs:
           rc=$?
           set -e
           exit "$rc"
+      - name: Replay README simulations on macOS
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          rch exec -- cargo build --locked -p xtask -p frr-harness --bins
+          rch exec -- cargo build --locked -p frr-gen --example shortline_meet
+          rch exec -- cargo build --release --locked -p frr-bench --bin frr-bench
+          bash e2e/m1_readme_simulations.sh --profile debug
+      - name: Upload macOS README results and failure captures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: readme-simulations-aarch64-macos
+          path: ${{ env.CARGO_TARGET_DIR }}/harness/readme
+          if-no-files-found: error
       - name: Upload lane-aarch64-macos report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -190,6 +231,13 @@ jobs:
           name: lane-aarch64-macos-week1-report
           path: ${{ env.CARGO_TARGET_DIR }}/harness/week1_report.json
           if-no-files-found: warn
+      - name: Upload macOS freight journeys and failure captures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: freight-journey-aarch64-macos
+          path: ${{ env.CARGO_TARGET_DIR }}/harness/freight
+          if-no-files-found: error
 
   merge:
     needs: [lane-x86_64-linux, lane-aarch64-macos]
