@@ -5,6 +5,8 @@
  */
 import * as T from "three";
 import { daylight, footprint } from "../../../tools/public_rail/country.js";
+import { lens } from "../../../tools/public_rail/flora.js";
+import { haze } from "./haze";
 import { INK, REAL, XRAY } from "./look";
 import { Rig } from "./rig";
 
@@ -12,6 +14,11 @@ export interface Quality {
   pixels: number;
   shadow: number;
 }
+
+/** Draws less, and returns how to undo that, or null if there's nothing left to cut. */
+type Cut = () => (() => void) | null;
+/** Seconds a picture may take without looking slow. */
+const COMFORT = 0.022;
 
 export class View {
   readonly canvas = document.createElement("canvas");
@@ -26,6 +33,8 @@ export class View {
   /** Called before each drawing with the seconds since the last one. Says whether to keep going. */
   tick: (seconds: number, now: number) => boolean = () => false;
   after: () => void = () => {};
+  /** Called when the camera is where it will be for this picture, with how much a pixel covers a metre away. */
+  aimed: (camera: T.PerspectiveCamera, pixel: number) => void = () => {};
   lead: T.Object3D | null = null;
   span: [tail: number, head: number] = [0, 0];
   lamp = new T.PointLight(0xfff1d8, 0, 5);
@@ -35,31 +44,40 @@ export class View {
   private lost = false;
   frames = 0;
   private light: any;
-  private haze = new T.FogExp2(0xc1c9cb, 0.00098);
+  private haze = haze();
   private width = 0;
   private height = 0;
   private ratio = 1;
   private seen = false;
   private request = 0;
   private last = 0;
-  /** Seconds between drawings and the share of them that came late, both smoothed, and how many there have been at this size. */
+  /** Seconds between drawings and the share of them that came late, both smoothed, and how long it has been like this. */
   private mean = 1 / 60;
   private late = 0;
-  private count = 0;
-  /** What there was before the last cut in pixels, until it's clear whether the cut helped. */
-  private before: { mean: number; pixels: number } | null = null;
-  private bearable = 0.022;
+  private since = 0;
+  private bearable = COMFORT;
+  /** Ways to draw less. Each gives the way back, or null if there's no more to gain from it. */
+  private cuts: Cut[] = [() => this.fewerPixels(), () => this.lessDetail(), () => this.both()];
+  private turn = 0;
+  /** The cut that was just made, until it's clear whether it helped, and how many in a row have not. */
+  private tried: { mean: number; cut: Cut; undo: () => void } | null = null;
+  /** The cut just given back, and how long a picture took with it. */
+  private given: { mean: number; cut: Cut } | null = null;
+  private useless = 0;
+  /** The way back from each cut that helped, oldest first, and how many seconds without trouble it takes to try one. */
+  private kept: { cut: Cut; undo: () => void }[] = [];
+  private patience = 5;
   private dirty = true;
 
   constructor(
     private host: HTMLElement,
     private quality: Quality,
   ) {
-    this.renderer = new T.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
+    this.renderer = new T.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, stencil: true, powerPreference: "high-performance" });
     const r = this.renderer;
     r.outputColorSpace = T.SRGBColorSpace;
     r.toneMapping = T.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.08;
+    r.toneMappingExposure = USUAL;
     r.shadowMap.enabled = quality.shadow > 0;
     r.shadowMap.type = T.PCFShadowMap;
     r.shadowMap.autoUpdate = false;
@@ -132,25 +150,99 @@ export class View {
     else this.last = 0;
   };
   /**
-   * If the device can't keep up, draw fewer pixels before dropping frames. A phone saving its battery
-   * refreshes 30 times a second whatever is drawn, and gains nothing from that, so it gets them back.
+   * If the device can't keep up, draw fewer pixels, coarser shapes or both, whichever turns out to help. A phone
+   * saving its battery refreshes 30 times a second whatever is drawn. It gains from neither, so it gets both back.
    */
   private pace(gap: number) {
-    if (!gap || gap > 0.25) return;
-    this.mean += (gap - this.mean) * 0.05;
-    this.late += (Number(gap > this.bearable) - this.late) * 0.05;
-    if (++this.count < 60) return;
-    const { before, mean, quality } = this;
-    this.before = null;
-    if (before && mean > before.mean * 0.92) {
-      quality.pixels = before.pixels;
-      this.bearable = mean * 1.3;
-    } else if (this.late > 0.6 && quality.pixels > 500_000) {
-      this.before = { mean, pixels: quality.pixels };
-      quality.pixels = Math.min(quality.pixels, this.width * this.height * this.ratio ** 2) * 0.72;
-    } else return;
-    this.count = this.late = 0;
-    this.resize();
+    if (!gap) return;
+    // One long wait is a hitch. Several in a row are a machine that needs help.
+    const share = Math.min(0.2, gap * 3);
+    this.mean += (Math.min(gap, 0.25) - this.mean) * share;
+    this.late += (Number(gap > this.bearable) - this.late) * share;
+    this.since += gap;
+    const { mean, tried, given } = this;
+    if (this.since < 1) return;
+    this.given = null;
+    if (given && mean > COMFORT && mean > given.mean * 1.08) {
+      // It was doing some good after all.
+      const undo = given.cut();
+      if (undo) this.kept.push({ cut: given.cut, undo });
+      this.since = this.late = 0;
+      return;
+    }
+    // It isn't missed, so the next one needn't wait longer.
+    if (given && this.late < 0.6) this.patience /= 3;
+    // What was slow while the page loaded isn't what this machine can do. Once pictures come clearly faster than
+    // they did when nothing helped, everything is worth trying again.
+    if (mean < Math.max(COMFORT * 0.9, this.bearable * 0.62)) this.bearable = COMFORT;
+    if (!tried && this.late < 0.6) {
+      // The trouble may have been the page loading. If it comes back, the next try waits longer.
+      if (this.late > 0.3 || this.since < this.patience || !this.kept.length) return;
+      const { cut, undo } = this.kept.shift()!;
+      undo();
+      this.given = { mean, cut };
+      this.patience *= 3;
+      this.since = 0;
+      return;
+    }
+    this.tried = null;
+    if (tried && mean > tried.mean * 0.92) {
+      tried.undo();
+      this.turn++;
+      this.useless++;
+    } else if (tried) {
+      this.kept.push(tried);
+      this.useless = 0;
+    }
+    if (this.late > 0.6)
+      while (this.useless < this.cuts.length && !this.tried) {
+        const cut = this.cuts[this.turn % this.cuts.length]!, undo = cut();
+        if (undo) this.tried = { mean, cut, undo };
+        else {
+          this.turn++;
+          this.useless++;
+        }
+      }
+    if (!this.tried && this.useless) {
+      this.bearable = Math.max(this.bearable, mean * 1.3);
+      this.useless = 0;
+    }
+    this.since = this.late = 0;
+  }
+  /** Everything in full from here on, however long a picture takes. For photographs. */
+  whole() {
+    this.tried?.undo();
+    this.tried = this.given = null;
+    while (this.kept.length) this.kept.pop()!.undo();
+    this.pace = () => {};
+  }
+  private fewerPixels() {
+    const { quality } = this, was = quality.pixels;
+    if (was <= 500_000) return null;
+    const set = (pixels: number) => {
+      quality.pixels = pixels;
+      this.resize();
+    };
+    set(Math.min(was, this.width * this.height * this.ratio ** 2) * 0.72);
+    // Cuts are undone in any order, so each undoes only its own share.
+    const share = was / quality.pixels;
+    return () => set(Math.round(quality.pixels * share));
+  }
+  private lessDetail() {
+    if (lens.ease > 3) return null;
+    lens.ease *= 1.6;
+    return () => {
+      lens.ease = Math.max(1, lens.ease / 1.6);
+    };
+  }
+  /** For a machine short of both, where either alone helps too little to notice. */
+  private both() {
+    const pixels = this.fewerPixels(), detail = this.lessDetail();
+    if (!pixels && !detail) return null;
+    return () => {
+      detail?.();
+      pixels?.();
+    };
   }
   private step(now: number, seconds: number) {
     if (!this.width || this.lost) return false;
@@ -160,11 +252,11 @@ export class View {
     rig.camera.setViewOffset(w, h, this.inset / 2, 0, w, h);
     rig.camera.updateMatrixWorld();
     const { camera } = rig;
+    lens.value = (Math.tan((camera.fov * Math.PI) / 360) / Math.tan((39 * Math.PI) / 360)) * lens.ease;
+    this.aimed(camera, ((2 * Math.tan((camera.fov * Math.PI) / 360)) / (h * this.ratio)) * lens.ease);
     const focus = camera.position.clone();
     this.light("pass", this.lead?.position ?? focus, this.lead, this.dusk, this.lead ? nearest(camera, this.lead.position) : focus);
     footprint(...this.span);
-    // From high up the same haze would hide the ground, so it thins as the camera climbs.
-    if (this.lead) this.haze.density = 0.00098 * T.MathUtils.clamp(70 / Math.max(1, camera.position.y - this.lead.position.y), 0.32, 1);
     scene.updateMatrixWorld();
     const cut = Math.round(w * this.split);
     r.info.reset();
@@ -176,7 +268,9 @@ export class View {
       camera.layers.set(REAL);
       scene.fog = this.haze;
       r.shadowMap.needsUpdate = true;
+      r.toneMappingExposure = USUAL * rig.light;
       r.render(scene, camera);
+      r.toneMappingExposure = USUAL;
     }
     if (cut < w) {
       r.setScissor(cut, 0, w - cut, h);
@@ -198,6 +292,8 @@ export class View {
     return [((1 + q.x) * this.width) / 2, ((1 - q.y) * this.height) / 2];
   }
 }
+/** The exposure for sunlit ground. */
+const USUAL = 1.08;
 /** Shadows are sharp in a small area, so it follows what the camera is close to. */
 function nearest(camera: T.Camera, fallback: T.Vector3) {
   const ahead = new T.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);

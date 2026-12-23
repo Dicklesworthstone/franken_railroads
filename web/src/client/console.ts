@@ -6,7 +6,7 @@ import { Track, clock, describe, ms, shortClock, viewAt } from "./run";
 import { Player, onWidth, setRange } from "./util";
 
 /** Where each callout points, in the film's 960 by 540 frame. The locomotive is still; the track moves. */
-const SPOTS: Record<string, [number, number]> = { cab: [640, 190], truck: [572, 372], track: [872, 436] };
+const SPOTS: Record<string, [number, number]> = { cab: [629, 118], truck: [641, 302], track: [868, 380] };
 
 export default function mount(root: HTMLElement) {
   const hero = root.closest<HTMLElement>("[data-hero]")!;

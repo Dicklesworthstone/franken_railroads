@@ -1,5 +1,5 @@
 /** Starts the 3D stage once the page has settled. Without WebGL the picture and its finding stay as printed. */
-declare const __STAGE__: { line: string; ground: string; worker: string; tiles: string };
+declare const __STAGE__: { line: string; ground: string; worker: string; tiles: string; kits: string; source: string };
 
 const idle = () =>
   new Promise<void>((next) => {
@@ -23,8 +23,8 @@ export default function mount(root: HTMLElement) {
     try {
       await idle();
       const { start } = await import("../stage/app");
-      const { line, ground, worker, tiles } = __STAGE__;
-      await start(root, { line, ground, worker, tiles: tiles.split(" ") }, still);
+      const { line, ground, worker, tiles, kits, source } = __STAGE__;
+      await start(root, { line, ground, worker, tiles: tiles.split(" "), kits, source }, still);
     } catch (error) {
       console.error("The 3D stage did not start", error);
       drop("The 3D view didn’t load. Reloading usually brings it back.");

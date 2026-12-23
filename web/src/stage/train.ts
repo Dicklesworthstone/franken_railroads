@@ -4,12 +4,17 @@
  * that shares its geometry and matrices and is coloured by what the solver says about it.
  */
 import * as T from "three";
+import { MeshoptSimplifier } from "three/addons/libs/meshopt_simplifier.module.js";
+import { SLACK, mate } from "../../../tools/public_rail/couplers.js";
+import { lens } from "../../../tools/public_rail/flora.js";
+import { unite } from "../../../tools/public_rail/lines.js";
 import suspension from "../../../tools/public_rail/suspension.js";
 import { axleSection, gearbox, stock, suspensionKit, trucks } from "../../../tools/public_rail/iron.js";
 import type { CarModel } from "./line";
 import { PULL, REAL, STEEL, WARM, XRAY, beam, core, forceColour, ghost, heatColour } from "./look";
 import type { Body } from "./types";
-import { alignment, type World } from "./world";
+import { alignment } from "./align";
+import type { World } from "./world";
 
 export type Cutaway = "motor" | "wheel" | "pair" | null;
 type Role = "shell" | "truck" | "wheel" | "jaw" | "brake" | "kit";
@@ -18,17 +23,30 @@ interface Leaf extends T.Mesh {
   slot: number;
   /** Which powered axle or freight wheelset a wheel is, in the solver's order. */
   axle?: number;
+  /** Its place in its batch, which picks the number painted on it and where it's dirty. */
+  own: number;
   sectionTruck?: any;
+  /** What stands in the way of the gears, or the gears themselves, on the truck that can be opened up. */
+  opens?: "cover" | "inside";
+}
+/** Copies of one part at one level of detail, and how many of them are in the picture. */
+interface Copies {
+  real: T.InstancedMesh;
+  xray: T.InstancedMesh | null;
+  count: number;
 }
 interface Batch {
-  /** Full detail near the camera, and a simplified copy of the same part further off. */
-  near: { real: T.InstancedMesh; xray: T.InstancedMesh | null };
-  far: { real: T.InstancedMesh; xray: T.InstancedMesh | null };
+  /** Full detail first, then one for each of `COARSER`. Parts too small to matter at a level have none. */
+  levels: (Copies | null)[];
   parts: Leaf[];
 }
+/** How far a surface may be from its true place, in metres, at each level of detail after the full one. */
+const COARSER = [0.004, 0.015, 0.06, 0.2];
 
 /** Everything the train needs to know for one instant. Functions, so a run at any time step can answer. */
 export interface Pose {
+  /** Free play in each pair of couplers, in metres. */
+  slack: number;
   /** Station of the front of a vehicle, in metres along the rail. */
   front(slot: number): number;
   /** Rotation of a powered axle, or of a freight wheelset. */
@@ -61,9 +79,18 @@ export class Train {
   readonly group = new T.Group();
   readonly bodies: any[] = [];
   cutaway: Cutaway = null;
+  /** Opened up in the x-ray only. In daylight the truck is whole. */
+  whole = false;
   /** Whether the readings stand above the train as columns. The scenes about one wheel or gear leave them out. */
   columns = true;
+  /** Whether the stage draws the gears' teeth in the x-ray itself, coloured by their stress. */
+  stressed = false;
+  /** Whether it draws the motor's rollers in the x-ray itself, coloured by their load. */
+  borne = false;
   private batches: Batch[] = [];
+  private now: Pose | null = null;
+  /** The hoses and cables between units that work together. */
+  private lines: { added: T.Object3D[]; follow(): void; dispose(): void }[] = [];
   private beams: T.InstancedMesh;
   private roof: T.Line;
   private tint = new T.Color();
@@ -72,15 +99,17 @@ export class Train {
   private tall: number;
 
   constructor(
-    private world: World,
+    private world: Pick<World, "at" | "heading" | "base"> & { roll?(s: number): number },
     readonly what: Consist,
     shadows: boolean,
     private detail: number,
   ) {
-    const { order, model, engine, centers, gears, springs } = what;
+    const { order, engine, centers, gears, springs } = what;
     const leaves: Leaf[] = [];
     order.forEach((b, slot) => {
       const loco = b.unit !== null;
+      // A mixed train names each car's own model; the stage's trains are all one.
+      const model = b.model ?? what.model;
       const size = loco ? { l: engine.pulling_m, w: engine.width_m, h: engine.height_m } : { l: model.size.length, w: model.size.width, h: model.size.height };
       const g: any = new T.Group();
       trucks(g, engine, loco, loco ? centers : model.size.centers ?? size.l * 0.74);
@@ -97,7 +126,7 @@ export class Train {
             bogie.add(bogie.drive);
           }
         }
-      const body: any = stock(model, size, loco, b.unit ?? slot);
+      const body: any = b.road ? stock(model, size, loco, b.unit ?? slot, false, b.road) : stock(model, size, loco, b.unit ?? slot);
       g.shell = body;
       g.jaws = body.jaws;
       g.brakeRig = body.brakeRig;
@@ -110,11 +139,18 @@ export class Train {
           o.slot = slot;
           o.axle = axle;
         });
+      const ahead = this.bodies[slot - 1];
+      if (loco && ahead?.unit != null) {
+        const line = unite(ahead, g);
+        this.lines.push(line);
+        for (const root of line.added) root.traverse((o: any) => o.isMesh && (Object.assign(o, { role: "brake", slot: slot - 1 }), leaves.push(o)));
+      }
+      tag(body.lines, "brake");
       for (const jaw of g.jaws) tag(jaw, "jaw");
-      tag(g.brakeRig?.rod, "brake");
-      tag(g.brakeRig?.lever, "brake");
+      for (const part of g.brakeRig?.parts ?? []) tag(part, "brake");
       tag(body, "shell");
       for (const bogie of g.trucks) {
+        for (const part of bogie.rigging?.parts ?? []) tag(part, "brake");
         for (const wheel of bogie.wheels) {
           tag(wheel, "wheel", wheel.axle ?? wheel.freightAxle);
           tag(wheel.shoe, "brake");
@@ -122,6 +158,11 @@ export class Train {
         for (const kit of [bogie.section, bogie.leftSection, bogie.bearings, bogie.drive]) tag(kit, "kit");
         tag(bogie, "truck");
         bogie.traverse((o: any) => (o.sectionTruck = bogie));
+        if (bogie.drive && bogie.center > 0) {
+          const first = bogie.wheels.find((w: any) => w.axle === 0);
+          bogie.drive.traverse((o: any) => (o.opens = "inside"));
+          for (const o of [...first.children, ...bogie.frame.filter((o: any) => o.side >= 1 || o.drives === first)]) o.traverse((m: any) => (m.opens = "cover"));
+        }
       }
       g.traverse((o: any) => o.isMesh && leaves.push(o));
       this.bodies.push(g);
@@ -131,22 +172,24 @@ export class Train {
 
     const sets = new Map<string, Leaf[]>();
     for (const leaf of leaves) {
-      const key = `${leaf.geometry.id}-${(leaf.material as T.Material).id}-${(leaf as any).sectionSide ?? 0}-${leaf.role}`;
+      const key = `${leaf.geometry.id}-${(leaf.material as T.Material).id}-${(leaf as any).sectionSide ?? 0}-${leaf.role}-${leaf.opens ?? ""}`;
       if (!sets.has(key)) sets.set(key, []);
-      sets.get(key)!.push(leaf);
+      leaf.own = sets.get(key)!.push(leaf) - 1;
     }
-    const mesh = (parts: Leaf[], geometry: T.BufferGeometry, close: boolean) => {
+    const mesh = (parts: Leaf[], geometry: T.BufferGeometry): Copies => {
       const material = parts[0]!.material as any;
       const real = new T.InstancedMesh(geometry, material, parts.length);
-      real.castShadow = shadows && close && parts[0]!.castShadow;
+      real.castShadow = shadows && parts[0]!.castShadow;
       real.receiveShadow = shadows;
       real.instanceMatrix.setUsage(T.DynamicDrawUsage);
       real.layers.set(REAL);
       real.frustumCulled = false;
+      // Only the parts at this level of detail are drawn, so each says which one it is.
+      if (material.userData.own) real.instanceColor = new T.InstancedBufferAttribute(new Float32Array(parts.length * 3), 3).setUsage(T.DynamicDrawUsage);
       let xray: T.InstancedMesh | null = null;
       const role = parts[0]!.role;
       // Lamps, lettering and glass are paint; only solid parts are in the x-ray.
-      if (!material.map && !material.transparent && material.type !== "MeshBasicMaterial") {
+      if ((!material.map || material.userData.solid) && !material.transparent && material.type !== "MeshBasicMaterial") {
         const look = role === "shell" ? ghost.shell : role === "truck" ? ghost.truck : role === "kit" ? material : core;
         xray = new T.InstancedMesh(geometry, look, parts.length);
         xray.instanceMatrix = real.instanceMatrix;
@@ -159,11 +202,23 @@ export class Train {
         this.group.add(xray);
       }
       this.group.add(real);
-      return { real, xray };
+      return { real, xray, count: 0 };
     };
     for (const parts of sets.values()) {
-      const { geometry, role } = parts[0]!;
-      this.batches.push({ parts, near: mesh(parts, geometry, true), far: mesh(parts, coarse(geometry, role === "shell" ? 0.11 : 0.085), false) });
+      const { geometry } = parts[0]!;
+      const levels: Batch["levels"] = [mesh(parts, geometry)];
+      let last = Infinity;
+      for (const error of COARSER) {
+        const g = thin(geometry, error), n = g.index!.count;
+        // A level that saves little isn't worth its own drawing.
+        if (!n) levels.push(null);
+        else if (n > last * 0.7) levels.push(levels.at(-1)!);
+        else {
+          levels.push(mesh(parts, g));
+          last = n;
+        }
+      }
+      this.batches.push({ parts, levels });
     }
     const plane = new T.PlaneGeometry();
     plane.translate(0, 0.5, 0);
@@ -186,11 +241,13 @@ export class Train {
     return this.world.at(s).sub(this.world.base);
   }
 
-  pose(p: Pose, eye: T.Vector3) {
+  /** Puts every part where it is at one instant. `show` then draws it. */
+  pose(p: Pose) {
     for (const g of this.bodies) this.park(g, p);
-    this.couple();
+    this.couple(p);
+    for (const line of this.lines) line.follow();
     for (const g of this.bodies) g.updateMatrixWorld(true);
-    this.upload(p, eye);
+    this.now = p;
     this.light(p);
   }
 
@@ -199,6 +256,9 @@ export class Train {
     const nose = this.rail(x - l / 2 + half), tail = this.rail(x - l / 2 - half);
     g.position.copy(nose).lerp(tail, 0.5);
     alignment(nose.sub(tail).normalize(), g.quaternion);
+    // On a banked curve the body leans with the track, about the line between the rails.
+    const roll = this.world.roll?.(x - l / 2) ?? 0;
+    if (roll) g.rotateX(roll);
     const ride = g.unit === 0 ? p.ride : undefined;
     if (ride) {
       g.shell.position.y = ride.deck_m;
@@ -213,6 +273,7 @@ export class Train {
       const s = x - l / 2 + bogie.center;
       bogie.position.copy(this.rail(s)).sub(g.position).applyQuaternion(back);
       bogie.quaternion.copy(back).multiply(alignment(this.world.heading(s)));
+      if (roll) bogie.rotateX(this.world.roll!(s));
       if (ride) {
         const t = bogie.center > 0 ? 0 : 1;
         bogie.position.y += ride.truck_m[t];
@@ -224,11 +285,12 @@ export class Train {
         if (ride) {
           wheel.position.y = wheel.radius - suspension.travel(ride, wheel.axle, this.what.pitch);
           if (ride.roll) wheel.rotation.x = ride.roll.truck_rad[Math.floor(wheel.axle / 3)] - ride.roll.wheel_rad[wheel.axle];
+          wheel.boxes?.forEach((box: any, k: number) => box.settle(suspension.travel(ride, wheel.axle, this.what.pitch, k ? 1 : -1)));
         }
         const turned = wheel.axle != null ? p.spin(g.unit * 6 + wheel.axle) : p.roll(4 * g.car + wheel.freightAxle);
         wheel.rotation.z = -(turned ?? s / wheel.radius);
       }
-      // Open up the leading truck: the sideframe goes, and the gears or springs behind it appear.
+      // Open up the leading truck: the near sideframe goes, and the gears or springs behind it appear.
       const lead = bogie.center > 0;
       const cut = lead && ((chosen === "wheel" && g.car === 0) || (chosen && chosen !== "wheel" && g.unit === 0)) ? chosen : null;
       const first = bogie.wheels.find((w: any) => w.axle === 0);
@@ -236,38 +298,60 @@ export class Train {
       bogie.leftSection?.show(cut === "pair" ? first : null);
       bogie.bearings?.show(cut === "pair" ? first : null);
       bogie.drive?.show(cut === "motor" ? first : null, p.drive);
-      for (const w of bogie.wheels) for (const o of w.children) o.visible = cut === "motor" ? w !== first : cut === "pair" ? w === first : true;
-      for (const o of bogie.children) if (o.isMesh) o.visible = !cut;
+      const open = cut === "motor" && !this.whole;
+      for (const w of bogie.wheels) for (const o of w.children) o.visible = open ? w !== first : cut === "pair" ? w === first : true;
+      for (const o of bogie.frame) o.visible = !cut || (cut === "motor" && !open) || (cut !== "pair" && o.side < 1 && !(open && o.drives === first));
     }
   }
 
-  /** Meets each pair of couplers halfway between the vehicles and turns their shanks to suit. */
-  private couple() {
-    const face = (g: any, sign: number) => V((sign * g.length) / 2, 0.894, 0).applyQuaternion(g.quaternion).add(g.position);
+  /**
+   * Joins each pair of couplers. Pulling, the knuckles bear on each other's faces. Pushing, they have closed
+   * up by the slack and the noses bear in the heads.
+   */
+  private couple(p: Pose) {
     for (let j = 1; j < this.bodies.length; j++) {
       const a = this.bodies[j - 1], b = this.bodies[j];
-      const point = face(a, -1).lerp(face(b, 1), 0.5);
-      for (const [g, sign, k] of [[a, -1, 0], [b, 1, 1]] as const) {
-        const jaw = g.jaws[k];
-        jaw.position.copy(point).sub(g.position).applyQuaternion(g.quaternion.clone().invert());
-        const shaft = jaw.position.clone().sub(V(sign * (g.length / 2 - 0.46), 0.894, 0)).normalize();
-        jaw.quaternion.setFromUnitVectors(V(sign, 0, 0), shaft);
-        if (sign < 0) jaw.rotateY(Math.PI);
-      }
+      // How far apart the vehicles are, beyond the middle of the slack. The rest is the draft gears' stroke.
+      const apart = p.front(a.slot) - a.length - p.front(b.slot);
+      mate(a, b, Math.min(p.slack, SLACK, Math.max(0, p.slack / 2 - apart)) / 2);
     }
   }
 
-  private upload(p: Pose, eye: T.Vector3) {
-    const close = this.bodies.map((g) => Math.max(0, eye.distanceTo(g.position) - g.length / 2) < this.detail);
+  /**
+   * Hands the graphics card what the camera sees: vehicles in the picture, each only as detailed as its pixels
+   * can show. `pixel` is how much a pixel covers a metre away. Vehicles nearby stay, as their shadows may be in it.
+   */
+  show(camera: T.PerspectiveCamera, pixel: number) {
+    const p = this.now;
+    if (!p) return;
+    const eye = camera.position, view = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), ball = new T.Sphere();
+    const away = this.bodies.map((g) => Math.max(0, eye.distanceTo(g.position) - g.length / 2)), nearest = Math.min(...away);
+    const level = this.bodies.map((g, i) => {
+      const far = away[i]!;
+      // The lead engine and the nearest vehicle are what a picture is of, so they stay whole on a slow machine.
+      // `pixel` already has `lens.ease` in it.
+      const kept = !i || far === nearest ? lens.ease : 1;
+      // Every triangle, as long as the pixels are fine enough to show what the next level leaves out.
+      if (far < kept * Math.min(this.detail / lens.ease, (2 * COARSER[0]!) / pixel)) return 0;
+      ball.center.copy(g.position).y += 2.5;
+      // Its shadow may be in the picture when it isn't.
+      ball.radius = g.length / 2 + 12;
+      if (!view.intersectsSphere(ball)) return -1;
+      let k = 1;
+      while (k < COARSER.length && COARSER[k]! < pixel * far) k++;
+      return k;
+    });
     // With both rails in view, only the open truck is drawn, so nothing stands in front of it.
     const alone = this.cutaway === "pair" ? this.bodies[0].trucks.find((t: any) => t.center > 0) : null;
     const c = this.tint;
-    for (const { near, far, parts } of this.batches) {
-      let some = 0, rest = 0;
+    for (const { levels, parts } of this.batches) {
+      for (const copies of levels) if (copies) copies.count = 0;
       for (const part of parts) {
-        if (!part.visible || (alone && part.sectionTruck !== alone)) continue;
-        const detailed = close[part.slot]!, { real, xray } = detailed ? near : far, n = detailed ? some++ : rest++;
+        const copies = levels[level[part.slot]!];
+        if (!copies || !part.visible || (alone && part.sectionTruck !== alone)) continue;
+        const { real, xray } = copies, n = copies.count++;
         real.setMatrixAt(n, part.matrixWorld);
+        real.instanceColor?.setX(n, part.own);
         if (xray?.instanceColor) {
           const g = this.bodies[part.slot];
           if (part.role === "jaw") {
@@ -286,13 +370,17 @@ export class Train {
           xray.setColorAt(n, c);
         }
       }
-      for (const [{ real, xray }, n] of [[near, some], [far, rest]] as const) {
+      const only = this.whole && this.cutaway === "motor" ? parts[0]!.opens : undefined;
+      for (const copies of new Set(levels)) {
+        if (!copies) continue;
+        const { real, xray, count: n } = copies;
         real.count = n;
-        real.visible = n > 0;
+        real.visible = n > 0 && only !== "inside";
         if (n) real.instanceMatrix.needsUpdate = true;
+        if (n && real.instanceColor) real.instanceColor.needsUpdate = true;
         if (!xray) continue;
         xray.count = n;
-        xray.visible = n > 0;
+        xray.visible = n > 0 && only !== "cover" && !(this.stressed && (parts[0] as any).toothed) && !(this.borne && (parts[0] as any).rolling);
         if (n && xray.instanceColor) xray.instanceColor.needsUpdate = true;
       }
     }
@@ -346,10 +434,11 @@ export class Train {
 
   dispose() {
     this.group.removeFromParent();
-    for (const { near, far } of this.batches)
-      for (const { real, xray } of [near, far]) {
-        real.dispose();
-        xray?.dispose();
+    for (const line of this.lines) line.dispose();
+    for (const { levels } of this.batches)
+      for (const copies of new Set(levels)) {
+        copies?.real.dispose();
+        copies?.xray?.dispose();
       }
     this.beams.geometry.dispose();
     this.beams.dispose();
@@ -357,46 +446,39 @@ export class Train {
     (this.roof.material as T.Material).dispose();
   }
 }
-const low = new WeakMap<T.BufferGeometry, T.BufferGeometry>();
+const low = new Map<number, WeakMap<T.BufferGeometry, T.BufferGeometry>>(COARSER.map((error) => [error, new WeakMap()]));
+/** Where thin() may find a part's thinned corners already worked out, and leave ones it worked out (kits.ts). */
+export const thinStore: { get: ((g: T.BufferGeometry, error: number) => Uint32Array | undefined) | null; put: ((g: T.BufferGeometry, error: number, index: Uint32Array) => void) | null } = { get: null, put: null };
+/** Resolves once parts can be thinned for seeing from far away. */
+export const thinner: Promise<void> = MeshoptSimplifier.ready;
 /**
- * A stand-in for seeing a part from far away: points within the same small cube become one, and
- * triangles that collapse are dropped. Made once per part and shared by every train.
+ * A part for seeing from far away: as few of its own corners as keep every surface within `error` metres of
+ * where it was. Made once per part and shared by every train.
  */
-function coarse(g: T.BufferGeometry, cell: number) {
-  const made = low.get(g);
-  if (made) return made;
-  const { position: p, normal: m, color: c, uv } = g.attributes as Record<string, T.BufferAttribute>;
-  const index = g.index!.array, cells = new Map<string, number>();
-  const sums: number[][] = [], to = new Uint32Array(p!.count);
-  for (let i = 0; i < p!.count; i++) {
-    const key = `${Math.round(p!.getX(i) / cell)},${Math.round(p!.getY(i) / cell)},${Math.round(p!.getZ(i) / cell)}`;
-    let k = cells.get(key);
-    if (k === undefined) {
-      cells.set(key, (k = sums.length));
-      sums.push([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0]);
-    }
-    to[i] = k;
-    const s = sums[k]!;
-    s[0]!++;
-    [p!.getX(i), p!.getY(i), p!.getZ(i), m!.getX(i), m!.getY(i), m!.getZ(i), c ? c.getX(i) : 1, c ? c.getY(i) : 1, c ? c.getZ(i) : 1].forEach((v, j) => (s[j + 1]! += v));
+function thin(g: T.BufferGeometry, error: number) {
+  // The hoses change shape as the train moves, and there are few of them.
+  if (g.userData.flexes) return g;
+  const made = low.get(error)!;
+  let out = made.get(g);
+  if (out) return out;
+  const n = g.attributes.position!.count;
+  let index = thinStore.get?.(g, error);
+  if (!index) {
+    const { position: p, normal: m, color: c } = g.attributes as Record<string, T.BufferAttribute>;
+    const at = new Float32Array(n * 3), look = new Float32Array(n * 6).fill(1);
+    for (let i = 0; i < n; i++)
+      for (let k = 0; k < 3; k++) {
+        at[i * 3 + k] = p!.getComponent(i, k);
+        look[i * 6 + k] = m!.getComponent(i, k);
+        if (c) look[i * 6 + 3 + k] = c.getComponent(i, k);
+      }
+    [index] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(g.index!.array), at, 3, look, 6, Array(6).fill(0.02), null, 0, error, ["ErrorAbsolute", "Prune", "Permissive"]);
+    thinStore.put?.(g, error, index);
   }
-  const kept: number[] = [], seen = new Set<string>();
-  for (let i = 0; i < index.length; i += 3) {
-    const a = to[index[i]!]!, b = to[index[i + 1]!]!, d = to[index[i + 2]!]!;
-    if (a === b || b === d || a === d) continue;
-    const key = a < b && a < d ? `${a},${b},${d}` : b < d ? `${b},${d},${a}` : `${d},${a},${b}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    kept.push(a, b, d);
-  }
-  const out = new T.BufferGeometry();
-  const column = (from: number, size: number) => new T.Float32BufferAttribute(sums.flatMap((s) => Array.from({ length: size }, (_, j) => s[from + j]! / (from < 10 ? s[0]! : 1))), size);
-  out.setAttribute("position", column(1, 3));
-  out.setAttribute("normal", column(4, 3));
-  out.setAttribute("color", column(7, 3));
-  out.setAttribute("uv", column(10, 2));
-  out.setIndex(kept);
-  low.set(g, out);
+  out = new T.BufferGeometry();
+  Object.assign(out.attributes, g.attributes);
+  out.setIndex(new T.BufferAttribute(n > 65535 ? index : new Uint16Array(index), 1));
+  made.set(g, out);
   return out;
 }
 const HOT = new T.Color();

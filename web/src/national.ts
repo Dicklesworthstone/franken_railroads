@@ -1,0 +1,70 @@
+/** The national twin's page. The map and its trains are drawn by src/national/app.ts. */
+import { icon } from "./parts";
+import { repo } from "./layout";
+
+const ROADS: [id: string, name: string][] = [
+  ["BNSF", "BNSF Railway"],
+  ["UP", "Union Pacific"],
+  ["CSXT", "CSX Transportation"],
+  ["NS", "Norfolk Southern"],
+  ["CN", "Canadian National (US lines)"],
+  ["CPKC", "Canadian Pacific Kansas City (US lines)"],
+];
+
+export function national() {
+  const roads = ROADS.map(
+    ([id, name]) =>
+      `<li><button type="button" class="nt-road" data-road="${id}" aria-pressed="false"><i style="--c:var(--r-${id})"></i><b>${id}</b><span>${name}</span><output data-running="${id}">·</output></button></li>`,
+  ).join("");
+  return `<section class="nt" data-national data-sheet="">
+  <div class="nt-stage">
+    <canvas class="nt-map" tabindex="0" role="img" aria-label="Map of every freight rail line in the United States, with trains moving between the large railroads' terminals."></canvas>
+    <svg class="nt-marks" aria-hidden="true"></svg>
+    <div class="nt-tip" role="status" hidden></div>
+    <p class="nt-wait" data-wait><span class="nt-spin" aria-hidden="true"></span><span data-wait-text>Loading 235,703 links of track</span></p>
+    <div class="nt-zoom"><button type="button" class="nt-icon" data-zoom="in" aria-label="Zoom in">${icon("plus")}</button><button type="button" class="nt-icon" data-zoom="out" aria-label="Zoom out">${icon("minus")}</button><button type="button" class="nt-icon" data-zoom="fit" aria-label="Show the whole country">${icon("grow")}</button></div>
+    <p class="nt-scale" aria-hidden="true"><i data-scale-bar></i><span data-scale></span></p>
+  </div>
+  <header class="nt-head">
+    <div class="nt-title">
+      <p class="nt-kicker">National twin</p>
+      <h1>The US freight network, <em>week by week</em></h1>
+    </div>
+    <div class="nt-clock">
+      <button type="button" class="nt-play" data-play aria-label="Play" aria-pressed="false">${icon("play")}${icon("pause")}</button>
+      <div class="nt-when"><output data-clock>Day 1, 00:00</output><span data-week-label>Week of …</span></div>
+      <div class="nt-seg" role="group" aria-label="Speed">
+        <button type="button" data-pace="1" aria-pressed="false">1 h/s</button><button type="button" data-pace="4" aria-pressed="true">4 h/s</button><button type="button" data-pace="24" aria-pressed="false">1 day/s</button>
+      </div>
+      <label class="nt-week"><span class="sr">Report week</span><input type="range" data-week min="0" max="1" value="1" step="1" aria-label="Report week"></label>
+    </div>
+  </header>
+  <nav class="nt-tabs" aria-label="Panels">
+    <button type="button" data-tab="layers" aria-pressed="false">Map</button><button type="button" data-tab="roads" aria-pressed="false">Railroads</button><button type="button" data-tab="about" aria-pressed="false">How it works</button>
+  </nav>
+  <aside class="nt-side nt-left" data-panel="layers" aria-label="Map layers">
+    <h2>Colour the track by</h2>
+    <div class="nt-seg nt-modes" role="group" aria-label="Colour the track by">
+      <button type="button" data-mode="owner" aria-pressed="true">Owner</button><button type="button" data-mode="class" aria-pressed="false">Class</button><button type="button" data-mode="tracks" aria-pressed="false">Tracks</button><button type="button" data-mode="rights" aria-pressed="false">Rights</button>
+    </div>
+    <ul class="nt-legend" data-legend></ul>
+    <h2>Railroads <small>trains running now</small></h2>
+    <ul class="nt-roads">${roads}</ul>
+    <p class="nt-note" data-mode-note></p>
+  </aside>
+  <aside class="nt-side nt-right" data-panel="roads" aria-label="The week's reports" aria-live="polite">
+    <div data-report><p class="nt-note">The weekly reports load after the map.</p></div>
+  </aside>
+  <aside class="nt-side nt-about" data-panel="about" aria-label="How the twin works">
+    <h2>How it works</h2>
+    <p>The track is the federal North American Rail Network file: all 235,703 US links, with owners, trackage rights, track counts, subdivisions and yards. Zoom in to see every yard track.</p>
+    <p>Each week, the six largest railroads report to the Surface Transportation Board (docket EP 724): carloads originated by commodity, average train speed by train type, and dwell at named terminals. The twin turns those numbers into trains between each railroad's reporting terminals, over the shortest route on track the federal file lists that railroad on.</p>
+    <p>Every trip is run by the project's kernel, <code>cargo xtask replay-corridor</code>, compiled to WebAssembly and running in your browser: link by link, at the reported speed, with the reported dwell at each end. A train is drawn only once the kernel has timed its trip.</p>
+    <h3>What the twin assumes</h3>
+    <ul class="nt-assume" data-assume></ul>
+    <p class="nt-links"><button type="button" class="btn sm" data-ride-any>${icon("cube")}Ride a train in 3D</button><a class="btn sm" href="/simulator/train/">The physics simulator</a><a class="btn sm" href="${repo}">Source${icon("out")}</a></p>
+  </aside>
+  <div class="nt-engine" data-engine="idle"><span class="nt-dot" aria-hidden="true"></span><span data-ran>The kernel starts when the map is ready</span></div>
+  <div class="nt-ride" data-ride hidden role="dialog" aria-modal="true" aria-label="One train in 3D"></div>
+</section>`;
+}

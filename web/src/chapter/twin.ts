@@ -81,8 +81,8 @@ ${tiles([
   ["1,205 m", "of train on a 1,167 m loop, so it passes over its own tail", "#twin-ride"],
   ["572 kN", "when a wheel lands after leaving the rail at 45 mph", "#twin-lift"],
 ])}
-<div class="beyond reveal"><div class="beyond-copy"><h3 class="d3">${title("Then open the *whole simulator*")}</h3><p class="kicker">64 car models, up to six locomotives, a dynamometer and side-by-side trials, all in one page that keeps working offline.</p><a class="btn go" href="/simulator/">${icon("cube")}Open the full simulator</a></div>
-<ul>${more.map(([picture, name, say, hash]) => `<li><a href="/simulator/${hash}"><img src="/media/${picture}.webp" width="640" height="360" alt="" loading="lazy" decoding="async"><b>${escape(name)}</b><span>${escape(say)}</span></a></li>`).join("")}</ul></div>
+<div class="beyond reveal"><div class="beyond-copy"><h3 class="d3">${title("Then open the *whole simulator*")}</h3><p class="kicker">64 car models, up to six locomotives, a dynamometer and side-by-side trials, all in one page that keeps working offline.</p><a class="btn go" href="/simulator/train/">${icon("cube")}Open the full simulator</a></div>
+<ul>${more.map(([picture, name, say, hash]) => `<li><a href="/simulator/train/${hash}"><img src="/media/${picture}.webp" width="640" height="360" alt="" loading="lazy" decoding="async"><b>${escape(name)}</b><span>${escape(say)}</span></a></li>`).join("")}</ul></div>
 <details class="how"><summary>How it works${icon("down")}</summary><p>${copy(
   "The track is 112 km of the federal rail map and the ground is USGS elevation. The pass scene uses the simulator’s trip planner. The other five call its train solver, which works out wheel slip, coupler slack, brake-pipe air, gear teeth and springs together. The page passes your choices to that code unchanged and draws what comes back. The slow-motion scenes read its record of every step. Profile details between surveyed points, paint and scenery are modeled.",
 )}</p></details>

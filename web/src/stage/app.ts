@@ -1,5 +1,6 @@
 /** The 3D section of the page: tabs, choices, instruments, labels and the camera, joined to the stage. */
 import * as T from "three";
+import { FINAL } from "../../../tools/public_rail/final_drive.js";
 import { fixed, scrub } from "../client/util";
 import { PAD, chart as chartOf, type Chart } from "./charts";
 import { CARS, PSI, SCENES, against, ask, clock, cutout, doing, enginesFor, finding, opening, scene, spanOf, type Journey, type Picks, type SceneId, type ShotName } from "./scenes";
@@ -28,6 +29,7 @@ export async function start(root: HTMLElement, urls: Urls, still: boolean) {
 
   let id = (root.dataset.scene as SceneId) ?? "ride";
   const picks = Object.fromEntries(SCENES.map((s) => [s.id, opening(s)])) as Record<SceneId, Picks>;
+  stage.prepare(CARS[picks[id].car ?? "tank"]![0]);
   let pace = 1;
   let drawn: Chart | null = null;
   /** The scene and choices the run on the stage belongs to. The tabs move on before the next answer arrives. */
@@ -82,7 +84,7 @@ export async function start(root: HTMLElement, urls: Urls, still: boolean) {
       if (ready) {
         if (arrived) {
           shoot(scene(id).shots[0]![0], 2.2);
-          place(id in CUTAWAY ? 0.62 * middle() * 2 : middle());
+          place(middle());
         }
         if (!still) play(true);
       }
@@ -158,7 +160,8 @@ export async function start(root: HTMLElement, urls: Urls, still: boolean) {
   const wipe = $("[data-wipe]");
   let split = 1;
   const open = () => Math.max(1, view.clientWidth - stage.view.inset);
-  const middle = () => (0.5 * open()) / view.clientWidth;
+  /** Where the divider rests: about halfway, but clear of the teeth in contact, whose stress the x-ray shows. */
+  const middle = () => ((stage.shot === "teeth" ? 0.3 : id in CUTAWAY ? 0.62 : 0.5) * open()) / view.clientWidth;
   function place(to: number, at_once = still) {
     split = to;
     if (at_once) stage.view.split = to;
@@ -204,7 +207,9 @@ export async function start(root: HTMLElement, urls: Urls, still: boolean) {
       const [under, over] = stage.line.source.cross as [number, number];
       if (stage.head < under || stage.tail > over) stage.seek(stage.when(overItself()));
     }
+    const resting = Math.abs(split - middle()) < 0.01;
     stage.go(name, still ? 0 : seconds);
+    if (resting) place(middle());
   }
   for (const b of shots) b.addEventListener("click", () => shoot(b.dataset.shot as ShotName));
   const touches = new Map<number, { x: number; y: number }>();
@@ -380,7 +385,7 @@ export async function start(root: HTMLElement, urls: Urls, still: boolean) {
         const q = stage.fine("torque");
         read("torque", fixed(q / 1000, 1));
         read("face", Math.abs(q) < 60 ? "Crossing over" : q > 0 ? "Pulling side" : "Braking side");
-        read("rpm", fixed((Math.abs(stage.fine("omega")) * (83 / 20) * 30) / Math.PI, 0));
+        read("root", stage.teeth ? fixed(stage.teeth.root / 1e6, 0) : "–");
       } else {
         read("left", fixed(stage.fine("left") / 1000, 0));
         read("right", fixed(stage.fine("right") / 1000, 0));
@@ -441,17 +446,24 @@ export async function start(root: HTMLElement, urls: Urls, still: boolean) {
       } else if (live === "gears") {
         out.push({ p: spot(-0.44, -0.02, 0.62), big: "Motor pinion", small: "20 teeth", on: "both" });
         out.push({ p: spot(0.33, -0.12, 0.62), big: "Axle gear", small: "83 teeth", on: "both" });
-      } else
+        const [most] = [...(stage.teeth?.contacts ?? [])].sort((a, b) => b.newtons - a.newtons);
+        if (most) out.push({ p: spot(most.x - FINAL.centers_m, most.y, FINAL.z + FINAL.face_m / 2), big: `${fixed(most.newtons / 1000)} kN`, small: "on this tooth", on: "xray" });
+      } else {
         for (const [sign, name] of [[1, "right"], [-1, "left"]] as const) {
           const gap = sign > 0 ? stage.fine("rightGap") * 1000 : 0;
           out.push({ p: spot(0, 0.4, sign * 0.76), big: gap > 0.05 ? `${gap.toFixed(1)} mm up` : `${fixed(stage.fine(name) / 1000)} kN`, small: `on the ${name} rail`.replace("on", gap > 0.05 ? "off" : "on"), on: "both" });
         }
+        const { rollers } = stage;
+        if (rollers?.mesh.visible) out.push({ p: rollers.busiest.at.clone(), big: `${fixed(rollers.busiest.newtons / 1000)} kN`, small: "on this roller", on: "xray" });
+      }
     }
     return out;
   }
   const layer = $("[data-pins]");
   const pool: { node: HTMLElement; big: Element; small: Element }[] = [];
+  const tools = [...frame.querySelectorAll<HTMLElement>(".view-top > *")];
   function label() {
+    const over = layer.getBoundingClientRect(), covered = tools.map((e) => e.getBoundingClientRect()).filter((b) => b.width);
     const list = pins(), [w, h] = stage.view.size, line = stage.view.split * w, taken: [number, number][] = [];
     let n = 0;
     for (const pin of list) {
@@ -463,7 +475,8 @@ export async function start(root: HTMLElement, urls: Urls, still: boolean) {
       if (split > 0 && split < 1 && Math.abs(at[1] - 40 - h / 2) < 50 && Math.abs(x - line) < clear) x = x < line ? line - clear : line + clear;
       x = Math.min(edge, Math.max(78, x));
       // Words that would be cut off at the top, or would cover another label's, are left out.
-      if (at[1] < 74 || taken.some(([a, b]) => Math.abs(a - x) < 130 && Math.abs(b - at[1]) < 44)) continue;
+      if (at[1] < 74 || covered.some((b) => at[1] - 62 < b.bottom - over.top && x + 56 > b.left - over.left && x - 56 < b.right - over.left)) continue;
+      if (taken.some(([a, b]) => Math.abs(a - x) < 130 && Math.abs(b - at[1]) < 44)) continue;
       taken.push([x, at[1]]);
       if (!pool[n]) {
         const node = document.createElement("p"), big = document.createElement("b"), small_ = document.createElement("span");

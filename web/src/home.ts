@@ -27,7 +27,7 @@ const stats: [icon: keyof typeof ICONS, value: string, label: string, to: string
 
 const hero = () => `
 <section class="hero" aria-labelledby="hero-title" data-hero>
-<div class="hero-film"><picture><source media="(max-width: 899px)" srcset="/media/dusk-960.webp"><img src="/media/dusk.webp" width="1600" height="900" alt="A red freight locomotive leading tank cars around a curve at sunset, rendered by the simulator." fetchpriority="high"></picture><video data-film="/media/dusk.mp4" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video></div>
+<div class="hero-film"><picture><source media="(max-width: 899px)" srcset="/media/dusk-960.webp"><img src="/media/dusk.webp" width="1600" height="900" alt="A red freight locomotive leading its train around a hillside curve in low evening sun, rendered by the simulator." fetchpriority="high"></picture><video data-film="/media/dusk.mp4" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video></div>
 <div class="wrap hero-grid"><div class="hero-copy">
 <p class="pill"><span class="joint on" aria-hidden="true"></span>Open source<i></i>Rust<i></i>Running in this tab</p>
 <h1 class="d1" id="hero-title">Every train, crew and dollar <em class="g">on one clock.</em></h1>
@@ -71,7 +71,7 @@ const doors: [icon: keyof typeof ICONS, who: string, what: string, to: string, l
   ["yard", "You plan trains or yards", "Change a crew, a train or a work window and compare the two days car by car.", "#cash", "Compare two plans"],
   ["swap", "You write solvers", "Write a planner for empties, crews or yard tracks, and let the project’s checker grade it.", `${repo}/tree/main/crates`, "Browse the crates"],
   ["cube", "You build AI agents", "Give an agent a railroad that answers in milliseconds and scores every plan the same way twice.", "#gym", "Race two agents"],
-  ["wave", "You study train dynamics", "Change the friction or the slack, then score the model against your own recording.", "/simulator/", "Open the simulator"],
+  ["wave", "You study train dynamics", "Change the friction or the slack, then score the model against your own recording.", "/simulator/train/", "Open the simulator"],
 ];
 const commands: [id: string, name: string, note: string, lines: string][] = [
   ["meet", "Run a meet", "Two trains on a generated short line", "cargo xtask run-physical --card shortline-mini/v1 --seed 42 \\\n  --report meet.json"],
@@ -91,7 +91,7 @@ const close = () => `
 <section class="close" id="run" aria-labelledby="close-title"><div class="wrap">
 <div class="close-grid"><div class="reveal"><p class="kick"><span class="joint on" aria-hidden="true"></span>Get the code</p><h2 class="d2" id="close-title">${title("Take the railroad *home with you.*")}</h2>
 <p class="lede">Clone it, run it with Rust 1.100, and every command writes a JSON report. They’re the same reports you’ve been making on this page.</p>
-<div class="cta"><a class="btn go" href="${repo}">Get the code${icon("out")}</a><a class="btn" href="/simulator/">${icon("cube")}Open the 3D simulator</a></div></div>
+<div class="cta"><a class="btn go" href="${repo}">Get the code${icon("out")}</a><a class="btn" href="/simulator/train/">${icon("cube")}Open the 3D simulator</a></div></div>
 <div class="terminal reveal">${tabs("terminal", "Command", terminal)}</div></div>
 <ul class="doors">${doors.map(([i, who, what, to, link]) => `<li class="reveal"><a href="${to}"><span class="ico">${icon(i)}</span><h3>${who}</h3><p>${what}</p><span class="more">${link}${icon("right")}</span></a></li>`).join("")}</ul>
 </div></section>`;
@@ -132,9 +132,10 @@ const docs: [string, string][] = [
 export const searchRows: [string, string, string][] = [
   ["Drag a delay through the freight day", "Live demo", "#clock"],
   ["Edit a scenario and run it", "Live demo", "#play"],
+  ["Every US freight line and the week's trains", "National twin", "/simulator/"],
   ...chapters.flatMap(([c]): [string, string, string][] => [[c.label, "Chapter", `#${c.id}`], ...c.jumps.map(([t, id]): [string, string, string] => [`${c.short}: ${t}`, "Figure", `#${id}`])]),
   ...questions.map(([q, , , to]): [string, string, string] => [q, "Question", to]),
-  ...experiments.map(([t, id]): [string, string, string] => [t, "3D experiment", `/simulator/#${id}`]),
+  ...experiments.map(([t, id]): [string, string, string] => [t, "3D experiment", `/simulator/train/#${id}`]),
   ...docs.map(([t, id]): [string, string, string] => [t, "README", readme(id)]),
   ["Commands to run", "Section", "#run"],
 ];

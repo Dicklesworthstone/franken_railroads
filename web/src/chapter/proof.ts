@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { ARGS, readReference } from "../client/cut";
+import { run } from "../client/wasi";
 import { documented, held } from "../facts";
 import { readme, repo } from "../layout";
 import { bars, chapterClose, chapterOpen, engine, figure, icon, range, section, type Chapter } from "../parts";
@@ -40,8 +44,18 @@ const wall = `<div class="wall-top"><p class="wall-count"><b class="num"><span d
 ${engine("Ready to run")}`;
 
 /* ---------- Cut and resume ---------- */
-const cut = `<div class="cut-line" aria-hidden="true">${"<i></i>".repeat(61)}</div>
-<div class="cut-set">${range("cut", "Stop the run", 0, 61, 1, 24, "After event 24")}<button type="button" class="btn sm" data-tamper>${icon("aim")}Flip one bit in the file</button></div>
+/**
+ * The uncut run behind the figure, run here as the page is built so the figure starts at its real length. The
+ * browser runs it again and the figure follows what that run reports.
+ */
+const REF = (() => {
+  const engine = new WebAssembly.Module(readFileSync(new URL("../../engine/dist/frr.wasm", import.meta.url)));
+  const whole = run(engine, ARGS);
+  return readReference(whole.code, whole.out, createHash("sha256").update(whole.out).digest("hex"));
+})();
+const STOP = Math.min(24, REF.total);
+const cut = `<div class="cut-line" aria-hidden="true">${Array.from({ length: REF.total }, (_, i) => (i < STOP ? '<i class="done"></i>' : "<i></i>")).join("")}</div>
+<div class="cut-set">${range("cut", "Stop the run", 0, REF.total, 1, STOP, `After event ${STOP}`)}<button type="button" class="btn sm" data-tamper>${icon("aim")}Flip one bit in the file</button></div>
 <ol class="cut-steps"><li><small>One run, start to finish</small><code data-whole>…</code></li><li><small>Stopped run, saved to a file</small><code data-file>…</code></li><li><small>Resumed from the file</small><code data-rest>…</code></li></ol>
 <p class="told big" data-say aria-live="polite">Stop it anywhere.</p>
 ${engine("Ready to run", "run-physical --card shortline-mini/v1 --seed 42 --resume run.frr")}`;
@@ -95,7 +109,7 @@ export const renderProof = () =>
       name: "resume",
       live: true,
       kind: "live",
-      chips: ["61 events"],
+      chips: [`${REF.total} events`],
       finding: "Cut a run in half, *then try to tamper with it*",
       body: cut,
     }),
@@ -138,7 +152,7 @@ export const renderProof = () =>
     label: "Your measurements",
     title: "Score it against *your own recording*",
     lede: "Load a file into the simulator and it reports the bias, the root-mean-square error and the worst sample. The file never leaves your computer.",
-    more: ["Open the simulator", "/simulator/"],
+    more: ["Open the simulator", "/simulator/train/"],
     body: `<ul class="chips reveal">${RECORDINGS.map((s) => `<li>${icon("wave")}${s}</li>`).join("")}</ul>`,
   }) +
   chapterClose;

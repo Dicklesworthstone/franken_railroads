@@ -7,6 +7,8 @@ export interface Shot {
   /** From the target to the camera, before any dragging. */
   offset: T.Vector3;
   fov: number;
+  /** How far the lens is opened for a subject in shade, as a multiple of the usual exposure. */
+  light?: number;
 }
 export type ShotOf = () => Shot;
 
@@ -27,11 +29,13 @@ const nearest = (from: number, to: number) => to + Math.round((from - to) / (2 *
 
 export class Rig {
   readonly camera = new T.PerspectiveCamera(39, 1.6, 0.3, 9000);
-  /** Ground height below a point in scene space. */
-  floor: (x: number, z: number) => number = () => -Infinity;
+  /** Keeps the camera at `eye`, looking at `seen`, that many metres off the ground. Returns how much of the daylight gets to that, and whether walls are close. */
+  keep: (eye: T.Vector3, seen: T.Vector3, room: number) => [day: number, close: boolean] = () => [1, false];
   private shot: ShotOf | null = null;
-  private from: { target: T.Vector3; at: Polar; fov: number } | null = null;
-  private last: { target: T.Vector3; at: Polar; fov: number } | null = null;
+  private from: { target: T.Vector3; at: Polar; fov: number; light: number } | null = null;
+  private last: { target: T.Vector3; at: Polar; fov: number; light: number } | null = null;
+  /** The exposure now, as a multiple of the usual one. */
+  light = 1;
   private began = 0;
   private length = 0;
   private drag = { yaw: 0, tilt: 0, zoom: 1 };
@@ -42,7 +46,7 @@ export class Rig {
   go(shot: ShotOf, seconds = 1.6) {
     const { last, drag } = this;
     // It leaves from where the visitor has turned it to.
-    this.from = last && seconds > 0 ? { target: last.target.clone(), at: { yaw: last.at.yaw + drag.yaw, tilt: T.MathUtils.clamp(last.at.tilt + drag.tilt, LOW, HIGH), far: last.at.far * drag.zoom }, fov: last.fov } : null;
+    this.from = last && seconds > 0 ? { target: last.target.clone(), at: { yaw: last.at.yaw + drag.yaw, tilt: T.MathUtils.clamp(last.at.tilt + drag.tilt, LOW, HIGH), far: last.at.far * drag.zoom }, fov: last.fov, light: last.light } : null;
     this.shot = shot;
     this.began = performance.now();
     this.length = seconds * 1000;
@@ -84,7 +88,7 @@ export class Rig {
     const still = Math.abs(aim.yaw - drag.yaw) + Math.abs(aim.tilt - drag.tilt) + Math.abs(aim.zoom - drag.zoom) < 0.0006;
     // A narrow window steps back so the subject still fits across it.
     to.far *= Math.max(1, 1.3 / open);
-    let target = goal.target, at = to, fov = goal.fov;
+    let target = goal.target, at = to, fov = goal.fov, light = goal.light ?? 1;
     const f = this.from ? Math.min(1, (now - this.began) / this.length) : 1;
     if (this.from && f < 1) {
       const k = ease(f), a = this.from.at;
@@ -97,18 +101,20 @@ export class Rig {
       const gap = this.from.target.distanceTo(goal.target), lift = Math.sin(Math.PI * k) * Math.min(1, gap / 200);
       at = { yaw: a.yaw + (yaw - a.yaw) * k, tilt: a.tilt + (to.tilt - a.tilt) * k + lift * 0.25, far: far * (1 + lift * 0.9) };
       fov = this.from.fov + (goal.fov - this.from.fov) * k;
+      light = this.from.light * (light / this.from.light) ** k;
     } else this.from = null;
-    this.last = { target: target.clone(), at: { ...at }, fov };
+    this.last = { target: target.clone(), at: { ...at }, fov, light };
     const tilt = T.MathUtils.clamp(at.tilt + drag.tilt, LOW, HIGH), far = at.far * drag.zoom, flat = Math.cos(tilt) * far;
     camera.position.set(target.x + Math.cos(at.yaw + drag.yaw) * flat, target.y + Math.sin(tilt) * far, target.z + Math.sin(at.yaw + drag.yaw) * flat);
-    const low = this.floor(camera.position.x, camera.position.z) + Math.min(1.1, far * 0.2);
-    if (camera.position.y < low) camera.position.y = low;
+    const [day, close] = this.keep(camera.position, target, Math.min(1.1, far * 0.2));
+    // It opens up in the dark, though not all the way.
+    this.light = light * Math.min(45, day ** -0.65);
     camera.up.copy(UP);
     camera.lookAt(target);
     camera.fov = fov;
     camera.aspect = aspect;
-    camera.near = T.MathUtils.clamp(far * 0.03, 0.06, 1.5);
-    camera.far = far < 6 ? 2500 : 7000;
+    camera.near = T.MathUtils.clamp(far * 0.03, 0.06, close ? 0.15 : 1.5);
+    camera.far = 90000;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     this.moving = !still || f < 1;

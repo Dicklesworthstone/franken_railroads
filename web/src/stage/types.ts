@@ -1,4 +1,6 @@
 /** What the page and the solver thread say to each other. */
+import type { Share } from "./tooth_solver";
+
 export interface TrainSpec {
   engines: number;
   cars: number;
@@ -8,7 +10,14 @@ export interface TrainSpec {
   efficiency: number;
 }
 export type Request =
+  /** A square metre of crushed stone, `n` points to a side. */
+  | { kind: "pile"; n: number }
+  | { kind: "far"; url: string }
+  /** The trees on a square kilometre of the mountains, clear of the track along `path`. Ask the thread that did "far". */
+  | { kind: "grove"; i: number; j: number; path: number[][] }
   | { kind: "line"; url: string }
+  /** Stress in the final drive's teeth. `play` is their free play in metres. */
+  | ({ kind: "teeth" } & Share)
   | { kind: "trial"; id: number; car: string; train: TrainSpec; input: any; fine?: "drive" | "ride" | "slide" }
   | { kind: "trip"; id: number; car: string; train: TrainSpec; stop: boolean };
 
@@ -24,6 +33,9 @@ export interface Body {
   car: number | null;
   offset: number;
   length: number;
+  /** A car's own model, in a train of mixed cars, and the railroad an engine is painted for. */
+  model?: any;
+  road?: string;
 }
 /** Tables hold `frames` rows, 50 a second, each as wide as the thing it counts. */
 export interface Trial {

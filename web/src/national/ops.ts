@@ -1,0 +1,361 @@
+/**
+ * The twin's trains. Each large railroad's weekly report to the Surface Transportation Board (EP 724) gives its
+ * carloads originated by commodity, its average train speed by train type and its dwell at each named terminal.
+ * Those become trains between the railroad's own terminals, over the routes national_routes.py found on the track
+ * the federal file lists it on, and the project's kernel (`cargo xtask replay-corridor`, compiled to WebAssembly)
+ * times every trip. Where the reports say nothing (which terminal a car goes to, how many cars make a train), the
+ * twin assumes, and the page says what it assumed.
+ */
+import { command, threads } from "../client/engine";
+import type { Facts, Network, Route, Service, Terminal } from "./data";
+
+export const ROADS = ["BNSF", "UP", "CSXT", "NS", "CN", "CPKC"] as const;
+export type Road = (typeof ROADS)[number];
+export const KINDS = ["Intermodal", "Manifest", "Coal", "Grain", "Automotive"] as const;
+export type Kind = (typeof KINDS)[number];
+
+/** Assumed cars (or intermodal units) in one train of each kind. The reports don't give train sizes. */
+export const CARS: Record<Kind, number> = { Intermodal: 220, Manifest: 90, Coal: 115, Grain: 110, Automotive: 70 };
+/** Routes shorter than this join two names for one place, such as North Platte East and West. */
+const SHORTEST_MILES = 50;
+const WEEK = 7 * 24 * 3_600_000;
+const MM_PER_MILE = 1_609_344;
+/** Car length the kernel is given, and the loads, as the corridor chapter gives them. */
+const CAR_MM = 20_000;
+const TARE_KG = 30_000;
+const PAYLOAD_KG = 90_000;
+
+const kindOf = (commodity: string): Kind =>
+  /^(Containers|Trailers)/.test(commodity) ? "Intermodal" : commodity === "Coal" ? "Coal" : commodity === "Grain" ? "Grain" : /^Motor Vehicles/.test(commodity) ? "Automotive" : "Manifest";
+const SPEED_KEY: Record<Kind, RegExp> = { Intermodal: /^Intermodal/, Manifest: /^Manifest/, Coal: /^Coal/, Grain: /^Grain/, Automotive: /^Automotive/ };
+const plain = (s: string) => s.toLowerCase().replace(/\byard\b|[^a-z]/g, "");
+
+export interface Week {
+  road: Road;
+  /** The reporters whose numbers stand for the railroad this week. */
+  reporters: string[];
+  speed: Partial<Record<Kind, number>>;
+  /** Where a train kind's speed came from: its own series, or the system average when the report has none. */
+  speedFrom: Partial<Record<Kind, string>>;
+  system: { speed: number | null; dwell: number | null };
+  dwell: Record<string, number | null>;
+  carloads: Record<Kind, number>;
+  commodities: [string, number][];
+  online: number | null;
+  held: number | null;
+}
+
+const value = (s: (number | null)[] | undefined, w: number) => (s ? (s[w] ?? null) : null);
+const mean = (xs: (number | null)[]) => {
+  const v = xs.filter((x): x is number => x !== null);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+};
+
+/** One railroad's numbers for one week of reports. */
+export function week(svc: Service, road: Road, terminals: Record<string, Terminal | null>, w: number): Week {
+  const own = road === "CSXT" ? "CSX" : road;
+  // CPKC first reported on 14 May 2025. Before that its lines were CP's and KCS's, which reported apart.
+  const reporters = value(svc.series[own]?.speed?.System, w) !== null || road !== "CPKC" ? [own] : ["CP", "KCS"];
+  const of = (measure: string) => reporters.map((r) => svc.series[r]?.[measure] ?? {});
+  const speeds = of("speed");
+  const systemSpeed = mean(speeds.map((s) => value(Object.entries(s).find(([k]) => /^System/.test(k))?.[1], w)));
+  const speed: Week["speed"] = {}, speedFrom: Week["speedFrom"] = {};
+  for (const kind of KINDS) {
+    const own = mean(speeds.map((s) => value(Object.entries(s).find(([k]) => SPEED_KEY[kind].test(k))?.[1], w)));
+    if (own !== null) (speed[kind] = own), (speedFrom[kind] = kind);
+    else if (systemSpeed !== null) (speed[kind] = systemSpeed), (speedFrom[kind] = "System");
+  }
+  const dwells = of("dwell");
+  const systemDwell = mean(dwells.map((d) => value(Object.entries(d).find(([k]) => /^System/.test(k))?.[1], w)));
+  const dwell: Record<string, number | null> = {};
+  for (const name of Object.keys(terminals)) {
+    let found: number | null = null;
+    for (const d of dwells)
+      for (const [k, v] of Object.entries(d)) if (found === null && plain(k) === plain(name)) found = value(v, w);
+    dwell[name] = found;
+  }
+  const carloads = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<Kind, number>;
+  const byCommodity = new Map<string, number>();
+  for (const c of of("carloads"))
+    for (const [k, v] of Object.entries(c)) {
+      const [commodity, how] = k.split(" / ");
+      if (how !== "Originated" || /Total/i.test(commodity!)) continue;
+      const n = value(v, w);
+      if (n === null) continue;
+      carloads[kindOf(commodity!)] += n;
+      byCommodity.set(commodity!, (byCommodity.get(commodity!) ?? 0) + n);
+    }
+  const total = (measure: string, pick: RegExp) =>
+    mean(of(measure).map((m) => value(Object.entries(m).find(([k]) => pick.test(k))?.[1], w)));
+  return {
+    road,
+    reporters,
+    speed,
+    speedFrom,
+    system: { speed: systemSpeed, dwell: systemDwell },
+    dwell,
+    carloads,
+    commodities: [...byCommodity].sort((p, q) => q[1] - p[1]),
+    online: total("online", /^Total/),
+    held: reporters.reduce<number | null>((n, r) => {
+      const held = svc.series[r]?.held ?? {};
+      let sum: number | null = null;
+      for (const [k, v] of Object.entries(held)) if (/\/ Total$/.test(k) && value(v, w) !== null) sum = (sum ?? 0) + value(v, w)!;
+      return sum === null ? n : (n ?? 0) + sum;
+    }, null),
+  };
+}
+
+/** Running time to cover `mm`, rounded once as the kernel rounds it. */
+const time = (mm: bigint, milliMph: number) => {
+  const by = BigInt(milliMph) * 1_609_344n;
+  return (mm * 3_600_000_000n + by - 1n) / by;
+};
+
+export interface Group {
+  road: Road;
+  kind: Kind;
+  route: Route;
+  /** Link numbers and directions, and the distance at the start of each leg, in mm. */
+  links: Int32Array;
+  back: Uint8Array;
+  at: Float64Array;
+  mm: number;
+  cars: number;
+  /** mm per ms. */
+  pace: number;
+  milliMph: number;
+  dwellMs: number;
+  originMs: number;
+  /** One train every `every` ms, the first at `phase`. */
+  every: number;
+  phase: number;
+  /** From the kernel: ms from leaving until the rear clears the destination, and its trace. */
+  transit: number | null;
+  events: number;
+  trace: string;
+}
+
+/** The trains of one week: every railroad's kinds over every route between its terminals. */
+export function plan(net: Network, facts: Facts, routes: Route[], weeks: Record<Road, Week>, cars = CARS): Group[] {
+  const groups: Group[] = [];
+  for (const road of ROADS) {
+    const wk = weeks[road];
+    const mine = routes.filter((r) => r.road === road && r.miles >= SHORTEST_MILES);
+    if (!mine.length) continue;
+    for (const kind of KINDS) {
+      const mph = wk.speed[kind];
+      const trains = wk.carloads[kind] / cars[kind];
+      if (!mph || trains <= 0) continue;
+      // The reports don't say where cars go, so each route between two of the railroad's terminals gets an equal share.
+      const perRoute = trains / mine.length;
+      mine.forEach((route, n) => {
+        const links = new Int32Array(route.legs.length), back = new Uint8Array(route.legs.length), at = new Float64Array(route.legs.length + 1);
+        route.legs.forEach((leg, i) => {
+          links[i] = Math.abs(leg) - 1;
+          back[i] = leg < 0 ? 1 : 0;
+          at[i + 1] = at[i]! + Math.round((facts.miles[links[i]!]! * MM_PER_MILE) / 1000);
+        });
+        const every = WEEK / perRoute;
+        const hours = (name: string) => wk.dwell[name] ?? wk.system.dwell;
+        groups.push({
+          road,
+          kind,
+          route,
+          links,
+          back,
+          at,
+          mm: at[route.legs.length]!,
+          cars: Math.max(1, Math.min(500, Math.round(cars[kind]))),
+          milliMph: Math.round(mph * 1000),
+          pace: (mph * MM_PER_MILE) / 3_600_000,
+          dwellMs: Math.round((hours(route.to) ?? 0) * 3_600_000),
+          originMs: Math.round((hours(route.from) ?? 0) * 3_600_000),
+          every,
+          // Spread the routes' first departures through the interval, so trains don't all leave at midnight.
+          phase: (((n * 0.6180339887) % 1) + KINDS.indexOf(kind) * 0.137) % 1 * every,
+          transit: null,
+          events: 0,
+          trace: "",
+        });
+      });
+    }
+  }
+  return groups;
+}
+
+/** The file the kernel reads for one trip: out loaded, dwell, back empty, dwell. */
+export function scenario(g: Group, facts: Facts, net: Network, reference: string) {
+  const tail = BigInt(g.cars * CAR_MM);
+  const leg = time(BigInt(g.mm) + tail, g.milliMph);
+  return {
+    schema: "frr.structural-cycle/v1",
+    reference,
+    links: Array.from(g.links, (link, i) => {
+      const from = g.back[i] ? net.b[link]! : net.a[link]!, to = g.back[i] ? net.a[link]! : net.b[link]!;
+      return { arc: facts.arc[link]!, from: facts.nodeid[from]!, to: facts.nodeid[to]!, mm: g.at[i + 1]! - g.at[i]! };
+    }),
+    cars: g.cars,
+    length_mm: CAR_MM,
+    tare_kg: TARE_KG,
+    payload_kg: PAYLOAD_KG,
+    milli_mph: g.milliMph,
+    destination_ms: g.dwellMs,
+    origin_ms: g.originMs,
+    expected_cycle_ms: Number(leg * 2n) + g.dwellMs + g.originMs,
+  };
+}
+
+const cache = new Map<string, { transit: number; events: number; trace: string }>();
+/**
+ * Has the kernel time every group's trip, a few at a time so that a newer week can take over the threads.
+ * Trips already timed with the same route, consist, speed and dwells come from memory.
+ */
+export async function timeAll(groups: Group[], facts: Facts, net: Network, label: string, progress: (done: number, total: number) => void, stale: () => boolean) {
+  let done = 0, next = 0, failed: unknown = null;
+  // Take the railroads and train kinds in turn, so the whole map fills in together rather than one railroad at a time.
+  const seen = new Map<string, number>();
+  const rank = groups.map((g) => {
+    const k = `${g.road}|${g.kind}`;
+    seen.set(k, (seen.get(k) ?? 0) + 1);
+    return seen.get(k)!;
+  });
+  const queue = groups.map((g, i) => [rank[i]!, i] as const).sort((p, q) => p[0] - q[0] || p[1] - q[1]).map(([, i]) => groups[i]!);
+  const keyOf = (g: Group) => `${g.road}|${g.route.from}|${g.route.to}|${g.cars}|${g.milliMph}|${g.dwellMs}|${g.originMs}`;
+  const one = async () => {
+    while (next < queue.length && !stale() && !failed) {
+      const g = queue[next++]!;
+      const key = keyOf(g);
+      let hit = cache.get(key);
+      if (!hit) {
+        const s = scenario(g, facts, net, `${g.road} ${g.kind.toLowerCase()} train, ${g.route.from} to ${g.route.to}, ${label}`);
+        try {
+          const answer = await command(["replay-corridor", "--scenario", "trip.json"], { "trip.json": JSON.stringify(s) }, false);
+          if (answer.code) throw Error(answer.err || `replay-corridor exited ${answer.code}`);
+          const r = answer.json();
+          hit = { transit: r.loaded.rear_clear_ms - r.loaded.start_ms, events: r.loaded.events + r.empty.events, trace: r.loaded.trace };
+          cache.set(key, hit);
+        } catch (error) {
+          failed = error;
+          return;
+        }
+      }
+      if (stale()) return;
+      g.transit = hit.transit;
+      g.events = hit.events;
+      g.trace = hit.trace;
+      progress(++done, groups.length);
+    }
+  };
+  await Promise.all(Array.from({ length: threads }, one));
+  if (failed) throw failed;
+}
+
+export interface Moving {
+  group: Group;
+  /** Which of the group's trains, and when (ms into the week) it left. */
+  trip: number;
+  start: number;
+  /** Distance of the head and the rear from the origin, in mm. */
+  head: number;
+  rear: number;
+}
+/**
+ * Where every timed train is at `t` ms into the week. A train leaves every `every` ms; it runs until its rear
+ * clears the destination, then dwells there. The week repeats, so trains that left late last week are still out.
+ */
+export function trains(groups: Group[], t: number, each: (m: Moving) => void, dwelling?: (g: Group, n: number) => void) {
+  for (const g of groups) {
+    if (g.transit === null) continue;
+    const tail = g.cars * CAR_MM;
+    const first = Math.ceil((t - g.transit - g.dwellMs - g.phase) / g.every);
+    const last = Math.floor((t - g.phase) / g.every);
+    let staying = 0;
+    for (let k = first; k <= last; k++) {
+      const elapsed = t - (g.phase + k * g.every);
+      if (elapsed < 0) continue;
+      if (elapsed >= g.transit) {
+        staying++;
+        continue;
+      }
+      const head = Math.min(g.mm, elapsed * g.pace);
+      const rear = Math.max(0, Math.min(g.mm, elapsed * g.pace - tail));
+      each({ group: g, head, rear, trip: k, start: g.phase + k * g.every });
+    }
+    if (staying && dwelling) dwelling(g, staying);
+  }
+}
+
+/** A point `mm` along a group's route, in map metres, from the shapes `shape` gives. */
+export function along(g: Group, mm: number, shape: (link: number) => ArrayLike<number>, out: number[]) {
+  let lo = 0, hi = g.links.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (g.at[mid]! <= mm) lo = mid;
+    else hi = mid - 1;
+  }
+  const link = g.links[lo]!, span = g.at[lo + 1]! - g.at[lo]!;
+  const f = span > 0 ? Math.max(0, Math.min(1, (mm - g.at[lo]!) / span)) : 0;
+  return pointOn(shape(link), g.back[lo] ? 1 - f : f, out);
+}
+
+/** The point a fraction of the way along a polyline, by length. */
+export function pointOn(p: ArrayLike<number>, f: number, out: number[]) {
+  let total = 0;
+  for (let j = 0; j + 3 < p.length; j += 2) total += Math.hypot(p[j + 2]! - p[j]!, p[j + 3]! - p[j + 1]!);
+  let want = f * total;
+  for (let j = 0; j + 3 < p.length; j += 2) {
+    const d = Math.hypot(p[j + 2]! - p[j]!, p[j + 3]! - p[j + 1]!);
+    if (want <= d || j + 4 >= p.length) {
+      const u = d > 0 ? Math.min(1, want / d) : 0;
+      out[0] = p[j]! + (p[j + 2]! - p[j]!) * u;
+      out[1] = p[j + 1]! + (p[j + 3]! - p[j + 1]!) * u;
+      return out;
+    }
+    want -= d;
+  }
+  out[0] = p[0]!;
+  out[1] = p[1]!;
+  return out;
+}
+
+export { WEEK };
+
+/** The track a train covers from its rear to its head, as straight pieces handed to `emit`. */
+export function stretch(g: Group, rear: number, head: number, shape: (link: number) => ArrayLike<number>, emit: (x0: number, y0: number, x1: number, y1: number) => void) {
+  const legAt = (mm: number) => {
+    let lo = 0, hi = g.links.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (g.at[mid]! <= mm) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+  const first = legAt(rear), last = legAt(head);
+  let px = NaN, py = NaN;
+  const to = (x: number, y: number) => {
+    if (px === px && (x !== px || y !== py)) emit(px, py, x, y);
+    px = x;
+    py = y;
+  };
+  for (let i = first; i <= last; i++) {
+    const p = shape(g.links[i]!), span = g.at[i + 1]! - g.at[i]!;
+    const n = p.length / 2;
+    const x = (k: number) => p[(g.back[i] ? n - 1 - k : k) * 2]!, y = (k: number) => p[(g.back[i] ? n - 1 - k : k) * 2 + 1]!;
+    let total = 0;
+    for (let k = 0; k + 1 < n; k++) total += Math.hypot(x(k + 1) - x(k), y(k + 1) - y(k));
+    const f0 = i === first && span > 0 ? (rear - g.at[i]!) / span : 0;
+    const f1 = i === last && span > 0 ? (head - g.at[i]!) / span : 1;
+    let walked = 0;
+    for (let k = 0; k + 1 < n; k++) {
+      const d = Math.hypot(x(k + 1) - x(k), y(k + 1) - y(k));
+      const s0 = walked / (total || 1), s1 = (walked + d) / (total || 1);
+      walked += d;
+      if (s1 < f0 || s0 > f1) continue;
+      const u0 = Math.max(0, (f0 - s0) / (s1 - s0 || 1)), u1 = Math.min(1, (f1 - s0) / (s1 - s0 || 1));
+      to(x(k) + (x(k + 1) - x(k)) * u0, y(k) + (y(k + 1) - y(k)) * u0);
+      to(x(k) + (x(k + 1) - x(k)) * u1, y(k) + (y(k + 1) - y(k)) * u1);
+    }
+  }
+}
