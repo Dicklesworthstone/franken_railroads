@@ -1,0 +1,58 @@
+{
+  "world": {
+    "id": "shortline-three-orders/v1",
+    "source_sha256": "18d803261fdaa649d9a50fdac19718db6a0c707f8cd0a519a906f1fe5197ab5e",
+    "card": "shortline-mini/v1",
+    "seed": 42,
+    "prepare_ms": 17000000,
+    "opening_ms": 21600000,
+    "horizon_ms": 39600000,
+    "yard_customers": [1, 3],
+    "timetable_carrier": 101,
+    "physical_owner": 1,
+    "fleet": [
+      {"service":"preposition","train":50,"yard":1,"locomotive":501,"engineer":701,"conductor":702,"car_limit":1,"tank_ml":100000},
+      {"service":"empty-feeder","train":51,"yard":1,"locomotive":502,"engineer":703,"conductor":704,"car_limit":2,"tank_ml":100000},
+      {"service":"mill-loaded","train":52,"yard":2,"locomotive":503,"engineer":705,"conductor":706,"car_limit":2,"tank_ml":100000},
+      {"service":"mill-late-loaded","train":53,"yard":2,"locomotive":504,"engineer":707,"conductor":708,"car_limit":2,"tank_ml":100000},
+      {"service":"follow-on","train":54,"yard":3,"locomotive":505,"engineer":709,"conductor":710,"car_limit":1,"tank_ml":100000}
+    ],
+    "preposition": {
+      "name":"preposition","symbol":9,"section":1,"carrier":101,"block":30,
+      "from":1,"to":2,"cutoff_ms":18000000,"depart_ms":18600000,"arrive_ms":19800000
+    },
+    "return_service": {
+      "name":"follow-on","symbol":13,"section":1,"carrier":101,"block":34,
+      "from":3,"to":2,"cutoff_ms":34800000,"depart_ms":35400000,"arrive_ms":37200000
+    },
+    "accounts": [
+      {"order":100,"shipment":900,"promise":1100,"site":7,"customer":81},
+      {"order":101,"shipment":901,"promise":1101,"site":7,"customer":82},
+      {"order":102,"shipment":902,"promise":1102,"site":7,"customer":81},
+      {"order":103,"shipment":903,"promise":1103,"site":19,"customer":83}
+    ],
+    "follow_on": {
+      "car":4,"site":19,"may_serve_on_release":[19],"decision_ms":33000000,
+      "order_reported_ms":32300000,"window_start_ms":33100000,"window_end_ms":34500000,"loading_ms":600000
+    },
+    "terminal": {
+      "loading_spots":3,"delivery_spots":2,"setout_ms":30000,"spot_ms":60000,
+      "unload_ms":300000,"report_ms":60000,"destination_site":19,"return_destination_site":7
+    },
+    "crew_terms": {
+      "territories":[7],"jurisdictions":[1],"call_before_ms":180000,"lead_ms":180000,
+      "prepare_ms":120000,"securement_ms":60000,"handover_ms":30000
+    },
+    "crew_regime": {
+      "id":1,"version":1,"minimum_rest_ms":7200000,"max_tour_duty_ms":28800000,
+      "rolling":{"window_ms":86400000,"max_duty_ms":43200000}
+    },
+    "fuel_rates": {"id":"synthetic-bundle-fuel","version":1,"ml_per_hour":[0,401,801,1201,1601,2001,2401,2801,3601]},
+    "prices_usd_cents": {
+      "opening":200000,"follow_on_opening":40000,"preposition":700,"empty_feeder":5300,
+      "mill_loaded":900,"mill_late_loaded":1100,"follow_on":2400,"crew_call":2400,
+      "switch_per_car":150,"load_per_car":600,"unload_per_car":480,"per_ml":1,"backlog_per_order":1800
+    }
+  },
+  "case":{"mask":0,"lag_ms":0,"wait_ms":0,"denial":"none"}
+}

@@ -1,0 +1,43 @@
+{
+  "terms": {
+    "physical_sha256": "560b649965a0302871c0df4ca0ef75c76e9c953fcf0dc557a2711e480a17d201",
+    "first_ms": 38000000,
+    "second_ms": 39000000,
+    "delayed_ms": 41000000,
+    "contracts": [
+      {
+        "source": {"order":100,"shipment":900,"promise":1100,"site":7,"customer":81},
+        "currency":"USD","delay":false,
+        "rate":{"linehaul":{"basis":"per_car","cents":12000},
+          "accessorials":[{"kind":"switching","units":1,"cents_per_unit":100}]}
+      },
+      {
+        "source": {"order":101,"shipment":901,"promise":1101,"site":7,"customer":82},
+        "currency":"USD","delay":false,
+        "rate":{"linehaul":{"basis":"per_car","cents":15500},
+          "demurrage":{"serving_class":"class_iii","notice_ms":17000000,
+            "free_hours":0,"first_days":1,"first_cents":35,"later_cents":70}}
+      },
+      {
+        "source": {"order":102,"shipment":902,"promise":1102,"site":7,"customer":81},
+        "currency":"USD","delay":false,
+        "rate":{"linehaul":{"basis":"per_car","cents":24000}}
+      },
+      {
+        "source": {"order":103,"shipment":903,"promise":1103,"site":19,"customer":83},
+        "currency":"USD","delay":false,
+        "rate":{"linehaul":{"basis":"per_car","cents":9500}}
+      }
+    ],
+    "example": {
+      "opening_cents":1000,
+      "completed_ms":37000000,
+      "common_cents":75,
+      "low_cents":110,
+      "high_cents":150,
+      "switch_cents":10,
+      "unpaid_cents":7
+    }
+  },
+  "study":{"kind":"cell","lag_ms":0,"wait_ms":0}
+}
