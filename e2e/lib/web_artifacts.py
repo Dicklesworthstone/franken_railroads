@@ -46,6 +46,10 @@ def executable(name):
 
 
 class BrowserRun:
+    # A cold-start check can request its own clean build. It must reproduce
+    # the first site's entire inventory before any page is opened.
+    rebuild = frozenset()
+
     def __init__(self, bead, script, driver, cases, basis, plant, defect, compare):
         self.bead, self.script, self.driver = bead, script, WEB / "scripts" / driver
         self.cases, self.basis, self.plant, self.defect, self.compare = cases, basis, plant, defect, compare
@@ -101,7 +105,7 @@ class BrowserRun:
         require(self.inventory() == inputs, "site input drift before " + name)
         directory = run / name
         directory.mkdir()
-        site = run / self.first / "site"
+        site = run / (name if name in self.rebuild else self.first) / "site"
         began = time.monotonic_ns()
         calls = []
 
@@ -120,11 +124,12 @@ class BrowserRun:
             return {str(p.relative_to(site)): sha(p) for p in site.rglob("*") if p.is_file()}
 
         roster = site.parent / "site.json"
-        if name == self.first:
+        if name != self.first:
+            self.verify_files(run, read(run / (self.first + ".json")))
+        if name == self.first or name in self.rebuild:
             child("build", "bun", "run", "build", OUT_DIR=str(site))
             save(roster, built())
-        else:
-            self.verify_files(run, read(run / (self.first + ".json")))
+            require(sha(roster) == sha(run / self.first / "site.json"), "different fresh build")
         assets = read(roster)
         require(assets and assets == built(), "site changed before browser")
         child("browser", "node", self.driver, name, site, directory)
