@@ -18,6 +18,8 @@ interface Job {
   args: string[];
   files: Files;
   cancelled?: () => boolean;
+  replyMs?: number;
+  timer?: number;
   done: (a: Answer) => void;
   fail: (e: Error) => void;
 }
@@ -25,7 +27,7 @@ interface Job {
 let compiled: Promise<WebAssembly.Module> | null = null;
 const module = () =>
   (compiled ??= (async () => {
-    const response = await fetch(__WASM__);
+    const response = await fetch(__WASM__, { signal: AbortSignal.timeout(60_000) });
     if (!response.ok) throw Error(`The engine didn't download (${response.status}).`);
     // Streaming needs the right content type; without it the bytes still compile.
     return /wasm/.test(response.headers.get("content-type") ?? "") ? WebAssembly.compileStreaming(response) : WebAssembly.compile(await response.arrayBuffer());
@@ -49,6 +51,7 @@ function retire(worker: Worker, error: Error) {
   const i = idle.indexOf(worker);
   if (!job && i < 0) return;
   if (i >= 0) idle.splice(i, 1);
+  if (job?.timer !== undefined) clearTimeout(job.timer);
   working.delete(worker);
   worker.terminate();
   made--;
@@ -72,6 +75,11 @@ function pump() {
     const worker = idle.pop()!, job = queue.shift()!;
     working.set(worker, job);
     try {
+      // Time just this dispatch. A queued job or a whole weekly census can
+      // legitimately take much longer. The worker may be reused meanwhile.
+      if (job.replyMs !== undefined) job.timer = window.setTimeout(() => {
+        if (working.get(worker) === job) retire(worker, Error("Engine reply timed out."));
+      }, job.replyMs);
       worker.postMessage({ id: job.id, args: job.args, files: job.files });
     } catch (error) {
       retire(worker, error as Error);
@@ -96,6 +104,7 @@ async function hire() {
         retire(worker, Error("Engine returned an incomplete result."));
         return;
       }
+      if (job.timer !== undefined) clearTimeout(job.timer);
       working.delete(worker);
       idle.push(worker);
       if (!r || typeof data.error === "string") job.fail(Error(data.error));
@@ -123,9 +132,10 @@ async function hire() {
 }
 
 /** Runs one command: the arguments after `cargo xtask`, and the files it may read. `first` jumps the queue. */
-export const command = (args: string[], files: Files = {}, first = true, cancelled?: () => boolean) =>
+export const command = (args: string[], files: Files = {}, first = true,
+  { cancelled, replyMs }: Pick<Job, "cancelled" | "replyMs"> = {}) =>
   new Promise<Answer>((done, fail) => {
-    const job = { id: ++serial, args, files, done, fail, cancelled };
+    const job = { id: ++serial, args, files, done, fail, cancelled, replyMs };
     if (first) queue.unshift(job);
     else queue.push(job);
     pump();

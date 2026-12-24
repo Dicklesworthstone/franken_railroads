@@ -2,6 +2,7 @@
 from collections import Counter
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
+import gzip
 import hashlib
 import json
 import math
@@ -25,19 +26,23 @@ BOOKMARKS = ["#motion", "#mojave", "#axles", "#coupled", "#distributed", "#brake
 HOME = [NETWORK, TRAIN, *(TRAIN + s for s in ("#suspension", "#crosslevel", "#brakes", "#freight"))]
 ROADS = ["CN", "BNSF", "UP", "CSXT", "NS", "CPKC"]
 CARS = dict(Intermodal=220, Manifest=90, Coal=115, Grain=110, Automotive=70)
-SIZES = ["1080x720", "1350x900", "1440x900", "1536x864", "1920x1080", "768x1024", "390x844", "320x640"]
+SIZES = ["1080x720", "1350x900", "1440x900", "1536x864", "1920x1080", "768x1024",
+         "390x844", "844x390", "320x640", "640x320", "320x568", "568x320"]
 WEEKS = ["2017-03-29", "2025-05-07", "2025-05-14", "2026-11-25"]
-CHARTS = {"pair": 423, "single": 424, "return": 423, "one": 421, "gap-left": 422, "gap-right": 425, "zero": 426}
+CHARTS = {"pair": 423, "single": 424, "return": 423, "rounding": 272,
+          "one": 421, "gap-left": 422, "gap-right": 425, "zero": 426}
+DAMAGE = {"lost-route": "Missing terminal routes.", "short-speed": "Invalid weekly readings for CN.",
+          "short-facts": "Incomplete network array state."}
 CASES = {
     "check_public_entries": (["home" + p for p in HOME] + ["saved" + h for h in BOOKMARKS] +
                              ["map", "map#unlisted", "map#ride", "map#freight-other", "map#//elsewhere", "history"]),
     "reach_car_seven": ["home" + TRAIN + "#freight", "saved#freight", "train",
                         *("train" + h for h in BOOKMARKS), "map-to-train"],
     "operate_map": [size + "/" + road for size in SIZES for road in ["all", *ROADS]],
-    "read_dated_reports": WEEKS + ["rapid-switch", "missing-routes.json"],
+    "read_dated_reports": WEEKS + ["rapid-switch", "missing-routes.json", *DAMAGE],
     "compare_charts": list(CHARTS),
     "keyboard_recovery": ["default-1350", "keyboard-1350", "default-390", "keyboard-390",
-                          "wrong-id", "broken-clock", "worker-error"],
+                          "wrong-id", "broken-clock", "worker-error", "lost-reply", "stalled-report"],
 }
 ARGS = ["replay-corridor", "--scenario", "trip.json"]
 BASIS = dict(edition="BDX-0109", weeks=WEEKS, ordered_minimum_miles=50, train_sizes=CARS, hit_grid=[5, 5],
@@ -242,9 +247,9 @@ def pretty(iso):
 
 
 def total(values, mean=False):
-    valid = [v for v in values if v is not None]
+    valid = [Decimal(str(v)) for v in values if v is not None]
     if valid:
-        return sum(valid) / len(valid) if mean else sum(valid)
+        return float(sum(valid) / len(valid) if mean else sum(valid))
     return None
 
 
@@ -523,10 +528,10 @@ def weekly_table(source, row, check):
     expected = []
     fallback = False
     for kind, (speed, count, used) in source["ops"].items():
-        daily = None if count is None or not speed or speed < 0 else count / CARS[kind] / 7
+        daily = None if count is None or not speed or speed < 0 else Decimal(str(count)) / (7 * CARS[kind])
         fallback |= used
         expected.append([kind, fmt(speed, 1) + ("*" if used else ""), fmt(count),
-                         "<0.1" if daily and 0 < daily < .05 else fmt(daily, 1)])
+                         "<0.1" if daily and 0 < daily < Decimal(".05") else fmt(daily, 1)])
     check("departures", expected, row["kinds"])
     check("system fallback", fallback, "System average used" in row["notes"][4])
     check("daily basis", True, "assumed train size and seven days" in row["notes"][4])
@@ -602,6 +607,7 @@ def report(src, row, i, road, generation, census, check, geo=None, done=True):
           [row["state"], row["busy"], row["waiting"], row["visible"], row["overflow"]])
     check("motion", [True, "false", "Day 3, 19:12"], [row["reduced"], row["paused"], row["clock"]])
     if done:
+        check("cleared progress", "", row["pending"])
         check("completed", [fmt(census["trips"]) + " trips", fmt(census["events"]) + " kernel events"],
               row["summary"][:2])
         check("elapsed", True, len(row["summary"]) == 3 and
@@ -645,7 +651,7 @@ def selection(src, i, generation, change, check):
 
 def chart_case(src, name, data, folder, plant, check):
     i = CHARTS[name]
-    altered = i not in (423, 424)
+    altered = name in ("one", "gap-left", "gap-right", "zero")
     sequence = list(CHARTS)
     generation = 2 + sequence.index(name) - (sequence.index("one") if altered else 0)
     check("modified readings", altered, data["changed"])
@@ -713,35 +719,67 @@ def recovery(src, name, row, folder, check):
         report(src, row["summary"], 504, "all", 1, census, check)
         report(src, row["after"], 504, "CPKC", 1, census, check)
         width = int(name.split("-")[-1])
+        expected = [[w, h, tab, WEEKS[-1], "busy", "Timing trips…", True]
+                    for w, h in ((320, 640), (768, 1024), (390, 844)) for tab in ("layers", "about", "roads")]
+        check("visible pending trip timing", expected if width == 390 else [], row["progress"])
+        if width == 390:
+            turn = row["rotated"]
+            check("visible map and totals after rotation", [True, True],
+                  [turn["region"]["free"], turn["region"]["readable"]])
+            check("centre tap", True, bool(re.fullmatch(r"\w+ \w+ train · .+ to .+", turn["tapped"])))
+            check("same train from keyboard", turn["tapped"], turn["keyboard"])
         check("tab selection", ["roads", "CPKC", width, []], [row.get("focus"), row["keyboard"]["carrier"],
               row["keyboard"]["viewport"][0], targets(row["keyboard"])])
         return
     before, after = row["before"], row["after"]
+    check("no stale progress", "", before["pending"])
     check("failure", ["failed", "false", False, "", [], {r: "·" for r in ROADS}],
           [before["state"], before["busy"], before["visible"], before["trace"], before["summary"], before["running"]])
     matches = {"wrong-id": "Engine reply did not match the pending request.",
                "broken-clock": "Invalid replay-corridor loaded.rear_clear_ms for ",
+               "lost-reply": "Engine reply timed out.",
                "worker-error": "Could not read the engine reply."}
     if name in matches:
+        if name == "lost-reply":
+            check("silent worker retired", 1, row["retired"])
         check("blocked", [True, 1, 1], [row["blocked"], row["errors"], len(row["warning"])])
         check("cause", True, len(row["warning"]) == 1 and
               row["warning"][0].startswith("National replay failed Error: " + matches[name]))
         check("result", "Trip timing failed for the week of Nov 25, 2026. Retry trips.", before["result"])
         check("retry", "Trip timing failed. Use Retry trips above the week selector.", before["timed"])
         check("failed generation", [["1", WEEKS[-1]]] * 3, before["generation"])
-        report(src, after, 504, "all", 2, census, check, done=False)
+        report(src, after, 504, "all", 2, census, check)
         return
 
     failure = row["failure"]
+    if name == "stalled-report":
+        check("stalled input", True, len(row["warning"]) == 1 and
+              row["warning"][0].startswith("National reports unavailable Error: Weekly report download timed out."))
+    if name in DAMAGE:
+        # Compare the actual changed HTTP body against the matching source,
+        # then require this particular defect to explain the refused load.
+        altered = folder / (name + ".input")
+        if name == "short-facts":
+            raw = gzip.decompress((NATIONAL / "facts.bin.gz").read_bytes())
+            require(gzip.decompress(altered.read_bytes()) == raw[:-10], "wrong packed truncation")
+        elif name == "lost-route":
+            expected = read(NATIONAL / "routes.json")
+            expected["routes"].pop(0)
+            require(read(altered) == expected, "wrong route changed")
+        else:
+            expected = read(NATIONAL / "service.json")
+            expected["series"]["CN"]["speed"]["System (U.S.)"].pop()
+            require(read(altered) == expected, "wrong speed changed")
+        check("specific error", True, len(row["warning"]) == 1 and
+              row["warning"][0].startswith("National reports unavailable Error: " + DAMAGE[name]))
     check("single failure", [1, True, True, True, False],
           [row["refused"], row["samePage"], failure["zoom"], failure["hit"], failure["train"]])
     check("retry", ["The weekly reports didn't load.", "Retry reports", "Reports unavailable", False, False, None],
           [failure["status"], failure["text"], before["label"], "report" in before, "road" in before, before["timed"]])
     check("announcement", "The weekly reports didn't load. Retry reports.", before["result"])
     check("unavailable", [[None, None]] * 3, before["generation"])
-    full = name.startswith("keyboard-")
-    report(src, after, 504, "CPKC", 1, census, check, done=full)
-    if full:
+    report(src, after, 504, "CPKC", 1, census, check)
+    if name.startswith("keyboard-"):
         width = int(name.split("-")[-1])
         check("keyboard image", row["image"], sha(folder / f"restored-{width}.png"))
         check("keyboard targets", [[], 0], [targets(row["keyboard"]), row["keyboard"]["scroll"]])
@@ -791,7 +829,7 @@ def compare(step, folder, data, plant):
             rapid(src, result, check)
         elif step == "compare_charts":
             chart_case(src, name, result, folder, plant, check)
-        elif step == "keyboard_recovery" or name == "missing-routes.json":
+        elif step == "keyboard_recovery" or name == "missing-routes.json" or name in DAMAGE:
             recovery(src, name, result, folder, check)
         else:
             raise ValueError("unknown case " + name)

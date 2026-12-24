@@ -115,14 +115,23 @@ The cars on line figure adds their published counts. On May 7 those were
 24,961 and 30,263, for a sum of 55,224. A car could appear in both reports.
 From May 14 onward the chart and counts use CPKC's single report. The line
 breaks when the reporters change or data is missing. Expand the categories
-to distinguish a published zero from an absent observation.
+to distinguish a published zero from an absent observation. The map keeps
+the published hundredths when adding readings and rounds the result for
+display. For example, the June 15, 2022 mean of 25.55 mph shows as 25.6.
 
 In `src/national/`, `map.ts` draws the WebGL2 map, `ops.ts` turns the reports into
 trips and `report.ts` renders their source readings and chart. `app.ts` ties the
 selected week to the visible trains and report. The WebAssembly engine runs
 `replay-corridor` once for each eligible route and active train type. Repeated
 departures reuse that clock. Changing weeks clears old results immediately.
-If a local input fails to load, use the retry button above the week selector.
+On a phone, watch the progress beside the clock while a panel is open.
+On short landscape screens, zoom and Fit stay to the left of the report.
+
+The app checks the week labels and reporter columns against the edition it
+was built with. If a file is incomplete, **Retry reports** reloads the local
+inputs without leaving the map. **Retry trips** restarts a failed replay for
+the selected week. Each download and each dispatched trip has a one-minute
+timeout. Timing the whole week can take several minutes.
 
 The data comes from the public-data drive, read only:
 
@@ -290,12 +299,14 @@ access to the two source databases. From the repository root run
 ```sh
 export FRR_PUBLIC=/Volumes/USBNVME16TB/franken_railroads/public-2026-12-20
 export FRR_NATIVE="$PWD/target/debug/xtask"
+python3 -IB e2e/lib/test_web_artifacts.py
 out="$(mktemp -d "$BUILD_SSD/scratch/rail-routes.XXXXXXXX")"
 E2E_RUN_DIR="$out/routes" bash e2e/web_simulator_routes.sh
 E2E_RUN_DIR="$out/negative" E2E_PLANT=wrong_cars bash e2e/web_simulator_routes.sh
 ```
 
-The first run should exit 0. The second should exit 2 with exactly one
+The Python tests check the replay reader with small fixtures. The unplanted
+browser run should exit 0. The planted run should exit 2 with exactly one
 difference at `compare_charts`, field `pair.online`. Exit 3 means a runner
 fault. The checks rebuild the 250 national files in scratch, compare four
 full weeks and replay a real input for each active railroad and train type

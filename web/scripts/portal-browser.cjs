@@ -5,13 +5,15 @@
 const assert = require("node:assert/strict");
 const { mkdirSync, readdirSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
+const { gunzipSync, gzipSync } = require("node:zlib");
 const { assets, event, server, sha, startBrowser } = require("./ride-browser.cjs");
 const { files, entrances, carSeven, through } = require("../../tools/public_rail/test_through_web.cjs");
 
 const [step, build, dir] = process.argv.slice(2);
 const cases = [], external = [], errors = [], failures = [];
 const roads = ["CN","BNSF","UP","CSXT","NS","CPKC"];
-const sizes = [[1080,720],[1350,900],[1440,900],[1536,864],[1920,1080],[768,1024],[390,844],[320,640]];
+const sizes = [[1080,720],[1350,900],[1440,900],[1536,864],[1920,1080],[768,1024],
+  [390,844],[844,390],[320,640],[640,320],[320,568],[568,320]];
 const mapUrl = "/simulator/";
 let browser, origin, inventory;
 
@@ -190,7 +192,8 @@ function regions() {
   const r = box(right), mobile = r.width > innerWidth / 2;
   const l = mobile ? 0 : left.x+left.width, end = mobile ? innerWidth : r.x;
   const top = el(mobile ? ".nt-zoom" : ".nt-head").getBoundingClientRect().bottom;
-  const bottom = mobile ? r.y : box(el(".nt-excursion")).y;
+  const zoom = box(el(".nt-zoom"));
+  const bottom = mobile ? r.y : zoom.x + zoom.width <= r.x ? zoom.y : box(el(".nt-excursion")).y;
   const x = (l+end)/2, y = (top+bottom)/2;
   return {controls, report:mid(right), week:mid(el("[data-week]")), scroll:right.scrollTop,
     clipped:right.scrollWidth > right.clientWidth, overflow:document.documentElement.scrollWidth > innerWidth,
@@ -365,6 +368,7 @@ function readPanel() {
   return {
     reduced:matchMedia("(prefers-reduced-motion: reduce)").matches, paused:el("[data-play]").ariaPressed,
     state:engine.dataset.engine, busy:engine.getAttribute("aria-busy"), waiting:panel.getAttribute("aria-busy"),
+    pending:text("[data-pending]"),
     result:text("[data-result]"), label:text("[data-week-label]"), report:panel.dataset.reportWeek,
     road:panel.dataset.reportRoad, date:attr("time[datetime]","datetime"), heading:text("[data-report] h2"),
     generation:[el("[data-national]"),engine,panel].map(n=>[n.dataset.generation,n.dataset.runWeek]),
@@ -541,36 +545,142 @@ async function tabTo(p, selector, reverse = false) {
   assert.fail("No keyboard route to "+selector);
 }
 
+async function compactProgress(p) {
+  const observed = [];
+  for (const [width,height] of [[320,640],[768,1024],[390,844]]) {
+    await p.setViewportSize({width,height});
+    for (const tab of ["layers","about","roads"]) {
+      await tabTo(p,"[data-tab="+tab+"]");
+      await p.keyboard.press("Enter");
+      await frame(p);
+      observed.push(await p.evaluate(() => {
+        const badge = document.querySelector("[data-pending]"), r = badge.getBoundingClientRect();
+        const root = document.querySelector("[data-national]");
+        const visible = badge.checkVisibility() && r.width > 0 && r.height > 0 &&
+          badge.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2)) &&
+          badge.scrollWidth <= badge.clientWidth && document.documentElement.scrollWidth <= innerWidth;
+        return [innerWidth,innerHeight,root.dataset.sheet,root.dataset.runWeek,
+          document.querySelector("[data-engine]").dataset.engine,badge.textContent,visible];
+      }));
+    }
+  }
+  return observed;
+}
+
+// On a rotated phone the middle of the canvas can be behind the panel.
+// Use the live map's hit test to compare a direct tap with the keyboard
+// entrance. Cancel both at the loading card before starting the 3D scene.
+async function rotatedBoarding(p) {
+  await p.keyboard.press("Escape");
+  await p.setViewportSize({width:568,height:320});
+  await p.locator(".nt-map").press("0");
+  await frame(p);
+  const region = await p.evaluate(() => {
+    const el = s => document.querySelector(s);
+    const box = s => el(s).getBoundingClientRect();
+    const x = box(".nt-tabs").left/2, y = (box(".nt-head").bottom+box(".nt-zoom").top)/2;
+    const ran = el("[data-ran]");
+    return {x,y, free:document.elementFromPoint(x,y) === el(".nt-map"),
+      readable:ran.scrollWidth <= ran.clientWidth && ran.clientWidth > 0 &&
+        box("[data-ran]").top > box(".nt-excursion").bottom};
+  });
+  assert(region.free,"map centre unavailable");
+  const exit = async () => {
+    const title = await p.locator("[data-ride][open]").getAttribute("aria-label");
+    await p.keyboard.press("Escape");
+    await p.waitForFunction(() => !document.querySelector("dialog[open]") && location.hash !== "#ride");
+    return title;
+  };
+  await p.touchscreen.tap(region.x,region.y);
+  const tapped = await exit();
+  await tabTo(p,"[data-tab=about]");
+  await p.keyboard.press("Enter");
+  await tabTo(p,"[data-ride-any]");
+  await p.keyboard.press("Enter");
+  const keyboard = await exit();
+  await p.keyboard.press("Escape");
+  await p.setViewportSize({width:390,height:844});
+  await tabTo(p,"[data-tab=roads]");
+  await p.keyboard.press("Enter");
+  await frame(p);
+  return {region,tapped,keyboard};
+}
+
 async function keyboardDefault(width) {
-  const c = await local(width, width === 390 ? 844 : 900);
+  const gate = Promise.withResolvers(), stage = Promise.withResolvers();
+  const c = await local(width, width === 390 ? 844 : 900, async (_route,url) => {
+    if (width === 390 && url.pathname === inventory.data["frr.wasm"]) await gate.promise;
+    if (width === 390 && url.pathname === inventory.line) await stage.promise;
+    return false;
+  });
   try {
     const p = await mapPage(c);
-    await completed(p,latest);
-    await tabTo(p,"[data-week]");
+    const progress = [];
     if (width === 390) {
-      await tabTo(p,"[data-tab=roads]");
-      await p.keyboard.press("Enter");
+      await p.locator("[data-week]:enabled").waitFor();
+      await tabTo(p,"[data-week]");
+      progress.push(...await compactProgress(p));
+      gate.resolve();
     }
+    await completed(p,latest);
+    const rotated = width === 390 ? await rotatedBoarding(p) : null;
+    stage.resolve();
+    if (width !== 390) await tabTo(p,"[data-week]");
     const summary = await p.evaluate(readPanel);
     await tabTo(p,"[data-row=CPKC] button");
     await p.keyboard.press("Enter");
     await frame(p);
     const focus = await p.evaluate(() => document.activeElement.dataset.panel);
     const after = await p.evaluate(readPanel);
-    record("default-"+width,{summary,after,focus,keyboard:await p.evaluate(regions)});
-  } finally { await c.close(); }
+    record("default-"+width,{summary,after,focus,progress,rotated,keyboard:await p.evaluate(regions)});
+  } finally { gate.resolve(); stage.resolve(); await c.close(); }
 }
 
 // Deliver one local failure. Recover on the same page, observe a fresh
 // generation and keep the selected road. No injected fault reaches the site.
-async function unavailable(kind, width, full) {
+async function unavailable(kind, width, testControls, fault = null) {
   let refused = 0;
+  const warning = [];
+  const held = Promise.withResolvers();
   const c = await local(width, width < 500 ? 844 : 900, async (route,url,absent) => {
     if (refused || url.pathname !== inventory.data[kind]) return false;
     refused++;
+    if (fault === "stalled-report") {
+      // Leave this response pending until after the successful retry.
+      await held.promise;
+      await route.abort("aborted");
+      return true;
+    }
+    if (fault) {
+      const response = await route.fetch({ maxRedirects:0 });
+      assert.equal(response.status(),200);
+      const original = await response.body();
+      let body;
+      if (fault === "short-facts") {
+        const all = gunzipSync(original);
+        body = gzipSync(all.subarray(0,-10));
+      } else {
+        const data = JSON.parse(original);
+        if (fault === "lost-route") assert.equal(data.routes.shift().road,"BNSF");
+        else {
+          assert.equal(fault,"short-speed");
+          const speeds = data.series.CN.speed["System (U.S.)"];
+          assert.equal(speeds.length,data.weeks.length);
+          assert(Number.isFinite(speeds.pop()));
+        }
+        body = Buffer.from(JSON.stringify(data));
+      }
+      assert.notEqual(sha(original),sha(body));
+      save(fault + ".input",body);
+      await route.fulfill({ response,body });
+      return true;
+    }
     absent.add(url.href);
     await route.fulfill({status:404,body:"Unavailable in this control"});
     return true;
+  });
+  if (fault) c.on("console", m => {
+    if (m.type() === "warning" && m.text().includes("National reports unavailable")) warning.push(m.text());
   });
   try {
     const p = await mapPage(c);
@@ -594,11 +704,11 @@ async function unavailable(kind, width, full) {
     assert(await control.evaluate(n => n === document.activeElement));
     await p.keyboard.press("Enter");
     await started(p);
-    if (full) await completed(p,latest);
+    await completed(p,latest);
     const after = await p.evaluate(readPanel);
     const samePage = failure.origin === await p.evaluate(() => performance.timeOrigin);
     const extra = {};
-    if (full) {
+    if (testControls) {
       const map = p.locator(".nt-map");
       extra.start = await p.evaluate(camera);
       await map.press("=");
@@ -624,8 +734,8 @@ async function unavailable(kind, width, full) {
       extra.keyboard = await p.evaluate(regions);
       extra.image = await capture(p,"restored-"+width);
     }
-    record((full ? "keyboard-" : "missing-") + (full ? width : kind), {before,after,samePage,failure,refused,...extra});
-  } finally { await c.close(); }
+    record(fault ?? (testControls ? "keyboard-"+width : "missing-"+kind), {before,after,samePage,failure,refused,warning,...extra});
+  } finally { held.resolve(); await c.close(); }
 }
 
 async function reports() {
@@ -652,7 +762,7 @@ async function reports() {
       await completed(p,date);
       const summary = await p.evaluate(readPanel);
       const trip = await storeTrips(p,date);
-      const details = {};
+      const details = new Map();
       for (const who of roads) {
         const panel = await pick(p,who);
         await frame(p);
@@ -665,13 +775,16 @@ async function reports() {
           assert(await table.isVisible(),who + " missing categories");
           await toggle.press("Enter");
         }
-        details[who] = { view, geo };
+        details.set(who, {view,geo});
       }
-      record(date,{summary,trip,details});
+      record(date,{summary,trip,details:Object.fromEntries(details)});
     } finally { loading.resolve(); await c.close(); }
   }
   await switches();
   await unavailable("routes.json",1350,false);
+  await unavailable("routes.json",1350,false,"lost-route");
+  await unavailable("service.json",1350,false,"short-speed");
+  await unavailable("facts.bin.gz",1350,false,"short-facts");
 }
 
 async function charts() {
@@ -695,7 +808,7 @@ async function charts() {
       const p = await mapPage(c);
       await pickAfterReady(p,"CPKC");
       const checkpoints = gaps ? [["one",421],["gap-left",422],["gap-right",425],["zero",426]]
-        : [["pair",423],["single",424],["return",423]];
+        : [["pair",423],["single",424],["return",423],["rounding",272]];
       for (const [name,i] of checkpoints) {
         const change = await chooseDay(p,i);
         await completed(p,change.date);
@@ -722,7 +835,13 @@ async function brokenReply(fault) {
     await c.addInitScript(mode => {
       const WorkerBase = Worker;
       window.injected = 0;
+      window.retired = 0;
+      let silent;
       window.Worker = class extends WorkerBase {
+        terminate() {
+          if (this === silent) window.retired++;
+          return super.terminate();
+        }
         constructor(...args) {
           super(...args);
           this.addEventListener("message", event => {
@@ -732,7 +851,10 @@ async function brokenReply(fault) {
             if (!output.loaded) return;
             window.injected++;
             if (mode === "wrong-id") d.id = -1;
-            else if (mode === "broken-clock") {
+            else if (mode === "lost-reply") {
+              silent = this;
+              event.stopImmediatePropagation();
+            } else if (mode === "broken-clock") {
               output.loaded.rear_clear_ms = 0;
               d.run.out = JSON.stringify(output);
             } else {
@@ -753,7 +875,11 @@ async function brokenReply(fault) {
     const errors = await p.evaluate(() => window.injected);
     await p.locator("[data-retry]").press("Enter");
     await started(p);
-    record(fault,{before,blocked,errors,warning,after:await p.evaluate(readPanel)});
+    // Enabling boarding proves only the first usable trip. A retry must
+    // finish the generation, even if a silent worker left a warm cache.
+    await completed(p,latest);
+    record(fault,{before,blocked,errors,warning,retired:await p.evaluate(() => window.retired),
+      after:await p.evaluate(readPanel)});
   } finally { await c.close(); }
 }
 
@@ -762,5 +888,6 @@ async function recovery() {
     await keyboardDefault(width);
     await unavailable("service.json",width,true);
   }
-  for (const fault of ["wrong-id","broken-clock","worker-error"]) await brokenReply(fault);
+  for (const fault of ["wrong-id","broken-clock","worker-error","lost-reply"]) await brokenReply(fault);
+  await unavailable("service.json",1350,false,"stalled-report");
 }

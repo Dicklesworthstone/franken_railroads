@@ -25,6 +25,16 @@ def sha(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def site_files(site):
+    require(site.is_dir() and not site.is_symlink(), "missing or linked site")
+    roster = {}
+    for path in site.rglob("*"):
+        require(not path.is_symlink(), "linked site file " + str(path))
+        if path.is_file():
+            roster[str(path.relative_to(site))] = sha(path)
+    return roster
+
+
 def read(path):
     return json.loads(path.read_bytes())
 
@@ -120,18 +130,15 @@ class BrowserRun:
             save(directory / (label + ".invocation.json"), calls[-1])
             require(result.returncode == 0, f"{label} failed with exit {result.returncode}, see {directory}")
 
-        def built():
-            return {str(p.relative_to(site)): sha(p) for p in site.rglob("*") if p.is_file()}
-
         roster = site.parent / "site.json"
         if name != self.first:
             self.verify_files(run, read(run / (self.first + ".json")))
         if name == self.first or name in self.rebuild:
             child("build", "bun", "run", "build", OUT_DIR=str(site))
-            save(roster, built())
+            save(roster, site_files(site))
             require(sha(roster) == sha(run / self.first / "site.json"), "different fresh build")
         assets = read(roster)
-        require(assets and assets == built(), "site changed before browser")
+        require(assets and assets == site_files(site), "site changed before browser")
         child("browser", "node", self.driver, name, site, directory)
         data = read(directory / "browser.json")
         require(data["version"] and not data["errors"] and any(p.endswith(".wasm") for p in data["assets"]),
@@ -139,27 +146,48 @@ class BrowserRun:
         for path, digest in data["assets"].items():
             key = path.lstrip("/") + ("index.html" if path.endswith("/") else "")
             require(assets.get(key) == digest, "asset mismatch " + path)
-        require(inputs == self.inventory() and assets == built(), "site changed during " + name)
+        require(inputs == self.inventory() and assets == site_files(site), "site changed during " + name)
         checks = self.compare(name, directory, data, plant)
         save(directory / "checks.json", checks)
-        refs = {str(p.relative_to(run)): sha(p) for p in directory.rglob("*")
-                if p.is_file() and site not in p.parents}
+        refs = {key: sha(run / key) for key in sorted(self.replay_paths(run, name))}
         result = dict(**checks, step=name, planned=len(self.cases[name]), calls=calls, replay=refs,
                       site_sha256=sha(roster), utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),
                       duration_ms=(time.monotonic_ns() - began) // 1_000_000)
         save(run / (name + ".json"), result)
         print(name, checks["checked"], checks["violations"], checks["first"])
 
+    def replay_paths(self, run, name):
+        site = run / (name if name in self.rebuild else self.first) / "site"
+        return {str(p.relative_to(run)) for p in (run / name).rglob("*")
+                if p.is_file() and site not in p.parents}
+
     def verify_files(self, run, result):
+        name = result["step"]
+        require(name in self.cases, "unknown replay step")
+        folder = run / name
+        require(folder.resolve().parent == run.resolve(), "step outside run directory")
         refs = result["replay"]
-        require(result["step"] + "/checks.json" in refs and result["site_sha256"] == sha(run / self.first / "site.json"),
-                "missing checks or site")
+        fresh = name == self.first or name in self.rebuild
+        labels = ["build", "browser"] if fresh else ["browser"]
+        required = {"checks.json", "browser.json", "events.jsonl"}
+        required.update(label + ext for label in labels for ext in (".invocation.json", ".stdout", ".stderr"))
+        if fresh:
+            required.add("site.json")
+        require(all(name + "/" + key in refs for key in required) and
+                set(refs) == self.replay_paths(run, name), "incomplete replay inventory for " + name)
+        require(result["site_sha256"] == sha(run / self.first / "site.json") and
+                (not fresh or result["site_sha256"] == sha(folder / "site.json")), "changed site roster")
         for key, digest in refs.items():
             p = run / key
-            require(p.resolve().is_relative_to(run.resolve()) and sha(p) == digest, "changed replay input " + key)
-        checks = read(run / result["step"] / "checks.json")
+            require(p.resolve().is_relative_to(folder.resolve()) and sha(p) == digest, "changed replay input " + key)
+        if fresh:
+            site = read(folder / "site.json")
+            require(site and site == site_files(folder / "site"), "changed site files for " + name)
+        calls = [read(folder / (label + ".invocation.json")) for label in labels]
+        require(result["calls"] == calls and all(type(c["exit"]) is int and c["exit"] == 0 for c in calls),
+                "changed child commands for " + name)
+        checks = read(folder / "checks.json")
         require(all(result[k] == v for k, v in checks.items()), "stored checks changed")
-
 
     def verify(self, run, status, plant):
         info = read(run / "plan.json")

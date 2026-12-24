@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { trainTarget, trainViews } from "../src/portal";
 import { fitCountry, mapArea, mapScale } from "../src/national/map";
-import { ROADS, plan, replayClock, scenario, systemSpeed, tripTimer, week, type Group, type Road, type Week } from "../src/national/ops";
+import { ROADS, plan, replayClock, scenario, systemSpeed, tripTimer, validateWeekly, week, type Group, type Road, type Week } from "../src/national/ops";
 import { dwellLabel, reportHtml, weeklyChart } from "../src/national/report";
-import { facts, network as readNetwork, type Route, type Service, type Terminal } from "../src/national/data";
+import { facts, network as readNetwork, tile, unpack, weeklyHeaders, type Route, type Service, type Terminal } from "../src/national/data";
 import { run } from "../src/client/wasi";
 
 const { checkView, files, views } = require("../../tools/public_rail/test_through_web.cjs");
@@ -102,7 +102,10 @@ function sourceWeek(road: Road, i: number, src: Service = service) {
       const v = values[i];
       return re.test(name) && v != null ? [v] : [];
     }));
-  const total = (a: number[]) => a.length === 0 ? null : a.reduce((p, q) => p + q);
+  // Recover the decimal values recorded by the source. The previous
+  // floating-point sum reproduced the same half-tie error as the page.
+  const total = (a: number[]) => a.length === 0 ? null :
+    a.reduce((p, q) => p + Number(q.toFixed(2).replace(".", "")), 0) / 100;
   const avg = (a: number[]) => a.length === 0 ? null : total(a)! / a.length;
   return { reporters, speed: avg(read("speed", /^System/)), dwell: avg(read("dwell", /^System/)),
     online: total(read("online", /^Total$/)), held: total(read("held", / \/ Total$/)),
@@ -119,7 +122,7 @@ function compareWeek(k: Week, i: number, src = service) {
   equal("speed", k.system.speed, want.speed);
   equal("dwell", k.system.dwell, want.dwell);
   equal("online", k.online, want.online);
-  expect(k.held, k.road + " " + i + " held").toBeCloseTo(want.held!, 8);
+  equal("held", k.held, want.held);
   expect(k.commodities.reduce((n,[,v]) => n+v,0), k.road + " " + i + " units").toBeCloseTo(want.units!, 8);
   equal("coal", k.carloads.Coal, want.coal);
 }
@@ -167,6 +170,28 @@ test("portal_map_week keeps counts, rates, provenance and missing observations s
     expect(html).toContain(raw);
 }, 30000);
 
+test("portal_map_week rounds half tenths only after combining the published readings", () => {
+  function panel(road: Road, date: string) {
+    const i = service.weeks.indexOf(date);
+    const view = week(service, road, terminals[road], i);
+    const html = reportHtml(service, i, { [road]: view } as Record<Road, Week>, road, road);
+    return { view, html };
+  }
+  const cp = panel("CPKC", "2022-06-15");
+  check("CP and KCS speed mean", cp.view.system.speed, 25.55);
+  expect(cp.html).toContain('data-figure="speed">25.6</b>');
+  expect(cp.html).toContain("Jun 15, 2022 · CP + KCS mean · 25.6 mph");
+  const dwell = panel("CPKC", "2017-05-24");
+  check("CP and KCS dwell mean", dwell.view.system.dwell, 18.55);
+  expect(dwell.html).toContain('data-figure="dwell">18.6</b>');
+  const cn = panel("CN", "2018-04-11");
+  check("CN trains held sum", cn.view.held, 3.85);
+  expect(cn.html).toContain('data-figure="held">3.9</b>');
+  const up = panel("UP", "2023-05-03");
+  check("UP intermodal units", up.view.carloads.Intermodal, 57673);
+  expect(up.html).toContain("<td>57,673</td><td>37.5</td>");
+});
+
 function verifyTrend(html: string, i: number) {
   const read = [...html.matchAll(/<path data-series="([^"]+)" d="([^"]+)"/g)];
   const values = service.weeks.map((_, j) => sourceWeek("CPKC", j).speed!);
@@ -187,7 +212,7 @@ function verifyTrend(html: string, i: number) {
 }
 
 test("portal_weekly_chart plots both periods on the same dated axis with no bridge", () => {
-  for (const i of [0,423,424,504]) verifyTrend(weeklyChart(service, "CPKC", i),i);
+  for (const i of [0,272,423,424,504]) verifyTrend(weeklyChart(service, "CPKC", i),i);
   const may = weeklyChart(service,"CPKC",424);
   expect(() => verifyTrend(may.replace('"CP + KCS"', '"CP"'),424)).toThrow("reporting break");
   expect(() => verifyTrend(may.replace(/L[\d.]+ [\d.]+/, "L3 3"),424)).toThrow("speed point 1 ");
@@ -229,6 +254,104 @@ async function inputs() {
   };
   return { f, n, routes, solve, groups };
 }
+
+test("portal_map_week rejects a damaged file before redistributing or timing its trains", async () => {
+  const { f, n, routes } = await inputs();
+  const original = weeklyHeaders(service);
+  const validate = (pairs = routes, svc = service) => validateWeekly(n,f,pairs,terminals,svc,original);
+  validate();
+  const first = routes[0]!;
+  check("colocated terminals", routes.filter(r => r.legs.length === 0).map(r => r.miles), [0,0]);
+  expect(() => validate([{} as Route])).toThrow("Unknown or duplicate route");
+  expect(() => validate(routes.filter(r => r.road !== "BNSF"))).toThrow("Missing terminal routes");
+  expect(() => validate(routes.slice(1))).toThrow("Missing terminal routes");
+  expect(() => validate([...routes,first])).toThrow("Unknown or duplicate route");
+  const wrong = (change: Partial<Route>) => () => validate([{ ...first, ...change }, ...routes.slice(1)]);
+  expect(wrong({ miles:first.miles + .1 })).toThrow("route distance");
+  expect(wrong({ legs:[0] })).toThrow("route link");
+  expect(wrong({ legs:[-first.legs[0]!, ...first.legs.slice(1)] })).toThrow("Discontinuous");
+  const other = routes[1]!;
+  check("BNSF test destinations", [first.from, first.to, other.to], ["Barstow, CA", "Denver, CO", "Fort Worth, TX"]);
+  expect(wrong({ legs: other.legs, miles: other.miles })).toThrow("Inconsistent route endpoint");
+  expect(wrong({ legs: [], miles: 0 })).toThrow("Inconsistent route endpoint");
+  const empty = routes.map(r => r.road === "BNSF" ? { ...r, legs: [], miles: 0 } : r);
+  expect(() => validate(empty)).toThrow("Inconsistent route endpoint");
+  const changed = structuredClone(service);
+  const cn = changed.series.CN!.speed!["System (U.S.)"]!;
+  cn.pop();
+  expect(() => validate(routes,changed)).toThrow("weekly readings for CN");
+  cn.push(null);
+  validate(routes, changed);
+  cn[cn.length-1] = 0;
+  validate(routes, changed);
+  cn[cn.length-1] = -5;
+  expect(() => validate(routes,changed)).toThrow("weekly readings for CN");
+  cn[cn.length-1] = 18.456;
+  expect(() => validate(routes,changed)).toThrow("weekly readings for CN");
+  cn[cn.length-1] = 0;
+  changed.weeks[504] = "2026-11-31";
+  expect(() => validate(routes,changed)).toThrow("reporting date");
+  changed.weeks[504] = "2026-11-24";
+  expect(() => validate(routes,changed)).toThrow("reporting date");
+  changed.weeks[504] = "2026-11-25";
+  changed.reporters.CN = "UP";
+  expect(() => validate(routes,changed)).toThrow("weekly reporter for CN");
+  changed.reporters.CN = "CN";
+  const bnsf = changed.series.BNSF!;
+  for (const [field,column] of [["held", "Manifest / Total"], ["speed","Intermodal"]] as const) {
+    const before = bnsf[field]![column]!;
+    delete bnsf[field]![column];
+    expect(() => validate(routes,changed)).toThrow("weekly series for BNSF");
+    bnsf[field]![column] = before;
+    validate(routes,changed);
+  }
+  const cp = changed.series.CP!.carloads!;
+  const { ["Coal / Originated"]: coal, ...partial } = cp;
+  expect(coal).toHaveLength(505);
+  changed.series.CP!.carloads = partial;
+  expect(() => validate(routes,changed)).toThrow("weekly series for CP");
+  changed.series.CP!.carloads = cp;
+  changed.series.BNSF!.carloads = {};
+  expect(() => validate(routes,changed)).toThrow("weekly series for BNSF");
+  console.log("checked the real network, terminal pairs and dated series with absent, shifted and invalid inputs");
+}, 60000);
+
+test("portal_assets_distinct never fills truncated packed arrays with zeros", async () => {
+  const root = join(web, "data/national");
+  const net = await readNetwork(Bun.pathToFileURL(join(root,"lines.bin.gz")).href);
+  const seen = new Set<number>();
+  for (const [x,y] of net.tiles) {
+    const path = join(root, "tiles", x + "_" + y + ".bin.gz");
+    const { links, starts, points } = await tile(Bun.pathToFileURL(path).href);
+    expect(starts.length).toBe(links.length + 1);
+    expect(points.length).toBe(2 * starts.at(-1)!);
+    for (const id of links) {
+      if (id >= net.links || seen.has(id)) throw Error(path + " invalid or duplicate link " + id);
+      seen.add(id);
+    }
+  }
+  check("all network links have one full shape", seen.size, net.links);
+  const raw = Bun.gunzipSync(readFileSync(join(root,"tiles/5_5.bin.gz")));
+  const zipped = (b: Uint8Array<ArrayBuffer>) =>
+    "data:application/gzip;base64," + Buffer.from(Bun.gzipSync(b)).toString("base64");
+  await expect(unpack(zipped(raw.subarray(0,-1)))).rejects.toThrow("Incomplete network array points");
+  const n = new DataView(raw.buffer, raw.byteOffset).getUint32(8, true);
+  const header = JSON.parse(new TextDecoder().decode(raw.subarray(12, 12+n)));
+  const damage = (column: string, index: number, value: number) => {
+    const copy = Uint8Array.from(raw), edited = structuredClone(header);
+    edited.arrays[column][index] = value;
+    const bytes = new TextEncoder().encode(JSON.stringify(edited).padEnd(n));
+    expect(bytes.length).toBe(n);
+    copy.set(bytes,12);
+    return zipped(copy);
+  };
+  await expect(unpack(damage("links",0,4))).rejects.toThrow("Invalid network array links");
+  await expect(unpack(damage("points",3,1))).rejects.toThrow("Invalid network array points");
+  await expect(unpack(damage("points",1,10000))).rejects.toThrow("Invalid network payload length");
+  raw[7] = 1;
+  await expect(unpack(zipped(raw))).rejects.toThrow("Invalid network file signature");
+  console.log("caught damaged signature, offset, count, stride and a truncated coordinate plane in valid gzip streams");
+}, 60000);
 
 test("portal_replay_counts counts each eligible group once and checks both legs on the real engine", async () => {
   const { f, n, routes, solve, groups } = await inputs();

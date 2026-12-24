@@ -32,7 +32,11 @@ export function national() {
     </div>
     <div class="nt-clock">
       <button type="button" class="nt-play" data-play disabled aria-label="Play" aria-pressed="false">${icon("play")}${icon("pause")}</button>
-      <div class="nt-when"><output data-clock aria-live="off">Starting…</output><span data-week-label>Loading reports…</span></div>
+      <div class="nt-when">
+        <output data-clock aria-live="off">Starting…</output>
+        <span data-pending aria-hidden="true"></span>
+        <span data-week-label>Loading reports…</span>
+      </div>
       <div class="nt-seg" role="group" aria-label="Speed">
         <button type="button" data-pace="1" disabled aria-pressed="false">1 h/s</button><button type="button" data-pace="4" disabled aria-pressed="true">4 h/s</button><button type="button" data-pace="24" disabled aria-pressed="false">1 day/s</button>
       </div>

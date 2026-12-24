@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { chapters } from "./chapters";
 import { home, homeNav, searchRows } from "./home";
 import { national } from "./national";
+import { weeklyHeaders } from "./national/data";
 import { networkPath, trainPath, trainViews, viewerNavigation } from "./portal";
 import { origin, shareTags, shell, type Share } from "./layout";
 import { icon } from "./parts";
@@ -193,6 +194,7 @@ function rollingStock() {
 const nationalCss = readFileSync(join(root, "static", "national.css"), "utf8");
 const nationalCssPath = `/assets/national.${hash(nationalCss)}.css`;
 emit(nationalCssPath, nationalCss);
+const serviceBytes = readFileSync(join(nationalDir, "service.json"));
 const nationalData = {
   relief: reliefAssets(),
   stock: rollingStock(),
@@ -200,7 +202,8 @@ const nationalData = {
   facts: nationalFile("facts.bin.gz"),
   routes: nationalFile("routes.json"),
   terminals: nationalFile("terminals.json"),
-  service: nationalFile("service.json"),
+  service: asset("service.json", serviceBytes),
+  headers: weeklyHeaders(JSON.parse(serviceBytes.toString("utf8"))),
   tiles: tileDir,
   // The 3D view of one train: the stage's engine and cars, the extra cars, and the cast parts if they are current.
   line: stage.line,

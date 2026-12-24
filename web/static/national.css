@@ -149,6 +149,9 @@
   gap: 0.15rem;
   min-width: 9.5rem;
 }
+.nt-when [data-pending] {
+  display: none;
+}
 .nt-when output {
   font: 700 1.05rem/1 var(--mono);
   font-variant-numeric: tabular-nums;
@@ -874,6 +877,20 @@
   .nt-when {
     min-width: 0;
     flex: 1 1 calc(100% - 3.5rem);
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.4rem;
+  }
+  .nt-when [data-week-label], .nt-when [data-retry] {
+    grid-column: 1 / -1;
+  }
+  /* Panels cover the usual progress strip. Keep the timing status beside
+     the clock even when the report has scrolled out of view. */
+  .nt-when [data-pending]:not(:empty) {
+    display: block;
+    color: var(--west);
+    align-self: center;
+    text-align: right;
+    font-weight: 650;
   }
   .nt-when span {
     overflow: hidden;
@@ -930,10 +947,28 @@
   .nt-engine {
     bottom: calc(var(--edge) + env(safe-area-inset-bottom) + 3.9rem);
     font-size: 0.72rem;
-    padding: 0.45rem 0.8rem;
+    padding: 0.35rem 0.65rem;
+    width: max-content;
+    max-width: calc(100% - 2 * var(--edge));
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+    line-height: 1.3;
+  }
+  .nt-engine[data-engine="done"] [data-ran] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    column-gap: 0.65rem;
+  }
+  .nt-engine b {
+    white-space: nowrap;
+  }
+  .nt-engine b + b::before {
+    content: none;
   }
   .nt-excursion {
-    bottom: calc(var(--edge) + env(safe-area-inset-bottom) + 6.6rem);
+    bottom: calc(var(--edge) + env(safe-area-inset-bottom) + 7.1rem);
   }
   .nt[data-sheet]:not([data-sheet=""]) .nt-engine,
   .nt[data-sheet]:not([data-sheet=""]) .nt-excursion {
@@ -949,6 +984,78 @@
     text-shadow: 0 1px 3px var(--ink);
   }
 }
+/* On a short screen a bottom sheet covered both the map and the zoom
+   buttons. Keep the clock in one row and the panel beside the map. */
+@media (min-width: 540px) and (max-width: 1079px) and (max-height: 560px) {
+  .nt {
+    --edge: 0.25rem;
+    --panel: clamp(15.5rem, 43vw, 21rem);
+  }
+  .nt-clock {
+    flex-wrap: nowrap;
+    padding: 0.125rem 0.5rem;
+    gap: 0.4rem;
+  }
+  .nt-when {
+    flex: 0 0 13.75rem;
+  }
+  .nt-clock .nt-seg button {
+    padding-inline: 0.35rem;
+  }
+  .nt-side {
+    top: calc(var(--head) + var(--edge) + 3.5rem);
+    bottom: calc(var(--edge) + env(safe-area-inset-bottom) + 3.5rem);
+    left: auto !important;
+    width: var(--panel) !important;
+    max-height: none;
+    padding: 0.65rem;
+  }
+  .nt-tabs, .nt-engine, .nt-excursion {
+    left: auto;
+    right: var(--edge);
+    width: var(--panel);
+    transform: none;
+  }
+  .nt-tabs {
+    padding: 0.125rem;
+  }
+  .nt-tabs button {
+    padding-inline: 0.125rem;
+    font-size: 0.78rem;
+  }
+  .nt-excursion select {
+    flex: 1;
+    margin-inline: 0.16rem;
+    padding-inline: 0.125rem;
+    font-size: 0.82rem;
+  }
+  .nt-excursion button {
+    flex: none;
+    padding-inline: 0.55rem;
+  }
+  .nt-zoom {
+    left: var(--edge);
+    right: auto;
+    top: auto;
+    bottom: calc(var(--edge) + env(safe-area-inset-bottom));
+  }
+  .nt-scale {
+    left: calc(var(--edge) + 8.75rem);
+    top: auto;
+    bottom: calc(var(--edge) + env(safe-area-inset-bottom) + 1.125rem);
+  }
+}
+@media (min-width: 540px) and (max-width: 680px) and (max-height: 560px) {
+  .nt-excursion button svg {
+    display: none;
+  }
+}
+@media (max-width: 539px) and (max-height: 602px) {
+  .nt-side {
+    max-height: max(6.5rem, calc(100% - var(--head) - 25.125rem - env(safe-area-inset-bottom)));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nt-spin, .nt-engine[data-engine="busy"] .nt-dot {
     animation: none;

@@ -96,7 +96,7 @@ ${sourceRows(k, "held")}${sourceRows(k, "origins")}`;
 function departures(k: Week) {
   const rows = KINDS.map(kind => {
     const speed = k.speed[kind], count = k.carloads[kind];
-    const daily = count === null || speed === undefined || speed <= 0 ? null : count / CARS[kind] / 7;
+    const daily = count === null || speed === undefined || speed <= 0 ? null : count / (7 * CARS[kind]);
     return `<tr data-kind="${kind}"><th scope="row">${kind}</th><td>${value(speed, 1)}${k.speedFrom[kind] === "System" ? "*" : ""}</td>
 <td>${value(count)}</td><td>${daily !== null && daily > 0 && daily < .05 ? "&lt;0.1" : value(daily, 1)}</td></tr>`;
   });

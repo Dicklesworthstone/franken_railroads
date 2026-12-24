@@ -7,7 +7,7 @@
  * twin assumes, and the page says what it assumed.
  */
 import { command, threads } from "../client/engine";
-import type { Facts, Network, Route, Service, Terminal } from "./data";
+import { weeklyHeaders, type Facts, type Network, type Route, type Service, type Terminal } from "./data";
 
 export const ROADS = ["BNSF", "UP", "CSXT", "NS", "CN", "CPKC"] as const;
 export type Road = (typeof ROADS)[number];
@@ -63,17 +63,20 @@ export function reportersOn(road: Road, date: string): string[] {
   return [road === "CSXT" ? "CSX" : road];
 }
 
-function available(xs: Reading[]) {
-  return xs.filter((x): x is number => x !== null);
+// national_data.py publishes hundredths. Add them as integers so, for
+// example, the mean of 25.4 and 25.7 is 25.55 when formatted to tenths.
+function aggregate(xs: Reading[], mode: "sum" | "mean") {
+  let hundredths = 0, count = 0;
+  for (const value of xs) {
+    if (value === null) continue;
+    hundredths += Math.round(value * 100);
+    count++;
+  }
+  if (!count) return null;
+  return hundredths / (mode === "mean" ? 100 * count : 100);
 }
-export function sum(xs: Reading[]) {
-  const values = available(xs);
-  return values.length ? values.reduce((a, b) => a + b, 0) : null;
-}
-function mean(xs: Reading[]) {
-  const values = available(xs);
-  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
-}
+export const sum = (xs: Reading[]) => aggregate(xs, "sum");
+const mean = (xs: Reading[]) => aggregate(xs, "mean");
 
 function observation(svc: Service, reporter: string, w: number): Observations {
   const source = svc.series[reporter];
@@ -91,6 +94,99 @@ const systemKey = (reporter: string) => reporter === "CN" ? "System (U.S.)" : "S
 export const system = (o: Observations, field: "speed" | "dwell") => o[field][systemKey(o.reporter)] ?? null;
 export const kindSpeed = (o: Observations, kind: Kind) =>
   Object.entries(o.speed).find(([k]) => SPEED_KEY[kind].test(k))?.[1] ?? null;
+
+/** Check the relationships between the files before allocating any trains.
+ * A null is an observation gap. Losing a column or a whole route must not
+ * silently reallocate that traffic to the remaining pairs. */
+export function validateWeekly(net: Network, facts: Facts, routes: Route[],
+  terminals: Record<string, Record<string, Terminal | null>>, service: Service,
+  expected: ReturnType<typeof weeklyHeaders>) {
+  if (!Array.isArray(service?.weeks) || !service.weeks.length) throw Error("Missing reporting dates.");
+  const reporters = new Set<string>();
+  if (service.weeks.length !== expected.weeks.length) throw Error("Missing reporting dates.");
+  for (const [i, date] of service.weeks.entries()) {
+    if (date !== expected.weeks[i] || !/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date)) ||
+        new Date(date).toISOString().slice(0, 10) !== date || (i && date <= service.weeks[i - 1]!))
+      throw Error("Invalid reporting date.");
+    for (const road of ROADS) for (const name of reportersOn(road, date)) {
+      if (service.reporters?.[name] !== road) throw Error(`Wrong weekly reporter for ${road}.`);
+      reporters.add(name);
+    }
+  }
+  const actual = weeklyHeaders(service);
+  for (const name of reporters) {
+    const src = service.series?.[name];
+    const key = systemKey(name);
+    if (!src?.speed?.[key] || !src.dwell?.[key] || !src.online?.Total ||
+        !Object.keys(src.held ?? {}).some(k => k.endsWith(" / Total")) ||
+        !Object.keys(src.carloads ?? {}).some(k => k.endsWith(" / Originated")) ||
+        actual.reporters[name] !== expected.reporters[name])
+      throw Error(`Missing weekly series for ${name}.`);
+    for (const measure of Object.values(src)) {
+      for (const sequence of Object.values(measure)) {
+        if (!Array.isArray(sequence) || sequence.length !== service.weeks.length ||
+            sequence.some(v => v !== null && (v < 0 || !Number.isSafeInteger(Math.round(v * 100)) ||
+              Math.round(v * 100) / 100 !== v)))
+          throw Error(`Invalid weekly readings for ${name}.`);
+      }
+    }
+  }
+
+  if (!Array.isArray(routes) || !routes.length || facts.nodeid.length !== net.nodes ||
+      [facts.arc, facts.miles, facts.sub, facts.yard, facts.flags, facts.zone, facts.state].some(a => a.length !== net.links))
+    throw Error("Incomplete map inputs.");
+  // national_routes.py places all located terminals on the railroad's
+  // largest connected component, then emits each ordered pair exactly once.
+  const pairs = new Set<string>();
+  const key = (road: string, a: string, b: string) => JSON.stringify([road, a, b]);
+  for (const road of ROADS) {
+    const located: string[] = [];
+    for (const [name, place] of Object.entries(terminals?.[road] ?? {})) {
+      if (place === null) continue;
+      if (!Number.isFinite(place.x) || !Number.isFinite(place.y) || !(place.points > 0))
+        throw Error(`Invalid ${road} terminal.`);
+      located.push(name);
+    }
+    if (!located.length) throw Error(`Missing terminals for ${road}.`);
+    for (const a of located) for (const b of located) if (a !== b) pairs.add(key(road, a, b));
+  }
+  // A route for a different pair can itself be continuous and the right
+  // length. All paths to/from a given terminal must agree on its node.
+  const nodes = new Map<string, number>();
+  const colocated: [string, string][] = [];
+  function bind(terminal: string, node: number) {
+    if (nodes.has(terminal) && nodes.get(terminal) !== node) throw Error("Inconsistent route endpoint.");
+    nodes.set(terminal, node);
+  }
+  for (const { road, from, to, legs, miles } of routes) {
+    const bit = net.roads.indexOf(road);
+    if (!pairs.delete(key(road, from, to)) || bit < 0 || !Array.isArray(legs))
+      throw Error("Unknown or duplicate route.");
+    let start: number | undefined, end: number | undefined, distance = 0;
+    for (const leg of legs) {
+      const j = Math.abs(leg) - 1;
+      if (!Number.isInteger(leg) || j < 0 || j >= net.links || !(net.rights[j]! & (1 << bit)) ||
+          !["M", "S", "Y"].includes(net.nets[net.net[j]!]!))
+        throw Error(`Invalid ${road} route link.`);
+      const entry = leg > 0 ? net.a[j]! : net.b[j]!;
+      if (end !== undefined && end !== entry) throw Error(`Discontinuous ${road} route.`);
+      start ??= entry;
+      end = leg > 0 ? net.b[j] : net.a[j];
+      distance += facts.miles[j]!;
+    }
+    if (distance / 1000 !== miles) throw Error(`Invalid ${road} route distance.`);
+    const a = JSON.stringify([road, from]), b = JSON.stringify([road, to]);
+    if (start === undefined || end === undefined) colocated.push([a, b]);
+    else {
+      bind(a, start);
+      bind(b, end);
+    }
+  }
+  if (pairs.size) throw Error("Missing terminal routes.");
+  for (const [a, b] of colocated) {
+    if (!nodes.has(a) || nodes.get(a) !== nodes.get(b)) throw Error("Inconsistent route endpoint.");
+  }
+}
 
 /** The chart and the headline use the same reporters, readings and unweighted mean. */
 export function systemSpeed(svc: Service, road: Road, w: number) {
@@ -345,7 +441,8 @@ export function tripTimer(replay: (input: string, cancelled: () => boolean) => P
 }
 
 export const timeAll = tripTimer((input, cancelled) =>
-  command(["replay-corridor", "--scenario", "trip.json"], { "trip.json": input }, false, cancelled));
+  command(["replay-corridor", "--scenario", "trip.json"], { "trip.json": input }, false,
+    { cancelled, replyMs: 60_000 }));
 
 export interface Moving {
   group: Group;

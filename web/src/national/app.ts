@@ -7,9 +7,11 @@ import { Boarding } from "../ride/session";
 import type { CarModel } from "../ride/consist";
 import { boardable, crossing, openingTrain, type Passage } from "../ride/places";
 import type { Asset, ReliefIndex } from "../ride/relief";
-import { CARS, KINDS, ROADS, WEEK, plan, reportersOn, stretch, timeAll, trains, week, type Group, type Road, type Week } from "./ops";
+import { CARS, KINDS, ROADS, WEEK, plan, stretch, timeAll, trains, validateWeekly, week, type Group, type Road, type Week } from "./ops";
 
-declare const __NATIONAL__: { lines: string; facts: string; routes: string; terminals: string; service: string; tiles: string; line: string; fleet: CarModel[]; kits: string; packs: Record<string, string>; source: string; relief: ReliefIndex; stock: Record<string, Asset> };
+declare const __NATIONAL__: { lines: string; facts: string; routes: string; terminals: string; service: string;
+  headers: ReturnType<typeof import("./data").weeklyHeaders>;
+  tiles: string; line: string; fleet: CarModel[]; kits: string; packs: Record<string, string>; source: string; relief: ReliefIndex; stock: Record<string, Asset> };
 const urls = __NATIONAL__;
 
 const COLOUR: Record<string, [number, number, number]> = {
@@ -52,6 +54,7 @@ export async function mount(root: HTMLElement) {
   const engine = $("[data-engine]");
   const ran = $("[data-ran]");
   const clock = $("[data-clock]");
+  const pending = $("[data-pending]");
   const result = $("[data-result]");
   const panel = $("[data-report]");
   const slider = $<HTMLInputElement>("[data-week]");
@@ -65,6 +68,7 @@ export async function mount(root: HTMLElement) {
   const state = (phase: "busy" | "failed" | "done", message: string) => {
     engine.dataset.engine = phase;
     engine.setAttribute("aria-busy", String(phase === "busy"));
+    if (phase !== "busy") pending.textContent = "";
     result.textContent = message;
   };
   function failure(message: string, action: string, again: () => void, track = false) {
@@ -90,28 +94,29 @@ export async function mount(root: HTMLElement) {
 
   // Get the track started first. The independent reports can travel while it
   // downloads, but a failure there must still leave a usable track map.
-  const lines = network(urls.lines);
-  const reportData = async (url: string) => {
-    const response = await fetch(url);
-    if (!response.ok) throw Error(`Report input ${url} returned HTTP ${response.status}.`);
-    return response.json();
-  };
+  const lines = network(urls.lines, AbortSignal.timeout(60_000));
   async function readWeekly() {
+    // Each retry starts a fresh set. Cancel any outstanding siblings when
+    // one file fails, including an unresponsive server that never sends EOF.
+    const loading = new AbortController();
+    const signal = AbortSignal.any([loading.signal, AbortSignal.timeout(60_000)]);
+    const reportData = async (url: string) => {
+      const response = await fetch(url, { signal });
+      if (!response.ok) throw Error(`Report input ${url} returned HTTP ${response.status}.`);
+      return response.json();
+    };
     try {
       const data = await Promise.all([
-        readFacts(urls.facts),
+        readFacts(urls.facts, signal),
         reportData(urls.routes).then(j => j.routes as Route[]),
         reportData(urls.terminals),
         reportData(urls.service).then(j => j as Service),
       ]);
-      const [, pairs, locations, service] = data;
-      if (!Array.isArray(pairs) || !pairs.length || !service?.weeks?.length ||
-          !service.weeks.every((date, i) => /^\d{4}-\d\d-\d\d$/.test(date) && Number.isFinite(Date.parse(date)) &&
-            (!i || date > service.weeks[i-1]!) && ROADS.every(road => locations?.[road] &&
-              reportersOn(road, date).every(who => service.series?.[who]))))
-        throw Error("Incomplete weekly report inputs.");
+      validateWeekly(await lines, ...data, urls.headers);
       return { data };
     } catch (error) {
+      if (signal.aborted) return { error: Error("Weekly report download timed out.") };
+      loading.abort();
       return { error };
     }
   }
@@ -170,8 +175,15 @@ export async function mount(root: HTMLElement) {
     };
     const left = r(".nt-left"), right = r(".nt-right") ?? r(".nt-about");
     const sheet = compact.matches && (left ?? right);
-    const head = r(".nt-head"), foot = sheet || r(".nt-engine") || r(".nt-tabs");
-    const top = sheet ? r(".nt-zoom") ?? head : head;
+    const head = r(".nt-head"), tabs = r(".nt-tabs"), zoom = r(".nt-zoom");
+    // With tabs beside the zoom controls the panel shares the right edge
+    // with the ride controls, so opening a report leaves the map in place.
+    if (compact.matches && tabs && zoom && zoom.right <= tabs.left) {
+      return mapArea(box.width, box.height, head ? head.bottom - box.top : 0,
+        zoom.top - box.top, 0, tabs.left - box.left);
+    }
+    const foot = sheet || (compact.matches && r(".nt-excursion")) || r(".nt-engine") || tabs;
+    const top = sheet ? zoom ?? head : head;
     return mapArea(box.width, box.height, top ? top.bottom - box.top : 0, foot ? foot.top - box.top : box.height,
       left && !sheet ? left.right - box.left : 0, right && !sheet ? right.left - box.left : box.width);
   };
@@ -411,17 +423,19 @@ export async function mount(root: HTMLElement) {
     });
   }
   function scaleBar() {
-    const { width, miles } = mapScale(map.view.scale, map.width < 375 ? 78 : 110);
+    const narrow = map.width < 375 || (map.width < 660 && map.height <= 560);
+    const { width, miles } = mapScale(map.view.scale, narrow ? 78 : 110);
     $("[data-scale-bar]").style.width = width + "px";
     $("[data-scale]").textContent = `${miles < 1 ? miles : fixed(miles)} mi`;
   }
 
   /* ---------- Pointing at the track ---------- */
   let facts: Facts | null = null;
-  /** The train drawn nearest a point of the screen, within a few pixels. */
-  function trainAt(sx: number, sy: number) {
-    let best = 14 * 14, which = -1;
+  /** The nearest point on a drawn car, with a 14px hit radius for a direct tap. */
+  function trainAt(sx: number, sy: number, radius = 14, kind?: string | null) {
+    let best = radius * radius, which = -1;
     for (let i = 0; i < drawnPieces; i++) {
+      if (kind && shown[pieceTrain[i]!]?.g.kind !== kind) continue;
       const p = i * 7;
       const [ax, ay] = map.toScreen(pieces[p]!, pieces[p + 1]!), [bx, by] = map.toScreen(pieces[p + 2]!, pieces[p + 3]!);
       const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
@@ -521,22 +535,18 @@ export async function mount(root: HTMLElement) {
       });
     });
   }
-  // From the panel (and the keyboard): the train drawn nearest the middle of the map.
+  // On a phone the centre of the canvas itself can be under a panel.
+  function mapCentre(): [number, number] {
+    if (!compact.matches) return [map.width / 2, map.height / 2];
+    const { cx, cy } = open();
+    return [cx, cy];
+  }
   $("[data-ride-any]").addEventListener("click", () => {
     // A developer's switch: ?rdkind=Intermodal (or Coal, Grain, …) rides the nearest train of that kind.
     const kind = new URLSearchParams(location.search).get("rdkind");
-    const [cx, cy] = boardingCentre ? map.toScreen(...boardingCentre) : [map.width / 2, map.height / 2];
-    let best = Infinity, which = -1;
-    for (let i = 0; i < drawnPieces; i++) {
-      if (kind && String(shown[pieceTrain[i]!]?.g.kind) !== kind) continue;
-      const [sx, sy] = map.toScreen(pieces[i * 7]!, pieces[i * 7 + 1]!);
-      const d = (sx - cx) ** 2 + (sy - cy) ** 2;
-      if (d < best) {
-        best = d;
-        which = pieceTrain[i]!;
-      }
-    }
-    if (which >= 0) open3d(shown[which]!, rideButton);
+    const [cx, cy] = boardingCentre ? map.toScreen(...boardingCentre) : mapCentre();
+    const train = trainAt(cx, cy, Infinity, kind);
+    if (train) open3d(train, rideButton);
   });
 
   function choose(sx: number, sy: number) {
@@ -571,7 +581,7 @@ export async function mount(root: HTMLElement) {
   }
   function showPanel(next: string, moveFocus: boolean) {
     if (next !== "about") boardingCentre = undefined;
-    else if (root.dataset.sheet !== "about") boardingCentre = [map.view.x, map.view.y];
+    else if (root.dataset.sheet !== "about") boardingCentre = map.toMap(...mapCentre());
     root.dataset.sheet = next;
     tip.hidden = true;
     pressed("[data-tab]", o => o.dataset.tab === next);
@@ -670,6 +680,7 @@ export async function mount(root: HTMLElement) {
     drawTrains();
     ran.title = "";
     ran.textContent = "Preparing the new week…";
+    pending.textContent = "Timing trips…";
     panel.setAttribute("aria-busy","true");
     delete panel.dataset.view;
     delete panel.dataset.reportWeek;
@@ -708,6 +719,7 @@ export async function mount(root: HTMLElement) {
         if (done === 1 || now - notice > 140) {
           notice = now;
           ran.innerHTML = `<b>replay-corridor</b> has timed ${fixed(done)} of ${fixed(total)} trips`;
+          pending.textContent = Math.floor(100 * done / total) + "% timed";
         }
         if (!playing && now - lastDraw >= (drawnPieces ? 1000 : 32)) {
           lastDraw = now;
