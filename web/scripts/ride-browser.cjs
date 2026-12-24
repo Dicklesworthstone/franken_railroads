@@ -192,12 +192,24 @@ async function visit(browser, width, gpu, run) {
       if (!result.playing) {
         assert.equal(result.caption, "Replay");
         assert.ok((result.twin - result.start) * result.pace >= result.destination);
+        const arrival = result;
         await page.locator("[data-r=pause]").click();
-        await page.waitForFunction(() => window.__ride?.state().playing);
+        // Replay rewinds the clock in the click handler. The locomotive
+        // remains at the terminus until the next draw. Starting the motion
+        // check there would require the train to travel past its last point.
+        await page.waitForFunction(({ frames, twin, sHead }) => {
+          const now = window.__ride?.state();
+          return now?.playing && now.frames > frames && now.twin < twin && now.sHead < sHead;
+        }, { frames: arrival.frames, twin: arrival.twin, sHead: arrival.sHead });
         result = await read();
+        assert.equal(result.trace, arrival.trace);
+        assert.ok(result.twin < arrival.twin && result.sHead < arrival.sHead, "Replay must show the approach before testing motion");
         event("approach", { tag, result });
       }
-      await page.waitForFunction((s) => window.__ride?.state().sHead > s, result.sHead);
+      await page.waitForFunction(({ s, t }) => {
+        const now = window.__ride?.state();
+        return now?.sHead > s && now.twin > t;
+      }, { s: result.sHead, t: result.twin });
       return read();
     };
     let firstOpening = true;
