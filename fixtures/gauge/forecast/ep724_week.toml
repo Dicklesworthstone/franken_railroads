@@ -1,0 +1,21 @@
+# BD-0023.3, PO-EPI-13. Synthetic seven-day EP 724 fixture, no live observations.
+# UTC milliseconds. Eastern standard time is UTC-05 throughout this example.
+origin = 1767411000000       # Friday 2026-01-02 22:30 ET
+start = 1767416460000        # Saturday 2026-01-03 00:01 ET
+end = 1768021140000          # Friday 2026-01-09 23:59 ET
+week_late = 1768021260000    # Saturday 2026-01-10 00:01 ET
+before_filing = 1768413600000 # Wednesday 2026-01-14 13:00 ET
+filing = 1768428000000       # Wednesday 2026-01-14 17:00 ET
+published = 1768435200000    # Wednesday 2026-01-14 19:00 ET
+close = 1768496400000        # Thursday 2026-01-15 12:00 ET
+correction = 1768582800000   # Friday 2026-01-16 12:00 ET
+rescore = 1768669200000      # Saturday 2026-01-17 12:00 ET
+next_origin = 1768755600000  # Sunday 2026-01-18 12:00 ET
+
+# Issued medians, including the competing submission for the same slot.
+candidate = 8
+comparator = 6
+competing = 10
+fallback = 9
+observed = 10
+corrected = 11
