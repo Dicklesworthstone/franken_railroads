@@ -158,24 +158,24 @@ pub(super) struct Selection {
 // nonadjacent vintages. Equality is possible only at two closed endpoints.
 fn consistent_prefix(
     order: &[VintageRef],
-    ranks: &BTreeMap<VintageRef, usize>,
-    dates: &BTreeMap<VintageRef, Bounds<UtcMillis>>,
+    ranked_dates: &BTreeMap<VintageRef, Bounds<UtcMillis>>,
+    findings: &[ReleaseFinding],
 ) -> usize {
     let latest = |bounds: &Bounds<UtcMillis>| match *bounds.upper() {
         Bound::Open(t) => Some((t, false)),
         Bound::Closed(t) => Some((t, true)),
         Bound::Unbounded => None,
     };
-    // Every witnessed vintage omitted from a contiguous prefix must be
-    // capable of following it, even if its exact rank is unknown.
-    let mut upper = dates
+    // A missing rank or disputed payload breaks the proof at that vintage.
+    // Its witnessed publication can still contradict the preceding prefix.
+    let mut upper = findings
         .iter()
-        .filter(|(v, _)| !ranks.contains_key(*v))
-        .filter_map(|(_, bounds)| latest(bounds))
+        .filter(|f| f.witnessed() && !ranked_dates.contains_key(&f.release.vintage))
+        .filter_map(|f| latest(&f.release.published))
         .min();
     let mut end = order.len();
     for (index, v) in order.iter().enumerate().rev() {
-        let Some(bounds) = dates.get(v) else {
+        let Some(bounds) = ranked_dates.get(v) else {
             end = index;
             continue;
         };
@@ -325,10 +325,11 @@ impl Acquisition {
         }
         // Missing, uncertain or contradictory evidence breaks the proved
         // prefix. A witnessed partial release, however, can be skipped.
-        let dates = findings
+        let ranked_dates = findings
             .iter()
             .filter(|f| {
                 f.witnessed()
+                    && ranks.contains_key(&f.release.vintage)
                     && f.disposition != UncertainPublication
                     && payloads
                         .get(&f.release.vintage)
@@ -336,7 +337,7 @@ impl Acquisition {
             })
             .map(|f| (f.release.vintage, f.release.published))
             .collect();
-        let proved = consistent_prefix(&self.publisher_order, &ranks, &dates);
+        let proved = consistent_prefix(&self.publisher_order, &ranked_dates, &findings);
         let mut unproved = false;
         for finding in &mut findings {
             let v = finding.release.vintage;

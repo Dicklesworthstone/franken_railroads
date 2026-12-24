@@ -622,6 +622,32 @@ fn only_witnessed_payloads_on_the_pinned_cut_enter_review() {
 }
 
 #[test]
+fn disputed_earlier_publication_still_constrains_the_prefix() {
+    for order in [vec![vintage(2)], vec![vintage(2), vintage(1)]] {
+        let mut service = out_of_order();
+        // The two first workbooks disagree on the value but both date
+        // from before the second. Neither omission nor reversal can make
+        // the second workbook the first publisher release.
+        service.add(1, 11);
+        service.primary.publisher_order = order;
+        let (mut ledger, f) = single(service, plan());
+        let result = resolve_now(&mut ledger, f);
+        let r = row(&ledger, f);
+        eprintln!(
+            "disputed earlier vintage, prefix {:?}: {result:?}",
+            r.publisher_order
+        );
+        assert_eq!(r.decision, Decision::Missing(MissingReason::Discrepancy));
+        assert_eq!(r.primary_units(), 0);
+        assert!(r.releases.iter().any(|finding| {
+            finding.release.vintage == vintage(2)
+                && finding.disposition == ReleaseDisposition::UnprovedOrder
+        }));
+        assert_eq!(ledger.slots.discrepancies().len(), 1);
+    }
+}
+
+#[test]
 fn unrelated_discrepancy_does_not_erase_a_proven_release() {
     for (rule, conflict, expected) in [
         (VintageRule::FirstEligible, 0, 1),
