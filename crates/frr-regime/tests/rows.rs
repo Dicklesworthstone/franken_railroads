@@ -23,6 +23,9 @@ const LAW_BYTES: &[u8] = b"stand-in for a retrieved eCFR page";
 const DOCKET_BYTES: &[u8] = b"stand-in for a retrieved Federal Register notice";
 const URL: &str = "https://www.ecfr.gov/current/title-49";
 
+/// Whether a window holds at a date, written out by hand for test 3.
+type Holds = Box<dyn Fn(CivilDate) -> bool>;
+
 fn date(year: i32, month: u8, day: u8) -> CivilDate {
     CivilDate::new(year, month, day).unwrap()
 }
@@ -267,7 +270,7 @@ fn part_1145_not_operative() {
 #[test]
 fn docket_never_changes_operative() {
     let d = date;
-    let windows: Vec<(&str, ValidWindow, Box<dyn Fn(CivilDate) -> bool>)> = vec![
+    let windows: Vec<(&str, ValidWindow, Holds)> = vec![
         (
             "[2026-01-01, inf)",
             from(d(2026, 1, 1)),
