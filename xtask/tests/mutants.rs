@@ -2,7 +2,7 @@
 //!
 //! Note on proof scope: the `mutants_verdict_*` cases below are unit-level parser
 //! tests over real captured libtest `--nocapture` outputs; the live potency proof
-//! across all 19 registered mutants on both reference ISAs is the nightly CI jobs
+//! across all registered mutants on both reference ISAs is the nightly CI jobs
 //! (`mutation-x86_64-linux` and `mutation-aarch64-macos` in `.github/workflows/lanes.yml`).
 
 use std::fs;
@@ -96,7 +96,7 @@ MUTANT_ACTIVATED: mut-adm-prefix-capability (matched `fsci_opt::linprog::Highs` 
 ";
 
 /// Committed `crates/frr-harness/mutations/registry.toml` validates cleanly against the real
-/// workspace with all 184 rows, zero unregistered `mut-*` features, and every kill function present.
+/// workspace with all 188 rows, zero unregistered `mut-*` features, and every kill function present.
 #[test]
 fn mutants_registry_complete() {
     let repo = repo_root();
@@ -104,8 +104,8 @@ fn mutants_registry_complete() {
         .unwrap_or_else(|errs| panic!("committed mutation registry failed validation: {errs:#?}"));
     assert_eq!(
         reg.mutant.len(),
-        184,
-        "committed registry must register all 184 workspace mutants"
+        188,
+        "committed registry must register all 188 workspace mutants"
     );
     eprintln!(
         "mutants_registry_complete: validated {} registered mutants across workspace",
@@ -141,6 +141,36 @@ fn library_mutants_validate_wiring_and_qualified_kills() {
             "sweep::tests::cancel_partial_not_published",
             "sweep::tests::missing_partial_case",
             "src/sweep_tests.rs",
+        ),
+        (
+            "nested-traversal",
+            "lib:forecast::close::tests",
+            "lib:forecast::../close::tests",
+            "invalid library test suite",
+        ),
+        (
+            "empty-component",
+            "lib:forecast::close::tests",
+            "lib:forecast::::tests",
+            "invalid library test suite",
+        ),
+        (
+            "unwired-child",
+            "lib:forecast::close::tests",
+            "lib:forecast::absent::tests",
+            "not wired",
+        ),
+        (
+            "nested-wrong-suite",
+            "forecast::close::tests::pair_late_comparator",
+            "forecast::tests::pair_late_comparator",
+            "outside forecast::close::tests",
+        ),
+        (
+            "missing-nested-unit",
+            "forecast::close::tests::pair_late_comparator",
+            "forecast::close::tests::absent_kill",
+            "src/forecast/close/tests.rs",
         ),
     ] {
         let path = scratch_dir(label).join("registry.toml");
@@ -481,7 +511,7 @@ fn mutants_live_one() {
         report.mutants[0].failed,
         vec!["runner_exit_one_rejected".to_owned()]
     );
-    assert_eq!(report.summary.registered, 184);
+    assert_eq!(report.summary.registered, 188);
     assert_eq!(report.summary.killed, 1);
     assert_eq!(report.summary.survived, 0);
     assert_eq!(report.summary.invalid_run, 0);

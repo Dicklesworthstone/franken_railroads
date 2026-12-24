@@ -1,9 +1,11 @@
-//! BD-0022.1. Admission of an immutable forecast, followed by a separate
-//! clock attachment to the exact durable anchor. No host clock or store I/O.
+//! Immutable forecast admission, post-commit clock attachment and registered
+//! close against the acquisition cut. No host clock or store I/O.
 mod clock;
+mod close;
 mod issuance;
 mod slot;
 pub use clock::*;
+pub use close::*;
 pub use slot::*;
 
 use crate::{

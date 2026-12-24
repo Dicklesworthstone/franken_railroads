@@ -1,7 +1,7 @@
 # Registered §39.6 feature-gated potency mutants (BD-0047, plan §39.6).
 #
 # Every `mut-*` Cargo feature declared by any workspace member MUST appear here
-# with its package, integration test target, exact discriminating kill test(s),
+# with its package, integration target or library suite, exact kill test(s),
 # and owning bead. `cargo xtask mutants` validates completeness against the
 # workspace manifests and test files before running any baseline or mutant.
 
@@ -1335,6 +1335,34 @@ package = "frr-claim"
 test = "forecast_admit"
 kills = ["slot_conflict"]
 bead = "BD-0022.1"
+
+[[mutant]]
+id = "mut-epi13-pair-on-late-comparator"
+package = "frr-claim"
+test = "lib:forecast::close::tests"
+kills = ["forecast::close::tests::pair_late_comparator"]
+bead = "BD-0022.2"
+
+[[mutant]]
+id = "mut-close-first-caller-wins"
+package = "frr-claim"
+test = "lib:forecast::close::tests"
+kills = ["forecast::close::tests::first_eligible_release", "forecast::close::tests::partial_week_coverage"]
+bead = "BD-0022.2"
+
+[[mutant]]
+id = "mut-close-arrival-order"
+package = "frr-claim"
+test = "lib:forecast::close::tests"
+kills = ["forecast::close::tests::first_eligible_release", "forecast::close::tests::partial_week_coverage"]
+bead = "BD-0022.2"
+
+[[mutant]]
+id = "mut-close-revision-extra-unit"
+package = "frr-claim"
+test = "lib:forecast::close::tests"
+kills = ["forecast::close::tests::revision_zero_units"]
+bead = "BD-0022.2"
 
 [[mutant]]
 id = "mut-flag-setter"

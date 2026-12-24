@@ -30,6 +30,11 @@ mut-epi13-caller-stamp = []
 mut-epi13-pre-write-sample = []
 mut-epi13-borrow-reading = []
 mut-epi13-last-write-wins = []
+# BD-0022.2 resolution, pairing and revision controls (PO-EPI-13).
+mut-epi13-pair-on-late-comparator = []
+mut-close-first-caller-wins = []
+mut-close-arrival-order = []
+mut-close-revision-extra-unit = []
 # BD-0022.3 forecast scoring, exercised only by the mutation runner.
 mut-score-is-half-penalty = []
 mut-score-skill-zero-baseline = []

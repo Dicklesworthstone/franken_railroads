@@ -28,7 +28,9 @@ note = "12000 -> 17000 by record LOC-0001-frr-core (owner decision 2026-12-04)"
 
 [[crate]]
 name = "frr-claim"
-cap = 10000
+cap = 12000
+record = "LOC-0003-frr-claim"
+note = "10000 -> 12000 by record LOC-0003-frr-claim (owner decision 2026-12-24)"
 
 [[crate]]
 name = "frr-store"
@@ -247,3 +249,12 @@ responsibility = "frr-harness production stood at 9998 of its 10000 cap (loc lan
 verification = "cargo xtask loc in every lane fails loc/over-cap above 12000 and loc/cap-changed-unreviewed for any further change without a reviewed record; loc_caps_match_plan pins this override; FoggySpring checks the frr-harness production count when batch-verifying BD-0051."
 reviewed_by = "owner (operator decision on FoggySpring's frr-harness cap question, 2026-12-04, option 'Raise to 12,000')"
 date = "2026-12-04"
+
+[[record]]
+id = "LOC-0003-frr-claim"
+scope = "frr-claim"
+allows = 12000
+responsibility = "At 3d83290 frr-claim used 9953 of 10000 production lines after the test-only builders moved out in d4a255d. BD-0022.2 (frr-lye.4.3) adds registered forecast close, publisher release selection, atomic paired scores and revision handling. The first measured implementation used 11515 production lines. Section 35.1 assigns the forecast ledger to Gauge alongside admission and scoring."
+verification = "xtask loc enforces 12000. loc_caps_match_plan pins the original 10000 and this reviewed limit. Retire this exception if the crate returns to the plan cap. Any further increase requires separate review."
+reviewed_by = "owner (2026-12-24, option 'Approve 12,000 lines for frr-claim')"
+date = "2026-12-24"

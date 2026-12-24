@@ -107,14 +107,17 @@ pub trait SlotAppend {
 pub enum Injection {
     CrashBeforeWitness,
     LoseReplyAfterWitness,
+    LoseReplyAfterClose,
     DelayAckUntil(UtcMillis),
 }
 
-pub struct MemorySlots {
+pub struct MemorySlots<R = ()> {
     cell: CellId,
     sequence: u64,
     first_known: UtcMillis,
     entries: BTreeMap<ForecastSlotRef, ForecastRegistration>,
+    pub(super) reader: R,
+    pub(super) closes: super::close::CloseBook,
     pub inject: Option<Injection>,
 }
 
@@ -125,7 +128,30 @@ impl MemorySlots {
             first_known,
             sequence: 0,
             entries: BTreeMap::new(),
+            reader: (),
+            closes: super::close::CloseBook::default(),
             inject: None,
+        }
+    }
+}
+
+impl<R> MemorySlots<R> {
+    pub(super) fn advance_sequence(&mut self) -> Result<(), SlotFault> {
+        self.sequence = self.sequence.checked_add(1).ok_or(SlotFault::RegionLimit)?;
+        Ok(())
+    }
+
+    /// Open a service view over the same committed history. Only the test
+    /// port permits replacing its read adapter this way.
+    pub fn with_resolution<T: super::ResolutionRead>(self, reader: T) -> MemorySlots<T> {
+        MemorySlots {
+            cell: self.cell,
+            sequence: self.sequence,
+            first_known: self.first_known,
+            entries: self.entries,
+            closes: self.closes,
+            reader,
+            inject: self.inject,
         }
     }
 }
@@ -137,7 +163,7 @@ fn registration_stamp(known: UtcMillis, anchor: CommitAnchor) -> RecordStamp {
     )
 }
 
-impl SlotAppend for MemorySlots {
+impl<R> SlotAppend for MemorySlots<R> {
     fn read_slot(&self, slot: ForecastSlotRef) -> Option<&ForecastRegistration> {
         self.entries.get(&slot)
     }
@@ -165,7 +191,7 @@ impl SlotAppend for MemorySlots {
         } else if expected.is_some() {
             return Err(SlotFault::KeyConflict);
         }
-        self.sequence = self.sequence.checked_add(1).ok_or(SlotFault::RegionLimit)?;
+        self.advance_sequence()?;
         let mut bytes = b"frr.forecast.commit/1".to_vec();
         bytes.extend(self.cell.to_bytes());
         bytes.extend(self.sequence.to_be_bytes());

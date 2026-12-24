@@ -249,6 +249,50 @@ fn load_workspace_packages(repo: &Path) -> Result<BTreeMap<String, WorkspacePack
     }
 }
 
+/// Resolve only ordinary file-backed Rust modules and the existing top-level
+/// `#[path = "<module>_tests.rs"]` convention. Registry data is a Rust suite
+/// name, never an arbitrary filesystem path.
+fn library_test_path(package: &Path, suite: &str) -> Result<String, String> {
+    let invalid = || format!("invalid library test suite {suite}");
+    let unwired = || format!("library test suite {suite} is not wired");
+    let modules = suite.strip_suffix("::tests").ok_or_else(invalid)?;
+    let mut parent = "src/lib.rs".to_owned();
+    let mut directory = "src".to_owned();
+    for name in modules.split("::") {
+        if name.is_empty()
+            || !name
+                .bytes()
+                .enumerate()
+                .all(|(i, b)| b == b'_' || b.is_ascii_alphabetic() || (i > 0 && b.is_ascii_digit()))
+        {
+            return Err(invalid());
+        }
+        let source = fs::read_to_string(package.join(parent)).map_err(|_| unwired())?;
+        let declaration = format!("mod {name};");
+        if !source.lines().map(str::trim).any(|line| {
+            line.strip_prefix("pub ")
+                .or_else(|| line.strip_prefix("pub(crate) "))
+                .unwrap_or(line)
+                == declaration
+        }) {
+            return Err(unwired());
+        }
+        directory.push('/');
+        directory.push_str(name);
+        parent = format!("{directory}.rs");
+    }
+    let source = fs::read_to_string(package.join(parent)).map_err(|_| unwired())?;
+    if !modules.contains("::")
+        && source.contains(&format!("#[path = \"{modules}_tests.rs\"]\nmod tests;"))
+    {
+        return Ok(format!("src/{modules}_tests.rs"));
+    }
+    if source.contains("#[cfg(test)]\nmod tests;") {
+        return Ok(format!("{directory}/tests.rs"));
+    }
+    Err(unwired())
+}
+
 /// Validate a mutation registry TOML against the workspace manifests and test files.
 ///
 /// Collects and returns EVERY validation error rather than stopping at the first.
@@ -334,24 +378,15 @@ pub fn validate_registry(repo: &Path, registry_path: &Path) -> Result<Registry, 
             .insert(row.id.clone());
 
         if !row.test.trim().is_empty() {
-            // Library suites follow the workspace's src/<module>_tests.rs
-            // convention. Require the actual module wiring as well as the file.
             let suite = row.test.strip_prefix("lib:");
             let relative = if let Some(suite) = suite {
-                let Some(module) = suite.strip_suffix("::tests").filter(|s| {
-                    !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-                }) else {
-                    problems.push(format!("{label}: invalid library test suite {suite}"));
-                    continue;
-                };
-                let lib = fs::read_to_string(pkg.dir.join("src/lib.rs")).unwrap_or_default();
-                let parent = fs::read_to_string(pkg.dir.join(format!("src/{module}.rs")))
-                    .unwrap_or_default();
-                let wiring = format!("#[path = \"{module}_tests.rs\"]\nmod tests;");
-                if !lib.contains(&format!("mod {module};")) || !parent.contains(&wiring) {
-                    problems.push(format!("{label}: library test suite {suite} is not wired"));
+                match library_test_path(&pkg.dir, suite) {
+                    Ok(path) => path,
+                    Err(problem) => {
+                        problems.push(format!("{label}: {problem}"));
+                        continue;
+                    }
                 }
-                format!("src/{module}_tests.rs")
             } else {
                 if !row
                     .test

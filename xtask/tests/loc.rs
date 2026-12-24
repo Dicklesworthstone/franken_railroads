@@ -418,6 +418,12 @@ fn loc_caps_match_plan() {
                 "LOC-0001-frr-core".to_owned()
             ),
             (
+                "frr-claim".to_owned(),
+                Some(10_000),
+                12_000,
+                "LOC-0003-frr-claim".to_owned()
+            ),
+            (
                 "frr-harness".to_owned(),
                 Some(10_000),
                 12_000,
@@ -438,8 +444,12 @@ fn loc_caps_match_plan() {
     let records: Vec<&str> = caps.record.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(
         records,
-        ["LOC-0001-frr-core", "LOC-0002-frr-harness"],
-        "the cap changes since the plan are the reviewed frr-core and frr-harness raises"
+        [
+            "LOC-0001-frr-core",
+            "LOC-0002-frr-harness",
+            "LOC-0003-frr-claim"
+        ],
+        "only the reviewed frr-core, frr-harness and frr-claim cap changes are admitted"
     );
 }
 
