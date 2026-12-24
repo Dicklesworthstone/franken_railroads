@@ -144,10 +144,15 @@ fn case_16_as_of_replay() {
     assert!(inputs(s.candidate).contains(&h(41)) && !inputs(s.candidate).contains(&h(44)));
     assert!(inputs(next).contains(&h(44)) && !inputs(next).contains(&h(41)));
 
-    let (slots, mut clock) = initial.into_parts();
+    let (mut slots, mut clock) = initial.into_parts();
+    slots.inject = Some(Injection::DelayAckUntil(at(s.week.next_origin)));
     clock.sample = Sample::Sim([s.week.next_origin + 1].into());
     let mut expanded = s.reopen(slots.with_resolution(s.service.clone()), clock);
     let later = admit(&s, &mut expanded, next);
+    assert_eq!(
+        expanded.registration(later.slot).unwrap().acknowledged_at,
+        at(s.week.next_origin)
+    );
     assert_eq!(expanded.eligibility(later), Eligibility::Eligible);
     let revised = expanded
         .revise(forecasts[0], anchor(52), vintage(2))
@@ -247,6 +252,14 @@ fn case_18_dependency_closure() {
     ] {
         let mut ev = s.service.ev.clone();
         let mut manifest = ev.resolve_cut_inputs(query, lane, cut.roles()).unwrap();
+        let source = manifest
+            .dependencies
+            .iter_mut()
+            .find(|d| d.kind == DependencyKind::SourceBytes)
+            .unwrap();
+        source.committed_at = at(s.week.origin - 1);
+        source.committed_anchor = anchor(89);
+        ev.insert_anchor(source.committed_anchor, source.committed_at);
         let original = manifest.clone();
         let late = at(s.week.origin + 1);
         ev.insert_anchor(anchor(90), late);
@@ -581,19 +594,19 @@ fn case_22_pairing() {
 
     // A distribution reference alone cannot reserve a pre-period anchor.
     let r = s.distribution;
-    let mut l = s.ledger([]);
-    let unavailable = ForecastInputs {
-        law: None,
-        ..s.inputs(r)
-    };
+    let mut pending = Scenario::new();
+    assert!(pending.service.laws.remove(&r.slot).is_some());
+    let mut l = pending.ledger([]);
     refused(
-        l.admit(r, &unavailable).unwrap_err(),
+        l.admit(r, &pending.inputs(r)).unwrap_err(),
         DIGEST,
         ExitCode::INTEGRITY,
     );
     assert!(l.registration(r.slot).is_none());
     let (slots, clock) = l.into_parts();
     assert!(clock.calls.is_empty());
+    let mut slots = slots.with_resolution(s.service.clone());
+    slots.inject = Some(Injection::DelayAckUntil(at(t + 1)));
     let mut after = s.reopen(slots, Script::sim([t + 1]));
     let f = admit(&s, &mut after, r);
     ineligible(&mut after, f, Eligibility::Late);
@@ -724,8 +737,14 @@ fn case_24_duplicate_resolution() {
     assert!(matches!(result, Resolution::Scored { outcome, .. } if outcome == s.outcome));
     let mirror = s.service.primary.releases[1];
     assert!(matches!(mirror.delivery, Delivery::Mirror(_)));
+    assert!(mirror.received < s.service.primary.releases[0].received);
     s.service.primary.releases.push(mirror);
     s.service.primary.releases.reverse();
+    // A fresh close must make the same selection, even when the first
+    // caller supplies the fastest delivery twice.
+    let (fresh, arms) = replay(&s);
+    assert_eq!(arms, [a, b]);
+    assert_eq!(row(&fresh, a).canonical_bytes(), winner.canonical_bytes());
     let slots = slots.unwrap().with_resolution(s.service.clone());
     let mut l = s.reopen(slots, clock);
     assert_eq!(l.close(a, anchor(51)).unwrap(), result);

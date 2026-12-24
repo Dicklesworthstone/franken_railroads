@@ -110,7 +110,7 @@ pub struct Service {
     contracts: BTreeMap<ResolutionContractRef, ResolutionContract>,
     target: ForecastTarget,
     rules: BTreeMap<ScorePlanRef, ScoreRule>,
-    laws: BTreeMap<ForecastSlotRef, IssuedForm<i64>>,
+    pub laws: BTreeMap<ForecastSlotRef, IssuedForm<i64>>,
 }
 
 impl ResolutionRead for Service {
@@ -290,7 +290,8 @@ impl Scenario {
         ))
         .unwrap();
         let mut ev = FixtureEvidence::new();
-        let source = MemoryEvidenceReader::standard().4.digest();
+        let (_, _, _, _, prior_week) = MemoryEvidenceReader::standard();
+        let source = prior_week.digest();
         let issued = materialize(
             &mut ev,
             anchor(50),
@@ -362,11 +363,13 @@ impl Scenario {
                 lineage,
             },
         );
+        // The mirror arrives first. Transport latency cannot choose the
+        // canonical copy of an observation for the primary score.
         service.primary.releases.extend([
             first,
             Release {
                 delivery: Delivery::Mirror(mirror),
-                received: at(week.published + 2),
+                received: at(week.published),
                 ..first
             },
         ]);
@@ -516,7 +519,8 @@ impl Scenario {
         });
 
         let old = self.candidate;
-        let mut copy = s.leaf(old.input_cutoff, h(40), old.dependencies);
+        let source = s.claims[&old.claim].provenance().sources()[0];
+        let mut copy = s.leaf(old.input_cutoff, source.digest(), old.dependencies);
         copy.scope = *s.claims[&old.claim].scope();
         copy.class = EvidenceClass::Estimated;
         copy.value = ClaimValue::Exact(w.candidate);
