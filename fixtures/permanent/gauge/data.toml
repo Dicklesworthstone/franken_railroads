@@ -1,0 +1,10 @@
+fixture_id = "gauge"
+display_name = "Gauge historical replay and qualification"
+suite = "core"
+plan_line = 1559
+source = "BD-0070, §6.3–§6.6"
+data_state = "complete"
+
+[inputs]
+manifest = "epi/MANIFEST.toml"
+blake3 = "f987a5ada8e34ba5b666dd163ff8165fd91779369e4fe2d0820e07c96a09874b"

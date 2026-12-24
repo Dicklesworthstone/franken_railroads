@@ -1,0 +1,11 @@
+# Delivery revisions are principal-local and independent of the internal head.
+published = 900
+tick = 1000
+ordered = [4, 5]
+bilateral = [2, 9]
+cutoff = 1700000000000
+dated_offsets = [-3600000, 3600000]
+desks = [11, 12]
+internal_heads = [71, 95]
+hidden_orders = [12, 49]
+delivered_orders = 7

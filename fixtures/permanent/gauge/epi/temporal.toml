@@ -1,0 +1,9 @@
+# Synthetic daily ledger, UTC milliseconds. The old holder was still in the March extract.
+effective = 1735689600000 # 2025-01-01
+march = 1740787200000 # 2025-03-01
+september = 1756684800000 # 2025-09-01
+admission = 1759276800000 # 2025-10-01
+holders = ["North", "South"]
+lag_days = 7
+expiry_minutes = [600, 660]
+leg_minutes = [570, 630]

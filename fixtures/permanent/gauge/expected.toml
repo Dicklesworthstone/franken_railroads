@@ -1,0 +1,13 @@
+summary = "Only delivered, witnessed and correctly scoped evidence can change a Gauge answer."
+must_happen = [
+  "A later correction preserves the March decision.",
+  "Hidden commits preserve actor-visible bytes, including refusals and continuation handles.",
+  "Reused names and unchanged geometry cannot transfer a receipt to a different legal scope.",
+  "A qualification cannot be borrowed across scope, subject, specification, run or ledger head."
+]
+green_control = "A matched visible decision at head 12 qualifies the same-run outcome."
+named_mutants = ["mut-epi-pub-as-valid", "mut-epi-validat-any-window", "mut-epi-truth-trigger", "mut-epi-truth-code", "mut-epi-hidden-digest", "mut-epi-admit-at-publication", "mut-epi-equal-ts-beyond-cursor", "mut-epi-cutid-omits-principal", "mut-epi-retarget-by-name", "mut-epi-default-us", "mut-epi-scope-skip-vintage", "mut-epi-reality-settable", "mut-epi-gate-use-newest-head"]
+
+[values]
+witnessed = "epi/expected.toml"
+blake3 = "10d79e57569132b05c53f4a5a82d72b5d41cecf0ea1ebaf8da102d60fddaa80d"

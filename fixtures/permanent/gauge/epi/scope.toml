@@ -1,0 +1,12 @@
+# Fixed BD-0050 Shortline-1 records. Integer keys select the corresponding fixture digests.
+actor = 1
+heads = [11, 12]
+runs = [29, 30]
+decision = 90
+use_spec = 91
+subject = 92
+other_subject = 93
+conjunction = [95, 96]
+selected = [40, 41]
+specifications = [80, 81]
+superseded = 79

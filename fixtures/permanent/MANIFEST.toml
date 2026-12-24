@@ -286,6 +286,14 @@ data_state = "pending_data"
 pending_producing_bead = "BD-0231"
 
 [[fixture]]
+id = "gauge"
+display_name = "Gauge historical replay and qualification"
+suite = "core"
+plan_line = 1559
+digest = "ca71654fcd0de8839b9315d25d227cbffa22b25906cfd653692b415d62a53811"
+data_state = "complete"
+
+[[fixture]]
 id = "lowest-baseline"
 display_name = "Lowest-baseline fixture"
 suite = "core"

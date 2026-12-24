@@ -1,0 +1,18 @@
+# Synthetic IDs, not real carrier history. Both receipt versions refer to this one connection.
+span = "siding-11"
+geometry = "interchange-8"
+holder = "carrier-25"
+operator = "affiliate-4"
+maintainer = "works-2"
+activity = "terminal-switching"
+resource = "CAR-8"
+us_orders = ["stb-order-a", "stb-order-b"]
+ca_basis = ["federal-radius", "deeming-order"]
+radial_km = 28
+track_km = 43
+radius_km = 30
+# This fixture supplies both measurements. No geographical distance rule is inferred.
+zone_4b_track_over_km = 40
+mx_titles = ["concession-17", "assignment-18"]
+mx_rights = ["paso", "arrastre"]
+mx_tariffs = ["segment", "integral"]

@@ -1,0 +1,7 @@
+plan_line = 1559
+source = "BD-0070, §6.3–§6.6"
+proof_obligations = ["PO-EPI-1", "PO-EPI-2", "PO-EPI-3", "PO-EPI-4"]
+gates = ["GATE-EPI-1"]
+kills = ["KILL-EPI-1"]
+tests = ["epi1_temporal", "epi2_wall", "epi3_identity", "epi4_scope"]
+owner_refs = ["BD-0070", "BD-0071"]

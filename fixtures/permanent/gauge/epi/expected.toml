@@ -1,0 +1,12 @@
+# BD-0070 reference outcomes transcribed before executing the suite.
+march = "North"
+corrected = "South"
+lag_onset = 1740182400000 # 2025-02-22
+admitted_before_cutoff = [true, false]
+byte_equal_before_delivery = true
+zone = "4B"
+eligible_heads = [false, true]
+ineligible_cut = 250
+missing_hindcast_witness = 251
+missing_qualification = 845
+scope_mismatch = 862
