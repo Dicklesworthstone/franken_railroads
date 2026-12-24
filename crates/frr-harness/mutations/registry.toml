@@ -1347,7 +1347,12 @@ bead = "BD-0022.2"
 id = "mut-close-first-caller-wins"
 package = "frr-claim"
 test = "lib:forecast::close::tests"
-kills = ["forecast::close::tests::first_eligible_release", "forecast::close::tests::partial_week_coverage"]
+# Reversing publisher and mirror deliveries also swaps Selected and Duplicate.
+kills = [
+    "forecast::close::tests::close_idempotent",
+    "forecast::close::tests::first_eligible_release",
+    "forecast::close::tests::partial_week_coverage",
+]
 bead = "BD-0022.2"
 
 [[mutant]]
