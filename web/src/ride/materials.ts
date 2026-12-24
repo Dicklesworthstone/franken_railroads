@@ -31,24 +31,8 @@ import {
 import { glass, glow, lamps, machined, oxidation, serial, weather } from "../../../tools/public_rail/forge.js";
 import { mesh as wires } from "../../../tools/public_rail/locomotive.js";
 import { cast } from "../../../tools/public_rail/solids.js";
+import { untinted } from "./fast";
 
-/**
- * The stage's train tells each instance which vehicle it is through its instance colour (`own`), for the
- * lettering and for each car's own grime. It is not a colour, so these materials don't tint by it.
- */
-function untinted<B extends new (...a: any[]) => T.NodeMaterial>(Base: B) {
-  return class extends Base {
-    setupDiffuseColor(builder: any) {
-      const o = builder.object, c = o.instanceColor;
-      o.instanceColor = null;
-      try {
-        (super.setupDiffuseColor as any)(builder);
-      } finally {
-        o.instanceColor = c;
-      }
-    }
-  };
-}
 const Standard = untinted(T.MeshStandardNodeMaterial);
 const Physical = untinted(T.MeshPhysicalNodeMaterial);
 const Basic = untinted(T.MeshBasicNodeMaterial);

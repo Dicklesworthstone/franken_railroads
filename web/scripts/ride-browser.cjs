@@ -57,6 +57,30 @@ function png(key, offset) {
   return bytes;
 }
 
+async function locomotivePaint(bytes) {
+  // For the two pinned BNSF chase cameras the rectangles are on the
+  // lead hood and second engine. Exclude sky, track, vegetation and the HUD.
+  const image = await createImageBitmap(new Blob([Uint8Array.fromBase64(bytes)], { type: "image/png" }));
+  const { width, height } = image;
+  const ctx = new OffscreenCanvas(width, height).getContext("2d");
+  ctx.drawImage(image, 0, 0);
+  image.close();
+  const areas = width === 1440 ? [[610, 419, 154, 44], [958, 391, 84, 27]]
+    : [[133, 404, 91, 26], [321, 389, 38, 19]];
+  const panels = areas.map(([x, y, w, h]) => {
+    const { data } = ctx.getImageData(x, y, w, h);
+    let orange = 0, red = 0, black = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      if (r >= 80 && r - b >= 55 && g > 0.22 * r && g < 0.73 * r && g > b + 9) orange++;
+      if (r >= 80 && r - b >= 55 && g < r * 0.15) red++;
+      if (r + g + b < 42) black++;
+    }
+    return { x, y, pixels: w * h, orange, red, black };
+  });
+  return { width, height, panels };
+}
+
 async function visit(browser, width, gpu, run) {
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 },
     reducedMotion: "reduce", serviceWorkers: "block" });
@@ -236,7 +260,21 @@ async function visit(browser, width, gpu, run) {
       for (const item of after.remaining) assert.deepEqual(item, ["closed", 0, 0]);
       return after;
     };
-    const shot = (name) => page.screenshot({ path: join(dir, name + ".png") });
+    const shot = async (name) => {
+      const png = await page.screenshot({ path: join(dir, name + ".png") });
+      if (!["panel", "both-missing", "recovered", renderer + "-" + width].includes(name)) return;
+      const state = await read();
+      assert.equal(state.road, "BNSF");
+      assert.equal(state.mode, "chase");
+      assert.equal(state.models, name === "recovered" ? "cast" : "stage");
+      const paint = await page.evaluate(locomotivePaint, png.toString("base64"));
+      event("locomotive_paint", { name, renderer, trace: state.trace, models: state.models, ...paint });
+      assert.deepEqual([paint.width, paint.height], width === 1440 ? [1440, 900] : [390, 844]);
+      for (const [i, body] of paint.panels.entries()) {
+        assert(body.orange > body.pixels * .2 && body.red < body.pixels * .2 && body.black < body.pixels * .8,
+          `${name} BNSF engine ${i + 1} lost its paint: ${JSON.stringify(body)}`);
+      }
+    };
     await run({ page, panel, map, play, read, leave, ready, mode, shot, keyboard, renderer, summary });
   } finally {
     await context.close();

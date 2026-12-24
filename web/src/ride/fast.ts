@@ -29,6 +29,28 @@ export async function firstDraw(renderer: T.WebGPURenderer, signal: AbortSignal)
   }
 }
 
+/** A stage batch carries the vehicle number in the red channel for
+ * lettering and weathering. Keep that input in the vertex shader, but
+ * never multiply the diffuse paint by (vehicle number, 0, 0). */
+export function untinted<B extends new (...a: any[]) => T.NodeMaterial>(Base: B) {
+  return class extends Base {
+    readonly usesVehicleIndex = true;
+    setupDiffuseColor(builder: Parameters<T.NodeMaterial["setupDiffuseColor"]>[0]) {
+      const mesh = builder.object;
+      if (!(mesh instanceof T.InstancedMesh) || !mesh.instanceColor) return super.setupDiffuseColor(builder);
+      const numbers = mesh.instanceColor;
+      mesh.instanceColor = null;
+      try {
+        super.setupDiffuseColor(builder);
+      } finally {
+        mesh.instanceColor = numbers;
+      }
+    }
+  };
+}
+const VehicleLambert = untinted(T.MeshLambertNodeMaterial);
+const VehiclePhong = untinted(T.MeshPhongNodeMaterial);
+
 export class SurfaceLighting {
   private readonly quick = new Map<T.Material, T.MeshLambertNodeMaterial | T.MeshPhongNodeMaterial>();
   private readonly full = new WeakMap<T.Material, T.Material>();
@@ -45,12 +67,14 @@ export class SurfaceLighting {
       let quick = this.quick.get(m);
       if (!quick) {
         if (m.roughness < .85 && !m.colorNode) {
-          quick = new T.MeshPhongNodeMaterial();
+          quick = m.usesVehicleIndex ? new VehiclePhong() : new T.MeshPhongNodeMaterial();
           quick.shininess = m.transparent ? 126 : 39;
           quick.specular.setScalar(m.transparent ? .36 : .092);
-        } else quick = new T.MeshLambertNodeMaterial();
-        for (const key of ["map", "color", "alphaTest", "opacity", "side", "polygonOffset", "polygonOffsetUnits",
-          "polygonOffsetFactor", "vertexColors", "transparent", "depthWrite", "colorNode", "aoNode"] as const)
+        } else quick = m.usesVehicleIndex ? new VehicleLambert() : new T.MeshLambertNodeMaterial();
+        // The cutaway builder also supplies stencil alpha, glass and number-board light.
+        for (const key of ["map", "color", "alphaTest", "alphaMap", "opacity", "side", "polygonOffset", "polygonOffsetUnits",
+          "polygonOffsetFactor", "vertexColors", "transparent", "depthWrite", "depthTest", "colorNode", "aoNode",
+          "opacityNode", "emissiveNode", "emissive", "emissiveMap", "emissiveIntensity"] as const)
           if (m[key] !== undefined) (quick as any)[key] = m[key];
         this.quick.set(m, quick);
         this.full.set(quick, m);
@@ -74,8 +98,10 @@ export async function startShaders(renderer: T.WebGPURenderer, scene: T.Scene, c
     if (!(node instanceof T.Mesh) || !node.layers.test(camera.layers)) return;
     const m = node.material;
     if (Array.isArray(m)) return;
-    const layout = [m.type, m.side, m.transparent, m.alphaTest, m.vertexColors, !!m.map, node instanceof T.InstancedMesh,
-      node.geometry.attributes.color?.itemSize, m.colorNode?.id, m.aoNode?.id].join("/");
+    const instanced = node instanceof T.InstancedMesh;
+    const layout = [m.type, m.side, m.transparent, m.alphaTest, m.vertexColors, !!m.map,
+      node.geometry.attributes.color?.itemSize, instanced, instanced && !!node.instanceColor, !!m.usesVehicleIndex,
+      m.colorNode?.id, m.aoNode?.id, m.opacityNode?.id, m.emissiveNode?.id].join("/");
     if (!layouts.has(layout)) layouts.set(layout, node);
   });
   await compileLayouts(layouts, signal, mesh => renderer.compileAsync(mesh, camera, scene));
