@@ -105,7 +105,7 @@ impl Booking {
             self.record,
             &[AssignedCar {
                 car,
-                planned_supply_ms: self.assignment.supplied_at,
+                planned_supply_ms: self.assignment.loading_start,
             }],
         )
         .map_err(|e| format!("return assignment: {e:?}"))?;
