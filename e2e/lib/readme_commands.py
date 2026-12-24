@@ -173,6 +173,8 @@ EXAMPLES = (
     physical("haulage-meet", "--seed 42 --operation haulage"),
     physical("paused", "--seed 42 --max-events 7 --checkpoint meet.snapshot --report paused.json"),
     physical("resumed", "--seed 42 --resume meet.snapshot --report resumed.json", previous="paused"),
+    native("shift-traffic", "run-physical",
+           f"{CARD} --seed 42 --traffic-window 0..300000 --traffic-window 300000..86400000", original=False),
     physical("equipped", f"--seed 42 {FREIGHT} {EQUIPMENT} --operation haulage"),
     physical("meet-crews", f"--seed 42 {CREW} {EQUIPMENT}"),
     physical("meet-power", f"--seed 42 {FREIGHT} {POWER} {EQUIPMENT} {CREW}"),

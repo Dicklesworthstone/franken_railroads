@@ -8,6 +8,7 @@ mod operating;
 mod power;
 mod sheet;
 pub(crate) mod source;
+mod traffic;
 pub(crate) mod work;
 
 use crate::gen_topology::write_report;
@@ -15,7 +16,7 @@ use frr_core::{
     ContentHash,
     key::{EntityKey, EntityKindRegistry, RailroadId, UnitId},
     quantity::{Kg, Mm},
-    time::{ScenarioEpoch, Tick, UtcMillis},
+    time::{ScenarioEpoch, Tick, TickInterval, UtcMillis},
 };
 use frr_gen::{
     GeneratedTopology, generate_topology,
@@ -40,7 +41,7 @@ use std::{
     process::ExitCode,
 };
 
-const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--crew-pay <rates.json>] [--power <fleet.json>] [--fuel <fuel.json>] [--possessions <work.json>] [--operation <owner|trackage|haulage>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>] [--train-sheet <file>]";
+const USAGE: &str = "cargo xtask run-physical --card <shortline-mini/v1|shortline/v1> --seed <u64> [--freight <scenario.json>] [--equipment <envelope.json>] [--crew <crew.json>] [--crew-pay <rates.json>] [--power <fleet.json>] [--fuel <fuel.json>] [--possessions <work.json>] [--operation <owner|trackage|haulage>] [--max-events <u64>] [--checkpoint <file>] [--resume <file>] [--report <file>] [--train-sheet <file>] [--traffic-window <start_ms>..<end_ms>]...";
 
 struct Options<'a> {
     card: &'a str,
@@ -58,6 +59,7 @@ struct Options<'a> {
     resume: Option<&'a str>,
     report: Option<&'a str>,
     train_sheet: Option<&'a str>,
+    traffic_windows: Vec<TickInterval>,
 }
 
 /// Recognize symlinks and (on Unix) hard links to the same source.
@@ -104,6 +106,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     let mut fuel = None;
     let mut possessions = None;
     let mut train_sheet = None;
+    let mut traffic_windows = Vec::new();
     let mut args = args.iter().map(String::as_str);
     while let Some(flag) = args.next() {
         let value = args
@@ -140,6 +143,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
             "--resume" if resume.is_none() => resume = Some(value),
             "--report" if report.is_none() => report = Some(value),
             "--train-sheet" if train_sheet.is_none() => train_sheet = Some(value),
+            "--traffic-window" => traffic::add_window(&mut traffic_windows, value)?,
             _ => return Err(format!("unknown or repeated option {flag}")),
         }
     }
@@ -217,6 +221,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
         resume,
         report,
         train_sheet,
+        traffic_windows,
     })
 }
 
@@ -334,6 +339,7 @@ pub(crate) struct Prepared {
     pub replay: MovementReplay,
     timetable: ServiceTimetable,
     trains: Vec<Value>,
+    masses: [(EntityKey, Kg); 2],
     rights_report: Value,
     equipment_report: Option<Value>,
     crew_digest: Option<frr_core::Digest>,
@@ -390,7 +396,9 @@ pub(crate) fn prepare(
 
     let epoch = source::elapsed_epoch();
     let mut trains = Vec::new();
-    for (index, train) in [east, west].into_iter().enumerate() {
+    let mut masses = [(east, Kg::ZERO), (west, Kg::ZERO)];
+    for (index, (train, gross)) in masses.iter_mut().enumerate() {
+        let train = *train;
         let spec = specs[index];
         let (car_count, mass) = match &admission {
             Some(freight) => {
@@ -408,6 +416,7 @@ pub(crate) fn prepare(
                 roster.train_mass(train).map_err(|e| e.to_string())?,
             ),
         };
+        *gross = mass;
         let mut row = json!({
             "train": format!("{:016x}", train.raw()), "cars": car_count,
             "gross_kg": mass.get().to_string(), "length_mm": spec.length.get().to_string(),
@@ -526,6 +535,7 @@ pub(crate) fn prepare(
         replay,
         timetable,
         trains,
+        masses,
         rights_report,
         equipment_report,
         crew_digest,
@@ -559,6 +569,7 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         mut replay,
         timetable,
         trains,
+        masses,
         rights_report,
         equipment_report,
         crew_digest,
@@ -578,6 +589,17 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         .map_err(|e| format!("seed={} {e}", options.seed))?;
     let fuel_report = meter.map(|m| m.report(&replay, &result)).transpose()?;
     let duties = duties::actual(&replay, &result, inputs.crew_pay.as_ref())?;
+    let traffic = if options.traffic_windows.is_empty() {
+        None
+    } else {
+        Some(traffic::report(
+            &topology,
+            &replay,
+            &result,
+            &masses,
+            &options.traffic_windows,
+        )?)
+    };
     let checkpoint = replay.checkpoint();
     if let Some(path) = options.checkpoint {
         write_report(Path::new(path), checkpoint.bytes())
@@ -633,6 +655,9 @@ fn execute(options: &Options<'_>) -> Result<Value, String> {
         "usage": usage,
         "car_arrivals": arrivals,
     });
+    if let Some(traffic) = traffic {
+        report["traffic"] = traffic;
+    }
     if let Some(equipment) = equipment_report {
         report["equipment"] = equipment;
     }

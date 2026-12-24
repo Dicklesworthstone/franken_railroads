@@ -262,6 +262,37 @@ def batch(case, report):
     return dict(seeds=seeds, events_per_world=events)
 
 
+def shift_traffic(topology, report, meet):
+    check("traffic.unchanged", reference("completed"), {k: v for k, v in report.items() if k != "traffic"})
+    traffic = report["traffic"]
+    fields("traffic", traffic, route_length_mm=str(meet["route_mm"]), track_length_mm=str(meet["track_mm"]))
+    links = unique(topology["links"], "id", "traffic.topology")
+    yard = geometry(topology)[0]["id"]
+    intervals = [(0, meet["head_ms"][0][0] + duration(250000, 15000), 600000),
+                 (meet["head_ms"][1][-2], meet["tail_ms"][1], 900000)]
+    total = 0
+    for row, (start, end) in zip(traffic["windows"], [(0, 300000), (300000, 86400000)], strict=True):
+        fields("traffic.window", row, start_ms=start, end_ms=end, status="complete")
+        spans = unique(row["spans"], "link", "traffic")
+        check("traffic.footprint", sorted(links), sorted(spans))
+        unique(row["spans"], "unit", "traffic")
+        kg_mm = train_ms = 0
+        for key, span in spans.items():
+            fields("traffic.link", span, kind=links[key]["kind"], length_mm=str(links[key]["length_mm"]))
+            exits = [u for u in report["usage"] if u["unit"] == span["unit"] and start <= u["tick_ms"] < end]
+            distance = sum(int(u["gross_kg"]) * int(u["distance_mm"]) for u in exits)
+            fields("traffic.usage", span, head_exits=len(exits), gross_mass_distance_kg_mm=str(distance))
+            kg_mm += distance
+            train_ms += int(span["occupied_ms"])
+        fields("traffic.totals", row, gross_mass_distance_kg_mm=str(kg_mm), train_span_ms=str(train_ms))
+        total += kg_mm
+        entered = [kg for a, _, kg in intervals if start <= a < end]
+        occupied = sum(max(0, min(b, end) - max(a, start)) for a, b, _ in intervals)
+        fields("traffic.yard", spans[yard], occupied_ms=str(occupied), entries=len(entered),
+               entered_gross_kg=str(sum(entered)))
+    check("traffic.partition", meet["gross_kg_mm"], total)
+
+
 def check_physical(case, inputs, report):
     if case.command == "gen-topology":
         return dict(links=len(report["links"]), main_mm=sum(e["length_mm"] for e in geometry(report)))
@@ -284,7 +315,10 @@ def check_physical(case, inputs, report):
     if "--possessions" in case.args:
         possession(report)
     if "--freight" not in case.args and not stop:
-        actual(reference("topology"), report)
+        topology = reference("topology")
+        meet = actual(topology, report)
+        if case.name == "shift-traffic":
+            shift_traffic(topology, report, meet)
     if case.name == "haulage-meet":
         roles_are_not_traces(reference("completed"), reference("trackage"), report)
     if case.name == "haulage-single":

@@ -7,7 +7,9 @@ use frr_gen::{
     generate_topology,
     movement::{
         corridor::{Corridor, Passage, Train},
-        projection::{ProjectionError, project_span_traffic},
+        projection::{
+            ObservedPassage, ProjectionError, project_observed_traffic, project_span_traffic,
+        },
     },
 };
 use frr_net_schema::{GeometryVersionId, LinkVersionRef, SpanRef};
@@ -106,6 +108,70 @@ fn projections_from_generated_meets_only_count_the_selected_track() {
         );
         let yard = project(table.east[0].span);
         assert_eq!((yard[0].entries, yard[0].gross_mass), (2, Kg::new(3000)));
+    }
+}
+
+#[test]
+fn observed_traffic_clips_an_open_crossing_without_losing_the_entry() {
+    let p = passage(10, 15, 30);
+    let windows = [
+        window(0, 10),
+        window(10, 20),
+        window(20, 25),
+        window(28, 35),
+    ];
+    let mut observed = ObservedPassage {
+        span: p.span,
+        enter: p.enter,
+        exit: None,
+        clear: None,
+        mass: Kg::new(800),
+    };
+    for (cut, times) in [(10, [0, 0, 0, 0]), (12, [0, 2, 0, 0]), (29, [0, 10, 5, 1])] {
+        if cut >= 15 {
+            observed.exit = Some(p.exit);
+        }
+        let rows = project_observed_traffic(p.span, &windows, Tick::new(cut), [observed]).unwrap();
+        eprintln!("observed through {cut}, expected train-ms {times:?}, got {rows:?}");
+        for (i, row) in rows.iter().enumerate() {
+            assert_eq!(row.entries, u64::from(i == 1));
+            assert_eq!(row.gross_mass.get(), if i == 1 { 800 } else { 0 });
+            assert_eq!(row.train_time.get(), times[i]);
+        }
+    }
+    observed.clear = Some(p.clear);
+    assert_eq!(
+        project_observed_traffic(p.span, &windows, Tick::new(40), [observed]),
+        project_span_traffic(p.span, &windows, [(p, observed.mass)]),
+    );
+}
+
+#[test]
+fn observed_traffic_rejects_undispatched_or_out_of_order_events() {
+    let p = passage(10, 15, 30);
+    for (cut, exit, clear) in [
+        (9, None, None),
+        (13, Some(15), None),
+        (20, Some(15), Some(30)),
+        (30, None, Some(30)),
+        (30, Some(10), None),
+        (30, Some(15), Some(14)),
+    ] {
+        let bad = ObservedPassage {
+            span: p.span,
+            enter: p.enter,
+            exit: exit.map(Tick::new),
+            clear: clear.map(Tick::new),
+            mass: Kg::new(800),
+        };
+        let result = project_observed_traffic(p.span, &[window(0, 40)], Tick::new(cut), [bad]);
+        eprintln!("cut={cut}, exit={exit:?}, clear={clear:?}, expected invalid, got {result:?}");
+        assert_eq!(
+            result,
+            Err(ProjectionError::InvalidPassage {
+                link: p.span.link()
+            })
+        );
     }
 }
 

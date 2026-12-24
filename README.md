@@ -44,7 +44,7 @@ to restore an experiment or pin the current settings to compare an edit.
 
 ## What runs today?
 
-The [workspace](Cargo.toml) has 20 library and application crates plus
+The [workspace](Cargo.toml) has 22 library and application crates plus
 [xtask](xtask/src/), which assembles the runnable examples. For the
 two-train meet, start at [run-physical](xtask/src/run_physical.rs).
 The [frr command](crates/frr-cli/) is a separate entry point for the
@@ -4358,6 +4358,37 @@ The physical arrival and departure observations advance the physical script
 binding to version 3. Physical checkpoints created before these features must
 be regenerated from their scenario inputs; they cannot silently resume without
 the new facts.
+
+### Which tracks were busy in the first five minutes?
+
+```sh
+rch exec -- cargo xtask run-physical --card shortline-mini/v1 --seed 42 \
+  --traffic-window 0..300000 --traffic-window 300000..86400000
+```
+
+Read `traffic.windows[0].spans` for the first five minutes. Sort by
+`occupied_ms` as an integer to find the busiest sections. Each row names
+the train-sheet `unit`, link, track kind and length, including unused tracks.
+The intervals use elapsed milliseconds, include the start and exclude the
+end. Give them in order without overlap. Gaps are allowed.
+
+Three events answer different questions.
+
+| Event | What the section records |
+| --- | --- |
+| Head enters | One entry and the train's gross kilograms in `entered_gross_kg`. |
+| Head leaves | One `head_exits` count and the crossing's full `gross_mass_distance_kg_mm`, matching the movement usage row. |
+| Rear clears | Occupation ends. Until then the train contributes time in every window it overlaps, including while stopped. |
+
+A long train can occupy several sections at once, so the sum
+`train_span_ms` can exceed elapsed time. For these cards, `route_length_mm`
+measures the main line. `track_length_mm` includes sidings, industrial
+spurs and terminal leads. Lengths count the infrastructure once per run.
+
+Add `--max-events 7` to inspect a cut. A `partial` window includes only
+committed events and elapsed occupation through `frontier_tick_ms`. An
+`unobserved` window has no data yet. A `complete` window is final. You
+can choose different windows when resuming from the same checkpoint.
 
 ### Recheck the loaded train before it enters each track
 

@@ -5,7 +5,7 @@
 use super::corridor::{Passage, Timetable};
 use frr_core::{
     quantity::{DurationMs, Kg},
-    time::TickInterval,
+    time::{Tick, TickInterval},
 };
 use frr_net_schema::{LinkVersionRef, SpanRef};
 
@@ -17,6 +17,17 @@ pub struct SpanTraffic {
     pub gross_mass: Kg,
     /// Sum of each train's time on this span inside this window.
     pub train_time: DurationMs,
+}
+
+/// Observations of a passage up to a replay cut. An entered train may still
+/// have its head on this span, or just its rear. Neither is a predicted exit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ObservedPassage {
+    pub span: SpanRef,
+    pub enter: Tick,
+    pub exit: Option<Tick>,
+    pub clear: Option<Tick>,
+    pub mass: Kg,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +61,29 @@ pub fn project_span_traffic(
     windows: &[TickInterval],
     movements: impl IntoIterator<Item = (Passage, Kg)>,
 ) -> Result<Vec<SpanTraffic>, ProjectionError> {
+    project_observed_traffic(
+        span,
+        windows,
+        Tick::new(i64::MAX),
+        movements.into_iter().map(|(p, mass)| ObservedPassage {
+            span: p.span,
+            enter: p.enter,
+            exit: Some(p.exit),
+            clear: Some(p.clear),
+            mass,
+        }),
+    )
+}
+
+/// Aggregate a committed prefix using the same conventions as a full
+/// timetable. Events at `through` are included if present. Elapsed time
+/// stops at that tick, even when a rear clearance has yet to commit.
+pub fn project_observed_traffic(
+    span: SpanRef,
+    windows: &[TickInterval],
+    through: Tick,
+    movements: impl IntoIterator<Item = ObservedPassage>,
+) -> Result<Vec<SpanTraffic>, ProjectionError> {
     let mut rows = Vec::with_capacity(windows.len());
     for (index, &window) in windows.iter().enumerate() {
         if window.is_empty() || (index > 0 && windows[index - 1].end > window.start) {
@@ -62,7 +96,7 @@ pub fn project_span_traffic(
             train_time: DurationMs::ZERO,
         });
     }
-    for (passage, mass) in movements {
+    for passage in movements {
         if passage.span.link().link == span.link().link && passage.span.link() != span.link() {
             return Err(ProjectionError::GeometryMismatch {
                 expected: span.link(),
@@ -72,12 +106,21 @@ pub fn project_span_traffic(
         if passage.span != span {
             continue;
         }
-        if passage.enter >= passage.exit || passage.exit > passage.clear {
+        let until = passage.clear.unwrap_or(through);
+        if until > through
+            || passage.enter > until
+            || passage.clear.is_some() && passage.exit.is_none()
+            || passage
+                .exit
+                .is_some_and(|exit| exit <= passage.enter || exit > until)
+        {
             return Err(ProjectionError::InvalidPassage { link: span.link() });
         }
         let first = windows.partition_point(|win| win.end <= passage.enter);
         for row in &mut rows[first..] {
-            if row.window.start >= passage.clear {
+            // An entry at the cut counts even before one millisecond has
+            // elapsed. A clearance on a boundary adds no time after it.
+            if row.window.start > until {
                 break;
             }
             if row.window.contains(passage.enter) {
@@ -87,11 +130,11 @@ pub fn project_span_traffic(
                     .ok_or(ProjectionError::Overflow)?;
                 row.gross_mass = row
                     .gross_mass
-                    .checked_add(mass)
+                    .checked_add(passage.mass)
                     .map_err(|_| ProjectionError::Overflow)?;
             }
             let enter = passage.enter.max(row.window.start);
-            let clear = passage.clear.min(row.window.end);
+            let clear = until.min(row.window.end);
             let elapsed = clear.get().abs_diff(enter.get());
             row.train_time = row
                 .train_time
