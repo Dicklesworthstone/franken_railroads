@@ -3,11 +3,11 @@
 use frr_harness::{
     criteria::sha256_hex,
     fixtures::{VerificationReport, default_fixtures_root, verify_permanent_fixtures},
-    obligations::{ObligationRegistry, PlanObligationIndex, evidence::*},
+    obligations::{OBLIGATIONS_TOML, ObligationRegistry, PlanObligationIndex, evidence::*},
 };
 use serde_json::json;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     sync::{
@@ -17,6 +17,28 @@ use std::{
 };
 
 const PO: &str = "PO-DET-8";
+const FORECAST: &str = "PO-EPI-13";
+const CASES: [&str; 9] = [
+    "po_epi_13::case_16_as_of_replay",
+    "po_epi_13::case_17_ineligible_information",
+    "po_epi_13::case_18_dependency_closure",
+    "po_epi_13::case_19_commit_stamps",
+    "po_epi_13::case_20_durable_before_witness",
+    "po_epi_13::case_21_slot_race",
+    "po_epi_13::case_22_pairing",
+    "po_epi_13::case_23_reporting_week",
+    "po_epi_13::case_24_duplicate_resolution",
+];
+const MUTATIONS: [&str; 8] = [
+    "mut-epi13-caller-stamp",
+    "mut-epi13-pre-write-sample",
+    "mut-epi13-borrow-reading",
+    "mut-epi13-last-write-wins",
+    "mut-epi13-pair-on-late-comparator",
+    "mut-close-first-caller-wins",
+    "mut-close-arrival-order",
+    "mut-close-revision-extra-unit",
+];
 const SOURCE: &str = "registries/obligations.toml";
 const INDEX: &str = "docs/delivery/_index.jsonl";
 const CANDIDATE: &str = "1111111111111111111111111111111111111111";
@@ -35,7 +57,7 @@ fn root() -> PathBuf {
     ));
     fs::create_dir(&dir).unwrap();
     fs::create_dir(dir.join("registries")).unwrap();
-    fs::create_dir_all(dir.join("docs/delivery/receipts/BD-0344")).unwrap();
+    fs::create_dir_all(dir.join("docs/delivery/receipts")).unwrap();
     dir
 }
 
@@ -105,18 +127,39 @@ fn hash(bytes: &[u8]) -> String {
     format!("sha256:{}", sha256_hex(bytes))
 }
 
-fn advance(receipts: &[String]) -> String {
-    let (before, after) = WEEK_ONE.split_once("id = \"PO-DET-8\"").unwrap();
+// Keep historical replay immutable. Apply just the reviewed selector pair
+// to isolated fixtures, independently of future live receipt filings.
+fn pending_registry() -> String {
+    with_selectors(&CASES, &MUTATIONS)
+}
+
+fn with_selectors(tests: &[&str], mutations: &[&str]) -> String {
+    WEEK_ONE.replacen(
+        "tests = [\"T-YC-8\"]\nmutations = [\"mut-po-epi-13\"]",
+        &format!("tests = {}\nmutations = {}", json!(tests), json!(mutations)),
+        1,
+    )
+}
+
+fn advance(input: &str, po: &str, receipts: &[String]) -> String {
+    let id = format!("id = \"{po}\"");
+    let (before, after) = input.split_once(&id).unwrap();
     let updated = after.replacen(
         "status = \"pending\"",
         &format!("status = \"evidenced\"\nreceipts = {}", json!(receipts)),
         1,
     );
-    format!("{before}id = \"PO-DET-8\"{updated}")
+    format!("{before}{id}{updated}")
 }
 
 fn write_fixture(plant: &str) -> PathBuf {
+    write_cases(PO, plant)
+}
+
+fn write_cases(po: &str, plant: &str) -> PathBuf {
     let dir = root();
+    let forecast = po == FORECAST;
+    let package = if forecast { "frr-claim" } else { "frr-core" };
     let mut paths = vec![];
     let mut chain = String::new();
     let mut prev = format!("sha256:{}", "0".repeat(64));
@@ -126,8 +169,9 @@ fn write_fixture(plant: &str) -> PathBuf {
         chain.push_str(&line);
         chain.push('\n');
     };
-    let registry = historical(WEEK_ONE).unwrap();
-    let row = &registry.get(PO).unwrap().row;
+    let pending = pending_registry();
+    let registry = ObligationRegistry::load_from_str(&pending).unwrap();
+    let row = &registry.get(po).unwrap().row;
     let manifest: BTreeMap<_, _> = fixtures()
         .fixtures
         .iter()
@@ -139,42 +183,99 @@ fn write_fixture(plant: &str) -> PathBuf {
     for (arch, os) in [("x86_64", "linux"), ("aarch64", "macos")] {
         let lane = format!("{arch}-{os}");
         let defect = if arch == "x86_64" { plant } else { "" };
+        let bead = match (forecast, defect) {
+            (true, "wrong-producer") => "BD-0022.1",
+            (true, _) => "BD-0023.3",
+            _ => "BD-0344",
+        };
+        fs::create_dir_all(dir.join("docs/delivery/receipts").join(bead)).unwrap();
         let mut tests = vec![];
         let mut artifacts = vec![];
         let mut controls = vec![];
         let mut mutations = vec![];
-        for (suite, feature, names, kills) in [
-            (
-                "amount_result",
-                "mut-dr-13-midpoint",
-                &[
-                    "case13_control",
-                    "case13_bounded_never_point",
-                    "unpaired_bounded",
-                    "paired_point",
-                    "pairing_label_plants",
-                    "sign_crossing",
-                    "overflow_bound",
-                    "unsupported_point_unresolved",
-                    "constructor_checks",
-                ][..],
-                &["case13_bounded_never_point", "case13_control"][..],
-            ),
-            (
-                "typed_eq",
-                "mut-dr-14-units",
-                &["case14_control", "case14_compile_fail"][..],
-                &["case14_compile_fail"][..],
-            ),
-        ] {
-            let mut names = names.to_vec();
-            if defect == "extra-case" && suite == "amount_result" {
-                names.push("unreviewed_case");
+        let mut suites: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for id in &row.mutations {
+            let rule = rules["mutant"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|rule| rule["id"].as_str() == Some(id.as_str()))
+                .unwrap();
+            let suite = rule["test"].as_str().unwrap();
+            let owner = match (defect, suite) {
+                ("swap-producer", "forecast_admit") => "BD-0022.2",
+                ("swap-producer", "lib:forecast::close::tests") => "BD-0022.1",
+                _ => rule["bead"].as_str().unwrap(),
+            };
+            let kills = rule["kills"].as_array().unwrap();
+            let names = suites.entry(suite).or_default();
+            if names.is_empty() {
+                controls.push(json!({"test":suite,"package":package,"ok":defect!="control","exit_code":0,"reason":null}));
             }
+            if !forecast {
+                let expected = match id.as_str() {
+                    "mut-dr-13-midpoint" => json!(["case13_bounded_never_point", "case13_control"]),
+                    "mut-dr-14-units" => json!(["case14_compile_fail"]),
+                    other => panic!("unreviewed PO-DET-8 mutant {other}"),
+                };
+                assert_eq!(json!(kills), expected);
+            }
+            names.extend(kills.iter().map(|k| k.as_str().unwrap()));
+            mutations.push(json!({"id":id,"package":package,"test":suite,"bead":owner,"kills":kills,"failed":kills,
+                "activation":if defect=="inactive"{0}else{1},"exit_code":101,"verdict":if defect=="survived"{"Survived"}else{"Killed"},"reason":null}));
+        }
+        if forecast {
+            if defect != "missing-target" {
+                let names = suites.entry("po_epi_13").or_default();
+                names.extend(CASES.map(|t| t.strip_prefix("po_epi_13::").unwrap()));
+                if matches!(defect, "drop-case" | "substitute") {
+                    assert!(names.remove("case_17_ineligible_information"));
+                }
+                if matches!(defect, "extra-case" | "substitute") {
+                    names.insert("unreviewed_case");
+                }
+            }
+            if defect == "missing-baseline" {
+                controls.pop().unwrap();
+            }
+            if defect == "missing-mutant" {
+                mutations.pop().unwrap();
+            }
+            if defect == "wrong-kill" {
+                mutations[0]["failed"] = json!(["slot_conflict"]);
+            }
+        } else {
+            let names = suites.get_mut("amount_result").unwrap();
+            names.extend([
+                "case13_control",
+                "case13_bounded_never_point",
+                "unpaired_bounded",
+                "paired_point",
+                "pairing_label_plants",
+                "sign_crossing",
+                "overflow_bound",
+                "unsupported_point_unresolved",
+                "constructor_checks",
+            ]);
+            if defect == "extra-case" {
+                names.insert("unreviewed_case");
+            }
+            suites
+                .get_mut("typed_eq")
+                .unwrap()
+                .extend(["case14_control", "case14_compile_fail"]);
+        }
+        for (suite, names) in suites {
             let mut list = String::new();
             let mut stdout = format!("running {} tests\n", names.len());
             if defect == "conflicting-case" {
-                stdout.push_str(&format!("test {} ... FAILED\n", names[0]));
+                stdout.push_str(&format!("test {} ... FAILED\n", names.first().unwrap()));
+            }
+            if defect == "duplicate-pass" {
+                stdout.push_str(&format!("test {} ... ok\n", names.first().unwrap()));
+            }
+            if defect == "extra-summary" {
+                stdout.push_str("test result: FAILED. 0 passed; 1 failed;\n");
             }
             if defect == "extra-run" {
                 stdout.push_str("running 0 tests\n");
@@ -190,21 +291,18 @@ fn write_fixture(plant: &str) -> PathBuf {
                 fs::write(dir.join(&path), &data).unwrap();
                 artifacts.push(json!({"role":format!("{name}:{suite}"),"path":path,"sha256":hash(data.as_bytes()),"exit_code":0}));
             }
-            controls.push(json!({"test":suite,"package":"frr-core","ok":defect!="control","exit_code":0,"reason":null}));
-            mutations.push(json!({"id":feature,"package":"frr-core","test":suite,"bead":"BD-0344","kills":kills,"failed":kills,
-                "activation":if defect=="inactive"{0}else{1},"exit_code":101,"verdict":if defect=="survived"{"Survived"}else{"Killed"},"reason":null}));
         }
         let report=json!({"schema":"frr-mutation-report/1","commit":CANDIDATE,"host":{"arch":arch,"os":os},"baselines":controls,"mutants":mutations,
-            "summary":{"registered":registered,"killed":2,"survived":0,"invalid_run":0}}).to_string();
+            "summary":{"registered":registered,"killed":mutations.len(),"survived":0,"invalid_run":0}}).to_string();
         let file = format!("{lane}-mutations.json");
         fs::write(dir.join(&file), &report).unwrap();
         artifacts.push(
             json!({"role":"mutations","path":file,"sha256":hash(report.as_bytes()),"exit_code":0}),
         );
         let n = tests.len();
-        let mut body = json!({"kind":"unit_tests","bead":"BD-0344","date":"2026-12-19","runner":null,"run_dir_digest":null,
+        let mut body = json!({"kind":"unit_tests","bead":bead,"date":"2026-12-19","runner":null,"run_dir_digest":null,
             "lane":lane,"commit":CANDIDATE,"tests":tests,"artifacts":artifacts,"summary":{
-                "profile":"debug","po":PO,"scope_sha256":scope_digest(row).unwrap(),"fixtures":manifest,
+                "profile":"debug","po":po,"scope_sha256":scope_digest(row).unwrap(),"fixtures":manifest,
                 "selected":n,"attempted":n,"passed":n,"failed":0,"skipped":0}});
         match defect {
             "wrong-po" => body["summary"]["po"] = json!("PO-DET-7"),
@@ -218,7 +316,7 @@ fn write_fixture(plant: &str) -> PathBuf {
             "fixture" => body["summary"]["fixtures"] = json!({}),
             _ => {}
         }
-        let path = format!("docs/delivery/receipts/BD-0344/2026-12-19-{lane}.json");
+        let path = format!("docs/delivery/receipts/{bead}/2026-12-19-{lane}.json");
         let bytes = serde_json::to_vec(&body).unwrap();
         index(&path, &bytes, None);
         if defect != "missing" {
@@ -240,7 +338,7 @@ fn write_fixture(plant: &str) -> PathBuf {
         paths.push(path);
     }
     fs::write(dir.join(INDEX), chain).unwrap();
-    let mut live = advance(&paths);
+    let mut live = advance(&pending, po, &paths);
     if plant == "guarantee" {
         let at = live.find("id = \"PO-DET-8\"").unwrap();
         live = format!(
@@ -271,7 +369,7 @@ fn reject(plant: &str, reason: &str) {
 #[test]
 fn pending_still_means_pending() {
     let dir = root();
-    fs::write(dir.join(SOURCE), WEEK_ONE).unwrap();
+    fs::write(dir.join(SOURCE), pending_registry()).unwrap();
     fs::write(dir.join(INDEX), "").unwrap();
     let result = check(&dir);
     assert!(result.valid(), "{:?}", result.errors);
@@ -279,8 +377,8 @@ fn pending_still_means_pending() {
         (result.total, result.pending, result.substantiated),
         (309, 309, 0)
     );
-    let bad =
-        advance(&["unresolved".into()]).replace("status = \"evidenced\"", "status = \"pending\"");
+    let bad = advance(&pending_registry(), PO, &["unresolved".into()])
+        .replace("status = \"evidenced\"", "status = \"pending\"");
     assert!(ObligationRegistry::load_from_str(&bad).is_err());
     eprintln!("309 pending, 0 substantiated; contradictory pending receipt rejected");
 }
@@ -334,6 +432,8 @@ fn proof_rejects_conflicting_case_streams() {
     // accidentally satisfy any of these assertions.
     reject("conflicting-case", "incomplete run");
     reject("extra-run", "incomplete run");
+    reject("duplicate-pass", "incomplete run");
+    reject("extra-summary", "incomplete run");
     reject("extra-case", "reviewed PO-DET-8 inventory");
 }
 #[test]
@@ -341,9 +441,10 @@ fn historical_replay_is_pinned() {
     let changed = WEEK_ONE.replacen("owner = \"§32\"", "owner = \"§31\"", 1);
     assert_ne!(changed, WEEK_ONE);
     assert!(historical(&changed).is_err());
-    assert!(historical(&advance(&["reference".into()])).is_err());
+    assert!(historical(&advance(WEEK_ONE, PO, &["reference".into()])).is_err());
     let dir = root();
-    fs::write(dir.join(SOURCE), changed).unwrap();
+    let drift = pending_registry().replacen("owner = \"§32\"", "owner = \"§31\"", 1);
+    fs::write(dir.join(SOURCE), drift).unwrap();
     fs::write(dir.join(INDEX), "").unwrap();
     let result = check(&dir);
     assert!(!result.valid());
@@ -371,4 +472,98 @@ fn baseline_is_not_fallback() {
     assert!(!result.valid());
     assert!(result.errors[0].contains(SOURCE));
     eprintln!("missing live registry: {:?}", result.errors);
+}
+
+#[test]
+fn forecast_migration_pins_the_reviewed_scope() {
+    let baseline = historical(WEEK_ONE).unwrap();
+    let old = baseline.get(FORECAST).unwrap();
+    assert_eq!(json!(old.row.tests), json!(["T-YC-8"]));
+    assert_eq!(json!(old.row.mutations), json!(["mut-po-epi-13"]));
+    let pending = pending_registry();
+    let reviewed = ObligationRegistry::load_from_str(&pending).unwrap();
+    let expected = reviewed.get(FORECAST).unwrap();
+    let live = ObligationRegistry::load_from_str(OBLIGATIONS_TOML).unwrap();
+    let current = live.get(FORECAST).unwrap();
+    assert_eq!(current.plan_line, old.plan_line);
+    assert_eq!(current.row, expected.row);
+    assert!(historical(&pending).is_err());
+    eprintln!(
+        "reviewed 9 cases and 8 mutations, scope {}",
+        scope_digest(&current.row).unwrap()
+    );
+
+    // Only the historical reader may still use the pre-migration row.
+    let mut reordered = MUTATIONS;
+    reordered.swap(0, 4);
+    for (plant, source) in [
+        ("rollback", WEEK_ONE.to_owned()),
+        ("drop-case", with_selectors(&CASES[1..], &MUTATIONS)),
+        ("drop-mutant", with_selectors(&CASES, &MUTATIONS[1..])),
+        ("reordered", with_selectors(&CASES, &reordered)),
+        (
+            "unreviewed",
+            pending.replacen(CASES[8], "po_epi_13::other", 1),
+        ),
+        (
+            "owner",
+            pending.replace(
+                "id = \"PO-EPI-13\"\nplan_line = 2429\nowner = \"§10\"",
+                "id = \"PO-EPI-13\"\nplan_line = 2429\nowner = \"§11\"",
+            ),
+        ),
+    ] {
+        let dir = root();
+        fs::write(dir.join(SOURCE), source).unwrap();
+        fs::write(dir.join(INDEX), "").unwrap();
+        let report = check(&dir);
+        eprintln!("{plant}: {:?}", report.errors);
+        assert!(!report.valid(), "{plant}");
+        assert_eq!(report.invalid, 1, "{plant}");
+        assert!(report.results[FORECAST].contains("foundation"), "{plant}");
+    }
+}
+
+#[test]
+fn forecast_evidence_requires_both_producers_and_all_cases() {
+    let dir = write_cases(FORECAST, "");
+    let control = check(&dir);
+    assert!(control.valid(), "{:?}", control.errors);
+    assert_eq!(
+        (control.total, control.pending, control.substantiated),
+        (309, 308, 1)
+    );
+    assert_eq!(control.results[FORECAST], "substantiated");
+    assert_eq!(control, check(&dir));
+    // The artifact bytes, index chain, scope and counts are recomputed in
+    // each fixture so an unrelated hash mismatch cannot reject the plant.
+    for (plant, reason) in [
+        ("wrong-producer", "receipt producer"),
+        ("swap-producer", "mutant mut-epi13-caller-stamp"),
+        ("missing-baseline", "missing baseline"),
+        ("missing-mutant", "unexecuted mut-close-revision-extra-unit"),
+        ("wrong-kill", "mutant mut-epi13-caller-stamp"),
+        ("inactive", "mutant mut-epi13-caller-stamp"),
+        ("control", "failed control"),
+        ("missing-target", "artifact roster"),
+        ("drop-case", "incomplete run for po_epi_13"),
+        ("extra-case", "incomplete run for po_epi_13"),
+        (
+            "substitute",
+            "missing executable selector for po_epi_13::case_17",
+        ),
+        ("host", "host"),
+        ("revision", "stale"),
+        ("scope", "wrong PO or scope"),
+    ] {
+        let report = check(&write_cases(FORECAST, plant));
+        eprintln!("{plant}: {:?}", report.errors);
+        assert!(!report.valid(), "{plant}");
+        assert_eq!(report.substantiated, 0, "{plant}");
+        assert!(
+            report.results[FORECAST].contains(reason),
+            "{plant}: {:?}",
+            report.errors
+        );
+    }
 }

@@ -16,6 +16,12 @@ const PIN: &str = "6ac496984e2e968aff3ce1502c541d4d2c9175f81d31a4cbe798f9396cfa6
 const INDEX: &str = "docs/delivery/_index.jsonl";
 const LANES: [&str; 2] = ["x86_64-linux", "aarch64-macos"];
 const MUTANTS: &str = include_str!("../../mutations/registry.toml");
+// BD-0023.3, owner-reviewed 2026-12-24. Pin the entire live row (including
+// the ordered selectors), excluding only filing state as in scope_digest.
+// WEEK_ONE and its digest remain the immutable historical reading.
+const FORECAST: &str = "PO-EPI-13";
+const FORECAST_SCOPE: &str =
+    "sha256:9fccaa2b33589a4f5608cf0800de76f6e5bc7c433db5f6be4b39d747c2269e92";
 
 pub fn historical(text: &str) -> Result<ObligationRegistry, String> {
     let registry = ObligationRegistry::load_from_str(text).map_err(|e| e.to_string())?;
@@ -178,14 +184,12 @@ pub fn evaluate(
         candidate,
         ..Default::default()
     };
-    report.inputs.insert(
-        "crates/frr-harness/data/obligations-week1.toml".into(),
-        digest(WEEK_ONE.as_bytes()),
-    );
-    report.inputs.insert(
-        "crates/frr-harness/mutations/registry.toml".into(),
-        digest(MUTANTS.as_bytes()),
-    );
+    for (name, text) in [
+        ("crates/frr-harness/data/obligations-week1.toml", WEEK_ONE),
+        ("crates/frr-harness/mutations/registry.toml", MUTANTS),
+    ] {
+        report.inputs.insert(name.into(), digest(text.as_bytes()));
+    }
     if let Some(v) = fixtures {
         report.inputs.insert(
             "fixtures/permanent/MANIFEST.toml".into(),
@@ -219,10 +223,8 @@ fn evaluate_rows(
     if let Err(e) = current.validate_against_plan(plan) {
         report.errors.push(format!("live plan: {e}"));
     }
-    let foundation: BTreeMap<_, _> = baseline.entries().iter().map(|e| (&e.row.id, e)).collect();
-    let ids = current.live_ids();
     for old in baseline.entries() {
-        if !ids.contains(old.row.id.as_str()) {
+        if current.get(old.row.id.as_str()).is_none() {
             report
                 .errors
                 .push(format!("{} missing from live registry", old.row.id));
@@ -258,8 +260,14 @@ fn evaluate_rows(
     let rules: Rules = toml::from_str(MUTANTS).map_err(|e| e.to_string())?;
     for entry in current.entries() {
         let id = entry.row.id.as_str();
-        let status = match (foundation.get(&entry.row.id), &entry.status) {
-            (Some(old), _) if old.row != entry.row || old.plan_line != entry.plan_line => {
+        let old = baseline.get(id);
+        let changed = if id == FORECAST {
+            scope_digest(&entry.row)? != FORECAST_SCOPE
+        } else {
+            old.is_some_and(|o| o.row != entry.row)
+        };
+        let status = match (old, &entry.status) {
+            (Some(old), _) if changed || old.plan_line != entry.plan_line => {
                 Err("foundation changed; reviewed migration required".to_owned())
             }
             (_, ObligationStatus::Pending) => Ok("pending"),
@@ -466,27 +474,38 @@ fn check_runs(
     {
         return Err("mutation report revision, host or schema differs".into());
     }
-    let package = row
-        .crate_path
-        .as_str()
-        .strip_prefix("crates/")
-        .unwrap_or(row.crate_path.as_str());
+    let path = row.crate_path.as_str();
+    let package = path.strip_prefix("crates/").unwrap_or(path);
     let baselines = report["baselines"]
         .as_array()
         .ok_or("missing green controls")?;
     let mutants = report["mutants"].as_array().ok_or("missing mutant runs")?;
     let mut suites = BTreeSet::new();
     let mut required = BTreeSet::new();
-    for id in &row.mutations {
+    let forecast = row.id.as_str() == FORECAST;
+    if forecast && receipt.bead != "BD-0023.3" {
+        return Err("wrong PO-EPI-13 receipt producer".into());
+    }
+    for (index, id) in row.mutations.iter().enumerate() {
         let rule = rules
             .mutant
             .iter()
             .find(|r| r.id == id.as_str())
             .ok_or_else(|| format!("unregistered mutant {id}"))?;
-        if rule.package != package || rule.bead != receipt.bead || rule.kills.is_empty() {
+        // The reviewed row pins four admission IDs followed by four close
+        // IDs. An integration receipt cannot reassign either producer.
+        let suite = rule.test.as_str();
+        let expected = match (forecast, index) {
+            (true, 0..4) => ("BD-0022.1", "forecast_admit"),
+            (true, _) => ("BD-0022.2", "lib:forecast::close::tests"),
+            _ => (receipt.bead.as_str(), suite),
+        };
+        if rule.package != package
+            || (rule.bead.as_str(), suite) != expected
+            || rule.kills.is_empty()
+        {
             return Err(format!("wrong producer or missing kill selector for {id}"));
         }
-        let suite = rule.test.as_str();
         suites.insert(suite);
         let control = baselines
             .iter()
@@ -529,6 +548,11 @@ fn check_runs(
         return Err("mutation roster or totals mismatch".into());
     }
     let mut observed = BTreeSet::new();
+    // The third suite supplies the nine end-to-end cases. Its test capture
+    // is mandatory in addition to both green mutation baselines.
+    if forecast {
+        suites.insert("po_epi_13");
+    }
     if artifacts.len() != 1 + 2 * suites.len() {
         return Err("artifact roster differs".into());
     }
@@ -541,41 +565,32 @@ fn check_runs(
             .lines()
             .filter_map(|line| line.strip_suffix(": test"))
             .collect();
-        let passed: Vec<_> = out
-            .lines()
-            .filter_map(|line| line.strip_prefix("test ")?.strip_suffix(" ... ok"))
-            .collect();
-        let unique: BTreeSet<_> = names.iter().copied().collect();
+        let mut remaining: BTreeSet<_> = names.iter().copied().collect();
         let count = names.len();
         // A green summary cannot erase an earlier failed/ignored case or a
         // second run pasted into this capture. Check the entire case stream.
-        let mut headers = out.lines().filter(|l| l.starts_with("running "));
-        let header = if count == 1 {
-            "running 1 test".to_owned()
-        } else {
-            format!("running {count} tests")
-        };
-        let cases = out
+        let headers = out.lines().filter(|l| l.starts_with("running "));
+        let header = format!("running {count} test{}", if count == 1 { "" } else { "s" });
+        let summary = format!(
+            "test result: ok. {count} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;"
+        );
+        let results = out.lines().filter(|l| l.starts_with("test result:"));
+        let last = out.trim_end().lines().next_back().unwrap_or_default();
+        let mut cases = out
             .lines()
-            .filter(|l| l.starts_with("test ") && !l.starts_with("test result:"))
-            .count();
+            .filter_map(|l| l.strip_prefix("test "))
+            .filter(|l| !l.starts_with("result:"));
         if count == 0
-            || count != unique.len()
-            || cases != count
-            || passed.len() != count
-            || passed.iter().copied().collect::<BTreeSet<_>>() != unique
-            || headers.next() != Some(header.as_str())
-            || headers.next().is_some()
-            || out
-                .lines()
-                .filter(|l| l.starts_with("test result:"))
-                .count()
-                != 1
-            || !out.trim_end().lines().last().is_some_and(|l| {
-                l.starts_with(&format!(
-                "test result: ok. {count} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;"
-            ))
+            || count != remaining.len()
+            || (forecast && suite == "po_epi_13" && count != row.tests.len())
+            || !headers.eq([header.as_str()])
+            || !results.eq([last])
+            || !last.starts_with(&summary)
+            || !cases.all(|case| {
+                case.strip_suffix(" ... ok")
+                    .is_some_and(|name| remaining.remove(name))
             })
+            || !remaining.is_empty()
         {
             return Err(format!("invalid selection or incomplete run for {suite}"));
         }
@@ -586,23 +601,20 @@ fn check_runs(
     if row.id.as_str() == "PO-DET-8" {
         required.extend(
             [
-                "case13_control",
-                "case13_bounded_never_point",
-                "unpaired_bounded",
-                "paired_point",
-                "pairing_label_plants",
-                "sign_crossing",
-                "overflow_bound",
-                "unsupported_point_unresolved",
-                "constructor_checks",
+                "amount_result::case13_control",
+                "amount_result::case13_bounded_never_point",
+                "amount_result::unpaired_bounded",
+                "amount_result::paired_point",
+                "amount_result::pairing_label_plants",
+                "amount_result::sign_crossing",
+                "amount_result::overflow_bound",
+                "amount_result::unsupported_point_unresolved",
+                "amount_result::constructor_checks",
+                "typed_eq::case14_control",
+                "typed_eq::case14_compile_fail",
             ]
-            .iter()
-            .map(|t| format!("amount_result::{t}")),
+            .map(str::to_owned),
         );
-        required.extend([
-            "typed_eq::case14_control".to_string(),
-            "typed_eq::case14_compile_fail".to_string(),
-        ]);
         if observed != required {
             return Err("test selection differs from reviewed PO-DET-8 inventory".into());
         }
@@ -624,16 +636,12 @@ fn check_runs(
     }
     let s = &receipt.summary;
     let n = observed.len();
+    let listed: BTreeSet<_> = receipt.tests.iter().map(|t| t.name.clone()).collect();
     if n == 0
         || !required.is_subset(&observed)
         || receipt.tests.len() != n
         || receipt.tests.iter().any(|t| t.verdict != "pass")
-        || receipt
-            .tests
-            .iter()
-            .map(|t| t.name.clone())
-            .collect::<BTreeSet<_>>()
-            != observed
+        || listed != observed
         || [s.selected, s.attempted, s.passed] != [n; 3]
         || s.failed != 0
         || s.skipped != 0

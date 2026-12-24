@@ -512,8 +512,29 @@ id = "PO-EPI-13"
 plan_line = 2429
 owner = "§10"
 crate_path = "crates/frr-claim"
-tests = ["T-YC-8"]
-mutations = ["mut-po-epi-13"]
+# BD-0023.3. Cases 17 and 23 exercise T-YC-8. The first four mutants
+# belong to BD-0022.1, the remaining four to BD-0022.2.
+tests = [
+    "po_epi_13::case_16_as_of_replay",
+    "po_epi_13::case_17_ineligible_information",
+    "po_epi_13::case_18_dependency_closure",
+    "po_epi_13::case_19_commit_stamps",
+    "po_epi_13::case_20_durable_before_witness",
+    "po_epi_13::case_21_slot_race",
+    "po_epi_13::case_22_pairing",
+    "po_epi_13::case_23_reporting_week",
+    "po_epi_13::case_24_duplicate_resolution",
+]
+mutations = [
+    "mut-epi13-caller-stamp",
+    "mut-epi13-pre-write-sample",
+    "mut-epi13-borrow-reading",
+    "mut-epi13-last-write-wins",
+    "mut-epi13-pair-on-late-comparator",
+    "mut-close-first-caller-wins",
+    "mut-close-arrival-order",
+    "mut-close-revision-extra-unit",
+]
 fixtures = []
 reach = { kind = "internal", reason = "internal obligation defined at plan §10.5 (line 2429); no standalone Cab verb in week 1 (§39.4)" }
 det_class = "D0"
