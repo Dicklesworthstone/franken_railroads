@@ -502,6 +502,7 @@ integer_keys! {
     InterchangeId(u32), HandoffLineageId(u64), HandoffAttemptId(u64),
     ShipmentId(u64), ShipperSiteId(u64), ChargeId(u64), SettlementId(u64),
     PartyId(u64), QuoteId(u64), RfqId(u64), AfeId(u64), DecisionId(u64), AltId(u64),
+    EffectId(u64), DelegationId(u64), IssuerId(u64), RegisteredOperationId(u32),
     WorkAttemptId(u64), CompletedWorkId(u64), AssetId(u64), InstallationId(u64), RenewalNeedId(u64),
     FirmId(u32), CompartmentId(u32), DialectId(u32), LawVersionId(u32), ScenarioId(u32),
     ExposureKindId(u16), CovariateId(u16), BinId(u32), VariantId(u16),
@@ -532,6 +533,8 @@ digest_references! {
     TerminalReferenceReceiptRef, ObligationRef, HandoverPolicyRef, DisposalMarketRef,
     QualificationProgramRef, FxReceiptRef, DelayVolumeFitRef, ScenarioSetDigest,
     ExecutionReceiptRef, EvidenceArtifactRef, BuildDigest, SnapshotDigest,
+    DelegationRef, DoaRowRef, OfficerRef, DestinationRef, KillSwitchRef,
+    CalibRef, SetRef, LaneRef, RateScopeRef, ConnectorKey, RouteRef, PremiseRef,
 }
 
 /// BDX-0012 plan-verbatim digest references (§24.3, §28.7, §29.7): public BLAKE3
@@ -586,6 +589,14 @@ plan_u32_ids! {
 pub struct DecisionCardRef {
     pub id: DecisionId,
     pub digest: Blake3,
+}
+
+/// The role required by a frozen decision and the premise that requires it (§24.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SignoffRequirement {
+    pub role: RoleRef,
+    pub basis: PremiseRef,
 }
 
 /// A custody digest is not an object address, even though both have 32 bytes.
