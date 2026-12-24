@@ -223,41 +223,40 @@ impl CompiledPrior {
         &'a self,
         query: &CardQuery,
         fallback: Option<(&'a CompiledPrior, ContentHash)>,
-    ) -> Result<LoadedLaw<'a>, RefusedLoad> {
+    ) -> Result<LoadedLaw<'a>, Box<RefusedLoad>> {
         let requested = query.version;
-        let rejected = |reason| RefusedLoad {
-            requested,
-            reason,
-            fallback: None,
+        let load = |selected: &'a CompiledPrior, fallback_reason| {
+            let receipt = LoadReceipt {
+                requested,
+                selected: selected.card.version,
+                fallback_reason,
+            };
+            LoadedLaw::new(selected, query, receipt)
         };
-        let (selected, fallback_reason) = match self.check(query, requested) {
-            Ok(()) => (self, None),
+        // A refusal can contain two full pins and causes. Allocate that
+        // diagnostic only if no card loads.
+        let rejected = |reason, fallback| {
+            Box::new(RefusedLoad {
+                requested,
+                reason,
+                fallback,
+            })
+        };
+        match self.check(query, requested) {
+            Ok(()) => load(self, None).map_err(|reason| rejected(reason, None)),
             Err(reason @ CardRefusal::OutsideValidity { .. }) => {
                 let Some((other, pin)) = fallback else {
-                    return Err(rejected(reason));
+                    return Err(rejected(reason, None));
                 };
+                let failed = |cause| rejected(reason, Some((pin, cause)));
                 if other.source.family != self.source.family || other.kind != self.kind {
-                    return Err(RefusedLoad {
-                        requested,
-                        reason,
-                        fallback: Some((pin, outside(OBJECT))),
-                    });
+                    return Err(failed(outside(OBJECT)));
                 }
-                other.check(query, pin).map_err(|err| RefusedLoad {
-                    requested,
-                    reason,
-                    fallback: Some((pin, err)),
-                })?;
-                (other, Some(reason))
+                other.check(query, pin).map_err(failed)?;
+                load(other, Some(reason)).map_err(failed)
             }
-            Err(reason) => return Err(rejected(reason)),
-        };
-        let receipt = LoadReceipt {
-            requested,
-            selected: selected.card.version,
-            fallback_reason,
-        };
-        LoadedLaw::new(selected, query, receipt).map_err(rejected)
+            Err(reason) => Err(rejected(reason, None)),
+        }
     }
 
     pub(crate) fn checked_axes(

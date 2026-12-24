@@ -448,6 +448,58 @@ fn out_of_support_refused_by_name() {
 }
 
 #[test]
+fn fallback_preserves_both_pins_and_causes() {
+    let prior = reference(Family::RailIntegrity);
+    let alternate = prior
+        .source()
+        .compile(AssetKind::Rail, Regime::Adverse)
+        .unwrap();
+    let wrong_asset = prior
+        .source()
+        .compile(AssetKind::Weld, Regime::Adverse)
+        .unwrap();
+    let wrong_family = reference(Family::WearAndRcf);
+    let mut q = query(&prior, Timing::Uniform);
+    q.regime = Regime::Adverse;
+    let bad_pin = hash(17);
+    let wrong_object = CardRefusal::OutsideValidity { axis: OBJECT };
+    for (other, pin, cause) in [
+        (&wrong_asset, wrong_asset.card.version, wrong_object),
+        (&wrong_family, wrong_family.card.version, wrong_object),
+        (&alternate, bad_pin, CardRefusal::Unadmitted(bad_pin)),
+    ] {
+        let error = prior.load(&q, Some((other, pin))).unwrap_err();
+        assert_eq!(
+            *error,
+            RefusedLoad {
+                requested: prior.card.version,
+                reason: CardRefusal::OutsideValidity { axis: REGIME },
+                fallback: Some((pin, cause)),
+            },
+            "lost the primary refusal or misattributed fallback {pin}"
+        );
+    }
+    let valid = Some((&alternate, alternate.card.version));
+    let law = prior.load(&q, valid).unwrap();
+    assert_eq!(law.receipt().selected, alternate.card.version);
+    assert_eq!(start(&law, 0).cells[0].0, q.installation);
+
+    // A valid alternative cannot repair the identity of a corrupt request.
+    q.version = bad_pin;
+    assert_eq!(
+        *prior.load(&q, valid).unwrap_err(),
+        RefusedLoad {
+            requested: bad_pin,
+            reason: CardRefusal::Unadmitted(bad_pin),
+            fallback: None,
+        }
+    );
+    eprintln!(
+        "Both causes retained for wrong asset, family and pin. Only a pinned adverse variant loaded."
+    );
+}
+
+#[test]
 fn missing_driver_and_unit_mismatch_refused() {
     let prior = reference(Family::TiesAndTurnouts);
     let mut q = query(&prior, Timing::Uniform);
