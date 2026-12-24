@@ -102,7 +102,27 @@ The meet figure and the 3D stage import `tools/public_rail/` directly, so they u
 
 ## The national twin
 
-`/simulator/` is the national twin: every US link in the federal North American Rail Network file (235,703), with trains drawn from the six largest railroads' weekly EP 724 reports to the Surface Transportation Board. `src/national/` draws it with WebGL2: `map.ts` is the map, `ops.ts` turns a week of reports into trains, and `app.ts` is the page. Each trip runs in the WebAssembly engine as `replay-corridor` before its train is drawn. The page lists what the twin assumes where the reports are silent, such as train sizes and where cars go.
+Open `/simulator/` to explore the 235,703 US links in the federal North American
+Rail Network file. Pick a railroad and a report week. The six largest railroads
+file these weekly EP 724 observations with the Surface Transportation Board.
+Open **How it works** to see the assumptions about train sizes, destinations
+and departure times. The map shows simulated movements. The reports give no
+train positions or authority to operate.
+
+The CPKC report changes on May 14, 2025. Through May 7, the speed chart and
+headline use the unweighted mean of available CP and KCS system readings.
+The cars on line figure adds their published counts. On May 7 those were
+24,961 and 30,263, for a sum of 55,224. A car could appear in both reports.
+From May 14 onward the chart and counts use CPKC's single report. The line
+breaks when the reporters change or data is missing. Expand the categories
+to distinguish a published zero from an absent observation.
+
+In `src/national/`, `map.ts` draws the WebGL2 map, `ops.ts` turns the reports into
+trips and `report.ts` renders their source readings and chart. `app.ts` ties the
+selected week to the visible trains and report. The WebAssembly engine runs
+`replay-corridor` once for each eligible route and active train type. Repeated
+departures reuse that clock. Changing weeks clears old results immediately.
+If a local input fails to load, use the retry button above the week selector.
 
 The data comes from the public-data drive, read only:
 
@@ -227,6 +247,10 @@ node web/scripts/relief-browser.cjs service "$site" "$out/current-week" "$out/pr
 ## The 3D train simulator
 
 The one-train simulator is at `/simulator/train/`. The site build pins the **BDX-0109 Standalone** viewer, 26,153,114 bytes.
+Saved links such as `/simulator/#brakes` still open the corresponding viewer
+controls. The map recognizes the 14 named train views in `src/portal.ts`
+before it fetches track or service data. It keeps query parameters, leaves
+other fragments on the map and reserves `#ride` for its own train rides.
 The prepared drives still have BDX-0106, which the
 [drive installation guide](../README.md#which-simulator-page-should-i-keep)
 describes. The home page's **Follow car 7** link opens
@@ -237,7 +261,8 @@ uses the separate WebAssembly engine.
 `src/build.ts` checks the input page's SHA-256
 (`8bba5cce78e6cb285e9bbf8eda532975bbc03f8d7f27acb786a030e5fd73b4a5`)
 and checks its edition against `data/stage/line.json`. The site inserts
-share tags after the title, so the served HTML has a different file hash.
+share tags and a hash navigation listener after the title, so the served
+HTML has a different file hash.
 The default input is the Git-ignored `data/simulator.html`. To check a
 build against [another verified copy](../README.md#inspect-the-train), use a
 fresh output folder.
@@ -250,11 +275,33 @@ bun scripts/stage_check.ts
 node ../tools/public_rail/test_through_web.cjs
 ```
 
-The last command serves the build on loopback and opens all five simulator
-targets in Chromium. It checks the stage data and every simulator byte
-outside the share tags. It follows car 7 from a missed connection to a
+The last command serves the build on loopback and opens all six home links,
+both simulator pages and all 14 named views from both paths in Chromium.
+It checks the stage data and every simulator byte outside the pinned
+insertion. It follows car 7 from a missed connection to a
 mill arrival with extra capacity and a second Junction team. Set
 `FRR_PLAYWRIGHT_CORE` and `FRR_CHROMIUM` for nondefault paths.
+
+For the complete route and weekly report checks use the browser and runner
+settings in [Checking the ride](#checking-the-ride), plus `b3sum`, the installed
+native `xtask` from the same sources as the WebAssembly engine, and read-only
+access to the two source databases. From the repository root run
+
+```sh
+export FRR_PUBLIC=/Volumes/USBNVME16TB/franken_railroads/public-2026-12-20
+export FRR_NATIVE="$PWD/target/debug/xtask"
+out="$(mktemp -d "$BUILD_SSD/scratch/rail-routes.XXXXXXXX")"
+E2E_RUN_DIR="$out/routes" bash e2e/web_simulator_routes.sh
+E2E_RUN_DIR="$out/negative" E2E_PLANT=wrong_cars bash e2e/web_simulator_routes.sh
+```
+
+The first run should exit 0. The second should exit 2 with exactly one
+difference at `compare_charts`, field `pair.online`. Exit 3 means a runner
+fault. The checks rebuild the 250 national files in scratch, compare four
+full weeks and replay a real input for each active railroad and train type
+on the default week. Set `FRR_NATIVE_BUILD` to the known build options when
+available. The run records binary hashes and available dependency files.
+Retain the original build records to establish common source provenance.
 
 For an upgrade, verify the new standalone pair first. Preserve the previous
 local input and output outside the served tree, for example under
@@ -268,7 +315,11 @@ check its link and numbers. Publishing the site is a separate step.
 
 ## Share pictures
 
-The home page, the simulator and each chapter have a 1200x630 picture and a 1200x600 one for X. `scripts/share.ts` photographs the live figures on the built page and sets them beside the chapter's headline. The 3D chapter's card uses a still from `scripts/stage_stills.mjs`, the simulator's comes from `scripts/simulator_still.mjs`, and the home page's is the first frame of its film:
+The home page, both simulators and each chapter have a 1200x630 picture and
+a 1200x600 one for X. `scripts/share.ts` photographs the built map for
+`network` and live figures for the chapter headlines. The 3D chapter's card
+uses a still from `scripts/stage_stills.mjs`, the `train` card uses
+`scripts/simulator_still.mjs` and the home page uses the first frame of its film.
 
 ```sh
 bun run build && bun run serve &

@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { trainTarget, trainViews } from "../src/portal";
 import { fitCountry, mapArea, mapScale } from "../src/national/map";
 import { ROADS, plan, replayClock, scenario, systemSpeed, tripTimer, week, type Group, type Road, type Week } from "../src/national/ops";
-import { reportHtml, weeklyChart } from "../src/national/report";
+import { dwellLabel, reportHtml, weeklyChart } from "../src/national/report";
 import { facts, network as readNetwork, type Route, type Service, type Terminal } from "../src/national/data";
 import { run } from "../src/client/wasi";
 
@@ -141,6 +141,9 @@ test("portal_map_week keeps counts, rates, provenance and missing observations s
   check("May 7 cars on line", pair.observations.map(o => o.online), [24961, 30263]);
   check("May 7 reported counts", [pair.online, pair.held], [55224, 23]);
   check("May 14 CPKC", [combined.online, combined.held, combined.system.speed], [59455, 22, 20.02]);
+  check("Bensenville map and report rounding", [combined.dwell.Bensenville, dwellLabel(combined.dwell.Bensenville!)],
+    [22.95, "23.0 h"]);
+  check("observed and missing dwell", [dwellLabel(0),dwellLabel(null)],["0.0 h","n/a"]);
   check("name matching", [pair.dwellFrom["St. Paul"], pair.dwellFrom["Shreveport Yard"], pair.dwell["New Orleans"]], ["CP", "KCS", null]);
   check("actual coal zero", cp(504).carloads.Coal, 0);
   const s = structuredClone(service);
