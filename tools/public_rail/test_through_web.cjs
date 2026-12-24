@@ -91,10 +91,10 @@ function files(dir=out,read=name=>fs.readFileSync(path.join(dir,name))){
   console.log("Stage",line,edition,"and intact simulator bytes around",added,"bytes of share metadata")
   return {links:[...links],line,edition,images,data,tiles,details:namesOnDisk.length,insert:sha(head),train:sha(served)}
 }
-function trainState(){
+function trainState(expected){
   const byId=id=>document.getElementById(id)
   const fields=(ids,read)=>Object.fromEntries(ids.split(" ").map(id=>[id,read(byId(id))]))
-  return {
+  const state={
     ...fields("loop pass axles close",s=>s?.ariaPressed),
     ...fields("mode lens rideDepth dipSide midUnits rearUnits engines",s=>s?.value),
     ...fields("individualCars driveEnabled airEnabled rideEnabled unilateral resolveWheels",s=>s?.checked),
@@ -102,6 +102,8 @@ function trainState(){
     edition:byId("edition")?.textContent,
     canvases:[...document.querySelectorAll("canvas")].filter(n=>n.checkVisibility()&&n.width&&n.height).length
   }
+  if(expected)return state.canvases>0&&Object.entries(expected).every(([key,want])=>state[key]===want)
+  return state
 }
 function checkView(hash,state){
   assert.equal(state.edition,edition,hash+" edition")
@@ -114,12 +116,9 @@ async function inspectView(page,url){
   const hash=new URL(url).hash
   await page.waitForURL(url,{waitUntil:"domcontentloaded"})
   const expected=hash?views[hash]:cab
-  await page.waitForFunction(want=>{
-    const dialog=document.querySelector("dialog[open]")?.id??null
-    return document.getElementById("edition")&&dialog===(want.dialog??null)&&
-      (!want.lens||document.getElementById("lens")?.value===want.lens)&&
-      (!want.rideDepth||document.getElementById("rideDepth")?.value===want.rideDepth)
-  },expected)
+  // A hash change can expose the new URL and default form values while
+  // BDX-0109 is still starting up. Wait for the actual buttons as well.
+  await page.waitForFunction(trainState,{edition,dialog:null,...expected})
   await page.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok()))))
   assert.equal(page.url(),url)
   const state=await page.evaluate(trainState)
@@ -158,7 +157,7 @@ async function inspectMap(page,base){
 }
 
 // The same checks run from the standalone Bun-server test and from the artifact runner.
-async function entrances(context,base,links,record){
+function visits(context,base,record){
   const query="?scene=7&source=a%2Fb&n=1&n=2"
   const url=path=>new URL(path,base).href
   async function visit(key,act){
@@ -168,8 +167,7 @@ async function entrances(context,base,links,record){
     catch(e){throw Error(key+" at "+p.url()+": "+e.message,{cause:e})}
     finally{await p.close()}
   }
-  for(const link of links){
-    await visit("home"+link,async p=>{
+  const home=link=>visit("home"+link,async p=>{
       await p.goto(url(link.endsWith("#freight")?"/#desk":"/"))
       const options=p.locator('a[href="'+link+'"]:visible')
       const target=link.endsWith("#freight")?p.locator('#desk a[href="'+link+'"]'):options.first()
@@ -181,9 +179,7 @@ async function entrances(context,base,links,record){
       if(link.endsWith("#freight"))view.car=await freight(p)
       return view
     })
-  }
-  for(const hash of Object.keys(views)){
-    await visit("saved"+hash,async p=>{
+  const saved=hash=>visit("saved"+hash,async p=>{
       const traffic=[]
       p.on("request",r=>traffic.push(new URL(r.url()).pathname))
       await p.goto(url(network+query+hash),{waitUntil:"commit"})
@@ -193,7 +189,17 @@ async function entrances(context,base,links,record){
       assert.ok(!traffic.some(k=>/\/assets\/(lines|service)\./.test(k)),"map started for "+hash)
       return {view,url:p.url(),traffic}
     })
-  }
+  return {visit,home,saved,url,query}
+}
+async function carSeven(context,base,record){
+  const {home,saved}=visits(context,base,record)
+  await home(train+"#freight")
+  await saved("#freight")
+}
+async function entrances(context,base,links,record){
+  const {visit,home,saved,url,query}=visits(context,base,record)
+  for(const link of links)await home(link)
+  for(const hash of Object.keys(views))await saved(hash)
   for(const hash of ["","#unlisted","#ride","#freight-other","#//elsewhere"]){
     await visit("map"+hash,async p=>{
       await p.goto(url(network+query+hash))
@@ -293,5 +299,5 @@ async function test(){
     if(server.pid)await exit
   }
 }
-module.exports={files,views,checkView,entrances,through}
+module.exports={files,views,checkView,entrances,carSeven,through}
 if(require.main===module)test().catch(e=>{console.error(e);process.exitCode=1})
