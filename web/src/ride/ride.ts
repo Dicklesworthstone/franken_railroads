@@ -397,6 +397,10 @@ export async function ride(input: RideInput) {
   makePipeline();
 
   /* ---------- Size ---------- */
+  let mode: Mode = "chase";
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const chase = { yawTo: .73, pitchTo: .145, farTo: 34 };
+  const look = { yaw: chase.yawTo, pitch: chase.pitchTo, far: chase.farTo, ...chase };
   const resize = () => {
     const w = canvas.clientWidth || 800, h = canvas.clientHeight || 600;
     const most = quality === "ultra" ? 2 : quality === "high" ? 1.5 : 1;
@@ -404,6 +408,11 @@ export async function ride(input: RideInput) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    // Keep the default framing in sync with the viewport. A manual zoom
+    // belongs to the visitor until they choose Chase again.
+    const framed = mode === "chase" && look.farTo === chase.farTo;
+    chase.farTo = Math.max(34, 25 / camera.aspect);
+    if (framed && look.farTo !== chase.farTo) look.far = look.farTo = chase.farTo;
   };
   const sized = new ResizeObserver(resize);
   sized.observe(canvas);
@@ -444,11 +453,8 @@ export async function ride(input: RideInput) {
   }, { signal });
 
   /* ---------- Camera ---------- */
-  let mode: Mode = "chase";
   let focus = 0; // vehicle the camera follows
   let entered = onRoute(consist.order, route.station(head0));
-  const chase = { yawTo: .73, pitchTo: .145, farTo: Math.max(34, 25 / camera.aspect) };
-  const look = { yaw: chase.yawTo, pitch: chase.pitchTo, far: chase.farTo, ...chase };
   const target = new T.Vector3(), eye = new T.Vector3(), tmp = new T.Vector3();
   let lineside: { s: number; side: number; eye: T.Vector3 } | null = null;
   const aim = new T.Vector3();
@@ -724,7 +730,9 @@ export async function ride(input: RideInput) {
     target.y += 2.4;
     lead.copy(train.bodies[0].position);
     route.heading(sHead, leadDir);
-    const k = 1 - Math.exp(-dt * 7);
+    // In reduced motion, frame the chosen subject on the first draw
+    // instead of flying hundreds of metres between Above and Chase.
+    const k = reducedMotion.matches ? 1 : 1 - Math.exp(-dt * 7);
     look.yaw += (look.yawTo - look.yaw) * k;
     look.pitch += (look.pitchTo - look.pitch) * k;
     look.far += (look.farTo - look.far) * k;

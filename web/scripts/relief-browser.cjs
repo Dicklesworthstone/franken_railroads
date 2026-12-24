@@ -795,6 +795,17 @@ async function travel(browser, origin) {
   }
 }
 
+// The mode button changes before the frame. A picture of the previous
+// camera (or the flight between them) is not evidence of the selected view.
+function framing(name, state, expected) {
+  const centre = state.head.slice();
+  centre[1] += 2.4;
+  const distance = movement(state.eye, centre);
+  event("framing", { name, frames: state.frames, expected, distance });
+  // Both positions are rounded to 0.1 m on all three axes.
+  assert(Math.abs(distance - expected) <= Math.sqrt(3) * .1,
+    name + " expected " + expected + " m, saw " + distance + " m");
+}
 async function scenic(page, phone) {
   const prefix = phone ? "phone-" : "";
   const roster = phone ? ["glacier"] : manifest.stops.map(p => p.id);
@@ -836,15 +847,51 @@ async function scenic(page, phone) {
       assert.match(await page.locator(".rd-facts").innerText(), /assumed equipment/i);
       await capture(page, name + "-facts", false);
       await page.locator("[data-r=sum]").click();
+      const radius = phone ? 25 * 844 / 390 : 34;
       for (const mode of ["cab", "lineside", "above", "chase"]) {
         const previous = await read(page);
-        await page.locator("[data-cam=" + mode + "]").click();
+        const control = page.locator("[data-cam=" + mode + "]");
+        await control.evaluate(button => {
+          button.addEventListener("click", () => {
+            const at = window.__ride.state().frames;
+            window.cameraDraw = null;
+            function drawn() {
+              const s = window.__ride.state();
+              if (s.frames > at) window.cameraDraw = s;
+              else requestAnimationFrame(drawn);
+            }
+            requestAnimationFrame(drawn);
+          }, { once: true });
+        });
+        await control.click();
+        await page.waitForFunction(() => !!window.cameraDraw);
+        const first = await page.evaluate(() => window.cameraDraw);
+        exact(first, { mode, trace: s.trace, twin: pause.twin });
+        if (mode === "above" || mode === "chase")
+          framing(name + "-" + mode, first, mode === "above" ? 420 : radius);
         await page.waitForFunction(([mode, eye]) => {
           const s = window.__ride.state();
           return s.mode === mode && s.eye.some((v, i) => Math.abs(v - eye[i]) > .5);
         }, [mode, previous.eye]);
         exact(await read(page), { mode, trace: s.trace, twin: pause.twin });
         await capture(page, name + "-" + mode, false);
+      }
+      if (phone) {
+        const check = async (label, distance) => {
+          const before = await read(page);
+          await page.waitForFunction(f => window.__ride.state().frames >= f + 3, before.frames);
+          const current = await read(page);
+          exact(current, { mode: "chase", trace: s.trace, twin: pause.twin });
+          framing(label, current, distance);
+        };
+        await page.setViewportSize({ width: 1350, height: 900 });
+        await check("landscape", 34);
+        await page.locator(".rd-canvas").press("+");
+        await check("closer", 34 / 1.25);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await check("keep-manual", 34 / 1.25);
+        await page.locator("[data-cam=chase]").click();
+        await check("reset-portrait", radius);
       }
     }
     await leave(page);
