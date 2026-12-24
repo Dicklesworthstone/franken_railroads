@@ -41,7 +41,9 @@ def check(field, expected, actual):
     raise Mismatch(field, expected, actual)
 
 
-def fields(label, row, **expected):
+def fields(label, row, /, **expected):
+    # Positional-only, so a checked field may itself be named `label` or `row`
+    # (the kernel spike report carries `label="HYPOTHESIS"`).
     for k, v in expected.items():
         if k not in row:
             raise Mismatch(label+"."+k, v, "<missing>")
