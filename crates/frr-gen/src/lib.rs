@@ -7,6 +7,7 @@ pub mod movement;
 pub mod performance;
 pub mod profile;
 pub mod routes;
+pub mod world;
 
 use card::Card;
 use draw::Placement;

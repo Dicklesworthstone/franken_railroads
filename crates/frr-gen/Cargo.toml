@@ -12,11 +12,21 @@ publish = false
 determinism = "D0"
 
 [dependencies]
+blake3.workspace = true
 frr-core.workspace = true
 frr-net-schema.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 toml.workspace = true
 sha2.workspace = true
+
+[dev-dependencies]
+trybuild.workspace = true
+
+[features]
+# BD-0065.1, §39.6. Only the mutation lane enables these defects.
+mut-seal-truth-accessor = []
+mut-seal-skip-hazard = []
 
 [lints]
 workspace = true

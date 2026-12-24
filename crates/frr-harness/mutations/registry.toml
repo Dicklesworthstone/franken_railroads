@@ -1480,3 +1480,17 @@ package = "frr-regime"
 test = "rows"
 kills = ["unresolved_snapshot_refused"]
 bead = "BD-0087.1"
+
+[[mutant]]
+id = "mut-seal-truth-accessor"
+package = "frr-gen"
+test = "sealed_world"
+kills = ["sealed_world_no_accessor"]
+bead = "BD-0065.1"
+
+[[mutant]]
+id = "mut-seal-skip-hazard"
+package = "frr-gen"
+test = "sealed_world"
+kills = ["seal_commitment_covers_hazard"]
+bead = "BD-0065.1"

@@ -41,6 +41,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 
+mod draw_key;
+pub use draw_key::check_draw_key;
+
 pub const EXIT_OK: u8 = 0;
 pub const EXIT_USAGE: u8 = 2;
 pub const EXIT_VIOLATIONS: u8 = 3;
@@ -1394,7 +1397,9 @@ pub struct CargoEnv {
 
 impl CargoEnv {
     fn command(&self, dir: &Path, args: &[&str]) -> Command {
-        let mut cmd = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
+        // Both metadata and the compiled units must come from the worker's
+        // Cargo. Don't let a runtime CARGO override substitute a graph producer.
+        let mut cmd = Command::new("cargo");
         cmd.current_dir(dir)
             .args(args)
             .env("CARGO_TERM_COLOR", "never");
@@ -2469,6 +2474,7 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
     report.rule_names.extend(
         [
             "topology/undeclared-edge",
+            draw_key::RULE,
             "units/incomplete-evidence",
             "units/test-root-for-production",
         ]
@@ -2476,6 +2482,9 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
     );
     report.rule_names.sort();
     for v in undeclared_edges(&w, &topology) {
+        report.findings.push(finding(&v, None, &w.packages));
+    }
+    for v in check_draw_key(&w) {
         report.findings.push(finding(&v, None, &w.packages));
     }
     for r in rules.iter().filter(|r| r.scope == Scope::Target) {

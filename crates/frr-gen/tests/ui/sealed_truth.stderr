@@ -1,0 +1,5 @@
+error[E0599]: no method named `private_shippers` found for reference `&SealedWorld` in the current scope
+ --> tests/ui/sealed_truth.rs:4:19
+  |
+4 |     let _ = world.private_shippers();
+  |                   ^^^^^^^^^^^^^^^^ method not found in `&SealedWorld`

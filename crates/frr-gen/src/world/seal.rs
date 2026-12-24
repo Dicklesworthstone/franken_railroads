@@ -1,0 +1,315 @@
+//! Store ownership is a capability. Matching a digest in another store
+//! never entitles that store's scorer to resolve this handle.
+use super::*;
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Weak},
+};
+
+pub struct SealedWorld {
+    id: WorldCommitment,
+    handle: PrivateWorldRef,
+}
+struct PrivateWorldRef(Weak<Stored>);
+
+impl SealedWorld {
+    pub const fn commitment(&self) -> WorldCommitment {
+        self.id
+    }
+
+    #[cfg(feature = "mut-seal-truth-accessor")]
+    pub fn private_shippers(&self) -> Option<Digest> {
+        eprintln!("MUTANT_ACTIVATED: mut-seal-truth-accessor (public private-shipper root)");
+        self.handle
+            .0
+            .upgrade()
+            .map(|data| data.truth.shippers.private)
+    }
+}
+
+pub(super) struct Stored {
+    truth: TruthWorld,
+    hazard: Option<HazardCard>,
+    carriers: CarrierRegistry,
+    roots: SealRoots,
+}
+
+/// Opaque commitments for the evaluator's audit. No realized table is
+/// serialized into the external handle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct SealRoots {
+    pub manifest: Digest,
+    pub namespace: Digest,
+    pub observations: Digest,
+    pub truth: Digest,
+    pub roster: Option<Digest>,
+}
+
+pub struct AnswerKey<'a> {
+    pub topology: &'a NetworkRealization,
+    pub rights: &'a RightsRealization,
+    pub operating: &'a OperatingSetup,
+    pub traffic: &'a TrafficScenario,
+    pub shippers: &'a ShipperPopulation,
+    pub assets: &'a AssetAndConditionState,
+    pub crews: &'a CrewScenario,
+    pub firm_types: Digest,
+    pub initial_cash: &'a InitialCashState,
+    pub hazard: Option<&'a HazardCard>,
+    pub carriers: &'a CarrierRegistry,
+    pub roots: SealRoots,
+}
+
+/// One authority-side draw, including the actual bytes of its initial
+/// projection. The seed, family implementation and answer key stay here.
+pub struct DrawRequest<'a> {
+    pub family: &'a dyn TruthFamily,
+    pub spec: &'a WorldSpec,
+    pub inputs: &'a GenerationInputs,
+    pub hazard: Option<&'a HazardCard>,
+    pub carriers: CarrierRegistry,
+    pub observations: &'a [u8],
+}
+
+#[derive(Default)]
+pub struct Evaluator {
+    pub(super) issuer: Arc<()>,
+    records: BTreeMap<WorldCommitment, Arc<Stored>>,
+    confirmed: BTreeMap<(Digest, WorldAddress), WorldCommitment>,
+}
+
+impl Evaluator {
+    /// Inspectable seeds are excluded from blinded confirmation.
+    pub fn generate(
+        &mut self,
+        request: DrawRequest<'_>,
+        context: &DrawContext,
+        seed: Digest,
+    ) -> Result<SealedWorld, WorldError> {
+        if request.spec.use_case == WorldUse::BlindedPolicyQualification {
+            return Err(WorldError::IneligibleUse(request.spec.use_case));
+        }
+        let manifest = request.family.manifest().clone();
+        let address = WorldAddress::derive(request.spec, &manifest, context, seed)?;
+        let streams = WorldStreams::enroll(address, request.inputs.cards, &context.reports)?;
+        self.store(request, manifest, &streams, None)
+    }
+
+    pub fn confirm(
+        &mut self,
+        request: DrawRequest<'_>,
+        campaign: &Campaign,
+        cluster: u32,
+    ) -> Result<SealedWorld, WorldError> {
+        let manifest = request.family.manifest().clone();
+        let (roster, streams) = campaign.enrolled(cluster, request.spec, &manifest)?;
+        self.store(request, manifest, streams, Some(roster))
+    }
+
+    fn store(
+        &mut self,
+        request: DrawRequest<'_>,
+        manifest: FamilyManifest,
+        streams: &WorldStreams,
+        roster: Option<Digest>,
+    ) -> Result<SealedWorld, WorldError> {
+        let DrawRequest {
+            family,
+            spec,
+            inputs,
+            hazard,
+            carriers,
+            observations,
+        } = request;
+        if manifest.id != spec.truth_family
+            || !manifest.eligible_uses.contains(&spec.use_case)
+            || (hazard.is_none() && spec.use_case != WorldUse::InferenceKnownAnswers)
+        {
+            return Err(WorldError::IneligibleUse(spec.use_case));
+        }
+        if inputs.cut != spec.condition_on
+            || inputs.cards != spec.scenario_cards
+            || inputs.fitted != manifest.fitted_parameters
+        {
+            return Err(invalid(
+                "generation inputs do not match world or fitted family",
+            ));
+        }
+        let card = hazard.map(|h| h.bind(&manifest.id)).transpose()?;
+        if manifest.hazard_card != card {
+            return Err(invalid("uncommitted hazard card"));
+        }
+        // A family iterating these rows must see the very same order used
+        // for addressing. Otherwise two equal addresses could draw different worlds.
+        let mut ordered = spec.clone();
+        ordered.jurisdictions.sort();
+        ordered.regimes.sort();
+        let truth = family.draw(&ordered, inputs, streams)?;
+        if family.manifest() != &manifest
+            || truth.world != streams.world
+            || truth.operating.epoch != spec.epoch
+        {
+            return Err(invalid("family, epoch or namespace changed during draw"));
+        }
+        match (&spec.topology, &truth.topology.inherited) {
+            (TopologySpec::Generated { .. }, None) => {}
+            (TopologySpec::NarnInference { projection, .. }, Some(receipt))
+                if projection == receipt => {}
+            _ => return Err(invalid("inherited topology does not match specification")),
+        }
+        let roots = SealRoots {
+            manifest: manifest_commitment(&manifest, card)?,
+            namespace: root("frr.namespace/v1", (streams.world.0, &streams.streams))?,
+            observations: Digest::hash(observations),
+            truth: truth.commitment(&carriers)?,
+            roster,
+        };
+        let id = WorldCommitment(root("frr.seal/v1", (spec.digest()?, inputs, roots))?);
+        // Replaying an enrolled cluster may recover the same answer key.
+        // A second answer for either arm of a comparison is inadmissible.
+        if let Some(roster) = roster
+            && *self.confirmed.entry((roster, streams.world)).or_insert(id) != id
+        {
+            return Err(invalid("confirmed cluster changed after sealing"));
+        }
+        let stored = self.records.entry(id).or_insert_with(|| {
+            Arc::new(Stored {
+                truth,
+                hazard: hazard.cloned(),
+                carriers,
+                roots,
+            })
+        });
+        Ok(SealedWorld {
+            id,
+            handle: PrivateWorldRef(Arc::downgrade(stored)),
+        })
+    }
+
+    pub(super) fn record(&self, world: &SealedWorld) -> Result<&Stored, Denied> {
+        let row = self.records.get(&world.id).ok_or(Denied::WrongWorld)?;
+        if !Weak::ptr_eq(&world.handle.0, &Arc::downgrade(row)) {
+            return Err(Denied::WrongWorld);
+        }
+        Ok(row)
+    }
+
+    pub fn open(&self, grant: &Recipient, world: &SealedWorld) -> Result<AnswerKey<'_>, Denied> {
+        if !grant.issued_by(self) || !grant.scorer() {
+            return Err(Denied::Access);
+        }
+        let row = self.record(world)?;
+        let t = &row.truth;
+        Ok(AnswerKey {
+            topology: &t.topology,
+            rights: &t.rights,
+            operating: &t.operating,
+            traffic: &t.traffic,
+            shippers: &t.shippers,
+            assets: &t.assets,
+            crews: &t.crews,
+            firm_types: t.firms.0,
+            initial_cash: &t.initial_cash,
+            hazard: row.hazard.as_ref(),
+            carriers: &row.carriers,
+            roots: row.roots,
+        })
+    }
+}
+
+fn manifest_commitment(
+    manifest: &FamilyManifest,
+    card: Option<HazardCardCommitment>,
+) -> Result<Digest, WorldError> {
+    #[cfg(feature = "mut-seal-skip-hazard")]
+    let card = card.filter(|_| {
+        eprintln!("MUTANT_ACTIVATED: mut-seal-skip-hazard (hazard removed from seal)");
+        false
+    });
+    root("frr.manifest/v1", (manifest.recipe()?, card))
+}
+
+impl NetworkRealization {
+    pub fn generated(topology: &crate::GeneratedTopology) -> Self {
+        Self {
+            graph: topology.graph.digest(),
+            inherited: None,
+            infra: topology.digest(),
+        }
+    }
+}
+
+impl TruthWorld {
+    fn commitment(&self, carriers: &CarrierRegistry) -> Result<Digest, WorldError> {
+        let network = root(
+            "frr.network/v1",
+            (
+                self.topology.graph,
+                self.topology.infra,
+                self.topology
+                    .inherited
+                    .as_ref()
+                    .map(ProjectionReceipt::digest),
+                &carriers.0,
+            ),
+        )?;
+        let rights = root(
+            "frr.rights/v1",
+            (
+                table(&self.rights.rights, |r| r.id, Right::canonical_bytes)?,
+                table(
+                    &self.rights.interchanges,
+                    |r| r.id,
+                    Interchange::canonical_bytes,
+                )?,
+                table(
+                    &self.rights.crossings,
+                    |r| r.id,
+                    BorderCrossing::canonical_bytes,
+                )?,
+            ),
+        )?;
+        let mut cash = BTreeMap::new();
+        for &(firm, money) in &self.initial_cash.opening_cash {
+            if cash
+                .insert((firm, money.currency()), money.to_bytes())
+                .is_some()
+            {
+                return Err(invalid("duplicate opening balance"));
+            }
+        }
+        let balances: Vec<_> = cash
+            .into_iter()
+            .map(|((firm, _), bytes)| (firm, bytes))
+            .collect();
+        root(
+            "frr.truth/v1",
+            (
+                self.world.0,
+                network,
+                rights,
+                &self.operating,
+                &self.traffic,
+                &self.shippers,
+                &self.assets,
+                &self.crews,
+                self.firms.0,
+                balances,
+            ),
+        )
+    }
+}
+
+fn table<T, K: Ord>(
+    rows: &[T],
+    key: impl Fn(&T) -> K,
+    bytes: impl Fn(&T) -> Vec<u8>,
+) -> Result<Vec<Digest>, WorldError> {
+    let mut map = BTreeMap::new();
+    for row in rows {
+        if map.insert(key(row), Digest::hash(&bytes(row))).is_some() {
+            return Err(invalid("duplicate network identity"));
+        }
+    }
+    Ok(map.into_values().collect())
+}
