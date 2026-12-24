@@ -368,7 +368,7 @@ function readPanel() {
   return {
     reduced:matchMedia("(prefers-reduced-motion: reduce)").matches, paused:el("[data-play]").ariaPressed,
     state:engine.dataset.engine, busy:engine.getAttribute("aria-busy"), waiting:panel.getAttribute("aria-busy"),
-    pending:text("[data-pending]"),
+    pending:text("[data-pending]"), pausedAt:el("[data-clock]").dataset.pausedAt,
     result:text("[data-result]"), label:text("[data-week-label]"), report:panel.dataset.reportWeek,
     road:panel.dataset.reportRoad, date:attr("time[datetime]","datetime"), heading:text("[data-report] h2"),
     generation:[el("[data-national]"),engine,panel].map(n=>[n.dataset.generation,n.dataset.runWeek]),
@@ -585,19 +585,20 @@ async function rotatedBoarding(p) {
         box("[data-ran]").top > box(".nt-excursion").bottom};
   });
   assert(region.free,"map centre unavailable");
-  const exit = async () => {
+  const exit = async trigger => {
     const title = await p.locator("[data-ride][open]").getAttribute("aria-label");
     await p.keyboard.press("Escape");
     await p.waitForFunction(() => !document.querySelector("dialog[open]") && location.hash !== "#ride");
+    assert(await p.evaluate(s => document.activeElement.matches(s),trigger), "return focus to " + trigger);
     return title;
   };
   await p.touchscreen.tap(region.x,region.y);
-  const tapped = await exit();
+  const tapped = await exit(".nt-map");
   await tabTo(p,"[data-tab=about]");
   await p.keyboard.press("Enter");
   await tabTo(p,"[data-ride-any]");
   await p.keyboard.press("Enter");
-  const keyboard = await exit();
+  const keyboard = await exit("[data-ride-any]");
   await p.keyboard.press("Escape");
   await p.setViewportSize({width:390,height:844});
   await tabTo(p,"[data-tab=roads]");
@@ -830,7 +831,16 @@ async function charts() {
 }
 
 async function brokenReply(fault) {
-  const c = await local(390,844);
+  const riding = fault.startsWith("ride-");
+  const focus = {"worker-error":"[data-play]", "wrong-id":"[data-week]"}[fault];
+  const stage = Promise.withResolvers();
+  const [width,height] = fault === "ride-escape" ? [1350,900] : [390,844];
+  const c = await local(width,height,async (_route,url) => {
+    // Keep the ride opening while a later map trip fails behind it.
+    if (riding && url.pathname === inventory.line) await stage.promise;
+    if (focus && url.pathname === inventory.data["frr.wasm"]) await stage.promise;
+    return false;
+  });
   try {
     await c.addInitScript(mode => {
       const WorkerBase = Worker;
@@ -849,12 +859,18 @@ async function brokenReply(fault) {
             if (window.injected || !d?.run?.out) return;
             const output = JSON.parse(d.run.out);
             if (!output.loaded) return;
+            if (mode.startsWith("ride-")) {
+              if (!document.querySelector("dialog[open]")) return;
+              const clock = document.querySelector("[data-clock]");
+              window.interrupted = { hash:location.hash, pausedAt:clock.dataset.pausedAt, clock:clock.textContent,
+                play:document.querySelector("[data-play]").ariaPressed, state:document.querySelector("[data-engine]").dataset.engine };
+            }
             window.injected++;
             if (mode === "wrong-id") d.id = -1;
             else if (mode === "lost-reply") {
               silent = this;
               event.stopImmediatePropagation();
-            } else if (mode === "broken-clock") {
+            } else if (mode === "broken-clock" || mode.startsWith("ride-")) {
               output.loaded.rear_clear_ms = 0;
               d.run.out = JSON.stringify(output);
             } else {
@@ -868,19 +884,61 @@ async function brokenReply(fault) {
     const warning = [];
     c.on("console", m => { if (m.type()==="warning" && m.text().includes("National replay failed")) warning.push(m.text()); });
     const p = await mapPage(c);
-    await p.locator("[data-retry]").waitFor();
-    await show(p,"roads");
+    const trip = {};
+    if (focus) {
+      await p.locator("[data-week]:enabled").waitFor();
+      await tabTo(p,focus);
+      stage.resolve();
+    }
+    if (riding) {
+      await started(p);
+      if (fault === "ride-escape") {
+        // Opt in to motion on this reduced-motion page. The retry must
+        // recover the actual boarding instant, including fractions of a minute.
+        await tabTo(p,"[data-play]");
+        await p.keyboard.press("Enter");
+        await p.waitForFunction(() => document.querySelector("[data-clock]").textContent !== "Day 3, 19:12");
+      }
+      await tabTo(p,"[data-board]");
+      trip.playing = await p.locator("[data-play]").getAttribute("aria-pressed");
+      await p.keyboard.press("Enter");
+    }
+    // The modal hides the map controls until it closes.
+    await p.locator("[data-retry]").waitFor({state:riding ? "attached" : "visible"});
+    if (riding) {
+      trip.interrupted = await p.evaluate(() => window.interrupted);
+      assert(await p.locator("dialog[open]").isVisible(), "ride closed before user left");
+      if (fault === "ride-back") await p.goBack();
+      else await p.keyboard.press("Escape");
+      await p.waitForFunction(() => !document.querySelector("dialog[open]") && location.hash !== "#ride");
+      await p.locator("[data-retry]").waitFor();
+      await frame(p);
+      trip.returned = await p.evaluate(() => [location.hash,document.activeElement.matches("[data-retry]"),
+        document.querySelector("[data-play]").disabled]);
+      assert(trip.returned[1], "Retry trips must have focus after " + fault);
+    } else if (focus) {
+      // Preserve a usable control. Move to Retry only when the current
+      // control has been disabled by the failure.
+      trip.focus = await p.evaluate(() => [document.activeElement.matches("[data-retry]"),
+        document.activeElement.matches("[data-week]")]);
+      assert.deepEqual(trip.focus,[fault === "worker-error",fault === "wrong-id"],"focus after " + fault);
+    } else await show(p,"roads");
     const before = await p.evaluate(readPanel);
     const blocked = !(await p.locator("[data-ride-any]:enabled,[data-board]:enabled").count());
     const errors = await p.evaluate(() => window.injected);
-    await p.locator("[data-retry]").press("Enter");
+    // Locator.press would silently refocus a lost control.
+    if (!riding && fault !== "worker-error") await tabTo(p,"[data-retry]",true);
+    await p.keyboard.press("Enter");
     await started(p);
+    trip.retry = await p.evaluate(() => [document.activeElement.matches("[data-week]"),
+      document.querySelector("[data-play]").disabled]);
+    if (riding || focus) await show(p,"roads");
     // Enabling boarding proves only the first usable trip. A retry must
     // finish the generation, even if a silent worker left a warm cache.
     await completed(p,latest);
-    record(fault,{before,blocked,errors,warning,retired:await p.evaluate(() => window.retired),
+    record(fault,{before,blocked,errors,warning,trip,retired:await p.evaluate(() => window.retired),
       after:await p.evaluate(readPanel)});
-  } finally { await c.close(); }
+  } finally { stage.resolve(); await c.close(); }
 }
 
 async function recovery() {
@@ -890,4 +948,5 @@ async function recovery() {
   }
   for (const fault of ["wrong-id","broken-clock","worker-error","lost-reply"]) await brokenReply(fault);
   await unavailable("service.json",1350,false,"stalled-report");
+  for (const fault of ["ride-escape","ride-back"]) await brokenReply(fault);
 }

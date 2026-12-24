@@ -29,6 +29,7 @@ CARS = dict(Intermodal=220, Manifest=90, Coal=115, Grain=110, Automotive=70)
 SIZES = ["1080x720", "1350x900", "1440x900", "1536x864", "1920x1080", "768x1024",
          "390x844", "844x390", "320x640", "640x320", "320x568", "568x320"]
 WEEKS = ["2017-03-29", "2025-05-07", "2025-05-14", "2026-11-25"]
+OPENING_MS = 241920000  # 40% of the simulated week
 CHARTS = {"pair": 423, "single": 424, "return": 423, "rounding": 272,
           "one": 421, "gap-left": 422, "gap-right": 425, "zero": 426}
 DAMAGE = {"lost-route": "Missing terminal routes.", "short-speed": "Invalid weekly readings for CN.",
@@ -42,7 +43,8 @@ CASES = {
     "read_dated_reports": WEEKS + ["rapid-switch", "missing-routes.json", *DAMAGE],
     "compare_charts": list(CHARTS),
     "keyboard_recovery": ["default-1350", "keyboard-1350", "default-390", "keyboard-390",
-                          "wrong-id", "broken-clock", "worker-error", "lost-reply", "stalled-report"],
+                          "wrong-id", "broken-clock", "worker-error", "lost-reply", "stalled-report",
+                          "ride-escape", "ride-back"],
 }
 ARGS = ["replay-corridor", "--scenario", "trip.json"]
 BASIS = dict(edition="BDX-0109", weeks=WEEKS, ordered_minimum_miles=50, train_sizes=CARS, hit_grid=[5, 5],
@@ -394,12 +396,11 @@ class Source:
         for key in ("title", "alternative", "caption"):
             check(key, f"{pretty(self.dates[i])} · {label(group)} · {fmt(speed, 1)} mph", row[key])
 
-    def census(self, i, replay=False):
-        """Count solved routes independently from their repetitions at the opening clock."""
+    def census(self, i, replay=False, now=OPENING_MS):
+        """Count solved routes independently from their repetitions at the paused clock."""
         reports = {r: self.weekly(r, i) for r in ROADS}
         active, events, running, held = Counter(), 0, Counter(), Counter()
         requests, samples = {}, {}
-        now = 241920000  # 40% of the simulated week
         day = pretty(self.dates[i])
         for road, source in reports.items():
             routes = [(a, b, path) for (r, a, b), path in self.links.items() if r == road]
@@ -442,7 +443,7 @@ class Source:
                         if i == len(self.dates)-1 and (name not in samples or
                                 (-len(links), raw) < (-samples[name][0], samples[name][1])):
                             samples[name] = len(links), raw, key
-        result = dict(events=events, trips=active.total(), active=active, running=running, held=held,
+        result = dict(now=now, events=events, trips=active.total(), active=active, running=running, held=held,
                       inputs=requests, samples=samples, reports=reports)
         if i in (0, 504):
             require((active.total(), events, len(active)) == ((3080, 8850300, 30) if not i else (2990, 8572212, 29)),
@@ -605,7 +606,10 @@ def report(src, row, i, road, generation, census, check, geo=None, done=True):
           [row["road"], row["date"], row["report"], row["label"], row["slider"]])
     check("status", ["done" if done else "busy", "false" if done else "true", "false", True, False],
           [row["state"], row["busy"], row["waiting"], row["visible"], row["overflow"]])
-    check("motion", [True, "false", "Day 3, 19:12"], [row["reduced"], row["paused"], row["clock"]])
+    days, minutes = divmod(math.floor(census["now"] / 60000), 1440)
+    clock = f"Day {days+1}, {minutes//60:02}:{minutes%60:02}"
+    check("motion", [True, "false", clock], [row["reduced"], row["paused"], row["clock"]])
+    check("paused instant", True, float(row["pausedAt"]) == census["now"])
     if done:
         check("cleared progress", "", row["pending"])
         check("completed", [fmt(census["trips"]) + " trips", fmt(census["events"]) + " kernel events"],
@@ -714,7 +718,20 @@ def rapid(src, row, check):
 
 
 def recovery(src, name, row, folder, check):
-    census = src.census(504)
+    now = OPENING_MS
+    if name in ("ride-escape", "ride-back"):
+        trip = row["trip"]
+        interrupted = trip["interrupted"]
+        check("play before boarding", "true" if name == "ride-escape" else "false", trip["playing"])
+        check("interrupted ride", ["#ride", "false", "busy"],
+              [interrupted["hash"], interrupted["play"], interrupted["state"]])
+        if name == "ride-escape":
+            now = float(interrupted["pausedAt"])
+            check("advanced before boarding", True, OPENING_MS + 60000 <= now < 604800000)
+        check("paused while failed", ["false", interrupted["clock"], interrupted["pausedAt"]],
+              [row["before"][key] for key in ("paused", "clock", "pausedAt")])
+        check("exit to retry with play disabled", ["", True, True], trip["returned"])
+    census = src.census(504, now=now)
     if name.startswith("default-"):
         report(src, row["summary"], 504, "all", 1, census, check)
         report(src, row["after"], 504, "CPKC", 1, census, check)
@@ -739,12 +756,16 @@ def recovery(src, name, row, folder, check):
                "broken-clock": "Invalid replay-corridor loaded.rear_clear_ms for ",
                "lost-reply": "Engine reply timed out.",
                "worker-error": "Could not read the engine reply."}
-    if name in matches:
+    fault = "broken-clock" if name in ("ride-escape", "ride-back") else name
+    if fault in matches:
         if name == "lost-reply":
             check("silent worker retired", 1, row["retired"])
+        if name in ("wrong-id", "worker-error"):
+            check("focus after failure", [name == "worker-error", name == "wrong-id"], row["trip"]["focus"])
+        check("retry returns to week selector", [True, False], row["trip"]["retry"])
         check("blocked", [True, 1, 1], [row["blocked"], row["errors"], len(row["warning"])])
         check("cause", True, len(row["warning"]) == 1 and
-              row["warning"][0].startswith("National replay failed Error: " + matches[name]))
+              row["warning"][0].startswith("National replay failed Error: " + matches[fault]))
         check("result", "Trip timing failed for the week of Nov 25, 2026. Retry trips.", before["result"])
         check("retry", "Trip timing failed. Use Retry trips above the week selector.", before["timed"])
         check("failed generation", [["1", WEEKS[-1]]] * 3, before["generation"])

@@ -158,7 +158,9 @@ with the lead engine and **Lineside** watches the train pass.
 **Pause** holds the scene. **Route** seeks within
 the local section, from up to two kilometres behind where you boarded to as far as 26 km
 ahead. **Replay** returns to the start of that section. Escape, Back and **Back to the map**
-work while loading too. They return to the map and restore its prior play setting.
+work while loading too. They restore the map's prior play setting on a visible page.
+If another trip fails while you ride, the map stays paused and focus moves to
+**Retry trips**. Press Enter to retry the selected week at the same map time.
 
 **Fast** opens with a moving train, shadows and terrain. The ground refines as the
 local tiles arrive. **High** and **Ultra** add more expensive lighting and image effects

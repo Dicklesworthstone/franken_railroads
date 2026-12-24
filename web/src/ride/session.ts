@@ -112,8 +112,8 @@ export class RideSession {
   }
 }
 
-/** Keep the map's clock and focus tied to the exact action that opened the dialog. The browser
- * owns the back stack. If another click comes during a traversal, start it when Back settles. */
+/** Resolve the return control when the dialog closes. The map can disable
+ * the original action while a trip is open. The browser owns the back stack. */
 export class Boarding {
   private active?: RideSession;
   private returning = false;
@@ -148,14 +148,14 @@ export class Boarding {
   }
 
   board(
-    trigger: HTMLElement,
+    returnTarget: () => HTMLElement,
     playing: boolean,
     title: string,
     boot: (session: RideSession, host: HTMLElement) => Promise<void>,
   ) {
     if (this.active) return;
     if (this.returning && location.hash === "#ride") {
-      this.next = () => this.board(trigger, playing, title, boot);
+      this.next = () => this.board(returnTarget, playing, title, boot);
       return;
     }
     const d = this.dialog;
@@ -184,7 +184,8 @@ export class Boarding {
         this.returning = true;
         history.back();
       }, this.play, () => {
-        if (document.activeElement !== trigger) trigger.focus({ preventScroll: true });
+        const target = returnTarget();
+        if (document.activeElement !== target) target.focus({ preventScroll: true });
       });
     });
     this.active = session;

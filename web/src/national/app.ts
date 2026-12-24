@@ -514,7 +514,9 @@ export async function mount(root: HTMLElement) {
     tip.hidden = true;
     const selected = { group: g, trip, start, t: replay?.t ?? t, weekOf: svc.weeks[w]!, week: weeks[g.road], net, facts };
     const title = `${g.road} ${g.kind.toLowerCase()} train · ${g.route.from} to ${g.route.to}`;
-    boarding.board(trigger, playing, title, async (session, host) => {
+    // The first trip can be boarded while other trips are still being timed.
+    // A failure behind the dialog disables boarding and leaves Retry trips.
+    boarding.board(() => retry.isConnected ? retry : trigger, playing, title, async (session, host) => {
       const { signal } = session;
       const [{ ride }, line] = await Promise.all([
         import("../ride/ride"),
@@ -742,6 +744,7 @@ export async function mount(root: HTMLElement) {
     } catch (error) {
       if (mine !== generation) return;
       console.warn("National replay failed", error);
+      const focused = document.activeElement;
       changingWeek = false;
       play(false);
       root.querySelectorAll<HTMLButtonElement>(".nt-clock button").forEach(button => button.disabled = true);
@@ -755,15 +758,17 @@ export async function mount(root: HTMLElement) {
       if (!weeks.BNSF) {
         panel.textContent = "The selected report is incomplete.";
         failure("The weekly inputs were incomplete.", "Reload reports", () => location.reload());
-        drawTrains();
-        return;
+      } else {
+        failure(`Trip timing failed for the ${label}.`, "Retry trips", () => {
+          slider.focus({ preventScroll: true });
+          void selectWeek(false);
+        });
       }
-      failure(`Trip timing failed for the ${label}.`, "Retry trips", () => {
-        slider.focus({ preventScroll: true });
-        void selectWeek(false);
-      });
       drawTrains();
       report();
+      // Disabling a focused button or select drops focus onto the page body.
+      // Leave other controls and the open ride's own keyboard navigation alone.
+      if (focused?.matches(":disabled") && root.contains(focused)) retry.focus({ preventScroll: true });
     }
   }
   slider.addEventListener("input", () => void selectWeek(true));
@@ -917,8 +922,14 @@ export async function mount(root: HTMLElement) {
     if (now - lastPanel > 1500 && focus) (lastPanel = now), report();
     mapFrame = requestAnimationFrame(frame);
   }
-  const play = (on: boolean) => {
+  const play = (requested: boolean) => {
+    // A ride's saved play setting can predate a failed replay or a hidden tab.
+    const on = requested && !document.hidden && !retry.isConnected;
     playing = on;
+    // Retain the exact simulation instant when paused. Multiple trains can
+    // arrive or depart within a single minute on the displayed clock.
+    if (on) delete clock.dataset.pausedAt;
+    else clock.dataset.pausedAt = String(t);
     playButton.setAttribute("aria-pressed", String(on));
     playButton.setAttribute("aria-label", on ? "Pause" : "Play");
     lastFrame = 0;
@@ -937,7 +948,7 @@ export async function mount(root: HTMLElement) {
   slider.disabled = false;
   say("");
   // The clock runs while the kernel works: each train joins the map as soon as its trip is timed.
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) play(true);
+  play(!matchMedia("(prefers-reduced-motion: reduce)").matches);
   await selectWeek(false);
 }
 
