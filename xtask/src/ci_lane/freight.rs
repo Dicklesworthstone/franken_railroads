@@ -130,13 +130,20 @@ fn account(profile: &str, stdout: &str, stderr: &str) -> Value {
     let mut complete = true;
     for &(suite, required) in ORIGINAL {
         let source = format!("tests/{suite}.rs (");
-        let target = format!("/{profile}/deps/{suite}-");
+        // Cargo prints the integration-test binary either in the classic
+        // `<profile>/deps/<suite>-<hash>` layout or, with the build-dir layout
+        // the 1.100 toolchain uses, as `<profile>/build/xtask/<hash>/out/<suite>-<hash>`.
+        let deps = format!("/{profile}/deps/{suite}-");
+        let built = format!("/{profile}/build/xtask/");
+        let out = format!("/out/{suite}-");
         let binaries: Vec<_> = stderr
             .lines()
             .chain(stdout.lines())
             .map(str::trim)
             .filter(|line| {
-                line.starts_with("Running ") && line.contains(&source) && line.contains(&target)
+                line.starts_with("Running ")
+                    && line.contains(&source)
+                    && (line.contains(&deps) || (line.contains(&built) && line.contains(&out)))
             })
             .collect();
         let matching: Vec<_> = sections
@@ -300,5 +307,43 @@ mod tests {
         assert_eq!(account("release", &out, &err)["met"], false);
         assert_eq!(account("debug", &out, &err.repeat(2))["met"], false);
         assert_eq!(account("debug", &out.repeat(2), &err)["met"], false);
+    }
+
+    /// The lane's real cargo output (CI run 51629359823, toolchain 1.100.0) names
+    /// `target/debug/build/xtask/<hash>/out/freight_fuel-<hash>`; the deps-only
+    /// match left every suite with zero binaries, so freight-journey was red on
+    /// both profiles even with all 23 originals passing.
+    #[test]
+    fn build_dir_layout_binds_to_its_profile() {
+        for profile in ["debug", "release"] {
+            let (out, err) = control(profile);
+            let mut built = err;
+            for &(suite, _) in ORIGINAL {
+                built = built.replace(
+                    &format!("target/{profile}/deps/{suite}-abcd"),
+                    &format!("target/{profile}/build/xtask/abcd/out/{suite}-abcd"),
+                );
+            }
+            assert!(
+                !built.contains("/deps/"),
+                "fixture still uses deps: {built}"
+            );
+            let reference = account(profile, &out, &built);
+            eprintln!(
+                "build-dir layout {profile}: {}",
+                reference["suites"][0]["binaries"]
+            );
+            assert_eq!(reference["met"], true);
+            assert_eq!(reference["passed"], 23);
+            let other = if profile == "debug" {
+                "release"
+            } else {
+                "debug"
+            };
+            assert_eq!(account(other, &out, &built)["met"], false);
+            let foreign = built.replace("/build/xtask/", "/build/frr-kernel/");
+            assert_eq!(account(profile, &out, &foreign)["met"], false);
+            assert_eq!(account(profile, &out, &built.repeat(2))["met"], false);
+        }
     }
 }
