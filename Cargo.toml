@@ -40,9 +40,10 @@ rustix = { version = "1", features = ["time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-toml = "0.9"
-# Last trybuild on the workspace's toml 0.9 line. Test-only.
-trybuild = "=1.0.115"
+toml = "1.2"
+# The UI probes must inherit the test binary's features under both Cargo
+# fingerprint layouts, including Rust 1.100's build/<crate>/<hash>/out.
+trybuild = "=1.0.127"
 ureq = "3.5"
 
 # Pure crates forbid `unsafe` by default (§8.2). A crate that needs an

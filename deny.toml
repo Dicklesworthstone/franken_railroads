@@ -97,10 +97,6 @@ wildcards = "allow"
 
 # Explicit duplicate-version waivers.
 [[bans.skip]]
-crate = "winnow@0.7.15"
-reason = "toml 0.9 (frr-core) pulls winnow 0.7 into toml_datetime-era parsing and 1.x into toml_parser; both in one closure until toml moves to one winnow (review with the next toml bump)"
-
-[[bans.skip]]
 crate = "cpufeatures@0.2.17"
 reason = "sha2 0.10 (frr-archive, xtask, asupersync 0.7.0 -> nkeys -> curve25519-dalek) uses cpufeatures 0.2 while blake3 1.8 and asupersync 0.7.0 sha2 0.11 use 0.3; review when sha2 0.11 and nkeys converge"
 
