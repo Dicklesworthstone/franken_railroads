@@ -11,6 +11,7 @@ const { files, entrances, carSeven, through } = require("../../tools/public_rail
 
 const [step, build, dir] = process.argv.slice(2);
 const cases = [], external = [], errors = [], failures = [];
+const replayWarnings = new WeakMap();
 const roads = ["CN","BNSF","UP","CSXT","NS","CPKC"];
 const sizes = [[1080,720],[1350,900],[1440,900],[1536,864],[1920,1080],[768,1024],
   [390,844],[844,390],[320,640],[640,320],[320,568],[568,320]];
@@ -50,8 +51,11 @@ async function local(width = 1410, height = 1024, intercept = null) {
     await route.continue();
   });
   context.on("page", p => {
+    const warnings = [];
+    replayWarnings.set(p, warnings);
     p.on("pageerror", err => errors.push(err.message));
     p.on("console", msg => {
+      if (msg.type() === "warning" && msg.text().startsWith("National replay failed")) warnings.push(msg.text());
       if (msg.type() !== "error") return;
       const url = msg.location().url;
       if (absent.has(url) && /Failed to load resource.*404/.test(msg.text())) return;
@@ -414,7 +418,10 @@ async function completed(p,date) {
       panel.dataset.reportWeek === date && engine.dataset.runWeek === date &&
       panel.dataset.generation === engine.dataset.generation && panel.querySelector("time")?.dateTime === date);
   },date,{timeout:1200000});
-  assert.equal(await p.locator("[data-engine]").getAttribute("data-engine"),"done",await p.locator("[data-ran]").textContent());
+  // The visible retry prompt omits the engine error. Keep it with the
+  // affected week if the run stops before its case can be recorded.
+  assert.equal(await p.locator("[data-engine]").getAttribute("data-engine"),"done",
+    [await p.locator("[data-ran]").textContent(), ...replayWarnings.get(p)].join("\n"));
   await frame(p);
 }
 
@@ -881,9 +888,8 @@ async function brokenReply(fault) {
         }
       };
     },fault);
-    const warning = [];
-    c.on("console", m => { if (m.type()==="warning" && m.text().includes("National replay failed")) warning.push(m.text()); });
     const p = await mapPage(c);
+    const warning = replayWarnings.get(p);
     const trip = {};
     if (focus) {
       await p.locator("[data-week]:enabled").waitFor();

@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { trainTarget, trainViews } from "../src/portal";
 import { fitCountry, mapArea, mapScale } from "../src/national/map";
 import { ROADS, plan, replayClock, scenario, systemSpeed, tripTimer, validateWeekly, week, type Group, type Road, type Week } from "../src/national/ops";
-import { dwellLabel, reportHtml, weeklyChart } from "../src/national/report";
+import { dwellLabel, mapClock, reportHtml, weeklyChart } from "../src/national/report";
 import { facts, network as readNetwork, tile, unpack, weeklyHeaders, type Route, type Service, type Terminal } from "../src/national/data";
 import { run } from "../src/client/wasi";
 
@@ -88,6 +88,20 @@ test("portal_control_access fits a country between side panels and above phone s
     }
     console.log("fit", { w, h, area, view });
   }
+});
+
+test("portal_map_week displays every exact minute and stays there until the next one", () => {
+  // A slow frame at 4 h/s advances the opening time by the 100 ms cap.
+  check("paused after a capped frame", mapClock(243_360_000), "Day 3, 19:36");
+  // Starting on January 1 UTC gives an independent calendar for days 1 through 7.
+  const weekMs = 604_800_000;
+  for (let ms = 0; ms < weekMs; ms += 60_000) {
+    const utc = new Date(ms);
+    const expected = `Day ${utc.getUTCDate()}, ${utc.toISOString().slice(11, 16)}`;
+    expect(mapClock(ms), `at ${ms} ms`).toBe(expected);
+    expect(mapClock(ms + 59_999.5), `end of minute starting at ${ms} ms`).toBe(expected);
+  }
+  check("week rollover", [mapClock(-0.5), mapClock(weekMs)], ["Day 7, 23:59", "Day 1, 00:00"]);
 });
 
 const service: Service = JSON.parse(readFileSync(join(web, "data/national/service.json"), "utf8"));

@@ -1,7 +1,7 @@
 /** The national twin's page: the map, its colours, the week's trains, the clock and the panels. */
 import { facts as readFacts, network, tile, type Facts, type Network, type Route, type Service, type Terminal, type Tile } from "./data";
 import { fitCountry, mapArea, mapScale, NationalMap } from "./map";
-import { day, dwellLabel, reportHtml } from "./report";
+import { day, dwellLabel, mapClock, reportHtml } from "./report";
 import { trainTarget } from "../portal";
 import { Boarding } from "../ride/session";
 import type { CarModel } from "../ride/consist";
@@ -908,8 +908,7 @@ export async function mount(root: HTMLElement) {
   /* ---------- The clock ---------- */
   const playButton = $<HTMLButtonElement>("[data-play]");
   const showClock = () => {
-    const h = (((t % WEEK) + WEEK) % WEEK) / 3_600_000;
-    clock.textContent = `Day ${Math.floor(h / 24) + 1}, ${String(Math.floor(h % 24)).padStart(2, "0")}:${String(Math.floor((h * 60) % 60)).padStart(2, "0")}`;
+    clock.textContent = mapClock(t);
   };
   let lastFrame = 0, lastPanel = 0, mapFrame = 0;
   function frame(now: number) {

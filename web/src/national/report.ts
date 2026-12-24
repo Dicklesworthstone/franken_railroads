@@ -1,5 +1,5 @@
 /** EP 724 is weekly. The moving count below the chart belongs to the simulation. */
-import { CARS, KINDS, ROADS, kindSpeed, sum, system, systemSpeed, type Road, type Week } from "./ops";
+import { CARS, KINDS, ROADS, WEEK, kindSpeed, sum, system, systemSpeed, type Road, type Week } from "./ops";
 import type { Service } from "./data";
 
 const esc = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -11,6 +11,16 @@ const onePlace = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maxi
 const value = (n: number | null | undefined, places?: 1) => n == null ? "n/a" :
   (places ? onePlace : reported).format(n);
 export const dwellLabel = (hours: number | null) => hours === null ? "n/a" : value(hours, 1) + " h";
+
+/** Round down once, before splitting the week into days, hours and minutes.
+ * Converting through fractional hours can turn an exact 19:36 into 19:35. */
+export function mapClock(ms: number) {
+  const period = WEEK / 60_000;
+  const whole = Math.floor(ms / 60_000);
+  const minutes = ((whole % period) + period) % period;
+  const hour = String(Math.floor(minutes / 60) % 24).padStart(2, "0");
+  return `Day ${Math.floor(minutes / 1440) + 1}, ${hour}:${String(minutes % 60).padStart(2, "0")}`;
+}
 
 /** No line across a missing week, a change of reporter or a change in the mean's denominator. */
 export function weeklyChart(svc: Service, road: Road, w: number) {
