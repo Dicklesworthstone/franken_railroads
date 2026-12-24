@@ -205,49 +205,7 @@ pub fn valid_at(
     anchor: AnchorRef,
     evidence: &dyn EvidenceRead,
 ) -> Membership {
-    if windows.is_empty() {
-        return Membership::Inactive;
-    }
-
-    let mut cores = Vec::with_capacity(windows.len());
-    let mut hulls = Vec::with_capacity(windows.len());
-    for window in windows {
-        let Some((core, hull)) = decompose_window(window, anchor, evidence) else {
-            return Membership::Conflicted;
-        };
-        cores.push(core);
-        hulls.push(hull);
-    }
-
-    let pt = ExtPoint::Finite(t);
-    let guaranteed = merge_half_open(cores)
-        .into_iter()
-        .any(|(lo, hi)| lo <= pt && pt < hi);
-    let possible = merge_half_open(hulls)
-        .into_iter()
-        .any(|(lo, hi)| lo <= pt && pt < hi);
-
-    #[cfg(feature = "mut-epi-validat-any-window")]
-    if possible && !guaranteed {
-        eprintln!("MUTANT_ACTIVATED: mut-epi-validat-any-window (possible treated as certain)");
-        return Membership::Holds;
-    }
-    #[cfg(feature = "mut-validat-any-window")]
-    if !guaranteed && possible {
-        eprintln!(
-            "MUTANT_ACTIVATED: mut-validat-any-window (valid_at promoting Unresolved at {} to Holds)",
-            t.get()
-        );
-        return Membership::Holds;
-    }
-
-    if guaranteed {
-        Membership::Holds
-    } else if !possible {
-        Membership::Inactive
-    } else {
-        Membership::Unresolved
-    }
+    membership(windows, t, None, anchor, evidence)
 }
 
 /// Evaluate traversal-leg coverage of the half-open interval `leg = [a, b)`
@@ -263,10 +221,18 @@ pub fn covers(
     anchor: AnchorRef,
     evidence: &dyn EvidenceRead,
 ) -> Membership {
-    if windows.is_empty() {
-        return Membership::Inactive;
-    }
+    membership(windows, leg.start(), Some(leg.end()), anchor, evidence)
+}
 
+// At a point the right endpoint is excluded. A half-open traversal may
+// finish exactly at that endpoint, including after merging adjacent cores.
+fn membership(
+    windows: &[ValidWindow],
+    start: UtcMillis,
+    end: Option<UtcMillis>,
+    anchor: AnchorRef,
+    evidence: &dyn EvidenceRead,
+) -> Membership {
     let mut cores = Vec::with_capacity(windows.len());
     let mut hulls = Vec::with_capacity(windows.len());
     for window in windows {
@@ -276,31 +242,27 @@ pub fn covers(
         cores.push(core);
         hulls.push(hull);
     }
-
-    let a = ExtPoint::Finite(leg.start());
-    let b = ExtPoint::Finite(leg.end());
-    let guaranteed = merge_half_open(cores)
-        .into_iter()
-        .any(|(lo, hi)| lo <= a && b <= hi);
-    let possible = merge_half_open(hulls)
-        .into_iter()
-        .any(|(lo, hi)| lo <= a && b <= hi);
-
-    #[cfg(feature = "mut-validat-any-window")]
-    if !guaranteed && possible {
+    let contains = |ranges| {
+        let a = ExtPoint::Finite(start);
+        merge_half_open(ranges)
+            .into_iter()
+            .any(|(lo, hi)| lo <= a && end.map_or(a < hi, |b| ExtPoint::Finite(b) <= hi))
+    };
+    if contains(cores) {
+        return Membership::Holds;
+    }
+    if !contains(hulls) {
+        return Membership::Inactive;
+    }
+    if cfg!(feature = "mut-epi-validat-any-window") && end.is_none() {
+        eprintln!("MUTANT_ACTIVATED: mut-epi-validat-any-window (possible treated as certain)");
+        return Membership::Holds;
+    }
+    if cfg!(feature = "mut-validat-any-window") {
         eprintln!(
-            "MUTANT_ACTIVATED: mut-validat-any-window (covers promoting Unresolved [{}, {}) to Holds)",
-            leg.start().get(),
-            leg.end().get()
+            "MUTANT_ACTIVATED: mut-validat-any-window (promoting Unresolved at {start:?} to Holds)"
         );
         return Membership::Holds;
     }
-
-    if guaranteed {
-        Membership::Holds
-    } else if !possible {
-        Membership::Inactive
-    } else {
-        Membership::Unresolved
-    }
+    Membership::Unresolved
 }

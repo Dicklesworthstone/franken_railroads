@@ -345,9 +345,27 @@ id = "PO-EPI-1"
 plan_line = 1559
 owner = "§6"
 crate_path = "crates/frr-claim"
-tests = ["PO-EPI-1"]
-mutations = ["mut-po-epi-1"]
-fixtures = []
+tests = [
+    "epi1_temporal::epi_fixture_manifest_stable",
+    "epi1_temporal::epi1_delayed_rights_before",
+    "epi1_temporal::epi1_delayed_rights_after",
+    "epi1_temporal::epi1_delayed_rights_no_instrument",
+    "epi1_temporal::epi1_delayed_rights_lag_bound",
+    "epi1_temporal::epi1_date_only_straddle_unresolved",
+    "epi1_temporal::epi1_late_vintage_served_as_hindcast",
+    "epi1_temporal::epi1_hindcast_without_witness_refused",
+    "epi1_temporal::epi1_membership_censored_expiry",
+    "epi1_temporal::epi1_membership_shared_boundary",
+    "epi1_temporal::epi1_membership_crossing_leg",
+    "epi1_temporal::epi1_membership_open_vs_unbounded",
+    "epi1_temporal::epi1_membership_partial_unresolved",
+    "epi1_temporal::epi1_membership_inconsistent_conflicted",
+]
+mutations = [
+    "mut-epi-pub-as-valid",
+    "mut-epi-validat-any-window",
+]
+fixtures = ["gauge"]
 reach = { kind = "internal", reason = "internal obligation defined at plan §6.6 (line 1559); no standalone Cab verb in week 1 (§39.4)" }
 det_class = "D0"
 counterexamples = []
@@ -358,9 +376,29 @@ id = "PO-EPI-2"
 plan_line = 1560
 owner = "§6"
 crate_path = "crates/frr-claim"
-tests = ["PO-EPI-2"]
-mutations = ["mut-po-epi-2"]
-fixtures = ["twin-a-twin-b"]
+tests = [
+    "epi2_wall::epi2_same_tick_order",
+    "epi2_wall::epi2_bilateral_two_positions",
+    "epi2_wall::epi2_dated_cut_desks_a_b",
+    "epi2_wall::epi2_no_basis_ineligible",
+    "epi2_wall::epi2_cursor_with_dated_ineligible",
+    "epi2_wall::epi2_foreign_cursor_ineligible",
+    "epi2_wall::epi2_cut_ids_twin_vs_actor",
+    "epi2_wall::epi2_cut_ids_two_positions",
+    "epi2_wall::epi2_cut_ids_reresolve_stable",
+    "epi2_wall::epi2_fallback_hour_refuses",
+    "epi2_wall::epi2_twin_ab_byte_equal",
+    "epi2_wall::epi2_recipient_projection_hidden_commit",
+]
+mutations = [
+    "mut-epi-truth-trigger",
+    "mut-epi-truth-code",
+    "mut-epi-hidden-digest",
+    "mut-epi-admit-at-publication",
+    "mut-epi-equal-ts-beyond-cursor",
+    "mut-epi-cutid-omits-principal",
+]
+fixtures = ["twin-a-twin-b", "gauge"]
 reach = { kind = "internal", reason = "internal obligation defined at plan §6.6 (line 1560); no standalone Cab verb in week 1 (§39.4)" }
 det_class = "D0"
 counterexamples = []
@@ -371,9 +409,26 @@ id = "PO-EPI-3"
 plan_line = 1561
 owner = "§6"
 crate_path = "crates/frr-claim"
-tests = ["PO-EPI-3"]
-mutations = ["mut-po-epi-3"]
-fixtures = []
+tests = [
+    "epi3_identity::epi3_split_no_retarget",
+    "epi3_identity::epi3_succession_no_retarget",
+    "epi3_identity::epi3_geometry_edit_no_retarget",
+    "epi3_identity::epi3_resource_id_reuse_no_retarget",
+    "epi3_identity::epi3_stale_span",
+    "epi3_identity::epi3_unresolved_link",
+    "epi3_identity::epi3_closed_component",
+    "epi3_identity::epi3_wrong_affiliate",
+    "epi3_identity::epi3_access_us",
+    "epi3_identity::epi3_access_ca",
+    "epi3_identity::epi3_ca_28_43_zone4b",
+    "epi3_identity::epi3_ca_distance_swap",
+    "epi3_identity::epi3_access_mx",
+]
+mutations = [
+    "mut-epi-retarget-by-name",
+    "mut-epi-default-us",
+]
+fixtures = ["gauge"]
 reach = { kind = "internal", reason = "internal obligation defined at plan §6.6 (line 1561); no standalone Cab verb in week 1 (§39.4)" }
 det_class = "D0"
 counterexamples = []
@@ -384,9 +439,29 @@ id = "PO-EPI-4"
 plan_line = 1562
 owner = "§6"
 crate_path = "crates/frr-claim"
-tests = ["PO-EPI-4"]
-mutations = ["mut-po-epi-4"]
-fixtures = []
+tests = [
+    "epi4_scope::epi4_scope_estimand_mutation_fails",
+    "epi4_scope::epi4_scope_support_mutation_fails",
+    "epi4_scope::epi4_scope_vintage_mutation_fails",
+    "epi4_scope::epi4_scope_role_mutation_fails",
+    "epi4_scope::epi4_integrated_one_unqualified_noclaim",
+    "epi4_scope::epi4_envelope_no_flags_parity",
+    "epi4_scope::epi4_subject_mismatch",
+    "epi4_scope::epi4_superseded_spec",
+    "epi4_scope::epi4_descriptive_as_confirmatory",
+    "epi4_scope::epi4_matched_control_passes",
+    "epi4_scope::epi4_gate_use_different_runs_fail",
+    "epi4_scope::epi4_gate_use_same_run_pass",
+    "epi4_scope::epi4_gate_use_registered_conjunction_pass",
+    "epi4_scope::epi4_gate_use_head12_vs_head11",
+    "epi4_scope::epi4_gate_use_undelivered_unchanged",
+]
+mutations = [
+    "mut-epi-scope-skip-vintage",
+    "mut-epi-reality-settable",
+    "mut-epi-gate-use-newest-head",
+]
+fixtures = ["gauge"]
 reach = { kind = "internal", reason = "internal obligation defined at plan §6.6 (line 1562); no standalone Cab verb in week 1 (§39.4)" }
 det_class = "D0"
 counterexamples = []

@@ -1,0 +1,11 @@
+error[E0599]: no method named `set_reality` found for struct `GaugeEnvelope` in the current scope
+ --> tests/ui/gauge_reality.rs:4:9
+  |
+4 |     env.set_reality(value);
+  |         ^^^^^^^^^^^
+  |
+help: there is a method `reality` with a similar name, but with different arguments
+ --> src/scope.rs
+  |
+  |     pub const fn reality(&self) -> &Reality {
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

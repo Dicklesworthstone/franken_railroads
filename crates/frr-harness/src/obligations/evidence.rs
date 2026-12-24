@@ -16,12 +16,19 @@ const PIN: &str = "6ac496984e2e968aff3ce1502c541d4d2c9175f81d31a4cbe798f9396cfa6
 const INDEX: &str = "docs/delivery/_index.jsonl";
 const LANES: [&str; 2] = ["x86_64-linux", "aarch64-macos"];
 const MUTANTS: &str = include_str!("../../mutations/registry.toml");
-// BD-0023.3, owner-reviewed 2026-12-24. Pin the entire live row (including
-// the ordered selectors), excluding only filing state as in scope_digest.
-// WEEK_ONE and its digest remain the immutable historical reading.
+// Owner-reviewed 2026-12-24. Pin the complete ordered scopes, excluding
+// only filing state. The historical reader continues to pin WEEK_ONE.
 const FORECAST: &str = "PO-EPI-13";
-const FORECAST_SCOPE: &str =
-    "sha256:9fccaa2b33589a4f5608cf0800de76f6e5bc7c433db5f6be4b39d747c2269e92";
+fn migration(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "PO-EPI-1" => "sha256:8c442f86acd884f2af63ac7fcbd7fde512b873346a221f3cb9a6665252eeced6",
+        "PO-EPI-2" => "sha256:17ca10b3d1dc32dc5c13119053d8a1e27e2d81889f9d4969dded95768c665a4b",
+        "PO-EPI-3" => "sha256:f6da9e1f7bfe900660835c3444a89bdbe509bdce136f5f5a34030c3a8539abfa",
+        "PO-EPI-4" => "sha256:796504b65906e38778196530b6039817efd8eb915042ebb735309458f8bda0b1",
+        FORECAST => "sha256:9fccaa2b33589a4f5608cf0800de76f6e5bc7c433db5f6be4b39d747c2269e92",
+        _ => return None,
+    })
+}
 
 pub fn historical(text: &str) -> Result<ObligationRegistry, String> {
     let registry = ObligationRegistry::load_from_str(text).map_err(|e| e.to_string())?;
@@ -261,10 +268,9 @@ fn evaluate_rows(
     for entry in current.entries() {
         let id = entry.row.id.as_str();
         let old = baseline.get(id);
-        let changed = if id == FORECAST {
-            scope_digest(&entry.row)? != FORECAST_SCOPE
-        } else {
-            old.is_some_and(|o| o.row != entry.row)
+        let changed = match migration(id) {
+            Some(pin) => scope_digest(&entry.row)? != pin,
+            None => old.is_some_and(|o| o.row != entry.row),
         };
         let status = match (old, &entry.status) {
             (Some(old), _) if changed || old.plan_line != entry.plan_line => {
@@ -379,6 +385,14 @@ fn verify(
 ) -> Result<(), String> {
     let mut lanes = BTreeSet::new();
     let mut profile = None;
+    let scope = scope_digest(row)?;
+    let mut expected = BTreeMap::new();
+    for id in &row.fixtures {
+        let fixture = fixtures
+            .and_then(|v| v.fixtures.iter().find(|f| f.id == id.as_str()))
+            .ok_or_else(|| format!("missing verified fixture {id}"))?;
+        expected.insert(fixture.id.clone(), fixture.digest.clone());
+    }
     for reference in refs {
         let path = ledger.resolve(reference.as_str())?;
         let bytes = ledger.bytes(path, &ledger.paths[path])?;
@@ -386,7 +400,7 @@ fn verify(
             format!("{path}: missing or invalid CV-7 proof binding ({e}); rerun the producer")
         })?;
         let summary = &receipt.summary;
-        if summary.po != row.id.as_str() || summary.scope_sha256 != scope_digest(row)? {
+        if summary.po != row.id.as_str() || summary.scope_sha256 != scope {
             return Err(format!("{path}: wrong PO or scope"));
         }
         if !hex(&receipt.commit, 40) || Some(receipt.commit.as_str()) != candidate {
@@ -416,13 +430,6 @@ fn verify(
         {
             return Err(format!("{path}: wrong kind, filing date or producer"));
         }
-        let mut expected = BTreeMap::new();
-        for id in &row.fixtures {
-            let fixture = fixtures
-                .and_then(|v| v.fixtures.iter().find(|f| f.id == id.as_str()))
-                .ok_or_else(|| format!("missing verified fixture {id}"))?;
-            expected.insert(fixture.id.clone(), fixture.digest.clone());
-        }
         if summary.fixtures != expected {
             return Err(format!("{path}: fixture set or digest differs"));
         }
@@ -430,14 +437,14 @@ fn verify(
         let mut paths = BTreeSet::new();
         for art in &receipt.artifacts {
             let data = ledger.bytes(&art.path, &art.sha256)?;
+            let role = art.role.as_str();
             if art.exit_code != Some(0) {
                 return Err(format!(
-                    "{path}: producer did not exit successfully for {}",
-                    art.role
+                    "{path}: producer did not exit successfully for {role}"
                 ));
             }
-            if !paths.insert(&art.path) || artifacts.insert(art.role.as_str(), data).is_some() {
-                return Err(format!("{path}: duplicate artifact {}", art.role));
+            if !paths.insert(&art.path) || artifacts.insert(role, data).is_some() {
+                return Err(format!("{path}: duplicate artifact {role}"));
             }
         }
         check_runs(&receipt, row, &artifacts, rules).map_err(|e| format!("{path}: {e}"))?;
@@ -455,19 +462,16 @@ fn check_runs(
     rules: &Rules,
 ) -> Result<(), String> {
     let artifact = |role: &str| {
-        artifacts
+        let bytes = artifacts
             .get(role)
-            .copied()
-            .ok_or_else(|| format!("missing {role} artifact"))
+            .ok_or_else(|| format!("missing {role} artifact"))?;
+        std::str::from_utf8(bytes).map_err(|e| e.to_string())
     };
-    let report: Value =
-        serde_json::from_slice(artifact("mutations")?).map_err(|e| e.to_string())?;
+    let report: Value = serde_json::from_str(artifact("mutations")?).map_err(|e| e.to_string())?;
     let host = &report["host"];
-    let lane = format!(
-        "{}-{}",
-        host["arch"].as_str().unwrap_or(""),
-        host["os"].as_str().unwrap_or("")
-    );
+    let arch = host["arch"].as_str().unwrap_or_default();
+    let os = host["os"].as_str().unwrap_or_default();
+    let lane = format!("{arch}-{os}");
     if report["schema"] != "frr-mutation-report/1"
         || report["commit"] != receipt.commit
         || lane != receipt.lane
@@ -483,15 +487,14 @@ fn check_runs(
     let mut suites = BTreeSet::new();
     let mut required = BTreeSet::new();
     let forecast = row.id.as_str() == FORECAST;
-    if forecast && receipt.bead != "BD-0023.3" {
-        return Err("wrong PO-EPI-13 receipt producer".into());
+    let gauge = !forecast && migration(row.id.as_str()).is_some();
+    if (forecast && receipt.bead != "BD-0023.3") || (gauge && receipt.bead != "BD-0070") {
+        return Err(format!("wrong {} receipt producer", row.id));
     }
     for (index, id) in row.mutations.iter().enumerate() {
-        let rule = rules
-            .mutant
-            .iter()
-            .find(|r| r.id == id.as_str())
-            .ok_or_else(|| format!("unregistered mutant {id}"))?;
+        let Some(rule) = rules.mutant.iter().find(|r| r.id == id.as_str()) else {
+            return Err(format!("unregistered mutant {id}"));
+        };
         // The reviewed row pins four admission IDs followed by four close
         // IDs. An integration receipt cannot reassign either producer.
         let suite = rule.test.as_str();
@@ -514,15 +517,12 @@ fn check_runs(
         if control["ok"] != true || control["exit_code"] != 0 || !control["reason"].is_null() {
             return Err(format!("failed control for {id}"));
         }
-        let run = mutants
-            .iter()
-            .find(|m| m["id"] == id.as_str())
-            .ok_or_else(|| format!("unexecuted {id}"))?;
-        let mut failed: Vec<String> =
+        let Some(run) = mutants.iter().find(|m| m["id"] == id.as_str()) else {
+            return Err(format!("unexecuted {id}"));
+        };
+        let failed: Vec<String> =
             serde_json::from_value(run["failed"].clone()).map_err(|e| e.to_string())?;
-        let mut kills = rule.kills.clone();
-        failed.sort();
-        kills.sort();
+        let kills: BTreeSet<_> = rule.kills.iter().collect();
         if run["package"] != package
             || run["test"] != suite
             || run["bead"] != rule.bead
@@ -531,7 +531,9 @@ fn check_runs(
             || run["activation"].as_u64().unwrap_or(0) == 0
             || run["exit_code"] != 101
             || !run["reason"].is_null()
-            || failed != kills
+            || failed.len() != kills.len()
+            || rule.kills.len() != kills.len()
+            || failed.iter().collect::<BTreeSet<_>>() != kills
         {
             return Err(format!("inactive, invalid or surviving mutant {id}"));
         }
@@ -557,10 +559,8 @@ fn check_runs(
         return Err("artifact roster differs".into());
     }
     for suite in suites {
-        let list =
-            std::str::from_utf8(artifact(&format!("list:{suite}"))?).map_err(|e| e.to_string())?;
-        let out = std::str::from_utf8(artifact(&format!("stdout:{suite}"))?)
-            .map_err(|e| e.to_string())?;
+        let list = artifact(&format!("list:{suite}"))?;
+        let out = artifact(&format!("stdout:{suite}"))?;
         let names: Vec<_> = list
             .lines()
             .filter_map(|line| line.strip_suffix(": test"))
@@ -582,7 +582,7 @@ fn check_runs(
             .filter(|l| !l.starts_with("result:"));
         if count == 0
             || count != remaining.len()
-            || (forecast && suite == "po_epi_13" && count != row.tests.len())
+            || ((gauge || (forecast && suite == "po_epi_13")) && count != row.tests.len())
             || !headers.eq([header.as_str()])
             || !results.eq([last])
             || !last.starts_with(&summary)

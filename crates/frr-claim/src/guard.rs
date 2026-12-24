@@ -535,6 +535,34 @@ pub(crate) fn checked_view(
         ));
     }
 
+    // Bind the already-resolved cut to this desk before either a warm or
+    // cold use. A current view cannot spend a later delivery revision.
+    let cut = evidence.resolved_cut(use_at.cut())?;
+    if let crate::InformationCut::Actor {
+        principal,
+        delivery,
+        ..
+    } = cut.as_of().information()
+    {
+        let admitted = match (*delivery, current_view.delivery()) {
+            (None, None) => true,
+            (Some(needed), Some(held)) => {
+                needed.principal == *principal
+                    && held.principal == *principal
+                    && needed.generation == held.generation
+                    && needed.revision <= held.revision
+            }
+            _ => false,
+        };
+        if *principal != use_at.principal() || !admitted {
+            return Err(registered_refusal_by_name(
+                ROW_INFORMATION_CUT_INELIGIBLE,
+                "current view does not cover this delivery position",
+                "frr-claim::guard::actor_delivery",
+            ));
+        }
+    }
+
     // Reject caller-selected older view or older dependency-heads anchor (test 8).
     if let Some(trusted_ref) = evidence.trusted_current_view(use_at.principal(), use_at.purpose())
         && trusted_ref != view

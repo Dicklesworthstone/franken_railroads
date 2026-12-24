@@ -18,6 +18,7 @@ use std::{
 
 const PO: &str = "PO-DET-8";
 const FORECAST: &str = "PO-EPI-13";
+const GAUGE: [&str; 4] = ["PO-EPI-1", "PO-EPI-2", "PO-EPI-3", "PO-EPI-4"];
 const CASES: [&str; 9] = [
     "po_epi_13::case_16_as_of_replay",
     "po_epi_13::case_17_ineligible_information",
@@ -127,14 +128,37 @@ fn hash(bytes: &[u8]) -> String {
     format!("sha256:{}", sha256_hex(bytes))
 }
 
-// Keep historical replay immutable. Apply just the reviewed selector pair
-// to isolated fixtures, independently of future live receipt filings.
+// Keep historical replay immutable. Carry only reviewed selectors into
+// isolated fixtures, independently of future live receipt filings.
 fn pending_registry() -> String {
     with_selectors(&CASES, &MUTATIONS)
 }
 
 fn with_selectors(tests: &[&str], mutations: &[&str]) -> String {
-    WEEK_ONE.replacen(
+    static REVIEWED: OnceLock<String> = OnceLock::new();
+    let base = REVIEWED.get_or_init(|| {
+        let live = ObligationRegistry::load_from_str(OBLIGATIONS_TOML).unwrap();
+        let mut base = WEEK_ONE.to_owned();
+        for (i, id) in GAUGE.into_iter().enumerate() {
+            let row = &live.get(id).unwrap().row;
+            let previous = if i == 1 { r#"["twin-a-twin-b"]"# } else { "[]" };
+            base = base.replacen(
+                &format!(
+                    "tests = [\"{id}\"]\nmutations = [\"mut-po-epi-{}\"]\nfixtures = {previous}",
+                    i + 1
+                ),
+                &format!(
+                    "tests = {}\nmutations = {}\nfixtures = {}",
+                    json!(row.tests),
+                    json!(row.mutations),
+                    json!(row.fixtures)
+                ),
+                1,
+            );
+        }
+        base
+    });
+    base.replacen(
         "tests = [\"T-YC-8\"]\nmutations = [\"mut-po-epi-13\"]",
         &format!("tests = {}\nmutations = {}", json!(tests), json!(mutations)),
         1,
@@ -159,7 +183,12 @@ fn write_fixture(plant: &str) -> PathBuf {
 fn write_cases(po: &str, plant: &str) -> PathBuf {
     let dir = root();
     let forecast = po == FORECAST;
-    let package = if forecast { "frr-claim" } else { "frr-core" };
+    let gauge = GAUGE.contains(&po);
+    let package = if forecast || gauge {
+        "frr-claim"
+    } else {
+        "frr-core"
+    };
     let mut paths = vec![];
     let mut chain = String::new();
     let mut prev = format!("sha256:{}", "0".repeat(64));
@@ -186,6 +215,8 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
         let bead = match (forecast, defect) {
             (true, "wrong-producer") => "BD-0022.1",
             (true, _) => "BD-0023.3",
+            (false, "wrong-producer") if gauge => "BD-0023.3",
+            (false, _) if gauge => "BD-0070",
             _ => "BD-0344",
         };
         fs::create_dir_all(dir.join("docs/delivery/receipts").join(bead)).unwrap();
@@ -212,7 +243,7 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
             if names.is_empty() {
                 controls.push(json!({"test":suite,"package":package,"ok":defect!="control","exit_code":0,"reason":null}));
             }
-            if !forecast {
+            if !forecast && !gauge {
                 let expected = match id.as_str() {
                     "mut-dr-13-midpoint" => json!(["case13_bounded_never_point", "case13_control"]),
                     "mut-dr-14-units" => json!(["case14_compile_fail"]),
@@ -243,6 +274,32 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
             }
             if defect == "wrong-kill" {
                 mutations[0]["failed"] = json!(["slot_conflict"]);
+            }
+        } else if gauge {
+            assert_eq!(suites.len(), 1);
+            let (&suite, names) = suites.iter_mut().next().unwrap();
+            let labels: BTreeSet<_> = row
+                .tests
+                .iter()
+                .map(|key| {
+                    let (binary, name) = key.as_str().split_once("::").unwrap();
+                    assert_eq!(binary, suite);
+                    name
+                })
+                .collect();
+            assert!(names.is_subset(&labels));
+            names.extend(labels);
+            if matches!(defect, "drop-case" | "substitute") {
+                names.pop_first().unwrap();
+            }
+            if matches!(defect, "extra-case" | "substitute") {
+                names.insert("unreviewed_case");
+            }
+            if defect == "missing-mutant" {
+                mutations.pop().unwrap();
+            }
+            if defect == "wrong-kill" {
+                mutations[0]["failed"] = json!(["another_case"]);
             }
         } else {
             let names = suites.get_mut("amount_result").unwrap();
@@ -497,7 +554,7 @@ fn forecast_migration_pins_the_reviewed_scope() {
     let mut reordered = MUTATIONS;
     reordered.swap(0, 4);
     for (plant, source) in [
-        ("rollback", WEEK_ONE.to_owned()),
+        ("rollback", with_selectors(&["T-YC-8"], &["mut-po-epi-13"])),
         ("drop-case", with_selectors(&CASES[1..], &MUTATIONS)),
         ("drop-mutant", with_selectors(&CASES, &MUTATIONS[1..])),
         ("reordered", with_selectors(&CASES, &reordered)),
@@ -564,6 +621,97 @@ fn forecast_evidence_requires_both_producers_and_all_cases() {
             report.results[FORECAST].contains(reason),
             "{plant}: {:?}",
             report.errors
+        );
+    }
+}
+
+#[test]
+fn gauge_migration_preserves_history_and_rejects_drift() {
+    let old = historical(WEEK_ONE).unwrap();
+    let live = ObligationRegistry::load_from_str(OBLIGATIONS_TOML).unwrap();
+    let valid = pending_registry();
+    let template = ObligationRegistry::load_from_str(&valid).unwrap();
+    let mut all = 0;
+    for (i, id) in GAUGE.into_iter().enumerate() {
+        let baseline = old.get(id).unwrap();
+        let current = live.get(id).unwrap();
+        let row = &current.row;
+        assert_eq!(json!(baseline.row.tests), json!([id]));
+        assert_eq!(
+            json!(baseline.row.mutations),
+            json!([format!("mut-po-epi-{}", i + 1)])
+        );
+        assert_eq!(current.plan_line, baseline.plan_line);
+        assert_eq!(row, &template.get(id).unwrap().row);
+        let (cases, mutants) = [(14, 2), (12, 6), (13, 2), (15, 3)][i];
+        assert_eq!((row.tests.len(), row.mutations.len()), (cases, mutants));
+        all += cases;
+        let expected = if i == 1 {
+            json!(["twin-a-twin-b", "gauge"])
+        } else {
+            json!(["gauge"])
+        };
+        assert_eq!(json!(row.fixtures), expected);
+        let (prefix, rest) = valid.split_once(&format!("id = \"{id}\"")).unwrap();
+        let selectors = json!(row.tests);
+        let mutations = json!(row.mutations);
+        for (from, to) in [
+            (selectors.to_string(), json!([id]).to_string()),
+            (
+                mutations.to_string(),
+                json!(&row.mutations[1..]).to_string(),
+            ),
+            (
+                expected.to_string(),
+                json!(baseline.row.fixtures).to_string(),
+            ),
+            ("owner = \"§6\"".into(), "owner = \"§7\"".into()),
+        ] {
+            let changed = rest.replacen(&from, &to, 1);
+            assert_ne!(rest, changed, "{id} {from}");
+            let dir = root();
+            fs::write(dir.join(SOURCE), format!("{prefix}id = \"{id}\"{changed}")).unwrap();
+            fs::write(dir.join(INDEX), "").unwrap();
+            let result = check(&dir);
+            assert_eq!(result.invalid, 1, "{id} {from} {:?}", result.errors);
+            assert!(result.results[id].contains("foundation"));
+        }
+        eprintln!(
+            "{id} {cases} {mutants} mutations: {}",
+            scope_digest(row).unwrap()
+        );
+    }
+    assert_eq!(all, 54);
+}
+
+#[test]
+fn gauge_receipts_require_both_lanes_and_exact_controls() {
+    for po in GAUGE {
+        let control = check(&write_cases(po, ""));
+        assert!(control.valid(), "{po} {:?}", control.errors);
+        assert_eq!(control.results[po], "substantiated");
+        assert_eq!((control.pending, control.substantiated), (308, 1));
+        eprintln!("isolated {po} two-lane fixture accepted");
+    }
+    for (plant, reason) in [
+        ("wrong-producer", "receipt producer"),
+        ("host", "host"),
+        ("inactive", "mutant"),
+        ("wrong-kill", "mutant"),
+        ("fixture", "fixture set"),
+        ("missing-mutant", "unexecuted"),
+        ("drop-case", "incomplete run"),
+        ("extra-case", "incomplete run"),
+        ("substitute", "missing executable selector"),
+        ("revision", "stale"),
+    ] {
+        let result = check(&write_cases(GAUGE[1], plant));
+        eprintln!("{plant} {:?}", result.errors);
+        assert_eq!(result.substantiated, 0);
+        assert!(
+            result.results[GAUGE[1]].contains(reason),
+            "{plant} {:?}",
+            result.errors
         );
     }
 }

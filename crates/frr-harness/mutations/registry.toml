@@ -1494,3 +1494,95 @@ package = "frr-gen"
 test = "sealed_world"
 kills = ["seal_commitment_covers_hazard"]
 bead = "BD-0065.1"
+
+# BD-0070. The Gate-EPI-1 fixtures exercise the same pure ports as production.
+[[mutant]]
+id = "mut-epi-pub-as-valid"
+package = "frr-claim"
+test = "epi1_temporal"
+kills = ["epi1_delayed_rights_no_instrument", "epi1_delayed_rights_lag_bound"]
+bead = "BD-0070"
+
+[[mutant]]
+id = "mut-epi-validat-any-window"
+package = "frr-claim"
+test = "epi1_temporal"
+kills = ["epi1_membership_censored_expiry", "epi1_membership_partial_unresolved"]
+bead = "BD-0070"
+
+[[mutant]]
+id = "mut-epi-truth-trigger"
+package = "frr-claim"
+test = "epi2_wall"
+kills = ["epi2_twin_ab_byte_equal", "epi2_recipient_projection_hidden_commit"]
+bead = "BD-0070"
+
+[[mutant]]
+id = "mut-epi-truth-code"
+package = "frr-claim"
+test = "epi2_wall"
+kills = ["epi2_twin_ab_byte_equal", "epi2_recipient_projection_hidden_commit"]
+bead = "BD-0070"
+
+[[mutant]]
+id = "mut-epi-hidden-digest"
+package = "frr-claim"
+test = "epi2_wall"
+kills = ["epi2_twin_ab_byte_equal", "epi2_recipient_projection_hidden_commit"]
+bead = "BD-0070"
+
+[[mutant]]
+id = "mut-epi-admit-at-publication"
+package = "frr-claim"
+test = "epi2_wall"
+kills = ["epi2_same_tick_order", "epi2_bilateral_two_positions"]
+bead = "BD-0070"
+
+[[mutant]]
+id = "mut-epi-equal-ts-beyond-cursor"
+package = "frr-claim"
+test = "epi2_wall"
+kills = ["epi2_same_tick_order", "epi2_bilateral_two_positions"]
+bead = "BD-0070"
+
+[[mutant]]
+id = "mut-epi-cutid-omits-principal"
+package = "frr-claim"
+test = "epi2_wall"
+kills = ["epi2_cut_ids_two_positions"]
+bead = "BD-0070"
+
+[[mutant]]
+id = "mut-epi-retarget-by-name"
+package = "frr-claim"
+test = "epi3_identity"
+kills = ["epi3_resource_id_reuse_no_retarget"]
+bead = "BD-0070"
+
+[[mutant]]
+id = "mut-epi-default-us"
+package = "frr-claim"
+test = "epi3_identity"
+kills = ["epi3_access_us", "epi3_access_ca", "epi3_access_mx"]
+bead = "BD-0070"
+
+[[mutant]]
+id = "mut-epi-scope-skip-vintage"
+package = "frr-claim"
+test = "epi4_scope"
+kills = ["epi4_scope_vintage_mutation_fails"]
+bead = "BD-0070"
+
+[[mutant]]
+id = "mut-epi-reality-settable"
+package = "frr-claim"
+test = "epi4_scope"
+kills = ["epi4_envelope_no_flags_parity"]
+bead = "BD-0070"
+
+[[mutant]]
+id = "mut-epi-gate-use-newest-head"
+package = "frr-claim"
+test = "epi4_scope"
+kills = ["epi4_gate_use_head12_vs_head11"]
+bead = "BD-0070"
