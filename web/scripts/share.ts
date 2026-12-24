@@ -7,7 +7,7 @@
  *
  * A chapter's card is its headline beside a photograph of one of its live figures, taken from the
  * built page after the engine has run it, so a card can't show a number the page doesn't. The home and
- * simulator cards use two stills of the 3D simulator from data/stills, with the reading saved for that
+ * train cards use two stills of the 3D simulator from data/stills, with the reading saved for that
  * frame. The 3D chapter's card uses data/stills/twin-share.png, from scripts/stage_stills.mjs.
  *
  * PLAYWRIGHT and CHROME choose the driver and the browser; SHARE_OUT the folder to write.
@@ -69,8 +69,18 @@ const cards: Card[] = [
     facts: ["1 ms ticks", "77 of 77 runs identical", "Open source"],
   },
   {
-    name: "simulator",
+    name: "network",
     path: "simulator/",
+    number: "",
+    kicker: "National freight map",
+    colour: "#7ee8c7",
+    headline: "A week on *the rails.*",
+    line: "Pick a railroad and a week. See how published speeds and carloads shape simulated trips across the US.",
+    facts: ["6 railroads", "Weekly reports", "3D rides"],
+  },
+  {
+    name: "train",
+    path: "simulator/train/",
     number: "",
     kicker: "3D train simulator",
     colour: "#ff8a4c",
@@ -107,7 +117,8 @@ function picture(c: Card, shots: string[]) {
   if (c.name === "home")
     return `<div class="scene home"><img src="${inline("data/stills/dusk.jpg", "image/jpeg")}" alt=""></div>
 ${pin(813, 152, "back", "$303.97", "to pay four crew members")}${pin(828, 390, "back", "339.3 L", "of diesel")}${pin(1121, 494, "back", "23:56.713", "waiting at the siding")}`;
-  if (c.name === "simulator")
+  if (c.name === "network") return `<div class="scene network"><img src="${shots[0]}" alt=""></div>`;
+  if (c.name === "train")
     return `<div class="scene sim"><img src="${inline("data/stills/geared.jpg", "image/jpeg")}" alt=""></div>
 <div class="dials"><p><span>Solver clock</span><b>${still.geared.time.toFixed(3)}<small> s</small></b></p><p><span>Shaft torque</span><b>${(still.geared.torque / 1000).toFixed(2).replace("-", "−")}<small> kN·m</small></b></p></div>`;
   if (c.name === "twin") return `<div class="scene twin"><img src="${inline("data/stills/twin-share.png", "image/png")}" alt=""></div><div class="cut"><i></i></div>`;
@@ -143,6 +154,26 @@ const problems: string[] = [];
 async function make(c: Card) {
   let shots: string[] = [];
   const figure = FIGURES[c.name];
+  if (c.name === "network") {
+    if (!["127.0.0.1", "localhost", "[::1]"].includes(new URL(site).hostname)) throw Error("Use the local map build.");
+    const context = await browser.newContext({ viewport: { width: 1350, height: 900 }, deviceScaleFactor: 1.5,
+      reducedMotion: "reduce", serviceWorkers: "block" });
+    try {
+      await context.route(/^https?:/, (r: { request(): { url(): string }; continue(): Promise<void>; abort(): Promise<void> }) =>
+        new URL(r.request().url()).origin === new URL(site).origin ? r.continue() : r.abort());
+      const p = await context.newPage();
+      p.on("pageerror", (e: Error) => problems.push(`${c.name}: ${e.message}`));
+      await p.goto(new URL(c.path, site).href);
+      await p.locator("[data-board]:enabled").waitFor({ state: "attached" });
+      // Photograph the actual WebGL map at the opening clock, without its controls.
+      await p.addStyleTag({ content: "header.top,.nt>:not(.nt-stage),.nt-stage>:not(.nt-map){display:none!important}" });
+      await p.evaluate(() => document.querySelector<HTMLButtonElement>("[data-zoom=fit]")!.click());
+      await p.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      shots = [`data:image/png;base64,${(await p.locator(".nt-map").screenshot()).toString("base64")}`];
+    } finally {
+      await context.close();
+    }
+  }
   if (figure) {
     const context = await browser.newContext({ viewport: { width: figure.width, height: 1000 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
     const p = await context.newPage();
