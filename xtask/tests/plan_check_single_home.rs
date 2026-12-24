@@ -459,11 +459,12 @@ fn no_second_declaration() {
     ];
     let core = ("frr-core", lib, &files[..]);
 
-    // Importing a name, or using it in a field, declares nothing.
+    // Importing a name, or using it in a field, declares nothing. The user is not named for a real
+    // crate: plan-check rule 34 requires frr-kernel's closure to reach frr-net-schema.
     let user = "pub use frr_core::service::CustomsHold;\npub struct Held { pub holds: Vec<CustomsHold> }\n";
     let (code, s, found) = single_home(&workspace(
         "border-user",
-        &[core, ("frr-kernel", user, &[])],
+        &[core, ("frr-border", user, &[])],
     ));
     assert_eq!(found, [], "{s}");
     assert_eq!(code, Some(0));
