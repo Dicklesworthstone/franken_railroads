@@ -18,8 +18,23 @@ serde.workspace = true
 [dev-dependencies]
 serde_json.workspace = true
 toml.workspace = true
+trybuild.workspace = true
 
 [features]
+# BD-0070. Each §39.6 defect has a single named selector in xtask mutants.
+mut-epi-pub-as-valid = []
+mut-epi-validat-any-window = []
+mut-epi-truth-trigger = []
+mut-epi-truth-code = []
+mut-epi-hidden-digest = []
+mut-epi-admit-at-publication = []
+mut-epi-equal-ts-beyond-cursor = []
+mut-epi-cutid-omits-principal = []
+mut-epi-retarget-by-name = []
+mut-epi-default-us = []
+mut-epi-scope-skip-vintage = []
+mut-epi-reality-settable = []
+mut-epi-gate-use-newest-head = []
 # BD-0069 qualification and effect-reference guard.
 mut-promote-skip-role = []
 mut-promote-join-any-run = []

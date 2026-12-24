@@ -356,7 +356,7 @@ impl Validity {
             return Ok(Self::Unknown);
         };
 
-        #[cfg(feature = "mut-pub-window-as-valid")]
+        #[cfg(any(feature = "mut-pub-window-as-valid", feature = "mut-epi-pub-as-valid"))]
         if let Some(pub_window) = obs.publication_window {
             let lo = match pub_window.lower() {
                 frr_core::time::Bound::Closed(t) | frr_core::time::Bound::Open(t) => Some(*t),
@@ -367,22 +367,49 @@ impl Validity {
                 frr_core::time::Bound::Unbounded => None,
             };
             if let (Some(not_before), Some(not_after)) = (lo, hi) {
-                eprintln!(
-                    "MUTANT_ACTIVATED: mut-pub-window-as-valid (substituting publication window [{}, {}] for valid-time start)",
-                    not_before.get(),
-                    not_after.get()
-                );
-                let start = TimeBound::between(not_before, not_after)?;
-                let witness = obs
-                    .lag
-                    .map(|l| l.lag_witness)
-                    .or(obs.observation_claim)
-                    .ok_or(ClockError::InvertedValidWindow)?;
-                let window = ValidWindow::new(start, obs.end_bound)?;
-                return Ok(Self::Observed {
-                    window,
-                    lag_witness: witness,
-                });
+                #[cfg(feature = "mut-epi-pub-as-valid")]
+                {
+                    eprintln!(
+                        "MUTANT_ACTIVATED: mut-epi-pub-as-valid (publishing a validity endpoint)"
+                    );
+                    let publication = TimeBound::between(not_before, not_after)?;
+                    let mut input = obs;
+                    input.publication_window = None;
+                    if let Self::Observed {
+                        window,
+                        lag_witness,
+                    } = Self::from_witnesses(None, Some(input))?
+                    {
+                        let window = if obs.lag.is_some() {
+                            ValidWindow::new(window.start(), publication)?
+                        } else {
+                            ValidWindow::new(publication, window.end())?
+                        };
+                        return Ok(Self::Observed {
+                            window,
+                            lag_witness,
+                        });
+                    }
+                }
+                #[cfg(feature = "mut-pub-window-as-valid")]
+                {
+                    eprintln!(
+                        "MUTANT_ACTIVATED: mut-pub-window-as-valid (substituting publication window [{}, {}] for valid-time start)",
+                        not_before.get(),
+                        not_after.get()
+                    );
+                    let start = TimeBound::between(not_before, not_after)?;
+                    let witness = obs
+                        .lag
+                        .map(|l| l.lag_witness)
+                        .or(obs.observation_claim)
+                        .ok_or(ClockError::InvertedValidWindow)?;
+                    let window = ValidWindow::new(start, obs.end_bound)?;
+                    return Ok(Self::Observed {
+                        window,
+                        lag_witness: witness,
+                    });
+                }
             }
         }
 

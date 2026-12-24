@@ -143,8 +143,12 @@ impl EvidenceRead for CutEvidence {
         self.anchors.get(&a).copied()
     }
 
-    fn read_set_members(&self, _read_set: ReadSetRef) -> Option<BTreeSet<ContentHash>> {
-        None
+    fn read_set_members(&self, read_set: ReadSetRef) -> Option<BTreeSet<ContentHash>> {
+        // The identity vectors use an explicitly empty actor projection.
+        self.default_manifest
+            .as_ref()
+            .filter(|m| m.eligible == read_set && m.dependencies.is_empty())
+            .map(|_| BTreeSet::new())
     }
 
     fn producer_access_proof(&self, _producer_access: ReadSetRef) -> Option<ProducerAccessProof> {

@@ -270,6 +270,22 @@ impl ResolvedCut {
     pub fn canonical_bytes(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(256);
         out.extend_from_slice(RESOLVED_CUT_DOMAIN_V1);
+        #[cfg(feature = "mut-epi-cutid-omits-principal")]
+        if let InformationCut::Actor { visibility, .. } = self.as_of.information() {
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-epi-cutid-omits-principal (relation without recipient and position)"
+            );
+            put_anchor(&mut out, self.as_of.anchor);
+            put_utc_millis(&mut out, self.as_of.cutoff);
+            put_u8(&mut out, 2);
+            visibility.encode_canonical(&mut out);
+            put_option(&mut out, self.as_of.simulation.as_ref(), |o, s| {
+                put_sim_cursor(o, *s)
+            });
+        } else {
+            self.as_of.encode_canonical(&mut out);
+        }
+        #[cfg(not(feature = "mut-epi-cutid-omits-principal"))]
         self.as_of.encode_canonical(&mut out);
 
         #[cfg(not(feature = "mut-cutid-omits-lane"))]
@@ -432,10 +448,10 @@ pub struct CutInputManifest {
 ///   `as_of.cutoff` (`RC-250` if unresolved or after cutoff).
 /// - `Actor`: verifies principal match on `DeliveryCursor` (and generation when
 ///   `simulation` is set) and checks the pinned visibility relation (`RC-250`).
-/// - Transitive cutoff on every non-`DeterministicRereader` dependency: every
-///   crosswalk, fitted parameter, correction, feature, regime input, and source
-///   must be committed at or before `as_of.cutoff` (and end by `as_of.cutoff`
-///   when carrying date-only release bounds), else `RC-250`.
+/// - Apply the cutoff transitively. A reconstructed public cut can use
+///   late-ingested source bytes only when their exact release was witnessed
+///   by the cutoff and the pinned archive contains the admission. This
+///   exception never admits later corrections, crosswalks or fitted models.
 pub fn resolve(
     as_of: &AsOf,
     lane_ceiling: LicenceLane,
@@ -450,6 +466,7 @@ pub fn resolve(
     };
 
     // Variant-specific prerequisites before reading dependencies.
+    let mut actor = None;
     let hindcast_witness = match &as_of.information {
         InformationCut::TwinRecord => None,
         InformationCut::PublicHindcast {
@@ -510,7 +527,9 @@ pub fn resolve(
                 simulation: as_of.simulation.is_some(),
             };
             let basis = evidence.actor_visibility_basis(*principal, *visibility, *delivery);
-            actor_eligibility(&as_of.information, &target, basis.as_ref(), as_of.cutoff)?;
+            let eligible =
+                actor_eligibility(&as_of.information, &target, basis.as_ref(), as_of.cutoff)?;
+            actor = Some((*visibility, eligible));
             None
         }
     };
@@ -537,12 +556,44 @@ pub fn resolve(
         )));
     }
 
+    // Eligibility of the cursor does not confer visibility of all the
+    // dependencies in the store. Check the actual read set as well as
+    // its transitive closure, without disclosing a missing datum's id.
+    if let Some((relation, proof)) = actor {
+        let members = evidence
+            .read_set_members(manifest.eligible)
+            .ok_or_else(|| refuse_cut_ineligible("missing actor read set"))?;
+        let deps = manifest
+            .dependencies
+            .iter()
+            .filter(|d| d.kind != DependencyKind::DeterministicRereader)
+            .map(|d| d.digest);
+        for digest in members.into_iter().chain(deps) {
+            if !evidence
+                .datum_visibility(relation, digest)
+                .is_some_and(|d| d.datum == digest && proof.admits(&d))
+            {
+                return Err(refuse_cut_ineligible(
+                    "dependency not visible at this delivery position",
+                ));
+            }
+        }
+    }
+
     // Transitive cutoff over every information-bearing dependency (BD-0019.3 test 12).
     for dep in &manifest.dependencies {
         if dep.kind == DependencyKind::DeterministicRereader {
             continue;
         }
-        if dep.committed_at > as_of.cutoff {
+        let archived_source = dep.kind == DependencyKind::SourceBytes
+            && hindcast_witness.as_ref().is_some_and(|w| {
+                dep.committed_anchor == w.archive
+                    && w.covered_inputs.contains(&dep.digest)
+                    && evidence
+                        .anchor_time(w.archive)
+                        .is_some_and(|t| dep.committed_at <= t)
+            });
+        if dep.committed_at > as_of.cutoff && !archived_source {
             return Err(refuse_cut_ineligible(format!(
                 "dependency {:?} ({}) committed at {} exceeds cutoff {}",
                 dep.kind,

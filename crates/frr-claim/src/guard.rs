@@ -61,7 +61,7 @@ use frr_core::ids::{AnchorRef, ClaimId, EvidenceCutId, PrincipalRef, UnitRef};
 use frr_core::lane::LicenceLane;
 use frr_core::refusal::Refusal;
 use frr_core::time::{
-    AvailabilityWitnessRef, Bound, Bounds, DeliveryCursor, SourceArtifactRef, Tick, UtcMillis,
+    AvailabilityWitnessRef, Bound, Bounds, DeliveryCursor, SourceArtifactRef, UtcMillis,
 };
 use serde::{Deserialize, Serialize};
 
@@ -897,7 +897,9 @@ pub struct FixtureEvidence {
     cut_manifests:
         BTreeMap<(AnchorRef, UtcMillis, LicenceLane, Option<RolePlanRef>), CutInputManifest>,
     availability_witnesses: BTreeMap<AvailabilityWitnessRef, AvailabilityWitnessRecord>,
-    admitted_actors: BTreeSet<(PrincipalRef, VisibilityRelationRef)>,
+    actor_bases: BTreeMap<(PrincipalRef, VisibilityRelationRef), crate::cut::VisibilityBasisView>,
+    deliveries: BTreeMap<(VisibilityRelationRef, ContentHash), crate::cut::DatumVisibility>,
+    actor_inputs: BTreeMap<(Vec<u8>, LicenceLane, Option<RolePlanRef>), CutInputManifest>,
     withdrawn_grants: BTreeSet<(PrincipalRef, EvidenceCutId)>,
     source_releases: BTreeMap<ContentHash, ReadSetRef>,
     checks: BTreeMap<CheckReceiptRef, ResolvedCheck>,
@@ -999,8 +1001,34 @@ impl FixtureEvidence {
         self.availability_witnesses.insert(id, rec);
     }
 
-    pub fn admit_actor(&mut self, principal: PrincipalRef, visibility: VisibilityRelationRef) {
-        self.admitted_actors.insert((principal, visibility));
+    pub fn insert_actor_basis(
+        &mut self,
+        principal: PrincipalRef,
+        relation: VisibilityRelationRef,
+        basis: crate::cut::VisibilityBasisView,
+    ) {
+        self.actor_bases.insert((principal, relation), basis);
+    }
+
+    pub fn insert_delivery(
+        &mut self,
+        relation: VisibilityRelationRef,
+        row: crate::cut::DatumVisibility,
+    ) {
+        self.deliveries.insert((relation, row.datum), row);
+    }
+
+    /// Keep the read sets of two desks at the same cutoff separate.
+    pub fn insert_actor_inputs(
+        &mut self,
+        query: &AsOf,
+        lane: LicenceLane,
+        roles: Option<RolePlanRef>,
+        manifest: CutInputManifest,
+    ) {
+        let mut key = Vec::new();
+        query.encode_canonical(&mut key);
+        self.actor_inputs.insert((key, lane, roles), manifest);
     }
 
     /// Records that the visibility relation behind `cut` withdrew `principal`'s scoped grant (MF-2).
@@ -1215,6 +1243,14 @@ impl EvidenceRead for FixtureEvidence {
         // 2. Ledger-position custody check: decision must be committed by the
         //    requested ledger position.
         let requested_ledger = use_ledger(use_at, self)?;
+        #[cfg(feature = "mut-epi-gate-use-newest-head")]
+        let requested_ledger =
+            if let Some(view) = self.trusted_current_view(use_at.principal(), use_at.purpose()) {
+                eprintln!("MUTANT_ACTIVATED: mut-epi-gate-use-newest-head (reading live ledger)");
+                self.current_view(view)?.qualification_ledger()
+            } else {
+                requested_ledger
+            };
         if !committed_by(gate_use.committed_at, requested_ledger) {
             return Err(registered_refusal_by_code(
                 ROW_STALE_ANCHOR_CODE,
@@ -1323,6 +1359,11 @@ impl EvidenceRead for FixtureEvidence {
         lane_ceiling: LicenceLane,
         roles: Option<RolePlanRef>,
     ) -> Option<CutInputManifest> {
+        if matches!(as_of.information(), crate::InformationCut::Actor { .. }) {
+            let mut key = Vec::new();
+            as_of.encode_canonical(&mut key);
+            return self.actor_inputs.get(&(key, lane_ceiling, roles)).cloned();
+        }
         self.cut_manifests
             .get(&(as_of.anchor(), as_of.cutoff(), lane_ceiling, roles))
             .cloned()
@@ -1339,18 +1380,17 @@ impl EvidenceRead for FixtureEvidence {
         &self,
         principal: PrincipalRef,
         visibility: VisibilityRelationRef,
-        offered: Option<DeliveryCursor>,
+        _offered: Option<DeliveryCursor>,
     ) -> Option<crate::cut::VisibilityBasisView> {
-        if !self.admitted_actors.contains(&(principal, visibility)) {
-            return None;
-        }
-        Some(match offered {
-            Some(witnessed) => crate::cut::VisibilityBasisView::Cursor {
-                witnessed,
-                tick: Tick::new(0),
-            },
-            None => crate::cut::VisibilityBasisView::Dated(Vec::new()),
-        })
+        self.actor_bases.get(&(principal, visibility)).cloned()
+    }
+
+    fn datum_visibility(
+        &self,
+        relation: VisibilityRelationRef,
+        datum: ContentHash,
+    ) -> Option<crate::cut::DatumVisibility> {
+        self.deliveries.get(&(relation, datum)).cloned()
     }
 
     fn source_release_read_set(&self, release: ContentHash) -> Option<ReadSetRef> {

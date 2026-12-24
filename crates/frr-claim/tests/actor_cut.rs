@@ -454,7 +454,15 @@ fn actor_cut_ids_differ_by_position() {
     let anchor = AnchorRef::from_digest(h(1));
     let cutoff = UtcMillis::new(T0);
     ev.insert_anchor(anchor, cutoff);
-    ev.admit_actor(principal(1), VisibilityRelationRef::new(h(7), 1));
+    ev.insert_actor_basis(
+        principal(1),
+        VisibilityRelationRef::new(h(7), 1),
+        VisibilityBasisView::Cursor {
+            witnessed: cursor(1, None, 5),
+            tick: Tick::new(1000),
+        },
+    );
+    ev.insert_read_set(ReadSetRef::new(h(3), 1), BTreeSet::new());
     let manifest = CutInputManifest {
         materialized_anchor: anchor,
         eligible: ReadSetRef::new(h(3), 1),
@@ -462,7 +470,7 @@ fn actor_cut_ids_differ_by_position() {
     };
     let id_at = |rev: u64, ev: &mut FixtureEvidence| {
         let as_of = AsOf::new(anchor, cutoff, actor(1, Some(cursor(1, None, rev))), None);
-        ev.insert_cut_manifest(anchor, cutoff, LicenceLane::Open, None, manifest.clone());
+        ev.insert_actor_inputs(&as_of, LicenceLane::Open, None, manifest.clone());
         resolve(&as_of, LicenceLane::Open, None, ev)
             .expect("actor cut")
             .1

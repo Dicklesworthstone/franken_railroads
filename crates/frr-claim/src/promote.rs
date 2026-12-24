@@ -147,6 +147,18 @@ pub(crate) fn use_ledger(at: &ClaimUse, evidence: &dyn EvidenceRead) -> Checked<
 }
 
 fn matches_scope(actual: ScopeKey, expected: ScopeKey) -> bool {
+    #[cfg(feature = "mut-epi-scope-skip-vintage")]
+    let actual = {
+        if actual.vintage() != expected.vintage() {
+            eprintln!("MUTANT_ACTIVATED: mut-epi-scope-skip-vintage (dropping vintage)");
+        }
+        ScopeKey::new(
+            actual.estimand(),
+            *actual.support(),
+            expected.vintage(),
+            *actual.role(),
+        )
+    };
     #[cfg(feature = "mut-promote-skip-role")]
     let actual = {
         eprintln!("MUTANT_ACTIVATED: mut-promote-skip-role");

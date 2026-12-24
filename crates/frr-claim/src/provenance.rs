@@ -320,6 +320,16 @@ pub trait EvidenceRead {
         None
     }
 
+    /// The version of a datum recorded in this frozen visibility relation.
+    /// An offered cursor alone proves nothing about a particular dependency.
+    fn datum_visibility(
+        &self,
+        _relation: VisibilityRelationRef,
+        _datum: ContentHash,
+    ) -> Option<crate::cut::DatumVisibility> {
+        None
+    }
+
     /// The generation of simulated world `world` that a replay targets (§27); `None` leaves a
     /// simulated actor cut ineligible.
     fn replay_generation(

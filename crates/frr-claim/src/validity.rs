@@ -227,6 +227,11 @@ pub fn valid_at(
         .into_iter()
         .any(|(lo, hi)| lo <= pt && pt < hi);
 
+    #[cfg(feature = "mut-epi-validat-any-window")]
+    if possible && !guaranteed {
+        eprintln!("MUTANT_ACTIVATED: mut-epi-validat-any-window (possible treated as certain)");
+        return Membership::Holds;
+    }
     #[cfg(feature = "mut-validat-any-window")]
     if !guaranteed && possible {
         eprintln!(

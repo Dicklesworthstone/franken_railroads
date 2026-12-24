@@ -143,11 +143,15 @@ pub fn actor_eligibility(
                     "Dated visibility is non-simulation only",
                 ));
             }
+            let dates: BTreeMap<_, _> = visible.iter().copied().collect();
+            if dates.len() != visible.len() {
+                return Err(refuse_cut_ineligible("ambiguous dated visibility"));
+            }
             Ok(ActorEligible {
                 principal: *principal,
                 rule: Rule::Dated {
                     cutoff,
-                    visible: visible.iter().copied().collect(),
+                    visible: dates,
                 },
             })
         }
@@ -182,6 +186,10 @@ impl ActorEligible {
         }
         match &self.rule {
             Rule::Cursor { cursor, tick } => {
+                if cfg!(feature = "mut-epi-admit-at-publication") {
+                    eprintln!("MUTANT_ACTIVATED: mut-epi-admit-at-publication (ignoring delivery)");
+                    return d.published <= *tick;
+                }
                 if cfg!(feature = "mut-mf2-admit-at-publication") {
                     eprintln!(
                         "MUTANT_ACTIVATED: mut-mf2-admit-at-publication (availability at publication, not delivery)"
@@ -191,7 +199,11 @@ impl ActorEligible {
                 d.deliveries.iter().any(|(to, at)| {
                     to.principal == cursor.principal
                         && to.generation == cursor.generation
-                        && if cfg!(feature = "mut-mf2-equal-ts-beyond-cursor") {
+                        && *at <= *tick
+                        && if cfg!(feature = "mut-epi-equal-ts-beyond-cursor") {
+                            eprintln!("MUTANT_ACTIVATED: mut-epi-equal-ts-beyond-cursor (tick without revision)");
+                            true
+                        } else if cfg!(feature = "mut-mf2-equal-ts-beyond-cursor") {
                             eprintln!("MUTANT_ACTIVATED: mut-mf2-equal-ts-beyond-cursor (rows at the cursor tick admitted)");
                             *at <= *tick
                         } else {
@@ -200,13 +212,16 @@ impl ActorEligible {
                 })
             }
             Rule::Dated { cutoff, visible } => {
-                let own = d
+                let mut dates = d
                     .dated
                     .iter()
-                    .find(|(p, _)| *p == self.principal)
+                    .filter(|(p, _)| *p == self.principal)
                     .map(|(_, t)| *t);
-                own.or_else(|| visible.get(&d.datum).copied())
-                    .is_some_and(|t| t <= *cutoff)
+                let row = dates.next();
+                let pinned = visible.get(&d.datum).copied();
+                dates.next().is_none()
+                    && !matches!((row, pinned), (Some(a), Some(b)) if a != b)
+                    && pinned.or(row).is_some_and(|t| t <= *cutoff)
             }
         }
     }

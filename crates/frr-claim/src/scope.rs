@@ -699,8 +699,20 @@ pub struct GaugeEnvelope {
     anchor: AnchorRef,
     simulation: Option<SimCursor>,
     claims: Vec<ClaimId>,
+    #[serde(deserialize_with = "unqualified_wire")]
     reality: Reality,
     certificate: Option<CertificateRef>,
+}
+
+// A wire record cannot vouch for its own qualification. Only a local
+// assessment against the selected ledger may raise the outward standing.
+fn unqualified_wire<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Reality, D::Error> {
+    match Reality::deserialize(d)? {
+        Reality::NoClaim => Ok(Reality::NoClaim),
+        Reality::Calibrated { .. } => Err(serde::de::Error::custom(
+            "reassess qualification at the pinned ledger",
+        )),
+    }
 }
 
 impl GaugeEnvelope {
@@ -722,7 +734,36 @@ impl GaugeEnvelope {
         }
     }
 
-    /// Construct a `GaugeEnvelope` with an explicitly computed [`Reality`].
+    /// Compute the standing of this exact claim set at the selected cut.
+    /// A mismatched anchor or simulation cannot borrow another cut's proof.
+    pub fn assessed(
+        mut self,
+        aggregate: Option<ClaimId>,
+        at: &crate::ClaimUse,
+        evidence: &dyn crate::EvidenceRead,
+    ) -> Self {
+        self.reality = match evidence.resolved_cut(at.cut()) {
+            Ok(cut)
+                if cut.verify_id(at.cut()).is_ok()
+                    && cut.as_of().anchor() == self.anchor
+                    && cut.as_of().simulation() == self.simulation
+                    && self.mode != Mode::Sim =>
+            {
+                crate::reality_of(&self.claims, aggregate, at, evidence)
+            }
+            _ => Reality::NoClaim,
+        };
+        self
+    }
+
+    #[cfg(feature = "mut-epi-reality-settable")]
+    pub fn set_reality(&mut self, reality: Reality) {
+        eprintln!("MUTANT_ACTIVATED: mut-epi-reality-settable (unverified standing)");
+        self.reality = reality;
+    }
+
+    // The worked-example negative deliberately forges a synthetic KPI.
+    #[cfg(feature = "mut-wc-kpi-calibrated")]
     pub fn with_reality(
         mode: Mode,
         anchor: AnchorRef,
