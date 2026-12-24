@@ -115,27 +115,101 @@ python3 -I scripts/national_routes.py data/national   # each railroad's route be
 
 ### Ride a simulated train
 
-Click a moving train or choose **Ride a train in 3D** for the one nearest the map centre.
+Click a moving train to board at the map clock, or choose **Ride a train in 3D** for
+the one nearest the map centre. To see the mountains, choose **Donner Pass** or
+**Marias Pass** in the scenic menu and press **Ride in 3D**. These six stops replay
+a passage through that point in the selected week. The map starts timing those
+trips early so you can board while the rest of the week runs. Each train still needs
+its own completed `replay-corridor` result.
+
 The map clock pauses while the ride is open. Use the four camera buttons, drag to orbit,
 or follow a car with **Along the train**. **Pause** holds the scene. **Route** seeks within
 the local section, from up to two kilometres behind where you boarded to as far as 26 km
 ahead. **Replay** returns to the start of that section. Escape, Back and **Back to the map**
 work while loading too. They return to the map and restore its prior play setting.
 
-**Details** shows the modeled speed, location and terrain fit. The elevation and aerial
-photo indicators are independent. A missing photo leaves the relief usable. Missing
-terrain may be filled for drawing, but only a supported fit supplies numbers. The fit
-uses [Mapzen terrain](https://registry.opendata.aws/terrain-tiles/) and a smoothed
-track model. The grade compares points 20 metres on either side of the lead engine.
-Photos come from [The National Map](https://basemap.nationalmap.gov/). These trains,
-their equipment and their track profiles are simulations. The reports give no live positions.
+**Fast** opens with a moving train, shadows and terrain. The ground refines as the
+local tiles arrive. **High** and **Ultra** add more expensive lighting and image effects
+on supported hardware. When the sun is low the ride opens in **Daylight**, using the
+sun at 2 pm. Switch to **Trip light** for the modeled local sun. The lighting choice
+leaves the trip clock and train position alone.
 
-For offline regression tests run `bun test test/ride.test.ts`. From the repository root,
-run `bash e2e/web_ride_recovery.sh` with `FRR_HARNESS_BIN`, `FRR_CHROMIUM` and
-`FRR_PLAYWRIGHT_CORE` pointing to the local runner, Chrome and Playwright Core directory.
-Use Node 22 or later. The browser needs WebGPU and WebGL2. It visits a loopback build,
-blocks external traffic and supplies known images at the tile boundary. A separate
-`E2E_PLANT=missing_as_zero` run should fail at `test_ground_coverage` on the first height.
+**Details** shows the modeled speed, location and terrain fit. **Fine elevation** means
+there is enough height data to fit the rail at the lead engine. Grade needs support
+20 metres on each side as well. **Regional relief** can draw the landscape without
+supplying a numeric rail elevation. Unsupported ground can be interpolated for drawing
+and stays unavailable in the readout. Photos have their own coverage indicator. The
+trains, equipment, rail profile, vegetation and light are modeled. The weekly reports
+give no live positions.
+
+### Where the ground comes from
+
+The map and rides share [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).
+The site serves a shaded overview and requests individual elevation grids as the train
+moves. The 398 regional grids cover the full shapes of 616 service routes and a 24 km
+viewing margin. A route can still cross a masked pixel. The six scenic locations add
+108 finer grids and 108 photographs from [The National Map](https://basemap.nationalmap.gov/).
+Beyond these areas the browser can request additional Terrarium heights and USGS
+photographs. Boarding works with those services blocked.
+
+`data/national/relief/sources.json` records the source URLs, retrieval dates,
+attribution, checksums, units and masked pixel counts. The build checks the route
+and shape editions and hashes every published tile. `scripts/terrain_inventory.py`
+defines the dated acquisition list. The site build and tests use saved data only.
+To reproduce the derivatives, set `CAPTURE` to the preserved directory containing
+`inventory.json`, `captures.jsonl` and the originals. Use NumPy, Pillow and fresh output
+directories on the build drive. The rolling stock comes from the stage models and
+requires `FRR_CHROMIUM` and `FRR_PLAYWRIGHT_CORE` as below.
+
+```sh
+# From web/
+out="$(mktemp -d "$BUILD_SSD/scratch/ride.XXXXXXXX")"
+python3 -IB scripts/terrain_pack.py "$CAPTURE" "$out/relief"
+diff -qr data/national/relief "$out/relief"
+bun scripts/ride_models.ts "$out/ride"
+diff -qr data/ride "$out/ride"
+```
+
+### Checking the ride
+
+From `web/`, run `bun test test/` and `python3 -IB test/test_terrain.py`. For the
+loopback browser checks set `FRR_HARNESS_BIN`, `FRR_CHROMIUM` and `FRR_PLAYWRIGHT_CORE`
+to the local runner executable, Chrome executable and Playwright Core directory.
+Use Node 22 or later and Chrome with WebGPU and WebGL2. Run the following at the
+repository root with a fresh output path. The recovery script withholds local layers
+to test ground gaps, known Terrarium images and the full train builder. Run separately
+with `E2E_PLANT=missing_as_zero` to require a failure at `test_ground_coverage`.
+
+```sh
+out="$(mktemp -d "$BUILD_SSD/scratch/ride-check.XXXXXXXX")"
+E2E_RUN_DIR="$out/recovery" bash e2e/web_ride_recovery.sh
+site="$out/recovery/load_national_ride/site"
+for mode in matched default early scenic phone faults; do
+  node web/scripts/relief-browser.cjs "$mode" "$site" "$out/$mode" || break
+done
+```
+
+The companion checks the same built site with off-site requests stalled and blocked.
+`matched` uses 2 pm lighting for comparison with `before` on a saved pre-change build.
+`default` checks the ordinary opening and light switch. Both wait for the full week,
+then board the same Iowa train twice in one tab. `events.jsonl` separates the opening
+map, first moving train, completed week, first GPU draw with controls and later terrain
+detail. `early` checks a CN train on regional terrain alone. It and the `scenic`
+and `phone` runs board before the week finishes. `faults` withholds, swaps
+and delays elevation grids and cancels a ride. Each run saves screenshots, hashes
+and browser observations in its own directory.
+
+For comparable timings, set `BEFORE` to a preserved build from before the
+change, with the same map data and WebAssembly engine. Run `before` under the
+same conditions as `matched`. The two separate `service` runs observe actual
+worker messages, including each scenario and its full output.
+They compare the 2,990 pairs by content, ignoring worker order and host timing.
+
+```sh
+node web/scripts/relief-browser.cjs before "$BEFORE" "$out/before"
+node web/scripts/relief-browser.cjs service "$BEFORE" "$out/prior-week"
+node web/scripts/relief-browser.cjs service "$site" "$out/current-week" "$out/prior-week/service.json"
+```
 
 ## The 3D train simulator
 

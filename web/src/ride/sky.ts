@@ -4,7 +4,7 @@
  * haze that thickens with distance and brightens towards the sun.
  */
 import * as T from "three/webgpu";
-import { cameraWorldMatrix, dot, exp, float, fog, length, max, mix, normalize, positionView, pow, uniform, vec3, vec4 } from "three/tsl";
+import { cameraWorldMatrix, dot, exp, float, fog, length, max, mix, normalize, positionView, pow, uniform, vec4 } from "three/tsl";
 import { SkyMesh } from "three/addons/objects/SkyMesh.js";
 import { moon, sun } from "./geo";
 
@@ -42,7 +42,7 @@ export class Sky {
   private haze = uniform(new T.Color(0.6, 0.7, 0.82));
   private glow = uniform(new T.Color(1, 0.9, 0.7));
   private sunWay = uniform(new T.Vector3(0, 1, 0));
-  private thickness = uniform(1 / 26000);
+  private thickness = uniform(1 / 8450);
   private envScene = new T.Scene();
   private envSky = new SkyMesh();
   private cube: T.CubeCamera;
@@ -64,9 +64,10 @@ export class Sky {
       s.rayleigh.value = 1.15;
       s.mieCoefficient.value = 0.004;
       s.mieDirectionalG.value = 0.82;
-      s.cloudCoverage.value = 0.22;
-      s.cloudDensity.value = 0.35;
-      s.cloudElevation.value = 0.55;
+      s.cloudCoverage.value = 0.34;
+      s.cloudDensity.value = 0.39;
+      s.cloudScale.value = 0.00065;
+      s.cloudElevation.value = 0.35;
     }
     this.envSky.showSunDisc.value = 0;
     this.envScene.add(this.envSky);
@@ -85,24 +86,24 @@ export class Sky {
     scene.add(this.sky);
     scene.environment = this.target.texture;
     const L = this.light;
-    // One shadow map round what the camera looks at, 150 m each way: 7 cm a texel at 4096. (Cascaded shadows
+    // One shadow map round what the camera looks at, 85 m each way: 8 cm a texel at 2048. (Cascaded shadows
     // turned every shadow caster the haze's colour in this renderer, so they are not used.)
     L.castShadow = shadows;
     L.shadow.mapSize.set(4096, 4096);
-    L.shadow.bias = -0.0004;
-    L.shadow.normalBias = 0.03;
+    L.shadow.bias = -0.00009;
+    L.shadow.normalBias = 0.052;
     const c = L.shadow.camera as T.OrthographicCamera;
-    c.left = c.bottom = -150;
-    c.right = c.top = 150;
-    c.near = 1;
-    c.far = 3000;
+    c.left = c.bottom = -85;
+    c.right = c.top = 85;
+    c.near = 1200;
+    c.far = 1800;
     scene.add(L, L.target, this.moonLight, this.moonLight.target);
     // Haze: thicker with distance, brighter and warmer towards the sun, thinner looking up. Distance and
     // direction from the camera-space position, which every mesh (instanced ones too) gets right.
     const far = length(positionView), way = cameraWorldMatrix.mul(vec4(normalize(positionView), 0)).xyz;
     const sunward = pow(max(dot(way, this.sunWay), 0), 7);
     const up = exp(max(way.y, 0).mul(-9));
-    const colour = mix(vec3(this.haze), vec3(this.glow), sunward.mul(0.75));
+    const colour = mix(this.haze.rgb, this.glow.rgb, sunward.mul(0.75));
     scene.fogNode = fog(colour, float(1).sub(exp(far.mul(this.thickness).mul(-1))).mul(up.mul(0.75).add(0.25)).min(0.97));
   }
 
@@ -116,7 +117,7 @@ export class Sky {
     this.sunWay.value.copy(this.toSun);
     const c = sunlight(s.elevation, new T.Color());
     this.light.color.copy(c).multiplyScalar(1 / Math.max(0.001, Math.max(c.r, c.g, c.b)));
-    this.light.intensity = 3.6 * Math.max(c.r, c.g, c.b);
+    this.light.intensity = 4.15 * Math.max(c.r, c.g, c.b);
     this.light.visible = s.elevation > -1;
     // Night begins as the sun goes six degrees under (civil twilight's end) and is whole by eighteen.
     this.night = Math.min(1, Math.max(0, (-s.elevation - 1) / 11));
@@ -165,7 +166,7 @@ export class Sky {
     this.light.position.copy(target).addScaledVector(this.toSun, 1500);
     this.moonLight.target.position.copy(target);
     this.moonLight.position.copy(target).addScaledVector(this.toMoon, 1000);
-    if (this.lastEnv.distanceTo(this.toSun) > 0.004) {
+    if (this.scene.environment && this.lastEnv.distanceTo(this.toSun) > 0.004) {
       this.lastEnv.copy(this.toSun);
       this.cube.update(renderer as any, this.envScene);
     }

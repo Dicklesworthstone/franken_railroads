@@ -2,9 +2,11 @@
 import { facts as readFacts, network, tile, type Facts, type Network, type Route, type Service, type Terminal } from "./data";
 import { NationalMap } from "./map";
 import { Boarding } from "../ride/session";
+import { boardable, crossing, openingTrain, type Passage } from "../ride/places";
+import type { Asset, ReliefIndex } from "../ride/relief";
 import { CARS, KINDS, ROADS, WEEK, plan, stretch, timeAll, trains, week, type Group, type Road, type Week } from "./ops";
 
-declare const __NATIONAL__: { lines: string; facts: string; routes: string; terminals: string; service: string; tiles: string; line: string; fleet: string; kits: string; packs: Record<string, string>; source: string };
+declare const __NATIONAL__: { lines: string; facts: string; routes: string; terminals: string; service: string; tiles: string; line: string; fleet: string; kits: string; packs: Record<string, string>; source: string; relief: ReliefIndex; stock: Record<string, Asset> };
 const urls = __NATIONAL__;
 
 const COLOUR: Record<string, [number, number, number]> = {
@@ -48,9 +50,18 @@ export async function mount(root: HTMLElement) {
   const engine = $("[data-engine]");
   const ran = $("[data-ran]");
 
+  // Get the track started first. The independent reports can travel while it
+  // downloads, but a failure there must still leave a usable track map.
+  const lines = network(urls.lines);
+  const weekly = Promise.all([
+    readFacts(urls.facts),
+    fetch(urls.routes).then((r) => r.json()).then((j) => j.routes as Route[]),
+    fetch(urls.terminals).then((r) => r.json()),
+    fetch(urls.service).then((r) => r.json()),
+  ]).then((data) => ({ data }), (error: unknown) => ({ error }));
   let net: Network;
   try {
-    net = await network(urls.lines);
+    net = await lines;
   } catch (error) {
     console.error(error);
     say("The track didn't download. Reload the page to try again.");
@@ -59,6 +70,8 @@ export async function mount(root: HTMLElement) {
   let map: NationalMap;
   try {
     map = new NationalMap(canvas, net);
+    void map.hills(urls.relief).catch((reason) => console.warn("Shaded relief unavailable", reason));
+    $<HTMLAnchorElement>("[data-terrain-sources]").href = `${urls.relief.base}/sources.json`;
   } catch (error) {
     console.error(error);
     say("This browser can't draw the map: it has no WebGL2.");
@@ -369,22 +382,54 @@ export async function mount(root: HTMLElement) {
   }
   /* ---------- One train in 3D ---------- */
   const rideButton = $<HTMLButtonElement>("[data-ride-any]");
+  const stop = $<HTMLSelectElement>("[data-stop]"), board = $<HTMLButtonElement>("[data-board]");
+  for (const p of urls.relief.stops) stop.add(new Option(p.label, p.id));
+  let passages: (Passage | undefined)[] = [];
+  const current = () => passages[stop.selectedIndex];
+  const setBoard = () => {
+    const p = current(), ready = !changingWeek && boardable(p);
+    board.disabled = !ready;
+    board.title = ready ? `Replay the ${p!.g.road} ${p!.g.kind.toLowerCase()} train at ${p!.stop.label}` :
+      changingWeek || p ? "Timing this passage…" : "No passage at this stop this week";
+    board.querySelector("span")!.textContent = !ready && p ? "Timing…" : p || !passages.length ? "Ride in 3D" : "No trip";
+  };
+  stop.addEventListener("change", setBoard);
+  board.addEventListener("click", () => {
+    const p = current();
+    if (p && boardable(p)) open3d(p, board, p);
+  });
+  // Prime the split renderer on interest, including keyboard focus.
+  const prepare = () => void import("../ride/ride").catch((reason) => console.warn("Ride preload", reason));
+  const connection = (navigator as Navigator & { connection?: { saveData: boolean; effectiveType?: string } }).connection;
+  let warmOnIdle = !connection?.saveData && !connection?.effectiveType?.includes("2g") && "requestIdleCallback" in window;
+  for (const button of [stop, board, rideButton]) {
+    button.addEventListener("pointerenter", prepare, { once: true });
+    button.addEventListener("focus", prepare, { once: true });
+  }
   rideButton.disabled = true;
   let changingWeek = false;
   const boarding = new Boarding($<HTMLDialogElement>("[data-ride]"), (on) => play(on));
-  function open3d({ g, trip, start }: { g: Group; trip: number; start: number }, trigger: HTMLElement = canvas) {
+  function open3d({ g, trip, start }: { g: Group; trip: number; start: number }, trigger: HTMLElement = canvas, replay?: Passage) {
     if (changingWeek || !svc || !facts || g.transit === null) return;
     tip.hidden = true;
-    const selected = { group: g, trip, start, t, weekOf: svc.weeks[w]!, week: weeks[g.road], net, facts };
+    const selected = { group: g, trip, start, t: replay?.t ?? t, weekOf: svc.weeks[w]!, week: weeks[g.road], net, facts };
     const title = `${g.road} ${g.kind.toLowerCase()} train · ${g.route.from} to ${g.route.to}`;
     boarding.board(trigger, playing, title, async (session, host) => {
-      const { ride } = await import("../ride/ride");
+      const { signal } = session;
+      const [{ ride }, line, fleet] = await Promise.all([
+        import("../ride/ride"),
+        fetch(urls.line, { signal }).then((r) => {
+          if (!r.ok) throw Error(`Train model unavailable (HTTP ${r.status}).`);
+          return r.json();
+        }),
+        urls.fleet ? fetch(urls.fleet, { signal }).then((r) => r.ok ? r.json() : []).catch(() => []) : [],
+      ]);
       session.signal.throwIfAborted();
       await ride({
         host, session, ...selected,
+        relief: urls.relief, stock: urls.stock, stop: replay?.stop,
         tiles: urls.tiles,
-        line: urls.line,
-        fleet: urls.fleet || undefined,
+        line, fleet,
         kits: urls.kits || undefined,
         packs: [urls.packs[g.road], urls.packs.fleet].filter((u): u is string => !!u),
         source: urls.source,
@@ -443,19 +488,14 @@ export async function mount(root: HTMLElement) {
 
   /* ---------- The week's trains ---------- */
   say("Loading the weekly reports");
-  try {
-    [facts, routes, terminals, svc] = await Promise.all([
-      readFacts(urls.facts),
-      fetch(urls.routes).then((r) => r.json()).then((j) => j.routes as Route[]),
-      fetch(urls.terminals).then((r) => r.json()),
-      fetch(urls.service).then((r) => r.json()),
-    ]);
-  } catch (error) {
-    console.error(error);
+  const reportsReady = await weekly;
+  if ("error" in reportsReady) {
+    console.error(reportsReady.error);
     engine.dataset.engine = "failed";
     ran.textContent = "The weekly reports didn't download. Reload the page to try again.";
     return;
   }
+  [facts, routes, terminals, svc] = reportsReady.data;
   const reports = svc!;
   const slider = $<HTMLInputElement>("[data-week]");
   slider.max = String(reports.weeks.length - 1);
@@ -480,12 +520,17 @@ export async function mount(root: HTMLElement) {
     $("[data-week-label]").textContent = `Reports for the ${label}`;
     for (const road of ROADS) weeks[road] = week(reports, road, terminals[road] ?? {}, w);
     groups = plan(net, facts!, routes, weeks);
+    passages = urls.relief.stops.map((s) => crossing(groups, s));
+    setBoard();
     report();
     placeMarks();
     drawTrains();
     engine.dataset.engine = "busy";
     const started = performance.now();
-    let last = 0;
+    const first = openingTrain(groups, t);
+    const priority = passages.flatMap((p) => p ? [p.g] : []);
+    if (first) priority.unshift(first);
+    let lastDraw = -Infinity, lastReport = -Infinity, notice = 0;
     try {
       await timeAll(
         groups,
@@ -493,16 +538,26 @@ export async function mount(root: HTMLElement) {
         net,
         label,
         (done, total) => {
-          ran.innerHTML = `<b>replay-corridor</b> has timed ${fixed(done)} of ${fixed(total)} trips`;
-          if (performance.now() - last > 1000) {
-            last = performance.now();
-            if (!playing) drawTrains();
+          if (board.disabled && boardable(current())) setBoard();
+          if (done === 1 || performance.now() - notice > 140) {
+            notice = performance.now();
+            ran.innerHTML = `<b>replay-corridor</b> has timed ${fixed(done)} of ${fixed(total)} trips`;
+          }
+          const now = performance.now();
+          if (!playing && now - lastDraw >= (drawnPieces ? 1000 : 32)) {
+            lastDraw = now;
+            drawTrains();
+          }
+          if (now - lastReport > 1000) {
+            lastReport = now;
             report();
           }
         },
         () => mine !== generation,
+        priority,
       );
     } catch (error) {
+      if (mine !== generation) return;
       console.error(error);
       engine.dataset.engine = "failed";
       ran.textContent = "The kernel didn't run. Reload the page to try again.";
@@ -520,6 +575,7 @@ export async function mount(root: HTMLElement) {
   slider.addEventListener("input", () => {
     changingWeek = true;
     rideButton.disabled = true;
+    setBoard();
     ++generation;
     w = +slider.value;
     $("[data-week-label]").textContent = `Reports for the week of ${day(reports.weeks[w]!)}`;
@@ -580,6 +636,12 @@ export async function mount(root: HTMLElement) {
     map.setStrokes(strokes, n * 2);
     drawnPieces = n;
     rideButton.disabled = changingWeek || n === 0;
+    // Touch users don't have a hover before a tap. Wait for the first timed
+    // train before spending idle time on the optional renderer.
+    if (n && warmOnIdle) {
+      warmOnIdle = false;
+      requestIdleCallback(() => { if (!document.hidden) prepare(); });
+    }
     for (const r of ROADS) $(`[data-running="${r}"]`).textContent = fixed(running[r]!);
   }
 

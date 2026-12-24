@@ -80,9 +80,13 @@ def compare(step, folder, data, plant):
         require(any(p.startswith("/assets/" + stem) for p in data["assets"]), "missing browser input " + stem)
     require("/simulator/" in data["assets"] and not data["errors"], "missing page or browser errors")
     require(all(key.endswith((".blocked", ".fixture")) for key in data["external"]), "nonlocal reply")
+    require(data["external"].get("local.relief.blocked", 0) > 0, "missing local relief control")
     weeks = [e["data"] for e in events if e["name"] == "week"]
     require(len(weeks) == (4 if step == "exercise_renderers" else 1)
             and all("2,990 trips8,572,212 kernel events" in w["summary"] for w in weeks), "unverified report week")
+    require(data["external"].get("local.cast.blocked") == len(weeks), "missing stage fallback")
+    models = [e["data"]["result"]["models"] for e in events if e["name"] == "ready"]
+    require(models.count("stage") == len(weeks) and models.count("cast") >= len(weeks), "unexercised rolling stock")
 
     def check(field, expected, observed):
         if type(expected) is not type(observed) or expected != observed:
@@ -139,6 +143,11 @@ def compare(step, folder, data, plant):
 
         if step != "test_ground_coverage":
             continue
+        land = row["land"]
+        side = math.isqrt(land["vertices"])
+        field("ground.spacing", 2, land["spacing"])
+        field("ground.mesh", True, side > 1 and side * side == land["vertices"]
+              and land["triangles"] == 2 * (side - 1) ** 2)
         t = row["tiles"]
         photo = name in ("recovered", "cached", "imagery-only")
         full = name in ("recovered", "cached", "slope", "moved")

@@ -23,12 +23,17 @@ import { Land } from "./land";
 import { convertAll } from "./materials";
 import { Route } from "./route";
 import { Sky } from "./sky";
-import { OVER, drawMaps } from "./skylight";
-import { tileXY } from "./geo";
-import { Heights, PHOTOS, RideTiles } from "./tiles";
+import { sun } from "./geo";
+import { OVER, drawCover } from "./skylight";
+import { Heights, RideTiles } from "./tiles";
+import { Relief, type ReliefIndex, type Stop } from "./relief";
+import { rollingModels, type StockIndex } from "./model-pack";
+import { Rolling } from "./rolling";
+import { SurfaceLighting, firstDraw, startShaders } from "./fast";
 import { groundInfo } from "./profile";
 import { rideWindow, type RideSession } from "./session";
-import { REACH, Track, formation, madeGround } from "./track";
+import { REACH, SUBGRADE, Track, formation } from "./track";
+import { approach } from "./terrain-mesh";
 
 export interface RideInput {
   host: HTMLElement;
@@ -44,13 +49,16 @@ export interface RideInput {
   net: Network;
   facts: Facts;
   tiles: string;
-  line: string;
-  fleet?: string;
+  line: { engine: any; cars: CarModel[] };
+  fleet: CarModel[];
   kits?: string;
   /** Parts only this view shows, on top of `kits`: this train's road's engines, and the extra cars (kit_bake.mjs). */
   packs?: string[];
   source?: string;
   session: RideSession;
+  relief: ReliefIndex;
+  stock: StockIndex;
+  stop?: Stop;
 }
 
 type Mode = "chase" | "cab" | "lineside" | "above";
@@ -91,9 +99,11 @@ export async function ride(input: RideInput) {
   const { host, group: g, net, facts, session } = input;
   const { signal } = session;
   const tiles = new RideTiles(signal);
+  const relief = new Relief(input.relief, signal);
+  if (input.stop) void relief.cover(input.stop.lon, input.stop.lat);
   const kindName = g.kind === "Manifest" ? "manifest (mixed freight)" : g.kind.toLowerCase();
   host.innerHTML = `
-<div class="rd" data-quality="high">
+<div class="rd" data-quality="fast">
   <canvas class="rd-canvas" tabindex="0" aria-label="The train in 3D. Drag to look around, scroll or pinch to go nearer or further."></canvas>
   <div class="rd-top">
     <div class="rd-title"><span class="rd-road" style="--road: var(--r-${esc(g.road)})">${esc(g.road)}</span><strong data-r="title"></strong><span data-r="route"></span></div>
@@ -101,7 +111,10 @@ export async function ride(input: RideInput) {
   </div>
   <aside class="rd-panel" data-r="panel">
     <button class="rd-sum" type="button" data-r="sum" aria-expanded="false" aria-controls="rd-facts"><span data-r="brief"></span><span class="rd-more">Details</span></button>
-    <p class="rd-coverage" role="status" data-r="coverage">Elevation loading · Aerial photos loading</p>
+    <div class="rd-place">
+      <p class="rd-coverage" role="status" data-r="coverage">Elevation loading · Aerial photos loading</p>
+      <button class="rd-sun" type="button" data-r="sun" aria-pressed="false" aria-label="Use daytime lighting">Trip light</button>
+    </div>
     <div class="rd-facts" id="rd-facts" data-r="facts"></div>
   </aside>
   <div class="rd-bar" inert>
@@ -120,8 +133,8 @@ export async function ride(input: RideInput) {
     </div>
     <label class="rd-along rd-seek"><span>Route</span><input type="range" min="0" max="10000" value="0" data-r="seek" aria-label="Position within this section of the route"></label>
     <div class="rd-seg" role="group" aria-label="Picture quality">
-      <button type="button" data-q="fast" aria-pressed="false">Fast</button>
-      <button type="button" data-q="high" aria-pressed="true">High</button>
+      <button type="button" data-q="fast" aria-pressed="true">Fast</button>
+      <button type="button" data-q="high" aria-pressed="false">High</button>
       <button type="button" data-q="ultra" aria-pressed="false">Ultra</button>
     </div>
   </div>
@@ -131,7 +144,7 @@ export async function ride(input: RideInput) {
   const canvas = host.querySelector<HTMLCanvasElement>(".rd-canvas")!;
   const wait = $("wait");
   const say = (s: string) => void (wait.textContent = s);
-  $("title").textContent = `${kindName} train`;
+  $("title").textContent = input.stop ? `${input.stop.label} · ${g.kind} replay` : `${kindName} train`;
   $("route").textContent = `${g.route.from} to ${g.route.to}`;
   $("brief").textContent = `${g.road} · ${g.cars} cars`;
   $("close").focus({ preventScroll: true });
@@ -155,21 +168,16 @@ export async function ride(input: RideInput) {
     }
   };
   const adapterReady = (navigator as any).gpu?.requestAdapter({ powerPreference: "high-performance" }).catch(() => null);
-  const parts = Promise.all([packed(input.kits), ...(input.packs ?? []).map(packed)]);
-  // Observe cancellation even if the required line has failed before we need the optional packs.
-  void parts.catch(() => undefined);
-  const [line, fleet] = await Promise.all([
-    fetch(input.line, { signal }).then((r) => {
-      if (!r.ok) throw Error(`Train model unavailable (HTTP ${r.status}).`);
-      return r.json();
-    }),
-    input.fleet ? fetch(input.fleet, { signal }).then((r) => (r.ok ? r.json() : [])).catch(() => []) : Promise.resolve([]),
-  ]);
+  const { line, fleet } = input;
   signal.throwIfAborted();
   const engine = line.engine;
   const models = new Map<string, CarModel>();
   for (const m of [...line.cars, ...fleet] as CarModel[]) if (!models.has(m.family)) models.set(m.family, m);
   const consist = buildConsist(g, input.trip, input.week, engine, models);
+  const modelReady = rollingModels(input.stock, [g.road, ...consist.families.keys()], signal).catch((error) => {
+    if (!signal.aborted) console.warn("Using the full train builder", error);
+    return null;
+  });
   const routeMiles = g.mm / 1_609_344;
 
   /* ---------- The line where the train is ---------- */
@@ -178,30 +186,31 @@ export async function ride(input: RideInput) {
   const head0 = headAt(input.t);
   const behind = (consist.length + 2500) * 1000, ahead = 26_000_000;
   const heights = new Heights(tiles.heights);
-  const route = await Route.build(g, Math.max(0, head0 - behind), Math.min(g.mm, head0 + ahead), head0, net, input.tiles, heights);
+  const route = await Route.build(g, Math.max(0, head0 - behind), Math.min(g.mm, head0 + ahead), head0, net, input.tiles, heights, relief);
   signal.throwIfAborted();
+  void relief.cover(route.origin.lon, route.origin.lat);
   const tracksAt = (s: number) => Math.max(1, net.tracks[route.linkAt(s)] ?? 1);
   let fittedAt = -Infinity, fitting = false, refit = false;
   const fit = (s: number) => {
     if (fitting || Math.abs(s - fittedAt) < 2600) return;
     fitting = true;
-    void route.fitAround(s).then((changed) => {
+    const at = route.at(s);
+    void relief.cover(...route.lonLat(at.x, at.z)).then(() => route.fitAround(s)).then((changed) => {
       if (signal.aborted) return;
       fittedAt = s;
       refit ||= changed;
       fitting = false;
     }).catch((error) => session.fail(error));
   };
-  fit(route.station(head0));
 
   /* ---------- Renderer ---------- */
   say("Starting the renderer…");
-  const [adapter, packs] = await Promise.all([adapterReady, parts]);
+  const adapter = await adapterReady;
   signal.throwIfAborted();
   const attachBytes = Math.min(64, adapter?.limits?.maxColorAttachmentBytesPerSample ?? 32);
   const renderer = new T.WebGPURenderer({
     canvas,
-    antialias: false,
+    antialias: true,
     powerPreference: "high-performance",
     requiredLimits: attachBytes > 32 ? { maxColorAttachmentBytesPerSample: attachBytes } : {},
   } as any);
@@ -220,6 +229,10 @@ export async function ride(input: RideInput) {
   });
   signal.throwIfAborted();
   // Install together, with no intervening awaits. A superseded trip cannot replace a newer kit.
+  const ready = await modelReady;
+  signal.throwIfAborted();
+  const packs = ready ? [] : await Promise.all([packed(input.kits), ...(input.packs ?? []).map(packed)]);
+  signal.throwIfAborted();
   cache.get = cache.put = thinStore.get = null;
   for (const bytes of packs) {
     if (!bytes || !input.source) continue;
@@ -258,39 +271,43 @@ export async function ride(input: RideInput) {
   const camera = new T.PerspectiveCamera(50, 1, 0.8, 60_000);
   camera.layers.enable(REAL);
   const small = matchMedia("(max-width: 720px), (pointer: coarse)").matches;
-  let quality: Quality = small || !gpu ? "fast" : "high";
+  let quality: Quality = "fast";
 
   const sky = new Sky(scene, true);
+  const surfaces = new SurfaceLighting();
+  session.own(() => surfaces.dispose());
+  const environment = scene.environment;
+  sky.light.shadow.mapSize.set(2048, 2048);
+  const fill = new T.HemisphereLight(0xcddfff, 0xaa8d6f, 1.24);
+  scene.add(fill);
+  scene.environment = null;
   session.own(() => sky.dispose());
   // More switches for checking the picture: ?rdfog=0 without the haze, ?rdenv=0 without the sky's light.
   const checks = new URLSearchParams(location.search);
   if (checks.get("rdfog") === "0") scene.fogNode = null;
   if (checks.get("rdenv") === "0") scene.environment = null;
   if (checks.get("rdshadow") === "0") renderer.shadowMap.enabled = false;
-  const track = new Track(route, tracksAt, () => null);
+  const track = new Track(route, tracksAt, (x, z) => land.tint(x, z));
   session.own(() => track.dispose());
   scene.add(track.group);
-  const carve = (_x: number, _z: number, natural: number, s: number, d: number) => {
-    const n = tracksAt(s), f = formation(n), centre = (-(n - 1) * 4.27) / 2, across = d - centre;
-    if (Math.abs(across) > REACH) return null;
-    const rail = route.at(s).y;
-    const made = madeGround(across, rail, natural, f);
-    // Under the ballast ribbon the ground sits just below it; beyond, the ground is the cut or the fill itself.
-    if (Math.abs(across) <= f.shoulder + 0.25) return made - 0.7;
-    return Math.abs(made - natural) > 0.02 ? made : null;
+  const carve = (natural: number, s: number, d: number, step: number) => {
+    const f = formation(Math.min(4, tracksAt(s))), across = d + f.half;
+    if (Math.abs(across) > REACH) return natural;
+    return approach(across, natural, route.at(s).y - SUBGRADE, f.shoulder, step);
   };
-  const land = new Land(route, tiles, carve);
-  session.own(() => land.refit());
+  const land = new Land(route, tiles, carve, (c) => sky.setGround(c), tracksAt);
+  session.own(() => land.dispose());
   scene.add(land.group);
 
   /* ---------- The train ---------- */
   say("Building the train…");
   const geometry = axles.geometry(engine);
   const firstCar = consist.order.find((b) => b.model)?.model ?? line.cars[0];
-  const train = new Train(route as any, { order: consist.order, model: firstCar, engine, centers: geometry.truck_centers_m, pitch: geometry.pitch_m }, true, small ? 26 : 40);
+  const train = ready ? new Rolling(route, consist.order, ready, geometry.truck_centers_m) :
+    new Train(route as any, { order: consist.order, model: firstCar, engine, centers: geometry.truck_centers_m, pitch: geometry.pitch_m }, true, small ? 26 : 40);
   session.own(() => train.dispose());
-  convertAll(train.group);
-  train.group.traverse((o: any) => {
+  if (!ready) convertAll(train.group);
+  if (!ready) train.group.traverse((o: any) => {
     // Lettering and grime are skins laid on the bodies, which already cast their shadow and stand as high. Left out
     // of the passes drawn in one material of their own, they also stop three counting that material as changed
     // twice a frame, when it copies their alpha test on and off, and re-keying some 300 draws each time.
@@ -305,33 +322,28 @@ export async function ride(input: RideInput) {
   scene.add(headlight, headlight.target);
 
   /* ---------- Post-processing ---------- */
-  let warm: () => Promise<void> = () => renderer.compileAsync(scene, camera);
   const makePipeline = () => {
     pipeline?.dispose();
+    pipeline = null;
+    scene.environment = quality === "fast" || checks.get("rdenv") === "0" ? null : environment;
+    fill.visible = quality === "fast";
+    surfaces.set(scene, quality === "fast");
+    host.querySelector<HTMLElement>(".rd")!.dataset.quality = quality;
+    host.querySelectorAll<HTMLButtonElement>("[data-q]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.q === quality)));
+    if (quality === "fast") return;
     const p = new T.RenderPipeline(renderer);
-    const scenePass = pass(scene, camera);
+    // Fast draws straight to the multisampled canvas. High and Ultra use temporal
+    // AA instead. Their occlusion and history passes sample or copy a single
+    // depth value per pixel, which is invalid on a multisampled depth texture.
+    const scenePass = pass(scene, camera, { samples: 0 });
     // Bytes a pixel: colour and motion 8 each (half floats), the rest 4 (aligned to 8 by WebGPU's count).
     const roomy = !gpu || attachBytes >= 40;
-    const wants: Record<string, unknown> = quality === "fast" ? { output, velocity } : { output, velocity, normal: packNormalToRGB(normalView), metalrough: vec2(metalness, roughness) };
+    const wants: Record<string, unknown> = { output, velocity, normal: packNormalToRGB(normalView), metalrough: vec2(metalness, roughness) };
     if (quality === "ultra" && roomy) wants.diffuseColor = diffuseColor;
     scenePass.setMRT(mrt(wants as any));
-    // Compiles the scene's shaders for this pass without stalling: made one by one as each first draws, the GPU
-    // can be busy for ten seconds and more, with nothing on screen moving.
-    warm = async () => {
-      renderer.setRenderTarget((scenePass as any).renderTarget);
-      renderer.setMRT((scenePass as any).getMRT());
-      try {
-        await renderer.compileAsync(scene, camera);
-      } finally {
-        if (!signal.aborted) {
-          renderer.setMRT(null);
-          renderer.setRenderTarget(null);
-        }
-      }
-    };
     const color = scenePass.getTextureNode("output"), depth = scenePass.getTextureNode("depth"), vel = scenePass.getTextureNode("velocity");
     let lit: any = color;
-    if (quality !== "fast") {
+    {
       // (Asking the pass for a texture it doesn't make would add a buffer no material writes.)
       for (const k of ["normal", "metalrough", "diffuseColor"]) if (k in wants) scenePass.getTexture(k).type = T.UnsignedByteType;
       const normalTex = scenePass.getTextureNode("normal");
@@ -361,8 +373,6 @@ export async function ride(input: RideInput) {
     const final = traa(vec4(lit.rgb.add(glow.rgb), 1), depth, vel, camera);
     p.outputNode = final;
     pipeline = p;
-    host.querySelector<HTMLElement>(".rd")!.dataset.quality = quality;
-    host.querySelectorAll<HTMLButtonElement>("[data-q]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.q === quality)));
   };
   makePipeline();
 
@@ -391,12 +401,33 @@ export async function ride(input: RideInput) {
   const dev = new URLSearchParams(location.search);
   const hour = dev.has("rdhour") ? Number(dev.get("rdhour")) : NaN;
   const noPost = dev.get("rdpost") === "0";
-  const skyTime = (t: number) => (Number.isFinite(hour) ? local(t) - (local(t) % 86_400_000) + hour * 3_600_000 : local(t));
+  // Keep the actual selected clock and head position. At night open under
+  // afternoon light so the visitor can see the terrain. Make that choice
+  // explicit, reversible, and independent of the running simulation.
+  const sunlight = $("sun");
+  const initial = utc(local(twin), zoneOf(route.station(head0)));
+  let day = !Number.isFinite(hour) && sun(route.origin.lon, route.origin.lat, initial.ms).elevation < 8;
+  const skyTime = (t: number) => {
+    const at = day ? 14 : hour;
+    return Number.isFinite(at) ? local(t) - local(t) % 86_400_000 + at * 3_600_000 : local(t);
+  };
+  const sunLabel = () => {
+    sunlight.textContent = day ? "Daylight" : Number.isFinite(hour) ? "Test light" : "Trip light";
+    sunlight.title = day ? "Illustrative 2 pm light. Use the trip’s local sun instead" : "Light the scene as at 2 pm";
+    sunlight.setAttribute("aria-pressed", String(day));
+  };
+  sunLabel();
+  sunlight.addEventListener("click", () => {
+    day = !day;
+    sunLabel();
+    lastSky = lastPanel = -Infinity;
+  }, { signal });
 
   /* ---------- Camera ---------- */
   let mode: Mode = "chase";
   let focus = 0; // vehicle the camera follows
-  const look = { yaw: 2.4, pitch: 0.18, far: 34, yawTo: 2.4, pitchTo: 0.18, farTo: 34 };
+  const chase = { yawTo: .73, pitchTo: .145, farTo: Math.max(34, 25 / camera.aspect) };
+  const look = { yaw: chase.yawTo, pitch: chase.pitchTo, far: chase.farTo, ...chase };
   const target = new T.Vector3(), eye = new T.Vector3(), tmp = new T.Vector3();
   let lineside: { s: number; side: number; eye: T.Vector3 } | null = null;
   const aim = new T.Vector3();
@@ -487,7 +518,7 @@ export async function ride(input: RideInput) {
     camera.updateProjectionMatrix();
     lineside = null;
     host.querySelectorAll<HTMLButtonElement>("[data-cam]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cam === m)));
-    if (m === "chase") Object.assign(look, { yawTo: 2.4, pitchTo: 0.18, farTo: 34 });
+    if (m === "chase") Object.assign(look, chase);
     if (m === "above") Object.assign(look, { pitchTo: 1.2, farTo: 420 });
     if (m === "cab") Object.assign(look, { yaw: 0, yawTo: 0, pitch: -0.04, pitchTo: -0.04 });
   };
@@ -544,25 +575,29 @@ export async function ride(input: RideInput) {
     const mm = headAt(t), left = (g.mm - mm) / 1_609_344;
     const bank = (Math.sin(Math.abs(route.roll(s))) * 1.5) / 0.0254;
     const reading = route.reading(s);
-    const elevation = reading.grade !== null ? "available" : fitting ? "loading" :
-      reading.height !== null || Number.isFinite(heights.at(lon, lat)) ? "partial" : "unavailable";
+    const elevation = reading.grade !== null ? "available" : fitting || relief.elevation.count.pending ? "loading" :
+      reading.height !== null || Number.isFinite(route.detail(lon, lat)) ? "partial" : "unavailable";
     const info = groundInfo(reading, elevation, land.imagery(p.x, p.z));
+    const regional = Number.isFinite(relief.at(lon, lat));
+    const reliefLabel = reading.height !== null ? "Fine elevation" : regional ? "Regional relief" : "";
     panelAt = { s, t, lon, lat, ...reading };
-    if ($("coverage").textContent !== info.status) $("coverage").textContent = info.status;
+    const status = regional ? `${reliefLabel} · ${info.status.split(" · ")[1]}` : info.status;
+    if ($("coverage").textContent !== status) $("coverage").textContent = status;
     const owner = net.owners[net.owner[link]!] || "Not given";
     const rows: [string, string][] = [
       ["Speed", `${fixed(g.milliMph / 1000, 1)} mph <small>the week's reported average for ${g.kind.toLowerCase()} trains, timed by the kernel</small>`],
       ["Where", `${sub ? `${esc(sub)} subdivision, ` : ""}${esc(state)} <small>${lat.toFixed(4)}° N, ${Math.abs(lon).toFixed(4)}° W</small>`],
       ["Track", `${tracksAt(s)} main track${tracksAt(s) > 1 ? "s" : ""}, owned by ${esc(owner)}${bank > 0.2 ? ` · modeled bank ${bank.toFixed(1)} in` : ""}`],
       [info.label, `<span data-height>${info.feet}</span> · grade <span data-grade>${info.percent}</span> <small>${info.basis}</small>`],
-      ["Local time", `${date}, ${hhmm} ${ZONE_NAME[zone] ?? ""}${zone ? (summer ? " daylight" : " standard") : ""} time <small>sun ${sky.elevation >= 0 ? `${sky.elevation.toFixed(0)}° up` : `${(-sky.elevation).toFixed(0)}° below the horizon`}, ${compass(sky.azimuth)}</small>`],
+      ["Local time", `${date}, ${hhmm} ${ZONE_NAME[zone] ?? ""}${zone ? (summer ? " daylight" : " standard") : ""} time <small>${day ? "2 pm lighting · " : Number.isFinite(hour) ? "Test lighting · " : ""}sun ${sky.elevation >= 0 ? `${sky.elevation.toFixed(0)}° up` : `${(-sky.elevation).toFixed(0)}° below the horizon`}, ${compass(sky.azimuth)}</small>`],
       ["Trip", `${fixed(mm / 1_609_344, 1)} of ${fixed(routeMiles, 0)} miles · ${fixed(left, 0)} to go${g.transit ? ` · ${hours((g.transit - (t - input.start)) / 3_600_000)} left` : ""}`],
       ["Engines", `${consist.engines} × GE ET44AC, ${fixed(consist.horsepower)} hp${consist.pushers ? `, ${consist.pushers} pushing at the rear` : ""} <small>assumed from the kind's usual horsepower per ton</small>`],
       ["Cars", `${fixed(g.cars)}: ${consistRows} <small>${fixed(consist.tons)} tons · ${fixed(consist.length * 3.28084)} ft long</small>`],
     ];
     // On a phone only this line shows until Details is pressed, so the facts don't cover the train.
     $("brief").textContent = `${fixed(g.milliMph / 1000, 1)} mph · ${sub ? `${sub} Sub, ` : ""}${state} · ${hhmm}`;
-    $("facts").innerHTML = `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl><p class="rd-note">${info.sources}. Simulated trip with assumed equipment and track profile. Gaps use illustrative ground.</p>`;
+    const credit = regional && reading.height === null ? " · Mapzen regional terrain" : "";
+    $("facts").innerHTML = `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl><p class="rd-note">${info.sources}${credit}. Simulated trip with assumed equipment and track profile. Vegetation and gaps in ground coverage are illustrative. <a href="${esc(relief.index.base)}/sources.json" target="_blank" rel="noopener">Sources</a></p>`;
     return ms;
   };
   const compass = (az: number) => ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"][Math.round(az / 45) % 8];
@@ -578,20 +613,20 @@ export async function ride(input: RideInput) {
   };
   let sHead = route.station(head0);
   let panelAt: { s: number; t: number; lon: number; lat: number; height: number | null; grade: number | null } | undefined;
-  // The ground's average colour round the train, from the aerial photo's tile at zoom 11 (about 15 km across), for
-  // the light it throws back up into the shade. Read on a canvas kept on the CPU: reading back one on the GPU
-  // waits behind everything the GPU is busy with, which while the scene's shaders compile is many seconds.
-  void (async () => {
-    const at = route.at(sHead), [lon, lat] = route.lonLat(at.x, at.z), [x, y] = tileXY(lon, lat, 11);
-    const tile = await tiles.photos.get(PHOTOS(11, Math.floor(x), Math.floor(y)));
-    if (signal.aborted || !tile) return;
-    const c = new OffscreenCanvas(32, 32), g2 = c.getContext("2d", { willReadFrequently: true })!;
-    g2.drawImage(tile, 0, 0, 32, 32);
-    const d = g2.getImageData(0, 0, 32, 32).data;
-    let r = 0, g = 0, b = 0, n = 0;
-    for (let i = 0; i < d.length; i += 4) if (d[i + 3]) (r += d[i]!), (g += d[i + 1]!), (b += d[i + 2]!), n++;
-    if (n) sky.setGround(new T.Color().setRGB(r / n / 255, g / n / 255, b / n / 255, T.SRGBColorSpace));
-  })();
+  let groundRevision = -1, groundAt = -Infinity;
+  const updateGround = (immediate = false) => {
+    if (groundRevision === relief.revision) return;
+    // Batch arrivals within a short interval. A single stalled neighbour
+    // must not hold the central terrain back for the full request timeout.
+    if (!immediate && groundRevision > 0 && relief.elevation.count.pending && performance.now() - groundAt < 180) return;
+    groundRevision = relief.revision;
+    if (!groundRevision) return;
+    groundAt = performance.now();
+    refit = route.fit(sHead) || refit;
+    land.refit();
+  };
+  updateGround();
+  if (!relief.elevation.count.pending) fit(sHead);
   let last = performance.now(), frames = 0, utcNow = 0, lastSky = -1e12;
   wait.hidden = false;
   say("Laying the track…");
@@ -606,12 +641,13 @@ export async function ride(input: RideInput) {
     if (signal.aborted) return;
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (!document.hidden && !paused) {
+    if (!document.hidden && !paused && session.phase === "showing") {
       twin = Math.min(range.last, twin + dt * 1000 * speedUp);
       if (twin >= range.last) paused = true;
     }
     sHead = route.station(headAt(twin));
-    fit(sHead);
+    updateGround(frames === 0);
+    if (!relief.elevation.count.pending) fit(sHead);
     const changed = refit;
     if (changed) {
       refit = false;
@@ -632,10 +668,10 @@ export async function ride(input: RideInput) {
     look.far += (look.farTo - look.far) * k;
     const heading = Math.atan2(-leadDir.z, leadDir.x);
     if (mode === "cab") {
-      // The engineer's eye: right-hand seat (+Z), a metre behind the windshield, level with the side windows
+      // The engineer's eye: right-hand seat (+Z), just behind the windshield, level with the side windows
       // (locomotive.js builds the cab from 5.98 to 8.62 m ahead of the middle, windows 3.7 to 4.4 m up).
       const lead0 = train.bodies[0];
-      eye.set(7.55, 4.08, 0.78).applyQuaternion(lead0.quaternion).add(lead0.position);
+      eye.set(7.88, 4.16, 0.78).applyQuaternion(lead0.quaternion).add(lead0.position);
       const dir = tmp.set(Math.cos(look.yaw) * Math.cos(look.pitch), Math.sin(look.pitch), -Math.sin(look.yaw) * Math.cos(look.pitch)).applyQuaternion(lead0.quaternion);
       camera.position.copy(eye);
       camera.lookAt(tmp.multiplyScalar(100).add(eye));
@@ -669,6 +705,7 @@ export async function ride(input: RideInput) {
       // the night is opened up by as much again to be seen at all.
       renderer.toneMappingExposure = 1 + 13 * sky.night;
     }
+    fill.intensity = (1 - sky.night) * 1.47 + sky.night * .055;
     sky.follow(camera, renderer, target);
     // The lead engine's headlight, on in darkness.
     const lead0 = train.bodies[0];
@@ -677,22 +714,21 @@ export async function ride(input: RideInput) {
     headlight.intensity = 60000 * Math.max(sky.night, 0.02);
     track.update(sHead, small ? 1600 : 2400, small ? 2400 : 3600);
     land.update(camera.position);
+    if (quality === "fast") {
+      surfaces.set(track.group, true);
+      surfaces.set(land.group, true);
+    }
     const pixel = (2 * Math.tan((camera.fov * Math.PI) / 360)) / renderer.domElement.height;
+    if (train instanceof Rolling) train.windshield(mode === "cab");
     train.show(camera, pixel);
-    drawMaps(renderer, scene, target, changed ? 0 : frames);
-    if (noPost) renderer.render(scene, camera);
-    else pipeline!.render();
+    drawCover(renderer, scene, target);
+    if (noPost || !pipeline) renderer.render(scene, camera);
+    else pipeline.render();
     frames++;
     if (frames === 1 || now - lastPanel > 400 || changed) {
       lastPanel = now;
       panel(sHead, twin);
       updateClock();
-    }
-    if (frames === 1) {
-      wait.hidden = true;
-      host.querySelector<HTMLElement>(".rd-bar")!.inert = false;
-      session.showing();
-      if (document.activeElement === $("close")) canvas.focus({ preventScroll: true });
     }
   };
   say("Getting the picture ready…");
@@ -706,20 +742,30 @@ export async function ride(input: RideInput) {
   train.show(camera, (2 * Math.tan((camera.fov * Math.PI) / 360)) / canvas.height);
   track.update(sHead);
   land.update(camera.position);
+  surfaces.set(scene, true);
   const t0 = performance.now();
   try {
-    if (noPost) await renderer.compileAsync(scene, camera);
-    else await warm();
+    await startShaders(renderer, scene, camera, signal);
   } catch (error) {
     if (!signal.aborted) console.warn("3D view: compiling on first draw", error);
   }
   signal.throwIfAborted();
   console.info(`3D view: shaders ready in ${Math.round(performance.now() - t0)} ms`);
+  await relief.beforeDraw();
+  signal.throwIfAborted();
   const tick = () => {
     if (signal.aborted) return;
     try {
       frame();
-      if (!signal.aborted) loop = requestAnimationFrame(tick);
+      if (frames === 1) {
+        void session.firstPicture(firstDraw(renderer, signal), () => {
+          wait.hidden = true;
+          host.querySelector<HTMLElement>(".rd-bar")!.inert = false;
+          if (document.activeElement === $("close")) canvas.focus({ preventScroll: true });
+          last = performance.now();
+          loop = requestAnimationFrame(tick);
+        });
+      } else if (!signal.aborted) loop = requestAnimationFrame(tick);
     } catch (error) {
       session.fail(error);
     }
@@ -730,6 +776,8 @@ export async function ride(input: RideInput) {
     tiles: tiles.counts,
     renderer,
     scene,
+    origin: route.origin,
+    scale: route.scale,
     // Longitude at each five-metre fit input. The offline checker projects its own
     // pixel ramp at those points without using the heights or fit from the page.
     longitudes: () => Array.from({ length: Math.ceil(route.length / 5) + 1 }, (_, i) => {
@@ -738,6 +786,8 @@ export async function ride(input: RideInput) {
     }),
     state: () => ({
       frames, phase: session.phase, aborted: signal.aborted, twin, playing: !paused, pace, destination: g.mm,
+      originClock: input.t, stop: input.stop?.id, road: g.road, kind: g.kind, cars: g.cars, models: ready ? "cast" : "stage",
+      quality, day, sunElevation: sky.elevation, lightTime: skyTime(twin), localTime: local(twin),
       trip: input.trip, start: input.start, week: input.weekOf, trace: g.trace, sHead, focus, speedUp,
       position: route.lonLat(route.at(sHead).x, route.at(sHead).z), reading: route.reading(sHead), panelAt,
       eye: camera.position.toArray().map((v) => +v.toFixed(1)),

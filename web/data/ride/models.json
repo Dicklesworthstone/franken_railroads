@@ -1,0 +1,61 @@
+{
+  "version": "723feeadefeaf35b04423badc3326373fac9e213bd9f19c0d77539417002c3e9",
+  "files": {
+    "running": {
+      "file": "running.bin.gz",
+      "sha256": "5e925744941ee355a6ca4e2845773b021ce56511d89c4e0ff3760b7f7d332b20"
+    },
+    "BNSF": {
+      "file": "BNSF.bin.gz",
+      "sha256": "8cff7ca6ac9d601b29174fb8e11f88d317ff1a5eccbc938790ec40adaca917c2"
+    },
+    "CN": {
+      "file": "CN.bin.gz",
+      "sha256": "92468d9727f7453ace8a3d92fe1b73111ebc191b3b3fe24c9a1166b20bcdbbe9"
+    },
+    "CPKC": {
+      "file": "CPKC.bin.gz",
+      "sha256": "4ef9943d0f4a7525524fed1f4825e221bd1a1d2968052f88a1c93fdcf80a116d"
+    },
+    "CSXT": {
+      "file": "CSXT.bin.gz",
+      "sha256": "0048e17a9cb45dc3d8ad6dc68448820611655a98b8c2df86c4cf1d50a408fe17"
+    },
+    "NS": {
+      "file": "NS.bin.gz",
+      "sha256": "d49adaf6c84eeef53049ee339ccdf421339b8bd689b088ebc947ed598f17e656"
+    },
+    "UP": {
+      "file": "UP.bin.gz",
+      "sha256": "27f567ff1f45068faf9034d4dbd447a426a1e0b8a3b7a1878e3933e1d18e90d8"
+    },
+    "tank": {
+      "file": "tank.bin.gz",
+      "sha256": "42e98a82cca0a8567af6a2931a34f9ae52e95a0f63553bad59cd8518ff540b3f"
+    },
+    "covered hopper": {
+      "file": "covered-hopper.bin.gz",
+      "sha256": "c2438a1edca47a3200d869ca2542c216910a940393d02a4822de9ebf05f80c5b"
+    },
+    "open hopper": {
+      "file": "open-hopper.bin.gz",
+      "sha256": "26b9393db613d1e765351ba68afa64272ead50dd9acdd0c51f3ec66473cd2769"
+    },
+    "boxcar": {
+      "file": "boxcar.bin.gz",
+      "sha256": "03563509747c0e4eac776d97d10840cf724b39c6fa6bfb9eb723499375eeb3df"
+    },
+    "gondola": {
+      "file": "gondola.bin.gz",
+      "sha256": "dd3ea6e1546797afb15055993e3c5174600d705fd1a9866dcbf19bc0db0adbf6"
+    },
+    "well car": {
+      "file": "well-car.bin.gz",
+      "sha256": "016c177417328f02fcab817d643108c73a563885bf878d35252decc112a43cf2"
+    },
+    "autorack": {
+      "file": "autorack.bin.gz",
+      "sha256": "0b3ef0e8e4958e2a47425940f0e497276364599324b880f9f127d7c7f9edd415"
+    }
+  }
+}

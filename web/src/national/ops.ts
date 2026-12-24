@@ -211,13 +211,15 @@ const cache = new Map<string, { transit: number; events: number; trace: string }
  * Has the kernel time every group's trip, a few at a time so that a newer week can take over the threads.
  * Trips already timed with the same route, consist, speed and dwells come from memory.
  */
-export async function timeAll(groups: Group[], facts: Facts, net: Network, label: string, progress: (done: number, total: number) => void, stale: () => boolean) {
+export async function timeAll(groups: Group[], facts: Facts, net: Network, label: string, progress: (done: number, total: number) => void, stale: () => boolean, first: Group[] = []) {
   let done = 0, next = 0, failed: unknown = null;
   // Take the railroads and train kinds in turn, so the whole map fills in together rather than one railroad at a time.
   const seen = new Map<string, number>();
   const rank = groups.map((g) => {
     const k = `${g.road}|${g.kind}`;
     seen.set(k, (seen.get(k) ?? 0) + 1);
+    const priority = first.indexOf(g);
+    if (priority !== -1) return priority - first.length;
     return seen.get(k)!;
   });
   const queue = groups.map((g, i) => [rank[i]!, i] as const).sort((p, q) => p[0] - q[0] || p[1] - q[1]).map(([, i]) => groups[i]!);

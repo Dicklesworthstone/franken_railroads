@@ -23,7 +23,7 @@ export function gauss(from: Float64Array, sigma: number, weights?: Float64Array,
 
 const INTERVAL = 5;
 /** Sample every five metres, mirror the ends, fit through cuts and fills, interpolate to metres. */
-export function profile(n: number, sample: (station: number) => number) {
+export function profile(n: number, sample: (station: number) => number, background?: (station: number) => number) {
   const m = Math.ceil((n - 1) / INTERVAL) + 1;
   const raw = Float64Array.from({ length: m }, (_, i) => sample(Math.min(n - 1, i * INTERVAL)));
   const supported = Uint8Array.from(raw, (h) => Number.isFinite(h) ? 1 : 0);
@@ -32,7 +32,11 @@ export function profile(n: number, sample: (station: number) => number) {
   let last = raw.find(Number.isFinite) ?? 0;
   for (let i = 0; i < m; i++) {
     if (supported[i]) last = raw[i]!;
-    else filled[i] = last;
+    else {
+      const h = background?.(Math.min(n - 1, i * INTERVAL));
+      if (h !== undefined && Number.isFinite(h)) last = h;
+      filled[i] = last;
+    }
   }
   let fit = gauss(filled, 120 / INTERVAL, undefined, supported);
   const weights = new Float64Array(m);

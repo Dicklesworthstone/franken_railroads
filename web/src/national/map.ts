@@ -4,6 +4,36 @@
  * routes are drawn over the network as strokes with their own colours.
  */
 import type { Network, Tile } from "./data";
+import { verified, type ReliefIndex } from "../ride/relief";
+
+/** The overview is already projected to map metres. Interpolate pixel centres
+ * from one full-screen triangle; the map and the strokes use the same view. */
+const BACK = `#version 300 es
+precision highp float;
+uniform vec4 frame;
+out vec2 uv;
+void main() {
+  vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.);
+  gl_Position = vec4(p, 0., 1.);
+  uv = frame.xy + p * frame.zw;
+}`;
+const SHADE = `#version 300 es
+precision highp float;
+in vec2 uv;
+uniform sampler2D land;
+uniform float strength;
+out vec4 ink;
+void main() {
+  float value = texture(land, uv).r;
+  float ok = float(all(greaterThanEqual(uv, vec2(0.))) && all(lessThanEqual(uv, vec2(1.))));
+  vec3 base = vec3(.027, .035, .047);
+  vec3 mountains = vec3(.155, .225, .232) * value + vec3(.16, .13, .08) * smoothstep(.48, .92, value);
+  ink = vec4(base + mountains * ok * strength, 1.);
+}`;
+
+export function textureFrame({ x, y, scale }: View, width: number, height: number, p: ReliefIndex["overview"]) {
+  return [(x - p.west) / p.width, (p.north - y) / p.height, width / (2 * scale * p.width), -height / (2 * scale * p.height)] as const;
+}
 
 const VERTEX = `#version 300 es
 precision highp float;
@@ -91,6 +121,33 @@ export class NationalMap {
   height = 1;
   private dpr = 1;
   private dirty = false;
+  private backdrop?: () => void;
+
+  async hills({ base, overview }: ReliefIndex) {
+    const bytes = await verified({ url: `${base}/hills.png`, sha256: overview.sha256 }, new AbortController().signal);
+    const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const gl = this.gl;
+    const program = link(gl, BACK, SHADE), texture = gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    image.close();
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    const frame = gl.getUniformLocation(program, "frame"), strength = gl.getUniformLocation(program, "strength");
+    this.backdrop = () => {
+      gl.bindVertexArray(null);
+      gl.useProgram(program);
+      gl.uniform4f(frame, ...textureFrame(this.view, this.width, this.height, overview));
+      gl.uniform1f(strength, Math.min(1, Math.max(.28, 1 / (this.view.scale * 200))));
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+    this.redraw();
+  }
   /** Full shapes of the links whose tiles are loaded, in metres: link → [x, y, x, y, ...]. */
   readonly shapes = new Map<number, Int32Array>();
   /** Thinned shapes from the network file, in metres. Built once. */
@@ -269,6 +326,7 @@ export class NationalMap {
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0.027, 0.035, 0.047, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
+    this.backdrop?.();
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(this.program);

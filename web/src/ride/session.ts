@@ -60,6 +60,18 @@ export class RideSession {
     this.phase = "showing";
     this.change(this.phase);
   }
+  /** A submitted frame may still be compiling. Keep the original trip clock
+   * until its commands have finished and leave Escape/Back usable throughout. */
+  async firstPicture(draw: Promise<unknown>, unlock: () => void) {
+    try {
+      await draw;
+      if (this.phase !== "opening") return;
+      this.showing();
+      unlock();
+    } catch (error) {
+      this.fail(error);
+    }
+  }
   fail(reason: unknown) {
     if (this.signal.aborted) return;
     this.phase = "failed";

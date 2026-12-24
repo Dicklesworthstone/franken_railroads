@@ -162,6 +162,7 @@ export class RideTiles {
  */
 export class Heights {
   private tiles = new Map<string, Float32Array | null>();
+  private decoded = 0;
   private loading = new Map<string, Promise<void>>();
   constructor(readonly layer: TileLayer<Float32Array>, readonly z = HEIGHT_ZOOM) {}
   /** Include the half pixel beyond the edge needed by bilinear interpolation. A simultaneous
@@ -177,7 +178,10 @@ export class Heights {
         if (!job) {
           job = this.layer.get(HEIGHTS(this.z, x, y), rank).then((tile) => {
             this.loading.delete(key);
-            if (!this.layer.signal.aborted) this.tiles.set(key, tile);
+            if (!this.layer.signal.aborted) {
+              this.tiles.set(key, tile);
+              if (tile) this.decoded++;
+            }
           });
           this.loading.set(key, job);
         }
@@ -199,6 +203,7 @@ export class Heights {
   }
   /** Height in metres above sea level, or NaN where no tile is loaded. */
   at(lon: number, lat: number) {
+    if (!this.decoded) return NaN;
     const [tx, ty] = tileXY(lon, lat, this.z);
     const fx = tx * 256 - 0.5, fy = ty * 256 - 0.5;
     const ix = Math.floor(fx), iy = Math.floor(fy), u = fx - ix, v = fy - iy;

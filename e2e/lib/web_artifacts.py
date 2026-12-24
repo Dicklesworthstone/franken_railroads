@@ -56,7 +56,8 @@ class BrowserRun:
         self.first = self.steps[0]["step"]
         self.names = ["web/src", "web/static", "web/engine", "web/data", "web/media", "web/package.json",
                       "tools/public_rail", "e2e/lib/runner.sh", "e2e/lib/web_artifacts.py",
-                      f"e2e/{script}.sh", f"e2e/lib/{script}.py", "web/scripts/" + driver, "web/machines/src"]
+                      f"e2e/{script}.sh", f"e2e/lib/{script}.py", "web/scripts/" + driver, "web/machines/src",
+                      "web/scripts/ride_models.ts", "web/scripts/ride_cast.ts"]
 
     def inventory(self):
         tracked = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *self.names).split("\0")

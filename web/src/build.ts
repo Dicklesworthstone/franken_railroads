@@ -10,6 +10,7 @@ import { national } from "./national";
 import { origin, shareTags, shell, type Share } from "./layout";
 import { icon } from "./parts";
 import { three, threeGPU } from "./three";
+import { modelCode, rideStamp } from "../scripts/ride_models";
 
 const root = resolve(import.meta.dir, "..");
 const out = resolve(root, process.env.OUT_DIR ?? "out");
@@ -98,22 +99,6 @@ if (at !== pack.length) throw Error("data/stage/ground.bin doesn't match its own
  * they were cast from: the train's modules, every simulator module they reach, and three.js. When that code
  * changes the old file is left out, the page casts the parts itself, and the build says to cast them again.
  */
-const modelCode = (() => {
-  const files = new Set<string>(), queue = ["src/stage/train.ts", "src/stage/kits.ts"].map((f) => join(root, f));
-  while (queue.length) {
-    const file = queue.pop()!;
-    if (files.has(file) || !existsSync(file)) continue;
-    files.add(file);
-    for (const [, spec] of readFileSync(file, "utf8").matchAll(/(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g)) {
-      const next = resolve(dirname(file), spec!);
-      if (/\.(?:js|ts)$/.test(next) && !next.endsWith(".json")) queue.push(next);
-      else if (existsSync(`${next}.ts`)) queue.push(`${next}.ts`);
-    }
-  }
-  const threeFile = join(process.env.THREE ?? resolve(root, "../../franken_threed/upstream/three.js"), "build/three.module.js");
-  const parts = [...files].sort().map((f) => `${f.slice(resolve(root, "..").length)}\n${readFileSync(f, "utf8")}`);
-  return hash(parts.join("\n") + (existsSync(threeFile) ? readFileSync(threeFile, "utf8") : ""));
-})();
 /** The file's URL if it was cast from this code, or "" with a warning. */
 const castHere = (name: string) => {
   const packed = readFileSync(join(root, "data/stage", name));
@@ -156,10 +141,57 @@ const tileBytes = tileNames.map((f) => readFileSync(join(nationalDir, "tiles", f
 const tileDir = `/assets/national-${hash(Buffer.concat(tileBytes))}`;
 tileNames.forEach((f, i) => emit(`${tileDir}/${f}`, tileBytes[i]!));
 const nationalFile = (name: string) => asset(name, readFileSync(join(nationalDir, name)));
+const sha = (bytes: Uint8Array) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+// The map, the route coordinates and the pixels they address are one edition.
+// Only a compact lookup travels with the app. The full source record is linked
+// from the map and from the ride, and the individual grids are fetched on demand.
+function reliefAssets() {
+  const dir = join(nationalDir, "relief"), index = readFileSync(join(dir, "sources.json"));
+  const { format, width, routes_sha256, shapes_sha256, stops, overview, sources } = JSON.parse(index.toString());
+  if (format !== "FRRDEM1" || width !== 512 || routes_sha256 !== sha(readFileSync(join(nationalDir, "routes.json"))) ||
+      tileNames.length !== Object.keys(shapes_sha256).length || tileNames.some((f, i) => sha(tileBytes[i]!) !== shapes_sha256[f]))
+    throw Error("Relief belongs to another route or shape edition. Check scripts/terrain_inventory.py.");
+  const base = `/assets/relief-${hash(index)}`;
+  const tiles: Record<string, string> = {};
+  for (const [source, row] of Object.entries(sources) as [string, any][]) {
+    if (row.status === 404 && !row.file) continue;
+    const { file, tile_sha256 } = row;
+    if (!/^(dem-(8|12|13)-\d+-\d+\.bin\.gz|aerial-(13|15)-\d+-\d+\.jpg)$/.test(file) ||
+        source.replace(/\.tif$/, ".bin.gz") !== file || row.status !== 200 || tiles[file])
+      throw Error(`Invalid relief entry ${source}`);
+    const bytes = readFileSync(join(dir, file));
+    if (sha(bytes) !== tile_sha256 || bytes.length !== row.size) throw Error(`Relief tile changed: ${file}`);
+    tiles[file] = tile_sha256;
+    emit(`${base}/${file}`, bytes);
+  }
+  const hills = readFileSync(join(dir, "hills.png"));
+  if (overview.file !== "hills.png" || overview.sha256 !== sha(hills)) throw Error("Relief map changed");
+  emit(`${base}/hills.png`, hills);
+  emit(`${base}/sources.json`, index);
+  return { base, tiles, stops, overview };
+}
+function rollingStock() {
+  const dir = join(root, "data/ride");
+  const { version, files } = JSON.parse(readFileSync(join(dir, "models.json"), "utf8"));
+  if (version !== rideStamp()) {
+    console.warn("Ride models changed. Casting on demand until scripts/ride_models.ts is run again.");
+    return {};
+  }
+  const result: Record<string, { url: string; sha256: string }> = {};
+  for (const [id, part] of Object.entries(files) as [string, any][]) {
+    if (!/^[A-Za-z-]+\.bin\.gz$/.test(part.file)) throw Error(`Invalid rolling stock file for ${id}`);
+    const bytes = readFileSync(join(dir, part.file));
+    if (sha(bytes) !== part.sha256) throw Error(`Ride geometry changed: ${part.file}`);
+    result[id] = { url: asset(`ride-${part.file}`, bytes), sha256: part.sha256 };
+  }
+  return result;
+}
 const nationalCss = readFileSync(join(root, "static", "national.css"), "utf8");
 const nationalCssPath = `/assets/national.${hash(nationalCss)}.css`;
 emit(nationalCssPath, nationalCss);
 const nationalData = {
+  relief: reliefAssets(),
+  stock: rollingStock(),
   lines: nationalFile("lines.bin.gz"),
   facts: nationalFile("facts.bin.gz"),
   routes: nationalFile("routes.json"),

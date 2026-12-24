@@ -10,6 +10,7 @@ import { tile, type Network, type Tile } from "../national/data";
 import type { Group } from "../national/ops";
 import { groundScale, lonLat } from "./geo";
 import { Heights } from "./tiles";
+import type { Relief } from "./relief";
 import { gauss, profile, readings } from "./profile";
 
 /** Stations along the line, metres apart. */
@@ -95,7 +96,7 @@ export class Route {
   private ox: number;
   private oy: number;
 
-  private constructor(p: { x: Float64Array; z: Float64Array; legMm: Float64Array; legS: Float64Array; legLinks: Int32Array; ox: number; oy: number; scale: number }, readonly heights: Heights) {
+  private constructor(p: { x: Float64Array; z: Float64Array; legMm: Float64Array; legS: Float64Array; legLinks: Int32Array; ox: number; oy: number; scale: number }, readonly heights: Heights, readonly relief: Relief) {
     this.x = p.x;
     this.z = p.z;
     this.legMm = p.legMm;
@@ -118,7 +119,7 @@ export class Route {
   /**
    * Builds the local shapes of `g`. A public tile host never gates the first frame.
    */
-  static async build(g: Group, fromMm: number, toMm: number, originMm: number, net: Network, tilesUrl: string, heights: Heights) {
+  static async build(g: Group, fromMm: number, toMm: number, originMm: number, net: Network, tilesUrl: string, heights: Heights, relief: Relief) {
     let first = 0;
     while (first + 1 < g.links.length && g.at[first + 1]! <= fromMm) first++;
     let last = first;
@@ -174,13 +175,18 @@ export class Route {
     const legMm = Float64Array.from(legs.map((i) => g.at[i]!).concat(g.at[last + 1] ?? g.mm));
     const legS = Float64Array.from(raw.legSample.map((k) => along[Math.min(along.length - 1, k)]!));
     const route = { x, z, legMm, legS, legLinks: Int32Array.from(legs.map((i) => g.links[i]!)), ox: originPoint[0], oy: originPoint[1], scale };
-    return new Route(route, heights);
+    return new Route(route, heights, relief);
   }
 
   /** Load only what supports the current train, plus the full span of the fitting kernel
    * (1,560 m either side). Refresh as the train moves, keeping the same coordinate origin. */
   private anchored = false;
   async fitAround(station: number) {
+    const p = this.at(station);
+    const here = this.lonLat(p.x, p.z);
+    // A local 512² level-13 grid has the spacing of a level-14 Terrarium tile.
+    // Only request off-site detail when the onboard grid does not cover us.
+    if (Number.isFinite(this.relief.detail(...here))) return this.fit(station);
     const points: [number, number][] = [];
     for (let d = 0; d <= 5600; d += 200) {
       for (const offset of d ? [d, -d] : [0]) {
@@ -190,10 +196,22 @@ export class Route {
     }
     await this.heights.coverPoints(points, 160);
     this.heights.layer.signal.throwIfAborted();
+    return this.fit(station);
+  }
+
+  detail(lon: number, lat: number) {
+    const local = this.relief.detail(lon, lat);
+    return Number.isFinite(local) ? local : this.heights.at(lon, lat);
+  }
+
+  fit(station: number) {
     const before = this.origin.height;
     if (!this.anchored) {
-      for (const point of points) {
-        const h = this.heights.at(...point);
+      for (const offset of [0, 200, -200, 1000, -1000, 5000, -5000]) {
+        const p = this.at(station + offset);
+        const ll = this.lonLat(p.x, p.z);
+        const local = this.detail(...ll);
+        const h = Number.isFinite(local) ? local : this.relief.at(...ll);
         if (Number.isFinite(h)) {
           this.origin.height = h;
           this.anchored = true;
@@ -201,7 +219,10 @@ export class Route {
         }
       }
     }
-    const fit = profile(this.x.length, (i) => this.groundAt(this.x[i]!, this.z[i]!));
+    const ll = (i: number) => this.lonLat(this.x[i]!, this.z[i]!);
+    const fit = profile(this.x.length,
+      (i) => this.detail(...ll(i)) - this.origin.height,
+      (i) => this.relief.at(...ll(i)) - this.origin.height);
     const changed = this.origin.height !== before || fit.y.some((h, i) => h !== this.y[i]);
     this.ground.set(fit.ground);
     this.y.set(fit.y);
@@ -224,7 +245,8 @@ export class Route {
   /** Ground height in scene metres (relative to the origin's height), or NaN where none is loaded. */
   groundAt(x: number, z: number) {
     const [lon, lat] = this.lonLat(x, z);
-    return this.heights.at(lon, lat) - this.origin.height;
+    const h = this.detail(lon, lat);
+    return (Number.isFinite(h) ? h : this.relief.at(lon, lat)) - this.origin.height;
   }
 
 

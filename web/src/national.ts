@@ -53,7 +53,7 @@ export function national() {
     <p class="nt-note" data-mode-note></p>
   </aside>
   <aside class="nt-side nt-right" data-panel="roads" aria-label="The week's reports" aria-live="polite">
-    <div data-report><p class="nt-note">The weekly reports load after the map.</p></div>
+    <div data-report><p class="nt-note">Loading the weekly reports…</p></div>
   </aside>
   <aside class="nt-side nt-about" data-panel="about" aria-label="How the twin works">
     <h2>How it works</h2>
@@ -62,8 +62,15 @@ export function national() {
     <p>Every trip is run by the project's kernel, <code>cargo xtask replay-corridor</code>, compiled to WebAssembly and running in your browser: link by link, at the reported speed, with the reported dwell at each end. A train is drawn only once the kernel has timed its trip.</p>
     <h3>What the twin assumes</h3>
     <ul class="nt-assume" data-assume></ul>
+    <h3>Terrain and train rides</h3>
+    <p>Click a moving train to follow it at the map clock. The scenic rides replay a simulated passage through a particular place that week. The map uses shaded relief. The ride fits an illustrative rail profile through the terrain. Equipment, trees and lighting are modeled.</p>
+    <p>Mapzen Terrain Tiles via AWS Open Data. USGS 3DEP, GMTED2010 and SRTM, NOAA ETOPO1. Contains information licensed under the Open Government Licence – Canada. INEGI, Continental relief, 2016. Map services and data available from U.S. Geological Survey, National Geospatial Program. <a data-terrain-sources>Tile sources and dates</a></p>
     <p class="nt-links"><button type="button" class="btn sm" data-ride-any>${icon("cube")}Ride a train in 3D</button><a class="btn sm" href="/simulator/train/">The physics simulator</a><a class="btn sm" href="${repo}">Source${icon("out")}</a></p>
   </aside>
+  <div class="nt-excursion" role="group" aria-label="Scenic train ride">
+    <select data-stop aria-label="Choose a scenic train passage"></select>
+    <button type="button" data-board disabled>${icon("cube")}<span>Ride in 3D</span></button>
+  </div>
   <div class="nt-engine" data-engine="idle"><span class="nt-dot" aria-hidden="true"></span><span data-ran>The kernel starts when the map is ready</span></div>
   <dialog class="nt-ride" data-ride hidden aria-label="One train in 3D"></dialog>
 </section>`;

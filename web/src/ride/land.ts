@@ -1,425 +1,235 @@
-/**
- * The real ground around the train, out to the horizon: square patches in a quadtree, finest by the camera
- * (8 m between heights, 2 m photo pixels) and coarser further off (128 m, 38 m pixels). Each patch takes its
- * heights from the elevation tiles and its colour from the aerial photos, and is cut down or left where the
- * line's formation is, so the graded line (track.ts) lies on it.
- */
+/** Continuous, graded ground under the moving train. Only the selected
+ * corridor's verified local grids and its optional detail tiles are read. */
 import * as T from "three/webgpu";
-import { float, mix, positionWorld, smoothstep, texture, uv, vec3, normalWorld, max, nodeObject, NodeUpdateType } from "three/tsl";
+import { abs, float, max, mix, normalWorld, positionWorld, smoothstep, texture, uv, vec3, vertexColor } from "three/tsl";
 import { oxidation } from "../../../tools/public_rail/forge.js";
 import type { Route } from "./route";
-import { giveWay, skyOpen } from "./skylight";
-import { Heights, photoPatch, type RideTiles } from "./tiles";
-import type { Coverage } from "./profile";
+import { skyOpen } from "./skylight";
+import type { RideTiles } from "./tiles";
+import { Aerial } from "./aerial";
+import { aggregate, shoulder } from "./paint";
+import { TRACK_CENTRES } from "./track";
+import { Woodland } from "./woodland";
+import { tileXY } from "./geo";
+import { bridgeGaps, heightAt, intervals, LineIndex } from "./terrain-mesh";
 
-const ROOT = 8192, SMALLEST = 512, GRID = 64, RADIUS = 24_000, SPLIT = 1.45;
-/** Patches built at once: each mostly waits on its tiles, which have their own queues. */
-const BUILDS = 6;
-const HEIGHT_ZOOM: Record<number, number> = { 512: 14, 1024: 14, 2048: 13, 4096: 12, 8192: 11 };
-const PHOTO_ZOOM: Record<number, number> = { 512: 16, 1024: 15, 2048: 14, 4096: 13, 8192: 12 };
-const PHOTO_SIZE: Record<number, number> = { 512: 512, 1024: 512, 2048: 384, 4096: 384, 8192: 384 };
-
-interface Cell {
-  key: string;
-  x: number;
-  z: number;
-  size: number;
-  mesh: T.Mesh | null;
-  state: "new" | "building" | "ready" | "failed";
-  seen: number;
-}
-
-/** Ground colour where no photo is: a dry grassland brown, so a missing tile isn't a hole. */
-const BARE = new T.Color(0.32, 0.29, 0.22);
-
-/** Filtering for every photo, and for the stand-in: the shared node's sampler may be made from either. */
-function filtered(t: T.Texture) {
-  t.colorSpace = T.SRGBColorSpace;
-  t.anisotropy = 8;
-  t.wrapS = t.wrapT = T.ClampToEdgeWrapping;
-  t.magFilter = T.LinearFilter;
-  t.minFilter = T.LinearMipmapLinearFilter;
-  t.needsUpdate = true;
-  return t;
-}
-
-/** A white pixel, the photo node's value until it is drawn for a patch. */
-const BLANK = filtered(new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1));
-
-/**
- * One material for every patch with a photo and one for those without. Each patch's photo is handed to the
- * shared texture node as that patch is drawn. A material of its own per patch would be a node graph of its own,
- * which three keys by its nodes' ids and so compiles again: some 12 ms a patch, as hitches while the ground loads.
- */
-let shared: { photo: any; bare: any } | null = null;
-/**
- * The shared photo node, given the photo of each patch as it is drawn. (A texture node's own `onObjectUpdate` does
- * not hold: its setup sets its update type back to none.)
- */
-class PatchPhoto extends (T as any).Node {
-  constructor(private readonly photo: any) {
-    super("vec4");
-    this.updateType = NodeUpdateType.OBJECT;
-  }
-  update(frame: any) {
-    this.photo.value = frame.object?.userData.photo ?? BLANK;
-  }
-  setup() {
-    return this.photo;
-  }
-}
-function groundMaterial(map: T.Texture | null) {
-  shared ??= {
-    photo: ground(nodeObject(new PatchPhoto(texture(BLANK, uv())) as any)),
-    bare: ground(null),
-  };
-  return map ? shared.photo : shared.bare;
-}
-
-function ground(photoNode: any) {
-  const m: any = new T.MeshStandardNodeMaterial();
-  const p = positionWorld;
-  // The photo, with finer grain than its pixels so the ground under the camera isn't a smear.
-  const broad = texture(oxidation, p.xz.mul(0.021)).rgb, mid = texture(oxidation, p.xz.mul(0.37)).rgb, fine = texture(oxidation, p.xz.mul(2.9)).rgb;
-  // An absent neighbor has transparent texels. Do not paint a missing aerial tile black.
-  const bare = vec3(BARE.r, BARE.g, BARE.b);
-  const photo = photoNode ? mix(bare, photoNode.rgb, photoNode.a) : bare;
-  const grain = float(0.8).add(mid.r.mul(0.28)).add(fine.g.mul(0.16)).mul(float(0.94).add(broad.r.mul(0.12)));
-  // Steep ground shows rock and bare soil whatever the photo says.
-  const steep = smoothstep(0.86, 0.62, normalWorld.y);
-  const rock = vec3(0.38, 0.35, 0.31).mul(float(0.7).add(mid.b.mul(0.5)));
-  m.colorNode = mix(photo.mul(grain), rock, steep.mul(0.7)).add(giveWay);
-  m.roughnessNode = float(0.96);
+function ground(atlas: Aerial["texture"], wood: Woodland) {
+  const m = new T.MeshStandardNodeMaterial();
+  const p = positionWorld.xz;
+  const broad = texture(oxidation, p.mul(.00045)).rgb, mid = texture(oxidation, p.mul(.026)).rgb;
+  const fine = texture(aggregate, p.mul(.123)).rgb, grains = texture(oxidation, p.mul(.22)).rgb;
+  const photo = texture(atlas, uv());
+  // Keep missing photograph pixels transparent. Fade the outermost border as
+  // well, otherwise the sampler stretches its last row out to the horizon.
+  const delta = abs(uv().sub(.5));
+  const blend = float(1).sub(smoothstep(.43, .495, max(delta.x, delta.y))).mul(photo.a);
+  // The photos set the large shapes and actual ground colour. Vary the
+  // material between pixels as well, especially at glancing angles.
+  const patch = texture(oxidation, p.yx.mul(.0037)).rgb;
+  const grain = float(.53).add(mid.r.mul(.55)).add(fine.r.mul(.16)).add(grains.g.mul(.33));
+  const variation = mix(vec3(.68, .76, .66), vec3(1.27, 1.21, 1.14),
+    smoothstep(.29, .73, patch.r.mul(.65).add(mid.g.mul(.35))));
+  const tint = mix(vec3(.41, .53, .49), vec3(1.23, 1.12, .93), smoothstep(.22, .77, broad.r));
+  const base = vertexColor().rgb.mul(tint);
+  const colour = mix(base, photo.rgb.mul(1.18).add(vec3(.022, .024, .016)), blend);
+  const rock = vec3(.26, .235, .21).mul(float(.26).add(mid.r.mul(.65)).add(fine.b.mul(.38)).add(patch.b.mul(.42)));
+  const cliff = float(1).sub(smoothstep(.57, .91, normalWorld.y.add(mid.r.sub(.5).mul(.23))));
+  const natural = mix(colour.mul(grain), rock, cliff.mul(.72)).mul(variation);
+  const edge = smoothstep(.09, .86, vertexColor().a.add(grains.r.sub(.5).mul(.54)));
+  m.colorNode = mix(natural, shoulder, edge).mul(wood.shade.gain).mul(wood.grove.gain);
+  m.roughnessNode = float(.97);
   m.aoNode = skyOpen;
   return m;
 }
 
+/** Limited palette for a missing orthoimage. No synthetic displacement:
+ * all slopes and silhouettes are from the elevation field. */
+function groundColour(lon: number, lat: number, h: number) {
+  const dry = Math.min(1, Math.max(0, (-lon - 99) / 6)) * Math.min(1, Math.max(0, (46 - lat) / 6));
+  const rock = Math.min(1, Math.max(0, (h - 1900) / 900));
+  const pine = Math.min(1, Math.max(0, (h - 1100) / 700)) * (1 - rock);
+  return new T.Color(.105 + dry * .16 + rock * .08, .135 + dry * .052 + rock * .03, .064 + dry * .032 + rock * .07)
+    .lerp(new T.Color(.065, .092, .07), pine);
+}
+
 export class Land {
   readonly group = new T.Group();
-  private cells = new Map<string, Cell>();
-  /** Fine patches near the eye not drawn yet, as of the last update. */
-  pendingNear = Infinity;
-  pendingWhy: string[] = [];
-  private heights = new Map<number, Heights>();
-  private building = 0;
+  private mesh?: T.Mesh;
+  private field = new Float32Array();
+  private wood = new Woodland();
+  private axis = intervals(true);
+  private x = Infinity;
+  private z = Infinity;
+  private refine = false;
+  private material: T.MeshStandardNodeMaterial;
+  private photo: Aerial;
+  private lines: LineIndex;
   private frame = 0;
-  /** Route stations every 4 m in 64 m buckets, to find the line near a point of ground. */
-  private near = new Map<string, number[]>();
+  private builtRevision = -1;
+  private dirty = true;
+  private min = Infinity;
+  private max = -Infinity;
+  private gaps = 0;
 
   constructor(
     private route: Route,
     private tiles: RideTiles,
-    /** The made ground at a point near the line, or null where it is far from it. */
-    private carve: (x: number, z: number, natural: number, s: number, d: number) => number | null,
+    private carve: (natural: number, s: number, d: number, step: number) => number,
+    private reflect: (c: T.Color) => void,
+    private tracks: (s: number) => number,
   ) {
-    for (let s = 0; s <= route.length; s += 4) {
-      const p = route.at(s), key = `${Math.floor(p.x / 64)},${Math.floor(p.z / 64)}`;
-      let b = this.near.get(key);
-      if (!b) this.near.set(key, (b = []));
-      b.push(s);
-    }
+    this.photo = new Aerial(route, tiles);
+    this.material = ground(this.photo.texture, this.wood);
+    this.lines = new LineIndex(route.x, route.z);
+    this.group.add(this.wood.group);
   }
 
-  private heightsAt(zoom: number) {
-    let h = this.heights.get(zoom);
-    if (!h) this.heights.set(zoom, (h = zoom === this.route.heights.z ? this.route.heights : new Heights(this.tiles.heights, zoom)));
-    return h;
-  }
-
-  /** The station of the line nearest a point, and the signed distance across it (+ to the right), within 64 m. */
-  private nearest(x: number, z: number) {
-    const bx = Math.floor(x / 64), bz = Math.floor(z / 64);
-    let best = Infinity, bestS = -1;
-    for (let i = -1; i <= 1; i++)
-      for (let j = -1; j <= 1; j++) {
-        const b = this.near.get(`${bx + i},${bz + j}`);
-        if (!b) continue;
-        for (const s of b) {
-          const xs = this.route.x[Math.round(s)]!, zs = this.route.z[Math.round(s)]!;
-          const d = (x - xs) ** 2 + (z - zs) ** 2;
-          if (d < best) {
-            best = d;
-            bestS = s;
-          }
-        }
-      }
-    if (bestS < 0) return null;
-    // Refine to the metre, then measure across.
-    let s = bestS;
-    for (const step of [2, 1, 0.5]) {
-      const a = this.route.at(s - step), b = this.route.at(s + step), c = this.route.at(s);
-      const da = (x - a.x) ** 2 + (z - a.z) ** 2, db = (x - b.x) ** 2 + (z - b.z) ** 2, dc = (x - c.x) ** 2 + (z - c.z) ** 2;
-      if (da < dc && da <= db) s -= step;
-      else if (db < dc) s += step;
-    }
-    const p = this.route.at(s), h = this.route.heading(s);
-    const across = (x - p.x) * -h.z + (z - p.z) * h.x;
-    return { s, d: across };
-  }
-
-  /** Builds, shows and drops patches for an eye at `eye`. A few builds at a time. */
   update(eye: T.Vector3) {
+    const [lon, lat] = this.route.lonLat(eye.x, eye.z);
+    const before = this.photo.version;
+    const shift = this.photo.update(lon, lat, this.frame > 0);
+    if (before !== this.photo.version) this.reflect(this.photo.colour() ??
+      groundColour(lon, lat, this.route.origin.height));
     this.frame++;
-    // Wanted patches and their rank: big ones first (so nothing is a hole), then the nearest for their size. The
-    // four quarters of a patch share its rank, so they are built together and can take its place together.
-    const show = new Set<Cell>(), wanted = new Map<Cell, number>();
-    const rank = (x: number, z: number, size: number) => Math.hypot(eye.x - (x + size / 2), eye.z - (z + size / 2)) / size;
-    const visit = (x: number, z: number, size: number): boolean => {
-      const c = this.cell(x, z, size);
-      const dx = Math.max(Math.abs(eye.x - (x + size / 2)) - size / 2, 0), dz = Math.max(Math.abs(eye.z - (z + size / 2)) - size / 2, 0);
-      const far = Math.hypot(dx, dz, Math.max(0, Math.abs(eye.y) - 200));
-      if (size > SMALLEST && far < SPLIT * size) {
-        const half = size / 2;
-        const kids = [this.cell(x, z, half), this.cell(x + half, z, half), this.cell(x, z + half, half), this.cell(x + half, z + half, half)];
-        const r = rank(x, z, size) + 0.5;
-        for (const k of kids) wanted.set(k, r);
-        // Until all four finer patches are ready, this one stands in for them.
-        if (kids.every((k) => k.state === "ready" || k.state === "failed")) {
-          let all = true;
-          for (const [i, k] of kids.entries()) all = visit(k.x, k.z, k.size) && all, void i;
-          if (all) return true;
-        }
-      }
-      if (!wanted.has(c)) wanted.set(c, rank(x, z, size));
-      if (c.state === "ready") {
-        show.add(c);
-        return true;
-      }
-      return c.state === "failed";
-    };
-    const r0x = Math.floor((eye.x - RADIUS) / ROOT), r1x = Math.floor((eye.x + RADIUS) / ROOT);
-    const r0z = Math.floor((eye.z - RADIUS) / ROOT), r1z = Math.floor((eye.z + RADIUS) / ROOT);
-    for (let i = r0x; i <= r1x; i++) for (let j = r0z; j <= r1z; j++) visit(i * ROOT, j * ROOT, ROOT);
-    for (const c of wanted.keys()) c.seen = this.frame;
-    // Fine patches within a kilometre of the eye still to come.
-    let pending = 0;
-    this.pendingWhy = [];
-    for (const c of wanted.keys())
-      if (c.size <= 1024 && c.state !== "ready" && c.state !== "failed" && rank(c.x, c.z, c.size) * c.size < 1000) {
-        pending++;
-        this.pendingWhy.push(c.size + ":" + c.state + ":" + Math.round(rank(c.x, c.z, c.size) * c.size));
-      }
-    // Finer ones are only asked for once their parents are in, so also wait for the finest under the eye itself.
-    let under = Infinity;
-    for (const c of show) if (eye.x >= c.x && eye.x < c.x + c.size && eye.z >= c.z && eye.z < c.z + c.size) under = Math.min(under, c.size);
-    this.pendingNear = pending + (under <= SMALLEST ? 0 : 1);
-    if (under > SMALLEST) this.pendingWhy.push("under:" + under);
-    const next = [...wanted].filter(([c]) => c.state === "new").sort((a, b) => a[1] - b[1]);
-    for (const [c, r] of next) {
-      if (this.building >= BUILDS) break;
-      this.want(c, r);
+    if (this.frame === 6) {
+      this.refine = true;
+      this.axis = intervals(false);
+      this.dirty = true;
     }
-    for (const c of this.cells.values()) {
-      if (!c.mesh) continue;
-      const on = show.has(c);
-      c.mesh.visible = on;
-      if (on) c.seen = this.frame;
+    const rebuild = shift || this.dirty || Math.max(Math.abs(eye.x - this.x), Math.abs(eye.z - this.z)) >= 160;
+    if (rebuild) {
+      this.x = Math.round(eye.x / 128) * 128;
+      this.z = Math.round(eye.z / 128) * 128;
+      this.dirty = false;
+      this.build();
     }
-    // Drop patches unseen for a while, finest first, once there are many.
-    if (this.cells.size > 260) {
-      const old = [...this.cells.values()].filter((c) => c.state === "ready" && this.frame - c.seen > 600).sort((a, b) => a.seen - b.seen);
-      for (const c of old.slice(0, this.cells.size - 220)) this.drop(c);
-    }
+    this.wood.update(eye, (x, z) => this.heightAt(x, z), rebuild || before !== this.photo.version,
+      this.lines, (x, z) => this.route.lonLat(x, z), (lon, lat) => this.photo.sample(lon, lat),
+      this.route.origin.height, this.tracks);
   }
 
-  private cell(x: number, z: number, size: number) {
-    const key = `${size}:${x}:${z}`;
-    let c = this.cells.get(key);
-    if (!c) this.cells.set(key, (c = { key, x, z, size, mesh: null, state: "new", seen: 0 }));
-    return c;
+  refit() { this.dirty = true; }
+
+  dispose() {
+    this.group.removeFromParent();
+    this.mesh?.geometry.dispose();
+    this.material.dispose();
+    this.photo.texture.dispose();
+    this.wood.dispose();
   }
 
-  private want(c: Cell, rank: number) {
-    c.state = "building";
-    this.building++;
-    this.build(c, rank)
-      .then((mesh) => {
-        if (this.cells.get(c.key) !== c || this.tiles.signal.aborted) {
-          this.disposeMesh(mesh);
-          return;
-        }
-        c.mesh = mesh;
-        mesh.visible = false;
-        this.group.add(mesh);
-        c.state = "ready";
-      })
-      .catch((e) => {
-        if (this.tiles.signal.aborted || this.cells.get(c.key) !== c) return;
-        console.warn("ground patch", c.key, e);
-        c.state = "failed";
-      })
-      .finally(() => this.building--);
-  }
-
-  private drop(c: Cell) {
-    if (c.mesh) this.disposeMesh(c.mesh);
-    this.cells.delete(c.key);
-  }
-
-  private disposeMesh(mesh: T.Mesh) {
-    this.group.remove(mesh);
-    mesh.geometry.dispose();
-    // The material belongs to every patch. Each cropped texture has just one owner.
-    const photo = mesh.userData.photo;
-    photo?.dispose();
-    photo?.image?.close();
-  }
-
-  refit() {
-    for (const c of this.cells.values()) this.drop(c);
-  }
-
-  /** Coverage at the present train, from meshes actually drawn. A cached light probe
-   * or a photo from the other end of the line does not supply this patch. */
-  imagery(x: number, z: number): Coverage {
-    const [lon, lat] = this.route.lonLat(x, z);
-    for (const c of this.cells.values()) {
-      if (!c.mesh?.visible || x < c.x || z < c.z || x >= c.x + c.size || z >= c.z + c.size) continue;
-      const info = c.mesh.userData;
-      if (!info.photoDone) return "loading";
-      if (!info.covers?.(lon, lat)) return "unavailable";
-      return info.complete ? "available" : "partial";
-    }
-    return this.tiles.photos.count.pending || this.building ? "loading" : "unavailable";
-  }
-
-  private async build(c: Cell, rank: number) {
-    const r = this.route, n = GRID, step = c.size / n;
-    // Longitude and latitude at the corners; across one patch they are bilinear to well under a metre.
-    const corners = [r.lonLat(c.x, c.z), r.lonLat(c.x + c.size, c.z), r.lonLat(c.x, c.z + c.size), r.lonLat(c.x + c.size, c.z + c.size)];
-    const ll = (u: number, v: number): [number, number] => {
-      const a = corners[0]!, b = corners[1]!, d = corners[2]!, e = corners[3]!;
-      return [(a[0] * (1 - u) + b[0] * u) * (1 - v) + (d[0] * (1 - u) + e[0] * u) * v, (a[1] * (1 - u) + b[1] * u) * (1 - v) + (d[1] * (1 - u) + e[1] * u) * v];
-    };
-    const lons = corners.map((p) => p[0]), lats = corners.map((p) => p[1]);
-    const pad = (2 * step) / 111_000;
-    const w = Math.min(...lons) - pad * 1.4, e = Math.max(...lons) + pad * 1.4, s = Math.min(...lats) - pad, nn = Math.max(...lats) + pad;
-    const heights = this.heightsAt(HEIGHT_ZOOM[c.size]!);
-    await heights.cover(w, s, e, nn, rank);
-    this.tiles.signal.throwIfAborted();
-    if (this.cells.get(c.key) !== c) throw Error("Superseded terrain patch");
-
-    // Heights on the grid, with one more row and column all round for the normals.
-    const side = n + 3, h = new Float32Array(side * side);
-    const base = r.origin.height;
-    for (let j = 0; j < side; j++)
-      for (let i = 0; i < side; i++) {
-        const u = (i - 1) / n, v = (j - 1) / n, [lon, lat] = ll(u, v);
-        let y = heights.at(lon, lat);
-        if (!Number.isFinite(y)) y = base;
-        y -= base;
-        const x = c.x + u * c.size, z = c.z + v * c.size;
-        // Near the line, the ground is cut and filled to its formation.
-        if (c.size <= 2048) {
-          const at = this.nearest(x, z);
-          if (at) {
-            const made = this.carve(x, z, y, at.s, at.d);
-            if (made !== null) y = made;
-          }
-        }
-        h[j * side + i] = y;
-      }
-    const verts = (n + 1) * (n + 1), edge = 4 * n;
-    const pos = new Float32Array((verts + edge) * 3), nor = new Float32Array((verts + edge) * 3), uvs = new Float32Array((verts + edge) * 2);
-    const cx = c.x + c.size / 2, cz = c.z + c.size / 2;
-    for (let j = 0; j <= n; j++)
-      for (let i = 0; i <= n; i++) {
-        const k = j * (n + 1) + i, y = h[(j + 1) * side + i + 1]!;
-        pos.set([c.x + i * step - cx, y, c.z + j * step - cz], k * 3);
-        const dx = (h[(j + 1) * side + i + 2]! - h[(j + 1) * side + i]!) / (2 * step), dz = (h[(j + 2) * side + i + 1]! - h[j * side + i + 1]!) / (2 * step);
-        const len = Math.hypot(dx, 1, dz);
-        nor.set([-dx / len, 1 / len, -dz / len], k * 3);
-        uvs.set([i / n, j / n], k * 2);
-      }
-    // A skirt hangs from every edge, so a coarser neighbour's slightly different edge leaves no gap.
-    const drop = 3 + c.size * 0.012;
-    const ring: number[] = [];
-    for (let i = 0; i < n; i++) ring.push(i);
-    for (let j = 0; j < n; j++) ring.push(j * (n + 1) + n);
-    for (let i = n; i > 0; i--) ring.push(n * (n + 1) + i);
-    for (let j = n; j > 0; j--) ring.push(j * (n + 1));
-    ring.forEach((k, q) => {
-      const o = verts + q;
-      pos.set([pos[k * 3]!, pos[k * 3 + 1]! - drop, pos[k * 3 + 2]!], o * 3);
-      nor.set([nor[k * 3]!, nor[k * 3 + 1]!, nor[k * 3 + 2]!], o * 3);
-      uvs.set([uvs[k * 2]!, uvs[k * 2 + 1]!], o * 2);
-    });
-    const index: number[] = [];
-    for (let j = 0; j < n; j++)
+  private build() {
+    const r = this.route, axis = this.axis, n = axis.length;
+    const positions = new Float32Array(3 * n * n), colours = new Float32Array(4 * n * n);
+    const uv = new Float32Array(2 * n * n);
+    const indices = new Uint32Array((n - 1) ** 2 * 6);
+    const base = r.origin.height, tint = groundColour(r.origin.lon, r.origin.lat, base);
+    const h = this.field = new Float32Array(n * n);
+    this.min = Infinity;
+    this.max = -Infinity;
+    this.gaps = 0;
+    let next = 0;
+    for (let j = 0; j < n; j++) {
+      const z = this.z + axis[j]!;
       for (let i = 0; i < n; i++) {
-        const a = j * (n + 1) + i, b = a + 1, d = a + n + 1, f = d + 1;
-        index.push(a, d, b, b, d, f);
+        const x = this.x + axis[i]!, k = j * n + i;
+        const [lon, lat] = r.lonLat(x, z), [u, v] = tileXY(lon, lat, 0);
+        const local = r.relief.fine.sample(u, v);
+        let y = Number.isFinite(local) ? local : r.heights.at(lon, lat);
+        if (!Number.isFinite(y)) y = r.relief.background(u, v);
+        if (Number.isFinite(y)) {
+          this.min = Math.min(this.min, y);
+          this.max = Math.max(this.max, y);
+          y -= base;
+        } else this.gaps++;
+        h[k] = y;
+        positions[3 * k] = axis[i]!;
+        positions[3 * k + 2] = axis[j]!;
+        const hue = .88 + .09 * Math.sin(.004 * x + .011 * z) + .07 * Math.sin(.016 * x - .003 * z);
+        colours[k * 4] = tint.r * hue;
+        colours[k * 4 + 1] = tint.g * hue;
+        colours[k * 4 + 2] = tint.b * hue;
+        const coords = this.photo.uv(u, v);
+        uv[2 * k] = coords[0];
+        uv[2 * k + 1] = coords[1];
+        if (j + 1 < n && i + 1 < n) {
+          indices[next++] = k;
+          indices[next++] = k + n;
+          indices[next++] = k + 1;
+          indices[next++] = k + 1;
+          indices[next++] = k + n;
+          indices[next++] = k + n + 1;
+        }
       }
-    for (let q = 0; q < ring.length; q++) {
-      const a = ring[q]!, b = ring[(q + 1) % ring.length]!, a2 = verts + q, b2 = verts + ((q + 1) % ring.length);
-      index.push(a, b, a2, b, b2, a2, a, a2, b, b, a2, b2);
     }
-    const g = new T.BufferGeometry();
-    g.setAttribute("position", new T.BufferAttribute(pos, 3));
-    g.setAttribute("normal", new T.BufferAttribute(nor, 3));
-    g.setAttribute("uv", new T.BufferAttribute(uvs, 2));
-    g.setIndex(verts + edge > 65535 ? new T.Uint32BufferAttribute(index, 1) : new T.Uint16BufferAttribute(index, 1));
-    g.computeBoundingSphere();
-
-    const mesh = new T.Mesh(g, groundMaterial(null));
-    // The photo service must not delay relief or the next level of detail.
-    void photoPatch(this.tiles.photos, w, s, e, nn, PHOTO_ZOOM[c.size]!, rank).then((photo) => {
-      if (this.tiles.signal.aborted || this.cells.get(c.key) !== c) return;
-      mesh.userData.photoDone = true;
-      if (!photo.canvas) return;
-      mesh.userData.covers = photo.covers;
-      mesh.userData.complete = photo.loaded === photo.total;
-      // Only the part of the photo the patch covers, at most PHOTO_SIZE square.
-      const us = [0, 1].flatMap((u) => [0, 1].map((v) => photo.uv(...ll(u, v))));
-      const u0 = Math.max(0, Math.min(...us.map((p) => p[0])) - 0.01), u1 = Math.min(1, Math.max(...us.map((p) => p[0])) + 0.01);
-      const v0 = Math.max(0, Math.min(...us.map((p) => p[1])) - 0.01), v1 = Math.min(1, Math.max(...us.map((p) => p[1])) + 0.01);
-      const W = photo.canvas.width, H = photo.canvas.height, most = PHOTO_SIZE[c.size]!;
-      const sw = (u1 - u0) * W, sh = (v1 - v0) * H, k = Math.min(1, most / Math.max(sw, sh));
-      const crop = new OffscreenCanvas(Math.max(8, Math.round(sw * k)), Math.max(8, Math.round(sh * k)));
-      crop.getContext("2d")!.drawImage(photo.canvas, u0 * W, v0 * H, sw, sh, 0, 0, crop.width, crop.height);
-      for (let i = 0; i < uvs.length; i += 2) {
-        const [pu, pv] = photo.uv(...ll(uvs[i]!, uvs[i + 1]!));
-        uvs[i] = (pu - u0) / (u1 - u0);
-        uvs[i + 1] = (pv - v0) / (v1 - v0);
+    if (this.gaps) bridgeGaps(axis, h);
+    const step = axis.map((v, i) => Math.abs(v - axis[i + (v > 0 ? -1 : 1)]!));
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * n + i;
+      const rail = this.lines.nearest(this.x + axis[i]!, this.z + axis[j]!);
+      if (rail) {
+        h[k] = this.carve(h[k]!, rail.s, rail.d, Math.max(step[i]!, step[j]!));
+        // Distance outwards from the two outer track centres.
+        const width = (Math.min(4, this.tracks(rail.s)) - 1) * TRACK_CENTRES;
+        const d = Math.max(rail.d, -width - rail.d);
+        colours[k * 4 + 3] = Math.min(1, Math.max(0, (8 - d) / 4));
       }
-      g.attributes.uv!.needsUpdate = true;
-      const bitmap = crop.transferToImageBitmap();
-      const map = filtered(new T.Texture(bitmap as any));
-      map.flipY = false;
-      map.generateMipmaps = true;
-      mesh.userData.photo = map;
-      mesh.material = groundMaterial(map);
-    }).catch((error) => {
-      if (this.tiles.signal.aborted || this.cells.get(c.key) !== c) return;
-      mesh.userData.photoDone = true;
-      console.warn("Aerial imagery unavailable", error);
-    });
-    mesh.userData.h = h;
-    mesh.position.set(cx, 0, cz);
-    mesh.receiveShadow = true;
-    mesh.castShadow = c.size <= 1024;
-    return mesh;
+      positions[3 * k + 1] = h[k]!;
+    }
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute("position", new T.BufferAttribute(positions, 3));
+    geometry.setAttribute("color", new T.BufferAttribute(colours, 4));
+    geometry.setAttribute("uv", new T.BufferAttribute(uv, 2));
+    geometry.setIndex(new T.BufferAttribute(indices, 1));
+    geometry.computeVertexNormals();
+    // The terrain meets the horizontal shoulder between grid vertices. Fade
+    // the normal with the same weight as the surface at that joint.
+    const normal = geometry.getAttribute("normal");
+    for (let k = 0; k < h.length; k++) {
+      const a = colours[k * 4 + 3]!;
+      if (a) normal.setXYZ(k, normal.getX(k) * (1 - a), normal.getY(k) * (1 - a) + a, normal.getZ(k) * (1 - a));
+    }
+    if (!this.mesh) {
+      this.mesh = new T.Mesh(geometry, this.material);
+      this.mesh.name = "Terrain and graded formation";
+      this.mesh.receiveShadow = true;
+      this.group.add(this.mesh);
+    } else {
+      this.mesh.geometry.dispose();
+      this.mesh.geometry = geometry;
+    }
+    this.mesh.position.set(this.x, 0, this.z);
+    this.builtRevision = r.relief.revision;
   }
 
-  /** Height of the ground as drawn (after cuts and fills), or NaN. For the camera, to stay above it. */
-  /** How many patches are in each state and how many are drawn, by size. For checking the page. */
-  summary() {
-    const out: Record<string, unknown> = { why: this.pendingWhy.join(" ") };
-    for (const c of this.cells.values()) {
-      out[c.state] = ((out[c.state] as number) ?? 0) + 1;
-      if (c.mesh?.visible) out[`shown${c.size}`] = ((out[`shown${c.size}`] as number) ?? 0) + 1;
-    }
-    return out;
-  }
-  /** Height of the land as drawn now under (x, z): the finest patch shown there, between its grid points. */
   heightAt(x: number, z: number) {
-    let best: Cell | null = null;
-    for (const c of this.cells.values())
-      if (c.mesh?.visible && x >= c.x && x < c.x + c.size && z >= c.z && z < c.z + c.size && (!best || c.size < best.size)) best = c;
-    if (!best) return NaN;
-    const h = best.mesh!.userData.h as Float32Array, n = GRID, side = n + 3, step = best.size / n;
-    const u = (x - best.x) / step, v = (z - best.z) / step, i = Math.min(n - 1, Math.floor(u)), j = Math.min(n - 1, Math.floor(v)), fu = u - i, fv = v - j;
-    const at = (a: number, b: number) => h[(b + 1) * side + a + 1]!;
-    return (at(i, j) * (1 - fu) + at(i + 1, j) * fu) * (1 - fv) + (at(i, j + 1) * (1 - fu) + at(i + 1, j + 1) * fu) * fv;
+    return this.mesh ? heightAt(this.axis, this.field, x - this.x, z - this.z) : NaN;
+  }
+  tint(x: number, z: number): [number, number, number] | null {
+    const col = this.photo.sample(...this.route.lonLat(x, z));
+    return col && [(col[0] / 255) ** 2, (col[1] / 255) ** 2, (col[2] / 255) ** 2];
+  }
+  imagery(x: number, z: number) {
+    return this.photo.coverage(...this.route.lonLat(x, z));
+  }
+  summary() {
+    const { elevation, imagery } = this.route.relief;
+    // Inspect the visible geometry so a stale or hidden mesh cannot count
+    // as a refined surface just because the elevation requests finished.
+    const geometry = this.group.visible && this.mesh?.visible ? this.mesh.geometry : undefined;
+    const positions = geometry?.getAttribute("position");
+    const vertices = positions?.count ?? 0;
+    const middle = (vertices - 1) / 2;
+    const spacing = positions && vertices > 1 ? positions.getX(middle + 1) - positions.getX(middle) : null;
+    const triangles = (geometry?.getIndex()?.count ?? 0) / 3;
+    const ready = vertices === this.field.length && spacing === 2 && triangles > 0 && this.refine && !this.dirty &&
+      this.builtRevision === this.route.relief.revision && this.photo.applied;
+    return {
+      spacing, triangles, vertices,
+      why: ready ? "" : "fitting ground",
+      building: !ready || elevation.count.pending + imagery.count.pending > 0,
+      gaps: this.gaps, bounds: [this.min, this.max], vegetation: this.wood.summary(),
+      elevation: elevation.count, imagery: imagery.count,
+    };
   }
 }

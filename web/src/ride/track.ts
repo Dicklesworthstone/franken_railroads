@@ -9,15 +9,18 @@
  * typical figures, not this railroad's records for this mile.
  */
 import * as T from "three/webgpu";
-import { abs, clamp, float, fract, mix, positionWorld, smoothstep, texture, vec2, vec3, vertexColor } from "three/tsl";
+import { float, mix, positionWorld, smoothstep, texture, vec2, vec3, vertexColor } from "three/tsl";
 import { oxidation } from "../../../tools/public_rail/forge.js";
 import { RAIL_CENTRES, STEP, type Route } from "./route";
-import { BED, skyOpen } from "./skylight";
+import { skyOpen } from "./skylight";
+import { aggregate, shoulder } from "./paint";
+import { bankOffset } from "./terrain-mesh";
 
 export const RAIL_HEIGHT = 0.1857, TIE_LENGTH = 2.59, TIE_CENTRES = 0.61, TRACK_CENTRES = 4.27;
 const TIE = { top: 0.24, bottom: 0.28, deep: 0.23 };
 /** Below the railhead: the tie top (rail and pad), the ballast top, and the subgrade. */
-const TIE_TOP = RAIL_HEIGHT + 0.025, SUBGRADE = TIE_TOP + TIE.deep + 0.3;
+const TIE_TOP = RAIL_HEIGHT + 0.025;
+export const SUBGRADE = TIE_TOP + TIE.deep + 0.3;
 const CHUNK = 400;
 
 /** How far the formation and its slopes reach each side of the line, at most. */
@@ -29,21 +32,13 @@ export function formation(tracks: number) {
   const ballastTop = half + TIE_LENGTH / 2 + 0.3, ballastToe = ballastTop + (SUBGRADE - TIE_TOP) * 2, shoulder = ballastToe + 0.9;
   return { half, ballastTop, ballastToe, shoulder };
 }
-/**
- * Height of the made ground at offset `d` from the line, relative to the railhead `rail`, where the natural ground
- * there is `natural`. Fills slope down 1:2 and cuts rise 1:1.5 beyond a ditch, until they meet the ground.
- */
-export function madeGround(d: number, rail: number, natural: number, f: ReturnType<typeof formation>) {
-  const a = Math.abs(d);
-  if (a <= f.ballastTop) return rail - TIE_TOP;
-  if (a <= f.ballastToe) return rail - TIE_TOP - (a - f.ballastTop) / 2;
-  const bed = rail - SUBGRADE;
-  if (a <= f.shoulder) return bed;
-  if (natural < bed) return Math.max(natural, bed - (a - f.shoulder) / 2);
-  // A ditch 0.6 m deep and 1.2 m wide, then the cut's slope.
-  const ditch = a - f.shoulder;
-  if (ditch < 1.2) return bed - 0.6 * Math.sin((Math.PI * ditch) / 1.2);
-  return Math.min(natural, bed + (ditch - 1.2) / 1.5);
+/** Ballast height inside the shoulders. The adjoining slopes are graded in terrain-mesh.ts. */
+function ballastHeight(a: number, rail: number, f: ReturnType<typeof formation>) {
+  // Expose the top of each concrete tie. On the old coplanar deck the ties
+  // vanished into the ballast as soon as a little depth bias was applied.
+  if (a <= f.ballastTop) return rail - TIE_TOP - .085;
+  if (a <= f.ballastToe) return rail - TIE_TOP - .085 - (a - f.ballastTop) * (SUBGRADE - TIE_TOP - .085) / (f.ballastToe - f.ballastTop);
+  return rail - SUBGRADE;
 }
 
 /** A rail's cross-section (AREMA 136RE, simplified to 12 corners), [lateral, height] from the rail's foot. */
@@ -81,9 +76,8 @@ const steelRail = (() => {
 const concrete = (() => {
   const m: any = new T.MeshStandardNodeMaterial();
   const p = positionWorld;
-  const n = texture(oxidation, p.xz.mul(0.9)).rgb, fine = texture(oxidation, p.xz.mul(5.1)).rgb;
-  // Weathered concrete: about 0.4 of the light back, against 0.55 or so when new.
-  m.colorNode = vec3(0.42, 0.41, 0.39).mul(float(0.78).add(n.r.mul(0.25)).add(fine.g.mul(0.12))).mul(mix(1, 0.72, smoothstep(0.55, 0.9, n.b)));
+  const n = texture(oxidation, p.xz.mul(.16)).rgb, fine = texture(aggregate, p.xz.mul(1.1)).rgb;
+  m.colorNode = vec3(.33, .31, .275).mul(float(.38).add(n.r.mul(.73)).add(fine.g.mul(.53))).mul(mix(1, .59, smoothstep(.45, .85, n.b)));
   m.roughnessNode = float(0.9);
   m.aoNode = skyOpen;
   return m;
@@ -92,13 +86,15 @@ const concrete = (() => {
 const bed = (() => {
   const m: any = new T.MeshStandardNodeMaterial();
   const p = positionWorld;
-  const stones = texture(oxidation, p.xz.mul(3.7)).rgb, big = texture(oxidation, p.xz.mul(0.71)).rgb, fine = texture(oxidation, p.xz.mul(13)).rgb;
+  const stones = texture(aggregate, p.xz.mul(.35)).rgb, big = texture(oxidation, p.xz.mul(.095)).rgb;
+  const scree = texture(aggregate, p.zx.mul(.2)).rgb;
   // Vertex colour: rgb the ground colour; alpha how much of it is ballast.
   const c = vertexColor();
-  // Crushed granite weathers to a mid grey: about a quarter of the light back, darker between the stones.
-  const rock = vec3(0.24, 0.23, 0.215).mul(float(0.55).add(stones.r.mul(0.6)).add(fine.g.mul(0.25))).mul(mix(vec3(1), vec3(0.75, 0.62, 0.5), smoothstep(0.6, 0.9, big.b).mul(0.6)));
-  const soil = c.rgb.mul(float(0.85).add(stones.g.mul(0.3)));
-  m.colorNode = mix(soil, rock, c.a);  m.roughnessNode = float(0.93);
+  const dust = mix(vec3(.29, .285, .28), vec3(.22, .155, .1), smoothstep(.35, .77, big.r));
+  const rock = dust.mul(stones.r.mul(1.36).add(.05)).mul(scree.b.mul(.7).add(.5));
+  const soil = mix(shoulder, c.rgb, c.a.mul(.28));
+  m.colorNode = mix(soil, rock, smoothstep(.14, .79, c.a.add(big.r.sub(.5).mul(.92))));
+  m.roughnessNode = float(0.93);
   m.aoNode = skyOpen;
   m.vertexColors = false;
   // Drawn just in front of the ground under it, which far off is within the depth buffer's precision.
@@ -188,32 +184,42 @@ export class Track {
     const n = Math.max(1, Math.min(4, this.tracksAt((from + to) / 2))), centre = (-(n - 1) * TRACK_CENTRES) / 2;
 
     /*
-     * The ballast and its shoulders: a ribbon across the line every 4 m. The side slopes beyond are the ground
+     * The ballast and its shoulders: a ribbon across the line every 3 m. The side slopes beyond are the ground
      * itself (the land is cut and filled to the same formation), so the ribbon's edge drops into the ground, and
      * the slopes take the photo's colour.
      */
     {
-      const every = 4, across = [-2, -1, -0.86, -0.72, -0.56, -0.4, -0.24, -0.1, 0, 0.1, 0.24, 0.4, 0.56, 0.72, 0.86, 1, 2];
+      const every = 3, form = formation(n), out = form.shoulder;
+      // Bank the bed about each track's own centre, join them in the gap.
+      // Banking the whole formation about the middle buried the upper ties.
+      const across = [-out - 2.2, -out, -form.ballastToe, -form.ballastTop];
+      for (let t = 0; t < n; t++) {
+        const mid = t * TRACK_CENTRES - form.half;
+        across.push(mid - TIE_LENGTH / 2, mid, mid + TIE_LENGTH / 2);
+      }
+      across.push(form.ballastTop, form.ballastToe, out, out + 2.2);
       const rows = Math.ceil((to - from) / every) + 1, cols = across.length;
       const pos = new Float32Array(rows * cols * 3), col = new Float32Array(rows * cols * 4);
-      const dirt = [0.36, 0.31, 0.25];
+      const dirt = [.172, .132, .085];
       for (let i = 0; i < rows; i++) {
-        const s = Math.min(to, from + i * every), f = frame(s), form = formation(n), out = form.shoulder + 0.25;
+        const s = Math.min(to, from + i * every), f = frame(s);
         // The train's own track is on the route's line; any others lie to its left, so the formation's middle is
         // left of the line.
         for (let j = 0; j < cols; j++) {
-          const side = Math.sign(across[j]!) || 1, u = Math.abs(across[j]!), d = Math.min(1, u) * out;
-          const x = f.x + f.rx * (centre + d * side), z = f.z + f.rz * (centre + d * side);
-          const nat = r.groundAt(x, z);
-          // The ballast banks with the track; the outermost row is the edge tucked 1.2 m down into the ground.
-          const y = madeGround(d, f.y, Number.isFinite(nat) ? nat : f.y - SUBGRADE, form) - side * Math.min(d, form.ballastTop) * Math.sin(f.roll) - (u > 1 ? 1.2 : 0);
+          const offset = across[j]!, d = Math.abs(offset);
+          const x = f.x + f.rx * (centre + offset), z = f.z + f.rz * (centre + offset);
+          // Tuck the last row below even the 1:2 fill. The natural ground
+          // and the outer ditch are part of the continuous terrain mesh.
+          const y = d > out ? f.y - SUBGRADE - (d - out) * 1.15 :
+            ballastHeight(d, f.y, form) -
+              bankOffset(offset, form.half, TRACK_CENTRES, TIE_LENGTH, f.roll);
           const k = (i * cols + j) * 3;
           pos[k] = x - origin.x;
           pos[k + 1] = y - origin.y;
           pos[k + 2] = z - origin.z;
           const ground = this.groundColour(x, z) ?? dirt;
-          const ballast = d <= form.ballastToe ? 1 : 0.3;
-          col.set([ground[0]! * 0.4 + dirt[0]! * 0.6, ground[1]! * 0.4 + dirt[1]! * 0.6, ground[2]! * 0.4 + dirt[2]! * 0.6, ballast], (i * cols + j) * 4);
+          const ballast = Math.min(1, Math.max(0, (form.ballastToe + .35 - d) / 1.22));
+          col.set([ground[0]! * .62 + dirt[0]! * .38, ground[1]! * .62 + dirt[1]! * .38, ground[2]! * .62 + dirt[2]! * .38, ballast], (i * cols + j) * 4);
         }
       }
       const index: number[] = [];
@@ -227,20 +233,25 @@ export class Track {
       g.setAttribute("color", new T.BufferAttribute(col, 4));
       g.setIndex(index);
       g.computeVertexNormals();
+      // The outer skirt only closes the joint under the ground. Its steep
+      // normal must not shade the level shoulder as if it were a cliff.
+      const normal = g.getAttribute("normal");
+      for (let row = 0; row < rows; row++)
+        for (const col of [0, 1, cols - 2, cols - 1]) normal.setXYZ(row * cols + col, 0, 1, 0);
       const m = new T.Mesh(g, bed);
       m.receiveShadow = true;
-      m.layers.enable(BED);
       group.add(m);
     }
 
     /* Ties and rails, for each main track. */
-    const count = Math.ceil((to - from) / TIE_CENTRES);
+    const startTie = Math.ceil(from / TIE_CENTRES);
+    const count = Math.ceil(to / TIE_CENTRES) - startTie;
     const ties = new T.InstancedMesh(this.tieGeometry, concrete, count * n);
     ties.receiveShadow = ties.castShadow = true;
     const m = new T.Matrix4(), q = new T.Quaternion(), bank = new T.Quaternion(), one = new T.Vector3(1, 1, 1), p = new T.Vector3(), X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0);
     let made = 0;
     for (let i = 0; i < count; i++) {
-      const s = from + i * TIE_CENTRES, f = frame(s);
+      const s = (startTie + i) * TIE_CENTRES, f = frame(s);
       // Local x turned onto the track's heading, then banked about it.
       q.setFromAxisAngle(Y, Math.atan2(-f.hz, f.hx)).multiply(bank.setFromAxisAngle(X, f.roll));
       for (let t = 0; t < n; t++) {

@@ -61,7 +61,7 @@ async function visit(browser, width, gpu, run) {
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 },
     reducedMotion: "reduce", serviceWorkers: "block" });
   const page = await context.newPage();
-  const mode = { height: "", photo: false, neighbor: null, lineError: false };
+  const mode = { height: "", photo: false, neighbor: null, lineError: false, fallback: true };
   const renderer = gpu ? "WebGPU" : "WebGL2";
   page.setDefaultTimeout(timeout);
   page.on("pageerror", (e) => errors.push(e.message));
@@ -101,6 +101,19 @@ async function visit(browser, width, gpu, run) {
     const u = new URL(r.request().url());
     if (u.origin === origin) {
       if (line.test(u.href) && mode.lineError) return r.fulfill({ status: 503, body: "Model unavailable" });
+      // This suite exercises the actual Terrarium path, including absence,
+      // genuine zero and a known ramp. Withhold *both* built layers first.
+      if (/\/relief-[\da-z]+\/(?:dem-|aerial-)/.test(u.pathname)) {
+        external["local.relief.blocked"] = (external["local.relief.blocked"] || 0) + 1;
+        return r.abort("failed");
+      }
+      // The first successful launch on each page must still exercise the
+      // full stage builder. Subsequent launches use the same cast as visitors.
+      if (mode.fallback && /\/ride-running\.bin\./.test(u.pathname)) {
+        mode.fallback = false;
+        external["local.cast.blocked"] = (external["local.cast.blocked"] || 0) + 1;
+        return r.abort("failed");
+      }
       return r.continue();
     }
     const tile = u.pathname.match(/^\/elevation-tiles-prod\/terrarium\/(\d+)\/(\d+)\/(\d+)\.png$/);
@@ -173,6 +186,8 @@ async function visit(browser, width, gpu, run) {
       if (await page.locator(".rd-failed").count()) throw Error(await page.locator(".rd-failed").textContent());
       let result = await read();
       event("ready", { tag, result });
+      assert.equal(result.models, firstOpening ? "stage" : "cast");
+      firstOpening = false;
       assert.equal(result.renderer, renderer);
       if (!result.playing) {
         assert.equal(result.caption, "Replay");
@@ -185,6 +200,7 @@ async function visit(browser, width, gpu, run) {
       await page.waitForFunction((s) => window.__ride?.state().sHead > s, result.sHead);
       return read();
     };
+    let firstOpening = true;
     const leave = async (method, target = "panel") => {
       const before = await page.evaluate(() => {
         window.witness.closed = window.__ride ? [window.__ride] : [];
@@ -239,7 +255,8 @@ async function layers({ page, panel, ready, read, leave, mode, shot }) {
       const ride = window.__ride, data = ride.state();
       return !data.playing && !data.land.building && !ride.tiles.photos.pending
         && !ride.tiles.heights.pending && !text.includes("loading") && (elevation !== "ramp" || data.panelAt.grade !== null)
-        && (!photo || /photos (partial|available)/.test(text)) && data.land.shown512 > 0 && !data.land.why;
+        && (!photo || /photos (partial|available)/.test(text))
+        && data.land.spacing === 2 && data.land.triangles > 0 && !data.land.why;
     }, [height, photo]);
     const sample = await read();
     if (road) assert.equal(sample.road, road);
@@ -368,12 +385,18 @@ async function recover({ page, panel, play, mode, ready, leave, keyboard, shot, 
   record(name, { ...fresh, message, again: [again.renderer, again.frames, again.phase], returned: returned.play });
 }
 
-async function main() {
+// Share the same loopback transport, response hashes and Chromium flags with
+// the packaged-terrain suite. Both drivers use <case> <site> <fresh output>.
+async function startBrowser() {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   origin = "http://127.0.0.1:" + server.address().port;
   const browser = await chromium.launch({ executablePath: process.env.FRR_CHROMIUM,
     args: ["--disable-background-networking", "--disable-component-update", "--disable-sync", "--no-first-run"] });
+  return { browser, origin };
+}
+async function main() {
+  const { browser } = await startBrowser();
   const version = browser.version();
   try {
     if (step === "exercise_renderers") {
@@ -390,4 +413,6 @@ async function main() {
     await browser.close();
   }
 }
-main().catch((err) => { console.error(err); process.exitCode = 1; }).finally(() => server.close());
+module.exports = { startBrowser, server, assets, sha, event };
+if (require.main === module)
+  main().catch((err) => { console.error(err); process.exitCode = 1; }).finally(() => server.close());
