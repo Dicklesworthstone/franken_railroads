@@ -1,0 +1,72 @@
+# Additional synthetic controls for gen-authz. The nine frozen BD-0064
+# cases and their digest remain independent. The control changes only publication scope.
+schema_version = 1
+
+[[row]]
+lane = 9
+provider = "provider-plain"
+position = "permitted"
+adr_ref = "fixture"
+operating_party = "owner"
+restricted_party_relationship = "none"
+covered_artifacts = "covered software"
+operation = "software_execution"
+executor = "provider-plain"
+recipient = "owner"
+payload_scope = "observations"
+publication_scope = "internal"
+reviewed_decision = "fixture row"
+use_basis = "owner_use"
+
+[[row]]
+lane = 9
+provider = "provider-restricted"
+position = "permitted"
+adr_ref = "fixture"
+operating_party = "owner"
+restricted_party_relationship = "Restricted Party (fixture)"
+covered_artifacts = "covered software"
+operation = "benchmark_participation"
+executor = "provider-restricted"
+recipient = "owner"
+payload_scope = "observations"
+publication_scope = "internal"
+reviewed_decision = "fixture row"
+use_basis = "owner_use"
+written_permission_ref = "   "
+
+[[row]]
+lane = 9
+provider = "provider-internal"
+position = "internal-only"
+adr_ref = "fixture"
+operating_party = "owner"
+restricted_party_relationship = "Restricted Party (fixture)"
+covered_artifacts = "covered software"
+operation = "benchmark_participation"
+executor = "provider-internal"
+recipient = "owner"
+payload_scope = "observations"
+publication_scope = "internal"
+reviewed_decision = "fixture row"
+use_basis = "owner_use"
+
+[[case]]
+name = "internal_execution"
+expected = "permit"
+request = { provider = "provider-plain", operation = "software_execution", executor = "provider-plain", recipient = "owner", use_basis = "owner_use", publication_scope = "internal" }
+
+[[case]]
+name = "publication_outside_internal_grant"
+expected = { refuse = 306 }
+request = { provider = "provider-plain", operation = "software_execution", executor = "provider-plain", recipient = "owner", use_basis = "owner_use", publication_scope = "published" }
+
+[[case]]
+name = "blank_written_permission"
+expected = { refuse = 306 }
+request = { provider = "provider-restricted", operation = "benchmark_participation", executor = "provider-restricted", recipient = "owner", use_basis = "owner_use", publication_scope = "internal", executes_covered_software = true }
+
+[[case]]
+name = "internal_benchmark_missing_permission"
+expected = { refuse = 306 }
+request = { provider = "provider-internal", operation = "benchmark_participation", executor = "provider-internal", recipient = "owner", use_basis = "owner_use", publication_scope = "internal", executes_covered_software = true }
