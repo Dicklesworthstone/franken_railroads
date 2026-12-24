@@ -188,6 +188,7 @@ async function entrances(context,base,links,record){
       p.on("request",r=>traffic.push(new URL(r.url()).pathname))
       await p.goto(url(network+query+hash),{waitUntil:"commit"})
       const view=await inspectView(p,url(train+query+hash))
+      if(hash==="#freight")view.car=await freight(p)
       assert.equal(traffic.filter(k=>k===train).length,1,"one viewer navigation")
       assert.ok(!traffic.some(k=>/\/assets\/(lines|service)\./.test(k)),"map started for "+hash)
       return {view,url:p.url(),traffic}

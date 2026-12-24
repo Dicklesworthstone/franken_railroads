@@ -16,7 +16,7 @@ export type Kind = (typeof KINDS)[number];
 
 /** Assumed cars (or intermodal units) in one train of each kind. The reports don't give train sizes. */
 export const CARS: Record<Kind, number> = { Intermodal: 220, Manifest: 90, Coal: 115, Grain: 110, Automotive: 70 };
-/** Routes shorter than this join two names for one place, such as North Platte East and West. */
+/** Exclude short terminal pairs, such as North Platte East and West, from this allocation. */
 const SHORTEST_MILES = 50;
 const WEEK = 7 * 24 * 3_600_000;
 const MM_PER_MILE = 1_609_344;
@@ -30,79 +30,116 @@ const kindOf = (commodity: string): Kind =>
 const SPEED_KEY: Record<Kind, RegExp> = { Intermodal: /^Intermodal/, Manifest: /^Manifest/, Coal: /^Coal/, Grain: /^Grain/, Automotive: /^Automotive/ };
 const plain = (s: string) => s.toLowerCase().replace(/\byard\b|[^a-z]/g, "");
 
-export interface Week {
-  road: Road;
-  /** The reporters whose numbers stand for the railroad this week. */
-  reporters: string[];
-  speed: Partial<Record<Kind, number>>;
-  /** Where a train kind's speed came from: its own series, or the system average when the report has none. */
-  speedFrom: Partial<Record<Kind, string>>;
-  system: { speed: number | null; dwell: number | null };
-  dwell: Record<string, number | null>;
-  carloads: Record<Kind, number>;
-  commodities: [string, number][];
-  online: number | null;
-  held: number | null;
+type Reading = number | null;
+type Values = Record<string, Reading>;
+interface Observations {
+  reporter: string;
+  speed: Values;
+  dwell: Values;
+  online: Reading;
+  held: Values;
+  origins: Values;
 }
 
-const value = (s: (number | null)[] | undefined, w: number) => (s ? (s[w] ?? null) : null);
-const mean = (xs: (number | null)[]) => {
-  const v = xs.filter((x): x is number => x !== null);
-  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
-};
+export interface Week {
+  road: Road;
+  reporters: string[];
+  observations: Observations[];
+  speed: Partial<Record<Kind, number>>;
+  /** A missing kind can use system speed. A reported zero stays zero. */
+  speedFrom: Partial<Record<Kind, string>>;
+  system: { speed: Reading; dwell: Reading };
+  dwell: Values;
+  dwellFrom: Record<string, string>;
+  carloads: Record<Kind, Reading>;
+  commodities: [string, number][];
+  online: Reading;
+  held: Reading;
+}
+
+/** The reporting population changes on a specific date, even if a speed cell is empty. */
+export function reportersOn(road: Road, date: string): string[] {
+  if (road === "CPKC" && date < "2025-05-14") return ["CP", "KCS"];
+  return [road === "CSXT" ? "CSX" : road];
+}
+
+function available(xs: Reading[]) {
+  return xs.filter((x): x is number => x !== null);
+}
+export function sum(xs: Reading[]) {
+  const values = available(xs);
+  return values.length ? values.reduce((a, b) => a + b, 0) : null;
+}
+function mean(xs: Reading[]) {
+  const values = available(xs);
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+}
+
+function observation(svc: Service, reporter: string, w: number): Observations {
+  const source = svc.series[reporter];
+  if (!source) throw Error(`Missing weekly series for ${reporter}`);
+  const rows = (field: string, suffix = ""): Values => Object.fromEntries(
+    Object.entries(source[field] ?? {})
+      .filter(([k]) => k.endsWith(suffix) && (field !== "carloads" || !/total/i.test(k)))
+      .map(([k, values]) => [k.slice(0, k.length - suffix.length), values[w] ?? null]),
+  );
+  return { reporter, speed: rows("speed"), dwell: rows("dwell"), online: source.online?.Total?.[w] ?? null,
+    held: rows("held", " / Total"), origins: rows("carloads", " / Originated") };
+}
+
+const systemKey = (reporter: string) => reporter === "CN" ? "System (U.S.)" : "System";
+export const system = (o: Observations, field: "speed" | "dwell") => o[field][systemKey(o.reporter)] ?? null;
+export const kindSpeed = (o: Observations, kind: Kind) =>
+  Object.entries(o.speed).find(([k]) => SPEED_KEY[kind].test(k))?.[1] ?? null;
+
+/** The chart and the headline use the same reporters, readings and unweighted mean. */
+export function systemSpeed(svc: Service, road: Road, w: number) {
+  const reporters = reportersOn(road, svc.weeks[w]!);
+  const readings = reporters.map(r => svc.series[r]?.speed?.[systemKey(r)]?.[w] ?? null);
+  return { reporters, measured: reporters.filter((_, i) => readings[i] !== null), speed: mean(readings) };
+}
 
 /** One railroad's numbers for one week of reports. */
 export function week(svc: Service, road: Road, terminals: Record<string, Terminal | null>, w: number): Week {
-  const own = road === "CSXT" ? "CSX" : road;
-  // CPKC first reported on 14 May 2025. Before that its lines were CP's and KCS's, which reported apart.
-  const reporters = value(svc.series[own]?.speed?.System, w) !== null || road !== "CPKC" ? [own] : ["CP", "KCS"];
-  const of = (measure: string) => reporters.map((r) => svc.series[r]?.[measure] ?? {});
-  const speeds = of("speed");
-  const systemSpeed = mean(speeds.map((s) => value(Object.entries(s).find(([k]) => /^System/.test(k))?.[1], w)));
+  const headline = systemSpeed(svc, road, w);
+  const reporters = headline.reporters;
+  const observations = reporters.map(r => observation(svc, r, w));
   const speed: Week["speed"] = {}, speedFrom: Week["speedFrom"] = {};
   for (const kind of KINDS) {
-    const own = mean(speeds.map((s) => value(Object.entries(s).find(([k]) => SPEED_KEY[kind].test(k))?.[1], w)));
-    if (own !== null) (speed[kind] = own), (speedFrom[kind] = kind);
-    else if (systemSpeed !== null) (speed[kind] = systemSpeed), (speedFrom[kind] = "System");
-  }
-  const dwells = of("dwell");
-  const systemDwell = mean(dwells.map((d) => value(Object.entries(d).find(([k]) => /^System/.test(k))?.[1], w)));
-  const dwell: Record<string, number | null> = {};
-  for (const name of Object.keys(terminals)) {
-    let found: number | null = null;
-    for (const d of dwells)
-      for (const [k, v] of Object.entries(d)) if (found === null && plain(k) === plain(name)) found = value(v, w);
-    dwell[name] = found;
-  }
-  const carloads = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<Kind, number>;
-  const byCommodity = new Map<string, number>();
-  for (const c of of("carloads"))
-    for (const [k, v] of Object.entries(c)) {
-      const [commodity, how] = k.split(" / ");
-      if (how !== "Originated" || /Total/i.test(commodity!)) continue;
-      const n = value(v, w);
-      if (n === null) continue;
-      carloads[kindOf(commodity!)] += n;
-      byCommodity.set(commodity!, (byCommodity.get(commodity!) ?? 0) + n);
+    const own = mean(observations.map(o => kindSpeed(o, kind)));
+    const mph = own ?? headline.speed;
+    if (mph !== null) {
+      speed[kind] = mph;
+      speedFrom[kind] = own === null ? "System" : kind;
     }
-  const total = (measure: string, pick: RegExp) =>
-    mean(of(measure).map((m) => value(Object.entries(m).find(([k]) => pick.test(k))?.[1], w)));
+  }
+  const dwell: Values = {}, dwellFrom: Record<string, string> = {};
+  for (const name of Object.keys(terminals)) {
+    dwell[name] = null;
+    for (const o of observations) {
+      const match = Object.entries(o.dwell).find(([k, hours]) => hours !== null && plain(k) === plain(name));
+      if (match) {
+        dwell[name] = match[1];
+        dwellFrom[name] = o.reporter;
+        break;
+      }
+    }
+  }
+  const carloads = Object.fromEntries(KINDS.map(k => [k, null])) as Week["carloads"];
+  const byCommodity = new Map<string, number>();
+  for (const o of observations)
+    for (const [commodity, n] of Object.entries(o.origins)) {
+      if (n === null) continue;
+      const kind = kindOf(commodity);
+      carloads[kind] = (carloads[kind] ?? 0) + n;
+      byCommodity.set(commodity, (byCommodity.get(commodity) ?? 0) + n);
+    }
   return {
-    road,
-    reporters,
-    speed,
-    speedFrom,
-    system: { speed: systemSpeed, dwell: systemDwell },
-    dwell,
-    carloads,
+    road, reporters, observations, speed, speedFrom, dwell, dwellFrom, carloads,
+    system: { speed: headline.speed, dwell: mean(observations.map(o => system(o, "dwell"))) },
     commodities: [...byCommodity].sort((p, q) => q[1] - p[1]),
-    online: total("online", /^Total/),
-    held: reporters.reduce<number | null>((n, r) => {
-      const held = svc.series[r]?.held ?? {};
-      let sum: number | null = null;
-      for (const [k, v] of Object.entries(held)) if (/\/ Total$/.test(k) && value(v, w) !== null) sum = (sum ?? 0) + value(v, w)!;
-      return sum === null ? n : (n ?? 0) + sum;
-    }, null),
+    online: sum(observations.map(o => o.online)),
+    held: sum(observations.flatMap(o => Object.values(o.held))),
   };
 }
 
@@ -145,11 +182,14 @@ export function plan(net: Network, facts: Facts, routes: Route[], weeks: Record<
     if (!mine.length) continue;
     for (const kind of KINDS) {
       const mph = wk.speed[kind];
-      const trains = wk.carloads[kind] / cars[kind];
-      if (!mph || trains <= 0) continue;
+      const count = wk.carloads[kind];
+      if (mph === undefined || mph <= 0 || count === null || count <= 0 || cars[kind] <= 0) continue;
+      const trains = count / cars[kind];
       // The reports don't say where cars go, so each route between two of the railroad's terminals gets an equal share.
       const perRoute = trains / mine.length;
       mine.forEach((route, n) => {
+        const origin = wk.dwell[route.from] ?? wk.system.dwell, destination = wk.dwell[route.to] ?? wk.system.dwell;
+        if (origin === null || destination === null) return;
         const links = new Int32Array(route.legs.length), back = new Uint8Array(route.legs.length), at = new Float64Array(route.legs.length + 1);
         route.legs.forEach((leg, i) => {
           links[i] = Math.abs(leg) - 1;
@@ -157,7 +197,6 @@ export function plan(net: Network, facts: Facts, routes: Route[], weeks: Record<
           at[i + 1] = at[i]! + Math.round((facts.miles[links[i]!]! * MM_PER_MILE) / 1000);
         });
         const every = WEEK / perRoute;
-        const hours = (name: string) => wk.dwell[name] ?? wk.system.dwell;
         groups.push({
           road,
           kind,
@@ -169,8 +208,8 @@ export function plan(net: Network, facts: Facts, routes: Route[], weeks: Record<
           cars: Math.max(1, Math.min(500, Math.round(cars[kind]))),
           milliMph: Math.round(mph * 1000),
           pace: (mph * MM_PER_MILE) / 3_600_000,
-          dwellMs: Math.round((hours(route.to) ?? 0) * 3_600_000),
-          originMs: Math.round((hours(route.from) ?? 0) * 3_600_000),
+          dwellMs: Math.round(destination * 3_600_000),
+          originMs: Math.round(origin * 3_600_000),
           every,
           // Spread the routes' first departures through the interval, so trains don't all leave at midnight.
           phase: (((n * 0.6180339887) % 1) + KINDS.indexOf(kind) * 0.137) % 1 * every,

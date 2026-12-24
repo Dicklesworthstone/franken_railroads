@@ -1,6 +1,7 @@
 /** The national twin's page: the map, its colours, the week's trains, the clock and the panels. */
 import { facts as readFacts, network, tile, type Facts, type Network, type Route, type Service, type Terminal, type Tile } from "./data";
 import { fitCountry, mapArea, mapScale, NationalMap } from "./map";
+import { day, reportHtml } from "./report";
 import { trainTarget } from "../portal";
 import { Boarding } from "../ride/session";
 import type { CarModel } from "../ride/consist";
@@ -40,7 +41,6 @@ const WIDTH: Record<string, number> = { M: 22, O: 12, Y: 9, S: 10, I: 9, X: 8, A
 
 const fixed = (n: number, places = 0) => n.toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places });
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 export async function mount(root: HTMLElement) {
   const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s)!;
@@ -564,11 +564,12 @@ export async function mount(root: HTMLElement) {
   w = reports.weeks.length - 1;
   const assume = () => {
     $("[data-assume]").innerHTML = [
-      `Train sizes: ${KINDS.map((k) => `${k.toLowerCase()} ${CARS[k]} ${k === "Intermodal" ? "units" : "cars"}`).join(", ")}. The reports count cars, not trains.`,
-      "Cars go between a railroad's own reporting terminals, an equal share to each pair, because the reports don't say where cars go. Terminals under 50 miles apart count as one place.",
+      `Assumed train sizes are ${KINDS.map((k) => `${k.toLowerCase()} ${CARS[k]} ${k === "Intermodal" ? "units" : "cars"}`).join(", ")}.`,
+      "We divide each type’s volume equally among the railroad’s ordered terminal pairs at least 50 route miles apart. The reports don’t give the destinations.",
       "Coal, grain and automotive carloads ride unit trains at those trains' reported speeds. Every other carload rides a manifest train, and containers and trailers ride intermodal trains. A kind with no speed of its own that week uses the railroad's system average.",
-      "A terminal's dwell, where the report names it, holds every train that ends there; elsewhere the railroad's system dwell does.",
-      "Before CPKC's first report on 14 May 2025, its lines use CP's and KCS's own reports, averaged.",
+      "Each end uses its own terminal dwell where reported, otherwise the system dwell. We omit a trip if both are missing.",
+      "Before May 14, 2025, CPKC uses simple means of available CP and KCS speeds and system dwell, and sums of reported counts. Cars can appear in both reports.",
+      "One simulated out-and-back per route and train type supplies the clock for repeated departures. The simulation spreads them evenly through a repeating week. It does not resolve conflicts between trains or show live movements.",
       "The routes follow track the federal file lists each railroad on. They show where the railroad could run, not its operating plan.",
     ]
       .map((s) => `<li>${esc(s)}</li>`)
@@ -758,57 +759,35 @@ export async function mount(root: HTMLElement) {
   }
 
   /* ---------- The panel of reports ---------- */
-  function spark(values: (number | null)[], at: number) {
-    const v = values.map((x, i) => [i, x] as const).filter((p): p is readonly [number, number] => p[1] !== null);
-    if (v.length < 2) return "";
-    const lo = Math.min(...v.map((p) => p[1])), hi = Math.max(...v.map((p) => p[1]));
-    const X = (i: number) => (i / (values.length - 1)) * 200, Y = (y: number) => 34 - ((y - lo) / (hi - lo || 1)) * 30;
-    const d = v.map(([i, y], k) => `${k ? "L" : "M"}${X(i).toFixed(1)} ${Y(y).toFixed(1)}`).join("");
-    const here = values[at];
-    return `<svg class="nt-spark" viewBox="0 0 200 38" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/>${here != null ? `<circle cx="${X(at).toFixed(1)}" cy="${Y(here).toFixed(1)}" r="3"/>` : ""}</svg>`;
-  }
   function report() {
-    const panel = $("[data-report]");
     if (changingWeek || !weeks.BNSF || !svc) return;
-    const timed = groups.filter((g) => g.transit !== null);
-    if (!focus) {
-      panel.innerHTML = `<h2>The week's reports</h2><p class="nt-note">Week of ${day(svc!.weeks[w]!)}, as each railroad reported it to the Surface Transportation Board. Pick a railroad for its terminals and trains.</p>
-<table class="nt-table"><thead><tr><th>Railroad</th><th>Train speed</th><th>Terminal dwell</th><th>Carloads out</th></tr></thead><tbody>${ROADS.map((r) => {
-        const k = weeks[r];
-        const cars = Object.values(k.carloads).reduce((a, b) => a + b, 0);
-        return `<tr data-row="${r}"><th><i style="--c:var(--r-${r})"></i>${r}</th><td>${k.system.speed !== null ? `${k.system.speed.toFixed(1)} mph` : "—"}</td><td>${k.system.dwell !== null ? `${k.system.dwell.toFixed(1)} h` : "—"}</td><td>${cars ? fixed(cars) : "—"}</td></tr>`;
-      }).join("")}</tbody></table>
-<p class="nt-note">${fixed(timed.length)} of ${fixed(groups.length)} trips timed. Train speed and dwell are system averages; carloads out are originated carloads plus intermodal units.</p>`;
-      panel.querySelectorAll<HTMLElement>("[data-row]").forEach((tr) => tr.addEventListener("click", () => pick(tr.dataset.row as Road)));
-      return;
+    const panel = $("[data-report]");
+    const key = generation + "/" + (focus ?? "all");
+    if (panel.dataset.view !== key) {
+      panel.dataset.view = key;
+      panel.dataset.reportWeek = svc.weeks[w]!;
+      panel.dataset.reportRoad = focus ?? "all";
+      panel.innerHTML = reportHtml(svc, w, weeks, focus, focus ? NAMES[focus]! : "");
+      panel.querySelectorAll<HTMLElement>("[data-row]").forEach(tr => tr.addEventListener("click", () => {
+        pick(tr.dataset.row as Road);
+        $(".nt-right").focus({ preventScroll: true });
+      }));
     }
-    const k = weeks[focus];
-    const series = svc!.series[k.reporters[0]!] ?? {};
-    const sysKey = Object.keys(series.speed ?? {}).find((s) => /^System/.test(s));
-    const mine = groups.filter((g) => g.road === focus);
-    const speeds = KINDS.filter((kind) => k.speed[kind] !== undefined)
-      .map((kind) => {
-        const trainsPerDay = k.carloads[kind] / CARS[kind] / 7;
-        return `<tr><th>${kind}${k.speedFrom[kind] === "System" ? "<sup>*</sup>" : ""}</th><td>${k.speed[kind]!.toFixed(1)} mph</td><td>${trainsPerDay ? fixed(trainsPerDay, trainsPerDay < 10 ? 1 : 0) : "—"}</td></tr>`;
-      })
-      .join("");
-    const terms = Object.entries(k.dwell)
-      .sort((p, q) => (q[1] ?? -1) - (p[1] ?? -1))
-      .map(([name, hours]) => {
-        const there = atTerminal.get(`${focus}|${name}`) ?? 0;
-        return `<li><span>${esc(name)}</span><b>${hours !== null ? `${hours.toFixed(1)} h` : "—"}</b><small>${there ? `${fixed(there)} in the twin now` : ""}</small><i style="width:${Math.min(100, ((hours ?? 0) / 60) * 100).toFixed(1)}%"></i></li>`;
-      })
-      .join("");
-    const cars = k.commodities.slice(0, 6).map(([name, n]) => `<li><span>${esc(name)}</span><b>${fixed(n)}</b></li>`).join("");
-    panel.innerHTML = `<h2><i style="--c:var(--r-${focus})"></i>${esc(NAMES[focus]!)}</h2>
-<p class="nt-note">Reported by ${k.reporters.join(" and ")} for the week of ${day(svc!.weeks[w]!)}.</p>
-<div class="nt-figs"><div><b>${k.system.speed?.toFixed(1) ?? "—"}</b><span>mph, system</span></div><div><b>${k.system.dwell?.toFixed(1) ?? "—"}</b><span>h terminal dwell</span></div><div><b>${k.online !== null ? fixed(k.online) : "—"}</b><span>cars on line</span></div><div><b>${k.held !== null ? fixed(k.held, 1) : "—"}</b><span>trains held a day</span></div></div>
-${sysKey ? `<h3>System speed, ${day(svc!.weeks[0]!)} to ${day(svc!.weeks[svc!.weeks.length - 1]!)}</h3>${spark(series.speed![sysKey]!, w)}` : ""}
-<h3>Speed by train kind</h3><table class="nt-table"><thead><tr><th>Kind</th><th>Reported</th><th>Twin trains a day</th></tr></thead><tbody>${speeds}</tbody></table>
-${Object.values(k.speedFrom).includes("System") ? `<p class="nt-note"><sup>*</sup> No speed of its own this week; the system average stands in.</p>` : ""}
-<h3>Dwell at its terminals</h3><ul class="nt-bars">${terms}</ul>
-<h3>Carloads originated</h3><ul class="nt-list">${cars}</ul>
-<p class="nt-note">${fixed(mine.filter((g) => g.transit !== null).length)} of ${fixed(mine.length)} of its trips timed by the kernel.</p>`;
+    // Progress and the simulation clock never rebuild a focused table or collapse an open category.
+    let timed = 0, total = 0;
+    for (const g of groups) {
+      if (focus && g.road !== focus) continue;
+      total++;
+      if (g.transit !== null) timed++;
+    }
+    const text = `${fixed(timed)} of ${fixed(total)} route and train type pairs timed. Departures reuse these simulated trips.`;
+    const count = $("[data-timed]");
+    if (count.textContent !== text) count.textContent = text;
+    panel.querySelectorAll<HTMLElement>("[data-staying]").forEach(el => {
+      const n = atTerminal.get(`${focus}|${el.dataset.staying}`);
+      const text = n ? `· ${fixed(n)} in the simulation` : "";
+      if (el.textContent !== text) el.textContent = text;
+    });
   }
 
   /* ---------- The clock ---------- */

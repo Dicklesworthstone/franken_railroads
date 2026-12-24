@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { trainTarget, trainViews } from "../src/portal";
 import { fitCountry, mapArea, mapScale } from "../src/national/map";
+import { ROADS, systemSpeed, week, type Road, type Week } from "../src/national/ops";
+import { reportHtml, weeklyChart } from "../src/national/report";
+import type { Service, Terminal } from "../src/national/data";
 
 const { checkView, files, views } = require("../../tools/public_rail/test_through_web.cjs");
 const web = resolve(import.meta.dir, "..");
@@ -84,4 +87,125 @@ test("portal_control_access fits a country between side panels and above phone s
     }
     console.log("fit", { w, h, area, view });
   }
+});
+
+const service: Service = JSON.parse(readFileSync(join(web, "data/national/service.json"), "utf8"));
+const terminals: Record<Road, Record<string, Terminal>> = JSON.parse(readFileSync(join(web, "data/national/terminals.json"), "utf8"));
+
+// Independent of the view model. Use the raw EP 724 series, including the
+// named reporter break, and check partial and missing inputs separately.
+function sourceWeek(road: Road, i: number, src: Service = service) {
+  const reporters = road === "CPKC" && i <= 423 ? ["CP","KCS"] : [road === "CSXT" ? "CSX" : road];
+  const read = (key: string, re: RegExp) => reporters.flatMap(r =>
+    Object.entries(src.series[r]![key]!).flatMap(([name, values]) => {
+      const v = values[i];
+      return re.test(name) && v != null ? [v] : [];
+    }));
+  const total = (a: number[]) => a.length === 0 ? null : a.reduce((p, q) => p + q);
+  const avg = (a: number[]) => a.length === 0 ? null : total(a)! / a.length;
+  return { reporters, speed: avg(read("speed", /^System/)), dwell: avg(read("dwell", /^System/)),
+    online: total(read("online", /^Total$/)), held: total(read("held", / \/ Total$/)),
+    units: total(read("carloads", / \/ Originated$/)), coal: total(read("carloads", /^Coal \/ Originated$/)) };
+}
+
+function compareWeek(k: Week, i: number, src = service) {
+  const want = sourceWeek(k.road, i, src);
+  const equal = (key: string, actual: unknown, expected: unknown) => {
+    if (JSON.stringify(actual) !== JSON.stringify(expected))
+      throw Error(k.road + " " + src.weeks[i] + " " + key + " expected " + JSON.stringify(expected) + " observed " + JSON.stringify(actual));
+  };
+  equal("reporters", k.reporters, want.reporters);
+  equal("speed", k.system.speed, want.speed);
+  equal("dwell", k.system.dwell, want.dwell);
+  equal("online", k.online, want.online);
+  expect(k.held, k.road + " " + i + " held").toBeCloseTo(want.held!, 8);
+  expect(k.commodities.reduce((n,[,v]) => n+v,0), k.road + " " + i + " units").toBeCloseTo(want.units!, 8);
+  equal("coal", k.carloads.Coal, want.coal);
+}
+
+test("portal_map_week keeps counts, rates, provenance and missing observations separate", () => {
+  const census = [0, 0];
+  for (const [i] of service.weeks.entries()) for (const road of ROADS) {
+    const k = week(service, road, terminals[road], i);
+    compareWeek(k, i);
+    if (road === "CPKC") {
+      expect(k.observations.every(o => o.online !== null)).toBe(true);
+      if (k.observations.length === 2) census[0]!++;
+      else if (k.observations.length === 1) census[1]!++;
+    }
+  }
+  check("CP + KCS / CPKC online observations", census, [424,81]);
+  const cp = (i: number, s = service) => week(s, "CPKC", terminals.CPKC, i);
+  const pair = cp(423), combined = cp(424);
+  check("May 7 cars on line", pair.observations.map(o => o.online), [24961, 30263]);
+  check("May 7 reported counts", [pair.online, pair.held], [55224, 23]);
+  check("May 14 CPKC", [combined.online, combined.held, combined.system.speed], [59455, 22, 20.02]);
+  check("name matching", [pair.dwellFrom["St. Paul"], pair.dwellFrom["Shreveport Yard"], pair.dwell["New Orleans"]], ["CP", "KCS", null]);
+  check("actual coal zero", cp(504).carloads.Coal, 0);
+  const s = structuredClone(service);
+  s.series.CPKC!.carloads!["Coal / Originated"]![504] = null;
+  s.series.CPKC!.speed!.System![424] = null;
+  s.series.CPKC!.online!.Total![424] = null;
+  check("CPKC despite missing system", [cp(424,s).reporters, cp(424,s).system.speed, cp(424,s).online], [["CPKC"], null, null]);
+  const missing = cp(504,s);
+  expect(missing.carloads.Coal).toBeNull();
+  expect(() => compareWeek({ ...missing, carloads: { ...missing.carloads, Coal: 0 } }, 504,s)).toThrow("coal expected null");
+  const ns = week(service, "NS", terminals.NS, 161);
+  check("automotive zero keeps its own provenance", [ns.carloads.Automotive, ns.speed.Automotive, ns.speedFrom.Automotive], [470, 0, "Automotive"]);
+  const cn = week(service, "CN", terminals.CN, 504);
+  check("CN missing automotive speed", [cn.online, cn.speed.Automotive, cn.speedFrom.Automotive], [38619.29,23.79,"System"]);
+  expect(() => compareWeek({ ...pair, online: 27612 },423)).toThrow("online expected 55224");
+  expect(() => compareWeek({ ...pair, held: 11.5 },423)).toThrow("held");
+  expect(() => compareWeek({ ...pair, reporters: ["CP"] },423)).toThrow("reporters expected");
+  expect(() => compareWeek({ ...pair, system: { ...pair.system, speed: 21.71 } },423)).toThrow("speed expected");
+  const html = reportHtml(service, 423, { CPKC: pair } as Record<Road, Week>, "CPKC", "CPKC");
+  for (const raw of ["24,961", "30,263", "55,224", "21.71", "25.91", "23.8", "23.0", "15</td><td>8", "A car can appear in both"])
+    expect(html).toContain(raw);
+}, 30000);
+
+function verifyTrend(html: string, i: number) {
+  const read = [...html.matchAll(/<path data-series="([^"]+)" d="([^"]+)"/g)];
+  const values = service.weeks.map((_, j) => sourceWeek("CPKC", j).speed!);
+  const lo = Math.floor(Math.min(...values)), hi = Math.ceil(Math.max(...values));
+  const point = (j: number) => [(26 + 267 * j / 504).toFixed(2), (82 - 74 * (values[j]! - lo) / (hi - lo)).toFixed(2)];
+  const segments = read.map(m => [m[1], [...m[2]!.matchAll(/[ML]([\d.]+) ([\d.]+)/g)].map(p => [p[1],p[2]])] as const);
+  if (segments.length !== 2 || segments[0]![0] !== "CP + KCS" || segments[1]![0] !== "CPKC" ||
+      segments[0]![1].length !== 424 || segments[1]![1].length !== 81) throw Error("reporting break");
+  for (const [j, p] of segments.flatMap(s => s[1]).entries())
+    if (String(p) !== String(point(j))) throw Error("speed point " + j + " expected " + point(j) + " observed " + p);
+  const marker = /data-marker="([^"]+)" cx="([^"]+)" cy="([^"]+)"/.exec(html);
+  if (marker?.[1] !== service.weeks[i] || String(marker?.slice(2)) !== String(point(i))) throw Error("selected marker");
+  const [y,m,d] = service.weeks[i]!.split("-");
+  const month = new Date(Date.UTC(+y!, +m!-1, +d!)).toLocaleString("en-US",{month:"short",timeZone:"UTC"});
+  const caption = html.match(/<figcaption>(.*?)<\/figcaption>/)?.[1];
+  if (!caption?.startsWith(month+" "+Number(d)+", "+y+" · ") ||
+      !caption.endsWith(values[i]!.toLocaleString("en-US",{minimumFractionDigits:1,maximumFractionDigits:1})+" mph")) throw Error("caption");
+}
+
+test("portal_weekly_chart plots both periods on the same dated axis with no bridge", () => {
+  for (const i of [0,423,424,504]) verifyTrend(weeklyChart(service, "CPKC", i),i);
+  const may = weeklyChart(service,"CPKC",424);
+  expect(() => verifyTrend(may.replace('"CP + KCS"', '"CP"'),424)).toThrow("reporting break");
+  expect(() => verifyTrend(may.replace(/L[\d.]+ [\d.]+/, "L3 3"),424)).toThrow("speed point 1 ");
+  expect(() => verifyTrend(may.replace('data-marker="2025-05-14"', 'data-marker="2025-05-07"'),424)).toThrow("selected marker");
+  expect(() => verifyTrend(may.replace("<figcaption>May 14", "<figcaption>May 7"),424)).toThrow("caption");
+  const s = structuredClone(service);
+  s.series.CP!.speed!.System![421] = null;
+  s.series.CP!.speed!.System![422] = null;
+  s.series.KCS!.speed!.System![422] = null;
+  s.series.CPKC!.speed!.System![425] = null;
+  s.series.CPKC!.speed!.System![426] = 0;
+  const gap = weeklyChart(s,"CPKC",422);
+  check("gap and denominator changes", [...gap.matchAll(/<path data-series="([^"]+)"/g)].map(m=>m[1]),
+    ["CP + KCS","KCS","CP + KCS","CPKC","CPKC"]);
+  expect(gap).not.toContain("data-marker");
+  expect(gap).toContain("No reading");
+  expect(gap).toContain("Apr 23, 2025 uses KCS only");
+  expect(weeklyChart(service,"CPKC",423)).toContain("May 7, 2025 · CP + KCS mean · 23.8 mph");
+  expect(weeklyChart(s,"CPKC",421)).toContain("Apr 23, 2025 · KCS ·");
+  expect(systemSpeed(s,"CPKC",421).measured).toEqual(["KCS"]);
+  expect(weeklyChart(s,"CPKC",425)).not.toContain("data-marker");
+  const zero = weeklyChart(s,"CPKC",426);
+  expect(zero).toMatch(/data-marker="2025-05-28" cx="[\d.]+" cy="82\.00"/);
+  expect(zero).toContain("0.0 mph");
 });
