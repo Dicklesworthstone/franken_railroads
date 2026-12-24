@@ -1,6 +1,7 @@
 /** The national twin's page: the map, its colours, the week's trains, the clock and the panels. */
 import { facts as readFacts, network, tile, type Facts, type Network, type Route, type Service, type Terminal, type Tile } from "./data";
 import { NationalMap } from "./map";
+import { trainTarget } from "../portal";
 import { Boarding } from "../ride/session";
 import type { CarModel } from "../ride/consist";
 import { boardable, crossing, openingTrain, type Passage } from "../ride/places";
@@ -791,4 +792,14 @@ ${Object.values(k.speedFrom).includes("System") ? `<p class="nt-note"><sup>*</su
 }
 
 const root = document.querySelector<HTMLElement>("[data-national]");
-if (root) void mount(root);
+if (root) {
+  const followBookmark = () => {
+    const target = trainTarget(location);
+    if (target) location.replace(target);
+    return !!target;
+  };
+  if (!followBookmark()) {
+    window.addEventListener("hashchange", followBookmark);
+    void mount(root);
+  }
+}

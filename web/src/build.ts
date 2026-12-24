@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { chapters } from "./chapters";
 import { home, homeNav, searchRows } from "./home";
 import { national } from "./national";
+import { networkPath, trainPath, trainViews, viewerNavigation } from "./portal";
 import { origin, shareTags, shell, type Share } from "./layout";
 import { icon } from "./parts";
 import { three, threeGPU } from "./three";
@@ -35,6 +36,9 @@ const atEdition = simulator.indexOf('<span id="edition"');
 const edition = simulator.toString("utf8", atEdition, atEdition + 144).match(/data-build="[0-9a-f]{64}">(BDX-\d{4})<\/span>/)?.[1];
 if (atEdition < 0 || !edition || JSON.parse(line.toString()).edition !== edition)
   throw Error("The stage and simulator editions differ. Extract the stage from the pinned standalone page.");
+const views = [...simulator.toString().matchAll(/location\.hash\s*===\s*"(#[a-z]+)"/g)].map(m => m[1]!);
+if (views.length !== trainViews.length || !trainViews.every(hash => views.includes(hash)))
+  throw Error(`Update the saved train links for ${edition}. Found ${views.join(", ")}.`);
 
 /* ---------- Styles and scripts ---------- */
 const homeCss = ["home.css", "live.css", "twin.css"].map((f) => readFileSync(join(root, "static", f), "utf8")).join("\n");
@@ -278,24 +282,24 @@ for (const [at, c] of [...chapters.map(([c]) => [c.id, c] as const), ["evidence"
 emit(
   "simulator/index.html",
   shell({
-    path: "/simulator/",
+    path: networkPath,
     title: "National freight rail twin",
     description: "Every US freight rail line from the federal network file, and trains that follow the six largest railroads' weekly reports to the Surface Transportation Board, each trip run by the FrankenRailroads kernel in your browser.",
     nav: homeNav,
-    share: card("simulator", "A locomotive truck cut open in the FrankenRailroads 3D simulator, with solver readings beside it."),
+    share: card("network", "US freight rail lines coloured by railroad on the national map."),
     version,
     solid: true,
-    head: `<link rel="stylesheet" href="${nationalCssPath}"><link rel="modulepreload" href="${nationalClient}"><link rel="preload" href="${nationalData.lines}" as="fetch" crossorigin><script type="module" src="${nationalClient}"></script>`,
+    head: `<link rel="stylesheet" href="${nationalCssPath}"><link rel="modulepreload" href="${nationalClient}"><script type="module" src="${nationalClient}"></script>`,
     body: national(),
   }),
 );
 // The one-train 3D simulator, as pinned, with its own share tags.
-const tags = shareTags({
+const tags = `<link rel="canonical" href="${origin + trainPath}">` + shareTags({
   title: "FrankenRailroads 3D train simulator",
   description: "Couplers, air brakes, gears and springs, solved every quarter millisecond in your browser. Change an assumption and compare the runs.",
-  path: "/simulator/train/",
-  share: card("simulator", "A locomotive truck cut open in the FrankenRailroads 3D simulator, with solver readings beside it."),
-});
+  path: trainPath,
+  share: card("train", "A locomotive truck cut open in the FrankenRailroads 3D simulator, with solver readings beside it."),
+}) + viewerNavigation;
 const after = simulator.indexOf("</title>") + "</title>".length;
 if (after < 8 || simulator.indexOf("og:image") >= 0) throw Error("The simulator's head changed; check where its share tags go.");
 emit("simulator/train/index.html", Buffer.concat([simulator.subarray(0, after), Buffer.from(tags), simulator.subarray(after)]));
