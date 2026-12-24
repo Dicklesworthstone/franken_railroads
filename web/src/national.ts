@@ -72,6 +72,7 @@ export function national() {
     <button type="button" data-board disabled>${icon("cube")}<span>Ride in 3D</span></button>
   </div>
   <div class="nt-engine" data-engine="idle"><span class="nt-dot" aria-hidden="true"></span><span data-ran>The kernel starts when the map is ready</span></div>
+  <span class="sr" data-result role="status" aria-atomic="true"></span>
   <dialog class="nt-ride" data-ride hidden aria-label="One train in 3D"></dialog>
 </section>`;
 }

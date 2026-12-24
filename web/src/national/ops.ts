@@ -245,52 +245,106 @@ export function scenario(g: Group, facts: Facts, net: Network, reference: string
   };
 }
 
-const cache = new Map<string, { transit: number; events: number; trace: string }>();
-/**
- * Has the kernel time every group's trip, a few at a time so that a newer week can take over the threads.
- * Trips already timed with the same route, consist, speed and dwells come from memory.
- */
-export async function timeAll(groups: Group[], facts: Facts, net: Network, label: string, progress: (done: number, total: number) => void, stale: () => boolean, first: Group[] = []) {
-  let done = 0, next = 0, failed: unknown = null;
-  // Take the railroads and train kinds in turn, so the whole map fills in together rather than one railroad at a time.
-  const seen = new Map<string, number>();
-  const rank = groups.map((g) => {
-    const k = `${g.road}|${g.kind}`;
-    seen.set(k, (seen.get(k) ?? 0) + 1);
-    const priority = first.indexOf(g);
-    if (priority !== -1) return priority - first.length;
-    return seen.get(k)!;
-  });
-  const queue = groups.map((g, i) => [rank[i]!, i] as const).sort((p, q) => p[0] - q[0] || p[1] - q[1]).map(([, i]) => groups[i]!);
-  const keyOf = (g: Group) => `${g.road}|${g.route.from}|${g.route.to}|${g.cars}|${g.milliMph}|${g.dwellMs}|${g.originMs}`;
-  const one = async () => {
-    while (next < queue.length && !stale() && !failed) {
-      const g = queue[next++]!;
-      const key = keyOf(g);
-      let hit = cache.get(key);
-      if (!hit) {
+type Scenario = ReturnType<typeof scenario>;
+type Output = Pick<import("../client/wasi").Run, "code" | "out" | "err">;
+type Clock = { transit: number; events: number; trace: string };
+
+/** Only a complete loaded trip and empty return can supply a map clock. */
+export function replayClock(s: Scenario, answer: Output): Clock {
+  if (answer.code !== 0 || answer.err) throw Error(answer.err || `replay-corridor exited ${answer.code}`);
+  const r = JSON.parse(answer.out);
+  const requireMatch = (ok: boolean, field: string) => {
+    if (!ok) throw Error(`Invalid replay-corridor ${field} for ${s.reference}`);
+  };
+  const hash = (value: unknown) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value) && !/^0+$/.test(value);
+  requireMatch(r?.schema === "frr.corridor-replay/v1", "schema");
+  requireMatch(r.reference === s.reference, "reference");
+  requireMatch(r.reality === "no-claim", "reality");
+  requireMatch(r.scope === "hypothetical movement with supplied proxy speed and terminal times", "scope");
+  requireMatch(hash(r.input), "input");
+  const mm = s.links.reduce((total, link) => total + link.mm, 0);
+  const transit = Number(time(BigInt(mm) + BigInt(s.cars * s.length_mm), s.milli_mph));
+  const cycle = transit * 2 + s.origin_ms + s.destination_ms;
+  requireMatch(s.links.length > 0 && Number.isSafeInteger(cycle) && transit > 0 &&
+    r.cycle_ms === cycle && s.expected_cycle_ms === cycle, "cycle_ms");
+  const carMm = BigInt(mm) * BigInt(s.cars);
+  for (const name of ["loaded", "empty"] as const) {
+    const leg = r[name], out = name === "loaded";
+    const start = out ? 0 : transit + s.destination_ms;
+    const end = out ? s.links.at(-1)!.to : s.links[0]!.from;
+    const kg = s.tare_kg + (out ? s.payload_kg : 0);
+    requireMatch(leg?.terminal === end, name + ".terminal");
+    requireMatch(leg.start_ms === start, name + ".start_ms");
+    requireMatch(leg.rear_clear_ms === start + transit, name + ".rear_clear_ms");
+    requireMatch(leg.cars_arrived === s.cars, name + ".cars_arrived");
+    requireMatch(leg.distance_mm === mm, name + ".distance_mm");
+    requireMatch(leg.car_mm === String(carMm), name + ".car_mm");
+    requireMatch(leg.gross_kg_mm === String(carMm * BigInt(kg)), name + ".gross_kg_mm");
+    requireMatch(leg.events === s.links.length * 3, name + ".events");
+    requireMatch(hash(leg.trace), name + ".trace");
+    requireMatch(Array.isArray(leg.arcs) && leg.arcs.length === s.links.length &&
+      s.links.every((link, i) => leg.arcs[out ? i : s.links.length - 1 - i] === link.arc), name + ".arcs");
+  }
+  return { transit: r.loaded.rear_clear_ms, events: r.loaded.events + r.empty.events, trace: r.loaded.trace };
+}
+
+const encoder = new TextEncoder();
+async function keyOf(input: string) {
+  // The reference (including the date) and ordered link geometry are part of
+  // the engine input. On an insecure origin without Web Crypto just run it.
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) return null;
+  const bytes = await subtle.digest("SHA-256", encoder.encode(input));
+  return String.fromCharCode(...new Uint8Array(bytes));
+}
+
+/** Keep validated results local to one engine and bound memory while scrubbing through years. */
+export function tripTimer(replay: (input: string) => Promise<Output>) {
+  const cache = new Map<string, Clock>();
+  return async function timeAll(groups: Group[], facts: Facts, net: Network, label: string,
+    progress: (done: number, total: number) => void, stale: () => boolean, first: Group[] = []) {
+    let done = 0, next = 0, failed = false;
+    // Alternate railroads and train types after prioritising the visible scenic stops.
+    const seen = new Map<string, number>();
+    const queue = groups.map(g => {
+      const kind = `${g.road}|${g.kind}`, order = (seen.get(kind) ?? 0) + 1;
+      seen.set(kind, order);
+      const priority = first.indexOf(g);
+      return { g, rank: priority === -1 ? order : priority - first.length };
+    }).sort((a, b) => a.rank - b.rank);
+    const cancelled = () => failed || stale();
+    const one = async () => {
+      while (next < queue.length && !cancelled()) {
+        const { g } = queue[next++]!;
         const s = scenario(g, facts, net, `${g.road} ${g.kind.toLowerCase()} train, ${g.route.from} to ${g.route.to}, ${label}`);
-        try {
-          const answer = await command(["replay-corridor", "--scenario", "trip.json"], { "trip.json": JSON.stringify(s) }, false);
-          if (answer.code) throw Error(answer.err || `replay-corridor exited ${answer.code}`);
-          const r = answer.json();
-          hit = { transit: r.loaded.rear_clear_ms - r.loaded.start_ms, events: r.loaded.events + r.empty.events, trace: r.loaded.trace };
-          cache.set(key, hit);
-        } catch (error) {
-          failed = error;
-          return;
+        const input = JSON.stringify(s);
+        const key = await keyOf(input);
+        if (cancelled()) return;
+        let hit = key === null ? undefined : cache.get(key);
+        if (!hit) {
+          const answer = await replay(input);
+          if (cancelled()) return;
+          hit = replayClock(s, answer);
         }
+        if (key !== null) {
+          cache.delete(key);
+          cache.set(key, hit);
+          if (cache.size > 10000) cache.delete(cache.keys().next().value!);
+        }
+        Object.assign(g, hit);
+        progress(++done, groups.length);
       }
-      if (stale()) return;
-      g.transit = hit.transit;
-      g.events = hit.events;
-      g.trace = hit.trace;
-      progress(++done, groups.length);
+    };
+    try {
+      await Promise.all(Array.from({ length: Math.min(queue.length, threads) }, one));
+    } catch (error) {
+      failed = true;
+      if (!stale()) throw error;
     }
   };
-  await Promise.all(Array.from({ length: threads }, one));
-  if (failed) throw failed;
 }
+
+export const timeAll = tripTimer(input => command(["replay-corridor", "--scenario", "trip.json"], { "trip.json": input }, false));
 
 export interface Moving {
   group: Group;

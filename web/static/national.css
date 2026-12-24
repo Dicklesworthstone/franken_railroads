@@ -170,6 +170,36 @@
   height: 2.75rem;
   cursor: pointer;
 }
+.nt[data-no-map] > :not(.nt-stage, .sr),
+.nt[data-no-map] .nt-stage > :not(.nt-wait) {
+  display: none;
+}
+.nt-clock button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+.nt [data-retry] {
+  justify-self: start;
+  border-radius: .45rem;
+  padding: .35rem .65rem;
+  border: 1px solid currentColor;
+  color: var(--accent);
+  background: var(--ink);
+  font: 700 .82rem/1 var(--sans);
+  cursor: pointer;
+}
+.nt [data-retry]:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.nt-wait:has([data-retry]) {
+  flex-direction: column;
+  padding-inline: 2rem;
+  text-align: center;
+}
+.nt-wait:has([data-retry]) .nt-spin {
+  display: none;
+}
 .sr {
   position: absolute;
   width: 1px;

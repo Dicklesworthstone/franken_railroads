@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { trainTarget, trainViews } from "../src/portal";
 import { fitCountry, mapArea, mapScale } from "../src/national/map";
-import { ROADS, systemSpeed, week, type Road, type Week } from "../src/national/ops";
+import { ROADS, plan, replayClock, scenario, systemSpeed, tripTimer, week, type Group, type Road, type Week } from "../src/national/ops";
 import { reportHtml, weeklyChart } from "../src/national/report";
-import type { Service, Terminal } from "../src/national/data";
+import { facts, network as readNetwork, type Route, type Service, type Terminal } from "../src/national/data";
+import { run } from "../src/client/wasi";
 
 const { checkView, files, views } = require("../../tools/public_rail/test_through_web.cjs");
 const web = resolve(import.meta.dir, "..");
@@ -209,3 +210,165 @@ test("portal_weekly_chart plots both periods on the same dated axis with no brid
   expect(zero).toMatch(/data-marker="2025-05-28" cx="[\d.]+" cy="82\.00"/);
   expect(zero).toContain("0.0 mph");
 });
+
+async function inputs() {
+  const src = (name: string) => Bun.pathToFileURL(join(web, "data/national", name)).href;
+  const [f, n, module] = await Promise.all([
+    facts(src("facts.bin.gz")), readNetwork(src("lines.bin.gz")),
+    WebAssembly.compile(await Bun.file(join(web, "engine/dist/frr.wasm")).arrayBuffer()),
+  ]);
+  const routes: Route[] = (await Bun.file(join(web, "data/national/routes.json")).json()).routes;
+  const solve = (input: string) => run(module, ["replay-corridor","--scenario","trip.json"], { "trip.json": input });
+  const groups = (i: number) => {
+    const weeks = {} as Record<Road, Week>;
+    for (const road of ROADS) weeks[road] = week(service, road, terminals[road], i);
+    return plan(n, f, routes, weeks);
+  };
+  return { f, n, routes, solve, groups };
+}
+
+test("portal_replay_counts counts each eligible group once and checks both legs on the real engine", async () => {
+  const { f, n, routes, solve, groups } = await inputs();
+  const eligible = routes.filter(r => r.miles >= 50);
+  check("ordered terminal pairs", [routes.length, eligible.length], [622,616]);
+  const pair = (r: Route) => [r.road, r.from, r.to].join("/");
+  expect(new Set(eligible.map(pair)).size).toBe(eligible.length);
+  const latest = groups(504), oldest = groups(0);
+  for (const [i, rows, trips, events] of [[504,latest,2990,8572212],[0,oldest,3080,8850300]] as const) {
+    const population = ROADS.flatMap(road => {
+      const active = new Set<string>();
+      for (const who of sourceWeek(road, i).reporters)
+        for (const [label, series] of Object.entries(service.series[who]!.carloads!)) {
+          const [commodity, direction] = label.split(" / ");
+          if (direction !== "Originated" || (series[i] ?? 0) <= 0) continue;
+          active.add(commodity === "Coal" || commodity === "Grain" ? commodity :
+            commodity === "Trailers" || commodity === "Containers" ? "Intermodal" :
+            commodity === "Motor Vehicles and Equipment" ? "Automotive" : "Manifest");
+        }
+      return eligible.filter(r => r.road === road).flatMap(r => [...active].map(k => pair(r) + "/" + k));
+    });
+    expect(population.length).toBe(trips);
+    expect(rows.map(g => pair(g.route) + "/" + g.kind).sort()).toEqual(population.sort());
+    check(service.weeks[i]!, [rows.length, rows.reduce((a,g) => a + 6*g.route.legs.length,0)], [trips,events]);
+    expect(rows.every(g => g.transit === null && g.events === 0 && !g.trace)).toBe(true);
+  }
+  const samples = new Map<string, Group>();
+  for (const g of latest) {
+    const name = g.road + "/" + g.kind;
+    if (g.route.legs.length < (samples.get(name)?.links.length ?? Infinity)) samples.set(name,g);
+  }
+  check("active road by kind combinations", samples.size, 29);
+  for (const [name, g] of samples) {
+    const s = scenario(g,f,n,name + ", 2026-11-25");
+    const answer = solve(JSON.stringify(s));
+    const clock = replayClock(s, answer);
+    const result = JSON.parse(answer.out), legs = g.route.legs;
+    const distance = legs.reduce((d, l) => d + Math.round(f.miles[Math.abs(l)-1]! * 1609.344), 0);
+    const first = legs[0]!, last = legs.at(-1)!;
+    const from = f.nodeid[(first < 0 ? n.b : n.a)[Math.abs(first)-1]!];
+    const to = f.nodeid[(last < 0 ? n.a : n.b)[Math.abs(last)-1]!];
+    const arcs = legs.map(l => f.arc[Math.abs(l)-1]);
+    const time = Math.ceil((distance + 20000*g.cars)*3600000000/(g.milliMph*1609344));
+    check(name, [clock.transit, clock.events, result.loaded.terminal, result.empty.terminal,
+      result.empty.start_ms, result.empty.rear_clear_ms, result.cycle_ms, result.reality],
+      [time,6*arcs.length,to,from,time+g.dwellMs,2*time+g.dwellMs,2*time+g.dwellMs+g.originMs,"no-claim"]);
+    expect(result.loaded.arcs).toEqual(arcs);
+    expect(result.empty.arcs).toEqual(arcs.reverse());
+    for (const leg of [result.loaded, result.empty]) {
+      expect(leg.trace).toMatch(/^[\da-f]{64}$/);
+      expect(leg.cars_arrived).toBe(g.cars);
+      expect(leg.distance_mm).toBe(distance);
+    }
+    if (name !== "BNSF/Grain") continue;
+    const mutations: [string,unknown][] = [
+      ["reference","earlier week"],["input",""],["schema","cycle"],["reality","observed"],["scope","timetable"],
+      ["cycle_ms",result.cycle_ms+1],["loaded.arcs",result.empty.arcs],["empty.arcs",result.loaded.arcs],
+      ["empty.trace","0".repeat(64)],["loaded.trace",null],["empty.events",0],["empty.terminal",to],
+      ["loaded.terminal",from],["loaded.rear_clear_ms",0],["empty.rear_clear_ms",time],
+      ["empty.start_ms",time],["loaded.cars_arrived",g.cars-1],["empty.distance_mm",distance+1],
+      ["empty.car_mm",0],["loaded.gross_kg_mm",result.empty.gross_kg_mm],
+    ];
+    for (const [field,value] of mutations) {
+      const bad = structuredClone(result), [leg,key] = field.split(".");
+      if (key) bad[leg!][key] = value;
+      else bad[leg!] = value;
+      expect(() => replayClock(s,{...answer,out:JSON.stringify(bad)}),field).toThrow("replay-corridor " + field);
+      console.log("rejected", name, field);
+    }
+    expect(() => replayClock(s,{...answer,code:1})).toThrow("exited 1");
+    expect(() => replayClock(s,{...answer,err:"incomplete"})).toThrow("incomplete");
+  }
+  expect(samples.has("BNSF/Grain")).toBe(true);
+}, 240000);
+
+test("portal_date_generation ignores superseded answers and keys the cache by the entire replay", async () => {
+  const { f, n, groups, solve } = await inputs();
+  function grain(i: number) {
+    return groups(i).find(g => g.road === "BNSF" && g.kind === "Grain" &&
+      g.route.from === "Galesburg, IL" && g.route.to === "Tulsa, OK")!;
+  }
+  const earlier = grain(402), later = grain(403);
+  const first = "week of Dec 11, 2024", next = "week of Dec 18, 2024";
+  const a = scenario(earlier, f, n, ""), b = scenario(later, f, n, "");
+  // A real collision under the old key. The entire input except for its reference is the same.
+  expect(a).toEqual(b);
+  check("same route and clock", [a.cars,a.milli_mph,a.destination_ms,a.origin_ms,a.expected_cycle_ms],
+    [110,25200,80280000,83520000,317718292]);
+  const inputsSeen: string[] = [], digests: string[] = [];
+  let fail = false;
+  const time = tripTimer(async input => {
+    const raw = solve(input);
+    inputsSeen.push(JSON.parse(input).reference);
+    digests.push(JSON.parse(raw.out).input);
+    if (fail) throw Error("interrupted");
+    return raw;
+  });
+  let finished = 0;
+  const count = () => { finished++; };
+  const again = (g: Group, label: string, facts = f) => time([g],facts,n,label,count,()=>false);
+  await again(earlier,first);
+  await again(later,next);
+  await again({ ...earlier, transit: null },first);
+  expect(inputsSeen[0]).toEndWith(first);
+  expect(inputsSeen[1]).toEndWith(next);
+  expect(new Set(digests).size).toBe(2);
+  check("two dates then a cache hit", [finished, inputsSeen.length], [3,2]);
+  // Change just one FRA arc number, retaining names, length and all clock inputs.
+  const other = { ...f, arc: f.arc.slice() };
+  other.arc[earlier.links[0]!] = 9000001;
+  await again({ ...earlier, transit: null },first,other);
+  check("changed geometry", [finished, inputsSeen.length, new Set(digests).size], [4,3,3]);
+  const retry = { ...later, cars: 109, transit: null };
+  fail = true;
+  await expect(again(retry,next)).rejects.toThrow("interrupted");
+  check("unfinished is not timed", [retry.transit,finished], [null,4]);
+  fail = false;
+  await again(retry,next);
+  check("retry of different consist", [finished, inputsSeen.length], [5,5]);
+  expect(retry.transit).not.toBeNull();
+
+  for (const outcome of ["success","error"]) {
+    let generation = 1;
+    const old = { ...earlier, transit: null, events: 0, trace: "" };
+    const current = { ...later, transit: null, events: 0, trace: "" };
+    const started = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+    const events: string[] = [];
+    const timer = tripTimer(async input => {
+      if (JSON.parse(input).reference.endsWith(first)) {
+        started.resolve();
+        await release.promise;
+        if (outcome === "error") throw Error("old worker stopped");
+      }
+      return solve(input);
+    });
+    const pending = timer([old],f,n,first,()=>events.push(first),()=>generation !== 1);
+    await started.promise;
+    generation++;
+    await timer([current],f,n,next,()=>events.push(next),()=>generation !== 2);
+    release.resolve();
+    await pending;
+    check("late " + outcome, [old.transit, old.events, old.trace, current.transit, events],
+      [null,0,"",76959146,[next]]);
+    expect(current.trace).toBe(later.trace);
+  }
+}, 180000);

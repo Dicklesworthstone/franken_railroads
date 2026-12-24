@@ -7,7 +7,7 @@ import { Boarding } from "../ride/session";
 import type { CarModel } from "../ride/consist";
 import { boardable, crossing, openingTrain, type Passage } from "../ride/places";
 import type { Asset, ReliefIndex } from "../ride/relief";
-import { CARS, KINDS, ROADS, WEEK, plan, stretch, timeAll, trains, week, type Group, type Road, type Week } from "./ops";
+import { CARS, KINDS, ROADS, WEEK, plan, reportersOn, stretch, timeAll, trains, week, type Group, type Road, type Week } from "./ops";
 
 declare const __NATIONAL__: { lines: string; facts: string; routes: string; terminals: string; service: string; tiles: string; line: string; fleet: CarModel[]; kits: string; packs: Record<string, string>; source: string; relief: ReliefIndex; stock: Record<string, Asset> };
 const urls = __NATIONAL__;
@@ -51,6 +51,42 @@ export async function mount(root: HTMLElement) {
   const say = (text: string) => ($("[data-wait-text]").textContent = text);
   const engine = $("[data-engine]");
   const ran = $("[data-ran]");
+  const clock = $("[data-clock]");
+  const result = $("[data-result]");
+  const panel = $("[data-report]");
+  const slider = $<HTMLInputElement>("[data-week]");
+  const retry = document.createElement("button");
+  retry.type = "button";
+  const clearFailure = () => {
+    retry.remove();
+    retry.onclick = null;
+    clock.hidden = false;
+  };
+  const state = (phase: "busy" | "failed" | "done", message: string) => {
+    engine.dataset.engine = phase;
+    engine.setAttribute("aria-busy", String(phase === "busy"));
+    result.textContent = message;
+  };
+  function failure(message: string, action: string, again: () => void, track = false) {
+    state("failed", message + " " + action + ".");
+    ran.title = "";
+    ran.textContent = message;
+    clock.hidden = true;
+    retry.dataset.retry = "";
+    retry.textContent = action;
+    retry.onclick = () => {
+      clearFailure();
+      again();
+    };
+    if (track) {
+      say(message);
+      root.dataset.noMap = "";
+      const train = document.createElement("a");
+      train.href = "/simulator/train/";
+      train.textContent = "Open the physics simulator";
+      wait.append(retry, train);
+    } else $(".nt-when").prepend(retry);
+  }
 
   // Get the track started first. The independent reports can travel while it
   // downloads, but a failure there must still leave a usable track map.
@@ -60,18 +96,33 @@ export async function mount(root: HTMLElement) {
     if (!response.ok) throw Error(`Report input ${url} returned HTTP ${response.status}.`);
     return response.json();
   };
-  const weekly = Promise.all([
-    readFacts(urls.facts),
-    reportData(urls.routes).then((j) => j.routes as Route[]),
-    reportData(urls.terminals),
-    reportData(urls.service),
-  ]).then((data) => ({ data }), (error: unknown) => ({ error }));
+  async function readWeekly() {
+    try {
+      const data = await Promise.all([
+        readFacts(urls.facts),
+        reportData(urls.routes).then(j => j.routes as Route[]),
+        reportData(urls.terminals),
+        reportData(urls.service).then(j => j as Service),
+      ]);
+      const [, pairs, locations, service] = data;
+      if (!Array.isArray(pairs) || !pairs.length || !service?.weeks?.length ||
+          !service.weeks.every((date, i) => /^\d{4}-\d\d-\d\d$/.test(date) && Number.isFinite(Date.parse(date)) &&
+            (!i || date > service.weeks[i-1]!) && ROADS.every(road => locations?.[road] &&
+              reportersOn(road, date).every(who => service.series?.[who]))))
+        throw Error("Incomplete weekly report inputs.");
+      return { data };
+    } catch (error) {
+      return { error };
+    }
+  }
+  const weekly = readWeekly();
+  state("busy", "Loading the map and weekly reports.");
   let net: Network;
   try {
     net = await lines;
   } catch (error) {
-    console.error(error);
-    say("The track didn't download. Reload the page to try again.");
+    console.warn("National track unavailable", error);
+    failure("The track didn't download.", "Retry map", () => location.reload(), true);
     return;
   }
   let map: NationalMap;
@@ -80,8 +131,8 @@ export async function mount(root: HTMLElement) {
     void map.hills(urls.relief).catch((reason) => console.warn("Shaded relief unavailable", reason));
     $<HTMLAnchorElement>("[data-terrain-sources]").href = `${urls.relief.base}/sources.json`;
   } catch (error) {
-    console.error(error);
-    say("This browser can't draw the map: it has no WebGL2.");
+    console.warn("National renderer unavailable", error);
+    failure("The map needs a working WebGL2 renderer.", "Retry map", () => location.reload(), true);
     return;
   }
 
@@ -298,12 +349,16 @@ export async function mount(root: HTMLElement) {
       } else zoom(b.dataset.zoom === "in" ? 2 : .5);
     }),
   );
-  new ResizeObserver(() => {
-    boardingCentre = undefined;
+  const layout = new ResizeObserver(changes => {
+    if (changes.some(change => change.target === canvas)) boardingCentre = undefined;
+    else if (!compact.matches) return;
     if (fitted) return fit();
     map.resize();
     moved();
-  }).observe(canvas);
+  });
+  layout.observe(canvas);
+  // A phone sheet grows when the reports arrive, even at a fixed viewport.
+  root.querySelectorAll(".nt-side").forEach(side => layout.observe(side));
 
   /* ---------- Close in: full shapes, a tile at a time ---------- */
   const requested = new Set<string>();
@@ -507,9 +562,10 @@ export async function mount(root: HTMLElement) {
     tip.hidden = true;
     pressed("[data-road]", (o) => o.dataset.road === road);
     style();
-    report();
     placeMarks();
     drawTrains();
+    report();
+    if (svc && !changingWeek && engine.dataset.engine !== "failed") announce();
     if (root.dataset.sheet || compact.matches) showPanel(road ? "roads" : "", true);
     $(".nt-right").scrollTop = 0;
   }
@@ -545,20 +601,24 @@ export async function mount(root: HTMLElement) {
 
   /* ---------- The week's trains ---------- */
   say("Loading the weekly reports");
-  const reportsReady = await weekly;
-  if ("error" in reportsReady) {
-    console.error(reportsReady.error);
-    engine.dataset.engine = "failed";
-    ran.textContent = "The weekly reports didn't download. Reload the page to try again.";
-    $("[data-report]").textContent = ran.textContent;
+  let reportsReady = await weekly;
+  while ("error" in reportsReady) {
+    console.warn("National reports unavailable", reportsReady.error);
+    panel.textContent = "The weekly reports are unavailable. Use Retry reports above the week selector.";
     $("[data-week-label]").textContent = "Reports unavailable";
     stop.disabled = true;
     board.title = "Reports unavailable";
-    return;
+    await new Promise<void>(resume => failure("The weekly reports didn't load.", "Retry reports", resume));
+    canvas.focus({ preventScroll: true });
+    state("busy", "Retrying the weekly reports.");
+    ran.textContent = "Loading weekly reports…";
+    panel.textContent = ran.textContent;
+    $("[data-week-label]").textContent = ran.textContent;
+    reportsReady = await readWeekly();
   }
   [facts, routes, terminals, svc] = reportsReady.data;
-  const reports = svc!;
-  const slider = $<HTMLInputElement>("[data-week]");
+  stop.disabled = false;
+  const reports = svc;
   slider.max = String(reports.weeks.length - 1);
   slider.value = slider.max;
   w = reports.weeks.length - 1;
@@ -576,87 +636,125 @@ export async function mount(root: HTMLElement) {
       .join("");
   };
   assume();
-  async function load() {
-    const mine = ++generation;
-    const label = `week of ${day(reports.weeks[w]!)}`;
-    $("[data-week-label]").textContent = `Reports for the ${label}`;
-    for (const road of ROADS) weeks[road] = week(reports, road, terminals[road] ?? {}, w);
-    groups = plan(net, facts!, routes, weeks);
-    passages = urls.relief.stops.map((s) => crossing(groups, s));
-    setBoard();
-    report();
-    placeMarks();
-    drawTrains();
-    engine.dataset.engine = "busy";
-    const started = performance.now();
-    const first = openingTrain(groups, t);
-    const priority = passages.flatMap((p) => p ? [p.g] : []);
-    if (first) priority.unshift(first);
-    let lastDraw = -Infinity, lastReport = -Infinity, notice = 0;
-    try {
-      await timeAll(
-        groups,
-        facts!,
-        net,
-        label,
-        (done, total) => {
-          if (board.disabled && boardable(current())) setBoard();
-          if (done === 1 || performance.now() - notice > 140) {
-            notice = performance.now();
-            ran.innerHTML = `<b>replay-corridor</b> has timed ${fixed(done)} of ${fixed(total)} trips`;
-          }
-          const now = performance.now();
-          if (!playing && now - lastDraw >= (drawnPieces ? 1000 : 32)) {
-            lastDraw = now;
-            drawTrains();
-          }
-          if (now - lastReport > 1000) {
-            lastReport = now;
-            report();
-          }
-        },
-        () => mine !== generation,
-        priority,
-      );
-    } catch (error) {
-      if (mine !== generation) return;
-      console.error(error);
-      engine.dataset.engine = "failed";
-      ran.textContent = "The kernel didn't run. Reload the page to try again.";
-      return;
-    }
-    if (mine !== generation) return;
-    const events = groups.reduce((n, g) => n + g.events, 0);
-    engine.dataset.engine = "done";
-    ran.innerHTML = `<b>${fixed(groups.length)} trips</b><b>${fixed(events)} kernel events</b><b>${((performance.now() - started) / 1000).toFixed(1)} s in your browser</b>`;
-    ran.title = `cargo xtask replay-corridor, one run per route and train kind. First trace ${groups[0]?.trace ?? ""}`;
-    report();
-    drawTrains();
-  }
   let weekTimer = 0;
-  slider.addEventListener("input", () => {
+  function announce() {
+    const selected = focus ? weeks[focus] : null;
+    const speed = selected?.system.speed;
+    const subject = focus ? NAMES[focus] : "All railroads";
+    const measured = selected ? (speed == null ? " System speed unavailable." : ` System speed ${fixed(speed, 1)} mph.`) : "";
+    const status = engine.dataset.engine === "done" ? panel.querySelector("[data-timed]")?.textContent : "Timing simulated trips.";
+    result.textContent = `${subject}, week of ${day(reports.weeks[w]!)}.${measured} ${status}`;
+  }
+  function selectWeek(debounce: boolean) {
+    const mine = ++generation;
+    clearTimeout(weekTimer);
+    clearFailure();
     changingWeek = true;
-    ++generation;
-    w = +slider.value;
-    // Remove the previous week's positions and values before relabelling
-    // the clock, including while the visitor holds the slider down.
+    w = slider.valueAsNumber;
+    const date = reports.weeks[w]!, label = `week of ${day(date)}`;
+    slider.setAttribute("aria-valuetext", label);
+    root.querySelectorAll<HTMLButtonElement>(".nt-clock button").forEach(button => button.disabled = false);
+    stop.disabled = false;
+    for (const node of [root, panel, engine]) {
+      node.dataset.generation = String(mine);
+      node.dataset.runWeek = date;
+    }
+    // Clear old marks, text, trace and boarding targets synchronously, even
+    // while the slider is still moving and the next run has not started.
     groups = [];
     passages = [];
+    weeks = {} as Record<Road, Week>;
     tip.hidden = true;
     marks.replaceChildren();
     setBoard();
     drawTrains();
-    engine.dataset.engine = "busy";
     ran.title = "";
     ran.textContent = "Preparing the new week…";
-    $("[data-report]").textContent = "Loading the selected week…";
-    $("[data-week-label]").textContent = `Reports for the week of ${day(reports.weeks[w]!)}`;
-    clearTimeout(weekTimer);
-    weekTimer = window.setTimeout(() => {
+    panel.setAttribute("aria-busy","true");
+    delete panel.dataset.view;
+    delete panel.dataset.reportWeek;
+    delete panel.dataset.reportRoad;
+    panel.textContent = `Loading the ${label}…`;
+    $("[data-week-label]").textContent = `Reports for the ${label}`;
+    state("busy", panel.textContent);
+    if (!debounce) return load(mine,label);
+    weekTimer = window.setTimeout(() => void load(mine,label), 180);
+  }
+
+  async function load(mine: number, label: string) {
+    if (mine !== generation) return;
+    const started = performance.now();
+    try {
+      const prepared = {} as Record<Road, Week>;
+      for (const road of ROADS) prepared[road] = week(reports, road, terminals[road] ?? {}, w);
+      groups = plan(net, facts!, routes, prepared);
+      weeks = prepared;
       changingWeek = false;
-      void load();
-    }, 180);
-  });
+      passages = urls.relief.stops.map(s => crossing(groups, s));
+      setBoard();
+      placeMarks();
+      drawTrains();
+      report();
+      panel.setAttribute("aria-busy","false");
+      announce();
+      const first = openingTrain(groups, t);
+      const priority = passages.flatMap(p => p ? [p.g] : []);
+      if (first) priority.unshift(first);
+      let lastDraw = -Infinity, lastReport = -Infinity, notice = 0;
+      await timeAll(groups, facts!, net, label, (done, total) => {
+        if (mine !== generation) return;
+        if (board.disabled && boardable(current())) setBoard();
+        const now = performance.now();
+        if (done === 1 || now - notice > 140) {
+          notice = now;
+          ran.innerHTML = `<b>replay-corridor</b> has timed ${fixed(done)} of ${fixed(total)} trips`;
+        }
+        if (!playing && now - lastDraw >= (drawnPieces ? 1000 : 32)) {
+          lastDraw = now;
+          drawTrains();
+        }
+        if (now - lastReport > 1000) {
+          lastReport = now;
+          report();
+        }
+      }, () => mine !== generation, priority);
+      if (mine !== generation) return;
+      if (groups.some(g => g.transit === null)) throw Error("Incomplete trip timings.");
+      const events = groups.reduce((n, g) => n + g.events, 0);
+      state("done", "");
+      ran.innerHTML = `<b>${fixed(groups.length)} trips</b><b>${fixed(events)} kernel events</b><b>${((performance.now() - started) / 1000).toFixed(1)} s in your browser</b>`;
+      ran.title = groups.length ? `cargo xtask replay-corridor, one run per route and train kind. First trace ${groups[0]!.trace}` : "";
+      drawTrains();
+      report();
+      announce();
+    } catch (error) {
+      if (mine !== generation) return;
+      console.warn("National replay failed", error);
+      changingWeek = false;
+      play(false);
+      root.querySelectorAll<HTMLButtonElement>(".nt-clock button").forEach(button => button.disabled = true);
+      stop.disabled = true;
+      passages = [];
+      groups = [];
+      tip.hidden = true;
+      setBoard();
+      board.title = "Trip timing unavailable";
+      panel.setAttribute("aria-busy","false");
+      if (!weeks.BNSF) {
+        panel.textContent = "The selected report is incomplete.";
+        failure("The weekly inputs were incomplete.", "Reload reports", () => location.reload());
+        drawTrains();
+        return;
+      }
+      failure(`Trip timing failed for the ${label}.`, "Retry trips", () => {
+        slider.focus({ preventScroll: true });
+        void selectWeek(false);
+      });
+      drawTrains();
+      report();
+    }
+  }
+  slider.addEventListener("input", () => void selectWeek(true));
 
   /* ---------- Drawing the trains ---------- */
   /** Each train's track pieces, gathered before they are written as a dark edge under a bright core. */
@@ -714,7 +812,7 @@ export async function mount(root: HTMLElement) {
       warmOnIdle = false;
       requestIdleCallback(() => { if (!document.hidden) prepare(); });
     }
-    for (const r of ROADS) $(`[data-running="${r}"]`).textContent = fixed(running[r]!);
+    for (const r of ROADS) $(`[data-running="${r}"]`).textContent = changingWeek || !weeks.BNSF || engine.dataset.engine === "failed" ? "·" : fixed(running[r]!);
   }
 
   /* ---------- Terminals ---------- */
@@ -761,7 +859,6 @@ export async function mount(root: HTMLElement) {
   /* ---------- The panel of reports ---------- */
   function report() {
     if (changingWeek || !weeks.BNSF || !svc) return;
-    const panel = $("[data-report]");
     const key = generation + "/" + (focus ?? "all");
     if (panel.dataset.view !== key) {
       panel.dataset.view = key;
@@ -780,7 +877,8 @@ export async function mount(root: HTMLElement) {
       total++;
       if (g.transit !== null) timed++;
     }
-    const text = `${fixed(timed)} of ${fixed(total)} route and train type pairs timed. Departures reuse these simulated trips.`;
+    const text = engine.dataset.engine === "failed" ? "Trip timing failed. Use Retry trips above the week selector." :
+      `${fixed(timed)} of ${fixed(total)} route and train type pairs timed. Departures reuse these simulated trips.`;
     const count = $("[data-timed]");
     if (count.textContent !== text) count.textContent = text;
     panel.querySelectorAll<HTMLElement>("[data-staying]").forEach(el => {
@@ -791,7 +889,6 @@ export async function mount(root: HTMLElement) {
   }
 
   /* ---------- The clock ---------- */
-  const clock = $("[data-clock]");
   const playButton = $<HTMLButtonElement>("[data-play]");
   const showClock = () => {
     const h = (((t % WEEK) + WEEK) % WEEK) / 3_600_000;
@@ -826,11 +923,10 @@ export async function mount(root: HTMLElement) {
   document.addEventListener("visibilitychange", () => document.hidden && playing && play(false));
   showClock();
   slider.disabled = false;
-  root.querySelectorAll<HTMLButtonElement>(".nt-clock button").forEach(button => button.disabled = false);
   say("");
   // The clock runs while the kernel works: each train joins the map as soon as its trip is timed.
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) play(true);
-  await load();
+  await selectWeek(false);
 }
 
 const root = document.querySelector<HTMLElement>("[data-national]");

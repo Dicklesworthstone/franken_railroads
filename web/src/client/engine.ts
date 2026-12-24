@@ -41,6 +41,20 @@ let made = 0;
 let serial = 0;
 const decoder = new TextDecoder();
 
+// A stopped thread may still have queued messages. Remove it once, even if
+// it died while idle, and never let a late reply complete a different job.
+function retire(worker: Worker, error: Error) {
+  const job = working.get(worker);
+  const i = idle.indexOf(worker);
+  if (!job && i < 0) return;
+  if (i >= 0) idle.splice(i, 1);
+  working.delete(worker);
+  worker.terminate();
+  made--;
+  job?.fail(error);
+  pump();
+}
+
 function pump() {
   while (queue.length && (idle.length || made < threads)) {
     if (!idle.length) {
@@ -50,7 +64,12 @@ function pump() {
     }
     const worker = idle.pop()!, job = queue.shift()!;
     working.set(worker, job);
-    worker.postMessage({ id: job.id, args: job.args, files: job.files });
+    try {
+      worker.postMessage({ id: job.id, args: job.args, files: job.files });
+    } catch (error) {
+      retire(worker, error as Error);
+      return;
+    }
   }
 }
 async function hire() {
@@ -58,24 +77,35 @@ async function hire() {
     const m = await module();
     const worker = new Worker(__WORKER__, { type: "module" });
     worker.onmessage = ({ data }) => {
-      const job = working.get(worker)!;
+      const job = working.get(worker);
+      if (!job || data?.id !== job.id) {
+        retire(worker, Error("Engine reply did not match the pending request."));
+        return;
+      }
+      const r: Run | undefined = data.run;
+      if (typeof data.error !== "string" && (!r || !Number.isInteger(r.code) ||
+          typeof r.out !== "string" || typeof r.err !== "string" ||
+          !Number.isFinite(r.ms) || !r.wrote || typeof r.wrote !== "object")) {
+        retire(worker, Error("Engine returned an incomplete result."));
+        return;
+      }
       working.delete(worker);
       idle.push(worker);
-      if (data.error) job.fail(Error(data.error));
-      else {
-        const r = data.run as Run;
-        job.done({ ...r, json: () => JSON.parse(r.out), text: (f) => decoder.decode(r.wrote[f]) });
-      }
+      if (!r || typeof data.error === "string") job.fail(Error(data.error));
+      else job.done({ ...r, json: () => JSON.parse(r.out), text: (f) => decoder.decode(r.wrote[f]) });
       pump();
     };
+    worker.onmessageerror = () => retire(worker, Error("Could not read the engine reply."));
     worker.onerror = (e) => {
       e.preventDefault();
-      working.get(worker)?.fail(Error(e.message || "An engine thread stopped."));
-      working.delete(worker);
-      made--;
-      pump();
+      retire(worker, Error(e.message || "An engine thread stopped."));
     };
-    worker.postMessage({ module: m });
+    try {
+      worker.postMessage({ module: m });
+    } catch (error) {
+      worker.terminate();
+      throw error;
+    }
     idle.push(worker);
     pump();
   } catch (error) {
