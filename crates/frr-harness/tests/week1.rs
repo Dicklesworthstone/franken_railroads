@@ -447,7 +447,11 @@ fn week1_integrity_lane_green() {
     assert!(report.integrity.obligations_all_pending);
     assert_eq!(report.integrity.obligations_count, 309);
     assert!(report.integrity.fixtures_ok);
-    assert_eq!(report.integrity.fixtures_count, 36);
+    assert_eq!(
+        report.integrity.fixtures_count,
+        36 + 1,
+        "§39.5 plus BD-0070 Gauge"
+    );
     assert!(report.integrity.plan_check_ok);
     assert_eq!(report.integrity.plan_check_exit_code, Some(0));
     assert!(report.integrity.claim_lint_registered_under_bd_0021);

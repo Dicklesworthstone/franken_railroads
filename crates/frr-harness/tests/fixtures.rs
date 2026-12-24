@@ -56,7 +56,12 @@ fn copy_fixtures_tree(
                 if skip_file == Some((name.as_str(), child_name.as_str())) {
                     continue;
                 }
-                fs::copy(child.path(), dst_path.join(&child_name)).expect("copy fixture file");
+                let dest = dst_path.join(&child_name);
+                if child.file_type().unwrap().is_dir() {
+                    copy_fixtures_tree(&child.path(), &dest, None, None);
+                } else {
+                    fs::copy(child.path(), dest).expect("copy fixture file");
+                }
             }
         } else if src_path.is_file() {
             fs::copy(&src_path, &dst_path).expect("copy top-level file");
@@ -128,8 +133,23 @@ fn fixtures_manifest_complete() {
         .expect("committed fixtures/permanent/ tree must pass full verification");
     assert_eq!(
         report.fixture_count,
-        EXPECTED_CORE_FIXTURE_IDS.len() + usize::from(EXPECTED_DR_CASE_COUNT),
-        "expected 18 core §39.5 rows + 18 DR suite cases = 36 fixtures"
+        EXPECTED_CORE_FIXTURE_IDS.len() + usize::from(EXPECTED_DR_CASE_COUNT) + 1,
+        "expected all 36 §39.5 fixtures plus the BD-0070 Gauge suite"
+    );
+    let gauge = report
+        .fixtures
+        .iter()
+        .find(|f| f.id == "gauge")
+        .expect("BD-0070 suite");
+    assert_eq!(gauge.data_state, frr_harness::fixtures::DataState::Complete);
+    assert_eq!(
+        gauge.consumers.proof_obligations,
+        ["PO-EPI-1", "PO-EPI-2", "PO-EPI-3", "PO-EPI-4"]
+    );
+    let manifest = root.join("gauge/epi/MANIFEST.toml");
+    assert_eq!(
+        gauge.data.inputs["blake3"].as_str().unwrap(),
+        frr_harness::fixtures::compute_file_digest(&manifest).unwrap()
     );
     assert!(
         report.assertions_executed > 100,
@@ -193,9 +213,13 @@ fn fixtures_digest_verified() {
         ("f-id-1", "expected.toml"),
         ("three-link-capital-chain", "consumers.toml"),
         ("dr-suite-case-13", "capture.toml"),
+        ("gauge", "epi/temporal.toml"),
     ];
     for (fixture_id, file_name) in targets {
-        let scratch = scratch_dir(&format!("flip-{fixture_id}-{file_name}"));
+        let scratch = scratch_dir(&format!(
+            "flip-{fixture_id}-{}",
+            file_name.replace('/', "-")
+        ));
         copy_fixtures_tree(&root, &scratch, None, None);
         let file_path = scratch.join(fixture_id).join(file_name);
         // Append a valid TOML comment byte so TOML parsing stays valid and only
