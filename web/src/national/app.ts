@@ -1,7 +1,7 @@
 /** The national twin's page: the map, its colours, the week's trains, the clock and the panels. */
 import { facts as readFacts, network, tile, type Facts, type Network, type Route, type Service, type Terminal, type Tile } from "./data";
 import { fitCountry, mapArea, mapScale, NationalMap } from "./map";
-import { day, reportHtml } from "./report";
+import { day, dwellLabel, reportHtml } from "./report";
 import { trainTarget } from "../portal";
 import { Boarding } from "../ride/session";
 import type { CarModel } from "../ride/consist";
@@ -838,7 +838,7 @@ export async function mount(root: HTMLElement) {
     const area = open();
     const labels: { x: number; y: number; end: number }[] = [];
     marks.innerHTML = points.map(({ road, name, sx, sy, c, r, hours }) => {
-      const text = name.replace(/,.*$/, "") + (hours === null ? "" : ` · ${hours.toFixed(1)} h`);
+      const text = name.replace(/,.*$/, "") + (hours === null ? "" : ` · ${dwellLabel(hours)}`);
       let label = "";
       if ((focus || map.view.scale > 1 / 900) && Math.abs(sy - area.cy) + 8 < area.height / 2) {
         const width = (measure?.measureText(text).width ?? text.length * 7) + 4;

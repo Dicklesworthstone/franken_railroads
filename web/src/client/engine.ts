@@ -17,6 +17,7 @@ interface Job {
   id: number;
   args: string[];
   files: Files;
+  cancelled?: () => boolean;
   done: (a: Answer) => void;
   fail: (e: Error) => void;
 }
@@ -57,6 +58,12 @@ function retire(worker: Worker, error: Error) {
 
 function pump() {
   while (queue.length && (idle.length || made < threads)) {
+    // A week can change while its first jobs wait for the Wasm download.
+    // Reject them before dispatch, without consuming a worker or its next reply.
+    if (queue[0]!.cancelled?.()) {
+      queue.shift()!.fail(new DOMException("Superseded engine request", "AbortError"));
+      continue;
+    }
     if (!idle.length) {
       made++;
       void hire();
@@ -95,7 +102,8 @@ async function hire() {
       else job.done({ ...r, json: () => JSON.parse(r.out), text: (f) => decoder.decode(r.wrote[f]) });
       pump();
     };
-    worker.onmessageerror = () => retire(worker, Error("Could not read the engine reply."));
+    // Chromium can dispatch this event without exposing onmessageerror.
+    worker.addEventListener("messageerror", () => retire(worker, Error("Could not read the engine reply.")));
     worker.onerror = (e) => {
       e.preventDefault();
       retire(worker, Error(e.message || "An engine thread stopped."));
@@ -115,9 +123,9 @@ async function hire() {
 }
 
 /** Runs one command: the arguments after `cargo xtask`, and the files it may read. `first` jumps the queue. */
-export const command = (args: string[], files: Files = {}, first = true) =>
+export const command = (args: string[], files: Files = {}, first = true, cancelled?: () => boolean) =>
   new Promise<Answer>((done, fail) => {
-    const job = { id: ++serial, args, files, done, fail };
+    const job = { id: ++serial, args, files, done, fail, cancelled };
     if (first) queue.unshift(job);
     else queue.push(job);
     pump();

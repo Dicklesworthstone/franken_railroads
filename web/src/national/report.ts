@@ -6,8 +6,11 @@ const esc = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").re
 export const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {
   day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
 });
-const value = (n: number | null | undefined, places?: number) => n == null ? "n/a" :
-  n.toLocaleString("en-US", { minimumFractionDigits: places ?? 0, maximumFractionDigits: places ?? 2 });
+const reported = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const onePlace = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const value = (n: number | null | undefined, places?: 1) => n == null ? "n/a" :
+  (places ? onePlace : reported).format(n);
+export const dwellLabel = (hours: number | null) => hours === null ? "n/a" : value(hours, 1) + " h";
 
 /** No line across a missing week, a change of reporter or a change in the mean's denominator. */
 export function weeklyChart(svc: Service, road: Road, w: number) {
@@ -123,7 +126,7 @@ ${weeks.CPKC.reporters.length > 1 ? "CPKC shows the mean of available CP and KCS
     : focus === "CPKC" ? "CPKC reports as one system from May 14, 2025. Earlier weeks show CP and KCS separately." : "System figures from one weekly report.";
   const terms = Object.entries(k.dwell).sort((a, b) => (b[1] ?? -1) - (a[1] ?? -1)).map(([terminal, hours]) => {
     const source = hours !== null ? k.dwellFrom[terminal] : k.system.dwell !== null ? "System dwell used" : "No applicable dwell";
-    return `<li><span>${esc(terminal)}</span><b>${hours === null ? "n/a" : value(hours, 1) + " h"}</b>
+    return `<li><span>${esc(terminal)}</span><b>${dwellLabel(hours)}</b>
 <small>${source} <span data-staying="${esc(terminal)}"></span></small>
 <i style="width:${Math.min(100, ((hours ?? 0) / 60) * 100).toFixed(1)}%"></i></li>`;
   });

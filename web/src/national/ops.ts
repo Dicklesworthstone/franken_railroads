@@ -299,7 +299,7 @@ async function keyOf(input: string) {
 }
 
 /** Keep validated results local to one engine and bound memory while scrubbing through years. */
-export function tripTimer(replay: (input: string) => Promise<Output>) {
+export function tripTimer(replay: (input: string, cancelled: () => boolean) => Promise<Output>) {
   const cache = new Map<string, Clock>();
   return async function timeAll(groups: Group[], facts: Facts, net: Network, label: string,
     progress: (done: number, total: number) => void, stale: () => boolean, first: Group[] = []) {
@@ -322,7 +322,7 @@ export function tripTimer(replay: (input: string) => Promise<Output>) {
         if (cancelled()) return;
         let hit = key === null ? undefined : cache.get(key);
         if (!hit) {
-          const answer = await replay(input);
+          const answer = await replay(input, cancelled);
           if (cancelled()) return;
           hit = replayClock(s, answer);
         }
@@ -344,7 +344,8 @@ export function tripTimer(replay: (input: string) => Promise<Output>) {
   };
 }
 
-export const timeAll = tripTimer(input => command(["replay-corridor", "--scenario", "trip.json"], { "trip.json": input }, false));
+export const timeAll = tripTimer((input, cancelled) =>
+  command(["replay-corridor", "--scenario", "trip.json"], { "trip.json": input }, false, cancelled));
 
 export interface Moving {
   group: Group;
