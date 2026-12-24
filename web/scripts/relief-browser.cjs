@@ -48,8 +48,12 @@ function clock(gl) {
     } finally { gl.deleteSync(fence); }
   };
   document.addEventListener("click", e => {
-    if (e.target.closest("[data-board],[data-ride-any],.nt-map") && !el(".rd-canvas"))
+    if (e.target.closest("[data-board],[data-ride-any]") && !el(".rd-canvas"))
       times.visits.push({ click: performance.now() });
+  }, true);
+  // The map opens a modal on pointerup, which may swallow the subsequent click.
+  document.addEventListener("pointerup", e => {
+    if (e.target.matches(".nt-map") && !el(".rd-canvas")) times.visits.push({ click: performance.now() });
   }, true);
   new MutationObserver(() => {
     if (!times.map && el("[data-wait]")?.hidden) times.map = performance.now();
@@ -230,7 +234,7 @@ function checkGridDimensions(land, spacing) {
   assert.equal(land.triangles, 2 * (side - 1) ** 2);
   assert.equal(land.spacing, spacing);
 }
-async function picture(page, name, button) {
+async function picture(page, name, button, week = iowa.week) {
   await button.click();
   await page.waitForFunction(() => window.rideTimes.visits.at(-1)?.usable || document.querySelector(".rd-failed"));
   const visible = await read(page);
@@ -242,7 +246,7 @@ async function picture(page, name, button) {
     assert(visible.fit && first.frames === 1 && first.phase === "showing" && first.playing && !first.aborted);
     assert.equal(first.twin, first.originClock);
     assert.equal(first.models, "cast");
-    assert(first.trace && first.week === "2026-11-25");
+    assert(first.trace && first.week === week);
     // A download can finish after frame one was submitted. Count the actual
     // samples in that draw, not requests completed by the time we inspect it.
     checkGridDimensions(first.land, 8);
@@ -424,7 +428,7 @@ function checkInputs() {
   const count = part => loaded.filter(([url]) => url.includes("/" + part)).length;
   event("inputs", { overview: manifest.overview.sha256, regional: count("dem-8-"), fine: count("dem-13-"), photos: count("aerial-") });
   assert(count("dem-8-"));
-  if (run === "early") assert.equal(count("dem-13-") + count("aerial-"), 0, "expected ordinary regional coverage");
+  if (run === "early" || run === "entry") assert.equal(count("dem-13-") + count("aerial-"), 0, "expected ordinary regional coverage");
   else assert(count("dem-13-") && count("aerial-"));
 }
 
@@ -472,6 +476,211 @@ async function choose(page, id) {
   }, null, { timeout: 5000 });
   return page.locator("[data-board]");
 }
+
+/** Measure the track that was actually submitted under the engine in view.
+ * A whole intermodal train is longer than the detailed track window. */
+async function trackAtEngine(page, name) {
+  const sample = await page.evaluate(() => {
+    const { scene, state } = window.__ride;
+    const { eye, head, road } = state();
+    const v = scene.position.clone(), m = scene.matrix.clone(), engines = [], ties = [];
+    scene.traverseVisible(mesh => {
+      if (!mesh.isInstancedMesh) return;
+      const dst = mesh.name === road + " body0" ? engines :
+        mesh.geometry.type === "BoxGeometry" && mesh.geometry.parameters.depth === 2.59 ? ties : null;
+      if (!dst) return;
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, m);
+        dst.push(v.setFromMatrixPosition(m.premultiply(mesh.matrixWorld)).clone());
+      }
+    });
+    const camera = v.fromArray(eye);
+    const nearest = engines.sort((a, b) => a.distanceTo(camera) - b.distanceTo(camera))[0];
+    if (!nearest || !ties.length) throw Error("No visible locomotive or track");
+    return { engines: engines.length, ties: ties.length, fromHead: nearest.distanceTo(v.fromArray(head)),
+      fromEye: nearest.distanceTo(v.fromArray(eye)), fromTie: Math.min(...ties.map(p => p.distanceTo(nearest))) };
+  });
+  event(name, sample);
+  assert(sample.fromEye < 80, name + " camera lost the engine " + JSON.stringify(sample));
+  // At 610 mm spacing the closest tie is at most 305 mm away on a straight.
+  // Allow for the chord through the two bogies on a curve.
+  assert(sample.fromTie < 1, name + " no track under the engine " + JSON.stringify(sample));
+  return sample;
+}
+
+async function weeks(page) {
+  const nav = await page.evaluate(() => performance.timeOrigin);
+  await choose(page, "iowa");
+  const slider = page.locator("[data-week]");
+  const switchWeek = async key => {
+    await slider.evaluate(node => {
+      node.addEventListener("input", () => {
+        window.atSwitch = {
+          scenic: document.querySelector("[data-board]").disabled,
+          map: document.querySelector("[data-ride-any]").disabled,
+          oldReport: !!document.querySelector("[data-report] table"),
+          oldTrains: Array.from(document.querySelectorAll("[data-running]")).some(n => parseInt(n.textContent) > 0),
+          priorTrace: document.querySelector("[data-ran]").title,
+          engine: document.querySelector("[data-engine]").dataset.engine,
+        };
+      }, { once: true });
+    });
+    await slider.press(key);
+    assert.deepEqual(await page.evaluate(() => window.atSwitch), {
+      scenic: true, map: true, oldReport: false, oldTrains: false, priorTrace: "", engine: "busy",
+    });
+  };
+  await switchWeek("ArrowLeft");
+  const train = { road: "BNSF", stop: "iowa", week: "2026-11-18", route: "Galesburg, IL to Lincoln, NE",
+    kind: "Intermodal", cars: 220, trip: 4, start: 458574265.40681636, originClock: 478219923.3083573 };
+  const visible = await picture(page, "week-intermodal", await choose(page, "iowa"), train.week);
+  const s = await moving(page, "week-intermodal", visible);
+  exact(s, train);
+  await terrain(page, "iowa", s);
+  await page.locator("[data-r=pause]").click();
+  const paused = await read(page);
+  assert(!paused.playing);
+  assert.match(await page.locator(".rd-facts").textContent(), /220 double-stack well cars/);
+  assert((await trackAtEngine(page, "head")).fromHead < 1);
+  await page.locator("[data-r=along]").press("End");
+  await page.waitForFunction(f => {
+    const s = window.__ride.state();
+    return s.focus === 224 && s.frames > f + 15;
+  }, (await read(page)).frames);
+  const rear = await read(page);
+  exact(rear, { trace: paused.trace, twin: paused.twin, mode: "chase" });
+  await capture(page, "week-pusher");
+  assert((await trackAtEngine(page, "rear")).fromHead > 4000);
+  await page.locator("[data-cam=cab]").click();
+  await page.waitForFunction(f => {
+    const s = window.__ride.state();
+    return s.mode === "cab" && s.frames > f + 15;
+  }, (await read(page)).frames);
+  assert((await trackAtEngine(page, "cab")).fromHead < 1);
+  await leave(page);
+  await switchWeek("Home");
+  await switchWeek("End");
+  const restored = await picture(page, "week-coal", await choose(page, "iowa"));
+  const coal = await moving(page, "week-coal", restored);
+  exact(coal, { stop: "iowa", road: iowa.road, route: iowa.route, week: iowa.week, kind: "Coal",
+    cars: 115, trip: 1, start: 284690500.1162805, originClock: 393747241.51181465 });
+  assert.notEqual(coal.trace, s.trace);
+  await terrain(page, "iowa", coal);
+  await leave(page);
+  assert.equal(await page.evaluate(() => performance.timeOrigin), nav);
+}
+
+async function shapes(browser, origin) {
+  const failed = new Map(), held = Promise.withResolvers();
+  let stage = "zoom", delayed = 0;
+  const page = await open(browser, origin, 1440, false, async (route, url) => {
+    if (!/^\/assets\/national-[a-f0-9]+\/[-\d]+_[-\d]+\.bin\.gz$/.test(url.pathname)) return false;
+    if (stage === "zoom") {
+      const count = (failed.get(url.pathname) || 0) + 1;
+      failed.set(url.pathname, count);
+      // Only block the first request so an old hot retry loop stops.
+      if (count > 1) return false;
+      await route.abort("failed");
+    } else if (stage === "ride") {
+      delayed++;
+      await held.promise;
+      await route.continue().catch(() => {});
+    } else return false;
+    return true;
+  });
+  try {
+    const map = page.locator(".nt-map");
+    await choose(page, "iowa");
+    for (let k = 0; k < 11; k++) await map.press("=");
+    await page.waitForFunction(() => performance.getEntriesByType("resource").some(
+      entry => entry.name.includes("/assets/national-")));
+    await page.waitForLoadState("networkidle");
+    event("zoom", Object.fromEntries(failed));
+    assert(failed.size > 0 && [...failed.values()].every(count => count === 1),
+      "map re-requested a failed tile " + JSON.stringify([...failed]));
+    await map.press("0");
+    stage = "ride";
+    const trigger = await choose(page, "iowa");
+    await trigger.click();
+    await page.waitForFunction(() => window.rideTimes.visits.at(-1)?.usable, null, { timeout: 15000 });
+    assert(delayed > 0);
+    const s = await read(page);
+    assert(s.unobstructed && s.timing.first.trace);
+    assert.match(await page.locator(".rd-note").textContent(), /simplified track/i);
+    await moving(page, "coarse", s);
+    await leave(page);
+    stage = "fresh";
+    held.resolve();
+    const replay = await picture(page, "full", await choose(page, "iowa"));
+    const full = await moving(page, "full", replay);
+    exact(full, { stop: s.stop, week: s.week, trace: s.trace, trip: s.trip, originClock: s.originClock });
+    assert.doesNotMatch(await page.locator(".rd-note").textContent(), /simplified track/i);
+    await terrain(page, "iowa", full);
+    await leave(page);
+    event("shapes", { delayed, requests: failed.size });
+  } finally {
+    held.resolve();
+    await page.context().close();
+  }
+}
+
+/** At the opening clock this UP train has travelled about 4.6 km from
+ * North Platte. The assumed 220-car consist is over 5.2 km long. */
+async function entry(page) {
+  await page.locator("[data-road=UP]").click();
+  const yard = page.locator(".nt-marks g").filter({ hasText: "North Platte East" }).locator("circle");
+  const centre = await yard.boundingBox();
+  assert(centre, "UP origin not found");
+  const x = centre.x + centre.width / 2, y = centre.y + centre.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -1900);
+  await page.waitForFunction(() => document.querySelector(".nt-scale").textContent.includes("mi") &&
+    parseFloat(document.querySelector("[data-scale]").textContent) < 50);
+  await page.waitForFunction(() => document.querySelector('[data-engine="done"]'), null, { timeout: 1200000 });
+  assert.match(await page.locator("[data-ran]").textContent(), /2,990 trips8,572,212 kernel events/);
+  await page.mouse.move(x + 6, y + 1);
+  assert.match(await page.locator(".nt-tip-train").textContent(), /intermodal train.*North Platte East, NE to Santa Teresa/);
+  await capture(page, "entry-map", false);
+  const visible = await picture(page, "entry", { click: () => page.mouse.click(x + 6, y + 1) });
+  const s = await moving(page, "entry", visible);
+  exact(s, { road: "UP", kind: "Intermodal", trip: 1, start: 241593673.77633741, originClock: iowa.originClock });
+  await page.locator("[data-r=pause]").click();
+  const inspect = async name => {
+    const sample = await page.evaluate(() => {
+      const { state, scene } = window.__ride;
+      const bodies = [], p = scene.position.clone(), m = scene.matrix.clone();
+      scene.traverseVisible(mesh => {
+        if (!mesh.isInstancedMesh || !/^(UP|well car) body[012]$/.test(mesh.name)) return;
+        for (let i = 0; i < mesh.count; i++) {
+          mesh.getMatrixAt(i, m);
+          bodies.push(p.setFromMatrixPosition(m.premultiply(mesh.matrixWorld)).clone());
+        }
+      });
+      let gap = Infinity;
+      for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++)
+        gap = Math.min(gap, bodies[i].distanceTo(bodies[j]));
+      return { gap, count: bodies.length, s: state().sHead, focus: state().focus };
+    });
+    event(name, sample);
+    assert(sample.gap > 20, "piled up vehicles at the route origin " + JSON.stringify(sample));
+    assert(sample.focus < sample.count && sample.count > 1);
+    return sample;
+  };
+  const at = await inspect("departure");
+  assert(at.count < 225);
+  await page.locator("[data-r=along]").press("End");
+  await page.locator("[data-r=seek]").press("Home");
+  await page.waitForFunction(s => window.__ride.state().sHead < s - 1000, at.s);
+  const earlier = await inspect("earlier");
+  assert(earlier.count < at.count && earlier.focus === earlier.count - 1);
+  await capture(page, "entry-rear");
+  await page.locator("[data-r=seek]").press("End");
+  await page.waitForFunction(s => window.__ride.state().sHead > s + 20000, at.s);
+  const all = await inspect("all");
+  assert.equal(all.count, 225);
+  await leave(page);
+}
+
 async function scenic(page, phone) {
   const prefix = phone ? "phone-" : "";
   const roster = phone ? ["glacier"] : manifest.stops.map(p => p.id);
@@ -611,7 +820,7 @@ async function faults(browser, origin) {
   }
 }
 async function main() {
-  assert(["before", "matched", "default", "early", "scenic", "phone", "faults", "service"].includes(run));
+  assert(["before", "matched", "default", "early", "scenic", "phone", "faults", "service", "weeks", "shapes", "entry"].includes(run));
   mkdirSync(dir);
   for (const file of files.filter(f => /^(frr\.|routes\.|service\.|lines\.bin\.|facts\.bin\.|terminals\.)/.test(f)))
     inputs[file] = sha(input(file));
@@ -621,6 +830,9 @@ async function main() {
     if (run === "service") await service(await open(browser, origin, 1440, false), version);
     else if (run === "faults") await faults(browser, origin);
     else if (run === "early") await early(await open(browser, origin, 1440, false));
+    else if (run === "weeks") await weeks(await open(browser, origin, 1440, false));
+    else if (run === "shapes") await shapes(browser, origin);
+    else if (run === "entry") await entry(await open(browser, origin, 1440, false));
     else if (run === "scenic" || run === "phone") {
       const phone = run === "phone";
       await scenic(await open(browser, origin, phone ? 390 : 1440, phone), phone);
