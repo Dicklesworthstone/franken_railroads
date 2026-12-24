@@ -7,7 +7,7 @@ import { serial, surfaces } from "../../../tools/public_rail/forge.js";
 import { alignment } from "../stage/align";
 import { REAL } from "../stage/look";
 import { OVER } from "./skylight";
-import type { Body } from "../stage/types";
+import type { VehicleSpec } from "./consist";
 import type { Model, Piece } from "./model-pack";
 import type { Route } from "./route";
 import { headlamps } from "./lamps";
@@ -40,7 +40,7 @@ interface Vehicle {
   gear: T.InstancedMesh[];
   centres: number;
   station: number;
-  spec: Body;
+  spec: VehicleSpec;
 }
 
 export class Rolling {
@@ -57,7 +57,7 @@ export class Rolling {
   private readonly q = new T.Quaternion();
   private readonly r = new T.Quaternion();
 
-  constructor(readonly route: Route, readonly order: Body[], readonly models: Map<string, Model>, centres: number) {
+  constructor(readonly route: Pick<Route, "at" | "heading" | "roll">, readonly order: VehicleSpec[], readonly models: Map<string, Model>, centres: number) {
     this.owned.add(this.road).add(this.gear).add(this.glass);
     const count = order.length;
     for (const [key, model] of models) {
@@ -82,7 +82,7 @@ export class Rolling {
     }
     const labels = new Map<Piece, T.MeshStandardMaterial>();
     for (const spec of order) {
-      const engine = spec.unit !== null, id = engine ? spec.road! : spec.model.family;
+      const engine = spec.unit !== null, id = engine ? spec.road : spec.model.family;
       const lights: T.Mesh[] = [];
       if (spec === order[0] && engine) {
         for (const lamp of headlamps(spec.length)) {
@@ -157,10 +157,14 @@ export class Rolling {
     }
   }
 
-  show(camera: T.PerspectiveCamera, pixel: number) {
+  show(camera: T.PerspectiveCamera, pixel: number, entered: number) {
     for (const m of this.batches) m.count = 0;
     const { route } = this;
-    for (const b of this.bodies) {
+    for (const [i, b] of this.bodies.entries()) {
+      if (i >= entered) {
+        for (const decal of b.lights) decal.visible = false;
+        continue;
+      }
       const d = camera.position.distanceTo(b.position);
       const projected = pixel * d;
       const shell = b.slots[projected < .09 ? 0 : projected < .6 ? 1 : 2]!;

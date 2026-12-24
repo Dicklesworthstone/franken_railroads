@@ -74,12 +74,17 @@ export function readings(y: Float64Array, valid: Uint8Array, s: number, origin: 
 
 export type Coverage = "loading" | "available" | "partial" | "unavailable";
 
-export function groundInfo({ height, grade }: ReturnType<typeof readings>, elevation: Coverage, imagery: Coverage) {
+export function groundInfo({ height, grade }: ReturnType<typeof readings>, elevation: Coverage, imagery: Coverage,
+  regional = false, fine = false) {
   const absent = (layer: Coverage) => layer === "loading" ? "loading" : "unavailable";
   const feet = height === null ? absent(elevation) : `${Math.round(height / 0.3048).toLocaleString("en-US")} ft above sea level`;
   const percent = grade === null ? absent(elevation) : `${grade < -0.00005 ? "−" : "+"}${(Math.abs(grade) * 100).toFixed(2)}%`;
   const supports = (value: Coverage) => value === "available" || value === "partial";
-  const status = `Elevation ${elevation} · Aerial photos ${imagery}`;
+  // The centre pixel alone never verifies a fitted height. Claim the
+  // fallback landscape only when an actual background grid supports it.
+  const label = height !== null && (fine || regional) ? "Fine elevation" :
+    height === null && regional ? "Regional relief" : `Elevation ${elevation}`;
+  const status = `${label} · Aerial photos ${imagery}`;
   const sources = ["Federal rail network"];
   if (supports(elevation)) sources.push("Mapzen terrain via AWS (USGS 3DEP)");
   if (supports(imagery)) sources.push("USGS National Map imagery");

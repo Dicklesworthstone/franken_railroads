@@ -19,7 +19,6 @@ export class Aerial {
   private lastUpload = -Infinity;
   private x = Infinity;
   private y = Infinity;
-  private coarse = false;
   private pixels?: Uint8ClampedArray;
   private fresh = false;
   version = 0;
@@ -39,12 +38,20 @@ export class Aerial {
     const { tiles } = this;
     const request = (z: number, x: number, y: number) => {
       const key = this.key(z, x, y);
-      if (this.attempted.has(key) || tiles.signal.aborted) return;
+      // At most one 3×3 patch and its overview in flight, even on a
+      // fast scrub through the whole section. Prefer the latest centre.
+      if (this.attempted.has(key) || tiles.signal.aborted || tiles.photos.count.pending >= 10) return;
       this.attempted.add(key);
       void tiles.photos.get(PHOTOS(z, x, y)).then((image) => {
         if (tiles.signal.aborted || !image) return;
         this.downloaded.set(key, { x, y, z, image });
-        if (this.downloaded.size > 24) this.downloaded.delete(this.downloaded.keys().next().value!);
+        if (this.downloaded.size > 24) {
+          const oldest = this.downloaded.keys().next().value!;
+          this.downloaded.delete(oldest);
+          // This successful tile can be restored from the shared bank.
+          // Keep failures in attempted so they never loop on every frame.
+          this.attempted.delete(oldest);
+        }
         this.fresh = true;
       });
     };
@@ -75,11 +82,9 @@ export class Aerial {
     this.revision = local.painted;
     this.pen.clearRect(0, 0, SIZE, SIZE);
     const photos = [...this.downloaded.values(), ...local.pictures.values()].sort((a, b) => a.z - b.z);
-    this.coarse = false;
     for (const { x, y, z, image } of photos) {
       const scale = 1 << (LEVEL - z);
       this.pen.drawImage(image, (x * scale - this.x) * 256, (y * scale - this.y) * 256, scale * 256, scale * 256);
-      this.coarse ||= z < LEVEL;
     }
     this.pixels = photos.length ? this.pen.getImageData(0, 0, SIZE, SIZE).data : undefined;
     this.texture.needsUpdate = true;
@@ -119,7 +124,8 @@ export class Aerial {
     return this.pixels[at + 3] ? [this.pixels[at]!, this.pixels[at + 1]!, this.pixels[at + 2]!] as const : null;
   }
   coverage(lon: number, lat: number): Coverage {
-    if (this.sample(lon, lat)) return this.coarse || this.route.relief.painted ? "available" : "partial";
+    // Only the actual pixel at the camera subject bears on this reading.
+    if (this.sample(lon, lat)) return "available";
     return this.tiles.photos.count.pending || this.route.relief.imagery.count.pending ? "loading" : "unavailable";
   }
 }

@@ -413,6 +413,6 @@ async function main() {
     await browser.close();
   }
 }
-module.exports = { startBrowser, server, assets, sha, event };
+module.exports = { startBrowser, server, assets, sha, event, png };
 if (require.main === module)
   main().catch((err) => { console.error(err); process.exitCode = 1; }).finally(() => server.close());

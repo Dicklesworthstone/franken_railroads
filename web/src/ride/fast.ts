@@ -1,6 +1,7 @@
 /** Keep dynamic sunlight, shadows, fog and the real surface textures during
  * boarding. Physically based specular reflections are opt-in on High/Ultra. */
 import * as T from "three/webgpu";
+import { compileLayouts } from "./session";
 
 /** Only fence the first frame. Never block the main thread in gl.finish()
  * or serialize the renderer on subsequent frames. */
@@ -77,19 +78,5 @@ export async function startShaders(renderer: T.WebGPURenderer, scene: T.Scene, c
       node.geometry.attributes.color?.itemSize, m.colorNode?.id, m.aoNode?.id].join("/");
     if (!layouts.has(layout)) layouts.set(layout, node);
   });
-  const next = layouts.values();
-  const compile = async () => {
-    for (const mesh of next) {
-      signal.throwIfAborted();
-      const cull = mesh.frustumCulled;
-      try {
-        // The first chunk with this layout may lie behind the camera.
-        mesh.frustumCulled = false;
-        await renderer.compileAsync(mesh, camera, scene);
-      } finally {
-        mesh.frustumCulled = cull;
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(8, layouts.size) }, compile));
+  await compileLayouts(layouts, signal, mesh => renderer.compileAsync(mesh, camera, scene));
 }

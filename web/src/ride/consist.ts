@@ -8,8 +8,7 @@
  *   usually rides in, cut into short blocks;
  * - reporting marks and numbers: made up.
  */
-import type { Body } from "../stage/types";
-import type { Group, Kind, Week } from "../national/ops";
+import type { Group, Kind, Road, Week } from "../national/ops";
 
 export interface CarModel {
   id: string;
@@ -51,8 +50,16 @@ function lcg(seed: number) {
   return () => ((s = Math.imul(s, 48271) % 2147483647 >>> 0) & 0xfffffff) / 0x10000000;
 }
 
+// The stage also supports a single default car model. National trains
+// instead require a model on every car and a railroad on every engine.
+type Equipment = { length: number } & (
+  | { unit: number; car: null; road: Road; model?: never }
+  | { unit: null; car: number; road?: never; model: CarModel }
+);
+export type VehicleSpec = Equipment & { offset: number };
+
 export interface Built {
-  order: Body[];
+  order: VehicleSpec[];
   engines: number;
   /** Engines at the rear (distributed power). */
   pushers: number;
@@ -63,9 +70,26 @@ export interface Built {
   length: number;
 }
 
+/** A departing train crosses the first route point one vehicle at a time.
+ * Keep the lead in view as it enters. The rest need room for their full
+ * length before they can be drawn or selected on the mapped section. */
+export function onRoute(order: readonly VehicleSpec[], head: number) {
+  let lo = Math.min(1, order.length), hi = order.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1, spec = order[mid]!;
+    if (spec.offset + spec.length <= head) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 export function build(g: Group, trip: number, week: Week, engine: any, models: Map<string, CarModel>): Built {
   const rand = lcg((trip * 2654435761) ^ (g.route.legs.length * 40503) ^ g.cars);
-  const pick = (family: string) => models.get(family) ?? models.get("boxcar")!;
+  const pick = (family: string) => {
+    const model = models.get(family);
+    if (!model) throw Error(`Missing ${family} model for this train.`);
+    return model;
+  };
   const cars: CarModel[] = [];
   if (g.kind === "Manifest") {
     // The week's manifest commodities, as shares of car families.
@@ -95,9 +119,9 @@ export function build(g: Group, trip: number, week: Week, engine: any, models: M
   const engines = Math.max(2, Math.min(5, Math.round(horsepower / engine.hp)));
   const long = cars.reduce((l, m) => l + m.size.length, 0) > 2400;
   const pushers = (g.kind === "Coal" || g.kind === "Grain" || (g.kind === "Intermodal" && long)) && engines >= 3 ? 1 : 0;
-  const order: Body[] = [];
+  const order: VehicleSpec[] = [];
   let offset = 0, unit = 0, car = 0;
-  const add = (b: Omit<Body, "offset">) => {
+  const add = (b: Equipment) => {
     order.push({ ...b, offset });
     offset += b.length;
   };

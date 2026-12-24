@@ -1,5 +1,5 @@
 /**
- * The track under the train: as many main tracks as the federal file gives the link, on concrete ties in
+ * Up to four main tracks from the federal link count (one if unknown), on concrete ties in
  * granite ballast, on a graded formation that meets the real ground in cuts and fills. Built in chunks near
  * the camera and dropped behind it.
  *

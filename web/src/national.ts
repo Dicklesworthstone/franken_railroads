@@ -31,12 +31,12 @@ export function national() {
       <h1>The US freight network, <em>week by week</em></h1>
     </div>
     <div class="nt-clock">
-      <button type="button" class="nt-play" data-play aria-label="Play" aria-pressed="false">${icon("play")}${icon("pause")}</button>
-      <div class="nt-when"><output data-clock>Day 1, 00:00</output><span data-week-label>Week of …</span></div>
+      <button type="button" class="nt-play" data-play disabled aria-label="Play" aria-pressed="false">${icon("play")}${icon("pause")}</button>
+      <div class="nt-when"><output data-clock>—</output><span data-week-label>Loading reports…</span></div>
       <div class="nt-seg" role="group" aria-label="Speed">
-        <button type="button" data-pace="1" aria-pressed="false">1 h/s</button><button type="button" data-pace="4" aria-pressed="true">4 h/s</button><button type="button" data-pace="24" aria-pressed="false">1 day/s</button>
+        <button type="button" data-pace="1" disabled aria-pressed="false">1 h/s</button><button type="button" data-pace="4" disabled aria-pressed="true">4 h/s</button><button type="button" data-pace="24" disabled aria-pressed="false">1 day/s</button>
       </div>
-      <label class="nt-week"><span class="sr">Report week</span><input type="range" data-week min="0" max="1" value="1" step="1" aria-label="Report week"></label>
+      <label class="nt-week"><span class="sr">Report week</span><input type="range" data-week disabled min="0" max="1" value="1" step="1" aria-label="Report week"></label>
     </div>
   </header>
   <nav class="nt-tabs" aria-label="Panels">
@@ -65,7 +65,7 @@ export function national() {
     <h3>Terrain and train rides</h3>
     <p>Click a moving train to follow it at the map clock. The scenic rides replay a simulated passage through a particular place that week. The map uses shaded relief. The ride fits an illustrative rail profile through the terrain. Equipment, trees and lighting are modeled.</p>
     <p>Mapzen Terrain Tiles via AWS Open Data. USGS 3DEP, GMTED2010 and SRTM, NOAA ETOPO1. Contains information licensed under the Open Government Licence – Canada. INEGI, Continental relief, 2016. Map services and data available from U.S. Geological Survey, National Geospatial Program. <a data-terrain-sources>Tile sources and dates</a></p>
-    <p class="nt-links"><button type="button" class="btn sm" data-ride-any>${icon("cube")}Ride a train in 3D</button><a class="btn sm" href="/simulator/train/">The physics simulator</a><a class="btn sm" href="${repo}">Source${icon("out")}</a></p>
+    <p class="nt-links"><button type="button" class="btn sm" data-ride-any disabled>${icon("cube")}Ride a train in 3D</button><a class="btn sm" href="/simulator/train/">The physics simulator</a><a class="btn sm" href="${repo}">Source${icon("out")}</a></p>
   </aside>
   <div class="nt-excursion" role="group" aria-label="Scenic train ride">
     <select data-stop aria-label="Choose a scenic train passage"></select>

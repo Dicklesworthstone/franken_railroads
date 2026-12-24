@@ -16,6 +16,22 @@ const digest = (bytes: ArrayBuffer) => new Bun.CryptoHasher("sha256").update(byt
 const dem = async (x: number, y: number, z = 8) =>
   inflate(await Bun.file(directory + `dem-${z}-${x}-${y}.bin.gz`).arrayBuffer());
 
+test("terrain_support labels only layers supported at the current position", () => {
+  const missing = { height: null, grade: null };
+  const pixel = groundInfo(missing, "partial", "available", false, true);
+  expect(pixel.status).toBe("Elevation partial · Aerial photos available");
+  expect(pixel.feet).toBe("unavailable");
+  expect(pixel.percent).toBe("unavailable");
+  const broad = groundInfo(missing, "loading", "unavailable", true, false);
+  expect(broad.status).toBe("Regional relief · Aerial photos unavailable");
+  expect(broad.feet).toBe("loading");
+  const local = groundInfo({ height: 0, grade: null }, "partial", "unavailable", false, true);
+  expect(local.status).toBe("Fine elevation · Aerial photos unavailable");
+  expect(local.feet).toBe("0 ft above sea level");
+  expect(local.percent).toBe("unavailable");
+  console.log("terrain_support checked an isolated fine pixel, a regional fallback and a supported sea-level fit");
+});
+
 test("terrain_projection follows the route north, interpolates four neighbours and honours pixel centres", () => {
   // The map origin and the direction north are known independently of the inverse transform.
   const origin = lonLat(0, 0);

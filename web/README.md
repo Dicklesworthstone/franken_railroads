@@ -122,8 +122,11 @@ a passage through that point in the selected week. The map starts timing those
 trips early so you can board while the rest of the week runs. Each train still needs
 its own completed `replay-corridor` result.
 
-The map clock pauses while the ride is open. Use the four camera buttons, drag to orbit,
-or follow a car with **Along the train**. **Pause** holds the scene. **Route** seeks within
+The map clock pauses while the ride is open. Use the four camera buttons or drag to orbit.
+In **Chase** or **Above**, **Along the train** selects a vehicle. The arrow keys move one
+vehicle at a time. On departure, cars appear as they enter the mapped route. **Cab** stays
+with the lead engine and **Lineside** watches the train pass.
+**Pause** holds the scene. **Route** seeks within
 the local section, from up to two kilometres behind where you boarded to as far as 26 km
 ahead. **Replay** returns to the start of that section. Escape, Back and **Back to the map**
 work while loading too. They return to the map and restore its prior play setting.
@@ -138,7 +141,10 @@ leaves the trip clock and train position alone.
 there is enough height data to fit the rail at the lead engine. Grade needs support
 20 metres on each side as well. **Regional relief** can draw the landscape without
 supplying a numeric rail elevation. Unsupported ground can be interpolated for drawing
-and stays unavailable in the readout. Photos have their own coverage indicator. The
+and stays unavailable in the readout. Photo coverage follows the camera's subject.
+When full track shapes are slow or missing, the ride uses the simplified line from
+the same map and says so in **Details**. Reopening the ride tries full detail again.
+The panel identifies system-wide speed estimates and assumed track counts. The
 trains, equipment, rail profile, vegetation and light are modeled. The weekly reports
 give no live positions.
 
@@ -184,7 +190,7 @@ with `E2E_PLANT=missing_as_zero` to require a failure at `test_ground_coverage`.
 out="$(mktemp -d "$BUILD_SSD/scratch/ride-check.XXXXXXXX")"
 E2E_RUN_DIR="$out/recovery" bash e2e/web_ride_recovery.sh
 site="$out/recovery/load_national_ride/site"
-for mode in matched default early scenic phone faults; do
+for mode in matched default early scenic phone faults weeks shapes travel entry entry-stage; do
   node web/scripts/relief-browser.cjs "$mode" "$site" "$out/$mode" || break
 done
 ```
@@ -198,6 +204,13 @@ detail. `early` checks a CN train on regional terrain alone. It and the `scenic`
 and `phone` runs board before the week finishes. `faults` withholds, swaps
 and delays elevation grids and cancels a ride. Each run saves screenshots, hashes
 and browser observations in its own directory.
+
+`weeks` changes the selected report while the kernel is busy and follows an
+intermodal train's rear engine. `shapes` tests a failed map zoom and a delayed
+track download. `travel` seeks past the edge of the Iowa detail while an external
+request is stalled. Its checkerboard photos exercise the cache only. `entry`
+rewinds and advances a departing train at North Platte. `entry-stage` repeats
+that journey with the full train builder by withholding a model pack.
 
 For comparable timings, set `BEFORE` to a preserved build from before the
 change, with the same map data and WebAssembly engine. Run `before` under the

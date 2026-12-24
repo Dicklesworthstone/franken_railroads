@@ -4,7 +4,7 @@
 const assert = require("node:assert/strict");
 const { join, basename } = require("node:path");
 const { readFileSync, readdirSync, writeFileSync, mkdirSync } = require("node:fs");
-const { startBrowser, server, assets, sha, event } = require("./ride-browser.cjs");
+const { startBrowser, server, assets, sha, event, png } = require("./ride-browser.cjs");
 const [run, root, dir] = process.argv.slice(2);
 const before = run === "before";
 const inputs = {};
@@ -245,7 +245,7 @@ async function picture(page, name, button, week = iowa.week) {
   if (!before) {
     assert(visible.fit && first.frames === 1 && first.phase === "showing" && first.playing && !first.aborted);
     assert.equal(first.twin, first.originClock);
-    assert.equal(first.models, "cast");
+    assert.equal(first.models, run === "entry-stage" ? "stage" : "cast");
     assert(first.trace && first.week === week);
     // A download can finish after frame one was submitted. Count the actual
     // samples in that draw, not requests completed by the time we inspect it.
@@ -428,7 +428,7 @@ function checkInputs() {
   const count = part => loaded.filter(([url]) => url.includes("/" + part)).length;
   event("inputs", { overview: manifest.overview.sha256, regional: count("dem-8-"), fine: count("dem-13-"), photos: count("aerial-") });
   assert(count("dem-8-"));
-  if (run === "early" || run === "entry") assert.equal(count("dem-13-") + count("aerial-"), 0, "expected ordinary regional coverage");
+  if (["early", "entry", "entry-stage"].includes(run)) assert.equal(count("dem-13-") + count("aerial-"), 0, "expected ordinary regional coverage");
   else assert(count("dem-13-") && count("aerial-"));
 }
 
@@ -508,9 +508,26 @@ async function trackAtEngine(page, name) {
   return sample;
 }
 
-async function weeks(page) {
+async function weeks(browser, origin) {
+  const reports = Promise.withResolvers();
+  const page = await open(browser, origin, 1440, false, async (route, url) => {
+    if (!/\/service\.[a-f0-9]+\.json$/.test(url.pathname)) return false;
+    await reports.promise;
+    await route.continue();
+    return true;
+  });
+  try {
+    const controls = await page.evaluate(() => Array.from(document.querySelectorAll(
+      ".nt-clock button, [data-week], [data-ride-any], [data-board]"), node => node.disabled));
+    event("before-reports", controls);
+    assert.equal(controls.length, 7);
+    assert(controls.every(Boolean), "enabled controls while the reports were still in transit");
+  } finally {
+    reports.resolve();
+  }
   const nav = await page.evaluate(() => performance.timeOrigin);
   await choose(page, "iowa");
+  assert.equal(await page.locator(".nt-clock button:enabled, [data-week]:enabled").count(), 5);
   const slider = page.locator("[data-week]");
   const switchWeek = async key => {
     await slider.evaluate(node => {
@@ -519,7 +536,7 @@ async function weeks(page) {
           scenic: document.querySelector("[data-board]").disabled,
           map: document.querySelector("[data-ride-any]").disabled,
           oldReport: !!document.querySelector("[data-report] table"),
-          oldTrains: Array.from(document.querySelectorAll("[data-running]")).some(n => parseInt(n.textContent) > 0),
+          oldTrains: Array.from(document.querySelectorAll("[data-running]")).some(n => parseInt(n.textContent, 10) > 0),
           priorTrace: document.querySelector("[data-ran]").title,
           engine: document.querySelector("[data-engine]").dataset.engine,
         };
@@ -627,6 +644,7 @@ async function shapes(browser, origin) {
 /** At the opening clock this UP train has travelled about 4.6 km from
  * North Platte. The assumed 220-car consist is over 5.2 km long. */
 async function entry(page) {
+  if (run === "entry-stage") await page.route(/\/ride-running\.bin\./, route => route.abort("failed"));
   await page.locator("[data-road=UP]").click();
   const yard = page.locator(".nt-marks g").filter({ hasText: "North Platte East" }).locator("circle");
   const centre = await yard.boundingBox();
@@ -649,6 +667,22 @@ async function entry(page) {
     const sample = await page.evaluate(() => {
       const { state, scene } = window.__ride;
       const bodies = [], p = scene.position.clone(), m = scene.matrix.clone();
+      if (state().models === "stage") {
+        // The full builder culls separately by part, so count exposed
+        // vehicle slots on the selector and bound visible car geometry.
+        const head = p.clone().fromArray(state().head);
+        let parts = 0, far = 0;
+        scene.traverseVisible(mesh => {
+          if (!mesh.isInstancedMesh || mesh.instanceMatrix.count !== 220) return;
+          for (let i = 0; i < mesh.count; i++) {
+            mesh.getMatrixAt(i, m);
+            far = Math.max(far, p.setFromMatrixPosition(m.premultiply(mesh.matrixWorld)).distanceTo(head));
+            parts++;
+          }
+        });
+        return { parts, far, s: state().sHead, focus: state().focus,
+          count: Number(document.querySelector("[data-r=along]").max) + 1 };
+      }
       scene.traverseVisible(mesh => {
         if (!mesh.isInstancedMesh || !/^(UP|well car) body[012]$/.test(mesh.name)) return;
         for (let i = 0; i < mesh.count; i++) {
@@ -662,7 +696,10 @@ async function entry(page) {
       return { gap, count: bodies.length, s: state().sHead, focus: state().focus };
     });
     event(name, sample);
-    assert(sample.gap > 20, "piled up vehicles at the route origin " + JSON.stringify(sample));
+    if (run === "entry-stage") {
+      assert(sample.parts > 0 && sample.far > 0, "missing stage car geometry");
+      assert(sample.far <= sample.s + 25, "stage parts extend beyond the mapped section " + JSON.stringify(sample));
+    } else assert(sample.gap > 20, "piled up vehicles at the route origin " + JSON.stringify(sample));
     assert(sample.focus < sample.count && sample.count > 1);
     return sample;
   };
@@ -674,11 +711,88 @@ async function entry(page) {
   const earlier = await inspect("earlier");
   assert(earlier.count < at.count && earlier.focus === earlier.count - 1);
   await capture(page, "entry-rear");
+  const selector = page.locator("[data-r=along]");
+  await selector.press("ArrowLeft");
+  assert.equal((await read(page)).focus, earlier.focus - 1, "one keyboard step must follow the adjacent car");
   await page.locator("[data-r=seek]").press("End");
   await page.waitForFunction(s => window.__ride.state().sHead > s + 20000, at.s);
   const all = await inspect("all");
   assert.equal(all.count, 225);
+  assert.equal(all.focus, earlier.focus - 1, "more cars entering changed the selected vehicle");
+  await selector.press("End");
+  assert.equal((await read(page)).focus, 224);
+  assert.match(await selector.getAttribute("aria-valuetext"), /Engine 5, vehicle 225 of 225/);
   await leave(page);
+}
+
+/** A public height request is still waiting while the user jumps east of
+ * the bundled Iowa detail. Use the recovery suite's checkerboard solely to
+ * exercise the photo cache. It is never evidence of real imagery. */
+async function travel(browser, origin) {
+  const hold = Promise.withResolvers(), seen = new Set();
+  const page = await open(browser, origin, 1440, false, async (route, url) => {
+    if (!url.pathname.endsWith("/dem-13-1974-3072.bin.gz")) return false;
+    await route.abort("failed");
+    return true;
+  });
+  const checker = png("aerial");
+  await page.route("https://s3.amazonaws.com/**", async route => {
+    await hold.promise;
+    await route.abort("failed").catch(() => {});
+  });
+  await page.route("https://basemap.nationalmap.gov/**", async route => {
+    const url = route.request().url();
+    if (seen.has(url)) errors.push("repeated photo request " + url);
+    seen.add(url);
+    await route.fulfill({ contentType: "image/png", body: checker, headers: { "Access-Control-Allow-Origin": "*" } });
+  });
+  try {
+    const visible = await picture(page, "travel", await choose(page, "iowa"));
+    const start = await moving(page, "travel", visible);
+    assert(start.tiles.heights.pending && start.land.elevation.missing === 1);
+    exact(start, { kind: "Coal", stop: "iowa" });
+    const seek = page.locator("[data-r=seek]");
+    await seek.press("End");
+    await page.waitForFunction(s => {
+      const r = window.__ride.state();
+      return r.frames >= s.frames + 6 && r.sHead > s.sHead + 24000 && !r.playing && !r.land.building;
+    }, { frames: start.frames, sHead: start.sHead });
+    const end = await read(page);
+    const grids = Object.keys(assets).map(url => basename(url))
+      .filter(file => /^dem-8-62-9[56]\.bin\.gz$/.test(file)).sort();
+    event("seek-with-pending-height", { position: end.position, requests: end.tiles.heights, grids });
+    assert(end.tiles.heights.pending, "external detail settled before the control");
+    hold.resolve();
+
+    // Move through more than 24 individual tiles, then back to the first
+    // patch. Every stop is beyond the local photo boundaries.
+    const stops = [];
+    for (const n of [10000, 8400, 6800, 5200, 4000, 10000]) {
+      const previous = await read(page);
+      await seek.evaluate((el, n) => {
+        el.valueAsNumber = n;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }, n);
+      await page.waitForFunction(f => {
+        const r = window.__ride.state();
+        return r.frames > f + 5 && r.panelAt.s === r.sHead && !r.land.building && !window.__ride.tiles.photos.pending &&
+          !document.querySelector("[data-r=coverage]").textContent.includes("photos loading");
+      }, previous.frames);
+      const at = await read(page);
+      assert.equal(at.trace, start.trace);
+      stops.push({ n, position: at.position, caption: at.caption, requests: seen.size, cached: at.tiles.photos.cached });
+    }
+    event("photo-fixture", { sha256: sha(checker), stops });
+    assert.deepEqual(grids, ["dem-8-62-95.bin.gz", "dem-8-62-96.bin.gz"]);
+    assert.equal(end.land.elevation.got, start.land.elevation.got + 2, "local grids waited on an off-site height");
+    assert(seen.size > 24);
+    assert.equal(stops.at(-1).requests, stops.at(-2).requests);
+    assert(stops.at(-1).cached > stops.at(-2).cached);
+    for (const stop of stops) assert.match(stop.caption, /Aerial photos available/, JSON.stringify(stop));
+    await leave(page);
+  } finally {
+    hold.resolve();
+  }
 }
 
 async function scenic(page, phone) {
@@ -820,7 +934,7 @@ async function faults(browser, origin) {
   }
 }
 async function main() {
-  assert(["before", "matched", "default", "early", "scenic", "phone", "faults", "service", "weeks", "shapes", "entry"].includes(run));
+  assert(["before", "matched", "default", "early", "scenic", "phone", "faults", "service", "weeks", "shapes", "entry", "entry-stage", "travel"].includes(run));
   mkdirSync(dir);
   for (const file of files.filter(f => /^(frr\.|routes\.|service\.|lines\.bin\.|facts\.bin\.|terminals\.)/.test(f)))
     inputs[file] = sha(input(file));
@@ -830,9 +944,10 @@ async function main() {
     if (run === "service") await service(await open(browser, origin, 1440, false), version);
     else if (run === "faults") await faults(browser, origin);
     else if (run === "early") await early(await open(browser, origin, 1440, false));
-    else if (run === "weeks") await weeks(await open(browser, origin, 1440, false));
+    else if (run === "weeks") await weeks(browser, origin);
     else if (run === "shapes") await shapes(browser, origin);
-    else if (run === "entry") await entry(await open(browser, origin, 1440, false));
+    else if (run === "entry" || run === "entry-stage") await entry(await open(browser, origin, 1440, false));
+    else if (run === "travel") await travel(browser, origin);
     else if (run === "scenic" || run === "phone") {
       const phone = run === "phone";
       await scenic(await open(browser, origin, phone ? 390 : 1440, phone), phone);

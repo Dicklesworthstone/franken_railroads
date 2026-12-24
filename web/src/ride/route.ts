@@ -194,7 +194,8 @@ export class Route {
     const here = this.lonLat(p.x, p.z);
     // A local 512² level-13 grid has the spacing of a level-14 Terrarium tile.
     // Only request off-site detail when the onboard grid does not cover us.
-    if (Number.isFinite(this.relief.detail(...here))) return this.fit(station);
+    // Local arrivals refit the current window on the next frame.
+    if (Number.isFinite(this.relief.detail(...here))) return false;
     const points: [number, number][] = [];
     for (let d = 0; d <= 5600; d += 200) {
       for (const offset of d ? [d, -d] : [0]) {

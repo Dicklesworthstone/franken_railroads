@@ -1,5 +1,5 @@
 /** The national twin's page: the map, its colours, the week's trains, the clock and the panels. */
-import { facts as readFacts, network, tile, type Facts, type Network, type Route, type Service, type Terminal } from "./data";
+import { facts as readFacts, network, tile, type Facts, type Network, type Route, type Service, type Terminal, type Tile } from "./data";
 import { NationalMap } from "./map";
 import { Boarding } from "../ride/session";
 import type { CarModel } from "../ride/consist";
@@ -54,11 +54,16 @@ export async function mount(root: HTMLElement) {
   // Get the track started first. The independent reports can travel while it
   // downloads, but a failure there must still leave a usable track map.
   const lines = network(urls.lines);
+  const reportData = async (url: string) => {
+    const response = await fetch(url);
+    if (!response.ok) throw Error(`Report input ${url} returned HTTP ${response.status}.`);
+    return response.json();
+  };
   const weekly = Promise.all([
     readFacts(urls.facts),
-    fetch(urls.routes).then((r) => r.json()).then((j) => j.routes as Route[]),
-    fetch(urls.terminals).then((r) => r.json()),
-    fetch(urls.service).then((r) => r.json()),
+    reportData(urls.routes).then((j) => j.routes as Route[]),
+    reportData(urls.terminals),
+    reportData(urls.service),
   ]).then((data) => ({ data }), (error: unknown) => ({ error }));
   let net: Network;
   try {
@@ -283,6 +288,7 @@ export async function mount(root: HTMLElement) {
 
   /* ---------- Close in: full shapes, a tile at a time ---------- */
   const requested = new Set<string>();
+  const arriving = new Map<string, Tile>();
   let loading = 0;
   const tiles = new Set(net.tiles.map(([x, y]) => `${x}_${y}`));
   function fetchTiles() {
@@ -302,9 +308,8 @@ export async function mount(root: HTMLElement) {
       loading++;
       tile(`${urls.tiles}/${k}.bin.gz`, AbortSignal.timeout(8000))
         .then((t) => {
-          map.addTile(k, t);
-          // A paused train still has to follow the new, more detailed line.
-          if (!playing) moved();
+          arriving.set(k, t);
+          moved();
         })
         .catch((e) => console.warn(`Tile ${k}:`, e))
         .finally(() => {
@@ -323,7 +328,11 @@ export async function mount(root: HTMLElement) {
       moveQueued = false;
       fetchTiles();
       scaleBar();
-      if (!playing) drawTrains();
+      // Publish new bends and the strokes that follow them in the same
+      // frame. This also handles multiple arrivals while the map is paused.
+      for (const [key, data] of arriving) map.addTile(key, data);
+      if (!playing || arriving.size) drawTrains();
+      arriving.clear();
       placeMarks();
     });
   }
@@ -412,7 +421,6 @@ export async function mount(root: HTMLElement) {
     button.addEventListener("pointerenter", prepare, { once: true });
     button.addEventListener("focus", prepare, { once: true });
   }
-  rideButton.disabled = true;
   let changingWeek = false;
   const boarding = new Boarding($<HTMLDialogElement>("[data-ride]"), (on) => play(on));
   function open3d({ g, trip, start }: { g: Group; trip: number; start: number }, trigger: HTMLElement = canvas, replay?: Passage) {
@@ -498,6 +506,10 @@ export async function mount(root: HTMLElement) {
     console.error(reportsReady.error);
     engine.dataset.engine = "failed";
     ran.textContent = "The weekly reports didn't download. Reload the page to try again.";
+    $("[data-report]").textContent = ran.textContent;
+    $("[data-week-label]").textContent = "Reports unavailable";
+    stop.disabled = true;
+    board.title = "Reports unavailable";
     return;
   }
   [facts, routes, terminals, svc] = reportsReady.data;
@@ -770,6 +782,8 @@ ${Object.values(k.speedFrom).includes("System") ? `<p class="nt-note"><sup>*</su
   );
   document.addEventListener("visibilitychange", () => document.hidden && playing && play(false));
   showClock();
+  slider.disabled = false;
+  root.querySelectorAll<HTMLButtonElement>(".nt-clock button").forEach(button => button.disabled = false);
   say("");
   // The clock runs while the kernel works: each train joins the map as soon as its trip is timed.
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) play(true);

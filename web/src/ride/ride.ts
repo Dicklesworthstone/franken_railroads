@@ -18,19 +18,20 @@ import { install } from "../stage/kits";
 import { REAL } from "../stage/look";
 import type { Facts, Network } from "../national/data";
 import type { Group, Week } from "../national/ops";
-import { build as buildConsist, type CarModel } from "./consist";
+import { build as buildConsist, onRoute, type CarModel } from "./consist";
 import { Land } from "./land";
 import { convertAll } from "./materials";
 import { Route } from "./route";
 import { Sky } from "./sky";
-import { sun } from "./geo";
+import { sun, tileXY } from "./geo";
 import { OVER, drawCover } from "./skylight";
 import { Heights, RideTiles } from "./tiles";
 import { Relief, type ReliefIndex, type Stop } from "./relief";
 import { rollingModels, type StockIndex } from "./model-pack";
 import { Rolling } from "./rolling";
 import { SurfaceLighting, firstDraw, startShaders } from "./fast";
-import { groundInfo } from "./profile";
+import { groundInfo, type Coverage } from "./profile";
+import { tripInfo } from "./places";
 import { rideWindow, type RideSession } from "./session";
 import { REACH, SUBGRADE, Track, formation } from "./track";
 import { approach } from "./terrain-mesh";
@@ -124,7 +125,7 @@ export async function ride(input: RideInput) {
       <button type="button" data-cam="lineside" aria-pressed="false">Lineside</button>
       <button type="button" data-cam="above" aria-pressed="false">Above</button>
     </div>
-    <label class="rd-along"><span>Along the train</span><input type="range" min="0" max="1000" value="0" data-r="along" aria-label="Which vehicle the camera follows"></label>
+    <label class="rd-along"><span>Along the train</span><input type="range" min="0" step="1" value="0" data-r="along" aria-label="Which vehicle the camera follows"></label>
     <div class="rd-seg" role="group" aria-label="Time">
       <button type="button" data-r="pause">Pause</button>
       <button type="button" data-pace="1" aria-pressed="true">1×</button>
@@ -190,12 +191,18 @@ export async function ride(input: RideInput) {
   signal.throwIfAborted();
   void relief.cover(route.origin.lon, route.origin.lat);
   const tracksAt = (s: number) => Math.max(1, net.tracks[route.linkAt(s)] ?? 1);
-  let fittedAt = -Infinity, fitting = false, refit = false;
+  let coveredAt = route.station(head0), fittedAt = -Infinity, fitting = false, refit = false;
   const fit = (s: number) => {
-    if (fitting || Math.abs(s - fittedAt) < 2600) return;
+    // A jump can cross a regional grid boundary while the old location
+    // still has pending off-site requests. Start local work independently.
+    if (Math.abs(s - coveredAt) >= 1000) {
+      coveredAt = s;
+      const at = route.at(s);
+      void relief.cover(...route.lonLat(at.x, at.z));
+    }
+    if (fitting || relief.elevation.count.pending || Math.abs(s - fittedAt) < 2600) return;
     fitting = true;
-    const at = route.at(s);
-    void relief.cover(...route.lonLat(at.x, at.z)).then(() => route.fitAround(s)).then((changed) => {
+    void route.fitAround(s).then((changed) => {
       if (signal.aborted) return;
       fittedAt = s;
       refit ||= changed;
@@ -302,9 +309,22 @@ export async function ride(input: RideInput) {
   /* ---------- The train ---------- */
   say("Building the train…");
   const geometry = axles.geometry(engine);
-  const firstCar = consist.order.find((b) => b.model)?.model ?? line.cars[0];
-  const train = ready ? new Rolling(route, consist.order, ready, geometry.truck_centers_m) :
-    new Train(route as any, { order: consist.order, model: firstCar, engine, centers: geometry.truck_centers_m, pitch: geometry.pitch_m }, true, small ? 26 : 40);
+  const firstCar = consist.order.find((b) => b.unit === null)?.model;
+  if (!firstCar) throw Error("This train has no freight car model.");
+  // The leading locomotive can straddle the first point of its route. Keep
+  // the rear bogie on the entrance tangent instead of collapsing the two
+  // bogies into one. Only the drawing uses this tangent, never the readouts.
+  const rail = {
+    base: route.base,
+    at(s: number, out?: T.Vector3) {
+      const point = route.at(s, out);
+      return s < 0 ? point.addScaledVector(route.heading(0), s) : point;
+    },
+    heading: (s: number, out?: T.Vector3) => route.heading(Math.max(0, s), out),
+    roll: (s: number) => route.roll(s),
+  };
+  const train = ready ? new Rolling(rail, consist.order, ready, geometry.truck_centers_m) :
+    new Train(rail, { order: consist.order, model: firstCar, engine, centers: geometry.truck_centers_m, pitch: geometry.pitch_m }, true, small ? 26 : 40);
   session.own(() => train.dispose());
   if (!ready) convertAll(train.group);
   if (!ready) train.group.traverse((o: any) => {
@@ -426,6 +446,7 @@ export async function ride(input: RideInput) {
   /* ---------- Camera ---------- */
   let mode: Mode = "chase";
   let focus = 0; // vehicle the camera follows
+  let entered = onRoute(consist.order, route.station(head0));
   const chase = { yawTo: .73, pitchTo: .145, farTo: Math.max(34, 25 / camera.aspect) };
   const look = { yaw: chase.yawTo, pitch: chase.pitchTo, far: chase.farTo, ...chase };
   const target = new T.Vector3(), eye = new T.Vector3(), tmp = new T.Vector3();
@@ -514,6 +535,7 @@ export async function ride(input: RideInput) {
   }, { signal });
   const setMode = (m: Mode) => {
     mode = m;
+    updateFocus();
     camera.near = m === "cab" ? 0.2 : 0.8;
     camera.updateProjectionMatrix();
     lineside = null;
@@ -524,7 +546,19 @@ export async function ride(input: RideInput) {
   };
   host.querySelectorAll<HTMLButtonElement>("[data-cam]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.cam as Mode), { signal }));
   const along = $<HTMLInputElement>("along");
-  along.addEventListener("input", () => (focus = Math.round((Number(along.value) / 1000) * (consist.order.length - 1))), { signal });
+  const updateFocus = () => {
+    // One arrow key step is one vehicle. Adding cars behind the selected
+    // one must not pull the eye away from it, even while time is running.
+    along.max = String(entered - 1);
+    along.disabled = entered < 2 || mode === "cab" || mode === "lineside";
+    focus = Math.min(entered - 1, along.valueAsNumber);
+    along.valueAsNumber = focus;
+    const spec = consist.order[focus]!;
+    const what = spec.unit !== null ? `Engine ${spec.unit + 1}` : `Car ${spec.car! + 1}`;
+    along.setAttribute("aria-valuetext", `${what}, vehicle ${focus + 1} of ${entered} on the route`);
+    lastPanel = -Infinity;
+  };
+  along.addEventListener("input", updateFocus, { signal });
   const pause = $("pause"), seek = $<HTMLInputElement>("seek");
   const updateClock = () => {
     const caption = twin >= range.last ? "Replay" : paused ? "Play" : "Pause";
@@ -564,7 +598,8 @@ export async function ride(input: RideInput) {
   const famName: Record<string, string> = { tank: "tank cars", "covered hopper": "covered hoppers", "open hopper": "open hoppers", boxcar: "boxcars", gondola: "gondolas", "well car": "double-stack well cars", autorack: "autoracks" };
   const consistRows = [...consist.families].sort((a, b) => b[1] - a[1]).map(([f, n]) => `${fixed(n)} ${famName[f] ?? f}`).join(", ");
   let lastPanel = 0;
-  const panel = (s: number, t: number) => {
+  let lastImagery: Coverage | undefined;
+  const panel = (s: number, t: number, imagery: Coverage) => {
     const link = route.linkAt(s), zone = zoneOf(s), { ms, summer } = utc(local(t), zone);
     const title = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
     const sub = title(facts.subs[facts.sub[link]!] || ""), state = facts.states[facts.state[link]!] || "";
@@ -577,31 +612,31 @@ export async function ride(input: RideInput) {
     const reading = route.reading(s);
     const elevation = reading.grade !== null ? "available" : fitting || relief.elevation.count.pending ? "loading" :
       reading.height !== null || Number.isFinite(route.detail(lon, lat)) ? "partial" : "unavailable";
-    const info = groundInfo(reading, elevation, land.imagery(p.x, p.z));
-    const regional = Number.isFinite(relief.at(lon, lat));
-    const reliefLabel = reading.height !== null ? "Fine elevation" : regional ? "Regional relief" : "";
+    const regional = Number.isFinite(relief.background(...tileXY(lon, lat, 0)));
+    const info = groundInfo(reading, elevation, imagery, regional, Number.isFinite(relief.detail(lon, lat)));
     panelAt = { s, t, lon, lat, ...reading };
-    const status = regional ? `${reliefLabel} · ${info.status.split(" · ")[1]}` : info.status;
-    if ($("coverage").textContent !== status) $("coverage").textContent = status;
-    const owner = net.owners[net.owner[link]!] || "Not given";
+    if ($("coverage").textContent !== info.status) $("coverage").textContent = info.status;
+    const owner = net.owners[net.owner[link]!];
+    const trip = tripInfo(input.week, g.kind, net.tracks[link], g.transit === null ? null : g.transit - (t - input.start));
     const rows: [string, string][] = [
-      ["Speed", `${fixed(g.milliMph / 1000, 1)} mph <small>the week's reported average for ${g.kind.toLowerCase()} trains, timed by the kernel</small>`],
+      ["Speed", `${fixed(g.milliMph / 1000, 1)} mph <small>${esc(trip.speed)} · trip timed by the kernel</small>`],
       ["Where", `${sub ? `${esc(sub)} subdivision, ` : ""}${esc(state)} <small>${lat.toFixed(4)}° N, ${Math.abs(lon).toFixed(4)}° W</small>`],
-      ["Track", `${tracksAt(s)} main track${tracksAt(s) > 1 ? "s" : ""}, owned by ${esc(owner)}${bank > 0.2 ? ` · modeled bank ${bank.toFixed(1)} in` : ""}`],
+      ["Track", `${trip.track} · ${owner ? `owned by ${esc(owner)}` : "owner unknown"}${bank > 0.2 ? ` · modeled bank ${bank.toFixed(1)} in` : ""}`],
       [info.label, `<span data-height>${info.feet}</span> · grade <span data-grade>${info.percent}</span> <small>${info.basis}</small>`],
       ["Local time", `${date}, ${hhmm} ${ZONE_NAME[zone] ?? ""}${zone ? (summer ? " daylight" : " standard") : ""} time <small>${day ? "2 pm lighting · " : Number.isFinite(hour) ? "Test lighting · " : ""}sun ${sky.elevation >= 0 ? `${sky.elevation.toFixed(0)}° up` : `${(-sky.elevation).toFixed(0)}° below the horizon`}, ${compass(sky.azimuth)}</small>`],
-      ["Trip", `${fixed(mm / 1_609_344, 1)} of ${fixed(routeMiles, 0)} miles · ${fixed(left, 0)} to go${g.transit ? ` · ${hours((g.transit - (t - input.start)) / 3_600_000)} left` : ""}`],
+      ["Trip", `${fixed(mm / 1_609_344, 1)} of ${fixed(routeMiles, 0)} miles · ${fixed(left, 0)} to go${trip.remaining ? ` · ${trip.remaining}` : ""}`],
       ["Engines", `${consist.engines} × GE ET44AC, ${fixed(consist.horsepower)} hp${consist.pushers ? `, ${consist.pushers} pushing at the rear` : ""} <small>assumed from the kind's usual horsepower per ton</small>`],
       ["Cars", `${fixed(g.cars)}: ${consistRows} <small>${fixed(consist.tons)} tons · ${fixed(consist.length * 3.28084)} ft long</small>`],
     ];
     // On a phone only this line shows until Details is pressed, so the facts don't cover the train.
     $("brief").textContent = `${fixed(g.milliMph / 1000, 1)} mph · ${sub ? `${sub} Sub, ` : ""}${state} · ${hhmm}`;
-    const credit = regional && reading.height === null ? " · Mapzen regional terrain" : "";
+    const credit = (regional && reading.height === null ? " · Mapzen regional terrain" : "") +
+      (route.simplified ? " · Simplified track where detailed shapes are missing" : "");
+    if (entered < consist.order.length) rows.push(["Entering", `${entered} of ${consist.order.length} vehicles on the mapped section`]);
     $("facts").innerHTML = `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl><p class="rd-note">${info.sources}${credit}. Simulated trip with assumed equipment and track profile. Vegetation and gaps in ground coverage are illustrative. <a href="${esc(relief.index.base)}/sources.json" target="_blank" rel="noopener">Sources</a></p>`;
     return ms;
   };
   const compass = (az: number) => ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"][Math.round(az / 45) % 8];
-  const hours = (h: number) => (h < 0 ? "arrived" : h < 1 ? `${Math.round(h * 60)} min` : `${Math.floor(h)} h ${Math.round((h % 1) * 60)} min`);
 
   /* ---------- Each frame ---------- */
   const pose = {
@@ -612,6 +647,26 @@ export async function ride(input: RideInput) {
     stroke: () => 0,
   };
   let sHead = route.station(head0);
+  updateFocus();
+  const showTrain = (pixel: number) => {
+    if (train instanceof Rolling) return train.show(camera, pixel, entered);
+    if (entered === train.bodies.length) return train.show(camera, pixel);
+    // The fallback builder batches individual visible parts. Exclude any
+    // vehicles still outside the section only for this frame's batch.
+    const hidden: T.Mesh[] = [];
+    for (let i = entered; i < train.bodies.length; i++) {
+      train.bodies[i].traverse((part: T.Object3D) => {
+        // Train.show tests the leaf directly, independently of its parents.
+        if (part instanceof T.Mesh && part.visible) hidden.push(part);
+      });
+    }
+    for (const part of hidden) part.visible = false;
+    try {
+      train.show(camera, pixel);
+    } finally {
+      for (const part of hidden) part.visible = true;
+    }
+  };
   let panelAt: { s: number; t: number; lon: number; lat: number; height: number | null; grade: number | null } | undefined;
   let groundRevision = -1, groundAt = -Infinity;
   const updateGround = (immediate = false) => {
@@ -626,7 +681,7 @@ export async function ride(input: RideInput) {
     land.refit();
   };
   updateGround();
-  if (!relief.elevation.count.pending) fit(sHead);
+  fit(sHead);
   let last = performance.now(), frames = 0, utcNow = 0, lastSky = -1e12;
   wait.hidden = false;
   say("Laying the track…");
@@ -646,8 +701,13 @@ export async function ride(input: RideInput) {
       if (twin >= range.last) paused = true;
     }
     sHead = route.station(headAt(twin));
+    const count = onRoute(consist.order, sHead);
+    if (count !== entered) {
+      entered = count;
+      updateFocus();
+    }
     updateGround(frames === 0);
-    if (!relief.elevation.count.pending) fit(sHead);
+    fit(sHead);
     const changed = refit;
     if (changed) {
       refit = false;
@@ -657,7 +717,9 @@ export async function ride(input: RideInput) {
     }
     train.pose(pose as any);
     // The camera's subject.
-    const slot = Math.min(consist.order.length - 1, focus), body = train.bodies[slot];
+    const slot = mode === "chase" || mode === "above" ? focus : 0;
+    const body = train.bodies[slot];
+    let trackAt = Math.max(0, pose.front(slot) - consist.order[slot]!.length / 2);
     target.copy(body.position);
     target.y += 2.4;
     lead.copy(train.bodies[0].position);
@@ -666,7 +728,6 @@ export async function ride(input: RideInput) {
     look.yaw += (look.yawTo - look.yaw) * k;
     look.pitch += (look.pitchTo - look.pitch) * k;
     look.far += (look.farTo - look.far) * k;
-    const heading = Math.atan2(-leadDir.z, leadDir.x);
     if (mode === "cab") {
       // The engineer's eye: right-hand seat (+Z), just behind the windshield, level with the side windows
       // (locomotive.js builds the cab from 5.98 to 8.62 m ahead of the middle, windows 3.7 to 4.4 m up).
@@ -684,11 +745,14 @@ export async function ride(input: RideInput) {
       }
       eye.copy(lineside.eye);
       camera.position.copy(eye);
-      const near = train.bodies.reduce((best: any, b: any) => (b.position.distanceToSquared(eye) < best.position.distanceToSquared(eye) ? b : best), train.bodies[0]);
-      aim.lerp(tmp.copy(near.position).setY(near.position.y + 2.2), 1 - Math.exp(-dt * 3));
+      trackAt = lineside.s;
+      const near = train.bodies.reduce((best: any, b: any, i: number) => (i < entered && b.position.distanceToSquared(eye) < best.position.distanceToSquared(eye) ? b : best), train.bodies[0]);
+      target.copy(near.position).y += 2.2;
+      aim.lerp(target, 1 - Math.exp(-dt * 3));
       camera.lookAt(aim);
     } else {
-      const yaw = heading + look.yaw;
+      const direction = route.heading(trackAt, tmp);
+      const yaw = Math.atan2(-direction.z, direction.x) + look.yaw;
       eye.set(Math.cos(yaw) * Math.cos(look.pitch), Math.sin(look.pitch), -Math.sin(yaw) * Math.cos(look.pitch)).multiplyScalar(look.far).add(target);
       const ground = floor(eye.x, eye.z);
       if (Number.isFinite(ground)) eye.y = Math.max(eye.y, ground + 1.2);
@@ -712,7 +776,9 @@ export async function ride(input: RideInput) {
     headlight.position.set(engine.pulling_m / 2 + 0.2, 3.4, 0).applyQuaternion(lead0.quaternion).add(lead0.position);
     headlight.target.position.copy(leadDir).multiplyScalar(300).add(headlight.position).setY(headlight.position.y - 8);
     headlight.intensity = 60000 * Math.max(sky.night, 0.02);
-    track.update(sHead, small ? 1600 : 2400, small ? 2400 : 3600);
+    // The rear helper can be more than five kilometres from the lead.
+    // Keep the track window on the camera's subject as the train passes.
+    track.update(trackAt, small ? 1600 : 2400, small ? 2400 : 3600);
     land.update(camera.position);
     if (quality === "fast") {
       surfaces.set(track.group, true);
@@ -720,14 +786,16 @@ export async function ride(input: RideInput) {
     }
     const pixel = (2 * Math.tan((camera.fov * Math.PI) / 360)) / renderer.domElement.height;
     if (train instanceof Rolling) train.windshield(mode === "cab");
-    train.show(camera, pixel);
+    showTrain(pixel);
     drawCover(renderer, scene, target);
     if (noPost || !pipeline) renderer.render(scene, camera);
     else pipeline.render();
     frames++;
-    if (frames === 1 || now - lastPanel > 400 || changed) {
+    const imagery = land.imagery(target.x, target.z);
+    if (frames === 1 || now - lastPanel > 400 || changed || imagery !== lastImagery) {
       lastPanel = now;
-      panel(sHead, twin);
+      lastImagery = imagery;
+      panel(sHead, twin, imagery);
       updateClock();
     }
   };
@@ -739,7 +807,7 @@ export async function ride(input: RideInput) {
   camera.position.copy(first).add(new T.Vector3(-22, 9, -22));
   camera.lookAt(first);
   camera.updateMatrixWorld();
-  train.show(camera, (2 * Math.tan((camera.fov * Math.PI) / 360)) / canvas.height);
+  showTrain((2 * Math.tan((camera.fov * Math.PI) / 360)) / canvas.height);
   track.update(sHead);
   land.update(camera.position);
   surfaces.set(scene, true);

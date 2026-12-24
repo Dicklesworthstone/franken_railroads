@@ -1,6 +1,6 @@
 /** A scenic stop is a link and fraction, never a new schedule. Find an actual
  * passage in the selected week. A train can have left in the previous week. */
-import type { Group } from "../national/ops";
+import type { Group, Kind, Week } from "../national/ops";
 import type { Stop } from "./relief";
 
 export interface Passage {
@@ -12,6 +12,22 @@ export interface Passage {
 }
 
 const DAY = 86_400_000;
+
+/** Distinguish the reported inputs from the choices made by the drawing. */
+export function tripInfo(week: Pick<Week, "speedFrom" | "reporters">, kind: Kind, tracks: number | undefined,
+  remainingMs: number | null) {
+  const source = week.speedFrom[kind];
+  const who = week.reporters.join(" and ");
+  const speed = source === "System" ? `${who} system average used because no ${kind.toLowerCase()} speed was reported` :
+    source === kind ? `${who} weekly average for ${kind.toLowerCase()} trains` : "Speed source unavailable";
+  const track = !tracks ? "Track count unknown · one assumed" :
+    `${tracks} main track${tracks > 1 ? "s" : ""}${tracks > 4 ? " · up to four drawn" : ""}`;
+  const minutes = Math.round((remainingMs ?? 0) / 60_000);
+  const duration = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  const remaining = remainingMs === null ? "" : remainingMs <= 0 ? "Rear clear" :
+    `${minutes ? duration : "Less than 1 min"} until the rear clears`;
+  return { speed, track, remaining };
+}
 
 /** Pick a cheap replay likely to put a train on the opening map. This only
  * orders work. The map still waits for the kernel's real rear clearance. */

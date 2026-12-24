@@ -1,6 +1,31 @@
 /** A single trip owns its loads, controls and renderer, starting before the 3D module is imported. */
 export type Phase = "opening" | "showing" | "failed" | "closed";
 
+/** Submit up to eight representative meshes at a time. Fallback rendering
+ * may begin only once every compiler has restored the mesh it borrowed. */
+export async function compileLayouts<M extends { frustumCulled: boolean }>(
+  layouts: ReadonlyMap<string, M>, signal: AbortSignal, submit: (mesh: M) => Promise<unknown>,
+) {
+  const next = layouts.values();
+  const compile = async () => {
+    for (const mesh of next) {
+      signal.throwIfAborted();
+      const cull = mesh.frustumCulled;
+      try {
+        // The first chunk with this layout may lie behind the camera.
+        mesh.frustumCulled = false;
+        await submit(mesh);
+      } finally {
+        mesh.frustumCulled = cull;
+      }
+    }
+  };
+  // Promise.all would reject while siblings can still change the scene.
+  const jobs = await Promise.allSettled(Array.from({ length: Math.min(8, layouts.size) }, compile));
+  signal.throwIfAborted();
+  for (const job of jobs) if (job.status === "rejected") throw job.reason;
+}
+
 /** A ride can look back over the approach, including when the engine has already arrived
  * and the rear is still clearing. Never extrapolate beyond the route loaded for this view. */
 export function rideWindow(t: number, departure: number, mm: number, pace: number, ahead: number) {
