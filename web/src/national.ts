@@ -14,11 +14,11 @@ const ROADS: [id: string, name: string][] = [
 export function national() {
   const roads = ROADS.map(
     ([id, name]) =>
-      `<li><button type="button" class="nt-road" data-road="${id}" aria-pressed="false"><i style="--c:var(--r-${id})"></i><b>${id}</b><span>${name}</span><output data-running="${id}">·</output></button></li>`,
+      `<li><button type="button" class="nt-road" data-road="${id}" aria-pressed="false"><i style="--c:var(--r-${id})"></i><b>${id}</b><span>${name}</span><output aria-live="off" data-running="${id}">·</output></button></li>`,
   ).join("");
   return `<section class="nt" data-national data-sheet="">
   <div class="nt-stage">
-    <canvas class="nt-map" tabindex="0" role="img" aria-label="Map of every freight rail line in the United States, with trains moving between the large railroads' terminals."></canvas>
+    <canvas class="nt-map" tabindex="0" role="img" aria-label="US freight network with simulated trains. Arrow keys pan. Plus and minus zoom. Zero fits the country."></canvas>
     <svg class="nt-marks" aria-hidden="true"></svg>
     <div class="nt-tip" role="status" hidden></div>
     <p class="nt-wait" data-wait><span class="nt-spin" aria-hidden="true"></span><span data-wait-text>Loading 235,703 links of track</span></p>
@@ -32,7 +32,7 @@ export function national() {
     </div>
     <div class="nt-clock">
       <button type="button" class="nt-play" data-play disabled aria-label="Play" aria-pressed="false">${icon("play")}${icon("pause")}</button>
-      <div class="nt-when"><output data-clock>—</output><span data-week-label>Loading reports…</span></div>
+      <div class="nt-when"><output data-clock aria-live="off">Starting…</output><span data-week-label>Loading reports…</span></div>
       <div class="nt-seg" role="group" aria-label="Speed">
         <button type="button" data-pace="1" disabled aria-pressed="false">1 h/s</button><button type="button" data-pace="4" disabled aria-pressed="true">4 h/s</button><button type="button" data-pace="24" disabled aria-pressed="false">1 day/s</button>
       </div>
@@ -40,22 +40,22 @@ export function national() {
     </div>
   </header>
   <nav class="nt-tabs" aria-label="Panels">
-    <button type="button" data-tab="layers" aria-pressed="false">Map</button><button type="button" data-tab="roads" aria-pressed="false">Railroads</button><button type="button" data-tab="about" aria-pressed="false">How it works</button>
+    <button type="button" data-tab="layers" aria-controls="nt-layers" aria-pressed="false">Layers</button><button type="button" data-tab="roads" aria-controls="nt-reports" aria-pressed="false">Railroads</button><button type="button" data-tab="about" aria-controls="nt-about" aria-pressed="false">How it works</button>
   </nav>
-  <aside class="nt-side nt-left" data-panel="layers" aria-label="Map layers">
+  <aside class="nt-side nt-left" id="nt-layers" tabindex="0" data-panel="layers" aria-label="Map layers">
     <h2>Colour the track by</h2>
     <div class="nt-seg nt-modes" role="group" aria-label="Colour the track by">
       <button type="button" data-mode="owner" aria-pressed="true">Owner</button><button type="button" data-mode="class" aria-pressed="false">Class</button><button type="button" data-mode="tracks" aria-pressed="false">Tracks</button><button type="button" data-mode="rights" aria-pressed="false">Rights</button>
     </div>
     <ul class="nt-legend" data-legend></ul>
-    <h2>Railroads <small>trains running now</small></h2>
+    <h2>Railroads <small>simulated trains</small></h2>
     <ul class="nt-roads">${roads}</ul>
     <p class="nt-note" data-mode-note></p>
   </aside>
-  <aside class="nt-side nt-right" data-panel="roads" aria-label="The week's reports" aria-live="polite">
+  <aside class="nt-side nt-right" id="nt-reports" tabindex="0" data-panel="roads" aria-label="The week's reports">
     <div data-report><p class="nt-note">Loading the weekly reports…</p></div>
   </aside>
-  <aside class="nt-side nt-about" data-panel="about" aria-label="How the twin works">
+  <aside class="nt-side nt-about" id="nt-about" tabindex="0" data-panel="about" aria-label="How the twin works">
     <h2>How it works</h2>
     <p>The track is the federal North American Rail Network file: all 235,703 US links, with owners, trackage rights, track counts, subdivisions and yards. Zoom in to see every yard track.</p>
     <p>Each week, the six largest railroads report to the Surface Transportation Board (docket EP 724): carloads originated by commodity, average train speed by train type, and dwell at named terminals. The twin turns those numbers into trains between each railroad's reporting terminals, over the shortest route on track the federal file lists that railroad on.</p>

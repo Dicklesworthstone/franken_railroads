@@ -1,6 +1,6 @@
 /** The national twin's page: the map, its colours, the week's trains, the clock and the panels. */
 import { facts as readFacts, network, tile, type Facts, type Network, type Route, type Service, type Terminal, type Tile } from "./data";
-import { NationalMap } from "./map";
+import { fitCountry, mapArea, mapScale, NationalMap } from "./map";
 import { trainTarget } from "../portal";
 import { Boarding } from "../ride/session";
 import type { CarModel } from "../ride/consist";
@@ -104,9 +104,11 @@ export async function mount(root: HTMLElement) {
   let pieces = new Float32Array(7 * 4096);
 
   /* ---------- The view ---------- */
-  // The lower 48, as the data script measured it, so Alaska and Hawaii don't shrink the opening view.
-  const [bx0, by0, bx1, by1] = net.lower48;
-  const bounds = { x0: bx0!, y0: by0!, x1: bx1!, y1: by1! };
+  const compact = matchMedia("(max-width: 1079px)");
+  let fitted = true;
+  // Opening the explanation sheet must not choose a different train for its
+  // Ride button just because the panel moves the map up the screen.
+  let boardingCentre: [number, number] | undefined;
   /** The part of the map no panel covers, in CSS pixels. */
   const open = () => {
     const box = root.getBoundingClientRect();
@@ -115,31 +117,37 @@ export async function mount(root: HTMLElement) {
       const b = n && n.offsetParent ? n.getBoundingClientRect() : null;
       return b && b.width ? b : null;
     };
-    const left = r(".nt-left"), right = r(".nt-right"), head = r(".nt-head"), foot = r(".nt-engine") ?? r(".nt-tabs");
-    return {
-      x0: (left ? left.right - box.left : 0) + 12,
-      x1: (right ? right.left - box.left : box.width) - 12,
-      y0: (head ? head.bottom - box.top : 0) + 8,
-      y1: (foot ? foot.top - box.top : box.height) - 8,
-    };
+    const left = r(".nt-left"), right = r(".nt-right") ?? r(".nt-about");
+    const sheet = compact.matches && (left ?? right);
+    const head = r(".nt-head"), foot = sheet || r(".nt-engine") || r(".nt-tabs");
+    const top = sheet ? r(".nt-zoom") ?? head : head;
+    return mapArea(box.width, box.height, top ? top.bottom - box.top : 0, foot ? foot.top - box.top : box.height,
+      left && !sheet ? left.right - box.left : 0, right && !sheet ? right.left - box.left : box.width);
   };
   const fit = () => {
     map.resize();
-    const o = open();
-    const bw = bounds.x1 - bounds.x0, bh = bounds.y1 - bounds.y0;
-    map.view.scale = Math.min(((o.x1 - o.x0) * 0.97) / bw, ((o.y1 - o.y0) * 0.97) / bh);
-    map.view.x = (bounds.x0 + bounds.x1) / 2 - ((o.x0 + o.x1) / 2 - map.width / 2) / map.view.scale;
-    map.view.y = (bounds.y0 + bounds.y1) / 2 + ((o.y0 + o.y1) / 2 - map.height / 2) / map.view.scale;
+    fitted = true;
+    Object.assign(map.view, fitCountry(map.width, map.height, open(), net.lower48));
     moved();
   };
-  const MIN = 1 / 20_000, MAX = 2;
+  const MIN = 1 / 100_000, MAX = 2;
+  const manual = () => {
+    fitted = false;
+    boardingCentre = undefined;
+    tip.hidden = true;
+  };
   const zoomAt = (sx: number, sy: number, factor: number) => {
+    manual();
     const [mx, my] = map.toMap(sx, sy);
     map.view.scale = Math.min(MAX, Math.max(MIN, map.view.scale * factor));
     const [nx, ny] = map.toMap(sx, sy);
     map.view.x += mx - nx;
     map.view.y += my - ny;
     moved();
+  };
+  const zoom = (factor: number) => {
+    const { cx, cy } = open();
+    zoomAt(cx, cy, factor);
   };
 
   /* ---------- Colours ---------- */
@@ -211,6 +219,7 @@ export async function mount(root: HTMLElement) {
     pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
     dragged = 0;
     if (pointers.size === 2) {
+      dragged = 99;
       const [a, b] = [...pointers.values()] as [[number, number], [number, number]];
       const [mx, my] = map.toMap((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
       pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), scale: map.view.scale, mx, my };
@@ -221,6 +230,7 @@ export async function mount(root: HTMLElement) {
     if (!was) return hover(e.offsetX, e.offsetY);
     const now: [number, number] = [e.offsetX, e.offsetY];
     pointers.set(e.pointerId, now);
+    manual();
     if (pointers.size === 2 && pinch) {
       const [a, b] = [...pointers.values()] as [[number, number], [number, number]];
       const cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2;
@@ -269,20 +279,28 @@ export async function mount(root: HTMLElement) {
       ArrowRight: () => (map.view.x += step),
       ArrowUp: () => (map.view.y += step),
       ArrowDown: () => (map.view.y -= step),
-      "+": () => zoomAt(map.width / 2, map.height / 2, 1.6),
-      "=": () => zoomAt(map.width / 2, map.height / 2, 1.6),
-      "-": () => zoomAt(map.width / 2, map.height / 2, 1 / 1.6),
+      "+": () => zoom(1.6),
+      "=": () => zoom(1.6),
+      "-": () => zoom(1 / 1.6),
       "0": fit,
     };
-    if (!keys[e.key]) return;
+    if (!Object.hasOwn(keys, e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
+    manual();
     keys[e.key]!();
     moved();
   });
   root.querySelectorAll<HTMLButtonElement>("[data-zoom]").forEach((b) =>
-    b.addEventListener("click", () => (b.dataset.zoom === "fit" ? fit() : zoomAt(map.width / 2, map.height / 2, b.dataset.zoom === "in" ? 2 : 0.5))),
+    b.addEventListener("click", () => {
+      if (b.dataset.zoom === "fit") {
+        boardingCentre = undefined;
+        fit();
+      } else zoom(b.dataset.zoom === "in" ? 2 : .5);
+    }),
   );
   new ResizeObserver(() => {
+    boardingCentre = undefined;
+    if (fitted) return fit();
     map.resize();
     moved();
   }).observe(canvas);
@@ -338,11 +356,9 @@ export async function mount(root: HTMLElement) {
     });
   }
   function scaleBar() {
-    const metres = 110 / map.view.scale;
-    const miles = metres / 1609.344;
-    const nice = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].reduce((p, n) => (n <= miles ? n : p), 0.1);
-    $("[data-scale-bar]").style.width = `${(nice * 1609.344 * map.view.scale).toFixed(1)}px`;
-    $("[data-scale]").textContent = `${nice < 1 ? nice : fixed(nice)} mi`;
+    const { width, miles } = mapScale(map.view.scale, map.width < 375 ? 78 : 110);
+    $("[data-scale-bar]").style.width = width + "px";
+    $("[data-scale]").textContent = `${miles < 1 ? miles : fixed(miles)} mi`;
   }
 
   /* ---------- Pointing at the track ---------- */
@@ -454,11 +470,12 @@ export async function mount(root: HTMLElement) {
   $("[data-ride-any]").addEventListener("click", () => {
     // A developer's switch: ?rdkind=Intermodal (or Coal, Grain, …) rides the nearest train of that kind.
     const kind = new URLSearchParams(location.search).get("rdkind");
+    const [cx, cy] = boardingCentre ? map.toScreen(...boardingCentre) : [map.width / 2, map.height / 2];
     let best = Infinity, which = -1;
     for (let i = 0; i < drawnPieces; i++) {
       if (kind && String(shown[pieceTrain[i]!]?.g.kind) !== kind) continue;
       const [sx, sy] = map.toScreen(pieces[i * 7]!, pieces[i * 7 + 1]!);
-      const d = (sx - map.width / 2) ** 2 + (sy - map.height / 2) ** 2;
+      const d = (sx - cx) ** 2 + (sy - cy) ** 2;
       if (d < best) {
         best = d;
         which = pieceTrain[i]!;
@@ -487,18 +504,44 @@ export async function mount(root: HTMLElement) {
   root.querySelectorAll<HTMLButtonElement>("[data-road]").forEach((b) => b.addEventListener("click", () => pick(focus === b.dataset.road ? null : (b.dataset.road as Road))));
   function pick(road: Road | null) {
     focus = road;
+    tip.hidden = true;
     pressed("[data-road]", (o) => o.dataset.road === road);
     style();
     report();
     placeMarks();
     drawTrains();
+    if (root.dataset.sheet || compact.matches) showPanel(road ? "roads" : "", true);
+    $(".nt-right").scrollTop = 0;
+  }
+  function showPanel(next: string, moveFocus: boolean) {
+    if (next !== "about") boardingCentre = undefined;
+    else if (root.dataset.sheet !== "about") boardingCentre = [map.view.x, map.view.y];
+    root.dataset.sheet = next;
+    tip.hidden = true;
+    pressed("[data-tab]", o => o.dataset.tab === next);
+    if (fitted) fit();
+    if (moveFocus) {
+      const panel = next ? $(`[data-panel="${next}"]`) : canvas;
+      panel.focus({ preventScroll: true });
+      panel.scrollTop = 0;
+    }
   }
   root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b) =>
-    b.addEventListener("click", () => {
-      root.dataset.sheet = root.dataset.sheet === b.dataset.tab ? "" : b.dataset.tab!;
-      pressed("[data-tab]", (o) => o.dataset.tab === root.dataset.sheet);
+    b.addEventListener("click", e => {
+      const next = root.dataset.sheet === b.dataset.tab ? "" : b.dataset.tab!;
+      showPanel(next, !!next && !e.detail);
     }),
   );
+  root.addEventListener("keydown", e => {
+    const tab = root.dataset.sheet;
+    if (e.key === "Escape" && tab && !root.querySelector("dialog[open]")) {
+      showPanel("", false);
+      $(`[data-tab="${tab}"]`).focus({ preventScroll: true });
+    }
+  });
+  compact.addEventListener("change", () => {
+    if (root.dataset.sheet !== "about") showPanel("", false);
+  });
 
   /* ---------- The week's trains ---------- */
   say("Loading the weekly reports");
@@ -674,9 +717,11 @@ export async function mount(root: HTMLElement) {
   }
 
   /* ---------- Terminals ---------- */
+  const measure = document.createElement("canvas").getContext("2d");
+  if (measure) measure.font = "600 11px Inter, sans-serif";
   function placeMarks() {
     if (changingWeek || !weeks.BNSF) return;
-    const out: string[] = [];
+    const points: { road: Road; name: string; sx: number; sy: number; c: string; r: number; hours: number | null }[] = [];
     for (const road of ROADS) {
       if (focus && road !== focus) continue;
       const c = hex(COLOUR[road]!);
@@ -686,12 +731,30 @@ export async function mount(root: HTMLElement) {
         if (sx < -40 || sy < -40 || sx > map.width + 40 || sy > map.height + 40) continue;
         const hours = weeks[road].dwell[name] ?? null;
         const r = 3 + Math.sqrt(Math.max(0, hours ?? 0)) * (focus ? 1.15 : 0.8);
-        out.push(
-          `<g transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)})"><circle r="${r.toFixed(1)}" style="--c:${c}"/>${focus || map.view.scale > 1 / 900 ? `<text x="${(r + 4).toFixed(1)}" y="4">${esc(name.replace(/,.*$/, ""))}${hours !== null ? ` · ${hours.toFixed(1)} h` : ""}</text>` : ""}</g>`,
-        );
+        points.push({ road, name, sx, sy, c, r, hours });
       }
     }
-    marks.innerHTML = out.join("");
+    // Adjacent yards can be less than a pixel apart at national scale.
+    // Keep every marker. Prefer its right-hand label, then left, then the report.
+    const area = open();
+    const labels: { x: number; y: number; end: number }[] = [];
+    marks.innerHTML = points.map(({ road, name, sx, sy, c, r, hours }) => {
+      const text = name.replace(/,.*$/, "") + (hours === null ? "" : ` · ${hours.toFixed(1)} h`);
+      let label = "";
+      if ((focus || map.view.scale > 1 / 900) && Math.abs(sy - area.cy) + 8 < area.height / 2) {
+        const width = (measure?.measureText(text).width ?? text.length * 7) + 4;
+        for (const x of [sx + r + 5, sx - r - 5 - width]) {
+          const end = x + width;
+          if (x < area.cx - area.width / 2 || end > area.cx + area.width / 2 ||
+              labels.some(b => Math.abs(sy - b.y) < 17 && x < b.end + 3 && end + 3 > b.x) ||
+              points.some(b => Math.abs(sy - b.sy) < b.r + 8 && x < b.sx + b.r && end > b.sx - b.r)) continue;
+          label = `<text x="${(x - sx).toFixed(1)}" y="4">${esc(text)}</text>`;
+          labels.push({ x, y: sy, end });
+          break;
+        }
+      }
+      return `<g data-terminal="${esc(name)}" data-carrier="${road}" transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)})"><circle r="${r.toFixed(1)}" style="--c:${c}"/>${label || `<title>${esc(text)}</title>`}</g>`;
+    }).join("");
   }
 
   /* ---------- The panel of reports ---------- */

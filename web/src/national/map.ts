@@ -105,6 +105,29 @@ export interface View {
   scale: number;
 }
 
+/** A side panel takes width from the map. A sheet takes height, even when
+ * the same panel is almost as wide as the entire phone. Coordinates are
+ * relative to the canvas, in CSS pixels. */
+export function mapArea(width: number, height: number, top: number, bottom: number, left = 0, right = width) {
+  // During a resize the controls can transiently occupy all the available space.
+  const x0 = right - left > 24 ? left + 12 : 0, x1 = right - left > 24 ? right - 12 : width;
+  const y0 = bottom - top > 16 ? top + 8 : 0, y1 = bottom - top > 16 ? bottom - 8 : height;
+  return { width: x1 - x0, height: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+}
+
+export function fitCountry(width: number, height: number, area: ReturnType<typeof mapArea>, [x0, y0, x1, y1]: Network["lower48"]): View {
+  const scale = Math.min(area.width * .97 / (x1 - x0), area.height * .97 / (y1 - y0));
+  return { scale, x: (x0 + x1) / 2 - (area.cx - width / 2) / scale, y: (y0 + y1) / 2 + (area.cy - height / 2) / scale };
+}
+
+/** Keep the label and the physical length in agreement, even at street scale. */
+export function mapScale(scale: number, pixels: number) {
+  const limit = pixels / (1609.344 * scale);
+  const power = 10 ** Math.floor(Math.log10(limit));
+  const miles = Number(((limit >= power * 5 ? 5 : limit >= power * 2 ? 2 : 1) * power).toPrecision(1));
+  return { miles, width: miles * 1609.344 * scale };
+}
+
 export class NationalMap {
   readonly gl: WebGL2RenderingContext;
   private program: WebGLProgram;
