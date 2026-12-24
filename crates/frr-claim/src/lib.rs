@@ -47,7 +47,7 @@ pub use cut::{
     ReleaseEligibility, ResolvedCut, cut_id, release_eligibility, resolve, source_release,
     verify_resolved_cut,
 };
-pub use frr_core::ids::Mode;
+pub use frr_core::ids::{ClaimRef, Mode};
 pub use guard::{
     AnchorDeliveryVintageGuard, ClaimGuard, ClaimGuardMeta, ClaimUse, CurrentUseView,
     DependencyHeadStatus, EmitClaims, FixtureEvidence, FixtureGateUse, FixtureVerdict, GrantWindow,
