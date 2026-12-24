@@ -2,11 +2,12 @@
 import { facts as readFacts, network, tile, type Facts, type Network, type Route, type Service, type Terminal } from "./data";
 import { NationalMap } from "./map";
 import { Boarding } from "../ride/session";
+import type { CarModel } from "../ride/consist";
 import { boardable, crossing, openingTrain, type Passage } from "../ride/places";
 import type { Asset, ReliefIndex } from "../ride/relief";
 import { CARS, KINDS, ROADS, WEEK, plan, stretch, timeAll, trains, week, type Group, type Road, type Week } from "./ops";
 
-declare const __NATIONAL__: { lines: string; facts: string; routes: string; terminals: string; service: string; tiles: string; line: string; fleet: string; kits: string; packs: Record<string, string>; source: string; relief: ReliefIndex; stock: Record<string, Asset> };
+declare const __NATIONAL__: { lines: string; facts: string; routes: string; terminals: string; service: string; tiles: string; line: string; fleet: CarModel[]; kits: string; packs: Record<string, string>; source: string; relief: ReliefIndex; stock: Record<string, Asset> };
 const urls = __NATIONAL__;
 
 const COLOUR: Record<string, [number, number, number]> = {
@@ -281,28 +282,33 @@ export async function mount(root: HTMLElement) {
   }).observe(canvas);
 
   /* ---------- Close in: full shapes, a tile at a time ---------- */
-  const loaded = new Set<string>(), loading = new Set<string>();
+  const requested = new Set<string>();
+  let loading = 0;
   const tiles = new Set(net.tiles.map(([x, y]) => `${x}_${y}`));
   function fetchTiles() {
     if (map.view.scale < 1 / 60) return;
     const [x0, y1] = map.toMap(0, 0), [x1, y0] = map.toMap(map.width, map.height);
     const want: string[] = [];
     // A link sits in the tile of its first point, so links reaching in from a neighbour need that neighbour too.
-    for (let tx = Math.floor(x0 / net.tile) - 1; tx <= Math.floor(x1 / net.tile); tx++)
-      for (let ty = Math.floor(y0 / net.tile) - 1; ty <= Math.floor(y1 / net.tile); ty++) {
+    for (let tx = Math.floor(x0 / net.tile) - 1; tx <= Math.floor(x1 / net.tile) + 1; tx++)
+      for (let ty = Math.floor(y0 / net.tile) - 1; ty <= Math.floor(y1 / net.tile) + 1; ty++) {
         const k = `${tx}_${ty}`;
-        if (tiles.has(k) && !loaded.has(k) && !loading.has(k)) want.push(k);
+        if (tiles.has(k) && !requested.has(k)) want.push(k);
       }
-    for (const k of want.slice(0, Math.max(0, 6 - loading.size))) {
-      loading.add(k);
-      tile(`${urls.tiles}/${k}.bin.gz`)
+    // A failed detail tile leaves its overview in place. Retrying in the
+    // completion handler would keep the same request running indefinitely.
+    for (const k of want.slice(0, 6 - loading)) {
+      requested.add(k);
+      loading++;
+      tile(`${urls.tiles}/${k}.bin.gz`, AbortSignal.timeout(8000))
         .then((t) => {
-          loaded.add(k);
           map.addTile(k, t);
+          // A paused train still has to follow the new, more detailed line.
+          if (!playing) moved();
         })
         .catch((e) => console.warn(`Tile ${k}:`, e))
         .finally(() => {
-          loading.delete(k);
+          loading--;
           fetchTiles();
         });
     }
@@ -391,7 +397,7 @@ export async function mount(root: HTMLElement) {
     board.disabled = !ready;
     board.title = ready ? `Replay the ${p!.g.road} ${p!.g.kind.toLowerCase()} train at ${p!.stop.label}` :
       changingWeek || p ? "Timing this passage…" : "No passage at this stop this week";
-    board.querySelector("span")!.textContent = !ready && p ? "Timing…" : p || !passages.length ? "Ride in 3D" : "No trip";
+    board.querySelector("span")!.textContent = changingWeek || (!ready && p) ? "Timing…" : p || !passages.length ? "Ride in 3D" : "No trip";
   };
   stop.addEventListener("change", setBoard);
   board.addEventListener("click", () => {
@@ -416,20 +422,19 @@ export async function mount(root: HTMLElement) {
     const title = `${g.road} ${g.kind.toLowerCase()} train · ${g.route.from} to ${g.route.to}`;
     boarding.board(trigger, playing, title, async (session, host) => {
       const { signal } = session;
-      const [{ ride }, line, fleet] = await Promise.all([
+      const [{ ride }, line] = await Promise.all([
         import("../ride/ride"),
         fetch(urls.line, { signal }).then((r) => {
           if (!r.ok) throw Error(`Train model unavailable (HTTP ${r.status}).`);
           return r.json();
         }),
-        urls.fleet ? fetch(urls.fleet, { signal }).then((r) => r.ok ? r.json() : []).catch(() => []) : [],
       ]);
       session.signal.throwIfAborted();
       await ride({
         host, session, ...selected,
         relief: urls.relief, stock: urls.stock, stop: replay?.stop,
         tiles: urls.tiles,
-        line, fleet,
+        line, fleet: urls.fleet,
         kits: urls.kits || undefined,
         packs: [urls.packs[g.road], urls.packs.fleet].filter((u): u is string => !!u),
         source: urls.source,
@@ -574,10 +579,20 @@ export async function mount(root: HTMLElement) {
   let weekTimer = 0;
   slider.addEventListener("input", () => {
     changingWeek = true;
-    rideButton.disabled = true;
-    setBoard();
     ++generation;
     w = +slider.value;
+    // Remove the previous week's positions and values before relabelling
+    // the clock, including while the visitor holds the slider down.
+    groups = [];
+    passages = [];
+    tip.hidden = true;
+    marks.replaceChildren();
+    setBoard();
+    drawTrains();
+    engine.dataset.engine = "busy";
+    ran.title = "";
+    ran.textContent = "Preparing the new week…";
+    $("[data-report]").textContent = "Loading the selected week…";
     $("[data-week-label]").textContent = `Reports for the week of ${day(reports.weeks[w]!)}`;
     clearTimeout(weekTimer);
     weekTimer = window.setTimeout(() => {
@@ -647,7 +662,7 @@ export async function mount(root: HTMLElement) {
 
   /* ---------- Terminals ---------- */
   function placeMarks() {
-    if (!weeks.BNSF) return;
+    if (changingWeek || !weeks.BNSF) return;
     const out: string[] = [];
     for (const road of ROADS) {
       if (focus && road !== focus) continue;
@@ -678,7 +693,7 @@ export async function mount(root: HTMLElement) {
   }
   function report() {
     const panel = $("[data-report]");
-    if (!weeks.BNSF || !svc) return;
+    if (changingWeek || !weeks.BNSF || !svc) return;
     const timed = groups.filter((g) => g.transit !== null);
     if (!focus) {
       panel.innerHTML = `<h2>The week's reports</h2><p class="nt-note">Week of ${day(svc!.weeks[w]!)}, as each railroad reported it to the Surface Transportation Board. Pick a railroad for its terminals and trains.</p>

@@ -277,7 +277,9 @@ export function trains(groups: Group[], t: number, each: (m: Moving) => void, dw
       const elapsed = t - (g.phase + k * g.every);
       if (elapsed < 0) continue;
       if (elapsed >= g.transit) {
-        staying++;
+        // The candidate at the lower boundary may already have left,
+        // including a zero-dwell train at the instant its rear clears.
+        if (elapsed < g.transit + g.dwellMs) staying++;
         continue;
       }
       const head = Math.min(g.mm, elapsed * g.pace);

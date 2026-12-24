@@ -39,13 +39,17 @@ export async function fullShapes(links: Iterable<number>, net: Network, tilesUrl
     if (dx && dy) keys.add(`${tx + dx}_${ty + dy}`);
   }
   const have = new Set(net.tiles.map(([x, y]) => `${x}_${y}`));
+  // Full bends are optional. Bound their combined wait, then use the
+  // thinned shapes from this same map edition for any missing links.
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(1500)]);
   const loaded = await Promise.all(
     [...keys].filter((k) => have.has(k)).map(async (k) => {
       const url = `${tilesUrl}/${k}.bin.gz`;
       const cached = tileCache.get(url);
       if (cached) return cached;
-      const result = await tile(url, signal).catch(() => null);
+      const result = await tile(url, deadline).catch(() => null);
       signal.throwIfAborted();
+      if (deadline.aborted) return null;
       if (result) tileCache.set(url, result);
       return result;
     }),
@@ -91,17 +95,19 @@ export class Route {
   private legS: Float64Array;
   /** Each leg's link, for the facts about the track a station is on. */
   readonly legLinks: Int32Array;
+  readonly simplified: boolean;
   readonly origin: Place;
   readonly scale: number;
   private ox: number;
   private oy: number;
 
-  private constructor(p: { x: Float64Array; z: Float64Array; legMm: Float64Array; legS: Float64Array; legLinks: Int32Array; ox: number; oy: number; scale: number }, readonly heights: Heights, readonly relief: Relief) {
+  private constructor(p: { x: Float64Array; z: Float64Array; legMm: Float64Array; legS: Float64Array; legLinks: Int32Array; ox: number; oy: number; scale: number; simplified: boolean }, readonly heights: Heights, readonly relief: Relief) {
     this.x = p.x;
     this.z = p.z;
     this.legMm = p.legMm;
     this.legS = p.legS;
     this.legLinks = p.legLinks;
+    this.simplified = p.simplified;
     this.ox = p.ox;
     this.oy = p.oy;
     this.scale = p.scale;
@@ -174,7 +180,9 @@ export class Route {
     }
     const legMm = Float64Array.from(legs.map((i) => g.at[i]!).concat(g.at[last + 1] ?? g.mm));
     const legS = Float64Array.from(raw.legSample.map((k) => along[Math.min(along.length - 1, k)]!));
-    const route = { x, z, legMm, legS, legLinks: Int32Array.from(legs.map((i) => g.links[i]!)), ox: originPoint[0], oy: originPoint[1], scale };
+    const legLinks = Int32Array.from(legs, i => g.links[i]!);
+    const simplified = legLinks.some(link => !shapes.has(link));
+    const route = { x, z, legMm, legS, legLinks, ox: originPoint[0], oy: originPoint[1], scale, simplified };
     return new Route(route, heights, relief);
   }
 

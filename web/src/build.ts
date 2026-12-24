@@ -200,7 +200,9 @@ const nationalData = {
   tiles: tileDir,
   // The 3D view of one train: the stage's engine and cars, the extra cars, and the cast parts if they are current.
   line: stage.line,
-  fleet: existsSync(join(root, "data/national/fleet.json")) ? nationalFile("fleet.json") : "",
+  // These two short records also enter rideStamp. A train's equipment
+  // shouldn't depend on the outcome of a separate request while boarding.
+  fleet: JSON.parse(readFileSync(join(nationalDir, "fleet.json"), "utf8")),
   kits: stage.kits,
   packs,
   source: stage.source,
