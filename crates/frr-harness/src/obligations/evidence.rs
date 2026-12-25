@@ -16,7 +16,7 @@ const PIN: &str = "6ac496984e2e968aff3ce1502c541d4d2c9175f81d31a4cbe798f9396cfa6
 const INDEX: &str = "docs/delivery/_index.jsonl";
 const LANES: [&str; 2] = ["x86_64-linux", "aarch64-macos"];
 const MUTANTS: &str = include_str!("../../mutations/registry.toml");
-// Owner-reviewed 2026-12-24. Pin the complete ordered scopes, excluding
+// Owner-reviewed 2026-12-24 (Gauge) and 2026-12-25 (runtime). Pin the complete ordered scopes, excluding
 // only filing state. The historical reader continues to pin WEEK_ONE.
 const FORECAST: &str = "PO-EPI-13";
 fn migration(id: &str) -> Option<&'static str> {
@@ -26,6 +26,10 @@ fn migration(id: &str) -> Option<&'static str> {
         "PO-EPI-3" => "sha256:f6da9e1f7bfe900660835c3444a89bdbe509bdce136f5f5a34030c3a8539abfa",
         "PO-EPI-4" => "sha256:796504b65906e38778196530b6039817efd8eb915042ebb735309458f8bda0b1",
         FORECAST => "sha256:9fccaa2b33589a4f5608cf0800de76f6e5bc7c433db5f6be4b39d747c2269e92",
+        "PO-RT-1" => "sha256:973dc70a3b7596685a578949b7805779eba3fa85c6a77782fbeb43ae6cd8f95b",
+        "PO-RT-2" => "sha256:4e99175d492bfd10d9eced984f63a6754b8773a026129a41c09a56d04c30d577",
+        "PO-RT-3" => "sha256:03e374b4badd9c9cfa67d0b6299d2d28521ab1388255c00b68053e6742c14438",
+        "PO-RT-4" => "sha256:4a7afcc20de179745635db368506b5b068fed175ab8c2620517943fa5c8dc196",
         _ => return None,
     })
 }
@@ -97,22 +101,21 @@ impl Snapshot {
         let mut superseded = BTreeSet::new();
         let mut prev = format!("sha256:{}", "0".repeat(64));
         for (i, line) in index.lines().enumerate() {
-            let row: IndexRow =
-                serde_json::from_str(line).map_err(|e| format!("{INDEX}:{}: {e}", i + 1))?;
+            let source = format!("{INDEX}:{}", i + 1);
+            let row: IndexRow = serde_json::from_str(line).map_err(|e| format!("{source}: {e}"))?;
             if row.prev != prev
                 || !is_sha256_digest(&row.sha256)
                 || row.filed_at.is_empty()
                 || paths.contains_key(&row.path)
             {
                 return Err(format!(
-                    "{INDEX}:{}: broken chain or repeated object {}",
-                    i + 1,
+                    "{source}: broken chain or repeated object {}",
                     row.path
                 ));
             }
             if let Some(old) = row.supersedes {
                 if !paths.contains_key(&old) {
-                    return Err(format!("{INDEX}:{}: missing predecessor {old}", i + 1));
+                    return Err(format!("{source}: missing predecessor {old}"));
                 }
                 superseded.insert(old);
             }
@@ -230,12 +233,10 @@ fn evaluate_rows(
     if let Err(e) = current.validate_against_plan(plan) {
         report.errors.push(format!("live plan: {e}"));
     }
-    for old in baseline.entries() {
-        if current.get(old.row.id.as_str()).is_none() {
-            report
-                .errors
-                .push(format!("{} missing from live registry", old.row.id));
-        }
+    for id in baseline.live_ids().difference(&current.live_ids()) {
+        report
+            .errors
+            .push(format!("{id} missing from live registry"));
     }
     for old in baseline.tombstones() {
         if !current.tombstones().contains(old) {
@@ -272,11 +273,15 @@ fn evaluate_rows(
             Some(pin) => scope_digest(&entry.row)? != pin,
             None => old.is_some_and(|o| o.row != entry.row),
         };
-        let status = match (old, &entry.status) {
+        let result = match (old, &entry.status) {
             (Some(old), _) if changed || old.plan_line != entry.plan_line => {
                 Err("foundation changed; reviewed migration required".to_owned())
             }
-            (_, ObligationStatus::Pending) => Ok("pending"),
+            (_, ObligationStatus::Pending) => {
+                report.pending += 1;
+                report.results.insert(id.into(), "pending".into());
+                continue;
+            }
             (None, _) => Err("new obligation must start pending".into()),
             (_, ObligationStatus::Evidenced { receipts }) => verify(
                 &ledger,
@@ -285,15 +290,10 @@ fn evaluate_rows(
                 fixtures,
                 report.candidate.as_deref(),
                 &rules,
-            )
-            .map(|()| "substantiated"),
+            ),
         };
-        let verdict = match status {
-            Ok("pending") => {
-                report.pending += 1;
-                "pending".into()
-            }
-            Ok(_) => {
+        let verdict = match result {
+            Ok(()) => {
                 report.substantiated += 1;
                 "substantiated".into()
             }
@@ -383,6 +383,8 @@ fn verify(
     candidate: Option<&str>,
     rules: &Rules,
 ) -> Result<(), String> {
+    // BD-0080 owns the slice contract. Neither half can stand in for the other.
+    let split = row.id.as_str() == "PO-RT-1";
     let mut lanes = BTreeSet::new();
     let mut profile = None;
     let scope = scope_digest(row)?;
@@ -409,24 +411,20 @@ fn verify(
                 receipt.commit
             ));
         }
-        if !LANES.contains(&receipt.lane.as_str()) || !lanes.insert(receipt.lane.clone()) {
+        let lane = (receipt.lane.clone(), split && receipt.bead == "BD-0080");
+        if !LANES.contains(&receipt.lane.as_str()) || !lanes.insert(lane) {
             return Err(format!("{path}: wrong or repeated host {}", receipt.lane));
         }
-        if !matches!(summary.profile.as_str(), "debug" | "release")
-            || profile
-                .replace(summary.profile.clone())
-                .is_some_and(|p| p != summary.profile)
-        {
+        let shared = profile.get_or_insert_with(|| summary.profile.clone());
+        if !matches!(shared.as_str(), "debug" | "release") || *shared != summary.profile {
             return Err(format!("{path}: inconsistent profile"));
         }
+        let prefix = format!("docs/delivery/receipts/{}/{}-", receipt.bead, receipt.date);
         if receipt.kind != "unit_tests"
             || !receipt.runner.is_null()
             || !receipt.run_dir_digest.is_null()
             || receipt.date.len() != 10
-            || !path.starts_with(&format!(
-                "docs/delivery/receipts/{}/{}-",
-                receipt.bead, receipt.date
-            ))
+            || !path.starts_with(&prefix)
         {
             return Err(format!("{path}: wrong kind, filing date or producer"));
         }
@@ -449,7 +447,7 @@ fn verify(
         }
         check_runs(&receipt, row, &artifacts, rules).map_err(|e| format!("{path}: {e}"))?;
     }
-    if !LANES.iter().all(|lane| lanes.contains(*lane)) {
+    if lanes.len() != LANES.len() * (1 + usize::from(split)) {
         return Err(format!("required hosts {LANES:?}, found {lanes:?}"));
     }
     Ok(())
@@ -486,30 +484,55 @@ fn check_runs(
     let mutants = report["mutants"].as_array().ok_or("missing mutant runs")?;
     let mut suites = BTreeSet::new();
     let mut required = BTreeSet::new();
-    let forecast = row.id.as_str() == FORECAST;
-    let gauge = !forecast && migration(row.id.as_str()).is_some();
-    if (forecast && receipt.bead != "BD-0023.3") || (gauge && receipt.bead != "BD-0070") {
-        return Err(format!("wrong {} receipt producer", row.id));
+    let po = row.id.as_str();
+    let slice = receipt.bead == "BD-0080";
+    let forecast = po == FORECAST;
+    let runtime = migration(po).is_some() && po.starts_with("PO-RT-");
+    let gauge = migration(po).is_some() && !forecast && !runtime;
+    let owner = match po {
+        FORECAST => "BD-0023.3",
+        _ if gauge => "BD-0070",
+        "PO-RT-1" if slice => "BD-0080",
+        "PO-RT-1" | "PO-RT-4" => "BD-0046.3",
+        "PO-RT-2" => "BD-0046.1",
+        "PO-RT-3" => "BD-0046.2",
+        _ => &receipt.bead,
+    };
+    if receipt.bead != owner {
+        return Err(format!("wrong {po} receipt producer"));
     }
+    let mut controls = BTreeSet::new();
+    let mut selected = 0;
     for (index, id) in row.mutations.iter().enumerate() {
+        if po == "PO-RT-1" && (index == 2) != slice {
+            continue;
+        }
+        selected += 1;
         let Some(rule) = rules.mutant.iter().find(|r| r.id == id.as_str()) else {
             return Err(format!("unregistered mutant {id}"));
         };
-        // The reviewed row pins four admission IDs followed by four close
-        // IDs. An integration receipt cannot reassign either producer.
-        let suite = rule.test.as_str();
-        let expected = match (forecast, index) {
-            (true, 0..4) => ("BD-0022.1", "forecast_admit"),
-            (true, _) => ("BD-0022.2", "lib:forecast::close::tests"),
-            _ => (receipt.bead.as_str(), suite),
+        // Ordered scopes pin these producer partitions. A lib: filter is a
+        // mutation baseline. An unfiltered binary proves the movement cases.
+        let (producer, package, suite) = match (po, index) {
+            (FORECAST, 0..4) => ("BD-0022.1", package, "forecast_admit"),
+            (FORECAST, _) => ("BD-0022.2", package, "lib:forecast::close::tests"),
+            ("PO-RT-1", 2) => (owner, package, "lib:sweep::tests"),
+            ("PO-RT-1", _) => (owner, package, "lib:job::rt1_drain::tests"),
+            ("PO-RT-2", 3) => (owner, "frr-runtime", "lib:native_store::rt2::tests"),
+            ("PO-RT-2", _) => (owner, package, "lib:suite::memory::tests"),
+            ("PO-RT-3", _) => (owner, package, "lib:lab::rt3::tests"),
+            ("PO-RT-4", _) => (owner, package, "lib:lab::rt4::tests"),
+            _ => (owner, package, rule.test.as_str()),
         };
-        if rule.package != package
-            || (rule.bead.as_str(), suite) != expected
-            || rule.kills.is_empty()
-        {
+        let binding = (
+            rule.bead.as_str(),
+            rule.package.as_str(),
+            rule.test.as_str(),
+        );
+        if binding != (producer, package, suite) || rule.kills.is_empty() {
             return Err(format!("wrong producer or missing kill selector for {id}"));
         }
-        suites.insert(suite);
+        controls.insert((package, suite));
         let control = baselines
             .iter()
             .find(|b| b["test"] == suite && b["package"] == package)
@@ -537,11 +560,17 @@ fn check_runs(
         {
             return Err(format!("inactive, invalid or surviving mutant {id}"));
         }
-        required.extend(kills.iter().map(|k| format!("{suite}::{k}")));
+        let target = if runtime {
+            format!("{package}/lib")
+        } else {
+            suites.insert(suite);
+            suite.to_owned()
+        };
+        required.extend(kills.iter().map(|k| format!("{target}::{k}")));
     }
     let summary = &report["summary"];
-    if mutants.len() != row.mutations.len()
-        || baselines.len() != suites.len()
+    if mutants.len() != selected
+        || baselines.len() != controls.len()
         || summary["registered"] != rules.mutant.len()
         || summary["killed"] != mutants.len()
         || summary["survived"] != 0
@@ -555,18 +584,25 @@ fn check_runs(
     if forecast {
         suites.insert("po_epi_13");
     }
+    if runtime {
+        for selector in &row.tests {
+            let name = selector.as_str();
+            let (binary, test) = name.split_once("::").ok_or("missing runtime binary")?;
+            if po != "PO-RT-1" || test.starts_with("sweep::tests::") == slice {
+                suites.insert(binary);
+                required.insert(name.to_owned());
+            }
+        }
+    }
     if artifacts.len() != 1 + 2 * suites.len() {
         return Err("artifact roster differs".into());
     }
     for suite in suites {
         let list = artifact(&format!("list:{suite}"))?;
         let out = artifact(&format!("stdout:{suite}"))?;
-        let names: Vec<_> = list
-            .lines()
-            .filter_map(|line| line.strip_suffix(": test"))
-            .collect();
-        let mut remaining: BTreeSet<_> = names.iter().copied().collect();
-        let count = names.len();
+        let names = list.lines().filter_map(|l| l.strip_suffix(": test"));
+        let mut remaining: BTreeSet<_> = names.clone().collect();
+        let count = remaining.len();
         // A green summary cannot erase an earlier failed/ignored case or a
         // second run pasted into this capture. Check the entire case stream.
         let headers = out.lines().filter(|l| l.starts_with("running "));
@@ -581,7 +617,7 @@ fn check_runs(
             .filter_map(|l| l.strip_prefix("test "))
             .filter(|l| !l.starts_with("result:"));
         if count == 0
-            || count != remaining.len()
+            || count != names.clone().count()
             || ((gauge || (forecast && suite == "po_epi_13")) && count != row.tests.len())
             || !headers.eq([header.as_str()])
             || !results.eq([last])
@@ -594,7 +630,7 @@ fn check_runs(
         {
             return Err(format!("invalid selection or incomplete run for {suite}"));
         }
-        observed.extend(names.into_iter().map(|t| format!("{suite}::{t}")));
+        observed.extend(names.map(|t| format!("{suite}::{t}")));
     }
     // The reviewed DR controls use PO-DET-8 as a group label. A lexical
     // PO match is insufficient, including on a green unmutated binary.
@@ -618,7 +654,7 @@ fn check_runs(
         if observed != required {
             return Err("test selection differs from reviewed PO-DET-8 inventory".into());
         }
-    } else {
+    } else if !runtime {
         for name in row
             .tests
             .iter()

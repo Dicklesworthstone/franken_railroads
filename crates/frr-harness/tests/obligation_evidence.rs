@@ -16,6 +16,9 @@ use std::{
     },
 };
 
+#[path = "obligation_evidence/runtime.rs"]
+mod runtime;
+
 const PO: &str = "PO-DET-8";
 const FORECAST: &str = "PO-EPI-13";
 const GAUGE: [&str; 4] = ["PO-EPI-1", "PO-EPI-2", "PO-EPI-3", "PO-EPI-4"];
@@ -156,6 +159,19 @@ fn with_selectors(tests: &[&str], mutations: &[&str]) -> String {
                 1,
             );
         }
+        for po in runtime::IDS {
+            let row = &live.get(po).unwrap().row;
+            let number = po.strip_prefix("PO-RT-").unwrap();
+            base = base.replacen(
+                &format!("tests = [\"{po}\"]\nmutations = [\"mut-po-rt-{number}\"]"),
+                &format!(
+                    "tests = {}\nmutations = {}",
+                    json!(row.tests),
+                    json!(row.mutations)
+                ),
+                1,
+            );
+        }
         base
     });
     base.replacen(
@@ -209,7 +225,19 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
         .collect();
     let rules: toml::Value = toml::from_str(include_str!("../mutations/registry.toml")).unwrap();
     let registered = rules["mutant"].as_array().unwrap().len();
-    for (arch, os) in [("x86_64", "linux"), ("aarch64", "macos")] {
+    let hosts = [("x86_64", "linux"), ("aarch64", "macos")];
+    for ((arch, os), &component) in hosts.into_iter().flat_map(|host| {
+        runtime::producers(po)
+            .iter()
+            .map(move |producer| (host, producer))
+    }) {
+        let rt = !component.is_empty();
+        if (plant == "missing-slice" && component == "BD-0080")
+            || (plant == "missing-drain" && component == "BD-0046.3")
+            || (plant == "one-slice-host" && component == "BD-0080" && os == "macos")
+        {
+            continue;
+        }
         let lane = format!("{arch}-{os}");
         let defect = if arch == "x86_64" { plant } else { "" };
         let bead = match (forecast, defect) {
@@ -217,6 +245,8 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
             (true, _) => "BD-0023.3",
             (false, "wrong-producer") if gauge => "BD-0023.3",
             (false, _) if gauge => "BD-0070",
+            (_, "wrong-producer") if rt => "BD-0046",
+            _ if rt => component,
             _ => "BD-0344",
         };
         fs::create_dir_all(dir.join("docs/delivery/receipts").join(bead)).unwrap();
@@ -232,18 +262,28 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
                 .iter()
                 .find(|rule| rule["id"].as_str() == Some(id.as_str()))
                 .unwrap();
+            let source = rule["bead"].as_str().unwrap();
+            if rt && source != component {
+                continue;
+            }
+            let package = if rt {
+                rule["package"].as_str().unwrap()
+            } else {
+                package
+            };
             let suite = rule["test"].as_str().unwrap();
             let owner = match (defect, suite) {
                 ("swap-producer", "forecast_admit") => "BD-0022.2",
                 ("swap-producer", "lib:forecast::close::tests") => "BD-0022.1",
-                _ => rule["bead"].as_str().unwrap(),
+                ("swap-producer", "lib:sweep::tests") => "BD-0046.3",
+                _ => source,
             };
             let kills = rule["kills"].as_array().unwrap();
             let names = suites.entry(suite).or_default();
             if names.is_empty() {
                 controls.push(json!({"test":suite,"package":package,"ok":defect!="control","exit_code":0,"reason":null}));
             }
-            if !forecast && !gauge {
+            if !forecast && !gauge && !rt {
                 let expected = match id.as_str() {
                     "mut-dr-13-midpoint" => json!(["case13_bounded_never_point", "case13_control"]),
                     "mut-dr-14-units" => json!(["case14_compile_fail"]),
@@ -255,7 +295,21 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
             mutations.push(json!({"id":id,"package":package,"test":suite,"bead":owner,"kills":kills,"failed":kills,
                 "activation":if defect=="inactive"{0}else{1},"exit_code":101,"verdict":if defect=="survived"{"Survived"}else{"Killed"},"reason":null}));
         }
-        if forecast {
+        if rt {
+            // Lib filters identify mutation baselines. The acceptance
+            // artifacts themselves come from the whole test binaries.
+            suites = runtime::captures(row, defect);
+            match defect {
+                "missing-mutant" => {
+                    mutations.pop().unwrap();
+                }
+                "wrong-package" => mutations.last_mut().unwrap()["package"] = json!("frr-bench"),
+                "missing-baseline" => {
+                    controls.pop().unwrap();
+                }
+                _ => {}
+            }
+        } else if forecast {
             if defect != "missing-target" {
                 let names = suites.entry("po_epi_13").or_default();
                 names.extend(CASES.map(|t| t.strip_prefix("po_epi_13::").unwrap()));
@@ -324,7 +378,8 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
         }
         for (suite, names) in suites {
             let mut list = String::new();
-            let mut stdout = format!("running {} tests\n", names.len());
+            let plural = if names.len() == 1 { "" } else { "s" };
+            let mut stdout = format!("running {} test{plural}\n", names.len());
             if defect == "conflicting-case" {
                 stdout.push_str(&format!("test {} ... FAILED\n", names.first().unwrap()));
             }
@@ -344,14 +399,14 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
             }
             stdout.push_str(&format!("\ntest result: ok. {} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n",names.len()));
             for (name, data) in [("list", list), ("stdout", stdout)] {
-                let path = format!("{lane}-{suite}-{name}");
+                let path = format!("{bead}-{lane}-{}-{name}", suite.replace('/', "-"));
                 fs::write(dir.join(&path), &data).unwrap();
                 artifacts.push(json!({"role":format!("{name}:{suite}"),"path":path,"sha256":hash(data.as_bytes()),"exit_code":0}));
             }
         }
         let report=json!({"schema":"frr-mutation-report/1","commit":CANDIDATE,"host":{"arch":arch,"os":os},"baselines":controls,"mutants":mutations,
             "summary":{"registered":registered,"killed":mutations.len(),"survived":0,"invalid_run":0}}).to_string();
-        let file = format!("{lane}-mutations.json");
+        let file = format!("{bead}-{lane}-mutations.json");
         fs::write(dir.join(&file), &report).unwrap();
         artifacts.push(
             json!({"role":"mutations","path":file,"sha256":hash(report.as_bytes()),"exit_code":0}),

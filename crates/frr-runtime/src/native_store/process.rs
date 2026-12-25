@@ -29,12 +29,17 @@ pub(super) fn barrier(root: &Path, cut: &str, seed: u64) -> ! {
 }
 
 pub(super) fn kill_writer(root: &Path, cut: &str, seed: u64, name: &str) -> u32 {
+    // libtest prints a second run header even when the writer stops at
+    // the barrier. Keep its transcript next to the seed and leave stderr
+    // attached. Only the parent may report completed cases to the verifier.
+    let transcript = root.join(format!("writer-{cut}-{seed}.stdout"));
     let mut child = Command::new(env::current_exe().unwrap())
         .args(["--exact", name, "--nocapture", "--test-threads=1"])
         .env("FRR_STORE_WRITER_DIR", root)
         .env("FRR_STORE_WRITER_SEED", seed.to_string())
         .env_remove("FRR_RT2_OUTPUT")
         .stdin(Stdio::piped())
+        .stdout(File::create_new(&transcript).expect("fresh writer transcript"))
         .spawn()
         .expect("launch writer child");
     let pid = child.id();
@@ -56,5 +61,10 @@ pub(super) fn kill_writer(root: &Path, cut: &str, seed: u64, name: &str) -> u32 
     let status = child.wait().expect("reap owned writer");
     assert!(reached, "writer pid={pid} timed out before {cut:?}");
     assert_eq!(status.signal(), Some(9), "expected SIGKILL of pid={pid}");
+    let log = std::fs::read_to_string(&transcript).expect("writer test stream");
+    assert!(
+        log.lines().any(|line| line == "running 1 test"),
+        "pid={pid} {name} did not isolate the child run in {transcript:?}"
+    );
     pid
 }

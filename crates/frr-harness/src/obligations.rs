@@ -61,6 +61,12 @@ crate::define_mutant!(
 );
 
 macro_rules! validated_newtype {
+    ($name:ident, token $kind:literal, $doc:literal) => {
+        validated_newtype!($name, $doc, |v| is_clean_token(v), |id, v| malformed(
+            id,
+            format!("invalid {} `{v}`", $kind)
+        ));
+    };
     ($name:ident, $doc:literal, |$v:ident| $pred:expr, |$id:ident, $val:ident| $err:expr) => {
         #[doc = $doc]
         #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -125,36 +131,11 @@ validated_newtype!(
         && v.split('/').all(|s| !s.is_empty() && s != "." && s != ".."),
     |id, v| malformed(id, format!("invalid workspace-relative crate_path `{v}`"))
 );
-validated_newtype!(
-    TestId,
-    "Plan test identifier (`T-<AREA>-n`, `TA-n`, or the PO id itself; §39.3).",
-    |v| is_clean_token(v),
-    |id, v| malformed(id, format!("invalid test id `{v}`"))
-);
-validated_newtype!(
-    MutationId,
-    "Named potency mutation identifier (§39.3, §39.6).",
-    |v| is_clean_token(v),
-    |id, v| malformed(id, format!("invalid mutation id `{v}`"))
-);
-validated_newtype!(
-    FixtureId,
-    "Permanent counterexample fixture identifier (§39.3, §39.5; OPEN CV-14 week-one home).",
-    |v| is_clean_token(v),
-    |id, v| malformed(id, format!("invalid fixture id `{v}`"))
-);
-validated_newtype!(
-    DoctorCheckId,
-    "Registered `frr doctor` check identifier (§0.2 condition 7, §39.3).",
-    |v| is_clean_token(v),
-    |id, v| malformed(id, format!("invalid doctor_check id `{v}`"))
-);
-validated_newtype!(
-    ReceiptRef,
-    "Evidence receipt path or content address advancing an obligation (HYPOTHESIS, BD-0047.2).",
-    |v| is_clean_token(v),
-    |id, v| malformed(id, format!("invalid receipt reference `{v}`"))
-);
+validated_newtype!(TestId, token "test id", "Plan test identifier (`T-<AREA>-n`, `TA-n`, or the PO id itself; §39.3).");
+validated_newtype!(MutationId, token "mutation id", "Named potency mutation identifier (§39.3, §39.6).");
+validated_newtype!(FixtureId, token "fixture id", "Permanent counterexample fixture identifier (§39.3, §39.5; OPEN CV-14 week-one home).");
+validated_newtype!(DoctorCheckId, token "doctor_check id", "Registered `frr doctor` check identifier (§0.2 condition 7, §39.3).");
+validated_newtype!(ReceiptRef, token "receipt reference", "Evidence receipt path or content address advancing an obligation (HYPOTHESIS, BD-0047.2).");
 validated_newtype!(
     VerbId,
     "Cab verb identifier (`frr-verbs`, §0.2 condition 4, §39.3).",
@@ -196,24 +177,15 @@ impl Determinism {
     }
 }
 
-/// Validated §39.2 / §8.3 claim-type string wrapper.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct ClaimType(String);
-impl ClaimType {
-    pub fn new(id: &str, value: impl Into<String>) -> Result<Self, ObligationError> {
-        let v = value.into();
-        if VALID_CLAIM_TYPES.contains(&v.as_str()) {
-            Ok(Self(v))
-        } else {
-            Err(ObligationError::InvalidClaimType {
-                id: id.into(),
-                value: v,
-            })
-        }
+validated_newtype!(
+    ClaimType,
+    "Validated §39.2 / §8.3 claim-type string wrapper.",
+    |v| VALID_CLAIM_TYPES.contains(&v),
+    |id, v| ObligationError::InvalidClaimType {
+        id: id.into(),
+        value: v
     }
-}
-crate::impl_str_newtype!(ClaimType);
+);
 validated_newtype!(
     GuaranteeKind,
     "Validated D2 §8.3 `GuaranteeKind` string wrapper (`frr-claim` owns the enum).",
@@ -325,6 +297,9 @@ pub enum ObligationError {
 
 impl fmt::Display for ObligationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut inventory = |kind: &str, what: &str, items: &[String]| {
+            write!(f, "{kind} {} {what}: {}", items.len(), items.join(", "))
+        };
         match self {
             Self::Io(m) => write!(f, "obligation registry I/O error: {m}"),
             Self::Parse(m) => write!(f, "obligation registry TOML parse error: {m}"),
@@ -367,26 +342,15 @@ impl fmt::Display for ObligationError {
                 write!(f, "malformed obligation row `{id}`: {d}")
             }
             Self::MissingPo { missing: m } => {
-                write!(
-                    f,
-                    "missing {} plan PO(s) from obligations registry: {}",
-                    m.len(),
-                    m.join(", ")
-                )
+                inventory("missing", "plan PO(s) from obligations registry", m)
             }
             Self::UnexpectedPo { unexpected: u } => {
-                write!(
-                    f,
-                    "unexpected {} PO(s) not defined in plan §6–§38: {}",
-                    u.len(),
-                    u.join(", ")
-                )
+                inventory("unexpected", "PO(s) not defined in plan §6–§38", u)
             }
-            Self::MissingTombstone { missing: m } => write!(
-                f,
-                "missing {} plan tombstone/App. B.5 PO ID(s) in [[tombstone]]: {}",
-                m.len(),
-                m.join(", ")
+            Self::MissingTombstone { missing: m } => inventory(
+                "missing",
+                "plan tombstone/App. B.5 PO ID(s) in [[tombstone]]",
+                m,
             ),
         }
     }
@@ -512,9 +476,9 @@ impl ObligationRegistry {
         let mut index = BTreeMap::new();
         for o in raw.obligation {
             let entry = validate_obligation(o, &tombstone_ids, extra_denied_ids)?;
-            let id_str = entry.row.id.as_str().to_string();
-            if index.insert(id_str.clone(), entries.len()).is_some() {
-                return Err(ObligationError::DuplicatePo { id: id_str });
+            let id = entry.row.id.as_str();
+            if index.insert(id.to_owned(), entries.len()).is_some() {
+                return Err(ObligationError::DuplicatePo { id: id.into() });
             }
             entries.push(entry);
         }
@@ -675,6 +639,7 @@ fn validate_obligation(
             mutant,
         });
     }
+
     let doctor_check = raw
         .doctor_check
         .map(|v| DoctorCheckId::new(s, v))
@@ -992,12 +957,8 @@ fn extract_po_denylist(lines: &[&str], keys: &[String]) -> (BTreeSet<String>, BT
         if key == "B.5" || key == "B.6" {
             for (token, end) in find_po_id_tokens(line) {
                 let after = &line[end..];
-                let ws_len = after
-                    .chars()
-                    .take_while(|c| c.is_whitespace())
-                    .map(char::len_utf8)
-                    .sum::<usize>();
-                if ws_len > 0 && after[ws_len..].starts_with("tombstoned") {
+                let rest = after.trim_start();
+                if rest.len() < after.len() && rest.starts_with("tombstoned") {
                     tomb.insert(token.to_string());
                 }
             }
@@ -1053,12 +1014,8 @@ fn extract_po_denylist(lines: &[&str], keys: &[String]) -> (BTreeSet<String>, BT
 fn match_leading_po_id(line: &str) -> Option<String> {
     let rest = line.strip_prefix('|')?;
     let rest = rest.trim_start().trim_start_matches(['`', '*']);
-    let (tok, start) = find_po_id_tokens(rest).into_iter().next()?;
-    if start == tok.len() {
-        Some(tok.to_string())
-    } else {
-        None
-    }
+    let (tok, end) = find_po_id_tokens(rest).into_iter().next()?;
+    (end == tok.len()).then(|| tok.to_owned())
 }
 
 /// Find all non-overlapping `PO-[A-Z0-9]+(?:-[A-Z0-9]+)*` tokens in `text`,

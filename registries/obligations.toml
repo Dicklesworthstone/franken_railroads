@@ -4346,8 +4346,31 @@ id = "PO-RT-1"
 plan_line = 19215
 owner = "§33"
 crate_path = "crates/frr-runtime"
-tests = ["PO-RT-1"]
-mutations = ["mut-po-rt-1"]
+tests = [
+    "frr-runtime/lib::job::rt1_drain::tests::saturate_active_worlds",
+    "frr-runtime/lib::job::rt1_drain::tests::saturate_queued_worlds",
+    "frr-runtime/lib::job::rt1_drain::tests::saturate_retained_results",
+    "frr-runtime/lib::job::rt1_drain::tests::saturate_working_bytes",
+    "frr-runtime/lib::job::rt1_drain::tests::saturate_events_per_world",
+    "frr-runtime/lib::job::rt1_drain::tests::saturate_wall_limit_ms",
+    "frr-runtime/lib::job::rt1_drain::tests::admission_at_integer_max_refuses_one_more_unit",
+    "frr-runtime/lib::job::rt1_drain::tests::cancel_queued_job",
+    "frr-runtime/lib::job::rt1_drain::tests::cancel_running_job",
+    "frr-runtime/lib::job::rt1_drain::tests::client_timeout_during_drain",
+    "frr-runtime/lib::job::rt1_drain::tests::retained_results_after_retirement",
+    "frr-runtime/lib::native_store::tests::sweep_store_preserves_fencing_and_atomic_reopen",
+    "frr-runtime/lib::sweep::tests::two_plus_two_plus_one",
+    "frr-runtime/lib::sweep::tests::two_plus_two_plus_one_with_reconnect",
+    "frr-runtime/lib::sweep::tests::crash_after_second_grant_replay",
+    "frr-runtime/lib::sweep::tests::expiry_recovery",
+    "frr-runtime/lib::sweep::tests::result_buffer_after_retirement",
+    "frr-runtime/lib::sweep::tests::caller_checkpoint_cannot_spend",
+]
+mutations = [
+    "mut-rt1-premature-permit-release",
+    "mut-rt1-inline-fallback",
+    "mut-rt1-per-slice-cap-reset",
+]
 fixtures = []
 reach = { kind = "internal", reason = "internal obligation defined at plan §33.5 (line 19215); no standalone Cab verb in week 1 (§39.4)" }
 det_class = "D2"
@@ -4359,8 +4382,54 @@ id = "PO-RT-2"
 plan_line = 19216
 owner = "§33"
 crate_path = "crates/frr-store"
-tests = ["PO-RT-2"]
-mutations = ["mut-po-rt-2"]
+tests = [
+    "frr-store/lib::suite::memory::tests::crash_cut_object_staging_memory",
+    "frr-store/lib::suite::memory::tests::crash_cut_persistence_memory",
+    "frr-store/lib::suite::memory::tests::crash_cut_fence_check_memory",
+    "frr-store/lib::suite::memory::tests::crash_cut_metadata_commit_memory",
+    "frr-store/lib::suite::memory::tests::crash_cut_acknowledgement_memory",
+    "frr-store/lib::suite::memory::tests::old_epoch_writer_after_transfer",
+    "frr-store/lib::suite::memory::tests::equal_epoch_conflicting_successor",
+    "frr-store/lib::suite::memory::tests::abandoned_staged_blob_reclaimed",
+    "frr-store/lib::suite::memory::tests::missing_referenced_blob_detected",
+    "frr-store/lib::suite::memory::tests::stale_cross_cell_reference_refused",
+    "frr-store/lib::suite::memory::tests::reclaim_races_install",
+    "frr-store/lib::suite::memory::tests::reclaim_races_publish",
+    "frr-store/lib::suite::memory::tests::retained_reader_resume",
+    "frr-store/lib::suite::memory::tests::exact_retry_after_head_advance",
+    "frr-runtime/lib::native_store::rt2::crash_cut_object_staging_native",
+    "frr-runtime/lib::native_store::rt2::crash_cut_persistence_native",
+    "frr-runtime/lib::native_store::rt2::crash_cut_fence_check_native",
+    "frr-runtime/lib::native_store::rt2::crash_cut_metadata_commit_native",
+    "frr-runtime/lib::native_store::rt2::crash_cut_acknowledgement_native",
+    "frr-runtime/lib::native_store::rt2::old_epoch_writer_after_transfer",
+    "frr-runtime/lib::native_store::rt2::equal_epoch_conflicting_successor",
+    "frr-runtime/lib::native_store::rt2::abandoned_staged_blob_reclaimed",
+    "frr-runtime/lib::native_store::rt2::missing_referenced_blob_detected",
+    "frr-runtime/lib::native_store::rt2::stale_cross_cell_reference_refused",
+    "frr-runtime/lib::native_store::rt2::reclaim_races_install",
+    "frr-runtime/lib::native_store::rt2::reclaim_races_publish",
+    "frr-runtime/lib::native_store::rt2::retained_reader_resume",
+    "frr-runtime/lib::native_store::rt2::exact_retry_after_head_advance",
+    "frr-runtime/lib::native_store::rt2::process::native_process_kill_object_staging",
+    "frr-runtime/lib::native_store::rt2::process::native_process_kill_persistence",
+    "frr-runtime/lib::native_store::rt2::process::native_process_kill_fence_check",
+    "frr-runtime/lib::native_store::rt2::process::native_process_kill_metadata_commit",
+    "frr-runtime/lib::native_store::rt2::process::native_process_kill_acknowledgement",
+    "frr-runtime/lib::native_store::rt2::process::displaced_published_blob_fails_process_invariants",
+    "frr-runtime/lib::native_store::rt2::tests::fault_models_reported_separately",
+    "frr-bench/lib::durability::tests::publication_percentiles_use_all_one_hundred_attempts",
+    "frr-bench/lib::durability::tests::recorded_cpu_ranges_are_counted_once",
+    "frr-bench/durability::native_durability_receipt_recomputes_each_size",
+    "frr-bench/durability::durability_cost_separate",
+    "frr-bench/durability-default::native_durability_never_substitutes_the_memory_driver",
+]
+mutations = [
+    "mut-rt2-gc-heads-only",
+    "mut-rt2-root-before-bytes",
+    "mut-rt2-equal-epoch-accept",
+    "mut-rt2-readback-as-durable",
+]
 fixtures = []
 reach = { kind = "internal", reason = "internal obligation defined at plan §33.5 (line 19216); no standalone Cab verb in week 1 (§39.4)" }
 det_class = "D0"
@@ -4372,8 +4441,30 @@ id = "PO-RT-3"
 plan_line = 19217
 owner = "§33"
 crate_path = "crates/frr-runtime"
-tests = ["PO-RT-3"]
-mutations = ["mut-po-rt-3"]
+tests = [
+    "frr-runtime/lib::lab::rt3::schedules::dpor_duplicate",
+    "frr-runtime/lib::lab::rt3::schedules::dpor_disconnect",
+    "frr-runtime/lib::lab::rt3::schedules::dpor_cancel",
+    "frr-runtime/lib::lab::rt3::schedules::dpor_reply_loss",
+    "frr-runtime/lib::lab::rt3::schedules::dpor_supervisor_restart",
+    "frr-runtime/lib::lab::rt3::schedules::failing_seeds_retained",
+    "frr-runtime/lib::lab::rt3::tests::duplicate_reservation_does_not_issue_a_second_permit",
+    "frr-runtime/lib::lab::rt3::tests::retry_after_intervening_commit",
+    "frr-runtime/lib::lab::rt3::tests::retry_after_lease_transfer",
+    "frr-runtime/lib::lab::rt3::tests::withheld_reply",
+    "frr-runtime/lib::lab::rt3::tests::key_scope_and_payload_conflict",
+    "frr-runtime/lib::lab::rt3::tests::acknowledgement_follows_publication",
+    "frr-runtime/lib::native_store::restart::native_restart_duplicate",
+    "frr-runtime/lib::native_store::restart::native_restart_disconnect",
+    "frr-runtime/lib::native_store::restart::native_restart_cancel",
+    "frr-runtime/lib::native_store::restart::native_restart_reply_loss",
+    "frr-runtime/lib::native_store::restart::native_restart_supervisor_restart",
+]
+mutations = [
+    "mut-rt3-early-ack",
+    "mut-rt3-stale-head-first",
+    "mut-rt3-key-across-principals",
+]
 fixtures = []
 reach = { kind = "internal", reason = "internal obligation defined at plan §33.5 (line 19217); no standalone Cab verb in week 1 (§39.4)" }
 det_class = "D2"
@@ -4385,8 +4476,13 @@ id = "PO-RT-4"
 plan_line = 19218
 owner = "§33"
 crate_path = "crates/frr-runtime"
-tests = ["PO-RT-4"]
-mutations = ["mut-po-rt-4"]
+tests = [
+    "frr-runtime/lib::lab::rt4::tests::po_rt4_replay_invariance",
+    "frr-runtime/lib::lab::rt4::tests::committed_keys_strictly_increase",
+]
+mutations = [
+    "mut-rt4-deadline-advances-tick",
+]
 fixtures = []
 reach = { kind = "internal", reason = "internal obligation defined at plan §33.5 (line 19218); no standalone Cab verb in week 1 (§39.4)" }
 det_class = "D2"
