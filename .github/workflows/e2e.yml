@@ -48,20 +48,22 @@ jobs:
           printf 'BUILD_SSD=%s\nCARGO_TARGET_DIR=%s\n' \
             "$RUNNER_TEMP/frr-build" "$RUNNER_TEMP/frr-build/target" >> "$GITHUB_ENV"
       # The Week-0 archive scripts need a second copy on an independent
-      # filesystem. Hosted Ubuntu runners mount a separate temporary disk at
-      # /mnt; use it only if it really is a different device.
+      # filesystem. /mnt shares a device with RUNNER_TEMP on this image (run
+      # 51705542183 refused with "set W0_SECOND_ROOT"), so mount a 512 MiB
+      # ext4 loopback image and check that it really is another device.
       - name: Provision an independent filesystem for Week-0 e2e scripts
         shell: bash
         run: |
           set -euo pipefail
-          sudo mkdir -p /mnt/frr-second-copy/w0
-          sudo chown -R "$(id -u):$(id -g)" /mnt/frr-second-copy
-          if [ "$(stat -c %d /mnt/frr-second-copy)" != "$(stat -c %d "$RUNNER_TEMP")" ]; then
-            echo "FRR_TEST_SECOND_COPY_ROOT=/mnt/frr-second-copy" >> "$GITHUB_ENV"
-            echo "W0_SECOND_ROOT=/mnt/frr-second-copy/w0" >> "$GITHUB_ENV"
-          else
-            echo "/mnt is on the same device as RUNNER_TEMP; the second-copy scripts will report that." >&2
-          fi
+          truncate -s +512M "$RUNNER_TEMP/frr-second-copy.img"
+          mkfs.ext4 -q -F "$RUNNER_TEMP/frr-second-copy.img"
+          sudo mkdir -p /mnt/frr-second-copy
+          sudo mount -o loop "$RUNNER_TEMP/frr-second-copy.img" /mnt/frr-second-copy
+          sudo chown "$(id -u):$(id -g)" /mnt/frr-second-copy
+          mkdir -p /mnt/frr-second-copy/w0
+          test "$(stat -c %d /mnt/frr-second-copy)" != "$(stat -c %d "$RUNNER_TEMP")"
+          echo "FRR_TEST_SECOND_COPY_ROOT=/mnt/frr-second-copy" >> "$GITHUB_ENV"
+          echo "W0_SECOND_ROOT=/mnt/frr-second-copy/w0" >> "$GITHUB_ENV"
       - name: Fetch all locked platform dependencies
         shell: bash
         run: rch exec -- cargo fetch --locked
@@ -73,6 +75,9 @@ jobs:
           rch exec -- cargo build --locked -p xtask -p frr-harness -p frr-cli -p frr-archive -p frr-bench --features frr-bench/native-store --bins
           rch exec -- cargo build --locked -p frr-gen --example shortline_meet
           rch exec -- cargo build --release --locked -p xtask -p frr-harness -p frr-bench --bins
+          # Several scripts drive integration-test binaries (core_fixtures,
+          # amount_result, timescale, ...) and find them under the target dir.
+          rch exec -- cargo test --workspace --locked --no-run
           rch exec -- cargo test --locked -p frr-runtime --features native-store --lib --no-run \
             --message-format=json > "$RUNNER_TEMP/rt2-build.jsonl"
           rt2="$(jq -Rrs '
@@ -119,6 +124,9 @@ jobs:
           set -uo pipefail
           # The Week-0 archive scripts default to <repo>/target, not CARGO_TARGET_DIR.
           export FRR_ARCHIVE_BIN="$CARGO_TARGET_DIR/debug/frr-archive"
+          export XTASK_BIN="$CARGO_TARGET_DIR/debug/xtask"
+          export FRR_BIN="$CARGO_TARGET_DIR/debug/frr"
+          export FRR_HARNESS_BIN="$CARGO_TARGET_DIR/debug/frr-harness"
           summary="$RUNNER_TEMP/e2e-logs/summary.tsv"
           printf 'script\texit\tseconds\n' > "$summary"
           {
@@ -132,7 +140,10 @@ jobs:
               _template|m1_freight_journey|m1_readme_simulations|web_simulator_routes) continue ;;
             esac
             start="$(date +%s)"
-            timeout 1500 bash "$path" > "$RUNNER_TEMP/e2e-logs/$name.log" 2>&1
+            limit=900
+            # m1_bundle_bench took 1284 s in run 51705542183; it measures a benchmark.
+            [ "$name" = m1_bundle_bench ] && limit=1800
+            timeout "$limit" bash "$path" > "$RUNNER_TEMP/e2e-logs/$name.log" 2>&1
             rc=$?
             secs=$(( $(date +%s) - start ))
             printf '%s\t%s\t%s\n' "$name" "$rc" "$secs" >> "$summary"
