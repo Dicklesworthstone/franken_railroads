@@ -24,20 +24,20 @@ use std::{
     task::Context,
 };
 
-pub(super) fn runtime() -> asupersync::runtime::Runtime {
+pub(crate) fn runtime() -> asupersync::runtime::Runtime {
     asupersync::runtime::RuntimeBuilder::current_thread()
         .blocking_threads(1, 4)
         .build()
         .unwrap()
 }
-pub(super) fn daemon(rt: &asupersync::runtime::Runtime) -> DaemonRegion {
+pub(crate) fn daemon(rt: &asupersync::runtime::Runtime) -> DaemonRegion {
     DaemonRegion::new(
         &rt.handle()
             .request_cx_with_budget(asupersync::Budget::INFINITE),
     )
     .unwrap()
 }
-pub(super) fn cells() -> SweepCells {
+pub(crate) fn cells() -> SweepCells {
     SweepCells {
         admission: CellId::from_digest(Digest::hash(b"sweep-test-admission")),
         slices: CellId::from_digest(Digest::hash(b"sweep-test-slices")),
@@ -45,7 +45,7 @@ pub(super) fn cells() -> SweepCells {
         results: CellId::from_digest(Digest::hash(b"sweep-test-results")),
     }
 }
-pub(super) fn config(workers: usize) -> AdmissionConfig {
+pub(crate) fn config(workers: usize) -> AdmissionConfig {
     let mut config = AdmissionConfig::reference_default();
     config.sweep_worker_pool_cap = workers;
     config.batch.max_inflight = workers;
@@ -63,7 +63,7 @@ pub(super) fn config(workers: usize) -> AdmissionConfig {
 pub(super) fn pool(workers: usize) -> SweepPool<MemoryStore> {
     SweepPool::new(MemoryStore::new(), config(workers), cells(), 1024 * 1024).unwrap()
 }
-pub(super) fn plan(tag: u64, count: usize) -> SweepPlan {
+pub(crate) fn plan(tag: u64, count: usize) -> SweepPlan {
     SweepPlan {
         request: AdmissionRequest {
             idem_key: IdemKey::from_digest(Digest::hash(&tag.to_be_bytes())),
@@ -102,7 +102,7 @@ pub(super) fn plan(tag: u64, count: usize) -> SweepPlan {
     }
 }
 
-fn script(world: &SweepWorld) -> MovementScript {
+pub(crate) fn script(world: &SweepWorld) -> MovementScript {
     let kinds = EntityKindRegistry::built_in().unwrap();
     let train = EntityKey::new_checked(kinds.kind(2).unwrap(), 1).unwrap();
     let car = EntityKey::new_checked(kinds.kind(3).unwrap(), 1).unwrap();
@@ -266,12 +266,12 @@ impl WorldRunner for MovementRunner {
 /// A worker-side gate with a runtime-side notification; tests never sleep or
 /// block the runtime thread waiting for a worker to make progress.
 #[derive(Default)]
-struct Gate {
+pub(crate) struct Gate {
     state: Mutex<(bool, bool, Option<Waker>)>,
     released: Condvar,
 }
 impl Gate {
-    fn hold(&self) {
+    pub(crate) fn hold(&self) {
         let mut state = locked(&self.state);
         state.0 = true;
         if let Some(waker) = state.2.take() {
@@ -289,7 +289,7 @@ impl Gate {
             }
         }
     }
-    async fn entered<S: SweepStore>(&self, handle: &SweepHandle<S>) {
+    pub(crate) async fn entered<S: SweepStore>(&self, handle: &SweepHandle<S>) {
         let mut terminal = Box::pin(handle.wait());
         poll_fn(|cx| {
             {
@@ -306,12 +306,12 @@ impl Gate {
         })
         .await
     }
-    fn release(&self) {
+    pub(crate) fn release(&self) {
         locked(&self.state).1 = true;
         self.released.notify_all();
     }
 }
-struct ReleaseGate(Arc<Gate>);
+pub(crate) struct ReleaseGate(pub(crate) Arc<Gate>);
 impl Drop for ReleaseGate {
     fn drop(&mut self) {
         self.0.release();

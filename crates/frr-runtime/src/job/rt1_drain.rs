@@ -93,8 +93,7 @@ type Heads = [CellCommitRef; 4];
 /// Verify the entire published prefix at each observed head, including the
 /// content addresses. Reapply this on a fresh native connection after reopen.
 fn heads(store: &(impl CellRead + BlobStore)) -> Heads {
-    let c = cells();
-    [c.admission, c.slices, c.diagnostics, c.results].map(|cell| {
+    cells().ids().map(|cell| {
         let head = store.head(cell);
         if head != GENESIS_COMMIT_REF {
             let anchor = AnchorRef::from_digest(head.digest());
@@ -118,28 +117,43 @@ fn heads(store: &(impl CellRead + BlobStore)) -> Heads {
 // one I/O worker on a separate runtime to rule out compute-pool dependency.
 macro_rules! drivers {
     (|$store:ident, $daemon:ident| $body:block) => {{
-        async fn exercise<S:SweepStore>($store:S, $daemon:&crate::region::DaemonRegion)->Heads $body
-        let rt=crate::sweep::fixtures::runtime();
-        let compute=crate::sweep::fixtures::daemon(&rt);
-        let reference=rt.block_on(exercise(frr_store::memory::MemoryStore::new(),&compute));
-        assert!(reference.iter().any(|h| *h!=GENESIS_COMMIT_REF));
+        async fn exercise<S: SweepStore>(
+            $store: S,
+            $daemon: &crate::region::DaemonRegion,
+        ) -> Heads $body
+        let rt = crate::sweep::fixtures::runtime();
+        let compute = crate::sweep::fixtures::daemon(&rt);
+        let reference = rt.block_on(exercise(frr_store::memory::MemoryStore::new(), &compute));
+        assert!(reference.iter().any(|h| *h != GENESIS_COMMIT_REF));
         eprintln!("memory verified {reference:?}");
-        #[cfg(feature="native-store")] {
-            use crate::native_store::{NativeCompartment,tests::directory};
-            let io=asupersync::runtime::RuntimeBuilder::current_thread().blocking_threads(1,1).build().unwrap();
-            let region=crate::sweep::fixtures::daemon(&io);
-            let path=directory();
-            let owner=io.block_on(NativeCompartment::open(&region,path.clone())).unwrap();
-            let (port,mut drain)=io.block_on(owner.sweep_store(&region,cells())).unwrap();
-            let committed=rt.block_on(exercise(port,&compute));
-            assert_eq!(reference.map(|h|h==GENESIS_COMMIT_REF),committed.map(|h|h==GENESIS_COMMIT_REF));
-            let ((),receipt)=io.block_on(drain.join()).unwrap().unwrap();
+        #[cfg(feature = "native-store")]
+        {
+            use crate::native_store::{NativeCompartment, tests::directory};
+            let io = asupersync::runtime::RuntimeBuilder::current_thread()
+                .blocking_threads(1, 1)
+                .build()
+                .unwrap();
+            let region = crate::sweep::fixtures::daemon(&io);
+            let path = directory();
+            let owner = io.block_on(NativeCompartment::open(&region, path.clone())).unwrap();
+            let (port, mut drain) = io.block_on(owner.sweep_store(&region, cells())).unwrap();
+            let committed = rt.block_on(exercise(port, &compute));
+            let ((), receipt) = io.block_on(drain.join()).unwrap().unwrap();
             assert!(owner.profile().verify_receipt(&receipt));
             drop(owner);
-            let reopened=io.block_on(NativeCompartment::open(&region,path)).unwrap();
-            let (fresh, receipt)=io.block_on(reopened.run(&region, |s| Ok(heads(s)))).unwrap();
+            // Slice history includes monotonic expiries. Only the result
+            // cell must have the same content address across both drivers.
+            let cells = cells();
+            for ((id, expected), actual) in cells.ids().into_iter().zip(reference).zip(committed) {
+                assert_eq!(expected == GENESIS_COMMIT_REF, actual == GENESIS_COMMIT_REF);
+                if id == cells.results {
+                    assert_eq!(expected, actual, "driver changed the ordered result root");
+                }
+            }
+            let reopened = io.block_on(NativeCompartment::open(&region, path)).unwrap();
+            let (fresh, receipt) = io.block_on(reopened.run(&region, |s| Ok(heads(s)))).unwrap();
             assert!(reopened.profile().verify_receipt(&receipt));
-            assert_eq!(committed,fresh);
+            assert_eq!(committed, fresh);
             eprintln!("native verified after reopen {fresh:?}");
         }
     }};

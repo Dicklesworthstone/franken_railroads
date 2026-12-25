@@ -1,9 +1,7 @@
 //! Synchronous sweep operations, serialized on one drained native dispatch.
 //! Only owned request data and replies cross threads. No database handle,
 //! Session, or native CellWriter leaves its original dispatch.
-use super::{
-    CellFault, DaemonRegion, DrainedBlockingHandle, NativeCompartment, NativeStore, Result, Value,
-};
+use super::{CellFault, DaemonRegion, NativeCompartment, NativeStore, NativeTask, Result, Value};
 use crate::sweep::SweepCells;
 use asupersync::channel::oneshot;
 use frr_core::ids::{AnchorRef, CellCommitRef, CellId, IdemKey};
@@ -33,19 +31,13 @@ impl NativeCompartment {
         &self,
         daemon: &DaemonRegion,
         cells: SweepCells,
-    ) -> Result<(NativeSweepStore, DrainedBlockingHandle<Result<((), Value)>>)> {
+    ) -> Result<(NativeSweepStore, NativeTask<((), Value)>)> {
         let (ready, mut opened) = oneshot::channel();
         let mut task = self.run_task(daemon, move |store| {
             let (tx, rx) = sync_channel(0);
-            let allowed = [
-                cells.admission,
-                cells.slices,
-                cells.diagnostics,
-                cells.results,
-            ];
             let mut writers = Writers::new();
             ready
-                .send_blocking(NativeSweepStore(tx, allowed))
+                .send_blocking(NativeSweepStore(tx, cells.ids()))
                 .map_err(|_| CellFault::RegionLimit)?;
             for request in rx {
                 request(store, &mut writers);

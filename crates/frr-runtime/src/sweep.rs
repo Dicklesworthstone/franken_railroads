@@ -79,6 +79,12 @@ pub struct SweepCells {
     pub results: CellId,
 }
 
+impl SweepCells {
+    pub(crate) fn ids(self) -> [CellId; 4] {
+        [self.admission, self.slices, self.diagnostics, self.results]
+    }
+}
+
 /// Immutable descriptor, never an allocated mutable world.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SweepWorld {
@@ -467,15 +473,7 @@ impl<S: SweepStore> SweepPool<S> {
         cells: SweepCells,
         retained_bytes: u64,
     ) -> Result<Self, SweepError> {
-        if BTreeSet::from([
-            cells.admission,
-            cells.slices,
-            cells.diagnostics,
-            cells.results,
-        ])
-        .len()
-            != 4
-        {
+        if BTreeSet::from(cells.ids()).len() != 4 {
             return Err(SweepError::Invalid(
                 "sweep authority cells must be distinct",
             ));
@@ -836,6 +834,10 @@ impl<S: SweepStore> SweepHandle<S> {
         self.shared.cancel.store(true, Ordering::SeqCst);
         let first = !self.shared.explicit_cancel.swap(true, Ordering::SeqCst);
         if first {
+            #[cfg(feature = "mut-rt1-premature-permit-release")]
+            if job.progress.active > 0 {
+                state.admitter.release_before_drain();
+            }
             let stopped_at = self.pool.now();
             job.cancellation_at = Some(requested_at);
             job.progress.stop_scheduling_ms = Some(stopped_at.saturating_sub(requested_at));
@@ -1000,14 +1002,17 @@ impl<S: SweepStore> Pool<S> {
         if job.progress.active != 0 {
             return Ok(false);
         }
-        let pending = state
-            .failed_retirements
-            .iter()
-            .any(|pending| pending.job == shared.plan.id());
-        if pending {
+        let retain_for_retry = |state: &mut PoolState<S>| {
             if !state.abandoned.iter().any(|old| Arc::ptr_eq(old, shared)) {
                 state.abandoned.push(Arc::clone(shared));
             }
+        };
+        if state
+            .failed_retirements
+            .iter()
+            .any(|pending| pending.job == shared.plan.id())
+        {
+            retain_for_retry(&mut state);
             return Ok(false);
         }
         let cause = job.failure.clone().unwrap_or_else(|| {
@@ -1016,9 +1021,7 @@ impl<S: SweepStore> Pool<S> {
         let audit = match self.audit(&mut state, shared, &mut job, cause.to_string().as_bytes()) {
             Ok(audit) => audit,
             Err(error) => {
-                if !state.abandoned.iter().any(|old| Arc::ptr_eq(old, shared)) {
-                    state.abandoned.push(Arc::clone(shared));
-                }
+                retain_for_retry(&mut state);
                 return Err(error);
             }
         };
@@ -1032,31 +1035,19 @@ impl<S: SweepStore> Pool<S> {
                 },
             )
         {
-            if !state.abandoned.iter().any(|old| Arc::ptr_eq(old, shared)) {
-                state.abandoned.push(Arc::clone(shared));
-            }
+            retain_for_retry(&mut state);
             return Err(error);
         }
-        state
-            .bytes
-            .release_retained(job.retained_bytes, &mut |_| {})?;
-        job.retained_bytes = 0;
-        job.allocation_released = true;
         let receipt = JobReceipt::Failed { diagnostic: audit };
-        job.progress.phase = SweepPhase::Failed;
-        job.progress.receipt = Some(receipt.clone());
-        job.progress.drain_ms = job.cancellation_at.map(|at| self.now().saturating_sub(at));
-        job.result = Some(Ok(SweepReport {
+        let report = self.terminal(
+            &mut state,
+            shared,
+            &mut job,
             receipt,
-            worlds: Vec::new(),
-            checkpoints: job.checkpoints.clone(),
-            audit: Some(audit),
-            progress: job.progress.clone(),
-            pool: Arc::clone(self),
-            retained_bytes: 0,
-            reserved_bytes: shared.projected_results,
-            reserved_count: shared.plan.worlds.len(),
-        }));
+            Vec::new(),
+            Some(audit),
+        )?;
+        job.result = Some(Ok(report));
         let waiters = std::mem::take(&mut job.waiters);
         drop(job);
         drop(state);
@@ -1305,7 +1296,10 @@ impl<S: SweepStore> Pool<S> {
     where
         R: WorldRunner + Send + Sync + 'static,
     {
-        #[cfg(feature = "mut-sweep-inline-on-deny")]
+        #[cfg(any(
+            feature = "mut-sweep-inline-on-deny",
+            feature = "mut-rt1-inline-fallback"
+        ))]
         let admission = {
             let mut admission = std::pin::pin!(self.acquire(&cx, &shared, &world));
             let first =
@@ -1313,8 +1307,22 @@ impl<S: SweepStore> Pool<S> {
                     .await;
             match first {
                 Poll::Ready(result) => result,
+                // The RT-1 plant bypasses a shared worker denial, not the
+                // separate per-job working-byte wait.
+                #[cfg(feature = "mut-rt1-inline-fallback")]
+                Poll::Pending
+                    if {
+                        let state = locked(&self.state);
+                        state.live_workers < state.admitter.config().sweep_worker_pool_cap
+                    } =>
+                {
+                    admission.await
+                }
                 Poll::Pending => {
+                    #[cfg(feature = "mut-sweep-inline-on-deny")]
                     eprintln!("MUTANT_ACTIVATED: mut-sweep-inline-on-deny");
+                    #[cfg(feature = "mut-rt1-inline-fallback")]
+                    eprintln!("MUTANT_ACTIVATED: mut-rt1-inline-fallback");
                     return match self.run_world(
                         || cx.is_cancel_requested(),
                         &shared,
@@ -1328,7 +1336,10 @@ impl<S: SweepStore> Pool<S> {
                 }
             }
         };
-        #[cfg(not(feature = "mut-sweep-inline-on-deny"))]
+        #[cfg(not(any(
+            feature = "mut-sweep-inline-on-deny",
+            feature = "mut-rt1-inline-fallback"
+        )))]
         let admission = self.acquire(&cx, &shared, &world).await;
         let ticket = match admission {
             Ok(ticket) => ticket,
@@ -1757,7 +1768,7 @@ impl<S: SweepStore> Pool<S> {
             let (artifact, anchor) = publish(&mut state.store, self.cells.results, key, bytes)?;
             (JobReceipt::Complete { artifact, anchor }, None)
         } else {
-            worlds.clear();
+            worlds = Vec::new();
             let reason = failure.as_ref().map_or_else(
                 || {
                     if expired {
@@ -1791,6 +1802,34 @@ impl<S: SweepStore> Pool<S> {
             },
         };
         settle_admission(&mut state, shared.plan.id(), finalizer, disposition)?;
+        self.terminal(&mut state, &shared, &mut job, receipt, worlds, audit)
+    }
+
+    /// Complete or abandon a job under the same accounting lock. An empty
+    /// cancellation receipt owns no buffers. A report with results or safe
+    /// checkpoints keeps its projection until the consumer drops it.
+    fn terminal(
+        self: &Arc<Self>,
+        state: &mut PoolState<S>,
+        shared: &Shared<S>,
+        job: &mut JobState<S>,
+        receipt: JobReceipt,
+        worlds: Vec<WorldResult>,
+        audit: Option<AuditRef>,
+    ) -> Result<SweepReport<S>, SweepError> {
+        if !matches!(receipt, JobReceipt::Complete { .. }) {
+            state
+                .bytes
+                .release_retained(job.retained_bytes, &mut |_| {})?;
+            job.retained_bytes = 0;
+        }
+        let (reserved_count, reserved_bytes) = if worlds.is_empty() && job.checkpoints.is_empty() {
+            state.reserved_results -= shared.plan.worlds.len();
+            state.reserved_result_bytes -= shared.projected_results;
+            (0, 0)
+        } else {
+            (shared.plan.worlds.len(), shared.projected_results)
+        };
         job.progress.phase = match receipt {
             JobReceipt::Complete { .. } => SweepPhase::Complete,
             JobReceipt::Cancelled { .. } => SweepPhase::Cancelled,
@@ -1798,26 +1837,17 @@ impl<S: SweepStore> Pool<S> {
         };
         job.progress.receipt = Some(receipt.clone());
         job.progress.drain_ms = job.cancellation_at.map(|at| self.now().saturating_sub(at));
-        let retained_bytes = if success {
-            job.retained_bytes
-        } else {
-            state
-                .bytes
-                .release_retained(job.retained_bytes, &mut |_| {})?;
-            0
-        };
-        job.retained_bytes = 0;
         job.allocation_released = true;
         Ok(SweepReport {
             receipt,
             worlds,
-            checkpoints: job.checkpoints.clone(),
+            checkpoints: std::mem::take(&mut job.checkpoints),
             audit,
             progress: job.progress.clone(),
             pool: Arc::clone(self),
-            retained_bytes,
-            reserved_bytes: shared.projected_results,
-            reserved_count: shared.plan.worlds.len(),
+            retained_bytes: std::mem::take(&mut job.retained_bytes),
+            reserved_bytes,
+            reserved_count,
         })
     }
 }
@@ -1920,3 +1950,9 @@ mod fault_tests;
 #[cfg(test)]
 #[path = "sweep_tests.rs"]
 mod tests;
+#[cfg(test)]
+pub(crate) mod fixtures {
+    pub(crate) use super::tests::{
+        Gate, ReleaseGate, cells, config, daemon, plan, runtime, script,
+    };
+}

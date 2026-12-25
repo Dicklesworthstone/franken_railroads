@@ -129,6 +129,35 @@ pub struct AdmissionRequest {
 }
 
 impl AdmissionRequest {
+    fn ticket(
+        &self,
+        ticket_id: u64,
+        admitted_ms: u64,
+        pool: BudgetPool,
+        binding_digest: Digest,
+        reservation_commit: CellCommitRef,
+    ) -> AdmittedTicket {
+        AdmittedTicket {
+            ticket_id,
+            idem_key: self.idem_key,
+            binding_digest,
+            principal: self.principal,
+            session: self.session,
+            surface: self.surface,
+            deployment_lane: self.deployment_lane.clone(),
+            class: self.class,
+            pool,
+            input_bytes: self.input_bytes,
+            projected_output_bytes: self.projected_output_bytes,
+            active_worlds: self.active_worlds,
+            retained_results: self.retained_results,
+            admitted_ms,
+            reservation_commit,
+            first_response_recorded: false,
+            released: false,
+        }
+    }
+
     /// Canonical digest over the bound request identity tuple
     /// `(principal, provider_lane, mode, read_set, verb_version, class, idem_key)`.
     pub fn binding_digest(&self) -> Digest {
@@ -1090,25 +1119,7 @@ impl Admitter {
 
         let ticket_id = self.next_ticket_id;
         self.next_ticket_id += 1;
-        let ticket = AdmittedTicket {
-            ticket_id,
-            idem_key: req.idem_key,
-            binding_digest,
-            principal: req.principal,
-            session: req.session,
-            surface: req.surface,
-            deployment_lane: req.deployment_lane.clone(),
-            class: req.class,
-            pool,
-            input_bytes: req.input_bytes,
-            projected_output_bytes: req.projected_output_bytes,
-            active_worlds: req.active_worlds,
-            retained_results: req.retained_results,
-            admitted_ms: now_ms,
-            reservation_commit,
-            first_response_recorded: false,
-            released: false,
-        };
+        let ticket = req.ticket(ticket_id, now_ms, pool, binding_digest, reservation_commit);
         self.active.insert(ticket_id, ticket.clone());
         Ok(ticket)
     }
@@ -1171,25 +1182,14 @@ impl Admitter {
                         "MUTANT_ACTIVATED: mut-rt-inline-fallback (executing denied {:?} request inline instead of refusing)",
                         req.class
                     );
-                    let synthetic = AdmittedTicket {
-                        ticket_id: 0,
-                        idem_key: req.idem_key,
-                        binding_digest: req.binding_digest(),
-                        principal: req.principal,
-                        session: req.session,
-                        surface: req.surface,
-                        deployment_lane: req.deployment_lane.clone(),
-                        class: req.class,
-                        pool: req.class.pool(),
-                        input_bytes: req.input_bytes,
-                        projected_output_bytes: req.projected_output_bytes,
-                        active_worlds: req.active_worlds,
-                        retained_results: req.retained_results,
-                        admitted_ms: now_ms,
-                        reservation_commit: GENESIS_COMMIT_REF,
-                        first_response_recorded: false,
-                        released: true,
-                    };
+                    let mut synthetic = req.ticket(
+                        0,
+                        now_ms,
+                        req.class.pool(),
+                        req.binding_digest(),
+                        GENESIS_COMMIT_REF,
+                    );
+                    synthetic.released = true;
                     let output = run_work(&synthetic);
                     Ok((synthetic, output))
                 }

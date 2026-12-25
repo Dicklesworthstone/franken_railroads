@@ -37,7 +37,8 @@ pub(crate) fn directory() -> PathBuf {
 }
 fn exercise<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     let (rt, daemon) = runtime();
-    rt.block_on(dispatch(&daemon, move || Ok(f()))).unwrap()
+    rt.block_on(async { join(dispatch_task(&daemon, move || Ok(f()))?).await })
+        .unwrap()
 }
 fn cell() -> CellId {
     CellId::from_digest(Digest::hash(b"yard"))

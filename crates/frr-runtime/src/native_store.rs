@@ -89,20 +89,16 @@ impl Drop for Retire {
     }
 }
 
-async fn dispatch<T: Send + 'static>(
-    daemon: &DaemonRegion,
-    work: impl FnOnce() -> Result<T> + Send + 'static,
-) -> Result<T> {
-    dispatch_task(daemon, work)?
-        .join()
-        .await
-        .map_err(|_| CellFault::Durability)?
+type NativeTask<T> = DrainedBlockingHandle<Result<T>>;
+
+async fn join<T>(mut task: NativeTask<T>) -> Result<T> {
+    task.join().await.map_err(|_| CellFault::Durability)?
 }
 
 fn dispatch_task<T: Send + 'static>(
     daemon: &DaemonRegion,
     work: impl FnOnce() -> Result<T> + Send + 'static,
-) -> Result<DrainedBlockingHandle<Result<T>>> {
+) -> Result<NativeTask<T>> {
     daemon
         .cx()
         .spawn_blocking_drained(move |cx| {
@@ -141,7 +137,7 @@ struct Owner {
 }
 impl NativeCompartment {
     pub async fn open(daemon: &DaemonRegion, path: PathBuf) -> Result<Self> {
-        dispatch(daemon, move || Self::recover(path)).await
+        join(dispatch_task(daemon, move || Self::recover(path))?).await
     }
     fn recover(path: PathBuf) -> Result<Self> {
         admitted()?;
@@ -209,17 +205,14 @@ impl NativeCompartment {
         daemon: &DaemonRegion,
         work: impl FnOnce(&mut NativeStore) -> Result<T> + Send + 'static,
     ) -> Result<(T, Value)> {
-        self.run_task(daemon, work)?
-            .join()
-            .await
-            .map_err(|_| CellFault::Durability)?
+        join(self.run_task(daemon, work)?).await
     }
 
     fn run_task<T: Send + 'static>(
         &self,
         daemon: &DaemonRegion,
         work: impl FnOnce(&mut NativeStore) -> Result<T> + Send + 'static,
-    ) -> Result<DrainedBlockingHandle<Result<(T, Value)>>> {
+    ) -> Result<NativeTask<(T, Value)>> {
         let owner = self.clone();
         dispatch_task(daemon, move || {
             let stamp = Stamp::default();

@@ -800,6 +800,27 @@ kills = [
 bead = "BD-0043"
 
 [[mutant]]
+id = "mut-rt1-premature-permit-release"
+package = "frr-runtime"
+test = "lib:job::rt1_drain::tests"
+kills = ["job::rt1_drain::tests::cancel_running_job", "job::rt1_drain::tests::client_timeout_during_drain"]
+bead = "BD-0046.3"
+
+[[mutant]]
+id = "mut-rt1-inline-fallback"
+package = "frr-runtime"
+test = "lib:job::rt1_drain::tests"
+kills = ["job::rt1_drain::tests::cancel_queued_job"]
+bead = "BD-0046.3"
+
+[[mutant]]
+id = "mut-rt4-deadline-advances-tick"
+package = "frr-runtime"
+test = "lib:lab::rt4::tests"
+kills = ["lab::rt4::tests::po_rt4_replay_invariance"]
+bead = "BD-0046.3"
+
+[[mutant]]
 id = "mut-rt1-per-slice-cap-reset"
 package = "frr-runtime"
 test = "lib:sweep::tests"

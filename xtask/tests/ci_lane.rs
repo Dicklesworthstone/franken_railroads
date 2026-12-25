@@ -313,6 +313,16 @@ fn ci_lane_definitions_match() {
     // `merge`, the 4 later lanes, and pinned action/tool digests.
     let wf = fs::read_to_string(root().join(".github/workflows/lanes.yml"))
         .expect("read .github/workflows/lanes.yml");
+    for name in [LANE_X86_64_LINUX, LANE_AARCH64_MACOS] {
+        let (_, body) = wf
+            .split_once(&format!("\n  {name}:\n"))
+            .expect("reference job");
+        let mut steps = body
+            .lines()
+            .take_while(|line| line.is_empty() || line.starts_with("    "));
+        assert!(steps.any(|line| line.trim()=="run: rch exec -- cargo test --locked -p frr-runtime --features native-store --lib -- job::rt1_drain:: lab::rt4:: native_store::tests::sweep_store_ --test-threads=1"),
+            "{name} must exercise the native sweep cases on its own ISA");
+    }
     for needle in [
         "lane-x86_64-linux:",
         "lane-aarch64-macos:",

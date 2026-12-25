@@ -159,7 +159,7 @@ fn saturate_active_worlds() {
         balances(&pool, 0, 0, 0, 2048);
         drop(report);
         balances(&pool, 0, 0, 0, 0);
-        pool.inspect(|s| heads(s))
+        pool.inspect(heads)
     });
 }
 
@@ -244,7 +244,7 @@ fn retained_results_after_retirement() {
         published(&pool, &next, 1);
         drop(next);
         balances(&pool, 0, 0, 0, 0);
-        pool.inspect(|s| heads(s))
+        pool.inspect(heads)
     });
 }
 
@@ -315,7 +315,7 @@ fn cancel_queued_job() {
         balances(&pool, 0, 0, 0, 2048);
         drop((cancelled, a, b));
         balances(&pool, 0, 0, 0, 0);
-        pool.inspect(|s| heads(s))
+        pool.inspect(heads)
     });
 }
 
@@ -447,7 +447,7 @@ fn client_timeout_during_drain() {
         assert!(matches!(report.receipt, JobReceipt::Cancelled { .. }));
         assert_ne!(report.audit, Some(audit));
         balances(&pool, 0, 0, 0, 0);
-        pool.inspect(|s| heads(s))
+        pool.inspect(heads)
     });
 }
 
@@ -556,7 +556,7 @@ fn saturate_events_per_world() {
         balances(&pool, 0, 0, 0, 0);
         eprintln!("three-event cap consumed 2+1, no fourth event or result");
         drop(report);
-        pool.inspect(|s| heads(s))
+        pool.inspect(heads)
     });
 }
 
@@ -681,7 +681,7 @@ fn saturate_queued_worlds() {
         published(&pool, &report, 2);
         drop(report);
         balances(&pool, 0, 0, 0, 0);
-        pool.inspect(|s| heads(s))
+        pool.inspect(heads)
     });
 }
 
@@ -704,7 +704,7 @@ fn saturate_retained_results() {
             .unwrap();
         published(&pool, &report, 1);
         balances(&pool, 0, 0, 0, 1024);
-        let before = pool.inspect(|s| heads(s));
+        let before = pool.inspect(heads);
         assert!(matches!(
             pool.start(daemon, plan(5, 1), world.clone()),
             Err(SweepError::Invalid(
@@ -712,7 +712,7 @@ fn saturate_retained_results() {
             ))
         ));
         assert_eq!(world.calls.load(Ordering::SeqCst), 1);
-        assert_eq!(pool.inspect(|s| heads(s)), before);
+        assert_eq!(pool.inspect(heads), before);
         drop(report);
         balances(&pool, 0, 0, 0, 0);
         let next = pool
@@ -723,7 +723,7 @@ fn saturate_retained_results() {
             .unwrap();
         published(&pool, &next, 1);
         drop(next);
-        pool.inspect(|s| heads(s))
+        pool.inspect(heads)
     });
 }
 
@@ -748,6 +748,6 @@ fn saturate_working_bytes() {
         published(&pool, &report, 2);
         drop(report);
         balances(&pool, 0, 0, 0, 0);
-        pool.inspect(|s| heads(s))
+        pool.inspect(heads)
     });
 }
