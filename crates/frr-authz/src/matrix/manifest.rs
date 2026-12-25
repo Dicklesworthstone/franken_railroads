@@ -274,7 +274,12 @@ impl PolicyMatrix {
         {
             return Err(unknown());
         }
-        let row = self.operations.rows.get(&operation).ok_or_else(unknown)?;
+        let row = self
+            .policy
+            .operations
+            .rows
+            .get(&operation)
+            .ok_or_else(unknown)?;
         q.slot = row.slot;
         Ok(q)
     }

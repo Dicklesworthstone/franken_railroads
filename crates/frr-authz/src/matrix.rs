@@ -171,9 +171,9 @@ pub struct PolicyMatrix {
     cells: Cells,
     index: manifest::Index,
 }
-impl std::ops::Deref for PolicyMatrix {
-    type Target = MatrixPolicy;
-    fn deref(&self) -> &MatrixPolicy {
+impl PolicyMatrix {
+    /// Inspect the validated policy without allowing edits that could invalidate the index.
+    pub const fn policy(&self) -> &MatrixPolicy {
         &self.policy
     }
 }
@@ -384,7 +384,7 @@ impl PolicyMatrix {
     pub fn decide(&self, q: &AuthQuery) -> Decision {
         use Decision::*;
         use ReleaseType::*;
-        if q.target == Target::Real && q.rung > self.envelope_real {
+        if q.target == Target::Real && q.rung > self.policy.envelope_real {
             return Refuse(rc(311));
         }
         let req = match self.cell(q.mode, q.rung, q.slot, q.release) {

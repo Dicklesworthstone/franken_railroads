@@ -87,6 +87,7 @@ impl PolicyMatrix {
         }
         .requirements()?;
         let row = self
+            .policy
             .operations
             .rows
             .get(&input.operation)
@@ -127,7 +128,7 @@ impl PolicyMatrix {
         if q.desk.get() != u32::from(terms.desk.tag()) || now >= terms.expires_at {
             return Err(rc(308));
         }
-        let roster = &self.operations.rows[&input.operation].roster;
+        let roster = &self.policy.operations.rows[&input.operation].roster;
         if !terms
             .actor_checks
             .predicates
@@ -161,7 +162,7 @@ impl PolicyMatrix {
             review: terms.review,
             expires_at: terms.expires_at,
             idem: terms.idem,
-            matrix: self.digest,
+            matrix: self.policy.digest,
         })
     }
 

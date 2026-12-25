@@ -62,10 +62,10 @@ fn authority_consumers_match_installed_table() {
     };
     let schemas = document(2);
     let help = document(3);
-    assert_eq!(help["matrix"], m.digest.to_string());
+    assert_eq!(help["matrix"], m.policy().digest.to_string());
     assert_eq!(
         help["tools"].as_array().unwrap().len(),
-        m.operations.rows.len()
+        m.policy().operations.rows.len()
     );
     let scope = StatusScope {
         draft: Digest::from_bytes([0x11; 32]),
@@ -157,7 +157,7 @@ fn authority_consumers_match_installed_table() {
         assert!(seen.insert(schema));
         assert!(rows.iter().any(|row| {
             row["properties"]["schema"]["const"] == schema
-                && row["properties"]["matrix"]["const"] == m.digest.to_string()
+                && row["properties"]["matrix"]["const"] == m.policy().digest.to_string()
                 && row["properties"]["slot"]["enum"]
                     .as_array()
                     .unwrap()

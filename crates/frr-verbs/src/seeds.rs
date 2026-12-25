@@ -425,7 +425,7 @@ pub fn authority_catalogue() -> Result<&'static serde_json::Value, &'static str>
         std::sync::OnceLock::new();
     TOOLS
         .get_or_init(|| {
-            let policy = frr_authz::PolicyMatrix::installed()?;
+            let policy = frr_authz::PolicyMatrix::installed()?.policy();
             let catalog: serde_json::Value =
                 serde_json::from_str(include_str!("../../frr-authz/generated/mcp-help.json"))
                     .map_err(|_| "invalid generated authority annotations")?;

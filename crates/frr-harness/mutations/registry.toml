@@ -1586,3 +1586,24 @@ package = "frr-claim"
 test = "epi4_scope"
 kills = ["epi4_gate_use_head12_vs_head11"]
 bead = "BD-0070"
+
+[[mutant]]
+id = "mut-authz-derived-ord-compare"
+package = "frr-authz"
+test = "matrix"
+kills = ["claim_kind_covers_table"]
+bead = "BD-0122"
+
+[[mutant]]
+id = "mut-authz-decoder-ignores-route"
+package = "frr-authz"
+test = "matrix"
+kills = ["release_status_decoder_fixtures"]
+bead = "BD-0122"
+
+[[mutant]]
+id = "mut-authz-hand-edit-envelope-rule"
+package = "xtask"
+test = "authz"
+kills = ["gen_authz_empty_diff"]
+bead = "BD-0122"

@@ -220,6 +220,7 @@ impl PolicyMatrix {
             || receipt.joint_bound.minor() < 0
             || (bound.slot == SLOTS[3]
                 && self
+                    .policy
                     .od03
                     .is_none_or(|od| od.bounded_exposure_model != evidence.model))
         {

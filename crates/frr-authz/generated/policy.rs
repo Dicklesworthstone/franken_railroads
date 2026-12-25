@@ -285,7 +285,7 @@ impl PolicyMatrix {
         INSTANCE.get_or_init(|| {
             let source = include_str!("../../../registries/policy_matrix.toml");
             let mut matrix = PolicyMatrix::load(source)?;
-            if SOURCE_DIGEST != matrix.digest.to_string() {
+            if SOURCE_DIGEST != matrix.policy().digest.to_string() {
                 return Err("installed matrix digest mismatch".into());
             }
             for (index, row) in POLICY.iter().enumerate() {

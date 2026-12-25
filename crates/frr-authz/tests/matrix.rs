@@ -14,7 +14,7 @@ fn answer(matrix: &PolicyMatrix, q: AuthQuery) -> Result<Requirements, u16> {
 fn load_total_v1() {
     let m = PolicyMatrix::load(SEED).unwrap();
     assert_eq!(m, PolicyMatrix::load(SEED).unwrap());
-    assert_eq!(m.digest, Digest::hash(SEED.as_bytes()));
+    assert_eq!(m.policy().digest, Digest::hash(SEED.as_bytes()));
     assert_eq!(m.cell_count(), 1440);
     let mut admitted = 0;
     let mut reasons = [0; 2];
@@ -36,14 +36,14 @@ fn load_total_v1() {
     }
     eprintln!(
         "source {} admitted {admitted} RC-307/308 {reasons:?}",
-        m.digest
+        m.policy().digest
     );
     assert_eq!((admitted, reasons), (63, [16, 1361]));
-    assert_eq!(m.envelope_real, Rung::R3Recommend);
-    assert_eq!(m.od03, None);
-    assert_eq!(m.desk_ceiling.0.len(), 12);
+    assert_eq!(m.policy().envelope_real, Rung::R3Recommend);
+    assert_eq!(m.policy().od03, None);
+    assert_eq!(m.policy().desk_ceiling.0.len(), 12);
     assert_eq!(
-        m.ec4_subset.0.iter().copied().collect::<Vec<_>>(),
+        m.policy().ec4_subset.0.iter().copied().collect::<Vec<_>>(),
         [id(8), id(10)]
     );
 }
@@ -230,7 +230,7 @@ fn slot_derived_not_chosen() {
         draft.payload_digest, draft.class
     );
     assert_eq!(draft.class, EffectClass::Ec4OperationalNonMovement);
-    assert_eq!(draft.matrix, m.digest);
+    assert_eq!(draft.matrix, m.policy().digest);
     assert_eq!(draft.payload_digest, Digest::hash(&bytes));
     assert_eq!(
         m.draft(&q, input, terms.clone(), at(500))
@@ -355,9 +355,9 @@ fn m1_operation_rows_owned() {
         "replay.forecast/1",
         "replay.advice/1",
     ];
-    assert_eq!(m.operations.rows.len(), inventory.len());
+    assert_eq!(m.policy().operations.rows.len(), inventory.len());
     for (n, schema) in inventory.iter().enumerate() {
-        let row = &m.operations.rows[&id(n as u32 + 1)];
+        let row = &m.policy().operations.rows[&id(n as u32 + 1)];
         assert_eq!(row.schema.to_string(), *schema);
         assert!(!row.allowed_fields.is_empty() && !row.destination_class.is_empty());
         assert!(row.connector_op.is_empty());
