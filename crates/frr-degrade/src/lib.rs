@@ -3,6 +3,7 @@
 //! All priors here are case-author assumptions for synthetic worlds.
 #![forbid(unsafe_code)]
 
+pub mod brake;
 mod cards;
 mod clock;
 mod condition;

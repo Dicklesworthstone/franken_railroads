@@ -17,5 +17,9 @@ frr-core.workspace = true
 frr-claim.workspace = true
 frr-net-schema.workspace = true
 
+[features]
+default = []
+mut-airtest-sets-handbrake = []
+
 [lints]
 workspace = true
