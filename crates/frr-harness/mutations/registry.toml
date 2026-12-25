@@ -1345,6 +1345,26 @@ kills = ["responsibility_parties_independent"]
 bead = "BD-0102.1"
 
 [[mutant]]
+id = "mut-asset-gross-only-rating"
+package = "frr-assets"
+test = "structure_rating"
+kills = [
+    "fixture_25m_40ft_string_refused",
+    "gross_only_rating_mutant_fails",
+    "overlapping_rows_do_not_select_the_largest_allowance",
+    "row_boundary_half_open",
+    "short_car_outside_table_insufficient",
+]
+bead = "BD-0358"
+
+[[mutant]]
+id = "mut-asset-condition-as-rating"
+package = "frr-assets"
+test = "structure_rating"
+kills = ["condition_as_rating_mutant_fails", "open_e_finding_gives_insufficiency"]
+bead = "BD-0358"
+
+[[mutant]]
 id = "mut-score-is-half-penalty"
 package = "frr-claim"
 test = "issued_scores"

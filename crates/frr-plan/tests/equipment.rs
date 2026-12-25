@@ -468,3 +468,328 @@ fn extreme_geometry_returns_scoped_insufficiency_without_arithmetic_wrap() {
         EquipmentIssue::OutsideSupport
     );
 }
+
+#[path = "../../../fixtures/assets/structure_rating/fixture.rs"]
+mod bridge;
+
+mod dated {
+    use super::*;
+    use bridge::{RID, crossing, cut, event};
+    use frr_assets::{MappingLineage, MappingVersionId, rating as asset};
+    use frr_claim::FixtureEvidence;
+
+    fn scenario() -> Digest {
+        bridge::card().digest()
+    }
+    fn passage() -> EquipmentSpan {
+        let mut s = span(71);
+        s.clearance.as_mut().unwrap().evidence = Evidence::ScenarioEnvelope(scenario());
+        s
+    }
+    fn cars(length: u32) -> Vec<VehicleBasis> {
+        let mut units = consist(length);
+        for unit in &mut units {
+            let near = (length - unit.truck_centres_mm) / 2;
+            let far = length - near;
+            for (axle, offset) in
+                unit.axles
+                    .iter_mut()
+                    .zip([near - 890, near + 890, far - 890, far + 890])
+            {
+                axle.offset_mm = offset;
+            }
+        }
+        units
+    }
+    fn select(s: &mut EquipmentSpan, r: asset::StructureRating) -> Result<(), EquipmentIssue> {
+        let reg = bridge::registry(s.span);
+        let mut book = asset::RatingBook::default();
+        book.append(event(0, 1), r).unwrap();
+        let resolved = book
+            .resolve(
+                RID,
+                crossing(s.occupied),
+                &reg.view(cut(1)).unwrap(),
+                &FixtureEvidence::new(),
+            )
+            .map_err(EquipmentIssue::Insufficient)?;
+        s.rating = StructureRating::from_asset(resolved)?;
+        Ok(())
+    }
+
+    #[test]
+    fn table_40ft_refused_governing() {
+        let mut crossing = passage();
+        let source = bridge::rating(crossing.span);
+        select(&mut crossing, source).unwrap();
+        let short = cars(12_190);
+        let route = [crossing];
+        let fault = check_equipment_route(train(), &short, &route, scenario()).unwrap_err();
+        eprintln!("PO-ASSET-10 short string fault {fault:?}");
+        assert_eq!(fault.issue, EquipmentIssue::StructureRefused);
+        assert_eq!(fault.position, Some(0));
+        assert_eq!(fault.span.as_deref(), Some(&route[0].span));
+    }
+
+    #[test]
+    fn table_60ft_admits() {
+        let mut crossing = passage();
+        let source = bridge::rating(crossing.span);
+        select(&mut crossing, source).unwrap();
+        let long = cars(18_290);
+        let route = [crossing];
+        let receipt = check_equipment_route(train(), &long, &route, scenario()).unwrap();
+        assert!(receipt.admissions()[0].conditions.is_empty());
+        eprintln!(
+            "PO-ASSET-10 long string {:?}, basis {}",
+            receipt.admissions(),
+            equipment_basis_digest(train(), &long, &route, scenario())
+        );
+        receipt
+            .recheck_at_entry(
+                0,
+                Tick::new(20),
+                train(),
+                &long,
+                &route[0],
+                scenario(),
+                3000,
+                &BTreeSet::new(),
+            )
+            .unwrap();
+        let mut restricted = route[0].clone();
+        restricted.restrictions.push(DatedRestriction {
+            valid: time(29, 33),
+            limit: Restriction::MaximumAxleKg(32_431),
+        });
+        assert!(matches!(
+            check_equipment_route(train(), &long, &[restricted], scenario())
+                .unwrap_err()
+                .issue,
+            EquipmentIssue::AxleLoad {
+                axle: 0,
+                maximum_kg: 32_431,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn conditions_come_from_the_resolved_record() {
+        let mut s = passage();
+        let mut source = bridge::rating(s.span);
+        let asset::RatingForm::EquipmentTable(rows) = &mut source.form else {
+            unreachable!()
+        };
+        rows[1].normal_gross_kg = 125_000;
+        rows[1].maximum_gross_kg = Some(130_000);
+        rows[1].max_axle_kg = Some(33_000);
+        source.speed_mm_s = Some(2700);
+        source
+            .conditions
+            .above_normal
+            .push(asset::MovementConditionRef(31));
+        source
+            .conditions
+            .special
+            .push(asset::MovementConditionRef(8));
+        source.conditions.spacing = Some(asset::SpacingCondition {
+            min_gap_mm: 10,
+            applies_above_kg: 130_000,
+        });
+        select(&mut s, source).unwrap();
+        s.rating.above_normal.clear();
+        s.rating.always.clear();
+        let mut long = cars(18_290);
+        let route = [s];
+        let receipt = check_equipment_route(train(), &long, &route, scenario())
+            .unwrap()
+            .into_owned();
+        let granted = BTreeSet::from([8, 31]);
+        assert!(matches!(
+            receipt
+                .check_conditions(0, 2701, &granted)
+                .unwrap_err()
+                .issue,
+            EquipmentIssue::RequestedSpeed {
+                maximum_mm_s: 2700,
+                ..
+            }
+        ));
+        assert_eq!(
+            receipt
+                .check_conditions(0, 2700, &BTreeSet::from([8]))
+                .unwrap_err()
+                .issue,
+            EquipmentIssue::MissingSpecialMovement(31)
+        );
+        assert_eq!(
+            receipt
+                .check_conditions(0, 2700, &BTreeSet::from([31]))
+                .unwrap_err()
+                .issue,
+            EquipmentIssue::MissingSpecialMovement(8)
+        );
+        receipt.check_conditions(0, 2700, &granted).unwrap();
+        assert!(
+            receipt.admissions()[0]
+                .conditions
+                .contains(&MovementCondition::HeavyCarSpacing {
+                    above_kg: 130_000,
+                    minimum_gap_mm: 10
+                })
+        );
+        long[4].axles[0].mass_kg += 600;
+        long[4].axles[1].mass_kg -= 600;
+        let fault = check_equipment_route(train(), &long, &route, scenario()).unwrap_err();
+        assert_eq!(
+            (fault.position, fault.issue),
+            (Some(4), EquipmentIssue::StructureRefused)
+        );
+    }
+
+    #[test]
+    fn stale_mapping_and_relabelled_crossings_cannot_reuse_receipts() {
+        let mut s = passage();
+        let mut old = bridge::rating(s.span);
+        select(&mut s, old.clone()).unwrap();
+        let long = cars(18_290);
+        let route = [s.clone()];
+        let prior = check_equipment_route(train(), &long, &route, scenario()).unwrap();
+        let digest = equipment_basis_digest(train(), &long, &route, scenario());
+        let mut reg = bridge::registry(s.span);
+        let (_, mut new_mapping) = bridge::bridge(s.span);
+        new_mapping.lineage = MappingLineage::Remapped { prior: old.mapping };
+        new_mapping.id = MappingVersionId(5);
+        old.mapping = new_mapping.id;
+        new_mapping.recorded_at = cut(2);
+        reg.remap(new_mapping).unwrap();
+        let mut book = asset::RatingBook::default();
+        book.append(event(0, 1), bridge::rating(s.span)).unwrap();
+        let read = |b: &asset::RatingBook| {
+            b.resolve(
+                RID,
+                crossing(s.occupied),
+                &reg.view(cut(2)).unwrap(),
+                &FixtureEvidence::new(),
+            )
+        };
+        assert_eq!(read(&book), Err(asset::RatingGap::OutsideSupport));
+
+        // A different registry with identical row values and revision
+        // numbers must still produce a different checkpoint identity.
+        let mut other = asset::RatingBook::default();
+        other.append(event(0, 1), old).unwrap();
+        let mut changed = s.clone();
+        changed.rating = StructureRating::from_asset(read(&other).unwrap()).unwrap();
+        check_equipment_route(train(), &long, std::slice::from_ref(&changed), scenario()).unwrap();
+        assert_ne!(
+            digest,
+            equipment_basis_digest(train(), &long, std::slice::from_ref(&changed), scenario())
+        );
+        assert_eq!(
+            prior
+                .recheck_at_entry(
+                    0,
+                    Tick::new(20),
+                    train(),
+                    &long,
+                    &changed,
+                    scenario(),
+                    3000,
+                    &BTreeSet::new()
+                )
+                .unwrap_err()
+                .issue,
+            EquipmentIssue::StaleBasis
+        );
+        let mut wrong_span = s.clone();
+        wrong_span.span = span(91).span;
+        let mut wrong_time = s.clone();
+        wrong_time.occupied = time(21, 30);
+        wrong_time.rating.valid = wrong_time.occupied;
+        let mut wrong_revision = s.clone();
+        wrong_revision.rating.revision += 1;
+        for bad in [wrong_span, wrong_time, wrong_revision] {
+            assert_eq!(
+                check_equipment_route(train(), &long, &[bad], scenario())
+                    .unwrap_err()
+                    .issue,
+                EquipmentIssue::StaleBasis
+            );
+        }
+        let mut relabelled = s;
+        relabelled.rating.evidence = Evidence::ScenarioEnvelope(card());
+        relabelled.clearance.as_mut().unwrap().evidence = Evidence::ScenarioEnvelope(card());
+        assert_eq!(
+            check_equipment_route(train(), &long, &[relabelled], card())
+                .unwrap_err()
+                .issue,
+            EquipmentIssue::StaleBasis
+        );
+    }
+
+    #[test]
+    fn unresolved_structure_profile_does_not_disappear() {
+        let mut crossing = passage();
+        let mut r = bridge::rating(crossing.span);
+        r.clearance = Some(asset::StructureClearance {
+            profile: asset::ClearanceProfileRef(card()),
+            evidence: frr_assets::ClaimRef::from_digest(scenario()),
+        });
+        assert_eq!(
+            select(&mut crossing, r),
+            Err(EquipmentIssue::ClearanceUnknown)
+        );
+    }
+
+    #[test]
+    fn m1_influence_declarations_present() {
+        use frr_assets::influence::{
+            AxleLoad, InfluenceCardRef, LoadEffectInterval, LoadEffectKind,
+        };
+        let axle = AxleLoad {
+            offset_mm: 1545,
+            kg: 32_432,
+        };
+        let effect = LoadEffectInterval {
+            effect: LoadEffectKind::Shear,
+            location_mm: 0,
+            lo: 0,
+            hi: 1700,
+            governing_axle: 0,
+        };
+        let reference = InfluenceCardRef(scenario());
+        assert_eq!(reference.0, scenario());
+        eprintln!("M1 declaration check {axle:?} {effect:?} {reference:?}");
+    }
+
+    #[test]
+    fn outcome_maps_one_to_one() {
+        use asset::RatingOutcome as R;
+        let c = vec![asset::MovementConditionRef(31)];
+        assert_eq!(
+            SpanVerdict::from(R::WithinNormal),
+            SpanVerdict::WithinNormal
+        );
+        assert_eq!(
+            SpanVerdict::from(R::WithConditions(c.clone())),
+            SpanVerdict::WithConditions(c)
+        );
+        assert_eq!(
+            SpanVerdict::from(R::Refused { governing: 7 }),
+            SpanVerdict::Refused { governing: 7 }
+        );
+        for missing in [
+            EvidenceGap::RatingMissing,
+            EvidenceGap::OutsideSupport,
+            EvidenceGap::ConversionMissing,
+            EvidenceGap::OpenFinding,
+        ] {
+            assert_eq!(
+                SpanVerdict::from(R::Insufficient { missing }),
+                SpanVerdict::Insufficient { missing }
+            );
+        }
+    }
+}

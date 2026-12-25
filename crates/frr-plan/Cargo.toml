@@ -12,8 +12,12 @@ publish = false
 determinism = "D0"
 
 [dependencies]
+frr-assets.workspace = true
 frr-core.workspace = true
 frr-net-schema.workspace = true
+
+[dev-dependencies]
+frr-claim.workspace = true
 
 [lints]
 workspace = true

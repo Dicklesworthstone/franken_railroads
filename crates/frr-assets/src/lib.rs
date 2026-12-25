@@ -4,6 +4,8 @@
 #![forbid(unsafe_code)]
 
 mod coverage;
+pub mod influence;
+pub mod rating;
 mod registry;
 pub mod work;
 

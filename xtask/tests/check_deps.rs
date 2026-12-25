@@ -1166,6 +1166,76 @@ fn check_deps_no_movement_conduit() {
     }
 }
 
+/// BD-0358. The evaluator is callable from the planner without introducing
+/// a reverse edge. Check Rust identifiers, excluding comments and strings.
+#[test]
+fn no_plan_type_in_assets() {
+    use syn::visit::Visit;
+
+    struct Boundary;
+    impl<'ast> Visit<'ast> for Boundary {
+        fn visit_ident(&mut self, ident: &'ast syn::Ident) {
+            let name = ident.to_string();
+            assert!(
+                !matches!(
+                    name.trim_start_matches("r#"),
+                    "VehicleBasis" | "SpanVerdict" | "frr_plan"
+                ),
+                "D5 symbol {name} in the asset layer"
+            );
+            // Remove this M1-only assertion when BD-0366.1 lands.
+            assert!(
+                !matches!(
+                    name.trim_start_matches("r#"),
+                    "InfluenceCard" | "load_effect"
+                ),
+                "premature M2 symbol {name}"
+            );
+        }
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let workspace = deps::metadata(
+        root,
+        &CargoEnv {
+            locked: true,
+            ..CargoEnv::default()
+        },
+    )
+    .unwrap();
+    let assets = &workspace.members["frr-assets"];
+    let plan = &workspace.members["frr-plan"];
+    assert!(workspace.declared.iter().any(|e| &e.from == plan
+        && &e.to == assets
+        && e.kind == deps::DependencyKind::Normal
+        && e.feature.is_empty()));
+    assert!(
+        !workspace
+            .declared
+            .iter()
+            .any(|e| &e.from == assets && &e.to == plan)
+    );
+    let mut files = workspace.source_roots[assets].clone();
+    let mut dirs = vec![root.join("crates/frr-assets/src")];
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path.extension().is_some_and(|x| x == "rs") {
+                files.insert(path);
+            }
+        }
+    }
+    assert!(files.iter().any(|p| p.ends_with("src/rating.rs")));
+    for file in &files {
+        Boundary.visit_file(&syn::parse_file(&fs::read_to_string(file).unwrap()).unwrap());
+    }
+    eprintln!(
+        "M1 plan -> assets, {} production sources checked",
+        files.len()
+    );
+}
+
 /// BD-0122. Check the units actually linked in the production target.
 #[test]
 fn crate_closure() {

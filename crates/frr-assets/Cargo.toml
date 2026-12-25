@@ -20,6 +20,8 @@ frr-net-schema.workspace = true
 default = []
 mut-po-asset-6 = []
 mut-asset-owner-as-maintainer = []
+mut-asset-gross-only-rating = []
+mut-asset-condition-as-rating = []
 
 [lints]
 workspace = true

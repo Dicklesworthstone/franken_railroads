@@ -55,6 +55,8 @@ edge = [
     { from = "xtask", to = "frr-store", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-plan", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-net-schema", kind = "normal", feature = "" },
+    { from = "frr-plan", to = "frr-assets", kind = "normal", feature = "" },
+    { from = "frr-plan", to = "frr-claim", kind = "dev", feature = "" },
     { from = "frr-plan", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-plan", to = "frr-net-schema", kind = "normal", feature = "" },
     { from = "frr-gen", to = "frr-core", kind = "normal", feature = "" },

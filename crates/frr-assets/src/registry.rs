@@ -2,7 +2,7 @@
 //! selects material in service. Record time selects what had been learned.
 use super::*;
 use RegistryError as Error;
-use frr_claim::{EvidenceRead, Membership, valid_at};
+use frr_claim::{EvidenceRead, HalfOpenCivil, Membership, valid_at};
 use frr_core::ids::AnchorRef;
 use frr_net_schema::PointRef;
 use std::collections::{BTreeMap, BTreeSet};
@@ -457,6 +457,31 @@ impl<'a> AssetRegistryView<'a> {
             }
         }
         Ok(None)
+    }
+
+    /// A correction preserves validity and every physical transition
+    /// replaces a suffix (see transition). At one fixed record cut, equal
+    /// revisions on the first and last occupied millisecond therefore imply
+    /// the same revision on the entire half-open traversal.
+    pub fn resolve_over(
+        &self,
+        id: AssetId,
+        leg: HalfOpenCivil,
+        proof: &dyn EvidenceRead,
+    ) -> Result<Option<&'a AssetVersion>> {
+        let Some(first) = self.resolve_at(id, leg.start(), proof)? else {
+            return Ok(None);
+        };
+        let last = leg
+            .end()
+            .get()
+            .checked_sub(1)
+            .ok_or(Error::InvalidInterval)?;
+        match self.resolve_at(id, UtcMillis::new(last), proof)? {
+            Some(v) if v.revision == first.revision => Ok(Some(first)),
+            Some(_) => Err(Error::UncertainValidity(id)),
+            None => Ok(None),
+        }
     }
 
     pub fn mapping(&self, id: MappingVersionId) -> Option<&'a SpanMapping> {

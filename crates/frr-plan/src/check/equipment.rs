@@ -12,8 +12,10 @@ use frr_net_schema::SpanRef;
 
 mod clearance;
 mod identity;
+mod ratings;
 pub use clearance::{Clearance, Curve, Point};
 pub use identity::equipment_basis_digest;
+pub use ratings::{DatedTable, EvidenceGap, SpanVerdict};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EquipmentKind {
@@ -64,6 +66,8 @@ pub enum RatingForm {
     CombinationTable,
     StandardLoadSystem,
     InfluenceEnvelope,
+    /// A named asset revision selected for this exact crossing.
+    Dated(Box<DatedTable>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -122,6 +126,8 @@ pub enum EquipmentIssue {
     EvidenceMissing,
     OutsideSupport,
     RatingExpired,
+    StructureRefused,
+    Insufficient(EvidenceGap),
     RestrictionsUnknown,
     InvalidTable,
     NoMatchingLength,
@@ -257,14 +263,26 @@ fn check_span(
     {
         return Err(fault(None, EquipmentIssue::RestrictionsUnknown));
     }
-    let RatingForm::IndividualEquipmentTable(rows) = &rating.form else {
-        return Err(fault(None, EquipmentIssue::OutsideSupport));
+    let mut conditions: BTreeSet<_> = rating.always.iter().copied().collect();
+    let rows = match &rating.form {
+        RatingForm::IndividualEquipmentTable(rows) => {
+            if rows.iter().any(|r| {
+                r.length_mm.is_empty() || r.maximum_gross_kg.is_some_and(|m| m < r.normal_gross_kg)
+            }) {
+                return Err(fault(None, EquipmentIssue::InvalidTable));
+            }
+            Some(rows)
+        }
+        RatingForm::Dated(table) => {
+            conditions.extend(
+                table
+                    .check(span, vehicles, masses, scenario)
+                    .map_err(|(position, issue)| fault(position, issue))?,
+            );
+            None
+        }
+        _ => return Err(fault(None, EquipmentIssue::OutsideSupport)),
     };
-    if rows.iter().any(|r| {
-        r.length_mm.is_empty() || r.maximum_gross_kg.is_some_and(|m| m < r.normal_gross_kg)
-    }) {
-        return Err(fault(None, EquipmentIssue::InvalidTable));
-    }
     let profile = span
         .clearance
         .as_ref()
@@ -272,7 +290,6 @@ fn check_span(
     evidence(profile.evidence, scenario)
         .map_err(|_| fault(None, EquipmentIssue::ClearanceUnknown))?;
     let envelope = clearance::FreeSpace::new(profile).map_err(|e| fault(None, e))?;
-    let mut conditions: BTreeSet<_> = rating.always.iter().copied().collect();
     let mut gross_limit: Option<u64> = None;
     let mut axle_limit: Option<u32> = None;
     for r in span
@@ -293,24 +310,29 @@ fn check_span(
     }
     for (position, (vehicle, &gross)) in vehicles.iter().zip(masses).enumerate() {
         let fail = |e| fault(Some(position), e);
-        let mut matching = rows
-            .iter()
-            .filter(|r| r.kind == vehicle.kind && r.length_mm.contains(&vehicle.length_mm));
-        let row = matching
-            .next()
-            .ok_or_else(|| fail(EquipmentIssue::NoMatchingLength))?;
-        if matching.next().is_some() {
-            return Err(fail(EquipmentIssue::InvalidTable));
+        let row = if let Some(rows) = rows {
+            let mut matching = rows
+                .iter()
+                .filter(|r| r.kind == vehicle.kind && r.length_mm.contains(&vehicle.length_mm));
+            let found = matching
+                .next()
+                .ok_or_else(|| fail(EquipmentIssue::NoMatchingLength))?;
+            if matching.next().is_some() {
+                return Err(fail(EquipmentIssue::InvalidTable));
+            }
+            Some(found)
+        } else {
+            None
+        };
+        let maximum = row.map(|r| r.maximum_gross_kg.unwrap_or(r.normal_gross_kg));
+        if let Some(limit) = maximum.into_iter().chain(gross_limit).min() {
+            check_gross(gross, limit).map_err(fail)?;
         }
-        let mut maximum = row.maximum_gross_kg.unwrap_or(row.normal_gross_kg);
-        if let Some(limit) = gross_limit {
-            maximum = maximum.min(limit);
+        let peak = row.and_then(|r| r.max_axle_kg);
+        if let Some(limit) = peak.into_iter().chain(axle_limit).min() {
+            check_axles(vehicle, limit).map_err(fail)?;
         }
-        check_gross(gross, maximum).map_err(fail)?;
-        if let Some(maximum) = row.max_axle_kg.into_iter().chain(axle_limit).min() {
-            check_axles(vehicle, maximum).map_err(fail)?;
-        }
-        if gross > row.normal_gross_kg {
+        if row.is_some_and(|r| gross > r.normal_gross_kg) {
             if rating.above_normal.is_empty() {
                 return Err(fail(EquipmentIssue::ConditionsMissing));
             }

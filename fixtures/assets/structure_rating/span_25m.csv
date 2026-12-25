@@ -1,0 +1,3 @@
+id,status,model,span_mm,limit_kn_m,cars,g_x1e5,wheelbase_mm,mass_kg,short_mm,short_centres_mm,long_mm,long_centres_mm,interpolated_overhang_mm,rounding,selector,min_mm,max_exclusive_mm,normal_gross_kg,blake3
+PO-ASSET-10/1,ScenarioEnvelope,simple-absolute-mm,25000,7500,6,980665,1780,129727,12190,7320,18290,13410,2435,nearest-kg,Car,12190,13708,116611,80461051f05ea2dc12bc0930f9a41b87ba62effff9b75200ee85951fc5b78f41
+PO-ASSET-10/1,ScenarioEnvelope,simple-absolute-mm,25000,7500,6,980665,1780,129727,12190,7320,18290,13410,2435,nearest-kg,Car,13708,4294967295,129727,8bf346ad5e5f21a8c4c6b094e18974003e66aba5b4e2488a1ab73cb80cc8044d

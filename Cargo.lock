@@ -864,6 +864,8 @@ dependencies = [
 name = "frr-plan"
 version = "0.1.0"
 dependencies = [
+ "frr-assets",
+ "frr-claim",
  "frr-core",
  "frr-net-schema",
 ]

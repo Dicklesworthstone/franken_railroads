@@ -142,6 +142,61 @@ impl Writer {
             }
         }
     }
+    // Only a scoped, clearance-free equipment table can inhabit DatedTable.
+    // Bind the pinned record even where two sources yield identical limits.
+    fn dated(&mut self, table: &DatedTable) {
+        use frr_assets::rating::{EquipmentSelector, RatingForm as AssetForm, RatingStatus};
+        let resolved = table.resolved();
+        let dated = resolved.dated();
+        let source = &dated.rating;
+        self.u64(source.id.0);
+        self.u32(source.revision);
+        self.u64(source.structure.get());
+        self.u64(source.mapping.0);
+        self.u32(resolved.asset_revision());
+        self.u64(resolved.recorded().ledger_position);
+        self.0.extend(resolved.recorded().anchor.to_bytes());
+        self.u64(resolved.network().seq);
+        self.0.extend(resolved.network().root.to_bytes());
+        for span in [source.interval.span, resolved.carried()] {
+            let bytes = span.canonical_bytes();
+            self.u64(bytes.len() as u64);
+            self.0.extend(bytes);
+        }
+        self.window(resolved.occupied());
+        self.0.extend(dated.opened.to_bytes());
+        self.option(dated.closed_by, |w, k| w.0.extend(k.to_bytes()));
+        self.0.extend(source.valid.0.to_bytes());
+        self.option(source.valid.1, |w, end| w.0.extend(end.to_bytes()));
+        if let RatingStatus::ScenarioEnvelope { card } = source.status {
+            self.0.extend(card.to_bytes());
+        }
+        if let AssetForm::EquipmentTable(rows) = &source.form {
+            self.sequence(rows, |w, row| {
+                match row.selector {
+                    EquipmentSelector::Car => w.tag(0),
+                    EquipmentSelector::Locomotive => w.tag(1),
+                    EquipmentSelector::Combination(id) => {
+                        w.tag(2);
+                        w.0.extend(id.to_be_bytes());
+                    }
+                }
+                w.u32(row.length_mm.0);
+                w.u32(row.length_mm.1);
+                w.u32(row.normal_gross_kg);
+                w.option(row.maximum_gross_kg, Self::u32);
+                w.option(row.max_axle_kg, Self::u32);
+            });
+        }
+        self.option(source.speed_mm_s, Self::u32);
+        self.sequence(&source.conditions.above_normal, |w, c| w.u32(c.0));
+        self.sequence(&source.conditions.special, |w, c| w.u32(c.0));
+        self.option(source.conditions.spacing, |w, s| {
+            w.u32(s.applies_above_kg);
+            w.u32(s.min_gap_mm);
+        });
+    }
+
     fn rating(&mut self, r: &StructureRating) {
         self.u32(r.revision);
         self.evidence(r.evidence);
@@ -161,6 +216,10 @@ impl Writer {
             RatingForm::CombinationTable => self.tag(1),
             RatingForm::StandardLoadSystem => self.tag(2),
             RatingForm::InfluenceEnvelope => self.tag(3),
+            RatingForm::Dated(table) => {
+                self.tag(4);
+                self.dated(table);
+            }
         }
         self.sequence(&r.above_normal, |w, c| w.condition(*c));
         self.sequence(&r.always, |w, c| w.condition(*c));
