@@ -28,6 +28,9 @@ types = [
     "TerminalReferenceReceiptRef", "ObligationRef", "HandoverPolicyRef", "DisposalMarketRef", "QualificationProgramRef", "FxReceiptRef",
     "DelayVolumeFitRef", "ScenarioSetDigest", "ExecutionReceiptRef", "EvidenceArtifactRef", "BuildDigest", "SnapshotDigest",
     "GateId", "FallbackId", "TruthFamilyId", "RecordStamp",
+    "EffectId", "DelegationId", "IssuerId", "RegisteredOperationId", "DelegationRef",
+    "DoaRowRef", "OfficerRef", "DestinationRef", "KillSwitchRef", "CalibRef", "SetRef",
+    "LaneRef", "RateScopeRef", "ConnectorKey", "RouteRef", "PremiseRef",
 ]
 
 [[site]]
@@ -44,6 +47,11 @@ note = "Shortline placement draws: the key is the grammar's placement ordinal, n
 site = "frr_gen::movement::sampling::new"
 role = "mint"
 note = "exogenous corridor traffic keyed by stable train serial (BD-0328.1)"
+
+[[site]]
+site = "frr_gen::world::address::mint"
+role = "mint"
+note = "BD-0065.1 derives an EntityKey from scenario, entity kind and lifecycle. Slot and arrival order are excluded, and collisions and retired serials refuse."
 
 [[site]]
 site = "frr_kernel::authority::reserve"

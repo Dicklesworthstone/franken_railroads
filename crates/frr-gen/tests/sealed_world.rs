@@ -587,6 +587,17 @@ fn entity_key_slot_reuse() {
     assert_eq!(baseline, demand.word(old, 5).unwrap());
     assert_eq!(old, Entities::new(d(90)).mint(17, car, d(91)).unwrap());
     assert_ne!(old, Entities::new(d(99)).mint(77, car, d(91)).unwrap());
+
+    // Independently scheduled worlds can encounter the same lifecycles
+    // in reverse order and allocate different slots. Their draw keys agree.
+    let mut paired = Entities::new(d(90));
+    assert_eq!(paired.mint(3, car, d(92)).unwrap(), next);
+    let same = paired.mint(4, car, d(91)).unwrap();
+    assert_eq!(same, old);
+    assert_eq!(demand.word(same, 5).unwrap(), baseline);
+    assert!(paired.mint(5, car, d(91)).is_err());
+    let other_kind = kinds.kind(2).unwrap();
+    assert_ne!(paired.mint(5, other_kind, d(91)).unwrap(), old);
     eprintln!("retired {old:?}, slot 77 now {next:?}, old draw {baseline} replayed");
 }
 

@@ -407,6 +407,41 @@ fn key_sites_registry_refusals() {
     }
 }
 
+/// BD-0065.1. Check the real entity allocator, including the refusal
+/// when only a similarly named function is registered in its place.
+#[test]
+fn entity_lifecycle_mint_is_a_single_reviewed_site() {
+    const SITE: &str = "frr_gen::world::address::mint";
+    let original = root().join(caps::KEY_SITES);
+    let registry = caps::load_key_sites(&original).unwrap();
+    let row = registry
+        .site
+        .iter()
+        .find(|s| s.site == SITE)
+        .expect("lifecycle mint");
+    assert_eq!(row.role, "mint");
+    let text = fs::read_to_string(original).unwrap();
+    let changed = text.replacen(SITE, &format!("{SITE}_other"), 1);
+    assert_ne!(changed, text);
+    let copy = fixture("lifecycle-key").join(caps::KEY_SITES);
+    fs::write(&copy, changed).unwrap();
+    let report = caps::run(&Options {
+        repo: root(),
+        registry: PathBuf::from("registries/regions.toml"),
+        key_sites: copy.canonicalize().unwrap(),
+    })
+    .unwrap();
+    let hits = only(&report, "caps/key-construction");
+    eprintln!("registry points to sibling of {SITE}: {hits:?}");
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].0, "crates/frr-gen/src/world/address.rs");
+    assert!(
+        hits[0]
+            .1
+            .contains(&format!("EntityKey::new_checked in {SITE},"))
+    );
+}
+
 /// The committed guard covers every guarded home module (`frr-core::key` plus
 /// any `extra_homes` such as `frr-core::time::witness` for `RecordStamp`) and
 /// names no type that is not declared there, so a guarded type added without
