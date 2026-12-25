@@ -3601,10 +3601,7 @@ def contracts_gen(plan_path, out_dir=DEFAULT_CONTRACTS_DIR, shared_vocab_path=No
 # ---------------------------------------------------------------- shared-reference single home (BD-0012.1 test 11, BD-0012.5 test 11)
 
 SINGLE_HOME_RULE = "plan-check/shared-reference-single-home"
-SINGLE_HOME_TITLE = (
-    "each shared reference/id is declared exactly once, in its frr-core home "
-    "(src/key.rs or src/ids.rs, CV-14)"
-)
+SINGLE_HOME_TITLE = "each shared wire, authority and ledger type is declared once at its home (CV-14)"
 SINGLE_HOME_PACKAGE, SINGLE_HOME_FILE = "frr-core", "src/key.rs"
 IDS_HOME_FILE = "src/ids.rs"
 # OR4-03, OR4-04, digest rows C-09 and C-10: the shared references polish round 4 homed in frr-core::key.
@@ -3677,6 +3674,58 @@ DECISION_EXPOSURE_HOMES = (
     ("src/exposure.rs", ("ExposureRegime", "StandingBasis", "ExposureClaimKind", "ExposureBoundReceipt")),
     ("src/ids.rs", ("KeyId", "SigAlg", "Signature", "ArtifactDigest")),
 )
+# BD-0122. Mode, Target and ClaimRef are in IDS_SHARED_SCALARS. The other
+# BDX-0012 imports are in DECISION_EXPOSURE_HOMES. A re-export is not a
+# declaration. The last group belongs to the separate service at BD-0234.
+AUTHORITY_HOMES = (
+    ("frr-core", "src/key.rs", (
+        "AfeId", "EffectId", "DelegationId", "IssuerId", "RegisteredOperationId", "DelegationRef",
+        "DoaRowRef", "OfficerRef", "DestinationRef", "KillSwitchRef", "CalibRef", "SetRef", "LaneRef",
+        "RateScopeRef", "ConnectorKey", "RouteRef", "PremiseRef", "SignoffRequirement",
+    )),
+    ("frr-core", "src/refusal.rs", ("RcCode", "Refusal", "Repair")),
+    ("frr-authz", "src/release.rs", (
+        "EffectDraft", "DraftRoute", "ReviewBundle", "ClaimSummary", "ExposureBasis", "ActorCheckRecord",
+        "CheckResult", "ReleaseAuthority", "HumanAuthorityToken", "Nonce", "DoaRow", "StandingDelegation",
+        "Caveat", "MonitorSpec", "ExposureCap", "ExposureEstimate", "Reversibility", "RateQ", "FenceToken",
+        "SendIntent", "SendOutcome", "TargetReceipt",
+    )),
+    ("frr-authz", "src/ledger.rs", (
+        "ExposureLedger", "CapRow", "RateWindow", "IntendedCap", "ExposureState", "ExposureEntry", "PreflightProof",
+    )),
+    ("frr-authz", "src/status.rs", ("StatusScope", "VerifiedReleaseStatus", "StatusDecodeError")),
+    ("frr-release", "src", ("Connector", "Reservation", "SettleOutcome", "ExposureLedgerOps")),
+)
+
+
+def _authority_homes(base, members, found, viol):
+    crates = dict(members)
+    installed = os.path.isfile(os.path.join(base, "registries/policy_matrix.toml"))
+    result = {}
+    for package, location, names in AUTHORITY_HOMES:
+        root = crates.get(package)
+        absolute = os.path.join(root or os.path.join(base, "crates", package), location)
+        home = os.path.relpath(absolute, base)
+        # Synthetic fixtures omit whole modules. The installed registry needs
+        # all of them except the service, until it is a workspace member.
+        required = (root is not None and os.path.exists(absolute)) or (
+            installed and (package != "frr-release" or root is not None))
+        correct = 0
+        for name in names:
+            at = found[name]
+            if not required and not at:
+                continue
+            n_home = sum(p.startswith(home + os.sep) if location == "src" else p == home for p, _ in at)
+            if root is not None and n_home == 1 and len(at) == 1:
+                correct += 1
+                continue
+            where = ", ".join(f"{p}:{line}" for p, line in at) or "nowhere"
+            viol.append(V(name, f"declared {len(at)} time(s), {n_home} in {home}; "
+                                f"one authority declaration (BD-0122, CV-14): {where}"))
+        result[home] = {"checked": required, "names": len(names), "declared_once_at_home": correct}
+    return result
+
+
 # Week-0 public-archive capture inventory (`frr-archive`, standalone download tooling outside the §35.1
 # domain crate graph) declares `struct Target` for an HTTP download row, unrelated to §29.3
 # `frr_core::ids::Target` (`enum Target { Sandbox, Real }`). Only that exact (name, path, kind) is
@@ -3688,6 +3737,18 @@ SINGLE_HOME_EXEMPTIONS = {
     ("Target", "crates/frr-archive/src/inventory.rs", "struct"),
     ("ClaimType", "crates/frr-harness/src/criteria.rs", "enum"),
     ("ClaimType", "crates/frr-harness/src/obligations.rs", "struct"),
+    # Pre-existing unrelated homonyms. These identify a doctor fix, pricing
+    # outcome, reporter result, line budget, passage history, holdout uses,
+    # object storage, track occupation and a freight booking respectively.
+    ("Repair", "crates/frr-cli/src/doctor.rs", "enum"),
+    ("Refusal", "crates/frr-econ/src/lib.rs", "enum"),
+    ("CheckResult", "crates/frr-harness/src/e2elog.rs", "type"),
+    ("CapRow", "xtask/src/loc.rs", "struct"),
+    ("ExposureLedger", "crates/frr-degrade/src/passage.rs", "struct"),
+    ("ExposureLedger", "crates/frr-src/src/holdout.rs", "struct"),
+    ("Reservation", "crates/frr-store/src/object.rs", "struct"),
+    ("Reservation", "crates/frr-kernel/src/authority.rs", "struct"),
+    ("Reservation", "xtask/src/run_freight/bundles/booking.rs", "struct"),
 }
 # Comments, raw strings, char literals and strings, so text inside them never reads as a declaration.
 _RUST_SKIP = re.compile(r'//[^\n]*|/\*.*?\*/|\bb?r(#*)".*?"\1|\'(?:\\.|[^\'\\\n])\'|"(?:\\.|[^"\\])*"', re.S)
@@ -3815,7 +3876,7 @@ def single_home_check(m, ctx):
             service_names = tuple(n for _, ns in SERVICE_KEY_HOMES for n in ns)
             de_names = tuple(n for _, ns in DECISION_EXPOSURE_HOMES for n in ns)
             watched = (set(ROUND4_SHARED_REFS) | set(IDS_SHARED_SCALARS) | set(gauge_names) | set(service_names)
-                       | set(de_names))
+                       | set(de_names) | {n for _, _, ns in AUTHORITY_HOMES for n in ns})
             found, files, macros = {n: [] for n in watched}, 0, {}
             for _, d in members:
                 src = os.path.join(d, "src")
@@ -3937,7 +3998,9 @@ def single_home_check(m, ctx):
                                             f"decision/exposure declaration has one home (BDX-0012, CV-14): {where}"))
                 de_at_home += local_ok
                 de_homes[de_rel] = {"checked": present, "names": len(names_here), "declared_once_at_home": local_ok}
+            authority = _authority_homes(base, members, found, viol)
             _SINGLE_HOME_CACHE[base] = (viol, {
+                "authority": authority,
                 "checked": True, "home": key_home_rel, "names": len(ROUND4_SHARED_REFS), "members": len(members),
                 "files": files, "declared_once_at_home": sum(
                     len(found[n]) == 1 and found[n][0][0] == key_home_rel for n in ROUND4_SHARED_REFS),
