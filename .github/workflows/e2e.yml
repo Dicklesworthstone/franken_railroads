@@ -138,6 +138,8 @@ jobs:
             name="$(basename "$path" .sh)"
             case "$name" in
               _template|m1_freight_journey|m1_readme_simulations|web_simulator_routes) continue ;;
+              # Requires both hosts. The obligation-replay matrix runs it on each.
+              m0_obligation_evidence) continue ;;
             esac
             start="$(date +%s)"
             limit=900
@@ -230,4 +232,72 @@ jobs:
             ${{ env.CARGO_TARGET_DIR }}/harness
             target/e2e/m0_store_crash_cuts/*/*.json*
             target/e2e/m0_store_crash_cuts/*/cost/*.json
+          if-no-files-found: error
+
+  obligation-inputs:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, label: linux}
+          - {os: macos-15, label: macos}
+    outputs:
+      linux: ${{ steps.collect.outputs.linux }}
+      macos: ${{ steps.collect.outputs.macos }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Run the complete case binaries, both mutants and the four child steps
+        id: collect
+        run: bash e2e/lib/obligation_candidate.sh collect
+      - name: Keep the original streams and child logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: obligation-inputs-${{ matrix.label }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/proof/inputs.json
+            ${{ runner.temp }}/proof/*.stdout
+            ${{ runner.temp }}/proof/*.stderr
+            ${{ runner.temp }}/proof/activated
+            ${{ runner.temp }}/proof/child/*.json*
+            ${{ runner.temp }}/proof/child/steps
+            ${{ runner.temp }}/proof/child/crash*
+            ${{ runner.temp }}/proof/child/case14_lint/contracts.json
+          if-no-files-found: error
+
+  obligation-replay:
+    needs: obligation-inputs
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: obligation-inputs-linux-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/proof/linux
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: obligation-inputs-macos-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/proof/macos
+      - name: Replay the isolated transition and the negative controls
+        env:
+          LINUX_SHA: ${{ needs.obligation-inputs.outputs.linux }}
+          MACOS_SHA: ${{ needs.obligation-inputs.outputs.macos }}
+        run: bash e2e/lib/obligation_candidate.sh replay
+      - name: Keep the parent logs and isolated evaluations
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: obligation-replay-${{ matrix.os }}-${{ github.run_attempt }}
+          path: target/e2e/m0_obligation_evidence
           if-no-files-found: error
