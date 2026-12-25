@@ -1,0 +1,268 @@
+{
+  "$defs": {
+    "digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "properties": {
+        "matrix": {
+          "const": "e995ff5bbc317d74b80bce3254c36005e813710a8ced709a46b4fee3fba5b960"
+        },
+        "operation": {
+          "maximum": 4294967295,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "payload": {
+          "$ref": "#/$defs/digest"
+        },
+        "schema": {
+          "const": "advice/1"
+        },
+        "slot": {
+          "enum": [
+            "EC-0",
+            "EC-5 slot"
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "matrix",
+        "payload",
+        "operation",
+        "slot"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "draft": {
+          "$ref": "#/$defs/digest"
+        },
+        "matrix": {
+          "const": "e995ff5bbc317d74b80bce3254c36005e813710a8ced709a46b4fee3fba5b960"
+        },
+        "operation": {
+          "maximum": 4294967295,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "payload": {
+          "$ref": "#/$defs/digest"
+        },
+        "receipt": {
+          "$ref": "#/$defs/digest"
+        },
+        "release": {
+          "$ref": "#/$defs/digest"
+        },
+        "route": {
+          "$ref": "#/$defs/digest"
+        },
+        "schema": {
+          "const": "approval.human/1"
+        },
+        "slot": {
+          "enum": [
+            "EC-1",
+            "EC-2",
+            "EC-3",
+            "EC-4s",
+            "EC-4 other",
+            "EC-6"
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "matrix",
+        "payload",
+        "operation",
+        "slot",
+        "draft",
+        "route",
+        "release",
+        "receipt"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "matrix": {
+          "const": "e995ff5bbc317d74b80bce3254c36005e813710a8ced709a46b4fee3fba5b960"
+        },
+        "operation": {
+          "maximum": 4294967295,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "payload": {
+          "$ref": "#/$defs/digest"
+        },
+        "schema": {
+          "const": "draft/1"
+        },
+        "slot": {
+          "enum": [
+            "EC-1",
+            "EC-2",
+            "EC-3",
+            "EC-4s",
+            "EC-4 other",
+            "EC-6"
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "matrix",
+        "payload",
+        "operation",
+        "slot"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "$ref": "#/$defs/digest"
+        },
+        "draft": {
+          "$ref": "#/$defs/digest"
+        },
+        "exposure_receipt": {
+          "$ref": "#/$defs/digest"
+        },
+        "matrix": {
+          "const": "e995ff5bbc317d74b80bce3254c36005e813710a8ced709a46b4fee3fba5b960"
+        },
+        "operation": {
+          "maximum": 4294967295,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "payload": {
+          "$ref": "#/$defs/digest"
+        },
+        "receipt": {
+          "$ref": "#/$defs/digest"
+        },
+        "release": {
+          "$ref": "#/$defs/digest"
+        },
+        "route": {
+          "$ref": "#/$defs/digest"
+        },
+        "schema": {
+          "const": "release.standing/1"
+        },
+        "slot": {
+          "enum": [
+            "EC-2",
+            "EC-4s"
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "matrix",
+        "payload",
+        "operation",
+        "slot",
+        "draft",
+        "route",
+        "release",
+        "receipt",
+        "basis",
+        "exposure_receipt"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "matrix": {
+          "const": "e995ff5bbc317d74b80bce3254c36005e813710a8ced709a46b4fee3fba5b960"
+        },
+        "operation": {
+          "maximum": 4294967295,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "payload": {
+          "$ref": "#/$defs/digest"
+        },
+        "schema": {
+          "const": "shadow.log/1"
+        },
+        "slot": {
+          "enum": [
+            "EC-0",
+            "EC-1",
+            "EC-2",
+            "EC-3",
+            "EC-4s",
+            "EC-4 other",
+            "EC-5 slot",
+            "EC-6"
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "matrix",
+        "payload",
+        "operation",
+        "slot"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "matrix": {
+          "const": "e995ff5bbc317d74b80bce3254c36005e813710a8ced709a46b4fee3fba5b960"
+        },
+        "operation": {
+          "maximum": 4294967295,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "payload": {
+          "$ref": "#/$defs/digest"
+        },
+        "schema": {
+          "const": "sim.apply/1"
+        },
+        "slot": {
+          "enum": [
+            "EC-1",
+            "EC-2",
+            "EC-3",
+            "EC-4s",
+            "EC-4 other",
+            "EC-6"
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "matrix",
+        "payload",
+        "operation",
+        "slot"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "Interlocking v1 decision receipts"
+}

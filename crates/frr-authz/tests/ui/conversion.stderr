@@ -1,0 +1,7 @@
+error[E0277]: the trait bound `EffectClass: From<ClassSlot>` is not satisfied
+ --> tests/ui/conversion.rs:4:56
+  |
+4 |     let _: EffectClass = ClassSlot::MovementSlotAbsent.into();
+  |                                                        ^^^^ the trait `From<ClassSlot>` is not implemented for `EffectClass`
+  |
+  = note: required for `ClassSlot` to implement `Into<EffectClass>`

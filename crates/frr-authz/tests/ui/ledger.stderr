@@ -1,0 +1,5 @@
+error[E0616]: field `committed` of struct `CapRow` is private
+ --> tests/ui/ledger.rs:4:9
+  |
+4 |     row.committed = amount;
+  |         ^^^^^^^^^ private field

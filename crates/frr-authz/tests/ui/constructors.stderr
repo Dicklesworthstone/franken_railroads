@@ -1,0 +1,11 @@
+error[E0639]: cannot create non-exhaustive struct using struct expression
+ --> tests/ui/constructors.rs:4:13
+  |
+4 |     let _ = EffectDraft { ..draft };
+  |             ^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0639]: cannot create non-exhaustive struct using struct expression
+ --> tests/ui/constructors.rs:5:13
+  |
+5 |     let _ = StandingDelegation { ..grant };
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

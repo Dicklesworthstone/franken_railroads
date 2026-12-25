@@ -1,0 +1,515 @@
+{
+  "envelope_real": "R3",
+  "matrix": "e995ff5bbc317d74b80bce3254c36005e813710a8ced709a46b4fee3fba5b960",
+  "od03_enabled": false,
+  "schema": "frr-authz-tools/1",
+  "tools": [
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Dispatch",
+      "destination": "selector",
+      "fields": [
+        {
+          "choice": "ref"
+        }
+      ],
+      "help": "dispatch.conflict.action/1 · Dispatch · EC-0 · sim R0, candidate selection only",
+      "operation": 1,
+      "schema": "dispatch.conflict.action/1",
+      "slot": "EC-0"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Dispatch",
+      "destination": "selector",
+      "fields": [
+        {
+          "escalate": "flag",
+          "hold": "optional-ref",
+          "reroute": "optional-ref"
+        }
+      ],
+      "help": "dispatch.exception.action/1 · Dispatch · EC-0 · sim R0, candidate selection only",
+      "operation": 2,
+      "schema": "dispatch.exception.action/1",
+      "slot": "EC-0"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Yard",
+      "destination": "simulation",
+      "fields": [
+        {
+          "classification_order": "refs",
+          "receive_track": "ref"
+        }
+      ],
+      "help": "yard.inbound.action/1 · Yard · EC-1 · sim R0, kernel input only",
+      "operation": 3,
+      "schema": "yard.inbound.action/1",
+      "slot": "EC-1"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Yard",
+      "destination": "simulation",
+      "fields": [
+        {
+          "pulls": "refs",
+          "train": "ref"
+        }
+      ],
+      "help": "yard.pull.action/1 · Yard · EC-1 · sim R0, kernel input only",
+      "operation": 4,
+      "schema": "yard.pull.action/1",
+      "slot": "EC-1"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Local",
+      "destination": "simulation",
+      "fields": [
+        {
+          "order": "refs",
+          "stops": "refs"
+        }
+      ],
+      "help": "local.service.request.action/1 · Local · EC-1 · sim R0, kernel input only",
+      "operation": 5,
+      "schema": "local.service.request.action/1",
+      "slot": "EC-1"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Crew",
+      "destination": "simulation",
+      "fields": [
+        {
+          "employees": "nonempty-refs",
+          "job": "ref",
+          "on_duty_at": "integer",
+          "relief_of": "optional-ref"
+        },
+        {
+          "hold": "ref"
+        }
+      ],
+      "help": "crew.call.action/1 · Crew · EC-4 other · sim R0, kernel input only",
+      "operation": 6,
+      "schema": "crew.call.action/1",
+      "slot": "EC-4 other"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Crew",
+      "destination": "simulation",
+      "fields": [
+        {
+          "hold": "flag",
+          "relief": "optional-ref"
+        }
+      ],
+      "help": "crew.hos.risk.action/1 · Crew · EC-4 other · sim R0, kernel input only",
+      "operation": 7,
+      "schema": "crew.hos.risk.action/1",
+      "slot": "EC-4 other"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Power",
+      "destination": "simulation",
+      "fields": [
+        {
+          "train": "ref",
+          "units": "nonempty-refs"
+        }
+      ],
+      "help": "power.assign.action/1 · Power · EC-4s · sim R0, kernel input only",
+      "operation": 8,
+      "schema": "power.assign.action/1",
+      "slot": "EC-4s"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Car",
+      "destination": "simulation",
+      "fields": [
+        {
+          "fill": "nonempty-refs"
+        },
+        {
+          "decline": "ref"
+        }
+      ],
+      "help": "car.order.action/1 · Car · EC-2 · sim R0, kernel input only",
+      "operation": 9,
+      "schema": "car.order.action/1",
+      "slot": "EC-2"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Car",
+      "destination": "simulation",
+      "fields": [
+        {
+          "moves": "refs",
+          "store": "refs"
+        }
+      ],
+      "help": "car.empty.surplus.action/1 · Car · EC-4s · sim R0, kernel input only",
+      "operation": 10,
+      "schema": "car.empty.surplus.action/1",
+      "slot": "EC-4s"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Car",
+      "destination": "simulation",
+      "fields": [
+        {
+          "issue": "ref"
+        },
+        {
+          "none": "ref"
+        }
+      ],
+      "help": "car.itinerary.action/1 · Car · EC-2 · sim R0, kernel input only",
+      "operation": 11,
+      "schema": "car.itinerary.action/1",
+      "slot": "EC-2"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Operating plan",
+      "destination": "simulation",
+      "fields": [
+        {
+          "changes": "refs"
+        }
+      ],
+      "help": "opplan.cycle.action/1 · Operating plan · EC-1 · sim R0, kernel input only",
+      "operation": 12,
+      "schema": "opplan.cycle.action/1",
+      "slot": "EC-1"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Operating plan",
+      "destination": "simulation",
+      "fields": [
+        {
+          "coalesce": "refs",
+          "replan": "optional-ref"
+        }
+      ],
+      "help": "opplan.exception.action/1 · Operating plan · EC-1 · sim R0, kernel input only",
+      "operation": 13,
+      "schema": "opplan.exception.action/1",
+      "slot": "EC-1"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Maintenance",
+      "destination": "simulation",
+      "fields": [
+        {
+          "priority": "integer",
+          "work_order": "optional-ref"
+        }
+      ],
+      "help": "maint.defect.report.action/1 · Maintenance · EC-1 · sim R0, kernel input only",
+      "operation": 14,
+      "schema": "maint.defect.report.action/1",
+      "slot": "EC-1"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Maintenance",
+      "destination": "simulation",
+      "fields": [
+        {
+          "windows": "refs"
+        }
+      ],
+      "help": "maint.window.action/1 · Maintenance · EC-1 · sim R0, kernel input only",
+      "operation": 15,
+      "schema": "maint.window.action/1",
+      "slot": "EC-1"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Commercial",
+      "destination": "simulation",
+      "fields": [
+        {
+          "quote": "ref",
+          "terms": "ref"
+        },
+        {
+          "decline": "ref"
+        }
+      ],
+      "help": "commercial.rfq.action/1 · Commercial · EC-2 · sim R0, kernel input only",
+      "operation": 16,
+      "schema": "commercial.rfq.action/1",
+      "slot": "EC-2"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Commercial",
+      "destination": "simulation",
+      "fields": [
+        {
+          "notice": "optional-ref",
+          "renew": "ref"
+        },
+        {
+          "notice": "ref"
+        }
+      ],
+      "help": "commercial.contract.expiry.action/1 · Commercial · EC-3 · sim R0, kernel input only",
+      "operation": 17,
+      "schema": "commercial.contract.expiry.action/1",
+      "slot": "EC-3"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Commercial",
+      "destination": "simulation",
+      "fields": [
+        {
+          "flags": "refs"
+        }
+      ],
+      "help": "commercial.bill.audit.action/1 · Commercial · EC-3 · sim R0, kernel input only",
+      "operation": 18,
+      "schema": "commercial.bill.audit.action/1",
+      "slot": "EC-3"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Capital",
+      "destination": "simulation",
+      "fields": [
+        {
+          "approve": "refs",
+          "defer": "refs",
+          "reject": "refs"
+        }
+      ],
+      "help": "capital.cycle.action/1 · Capital · EC-6 · sim R0, kernel input only",
+      "operation": 19,
+      "schema": "capital.cycle.action/1",
+      "slot": "EC-6"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Capital",
+      "destination": "simulation",
+      "fields": [
+        {
+          "approve": "refs",
+          "defer": "refs",
+          "reject": "refs"
+        }
+      ],
+      "help": "capital.gate.action/1 · Capital · EC-6 · sim R0, kernel input only",
+      "operation": 20,
+      "schema": "capital.gate.action/1",
+      "slot": "EC-6"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Treasury",
+      "destination": "simulation",
+      "fields": [
+        {
+          "financing": "optional-ref",
+          "hold": "flag"
+        }
+      ],
+      "help": "treasury.close.action/1 · Treasury · EC-3 · sim R0, kernel input only",
+      "operation": 21,
+      "schema": "treasury.close.action/1",
+      "slot": "EC-3"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Treasury",
+      "destination": "simulation",
+      "fields": [
+        {
+          "financing": "optional-ref",
+          "hold": "flag"
+        }
+      ],
+      "help": "treasury.quarter.action/1 · Treasury · EC-3 · sim R0, kernel input only",
+      "operation": 22,
+      "schema": "treasury.quarter.action/1",
+      "slot": "EC-3"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Strategy",
+      "destination": "simulation",
+      "fields": [
+        {
+          "respond": "ref"
+        }
+      ],
+      "help": "strategy.offer.action/1 · Strategy · EC-6 · sim R0, kernel input only",
+      "operation": 23,
+      "schema": "strategy.offer.action/1",
+      "slot": "EC-6"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "connector": false,
+      "desk": "Strategy",
+      "destination": "simulation",
+      "fields": [
+        {
+          "respond": "ref"
+        }
+      ],
+      "help": "regulator.notice.action/1 · Strategy · EC-6 · sim R0, kernel input only",
+      "operation": 24,
+      "schema": "regulator.notice.action/1",
+      "slot": "EC-6"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "connector": false,
+      "desk": "Dispatch",
+      "destination": "registered-forecast",
+      "fields": [
+        {
+          "cut": "ref",
+          "prediction": "ref",
+          "registration": "ref"
+        }
+      ],
+      "help": "replay.forecast/1 · Dispatch · EC-0 · replay R1, registered forecast only",
+      "operation": 25,
+      "schema": "replay.forecast/1",
+      "slot": "EC-0"
+    },
+    {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "connector": false,
+      "desk": "Dispatch",
+      "destination": "advice",
+      "fields": [
+        {
+          "advice": "ref",
+          "cut": "ref"
+        }
+      ],
+      "help": "replay.advice/1 · Dispatch · EC-5 slot · replay R1, advice only",
+      "operation": 26,
+      "schema": "replay.advice/1",
+      "slot": "EC-5 slot"
+    }
+  ]
+}

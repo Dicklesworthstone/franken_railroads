@@ -1,0 +1,13 @@
+error[E0451]: fields `draft`, `route`, `release` and `receipt` of struct `VerifiedReleaseStatus` are private
+ --> tests/ui/status.rs:5:9
+  |
+4 |     let _ = VerifiedReleaseStatus {
+  |             --------------------- in this type
+5 |         draft,
+  |         ^^^^^ private field
+6 |         route,
+  |         ^^^^^ private field
+7 |         release,
+  |         ^^^^^^^ private field
+8 |         receipt,
+  |         ^^^^^^^ private field

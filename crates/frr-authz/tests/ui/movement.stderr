@@ -1,0 +1,5 @@
+error[E0599]: no variant, associated function, or constant named `Ec5Movement` found for enum `EffectClass` in the current scope
+ --> tests/ui/movement.rs:4:26
+  |
+4 |     let _ = EffectClass::Ec5Movement;
+  |                          ^^^^^^^^^^^ variant, associated function, or constant not found in `EffectClass`
