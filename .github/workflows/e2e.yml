@@ -81,6 +81,9 @@ jobs:
       - name: Run the e2e scripts
         shell: bash
         run: |
+          # GitHub runs `shell: bash` with -e; a script's nonzero exit is a
+          # result to record, not a reason to stop the loop.
+          set +e
           set -uo pipefail
           # The Week-0 archive scripts default to <repo>/target, not CARGO_TARGET_DIR.
           export FRR_ARCHIVE_BIN="$CARGO_TARGET_DIR/debug/frr-archive"

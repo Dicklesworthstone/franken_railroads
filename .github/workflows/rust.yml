@@ -56,6 +56,9 @@ jobs:
       - name: Check all targets against the committed lockfile
         if: github.event_name != 'schedule'
         run: rch exec -- cargo check --workspace --all-targets --locked
+      - name: gen-authz-diff
+        id: gen-authz-diff
+        run: rch exec -- cargo run --locked -p xtask -- gen-authz --check
       - name: Check Cab schema flags and sample seeded invocations
         shell: bash
         run: |
