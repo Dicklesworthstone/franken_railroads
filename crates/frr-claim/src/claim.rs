@@ -628,7 +628,7 @@ impl<Q: CanonicalQuantity> Claim<Q> {
         // nor a detection model. Respect restrictions on the output too.
         let (required, _) =
             crate::nl::required_availability(parents.iter().map(|p| p.availability), false, false);
-        let availability = crate::nl::restrict(req.availability, required);
+        let availability = crate::nl::apply_availability_floor(req.availability, required);
         // NL-4: a parent's qualification never propagates; any qualified result needs a separate
         // receipt for this output at its own scope.
         let calibration = match req.calibration {

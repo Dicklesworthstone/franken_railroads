@@ -472,8 +472,57 @@ id = "PO-EPI-5"
 plan_line = 1692
 owner = "§7"
 crate_path = "crates/frr-claim"
-tests = ["PO-EPI-5"]
-mutations = ["mut-po-epi-5"]
+tests = [
+    "po_epi_05::weakest_colour",
+    "po_epi_05::derived_floor",
+    "po_epi_05::authority_only",
+    "po_epi_05::own_qualification",
+    "po_epi_05::stale_dependency",
+    "po_epi_05::refused_fill",
+    "po_epi_05::session_restriction",
+    "po_epi_05::ledger_score",
+    "po_epi_05::synthetic_origin",
+    "po_epi_05::publication_bracket",
+    "po_epi_05::sharealike_read",
+    "po_epi_05::shared_track",
+    "po_epi_05::system_month",
+    "po_epi_05::excluded_tag",
+    "po_epi_05::mirror_role",
+    "po_epi_05::renderer_sweep",
+    "po_epi_05::minimal_counterexample_replays_byte_for_byte",
+    "po_epi_05::generator::worked_roots_bind_scope_and_lineage",
+    "po_epi_05::issuance::refused_parent_cannot_be_filled_after_a_hop",
+    "po_epi_05::issuance::synthetic_origin_survives_mixed_parent_hops",
+    "po_epi_05::issuance::requested_redaction_survives_stale_input",
+    "po_epi_05::issuance::role_overlap_includes_slice_itself",
+    "po_epi_05::issuance::renderer_must_bind_the_claim_it_measured",
+    "po_epi_05::issuance::recipient_does_not_freshen_a_later_assessment",
+    "po_epi_05::issuance::output_standing_requires_an_independent_receipt",
+    "po_epi_05::properties::fallback_does_not_clear_another_refused_parent",
+    "po_epi_05::properties::synthetic_in_the_floor_is_still_synthetic",
+    "po_epi_05::render::valid_shape_does_not_authorize_a_different_value",
+    "po_epi_05::yc1::public_score_cannot_become_partner_evidence",
+    "po_epi_05::yc1::parity_and_synthetic_scores_never_qualify_world",
+    "po_epi_05::yc5::seasonal_naive_at_original_delivery",
+]
+mutations = [
+    "mut-epi05-colour-max",
+    "mut-epi05-derived-as-measured",
+    "mut-epi05-attest-raises",
+    "mut-epi05-propagate-qualified",
+    "mut-epi05-drop-stale",
+    "mut-epi05-midpoint-fill",
+    "mut-epi05-digest-unrestricted",
+    "mut-epi05-accept-caller-score",
+    "mut-epi05-mirror-as-reported",
+    "mut-epi05-bracket-as-valid",
+    "mut-epi05-sharealike-open",
+    "mut-epi05-shares-unsupported",
+    "mut-epi05-hq-county",
+    "mut-epi05-ett-tag",
+    "mut-epi05-mirror-as-validate",
+    "mut-epi05-render-value-for-refusal",
+]
 fixtures = []
 reach = { kind = "internal", reason = "internal obligation defined at plan §7.5 (line 1692); no standalone Cab verb in week 1 (§39.4)" }
 det_class = "D0"
@@ -545,8 +594,51 @@ id = "PO-EPI-10"
 plan_line = 2036
 owner = "§8"
 crate_path = "crates/frr-claim"
-tests = ["PO-EPI-10"]
-mutations = ["mut-po-epi-10"]
+tests = [
+    "po_epi_10::stale_head_with_an_equal_or_unknown_time",
+    "po_epi_10::historical_revocation_hides_receipt_contents",
+    "po_epi_10::worked_claim_scope_mutations",
+    "po_epi_10::resolved_role_and_lane_are_distinct",
+    "po_epi_10::later_cut_preserves_only_eligible_reads",
+    "po_epi_10::omitted_source_is_still_a_consumed_input",
+    "po_epi_10::a_source_leaf_cannot_bypass_parent_verification",
+    "po_epi_10::qualification_suspension_preserves_history",
+    "po_epi_10::report_and_grant_expiry",
+    "po_epi_10::activation_and_reverse_order",
+    "po_epi_10::point_only_never_reused",
+    "po_epi_10::stale_caller_context",
+    "po_epi_10::producer_access_and_delivery",
+    "po_epi_10::dependency_heads_and_recipient_bytes",
+    "po_epi_10::train_speed_and_withheld_hours",
+    "po_epi_10::workload_and_sealed_cargo",
+    "po_epi_10::same_receipt_two_ledgers",
+    "po_epi_10::equal_units_do_not_link_shipments",
+    "po_epi_10::dependency_and_wire_closure",
+    "po_epi_10::access::public_archive_cannot_smuggle_unwitnessed_members",
+    "po_epi_10::access::eligible_bytes_still_require_session_access",
+    "po_epi_10::counting::miles_and_hours_must_cover_the_same_cells",
+    "po_epi_10::counting::one_run_missing_hours_is_still_withheld",
+    "reduce::train_speed_known_answer",
+    "reduce::cross_border_known_answer",
+    "reduce::mixed_basis_150",
+    "reduce::ratio_nonpositive_denominator",
+    "reduce::recipe_digest_stable",
+    "reduce::recipe_event_sets",
+    "reduce::overlap_151_vs_152",
+    "reduce::ratio_population_mismatch_153",
+    "reduce::spatial_mismatch_in_ratio_and_population_mismatch_in_extensive_refuse_151",
+]
+mutations = [
+    "mut-epi10-revision-only-key",
+    "mut-epi10-upper-bound-only",
+    "mut-epi10-cut-taint",
+    "mut-epi10-caller-context",
+    "mut-epi10-head-ignored",
+    "mut-epi10-double-count-receipt",
+    "mut-epi10-unique-from-units",
+    "mut-reduce-mean-of-ratios",
+    "mut-reduce-time-weighted-harmonic",
+]
 fixtures = []
 reach = { kind = "internal", reason = "internal obligation defined at plan §8.5 (line 2036); no standalone Cab verb in week 1 (§39.4)" }
 det_class = "D0"

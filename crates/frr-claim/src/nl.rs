@@ -425,7 +425,7 @@ pub(crate) fn required_availability(
         match input {
             NotObservable => missing = true,
             Conflicted if independent => {}
-            _ => result = restrict(result, input),
+            _ => result = apply_availability_floor(result, input),
         }
     }
     if result != Current || !missing {
@@ -437,7 +437,7 @@ pub(crate) fn required_availability(
     }
 }
 
-pub(crate) fn restrict(a: Availability, b: Availability) -> Availability {
+pub(crate) fn apply_availability_floor(a: Availability, b: Availability) -> Availability {
     use Availability::*;
     match (a, b) {
         (Redacted, _) | (_, Redacted) => Redacted,
@@ -874,7 +874,7 @@ pub struct ClaimView {
 }
 
 fn fresher(shown: Availability, assessed: Availability) -> bool {
-    restrict(shown, assessed) != shown
+    apply_availability_floor(shown, assessed) != shown
         || (shown == Availability::Current && assessed != Availability::Current)
 }
 
@@ -939,7 +939,7 @@ impl<'a> Display<'a> {
         assessment: Option<&crate::UseAssessment>,
     ) -> Result<impl serde::Serialize + 'a + use<'a, Q>, Box<Refusal>> {
         let status = assessment.map_or(source.availability(), |a| a.freshness());
-        let availability = restrict(status, source.availability());
+        let availability = apply_availability_floor(status, source.availability());
         let view = ClaimView {
             id: source.id(),
             availability,

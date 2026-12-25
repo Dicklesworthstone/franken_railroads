@@ -16,8 +16,9 @@ const PIN: &str = "6ac496984e2e968aff3ce1502c541d4d2c9175f81d31a4cbe798f9396cfa6
 const INDEX: &str = "docs/delivery/_index.jsonl";
 const LANES: [&str; 2] = ["x86_64-linux", "aarch64-macos"];
 const MUTANTS: &str = include_str!("../../mutations/registry.toml");
-// Owner-reviewed 2026-12-24 (Gauge) and 2026-12-25 (runtime). Pin the complete ordered scopes, excluding
+// Owner-reviewed 2026-12-24/25 (Gauge, runtime). Pin the complete ordered scopes, excluding
 // only filing state. The historical reader continues to pin WEEK_ONE.
+const ACCESS: &str = "PO-EPI-10";
 const FORECAST: &str = "PO-EPI-13";
 fn migration(id: &str) -> Option<&'static str> {
     Some(match id {
@@ -25,6 +26,8 @@ fn migration(id: &str) -> Option<&'static str> {
         "PO-EPI-2" => "sha256:17ca10b3d1dc32dc5c13119053d8a1e27e2d81889f9d4969dded95768c665a4b",
         "PO-EPI-3" => "sha256:f6da9e1f7bfe900660835c3444a89bdbe509bdce136f5f5a34030c3a8539abfa",
         "PO-EPI-4" => "sha256:796504b65906e38778196530b6039817efd8eb915042ebb735309458f8bda0b1",
+        "PO-EPI-5" => "sha256:e6a9bf43027c205fcd6f982c84cdf745b3172a09509c978420e2bee61142fd1a",
+        ACCESS => "sha256:d6d0ad04ff88ed81bbd64eda792a5688b4c95aad808ce6616354d6f655425c07",
         FORECAST => "sha256:9fccaa2b33589a4f5608cf0800de76f6e5bc7c433db5f6be4b39d747c2269e92",
         "PO-RT-1" => "sha256:973dc70a3b7596685a578949b7805779eba3fa85c6a77782fbeb43ae6cd8f95b",
         "PO-RT-2" => "sha256:4e99175d492bfd10d9eced984f63a6754b8773a026129a41c09a56d04c30d577",
@@ -75,9 +78,7 @@ fn digest(bytes: &[u8]) -> String {
 }
 
 fn hex(s: &str, n: usize) -> bool {
-    s.len() == n
-        && s.bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    s.len() == n && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 #[derive(Deserialize)]
@@ -89,6 +90,7 @@ struct IndexRow {
     supersedes: Option<String>,
 }
 
+#[derive(Default)]
 struct Snapshot {
     paths: BTreeMap<String, String>,
     superseded: BTreeSet<String>,
@@ -97,46 +99,37 @@ struct Snapshot {
 
 impl Snapshot {
     fn load(index: &str) -> Result<Self, String> {
-        let mut paths = BTreeMap::new();
-        let mut superseded = BTreeSet::new();
+        let mut snapshot = Self::default();
         let mut prev = format!("sha256:{}", "0".repeat(64));
         for (i, line) in index.lines().enumerate() {
             let source = format!("{INDEX}:{}", i + 1);
             let row: IndexRow = serde_json::from_str(line).map_err(|e| format!("{source}: {e}"))?;
+            let path = &row.path;
             if row.prev != prev
                 || !is_sha256_digest(&row.sha256)
                 || row.filed_at.is_empty()
-                || paths.contains_key(&row.path)
+                || snapshot.paths.contains_key(path)
             {
-                return Err(format!(
-                    "{source}: broken chain or repeated object {}",
-                    row.path
-                ));
+                return Err(format!("{source}: broken chain or repeated object {path}"));
             }
             if let Some(old) = row.supersedes {
-                if !paths.contains_key(&old) {
+                if !snapshot.paths.contains_key(&old) {
                     return Err(format!("{source}: missing predecessor {old}"));
                 }
-                superseded.insert(old);
+                snapshot.superseded.insert(old);
             }
-            paths.insert(row.path, row.sha256);
+            snapshot.paths.insert(row.path, row.sha256);
             prev = digest(line.as_bytes());
         }
-        Ok(Self {
-            paths,
-            superseded,
-            files: BTreeMap::new(),
-        })
+        Ok(snapshot)
     }
 
     fn resolve(&self, reference: &str) -> Result<&str, String> {
-        let mut rows = self
-            .paths
-            .iter()
-            .filter(|(path, hash)| path.as_str() == reference || hash.as_str() == reference);
-        let (path, _) = rows
-            .next()
-            .ok_or_else(|| format!("unindexed receipt {reference}"))?;
+        let matches = |&(p, h): &(&String, &String)| p == reference || h == reference;
+        let mut rows = self.paths.iter().filter(matches);
+        let Some((path, _)) = rows.next() else {
+            return Err(format!("unindexed receipt {reference}"));
+        };
         if rows.next().is_some()
             || !path.starts_with("docs/delivery/receipts/")
             || !path.ends_with(".json")
@@ -168,12 +161,10 @@ impl Snapshot {
     }
 
     fn bytes(&self, path: &str, expected: &str) -> Result<&[u8], String> {
-        let bytes = self
-            .files
-            .get(path)
-            .ok_or_else(|| format!("missing evidence {path}"))?
-            .as_ref()
-            .map_err(Clone::clone)?;
+        let Some(file) = self.files.get(path) else {
+            return Err(format!("missing evidence {path}"));
+        };
+        let bytes = file.as_ref().map_err(Clone::clone)?;
         if digest(bytes) != expected {
             return Err(format!("digest mismatch {path}"));
         }
@@ -201,10 +192,8 @@ pub fn evaluate(
         report.inputs.insert(name.into(), digest(text.as_bytes()));
     }
     if let Some(v) = fixtures {
-        report.inputs.insert(
-            "fixtures/permanent/MANIFEST.toml".into(),
-            v.manifest_digest.clone(),
-        );
+        let path = "fixtures/permanent/MANIFEST.toml";
+        report.inputs.insert(path.into(), v.manifest_digest.clone());
     }
     if let Err(e) = evaluate_rows(root, plan, fixtures, &mut report) {
         report.errors.push(e);
@@ -228,44 +217,41 @@ fn evaluate_rows(
     let current =
         ObligationRegistry::load_from_str(&text).map_err(|e| format!("live registry: {e}"))?;
     report.total = current.entries().len();
-    let index = read(INDEX)?;
-    let mut ledger = Snapshot::load(&index)?;
+    let mut ledger = Snapshot::load(&read(INDEX)?)?;
     if let Err(e) = current.validate_against_plan(plan) {
         report.errors.push(format!("live plan: {e}"));
     }
+    let errors = &mut report.errors;
     for id in baseline.live_ids().difference(&current.live_ids()) {
-        report
-            .errors
-            .push(format!("{id} missing from live registry"));
+        errors.push(format!("{id} missing from live registry"));
     }
     for old in baseline.tombstones() {
         if !current.tombstones().contains(old) {
-            report.errors.push(format!("changed tombstone {}", old.id));
+            errors.push(format!("changed tombstone {}", old.id));
         }
     }
     // Materialize all selected receipts and their referenced artifacts once,
     // before counting any outcome. Never resolve a second version mid-run.
-    let mut selected = BTreeSet::new();
     for entry in current.entries() {
-        if let ObligationStatus::Evidenced { receipts } = &entry.status {
-            for reference in receipts {
-                if let Ok(path) = ledger.resolve(reference.as_str()) {
-                    selected.insert(path.to_owned());
+        let ObligationStatus::Evidenced { receipts } = &entry.status else {
+            continue;
+        };
+        for reference in receipts {
+            let Ok(path) = ledger.resolve(reference.as_str()).map(str::to_owned) else {
+                continue;
+            };
+            ledger.capture(root, &path, &mut report.inputs);
+            if let Ok(data) = ledger.bytes(&path, &ledger.paths[&path])
+                && let Ok(receipt) = serde_json::from_slice::<Receipt>(data)
+            {
+                for a in receipt.artifacts {
+                    ledger.capture(root, &a.path, &mut report.inputs);
                 }
             }
         }
     }
-    for path in selected {
-        ledger.capture(root, &path, &mut report.inputs);
-        if let Ok(data) = ledger.bytes(&path, &ledger.paths[&path])
-            && let Ok(receipt) = serde_json::from_slice::<Receipt>(data)
-        {
-            for a in receipt.artifacts {
-                ledger.capture(root, &a.path, &mut report.inputs);
-            }
-        }
-    }
     let rules: Rules = toml::from_str(MUTANTS).map_err(|e| e.to_string())?;
+    let candidate = report.candidate.as_deref();
     for entry in current.entries() {
         let id = entry.row.id.as_str();
         let old = baseline.get(id);
@@ -283,14 +269,9 @@ fn evaluate_rows(
                 continue;
             }
             (None, _) => Err("new obligation must start pending".into()),
-            (_, ObligationStatus::Evidenced { receipts }) => verify(
-                &ledger,
-                &entry.row,
-                receipts,
-                fixtures,
-                report.candidate.as_deref(),
-                &rules,
-            ),
+            (_, ObligationStatus::Evidenced { receipts }) => {
+                verify(&ledger, &entry.row, receipts, fixtures, candidate, &rules)
+            }
         };
         let verdict = match result {
             Ok(()) => {
@@ -405,11 +386,9 @@ fn verify(
         if summary.po != row.id.as_str() || summary.scope_sha256 != scope {
             return Err(format!("{path}: wrong PO or scope"));
         }
-        if !hex(&receipt.commit, 40) || Some(receipt.commit.as_str()) != candidate {
-            return Err(format!(
-                "stale: {path} tested {}, expected {candidate:?}",
-                receipt.commit
-            ));
+        let commit = receipt.commit.as_str();
+        if !hex(commit, 40) || Some(commit) != candidate {
+            return Err(format!("stale: {path} @ {commit}, need {candidate:?}"));
         }
         let lane = (receipt.lane.clone(), split && receipt.bead == "BD-0080");
         if !LANES.contains(&receipt.lane.as_str()) || !lanes.insert(lane) {
@@ -434,12 +413,12 @@ fn verify(
         let mut artifacts = BTreeMap::new();
         let mut paths = BTreeSet::new();
         for art in &receipt.artifacts {
-            let data = ledger.bytes(&art.path, &art.sha256)?;
+            let bytes = ledger.bytes(&art.path, &art.sha256)?;
+            let data = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
             let role = art.role.as_str();
-            if art.exit_code != Some(0) {
-                return Err(format!(
-                    "{path}: producer did not exit successfully for {role}"
-                ));
+            let case9 = summary.po == ACCESS && role.starts_with("case9:");
+            if art.exit_code != Some(if case9 { 101 } else { 0 }) {
+                return Err(format!("{path}: unexpected producer exit for {role}"));
             }
             if !paths.insert(&art.path) || artifacts.insert(role, data).is_some() {
                 return Err(format!("{path}: duplicate artifact {role}"));
@@ -453,17 +432,53 @@ fn verify(
     Ok(())
 }
 
+// A single libtest invocation, including all case lines, must agree with
+// its enumeration. A case-9 control must fail on the access path itself.
+fn complete(out: &str, names: &BTreeSet<&str>, plant: Option<&str>) -> bool {
+    const CASE: &str = "train_speed_and_withheld_hours";
+    let count = names.len();
+    let failed = usize::from(plant.is_some());
+    let status = if failed == 0 { "ok" } else { "FAILED" };
+    if let Some(id) = plant {
+        let marker = format!("MUTANT_ACTIVATED: {id}");
+        let header = format!("\n---- {CASE} stdout ----\n");
+        let (_, failure) = out.split_once(&header).unwrap_or_default();
+        let (body, _) = failure.split_once("\nfailures:\n").unwrap_or_default();
+        let active = |l: &str| l.split_once(" (").map_or(l, |p| p.0) == marker;
+        if !names.contains(CASE) || body.contains("\n---- ") || !body.lines().any(active) {
+            return false;
+        }
+    }
+    let mut expected = BTreeSet::new();
+    for name in names {
+        let result = if *name == CASE { status } else { "ok" };
+        expected.insert(format!("test {name} ... {result}"));
+    }
+    let matching = |prefix: &'static str| out.lines().filter(move |l| l.starts_with(prefix));
+    let header = format!("running {count} test{}", if count == 1 { "" } else { "s" });
+    let passed = count - failed;
+    let summary = format!(
+        "test result: {status}. {passed} passed; {failed} failed; 0 ignored; 0 measured; 0 filtered out;"
+    );
+    let last = out.trim_end().lines().next_back().unwrap_or_default();
+    matching("running ").eq([header.as_str()])
+        && matching("test result:").eq([last])
+        && last.starts_with(&summary)
+        && matching("test ")
+            .filter(|l| *l != last)
+            .all(|l| expected.remove(l))
+        && expected.is_empty()
+}
+
 fn check_runs(
     receipt: &Receipt,
     row: &ObligationRow,
-    artifacts: &BTreeMap<&str, &[u8]>,
+    artifacts: &BTreeMap<&str, &str>,
     rules: &Rules,
 ) -> Result<(), String> {
-    let artifact = |role: &str| {
-        let bytes = artifacts
-            .get(role)
-            .ok_or_else(|| format!("missing {role} artifact"))?;
-        std::str::from_utf8(bytes).map_err(|e| e.to_string())
+    let artifact = |role: &str| match artifacts.get(role) {
+        Some(&data) => Ok(data),
+        None => Err(format!("missing {role} artifact")),
     };
     let report: Value = serde_json::from_str(artifact("mutations")?).map_err(|e| e.to_string())?;
     let host = &report["host"];
@@ -478,11 +493,10 @@ fn check_runs(
     }
     let path = row.crate_path.as_str();
     let package = path.strip_prefix("crates/").unwrap_or(path);
-    let baselines = report["baselines"]
-        .as_array()
-        .ok_or("missing green controls")?;
+    let baselines = report["baselines"].as_array().ok_or("missing controls")?;
     let mutants = report["mutants"].as_array().ok_or("missing mutant runs")?;
     let mut suites = BTreeSet::new();
+    let mut repeats = Vec::new();
     let mut required = BTreeSet::new();
     let po = row.id.as_str();
     let slice = receipt.bead == "BD-0080";
@@ -491,6 +505,8 @@ fn check_runs(
     let gauge = migration(po).is_some() && !forecast && !runtime;
     let owner = match po {
         FORECAST => "BD-0023.3",
+        "PO-EPI-5" => "BD-0023.1",
+        ACCESS => "BD-0023.2",
         _ if gauge => "BD-0070",
         "PO-RT-1" if slice => "BD-0080",
         "PO-RT-1" | "PO-RT-4" => "BD-0046.3",
@@ -514,6 +530,15 @@ fn check_runs(
         // Ordered scopes pin these producer partitions. A lib: filter is a
         // mutation baseline. An unfiltered binary proves the movement cases.
         let (producer, package, suite) = match (po, index) {
+            ("PO-EPI-5", _) => (owner, package, "po_epi_05"),
+            (ACCESS, 0..7) => (owner, package, "po_epi_10"),
+            (ACCESS, _) => {
+                if rule.kills != ["train_speed_known_answer"] {
+                    return Err(format!("wrong reducer control for {id}"));
+                }
+                repeats.push(id);
+                ("BD-0019.4", package, "reduce")
+            }
             (FORECAST, 0..4) => ("BD-0022.1", package, "forecast_admit"),
             (FORECAST, _) => ("BD-0022.2", package, "lib:forecast::close::tests"),
             ("PO-RT-1", 2) => (owner, package, "lib:sweep::tests"),
@@ -524,12 +549,8 @@ fn check_runs(
             ("PO-RT-4", _) => (owner, package, "lib:lab::rt4::tests"),
             _ => (owner, package, rule.test.as_str()),
         };
-        let binding = (
-            rule.bead.as_str(),
-            rule.package.as_str(),
-            rule.test.as_str(),
-        );
-        if binding != (producer, package, suite) || rule.kills.is_empty() {
+        let origin = (&*rule.bead, &*rule.package, &*rule.test);
+        if origin != (producer, package, suite) || rule.kills.is_empty() {
             return Err(format!("wrong producer or missing kill selector for {id}"));
         }
         controls.insert((package, suite));
@@ -594,43 +615,33 @@ fn check_runs(
             }
         }
     }
-    if artifacts.len() != 1 + 2 * suites.len() {
+    if artifacts.len() != 1 + 2 * suites.len() + repeats.len() {
         return Err("artifact roster differs".into());
     }
     for suite in suites {
         let list = artifact(&format!("list:{suite}"))?;
         let out = artifact(&format!("stdout:{suite}"))?;
-        let names = list.lines().filter_map(|l| l.strip_suffix(": test"));
-        let mut remaining: BTreeSet<_> = names.clone().collect();
-        let count = remaining.len();
-        // A green summary cannot erase an earlier failed/ignored case or a
-        // second run pasted into this capture. Check the entire case stream.
-        let headers = out.lines().filter(|l| l.starts_with("running "));
-        let header = format!("running {count} test{}", if count == 1 { "" } else { "s" });
-        let summary = format!(
-            "test result: ok. {count} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;"
-        );
-        let results = out.lines().filter(|l| l.starts_with("test result:"));
-        let last = out.trim_end().lines().next_back().unwrap_or_default();
-        let mut cases = out
-            .lines()
-            .filter_map(|l| l.strip_prefix("test "))
-            .filter(|l| !l.starts_with("result:"));
+        let cases = list.lines().filter_map(|l| l.strip_suffix(": test"));
+        let names: BTreeSet<_> = cases.clone().collect();
+        let count = names.len();
+        let pinned = gauge || (forecast && suite == "po_epi_13");
+        let prefix = format!("{suite}::");
+        let scope = row.tests.iter().filter(|t| t.as_str().starts_with(&prefix));
         if count == 0
-            || count != names.clone().count()
-            || ((gauge || (forecast && suite == "po_epi_13")) && count != row.tests.len())
-            || !headers.eq([header.as_str()])
-            || !results.eq([last])
-            || !last.starts_with(&summary)
-            || !cases.all(|case| {
-                case.strip_suffix(" ... ok")
-                    .is_some_and(|name| remaining.remove(name))
-            })
-            || !remaining.is_empty()
+            || count != cases.count()
+            || (pinned && count != scope.count())
+            || !complete(out, &names, None)
         {
             return Err(format!("invalid selection or incomplete run for {suite}"));
         }
-        observed.extend(names.map(|t| format!("{suite}::{t}")));
+        if suite == "po_epi_10" {
+            for id in &repeats {
+                if !complete(artifact(&format!("case9:{id}"))?, &names, Some(id.as_str())) {
+                    return Err(format!("incomplete case 9 control for {id}"));
+                }
+            }
+        }
+        observed.extend(names.iter().map(|t| format!("{suite}::{t}")));
     }
     // The reviewed DR controls use PO-DET-8 as a group label. A lexical
     // PO match is insufficient, including on a green unmutated binary.
@@ -655,36 +666,28 @@ fn check_runs(
             return Err("test selection differs from reviewed PO-DET-8 inventory".into());
         }
     } else if !runtime {
-        for name in row
-            .tests
-            .iter()
-            .map(|t| t.as_str())
-            .chain(row.counterexamples.iter().map(|c| c.control.as_str()))
-        {
-            if name == row.id.as_str()
-                || !observed
-                    .iter()
-                    .any(|n| n == name || n.rsplit("::").next() == Some(name))
-            {
+        let tests = row.tests.iter().map(|t| t.as_str());
+        let controls = row.counterexamples.iter().map(|c| c.control.as_str());
+        for name in tests.chain(controls) {
+            let matches = |n: &String| n == name || n.rsplit("::").next() == Some(name);
+            if name == po || !observed.iter().any(matches) {
                 return Err(format!("missing executable selector for {name}"));
             }
         }
     }
     let s = &receipt.summary;
     let n = observed.len();
-    let listed: BTreeSet<_> = receipt.tests.iter().map(|t| t.name.clone()).collect();
+    let passed = receipt.tests.iter().filter(|t| t.verdict == "pass");
+    let listed: BTreeSet<_> = passed.map(|t| t.name.clone()).collect();
     if n == 0
         || !required.is_subset(&observed)
         || receipt.tests.len() != n
-        || receipt.tests.iter().any(|t| t.verdict != "pass")
         || listed != observed
         || [s.selected, s.attempted, s.passed] != [n; 3]
         || s.failed != 0
         || s.skipped != 0
     {
-        return Err(format!(
-            "test selection, outcomes or counts differ for {n} cases"
-        ));
+        return Err(format!("selection, outcomes or counts differ (n={n})"));
     }
     Ok(())
 }

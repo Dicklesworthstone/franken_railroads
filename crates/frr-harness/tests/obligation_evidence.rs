@@ -21,7 +21,11 @@ mod runtime;
 
 const PO: &str = "PO-DET-8";
 const FORECAST: &str = "PO-EPI-13";
-const GAUGE: [&str; 4] = ["PO-EPI-1", "PO-EPI-2", "PO-EPI-3", "PO-EPI-4"];
+const ISSUANCE: &str = "PO-EPI-5";
+const ACCESS: &str = "PO-EPI-10";
+const GAUGE: [&str; 6] = [
+    "PO-EPI-1", "PO-EPI-2", "PO-EPI-3", "PO-EPI-4", ISSUANCE, ACCESS,
+];
 const CASES: [&str; 9] = [
     "po_epi_13::case_16_as_of_replay",
     "po_epi_13::case_17_ineligible_information",
@@ -148,7 +152,7 @@ fn with_selectors(tests: &[&str], mutations: &[&str]) -> String {
             base = base.replacen(
                 &format!(
                     "tests = [\"{id}\"]\nmutations = [\"mut-po-epi-{}\"]\nfixtures = {previous}",
-                    i + 1
+                    id.strip_prefix("PO-EPI-").unwrap()
                 ),
                 &format!(
                     "tests = {}\nmutations = {}\nfixtures = {}",
@@ -194,6 +198,68 @@ fn advance(input: &str, po: &str, receipts: &[String]) -> String {
 
 fn write_fixture(plant: &str) -> PathBuf {
     write_cases(PO, plant)
+}
+
+// Isolated libtest transcripts for the two independent access-path
+// replays. Changing their contents also changes the artifact and index hashes.
+fn case9_artifacts(
+    dir: &Path,
+    lane: &str,
+    names: &BTreeSet<&str>,
+    defect: &str,
+    artifacts: &mut Vec<serde_json::Value>,
+) {
+    const CASE: &str = "train_speed_and_withheld_hours";
+    assert_eq!(names.len(), 23);
+    for (index, id) in [
+        "mut-reduce-mean-of-ratios",
+        "mut-reduce-time-weighted-harmonic",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if (index == 0 && defect == "no-mean") || (index == 1 && defect == "no-harmonic") {
+            continue;
+        }
+        let mut text = String::from("running 23 tests\n");
+        for name in names {
+            let failure = if defect == "different-failure" {
+                "stale_caller_context"
+            } else {
+                CASE
+            };
+            let verdict = if *name == failure { "FAILED" } else { "ok" };
+            text.push_str(&format!("test {name} ... {verdict}\n"));
+        }
+        if defect == "duplicate-case9" {
+            text.push_str(&format!("test {CASE} ... FAILED\n"));
+        }
+        let section = if defect == "marker-outside" {
+            "stale_caller_context"
+        } else {
+            CASE
+        };
+        text.push_str(&format!("\nfailures:\n\n---- {section} stdout ----\n"));
+        if defect == "other-test-marker" {
+            text.push_str("\n---- a_different_test stdout ----\n");
+        }
+        if defect != "inactive-case9" {
+            let suffix = if defect == "wrong-activation" {
+                "-other"
+            } else {
+                ""
+            };
+            text.push_str(&format!("MUTANT_ACTIVATED: {id}{suffix} (fixture)\n"));
+        }
+        text.push_str(&format!("\nfailures:\n    {CASE}\n\ntest result: FAILED. 22 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n"));
+        if defect == "unrelated-failure" {
+            text = text.replace("22 passed; 1 failed", "21 passed; 2 failed");
+        }
+        let path = format!("case9-{lane}-{id}");
+        let code = if defect == "green-exit" { 0 } else { 101 };
+        fs::write(dir.join(&path), &text).unwrap();
+        artifacts.push(json!({"role":format!("case9:{id}"), "path":path, "sha256":hash(text.as_bytes()), "exit_code":code}));
+    }
 }
 
 fn write_cases(po: &str, plant: &str) -> PathBuf {
@@ -244,6 +310,8 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
             (true, "wrong-producer") => "BD-0022.1",
             (true, _) => "BD-0023.3",
             (false, "wrong-producer") if gauge => "BD-0023.3",
+            (false, _) if po == ISSUANCE => "BD-0023.1",
+            (false, _) if po == ACCESS => "BD-0023.2",
             (false, _) if gauge => "BD-0070",
             (_, "wrong-producer") if rt => "BD-0046",
             _ if rt => component,
@@ -273,6 +341,7 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
             };
             let suite = rule["test"].as_str().unwrap();
             let owner = match (defect, suite) {
+                ("swap-producer", "reduce") => "BD-0023.2",
                 ("swap-producer", "forecast_admit") => "BD-0022.2",
                 ("swap-producer", "lib:forecast::close::tests") => "BD-0022.1",
                 ("swap-producer", "lib:sweep::tests") => "BD-0046.3",
@@ -330,23 +399,38 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
                 mutations[0]["failed"] = json!(["slot_conflict"]);
             }
         } else if gauge {
-            assert_eq!(suites.len(), 1);
-            let (&suite, names) = suites.iter_mut().next().unwrap();
-            let labels: BTreeSet<_> = row
-                .tests
-                .iter()
-                .map(|key| {
-                    let (binary, name) = key.as_str().split_once("::").unwrap();
-                    assert_eq!(binary, suite);
-                    name
-                })
-                .collect();
-            assert!(names.is_subset(&labels));
-            names.extend(labels);
-            if matches!(defect, "drop-case" | "substitute") {
+            assert_eq!(suites.len(), 1 + usize::from(po == ACCESS));
+            for (&suite, names) in &mut suites {
+                let labels: BTreeSet<_> = row
+                    .tests
+                    .iter()
+                    .filter_map(|key| key.as_str().split_once("::"))
+                    .filter_map(|(bin, name)| (bin == suite).then_some(name))
+                    .collect();
+                assert!(names.is_subset(&labels), "{suite}");
+                names.extend(labels);
+            }
+            // Substitute consistently in every transcript so the exact
+            // selector check, not a disagreement between runs, must catch it.
+            if defect == "substitute" {
+                let names = suites.values_mut().next().unwrap();
+                names.pop_first().unwrap();
+                names.insert("unreviewed_case");
+            }
+            if po == ACCESS {
+                case9_artifacts(&dir, &lane, &suites["po_epi_10"], defect, &mut artifacts);
+                if defect == "drop-reducer" {
+                    suites.get_mut("reduce").unwrap().pop_first().unwrap();
+                }
+                if defect == "missing-reducer-control" {
+                    controls.retain(|c| c["test"] != "reduce");
+                }
+            }
+            let names = suites.values_mut().next().unwrap();
+            if matches!(defect, "drop-case" | "different-rosters") {
                 names.pop_first().unwrap();
             }
-            if matches!(defect, "extra-case" | "substitute") {
+            if matches!(defect, "extra-case" | "different-rosters") {
                 names.insert("unreviewed_case");
             }
             if defect == "missing-mutant" {
@@ -694,34 +778,42 @@ fn gauge_migration_preserves_history_and_rejects_drift() {
         assert_eq!(json!(baseline.row.tests), json!([id]));
         assert_eq!(
             json!(baseline.row.mutations),
-            json!([format!("mut-po-epi-{}", i + 1)])
+            json!([format!("mut-{}", id.to_ascii_lowercase())])
         );
         assert_eq!(current.plan_line, baseline.plan_line);
         assert_eq!(row, &template.get(id).unwrap().row);
-        let (cases, mutants) = [(14, 2), (12, 6), (13, 2), (15, 3)][i];
+        let (cases, mutants) = [(14, 2), (12, 6), (13, 2), (15, 3), (31, 16), (32, 9)][i];
         assert_eq!((row.tests.len(), row.mutations.len()), (cases, mutants));
         all += cases;
-        let expected = if i == 1 {
-            json!(["twin-a-twin-b", "gauge"])
-        } else {
-            json!(["gauge"])
+        let expected = match id {
+            ISSUANCE | ACCESS => json!([]),
+            "PO-EPI-2" => json!(["twin-a-twin-b", "gauge"]),
+            _ => json!(["gauge"]),
         };
         assert_eq!(json!(row.fixtures), expected);
         let (prefix, rest) = valid.split_once(&format!("id = \"{id}\"")).unwrap();
         let selectors = json!(row.tests);
         let mutations = json!(row.mutations);
-        for (from, to) in [
+        let mut drift = vec![
             (selectors.to_string(), json!([id]).to_string()),
             (
                 mutations.to_string(),
                 json!(&row.mutations[1..]).to_string(),
             ),
             (
+                format!("owner = \"{}\"", row.owner),
+                "owner = \"§11\"".into(),
+            ),
+        ];
+        if row.fixtures != baseline.row.fixtures {
+            drift.push((
                 expected.to_string(),
                 json!(baseline.row.fixtures).to_string(),
-            ),
-            ("owner = \"§6\"".into(), "owner = \"§7\"".into()),
-        ] {
+            ));
+        } else {
+            drift.push(("fixtures = []".into(), "fixtures = [\"gauge\"]".into()));
+        }
+        for (from, to) in drift {
             let changed = rest.replacen(&from, &to, 1);
             assert_ne!(rest, changed, "{id} {from}");
             let dir = root();
@@ -736,7 +828,7 @@ fn gauge_migration_preserves_history_and_rejects_drift() {
             scope_digest(row).unwrap()
         );
     }
-    assert_eq!(all, 54);
+    assert_eq!(all, 54 + 31 + 23 + 9);
 }
 
 #[test]
@@ -766,6 +858,87 @@ fn gauge_receipts_require_both_lanes_and_exact_controls() {
         assert!(
             result.results[GAUGE[1]].contains(reason),
             "{plant} {:?}",
+            result.errors
+        );
+    }
+}
+
+#[test]
+fn issuance_and_access_pins_are_exact_and_keep_reducer_ownership() {
+    let live = ObligationRegistry::load_from_str(OBLIGATIONS_TOML).unwrap();
+    for (po, expected, mutants, digest) in [
+        (
+            ISSUANCE,
+            [31, 0, 0],
+            16,
+            "sha256:e6a9bf43027c205fcd6f982c84cdf745b3172a09509c978420e2bee61142fd1a",
+        ),
+        (
+            ACCESS,
+            [0, 23, 9],
+            9,
+            "sha256:d6d0ad04ff88ed81bbd64eda792a5688b4c95aad808ce6616354d6f655425c07",
+        ),
+    ] {
+        let row = &live.get(po).unwrap().row;
+        assert_eq!(scope_digest(row).unwrap(), digest);
+        let groups = ["po_epi_05::", "po_epi_10::", "reduce::"].map(|p| {
+            row.tests
+                .iter()
+                .filter(|t| t.as_str().starts_with(p))
+                .count()
+        });
+        assert_eq!(groups, expected);
+        assert_eq!(row.mutations.len(), mutants);
+        for (defect, reason) in [
+            ("wrong-producer", "receipt producer"),
+            ("host", "host"),
+            ("inactive", "mutant"),
+            ("wrong-kill", "mutant"),
+            ("missing-mutant", "unexecuted"),
+            ("drop-case", "incomplete run"),
+            ("extra-case", "incomplete run"),
+            ("substitute", "missing executable selector"),
+        ] {
+            let result = check(&write_cases(po, defect));
+            eprintln!("{po} {defect}: {:?}", result.errors);
+            assert_eq!(result.substantiated, 0);
+            assert!(
+                result.results[po].contains(reason),
+                "{po} {defect} {:?}",
+                result.errors
+            );
+        }
+    }
+}
+
+#[test]
+fn both_reducer_kills_must_repeat_against_access_case_9() {
+    let row = check(&write_cases(ACCESS, ""));
+    assert!(row.valid(), "{:?}", row.errors);
+    assert_eq!(row.substantiated, 1);
+    for (plant, reason) in [
+        ("swap-producer", "mutant mut-reduce"),
+        ("missing-reducer-control", "missing baseline"),
+        ("drop-reducer", "incomplete run for reduce"),
+        ("no-mean", "artifact roster"),
+        ("no-harmonic", "artifact roster"),
+        ("inactive-case9", "case 9"),
+        ("wrong-activation", "case 9"),
+        ("marker-outside", "case 9"),
+        ("other-test-marker", "case 9"),
+        ("different-rosters", "case 9"),
+        ("green-exit", "exit"),
+        ("duplicate-case9", "case 9"),
+        ("different-failure", "case 9"),
+        ("unrelated-failure", "case 9"),
+    ] {
+        let result = check(&write_cases(ACCESS, plant));
+        eprintln!("case 9 {plant}: {:?}", result.errors);
+        assert_eq!(result.substantiated, 0);
+        assert!(
+            result.results[ACCESS].contains(reason),
+            "{plant}: {:?}",
             result.errors
         );
     }

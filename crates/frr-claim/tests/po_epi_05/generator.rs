@@ -147,7 +147,7 @@ fn build(rule: NlRule, choices: Choices) -> Sample {
     // Vary each of the four bindings on a genuine, distinct output
     // receipt as well as the bare inheritance defect. Keep the other
     // parents, the issued Claim and its role plan fixed across each pair.
-    let scoped = rule == Nl8 || (rule == Nl4 && choices.variant % 6 != 0);
+    let scoped = rule == Nl8 || (rule == Nl4 && !choices.variant.is_multiple_of(6));
     let own = QualificationRef::new(key(32), 1);
     if scoped {
         request.scope_qualification = Some(own);
