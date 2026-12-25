@@ -1,0 +1,12 @@
+[[capture]]
+id = "PO-EPI-8"
+oracle = "BD-0334 synthetic fixed-shape vectors and §8.3 guarantee table"
+version = "r7, reference vocabulary 1"
+platform = "platform-independent big-endian integer bytes"
+inputs_digest = "963f7e48c9c5f01ff1ebe02c93d388b059f4c86b109c68908ff111255ccddcd3"
+outputs_digest = "2bc1e8f911b4630ce3157d2ca0acf86f6717bd20dc3578531937a2ba099652b4"
+command = "By hand, write §8.2 ordinal and occupied bits, integer endpoints and ppm, and the observed minus first-known timestamp. Hash the four literal identifiers with b3sum without a newline. Read §8.3 for each basis."
+captured_by = "PeachOrchid, manual transcription"
+date = "2026-12-25"
+licence = "MIT-OR-Apache-2.0"
+candidate_independence = "The bytes and answers are hand specified. The only computed fields are the BLAKE3 identifiers and file digests. The basis label is a synthetic ClaimId, not a real-world record."

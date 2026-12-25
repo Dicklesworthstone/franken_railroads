@@ -1,0 +1,7 @@
+{"car":"C1","at":3240,"event":"train-arrival","train":"A","class":"regular","on_track":true}
+{"car":"R1","at":3480,"event":"train-arrival","train":"R","class":"run-through","on_track":true}
+{"car":"R1","at":3570,"event":"train-departure","train":"R","on_track":false}
+{"car":"C1","at":4320,"event":"train-departure","train":"B","on_track":false}
+{"car":"C2","at":4800,"event":"customer-release","class":"regular","on_track":true}
+{"car":"C2","at":6600,"event":"customer-placement","placement":"constructive","on_track":true}
+{"car":"C2","at":6960,"event":"train-departure","train":"C","on_track":false}

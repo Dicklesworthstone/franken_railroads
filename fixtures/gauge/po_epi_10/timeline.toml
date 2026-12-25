@@ -1,0 +1,15 @@
+# BD-0023.2 cases 6, 10–13. Independent synthetic offsets in milliseconds
+# from the original public record. Each window includes only its lower endpoint.
+# With a report ending at 10, a still-live grant cannot extend use to 10.
+# With a grant ending at 12, a still-fresh report cannot extend use to 12.
+# Access begins at 5. An assessment at 4 must miss even after a success at 8.
+report = [0, 10]
+grant = [5, 12]
+wider = [0, 20]
+reverse = [4, 5, 8, 4, 5]
+reverse_refusals = [302, 0, 0, 302, 0]
+# Independent expected change points for the two expiry experiments.
+report_expiry = [8, 9, 10, 11, 9]
+report_refusals = [0, 0, 608, 608, 0]
+grant_expiry = [10, 11, 12, 13, 11]
+grant_refusals = [0, 0, 302, 302, 0]

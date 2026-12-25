@@ -1,0 +1,11 @@
+schema = 1
+algorithm = "blake3"
+reference = "BD-0334"
+consumers = ["BD-0168", "BD-0214.6", "BD-0367"]
+ordinals_path = "fixtures/gauge/proj_ordinals_v1.toml"
+ordinals_blake3 = "f8d26ead525e48f16be3a7a364aa203d0b1a092dbb7ecf4783751e93f539748d"
+
+[files]
+"claims.toml" = "963f7e48c9c5f01ff1ebe02c93d388b059f4c86b109c68908ff111255ccddcd3"
+"expected.toml" = "2bc1e8f911b4630ce3157d2ca0acf86f6717bd20dc3578531937a2ba099652b4"
+"capture.toml" = "f151eb815585770f3400cea33c77a43639a7599dca3035bdf43fc556c1c2bd1a"

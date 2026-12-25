@@ -1,0 +1,11 @@
+measure = "tonnes"
+total = 28000
+us_connections = 3000
+intermodal_received = 800
+refused_sum = 28800
+double_count = 152
+unproved = 151
+mixed_measure = 150
+unbound_measure = "unregistered"
+unsupported_gateway = 154
+unsupported_operator = 202

@@ -1,0 +1,8 @@
+# HYPOTHESIS. C1 Mon 06:00 to Tue 00:00 gives 18 hours.
+# C2 Tue 08:00 to Wed 14:00 gives 30 hours. Its track clears six hours later.
+# R1 Mon 10:00 to 11:30 is present at 10:30 but makes no eligible visit.
+# Including R1 would yield (48 + 1.5) / 3 = 16.5 hours.
+eligible = ["C1", "C2"]
+hours = [18, 30]
+excluded = ["R1"]
+inventory_at_minute = 3510

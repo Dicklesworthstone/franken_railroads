@@ -1,0 +1,11 @@
+# BLAKE3 of the exact UTF-8 label in the comment, version 1.
+reporter_perimeter = { digest = "2b371d12207428aa2395ba819d976386d69fbcc6bdc7091608a7ebf7ec73139d", version = 1 } # ATTRAPI.monthly-system-record
+eligible = { digest = "430aceabc247fde59d2841b1e928e01665d256cd706d9f722e56bbf5524f3d30", version = 1 } # ATTRAPI.all-tonne-km.local-remitido-tonnes
+start_events = []
+end_events = []
+exclusions = []
+containments = []
+numerator = { digest = "d92cf3d8812db4723accb43e6fe52a54a6186650b4100a0962d00286ae7c1887", version = 1 } # tonne-km
+denominator = { digest = "126107e7fbd4f671cb34e255c2b4c3531997cfab81523e3802ece77b655465d5", version = 1 } # tonnes
+calendar = { digest = "2d3307ca6974abf10126a3a1d22c2af725aa7f413cfa872b81f849a89889434d", version = 1 } # ATTRAPI.month
+counted = { object_kind = "ton_kilometre" }

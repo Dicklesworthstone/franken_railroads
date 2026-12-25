@@ -1,0 +1,12 @@
+# BLAKE3 of the exact UTF-8 label in the comment, version 1.
+reporter_perimeter = { digest = "4d6c0aa1477fd0d4a4bd5dbada8e8dc0eb8f3f5c9383a29ac045e613445ae27e", version = 1 } # Canada.23-10-0216-01
+eligible = { digest = "99a68ffdad44f78a662d727e56167af7f23357662313479696048e28a7f3614f", version = 1 } # StatCan.reported-cars
+start_events = []
+end_events = []
+exclusions = []
+containments = [
+  # intermodal-received is included in us-connections.
+  { component = { digest = "ca23c2e290e79e9eebff0ca77698eccce2fb3343b9a552501819afceb6ce5f51", version = 1 }, within = { digest = "f3c007f2c8b4f72453d5c75c6e46a73a3c9ee1ddfc8c071532014d3538c7de5d", version = 1 } },
+]
+calendar = { digest = "bc0d476d6ce79fc5ea40cac56e302ca4610358251b01f37c2f26f35f821f2cc5", version = 1 } # StatCan.month
+counted = { object_kind = "carload" }

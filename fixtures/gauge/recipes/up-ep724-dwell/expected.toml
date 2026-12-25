@@ -1,0 +1,10 @@
+# 48 car-hours / 2 qualifying visits = 24 h.
+car_hours = 48
+visits = 2
+dwell_hours = [24, 1]
+physical_c2_hours = 36
+reported_c2_hours = 30
+inventory = 2
+without_run_through = 1
+splice = 155
+period_mapping = "unresolved"

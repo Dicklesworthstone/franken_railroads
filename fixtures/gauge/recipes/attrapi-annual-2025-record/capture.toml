@@ -1,0 +1,14 @@
+# BLAKE3 over u64 BE length and exact bytes for each file, in order.
+# Inputs use recipe, segment, trace. Outputs use contributions, expected.
+version = 1
+platform = "independent paper arithmetic"
+command = "none"
+oracle = "hand computation in contributions.toml"
+captured_by = "PeachOrchid"
+date = "2026-12-25"
+audience = "public"
+source = "§10.2 FACT. SICT Anuario Estadístico 2025 p. 83, Cuadros 2.2.10 and 2.2.11, ATTRAPI, read 2026-11-28."
+licence = "Hand calculation over published SICT statistics. Source licence unconfirmed. No redistribution claim."
+independence = "Written from §10.2 before consumer renderers. No simulator output."
+inputs_blake3 = "bc4b66c521ad1a69a6d5d8bfaff789e4aad2328ba58bc1cc2e14eaeb0b9c49b5"
+outputs_blake3 = "9011e04e39e7e903450024516ea377f162f5ce590bcaa2f8dfae6f13964a302d"

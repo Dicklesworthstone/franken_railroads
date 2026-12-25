@@ -1,0 +1,13 @@
+source = "SRC-US-041"
+series = "UP.EP724.terminal-dwell"
+definition_version = "UP-2019-12-02"
+valid_from = "2019-12-02"
+publisher_label = "week of 2019-12-11"
+period_mapping = "unresolved"
+period = "2026-11-14T00:01/2026-11-20T23:59"
+# HYPOTHESIS. Assign the visit to its end week. Local minutes from Saturday midnight.
+# The Wednesday publisher label gives no mapping to a Saturday or commitment deadline.
+# The predecessor identifies the earlier label segment only. Its recipe is unknown.
+predecessor_key = "UP.EP724.terminal-dwell.before-week-of-2019-12-11"
+recipe = "1bed1aeb46845d440581790ea7895d682ae1e9f1b798e0e7201062830c7cdf5e"
+predecessor = "67c996509ac657bdc33a50d01a6ecb82e272b054ed611968c77ad89badab8e9f"

@@ -1,0 +1,5 @@
+{"movement":"local","tonnes":1000,"tonne_km":300000}
+{"movement":"remitido","tonnes":500,"tonne_km":400000}
+{"movement":"received","tonnes":400,"tonne_km":250000}
+{"movement":"transit","tonnes":100,"tonne_km":50000}
+{"movement":"extra","tonne_km":100000,"plant":true}

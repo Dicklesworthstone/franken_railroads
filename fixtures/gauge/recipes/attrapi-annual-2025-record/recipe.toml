@@ -1,0 +1,11 @@
+# BLAKE3 of the exact UTF-8 label in the comment, version 1.
+reporter_perimeter = { digest = "348b4add1425f4e9f47ce4fde08dd9da7c4b2ca5f64f6fa63778e494b224d1f0", version = 1 } # SICT.ATTRAPI.annual-national-record
+eligible = { digest = "13a964479d4976992c6c15915aab8c512a797066c9950b595ddb1f798113cf39", version = 1 } # SICT.published-basis-only
+start_events = []
+end_events = []
+exclusions = []
+containments = []
+numerator = { digest = "d92cf3d8812db4723accb43e6fe52a54a6186650b4100a0962d00286ae7c1887", version = 1 } # tonne-km
+denominator = { digest = "126107e7fbd4f671cb34e255c2b4c3531997cfab81523e3802ece77b655465d5", version = 1 } # tonnes
+calendar = { digest = "2d36c04b9b2c0d76b501bbabe8be203b2405fa3e90ce64a7eaac4b9e46d6868c", version = 1 } # SICT.annual
+counted = { object_kind = "ton_kilometre" }

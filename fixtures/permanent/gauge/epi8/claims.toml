@@ -1,0 +1,29 @@
+# BD-0334. Synthetic observations. Integer ticks are tenths, not rounded floats.
+version = 1
+scale = 10
+unit = "BD-0334 unit in tenths"
+first_known_ms = 1700000000000
+observed_ms = 1700000001000
+rule = "BD-0334 sample median of an odd grid"
+category = "BD-0334 category stopped"
+basis = "BD-0334 illustrative distribution basis"
+samples = [13, 1, 10]
+quantiles = [[100000, 1], [500000, 10], [900000, 21]]
+interval = [1, 21]
+credible_ppm = 800000
+drop_millinat = 500
+projected = 10
+refusal = 202
+
+# The same fields are reused under all the paired contrasts.
+cases = [
+  "exact_zero", "state_only", "refused", "sensitivity", "credible",
+  "prior_sensitivity", "quantiles", "distribution", "distribution_median",
+  "ensemble", "ensemble_median", "category", "projected",
+]
+
+[wording]
+domain = "lies within [0.1, 2.1] over the stated domain (likelihood drop 0.5 nat)"
+confidence = "lies within [0.1, 2.1] with 95% confidence"
+reserved = "is reserved up to $X"
+loss = "cannot lose more than $X"

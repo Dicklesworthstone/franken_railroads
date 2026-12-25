@@ -1,0 +1,26 @@
+# BLAKE3 of the exact UTF-8 label in the comment, version 1.
+reporter_perimeter = { digest = "7a0b8139e388b9ad10aea0b42cec368340fadcaffa3dc6f574dfdb3b89434e42", version = 1 } # UP.terminal
+eligible = { digest = "2b9ba42ecdcfe56997846ed0dc7f7e6b8a7a65a5256432c49ee4fd1e53df3f23", version = 1 } # UP.completed-car-visits
+start_events = [
+  { digest = "1044890712cf5e7cbfbca564cb863a3227c4a3047b9da854dd08b7e58cd89541", version = 1 }, # train-arrival
+  { digest = "e97fbcbc911510999bce237a6b51219acf1f8fb9fc104b4d4226f1f0e2dc102c", version = 1 }, # customer-release
+  { digest = "69817c38c73148313e969dbe126a9c7d8d212c2a519b04efea188ea6e7083cdd", version = 1 }, # interchange-receipt
+]
+end_events = [
+  { digest = "c3325b8b38cac5ffc680cf919f36673ab16dda1b8c019b07f51caebe308578f9", version = 1 }, # train-departure
+  { digest = "c70d9ccb87076b5748aef9b67d67de7fb9b39c585a7fd70a1322235f5d218355", version = 1 }, # customer-placement
+  { digest = "c16805418522e04896d3831203b0c4d0029f7eafbebaa76fd8a362aeb3885957", version = 1 }, # interchange-offering
+  { digest = "ae84576b3f36bdb953a67e8453943c872e93de57bbb99fc1213bbd65505a242e", version = 1 }, # interchange-delivery
+]
+exclusions = [
+  { digest = "384fa0b3952d9226d72a0a315f6c249b5b83bd1d624d28482bb74d20c8829d6e", version = 1 }, # run-through
+  { digest = "990de2612355032bba337ef794b13619ea618fb8d48fd2d448322fbd8c00d706", version = 1 }, # stored
+  { digest = "349fdebe49f906fe3d489210151f0b4ad25db3d76741f53a7cc4d8d2c5a30cc8", version = 1 }, # bad-order
+  { digest = "6ae37be44d08a33d0718859a1835412b52efe8f47b3963786aa602ea3693b297", version = 1 }, # maintenance-of-way
+]
+containments = []
+numerator = { digest = "83dc19c620988c3fb7bc4eb9ca5b5fa5fbbcf0a4dbd6c9f08beaf069d7231e0a", version = 1 } # car-hours
+denominator = { digest = "1fe3c96f4403acc0d0a485579c32aa7742b2938562f54d978243a7c146d95c5e", version = 1 } # visits
+calendar = { digest = "5ee3a18863279b0e4b6289c6a98f9e541cd067b6a69d25e74f7b061b95752167", version = 1 } # EP724.Sat-00:01.Fri-23:59
+counted = { object_kind = "car_visit" }
+dedup_key = { digest = "6853a5afea277f8dade793cc9aa5f9a62594da8cd682b30d17a22cc82aec63e5", version = 1 } # terminal-car-visit

@@ -1,0 +1,7 @@
+source = "SRC-CA-005"
+series = "23-10-0216-01.tonnes"
+definition_version = "Part-II-66.Part-IV.v1"
+valid_from = "2026-11-01"
+period = "2026-11"
+# HYPOTHESIS month and values. Series identity includes the published measure.
+recipe = "eaa127a96236cfd0c0dff519b3a38a221dd2c60d7f10dacf845bdd90abbc5389"

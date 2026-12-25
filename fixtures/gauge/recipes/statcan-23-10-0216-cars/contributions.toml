@@ -1,0 +1,3 @@
+# 300 + 120 + 50 = 470 cars. No conversion from tonnes.
+components = ["non-intermodal-loaded", "intermodal-loaded", "us-connections"]
+amounts = [300, 120, 50]

@@ -1,0 +1,14 @@
+# BLAKE3 over u64 BE length and exact bytes for each file, in order.
+# Inputs use recipe, segment, trace. Outputs use contributions, expected.
+version = 1
+platform = "independent paper arithmetic"
+command = "none"
+oracle = "hand computation in contributions.toml"
+captured_by = "PeachOrchid"
+date = "2026-12-25"
+audience = "public"
+source = "StatCan survey Part II line 66 and Part IV, The Daily 2025-02-26, table 23-10-0216-01 per §10.2. HYPOTHESIS values."
+licence = "Synthetic fixture, no publisher records reproduced."
+independence = "Written from §10.2 before consumer renderers. No simulator output."
+inputs_blake3 = "51d1eb80548c9f5af3608de4238f06fe6db5ab5eb28e5160b7e7f8af012578e6"
+outputs_blake3 = "b5f3e97a21e3250d9efb6c2c9498254eabd481652827d307182644889c1b56c7"

@@ -1,0 +1,21 @@
+# BD-0023.2 case 9. Synthetic worked answers from §10.2.
+# train-mi / operating h. The two published speeds are native records.
+miles = [100, 100]
+hours = [2, 5]
+published_mph = [50, 20]
+# (100 + 100)/(2 + 5), neither (50+20)/2 nor 7/(2/50 + 5/20).
+pooled = [200, 7]
+arithmetic = [35, 1]
+time_harmonic = [700, 29]
+# One 100 t shipment, loaded once in Canada. Distances are disjoint.
+shipment = "sealed-CA-1"
+tonnes = 100
+countries = ["CA", "US", "MX"]
+# Native country reports contain no cross-border identifier.
+reported_tonnes = [100, 100, 100]
+km = [80, 120, 50]
+tonne_km = [8000, 12000, 5000]
+total_workload = 25000
+# Two independently scoped reports name one physical border receipt.
+receipt = "receipt-CA-US-1"
+ledgers = ["CA-interchange", "US-interchange"]

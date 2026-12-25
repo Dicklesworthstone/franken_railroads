@@ -1,0 +1,8 @@
+source = "SRC-MX-003"
+series = "ATTRAPI.monthly.tonnes-and-tonne-km"
+definition_version = "methodology-2026-11-28"
+valid_from = "2026-11-01"
+period = "2026-11"
+# HYPOTHESIS. Perimeters need confirmation against each admitted release.
+# No CSV or dictionary observed. No continuity with the SICT annual record.
+recipe = "13503fd0dc5a9b1fe01982a730ae4ae4b767d6b9cc447acb6d07b750f16988c3"

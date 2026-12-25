@@ -1,0 +1,6 @@
+# HYPOTHESIS. System tonnes = 1000 + 500. Record tonne-km = 300000 + 400000 + 250000 + 50000.
+# Physical mean haul uses 700000 / 1500. Only the record adds the 100000 tonne-km plant.
+tonnes_perimeter = ["local", "remitido"]
+tonne_km_perimeter = ["local", "remitido", "received", "transit"]
+paired_tonne_km = 700000
+extra_tonne_km = 100000

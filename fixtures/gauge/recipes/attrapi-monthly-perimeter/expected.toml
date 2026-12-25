@@ -1,0 +1,7 @@
+net_tonnes = 1500
+tonne_km = 1000000
+record = [2000, 3]
+like_population = [1400, 3]
+planted_record = [2200, 3]
+mean_from_totals = 153
+absent_od = "uncovered"

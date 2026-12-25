@@ -1,0 +1,8 @@
+series = "SICT.Anuario.2025.distancia-media"
+definition_version = "SICT.2025.Cuadros-2.2.10-2.2.11"
+valid_from = "2025-01-01"
+period = "2025"
+# SICT's annual tables cite ATTRAPI. Neither annual footnote establishes monthly continuity.
+# No registered source ID for this SICT publication is asserted.
+source_label = "SICT Anuario Estadístico 2025, p. 83"
+recipe = "88cca18167405556f55869ebdc1961b087f4dabefca76373c2311c310ea87df0"

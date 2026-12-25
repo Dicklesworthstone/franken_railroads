@@ -1,0 +1,7 @@
+source = "SRC-CA-005"
+series = "23-10-0216-01.cars"
+definition_version = "Part-II-66.Part-IV.v1"
+valid_from = "2026-11-01"
+period = "2026-11"
+# HYPOTHESIS month and values. Series identity includes the published measure.
+recipe = "7a43fede3d0f8e488dbfc4200a977c3d043aa8d384ed37cc5570c93fe0509fd9"
