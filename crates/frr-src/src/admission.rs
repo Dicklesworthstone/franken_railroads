@@ -16,7 +16,7 @@ use frr_core::refusal::RefusalCode;
 use frr_core::time::witness::RecordStamp;
 
 use crate::check::{CompletenessVerdict, DriftKind, DriftVerdict, ReaderRunRef};
-use crate::custody::{Interpretation, InterpretationId};
+use crate::custody::{Enc, Interpretation, InterpretationId};
 use crate::layout::STAGING_DIR;
 use crate::types::Role;
 
@@ -136,34 +136,33 @@ impl AdmissionReceipt {
         self.prev
     }
 
-    /// The admission's identity.
+    /// The admission's identity: every field, so two admissions that differ in any check, reader run,
+    /// anchor or origin never share an id (release sets name members by this id).
     pub fn id(&self) -> AdmissionId {
-        let mut b = Vec::new();
-        b.extend_from_slice(b"frr.src.admission/1");
-        b.extend_from_slice(self.interpretation.0.as_bytes());
-        b.extend_from_slice(self.roster.0.as_bytes());
-        b.extend_from_slice(self.read_policy.0.as_bytes());
-        b.extend_from_slice(&self.anchor.first_known_at().get().to_be_bytes());
+        let mut e = Enc(Vec::new());
+        e.str("frr.src.admission/2");
+        e.bytes(self.interpretation.0.as_bytes());
+        self.drift.encode(&mut e);
+        self.completeness.encode(&mut e);
+        e.seq(self.frozen_readers.iter(), |e, r| r.encode(e));
+        e.bytes(self.roster.0.as_bytes());
+        e.bytes(self.read_policy.0.as_bytes());
+        e.bytes(&self.anchor.to_bytes());
         match self.origin {
             OriginBinding::Real { custody } => {
-                b.push(0);
-                b.extend_from_slice(&custody.0.0);
+                e.tag(0);
+                e.bytes(&custody.0.0);
             }
             OriginBinding::Synthetic(s) => {
-                b.push(1);
-                b.extend_from_slice(s.world.as_bytes());
-                b.extend_from_slice(s.renderer.0.as_bytes());
-                b.extend_from_slice(s.run_namespace.0.as_bytes());
+                e.tag(1);
+                e.bytes(s.world.as_bytes());
+                e.bytes(s.renderer.0.as_bytes());
+                e.bytes(s.run_namespace.0.as_bytes());
             }
         }
-        if let Some(p) = self.prev {
-            b.extend_from_slice(p.0.as_bytes());
-        }
-        for u in &self.uses {
-            b.extend_from_slice(&(u.len() as u64).to_be_bytes());
-            b.extend_from_slice(u.as_bytes());
-        }
-        AdmissionId(ContentHash::hash(&b))
+        e.opt(self.prev, |e, p| e.bytes(p.0.as_bytes()));
+        e.seq(self.uses.iter(), |e, u| e.str(u));
+        AdmissionId(ContentHash::hash(&e.0))
     }
 }
 
@@ -246,7 +245,16 @@ impl ReadGate {
         self.admissions
             .iter()
             .find(|(a, i)| {
-                i.snapshot == snapshot && a.interpretation == i.id() && a.admits_use(use_scope)
+                // A real admission is custody of exactly one acquisition: it never admits a read of
+                // another snapshot, even through an interpretation of that snapshot.
+                let custody_matches = match a.origin {
+                    OriginBinding::Real { custody } => custody == snapshot,
+                    OriginBinding::Synthetic(_) => true,
+                };
+                custody_matches
+                    && i.snapshot == snapshot
+                    && a.interpretation == i.id()
+                    && a.admits_use(use_scope)
             })
             .map(|(a, _)| a)
             .ok_or_else(|| ReadRefusal::NoAdmission {

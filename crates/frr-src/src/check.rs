@@ -11,6 +11,7 @@ use frr_core::key::SnapshotId;
 use frr_core::time::CivilDate;
 use serde::{Deserialize, Serialize};
 
+use crate::custody::Enc;
 use crate::holdout::SliceSelector;
 use crate::types::Cadence;
 
@@ -312,4 +313,193 @@ pub struct ReaderRunRef {
     pub candidate: CandidateRef,
     pub outcome: ReaderOutcome,
     pub receipt: ContentHash,
+}
+
+// ---------- canonical encoding: an admission's identity binds every check it was judged on ----------
+
+impl DriftValue {
+    fn encode(self, e: &mut Enc) {
+        match self {
+            Self::Count(n) => {
+                e.tag(0);
+                e.u64(n);
+            }
+            Self::Ratio {
+                numerator,
+                denominator,
+            } => {
+                e.tag(1);
+                e.u64(numerator);
+                e.u64(denominator.get());
+            }
+            Self::EValue {
+                numerator,
+                denominator,
+            } => {
+                e.tag(2);
+                e.u64(numerator);
+                e.u64(denominator.get());
+            }
+        }
+    }
+}
+
+impl DriftStat {
+    fn encode(&self, e: &mut Enc) {
+        self.value.encode(e);
+        self.threshold.encode(e);
+        e.opt(self.reference, |e, h| e.bytes(h.as_bytes()));
+    }
+}
+
+impl DriftCheck {
+    fn encode(&self, e: &mut Enc) {
+        match self {
+            Self::Clear { stat } => {
+                e.tag(0);
+                stat.encode(e);
+            }
+            Self::Notice { stat, blocked_uses } => {
+                e.tag(1);
+                stat.encode(e);
+                e.seq(blocked_uses.iter(), |e, u| e.str(u));
+            }
+            Self::Quarantine { stat, reason } => {
+                e.tag(2);
+                stat.encode(e);
+                e.str(reason);
+            }
+            Self::Frozen { since } => {
+                e.tag(3);
+                e.date(*since);
+            }
+            Self::Relocate { notice } => {
+                e.tag(4);
+                e.bytes(&notice.0.0);
+            }
+            Self::StaleUnchanged => e.tag(5),
+            Self::NotApplicable { reason } => {
+                e.tag(6);
+                e.str(reason);
+            }
+        }
+    }
+}
+
+impl SemanticMonitorMode {
+    fn encode(&self, e: &mut Enc) {
+        match self {
+            Self::Heuristic { sensitivity_label } => {
+                e.tag(0);
+                e.str(sensitivity_label);
+            }
+            Self::Calibrated(n) => {
+                e.tag(1);
+                e.bytes(n.strata.as_bytes());
+                e.bytes(n.reference.as_bytes());
+                n.delta0.encode(e);
+                e.u64(u64::from(n.allowance_micro));
+                e.u64(u64::from(n.epoch));
+                match n.scope {
+                    AlarmScope::PerReference => e.tag(0),
+                    AlarmScope::SourceLifetime { alpha_micro } => {
+                        e.tag(1);
+                        e.u64(u64::from(alpha_micro));
+                    }
+                    AlarmScope::SourceFamily {
+                        family,
+                        alpha_micro,
+                    } => {
+                        e.tag(2);
+                        e.bytes(family.as_bytes());
+                        e.u64(u64::from(alpha_micro));
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl DriftVerdict {
+    pub(crate) fn encode(&self, e: &mut Enc) {
+        e.seq(self.checks.iter(), |e, (kind, check)| {
+            e.tag(*kind as u8);
+            check.encode(e);
+        });
+        e.bytes(self.detectors.0.as_bytes());
+        self.semantic_mode.encode(e);
+    }
+}
+
+impl CompletenessVerdict {
+    pub(crate) fn encode(&self, e: &mut Enc) {
+        e.bytes(self.expected.0.as_bytes());
+        e.bytes(self.observed.0.as_bytes());
+        match &self.disposition {
+            Completeness::Complete => e.tag(0),
+            Completeness::Partial { missing } => {
+                e.tag(1);
+                e.seq(missing.iter(), |e, gap| match gap {
+                    ExtentGap::Rows { expected, observed } => {
+                        e.tag(0);
+                        e.u64(*expected);
+                        e.u64(*observed);
+                    }
+                    ExtentGap::Ids(ids) => {
+                        e.tag(1);
+                        e.seq(ids.iter(), |e, id| e.str(id));
+                    }
+                    ExtentGap::Pages(pages) => {
+                        e.tag(2);
+                        e.seq(pages.iter(), |e, p| e.u64(u64::from(*p)));
+                    }
+                    ExtentGap::Periods(periods) => {
+                        e.tag(3);
+                        e.seq(periods.iter(), |e, (from, to)| {
+                            e.date(*from);
+                            e.date(*to);
+                        });
+                    }
+                });
+            }
+            Completeness::Unverifiable { reason } => {
+                e.tag(2);
+                e.str(reason);
+            }
+        }
+    }
+}
+
+impl ReaderRunRef {
+    pub(crate) fn encode(&self, e: &mut Enc) {
+        e.bytes(self.reader.as_bytes());
+        e.bytes(self.version.0.as_bytes());
+        e.seq(self.applicability.sources.iter(), |e, s| e.str(s));
+        e.seq(self.applicability.release_sets.iter(), |e, h| {
+            e.bytes(h.as_bytes());
+        });
+        e.bytes(self.fixture.as_bytes());
+        match self.candidate {
+            CandidateRef::Interpretation(h) => {
+                e.tag(0);
+                e.bytes(h.as_bytes());
+            }
+            CandidateRef::ReleaseSet(h) => {
+                e.tag(1);
+                e.bytes(h.as_bytes());
+            }
+        }
+        match &self.outcome {
+            ReaderOutcome::Pass => e.tag(0),
+            ReaderOutcome::Fail { diff } => {
+                e.tag(1);
+                e.bytes(diff.as_bytes());
+            }
+            ReaderOutcome::NotApplicable { reason } => {
+                e.tag(2);
+                e.str(reason);
+            }
+        }
+        e.bytes(self.receipt.as_bytes());
+    }
 }

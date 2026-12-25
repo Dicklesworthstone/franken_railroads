@@ -555,3 +555,204 @@ fn fetch_feature_isolation() {
         );
     }
 }
+
+fn reader_run(interp: InterpretationId, outcome: ReaderOutcome) -> ReaderRunRef {
+    ReaderRunRef {
+        reader: h(60),
+        version: CodeVersion(h(61)),
+        applicability: ReaderScope {
+            sources: vec!["src".into()],
+            release_sets: vec![],
+        },
+        fixture: h(62),
+        candidate: CandidateRef::Interpretation(interp.0),
+        outcome,
+        receipt: h(63),
+    }
+}
+
+/// An admission's id binds every field: admissions that differ only in the anchor reference, a drift
+/// check, the detector set, the semantic mode, completeness, a frozen-reader run, the roster, the read
+/// policy, the origin, the predecessor or the uses never share an id (PeachOrchid's counterexamples
+/// 1-4 at 3e92eab, Agent Mail 56377), and equal parts give equal ids.
+#[test]
+fn admission_id_binds_every_field() {
+    let snap = Snapshot::seal(manifest(TEN, BYTES));
+    let interp = Interpretation {
+        snapshot: snap.id(),
+        parser: ParserVersion(h(1)),
+        schema: snap.manifest().schema.clone(),
+        canonical: table_digest(&rows(3)),
+    };
+    let base = parts(
+        OriginBinding::Real { custody: snap.id() },
+        interp.id(),
+        &["calibrate"],
+    );
+    let id = |p: AdmissionParts| AdmissionReceipt::admit(p).unwrap().id();
+    assert_eq!(id(base.clone()), id(base.clone()), "equal parts, equal ids");
+
+    let variants: Vec<(&str, Box<dyn Fn(&mut AdmissionParts)>)> = vec![
+        (
+            "anchor reference",
+            Box::new(|p| {
+                p.anchor =
+                    RecordStamp::new_checked(UtcMillis::new(TEN), AnchorRef::from_digest(h(45)));
+            }),
+        ),
+        (
+            "anchor time",
+            Box::new(|p| {
+                p.anchor =
+                    RecordStamp::new_checked(UtcMillis::new(ELEVEN), AnchorRef::from_digest(h(44)));
+            }),
+        ),
+        (
+            "detector set",
+            Box::new(|p| p.drift.detectors = DetectorSetVersion(h(50))),
+        ),
+        (
+            "one drift check",
+            Box::new(|p| {
+                p.drift
+                    .checks
+                    .insert(DriftKind::Unit, DriftCheck::StaleUnchanged);
+            }),
+        ),
+        (
+            "drift threshold",
+            Box::new(|p| {
+                p.drift.checks.insert(
+                    DriftKind::Schema,
+                    DriftCheck::Clear {
+                        stat: DriftStat {
+                            value: DriftValue::Count(0),
+                            threshold: DriftValue::Count(2),
+                            reference: None,
+                        },
+                    },
+                );
+            }),
+        ),
+        (
+            "semantic mode",
+            Box::new(|p| {
+                p.drift.semantic_mode = SemanticMonitorMode::Heuristic {
+                    sensitivity_label: "strict".into(),
+                };
+            }),
+        ),
+        (
+            "completeness observed",
+            Box::new(|p| p.completeness.observed = ExtentDigest(h(51))),
+        ),
+        (
+            "completeness disposition",
+            Box::new(|p| {
+                p.completeness.disposition = Completeness::Partial {
+                    missing: vec![ExtentGap::Rows {
+                        expected: 3,
+                        observed: 2,
+                    }],
+                };
+            }),
+        ),
+        (
+            "frozen reader passed",
+            Box::new(|p| {
+                let r = reader_run(p.interpretation, ReaderOutcome::Pass);
+                p.frozen_readers.push(r);
+            }),
+        ),
+        (
+            "frozen reader failed",
+            Box::new(|p| {
+                let r = reader_run(p.interpretation, ReaderOutcome::Fail { diff: h(64) });
+                p.frozen_readers.push(r);
+            }),
+        ),
+        (
+            "roster",
+            Box::new(|p| p.roster = ReaderRosterVersion(h(54))),
+        ),
+        (
+            "read policy",
+            Box::new(|p| p.read_policy = ReadPolicyRef(h(55))),
+        ),
+        (
+            "origin",
+            Box::new(|p| {
+                p.origin = OriginBinding::Real {
+                    custody: Snapshot::seal(manifest(ELEVEN, BYTES)).id(),
+                };
+            }),
+        ),
+        (
+            "predecessor",
+            Box::new(|p| p.prev = Some(AdmissionId(h(56)))),
+        ),
+        (
+            "uses",
+            Box::new(|p| {
+                p.uses.insert("validate".into());
+            }),
+        ),
+    ];
+    let mut seen = std::collections::BTreeMap::new();
+    seen.insert(id(base.clone()), "base");
+    for (field, change) in &variants {
+        let mut p = base.clone();
+        change(&mut p);
+        assert_ne!(p, base, "{field}: the variant must differ from the base");
+        if let Some(prior) = seen.insert(id(p), field) {
+            panic!("{field} shares an admission id with {prior}");
+        }
+    }
+    assert_eq!(seen.len(), variants.len() + 1);
+}
+
+/// A real admission is custody of one acquisition: its interpretation may name a snapshot, but a read of
+/// that snapshot is refused when the admission's custody is another acquisition (PeachOrchid's
+/// counterexample 5 at 3e92eab, Agent Mail 56377).
+#[test]
+fn read_refuses_custody_mismatch() {
+    let snap = Snapshot::seal(manifest(TEN, BYTES));
+    let other = Snapshot::seal(manifest(TEN + 1, BYTES));
+    assert_ne!(snap.id(), other.id());
+    let interp = Interpretation {
+        snapshot: snap.id(),
+        parser: ParserVersion(h(1)),
+        schema: snap.manifest().schema.clone(),
+        canonical: table_digest(&rows(3)),
+    };
+    let mut gate = ReadGate::default();
+    let foreign = AdmissionReceipt::admit(parts(
+        OriginBinding::Real {
+            custody: other.id(),
+        },
+        interp.id(),
+        &["calibrate"],
+    ))
+    .unwrap();
+    gate.add(foreign, interp.clone());
+    for s in [snap.id(), other.id()] {
+        assert!(
+            matches!(
+                gate.read("store/open/raw/x", s, "calibrate"),
+                Err(ReadRefusal::NoAdmission { .. })
+            ),
+            "custody of another acquisition admits no read"
+        );
+    }
+    let own = AdmissionReceipt::admit(parts(
+        OriginBinding::Real { custody: snap.id() },
+        interp.id(),
+        &["calibrate"],
+    ))
+    .unwrap();
+    gate.add(own.clone(), interp);
+    assert_eq!(
+        gate.read("store/open/raw/x", snap.id(), "calibrate"),
+        Ok(&own)
+    );
+}

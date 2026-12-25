@@ -96,31 +96,43 @@ pub struct AcquisitionManifest {
 /// The canonical manifest encoding's schema tag (versioned; HYPOTHESIS name).
 pub const MANIFEST_SCHEMA: &str = "frr.src.acquisition-manifest/1";
 
-struct Enc(Vec<u8>);
+/// The length-prefixed canonical encoder behind every `frr-src` record identity.
+pub(crate) struct Enc(pub(crate) Vec<u8>);
 
 impl Enc {
-    fn bytes(&mut self, b: &[u8]) {
+    pub(crate) fn bytes(&mut self, b: &[u8]) {
         self.0.extend_from_slice(&(b.len() as u64).to_be_bytes());
         self.0.extend_from_slice(b);
     }
-    fn str(&mut self, s: &str) {
+    pub(crate) fn str(&mut self, s: &str) {
         self.bytes(s.as_bytes());
     }
-    fn tag(&mut self, t: u8) {
+    pub(crate) fn tag(&mut self, t: u8) {
         self.0.push(t);
     }
-    fn u64(&mut self, v: u64) {
+    pub(crate) fn u64(&mut self, v: u64) {
         self.0.extend_from_slice(&v.to_be_bytes());
     }
-    fn i64(&mut self, v: i64) {
+    pub(crate) fn i64(&mut self, v: i64) {
         self.0.extend_from_slice(&v.to_be_bytes());
     }
-    fn date(&mut self, d: CivilDate) {
+    pub(crate) fn date(&mut self, d: CivilDate) {
         self.i64(i64::from(d.year()));
         self.tag(d.month());
         self.tag(d.day());
     }
-    fn opt<T>(&mut self, v: Option<T>, f: impl FnOnce(&mut Self, T)) {
+    /// A count, then each item: a sequence never runs into the field after it.
+    pub(crate) fn seq<I: ExactSizeIterator>(
+        &mut self,
+        items: I,
+        mut f: impl FnMut(&mut Self, I::Item),
+    ) {
+        self.u64(items.len() as u64);
+        for x in items {
+            f(self, x);
+        }
+    }
+    pub(crate) fn opt<T>(&mut self, v: Option<T>, f: impl FnOnce(&mut Self, T)) {
         match v {
             None => self.tag(0),
             Some(x) => {
