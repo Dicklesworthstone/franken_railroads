@@ -3730,13 +3730,11 @@ def _authority_homes(base, members, found, viol):
 # domain crate graph) declares `struct Target` for an HTTP download row, unrelated to §29.3
 # `frr_core::ids::Target` (`enum Target { Sandbox, Real }`). Only that exact (name, path, kind) is
 # excluded; any `enum Target` anywhere outside `ids.rs`, or any `Target` in any other crate, still fails.
-# Similarly, week-1 `frr-harness` has two local pre-BD-0320 `ClaimType` copies (criteria.rs enum and
-# obligations.rs newtype) because `frr-harness` has no Cargo edge to `frr-core` until BD-0320 homes §40.2
-# gate types; both rows are deleted when BD-0320 re-types `frr-harness` onto `frr_core::gauge_wire::ClaimType`.
+# BD-0320 still owns the week-one criteria.rs enum. The obligation registry
+# uses RegistryClaimType for unresolved labels and needs no exception.
 SINGLE_HOME_EXEMPTIONS = {
     ("Target", "crates/frr-archive/src/inventory.rs", "struct"),
     ("ClaimType", "crates/frr-harness/src/criteria.rs", "enum"),
-    ("ClaimType", "crates/frr-harness/src/obligations.rs", "struct"),
     # Pre-existing unrelated homonyms. These identify a doctor fix, pricing
     # outcome, reporter result, line budget, passage history, holdout uses,
     # object storage, track occupation and a freight booking respectively.
