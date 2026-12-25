@@ -131,8 +131,28 @@ fn licence_positions_basis_separate() {
     assert_eq!(seeds::resolve(Some(&reg), &req), Resolution::Refuse(306));
     let mut third = owner;
     third.use_basis = UseBasis::ThirdPartyReliance;
-    reg.row.push(third);
+    reg.row.push(third.clone());
     assert_eq!(seeds::resolve(Some(&reg), &req), Resolution::Permit);
+
+    // Even though both grants allow internal use, conflicting terms on the
+    // very same basis are ambiguous in either order. No byte may leave.
+    third.publication_scope = match third.publication_scope {
+        PublicationScope::Published => PublicationScope::Internal,
+        PublicationScope::Internal => PublicationScope::Published,
+    };
+    reg.row.push(third);
+    for _ in 0..2 {
+        let mut sink = b"before".to_vec();
+        assert_eq!(
+            seeds::send_if_permitted(Some(&reg), &req, b"observation", &mut sink),
+            Resolution::Refuse(306)
+        );
+        assert_eq!(sink, b"before");
+        reg.row.reverse();
+    }
+    eprintln!(
+        "matched basis, contradictory publication scopes -> RC-306 and zero bytes in both orders"
+    );
 }
 
 /// The known-answer table: every case resolves as expected, and every refusal sends zero bytes (e2e step 6
@@ -178,7 +198,7 @@ fn licence_resolution_known_answers() {
 }
 
 /// The committed seed: 1,440 cells, envelope_real R3, OD-03 absent, the EC-4 subset and the desk
-/// ceilings of plan §29.4, operation rows empty-but-closed. Failure means BD-0122's generator starts
+/// ceilings of plan §29.4 and closed M1 operations. Failure means BD-0122's generator starts
 /// from a matrix wider than the R3 envelope or missing cells.
 #[test]
 fn policy_matrix_seed_shape() {
@@ -202,7 +222,24 @@ fn policy_matrix_seed_shape() {
         m.ec4_subset,
         ["power assignment", "empty-car distribution orders"]
     );
-    assert!(m.operations.is_empty());
+    // The closed M0 inventory has been filled by BD-0122. A dropped
+    // inventory must never leave an apparently usable matrix behind.
+    assert_eq!(m.operations.len(), 26);
+    assert_eq!(
+        m.operations
+            .iter()
+            .filter(|op| op.release == "SimApply")
+            .count(),
+        22
+    );
+    assert!(m.operations.iter().all(|op| op.connector_op.is_empty()));
+    let mut wire = toml::Value::try_from(&m).unwrap();
+    wire["operations"] = toml::Value::Array(Vec::new());
+    let empty = seeds::parse_matrix(&toml::to_string(&wire).unwrap()).unwrap();
+    assert_eq!(
+        seeds::validate_matrix(&empty)[0].rule,
+        "policy_matrix_schema"
+    );
     let desks: Vec<_> = m
         .desk
         .iter()
@@ -368,11 +405,12 @@ fn policy_matrix_named_cells() {
         .find(|r| r.mode == "recommend" && r.rung == "R3" && r.slot == "EC-2")
         .unwrap();
     row.t = Some("admit".into());
-    assert_eq!(
-        seeds::validate_matrix(&planted),
-        vec![],
-        "a widened cell is still well-formed"
-    );
+    // M1's executable validator now rejects this even before the
+    // independent table oracle below gets a chance to catch the widening.
+    let findings = seeds::validate_matrix(&planted);
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(findings[0].rule, "policy_matrix_schema");
+    assert!(findings[0].detail.contains("recommend/R3/EC-2/T"));
     let found = named_cell_findings(&planted);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].starts_with("recommend/R3/EC-2/T"));
@@ -403,8 +441,8 @@ fn policy_matrix_planted_defects() {
     );
     assert_eq!(rules(&with_adr), Vec::<&str>::new());
     let od03 = text.replacen(
-        "operations = []",
-        "operations = []\nod03 = { adr_ref = \"OD-03\", bounded_exposure_model = \"\" }",
+        "schema_version = 1",
+        "schema_version = 1\nod03 = { adr_ref = \"OD-03\", bounded_exposure_model = \"\" }",
         1,
     );
     assert_eq!(rules(&od03), ["policy_matrix_od03"]);
@@ -430,4 +468,126 @@ fn registries_digest_deterministic() {
         format!("{:x}", Sha256::digest(fixture.as_bytes())),
         RESOLUTION_FIXTURE_SHA256
     );
+}
+
+#[test]
+fn licence_scope_before_disclosure() {
+    let fixture: ResolutionFixture =
+        toml::from_str(&read("fixtures/authz/licence-scope.toml")).unwrap();
+    let outcomes = seeds::run_fixture(&fixture);
+    assert_eq!(outcomes.len(), 4);
+    for (n, outcome) in outcomes.iter().enumerate() {
+        eprintln!(
+            "{} {:?} sent={}",
+            outcome.name, outcome.got, outcome.bytes_sent
+        );
+        assert!(outcome.ok());
+        assert_eq!(
+            outcome.bytes_sent,
+            if n == 0 { b"observation".len() } else { 0 }
+        );
+    }
+}
+
+fn check_licence_repair(
+    name: &str,
+    repair: impl FnOnce(&mut seeds::LicenceRow),
+    allowed: Resolution,
+) {
+    let f: ResolutionFixture = toml::from_str(&read("fixtures/authz/licence-scope.toml")).unwrap();
+    let case = f.case.iter().find(|c| c.name == name).unwrap();
+    assert!(case.registry_present);
+    assert_eq!(case.expected, Resolution::Refuse(306));
+    let mut reg = LicenceRegistry {
+        schema_version: f.schema_version,
+        row: f.row,
+    };
+    let mut sink = b"already sent".to_vec();
+    let before = seeds::send_if_permitted(Some(&reg), &case.request, b"observation", &mut sink);
+    assert_eq!(before, Resolution::Refuse(306));
+    assert_eq!(sink, b"already sent", "{name} disclosed a byte");
+    let matching = reg
+        .row
+        .iter_mut()
+        .find(|r| r.provider == case.request.provider)
+        .unwrap();
+    repair(matching);
+    let after = seeds::send_if_permitted(Some(&reg), &case.request, b"observation", &mut sink);
+    assert_eq!(after, allowed, "{name} positive control");
+    assert_eq!(sink, b"already sentobservation");
+    eprintln!("{name} {before:?} 0 bytes, corrected synthetic grant {after:?} 11 bytes");
+}
+
+#[test]
+fn publication_outside_internal_grant() {
+    check_licence_repair(
+        "publication_outside_internal_grant",
+        |r| r.publication_scope = PublicationScope::Published,
+        Resolution::Permit,
+    );
+}
+
+#[test]
+fn blank_written_permission() {
+    check_licence_repair(
+        "blank_written_permission",
+        |r| r.written_permission_ref = Some("fixture-grant".into()),
+        Resolution::Permit,
+    );
+}
+
+#[test]
+fn internal_benchmark_missing_permission() {
+    check_licence_repair(
+        "internal_benchmark_missing_permission",
+        |r| r.written_permission_ref = Some("fixture-internal-grant".into()),
+        Resolution::PermitInternalOnly,
+    );
+}
+
+#[test]
+fn empty_or_ambiguous_grant_never_discloses() {
+    let f: ResolutionFixture = toml::from_str(&read("fixtures/authz/licence-scope.toml")).unwrap();
+    let row = &f.row[0];
+    let mut ambiguous = f.row[0].clone();
+    ambiguous.publication_scope = PublicationScope::Published;
+    for rows in [
+        vec![row.clone(), ambiguous.clone()],
+        vec![ambiguous, row.clone()],
+    ] {
+        let reg = LicenceRegistry {
+            schema_version: 1,
+            row: rows,
+        };
+        assert_eq!(
+            seeds::validate_licence(&reg)[0].rule,
+            "licence_positions_unique_scope"
+        );
+    }
+    for field in [
+        "adr_ref",
+        "operating_party",
+        "payload_scope",
+        "reviewed_decision",
+        "covered_artifacts",
+        "restricted_party_relationship",
+    ] {
+        let mut obj = toml::Value::try_from(row).unwrap();
+        obj[field] = toml::Value::String("  ".into());
+        let invalid = obj.try_into().unwrap();
+        let reg = LicenceRegistry {
+            schema_version: 1,
+            row: vec![invalid],
+        };
+        let mut sink = b"prior".to_vec();
+        let result =
+            seeds::send_if_permitted(Some(&reg), &f.case[0].request, b"private", &mut sink);
+        eprintln!("empty {field} -> {result:?}, {} new bytes", sink.len() - 5);
+        assert_eq!(
+            seeds::validate_licence(&reg)[0].rule,
+            "licence_positions_schema"
+        );
+        assert_eq!(result, Resolution::Refuse(306));
+        assert_eq!(sink, b"prior");
+    }
 }
