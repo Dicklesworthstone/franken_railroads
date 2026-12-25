@@ -706,6 +706,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-authz"
+version = "0.1.0"
+dependencies = [
+ "frr-claim",
+ "frr-core",
+ "serde",
+ "serde_json",
+ "toml",
+ "trybuild",
+]
+
+[[package]]
 name = "frr-bench"
 version = "0.1.0"
 dependencies = [
@@ -914,6 +926,7 @@ dependencies = [
 name = "frr-verbs"
 version = "0.1.0"
 dependencies = [
+ "frr-authz",
  "frr-claim",
  "frr-core",
  "serde",
@@ -2873,6 +2886,7 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "asupersync",
+ "frr-authz",
  "frr-core",
  "frr-crew",
  "frr-econ",

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["xtask", "crates/frr-archive", "crates/frr-assets", "crates/frr-core", "crates/frr-claim", "crates/frr-store", "crates/frr-crew", "crates/frr-degrade", "crates/frr-econ", "crates/frr-kernel", "crates/frr-ledger", "crates/frr-net-schema", "crates/frr-net", "crates/frr-gen", "crates/frr-plan", "crates/frr-plan-solve", "crates/frr-runtime", "crates/frr-harness", "crates/frr-verbs", "crates/frr-bench", "crates/frr-cli", "crates/frr-src", "crates/frr-regime"]
+members = ["xtask", "crates/frr-archive", "crates/frr-assets", "crates/frr-authz", "crates/frr-core", "crates/frr-claim", "crates/frr-store", "crates/frr-crew", "crates/frr-degrade", "crates/frr-econ", "crates/frr-kernel", "crates/frr-ledger", "crates/frr-net-schema", "crates/frr-net", "crates/frr-gen", "crates/frr-plan", "crates/frr-plan-solve", "crates/frr-runtime", "crates/frr-harness", "crates/frr-verbs", "crates/frr-bench", "crates/frr-cli", "crates/frr-src", "crates/frr-regime"]
 
 [workspace.package]
 edition = "2024"
@@ -20,6 +20,7 @@ flate2 = "1"
 # Pin the reviewed workspace with the same runtime as Ballast.
 fsqlite = { git = "https://github.com/Dicklesworthstone/frankensqlite", rev = "b6586d7a50645dbda4e94afb06d4a3a2c789a2ab", version = "=0.5.1", default-features = false, features = ["native"] }
 frr-assets = { path = "crates/frr-assets" }
+frr-authz = { path = "crates/frr-authz" }
 frr-claim = { path = "crates/frr-claim" }
 frr-core = { path = "crates/frr-core" }
 frr-crew = { path = "crates/frr-crew" }
