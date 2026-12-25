@@ -29,6 +29,11 @@ mut-store-gc-heads-only = []
 mut-store-equal-epoch-accept = []
 mut-store-ack-before-commit = []
 
+# BD-0046.1. Isolate the specific lifetime, acknowledgement and epoch failures.
+mut-rt2-gc-heads-only = []
+mut-rt2-root-before-bytes = []
+mut-rt2-equal-epoch-accept = []
+
 [dev-dependencies]
 serde_json.workspace = true
 

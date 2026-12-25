@@ -231,6 +231,7 @@ impl MemoryInner {
 
     #[cfg(any(
         feature = "mut-store-ack-before-commit",
+        feature = "mut-rt2-root-before-bytes",
         feature = "mut-store-root-before-bytes"
     ))]
     fn would_hit_crash_point_next(&self, point: CrashPoint) -> bool {
@@ -869,7 +870,11 @@ impl Maintenance for MemoryStore {
             );
         }
 
-        #[cfg(not(feature = "mut-store-gc-heads-only"))]
+        #[cfg(feature = "mut-rt2-gc-heads-only")]
+        eprintln!(
+            "MUTANT_ACTIVATED: mut-rt2-gc-heads-only (omit reservations, pinned readers and promised anchors)"
+        );
+        #[cfg(not(any(feature = "mut-store-gc-heads-only", feature = "mut-rt2-gc-heads-only")))]
         {
             // 2. Active planned-root reservations.
             for res in guard.durable.reservations.values() {
@@ -1157,7 +1162,10 @@ impl CommitBackend for MemoryCommitBackend<'_> {
 
         // Single atomic durable metadata transaction: inline blobs, reservation conversion,
         // commit record, head update, anchor mapping, and idempotency row publish together.
-        #[cfg(feature = "mut-store-root-before-bytes")]
+        #[cfg(any(
+            feature = "mut-store-root-before-bytes",
+            feature = "mut-rt2-root-before-bytes"
+        ))]
         let drop_staged_durability = self
             .inner
             .would_hit_crash_point_next(CrashPoint::Acknowledgement);
@@ -1171,8 +1179,17 @@ impl CommitBackend for MemoryCommitBackend<'_> {
                         .insert(inline.blob(), inline.bytes().to_vec());
                 }
                 PublishableObject::Staged(staged) => {
-                    #[cfg(feature = "mut-store-root-before-bytes")]
+                    #[cfg(any(
+                        feature = "mut-store-root-before-bytes",
+                        feature = "mut-rt2-root-before-bytes"
+                    ))]
                     if drop_staged_durability {
+                        #[cfg(feature = "mut-rt2-root-before-bytes")]
+                        eprintln!(
+                            "MUTANT_ACTIVATED: mut-rt2-root-before-bytes (published root {} with volatile bytes at acknowledgement)",
+                            staged.blob()
+                        );
+                        #[cfg(feature = "mut-store-root-before-bytes")]
                         eprintln!(
                             "MUTANT_ACTIVATED: mut-store-root-before-bytes (published staged root {} before bytes reached durable storage)",
                             staged.blob()

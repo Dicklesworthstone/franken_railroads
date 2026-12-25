@@ -800,6 +800,35 @@ kills = [
 bead = "BD-0043"
 
 [[mutant]]
+id = "mut-rt2-gc-heads-only"
+package = "frr-store"
+test = "lib:suite::memory::tests"
+kills = ["suite::memory::tests::reclaim_races_install", "suite::memory::tests::reclaim_races_publish", "suite::memory::tests::retained_reader_resume"]
+bead = "BD-0046.1"
+
+[[mutant]]
+id = "mut-rt2-root-before-bytes"
+package = "frr-store"
+test = "lib:suite::memory::tests"
+kills = ["suite::memory::tests::crash_cut_acknowledgement_memory"]
+bead = "BD-0046.1"
+
+[[mutant]]
+id = "mut-rt2-readback-as-durable"
+package = "frr-runtime"
+features = ["native-store"]
+test = "lib:native_store::rt2::tests"
+kills = ["native_store::rt2::tests::fault_models_reported_separately"]
+bead = "BD-0046.1"
+
+[[mutant]]
+id = "mut-rt2-equal-epoch-accept"
+package = "frr-store"
+test = "lib:suite::memory::tests"
+kills = ["suite::memory::tests::equal_epoch_conflicting_successor"]
+bead = "BD-0046.1"
+
+[[mutant]]
 id = "mut-rt1-premature-permit-release"
 package = "frr-runtime"
 test = "lib:job::rt1_drain::tests"

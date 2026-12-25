@@ -113,6 +113,15 @@ pub fn validate(receipt: &Value) -> Vec<(&'static str, String)> {
             "the receipt carries no host load (load_milli)".to_string(),
         ));
     }
+    if receipt["schema"] == crate::durability::SCHEMA
+        || receipt.get("classes").is_some()
+        || receipt["workload"]["name"] == crate::durability::NAME
+    {
+        if let Err(detail) = crate::durability::verify(receipt) {
+            out.push(("bench/durability", detail));
+        }
+        return out;
+    }
     if receipt["phases"].as_array().is_none_or(Vec::is_empty) {
         out.push((
             "bench/missing-phases",

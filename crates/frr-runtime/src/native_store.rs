@@ -300,6 +300,8 @@ impl Backend for NativeBackend {
             }
             _ => return Err(CellFault::Durability),
         };
+        #[cfg(test)]
+        rt2::observe(rt2::Event::FenceCheck);
         let (next, output) = apply(image)?;
         if let Some(image) = next {
             let bytes = serde_json::to_vec(&image).map_err(fault)?;
@@ -320,7 +322,11 @@ impl Backend for NativeBackend {
             if changed != 1 {
                 return Err(CellFault::Durability);
             }
+            #[cfg(test)]
+            rt2::observe(rt2::Event::MetadataCommit);
             db.execute_batch("COMMIT").map_err(fault)?;
+            #[cfg(test)]
+            rt2::observe(rt2::Event::Acknowledgement);
             self.stamp.set(Some((seq, digest)));
         } else {
             db.execute_batch("ROLLBACK").map_err(fault)?;
@@ -352,16 +358,32 @@ impl Backend for NativeBackend {
             ));
             let mut file = File::create_new(&tmp).map_err(fault)?;
             file.write_all(bytes).map_err(fault)?;
+            #[cfg(test)]
+            rt2::observe(rt2::Event::Persistence);
+            #[cfg(not(all(test, feature = "mut-rt2-readback-as-durable")))]
             file.sync_all().map_err(fault)?;
+            #[cfg(all(test, not(feature = "mut-rt2-readback-as-durable")))]
+            rt2::observe(rt2::Event::FileSynced);
+            #[cfg(all(test, feature = "mut-rt2-readback-as-durable"))]
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-rt2-readback-as-durable (relying only on readback of {blob})"
+            );
             drop(file);
             if BlobRef::for_bytes(&fs::read(&tmp).map_err(fault)?) != blob {
                 return Err(CellFault::Durability);
             }
             fs::rename(&tmp, dir.join(blob.to_string())).map_err(fault)?;
+            #[cfg(test)]
+            rt2::observe(rt2::Event::Installed);
         }
-        File::open(dir).and_then(|d| d.sync_all()).map_err(fault)
+        File::open(dir).and_then(|d| d.sync_all()).map_err(fault)?;
+        #[cfg(test)]
+        rt2::observe(rt2::Event::DirectorySynced);
+        Ok(())
     }
 }
 
+#[cfg(test)]
+mod rt2;
 #[cfg(test)]
 pub(crate) mod tests;

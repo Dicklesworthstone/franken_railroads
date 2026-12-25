@@ -35,15 +35,15 @@ pub(crate) fn directory() -> PathBuf {
     fs::create_dir(&dir).unwrap();
     dir
 }
-fn exercise<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+pub(super) fn exercise<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     let (rt, daemon) = runtime();
     rt.block_on(async { join(dispatch_task(&daemon, move || Ok(f()))?).await })
         .unwrap()
 }
-fn cell() -> CellId {
+pub(super) fn cell() -> CellId {
     CellId::from_digest(Digest::hash(b"yard"))
 }
-fn write() -> CellWrite {
+pub(super) fn write() -> CellWrite {
     CellWrite {
         expected: GENESIS_COMMIT_REF,
         key: IdemKey::from_digest(Digest::hash(b"retry")),
@@ -51,11 +51,11 @@ fn write() -> CellWrite {
             .with_inline(InlineObject::new(b"record".to_vec())),
     }
 }
-fn session(owner: &NativeCompartment, plan: CrashPlan) -> NativeStore {
+pub(super) fn session(owner: &NativeCompartment, plan: CrashPlan) -> NativeStore {
     Session::open(owner.connect(Stamp::default()).unwrap(), false, plan).unwrap()
 }
 
-struct Factory;
+pub(super) struct Factory;
 impl DriverFactory for Factory {
     type Driver = NativeStore;
     fn create(&self, plan: CrashPlan) -> Self::Driver {

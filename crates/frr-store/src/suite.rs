@@ -1769,28 +1769,16 @@ fn case_concurrent_append_and_query<D: DriverFactory>(
     ))
 }
 
-/// Memory-driver binding of the semantic suite (`frr_store::suite::memory`, BD-0024.3).
-pub mod memory {
-    use super::*;
-
-    /// [`DriverFactory`] backed by [`MemoryStore`].
-    #[derive(Debug, Clone, Copy, Default)]
-    pub struct MemoryDriverFactory;
-
-    impl DriverFactory for MemoryDriverFactory {
-        type Driver = MemoryStore;
-
-        fn create(&self, plan: CrashPlan) -> Self::Driver {
-            MemoryStore::with_crash_plan(plan)
-        }
-
-        fn crash_and_reopen(&self, driver: Self::Driver) -> Self::Driver {
-            driver.reopen()
-        }
-    }
-
-    /// Run the entire BD-0024.3 semantic suite on [`MemoryStore`] at every publication cut.
-    pub fn run_full(seed: u64) -> SuiteReport {
-        run_all(&MemoryDriverFactory, &SuitePlan::full(seed))
-    }
+/// Run exactly the BD-0024.3 rows applicable at this publication boundary.
+/// Test both the cut-specific case and the common staged and inline cases
+/// that declare this boundary. Never count a clean row as a crash run.
+pub fn run_cut<D: DriverFactory>(factory: &D, seed: u64, point: CrashPoint) -> Vec<CaseResult> {
+    SuiteCase::ALL
+        .into_iter()
+        .filter(|case| case.applicable_crash_points().contains(&Some(point)))
+        .map(|case| run_case(factory, case, seed, Some(point)))
+        .collect()
 }
+
+/// Memory-driver binding of the semantic suite (`frr_store::suite::memory`, BD-0024.3).
+pub mod memory;

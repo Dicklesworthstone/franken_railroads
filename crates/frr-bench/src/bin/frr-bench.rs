@@ -1,6 +1,8 @@
 //! `frr-bench` CLI (BD-0045; flags HYPOTHESIS):
 //! - `frr-bench run --workload <name> --allocation <unpinned|cores=<list>> --out <dir> [--diag-budget <bytes>]`
 //!   writes `<dir>/receipt.json` (exit 0; 2 usage; 5 run or I/O failure);
+//! - `--workload native-durability` requires feature `native-store`. Use a fresh output
+//!   directory to retain the 3 native compartments and the separate publication receipt.
 //! - `frr-bench validate <receipt>` prints `{valid, violations, host_contended, calibration_ok}` (exit 0
 //!   valid, 3 refused, 2 usage, 5 unreadable).
 
@@ -27,16 +29,32 @@ fn run(args: &[String]) -> Result<u8, (u8, String)> {
         }
     }
     let name = name.ok_or((2, "--workload is required".to_string()))?;
-    let w = workload::lookup(&name).ok_or((2, format!("unknown workload {name:?}")))?;
     let cfg = RunConfig {
         allocation: alloc.ok_or((2, "--allocation is required".to_string()))?,
         diag_budget_bytes: budget,
     };
     let out = out.ok_or((2, "--out is required".to_string()))?;
-    let receipt = frr_bench::run(&w, &cfg).map_err(|e| (5, e))?;
-    std::fs::create_dir_all(&out).map_err(|e| (5, format!("{}: {e}", out.display())))?;
     let path = out.join("receipt.json");
-    let text = serde_json::to_string_pretty(&receipt).map_err(|e| (5, e.to_string()))? + "\n";
+    let text = if name == frr_bench::durability::NAME {
+        #[cfg(not(feature = "native-store"))]
+        return Err((
+            2,
+            "native-durability requires the native-store feature".into(),
+        ));
+        #[cfg(feature = "native-store")]
+        {
+            let receipt =
+                frr_bench::durability::measure(&cfg.allocation, &out).map_err(|e| (5, e))?;
+            serde_json::to_string_pretty(&receipt)
+        }
+    } else {
+        let w = workload::lookup(&name).ok_or((2, format!("unknown workload {name:?}")))?;
+        let receipt = frr_bench::run(&w, &cfg).map_err(|e| (5, e))?;
+        std::fs::create_dir_all(&out).map_err(|e| (5, format!("{}: {e}", out.display())))?;
+        serde_json::to_string_pretty(&receipt)
+    }
+    .map_err(|e| (5, e.to_string()))?
+        + "\n";
     std::fs::write(&path, text).map_err(|e| (5, format!("{}: {e}", path.display())))?;
     println!("{}", path.display());
     Ok(0)
@@ -49,7 +67,7 @@ fn validate(args: &[String]) -> Result<u8, (u8, String)> {
     let text = std::fs::read_to_string(path).map_err(|e| (5, format!("{path}: {e}")))?;
     let v: Value = serde_json::from_str(&text).map_err(|e| (5, format!("{path}: {e}")))?;
     let violations = frr_bench::validate(&v);
-    let report = json!({
+    let mut report = json!({
         "valid": violations.is_empty(),
         "violations": violations.iter().map(|(rule, detail)| json!({"rule": rule, "detail": detail})).collect::<Vec<_>>(),
         "rule": violations.first().map(|(rule, _)| *rule),
@@ -57,6 +75,11 @@ fn validate(args: &[String]) -> Result<u8, (u8, String)> {
         "calibration_ok": v["calibration"]["within_band"],
         "load_milli": v["host"]["load_milli"],
     });
+    if v["schema"] == frr_bench::durability::SCHEMA {
+        report["schema"] = v["schema"].clone();
+        report["declared_allocation"] = v["declared_allocation"].clone();
+        report["classes"] = json!(v["classes"].as_array().map(Vec::len));
+    }
     println!(
         "{}",
         serde_json::to_string_pretty(&report).expect("report serializes")

@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod durability;
 pub mod host;
 pub mod receipt;
 pub mod run;

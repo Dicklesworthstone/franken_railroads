@@ -45,6 +45,8 @@ mut-sweep-finalizer-shares-workers = []
 mut-rt1-premature-permit-release = []
 mut-rt1-inline-fallback = []
 mut-rt4-deadline-advances-tick = []
+# The native storage model drops unsynced external bytes on restart (BD-0046.1).
+mut-rt2-readback-as-durable = []
 
 [lints]
 workspace = true

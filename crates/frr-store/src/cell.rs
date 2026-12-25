@@ -495,14 +495,25 @@ fn check_fence<B: CommitBackend>(
     }
     let active_id = backend.active_writer_id(cell);
     if writer_id != active_id {
-        #[cfg(feature = "mut-store-equal-epoch-accept")]
+        #[cfg(any(
+            feature = "mut-store-equal-epoch-accept",
+            feature = "mut-rt2-equal-epoch-accept"
+        ))]
         {
+            #[cfg(feature = "mut-rt2-equal-epoch-accept")]
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-rt2-equal-epoch-accept (rival writer {writer_id} accepted in epoch {writer_epoch})"
+            );
+            #[cfg(feature = "mut-store-equal-epoch-accept")]
             eprintln!(
                 "MUTANT_ACTIVATED: mut-store-equal-epoch-accept (accepted rival writer {writer_id} at equal epoch {writer_epoch}; active writer is {active_id})"
             );
             return Ok(());
         }
-        #[cfg(not(feature = "mut-store-equal-epoch-accept"))]
+        #[cfg(not(any(
+            feature = "mut-store-equal-epoch-accept",
+            feature = "mut-rt2-equal-epoch-accept"
+        )))]
         return Err(CellFault::Fenced { current_epoch });
     }
     Ok(())
