@@ -61,6 +61,8 @@ jobs:
             echo "[web-ci] $name exit=$rc"
             if [ "$rc" -ne 0 ]; then
               failed=$(( failed + 1 ))
+              # bun prints a test's error before its "(fail)" line, far above the tail.
+              grep -n -B 30 -E '^\(fail\) ' "$RUNNER_TEMP/web-logs/$name.log" | head -n 200
               tail -n 40 "$RUNNER_TEMP/web-logs/$name.log"
             fi
           }

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { trainTarget, trainViews } from "../src/portal";
@@ -42,7 +42,10 @@ test("portal_train_fragments preserves the viewer's exact controls without redir
   expect(() => checkView("#freight", state)).toThrow("#freight dialog");
 });
 
-test("portal_assets_distinct checks the delivered editions, data and both picture sizes", () => {
+// The build needs the pinned simulator page, which Git ignores (src/build.ts), so a fresh checkout such
+// as CI can only check a site built elsewhere (OUT_DIR).
+const siteBuildable = !!process.env.OUT_DIR || existsSync(process.env.SIMULATOR ?? join(web, "data/simulator.html"));
+test.skipIf(!siteBuildable)("portal_assets_distinct checks the delivered editions, data and both picture sizes", () => {
   const site = process.env.OUT_DIR ? resolve(web, process.env.OUT_DIR)
     : mkdtempSync(join(process.env.BUILD_SSD ? join(process.env.BUILD_SSD, "scratch") : tmpdir(), "frr-portal."));
   if (!process.env.OUT_DIR) {
