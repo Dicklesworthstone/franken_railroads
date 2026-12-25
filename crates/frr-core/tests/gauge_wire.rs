@@ -636,39 +636,65 @@ fn single_definitions_type_index() {
         "comments/strings in frr-claim must not trigger {SINGLE_HOME_RULE}"
     );
 
-    // 4. Planted duplicate `ClaimType` in scratch `frr-claim` must fail `plan-check`.
-    let dup_claim_ws = create_scratch_workspace(
-        "dup-claim-type",
-        &[
-            core_member,
+    // 4. Reject the downstream enum and both forms of the former registry
+    // wrapper at the precise path that used to be exempt (BD-0046).
+    let duplicates: [(&str, ScratchMember<'_>, &str); 3] = [
+        (
+            "dup-claim-type",
+            ("frr-claim", "pub enum ClaimType { Duplicate }\n", &[]),
+            "crates/frr-claim/src/lib.rs:1",
+        ),
+        (
+            "dup-registry-struct",
             (
-                "frr-claim",
-                "pub enum ClaimType {\n    Duplicate,\n}\n",
-                &[],
+                "frr-harness",
+                "pub mod obligations;\n",
+                &[("src/obligations.rs", "pub struct ClaimType(String);\n")],
             ),
-        ],
-    );
-    let (code, lines) = run_plan_check(
-        &repo,
-        &["--workspace", dup_claim_ws.to_str().expect("UTF-8 ws path")],
-    );
-    assert_eq!(
-        code,
-        Some(3),
-        "planted duplicate ClaimType in scratch frr-claim must exit 3"
-    );
-    let viol: Vec<&Value> = lines
-        .iter()
-        .filter(|v| v["rule"] == SINGLE_HOME_RULE)
-        .collect();
-    assert_eq!(viol.len(), 1, "expected 1 violation, got: {viol:?}");
-    assert_eq!(viol[0]["subject"], "ClaimType");
-    let detail = viol[0]["detail"].as_str().unwrap();
-    assert!(
-        detail.contains("declared 2 time(s), 1 in crates/frr-core/src/gauge_wire.rs")
-            && detail.contains("crates/frr-claim/src/lib.rs:1"),
-        "unexpected ClaimType violation detail: {detail}"
-    );
+            "crates/frr-harness/src/obligations.rs:1",
+        ),
+        (
+            "dup-registry-macro",
+            (
+                "frr-harness",
+                "pub mod obligations;\n",
+                &[(
+                    "src/obligations.rs",
+                    "macro_rules! label { ($name:ident) => { pub struct $name(String); } }\nlabel!(ClaimType);\n",
+                )],
+            ),
+            "crates/frr-harness/src/obligations.rs:2",
+        ),
+    ];
+    for (tag, duplicate, site) in duplicates {
+        let workspace = create_scratch_workspace(tag, &[core_member, duplicate]);
+        let (code, lines) = run_plan_check(
+            &repo,
+            &["--workspace", workspace.to_str().expect("UTF-8 ws path")],
+        );
+        assert_eq!(
+            code,
+            Some(3),
+            "planted duplicate ClaimType at {site} must exit 3"
+        );
+        let viol: Vec<_> = lines
+            .iter()
+            .filter(|v| v["rule"] == SINGLE_HOME_RULE)
+            .collect();
+        assert_eq!(
+            viol.len(),
+            1,
+            "expected 1 violation at {site}, got {viol:?}"
+        );
+        assert_eq!(viol[0]["subject"], "ClaimType");
+        let detail = viol[0]["detail"].as_str().unwrap();
+        assert!(
+            detail.contains("declared 2 time(s), 1 in crates/frr-core/src/gauge_wire.rs")
+                && detail.contains(site),
+            "unexpected ClaimType violation detail at {site}: {detail}"
+        );
+        eprintln!("caught duplicate ClaimType at {site}");
+    }
 
     // 5. Planted duplicate `Taint` in scratch `frr-src` must also fail `plan-check`.
     let dup_taint_ws = create_scratch_workspace(
