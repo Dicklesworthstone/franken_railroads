@@ -290,7 +290,7 @@ id = "gauge"
 display_name = "Gauge historical replay and qualification"
 suite = "core"
 plan_line = 1559
-digest = "ca71654fcd0de8839b9315d25d227cbffa22b25906cfd653692b415d62a53811"
+digest = "2fc4a338c2451159982eccfdf7d674d30d84ddaf3a10b4beed56cbd0a5d0a885"
 data_state = "complete"
 
 [[fixture]]
