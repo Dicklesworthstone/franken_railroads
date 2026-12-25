@@ -1,0 +1,120 @@
+name: E2E scripts
+
+# Runs every finished e2e/*.sh script on a Linux reference runner and reports
+# each script's exit code. The two lane jobs in lanes.yml already run
+# m1_freight_journey and m1_readme_simulations; the rest had no runner at all,
+# so their beads could only be checked by hand on a workstation. This workflow
+# is evidence collection with its own red/green signal: it does not feed the
+# lanes merge gate and changes no check, test or expected-red entry.
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
+jobs:
+  e2e-x86_64-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust, rch and br (x86_64 Linux)
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal
+          mkdir -p "$RUNNER_TEMP/frr-tools" "$RUNNER_TEMP/frr-build" "$RUNNER_TEMP/e2e-logs"
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/frr-rch.tar.gz" \
+            https://github.com/Dicklesworthstone/remote_compilation_helper/releases/download/v2.1.37/rch-v2.1.37-x86_64-unknown-linux-gnu.tar.gz
+          printf '%s  %s\n' b5456fc28e6a738961c9631fb8dc3435270044914e7376fe828a9b398107c745 "$RUNNER_TEMP/frr-rch.tar.gz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/frr-rch.tar.gz" -C "$RUNNER_TEMP/frr-tools" rch
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/br.tar.gz" \
+            https://github.com/Dicklesworthstone/beads_rust/releases/download/v0.7.6/br-0.7.6-linux_amd64.tar.gz
+          printf '%s  %s\n' 56baae2df5e7cc6f6537e05fd5f560192a9d5ceb02659c61b10b9610b45eb3ef "$RUNNER_TEMP/br.tar.gz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/br.tar.gz" -C "$RUNNER_TEMP/frr-tools" br
+          printf '%s\n' "$RUNNER_TEMP/frr-tools" >> "$GITHUB_PATH"
+          printf 'BUILD_SSD=%s\nCARGO_TARGET_DIR=%s\n' \
+            "$RUNNER_TEMP/frr-build" "$RUNNER_TEMP/frr-build/target" >> "$GITHUB_ENV"
+      # The Week-0 archive scripts need a second copy on an independent
+      # filesystem. Hosted Ubuntu runners mount a separate temporary disk at
+      # /mnt; use it only if it really is a different device.
+      - name: Provision an independent filesystem for Week-0 e2e scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /mnt/frr-second-copy/w0
+          sudo chown -R "$(id -u):$(id -g)" /mnt/frr-second-copy
+          if [ "$(stat -c %d /mnt/frr-second-copy)" != "$(stat -c %d "$RUNNER_TEMP")" ]; then
+            echo "FRR_TEST_SECOND_COPY_ROOT=/mnt/frr-second-copy" >> "$GITHUB_ENV"
+            echo "W0_SECOND_ROOT=/mnt/frr-second-copy/w0" >> "$GITHUB_ENV"
+          else
+            echo "/mnt is on the same device as RUNNER_TEMP; the second-copy scripts will report that." >&2
+          fi
+      - name: Fetch all locked platform dependencies
+        shell: bash
+        run: rch exec -- cargo fetch --locked
+      - name: Build the binaries the e2e scripts call
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          rch exec -- cargo build --locked -p xtask -p frr-harness -p frr-cli -p frr-archive -p frr-bench --bins
+          rch exec -- cargo build --locked -p frr-gen --example shortline_meet
+          rch exec -- cargo build --release --locked -p xtask -p frr-harness -p frr-bench --bins
+      # Excluded: _template.sh (a template); m1_freight_journey.sh and
+      # m1_readme_simulations.sh (run by both lane jobs in lanes.yml);
+      # web_simulator_routes.sh (needs the national edition on an external
+      # drive). Every other e2e/*.sh runs, so a new script is picked up
+      # without editing this file.
+      - name: Run the e2e scripts
+        shell: bash
+        run: |
+          set -uo pipefail
+          # The Week-0 archive scripts default to <repo>/target, not CARGO_TARGET_DIR.
+          export FRR_ARCHIVE_BIN="$CARGO_TARGET_DIR/debug/frr-archive"
+          summary="$RUNNER_TEMP/e2e-logs/summary.tsv"
+          printf 'script\texit\tseconds\n' > "$summary"
+          {
+            echo "| script | exit | seconds |"
+            echo "|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          failed=0
+          for path in e2e/*.sh; do
+            name="$(basename "$path" .sh)"
+            case "$name" in
+              _template|m1_freight_journey|m1_readme_simulations|web_simulator_routes) continue ;;
+            esac
+            start="$(date +%s)"
+            timeout 1500 bash "$path" > "$RUNNER_TEMP/e2e-logs/$name.log" 2>&1
+            rc=$?
+            secs=$(( $(date +%s) - start ))
+            printf '%s\t%s\t%s\n' "$name" "$rc" "$secs" >> "$summary"
+            echo "| $name | $rc | $secs |" >> "$GITHUB_STEP_SUMMARY"
+            echo "[e2e-ci] $name exit=$rc seconds=$secs"
+            if [ "$rc" -ne 0 ]; then
+              failed=$(( failed + 1 ))
+              tail -n 40 "$RUNNER_TEMP/e2e-logs/$name.log"
+            fi
+          done
+          echo "[e2e-ci] scripts with a nonzero exit: $failed"
+          exit $(( failed > 0 ? 1 : 0 ))
+      - name: Upload e2e logs and harness runs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: e2e-x86_64-linux
+          path: |
+            ${{ runner.temp }}/e2e-logs
+            ${{ env.CARGO_TARGET_DIR }}/harness
+          if-no-files-found: error
