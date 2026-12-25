@@ -161,8 +161,11 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: e2e-x86_64-linux
+          # The runner writes each script's plan, step records and child
+          # stderr under <repo>/target/e2e; that is where a failure explains itself.
           path: |
             ${{ runner.temp }}/e2e-logs
+            target/e2e
             ${{ env.CARGO_TARGET_DIR }}/harness
             target/e2e/m0_store_crash_cuts/*/*.json*
             target/e2e/m0_store_crash_cuts/*/cost/*.json
