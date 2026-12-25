@@ -1288,3 +1288,61 @@ fn crate_closure() {
         "{violation:?}"
     );
 }
+
+/// BD-0359. The public types are exercised by frr-plan/tests/brake.rs.
+/// Confirm that neither a direct nor an indirect card dependency supplies them.
+#[test]
+fn types_live_in_frr_assets() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let ws = deps::metadata(
+        root,
+        &CargoEnv {
+            locked: true,
+            ..CargoEnv::default()
+        },
+    )
+    .unwrap();
+    let assets = &ws.members["frr-assets"];
+    let writer = &ws.members["frr-degrade"];
+    let reads_assets = |from: &deps::PackageId| {
+        ws.declared.iter().any(|e| {
+            &e.from == from
+                && &e.to == assets
+                && e.kind == deps::DependencyKind::Normal
+                && e.feature.is_empty()
+        })
+    };
+    assert!(reads_assets(writer), "mechanical card lost its asset store");
+    let mut readers = vec!["frr-plan"];
+    if ws.members.contains_key("frr-micro") {
+        readers.push("frr-micro");
+    } else {
+        eprintln!("BD-0364 downstream frr-micro is absent from this workspace");
+    }
+    for name in readers {
+        let member = &ws.members[name];
+        assert!(
+            reads_assets(member),
+            "{name} cannot read frr-assets directly"
+        );
+        let mut pending = vec![member];
+        let mut seen = BTreeSet::new();
+        while let Some(id) = pending.pop() {
+            if seen.insert(id) {
+                assert_ne!(id, writer, "{name} unexpectedly requires frr-degrade");
+                pending.extend(
+                    ws.declared
+                        .iter()
+                        .filter(|edge| {
+                            &edge.from == id && edge.kind == deps::DependencyKind::Normal
+                        })
+                        .map(|edge| &edge.to),
+                );
+            }
+        }
+        eprintln!(
+            "{name} reads frr-assets directly. Checked {} packages for an upward card dependency.",
+            seen.len()
+        );
+    }
+}

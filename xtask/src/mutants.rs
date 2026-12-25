@@ -748,7 +748,7 @@ fn run_baseline(
     }
 }
 
-fn run_one_mutant(repo: &Path, entry: &MutantEntry) -> MutantReport {
+fn run_one_mutant(repo: &Path, entry: &MutantEntry, capture: Option<&Path>) -> MutantReport {
     let started = Instant::now();
     let mut feature_list = entry.features.clone();
     feature_list.push(entry.id.clone());
@@ -763,7 +763,22 @@ fn run_one_mutant(repo: &Path, entry: &MutantEntry) -> MutantReport {
         &features_arg,
     ]);
     test_target(&mut cmd, &entry.test);
-    let out = cmd.arg("--nocapture").current_dir(repo).output();
+    let out = cmd
+        .arg("--nocapture")
+        .current_dir(repo)
+        .output()
+        .and_then(|out| {
+            // BDX-0049 needs to distinguish the intended assertion from an
+            // unrelated panic in the same named test. Preserve both streams.
+            if let Some(dir) = capture {
+                use std::io::Write;
+                for (stream, bytes) in [("stdout", &out.stdout), ("stderr", &out.stderr)] {
+                    fs::File::create_new(dir.join(format!("{}.{stream}", entry.id)))?
+                        .write_all(bytes)?;
+                }
+            }
+            Ok(out)
+        });
     let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
 
     let out = match out {
@@ -779,7 +794,7 @@ fn run_one_mutant(repo: &Path, entry: &MutantEntry) -> MutantReport {
                 activation: 0,
                 exit_code: None,
                 verdict: Verdict::InvalidRun,
-                reason: Some(format!("failed to launch cargo: {e}")),
+                reason: Some(format!("failed to run or capture mutant: {e}")),
                 duration_ms,
             };
         }
@@ -808,6 +823,13 @@ fn run_one_mutant(repo: &Path, entry: &MutantEntry) -> MutantReport {
 /// Execute the mutation lane according to `opt`. Returns `(exit_code, report)` on valid registry,
 /// or `Err((EXIT_USAGE_OR_REGISTRY, messages))` on usage or registry validation errors.
 pub fn run(opt: &Options) -> Result<(u8, MutationReport), (u8, Vec<String>)> {
+    run_with_capture(opt, None)
+}
+
+fn run_with_capture(
+    opt: &Options,
+    capture: Option<&Path>,
+) -> Result<(u8, MutationReport), (u8, Vec<String>)> {
     let repo = fs::canonicalize(&opt.repo)
         .map_err(|e| (EXIT_USAGE_OR_REGISTRY, vec![format!("invalid --repo: {e}")]))?;
     let registry =
@@ -834,6 +856,25 @@ pub fn run(opt: &Options) -> Result<(u8, MutationReport), (u8, Vec<String>)> {
             .collect()
     };
 
+    let capture = capture.map(|p| resolve_under(&repo, p));
+    if let Some(dir) = &capture {
+        if selected.iter().any(|e| {
+            !e.id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        }) {
+            return Err((
+                EXIT_USAGE_OR_REGISTRY,
+                vec!["invalid mutant capture name".into()],
+            ));
+        }
+        fs::create_dir(dir).map_err(|e| {
+            (
+                EXIT_NOT_ALL_KILLED,
+                vec![format!("new capture directory {}: {e}", dir.display())],
+            )
+        })?;
+    }
     // Run baseline once per distinct (package, test, features) tuple in deterministic order.
     let mut pair_order: Vec<(String, String, Vec<String>)> = Vec::new();
     let mut seen_pairs: BTreeSet<(String, String, Vec<String>)> = BTreeSet::new();
@@ -874,7 +915,7 @@ pub fn run(opt: &Options) -> Result<(u8, MutationReport), (u8, Vec<String>)> {
             entry.features.clone(),
         );
         let res = if baseline_ok.get(&key).copied().unwrap_or(false) {
-            run_one_mutant(&repo, entry)
+            run_one_mutant(&repo, entry, capture.as_deref())
         } else {
             MutantReport {
                 id: entry.id.clone(),
@@ -956,13 +997,14 @@ pub fn run(opt: &Options) -> Result<(u8, MutationReport), (u8, Vec<String>)> {
 
 fn print_usage() {
     eprintln!(
-        "usage: cargo xtask mutants [--repo DIR] [--registry PATH] [--only ID]... [--report PATH]"
+        "usage: cargo xtask mutants [--repo DIR] [--registry PATH] [--only ID]... [--report PATH] [--capture-dir NEW_DIR]"
     );
 }
 
 /// Entry point registered in `xtask::CHECKS` for `cargo xtask mutants`.
 pub fn check(args: &[String]) -> ExitCode {
     let mut opt = Options::default();
+    let mut capture = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -997,6 +1039,14 @@ pub fn check(args: &[String]) -> ExitCode {
                 opt.only.push(val.clone());
                 i += 2;
             }
+            "--capture-dir" => {
+                let Some(dir) = args.get(i + 1) else {
+                    print_usage();
+                    return ExitCode::from(EXIT_USAGE_OR_REGISTRY);
+                };
+                capture = Some(Path::new(dir));
+                i += 2;
+            }
             "--report" => {
                 let Some(val) = args.get(i + 1) else {
                     eprintln!("mutants: --report requires a path");
@@ -1014,7 +1064,7 @@ pub fn check(args: &[String]) -> ExitCode {
         }
     }
 
-    match run(&opt) {
+    match run_with_capture(&opt, capture) {
         Ok((code, report)) => {
             eprintln!(
                 "mutants: {} registered, {} killed, {} survived, {} invalid_run (exit {code})",

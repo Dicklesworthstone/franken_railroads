@@ -23,6 +23,7 @@ mod equipment_route;
 pub mod frankensim_spike;
 mod fulfill_orders;
 mod gen_topology;
+pub mod kernel_closure;
 pub mod ledger;
 pub mod lic;
 pub mod lifts;
@@ -225,6 +226,12 @@ pub const CHECKS: &[Check] = &[
         owner: "BD-0002",
         about: "layer table, dependency bans and build-unit receipts (§35.2)",
         run: Some(deps::check),
+    },
+    Check {
+        name: "check-kernel-closure",
+        owner: "BD-0058/BD-0117",
+        about: "check PO-KERN-2 under every shipped kernel feature selection",
+        run: Some(kernel_closure::check),
     },
     Check {
         name: "check-det",
@@ -465,6 +472,7 @@ mod tests {
                 c.name,
                 "registry-check"
                     | "check-deps"
+                    | "check-kernel-closure"
                     | "loc"
                     | "check-det"
                     | "deny"

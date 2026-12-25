@@ -31,10 +31,11 @@
 //! finding (`check`, `rule`, `crate`, `path`, `span`, `fixture`, `detail`)
 //! on stdout, sorted; exit 0 clean, 2 usage, 3 findings, 5 I/O.
 
+use crate::deps::CargoEnv;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -688,7 +689,7 @@ pub struct Finding {
 }
 
 /// Findings of one file, one per (rule, line).
-fn scan_file(
+pub(crate) fn scan_file(
     src: &str,
     own: bool,
     floats: bool,
@@ -809,15 +810,10 @@ struct Pkg {
     class: Option<String>,
 }
 
-fn metadata(opt: &Options, repo: &Path) -> Result<Meta, String> {
-    let mut cmd = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
-    cmd.current_dir(repo)
-        .args(["metadata", "--format-version", "1"]);
-    if !opt.online {
-        cmd.arg("--offline");
-    }
-    if opt.locked {
-        cmd.arg("--locked");
+fn metadata(repo: &Path, cargo: &CargoEnv, features: &[String]) -> Result<Meta, String> {
+    let mut cmd = cargo.command(repo, &["metadata", "--format-version", "1"]);
+    if !features.is_empty() {
+        cmd.arg("--features").arg(features.join(","));
     }
     let out = cmd.output().map_err(|e| format!("cargo metadata: {e}"))?;
     if !out.status.success() {
@@ -949,6 +945,49 @@ fn show(repo: &Path, pkg: &Pkg, file: &Path) -> String {
     }
 }
 
+/// Visit only the library sources linked by the selected normal edges. The
+/// caller supplies actual feature sets, not Cargo's workspace-wide union.
+pub(crate) fn visit_selected(
+    repo: &Path,
+    root_features: &[String],
+    selections: &BTreeSet<(&str, &str, &str)>,
+    mut visit: impl FnMut(&str, &str, bool, &BTreeSet<String>) -> Result<(), String>,
+) -> Result<(), String> {
+    let cargo = CargoEnv {
+        locked: true,
+        ..CargoEnv::default()
+    };
+    let (packages, _, _) = metadata(repo, &cargo, root_features)?;
+    for &(name, version, flags) in selections {
+        let mut candidates = packages
+            .values()
+            .filter(|p| p.name == name && p.version == version);
+        let pkg = candidates
+            .next()
+            .ok_or_else(|| format!("missing metadata for {name}@{version}"))?;
+        if candidates.next().is_some() {
+            return Err(format!("ambiguous source for {name}@{version}"));
+        }
+        let dir = pkg
+            .lib_dir
+            .as_ref()
+            .ok_or_else(|| format!("missing library for {name}"))?;
+        let enabled = flags
+            .split(',')
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let files = sources(dir, &BTreeSet::new(), false, &enabled)?;
+        if files.is_empty() {
+            return Err(format!("no library sources for {name}"));
+        }
+        for (file, src) in files {
+            visit(&show(repo, pkg, &file), &src, pkg.member, &enabled)?;
+        }
+    }
+    Ok(())
+}
+
 fn evidence_resolves(repo: &Path, evidence: &str) -> bool {
     let p = Path::new(evidence);
     !evidence.trim().is_empty()
@@ -963,7 +1002,12 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
     let reg = load_registry(&opt.registry).map_err(|e| (EXIT_USAGE, e))?;
     let repo = fs::canonicalize(&opt.repo)
         .map_err(|e| (EXIT_IO, format!("{}: {e}", opt.repo.display())))?;
-    let (pkgs, deps, feats) = metadata(opt, &repo).map_err(|e| (EXIT_USAGE, e))?;
+    let cargo = CargoEnv {
+        locked: opt.locked,
+        online: opt.online,
+        cargo_home: None,
+    };
+    let (pkgs, deps, feats) = metadata(&repo, &cargo, &[]).map_err(|e| (EXIT_USAGE, e))?;
     let none = BTreeSet::new();
     let member_dirs: BTreeSet<PathBuf> = pkgs
         .values()

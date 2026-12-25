@@ -94,6 +94,10 @@ pub const PER_CHANGE_PURE_STEPS: &[StepDef] = &[
         kind: StepKindDef::Xtask(&["check-deps", "--locked"]),
     },
     StepDef {
+        name: "check-kernel-closure",
+        kind: StepKindDef::Xtask(&["check-kernel-closure", "--locked"]),
+    },
+    StepDef {
         name: "check-det",
         kind: StepKindDef::Xtask(&["check-det", "--locked"]),
     },

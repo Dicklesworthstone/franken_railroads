@@ -177,7 +177,7 @@ fn verify_planted_det_report(report: &LaneReport) -> Result<(), String> {
 }
 
 /// Case 1: `lane-x86_64-linux` and `lane-aarch64-macos` share the exact same
-/// ordered step list (`fmt`, `clippy`, eight xtask checks, `test-debug`,
+/// ordered step list (`fmt`, `clippy`, nine xtask checks, `test-debug`,
 /// `test-release`, the BDX-0002 wrapper slot and two freight runs), and all later §35.4 lanes
 /// exist with empty step lists and owners.
 #[test]
@@ -195,6 +195,7 @@ fn ci_lane_definitions_match() {
         "fmt",
         "clippy",
         "check-deps",
+        "check-kernel-closure",
         "check-det",
         "check-caps",
         "check-lifts",
@@ -232,7 +233,11 @@ fn ci_lane_definitions_match() {
         ])
     );
     assert_eq!(
-        linux.steps[9].kind,
+        linux.steps[3].kind,
+        StepKindDef::Xtask(&["check-kernel-closure", "--locked"])
+    );
+    assert_eq!(
+        linux.steps[10].kind,
         StepKindDef::Xtask(&[
             "plan-check",
             "--corpus",
@@ -240,11 +245,11 @@ fn ci_lane_definitions_match() {
         ])
     );
     assert_eq!(
-        linux.steps[10].kind,
+        linux.steps[11].kind,
         StepKindDef::Cargo(&["test", "--workspace", "--locked", "--no-fail-fast"])
     );
     assert_eq!(
-        linux.steps[11].kind,
+        linux.steps[12].kind,
         StepKindDef::Cargo(&[
             "test",
             "--workspace",
@@ -254,13 +259,13 @@ fn ci_lane_definitions_match() {
         ])
     );
     assert_eq!(
-        linux.steps[12].kind,
+        linux.steps[13].kind,
         StepKindDef::WrapperSlot {
             script: WRAPPER_SCRIPT,
             owner: WRAPPER_OWNER,
         }
     );
-    for (index, profile) in [(13, "debug"), (14, "release")] {
+    for (index, profile) in [(14, "debug"), (15, "release")] {
         assert_eq!(
             linux.steps[index].kind,
             StepKindDef::FreightJourney(profile)

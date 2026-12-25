@@ -1400,7 +1400,7 @@ pub struct CargoEnv {
 }
 
 impl CargoEnv {
-    fn command(&self, dir: &Path, args: &[&str]) -> Command {
+    pub(crate) fn command(&self, dir: &Path, args: &[&str]) -> Command {
         // Both metadata and the compiled units must come from the worker's
         // Cargo. Don't let a runtime CARGO override substitute a graph producer.
         let mut cmd = Command::new("cargo");
