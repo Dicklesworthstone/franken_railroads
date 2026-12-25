@@ -14,12 +14,12 @@ fn destination() -> PathBuf {
     ))
 }
 
-fn benchmark(dir: &std::path::Path) -> std::process::Output {
+fn measure(name: &str, dir: &std::path::Path) -> std::process::Output {
     Command::new(BIN)
         .args([
             "run",
             "--workload",
-            "native-durability",
+            name,
             "--allocation",
             "unpinned",
             "--out",
@@ -33,24 +33,35 @@ fn benchmark(dir: &std::path::Path) -> std::process::Output {
 #[test]
 fn native_durability_never_substitutes_the_memory_driver() {
     let dir = destination();
-    let run = benchmark(&dir);
+    let run = measure("native-durability", &dir);
     assert_eq!(run.status.code(), Some(2));
     assert!(!dir.exists());
     assert!(String::from_utf8_lossy(&run.stderr).contains("native-store"));
     eprintln!("native-store feature required before creating a durability receipt");
 }
 
+// The two acceptance checks inspect the very same native run, even when
+// libtest schedules their readers concurrently. Its receipt is immutable.
+#[cfg(feature = "native-store")]
+fn publication() -> &'static std::path::Path {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = destination();
+        let run = measure("native-durability", &dir);
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        dir
+    })
+}
+
 #[cfg(feature = "native-store")]
 #[test]
 fn native_durability_receipt_recomputes_each_size() {
     use serde_json::{Value, json};
-    let dir = destination();
-    let run = benchmark(&dir);
-    assert!(
-        run.status.success(),
-        "{}",
-        String::from_utf8_lossy(&run.stderr)
-    );
+    let dir = publication();
     let path = dir.join("receipt.json");
     let check = Command::new(BIN)
         .arg("validate")
@@ -119,9 +130,82 @@ fn native_durability_receipt_recomputes_each_size() {
         eprintln!("rejected {field} on {}", errors[0].0);
     }
     assert_eq!(
-        benchmark(&dir).status.code(),
+        measure("native-durability", dir).status.code(),
         Some(5),
         "cannot overwrite an earlier cost run"
     );
     assert_eq!(bytes, std::fs::read(&path).unwrap());
+}
+
+// BD-0046 case 2. Bound event timing by an independent clock around
+// only the event workload. Never use an expected fsync duration.
+#[cfg(feature = "native-store")]
+#[test]
+fn durability_cost_separate() {
+    use frr_bench::{BenchReceipt, validate};
+    use frr_runtime::clock::MonotonicDeadlineClock;
+    use serde_json::Value;
+
+    let cost_path = publication().join("receipt.json");
+    let saved = std::fs::read(&cost_path).unwrap();
+    let cost: Value = serde_json::from_slice(&saved).unwrap();
+    assert!(validate(&cost).is_empty());
+    assert_eq!(cost["workload"]["name"], "native-durability");
+    assert!(cost.get("phases").is_none());
+    assert!(
+        cost["classes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["commits"] == 100
+                && c.get("events").is_none()
+                && c.get("kernel_ns").is_none())
+    );
+
+    let dir = destination();
+    let clock = MonotonicDeadlineClock::system();
+    let start = clock.mark();
+    let run = measure("scripted", &dir);
+    let bound = clock.elapsed_since(start).as_std().as_nanos();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let path = dir.join("receipt.json");
+    assert_ne!(path, cost_path);
+    assert_eq!(std::fs::read(cost_path).unwrap(), saved);
+    let events: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert!(validate(&events).is_empty());
+    assert!(events.get("classes").is_none());
+    let r: BenchReceipt = serde_json::from_value(events.clone()).unwrap();
+    assert_eq!(r.schema, frr_bench::receipt::SCHEMA);
+    assert_eq!(r.workload.name, "scripted");
+    assert_eq!(
+        r.phases
+            .iter()
+            .map(|p| (p.phase.as_str(), p.events))
+            .collect::<Vec<_>>(),
+        [("startup", 3), ("warm", 5), ("sustained", 7)]
+    );
+    let measured: u128 = r.phases.iter().map(|p| u128::from(p.kernel_ns)).sum();
+    assert!(
+        measured <= bound,
+        "kernel {measured} ns exceeded its own command {bound} ns"
+    );
+    for (mut receipt, field, extra) in [
+        (cost.clone(), "phases", &events["phases"]),
+        (events.clone(), "classes", &cost["classes"]),
+    ] {
+        receipt[field] = extra.clone();
+        assert!(
+            validate(&receipt)
+                .iter()
+                .any(|(rule, _)| *rule == "bench/durability"),
+            "accepted mixed {field} receipt"
+        );
+    }
+    eprintln!(
+        "15 scripted events in {measured} kernel ns (command {bound} ns), 3 x 100 native publications in a separate receipt, both mixes rejected"
+    );
 }
