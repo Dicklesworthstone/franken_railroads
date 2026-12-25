@@ -354,6 +354,11 @@ role = "fixture"
 note = "BD-0057 synthetic train keys for the seeded T-KERN-1 day, independent of arena indices"
 
 [[site]]
+site = "frr_bench::t_kern_17::driver::plan"
+role = "fixture"
+note = "BD-0081.2 synthetic compartment 17 for the T-KERN-17 memory-store dry run, without daemon authority"
+
+[[site]]
 site = "xtask::run_freight::bundles::calendar::owner"
 role = "decode"
 note = "the scenario's physical owner railroad"

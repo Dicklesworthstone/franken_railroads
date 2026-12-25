@@ -411,19 +411,34 @@ fn key_sites_registry_refusals() {
 /// when only a similarly named function is registered in its place.
 #[test]
 fn entity_lifecycle_mint_is_a_single_reviewed_site() {
-    const SITE: &str = "frr_gen::world::address::mint";
+    assert_key_site(
+        "frr_gen::world::address::mint",
+        "mint",
+        "crates/frr-gen/src/world/address.rs",
+        "EntityKey",
+    );
+}
+
+#[test]
+fn t_kern_17_compartment_is_a_fixture_only_at_the_sweep_plan() {
+    assert_key_site(
+        "frr_bench::t_kern_17::driver::plan",
+        "fixture",
+        "crates/frr-bench/src/t_kern_17/driver.rs",
+        "CompartmentId",
+    );
+}
+
+fn assert_key_site(site: &str, role: &str, path: &str, key: &str) {
     let original = root().join(caps::KEY_SITES);
     let registry = caps::load_key_sites(&original).unwrap();
-    let row = registry
-        .site
-        .iter()
-        .find(|s| s.site == SITE)
-        .expect("lifecycle mint");
-    assert_eq!(row.role, "mint");
+    let mut rows = registry.site.iter().filter(|s| s.site == site);
+    assert_eq!(rows.next().expect("registered site").role, role);
+    assert!(rows.next().is_none(), "duplicate registration for {site}");
     let text = fs::read_to_string(original).unwrap();
-    let changed = text.replacen(SITE, &format!("{SITE}_other"), 1);
+    let changed = text.replacen(site, &format!("{site}_other"), 1);
     assert_ne!(changed, text);
-    let copy = fixture("lifecycle-key").join(caps::KEY_SITES);
+    let copy = fixture(key).join(caps::KEY_SITES);
     fs::write(&copy, changed).unwrap();
     let report = caps::run(&Options {
         repo: root(),
@@ -432,13 +447,13 @@ fn entity_lifecycle_mint_is_a_single_reviewed_site() {
     })
     .unwrap();
     let hits = only(&report, "caps/key-construction");
-    eprintln!("registry points to sibling of {SITE}: {hits:?}");
+    eprintln!("registry points to sibling of {site}: {hits:?}");
     assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].0, "crates/frr-gen/src/world/address.rs");
+    assert_eq!(hits[0].0, path);
     assert!(
         hits[0]
             .1
-            .contains(&format!("EntityKey::new_checked in {SITE},"))
+            .contains(&format!("{key}::new_checked in {site},"))
     );
 }
 
