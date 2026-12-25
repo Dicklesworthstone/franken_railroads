@@ -1,29 +1,12 @@
 //! The register's rows, verbatim from §26.3, and `operative`.
 
-use std::fmt;
-
 use frr_claim::{TimeBound, ValidWindow};
 use frr_core::key::LawVersionId;
+pub use frr_core::key::{PremiseRef, PrintedRefError as RefError};
 use frr_core::money::Jurisdiction;
 use frr_core::time::CivilDate;
 use frr_src::custody::SourceRef;
 use serde::{Deserialize, Serialize};
-
-/// A blank or padded reference: the text must be the reference exactly as its issuer prints it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RefError(pub &'static str);
-
-impl fmt::Display for RefError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "a {} is the reference as printed: not empty, no surrounding spaces",
-            self.0
-        )
-    }
-}
-
-impl std::error::Error for RefError {}
 
 // §26 names `ProvisionRef`, `DocketRef` and `PremiseRef` without giving them fields (§23's list of
 // opaque references). DESIGN: each is the reference text as its issuer prints it, which is all a row
@@ -71,10 +54,6 @@ text_ref!(
 text_ref!(
     /// A proceeding or court case, as its docket is numbered, for example `STB EP 788`.
     DocketRef
-);
-text_ref!(
-    /// A premise a limit or a decision rests on, by its stable name, for example `ID-51`.
-    PremiseRef
 );
 
 /// One docket action's id within the register.

@@ -756,3 +756,26 @@ fn canonical_encoding_deterministic() {
         repeal.digest()
     );
 }
+
+#[test]
+fn premise_survives_signoff() {
+    use frr_core::key::{RoleRef, SignoffRequirement};
+    let premise = PremiseRef::new("ID-51").unwrap();
+    let required = SignoffRequirement {
+        role: RoleRef(frr_core::Digest::hash(b"reviewer")),
+        basis: premise.clone(),
+    };
+    let wire = serde_json::to_value(&required).unwrap();
+    eprintln!("Rule Book to sign-off {wire}");
+    assert_eq!(wire["basis"], "ID-51");
+    assert_eq!(
+        serde_json::from_value::<SignoffRequirement>(wire).unwrap(),
+        required
+    );
+    let back: frr_core::key::PremiseRef = premise;
+    assert_eq!(String::from(back), "ID-51");
+    for text in ["", " ID-51", "ID-51 "] {
+        assert_eq!(PremiseRef::new(text), Err(RefError("PremiseRef")));
+        assert!(serde_json::from_value::<PremiseRef>(text.into()).is_err());
+    }
+}
