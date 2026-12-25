@@ -9,8 +9,42 @@
 schema_version = 1
 envelope_real = "R3"
 ec4_subset = ["power assignment", "empty-car distribution orders"]
-# Operation-manifest rows: empty-but-closed; no operation is admitted until BD-0122 adds its rows.
-operations = []
+# BD-0122. Simulation inputs address only a kernel decision. A dispatch
+# selector is information about a candidate grant, never a movement effect.
+# Dots separate SchemaId components (including DP labels containing '_').
+# Advice and forecast rows have no connector. The M0 authority cells below
+# and the separate R2+ operation inventory remain under BD-0064.
+# A payload matches exactly one field set. An optional-ref may be absent.
+# A ref identifies a frozen input or scoped option, an integer is exact.
+# The gym resolves referenced domain values on the delivered cut.
+operations = [
+    { id = 1, schema = "dispatch.conflict.action/1", desk = "Dispatch", slot = "EC-0", release = "Advice", allowed_fields = [{ choice = "ref" }], destination_class = "selector", connector_op = "", roster = [] },
+    { id = 2, schema = "dispatch.exception.action/1", desk = "Dispatch", slot = "EC-0", release = "Advice", allowed_fields = [{ hold = "optional-ref", reroute = "optional-ref", escalate = "flag" }], destination_class = "selector", connector_op = "", roster = [] },
+    { id = 3, schema = "yard.inbound.action/1", desk = "Yard", slot = "EC-1", release = "SimApply", allowed_fields = [{ receive_track = "ref", classification_order = "refs" }], destination_class = "simulation", connector_op = "", roster = [] },
+    { id = 4, schema = "yard.pull.action/1", desk = "Yard", slot = "EC-1", release = "SimApply", allowed_fields = [{ pulls = "refs", train = "ref" }], destination_class = "simulation", connector_op = "", roster = [] },
+    { id = 5, schema = "local.service.request.action/1", desk = "Local", slot = "EC-1", release = "SimApply", allowed_fields = [{ stops = "refs", order = "refs" }], destination_class = "simulation", connector_op = "", roster = [407, 413] },
+    { id = 6, schema = "crew.call.action/1", desk = "Crew", slot = "EC-4 other", release = "SimApply", allowed_fields = [{ job = "ref", employees = "nonempty-refs", on_duty_at = "integer", relief_of = "optional-ref" }, { hold = "ref" }], destination_class = "simulation", connector_op = "", roster = [402, 406, 414, 415] },
+    { id = 7, schema = "crew.hos.risk.action/1", desk = "Crew", slot = "EC-4 other", release = "SimApply", allowed_fields = [{ relief = "optional-ref", hold = "flag" }], destination_class = "simulation", connector_op = "", roster = [402, 406] },
+    { id = 8, schema = "power.assign.action/1", desk = "Power", slot = "EC-4s", release = "SimApply", allowed_fields = [{ train = "ref", units = "nonempty-refs" }], destination_class = "simulation", connector_op = "", roster = [] },
+    { id = 9, schema = "car.order.action/1", desk = "Car", slot = "EC-2", release = "SimApply", allowed_fields = [{ fill = "nonempty-refs" }, { decline = "ref" }], destination_class = "simulation", connector_op = "", roster = [407] },
+    { id = 10, schema = "car.empty.surplus.action/1", desk = "Car", slot = "EC-4s", release = "SimApply", allowed_fields = [{ moves = "refs", store = "refs" }], destination_class = "simulation", connector_op = "", roster = [407] },
+    { id = 11, schema = "car.itinerary.action/1", desk = "Car", slot = "EC-2", release = "SimApply", allowed_fields = [{ issue = "ref" }, { none = "ref" }], destination_class = "simulation", connector_op = "", roster = [407] },
+    { id = 12, schema = "opplan.cycle.action/1", desk = "Operating plan", slot = "EC-1", release = "SimApply", allowed_fields = [{ changes = "refs" }], destination_class = "simulation", connector_op = "", roster = [] },
+    { id = 13, schema = "opplan.exception.action/1", desk = "Operating plan", slot = "EC-1", release = "SimApply", allowed_fields = [{ replan = "optional-ref", coalesce = "refs" }], destination_class = "simulation", connector_op = "", roster = [] },
+    { id = 14, schema = "maint.defect.report.action/1", desk = "Maintenance", slot = "EC-1", release = "SimApply", allowed_fields = [{ work_order = "optional-ref", priority = "integer" }], destination_class = "simulation", connector_op = "", roster = [404] },
+    { id = 15, schema = "maint.window.action/1", desk = "Maintenance", slot = "EC-1", release = "SimApply", allowed_fields = [{ windows = "refs" }], destination_class = "simulation", connector_op = "", roster = [404] },
+    { id = 16, schema = "commercial.rfq.action/1", desk = "Commercial", slot = "EC-2", release = "SimApply", allowed_fields = [{ quote = "ref", terms = "ref" }, { decline = "ref" }], destination_class = "simulation", connector_op = "", roster = [] },
+    { id = 17, schema = "commercial.contract.expiry.action/1", desk = "Commercial", slot = "EC-3", release = "SimApply", allowed_fields = [{ renew = "ref", notice = "optional-ref" }, { notice = "ref" }], destination_class = "simulation", connector_op = "", roster = [] },
+    { id = 18, schema = "commercial.bill.audit.action/1", desk = "Commercial", slot = "EC-3", release = "SimApply", allowed_fields = [{ flags = "refs" }], destination_class = "simulation", connector_op = "", roster = [] },
+    { id = 19, schema = "capital.cycle.action/1", desk = "Capital", slot = "EC-6", release = "SimApply", allowed_fields = [{ approve = "refs", defer = "refs", reject = "refs" }], destination_class = "simulation", connector_op = "", roster = [] },
+    { id = 20, schema = "capital.gate.action/1", desk = "Capital", slot = "EC-6", release = "SimApply", allowed_fields = [{ approve = "refs", defer = "refs", reject = "refs" }], destination_class = "simulation", connector_op = "", roster = [] },
+    { id = 21, schema = "treasury.close.action/1", desk = "Treasury", slot = "EC-3", release = "SimApply", allowed_fields = [{ financing = "optional-ref", hold = "flag" }], destination_class = "simulation", connector_op = "", roster = [] },
+    { id = 22, schema = "treasury.quarter.action/1", desk = "Treasury", slot = "EC-3", release = "SimApply", allowed_fields = [{ financing = "optional-ref", hold = "flag" }], destination_class = "simulation", connector_op = "", roster = [] },
+    { id = 23, schema = "strategy.offer.action/1", desk = "Strategy", slot = "EC-6", release = "SimApply", allowed_fields = [{ respond = "ref" }], destination_class = "simulation", connector_op = "", roster = [] },
+    { id = 24, schema = "regulator.notice.action/1", desk = "Strategy", slot = "EC-6", release = "SimApply", allowed_fields = [{ respond = "ref" }], destination_class = "simulation", connector_op = "", roster = [] },
+    { id = 25, schema = "replay.forecast/1", desk = "Dispatch", slot = "EC-0", release = "Advice", allowed_fields = [{ registration = "ref", prediction = "ref", cut = "ref" }], destination_class = "registered-forecast", connector_op = "", roster = [] },
+    { id = 26, schema = "replay.advice/1", desk = "Dispatch", slot = "EC-5 slot", release = "Advice", allowed_fields = [{ advice = "ref", cut = "ref" }], destination_class = "advice", connector_op = "", roster = [] },
+]
 
 [[desk]]
 desk = "Dispatch"

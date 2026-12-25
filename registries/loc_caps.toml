@@ -18,7 +18,11 @@
 # A workspace member with no row fails loc/unknown-crate.
 
 [generated]
-paths = ["crates/frr-core/src/refusal/catalogue_gen.rs"]
+paths = [
+    "crates/frr-core/src/refusal/catalogue_gen.rs",
+    "crates/frr-authz/generated/policy.rs",
+    "crates/frr-authz/generated/envelope.rs",
+]
 
 [[crate]]
 name = "frr-core"

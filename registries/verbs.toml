@@ -215,6 +215,9 @@ cluster = "decide"
 kind = "run"
 caps = ["decide:run"]
 modes = ["sim", "replay"]
+# Only the named simulation form has a registered action schema here.
+# No implied coverage for maintenance or repair, and no release grant.
+matrix_rows = ["crew.call.action/1"]
 input = "frr.decide.propose.input/2"
 forms = [
   { required = ["dp", "action", "crew"], actions = ["crew.call"], optional = ["session"] },

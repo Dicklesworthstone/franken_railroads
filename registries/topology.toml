@@ -24,6 +24,10 @@
 # BD-0093's symbol-level rule.
 
 edge = [
+    { from = "frr-authz", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-authz", to = "frr-claim", kind = "normal", feature = "" },
+    { from = "frr-verbs", to = "frr-authz", kind = "normal", feature = "" },
+    { from = "xtask", to = "frr-authz", kind = "normal", feature = "" },
     { from = "frr-assets", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-assets", to = "frr-claim", kind = "normal", feature = "" },
     { from = "frr-assets", to = "frr-net-schema", kind = "normal", feature = "" },
@@ -160,6 +164,13 @@ asupersync = "none"
 [[root]]
 id = "frr-crew"
 package = "frr-crew"
+target = "lib"
+lane = "open"
+asupersync = "none"
+
+[[root]]
+id = "frr-authz"
+package = "frr-authz"
 target = "lib"
 lane = "open"
 asupersync = "none"

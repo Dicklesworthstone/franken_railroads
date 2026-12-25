@@ -372,3 +372,8 @@ note = "release-time serving sites and the account's shipment, read from the sce
 site = "xtask::run_physical::source::track_resources"
 role = "mint"
 note = "track resource units numbered 1..n in span order"
+
+[[site]]
+site = "frr_authz::matrix::manifest::bind"
+role = "decode"
+note = "BD-0122 decodes registered operation identifiers from policy_matrix.toml and checks the closed inventory."
